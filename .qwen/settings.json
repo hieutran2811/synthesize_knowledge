@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash($bytes *)",
+      "Bash('scripts\\test-docs.ps1')",
+      "Bash($nonascii *)",
+      "Bash(where-object *)",
+      "Bash(write-output)",
+      "Bash($c *)",
+      "Bash('scripts\\test-docs.ps1', *)",
+      "Bash(::writealltext)",
+      "Bash('scripts\\test-docs-ascii.ps1')",
+      "Bash(del *)"
+    ]
+  },
+  "$version": 4
+}

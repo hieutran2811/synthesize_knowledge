@@ -3,7 +3,7 @@ title: "Kafka Knowledge Roadmap"
 topic: kafka
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -11,6 +11,8 @@ source_count: 0
 # Kafka Knowledge Roadmap
 
 > 📖 Tra cứu thuật ngữ: xem [glossary.md](glossary.md)
+
+> **Trạng thái rà soát 2026-12-10:** dấu ✅ trong mục lục chỉ cho biết đã có nội dung; chưa xác nhận đạt Definition of Done. Ma trận I01–I16 chưa được lập cho chủ đề này; cần rà từng cơ chế, bằng chứng và bài Feynman theo [khung chung](../learning_framework.md). Xem [kết quả audit](../MAINTENANCE_BACKLOG.md#ra-soat-rule-ngay-2026-12-10).
 
 | # | Topic | File | Status |
 |---|-------|------|--------|
@@ -39,6 +41,8 @@ source_count: 0
 | 13 | Messaging & Kafka Observability – producer/broker/consumer signals, lag theo thời gian, end-to-end freshness, tracing, retry/DLQ và incident workflow | [`messaging_kafka_observability.md`](../prometheus_grafana/observability/messaging_kafka_observability.md) | ✅ |
 
 ## Learning Path
+
+Luồng ứng dụng cụ thể: [SQL Server 2022 → CDC/Debezium → Kafka → Flink → ClickHouse JDBC/HTTP](../data_pipeline/roadmap.md). Đọc [Kafka transport/order/replay](../data_pipeline/kafka_transport.md) và [Flink state/checkpoint](../data_pipeline/flink_processing.md) để nối kiến thức broker với kết quả ở database đích.
 
 ```
 Cơ bản:   architecture → producers → consumers

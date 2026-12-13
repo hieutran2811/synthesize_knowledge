@@ -1,12 +1,15 @@
 # Synthesize Knowledge
 
-Kho tri thức kỹ thuật bằng tiếng Việt, tập trung vào mental model, trade-off và cách vận hành production. Nội dung bao phủ backend, dữ liệu, hạ tầng, observability, security và system design.
+Kho tri thức kỹ thuật bằng tiếng Việt, tập trung vào mental model, trade-off và cách vận hành production. Nội dung bao phủ backend, AI, dữ liệu, hạ tầng, observability, security và system design.
 
 ## Bắt đầu
 
 - Đọc [trang chủ tài liệu](docs/index.md) để chọn learning path hoặc chủ đề.
+- Chủ đề [AI](docs/ai/roadmap.md) đi từ ML/deep learning đến LLM, prompting, RAG, agent và vận hành production.
 - Mỗi chủ đề có `roadmap.md` để điều hướng và `glossary.md` để tra cứu thuật ngữ.
 - Quy chuẩn nội dung nằm tại [docs/rule.md](docs/rule.md).
+- Học sâu cơ chế với [khung internals + Feynman](docs/learning_framework.md); bắt đầu từ [ClickHouse](docs/clickhouse/roadmap.md), có ma trận bao phủ và lab quan sát.
+- Luồng đang áp dụng: [SQL Server 2022 → CDC/Debezium → Kafka → Flink → ClickHouse JDBC/HTTP](docs/data_pipeline/roadmap.md), gồm checkpoint, replay, update/delete, schema, vận hành và nghiệm thu.
 - Cách đóng góp và Definition of Done nằm tại [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Chạy kiểm tra

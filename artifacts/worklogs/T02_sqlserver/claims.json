@@ -1,0 +1,87 @@
+{
+  "date": "2026-12-11",
+  "scope": "Initial foundation batch only, not a fact-check of all17 documents",
+  "claims": [
+    {
+      "id": "S01",
+      "article": "docs/sqlserver/sqlserver_knowledge.md",
+      "claim": "Fully durable and delayed durable commit acknowledge at different log-flush boundaries",
+      "primary_source": "https://learn.microsoft.com/en-us/sql/relational-databases/logs/control-transaction-durability?view=sql-server-ver16",
+      "consulted_date": "2026-12-11",
+      "scope": "SQL Server2022 disk-based rowstore conceptual contract; online documentation has cross-product sections, not a pinned deployed-binary trace",
+      "status": "source_consulted; authoring_in_progress; independent_review_pending",
+      "runtime_status": "not_executed"
+    },
+    {
+      "id": "S02",
+      "article": "docs/sqlserver/fundamentals/architecture.md",
+      "claim": "Data pages are 8KiB; log records/files and IO request size are not universally 8KiB",
+      "primary_source": "https://learn.microsoft.com/en-us/sql/relational-databases/pages-and-extents-architecture-guide?view=sql-server-ver16",
+      "consulted_date": "2026-12-11",
+      "scope": "SQL Server2022 disk-based rowstore conceptual contract; online documentation has cross-product sections, not a pinned deployed-binary trace",
+      "status": "source_consulted; authoring_in_progress; independent_review_pending",
+      "runtime_status": "not_executed"
+    },
+    {
+      "id": "S03",
+      "article": "docs/sqlserver/fundamentals/architecture.md",
+      "claim": "SQLOS cooperative task scheduling coexists with operating-system scheduling of process threads",
+      "primary_source": "https://learn.microsoft.com/en-us/sql/relational-databases/thread-and-task-architecture-guide",
+      "consulted_date": "2026-12-11",
+      "scope": "SQL Server2022 disk-based rowstore conceptual contract; online documentation has cross-product sections, not a pinned deployed-binary trace",
+      "status": "source_consulted; authoring_in_progress; independent_review_pending",
+      "runtime_status": "not_executed"
+    },
+    {
+      "id": "S04",
+      "article": "docs/sqlserver/fundamentals/architecture.md",
+      "claim": "SOS_SCHEDULER_YIELD is a voluntarily yielded worker waiting to run, not evidence of failure to yield",
+      "primary_source": "https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-os-wait-stats-transact-sql?view=sql-server-ver16",
+      "consulted_date": "2026-12-11",
+      "scope": "SQL Server2022 disk-based rowstore conceptual contract; online documentation has cross-product sections, not a pinned deployed-binary trace",
+      "status": "source_consulted; authoring_in_progress; independent_review_pending",
+      "runtime_status": "not_executed"
+    },
+    {
+      "id": "S05",
+      "article": "docs/sqlserver/fundamentals/architecture.md",
+      "claim": "Rowstore allocation unit type1/3 joins hobt_id, type2 joins partition_id; columnstore delta-store mapping needs a different scope",
+      "primary_source": "https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-allocation-units-transact-sql?view=sql-server-ver16",
+      "consulted_date": "2026-12-11",
+      "scope": "SQL Server2022 disk-based rowstore conceptual contract; online documentation has cross-product sections, not a pinned deployed-binary trace",
+      "status": "source_consulted; authoring_in_progress; independent_review_pending",
+      "runtime_status": "not_executed"
+    },
+    {
+      "id": "S06",
+      "article": "docs/sqlserver/fundamentals/transactions.md",
+      "claim": "RCSI changes statement read visibility, does not remove every lock, writer conflict or multi-statement lost-update pattern",
+      "primary_source": "https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16",
+      "consulted_date": "2026-12-11",
+      "scope": "SQL Server2022 disk-based rowstore conceptual contract; online documentation has cross-product sections, not a pinned deployed-binary trace",
+      "status": "source_consulted; authoring_in_progress; independent_review_pending",
+      "runtime_status": "not_executed"
+    },
+    {
+      "id": "S07",
+      "article": "docs/sqlserver/fundamentals/transactions.md",
+      "claim": "Snapshot XSN starts at first data read/write after BEGIN; version store placement and capacity failure differ by ADR scope",
+      "primary_source": "https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16",
+      "consulted_date": "2026-12-11",
+      "scope": "SQL Server2022 disk-based rowstore conceptual contract; online documentation has cross-product sections, not a pinned deployed-binary trace",
+      "status": "source_consulted; authoring_in_progress; independent_review_pending",
+      "runtime_status": "not_executed"
+    },
+    {
+      "id": "S08",
+      "article": "docs/sqlserver/sqlserver_knowledge.md",
+      "claim": "SQL Server CDC captures transaction log into change tables for enumeration; source commit and downstream query correctness are separate milestones",
+      "primary_source": "https://learn.microsoft.com/en-us/sql/relational-databases/track-changes/about-change-data-capture-sql-server?view=sql-server-ver16",
+      "consulted_date": "2026-12-11",
+      "scope": "SQL Server2022 disk-based rowstore conceptual contract; online documentation has cross-product sections, not a pinned deployed-binary trace",
+      "status": "source_consulted; authoring_in_progress; independent_review_pending",
+      "runtime_status": "not_executed"
+    }
+  ],
+  "topic_complete": false
+}

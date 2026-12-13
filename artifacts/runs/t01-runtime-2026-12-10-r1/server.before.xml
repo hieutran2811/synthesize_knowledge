@@ -1,0 +1,34 @@
+<clickhouse>
+  <logger><level>information</level></logger>
+  <listen_host>0.0.0.0</listen_host>
+  <macros>
+    <shard>01</shard>
+    <replica from_env="REPLICA_NAME"/>
+  </macros>
+  <zookeeper>
+    <node><host>keeper1</host><port>9181</port></node>
+    <node><host>keeper2</host><port>9181</port></node>
+    <node><host>keeper3</host><port>9181</port></node>
+  </zookeeper>
+  <remote_servers>
+    <t01>
+      <shard>
+        <internal_replication>true</internal_replication>
+        <replica>
+          <host>ch1</host><port>9000</port>
+          <user from_env="CLICKHOUSE_USER"/>
+          <password from_env="CLICKHOUSE_PASSWORD"/>
+        </replica>
+        <replica>
+          <host>ch2</host><port>9000</port>
+          <user from_env="CLICKHOUSE_USER"/>
+          <password from_env="CLICKHOUSE_PASSWORD"/>
+        </replica>
+      </shard>
+    </t01>
+  </remote_servers>
+  <storage_configuration>
+    <disks><backups><type>local</type><path>/var/lib/clickhouse/backups/</path></backups></disks>
+  </storage_configuration>
+  <backups><allowed_disk>backups</allowed_disk></backups>
+</clickhouse>

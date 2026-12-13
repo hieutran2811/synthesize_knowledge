@@ -1,0 +1,22 @@
+{
+  "created_utc": "2026-12-10T13:38:03.994140+00:00",
+  "status": "runtime_pending",
+  "requested_image": "clickhouse/clickhouse-server:25.8.1.5101",
+  "source_tag": "v25.8.1.5101-lts",
+  "source_commit": "4f2b50b8c9293522f2e9b593de8f709290fa8312",
+  "actual_images": [],
+  "server_version": null,
+  "project": "knowledge-clickhouse-t01",
+  "events": [
+    {
+      "label": "Docker daemon preflight",
+      "exit_code": 1,
+      "stdout": "null\n",
+      "stderr": "WARNING: Error loading config file: open C:\\Users\\Admin\\.docker\\config.json: Access is denied.\nerror during connect: in the default daemon configuration on Windows, the docker client must be run with elevated privileges to connect: Get \"http://%2F%2F.%2Fpipe%2Fdocker_engine/v1.47/version\": open //./pipe/docker_engine: The system cannot find the file specified.\n",
+      "expected_error": null
+    }
+  ],
+  "production_slo_measured": false,
+  "scope": "one data shard, two replicas, three Keeper voters; disposable fixtures",
+  "reason": "Docker daemon preflight: command failed; see recorded output"
+}

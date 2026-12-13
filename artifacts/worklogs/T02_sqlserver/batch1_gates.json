@@ -1,0 +1,60 @@
+{
+  "created_utc": "2026-12-11T01:13:50.899892+00:00",
+  "scope": "T02 four-file foundation batch plus T01 final status metadata",
+  "inputs_sha256": {
+    "docs/sqlserver/sqlserver_knowledge.md": "7d7f03f317a96220adf1a344dc75ff7ccf67af5ebac79812e87f0da16c4fe3ee",
+    "docs/sqlserver/roadmap.md": "8492017ba611485f7671234df1a406217d8909e792520c70e52d742e19fc1e8e",
+    "docs/sqlserver/fundamentals/architecture.md": "692ebe2d9dd8779bbe7ebbe238a2626271b0d4d13076d811e683c75eb178fba9",
+    "docs/sqlserver/fundamentals/transactions.md": "7cbe1a2ff267b38d18c3daa9758700db1343c784b4ce0257183435c37a2abf05"
+  },
+  "legacy_heading_ids_missing": [],
+  "results": {
+    "docs_validator": {
+      "argv": [
+        "powershell",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "scripts/Test-Docs.ps1",
+        "-DocsPath",
+        "D:\\MyProject\\synthesize_knowledge\\docs",
+        "-Strict",
+        "-MaxWarningOutput",
+        "0"
+      ],
+      "exit_code": 0,
+      "stdout": "Docs: 407; topics: 21; internal links: 3750\nNeeds review: 358; files over 1000 lines: 71; version-sensitive without sources: 72\nUnspecified version scopes: 316\nWARNING: Suppressed 459 additional warning(s); use the backlog and targeted scans for details.\nValidation passed with 459 warning(s).\n",
+      "stderr": ""
+    },
+    "mkdocs_strict": {
+      "argv": [
+        "D:\\MyProject\\synthesize_knowledge\\.venv\\Scripts\\python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "mkdocs",
+        "build",
+        "--strict",
+        "--site-dir",
+        "C:\\Users\\Admin\\AppData\\Local\\Temp\\t02-foundation-site-19dwakb6"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "\n │  ⚠  Warning from the Material for MkDocs team\n │\n │  MkDocs 2.0, the underlying framework of Material for MkDocs,\n │  will introduce backward-incompatible changes, including:\n │\n │  × All plugins will stop working – the plugin system has been removed\n │  × All theme overrides will break – the theming system has been rewritten\n │  × No migration path exists – existing projects cannot be upgraded\n │  × Closed contribution model – community members can't report bugs\n │  × Currently unlicensed – unsuitable for production use\n │\n │  Our full analysis:\n │\n │  https://squidfunk.github.io/mkdocs-material/blog/2026/02/18/mkdocs-2.0/\n\nINFO    -  Cleaning site directory\nINFO    -  Building documentation to directory: C:\\Users\\Admin\\AppData\\Local\\Temp\\t02-foundation-site-19dwakb6\nINFO    -  Documentation built in 32.21 seconds\n"
+    },
+    "diff_check": {
+      "argv": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "warning: in the working copy of 'docs/MAINTENANCE_BACKLOG.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_engines.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_functions.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_fundamentals.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_ingestion_formats.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_operations.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_performance.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_production.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_query_execution.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_security.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_sql.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/roadmap.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/java/roadmap.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/kafka/roadmap.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/kafka/streams/connect.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/mongodb/roadmap.md', CRLF will be replaced by LF the next time Git touches it\n"
+    }
+  },
+  "all_passed": true,
+  "runtime_status": "No SQL Server runtime executed; ClickHouse runtime evidence remains in T01",
+  "unchanged_code_tests": "artifacts/worklogs/T01_clickhouse/runtime_gates.json:30 quality/runner +44 CDC; docs-only changes since"
+}

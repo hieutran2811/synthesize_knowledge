@@ -3,7 +3,7 @@ title: "Angular Components Advanced – Lifecycle, Change Detection, DI"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 3
@@ -19,7 +19,7 @@ source_count: 3
 4. [Content Projection – ng-content, ng-template, ng-container](#4-content-projection)
 5. [Dynamic Components](#5-dynamic-components)
 6. [Dependency Injection Deep](#6-dependency-injection-deep)
-7. [HTTP Client & Interceptors](#7-http-client--interceptors)
+7. [HTTP Client & Interceptors](#7-http-client-interceptors)
 
 ---
 

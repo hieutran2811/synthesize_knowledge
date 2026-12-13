@@ -3,7 +3,7 @@ title: "Spring Boot Production – Deep Dive"
 topic: springboot
 level: mixed
 review_status: needs_review
-content_updated: 2026-07-27
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "Ví dụ mặc định nhắm tới Spring Boot 3"
 source_count: 8
@@ -38,14 +38,14 @@ Request → Spring Boot → DB/API/queue
 
 ## Mục lục
 
-1. [Actuator – Endpoint và Health](#1-actuator--endpoint-và-health)
-2. [Micrometer và Prometheus](#2-micrometer-và-prometheus)
+1. [Actuator – Endpoint và Health](#1-actuator-endpoint-va-health)
+2. [Micrometer và Prometheus](#2-micrometer-va-prometheus)
 3. [OpenTelemetry Tracing](#3-opentelemetry-tracing)
 4. [GraalVM Native Image](#4-graalvm-native-image)
 5. [Docker Layered JAR](#5-docker-layered-jar)
-6. [Kubernetes Probe và Graceful Shutdown](#6-kubernetes-probe-và-graceful-shutdown)
+6. [Kubernetes Probe và Graceful Shutdown](#6-kubernetes-probe-va-graceful-shutdown)
 7. [Virtual Thread](#7-virtual-thread-spring-boot-32)
-8. [Tuning JVM và HikariCP](#8-tuning-jvm-và-hikaricp)
+8. [Tuning JVM và HikariCP](#8-tuning-jvm-va-hikaricp)
 
 ---
 

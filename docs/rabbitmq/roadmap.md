@@ -3,7 +3,7 @@ title: "Roadmap Tổng Hợp Kiến Thức RabbitMQ"
 topic: rabbitmq
 level: mixed
 review_status: needs_review
-content_updated: 2026-07-29
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -11,6 +11,8 @@ source_count: 0
 # Roadmap Tổng Hợp Kiến Thức RabbitMQ
 
 > 📖 Tra cứu nhanh thuật ngữ: [RabbitMQ Glossary](glossary.md)
+
+> **Trạng thái rà soát 2026-12-10:** dấu ✅ trong mục lục chỉ cho biết đã có nội dung; chưa xác nhận đạt Definition of Done. Ma trận I01–I16 chưa được lập cho chủ đề này; cần rà từng cơ chế, bằng chứng và bài Feynman theo [khung chung](../learning_framework.md). Xem [kết quả audit](../MAINTENANCE_BACKLOG.md#ra-soat-rule-ngay-2026-12-10).
 >
 > Tài liệu áp dụng cho RabbitMQ 4.x, hiện lấy 4.3 làm mốc; các điểm khác biệt quan trọng với version cũ được ghi rõ tại từng bài.
 
@@ -51,7 +53,7 @@ Learning path RabbitMQ cốt lõi đã hoàn thành: từ mental model và routi
 ---
 
 ## Chú thích trạng thái
-- ✅ Hoàn thành
+- ✅ Đã có nội dung; trạng thái kiểm chứng xem `review_status` của từng bài.
 - 🔄 Đang làm
 - ⬜ Chưa làm
 

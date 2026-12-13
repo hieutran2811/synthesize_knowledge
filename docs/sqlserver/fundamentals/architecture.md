@@ -2,11 +2,11 @@
 title: "SQL Server Architecture & Storage Engine"
 topic: sqlserver
 level: mixed
-review_status: needs_review
-content_updated: 2026-07-30
+review_status: in_review
+content_updated: 2026-12-11
 last_verified: null
-version_scope: "SQL Server 2022 (16"
-source_count: 0
+version_scope: "T02 đang rà: disk-based rowstore SQL Server 2022; OS/edition/CU chưa pin; 2025 và các engine khác cần scope riêng"
+source_count: 6
 ---
 # SQL Server Architecture & Storage Engine
 
@@ -22,7 +22,7 @@ Một RDBMS phải đồng thời làm được bốn việc nghe rất mâu thu
 
 1. Trả lời query nhanh trên dữ liệu lớn hơn RAM nhiều lần.
 2. Cho hàng nghìn session ghi đồng thời mà không hỏng dữ liệu.
-3. Không mất transaction đã commit, kể cả khi mất điện giữa lúc ghi.
+3. Bảo vệ transaction theo durability mode và failure model đã chọn, gồm điều kiện storage.
 4. Vẫn phục hồi được về một thời điểm trong quá khứ khi có người xóa nhầm.
 
 Toàn bộ những thành phần bên dưới — buffer pool, transaction log, lock manager, tempdb, checkpoint — tồn tại vì bốn yêu cầu này, không phải vì "cho phức tạp". Khi debug một sự cố production, câu hỏi hữu ích nhất luôn là: *thành phần nào trong chuỗi này đang là điểm nghẽn?*
@@ -51,14 +51,14 @@ Hai nửa của engine có phân vai rất rõ: **Relational Engine quyết đ�
 
 ## 2. SQLOS – tầng bị bỏ qua nhiều nhất
 
-Trước khi nói buffer pool hay optimizer, cần biết SQL Server **không dùng thread scheduler của OS để điều phối công việc của mình**. Nó có một lớp riêng gọi là SQLOS, dùng mô hình cooperative scheduling:
+SQLOS quản lý task/worker bằng cooperative scheduling, trong khi OS vẫn lập lịch các thread của process SQL Server trên CPU. Đây là hai lớp phối hợp, không phải SQL Server bỏ qua scheduler của OS. Nguồn: [thread/task architecture](https://learn.microsoft.com/en-us/sql/relational-databases/thread-and-task-architecture-guide). Bản đồ trên phân chia trách nhiệm, không mô tả một chuỗi gọi hàm đã debug.
 
 | Khái niệm | Nghĩa | Vì sao cần biết |
 |---|---|---|
 | **Scheduler** | Một đơn vị điều phối, thường map 1-1 với một logical CPU | `MAXDOP`, CPU affinity, NUMA tính theo scheduler |
 | **Worker** | Thread/fiber thực thi một task | `max worker threads`; hết worker → `THREADPOOL` wait |
 | **Task** | Một đơn vị công việc của request | Một query song song có nhiều task |
-| **Yield** | Worker tự nhường scheduler khi phải chờ | Nếu code không yield → `SOS_SCHEDULER_YIELD` cao |
+| **Yield** | Worker tự nhường scheduler, ví dụ sau khi dùng quantum | `SOS_SCHEDULER_YIELD` là đã nhường rồi chờ chạy lại, không tự chứng minh code không yield |
 
 Ba trạng thái của worker giải thích gần như mọi biểu đồ wait stats:
 
@@ -85,7 +85,7 @@ SELECT
 FROM sys.dm_os_wait_stats;
 ```
 
-`SignalPct` cao (thường > 20–25% trên hệ OLTP) là dấu hiệu CPU pressure; thấp nghĩa là hệ thống đang chờ thứ khác.
+Không gán ngưỡng phần trăm chung cho mọi workload. DMV này cộng dồn completed waits từ lần reset/start; cần delta theo cửa sổ, lọc wait phù hợp và so runnable queue/CPU/request để kiểm tra giả thuyết. `SOS_SCHEDULER_YIELD` cao có thể đi cùng query scan dùng nhiều CPU, không đồng nghĩa non-yielding scheduler. Nguồn: [wait stats/semantics](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-os-wait-stats-transact-sql?view=sql-server-ver16).
 
 ---
 
@@ -138,9 +138,11 @@ SET STATISTICS IO, TIME, XML OFF;
 
 ## 4. Storage Engine – page, extent, allocation
 
-### 4.1 Page 8KB là đơn vị của mọi thứ
+<span id="41-page-8kb-la-on-vi-cua-moi-thu"></span>
 
-Mọi thao tác đọc/ghi của SQL Server đều theo page 8KB, không theo row. Đây là lý do row hẹp lại nhanh hơn: nhiều row hơn trên mỗi page → ít page hơn cho cùng số row → ít I/O và ít RAM.
+### 4.1 Data page 8 KiB và phạm vi IO
+
+Data/index files được tổ chức theo page 8 KiB; engine truy cập whole data pages và một IO có thể phục vụ nhiều page. Log record/file có biểu diễn khác, nên không suy mọi IO là 8 KiB. Row hẹp có thể tăng mật độ row/page và giảm công việc cho query tương ứng; không tự bảo đảm latency giảm. Nguồn: [page/extent architecture](https://learn.microsoft.com/en-us/sql/relational-databases/pages-and-extents-architecture-guide?view=sql-server-ver16).
 
 ```text
 Page 8192 bytes
@@ -193,7 +195,11 @@ SELECT
     SUM(au.total_pages) * 8 / 1024 AS TotalMB,
     SUM(au.used_pages)  * 8 / 1024 AS UsedMB
 FROM sys.allocation_units au
-JOIN sys.partitions p ON au.container_id = p.partition_id
+JOIN sys.partitions p
+  ON (au.type IN (1,3) AND au.container_id = p.hobt_id)
+  OR (au.type = 2 AND au.container_id = p.partition_id)
+JOIN sys.indexes i ON i.object_id = p.object_id AND i.index_id = p.index_id
+                 AND i.type IN (0,1,2) -- heap/rowstore only
 JOIN sys.objects    o ON p.object_id = o.object_id
 WHERE o.name = 'Orders'
 GROUP BY au.type_desc;
@@ -203,7 +209,7 @@ DBCC TRACEON(3604);
 DBCC PAGE('SalesDB', 1, 104, 3);
 ```
 
-`DBCC PAGE` là công cụ điều tra, không phải công cụ vận hành: nó không có contract ổn định giữa các version.
+Query allocation phía trên chỉ xét heap/rowstore: IN_ROW/ROW_OVERFLOW dùng `hobt_id`, LOB dùng `partition_id`; columnstore delta stores cần đường nối khác. Nguồn: [sys.allocation_units](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-allocation-units-transact-sql?view=sql-server-ver16). SQL chưa chạy trong đợt T02. `DBCC PAGE` là công cụ điều tra, không là API ổn định cho script vận hành.
 
 ---
 
@@ -211,20 +217,21 @@ DBCC PAGE('SalesDB', 1, 104, 3);
 
 ### 5.1 Buffer pool làm gì
 
-Buffer pool là vùng RAM lớn nhất của instance, cache các data/index page. Mọi lần đọc đều đi qua nó:
+Với disk-based rowstore, buffer pool cache các data/index page. Sơ đồ này không đại diện mọi engine hoặc mọi loại IO:
 
 ```text
 Query cần page P
-   ├── P có trong buffer pool → logical read (nhanh, ~µs)
-   └── P không có            → physical read: đọc từ disk vào pool (chậm, ~0.1–10ms)
+   ├── P có trong buffer pool → truy cập page trong cache
+   └── P không có            → cần đọc page vào pool; physical IO khác logical read
 
 Ghi:
    UPDATE sửa page trong RAM → page thành "dirty" → KHÔNG ghi disk ngay
-   Log record của thay đổi thì PHẢI xuống disk trước khi commit trả về (WAL)
+   Log phải đi trước dirty data khi ghi ra storage theo WAL
+   Fully durable commit chờ log flush; delayed durable commit có contract khác
    Dirty page xuống disk sau, do checkpoint hoặc lazy writer
 ```
 
-Đây là điểm mấu chốt về durability: **transaction bền vì log đã xuống disk, không phải vì data file đã cập nhật**. Data file có thể lạc hậu vài phút so với thực tế đã commit, và recovery lúc khởi động sẽ dùng log để bù.
+Durability của fully durable commit dựa vào log đã flush theo contract, không đợi data page tương ứng được ghi. Recovery dùng log để phục hồi state phù hợp; không gán một khoảng chậm data file cố định nếu chưa đo. Delayed durability có thể trả thành công trước flush, nên mất phần log chưa bền là rủi ro khác.
 
 | Thành phần | Vai trò |
 |---|---|
@@ -350,13 +357,14 @@ Với data file, **Instant File Initialization** (quyền `Perform Volume Mainte
 ```text
 Nguyên tắc WAL: log record của một thay đổi phải nằm trên disk
                 trước khi trang dữ liệu tương ứng được cho phép xuống disk,
-                và trước khi COMMIT trả về cho client.
+                Fully durable COMMIT còn chờ log flush trước trả thành công.
+                Delayed durable COMMIT không có cùng điều kiện chờ này.
 
 Mỗi log record có LSN (Log Sequence Number) tăng đơn điệu.
 LSN cho phép: recovery, differential/log backup, replication, CDC, Always On.
 ```
 
-Vì mọi commit đều phải chờ log xuống disk, **độ trễ ghi của volume log quyết định trần throughput của workload OLTP**. Wait `WRITELOG` cao gần như luôn là câu chuyện về log storage hoặc về việc commit quá nhiều lần (mỗi row một transaction).
+Log flush latency có thể giới hạn workload nhiều fully durable commits, nhưng còn group commit, concurrency, CPU và HA conditions. Với `WRITELOG`, so log flush count/size/latency, tần suất commit và các wait liên quan trước chọn giải pháp; không suy một wait đủ chứng minh storage chậm. Nguồn: [log architecture](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-log-architecture-and-management-guide?view=sql-server-ver16), [durability modes](https://learn.microsoft.com/en-us/sql/relational-databases/logs/control-transaction-durability?view=sql-server-ver16).
 
 ### 7.2 VLF – cấu trúc bên trong log
 
@@ -540,7 +548,7 @@ Với workload phân tích, columnstore cho tỉ lệ nén cao hơn hẳn hai m�
 | MVCC mặc định | Không (locking); bật bằng RCSI | Có | Có | Có |
 | Nhóm dung lượng | Filegroup | Tablespace | Tablespace | Tablespace |
 
-Khác biệt quan trọng nhất về mặt tư duy: **PostgreSQL và Oracle mặc định là MVCC, SQL Server mặc định là locking**. Một ứng dụng port từ PostgreSQL sang SQL Server mà không bật RCSI sẽ gặp blocking mà nó chưa từng thấy ở nguồn. Chi tiết ở [transactions.md](transactions.md).
+Khi port ứng dụng, kiểm tra isolation và concurrency contract thực trên cả hai hệ, không suy một cờ RCSI giữ nguyên mọi semantics nguồn hoặc loại mọi blocking. Chi tiết ở [transactions.md](transactions.md); bảng so sánh còn thuộc phạm vi rà T02.
 
 ---
 
@@ -664,6 +672,16 @@ Quan sát
 
 Từ khóa mở rộng: NUMA soft affinity, resource governor, buffer pool extension, In-Memory OLTP checkpoint file, ADR persistent version store, `sys.dm_exec_query_memory_grants`.
 
+## 15. Tự giảng và quyết định từ state
+
+T02 đang rà bài này, chưa có runtime SQL Server. Bắt đầu với order42 amount100→120: chỉ ra data page, log buffer, log đã flush và response ở từng mốc; không dùng tên component thay cho state. Nếu vướng durability, đọc mục5/7; nếu nhầm page/log record, đọc mục4; nếu nhầm yield với không nhường CPU, đọc mục2.
+
+Dự đoán trước đối chiếu: fully durable commit đã trả thành công nhưng data page chưa flush, crash lúc này có nhất thiết mất120 không? Bác bỏ “SOS_SCHEDULER_YIELD tăng chứng minh worker không yield”. Biến thể: đổi delayed durability và thêm chờ synchronous secondary — cần kiểm tra thêm những mốc nào trước khi giải thích latency?
+
+??? note "Đối chiếu sau khi tự làm"
+
+    Fully durable commit dựa trên log flush theo contract; data file riêng lẻ không đủ suy trạng thái sau recovery. SOS_SCHEDULER_YIELD là đã nhường và chờ chạy lại. Delayed durability đổi điều kiện ACK local, còn HA thêm hợp đồng riêng; phải chốt mode/topology trước quy nguyên nhân cho log disk. Viết lại mô hình, rồi chọn hai giả thuyết cho UPDATE chậm và phép đo bác bỏ từng giả thuyết.
+
 ---
 
-*Cập nhật lần cuối: 2026-07-30*
+*Cập nhật lần cuối: 2026-12-11*

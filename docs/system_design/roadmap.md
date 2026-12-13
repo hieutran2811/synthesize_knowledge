@@ -3,7 +3,7 @@ title: "Roadmap – System Design"
 topic: system_design
 level: mixed
 review_status: needs_review
-content_updated: 2026-07-31
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -11,6 +11,8 @@ source_count: 0
 # Roadmap – System Design
 
 > 📖 Tra cứu nhanh: [System Design Glossary](glossary.md) · Tổng quan: [system_design_knowledge.md](system_design_knowledge.md)
+
+> **Trạng thái rà soát 2026-12-10:** dấu ✅ trong mục lục chỉ cho biết đã có nội dung; chưa xác nhận đạt Definition of Done. Ma trận I01–I16 chưa được lập cho chủ đề này; cần rà từng cơ chế, bằng chứng và bài Feynman theo [khung chung](../learning_framework.md). Xem [kết quả audit](../MAINTENANCE_BACKLOG.md#ra-soat-rule-ngay-2026-12-10).
 >
 > **Trạng thái chuẩn hóa (2026-07-31)**: đã hoàn thành 20/21 chủ đề — `fundamentals/` (9/9), `advanced/` (4/4), `case_studies/` (3/3) và `saas/` (4/5). `observability_saas.md` được giữ lại để tôn trọng ưu tiên tạm giảm các chủ đề gần Prometheus/Grafana.
 

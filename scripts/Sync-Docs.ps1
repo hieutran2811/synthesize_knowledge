@@ -51,7 +51,8 @@ function Add-FrontMatter {
         $scope = (Get-VersionScope $body).Replace('\', '\\').Replace('"', '\"')
         $result = [regex]::Replace($Content, '(?m)^source_count:\s*\d+\s*$', ('source_count: {0}' -f $sourceCount))
         if ($updated -ne 'null') {
-            $result = [regex]::Replace($result, '(?m)^content_updated:\s*(?:null|\d{4}-\d{2}-\d{2})\s*$', ('content_updated: {0}' -f $updated))
+            # A legacy footer can fill a missing date, but must not overwrite an explicit newer date.
+            $result = [regex]::Replace($result, '(?m)^content_updated:[ \t]*null[ \t]*$', ('content_updated: {0}' -f $updated))
         }
         if ($scope -ne 'unspecified') {
             $result = [regex]::Replace($result, '(?m)^version_scope:\s*"unspecified"\s*$', ('version_scope: "{0}"' -f $scope))

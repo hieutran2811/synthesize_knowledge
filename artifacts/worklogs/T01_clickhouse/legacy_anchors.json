@@ -1,0 +1,625 @@
+[
+  {
+    "file": "docs/clickhouse/clickhouse_engines.md",
+    "legacy_id": "muc-luc",
+    "section": "clickhouse-table-engines",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_engines.md",
+    "legacy_id": "71-kafka-engine",
+    "section": "7-integration-engines",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_engines.md",
+    "legacy_id": "72-s3-engine",
+    "section": "7-integration-engines",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_engines.md",
+    "legacy_id": "73-postgresql-engine",
+    "section": "7-integration-engines",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_engines.md",
+    "legacy_id": "74-jdbc-mysql-engine",
+    "section": "7-integration-engines",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_engines.md",
+    "legacy_id": "81-dictionary-engine",
+    "section": "8-special-engines",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_engines.md",
+    "legacy_id": "82-buffer-engine",
+    "section": "8-special-engines",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_engines.md",
+    "legacy_id": "83-null-engine",
+    "section": "8-special-engines",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_engines.md",
+    "legacy_id": "ghi-chu-keywords-tiep-theo",
+    "section": "clickhouse-table-engines",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_functions.md",
+    "legacy_id": "muc-luc",
+    "section": "clickhouse-functions-aggregate-combinators",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_functions.md",
+    "legacy_id": "what-aggregatefunction",
+    "section": "3-mo-hinh-state-merge",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_functions.md",
+    "legacy_id": "how-ket-hop-voi-materialized-view-aggregatingmergetree",
+    "section": "3-mo-hinh-state-merge",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_functions.md",
+    "legacy_id": "em-distinct-cardinality-chon-theo-o-chinh-xactoc-o",
+    "section": "4-catalog-ham-aggregate",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_functions.md",
+    "legacy_id": "quantile-percentile",
+    "section": "4-catalog-ham-aggregate",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_functions.md",
+    "legacy_id": "top-n-arg-group",
+    "section": "4-catalog-ham-aggregate",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_functions.md",
+    "legacy_id": "array-tien-ich",
+    "section": "6-higher-order-array-functions",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_functions.md",
+    "legacy_id": "string",
+    "section": "8-string-conditional-type-conversion",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_functions.md",
+    "legacy_id": "conditional",
+    "section": "8-string-conditional-type-conversion",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_functions.md",
+    "legacy_id": "type-conversion",
+    "section": "8-string-conditional-type-conversion",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_functions.md",
+    "legacy_id": "ghi-chu-keywords-tiep-theo",
+    "section": "clickhouse-functions-aggregate-combinators",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_sql.md",
+    "legacy_id": "muc-luc",
+    "section": "clickhouse-sql-data-types",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_sql.md",
+    "legacy_id": "31-map",
+    "section": "3-maps-tuples-nested",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_sql.md",
+    "legacy_id": "32-tuple",
+    "section": "3-maps-tuples-nested",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_sql.md",
+    "legacy_id": "33-nested",
+    "section": "3-maps-tuples-nested",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_sql.md",
+    "legacy_id": "41-jsonextract-functions",
+    "section": "4-json-handling",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_sql.md",
+    "legacy_id": "42-json-data-type-v226",
+    "section": "4-json-handling",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_sql.md",
+    "legacy_id": "71-join-types",
+    "section": "7-join-types-algorithms",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_sql.md",
+    "legacy_id": "72-join-algorithms",
+    "section": "7-join-types-algorithms",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_sql.md",
+    "legacy_id": "ghi-chu-keywords-tiep-theo",
+    "section": "clickhouse-sql-data-types",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+    "legacy_id": "muc-luc",
+    "section": "clickhouse-data-ingestion-formats",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+    "legacy_id": "how-moi-insert-tao-mot-part",
+    "section": "1-write-path-vi-sao-batch-quan-trong",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+    "legacy_id": "why-too-many-parts-la-anti-pattern-1",
+    "section": "1-write-path-vi-sao-batch-quan-trong",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+    "legacy_id": "schema-inference-tu-oan-schema-tu-file",
+    "section": "9-schema-inference-default-columns",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+    "legacy_id": "cot-tinh-toan-luc-insert",
+    "section": "9-schema-inference-default-columns",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+    "legacy_id": "best-practices",
+    "section": "10-trade-offs-best-practices",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+    "legacy_id": "trade-offs",
+    "section": "10-trade-offs-best-practices",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+    "legacy_id": "ghi-chu-keywords-tiep-theo",
+    "section": "clickhouse-data-ingestion-formats",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_performance.md",
+    "legacy_id": "muc-luc",
+    "section": "clickhouse-performance-optimization",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_performance.md",
+    "legacy_id": "31-partition-design",
+    "section": "3-partitioning-strategy",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_performance.md",
+    "legacy_id": "32-partition-operations",
+    "section": "3-partitioning-strategy",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_performance.md",
+    "legacy_id": "33-ttl-data-lifecycle",
+    "section": "3-partitioning-strategy",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_performance.md",
+    "legacy_id": "41-concept-architecture",
+    "section": "4-materialized-views-incremental-aggregation",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_performance.md",
+    "legacy_id": "42-mv-with-aggregatingmergetree",
+    "section": "4-materialized-views-incremental-aggregation",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_performance.md",
+    "legacy_id": "43-chained-materialized-views",
+    "section": "4-materialized-views-incremental-aggregation",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_performance.md",
+    "legacy_id": "44-mv-caveats",
+    "section": "4-materialized-views-incremental-aggregation",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_performance.md",
+    "legacy_id": "51-concept",
+    "section": "5-projections-alternative-sort-orders",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_performance.md",
+    "legacy_id": "52-aggregate-projection",
+    "section": "5-projections-alternative-sort-orders",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_performance.md",
+    "legacy_id": "ghi-chu-keywords-tiep-theo",
+    "section": "clickhouse-performance-optimization",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_operations.md",
+    "legacy_id": "muc-luc",
+    "section": "clickhouse-operations",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_operations.md",
+    "legacy_id": "21-distributed-engine",
+    "section": "2-sharding-distributed-tables",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_operations.md",
+    "legacy_id": "22-sharding-key-design",
+    "section": "2-sharding-distributed-tables",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_operations.md",
+    "legacy_id": "23-insert-behavior",
+    "section": "2-sharding-distributed-tables",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_operations.md",
+    "legacy_id": "51-schema-changes",
+    "section": "5-alter-mutations",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_operations.md",
+    "legacy_id": "52-mutations-updatedelete",
+    "section": "5-alter-mutations",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_operations.md",
+    "legacy_id": "53-column-codec-changes",
+    "section": "5-alter-mutations",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_operations.md",
+    "legacy_id": "71-prometheus-exporter",
+    "section": "7-monitoring-prometheus-grafana",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_operations.md",
+    "legacy_id": "72-key-metrics-to-alert-on",
+    "section": "7-monitoring-prometheus-grafana",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_operations.md",
+    "legacy_id": "73-useful-queries-for-dashboard",
+    "section": "7-monitoring-prometheus-grafana",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_operations.md",
+    "legacy_id": "ghi-chu-keywords-tiep-theo",
+    "section": "clickhouse-operations",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_production.md",
+    "legacy_id": "muc-luc",
+    "section": "clickhouse-production-patterns",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_production.md",
+    "legacy_id": "21-exactly-once-ingestion",
+    "section": "2-deduplication-strategies",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_production.md",
+    "legacy_id": "51-dbt-clickhouse",
+    "section": "5-integration-dbt-superset-spark",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_production.md",
+    "legacy_id": "52-apache-superset",
+    "section": "5-integration-dbt-superset-spark",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_production.md",
+    "legacy_id": "53-spark-clickhouse",
+    "section": "5-integration-dbt-superset-spark",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_production.md",
+    "legacy_id": "81-web-analytics-yandexmetrica-style",
+    "section": "8-real-world-use-cases",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_production.md",
+    "legacy_id": "82-log-analytics-elasticsearch-alternative",
+    "section": "8-real-world-use-cases",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_production.md",
+    "legacy_id": "83-time-series-metrics",
+    "section": "8-real-world-use-cases",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_production.md",
+    "legacy_id": "84-fraud-detection",
+    "section": "8-real-world-use-cases",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_production.md",
+    "legacy_id": "ghi-chu-keywords",
+    "section": "clickhouse-production-patterns",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "muc-luc",
+    "section": "clickhouse-security-access-control",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "what-hai-co-che-access-control",
+    "section": "1-mo-hinh-bao-mat",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "why-cac-tang-phong-thu",
+    "section": "1-mo-hinh-bao-mat",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "granular-privileges",
+    "section": "3-roles-privileges-rbac",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "network",
+    "section": "8-network-tls-external-auth",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "ldap-kerberos-ssl-cert-sso-doanh-nghiep",
+    "section": "8-network-tls-external-auth",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "in-transit",
+    "section": "8-network-tls-external-auth",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Semantic mapping to the rewritten TLS/hop discussion, rather than the old parent section number"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "at-rest",
+    "section": "9-encryption",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "column-level-encryption-function",
+    "section": "9-encryption",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "checklist-production",
+    "section": "11-trade-offs-best-practices",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "trade-offs",
+    "section": "11-trade-offs-best-practices",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/clickhouse_security.md",
+    "legacy_id": "ghi-chu-keywords-tiep-theo",
+    "section": "clickhouse-security-access-control",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/roadmap.md",
+    "legacy_id": "roadmap-tong-hop-kien-thuc-clickhouse-co-ban-en-nang-cao",
+    "section": "4-inventory-moi-bai-goc-va-trang-chinh",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/roadmap.md",
+    "legacy_id": "cau-truc-thu-muc",
+    "section": "4-inventory-moi-bai-goc-va-trang-chinh",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/roadmap.md",
+    "legacy_id": "muc-luc",
+    "section": "4-inventory-moi-bai-goc-va-trang-chinh",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/roadmap.md",
+    "legacy_id": "bo-sung-2026-06-lap-gap-chuyen-gia-4-cum",
+    "section": "4-inventory-moi-bai-goc-va-trang-chinh",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/roadmap.md",
+    "legacy_id": "chu-thich-trang-thai",
+    "section": "4-inventory-moi-bai-goc-va-trang-chinh",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/roadmap.md",
+    "legacy_id": "quick-reference-clickhouse-vs-alternatives",
+    "section": "4-inventory-moi-bai-goc-va-trang-chinh",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/roadmap.md",
+    "legacy_id": "clickhouse-architecture-overview",
+    "section": "4-inventory-moi-bai-goc-va-trang-chinh",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  },
+  {
+    "file": "docs/clickhouse/roadmap.md",
+    "legacy_id": "mergetree-engine-family",
+    "section": "4-inventory-moi-bai-goc-va-trang-chinh",
+    "baseline": "Git HEAD heading IDs; internal links are also validated by MkDocs",
+    "mapping": "Owning legacy H2 mapped to corresponding canonical section; roadmap structural aliases map to inventory"
+  }
+]

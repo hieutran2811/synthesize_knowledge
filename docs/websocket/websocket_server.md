@@ -3,7 +3,7 @@ title: "WebSocket Server Implementations"
 topic: websocket
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 5
@@ -14,11 +14,11 @@ source_count: 5
 
 ## Mục lục
 1. [Browser WebSocket API (Client-side)](#1-browser-websocket-api-client-side)
-2. [Node.js – ws library (Raw WebSocket)](#2-nodejs--ws-library-raw-websocket)
-3. [Socket.IO – Rooms, Namespaces, Events](#3-socketio--rooms-namespaces-events)
-4. [Spring WebSocket + STOMP + SockJS](#4-spring-websocket--stomp--sockjs)
-5. [Go – Gorilla WebSocket](#5-go--gorilla-websocket)
-6. [So sánh & Trade-offs](#6-so-sánh--trade-offs)
+2. [Node.js – ws library (Raw WebSocket)](#2-nodejs-ws-library-raw-websocket)
+3. [Socket.IO – Rooms, Namespaces, Events](#3-socketio-rooms-namespaces-events)
+4. [Spring WebSocket + STOMP + SockJS](#4-spring-websocket-stomp-sockjs)
+5. [Go – Gorilla WebSocket](#5-go-gorilla-websocket)
+6. [So sánh & Trade-offs](#6-so-sanh-trade-offs)
 
 ---
 

@@ -1,0 +1,52 @@
+{
+  "created_utc": "2026-12-11T00:59:02.589512+00:00",
+  "scope": "Documentation corrections F04-F06; SQL/Python/XML unchanged since runtime and 74 offline tests",
+  "unchanged_code_test_evidence": "artifacts/worklogs/T01_clickhouse/runtime_gates.json",
+  "results": {
+    "docs_validator": {
+      "argv": [
+        "powershell",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "scripts/Test-Docs.ps1",
+        "-DocsPath",
+        "D:\\MyProject\\synthesize_knowledge\\docs",
+        "-Strict",
+        "-MaxWarningOutput",
+        "0"
+      ],
+      "exit_code": 0,
+      "stdout": "Docs: 407; topics: 21; internal links: 3708\nNeeds review: 362; files over 1000 lines: 71; version-sensitive without sources: 75\nUnspecified version scopes: 317\nWARNING: Suppressed 463 additional warning(s); use the backlog and targeted scans for details.\nValidation passed with 463 warning(s).\n",
+      "stderr": ""
+    },
+    "mkdocs_strict": {
+      "argv": [
+        "D:\\MyProject\\synthesize_knowledge\\.venv\\Scripts\\python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "mkdocs",
+        "build",
+        "--strict",
+        "--site-dir",
+        "C:\\Users\\Admin\\AppData\\Local\\Temp\\t01-review-fixes-ygiyi_cj"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "\n │  ⚠  Warning from the Material for MkDocs team\n │\n │  MkDocs 2.0, the underlying framework of Material for MkDocs,\n │  will introduce backward-incompatible changes, including:\n │\n │  × All plugins will stop working – the plugin system has been removed\n │  × All theme overrides will break – the theming system has been rewritten\n │  × No migration path exists – existing projects cannot be upgraded\n │  × Closed contribution model – community members can't report bugs\n │  × Currently unlicensed – unsuitable for production use\n │\n │  Our full analysis:\n │\n │  https://squidfunk.github.io/mkdocs-material/blog/2026/02/18/mkdocs-2.0/\n\nINFO    -  Cleaning site directory\nINFO    -  Building documentation to directory: C:\\Users\\Admin\\AppData\\Local\\Temp\\t01-review-fixes-ygiyi_cj\nINFO    -  Documentation built in 18.70 seconds\n"
+    },
+    "diff_check": {
+      "argv": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "warning: in the working copy of 'docs/MAINTENANCE_BACKLOG.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_engines.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_functions.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_fundamentals.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_ingestion_formats.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_operations.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_performance.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_production.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_query_execution.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_security.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_sql.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/roadmap.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/java/roadmap.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/kafka/roadmap.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/kafka/streams/connect.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/mongodb/roadmap.md', CRLF will be replaced by LF the next time Git touches it\n"
+    }
+  },
+  "all_passed": true
+}

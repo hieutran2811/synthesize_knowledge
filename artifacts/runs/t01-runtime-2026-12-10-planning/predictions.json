@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-10",
+  "project": "knowledge-clickhouse-t01-runtime1",
+  "environment": "Docker Desktop 4.38.0 / Engine27.5.1 / 20CPU /16681119744bytes shared RAM / Windows host with WSL2 Linux daemon",
+  "stage": "predictions recorded BEFORE executing SQL",
+  "predictions": {
+    "S01": "two262144row tables, versions raw3/sum60 vs FINAL2/sum50; tenant-first expected stronger pruning for tenant filter",
+    "S02": "MV payload300 while source latest200; source merge leaves target300",
+    "S03": "avg20; mutable sums31 then11; forced TTL leaves future row",
+    "S04": "each value17 count128; projection on/off count2048 sum104368; ALL sum200 vs ANY100; selection must be read from EXPLAIN",
+    "S05": "each reader sees only own tenant; secret/insert/admin and constraint override must fail with expected error classes",
+    "S06": "restored two rows sum30 while updated source sum120",
+    "C01": "stopped fetch keeps ch2 one row despite two rows on ch1; START/SYNC catches up to two sum30"
+  },
+  "files_before": [
+    {
+      "path": "docs/clickhouse/labs/01_mergetree.sql",
+      "sha256": "58b4f082876cfe6c24ce9a0817561e8eefaf8de570989841d90a031a43a49225"
+    },
+    {
+      "path": "docs/clickhouse/labs/02_mv_versions.sql",
+      "sha256": "d44fae9e78f0e0f7bda919a3e2f50919ddcff2b92e09841b54ecef05a95d9e60"
+    },
+    {
+      "path": "docs/clickhouse/labs/03_lifecycle.sql",
+      "sha256": "a9e33430f43cf3309221ecd19d9ea5972fd3dd23a6afc3abfd9755d7a3dca4b5"
+    },
+    {
+      "path": "docs/clickhouse/labs/04_indexes_joins.sql",
+      "sha256": "2eca67a788811bd454b4613259dd2e81612b9d23cd8577b2e0d68ab3c464e6ac"
+    },
+    {
+      "path": "docs/clickhouse/labs/05_access.sql",
+      "sha256": "9301fbab30a31922e1e7213a2074ca49ba5ed2e77c0ba7a390b644b4b5d40cd7"
+    },
+    {
+      "path": "docs/clickhouse/labs/06_backup.sql",
+      "sha256": "520e986654489ffd76973fbfba06570ebcea19d19d00704889180185e20dcb3d"
+    },
+    {
+      "path": "docs/clickhouse/labs/07_cluster.sql",
+      "sha256": "9abaa605ac457165a2e10f97290a09b183a39fe5d32b0de120169205327fd2d6"
+    },
+    {
+      "path": "docs/clickhouse/labs/compose.yaml",
+      "sha256": "1e19718aba6399a9de32306534ddd175093818a26df5344a3f6c142b4cd73992"
+    },
+    {
+      "path": "docs/clickhouse/labs/config/keeper.xml",
+      "sha256": "54b99c7474ac8076dc43f18474822283236aab70eab1b745484c23d844cdd00f"
+    },
+    {
+      "path": "docs/clickhouse/labs/config/server.xml",
+      "sha256": "e2173a6e559bdedb21391839917dba47e185f7281e684d9cfb4b4ea84bebdd54"
+    },
+    {
+      "path": "docs/clickhouse/labs/run_lab.py",
+      "sha256": "c1cc20ac699b39d7a7434d14de87131fe0fa51649c8f1ec0d2f59fe80b03818c"
+    }
+  ],
+  "scope_limits": [
+    "No SQL Server/Flink production connection",
+    "No full E2E p95 evidence",
+    "No physical power-loss/TLS/upgrade proof from these fixtures"
+  ]
+}

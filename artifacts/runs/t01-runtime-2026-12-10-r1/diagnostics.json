@@ -1,0 +1,13 @@
+{
+  "diagnosis": "Inherited default localhost cluster makes both workers contend for one Keeper ephemeral host identity; verify fixed run removes inherited cluster.",
+  "query": "SELECT DISTINCT cluster,host_name,is_local FROM system.clusters FORMAT JSONEachRow; SELECT host,status,exception_code FROM system.distributed_ddl_queue FORMAT JSONEachRow",
+  "exit_code": 0,
+  "stdout": "{\"cluster\":\"default\",\"host_name\":\"localhost\",\"is_local\":1}\n{\"cluster\":\"t01\",\"host_name\":\"ch1\",\"is_local\":1}\n{\"cluster\":\"t01\",\"host_name\":\"ch2\",\"is_local\":0}\n{\"host\":\"ch1\",\"status\":\"Finished\",\"exception_code\":0}\n{\"host\":\"ch2\",\"status\":\"Finished\",\"exception_code\":0}\n{\"host\":\"ch1\",\"status\":\"Finished\",\"exception_code\":0}\n{\"host\":\"ch2\",\"status\":\"Finished\",\"exception_code\":0}\n",
+  "stderr": "",
+  "ddl_worker_error_lines": [
+    "2026.12.10 14:11:09.437868 [ 760 ] {} <Error> DDLWorker: An error occurred when markReplicasActive: : Code: 49. DB::Exception: Ephemeral node /clickhouse/task_queue/replicas/localhost:9000/active still exists after 90s, probably it's owned by someone else. Either session_timeout_ms in client's config is different from server's config or it's a bug. Node data: '655540b8-b8d9-47bc-a12d-d99e0e19487a'. (LOGICAL_ERROR), Stack trace (when copying this message, always include the lines below):",
+    "2026.12.10 14:12:46.743043 [ 760 ] {} <Error> DDLWorker: An error occurred when markReplicasActive: : Code: 49. DB::Exception: Ephemeral node /clickhouse/task_queue/replicas/localhost:9000/active still exists after 90s, probably it's owned by someone else. Either session_timeout_ms in client's config is different from server's config or it's a bug. Node data: '655540b8-b8d9-47bc-a12d-d99e0e19487a'. (LOGICAL_ERROR), Stack trace (when copying this message, always include the lines below):"
+  ],
+  "primary_source": "https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Interpreters/DDLWorker.cpp",
+  "scope": "lab runtime1 only; original timeout result retained"
+}

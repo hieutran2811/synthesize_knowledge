@@ -2,29 +2,29 @@
 title: "Tổng Hợp Kiến Thức SQL Server"
 topic: sqlserver
 level: mixed
-review_status: needs_review
-content_updated: 2026-07-30
+review_status: in_review
+content_updated: 2026-12-11
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "SQL Server 2022 self-managed là profile người dùng; 2025 đối chiếu riêng; patch/edition/OS chưa xác nhận; T02 đang rà"
+source_count: 8
 ---
 # Tổng Hợp Kiến Thức SQL Server
 
 > 📖 Tra cứu nhanh: [SQL Server Glossary](glossary.md) · Mục lục đầy đủ: [roadmap.md](roadmap.md)
 >
-> Phạm vi: **SQL Server 2022 (16.x)** và **SQL Server 2025 (17.x)**, chạy trên Windows và Linux/container.
+> Phạm vi người dùng: **SQL Server 2022 (16.x)**; các mục **2025 (17.x)** thuộc profile khác. T02 đang rà đủ 17 tài liệu, chưa có runtime SQL Server hay review topic hoàn tất. Bản hiện tại đã sửa lớp tổng quan/durability/isolation; các bài được liên kết vẫn cần đọc xét và kiểm chứng trong T02.
 
 ---
 
 ## 1. SQL Server là gì, và nó phù hợp ở đâu
 
-SQL Server là RDBMS của Microsoft: engine quan hệ, giao thức TDS, ngôn ngữ T-SQL. Từ phiên bản 2017 nó chạy trên Linux và container với **cùng engine** như Windows, nên lựa chọn nền tảng giờ là quyết định vận hành, không phải quyết định về năng lực.
+SQL Server là hệ quản trị cơ sở dữ liệu quan hệ của Microsoft, dùng T-SQL và giao thức kết nối TDS. Nó có bản chạy trên Windows và Linux/container nhưng danh sách tính năng/hỗ trợ không hoàn toàn giống nhau. Đối chiếu [edition và tính năng SQL Server 2022 trên Linux](https://learn.microsoft.com/en-us/sql/linux/sql-server-linux-editions-and-components-2022?view=sql-server-ver16) theo profile thực; không dùng một lab Developer để suy mọi capability có trong edition production.
 
 Điểm mạnh thực tế khiến nó được chọn:
 
 | Điểm mạnh | Chi tiết |
 |---|---|
-| Optimizer và công cụ chẩn đoán chín | Query Store, IQP, execution plan chi tiết — mức trưởng thành hàng đầu trong nhóm RDBMS |
+| Query planning và chẩn đoán | Query Store, IQP và execution plan hỗ trợ chọn/so sánh cách thực thi theo điều kiện tính năng |
 | HA/DR đầy đủ trong một sản phẩm | Always On AG với readable secondary, FCI, log shipping |
 | Bảo mật nhiều lớp có sẵn | TDE, Always Encrypted, RLS, DDM, Ledger, Audit |
 | HTAP thực dụng | Rowstore + columnstore trên cùng bảng, batch mode |
@@ -57,9 +57,9 @@ SNI → SQLOS (cooperative scheduling: scheduler / worker / task)
 
 Ba câu chốt để nhớ toàn bộ sơ đồ này:
 
-1. **Durability đến từ transaction log, không từ data file.** Commit trả về khi log đã bền; data file cập nhật sau, bởi checkpoint.
-2. **Mọi I/O theo page 8KB, không theo row.** Vì thế row hẹp, index hẹp và nén đều là đòn bẩy hiệu năng.
-3. **Optimizer là cost-based, dựa trên statistics.** Sai estimate là gốc của phần lớn plan tệ — không phải "SQL viết dở".
+1. **Fully durable commit chờ log được flush; data page có thể được ghi sau.** WAL bảo vệ thứ tự log/data; delayed durability cho phép báo commit trước khi log được flush, đổi lại rủi ro mất phần chưa bền. Nguồn: [log architecture](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-log-architecture-and-management-guide?view=sql-server-ver16), [durability modes](https://learn.microsoft.com/en-us/sql/relational-databases/logs/control-transaction-durability?view=sql-server-ver16).
+2. **Data/index pages có kích thước 8 KiB; không phải mọi IO/log record đều 8 KiB.** Một IO có thể phục vụ nhiều page; log file có cấu trúc khác data file. Nguồn: [pages/extents](https://learn.microsoft.com/en-us/sql/relational-databases/pages-and-extents-architecture-guide?view=sql-server-ver16).
+3. **Plan dựa vào dữ liệu ước lượng và những access path khả dụng.** Estimate sai là một giả thuyết cần so với actual rows; còn phải xét index, grant/spill, concurrency và tài nguyên. Nguồn: [index architecture/design](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-index-design-guide?view=sql-server-ver16).
 
 Chi tiết: [architecture.md](fundamentals/architecture.md).
 
@@ -90,15 +90,15 @@ Chi tiết: [architecture.md](fundamentals/architecture.md).
 
 Nếu chỉ nhớ được mười điều, đây là mười điều có tác động lớn nhất trong thực tế:
 
-1. **Bật RCSI** cho database OLTP production. Reader không còn block writer, và không cần sửa một dòng code ứng dụng. → [transactions.md](fundamentals/transactions.md) mục 4.3
-2. **Bật Query Store**. Không có nó, mọi câu hỏi "hôm qua nhanh hơn" đều không trả lời được. → [query_optimization.md](performance/query_optimization.md) mục 4
-3. **FULL recovery model thì phải có job `BACKUP LOG`**. Đây là sự cố hết đĩa log phòng được 100%. → [backup_recovery.md](administration/backup_recovery.md) mục 2
-4. **Implicit conversion là nguyên nhân #1 của "có index mà vẫn scan"**. Với Java, thường là `sendStringParametersAsUnicode`. → [jdbc_java.md](integration/jdbc_java.md) mục 3
+1. **Chọn isolation theo invariant và interleaving của ứng dụng.** RCSI cung cấp snapshot theo statement cho READ COMMITTED, có thể giảm xung đột đọc/ghi dữ liệu nhưng không loại mọi lock hay writer contention; cần đo version retention và kiểm tra logic từng dựa vào blocking. Nguồn: [locking/row versioning](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16). → [transactions.md](fundamentals/transactions.md)
+2. **Kiểm tra Query Store capture/retention và dữ liệu thực đang có.** Nó hỗ trợ so lịch sử query/plan/runtime, không thay mọi telemetry hoặc lưu mọi execution bất kể cấu hình. Nguồn: [Query Store](https://learn.microsoft.com/en-us/sql/relational-databases/performance/monitoring-performance-by-using-the-query-store?view=sql-server-ver16). → [query_optimization.md](performance/query_optimization.md)
+3. **FULL recovery cần chiến lược log backup và theo dõi nguyên nhân giữ log.** Backup không tự giải quyết transaction dài, capture/replication bị kẹt hoặc storage không đủ. → [backup_recovery.md](administration/backup_recovery.md)
+4. **Implicit conversion là một giả thuyết khi có index nhưng vẫn scan.** Kiểm tra kiểu parameter/cột, plan, cardinality và độ chọn lọc; không gán thứ hạng nguyên nhân khi chưa đo. → [jdbc_java.md](integration/jdbc_java.md)
 5. **Thiết kế index từ query shape theo ESR**, không từ danh sách cột. → [indexing.md](fundamentals/indexing.md) mục 2
 6. **Transaction phải ngắn và không bao trọn lời gọi bên ngoài.** Đây là nguyên nhân blocking phổ biến nhất. → [transactions.md](fundamentals/transactions.md) mục 2.2
-7. **Ứng dụng phải retry 1205/1222/3960 với backoff có jitter.** Deadlock không loại bỏ được hoàn toàn. → [transactions.md](fundamentals/transactions.md) mục 7.4
+7. **Retry theo trạng thái transaction và khả năng lặp an toàn của toàn công việc.** Phân biệt deadlock victim, lock timeout, update conflict và mất response sau commit; rollback/đối soát trước retry, tránh lặp tác dụng bên ngoài. → [transactions.md](fundamentals/transactions.md), [JDBC](integration/jdbc_java.md)
 8. **Đo restore, không chỉ đo backup.** RTO công bố phải dựa trên thời gian restore đã đo. → [backup_recovery.md](administration/backup_recovery.md) mục 8
-9. **Always On không thay thế backup.** `DELETE` sai được replicate trong vài mili giây. → [ha_dr.md](administration/ha_dr.md) mục 1
+9. **Always On không thay thế backup.** Thao tác xóa sai có thể được sao chép; tốc độ và cut phục hồi phải đo theo cấu hình, không gán một độ trễ cố định. → [ha_dr.md](administration/ha_dr.md)
 10. **Tuning theo tổng thời gian, không theo thời gian trung bình.** Query 5ms chạy 2000 lần/giây tốn nhiều hơn query 60s chạy một lần. → [query_optimization.md](performance/query_optimization.md) mục 10
 
 ---
@@ -132,7 +132,7 @@ Bản tổng hợp; chi tiết từng mục ở file tương ứng.
 ```text
 Cấu hình engine
 □ max server memory đặt tường minh, chừa cho OS
-□ MAXDOP theo core mỗi NUMA node; cost threshold for parallelism 30–50
+□ MAXDOP/cost threshold dựa trên topology, workload và phép đo, không áp preset vô điều kiện
 □ tempdb: nhiều file bằng nhau, pre-size, trên storage nhanh
 □ Autogrowth theo MB tuyệt đối
 □ Instant File Initialization bật
@@ -145,9 +145,9 @@ Cấu hình engine
 □ DR drill hàng tháng (tự động) + hàng quý (có người)
 
 Concurrency
-□ RCSI bật
+□ Isolation đã chọn theo invariant/interleaving; RCSI được thử nếu phù hợp
 □ Cân nhắc ADR nếu có transaction dài hoặc cần RTO ổn định
-□ Ứng dụng có retry cho 1205/1222/3960
+□ Ứng dụng phân loại lỗi, trạng thái transaction và unknown outcome trước retry
 
 Quan sát
 □ Query Store bật, SIZE_BASED_CLEANUP_MODE = AUTO
@@ -184,7 +184,7 @@ Bảo mật
 | Mã hóa client-side | Always Encrypted | Extension | TDE + Data Redaction | Không tương đương |
 | Chi phí license | Theo core, đáng kể | Miễn phí | Cao | Miễn phí / thương mại |
 
-Khác biệt tư duy quan trọng nhất khi port ứng dụng: **PostgreSQL/Oracle mặc định MVCC, SQL Server mặc định locking**. Một ứng dụng chuyển từ PostgreSQL sang SQL Server mà không bật RCSI sẽ gặp blocking chưa từng thấy ở nguồn.
+Khi port ứng dụng, phải kiểm tra isolation thực của từng database và transaction. Không suy chỉ bật RCSI sẽ giữ mọi semantics của engine nguồn hoặc loại mọi blocking. Bảng so sánh trên là định hướng đọc, chưa thay hồ sơ compatibility/edition của T02.
 
 ---
 
@@ -196,8 +196,34 @@ Ba nguyên tắc xuyên suốt toàn bộ tài liệu:
 
 1. **Đo trước, sửa sau.** Ghi `logical reads`, `CPU time`, `elapsed time` trước và sau mỗi thay đổi. "Nhanh hơn" không phải một kết luận kiểm chứng được.
 2. **Sửa một thứ mỗi lần.** Bật ba tính năng cùng lúc rồi thấy hiệu năng đổi thì không biết cái nào có tác dụng.
-3. **Biện pháp tạm phải có ngày review.** Force plan, hint, `OPTION (RECOMPILE)` đều là nợ kỹ thuật nếu không ai biết vì sao chúng ở đó.
+3. **Biện pháp tạm phải có ngày review.** Force plan, hint, `OPTION (RECOMPILE)` đều cần lý do, phép đo và điều kiện gỡ.
+
+### Lần một thay đổi xuyên nguồn và CDC
+
+Tenant7 có order42, amount100; transaction đổi amount thành120. **Dirty page** là data page trong RAM đã sửa và chưa ghi bản tương ứng xuống data file; **log record** mô tả thay đổi phục vụ recovery. Bản đồ ở mục2 là trách nhiệm, không là call graph đã debug.
+
+```text
+UPDATE → tìm/sửa row theo plan và concurrency contract
+       → tạo log, dirty pages → commit theo durability mode → response
+Transaction log → capture process CDC → change tables → consumer
+```
+
+CDC đọc thông tin từ transaction log và đưa vào change tables qua capture process; consumer đọc thay đổi trong khoảng LSN hợp lệ. **LSN** là vị trí trong log, không là timestamp chung của cả pipeline. Commit, change table xuất hiện, Debezium phát record và ClickHouse query đúng là các mốc riêng. Nguồn: [CDC data flow](https://learn.microsoft.com/en-us/sql/relational-databases/track-changes/about-change-data-capture-sql-server?view=sql-server-ver16).
+
+Vì vậy pipeline SQL Server2022 → CDC/Debezium → Kafka → Flink → JDBC/HTTP8123 → ClickHouse cần đối soát từng frontier, order/replay/delete và query visibility. Mục tiêu p95 commit→query đúng ≤10 giây chưa được đo. Phần xuyên hệ thống ở [pipeline](../data_pipeline/roadmap.md); cơ chế capture tại [SQL Server/Debezium](../data_pipeline/sqlserver_debezium.md).
+
+### Tự giảng, dự đoán và sửa mô hình
+
+Đóng bài, giải thích UPDATE order42 từ amount100 thành120 qua page/log/commit/capture. Nếu nhầm bền vững với data file mới, quay lại mục2; nếu nhầm reader visibility với commit, đọc mục4 và bài transaction; nếu lấy commit làm CDC ACK, đọc luồng ngay trên.
+
+Trước khi mở đối chiếu: fully durable commit đã trả thành công nhưng data page tương ứng chưa flush, crash lúc này có nhất thiết mất update không? Bác bỏ “RCSI làm mọi giao dịch hết blocking”. Biến thể: delayed durability bật, còn capture dừng lâu hơn validity window — hai rủi ro khác nhau ở tầng nào?
+
+??? note "Đối chiếu sau khi tự làm"
+
+    Fully durable commit dựa vào log đã flush theo contract, không đợi data page tương ứng. RCSI không loại writer conflicts hoặc mọi lock. Delayed durability thay điều kiện bền của commit; capture/retention thay khả năng xuất/đọc change history. Viết lại bằng lời của mình, rồi thêm trường hợp response commit bị mất: nêu hai outcome có thể và bằng chứng cần trước retry.
+
+Core engine SQL Server không có source công khai để tự dựng call graph như ClickHouse. T02 dùng kiến trúc chính thức cùng plan/DMV/CDC transitions thực nghiệm; chưa có SQL Server runtime output trong đợt này. Không dùng source-reading của client hoặc build tài liệu thay bằng chứng engine và năng lực người học.
 
 ---
 
-*Cập nhật lần cuối: 2026-07-30*
+*Cập nhật lần cuối: 2026-12-11*

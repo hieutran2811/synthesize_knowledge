@@ -2,19 +2,48 @@
 title: "Roadmap – SQL Server Knowledge"
 topic: sqlserver
 level: mixed
-review_status: needs_review
-content_updated: 2026-07-30
+review_status: in_review
+content_updated: 2026-12-11
 last_verified: null
-version_scope: "SQL Server 2022 (16"
+version_scope: "T02: SQL Server 2022 self-managed là profile người dùng; edition/patch/OS chưa pin; 2025 tách riêng; đang biên soạn"
 source_count: 0
 ---
 # Roadmap – SQL Server Knowledge
 
 > 📖 Tra cứu nhanh: [SQL Server Glossary](glossary.md)
+
+> **T02 bắt đầu ngày 2026-12-11:** kiểm kê 17 tài liệu/9116 dòng trước sửa; dấu ✅ chỉ cho biết có nội dung cũ, không là đạt Definition of Done. Bài tổng quan đã bắt đầu sửa durability/isolation/CDC và Feynman; ma trận dưới là phân công cùng khoảng trống, chưa xác nhận mọi bài đạt. Xem [khung chung](../learning_framework.md) và [backlog](../MAINTENANCE_BACKLOG.md#ke-hoach-bo-sung-toan-du-an-va-review-oc-lap).
 >
-> Phạm vi chính: **SQL Server 2022 (16.x)** và **SQL Server 2025 (17.x)**. Khác biệt giữa hai version line được ghi rõ tại nơi liên quan. Đã chuẩn hóa **14/14 chủ đề**.
+> Profile chính: **SQL Server 2022 (16.x)**, bản thân edition/CU/OS/compatibility level còn cần xác nhận. **2025 (17.x)** là bài đối chiếu riêng, không gán tính năng/default của nó cho hệ người dùng. Chưa nghiệm thu runtime SQL Server hay review độc lập toàn topic.
+
+## T02 — ma trận triển khai I01–I16
+
+Inventory trước sửa và hash nằm tại `artifacts/worklogs/T02_sqlserver/inventory.json`; ứng viên rủi ro và nguồn bắt đầu tại `initial_risks_and_sources.json`. Mọi file đều được đưa vào phạm vi, gồm roadmap/glossary/modern; không chỉ review bài mới. Trạng thái hiện tại là **một phần**, chưa có topic acceptance.
+
+| ID | Bài chính | Việc cần hoàn tất / bằng chứng còn thiếu |
+|---|---|---|
+| I01 bài toán/ranh giới | [Tổng quan](sqlserver_knowledge.md), [2025](modern/sqlserver_2025.md) | Invariant OLTP/OLAP, giới hạn edition/platform; tổng quan đã sửa một phần, workload user chưa pin |
+| I02 mô hình/kiểu | [Glossary](glossary.md), [T-SQL](fundamentals/tsql_advanced.md), [JDBC](integration/jdbc_java.md) | Page/log/row/version/LSN, NULL/time/precision/collation và driver round-trip; chưa rà đủ |
+| I03 kiến trúc | [Architecture](fundamentals/architecture.md), [platform](platform/linux_containers.md) | Network/query/SQLOS/storage trách nhiệm, không giả serial call graph; OS/engine capability chưa audit |
+| I04 biểu diễn | [Architecture](fundamentals/architecture.md), [index](fundamentals/indexing.md) | Rowstore page/extent/B+tree, columnstore/delta/delete bitmap; quan sát file/page/plan chưa chạy |
+| I05 trace yêu cầu | [Architecture](fundamentals/architecture.md), [data movement](integration/data_movement.md) | UPDATE→log/commit→capture→change table; mới sửa bản đồ tổng quan, cần trace thực nghiệm |
+| I06 thuật toán | [Optimizer](performance/query_optimization.md), [index](fundamentals/indexing.md) | Estimate/plan reuse/join/grant/spill/feedback theo compat; source và counterexamples chưa đủ |
+| I07 lifecycle | [Architecture](fundamentals/architecture.md), [partition](performance/partitioning.md), [CDC](integration/data_movement.md) | Checkpoint/ghost/version/ADR cleanup, stats/index lifecycle và CDC retention; cần phép thử nhỏ |
+| I08 concurrency | [Transactions](fundamentals/transactions.md), [T-SQL](fundamentals/tsql_advanced.md) | Lock/latch/RCSI/SNAPSHOT, lost update/deadlock/MERGE/timeout; bỏ khuyến nghị tuyệt đối, kiểm tra hai session |
+| I09 phân tán | [HA/DR](administration/ha_dr.md), [JDBC](integration/jdbc_java.md) | Harden/redo/ACK, failover/listener, retry và unknown outcome; topology/fault evidence chưa có |
+| I10 tài nguyên | [Optimizer](performance/query_optimization.md), [monitoring](performance/monitoring_troubleshooting.md), [platform](platform/linux_containers.md) | CPU/worker/memory/IO/log/tempdb/PVS pressure, mô hình và metrics bác bỏ; không dùng preset vô điều kiện |
+| I11 recovery | [Backup](administration/backup_recovery.md), [HA/DR](administration/ha_dr.md), [architecture](fundamentals/architecture.md) | Crash/ADR, backup chain/cert/log/fence, restore/failover và RPO/RTO có môi trường; chưa chạy |
+| I12 security | [Security](administration/security.md), [JDBC](integration/jdbc_java.md) | Auth/ownership chain/RLS/DDM/TDE/AE/TLS/permissions, positive và deny tests theo identity; chưa nghiệm thu |
+| I13 quan sát | [Monitoring](performance/monitoring_troubleshooting.md), [optimizer](performance/query_optimization.md) | Wait delta/query plan/Query Store/DMV/XEvents nối giả thuyết cạnh tranh; chưa có log runtime |
+| I14 phiên bản | [Platform](platform/linux_containers.md), [2025](modern/sqlserver_2025.md), [roadmap này](roadmap.md) | Sửa scope metadata bị cụt, edition/CU/compat support matrix, image/JAR/digest; chưa pin lab/deployment |
+| I15 tích hợp | [Data movement](integration/data_movement.md), [JDBC](integration/jdbc_java.md), [pipeline](../data_pipeline/roadmap.md) | CT/CDC/outbox, snapshot/retention/schema/types và retry; canonical giao thức xuyên hệ ở pipeline |
+| I16 thực nghiệm/source | [Architecture](fundamentals/architecture.md), [transactions](fundamentals/transactions.md), [CDC](integration/data_movement.md) | Core engine đóng source: N/A cho audit symbol/call graph; thay bằng vendor contract + plan/DMV/CDC transition có pin build. Chưa có runtime output |
+
+Thứ tự batch: tổng quan/architecture/transactions → index/T-SQL/optimizer → CDC/JDBC → lifecycle/diagnostics/platform → backup/HA/security/2025 → reconcile glossary/roadmap và review toàn bộ 17 file bởi một agent độc lập. Khi có lab phải lưu prediction trước, actual build/digest/config, output, sai lệch và cleanup; không dùng unit tests/build làm bằng chứng engine. Mục tiêu pipeline **p95 commit→query đúng ≤10 giây** được nghiệm thu riêng theo [hợp đồng pipeline](../data_pipeline/pipeline_contracts.md).
 
 ## Cấu trúc thư mục
+
+Với hệ đang dùng SQL Server 2022 → CDC/Debezium → Kafka → Flink → ClickHouse JDBC/HTTP, đọc [lộ trình xuyên pipeline](../data_pipeline/roadmap.md) và [source capture/snapshot/recovery](../data_pipeline/sqlserver_debezium.md). Phạm vi này tách SQL Server CDC với PostgreSQL replication slot và với các tính năng riêng của SQL Server 2025.
 
 ```text
 sqlserver/
@@ -174,7 +203,7 @@ FROM sys.databases WHERE database_id > 4;
 
 ## Chú thích trạng thái
 
-- ✅ Hoàn thành – đã chuẩn hóa theo phiên bản mục tiêu
+- ✅ Đã có nội dung; trạng thái kiểm chứng xem `review_status` của từng bài.
 - 🟡 Đã có nội dung nhưng cần rà soát/version hóa
 - 🔄 Đang làm
 - ⬜ Chưa làm
@@ -197,7 +226,7 @@ FROM sys.databases WHERE database_id > 4;
 
 ---
 
-*Cập nhật lần cuối: 2026-07-30*
+*Cập nhật lần cuối: 2026-12-03*
 
 ---
 

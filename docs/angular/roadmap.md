@@ -3,7 +3,7 @@ title: "Roadmap Tổng Hợp Kiến Thức Angular – Cơ Bản đến Nâng Ca
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -11,6 +11,8 @@ source_count: 0
 # Roadmap Tổng Hợp Kiến Thức Angular – Cơ Bản đến Nâng Cao
 
 > Thuật ngữ: [Glossary](glossary.md).
+
+> **Trạng thái rà soát 2026-12-10:** dấu ✅ trong mục lục chỉ cho biết đã có nội dung; chưa xác nhận đạt Definition of Done. Ma trận I01–I16 chưa được lập cho chủ đề này; cần rà từng cơ chế, bằng chứng và bài Feynman theo [khung chung](../learning_framework.md). Xem [kết quả audit](../MAINTENANCE_BACKLOG.md#ra-soat-rule-ngay-2026-12-10).
 
 ## Cấu trúc thư mục
 ```
@@ -65,7 +67,7 @@ angular/
 ---
 
 ## Chú thích trạng thái
-- ✅ Hoàn thành
+- ✅ Đã có nội dung; trạng thái kiểm chứng xem `review_status` của từng bài.
 - 🔄 Đang làm
 - ⬜ Chưa làm
 

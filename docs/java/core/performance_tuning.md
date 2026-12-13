@@ -3,7 +3,7 @@ title: "Java Performance Tuning & Profiling"
 topic: java
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 1
@@ -13,13 +13,13 @@ source_count: 1
 > 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
 
 ## Mục lục
-1. [JVM Tuning – Key Flags](#1-jvm-tuning--key-flags)
-2. [GC Tuning – Garbage Collector Selection](#2-gc-tuning--garbage-collector-selection)
-3. [JFR & JMC – Java Flight Recorder](#3-jfr--jmc--java-flight-recorder)
-4. [async-profiler – CPU & Memory Profiling](#4-async-profiler--cpu--memory-profiling)
-5. [JMH – Microbenchmarking](#5-jmh--microbenchmarking)
+1. [JVM Tuning – Key Flags](#1-jvm-tuning-key-flags)
+2. [GC Tuning – Garbage Collector Selection](#2-gc-tuning-garbage-collector-selection)
+3. [JFR & JMC – Java Flight Recorder](#3-jfr-jmc-java-flight-recorder)
+4. [async-profiler – CPU & Memory Profiling](#4-async-profiler-cpu-memory-profiling)
+5. [JMH – Microbenchmarking](#5-jmh-microbenchmarking)
 6. [Common Performance Anti-patterns](#6-common-performance-anti-patterns)
-7. [HikariCP & Database Performance](#7-hikaricp--database-performance)
+7. [HikariCP & Database Performance](#7-hikaricp-database-performance)
 8. [Memory Optimization Patterns](#8-memory-optimization-patterns)
 
 ---

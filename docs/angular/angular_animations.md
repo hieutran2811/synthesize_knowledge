@@ -3,7 +3,7 @@ title: "Angular Animations – @angular/animations Deep Dive"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: 2026-06-04
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -15,14 +15,14 @@ source_count: 0
 > Bổ trợ cho [angular_material_cdk_a11y.md](angular_material_cdk_a11y.md) (animation cho dialog/menu) và [angular_performance_production.md](angular_performance_production.md) (hiệu năng render).
 
 ## Mục lục
-1. [Animations là gì & khi nào cần (What & Why)](#1-animations-là-gì--khi-nào-cần)
-2. [Setup & building blocks](#2-setup--building-blocks)
-3. [State & Transition](#3-state--transition)
-4. [:enter / :leave (void)](#4-enter--leave)
+1. [Animations là gì & khi nào cần (What & Why)](#1-animations-la-gi-khi-nao-can)
+2. [Setup & building blocks](#2-setup-building-blocks)
+3. [State & Transition](#3-state-transition)
+4. [:enter / :leave (void)](#4-enter-leave)
 5. [Keyframes, group, sequence, stagger](#5-keyframes-group-sequence-stagger)
 6. [Route/Page transitions](#6-routepage-transitions)
 7. [Callbacks, disable, reusable](#7-callbacks-disable-reusable)
-8. [Hiệu năng & So sánh với CSS](#8-hiệu-năng--so-sánh-với-css)
+8. [Hiệu năng & So sánh với CSS](#8-hieu-nang-so-sanh-voi-css)
 
 ---
 

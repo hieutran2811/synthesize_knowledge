@@ -1,0 +1,279 @@
+{
+  "created_utc": "2026-12-10T14:15:16.019647+00:00",
+  "status": "passed_selected_lab_checks",
+  "requested_image": "clickhouse/clickhouse-server:25.8.1.5101",
+  "source_tag": "v25.8.1.5101-lts",
+  "source_commit": "4f2b50b8c9293522f2e9b593de8f709290fa8312",
+  "actual_images": [
+    {
+      "image_id": "dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a",
+      "repo_digests": [
+        "clickhouse/clickhouse-server@sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a"
+      ]
+    }
+  ],
+  "server_version": "25.8.1.5101",
+  "project": "knowledge-clickhouse-t01-runtime2",
+  "events": [
+    {
+      "label": "Docker daemon preflight",
+      "exit_code": 0,
+      "stdout": "{\"Platform\":{\"Name\":\"Docker Desktop 4.38.0 (181591)\"},\"Components\":[{\"Name\":\"Engine\",\"Version\":\"27.5.1\",\"Details\":{\"ApiVersion\":\"1.47\",\"Arch\":\"amd64\",\"BuildTime\":\"Wed Jan 22 13:41:17 2025\",\"Experimental\":\"false\",\"GitCommit\":\"4c9b3b0\",\"GoVersion\":\"go1.22.11\",\"KernelVersion\":\"5.15.167.4-microsoft-standard-WSL2\",\"MinAPIVersion\":\"1.24\",\"Os\":\"linux\"}},{\"Name\":\"containerd\",\"Version\":\"1.7.25\",\"Details\":{\"GitCommit\":\"bcc810d6b9066471b0b6fa75f557a15a1cbf31bb\"}},{\"Name\":\"runc\",\"Version\":\"1.1.12\",\"Details\":{\"GitCommit\":\"v1.1.12-0-g51d5e946\"}},{\"Name\":\"docker-init\",\"Version\":\"0.19.0\",\"Details\":{\"GitCommit\":\"de40ad0\"}}],\"Version\":\"27.5.1\",\"ApiVersion\":\"1.47\",\"MinAPIVersion\":\"1.24\",\"GitCommit\":\"4c9b3b0\",\"GoVersion\":\"go1.22.11\",\"Os\":\"linux\",\"Arch\":\"amd64\",\"KernelVersion\":\"5.15.167.4-microsoft-standard-WSL2\",\"BuildTime\":\"2025-01-22T13:41:17.000000000+00:00\"}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "start isolated compose stack",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": " Network knowledge-clickhouse-t01-runtime2_t01  Creating\n Network knowledge-clickhouse-t01-runtime2_t01  Created\n Volume \"knowledge-clickhouse-t01-runtime2_ch1\"  Creating\n Volume \"knowledge-clickhouse-t01-runtime2_ch1\"  Created\n Volume \"knowledge-clickhouse-t01-runtime2_ch2\"  Creating\n Volume \"knowledge-clickhouse-t01-runtime2_ch2\"  Created\n Volume \"knowledge-clickhouse-t01-runtime2_keeper1\"  Creating\n Volume \"knowledge-clickhouse-t01-runtime2_keeper1\"  Created\n Volume \"knowledge-clickhouse-t01-runtime2_keeper2\"  Creating\n Volume \"knowledge-clickhouse-t01-runtime2_keeper2\"  Created\n Volume \"knowledge-clickhouse-t01-runtime2_keeper3\"  Creating\n Volume \"knowledge-clickhouse-t01-runtime2_keeper3\"  Created\n Container knowledge-clickhouse-t01-runtime2-keeper1-1  Creating\n Container knowledge-clickhouse-t01-runtime2-keeper3-1  Creating\n Container knowledge-clickhouse-t01-runtime2-keeper2-1  Creating\n Container knowledge-clickhouse-t01-runtime2-keeper2-1  Created\n Container knowledge-clickhouse-t01-runtime2-keeper1-1  Created\n Container knowledge-clickhouse-t01-runtime2-keeper3-1  Created\n Container knowledge-clickhouse-t01-runtime2-ch1-1  Creating\n Container knowledge-clickhouse-t01-runtime2-ch2-1  Creating\n Container knowledge-clickhouse-t01-runtime2-ch2-1  Created\n Container knowledge-clickhouse-t01-runtime2-ch1-1  Created\n Container knowledge-clickhouse-t01-runtime2-keeper1-1  Starting\n Container knowledge-clickhouse-t01-runtime2-keeper2-1  Starting\n Container knowledge-clickhouse-t01-runtime2-keeper3-1  Starting\n Container knowledge-clickhouse-t01-runtime2-keeper2-1  Started\n Container knowledge-clickhouse-t01-runtime2-keeper3-1  Started\n Container knowledge-clickhouse-t01-runtime2-keeper1-1  Started\n Container knowledge-clickhouse-t01-runtime2-ch2-1  Starting\n Container knowledge-clickhouse-t01-runtime2-ch1-1  Starting\n Container knowledge-clickhouse-t01-runtime2-ch2-1  Started\n Container knowledge-clickhouse-t01-runtime2-ch1-1  Started\n",
+      "expected_error": null
+    },
+    {
+      "label": "server readiness",
+      "exit_code": 210,
+      "stdout": "",
+      "stderr": "Code: 210. DB::NetException: Connection refused (localhost:9000). (NETWORK_ERROR)\n\n",
+      "expected_error": null
+    },
+    {
+      "label": "server readiness",
+      "exit_code": 0,
+      "stdout": "25.8.1.5101\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "second server readiness",
+      "exit_code": 0,
+      "stdout": "25.8.1.5101\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "resolved compose image IDs",
+      "exit_code": 0,
+      "stdout": "dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "inspect resolved image digest",
+      "exit_code": 0,
+      "stdout": "[\"clickhouse/clickhouse-server@sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a\"]\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "ch1 effective topology",
+      "exit_code": 0,
+      "stdout": "{\"cluster\":\"t01\",\"host_name\":\"ch1\",\"is_local\":1}\n{\"cluster\":\"t01\",\"host_name\":\"ch2\",\"is_local\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "ch2 effective topology",
+      "exit_code": 0,
+      "stdout": "{\"cluster\":\"t01\",\"host_name\":\"ch1\",\"is_local\":0}\n{\"cluster\":\"t01\",\"host_name\":\"ch2\",\"is_local\":1}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "01_mergetree.sql",
+      "exit_code": 0,
+      "stdout": "25.8.1.5101\nA: same data, different layouts\ntime\t262144\t12974896\ntenant\t262144\t12974896\n0\n0\nevents_by_tenant\t202612_1_1_0\t202612\tWide\t1\t0\t262144\t256\nevents_by_time\t202612_1_1_0\t202612\tWide\t1\t0\t262144\t256\nB: compare selected granules\nExpression ((Project names + Projection))\n  Aggregating\n    Expression (Before GROUP BY)\n      Expression ((WHERE + Change column names to column identifiers))\n        ReadFromMergeTree (knowledge_clickhouse_lab.events_by_tenant)\n        Indexes:\n          MinMax\n            Condition: true\n            Parts: 1/1\n            Granules: 256/256\n          Partition\n            Condition: true\n            Parts: 1/1\n            Granules: 256/256\n          PrimaryKey\n            Keys:\n              tenant_id\n            Condition: (tenant_id in [7, 7])\n            Parts: 1/1\n            Granules: 17/256\n            Search Algorithm: binary search\n            Ranges: 1\nExpression ((Project names + Projection))\n  Aggregating\n    Expression (Before GROUP BY)\n      Expression ((WHERE + Change column names to column identifiers))\n        ReadFromMergeTree (knowledge_clickhouse_lab.events_by_time)\n        Indexes:\n          MinMax\n            Condition: true\n            Parts: 1/1\n            Granules: 256/256\n          Partition\n            Condition: true\n            Parts: 1/1\n            Granules: 256/256\n          PrimaryKey\n            Keys:\n              tenant_id\n            Condition: (tenant_id in [7, 7])\n            Parts: 1/1\n            Granules: 256/256\n            Search Algorithm: generic exclusion search\n            Ranges: 1\nC: same answer from both layouts\ntenant\t835464\ntime\t835464\nD: pipeline; names/counts can vary\n(Expression)\nExpressionTransform × 2\n  (Aggregating)\n  Resize 2 → 2\n    AggregatingTransform × 2\n      (Expression)\n      ExpressionTransform × 2\n        (ReadFromMergeTree)\n        MergeTreeSelect(pool: ReadPool, algorithm: Thread) × 2 0 → 1\nE: physical rows versus replacement at read time\n7\t1\t10\n7\t2\t20\n8\t1\t30\n7\t2\t20\n8\t1\t30\n0\n0\nDone; this lab does not test replication or crash recovery.\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "02_mv_versions.sql",
+      "exit_code": 0,
+      "stdout": "25.8.1.5101\nBefore source merge\n3\t300\n2\t200\n300\n0\n0\n0\nAfter source merge; target does not undo old contributions\n2\t200\n300\n0\n0\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "03_lifecycle.sql",
+      "exit_code": 0,
+      "stdout": "25.8.1.5101\n0\n0\n0\n0\nmutation_2.txt\t(UPDATE amount = 11 WHERE id = 1)\t0\t1\t\nmutation_3.txt\t(DELETE WHERE id = 2)\t0\t1\t\nmutation_2.txt\t(MATERIALIZE TTL)\t0\t1\t\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "04_indexes_joins.sql",
+      "exit_code": 0,
+      "stdout": "25.8.1.5101\nExpression ((Project names + Projection))\n  Aggregating\n    Expression (Before GROUP BY)\n      Filter ((WHERE + Change column names to column identifiers))\n        ReadFromMergeTree (knowledge_clickhouse_query.correlated)\n        Indexes:\n          PrimaryKey\n            Condition: true\n            Parts: 1/1\n            Granules: 128/128\n          Skip\n            Name: mm\n            Description: minmax GRANULARITY 1\n            Parts: 1/1\n            Granules: 1/128\n            Ranges: 1\nExpression ((Project names + Projection))\n  Aggregating\n    Expression (Before GROUP BY)\n      Filter ((WHERE + Change column names to column identifiers))\n        ReadFromMergeTree (knowledge_clickhouse_query.shuffled)\n        Indexes:\n          PrimaryKey\n            Condition: true\n            Parts: 1/1\n            Granules: 128/128\n          Skip\n            Name: mm\n            Description: minmax GRANULARITY 1\n            Parts: 1/1\n            Granules: 128/128\n            Ranges: 1\n0\n0\nExpression ((Project names + Projection))\n  Aggregating\n    Expression\n      ReadFromMergeTree (by_tenant)\n      Indexes:\n        PrimaryKey\n          Keys:\n            tenant\n          Condition: (tenant in [3, 3])\n          Parts: 1/1\n          Granules: 1/2\n          Search Algorithm: binary search\n          Ranges: 1\n0\n0\n104368\n104368\n0\n0\n(Expression)\nExpressionTransform\n  (Expression)\n  ExpressionTransform\n    (Join)\n    JoiningTransform 2 → 1\n      (Expression)\n      ExpressionTransform\n        (ReadFromMemoryStorage)\n      (Expression)\n      FillingRightJoinSide\n        ExpressionTransform\n          (ReadFromMemoryStorage)\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "05_access.sql",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "t01_a row isolation",
+      "exit_code": 0,
+      "stdout": "0\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "t01_a deny secret column",
+      "exit_code": 241,
+      "stdout": "",
+      "stderr": "Received exception from server (version 25.8.1):\nCode: 497. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: t01_a: Not enough privileges. To execute this query, it's necessary to have the grant SELECT(secret) ON knowledge_clickhouse_security.events. (ACCESS_DENIED)\n(query: SELECT secret FROM knowledge_clickhouse_security.events)\n",
+      "expected_error": "ACCESS_DENIED"
+    },
+    {
+      "label": "t01_a deny insert",
+      "exit_code": 241,
+      "stdout": "",
+      "stderr": "Received exception from server (version 25.8.1):\nCode: 497. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: t01_a: Not enough privileges. To execute this query, it's necessary to have the grant INSERT(tenant_id, id, amount, secret) ON knowledge_clickhouse_security.events. (ACCESS_DENIED)\n(query: INSERT INTO knowledge_clickhouse_security.events VALUES (1,3,9,'x'))\n",
+      "expected_error": "ACCESS_DENIED"
+    },
+    {
+      "label": "t01_a deny admin",
+      "exit_code": 241,
+      "stdout": "",
+      "stderr": "Received exception from server (version 25.8.1):\nCode: 497. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: t01_a: Not enough privileges. To execute this query, it's necessary to have the grant CREATE USER ON t01_unexpected_user. (ACCESS_DENIED)\n(query: CREATE USER t01_unexpected_user)\n",
+      "expected_error": "ACCESS_DENIED"
+    },
+    {
+      "label": "t01_a deny setting override",
+      "exit_code": 196,
+      "stdout": "",
+      "stderr": "Received exception from server (version 25.8.1):\nCode: 452. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: Setting max_threads shouldn't be greater than 2. (SETTING_CONSTRAINT_VIOLATION)\n(query: SET max_threads=3)\n",
+      "expected_error": "SETTING_CONSTRAINT_VIOLATION"
+    },
+    {
+      "label": "t01_b row isolation",
+      "exit_code": 0,
+      "stdout": "0\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "t01_b deny secret column",
+      "exit_code": 241,
+      "stdout": "",
+      "stderr": "Received exception from server (version 25.8.1):\nCode: 497. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: t01_b: Not enough privileges. To execute this query, it's necessary to have the grant SELECT(secret) ON knowledge_clickhouse_security.events. (ACCESS_DENIED)\n(query: SELECT secret FROM knowledge_clickhouse_security.events)\n",
+      "expected_error": "ACCESS_DENIED"
+    },
+    {
+      "label": "t01_b deny insert",
+      "exit_code": 241,
+      "stdout": "",
+      "stderr": "Received exception from server (version 25.8.1):\nCode: 497. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: t01_b: Not enough privileges. To execute this query, it's necessary to have the grant INSERT(tenant_id, id, amount, secret) ON knowledge_clickhouse_security.events. (ACCESS_DENIED)\n(query: INSERT INTO knowledge_clickhouse_security.events VALUES (1,3,9,'x'))\n",
+      "expected_error": "ACCESS_DENIED"
+    },
+    {
+      "label": "t01_b deny admin",
+      "exit_code": 241,
+      "stdout": "",
+      "stderr": "Received exception from server (version 25.8.1):\nCode: 497. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: t01_b: Not enough privileges. To execute this query, it's necessary to have the grant CREATE USER ON t01_unexpected_user. (ACCESS_DENIED)\n(query: CREATE USER t01_unexpected_user)\n",
+      "expected_error": "ACCESS_DENIED"
+    },
+    {
+      "label": "t01_b deny setting override",
+      "exit_code": 196,
+      "stdout": "",
+      "stderr": "Received exception from server (version 25.8.1):\nCode: 452. DB::Exception: Received from 127.0.0.1:9000. DB::Exception: Setting max_threads shouldn't be greater than 2. (SETTING_CONSTRAINT_VIOLATION)\n(query: SET max_threads=3)\n",
+      "expected_error": "SETTING_CONSTRAINT_VIOLATION"
+    },
+    {
+      "label": "06_backup.sql",
+      "exit_code": 0,
+      "stdout": "def830bd-2983-41c6-99e3-4db96f43ce1a\tBACKUP_CREATED\n17ae61db-5a99-4cf4-8bd4-ac53d6a2f78f\tRESTORED\n0\n0\noriginal\tMergeTree\nrestored\tMergeTree\n17ae61db-5a99-4cf4-8bd4-ac53d6a2f78f\tDisk('backups', 't01-native.zip')\t\t19fcc060-9af6-4620-9e91-963e96590c83\tRESTORED\t\t2026-12-10 14:15:23.572757\t2026-12-10 14:15:23.575971\t11\t977\t11\t2923\t2923\t10\t976\t{'Query':1,'InitialQuery':1,'QueriesWithSubqueries':1,'FileOpen':20,'ReadBufferFromFileDescriptorRead':8,'ReadBufferFromFileDescriptorReadBytes':55051,'WriteBufferFromFileDescriptorWrite':11,'WriteBufferFromFileDescriptorWriteBytes':953,'FileSync':2,'FileSyncElapsedMicroseconds':1686,'ReadCompressedBytes':289,'CompressedReadBufferBlocks':2,'CompressedReadBufferBytes':285,'OpenedFileCacheMisses':8,'IOBufferAllocs':33,'IOBufferAllocBytes':11543122,'CreatedReadBufferOrdinary':9,'DiskReadElapsedMicroseconds':8,'DiskWriteElapsedMicroseconds':21,'GlobalThreadPoolJobs':6,'LocalThreadPoolExpansions':6,'LocalThreadPoolThreadCreationMicroseconds':67,'LocalThreadPoolJobs':6,'ExternalProcessingFilesTotal':1,'LoadedDataPartsMicroseconds':80,'ContextLock':76,'RWLockAcquiredReadLocks':2,'PartsLockHoldMicroseconds':21,'RealTimeMicroseconds':2787,'UserTimeMicroseconds':1357,'SystemTimeMicroseconds':4,'SoftPageFaults':35,'OSCPUVirtualTimeMicroseconds':1358,'OSWriteBytes':45056,'OSReadChars':52357,'OSWriteChars':953,'ThreadPoolReaderPageCacheHit':23,'ThreadPoolReaderPageCacheHitBytes':54227,'ThreadPoolReaderPageCacheHitElapsedMicroseconds':6,'SynchronousReadWaitMicroseconds':8,'BackupsOpenedForRead':1,'BackupReadMetadataMicroseconds':97,'RestorePartsSkippedFiles':1,'RestorePartsSkippedBytes':1,'LogInfo':4,'LoggerElapsedNanoseconds':73373,'AsyncLoggingFileLogTotalMessages':4,'AsyncLoggingTextLogTotalMessages':4}\ndef830bd-2983-41c6-99e3-4db96f43ce1a\tDisk('backups', 't01-native.zip')\t\t9b2d81bb-188b-4b37-b730-ddf18706b01c\tBACKUP_CREATED\t\t2026-12-10 14:15:23.562898\t2026-12-10 14:15:23.564261\t11\t977\t11\t2923\t4566\t0\t0\t{'Query':1,'InitialQuery':1,'QueriesWithSubqueries':1,'FileOpen':23,'ReadBufferFromFileDescriptorRead':2,'ReadBufferFromFileDescriptorReadBytes':1712,'WriteBufferFromFileDescriptorWrite':2,'WriteBufferFromFileDescriptorWriteBytes':4602,'OpenedFileCacheMisses':19,'OpenedFileCacheMicroseconds':5,'IOBufferAllocs':41,'IOBufferAllocBytes':14696647,'CreatedReadBufferOrdinary':21,'DiskReadElapsedMicroseconds':6,'DiskWriteElapsedMicroseconds':16,'GlobalThreadPoolJobs':13,'LocalThreadPoolExpansions':13,'LocalThreadPoolThreadCreationMicroseconds':155,'LocalThreadPoolJobs':13,'ContextLock':42,'RWLockAcquiredReadLocks':2,'RealTimeMicroseconds':240,'UserTimeMicroseconds':283,'SystemTimeMicroseconds':9,'SoftPageFaults':2,'OSCPUVirtualTimeMicroseconds':288,'OSReadChars':5381,'ThreadPoolReaderPageCacheHit':19,'ThreadPoolReaderPageCacheHitBytes':1384,'ThreadPoolReaderPageCacheHitElapsedMicroseconds':6,'SynchronousReadWaitMicroseconds':10,'BackupsOpenedForWrite':1,'BackupWriteMetadataMicroseconds':44,'BackupEntriesCollectorMicroseconds':285,'BackupEntriesCollectorForTablesDataMicroseconds':162,'BackupEntriesCollectorRunPostTasksMicroseconds':1,'BackupPreparingFileInfosMicroseconds':182,'BackupReadLocalFilesToCalculateChecksums':5,'BackupReadLocalBytesToCalculateChecksums':451,'BackupLockFileReads':4,'LogInfo':5,'LoggerElapsedNanoseconds':97591,'AsyncLoggingFileLogTotalMessages':5,'AsyncLoggingTextLogTotalMessages':5}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "07_cluster.sql",
+      "exit_code": 0,
+      "stdout": "ch1\t9000\t0\t\t1\t0\nch2\t9000\t0\t\t0\t0\nch2\t9000\t0\t\t1\t0\nch1\t9000\t0\t\t0\t0\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "initial replica sync",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "initial replica content",
+      "exit_code": 0,
+      "stdout": "0\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "stop lab replica fetches",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "write while replica fetches stopped",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "source sees new row",
+      "exit_code": 0,
+      "stdout": "0\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "lagging replica does not see new row",
+      "exit_code": 0,
+      "stdout": "0\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "restore lab replica fetches",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "catch up replica",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "recovered replica content",
+      "exit_code": 0,
+      "stdout": "0\n",
+      "stderr": "",
+      "expected_error": null
+    }
+  ],
+  "production_slo_measured": false,
+  "scope": "one data shard, two replicas, three Keeper voters; disposable fixtures",
+  "executed_sql": [
+    "01_mergetree.sql",
+    "02_mv_versions.sql",
+    "03_lifecycle.sql",
+    "04_indexes_joins.sql",
+    "05_access.sql",
+    "06_backup.sql",
+    "07_cluster.sql"
+  ],
+  "limits": [
+    "No production p95, power-loss, multi-shard, TLS or Keeper-majority proof",
+    "EXPLAIN selection and performance require human interpretation"
+  ]
+}

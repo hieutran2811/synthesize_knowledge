@@ -3,7 +3,7 @@ title: "Java Testing – JUnit 5, Mockito, Integration Testing"
 topic: java
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -13,13 +13,13 @@ source_count: 0
 > 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
 
 ## Mục lục
-1. [JUnit 5 – Testing Framework](#1-junit-5--testing-framework)
-2. [Mockito – Mocking Framework](#2-mockito--mocking-framework)
-3. [AssertJ – Fluent Assertions](#3-assertj--fluent-assertions)
-4. [Test Doubles – Mock vs Stub vs Spy vs Fake](#4-test-doubles--mock-vs-stub-vs-spy-vs-fake)
+1. [JUnit 5 – Testing Framework](#1-junit-5-testing-framework)
+2. [Mockito – Mocking Framework](#2-mockito-mocking-framework)
+3. [AssertJ – Fluent Assertions](#3-assertj-fluent-assertions)
+4. [Test Doubles – Mock vs Stub vs Spy vs Fake](#4-test-doubles-mock-vs-stub-vs-spy-vs-fake)
 5. [Spring Test Slices](#5-spring-test-slices)
-6. [Testcontainers – Integration Testing](#6-testcontainers--integration-testing)
-7. [Test Strategy & Best Practices](#7-test-strategy--best-practices)
+6. [Testcontainers – Integration Testing](#6-testcontainers-integration-testing)
+7. [Test Strategy & Best Practices](#7-test-strategy-best-practices)
 
 ---
 

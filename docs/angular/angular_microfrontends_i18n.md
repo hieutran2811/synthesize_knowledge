@@ -3,7 +3,7 @@ title: "Micro-Frontends, i18n, Feature Flags & Deployment – Deep Dive"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: 2026-06-04
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 1
@@ -18,11 +18,11 @@ source_count: 1
 1. [Micro-frontends (What & Why)](#1-micro-frontends)
 2. [Module Federation (Webpack)](#2-module-federation)
 3. [Native Federation (esbuild)](#3-native-federation)
-4. [Angular Elements (Custom Elements)](#4-angular-elements)
+4. [Angular Elements (Custom Elements)](#4-angular-elements-custom-elements)
 5. [Internationalization (i18n)](#5-internationalization-i18n)
-6. [Runtime Config & Feature Flags](#6-runtime-config--feature-flags)
-7. [Deployment & CI/CD](#7-deployment--cicd)
-8. [So sánh & Trade-offs](#8-so-sánh--trade-offs)
+6. [Runtime Config & Feature Flags](#6-runtime-config-feature-flags)
+7. [Deployment & CI/CD](#7-deployment-cicd)
+8. [So sánh & Trade-offs](#8-so-sanh-trade-offs)
 
 ---
 

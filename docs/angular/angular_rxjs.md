@@ -3,7 +3,7 @@ title: "RxJS in Angular – Reactive Programming"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -13,13 +13,13 @@ source_count: 0
 > Thuật ngữ: [Glossary](glossary.md).
 
 ## Mục lục
-1. [Observable vs Promise (What & Why)](#1-observable-vs-promise-what--why)
+1. [Observable vs Promise (What & Why)](#1-observable-vs-promise-what-why)
 2. [Subjects](#2-subjects)
 3. [Core Operators](#3-core-operators)
 4. [Higher-Order Mapping Operators](#4-higher-order-mapping-operators)
 5. [Combination Operators](#5-combination-operators)
 6. [Error Handling](#6-error-handling)
-7. [async pipe & Subscription Management](#7-async-pipe--subscription-management)
+7. [async pipe & Subscription Management](#7-async-pipe-subscription-management)
 8. [Real-world RxJS Patterns](#8-real-world-rxjs-patterns)
 
 ---

@@ -3,7 +3,7 @@ title: "Roadmap – MongoDB Knowledge"
 topic: mongodb
 level: mixed
 review_status: needs_review
-content_updated: 2026-07-29
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -11,6 +11,8 @@ source_count: 0
 # Roadmap – MongoDB Knowledge
 
 > 📖 Tra cứu nhanh: [MongoDB Glossary](glossary.md)
+
+> **Trạng thái rà soát 2026-12-10:** dấu ✅ trong mục lục chỉ cho biết đã có nội dung; chưa xác nhận đạt Definition of Done. Ma trận I01–I16 chưa được lập cho chủ đề này; cần rà từng cơ chế, bằng chứng và bài Feynman theo [khung chung](../learning_framework.md). Xem [kết quả audit](../MAINTENANCE_BACKLOG.md#ra-soat-rule-ngay-2026-12-10).
 >
 > Learning path đã hoàn tất chuẩn hóa 8 chủ đề theo phiên bản mục tiêu MongoDB 8.2.
 
@@ -40,7 +42,7 @@ source_count: 0
 
 ## Chú thích trạng thái
 
-- ✅ Hoàn thành – đã refactor theo phiên bản mục tiêu
+- ✅ Đã có nội dung; trạng thái kiểm chứng xem `review_status` của từng bài.
 - 🟡 Đã có nội dung nhưng cần rà soát/version hóa
 - 🔄 Đang làm
 - ⬜ Chưa làm

@@ -1,0 +1,358 @@
+{
+  "created_utc": "2026-12-10T14:22:07.555353+00:00",
+  "status": "failed",
+  "requested_image": "clickhouse/clickhouse-server:25.8.1.5101",
+  "source_tag": "v25.8.1.5101-lts",
+  "source_commit": "4f2b50b8c9293522f2e9b593de8f709290fa8312",
+  "actual_images": [],
+  "server_version": "25.8.1.5101",
+  "project": "knowledge-clickhouse-t01-runtime2",
+  "events": [
+    {
+      "label": "ch1 effective topology",
+      "exit_code": 0,
+      "stdout": "{\"cluster\":\"t01\",\"host_name\":\"ch1\",\"is_local\":1}\n{\"cluster\":\"t01\",\"host_name\":\"ch2\",\"is_local\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "ch2 effective topology",
+      "exit_code": 0,
+      "stdout": "{\"cluster\":\"t01\",\"host_name\":\"ch1\",\"is_local\":0}\n{\"cluster\":\"t01\",\"host_name\":\"ch2\",\"is_local\":1}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper1",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t0\nzk_min_latency\t0\nzk_packets_received\t1\nzk_packets_sent\t1\nzk_num_alive_connections\t1\nzk_outstanding_requests\t0\nzk_server_state\tfollower\nzk_znode_count\t160\nzk_watch_count\t0\nzk_ephemerals_count\t6\nzk_approximate_data_size\t34555\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t4331\nzk_open_file_descriptor_count\t68\nzk_max_file_descriptor_count\t1048576\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper2",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t8\nzk_min_latency\t0\nzk_packets_received\t276\nzk_packets_sent\t279\nzk_num_alive_connections\t1\nzk_outstanding_requests\t0\nzk_server_state\tfollower\nzk_znode_count\t160\nzk_watch_count\t0\nzk_ephemerals_count\t6\nzk_approximate_data_size\t34555\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t0\nzk_open_file_descriptor_count\t69\nzk_max_file_descriptor_count\t1048576\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper3",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t7\nzk_min_latency\t0\nzk_packets_received\t378\nzk_packets_sent\t380\nzk_num_alive_connections\t3\nzk_outstanding_requests\t0\nzk_server_state\tleader\nzk_znode_count\t160\nzk_watch_count\t10\nzk_ephemerals_count\t6\nzk_approximate_data_size\t34555\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t0\nzk_open_file_descriptor_count\t80\nzk_max_file_descriptor_count\t1048576\nzk_followers\t2\nzk_synced_followers\t2\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "voter readiness",
+      "voters": [
+        "keeper1",
+        "keeper2",
+        "keeper3"
+      ],
+      "roles": [
+        "follower",
+        "follower",
+        "leader"
+      ]
+    },
+    {
+      "label": "server build",
+      "exit_code": 0,
+      "stdout": "25.8.1.5101\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "create isolated fault fixture",
+      "exit_code": 0,
+      "stdout": "ch1\t9000\t0\t\t1\t0\nch2\t9000\t0\t\t0\t0\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "data replica readiness ch1",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":2,\"is_readonly\":0,\"is_session_expired\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "data replica readiness ch2",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":2,\"is_readonly\":0,\"is_session_expired\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "initial quorum write",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "C02 stop one voter",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": " Container knowledge-clickhouse-t01-runtime2-keeper1-1  Stopping\n Container knowledge-clickhouse-t01-runtime2-keeper1-1  Stopped\n",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper2",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t8\nzk_min_latency\t0\nzk_packets_received\t278\nzk_packets_sent\t280\nzk_num_alive_connections\t1\nzk_outstanding_requests\t0\nzk_server_state\tfollower\nzk_znode_count\t226\nzk_watch_count\t0\nzk_ephemerals_count\t8\nzk_approximate_data_size\t49491\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t0\nzk_open_file_descriptor_count\t69\nzk_max_file_descriptor_count\t1048576\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper3",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t7\nzk_min_latency\t0\nzk_packets_received\t575\nzk_packets_sent\t581\nzk_num_alive_connections\t3\nzk_outstanding_requests\t0\nzk_server_state\tleader\nzk_znode_count\t226\nzk_watch_count\t14\nzk_ephemerals_count\t8\nzk_approximate_data_size\t49491\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t0\nzk_open_file_descriptor_count\t79\nzk_max_file_descriptor_count\t1048576\nzk_followers\t2\nzk_synced_followers\t2\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "voter readiness",
+      "voters": [
+        "keeper2",
+        "keeper3"
+      ],
+      "roles": [
+        "follower",
+        "leader"
+      ]
+    },
+    {
+      "label": "data replica readiness ch1",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":2,\"is_readonly\":0,\"is_session_expired\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "data replica readiness ch2",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":2,\"is_readonly\":0,\"is_session_expired\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "C02 quorum write with one voter down",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "C02 sync second replica",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "C02 both accepted rows visible",
+      "exit_code": 0,
+      "stdout": "0\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "C02 restore first voter",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": " Container knowledge-clickhouse-t01-runtime2-keeper1-1  Starting\n Container knowledge-clickhouse-t01-runtime2-keeper1-1  Started\n",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper1",
+      "exit_code": 70,
+      "stdout": "",
+      "stderr": "Coordination::Exception: All connection tries failed while connecting to ZooKeeper. nodes: 172.19.0.3:9181\nPoco::Exception. Code: 1000, e.code() = 111, Connection refused (version 25.8.1.5101 (official build)), 172.19.0.3:9181\nPoco::Exception. Code: 1000, e.code() = 111, Connection refused (version 25.8.1.5101 (official build)), 172.19.0.3:9181\nPoco::Exception. Code: 1000, e.code() = 111, Connection refused (version 25.8.1.5101 (official build)), 172.19.0.3:9181\n\n",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper1",
+      "exit_code": 70,
+      "stdout": "",
+      "stderr": "Coordination::Exception: All connection tries failed while connecting to ZooKeeper. nodes: 172.19.0.3:9181\nPoco::Exception. Code: 1000, e.code() = 111, Connection refused (version 25.8.1.5101 (official build)), 172.19.0.3:9181\nPoco::Exception. Code: 1000, e.code() = 111, Connection refused (version 25.8.1.5101 (official build)), 172.19.0.3:9181\nPoco::Exception. Code: 1000, e.code() = 111, Connection refused (version 25.8.1.5101 (official build)), 172.19.0.3:9181\n\n",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper1",
+      "exit_code": 70,
+      "stdout": "",
+      "stderr": "Coordination::Exception: All connection tries failed while connecting to ZooKeeper. nodes: 172.19.0.3:9181\nPoco::Exception. Code: 1000, e.code() = 111, Connection refused (version 25.8.1.5101 (official build)), 172.19.0.3:9181\nPoco::Exception. Code: 1000, e.code() = 111, Connection refused (version 25.8.1.5101 (official build)), 172.19.0.3:9181\nPoco::Exception. Code: 1000, e.code() = 111, Connection refused (version 25.8.1.5101 (official build)), 172.19.0.3:9181\n\n",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper1",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t0\nzk_min_latency\t0\nzk_packets_received\t1\nzk_packets_sent\t1\nzk_num_alive_connections\t1\nzk_outstanding_requests\t0\nzk_server_state\tfollower\nzk_znode_count\t230\nzk_watch_count\t0\nzk_ephemerals_count\t8\nzk_approximate_data_size\t50674\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t5572\nzk_open_file_descriptor_count\t70\nzk_max_file_descriptor_count\t1048576\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper2",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t8\nzk_min_latency\t0\nzk_packets_received\t280\nzk_packets_sent\t281\nzk_num_alive_connections\t1\nzk_outstanding_requests\t0\nzk_server_state\tfollower\nzk_znode_count\t230\nzk_watch_count\t0\nzk_ephemerals_count\t8\nzk_approximate_data_size\t50674\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t0\nzk_open_file_descriptor_count\t70\nzk_max_file_descriptor_count\t1048576\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper3",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t7\nzk_min_latency\t0\nzk_packets_received\t622\nzk_packets_sent\t630\nzk_num_alive_connections\t3\nzk_outstanding_requests\t0\nzk_server_state\tleader\nzk_znode_count\t230\nzk_watch_count\t14\nzk_ephemerals_count\t8\nzk_approximate_data_size\t50674\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t0\nzk_open_file_descriptor_count\t81\nzk_max_file_descriptor_count\t1048576\nzk_followers\t2\nzk_synced_followers\t2\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "voter readiness",
+      "voters": [
+        "keeper1",
+        "keeper2",
+        "keeper3"
+      ],
+      "roles": [
+        "follower",
+        "follower",
+        "leader"
+      ]
+    },
+    {
+      "label": "data replica readiness ch1",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":2,\"is_readonly\":0,\"is_session_expired\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "data replica readiness ch2",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":2,\"is_readonly\":0,\"is_session_expired\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "C03 stop majority",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": " Container knowledge-clickhouse-t01-runtime2-keeper2-1  Stopping\n Container knowledge-clickhouse-t01-runtime2-keeper3-1  Stopping\n Container knowledge-clickhouse-t01-runtime2-keeper2-1  Stopped\n Container knowledge-clickhouse-t01-runtime2-keeper3-1  Stopped\n",
+      "expected_error": null
+    },
+    {
+      "label": "C03 write without Keeper majority",
+      "exit_code": null,
+      "outcome": "timeout_unknown",
+      "stdout": "",
+      "stderr": "Received exception from server (version 25.8.1):\nCode: 999. DB::Exception: Received from localhost:9000. Coordination::Exception. Coordination::Exception: Session expired. (KEEPER_EXCEPTION)\n(query: INSERT INTO knowledge_clickhouse_cluster.keeper_faults_r2 SETTINGS insert_quorum=2, insert_quorum_timeout=5000 VALUES (2,30))\n",
+      "expected_error": "KEEPER_EXCEPTION"
+    },
+    {
+      "label": "finally restore all voters",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": " Container knowledge-clickhouse-t01-runtime2-keeper2-1  Starting\n Container knowledge-clickhouse-t01-runtime2-keeper3-1  Starting\n Container knowledge-clickhouse-t01-runtime2-keeper2-1  Started\n Container knowledge-clickhouse-t01-runtime2-keeper3-1  Started\n",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper1",
+      "exit_code": 70,
+      "stdout": "",
+      "stderr": "Coordination::Exception: All connection tries failed while connecting to ZooKeeper. nodes: 172.19.0.3:9181\nCode: 999. Coordination::Exception: Keeper server rejected the connection during the handshake. Possibly it's overloaded, doesn't see leader or stale: while receiving handshake from ZooKeeper. (KEEPER_EXCEPTION) (version 25.8.1.5101 (official build)), 172.19.0.3:9181\nCode: 999. Coordination::Exception: Keeper server rejected the connection during the handshake. Possibly it's overloaded, doesn't see leader or stale: while receiving handshake from ZooKeeper. (KEEPER_EXCEPTION) (version 25.8.1.5101 (official build)), 172.19.0.3:9181\nCode: 999. Coordination::Exception: Keeper server rejected the connection during the handshake. Possibly it's overloaded, doesn't see leader or stale: while receiving handshake from ZooKeeper. (KEEPER_EXCEPTION) (version 25.8.1.5101 (official build)), 172.19.0.3:9181\n\n",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper1",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t0\nzk_min_latency\t0\nzk_packets_received\t3\nzk_packets_sent\t2\nzk_num_alive_connections\t1\nzk_outstanding_requests\t0\nzk_server_state\tleader\nzk_znode_count\t225\nzk_watch_count\t0\nzk_ephemerals_count\t3\nzk_approximate_data_size\t49538\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t5572\nzk_open_file_descriptor_count\t70\nzk_max_file_descriptor_count\t1048576\nzk_followers\t2\nzk_synced_followers\t2\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper2",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t4\nzk_min_latency\t0\nzk_packets_received\t79\nzk_packets_sent\t79\nzk_num_alive_connections\t2\nzk_outstanding_requests\t0\nzk_server_state\tfollower\nzk_znode_count\t225\nzk_watch_count\t6\nzk_ephemerals_count\t3\nzk_approximate_data_size\t49538\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t5700\nzk_open_file_descriptor_count\t72\nzk_max_file_descriptor_count\t1048576\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper3",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t0\nzk_min_latency\t0\nzk_packets_received\t1\nzk_packets_sent\t1\nzk_num_alive_connections\t1\nzk_outstanding_requests\t0\nzk_server_state\tfollower\nzk_znode_count\t225\nzk_watch_count\t0\nzk_ephemerals_count\t3\nzk_approximate_data_size\t49538\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t5497\nzk_open_file_descriptor_count\t68\nzk_max_file_descriptor_count\t1048576\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "voter readiness",
+      "voters": [
+        "keeper1",
+        "keeper2",
+        "keeper3"
+      ],
+      "roles": [
+        "leader",
+        "follower",
+        "follower"
+      ]
+    },
+    {
+      "label": "data replica readiness ch1",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":0,\"is_readonly\":1,\"is_session_expired\":1}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "data replica readiness ch2",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":1,\"is_readonly\":0,\"is_session_expired\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "data replica readiness ch1",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":0,\"is_readonly\":1,\"is_session_expired\":1}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "data replica readiness ch2",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":1,\"is_readonly\":0,\"is_session_expired\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "data replica readiness ch1",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":2,\"is_readonly\":0,\"is_session_expired\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "data replica readiness ch2",
+      "exit_code": 0,
+      "stdout": "{\"active_replicas\":2,\"is_readonly\":0,\"is_session_expired\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    }
+  ],
+  "production_slo_measured": false,
+  "scope": "C02/C03 on existing disposable stack; no up/reset",
+  "predictions": {
+    "C02": "With one of three voters stopped, remaining majority accepts quorum writes",
+    "C03": "Without majority, write returns coordination failure; restore voters then reconcile before retry"
+  },
+  "inputs_sha256": {
+    "run_keeper_faults.py": "9d2ce9e9a7a16ce98d2cad36b1042a1b7618c9c536274b0a6758dccc8cb1cf9c",
+    "run_lab.py": "7d24dc8d4ccf8e643d6a109fd6631e44a5e57846d2cd9fc1638177bfd18d84b1",
+    "server.xml": "6c19eafff0dc8affe2996543399b25b69c7ad4b5c9584c26a29cc0a0fc64d772",
+    "keeper.xml": "54b99c7474ac8076dc43f18474822283236aab70eab1b745484c23d844cdd00f"
+  },
+  "fixture_table": "knowledge_clickhouse_cluster.keeper_faults_r2",
+  "recovery_complete": true,
+  "reason": "C03 write without Keeper majority: timed out; side effects may have occurred"
+}

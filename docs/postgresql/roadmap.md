@@ -3,7 +3,7 @@ title: "Roadmap – PostgreSQL Knowledge"
 topic: postgresql
 level: mixed
 review_status: needs_review
-content_updated: 2026-07-31
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 2
@@ -11,6 +11,8 @@ source_count: 2
 # Roadmap – PostgreSQL Knowledge
 
 > Thuật ngữ: [Glossary](glossary.md).
+
+> **Trạng thái rà soát 2026-12-10:** dấu ✅ trong mục lục chỉ cho biết đã có nội dung; chưa xác nhận đạt Definition of Done. Ma trận I01–I16 chưa được lập cho chủ đề này; cần rà từng cơ chế, bằng chứng và bài Feynman theo [khung chung](../learning_framework.md). Xem [kết quả audit](../MAINTENANCE_BACKLOG.md#ra-soat-rule-ngay-2026-12-10).
 
 > Learning path dành cho backend developer, DBA và SRE, dùng **PostgreSQL 18.x**
 > làm phiên bản mục tiêu. Hành vi phụ thuộc extension/cloud provider sẽ được ghi

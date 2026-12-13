@@ -10,7 +10,7 @@ $docsRoot = (Resolve-Path $DocsPath).Path
 $errors = New-Object System.Collections.Generic.List[string]
 $warnings = New-Object System.Collections.Generic.List[string]
 $requiredMetadata = @('title', 'topic', 'level', 'review_status', 'content_updated', 'last_verified', 'version_scope', 'source_count')
-$versionPattern = '(?i)\b(version|phiên bản|release|LTS|EOL|deprecated|Java\s+(8|11|17|21|25)|Spring Boot\s+[234]|Kubernetes\s+1\.|PostgreSQL\s+1[4-9]|SQL Server\s+20|Angular\s+[0-9])\b'
+$versionPattern = '(?i)\b(version|phi\u00ean b\u1ea3n|release|LTS|EOL|deprecated|Java\s+(8|11|17|21|25)|Spring Boot\s+[234]|Kubernetes\s+1\.|PostgreSQL\s+1[4-9]|SQL Server\s+20|Angular\s+[0-9])\b'
 
 function Add-Error([string]$Message) { $errors.Add($Message) }
 function Add-Warning([string]$Message) { $warnings.Add($Message) }
@@ -36,6 +36,10 @@ foreach ($topic in $topicDirectories) {
             Add-Error "$($topic.Name): missing $required"
         }
     }
+    $glossaries = @(Get-ChildItem $topic.FullName -Recurse -File -Filter 'glossary.md')
+    if ($glossaries.Count -gt 1) {
+        Add-Error "$($topic.Name): expected one canonical glossary.md, found $($glossaries.Count)"
+    }
 }
 
 $files = Get-ChildItem $docsRoot -Recurse -File -Filter '*.md'
@@ -43,6 +47,7 @@ $largeFiles = 0
 $needsReview = 0
 $versionSensitiveWithoutSources = 0
 $internalLinks = 0
+$unspecifiedScopes = 0
 
 foreach ($file in $files) {
     $relative = $file.FullName.Substring($docsRoot.Length + 1).Replace('\', '/')
@@ -60,13 +65,47 @@ foreach ($file in $files) {
     }
     if ($frontMatterEnd -lt 0) { Add-Error "${relative}: unclosed YAML front matter"; continue }
     $frontMatter = ($lines[1..($frontMatterEnd - 1)] -join "`n")
+    $metadata = @{}
     foreach ($key in $requiredMetadata) {
-        if ($frontMatter -notmatch "(?m)^$([regex]::Escape($key)):\s*") { Add-Error "${relative}: missing metadata '$key'" }
+        $entries = [regex]::Matches($frontMatter, "(?m)^$([regex]::Escape($key)):[ \t]*([^\r\n]*)")
+        if ($entries.Count -ne 1) {
+            Add-Error "${relative}: expected one metadata '$key', found $($entries.Count)"
+        } else {
+            $metadata[$key] = $entries[0].Groups[1].Value.Trim().Trim([char[]]@('"', "'"))
+            if ([string]::IsNullOrWhiteSpace($metadata[$key])) { Add-Error "${relative}: empty metadata '$key'" }
+        }
     }
-    if ($frontMatter -match '(?m)^review_status:\s*needs_review\s*$') { $needsReview++ }
-    $sourceMatch = [regex]::Match($frontMatter, '(?m)^source_count:\s*(\d+)\s*$')
-    $sourceCount = if ($sourceMatch.Success) { [int]$sourceMatch.Groups[1].Value } else { 0 }
+    if ($metadata.review_status -notin @('needs_review', 'in_review', 'verified', 'deprecated')) {
+        Add-Error "${relative}: invalid review_status '$($metadata.review_status)'"
+    }
+    if ($metadata.review_status -eq 'needs_review') { $needsReview++ }
+    foreach ($key in @('content_updated', 'last_verified')) {
+        if ($metadata.ContainsKey($key) -and $metadata[$key] -ne 'null') {
+            $parsedDate = [datetime]::MinValue
+            if (-not [datetime]::TryParseExact($metadata[$key], 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$parsedDate)) {
+                Add-Error "${relative}: invalid date '$key': $($metadata[$key])"
+            }
+        }
+    }
+    if ($metadata.review_status -eq 'verified' -and $metadata.last_verified -in @($null, '', 'null')) {
+        Add-Error "${relative}: verified requires a last_verified date"
+    }
+    $sourceCount = 0
+    if ($metadata.source_count -match '^\d+$') { $sourceCount = [int]$metadata.source_count }
+    else { Add-Error "${relative}: source_count must be a nonnegative integer" }
+    $body = ($lines | Select-Object -Skip ($frontMatterEnd + 1)) -join "`n"
+    $actualSourceCount = [regex]::Matches($body, 'https?://').Count
+    if ($sourceCount -ne $actualSourceCount) {
+        Add-Error "${relative}: source_count is $sourceCount, expected $actualSourceCount; run Sync-Docs.ps1"
+    }
     $segments = $relative -split '/'
+    if ($segments.Count -gt 1 -and $metadata.topic -ne $segments[0]) {
+        Add-Error "${relative}: topic must be '$($segments[0])'"
+    }
+    if ($metadata.version_scope -eq 'unspecified') {
+        $unspecifiedScopes++
+        Add-Warning "${relative}: version_scope is unspecified; document the applicable scope during content review"
+    }
     $isKnowledgeDocument = $segments.Count -gt 1 -and $file.Name -notin @('roadmap.md', 'glossary.md')
     if ($isKnowledgeDocument -and $content -match $versionPattern -and $sourceCount -eq 0) {
         $versionSensitiveWithoutSources++
@@ -80,8 +119,18 @@ foreach ($file in $files) {
     if ($fenceCount % 2 -ne 0) { Add-Error "${relative}: unbalanced fenced code blocks" }
 
     if ($segments.Count -gt 1 -and $file.Name -ne 'glossary.md') {
-        $head = ($lines | Select-Object -First 35) -join "`n"
-        if ($head -notmatch '(?i)glossary\.md') { Add-Error "${relative}: missing glossary link near the top" }
+        $head = ($codeAware | Where-Object Number -le 35 | ForEach-Object Text) -join "`n"
+        $expectedGlossary = Join-Path (Join-Path $docsRoot $segments[0]) 'glossary.md'
+        $hasCanonicalGlossary = $false
+        foreach ($glossaryLink in [regex]::Matches($head, '\[[^\]]+\]\((?<target>[^\s\)]+)\)')) {
+            $glossaryTarget = ($glossaryLink.Groups['target'].Value -split '#', 2)[0]
+            if ($glossaryTarget -match '^(https?://|mailto:|tel:|#)') { continue }
+            try {
+                $resolvedGlossary = [IO.Path]::GetFullPath((Join-Path $file.DirectoryName ([Uri]::UnescapeDataString($glossaryTarget))))
+                if ($resolvedGlossary -eq $expectedGlossary) { $hasCanonicalGlossary = $true }
+            } catch { }
+        }
+        if (-not $hasCanonicalGlossary) { Add-Error "${relative}: missing link to the canonical topic glossary near the top" }
     }
 
     foreach ($entry in $codeAware) {
@@ -94,7 +143,7 @@ foreach ($file in $files) {
             try { $pathPart = [Uri]::UnescapeDataString($pathPart) } catch { }
             try {
                 $resolved = [IO.Path]::GetFullPath((Join-Path $file.DirectoryName $pathPart))
-                if (-not $resolved.StartsWith($docsRoot, [StringComparison]::OrdinalIgnoreCase)) {
+                if ($resolved -ne $docsRoot -and -not $resolved.StartsWith(($docsRoot + [IO.Path]::DirectorySeparatorChar), [StringComparison]::OrdinalIgnoreCase)) {
                     Add-Error "${relative}:$($entry.Number): link escapes docs root: $target"
                 } elseif (-not (Test-Path -LiteralPath $resolved)) {
                     Add-Error "${relative}:$($entry.Number): missing link target: $target"
@@ -115,11 +164,12 @@ foreach ($topic in $topicDirectories) {
 
 Write-Host "Docs: $($files.Count); topics: $($topicDirectories.Count); internal links: $internalLinks"
 Write-Host "Needs review: $needsReview; files over 1000 lines: $largeFiles; version-sensitive without sources: $versionSensitiveWithoutSources"
+Write-Host "Unspecified version scopes: $unspecifiedScopes"
 foreach ($warning in ($warnings | Select-Object -First $MaxWarningOutput)) { Write-Warning $warning }
 if ($warnings.Count -gt $MaxWarningOutput) {
     Write-Warning "Suppressed $($warnings.Count - $MaxWarningOutput) additional warning(s); use the backlog and targeted scans for details."
 }
-foreach ($error in $errors) { Write-Error $error -ErrorAction Continue }
+foreach ($validationError in $errors) { Write-Error $validationError -ErrorAction Continue }
 
 if ($errors.Count -gt 0) {
     Write-Host "Validation failed with $($errors.Count) error(s) and $($warnings.Count) warning(s)."

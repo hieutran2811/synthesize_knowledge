@@ -3,7 +3,7 @@ title: "WebSocket Fundamentals – Giao thức & Nền tảng"
 topic: websocket
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 1
@@ -13,14 +13,14 @@ source_count: 1
 > Thuật ngữ: [Glossary](glossary.md).
 
 ## Mục lục
-1. [WebSocket là gì? (What)](#1-websocket-là-gì-what)
-2. [Tại sao cần WebSocket? (Why)](#2-tại-sao-cần-websocket-why)
-3. [Giao thức WebSocket hoạt động như thế nào? (How)](#3-giao-thức-websocket-hoạt-động-như-thế-nào-how)
+1. [WebSocket là gì? (What)](#1-websocket-la-gi-what)
+2. [Tại sao cần WebSocket? (Why)](#2-tai-sao-can-websocket-why)
+3. [Giao thức WebSocket hoạt động như thế nào? (How)](#3-giao-thuc-websocket-hoat-ong-nhu-the-nao-how)
 4. [Frame Format](#4-frame-format)
 5. [Browser WebSocket API](#5-browser-websocket-api)
-6. [So sánh với các giải pháp khác (Compare)](#6-so-sánh-với-các-giải-pháp-khác-compare)
+6. [So sánh với các giải pháp khác (Compare)](#6-so-sanh-voi-cac-giai-phap-khac-compare)
 7. [Trade-offs](#7-trade-offs)
-8. [Khi nào nên dùng WebSocket? (When)](#8-khi-nào-nên-dùng-websocket-when)
+8. [Khi nào nên dùng WebSocket? (When)](#8-khi-nao-nen-dung-websocket-when)
 
 ---
 

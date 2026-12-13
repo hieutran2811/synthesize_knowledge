@@ -3,7 +3,7 @@ title: "Data Movement, CDC & Integration"
 topic: sqlserver
 level: mixed
 review_status: needs_review
-content_updated: 2026-07-30
+content_updated: 2026-12-03
 last_verified: null
 version_scope: "SQL Server 2022 (16"
 source_count: 0
@@ -186,6 +186,8 @@ Bước kiểm tra `CHANGE_TRACKING_MIN_VALID_VERSION` ở trên là chỗ hay b
 ---
 
 ## 4. Change Data Capture (CDC) – "đổi thế nào"
+
+Để đi tiếp từ CDC tới Debezium/Kafka/Flink và ClickHouse, xem [bài source chuyên biệt SQL Server 2022](../../data_pipeline/sqlserver_debezium.md) và [hợp đồng toàn luồng](../../data_pipeline/pipeline_contracts.md). Không áp dụng runbook PostgreSQL WAL/replication slot cho nguồn SQL Server.
 
 ```sql
 -- 1. Bật ở mức database (tạo schema cdc và các job capture/cleanup)
@@ -556,4 +558,4 @@ Từ khóa mở rộng: `sys.sp_cdc_help_change_data_capture`, `sys.fn_cdc_incre
 
 ---
 
-*Cập nhật lần cuối: 2026-07-30*
+*Cập nhật lần cuối: 2026-12-03*

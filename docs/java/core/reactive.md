@@ -3,7 +3,7 @@ title: "Reactive Programming – Project Reactor & Spring WebFlux"
 topic: java
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 1
@@ -13,14 +13,14 @@ source_count: 1
 > 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
 
 ## Mục lục
-1. [What & Why – Reactive Programming](#1-what--why--reactive-programming)
-2. [Project Reactor – Mono & Flux](#2-project-reactor--mono--flux)
-3. [Operators – Transform & Combine](#3-operators--transform--combine)
+1. [What & Why – Reactive Programming](#1-what-why-reactive-programming)
+2. [Project Reactor – Mono & Flux](#2-project-reactor-mono-flux)
+3. [Operators – Transform & Combine](#3-operators-transform-combine)
 4. [Error Handling](#4-error-handling)
-5. [Schedulers & Threading](#5-schedulers--threading)
+5. [Schedulers & Threading](#5-schedulers-threading)
 6. [Backpressure](#6-backpressure)
 7. [Spring WebFlux](#7-spring-webflux)
-8. [R2DBC – Reactive Database](#8-r2dbc--reactive-database)
+8. [R2DBC – Reactive Database](#8-r2dbc-reactive-database)
 9. [Testing Reactive Code](#9-testing-reactive-code)
 
 ---

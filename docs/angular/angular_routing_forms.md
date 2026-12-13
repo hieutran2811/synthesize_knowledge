@@ -3,7 +3,7 @@ title: "Angular Routing & Forms – Deep Dive"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -14,13 +14,13 @@ source_count: 0
 
 ## Mục lục
 1. [Angular Router](#1-angular-router)
-2. [Lazy Loading & Code Splitting](#2-lazy-loading--code-splitting)
+2. [Lazy Loading & Code Splitting](#2-lazy-loading-code-splitting)
 3. [Route Guards](#3-route-guards)
-4. [Route Resolvers & Data Prefetching](#4-route-resolvers--data-prefetching)
+4. [Route Resolvers & Data Prefetching](#4-route-resolvers-data-prefetching)
 5. [Template-driven Forms](#5-template-driven-forms)
 6. [Reactive Forms Deep](#6-reactive-forms-deep)
 7. [Custom Validators](#7-custom-validators)
-8. [ControlValueAccessor – Custom Form Controls](#8-controlvalueaccessor--custom-form-controls)
+8. [ControlValueAccessor – Custom Form Controls](#8-controlvalueaccessor-custom-form-controls)
 
 ---
 

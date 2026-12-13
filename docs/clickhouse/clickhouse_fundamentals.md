@@ -1,546 +1,178 @@
 ---
-title: "ClickHouse Fundamentals"
+title: "ClickHouse Fundamentals — mô hình dễ hiểu trước internals"
 topic: clickhouse
-level: mixed
-review_status: needs_review
-content_updated: null
+level: beginner
+review_status: in_review
+content_updated: 2026-12-10
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "Nền tảng MergeTree self-managed; không suy diễn default hoặc SharedMergeTree từ mô hình này"
+source_count: 6
 ---
+
 # ClickHouse Fundamentals
 
-> Thuật ngữ: [Glossary](glossary.md).
+> Thuật ngữ: [Glossary](glossary.md) · [Roadmap](roadmap.md) · Học tiếp: [Storage internals](clickhouse_storage_internals.md).
 
-## Mục lục
-1. [What – ClickHouse là gì?](#1-what--clickhouse-là-gì)
-2. [Why – Tại sao cần ClickHouse?](#2-why--tại-sao-cần-clickhouse)
-3. [Columnar Storage vs Row Storage](#3-columnar-storage-vs-row-storage)
-4. [OLAP vs OLTP](#4-olap-vs-oltp)
-5. [Architecture – Thành phần hệ thống](#5-architecture--thành-phần-hệ-thống)
-6. [MergeTree Internals – Cơ chế lưu trữ](#6-mergetree-internals--cơ-chế-lưu-trữ)
-7. [Read & Write Path](#7-read--write-path)
-
----
+Bạn chỉ cần biết bảng, cột, `SELECT`, `WHERE`, `GROUP BY`. Bài này giải thích mô hình (I01–I03), không đòi biết trước part, granule hoặc vectorized execution. Sau bài, bạn cần tự giải thích vì sao một lựa chọn giúp phân tích nhanh hơn nhưng lại có chi phí ở đường ghi hoặc cập nhật.
 
 ## 1. What – ClickHouse là gì?
 
-**ClickHouse** là open-source **columnar OLAP database management system** được phát triển bởi Yandex (2016), tối ưu cho **analytical workloads** với tốc độ query cực nhanh trên dữ liệu lớn.
+ClickHouse là hệ quản trị dữ liệu hướng cột, thường dùng để phân tích nhiều sự kiện: lượt truy cập, giao dịch đã hoàn tất, log hoặc số đo. “Hướng cột” nghĩa là các giá trị cùng cột được tổ chức để có thể đọc và xử lý theo nhóm. Nền tảng về biểu diễn và xử lý cột nằm trong [architecture overview](https://clickhouse.com/docs/resources/develop-contribute/introduction/architecture).
 
-```
-Định nghĩa ngắn:
-  ClickHouse = Column-oriented + OLAP + Real-time + High-throughput ingestion
-  
-Khả năng:
-  - Query tốc độ: 100 tỷ rows/giây trên một server
-  - Ingestion:    1–10 triệu rows/giây
-  - Compression:  3–10x so với raw data (LZ4/ZSTD theo column)
-  - Scale:        Petabytes trên commodity hardware
-  
-Không phải:
-  - Không phải general-purpose database (kém OLTP)
-  - Không hỗ trợ transactions (ACID limited)
-  - Không tốt cho point lookups (single row by PK)
-  - Không hỗ trợ UPDATE/DELETE theo cách truyền thống (mutations, async)
-```
+Ví dụ bảng có `tenant_id`, `event_time`, `event_type`, `amount`, `payload`. Tenant ở đây là một khách hàng/tổ chức dùng hệ thống; `payload` là nội dung bổ sung có thể lớn. Câu hỏi “mỗi tenant có bao nhiêu sự kiện hôm nay?” cần tổng hợp nhiều dòng nhưng chỉ cần vài cột.
 
----
+Không có một con số rows/giây hoặc latency áp dụng cho mọi bảng. Kết quả phụ thuộc số cột, codec, phân bố dữ liệu, khả năng bỏ qua vùng không cần đọc, phần cứng, cache và số query đồng thời. Ví dụ trong bài là mô hình giải thích, không phải benchmark.
 
 ## 2. Why – Tại sao cần ClickHouse?
 
-### 2.1 Vấn đề với RDBMS cho Analytics
+Nếu có một sổ gồm hàng triệu phiếu và muốn cộng riêng số tiền, đọc cả ghi chú dài của mọi phiếu là công việc thừa. Lưu và xử lý theo cột tạo cơ hội chỉ lấy dữ liệu cần cho phép cộng.
 
-```sql
--- Trên PostgreSQL: query trên 10 tỷ rows events
-SELECT
-    toStartOfDay(event_time) AS day,
-    event_type,
-    count()                  AS cnt,
-    uniq(user_id)            AS users
-FROM events
-WHERE event_time >= '2024-01-01'
-GROUP BY day, event_type
-ORDER BY day, cnt DESC;
+Chuỗi nguyên nhân nên nhớ:
 
--- PostgreSQL: ~120s (full table scan, row-by-row)
--- ClickHouse: ~0.3s (columnar scan, vectorized execution)
-
--- Lý do:
--- PostgreSQL đọc toàn bộ row (kể cả columns không cần)
--- ClickHouse chỉ đọc 3 columns: event_time, event_type, user_id
--- + SIMD vectorized processing (AVX-512)
--- + Parallel execution trên tất cả CPU cores
+```text
+Chọn ít cột → giảm dữ liệu cần đọc
+Sắp xếp phù hợp → có thể bỏ nhiều vùng trước khi đọc
+Cùng kiểu dữ liệu → tạo cơ hội nén và xử lý theo mảng
+Chia công việc độc lập → tận dụng tài nguyên song song
 ```
 
-### 2.2 Use cases điển hình
-
-```
-✅ Web analytics (Yandex.Metrica: 25 tỷ events/ngày)
-✅ Application performance monitoring (APM)
-✅ Log analytics (replace Elasticsearch cho aggregations)
-✅ Business intelligence / dashboards (Superset, Grafana)
-✅ Ad tech (impression/click tracking)
-✅ IoT / time-series analytics
-✅ Security analytics (SIEM)
-✅ Real-time fraud detection
-✅ Product analytics (Mixpanel-style)
-
-❌ Online transaction processing (banking, e-commerce orders)
-❌ Low-latency point queries (< 1ms lookup by PK)
-❌ Frequent small updates
-❌ Complex JOIN-heavy workloads (normalized schemas)
-```
-
----
+Đó là các cơ hội tối ưu, không phải bảo đảm mọi query đều nhanh. Lấy toàn bộ cột, lọc theo thuộc tính không giúp pruning, hoặc tạo rất nhiều nhóm tổng hợp vẫn có thể tốn I/O/RAM. Phần [query execution](clickhouse_query_execution.md) nối các bước này với phép đo.
 
 ## 3. Columnar Storage vs Row Storage
 
 ### 3.1 Row Storage (PostgreSQL, MySQL)
 
-```
-Table: events (event_id, user_id, event_type, event_time, properties)
-
-Row 1: [1, 1001, 'page_view', '2024-01-01 10:00', '{...}']
-Row 2: [2, 1002, 'click',     '2024-01-01 10:01', '{...}']
-Row 3: [3, 1001, 'purchase',  '2024-01-01 10:02', '{...}']
-...
-
-Disk layout (one block = multiple rows):
-┌──────────────────────────────────────────────────────┐
-│ 1│1001│page_view│2024-01-01 10:00│{...}│ 2│1002│... │
-└──────────────────────────────────────────────────────┘
-
-Query: SELECT count(), event_type FROM events GROUP BY event_type
-→ Must read ALL columns per row (even unused ones)
-→ Poor cache utilization for analytics
-→ Good for: SELECT * WHERE id = 123 (single row fetch)
-```
+Mô hình giản lược: nhiều thuộc tính của một dòng được đặt gần nhau. Điều này thuận lợi khi lấy hoặc thay đổi một bản ghi theo khóa. Không nên suy ra mọi database hướng dòng bắt buộc luôn đọc mọi cột trên đĩa: index, cache và các access path khác có thể thay đổi công việc thực tế.
 
 ### 3.2 Columnar Storage (ClickHouse)
 
+```text
+Dữ liệu logic:
+(id=1, tenant=7, amount=10, payload='...')
+(id=2, tenant=7, amount=20, payload='...')
+(id=3, tenant=9, amount=30, payload='...')
+
+Biểu diễn cột để hình dung:
+id:      [1, 2, 3]
+tenant:  [7, 7, 9]
+amount:  [10,20,30]
+payload: [...,...,...]
+
+SUM(amount) GROUP BY tenant → cần tenant và amount
 ```
-Same table stored column-by-column:
 
-event_id.bin:    [1, 2, 3, 4, 5, 6, ...]
-user_id.bin:     [1001, 1002, 1001, 1003, ...]
-event_type.bin:  [page_view, click, purchase, page_view, ...]  ← LowCardinality compressed
-event_time.bin:  [1704067200, 1704067260, ...]                 ← delta + LZ4
-properties.bin:  [{...}, {...}, ...]                           ← ZSTD
-
-Query: SELECT count(), event_type FROM events GROUP BY event_type
-→ Only reads: event_type.bin (maybe event_id.bin for count)
-→ Reads 10–100x LESS data vs row store
-→ Column data is homogeneous → better compression
-→ SIMD vectorized: process 256/512 values per CPU instruction
-
-Compression example (event_type = repeated strings):
-  Row store:   'page_view' × 1B = 9 bytes × 1B = 9GB
-  Columnar:    Dictionary encode → 1 byte × 1B + dict = ~1GB (9x compression)
-               LowCardinality → even better
-```
+Đây là hình dung logic. Wide và Compact part tổ chức file khác nhau; không mặc định mỗi cột luôn có một file riêng. Đọc [storage internals](clickhouse_storage_internals.md) để thấy part, granule, mark và block nén khác nhau ở đâu.
 
 ### 3.3 Compression Deep Dive
 
-```sql
--- ClickHouse compression per column
-CREATE TABLE events (
-    event_id    UInt64,
-    user_id     UInt32,
-    event_type  LowCardinality(String),   -- dictionary encoding, ~1 byte/value
-    event_time  DateTime,                  -- delta encoding (differences)
-    session_id  FixedString(36),           -- UUID string
-    revenue     Decimal(18, 4)             -- precise numeric
-)
-ENGINE = MergeTree()
-ORDER BY (event_type, event_time, user_id)
--- Default codec: LZ4 (fast) per column
--- Override per column:
--- event_time DateTime CODEC(Delta, ZSTD(3))  -- delta then compress
--- revenue Decimal CODEC(Gorilla, ZSTD)       -- floating point delta
+Nén giảm số byte lưu/đọc nhưng thêm công việc mã hóa/giải mã. Cột có nhiều giá trị lặp hoặc chênh lệch nhỏ có thể phù hợp với các cách biểu diễn khác nhau. `LowCardinality` dùng biểu diễn từ điển, còn codec nén là một lớp khác; không đồng nhất hai việc.
 
--- Check compression ratio:
-SELECT
-    name,
-    formatReadableSize(data_compressed_bytes)   AS compressed,
-    formatReadableSize(data_uncompressed_bytes) AS uncompressed,
-    round(data_uncompressed_bytes / data_compressed_bytes, 2) AS ratio
-FROM system.columns
-WHERE table = 'events' AND database = currentDatabase();
-```
-
----
+Ví dụ từ điển `{0: 'view', 1: 'buy'}` có thể biểu diễn `['view','view','buy']` bằng các mã `[0,0,1]` cùng từ điển. Đó là ví dụ nguyên lý, không cam kết mỗi giá trị luôn tốn đúng một byte. Chi tiết kiểu: [LowCardinality](https://clickhouse.com/docs/sql-reference/data-types/lowcardinality).
 
 ## 4. OLAP vs OLTP
 
-| Dimension | OLTP (PostgreSQL, MySQL) | OLAP (ClickHouse, BigQuery) |
-|-----------|-------------------------|---------------------------|
-| **Workload** | Many small transactions | Few large analytical queries |
-| **Operations** | INSERT/UPDATE/DELETE/SELECT | Mostly SELECT (aggregations) |
-| **Query shape** | Point lookup, small result | Full scan, group by, aggregation |
-| **Data freshness** | Real-time | Near real-time (seconds–minutes) |
-| **Schema** | Normalized (3NF), many JOINs | Denormalized, wide tables |
-| **Row count** | Millions | Billions–Trillions |
-| **Response time** | < 10ms | Milliseconds–seconds |
-| **Concurrency** | Thousands of connections | Tens–hundreds |
-| **Storage** | Row-oriented | Column-oriented |
-| **Index type** | B-Tree, Hash | Sparse index, Skip indexes |
-| **UPDATE/DELETE** | Efficient | Expensive (mutations, async) |
+**OLTP** thường nhấn mạnh thao tác giao dịch nhỏ trên bản ghi; **OLAP** thường nhấn mạnh đọc và tổng hợp nhiều bản ghi. Đây là khác biệt workload, không phải hai loại SQL không liên quan.
 
-```
-Lambda Architecture với ClickHouse:
-  
-  Real-time data → Kafka → ClickHouse (hot data, last 30 days)
-  Batch data    → S3     → ClickHouse (cold data, MergeTree TTL move)
-  OLTP writes   → PostgreSQL → Debezium CDC → ClickHouse (read replica)
-```
+| Câu hỏi | Workload cần ưu tiên |
+|---|---|
+| Cập nhật đơn hàng và trừ tồn kho cùng giao dịch | Tính đúng của transaction, đọc/ghi bản ghi nhỏ |
+| Tổng hợp doanh số theo tenant và ngày từ dữ liệu đã ghi nhận | Scan, filter, aggregate nhiều dòng |
+| Mỗi dashboard được chậm dữ liệu bao lâu? | Freshness, đường ingestion, replication và cache |
 
----
+Không mô tả ClickHouse bằng câu tuyệt đối “không có transaction” hoặc “không hỗ trợ update/delete”. Phạm vi atomicity và cơ chế thay đổi dữ liệu phải nêu theo engine, đường ghi và phiên bản. Xem [transactional support](https://clickhouse.com/docs/concepts/features/operations/insert/transactions) và [write consistency](clickhouse_write_consistency.md).
 
 ## 5. Architecture – Thành phần hệ thống
 
 ### 5.1 Single Node Architecture
 
+```text
+Client gửi SQL
+  → parser: đọc cấu trúc câu lệnh
+  → analyzer: giải quyết tên/kiểu và ý nghĩa biểu thức
+  → plan/optimizer: xây và biến đổi các bước xử lý
+  → pipeline: đọc → lọc → tính toán → gộp → trả kết quả
+       ↕
+  storage engine: cách lưu, đọc và duy trì dữ liệu
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    ClickHouse Server                         │
-│                                                             │
-│  ┌───────────────┐  ┌───────────────┐  ┌───────────────┐  │
-│  │  HTTP Server  │  │  TCP Server   │  │  MySQL Port   │  │
-│  │  (port 8123)  │  │  (port 9000)  │  │  (port 9004)  │  │
-│  └───────┬───────┘  └───────┬───────┘  └───────┬───────┘  │
-│          └──────────────────┼──────────────────┘           │
-│                             ▼                               │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │              Query Interpreter                       │   │
-│  │  Parser → Analyzer → Optimizer → Executor           │   │
-│  └─────────────────────────┬───────────────────────────┘   │
-│                             ▼                               │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │           Storage Engine (MergeTree)                 │   │
-│  │  Buffer → Parts → Merges → Disk/S3                  │   │
-│  └─────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────┘
-```
+
+Storage engine là thành phần định nghĩa hành vi của bảng. Bài này tập trung họ MergeTree; không suy ra mọi engine đều lưu dữ liệu giống nó. Để kiểm tra kế hoạch và pipeline, dùng [EXPLAIN](https://clickhouse.com/docs/reference/statements/explain).
 
 ### 5.2 Cluster Architecture
 
-```xml
-<!-- /etc/clickhouse-server/config.xml -->
-<clickhouse>
-  <remote_servers>
-    <production_cluster>
-      <!-- Shard 1 -->
-      <shard>
-        <weight>1</weight>
-        <internal_replication>true</internal_replication>
-        <replica>
-          <host>ch-shard1-replica1.internal</host>
-          <port>9000</port>
-        </replica>
-        <replica>
-          <host>ch-shard1-replica2.internal</host>
-          <port>9000</port>
-        </replica>
-      </shard>
-      <!-- Shard 2 -->
-      <shard>
-        <weight>1</weight>
-        <internal_replication>true</internal_replication>
-        <replica>
-          <host>ch-shard2-replica1.internal</host>
-          <port>9000</port>
-        </replica>
-        <replica>
-          <host>ch-shard2-replica2.internal</host>
-          <port>9000</port>
-        </replica>
-      </shard>
-    </production_cluster>
-  </remote_servers>
+**Shard** chia dữ liệu thành các phần khác nhau; **replica** giữ bản sao của dữ liệu cùng shard. Một **initiator** nhận query phân tán, gửi công việc và gộp kết quả. Trong mô hình Distributed table, bảng route tới local tables ở các node khác; nó không tự làm cho các bảng local có replication.
 
-  <!-- ClickHouse Keeper (replaces ZooKeeper, built-in) -->
-  <zookeeper>
-    <node>
-      <host>ch-keeper1.internal</host>
-      <port>9181</port>
-    </node>
-    <node>
-      <host>ch-keeper2.internal</host>
-      <port>9181</port>
-    </node>
-    <node>
-      <host>ch-keeper3.internal</host>
-      <port>9181</port>
-    </node>
-  </zookeeper>
-
-  <!-- Macros: per-server variables for ReplicatedMergeTree paths -->
-  <macros>
-    <shard>01</shard>
-    <replica>ch-shard1-replica1</replica>
-    <cluster>production_cluster</cluster>
-  </macros>
-</clickhouse>
+```text
+Client → node khởi tạo / Distributed
+                   ├─ Shard 1: replica A1, A2
+                   └─ Shard 2: replica B1, B2
 ```
+
+Trách nhiệm routing và hàng đợi gửi được mô tả ở [Distributed engine](https://clickhouse.com/docs/reference/engines/table-engines/special/distributed). [Cluster internals](clickhouse_cluster_internals.md) lần từng tầng và đối chiếu SharedMergeTree Cloud; không chuyển mô hình local replica sang Cloud một cách máy móc.
 
 ### 5.3 ClickHouse Keeper
 
-```
-ClickHouse Keeper (built since v22.4):
-  - Replaces Apache ZooKeeper
-  - Raft consensus algorithm (không phải ZAB như ZooKeeper)
-  - Built-in trong ClickHouse server process
-  - Lưu: replica metadata, part lists, distributed DDL queue
-
-Dùng Keeper cho:
-  - ReplicatedMergeTree: log của parts giữa replicas
-  - Distributed DDL: ON CLUSTER queries
-  - ClickHouse coordination
-
-Cấu hình Keeper (standalone mode):
-```
-
-```xml
-<!-- keeper_config.xml -->
-<clickhouse>
-  <keeper_server>
-    <tcp_port>9181</tcp_port>
-    <server_id>1</server_id>           <!-- unique per keeper node -->
-    <log_storage_path>/var/lib/clickhouse/coordination/log</log_storage_path>
-    <snapshot_storage_path>/var/lib/clickhouse/coordination/snapshots</snapshot_storage_path>
-    <coordination_settings>
-      <operation_timeout_ms>10000</operation_timeout_ms>
-      <session_timeout_ms>30000</session_timeout_ms>
-      <raft_logs_level>warning</raft_logs_level>
-    </coordination_settings>
-    <raft_configuration>
-      <server>
-        <id>1</id>
-        <hostname>ch-keeper1.internal</hostname>
-        <port>9234</port>
-      </server>
-      <server>
-        <id>2</id>
-        <hostname>ch-keeper2.internal</hostname>
-        <port>9234</port>
-      </server>
-      <server>
-        <id>3</id>
-        <hostname>ch-keeper3.internal</hostname>
-        <port>9234</port>
-      </server>
-    </raft_configuration>
-  </keeper_server>
-</clickhouse>
-```
-
----
+Keeper phối hợp metadata của các bảng replicated và một số công việc cluster. Trong ReplicatedMergeTree, dữ liệu part được sao chép giữa các replica; không phải mọi dòng sự kiện đi qua Keeper. Replication là bất đồng bộ và multi-master, nên tránh vẽ một write leader duy nhất cho mọi INSERT. Xem [replicated engines](https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication).
 
 ## 6. MergeTree Internals – Cơ chế lưu trữ
 
 ### 6.1 Parts – Đơn vị lưu trữ cơ bản
 
-```
-Khi INSERT vào MergeTree:
-  1. Data ghi vào memory buffer
-  2. Flush thành một "part" (immutable directory on disk)
-  3. Background merge: nhỏ parts → lớn parts (LSM-tree concept)
-  4. Merged part xóa các parts cũ
+MergeTree nhận dữ liệu thành các **part**: tập dữ liệu đã sort kèm metadata. Part cũ được giữ làm nguồn trong khi tạo kết quả mới từ merge. “Bất biến” ở đây giúp hiểu cách tổ chức dữ liệu; nó không bảo đảm mọi cơ chế cập nhật của mọi version có cùng chi tiết triển khai.
 
-Part structure:
-/var/lib/clickhouse/data/{database}/{table}/
-├── 20240101_1_1_0/          ← part name: {partition}_{min_block}_{max_block}_{level}
-│   ├── primary.idx          ← sparse primary index
-│   ├── event_id.bin         ← column data (compressed)
-│   ├── event_id.mrk3        ← marks: offset trong .bin file
-│   ├── event_type.bin
-│   ├── event_type.mrk3
-│   ├── event_time.bin
-│   ├── event_time.mrk3
-│   ├── count.bin
-│   ├── count.mrk3
-│   ├── columns.txt          ← column list
-│   ├── checksums.txt        ← data integrity
-│   └── minmax_event_time.idx ← partition key min/max
-└── 20240102_2_2_0/
+### 6.2 Granules – Vùng dòng để chọn phạm vi đọc
 
--- Check parts:
-SELECT
-    partition,
-    name,
-    rows,
-    formatReadableSize(bytes_on_disk) AS size,
-    marks,
-    level
-FROM system.parts
-WHERE table = 'events' AND active = 1
-ORDER BY partition, min_block_number;
-```
-
-### 6.2 Granules – Đơn vị đọc tối thiểu
-
-```
-Granule = 8192 rows (default index_granularity)
-
-Tại sao 8192?
-  - SIMD registers: 256/512 bits → process 4–16 UInt64 per cycle
-  - 8192 × 8 bytes (UInt64) = 64KB ≈ L1/L2 cache line size
-  - Tradeoff: large → fewer index entries → less precise pruning
-              small → more index entries → more memory
-
-primary.idx:
-  Granule 0: [event_time = 2024-01-01 00:00:00]  (row 0)
-  Granule 1: [event_time = 2024-01-01 02:16:32]  (row 8192)
-  Granule 2: [event_time = 2024-01-01 04:33:04]  (row 16384)
-  ...
-
-event_time.mrk3 (marks file):
-  Mark 0: offset_in_compressed=0,     offset_in_decompressed=0
-  Mark 1: offset_in_compressed=4096,  offset_in_decompressed=0
-  Mark 2: offset_in_compressed=8192,  offset_in_decompressed=0
-  ...
-
-Query: WHERE event_time BETWEEN '2024-01-01 10:00' AND '2024-01-01 11:00'
-  → Binary search primary.idx → find granule range [G5, G7]
-  → Read marks M5, M6, M7 → seek to offsets in .bin files
-  → Decompress only those blocks
-  → Filter rows within granules
-```
+**Granule** là vùng dòng logic dùng cho lựa chọn phạm vi đọc; **mark** giúp tìm vị trí dữ liệu. Dữ liệu vật lý còn nằm trong các block nén, nên không lấy granule làm đơn vị byte đọc chính xác. Đi sâu và lần bằng tay tại [storage internals](clickhouse_storage_internals.md).
 
 ### 6.3 Primary Key vs Sorting Key
 
-```sql
--- Sorting key (ORDER BY) = physical sort order of data
--- Primary key = subset used for index (default = ORDER BY)
-
-CREATE TABLE events (
-    tenant_id   UInt32,
-    event_type  LowCardinality(String),
-    event_time  DateTime,
-    user_id     UInt64,
-    properties  String
-)
-ENGINE = MergeTree()
-PARTITION BY toYYYYMM(event_time)         -- split into monthly parts
-ORDER BY (tenant_id, event_type, event_time)  -- sorting + primary key
-PRIMARY KEY (tenant_id, event_type)       -- index only on first 2 columns
-                                          -- event_time not in PK → less memory
--- Rule: PRIMARY KEY must be prefix of ORDER BY
--- ORDER BY: determines physical sort (for range scans)
--- PRIMARY KEY: determines what's in sparse index file
-
--- Good primary key design:
--- 1. High-cardinality columns at END (user_id → last)
--- 2. Columns used in WHERE at BEGINNING
--- 3. Columns used in GROUP BY after WHERE columns
--- ORDER BY (tenant_id, event_type, event_time, user_id)
---           ^filter    ^filter    ^range      ^high-card
-```
-
----
+`ORDER BY` của bảng MergeTree quyết định thứ tự lưu; `PRIMARY KEY` hỗ trợ sparse index. Nó không từ chối giá trị trùng như người đọc có thể quen ở hệ quản trị khác. `ORDER BY` của một SELECT lại là yêu cầu thứ tự kết quả. Không bỏ ORDER BY của query chỉ vì bảng có sorting key.
 
 ## 7. Read & Write Path
 
 ### 7.1 Write Path
 
-```
-INSERT INTO events VALUES (...)
-        │
-        ▼
-  ┌─────────────────────────────────────────────────────┐
-  │  1. Parse & validate                                 │
-  │  2. Sort data by ORDER BY key (within insert batch) │
-  │  3. Split by PARTITION key                          │
-  │  4. Write columnar files to new part directory      │
-  │  5. Write primary.idx (every 8192 rows)             │
-  │  6. Atomic rename → part is visible                 │
-  │  7. Return success to client                        │
-  └─────────────────┬───────────────────────────────────┘
-                    │  async
-                    ▼
-  ┌─────────────────────────────────────────────────────┐
-  │  Background Merge Process                           │
-  │  - Select small adjacent parts                     │
-  │  - Merge-sort them                                  │
-  │  - Apply ReplacingMergeTree / SummingMergeTree etc │
-  │  - Write merged part                               │
-  │  - Delete old parts (after merge settles)          │
-  └─────────────────────────────────────────────────────┘
-
--- Too many parts warning:
--- ClickHouse throws: "Too many parts (300)" if inserts too fast
--- Solution: batch inserts (1000–100000 rows per INSERT)
--- Or: use Buffer engine, async_insert mode
+```text
+Dòng đầu vào → block → phân partition → sort → part mới
+                                            ↓
+                                  merge nền khi được chọn
 ```
 
-### 7.2 Async Insert (v22.5+)
+Một request có thể tạo nhiều part; nhiều request cũng có thể được gom trước khi ghi. Tách cơ chế này khỏi hợp đồng trả OK tại [write consistency](clickhouse_write_consistency.md).
 
-```sql
--- Problem: many small inserts from application → too many parts
--- Solution: async_insert → server buffers and batches
+### 7.2 Async Insert
 
--- Per-session:
-SET async_insert = 1;
-SET wait_for_async_insert = 1;   -- wait for flush (default: 0)
-SET async_insert_max_data_size = '10Mi';   -- flush when buffer > 10MB
-SET async_insert_busy_timeout_ms = 200;    -- flush after 200ms
-
--- Per-query:
-INSERT INTO events SETTINGS async_insert=1, wait_for_async_insert=0
-VALUES (...);
-
--- Or via user profile (config.xml):
--- <async_insert>1</async_insert>
--- <async_insert_max_data_size>10485760</async_insert_max_data_size>
-```
+Client có thể gom batch, hoặc server gom bằng async insert. Mốc ACK thay đổi theo chế độ chờ; bài không giả định default giống nhau trên mọi release. Xem [bài đường ghi](clickhouse_write_consistency.md).
 
 ### 7.3 Read Path
 
-```
-SELECT event_type, count() FROM events
-WHERE event_time >= '2024-01-01'
-GROUP BY event_type
-
-        │
-        ▼
-  ┌─────────────────────────────────────────────────────┐
-  │  Query Analysis & Planning                          │
-  │  1. Parse SQL → AST                                 │
-  │  2. Analyze: resolve columns, types                 │
-  │  3. Optimize: push WHERE to storage                 │
-  │     predicate pushdown, column pruning              │
-  └─────────────────┬───────────────────────────────────┘
-                    │
-                    ▼
-  ┌─────────────────────────────────────────────────────┐
-  │  Storage Layer                                      │
-  │  1. Partition pruning: skip non-matching months     │
-  │  2. Primary index scan: find granule range          │
-  │  3. Skip index check: bloom filter / minmax         │
-  │  4. Read marks for relevant columns only            │
-  │     (event_time + event_type only, not user_id)     │
-  │  5. Decompress column blocks in parallel            │
-  └─────────────────┬───────────────────────────────────┘
-                    │
-                    ▼
-  ┌─────────────────────────────────────────────────────┐
-  │  Execution                                          │
-  │  1. Filter rows (event_time predicate)              │
-  │  2. Vectorized GROUP BY aggregation (HashTable)     │
-  │  3. Return result                                   │
-  └─────────────────────────────────────────────────────┘
-
--- EXPLAIN query plan:
-EXPLAIN PIPELINE
-SELECT event_type, count()
-FROM events
-WHERE event_time >= '2024-01-01'
-GROUP BY event_type;
+```text
+SQL → plan → chọn parts/vùng ứng viên → đọc cột cần thiết
+    → lọc → aggregate/sort/JOIN nếu có → kết quả
 ```
 
----
+Đừng học các mũi tên như một danh sách thuộc lòng. Hãy chỉ ra ở mỗi bước dữ liệu nào bị loại, tài nguyên nào được dùng và bằng chứng nào sẽ cho biết giả thuyết của bạn sai.
+
+## 8. Tự giải thích bằng phương pháp Feynman
+
+Đóng bài và giải thích truy vấn tổng tiền theo tenant cho một người chỉ biết bảng tính. Sau đó làm ba việc:
+
+1. Dự đoán: thêm `payload` rất lớn vào bảng nhưng query vẫn chỉ cần tenant/amount. Phần công việc nào có thể giữ gần như cũ, phần nào chưa chắc?
+2. Bác bỏ: “Columnar làm mọi truy vấn nhanh hơn, kể cả SELECT * lấy một bản ghi”.
+3. Biến thể: cùng số dòng nhưng số tenant tăng rất lớn. GROUP BY có thể đổi nhu cầu RAM thế nào?
+
+Đọc lại mục 3 nếu chưa phân biệt lưu cột và layout file; mục 5–7 nếu chưa lần được luồng; [query execution](clickhouse_query_execution.md) nếu vướng aggregate state.
+
+??? note "Đối chiếu sau khi tự làm"
+
+    1. Có thể tránh đọc payload ở đường query, nhưng layout/compression, việc ghi và công việc nền vẫn thay đổi. Cần đo lượng đọc, không chỉ nhìn kích thước bảng.
+    2. Lợi ích phụ thuộc cột cần đọc và access path. Tra một bản ghi vẫn có thể cần xét granule, giải nén và lọc.
+    3. Nhiều nhóm thường cần nhiều trạng thái tổng hợp hơn; ít dòng kết quả không đồng nghĩa ít công việc. Kiểu aggregate và khả năng spill cũng ảnh hưởng.
+
+    Viết lại lời giải thích đã sửa, rồi đặt một ví dụ lọc chỉ theo thời gian thay vì tenant. Dự đoán sorting key nào cần kiểm tra và vì sao.
+
 
 ## Ghi chú – Keywords tiếp theo
 
-- **clickhouse_engines.md**: MergeTree family (ReplacingMergeTree/SummingMergeTree/AggregatingMergeTree/Collapsing), Log engines, Integration engines (Kafka/S3/PostgreSQL/JDBC), Buffer, Null, MaterializedView
-- **Keywords**: LSM-tree, columnar compression, SIMD vectorization, sparse index, granule, mark file, part merge, ZooKeeper/Keeper, async_insert, mutation, TTL, LowCardinality, CODEC
+Theo thứ tự: [storage](clickhouse_storage_internals.md) → [write/consistency](clickhouse_write_consistency.md) → [query pipeline](clickhouse_query_execution.md) → [lab](clickhouse_internals_lab.md). [Ma trận roadmap](roadmap.md) ghi các phần chưa có bằng chứng runtime, gồm fault-injection cluster và trace nối source với binary đã pin.
+
+[Source walkthrough](clickhouse_source_walkthrough.md) có tuyến đọc/ghi trên tag cố định; [lab](clickhouse_internals_lab.md) có output SQL/EXPLAIN, native restore và replica lag trên image 25.8.1.5101. Debugger call trace, các fault ngoài phạm vi đã thử và manifest triển khai người dùng vẫn còn thiếu. Khi học tiếp, dùng [SQL/types](clickhouse_sql.md) để bảo toàn kiểu và [lifecycle](clickhouse_lifecycle_internals.md) để không nhầm MV/TTL/mutation với cơ chế của OLTP.

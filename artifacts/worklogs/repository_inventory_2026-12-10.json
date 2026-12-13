@@ -1,0 +1,2429 @@
+{
+  "date": "2026-12-10",
+  "baseline": [
+    {
+      "path": "docs/ai/ai_knowledge.md",
+      "topic": "ai",
+      "sha256_before": "16200514af94460a7120edb44c450cc45a0727a8d3f0d1d85e155612f9b08aef",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/ai/applications/agents.md",
+      "topic": "ai",
+      "sha256_before": "b0172f559709ec7f5e0c476dba73b63686f66952ec8cac494021919ae4861d31",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/ai/applications/rag.md",
+      "topic": "ai",
+      "sha256_before": "ee6a8df652356a73d17157d7b72d4c548128bb2170b8bbe602056ed32bc51e25",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/ai/fundamentals/deep_learning.md",
+      "topic": "ai",
+      "sha256_before": "ec5360df683ae4b57d19989b22be9150596cd48ccd626f007e03213b9f84886f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/ai/fundamentals/machine_learning.md",
+      "topic": "ai",
+      "sha256_before": "ff2c143c3cd60584bcbd20c43caf68d807369aaef9fad311e7ce07e9feb7d926",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/ai/glossary.md",
+      "topic": "ai",
+      "sha256_before": "a507d1373ba1d197f166f5ae16465b916733db9989dce60add9bd166a2164c8f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/ai/llm/llm_fundamentals.md",
+      "topic": "ai",
+      "sha256_before": "11f1cbbd484bd287320011482af55fe18462ce5b8af16d4f371366296db7a130",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/ai/llm/prompting.md",
+      "topic": "ai",
+      "sha256_before": "c6157a6ee56882522aa38fdfd4a9b6730ff43be402bc9f00914b150080db4145",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/ai/production/evaluation_operations.md",
+      "topic": "ai",
+      "sha256_before": "90ce9179f25bb85ee218fbb88bb461d1a14330664aec6a36fdb3993cecf9524e",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/ai/roadmap.md",
+      "topic": "ai",
+      "sha256_before": "ddf60490950cde3a501af2fd502291897ab9c12da99d02ebe8de0a6e384ef679",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_animations.md",
+      "topic": "angular",
+      "sha256_before": "3fca89afdc50a867b8aa3d732a99e1062c0cc83b2a0d3d600b46200d8671694f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_cli_nx_monorepo.md",
+      "topic": "angular",
+      "sha256_before": "07de3e351845de37d8b0d6c2d6deb6892c10c988eebc2bb0492714ce9eba6e55",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_components_advanced.md",
+      "topic": "angular",
+      "sha256_before": "199f47e5f9a97b58324de6d8bf721a2ae59fe2cfdecaec7b3417e7d3e83a1944",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_fundamentals.md",
+      "topic": "angular",
+      "sha256_before": "3f9ead13df72d3e0165c370913969a4252579d649966a36057f52d23f422122a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_http_communication.md",
+      "topic": "angular",
+      "sha256_before": "099c20af52ac47319ba54252140d51ac02eb6503fcc1bdf82b8c68276660ae56",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_material_cdk_a11y.md",
+      "topic": "angular",
+      "sha256_before": "b530da7fc9154e416fd01928910c80ba6a770b43414323007bb0528dd0d9f0ce",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_microfrontends_i18n.md",
+      "topic": "angular",
+      "sha256_before": "caff2b8b37e93e0c160f1ce083222025953c948f6a9b0b71dcd681bc76cf1317",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_performance_production.md",
+      "topic": "angular",
+      "sha256_before": "9b139a69b18d5b6764dd25084b6d4ec022e95a1f6f46b33da1a7c7ff19db4e8f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_routing_forms.md",
+      "topic": "angular",
+      "sha256_before": "264275f9d6cf3a2c6cb6336aaaf3ecdc6189b2ab6f018c9dec37b02827df6d02",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_rxjs.md",
+      "topic": "angular",
+      "sha256_before": "9f5e5a4bb6f5756b6d96d521d69de11ceb3df0cc00ff663f5df56c5eff5d860a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_security_best_practices.md",
+      "topic": "angular",
+      "sha256_before": "ffea49bd4887fed5680d0a3a5d53c4996f2d2bd216b91e80dd7a502cd1f3d211",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_signals_zoneless.md",
+      "topic": "angular",
+      "sha256_before": "803ff81a960da22884c80f24a3c9e17ddd2fec7c84d2c6118c10349625a24802",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_state_management.md",
+      "topic": "angular",
+      "sha256_before": "f43cf2c1e326da57e3dfa538c3d261724bd672319b525013c4ccbcdbaa03d489",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/angular_testing.md",
+      "topic": "angular",
+      "sha256_before": "0903592a20b5bd7ab02f5fd0c978ab3501b6418389cbb73f544e392349aafed5",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/glossary.md",
+      "topic": "angular",
+      "sha256_before": "e8ad21de3017424ba89f92bbfcd39520a3517ef595f15ea93f012d53e07b47ff",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/angular/roadmap.md",
+      "topic": "angular",
+      "sha256_before": "254f5f04728e18862cfe5e3bb690fae5c82686c85cabfca07a60cc8ba00a1b3d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_engines.md",
+      "topic": "clickhouse",
+      "sha256_before": "ad576497efc280ef55137926f41d22296f99636caebf12cd416611fcfcc90133",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_functions.md",
+      "topic": "clickhouse",
+      "sha256_before": "a18d328a5978ea7c1a8ef2f6fbbbce3c6604b44d9242ba731503b36355489831",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_fundamentals.md",
+      "topic": "clickhouse",
+      "sha256_before": "73578ac0861dc38ae0c3f848695c3d1a51c6b55401964d328574520653aea92c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "topic": "clickhouse",
+      "sha256_before": "f12b4bd7cb00d303f54e1bbcb01cb393522297799aa0b7682f3a70f9f469c485",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_internals_lab.md",
+      "topic": "clickhouse",
+      "sha256_before": "cd22a12528df90bbde820bb03c5c1bdf35ed2de8c40d7148f5a1927facd71b54",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_operations.md",
+      "topic": "clickhouse",
+      "sha256_before": "cefdd065f47aa215a496ca427ffbf1a409907c70925e0952346e0ff9212d76e1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_performance.md",
+      "topic": "clickhouse",
+      "sha256_before": "3095eab7ae2b48d298d0dc51af0d665d16328f107035336fac3dff8025ce7bea",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_production.md",
+      "topic": "clickhouse",
+      "sha256_before": "01f2bfdc68fd26b980e559eb634b2fe10d3c60324ae0d8c1ce81ca31cc93c42f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_query_execution.md",
+      "topic": "clickhouse",
+      "sha256_before": "973a31e42aa667951abb5d82d395ca7bb064b8ee75bcaf1e9192a0e7a2897395",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_reasoning_cases.md",
+      "topic": "clickhouse",
+      "sha256_before": "0e4d5711ff74ea9240eb132d50c3eeeea791a3ac4101d66557de2d9f0643f349",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_security.md",
+      "topic": "clickhouse",
+      "sha256_before": "ad0c3a0cc17c0e25116cfef7054f5110889ab2928e5517c01749d1a8c95efdde",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_sql.md",
+      "topic": "clickhouse",
+      "sha256_before": "cfd8f73d8683082539b48903acedb6fbbf9055a120fe866f85f6587727cf994d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_storage_internals.md",
+      "topic": "clickhouse",
+      "sha256_before": "aa580047ba171768ff6f0a68e4ab4d1dbfcf0f2bff1bda13c80a8cf0fd9cfc59",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_write_consistency.md",
+      "topic": "clickhouse",
+      "sha256_before": "83ad9d4d0420fdf08439360d40e066e4b6a2e5c79621f7c72418376a14048b8b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/glossary.md",
+      "topic": "clickhouse",
+      "sha256_before": "1371a4ad5ab5b8d5942b72cc8947f4dde698702b9d659304004bedc16809fdbc",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/clickhouse/roadmap.md",
+      "topic": "clickhouse",
+      "sha256_before": "ada9f8a6d3490ff905c63d4d6414f034600d118816a515c5282c85c43f3da074",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/contributing.md",
+      "topic": "governance",
+      "sha256_before": "7a88a3184cfe813ab7d619069e14447d6c40c29edd6b55509f372c81c4ca57a5",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/clickhouse_sink.md",
+      "topic": "data_pipeline",
+      "sha256_before": "5884e5eaf99803e0d0d3f55dd08be01e530d1141ac7c5c0387a73d850a609c1c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/design_cases.md",
+      "topic": "data_pipeline",
+      "sha256_before": "4887cb0d7ff4319bc75c24aa171b993448a8d7a35231c224d6bb9c847291df6d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/flink_processing.md",
+      "topic": "data_pipeline",
+      "sha256_before": "c2eb525c1eca69f7bfaf344967403885daf55632197b76edea79d3b732047b77",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/flink_runtime_recovery.md",
+      "topic": "data_pipeline",
+      "sha256_before": "bcba43079ca380ec95746bce6b5c3575dd128729a45ebb6bdd073df3340be8da",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/foundations_walkthrough.md",
+      "topic": "data_pipeline",
+      "sha256_before": "3c9678bce569b4464659430aa7f6e88fe54542743eaffbb546ad12ec28e81be3",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/glossary.md",
+      "topic": "data_pipeline",
+      "sha256_before": "80686e7094136094440ecefcd044a15e7c949dc07009ac87b81bc42e84aaab69",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/kafka_connect_internals.md",
+      "topic": "data_pipeline",
+      "sha256_before": "8b487249af53e3deabf38de0ff940aa65d305d6a4785da21396d7eec61f93f0d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/kafka_transport.md",
+      "topic": "data_pipeline",
+      "sha256_before": "80c6599837066049075099adaef1dea7a5f84804d42a02a80a662fde71038e9b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/operations_recovery.md",
+      "topic": "data_pipeline",
+      "sha256_before": "24b33f312938298b795e0562cf3ade36f2a9b1335eb983ffe8a012ba54db6939",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/pipeline_contracts.md",
+      "topic": "data_pipeline",
+      "sha256_before": "a8ef40922fbada6c124270ca1119723a3c56e836695a46211e8fd8aa238cbdf8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/roadmap.md",
+      "topic": "data_pipeline",
+      "sha256_before": "3b16dd18ed634a6860506353387650058d3699fdb11b4e979ba51d6fdbefe37e",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/schema_state_evolution.md",
+      "topic": "data_pipeline",
+      "sha256_before": "695fe04f7b24c554c2644de13562b279ea40788ab8bad4a98e376f36617fc798",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/sink_protocol_storage.md",
+      "topic": "data_pipeline",
+      "sha256_before": "4022190078a68584039801e88a7742148512d6ae6f66ff4a444013ecff6e174f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/source_order_snapshot.md",
+      "topic": "data_pipeline",
+      "sha256_before": "28ef1c1db0a559479357a54e0e321915c2e1e03bb293bc215efc356ae07bd146",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/sqlserver_debezium.md",
+      "topic": "data_pipeline",
+      "sha256_before": "ce66572ef012842ccdfbe7e8788909dec6dbf258d66b16b962655ad81c207e46",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/data_pipeline/validation_lab.md",
+      "topic": "data_pipeline",
+      "sha256_before": "314d8ed431495e37d495709ddaf1669f27f108c4f0c75ff8c93d4bf2350d141a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/basics/containers_deep.md",
+      "topic": "docker",
+      "sha256_before": "2579f76c430aa578b8b2ac76ad6d11ae868b505e1bafecaab8403df28740c2fb",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/basics/images_deep.md",
+      "topic": "docker",
+      "sha256_before": "e1362c058c9c6a58eb7eb0afb46d7b2a5e0b237b893fbcb7d5af1e2f04f364d7",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/basics/networking_deep.md",
+      "topic": "docker",
+      "sha256_before": "8b7843e2892d0300d33636562c0c28c3ddeedceb64f1790ebb0c7c7739cca59f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/compose/compose_patterns.md",
+      "topic": "docker",
+      "sha256_before": "23119ba15f034c2ac2a08f882f1483ceb57a116d65733c1aba523ad8c062ddbe",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/compose/compose_production.md",
+      "topic": "docker",
+      "sha256_before": "dc0ee01c699ba9cf09eeb3495424ad70bd5203524899ca0c0a8c38eeed552ee7",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/docker_knowledge.md",
+      "topic": "docker",
+      "sha256_before": "132e70fe532a208a455fcac934fb91d614c7184440a2af600e4d8d53f01445c5",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/glossary.md",
+      "topic": "docker",
+      "sha256_before": "291e0f0a7a89b3c17c0f4ccc84f53f253d3ed92a2161c5b703ccd214c90e139f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/orchestration/k8s_advanced.md",
+      "topic": "docker",
+      "sha256_before": "28babf9797c3c3f8cee669cc0f7ba9752d2a4b785c579687c1f1af1cf2e92fd7",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/orchestration/k8s_intro.md",
+      "topic": "docker",
+      "sha256_before": "a41f8aba4f21502b20b86f986238080671b89b18b987921af2d9bb748c7b8a4f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/orchestration/service_mesh.md",
+      "topic": "docker",
+      "sha256_before": "eff131c64f7bd7c217ff507a4b35372546d19b8bb6f775a443e9bae27512cda0",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/orchestration/swarm_advanced.md",
+      "topic": "docker",
+      "sha256_before": "6682f37acf0298442abf7455bc673312262921aa5c03d46bf82e7206377e3017",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/production/cicd_integration.md",
+      "topic": "docker",
+      "sha256_before": "6d3660b70f9aeac8d7731dcdf0097df02b0c3c67608bb387376838f3261db9d8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/production/logging_monitoring.md",
+      "topic": "docker",
+      "sha256_before": "a9aa17d467aeda776be4f14ac399f49163ad2f3b1b619074d6f9648a51c7c3e5",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/production/performance_tuning.md",
+      "topic": "docker",
+      "sha256_before": "35c4c6216a855a4704c452bf6b01bfbb659facac8e741d7224fb0f6d8f70c17a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/roadmap.md",
+      "topic": "docker",
+      "sha256_before": "2facb1c0f2e091c3533066728979b9bf1c84108760a235104be33cf2ea9d2ee1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/security/image_security.md",
+      "topic": "docker",
+      "sha256_before": "b26df5285b6317f0081175ad7736f190c5217078bab8ea69c08a43bacfba607e",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/security/runtime_security.md",
+      "topic": "docker",
+      "sha256_before": "9bb383938244b2148eb7f400b7bf553ee11e45517806913f62be5b94aaa89ec8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/docker/security/secrets_management.md",
+      "topic": "docker",
+      "sha256_before": "dfb9a252b3c7cc94d54c0a2564caf291f5d275b926e054eb28a69929f8a00289",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/elasticsearch/advanced/aggregations.md",
+      "topic": "elasticsearch",
+      "sha256_before": "37f8ba3d4ab3217531d2821b348483cadb7ab05c503a78d9c36b41696d73837a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/elasticsearch/elasticsearch_knowledge.md",
+      "topic": "elasticsearch",
+      "sha256_before": "3b853ed08d40c2047955c45e6a9c1ac4924572ae17f536cbbe1a09a7669d60c9",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/elasticsearch/fundamentals/architecture.md",
+      "topic": "elasticsearch",
+      "sha256_before": "dca179ab7a01866ad83f40d1fa816d6f7db3c8c8bca5114a76dff288e3b2ee1b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/elasticsearch/fundamentals/indexing_mapping.md",
+      "topic": "elasticsearch",
+      "sha256_before": "e457e1d73870279b00ba1c64283d0c1209a5029e11b3b1051da17d856f1dede1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/elasticsearch/fundamentals/query_dsl.md",
+      "topic": "elasticsearch",
+      "sha256_before": "4c833537ace6ac106d0be7782939da9562b366fa2ee53af41a163c8c6607c548",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/elasticsearch/glossary.md",
+      "topic": "elasticsearch",
+      "sha256_before": "8a6b41a456bfafe85e762b381932f1150869fd4874c1b2f8cda06d2e114cd956",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/elasticsearch/operations/cluster_management.md",
+      "topic": "elasticsearch",
+      "sha256_before": "3c3cb06476937b37c1ded545327ad82c345700b0f48eb40acf7bddbba5c81521",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/elasticsearch/operations/security.md",
+      "topic": "elasticsearch",
+      "sha256_before": "4c0042a07afc4a902fe9be6ecffcdb8b53c13743f6a0e5bcc5521cf3bedb1a9f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/elasticsearch/performance/optimization.md",
+      "topic": "elasticsearch",
+      "sha256_before": "e6886c5cbdc2f8a950be850d20b96b99af25d5a2e64334bf5507a2278753957b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/elasticsearch/roadmap.md",
+      "topic": "elasticsearch",
+      "sha256_before": "d7e06ed0dee9c468aa41a56f118fada86a9a04f103248ea5950b80f29e1f1f68",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/git/git_knowledge.md",
+      "topic": "git",
+      "sha256_before": "1cfe0cca7cdbfe0602f6eab29397ba66a7de82da07d27579b5f5d40edaa870c5",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/git/glossary.md",
+      "topic": "git",
+      "sha256_before": "c0e3dde1a799d040ae0bc42dd67aebcf1fbaf015d25505e41e00157c5115866d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/git/roadmap.md",
+      "topic": "git",
+      "sha256_before": "a292838877c92e52106b83ad83b4b7c1d890256bcbdd070fec513d029ae8a7ea",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/git/versioning/release_management.md",
+      "topic": "git",
+      "sha256_before": "9efd66d21b4e9f0c89d851dec1885de9072fbfe6e5d2389479cb6cf38186e0b8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/git/versioning/semantic_versioning.md",
+      "topic": "git",
+      "sha256_before": "f2af00d2eda14cb58092331ed40d5a4d092d559838594e3d5d4b0f9790038cb1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/git/workflow/branching_strategies.md",
+      "topic": "git",
+      "sha256_before": "0c3a8ce8817773cc825e98ba858dc5b0f477386dcba95d78c31cdd335b677613",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/git/workflow/team_collaboration.md",
+      "topic": "git",
+      "sha256_before": "abcfce90d2d5491f9e27c0fcfe0b25e11c60da0f68e21a27a05c78aa01c73fff",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/index.md",
+      "topic": "governance",
+      "sha256_before": "1b7272257dfecae1a208b5237e0a4caf31d9698fcec4b1330897bdcc8966a896",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/internal_article_template.md",
+      "topic": "governance",
+      "sha256_before": "b171947cd3fec94507bef8e864a8404bf3eca427160e1b73a2265f33a0c37d4c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/build/build_tools.md",
+      "topic": "java",
+      "sha256_before": "5f5b25132ce337f31e59af7ffb80692efef0dee9b4a4a3b4833140bf78d7d8ae",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/bean_validation.md",
+      "topic": "java",
+      "sha256_before": "4932fbc84dbbe178fcf4a25b7ce3fc663e1e773341647da824d1b754cebd0d20",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/collections.md",
+      "topic": "java",
+      "sha256_before": "88d6e341b4bde056c4bd475e8d56795b9fa8e33f75d8577b64bbf43fab227969",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/collections_internals.md",
+      "topic": "java",
+      "sha256_before": "3905582ed46fda32436100736ae8d5c6252581effc821bf64da765e1887e9042",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/concurrency.md",
+      "topic": "java",
+      "sha256_before": "a4e17e8e9513430d14ea109fcf7c6e4db4a06e0c193aa420bceff7272bb5bb58",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/concurrency_advanced.md",
+      "topic": "java",
+      "sha256_before": "9abcb1c35288eb1aa16c93f7685591f7db154ca7ed253c39af52ee3ed6100b28",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/datetime.md",
+      "topic": "java",
+      "sha256_before": "e50f3ab18450a644acba3c3af695ffe0a00795e1ac6e196bbc093a86354eca37",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/enums.md",
+      "topic": "java",
+      "sha256_before": "29354e977327acd91e7206b416fc90277b09188feffbdcec1f5a1f6b5baaf019",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/errors.md",
+      "topic": "java",
+      "sha256_before": "bf36220a06a8ae45bd65a2c739f44b30eb81c0edc4949688575693d724f40a44",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/exceptions.md",
+      "topic": "java",
+      "sha256_before": "b0781a9a5fb63d689dffbe495d87fb1d1b87b7da458d986d24ca652651af42cc",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/generics.md",
+      "topic": "java",
+      "sha256_before": "7072136e8d06578a3bc31cf4ac920df757a40fb35570b9527e55087ccd35ad59",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/grpc_protobuf.md",
+      "topic": "java",
+      "sha256_before": "490aacf86d1da3ad62e06181108f8cefd2380be213fea818fe6219dee2430810",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/io_nio.md",
+      "topic": "java",
+      "sha256_before": "8be4b65bfd0df8e4d3a87d024df0ed8d1025dc8c4b1b15d3fc0ec329e2ccca18",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/json_jackson.md",
+      "topic": "java",
+      "sha256_before": "5a1a724b682b1bb1b68515158624d6b1c948788dfa92a08a3fed28e9e28178ae",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/lambda.md",
+      "topic": "java",
+      "sha256_before": "22e6c0fac704b53cee913f95620f5742cad5304f4ad708db2ce877efaa4145fb",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/logging.md",
+      "topic": "java",
+      "sha256_before": "e110353b747251acc576820ad2a37b94e23aa3747e38a34375d5f0cd1a156a99",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/messaging.md",
+      "topic": "java",
+      "sha256_before": "20bf9225263111a337af7a630ac563e3321cf7987572e6942dbbc20a0409e7d2",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/nested_classes.md",
+      "topic": "java",
+      "sha256_before": "a1e0aeb942f8d4ae705c0507472175a13f59bc4a15e5be10f1d949ae83090b3b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/networking_http.md",
+      "topic": "java",
+      "sha256_before": "cf544d4675238ef357477da98b65099822561a22c3757b9c7e4df1d3e1b81051",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/object_methods.md",
+      "topic": "java",
+      "sha256_before": "02a51dcb90d9119af2f4ba3cfa9ecc3ea2b2b4e4ffd11d53b448aa0fd11c75f8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/observability.md",
+      "topic": "java",
+      "sha256_before": "3941bb157c9e17c98e0a7cca0f02a4111412caf3dbf2f60b269df01244d3d099",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/performance_tuning.md",
+      "topic": "java",
+      "sha256_before": "7193b7e8351a2e2a5b77cb6e1e974101fffbe8fe8a61aefa9b874c5c17b75496",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/reactive.md",
+      "topic": "java",
+      "sha256_before": "21b079d57ab09dcaa30de4802b37603cd37c12ed51745c1cdcb1c0681e9e55e0",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/reflection_annotations.md",
+      "topic": "java",
+      "sha256_before": "e814a690d41c0e30c3149e14e5d13f7b95f04429aa3a10d9e863f1a78d5f4a15",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/serialization.md",
+      "topic": "java",
+      "sha256_before": "4fefdcc61b4463313ef7290d538a5aeb4612ed7ca87cfd100292400b7781d500",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/streams.md",
+      "topic": "java",
+      "sha256_before": "e5e73a620c920b93c96ed4a3c728b4e6e3c07ccc0d44b53b74aa726c6074338b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/strings.md",
+      "topic": "java",
+      "sha256_before": "6bfefc09bd160bca4824057b7923c55bd39bcee717a3a7e9b12b2a084928a3f1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/core/testing.md",
+      "topic": "java",
+      "sha256_before": "4ea5fa58b19c2def982a961c08f59c531e6bfbdaec47b6c5d75bb668b300cc33",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/data/jdbc.md",
+      "topic": "java",
+      "sha256_before": "ff468f7099f7a22265da0404245e86280643123f84dc227c28f9c0f8a4db3a97",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/data/jpa_hibernate.md",
+      "topic": "java",
+      "sha256_before": "6ed5d1f1f8e1064de99a197a459383d682d5746038f9b05f4b2b40939986126c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/data/spring_data_jpa.md",
+      "topic": "java",
+      "sha256_before": "8c817463d67db23994300cd511cf1e8e583e9555c74765e25f9eb59d85f99da0",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/glossary.md",
+      "topic": "java",
+      "sha256_before": "15f8a15a773850720389e056238a0ca7b3b4fc083a7320f81c34371bbae89d79",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/java_knowledge.md",
+      "topic": "java",
+      "sha256_before": "95a9791b396640dcc9eb7ba5663845557e685f61ac4233cda131afee58ceb1d2",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/jvm/classloader.md",
+      "topic": "java",
+      "sha256_before": "65713bfe99ff0e2922955698baffd08a75099a7030c36e19cfc57dd7ed0a80e4",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/jvm/gc.md",
+      "topic": "java",
+      "sha256_before": "4102a0af404de779e0b0fcbfc841c73b75af1133ef7bcb6b3a26f8dbd9d2db7b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/jvm/java_memory_model.md",
+      "topic": "java",
+      "sha256_before": "2cbfe456c75bcaa0a3bd2523e40d1f61b350052387225f054867a5781fb7bd83",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/jvm/jit_compiler.md",
+      "topic": "java",
+      "sha256_before": "9834e4d3fca90ccb32f9ee367d0a8c861e99036bc83dd1790e0dd9cda4a20f04",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/jvm/runtime_data_areas.md",
+      "topic": "java",
+      "sha256_before": "68e09076e1bb1dca24f200cbae9b1cac453341e6489125ae48265bfe7fa9e599",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/modern/graalvm_native.md",
+      "topic": "java",
+      "sha256_before": "5b962ee2dad4edda6eac2bdcb8b578fbee9c18d7380116b4ea04b6c451b346e5",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/modern/java_modules.md",
+      "topic": "java",
+      "sha256_before": "44242ff360432d3281712e290fcb4b64fdbe69c43321d69a2b80d63907c4191a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/modern/pattern_matching.md",
+      "topic": "java",
+      "sha256_before": "ceeab6a39d1f5416a457b42fab491e8192140cc6b543cdc2a4824fc3aca432f7",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/modern/records.md",
+      "topic": "java",
+      "sha256_before": "8a0259e088ef464e81c10581d3ffe00660334da0c167e7db7a3bb77e260cc048",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/modern/sealed_classes.md",
+      "topic": "java",
+      "sha256_before": "65f206460e0df86a915aa98f0bde9d9542cd90080ee85c425aae8600b1bcc6a6",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/modern/virtual_threads.md",
+      "topic": "java",
+      "sha256_before": "8d8121c330d12a8aaf10a917b65753029d37320d3a43591444f08d45c1be1930",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/oop/abstraction.md",
+      "topic": "java",
+      "sha256_before": "933b51bb2b153f2f31aaeab525277c96851b4d99c289ac79cdfa8abb2f099ce6",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/oop/composition.md",
+      "topic": "java",
+      "sha256_before": "9079a23cc3d1d57f9e8f744e909bf1af5f1895629f8efac310a44299e8c4af24",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/oop/encapsulation.md",
+      "topic": "java",
+      "sha256_before": "2d50a929af86e68218ab01ca9f119fa6189485d61bcf87945984febbd679857c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/oop/inheritance.md",
+      "topic": "java",
+      "sha256_before": "632c30033b17fa9f3f565414c118909bfc55b40928182b0f1f0e78476d42ad15",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/oop/polymorphism.md",
+      "topic": "java",
+      "sha256_before": "ada6a084565d023f478158008434024e00d8997ce5b047c7cea97462a4e20080",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/oop/solid.md",
+      "topic": "java",
+      "sha256_before": "4a211c306c2a7a18f6bc98dbbdb8ce3cb851dda73265b4dbbb0f54c2682cee57",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/patterns/antipatterns.md",
+      "topic": "java",
+      "sha256_before": "af827fe941be3344c962443e40e304b877f1f452303a4f6734a21ab4cceb05f7",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/patterns/behavioral.md",
+      "topic": "java",
+      "sha256_before": "93207a0f9f06b6f5eb7c0b04faf8b38ffcb8999844ed8d04138da03b759e029e",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/patterns/creational.md",
+      "topic": "java",
+      "sha256_before": "711b8dcf089c1da0e4efb13079ea15b680a2d1e44b1db01b91ccac454720607b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/patterns/patterns_enterprise.md",
+      "topic": "java",
+      "sha256_before": "972eb418cf907ee88db8aa54ada632a5882cad63b9d6f0e18d753369a8e7e35b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/patterns/patterns_modern_java.md",
+      "topic": "java",
+      "sha256_before": "69189b0e5f57e675dd612f4755810e902a27422ad7ebe744713312ac9cef681c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/patterns/structural.md",
+      "topic": "java",
+      "sha256_before": "1e4cb5020a1329cae4ebf9132bc17c51b634f225bcc7679ca76ef0cdcc26f9ed",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/roadmap.md",
+      "topic": "java",
+      "sha256_before": "5847fa38e7c9665a270108aaacb7c9bd93c94c24063724f77d5057a27c0cf743",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/spring/spring_aop.md",
+      "topic": "java",
+      "sha256_before": "3966db766162472adbf449b83251708672577c041a9903808e112ea8fad73dbd",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/spring/spring_boot.md",
+      "topic": "java",
+      "sha256_before": "784c7870d7609208f236fde76f8b79c6fca240f7c4a278c6f40029fb1be598ca",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/spring/spring_cache_scheduling.md",
+      "topic": "java",
+      "sha256_before": "8efaf09c5dc252a9f02c7d0ee1d317d935cbb9f057fe7e98c12f89e824ea4122",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/spring/spring_cloud.md",
+      "topic": "java",
+      "sha256_before": "5dd1225da3520da34ff3f8a0bf7c102e18a8c016660f55010708f3a142a47996",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/spring/spring_core.md",
+      "topic": "java",
+      "sha256_before": "29a0748240f361ee9c9e317a0a924c6b6e989b91db144587dee2ed5b5976caca",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/spring/spring_mvc_transaction.md",
+      "topic": "java",
+      "sha256_before": "60ee4b0ccf467f5adaf185eb6acff2682adfc01bc8ab49aab681faa4564b8626",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/java/spring/spring_security.md",
+      "topic": "java",
+      "sha256_before": "062ef5afdbc67a65b78044c9e57d3ba1a1cae4614c8a626c3c059b38c0654f58",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/ecosystem/ksqldb.md",
+      "topic": "kafka",
+      "sha256_before": "9f9f16baebc1df6167688fb5debf40a336b5eb745f6b168641c53d625e01aba1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/ecosystem/schema_registry.md",
+      "topic": "kafka",
+      "sha256_before": "92ec93f74ddab3e5f8aaaca9ac7bc12e2776175fd26fc1bea77c54b0388d1e26",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/fundamentals/architecture.md",
+      "topic": "kafka",
+      "sha256_before": "54d23972eac0b4fd5112c15730c9887843f778ff443070b70ce4fa604320ba15",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/fundamentals/consumers.md",
+      "topic": "kafka",
+      "sha256_before": "b59a586eea1277e34d9218a68f7fd84a82e26f0b3871b8a08c3d69175958987c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/fundamentals/producers.md",
+      "topic": "kafka",
+      "sha256_before": "5c010148822b58eff5c26122370d5e88e9968b07ac06a6bc7f5199d7d875d9d4",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/glossary.md",
+      "topic": "kafka",
+      "sha256_before": "2aefec78c6606afd680bb92db4df5a6a34ae8984e8402b5d3b93c9782552b29e",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/internals/replication.md",
+      "topic": "kafka",
+      "sha256_before": "018a88169b81dd6edd8908d0817ae48f9537668938fecfe66dd0c1333effc086",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/internals/storage.md",
+      "topic": "kafka",
+      "sha256_before": "12a180b75254f2b024ed4bf770358219920bc0c37730a67f76b4d060b0158fb4",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/kafka_knowledge.md",
+      "topic": "kafka",
+      "sha256_before": "00db6adb1d994f011a5deccf4b3751f65aa872048def78b0927ec5abbd98e8e6",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/operations/cluster_operations.md",
+      "topic": "kafka",
+      "sha256_before": "5b5943db8d134ad9efca90ab1edf06030bb9242a96e18a61e0dc28d92d5a6ee1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/operations/production.md",
+      "topic": "kafka",
+      "sha256_before": "572c38327875c2f597d856e72631574196b3397628f7c6436c8f017c2c5199a3",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/patterns/event_driven_architecture.md",
+      "topic": "kafka",
+      "sha256_before": "fb37732b8af2e75ed011c203e9b16045ccd13146972b59353c5fff9ea5dfeac3",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/roadmap.md",
+      "topic": "kafka",
+      "sha256_before": "d521bd710b92dd3f77473f448b48f3bbea1d03ad21c79532de02e88d8af2120c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/streams/connect.md",
+      "topic": "kafka",
+      "sha256_before": "1e15d033dd1bf45bf0fc3b60c1785ec563d3c77e31bdf050f6c8ada5b16860ea",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kafka/streams/kafka_streams.md",
+      "topic": "kafka",
+      "sha256_before": "8331a3339f48e339c68b0063880a2b3e04f3c60ebcefa7a2412b63e9babb3abf",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/gitops/argocd_gitops.md",
+      "topic": "kubernetes",
+      "sha256_before": "102fb202597fcf1db5ba7813b1f9c46418e415d4b648e0ba947c2b6cf5c91978",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/glossary.md",
+      "topic": "kubernetes",
+      "sha256_before": "dd6512149f3bdecc86abe1b727d9bc14c4cef904115060a9bf6788918c5e0f0e",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/helm/helm_deep.md",
+      "topic": "kubernetes",
+      "sha256_before": "85778d2a26768d12ba278023c1416b87cb84f1b85b0dfe9b0d9c416855c04a46",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/kubernetes_knowledge.md",
+      "topic": "kubernetes",
+      "sha256_before": "245310c5d11cfd39d7ba3a42fec84f8989e09da42d7ba238bf8ced8bff3762f2",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/networking/networking_deep.md",
+      "topic": "kubernetes",
+      "sha256_before": "d039330078e6e6ba930e3dce83bb178d397e46d0e446c294fae868ba8f561797",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/observability/monitoring_deep.md",
+      "topic": "kubernetes",
+      "sha256_before": "079594f9d5cd2b11c3c194014dbb75f3cd98959ced2af60027f95f15dfe68785",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/production/production_patterns.md",
+      "topic": "kubernetes",
+      "sha256_before": "450427be76b6826b3990cad9ea96fa5ebb8a4099e0ba749e2f2f8562ccf62c0a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/roadmap.md",
+      "topic": "kubernetes",
+      "sha256_before": "7877fad1db0178c49ac173ad66dc224ab6b3e49733e990636fc22c8efc2b5c08",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/scaling/autoscaling_deep.md",
+      "topic": "kubernetes",
+      "sha256_before": "b7f215778bf57b7bc89a890c7f23a36dc6b4f9f4f61ae4599a15a84e163dfeef",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/security/rbac_deep.md",
+      "topic": "kubernetes",
+      "sha256_before": "36bd797d18e1e3c8655a983dc4fedb2ff32fb4900c1738c13fabda0c70a30e29",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/storage/storage_deep.md",
+      "topic": "kubernetes",
+      "sha256_before": "7482a7377558b202721bbf183716126dbe6a6d2df093a77cae89325fd8f5fc95",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/kubernetes/workloads/workloads_deep.md",
+      "topic": "kubernetes",
+      "sha256_before": "ee0cb1c9481c7d79c68ebfc7af1921136711cec71582803a298d652e28cfb530",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/learning_framework.md",
+      "topic": "governance",
+      "sha256_before": "710c9f1a5adca7fe8da64f1b31eb5f145ef807e6d607f2873ee09fb1ef864541",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/admin/backup_recovery.md",
+      "topic": "linux",
+      "sha256_before": "bba3909fcb17bc817019dacda7a81ee58ca1dc1f6992651297d0844907ac5b71",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/admin/performance_tuning.md",
+      "topic": "linux",
+      "sha256_before": "970d1c653f56fd65bc5226dd714758c0c86039030fcf0584f96e9502977fa956",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/admin/security_hardening.md",
+      "topic": "linux",
+      "sha256_before": "46a64f81d0db93e261096bc01f869c43e68af17ee7273742058461c20363f2b9",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/admin/systemd.md",
+      "topic": "linux",
+      "sha256_before": "5910c3b31fc4ed76b2e756ad0753ff10fad9766b2043f8c655971f4e3470ab63",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/commands/disk_storage.md",
+      "topic": "linux",
+      "sha256_before": "0215529f7204f21680d597e9c0b6bff42fe78ff14facca3844749c1c95d94a57",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/commands/file_management.md",
+      "topic": "linux",
+      "sha256_before": "66553f07bab59f34d20830d61637793806cd66247c37832a1cb189196b1cb82b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/commands/networking.md",
+      "topic": "linux",
+      "sha256_before": "2205fa95810b96ab6295018d461a2cb049fb13f980635e48f56c1d42aed4c215",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/commands/process_management.md",
+      "topic": "linux",
+      "sha256_before": "bc4ccecf5fdba45243a6e2c10b4e202d814f367cb8cc1da2f3507c18144c8f18",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/commands/text_processing.md",
+      "topic": "linux",
+      "sha256_before": "52acbcef2a34a17747dfd37afb860d2eacf93bfdcff618972d553fab6cca354d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/containers/docker_internals.md",
+      "topic": "linux",
+      "sha256_before": "2aa8c2c952c14c5e44ea49d3339655c0a643ab1570255fd1aa5dd72bdb5bd711",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/containers/namespaces_cgroups.md",
+      "topic": "linux",
+      "sha256_before": "e1efd64414397838109edd8afb0e55471d33612ca8624f3219490a8d8404373d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/glossary.md",
+      "topic": "linux",
+      "sha256_before": "5df4c1fcc4b34e762cd0fff1a02500a1a912f16c9d3fd3a632ed2ca04bfa2ca9",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/linux_knowledge.md",
+      "topic": "linux",
+      "sha256_before": "0cdfddac664ccd478b59109536d4952c9c847f134564f70b1150b94f60484a6b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/roadmap.md",
+      "topic": "linux",
+      "sha256_before": "39c344f5b935f88cbc9b264fab10a9aa07e9a41033abf41aebb44e861503aa75",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/scripting/bash_advanced.md",
+      "topic": "linux",
+      "sha256_before": "32bc75f27debb8501637c43ad78a83d3a7caef298274f850ae302c50b0bb7bcf",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/scripting/bash_basics.md",
+      "topic": "linux",
+      "sha256_before": "d2d2c769c646142befe47702967e0025913c2be190df1e1cc3e8b5f13ab20e52",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/linux/scripting/script_patterns.md",
+      "topic": "linux",
+      "sha256_before": "52b4fc049c1cefc1d3f65ffe51d0e653f0b0580f3e817de3e3df9644c880e284",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "topic": "governance",
+      "sha256_before": "da22149e564c0c74850bafb52fae934a871b7b76dbc09e828133f85bcc3fbd59",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/mongodb/fundamentals/crud_aggregation.md",
+      "topic": "mongodb",
+      "sha256_before": "c835064c0dbc1cb765e1040cb4441fe17efda7b2ec429ac2d1c695b9ea202d03",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/mongodb/fundamentals/data_model.md",
+      "topic": "mongodb",
+      "sha256_before": "e64f548e2244d1e9459e3ca71830a422602c07a52a27b46cc635446998fdea0c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/mongodb/fundamentals/indexing.md",
+      "topic": "mongodb",
+      "sha256_before": "4d097c3240c84e1464baf1fdb8e530d06fa885d203d67e3c195892de8ed1929c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/mongodb/fundamentals/transactions.md",
+      "topic": "mongodb",
+      "sha256_before": "d184b5b6048ee6241c29a71e9ec9ca321d10e771559cb898a989054cfc48524e",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/mongodb/glossary.md",
+      "topic": "mongodb",
+      "sha256_before": "7aedc3f2e427c6d8bc49807dfa0a4d70a7e770dacefef2df9717b54d6ab19552",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/mongodb/mongodb_knowledge.md",
+      "topic": "mongodb",
+      "sha256_before": "93b1c7add47c056bc5fd8aa155fd10e809337e779c33f65743e3f50576c902ac",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/mongodb/operations/backup_security.md",
+      "topic": "mongodb",
+      "sha256_before": "dc3724c119f5f826323004709266a9e65bc49749b7d2c65196ad4430c1b966da",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/mongodb/operations/replication.md",
+      "topic": "mongodb",
+      "sha256_before": "596ecd3fccb01a1aa7ae7bbcdb1b3458f5ecb4909db9bffb6706a7e6eeb0c9f8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/mongodb/operations/sharding.md",
+      "topic": "mongodb",
+      "sha256_before": "aef85846fe9a3ec675d2847ed1af7fe09c82204bc4fdd71c538bbced5806f164",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/mongodb/performance/schema_design.md",
+      "topic": "mongodb",
+      "sha256_before": "1231dc5300e553b0dc970082b6ea3dddd163a7f8398e5857dd570f09f71d2c3b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/mongodb/roadmap.md",
+      "topic": "mongodb",
+      "sha256_before": "c09d16de57e114407ecce763d9d6a67a12ef759f268c53348942e3cc595214b2",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/fundamentals/advanced_sql.md",
+      "topic": "postgresql",
+      "sha256_before": "70cd20328ea3d448f4cc9000287d60abd12050cdff4313ea763b5203209155f3",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/fundamentals/architecture_storage.md",
+      "topic": "postgresql",
+      "sha256_before": "c6b9e88327b9ab8ab84d08ebfeaf8b884af9aae1c58bb372425ce183bee6bdd1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/fundamentals/data_modeling_types.md",
+      "topic": "postgresql",
+      "sha256_before": "b271aaa8c37cfe8b405f45b088b7382541123c771bcfa9283b17fc4f2af68747",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/fundamentals/indexing_planner.md",
+      "topic": "postgresql",
+      "sha256_before": "a92e0431c3380a3d6933fec9fd5195a0687f944fd6b61d2fcd381bbd72cac2c6",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/fundamentals/transactions_mvcc.md",
+      "topic": "postgresql",
+      "sha256_before": "469d52b917cf67bdf96c3f42470572b3ae77cdaa7fb341a5026b56bd297ffb89",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/glossary.md",
+      "topic": "postgresql",
+      "sha256_before": "5ab704b876fe850392a42c730443f3def6f64961393289340fc682a6cfdc0a8f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/integration/jdbc_spring.md",
+      "topic": "postgresql",
+      "sha256_before": "057d5fb72b70e1ac66d38444d3a970cfb055d2cd0cc2c07715b4cffef343dcb6",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/operations/backup_pitr_upgrade.md",
+      "topic": "postgresql",
+      "sha256_before": "d31ce44b6d890136e187338156575e31d831099e70fa56094b6e4316c11b23ff",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/operations/replication_ha.md",
+      "topic": "postgresql",
+      "sha256_before": "63fb006ec0960ed685db2e70b280ca73a56020d5e4bca23c89f5f69758d2adb8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/operations/security_rls.md",
+      "topic": "postgresql",
+      "sha256_before": "c92d614e7606aebef8869330ef7078c8b9ae75cbabced8df3a6d1c0c3b14db9e",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/performance/partitioning_large_tables.md",
+      "topic": "postgresql",
+      "sha256_before": "d7890461013023070ab4004f96853339a0108d6618578b758986b5f972701660",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/performance/tuning_autovacuum.md",
+      "topic": "postgresql",
+      "sha256_before": "04591cc1fcf32a63608a6f0753b580cdee84749d159597a14e7c7f0943aaab91",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/postgresql_knowledge.md",
+      "topic": "postgresql",
+      "sha256_before": "ad03102901188a493abc9d18ff94f269ecc9da0b29f1ecd85da2791d70a5ded2",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/postgresql/roadmap.md",
+      "topic": "postgresql",
+      "sha256_before": "5885fcc206f7af02c9cc4b44a9f6a34949be268d586cc5e03e6522e82ec88ea7",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/glossary.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "ade2cebec55ff4ccc59a046bab834daff0a38a6e75a5644e0fed49532c5ecd08",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/grafana/grafana_advanced.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "97aca23f39404a725e8cd170c343ec87bc3d666a2410722754a00afd8bfbd25a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/grafana/grafana_fundamentals.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "59dfe430b2960ecda6c1369267ac98fb71e358aa5fb81ff969a2bcca4eb39487",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/grafana/grafana_production.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "8c15847e2dcb0a0547234aeaa331c223e57804892d4a025898977fc20fb5d09e",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/alerting_strategy.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "3e8f303ae9495a903fd307e15b84725ec5165f0becfb1308f1cd6f86488d27a3",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/api_http_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "a43f71ecb7350e90aa494b2e81c3ff2439b98f13b99e9e3bc6a82ab6e8d92e88",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/business_product_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "f4b3adb092ea918f0eab5df763b10aa16b1ee5df2f1e37499816919c1f5f19e2",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/capacity_planning_performance_efficiency.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "a8903dda9788453990713dfaefb636f926ad50340bfca65cd14b8e43eb092d9d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/change_configuration_feature_flag_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "f1b9dd9eb5c1af7994c9423979914b7613d5d4f076b1907fa6f887f93922cd54",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/chaos_engineering_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "f3de082bdbe64b25bbc58764fa9b71ca61e5b51383cf27c3b1d7d0a5a730b2da",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/cicd_software_delivery_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "2145647b136ec7b65d95c77146bf028bc38bf784c362df17216ec9f11b889c8b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/cloud_cost_sustainability_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "72ef52b17952d39c1972255645653a4b0d5efd0e72195e93d6cdaf5c506ab7a4",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/continuous_profiling.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "a024af3fd1ffe8db49b883500f54261036befc8d45288a9012aa98948e0ef243",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/data_pipeline_etl_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "1f35c37fce3cc9820be354b94cb7877258cdc7c9c44eec7f272f41146b7070fb",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/database_observability_performance.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "914d1791ff8a9b3cf057baf70440c6780f5f2b53181708929e27c7da9ce6f9c2",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/ebpf_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "d52624018db611148d04d94993229c901bdcb71564ee6c54e3c6a33519d874ff",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/frontend_rum_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "d6192dae00ed1a3307df2357c68693a5b274e138dc59f59e5158783dc100ae70",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/grafana_mimir.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "6bc315c85830144d384ad4ad61dd042958851523db012d71b0b668bee5d67e90",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/incident_response_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "8a272b23680141252d43235a2f3b939d052814fc544248eb0fc49a4923a870d1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/kubernetes_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "11b4f2a43bea079242af979ff9a65b0c74c80da9525b579395c776273d044dc3",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/llm_generative_ai_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "d33fea8572a06cf9ab43cc4150ba258be3e167d7d493df6d69d7e865ccb6438a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/machine_learning_model_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "628d2f7f3a11d9193418f605068e6c689db3c9d8e70c9da68e0b192f2b129ec8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/messaging_kafka_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "937dcda6c87dc4f1c55575b68743a3d56ad599c25d153896290f1933270a3ff5",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/metrics_design.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "51dd43bc3a906a5496b90080a11a218daf4bcf18e656d54351cc352370999a45",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/mobile_app_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "58d2dd0c4a5a129f14086a6821d60e671a6f1bc657bceded6615c2ab90aeeaa8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/multi_tenant_saas_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "fac4bf04783ab1c46c005054496747fd7c4ceae0a33e04ce6ddce6a771847283",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/network_observability_traffic_analysis.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "b098ab79703caf2a3f252f8cd6ea54bee5382d79ba6d7cd3719b4823bd6d8cdb",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/observability_platform_engineering.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "27a5360b7852011fc3cf0b01d9b1a17c51d5b6a990c7fc993c839dcced639858",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/opentelemetry_deep_dive.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "a04dddcef35e4e6ca399fb8baa34f7793af07cfca525951245a7b4f6ab42573f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/redis_cache_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "3fd10898a731e7cbbfe7bd097c78bf0803828ee822866924ba3045e36ab0c7d2",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/search_indexing_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "a775e581826e2e026dcc82fb1e6d76965471df51f866801ee1b9e57a18487fb6",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/security_observability_detection_engineering.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "912155e83ed4eb3cfbe56a3ee37d6e024d9f487b209f0ccdfbf5dddbc33571b8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/serverless_functions_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "e4d6d860b2dcdf66eeee68614144cdc43165abf5cd020124a91a37c8381b00d5",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/stack_integration.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "9396b5838104bd1dbe12f1b1655fc1e943aa52e3117c4fae5626169cb1a07e4d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/storage_object_storage_observability.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "42838f862fb1891b2debfa1a611394c4137e6efa4b6e4fa3de692830f1213590",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/observability/telemetry_governance_finops.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "9e94618e2a6d08f979bcd38e92f30bce3125f1e3123a042ef874718a96bef410",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/prometheus/prometheus_advanced.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "001257cb11285421046117e7ef6c9320eeaf7303c2a3cc25f8933480d7c25081",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/prometheus/prometheus_fundamentals.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "10493d76e523512b6eafcea4db6eaa72b3aa31982c8e43a1c6af8f87d2f232d8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/prometheus/prometheus_production.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "4c4be3d86d8b52efd0b86dfe384e3f2182f48c13b3642a42b91a7f0b5a4cdf69",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/prometheus/service_discovery.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "0339f3d0eac969a1b858de9293b4f073389b38cee55e8bc21feb35f2a6435c62",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/prometheus_grafana_knowledge.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "6925395293ea9ffb0cb389e4b2d96cff315a3fcd1754aadb819f8d7316f9c5d1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/prometheus_grafana/roadmap.md",
+      "topic": "prometheus_grafana",
+      "sha256_before": "9aa63e0af8231a7e9ac767b7ab1a2f0d9a04cd3b4e268af2138b007f0ce90524",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/rabbitmq/glossary.md",
+      "topic": "rabbitmq",
+      "sha256_before": "14036197ca64d401e432eb9793dab461ae9f4b5462d09f4f059bfdfad10dad23",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/rabbitmq/rabbitmq_fundamentals.md",
+      "topic": "rabbitmq",
+      "sha256_before": "16d6822ca4c0cba73a0a49fe57f571da707e0e0b22f478ddd8b556625143000c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/rabbitmq/rabbitmq_patterns.md",
+      "topic": "rabbitmq",
+      "sha256_before": "aad36f02e9f9a33ae2edab5232585a8d473ce4388c1501c6d226c1bc057e32c7",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/rabbitmq/rabbitmq_production.md",
+      "topic": "rabbitmq",
+      "sha256_before": "7d47e073847b83ee3f77dae09d5e0a0afef8bceb710f0c96b22cf6aca224ce2b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/rabbitmq/rabbitmq_reliability.md",
+      "topic": "rabbitmq",
+      "sha256_before": "848fac2e437144754a100d2995efaff22cbf0e5868b1ce561ac5d2d72ad91868",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/rabbitmq/roadmap.md",
+      "topic": "rabbitmq",
+      "sha256_before": "8104bbf1b73c893532f79f8dd13a49da4254e499e024798963470b3811a6c345",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/redis/glossary.md",
+      "topic": "redis",
+      "sha256_before": "9a8b9efd83667c671f7177660f40b154b604423c637eff14613035bcd3c98656",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/redis/redis_fundamentals.md",
+      "topic": "redis",
+      "sha256_before": "c469ae862a188d2f14878ce0eff1d7a6650b4e771040c1d45299a19fe3e2900b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/redis/redis_ha.md",
+      "topic": "redis",
+      "sha256_before": "bb0382d74d300bb8f18ebdace196494269b499d454475b9bf41f743aa4b1e5f3",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/redis/redis_patterns.md",
+      "topic": "redis",
+      "sha256_before": "339e3c74193c509f9946dd9e6f798a3d22ecc38cfcdc3b27e70c8a9ec8fe978d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/redis/redis_performance.md",
+      "topic": "redis",
+      "sha256_before": "b5f2382987cbd3a0cb47aa60c56bb054f1d07ead9dfe2d27a6ceddfe8739c31a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/redis/roadmap.md",
+      "topic": "redis",
+      "sha256_before": "bbff602e46f538ba4d7326f91cf8afc55ec0b32fc2f0b540ef61bc5272f59d23",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/rule.md",
+      "topic": "governance",
+      "sha256_before": "ed936885dec92b96603438640645edb65b3353d919cf1349dda9c79dbbda3113",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/active_directory/ad_attacks.md",
+      "topic": "security",
+      "sha256_before": "8def02cc841cb38bf704afa6f99ac704ffbfe13c949a25b040a4353f59b98e9c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/architecture/enterprise_security_architecture_zero_trust.md",
+      "topic": "security",
+      "sha256_before": "7aab7083967cbdf25b96770943ed69a9e2f30294d41fd1d948977d989ca5eff9",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/architecture/security_architecture_review_design_governance.md",
+      "topic": "security",
+      "sha256_before": "b2e5cc13cf31071795019e15657d3b0445aa2a6005d91a4db6fe4088ba119e0c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/architecture/threat_modeling_secure_architecture.md",
+      "topic": "security",
+      "sha256_before": "3f3c960482ed82977c9b73890a02ea3945f51fdebee21eae8e23deb29514637f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/cloud/aws_security.md",
+      "topic": "security",
+      "sha256_before": "0c2c4dae606c111aed111810402e9d0095d92be15928ad2df6ef82df14879bf1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/cloud/cloud_iam_governance_at_scale.md",
+      "topic": "security",
+      "sha256_before": "be0a2d2dba1486844890fee1c471e61675a6465d193d346c65b2b657d973ac70",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/cloud/cloud_misconfig.md",
+      "topic": "security",
+      "sha256_before": "9c2f87e2eae3a5f8ce57604fefd45dc53ba8767887dd494b5e750a74cb388494",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/crypto/crypto_fundamentals.md",
+      "topic": "security",
+      "sha256_before": "7bb923137ff2188d3efa415beb6c25166c436e8af658760a79819da760a04e30",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/crypto/pki_tls.md",
+      "topic": "security",
+      "sha256_before": "a970defb9083b5c8ec4603033b5e6fad5659a75368bdf5d61cbedadb59ba4194",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/ctf/ctf_techniques.md",
+      "topic": "security",
+      "sha256_before": "5ea9dd5755f14422cf8770b345193efb4b97f7fb668e36eddde6a1f24920fb2e",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/data/data_security_privacy_engineering.md",
+      "topic": "security",
+      "sha256_before": "bc93e17f06e0a6d8f0fdf04a1222d2224e0715d7a24a885ec8eb9dfa3a5eaad5",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/detection/cloud_native_detection_incident_response.md",
+      "topic": "security",
+      "sha256_before": "5b07b6967b5f4a15752cf607a4f6e1fd8703b77385721b5bcb45ada55129257a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/devsecops/devsecops_pipeline.md",
+      "topic": "security",
+      "sha256_before": "1db051f56a60f49b2bc12a74dad1077da32c2ffc4ac396d64346c1ba45c2f3e1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/glossary.md",
+      "topic": "security",
+      "sha256_before": "0cc405368e929fca6ceb2f8929a43a735f0f04b5adbc5f9d3fde01e16fb0e014",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/governance/security_governance_risk_engineering.md",
+      "topic": "security",
+      "sha256_before": "40e828f268589df006bccad98e644c5da22daa5057a256a7dcd48e4095189eb6",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/identity/iam_authentication_authorization.md",
+      "topic": "security",
+      "sha256_before": "59b864948ead19e7123f86cd362fe2eb5317312e99600e4079906690468ffcd8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/malware/incident_response.md",
+      "topic": "security",
+      "sha256_before": "7488e24e04ad365d75c55bb07adc5c7f3f5920a4c2f557fb1fe9a26429dc8fbb",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/malware/malware_analysis.md",
+      "topic": "security",
+      "sha256_before": "0b21a2dd5f4480b33b0eafef7d00be6f257abfe0b8911d03f33de024938c2416",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/metrics/security_metrics_measurement_executive_reporting.md",
+      "topic": "security",
+      "sha256_before": "b0851d656c21fdead0b6f5218f641b2c4d1a4134af0dca1147a4a1f4f843d350",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/network/network_attacks.md",
+      "topic": "security",
+      "sha256_before": "affce5aa355e46371f147b1fed90b9ccccbd18b8e2d420d2a27d6c140581c001",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/network/network_defense.md",
+      "topic": "security",
+      "sha256_before": "767f1f23b5fd475cad152a0f9afd4e1c463121279b939597fcc8537391b3cbfa",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/platform/platform_engineering_security.md",
+      "topic": "security",
+      "sha256_before": "5f29142833f5a1023d950136da12a84b5d12e72030162e974688f0da07c01a4d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/cybersecurity_economics_business_cases_control_value_realization.md",
+      "topic": "security",
+      "sha256_before": "702be442e8a415bd9d991930acc26f41aadb0a18f99e9317ee62829f2995cba0",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/cybersecurity_mergers_acquisitions_divestitures_engineering.md",
+      "topic": "security",
+      "sha256_before": "da1c9ba4e54e6ad79abe0d476fc1c9553e2b229a4daf6c4781a9306948adc4eb",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/insider_risk_trusted_workforce_operations.md",
+      "topic": "security",
+      "sha256_before": "7dffbc853a9e536123d9f8de0eb04211c3188776ff2d2581ebf2272e592652ad",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/regulatory_change_obligation_management.md",
+      "topic": "security",
+      "sha256_before": "8ce6033f3ffefeb55825d1bcb6386945a25468764c994709358435c67e601481",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_authorization_ongoing_risk_decision_engineering.md",
+      "topic": "security",
+      "sha256_before": "5818111640cc1f22aec892bab59e6df1dcafff7970e65071495b9d366c94173e",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_capability_academies_mentoring_technical_career_development.md",
+      "topic": "security",
+      "sha256_before": "424ed61d8d6e7138d955ee1894725486a584776343e507d2f062b28776d64e7c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_compliance_engineering_continuous_control_assurance.md",
+      "topic": "security",
+      "sha256_before": "4f6cb2a8b8c6d53ed54c8c83e2ab7b3841a56e721c2b3c72589e3b869da51dfc",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_control_library_common_control_inheritance.md",
+      "topic": "security",
+      "sha256_before": "6006c2a250b82597a06cf37a2ab85c39ee68c0e45c98357bba765d2b0e853c5f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_culture_human_risk_behavior_engineering.md",
+      "topic": "security",
+      "sha256_before": "97565c6c75a913d8e1c7fe67831bd30f7c65a0cad5b63e9fe59b067bfccba2c0",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_developer_relations_champions_community_enablement.md",
+      "topic": "security",
+      "sha256_before": "108d911ec42e7153f31a30ab932cb3010a4e35597abb770480174b40bed66fe0",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_engineering_enablement_secure_delivery_coaching.md",
+      "topic": "security",
+      "sha256_before": "2c946ca948aad162992a7ca105c364f90860ccebbd7f02dbb6c9ca368b8ea626",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_governance_forums_committees_decision_records.md",
+      "topic": "security",
+      "sha256_before": "cff6ba4695d0859fffc29174c0fef9838e7ac3528739dabf72ebc84ac919d6ef",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_knowledge_management_standards_enablement_decision_support.md",
+      "topic": "security",
+      "sha256_before": "1afffd1cb0922d17beb8e501b090e1567aa25e3d3383c1685e964f3b320217f9",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_policy_standards_exception_lifecycle_engineering.md",
+      "topic": "security",
+      "sha256_before": "384fbc3df301ec898d9708cd9a91b0e8f61c967f8f61a30abc1721a1aa619a0a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_product_management_platform_adoption_economics.md",
+      "topic": "security",
+      "sha256_before": "25720a91ea87fbd4e5d5648ff9051f41068ad58229ec14391b9806d58596f078",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_program_operating_model_capability_management.md",
+      "topic": "security",
+      "sha256_before": "6cbecbce416c68dc9c768a518f38a42918e66b98e7b0e33bbff1cf34decef405",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_research_innovation_emerging_technology_governance.md",
+      "topic": "security",
+      "sha256_before": "ac36761282f610ffb3e468fa75a8e70d9e41d957d6aea49236913056f07b3e36",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_risk_quantification_scenario_analysis_decision_uncertainty.md",
+      "topic": "security",
+      "sha256_before": "4865aff5c29f9ebd224bac932ab077c351ce2d64ee34825f7790e6705fe85da1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_risk_transfer_cyber_insurance_contractual_allocation.md",
+      "topic": "security",
+      "sha256_before": "982e2d73297892dbf026d635bb11296750723ac014eeb45dbef773c0f3b4c450",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_service_management_catalogs_internal_customer_experience.md",
+      "topic": "security",
+      "sha256_before": "1fda5444111b4e843c7b68ddb48740b66daee076045570ce091ab5e50f31447f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_strategy_investment_portfolio_prioritization.md",
+      "topic": "security",
+      "sha256_before": "8e2cf39efcf8abac88378f45f7632d30a4c1851983431812ea31a2bfd35f6ee6",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_talent_acquisition_workforce_analytics_succession_resilience.md",
+      "topic": "security",
+      "sha256_before": "e6865f0d958372ceb82c9a7349421f3dcb1b9cef532dec3474b169f3239222b7",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/program/security_transformation_change_management.md",
+      "topic": "security",
+      "sha256_before": "8f9edc5c14943dd6b39274df82b94ea83e14ae45917d86d539ccc5918b7b24b4",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/resilience/business_continuity_disaster_recovery_cyber_resilience.md",
+      "topic": "security",
+      "sha256_before": "42ca3c5afe6e6e4038f3c5d9f6e3f78990fcc19e4106325cc46e2c212cf6e131",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/roadmap.md",
+      "topic": "security",
+      "sha256_before": "ff68cae411d2051d3c6527efe7a945b737dbf146e2b16873f23a4b2e0da1d4f9",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/runtime/container_kubernetes_runtime_security.md",
+      "topic": "security",
+      "sha256_before": "99feb50585bf80cb07d801676dba9ee44d5357e68883f743cc1e599623cf921f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/secrets/secrets_key_management.md",
+      "topic": "security",
+      "sha256_before": "d0b0068d752ebe7888c8ae183fba527b92209935c0fc69a88411f964ceb245a4",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/security_knowledge.md",
+      "topic": "security",
+      "sha256_before": "abaed3626e23e12a6a9903e2950daafc4eb99ca1b44294f4a53a57e2e3f0c538",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/supply_chain/software_supply_chain_security.md",
+      "topic": "security",
+      "sha256_before": "a0cd5394eb33b854b9aff73710d52295ae94ee4c1cabf0697e1101b9d993e94c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/third_party/third_party_saas_security_assurance.md",
+      "topic": "security",
+      "sha256_before": "6cac7043142e985345833668f314369c11d30877ebeaf0000daf83e183a1cd3c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/validation/security_testing_validation_engineering.md",
+      "topic": "security",
+      "sha256_before": "e2fd33cdd475d37e87959a65aa1ef2e3bc1d3cf788a12b957cb985f3f3d967aa",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/vulnerability/vulnerability_management_exposure_prioritization.md",
+      "topic": "security",
+      "sha256_before": "36949645820e0c2583e48829575849987676085c184485011fedbdc3aae98bd3",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/web/api_security.md",
+      "topic": "security",
+      "sha256_before": "0471a0328d4e48e2883cd632d7ce0f9c570b0b1365093757c928b0c806f24549",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/web/owasp_top10.md",
+      "topic": "security",
+      "sha256_before": "9977efa0da09903f073248c17568994ca274993c3a0e79ffb78f526e42a3a7a5",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/security/web/web_testing.md",
+      "topic": "security",
+      "sha256_before": "0eff9e94dc787d317ab1deb171850649f5dc51f08090377c4e1b373146cb5602",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/springboot/glossary.md",
+      "topic": "springboot",
+      "sha256_before": "96d3c4d36a822ebe4458ee8c99f3f2b95cb76162e90ab27ccea373167c0e6160",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/springboot/roadmap.md",
+      "topic": "springboot",
+      "sha256_before": "1d4b5a3eafc8044b3283095c9815a80c62ab0aa7eed503ce1336bb0d1dc24a79",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/springboot/springboot_core.md",
+      "topic": "springboot",
+      "sha256_before": "aee3cb448fb4edafbb06e7602f18b3efdc58b053a4dd8883e8c98e8db965317b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/springboot/springboot_data.md",
+      "topic": "springboot",
+      "sha256_before": "b01eb17e010d7f6e5d321f03c9db15cf138696a8fafac4d2cd97b69555c59210",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/springboot/springboot_messaging.md",
+      "topic": "springboot",
+      "sha256_before": "acbdb4bcb26fb83561c29719b4affbd20e3f0dde8e6a4b1908cf6efe24537140",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/springboot/springboot_production.md",
+      "topic": "springboot",
+      "sha256_before": "a5296b82787b9637781c9aa11a786ffe093732f803e457508d20871b1b1a4af0",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/springboot/springboot_scheduling.md",
+      "topic": "springboot",
+      "sha256_before": "2dde6707f2f008617e9e0be41c255670f290840bcb1b29dac6442ff73cf09777",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/springboot/springboot_testing.md",
+      "topic": "springboot",
+      "sha256_before": "7f25c9f8512bd10c0a1025c9b4a5c80bd5d0e6af98966e1a521dc345f5bd3764",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/springboot/springboot_web.md",
+      "topic": "springboot",
+      "sha256_before": "5a5363ad541641f3325c6d199bb4674ecc8650d1d38eaebd7207ea1cb473c347",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/administration/backup_recovery.md",
+      "topic": "sqlserver",
+      "sha256_before": "e8f1fba63459c0ed6c4574bc33967b2c734c2bcd3ee9cc8246f1ffa15266e690",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/administration/ha_dr.md",
+      "topic": "sqlserver",
+      "sha256_before": "1fb6747c6d7905b575cf5346b063c4e64e06baa0cec3ff88798a68fc60c97bbe",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/administration/security.md",
+      "topic": "sqlserver",
+      "sha256_before": "d568b6d17494468b2c2d89357ce6b9c09497b2dc3a5d1d56c01efc9e5bd0e182",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/architecture.md",
+      "topic": "sqlserver",
+      "sha256_before": "053dc2cac5dd76076b78e52b3d750fe3a64edbb5a18e7e026a156c769d6751c8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/indexing.md",
+      "topic": "sqlserver",
+      "sha256_before": "5db5700c67b6bde4215ad7a16fdb8cb238b779d98fafaaee5282c8551bd0a178",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/transactions.md",
+      "topic": "sqlserver",
+      "sha256_before": "bd98a7f8821d1678f8b8fe1b89d455aeaf936f303943b52331548507a9c81322",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/tsql_advanced.md",
+      "topic": "sqlserver",
+      "sha256_before": "4162f7485b61f94530a09abce20a7167ade6f9603e8e4e48029702f0b04f0d74",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/glossary.md",
+      "topic": "sqlserver",
+      "sha256_before": "a0c76a28b84c759aebcee05811b7a35bdc772feaed6b1c51ac943458298af6f8",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/integration/data_movement.md",
+      "topic": "sqlserver",
+      "sha256_before": "f7f72c3a54300da9415f30bd8887a2754ef3a6813503e67c93fd3ad7f3ac5fbb",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/integration/jdbc_java.md",
+      "topic": "sqlserver",
+      "sha256_before": "22274d687063aaded5c3ad3aa1e89f34d58893c8e7e992bda3b6c8b1b9cb74b0",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/modern/sqlserver_2025.md",
+      "topic": "sqlserver",
+      "sha256_before": "80f53fa7a033fb8ed3c7c8c08ca05d1021f728eaa2c4682cc2cac5b1aa3ef49a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/performance/monitoring_troubleshooting.md",
+      "topic": "sqlserver",
+      "sha256_before": "b956fa9f2f450d0acb98ddd1f597cdde535488f83b605a9731d77b1df259e259",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/performance/partitioning.md",
+      "topic": "sqlserver",
+      "sha256_before": "186b357b0d7ac731853b78813c074f623d8ec1ccf27b7f0682a5934d3f9f5e5f",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/performance/query_optimization.md",
+      "topic": "sqlserver",
+      "sha256_before": "4aad4898636d67bef5bb9352f572cf8fc4b2edf12985a431215ef5ac31c204b9",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/platform/linux_containers.md",
+      "topic": "sqlserver",
+      "sha256_before": "2e26183bf920562402b6b9ea0853be07d9353c25ffa9c48fe17f29f62b32f216",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/roadmap.md",
+      "topic": "sqlserver",
+      "sha256_before": "2eeb52d4fafbe845b6cd5f30970367e1f671aeda1d03a1a3904f0b9d42847bb1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/sqlserver/sqlserver_knowledge.md",
+      "topic": "sqlserver",
+      "sha256_before": "42c65b405a0dc0f12164e46e70f59bca1ddd4cfa6828e9a6546a86d6c442fbb6",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/advanced/api_design.md",
+      "topic": "system_design",
+      "sha256_before": "c4ab7b48a3a06fe46648cff92d961a2f19406a34755e370d3e05d2f0dbc3e8d5",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/advanced/distributed_transactions.md",
+      "topic": "system_design",
+      "sha256_before": "06ac4bf02a852bd9b946d52e16a48afc51ba5b8ec6355ebe80f3a6a8450e8fb1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/advanced/event_driven_architecture.md",
+      "topic": "system_design",
+      "sha256_before": "b49e70bdccb2b4fc0878dbf6bbd841775020ac97fd0e34f7a205953eb874e874",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/advanced/microservices.md",
+      "topic": "system_design",
+      "sha256_before": "18959111bb66fe394920413fef803a6efdbbd49f2dd636b83d3810ded0f61c28",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/case_studies/foundational_designs.md",
+      "topic": "system_design",
+      "sha256_before": "3489b4384024f3ff2f91ad769e8daf728cf0bcd82e2bf52ff8294ae59cd33f52",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/case_studies/platform_designs.md",
+      "topic": "system_design",
+      "sha256_before": "d2275ff1b50985a004f13aa4fccfed28118b14424033f56e375ce531e03e8570",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/case_studies/realtime_scale_designs.md",
+      "topic": "system_design",
+      "sha256_before": "913040fb4bd495d617ef518f8824f22dd7b1e2a690b03754be24eaee9afeb827",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/fundamentals/availability_reliability.md",
+      "topic": "system_design",
+      "sha256_before": "63884cd6832624daaf4c650ffa3c16cec35f9f8907f2b905bdd1b43ad375706a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/fundamentals/caching.md",
+      "topic": "system_design",
+      "sha256_before": "90729ebb499937d6f3733d3a99aeecd36f89941bf30528b27432663c06139b68",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/fundamentals/databases_design.md",
+      "topic": "system_design",
+      "sha256_before": "52f1c10b21fad63df2b1e70ec957b9f594a43d56985b5d4b82a21a537583c2b9",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/fundamentals/distributed_systems_theory.md",
+      "topic": "system_design",
+      "sha256_before": "bc312df627a1eb6d49577e95fc4c0e6c44848eea20d74e72b1f64f6fa38eb02a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/fundamentals/interview_framework_estimation.md",
+      "topic": "system_design",
+      "sha256_before": "0e77263f5f80c49dde6a1e3473b7a7a7d1648d1a2dc90c1caa19dec624b8dacc",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/fundamentals/load_balancing.md",
+      "topic": "system_design",
+      "sha256_before": "f7ba7e10024138bbb75063720846cc3faec61a19efb065c9f9e1c5cfc5dedce1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/fundamentals/networking_protocols.md",
+      "topic": "system_design",
+      "sha256_before": "acabfd4370639b2a01b7a6558eee34c7413199ce451c1939454d41de3ba469bc",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/fundamentals/scalability.md",
+      "topic": "system_design",
+      "sha256_before": "f28a6ff77751918a5b64f72bff770c0ed15686a6b20915a7ba5bf58a8981b4c6",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/fundamentals/storage_retrieval.md",
+      "topic": "system_design",
+      "sha256_before": "d59675a3a7716fda0dc4fcc0f46304e141510612b1d2fc68b4a34cc69ee2dc3b",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/glossary.md",
+      "topic": "system_design",
+      "sha256_before": "b9c29c3c965c0ffaa50a4ee9b0648e3ebcdc8d02fe5ae4664ad33b3c5c6ff7d3",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/roadmap.md",
+      "topic": "system_design",
+      "sha256_before": "a7ce5b06dfc8ab9778fb5c70b336b369d86a264c565eb52ca19171812794c95a",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/saas/b2b_identity_authorization.md",
+      "topic": "system_design",
+      "sha256_before": "2161270a024edd4f7c92110db622721f1daf1d21bb6b21d53d141055756546af",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/saas/billing_metering.md",
+      "topic": "system_design",
+      "sha256_before": "ffc38d1e01f1743b772bbf132f6ae32357085a75c89c58a22e8b53e774ad731c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/saas/control_plane_tenant_lifecycle.md",
+      "topic": "system_design",
+      "sha256_before": "fbeb911f7b7b6731ef08b1bfdbef61b86c4b9bf0299338ae4248f7d6e80ed248",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/saas/feature_flags.md",
+      "topic": "system_design",
+      "sha256_before": "b9d80a2a5f330a674b422c221c93f83708ce820da58606deca2a5f3906e5bf34",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/saas/integration_platform.md",
+      "topic": "system_design",
+      "sha256_before": "5c0866c70b42fa04ea4726f55d52ff9688a275deb1e23dba82d5226a6eec1145",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/saas/multi_tenancy.md",
+      "topic": "system_design",
+      "sha256_before": "9c6edf69ef552a3bb42632f1c51703e218704b1676f9ab706b0cb0eb10b20c14",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/saas/observability_saas.md",
+      "topic": "system_design",
+      "sha256_before": "09f6763d7ce0bafed0f95d44755e0c8b0de4a3b666b610727cd0312da8ebc62d",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/saas/product_catalog_entitlements.md",
+      "topic": "system_design",
+      "sha256_before": "622499ff0e455fe9f99cc68fc834c669a4bb01a4bf473378ff19701ccbc93593",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/saas/rate_limiting.md",
+      "topic": "system_design",
+      "sha256_before": "e89345d51e9495d9eec4a37064e4d0e46060eae2985719e9b26a36d85b65b8f1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/system_design/system_design_knowledge.md",
+      "topic": "system_design",
+      "sha256_before": "25e01ade75319cd3ae016dba7b52b453f7fc247f71c0cef01c6528aac0f50253",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/websocket/glossary.md",
+      "topic": "websocket",
+      "sha256_before": "83bce404bde5643f6f6050e13a443aa67dcb1dbd0d9657dbbbf875bd33a5ac1c",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/websocket/roadmap.md",
+      "topic": "websocket",
+      "sha256_before": "04dba2ee68c67bbb9d4db220eb55ba5c837abd5d0692a31d723285d56fe5a3b6",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/websocket/websocket_fundamentals.md",
+      "topic": "websocket",
+      "sha256_before": "9b0362df153ce7af1cecd21eb9e6a10fc52fccc50e1c081a112c49e4becf6cc2",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/websocket/websocket_patterns.md",
+      "topic": "websocket",
+      "sha256_before": "826f5056c5fdc8e8b2c4dbb6b607a0fdbde2d0001b70665bc3c5f892933164a1",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/websocket/websocket_reliability.md",
+      "topic": "websocket",
+      "sha256_before": "a1cb7c2e7839420870f6488986f17751511998fdd16787e144a3870e88c902bb",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/websocket/websocket_scaling_security.md",
+      "topic": "websocket",
+      "sha256_before": "e385211b4b8f1d63e4a31be2d36429f54374eb2e87ff19f51303dbd90f9e4004",
+      "disposition": "pending_topic_triage"
+    },
+    {
+      "path": "docs/websocket/websocket_server.md",
+      "topic": "websocket",
+      "sha256_before": "403c565703e61bcee10ddbf2f9236ed13d3d7d0bd160ec92354a13c62beb324b",
+      "disposition": "pending_topic_triage"
+    }
+  ]
+}

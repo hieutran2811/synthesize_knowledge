@@ -3,7 +3,7 @@ title: "Spring Boot Scheduling & Batch – Deep Dive"
 topic: springboot
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "Spring Boot 3"
 source_count: 6
@@ -60,15 +60,15 @@ Clock / trigger ──► Scheduler ──► gọi tác vụ
 
 ## Mục lục
 
-1. [@Scheduled – Tác vụ định kỳ](#1-scheduled--tác-vụ-định-kỳ)
-2. [Distributed Scheduling – ShedLock](#2-distributed-scheduling--shedlock)
+1. [@Scheduled – Tác vụ định kỳ](#1-scheduled-tac-vu-inh-ky)
+2. [Distributed Scheduling – ShedLock](#2-distributed-scheduling-shedlock)
 3. [Quartz Scheduler](#3-quartz-scheduler)
-4. [Spring Batch – Xử lý dữ liệu lớn](#4-spring-batch--xử-lý-dữ-liệu-lớn)
-5. [Compare – Chọn công cụ nào?](#5-compare--chọn-công-cụ-nào)
-6. [Trade-offs](#6-trade-offs--các-đánh-đổi-quan-trọng)
+4. [Spring Batch – Xử lý dữ liệu lớn](#4-spring-batch-xu-ly-du-lieu-lon)
+5. [Compare – Chọn công cụ nào?](#5-compare-chon-cong-cu-nao)
+6. [Trade-offs](#6-trade-offs-cac-anh-oi-quan-trong)
 7. [Production checklist](#7-production-checklist)
-8. [Ghi chú](#8-ghi-chú)
-9. [Nguồn tham khảo chính thức](#9-nguồn-tham-khảo-chính-thức)
+8. [Ghi chú](#8-ghi-chu)
+9. [Nguồn tham khảo chính thức](#9-nguon-tham-khao-chinh-thuc)
 
 ---
 

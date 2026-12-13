@@ -3,7 +3,7 @@ title: "Java Module System (JPMS) – Java 9+"
 topic: java
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -13,13 +13,13 @@ source_count: 0
 > 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
 
 ## Mục lục
-1. [What & Why – Module System](#1-what--why--module-system)
-2. [module-info.java – Cú pháp](#2-module-infojava--cú-pháp)
+1. [What & Why – Module System](#1-what-why-module-system)
+2. [module-info.java – Cú pháp](#2-module-infojava-cu-phap)
 3. [Module Types](#3-module-types)
-4. [Services – Loose Coupling](#4-services--loose-coupling)
-5. [Migration từ Classpath](#5-migration-từ-classpath)
-6. [jlink – Custom JRE](#6-jlink--custom-jre)
-7. [Trade-offs & Khi nào dùng](#7-trade-offs--khi-nào-dùng)
+4. [Services – Loose Coupling](#4-services-loose-coupling)
+5. [Migration từ Classpath](#5-migration-tu-classpath)
+6. [jlink – Custom JRE](#6-jlink-custom-jre)
+7. [Trade-offs & Khi nào dùng](#7-trade-offs-khi-nao-dung)
 
 ---
 

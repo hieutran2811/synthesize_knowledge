@@ -1,0 +1,220 @@
+{
+  "topic": "T01_clickhouse",
+  "date": "2026-12-10",
+  "round": 1,
+  "state": "ready_for_independent_review",
+  "files": [
+    {
+      "path": "artifacts/runs/t01-preflight-2026-12-10-r1/result.json",
+      "sha256": "70961960bc61ba5a8114e31fa522b492daa3b93f89238f70e04cdb0138690ab0",
+      "kind": "review_scope"
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/claims.json",
+      "sha256": "1ace6f0539906c38b63833ef4f90a0dcd6ee5799a0e66e8fc494c0a36e999cc3",
+      "kind": "review_scope"
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/gates.json",
+      "sha256": "67c1d617bbd86f9b6d823c7bc696069e9dadb58ed2ecdbc59a38230a40d84b69",
+      "kind": "review_scope"
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/inventory.json",
+      "sha256": "56aa76398c1a8c8ea3ef3839106572ed5cf246acb956e23a8d66163f5d931719",
+      "kind": "review_scope"
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/legacy_anchors.json",
+      "sha256": "5458b8bea1c4206aa991bc7912b2ecb7708ad13b30197b322250e864212f831b",
+      "kind": "review_scope"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "sha256": "38182850aa56a398d26a423b959c54c0a82dd5ba3dd7709852259ecb4787f2b3",
+      "kind": "policy_context"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "sha256": "4a61e2a24c0324868c21548f7729dfa76b8bd8ee7f37b8148c789184bd2f33d9",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_engines.md",
+      "sha256": "1b3a4e2a734f6b65825eceac35ce4957401585b6bedc26b697270a2230f69db6",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_functions.md",
+      "sha256": "63cf4837579b349133938853a44402558a5ca58d1465736d9196199f83f2ad5d",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_fundamentals.md",
+      "sha256": "f12db207f410b118d1c5abec2dc4eca41dd90838c57d6752cae8daca5840585d",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "sha256": "b9599a20775e4dfde9059d2b03ccf9b486488f0b874aaf2f5ddbe8c6196bb7df",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_internals_lab.md",
+      "sha256": "f32e69c67ff35f1af77588c90370b3220469c069f37eb7628857bc344f58cd07",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "sha256": "2d3f074d5aa766d55a768ca0086e024537d10614bb76eedce83495fcbd6f0d30",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_operations.md",
+      "sha256": "21fa0b88b14061accd752d69ea1f2eb68487c4f282de79ed0a4a19b738e587af",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_performance.md",
+      "sha256": "bb6a4ad13bb795860876ad212c9357d7c6aa4d09a3c2ad7894cf8f3505661107",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_production.md",
+      "sha256": "eb723dc90634801ef5e8946c856f558e5a1a43769041ca23caf6b2d0900de6d3",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_query_execution.md",
+      "sha256": "aa32cbceb24a6a30cbb825d948ec1a434041ab83344a8ae286bf6c4ac4cb5620",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_reasoning_cases.md",
+      "sha256": "f65170fc7b012b3efc94da62ef49552f71153e5d403c70ddccc32ceea788586a",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_security.md",
+      "sha256": "279fabdb4b0f6e9675dfb62173a2d5515be9a7cc080b90cbce5504129a304459",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "sha256": "a123ad902fff020a10adfe80e472efb07b0676f4bca48f554cc97f1c2a6cf86d",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_sql.md",
+      "sha256": "74a07df2c2e90a0325c63398eb3396e758d7110b48c4c58db3716fc88eaf3317",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_storage_internals.md",
+      "sha256": "9e1f53ebe997b637b16b809332916b3cafd6130613c79d2fe6eedfa4f5460e86",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_write_consistency.md",
+      "sha256": "db93b89efeddd37ba12137cba329adad826055b7a5b0d80ab74a38ca58166a26",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/glossary.md",
+      "sha256": "57fb15986d640a7eac442709a910d6fdfa11a1f7f2ddb0a123ad56da69707749",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/01_mergetree.sql",
+      "sha256": "58b4f082876cfe6c24ce9a0817561e8eefaf8de570989841d90a031a43a49225",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/02_mv_versions.sql",
+      "sha256": "d44fae9e78f0e0f7bda919a3e2f50919ddcff2b92e09841b54ecef05a95d9e60",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/03_lifecycle.sql",
+      "sha256": "a9e33430f43cf3309221ecd19d9ea5972fd3dd23a6afc3abfd9755d7a3dca4b5",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/04_indexes_joins.sql",
+      "sha256": "2eca67a788811bd454b4613259dd2e81612b9d23cd8577b2e0d68ab3c464e6ac",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/05_access.sql",
+      "sha256": "9301fbab30a31922e1e7213a2074ca49ba5ed2e77c0ba7a390b644b4b5d40cd7",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/06_backup.sql",
+      "sha256": "520e986654489ffd76973fbfba06570ebcea19d19d00704889180185e20dcb3d",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/07_cluster.sql",
+      "sha256": "9abaa605ac457165a2e10f97290a09b183a39fe5d32b0de120169205327fd2d6",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/compose.yaml",
+      "sha256": "1e19718aba6399a9de32306534ddd175093818a26df5344a3f6c142b4cd73992",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/config/keeper.xml",
+      "sha256": "54b99c7474ac8076dc43f18474822283236aab70eab1b745484c23d844cdd00f",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/config/server.xml",
+      "sha256": "e2173a6e559bdedb21391839917dba47e185f7281e684d9cfb4b4ea84bebdd54",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/run_lab.py",
+      "sha256": "c1cc20ac699b39d7a7434d14de87131fe0fa51649c8f1ec0d2f59fe80b03818c",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/roadmap.md",
+      "sha256": "d1f1d0152fbd506bc0142ea54e3b0434c5a10d63f202a12cbe751a773fd2bdfe",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/contributing.md",
+      "sha256": "7a88a3184cfe813ab7d619069e14447d6c40c29edd6b55509f372c81c4ca57a5",
+      "kind": "policy_context"
+    },
+    {
+      "path": "docs/internal_article_template.md",
+      "sha256": "b171947cd3fec94507bef8e864a8404bf3eca427160e1b73a2265f33a0c37d4c",
+      "kind": "policy_context"
+    },
+    {
+      "path": "docs/learning_framework.md",
+      "sha256": "710c9f1a5adca7fe8da64f1b31eb5f145ef807e6d607f2873ee09fb1ef864541",
+      "kind": "policy_context"
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "2c00f99069caed7a5062feed45ec304cec3fa0579a308451036820b2bd974be3",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/rule.md",
+      "sha256": "ed936885dec92b96603438640645edb65b3353d919cf1349dda9c79dbbda3113",
+      "kind": "policy_context"
+    },
+    {
+      "path": "scripts/tests/test_clickhouse_lab.py",
+      "sha256": "56d7a82b70b83944b1e9573d877f26ce2d3497fe47366adb6e462a1293e8b7ce",
+      "kind": "review_scope"
+    }
+  ],
+  "runtime": "pending; no SQL/server/fault execution",
+  "review_requirements": "All 19 documents and every lab asset; I01-I16 coverage; independently verify decisive claims; code/fixtures need static correctness even though runtime is unavailable."
+}

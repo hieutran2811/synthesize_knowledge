@@ -1,228 +1,185 @@
 ---
 title: "ClickHouse Query Execution Internals & Troubleshooting"
 topic: clickhouse
-level: mixed
-review_status: needs_review
-content_updated: 2026-06-04
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-10
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "MergeTree và query pipeline; optimizer, JOIN defaults và tên processor thay đổi theo release"
+source_count: 14
 ---
+
 # ClickHouse Query Execution Internals & Troubleshooting
 
-> Thuật ngữ: [Glossary](glossary.md).
+> Thuật ngữ: [Glossary](glossary.md) · [Roadmap](roadmap.md) · Đọc trước: [Storage internals](clickhouse_storage_internals.md).
 
-> Bổ trợ cho [clickhouse_performance.md](clickhouse_performance.md) (index/MV/projection/profiling — KHÔNG lặp lại ở đây), [clickhouse_operations.md](clickhouse_operations.md) (replication) và [clickhouse_sql.md](clickhouse_sql.md) (JOIN/FINAL cú pháp). Theo phương pháp What/How/Why/Compare/Trade-offs.
+Bài này giải thích I05–I06, I10, I13 và điểm vào I16: vì sao query có thể trả ít dòng nhưng vẫn tốn nhiều công việc. Dữ liệu minh họa dùng schema trong [lab](clickhouse_internals_lab.md).
 
-## Mục lục
-1. [Query pipeline & Vectorized Execution (How)](#1-query-pipeline--vectorized-execution)
-2. [PREWHERE – lọc trước khi đọc cột](#2-prewhere)
-3. [EXPLAIN – đọc kế hoạch & pipeline](#3-explain)
-4. [JOIN algorithms](#4-join-algorithms)
-5. [Distributed query: GLOBAL IN / GLOBAL JOIN](#5-distributed-query)
-6. [External aggregation/sort & memory settings](#6-external-aggregation--memory)
-7. [Query cache](#7-query-cache)
-8. [Troubleshooting & Anti-patterns](#8-troubleshooting--anti-patterns)
-9. [System tables để chẩn đoán](#9-system-tables-chẩn-đoán)
-10. [Trade-offs](#10-trade-offs)
-
----
+[Source walkthrough](clickhouse_source_walkthrough.md) cố định đường MergeTree theo v25.8.1.5101-lts. Các link master trong bài này chỉ là điểm tìm interface, không chứng minh binary của người dùng; đọc source và output runtime là hai loại bằng chứng khác nhau. Skip index/projection/JOIN experiments nằm ở [performance](clickhouse_performance.md) và lab 04.
 
 ## 1. Query pipeline & Vectorized Execution
 
-### What – mô hình xử lý theo block, vectorized
-ClickHouse **không** xử lý từng dòng (row-at-a-time như OLTP). Nó xử lý theo **block** (mặc định ~65536 dòng/block) của **các cột** → vòng lặp chặt trên mảng liên tục → tận dụng **SIMD**, cache CPU, ít nhánh rẽ → throughput cực cao.
+### Từ câu SQL đến các công việc thật
 
-```
-Row-at-a-time (Postgres):  for each row { eval expr }      → nhiều function call, cache miss
-Vectorized (ClickHouse):   for each block { eval expr trên cả mảng cột }  → SIMD, cache-friendly
+**Plan** mô tả các bước xử lý; **pipeline** nối các bộ phận thực thi các bước đó. Có thể hình dung một dây chuyền: lấy dữ liệu → lọc → cộng từng nhóm → gộp các tổng cục bộ → xuất kết quả. Giới hạn ví von: pipeline có nhánh, có chỗ phải chờ toàn bộ đầu vào và mức song song có thể thay đổi.
+
+```sql
+SELECT tenant_id, sum(amount) AS total
+FROM knowledge_clickhouse_lab.events_by_tenant
+WHERE tenant_id = 7
+GROUP BY tenant_id;
 ```
 
-### How – Processors pipeline (DAG)
-Query được dịch thành đồ thị **Processors** (source → transform → sink) chạy song song qua nhiều **stream** (số stream ≈ `max_threads`). Mỗi stream xử lý một phần granule/part độc lập rồi gộp.
+Lần query này theo trách nhiệm:
 
-```
-Parts → [Read streams ×N] → [Filter] → [Aggregate (partial)] → [Merge partial] → Result
-         (song song theo max_threads, mỗi stream 1 tập granule)
-```
-> Số luồng/đọc song song & memory: xem "Memory & Parallelism Settings" ở [clickhouse_performance.md](clickhouse_performance.md). `optimize_read_in_order` cho phép đọc theo thứ tự sort key → tránh sort lại.
+| Giai đoạn | Đầu vào → đầu ra | Câu hỏi cần kiểm tra |
+|---|---|---|
+| Parse/analyze | SQL → biểu thức có ý nghĩa tên/kiểu | Đang tham chiếu đúng bảng/cột và đúng kiểu chưa? |
+| Plan/optimize | Biểu thức → các bước đọc, lọc, aggregate | Điều kiện nào đẩy xuống được, có đọc thừa cột không? |
+| Chọn vùng đọc | Active parts + predicate → ranges ứng viên | Index bỏ được bao nhiêu granule? |
+| Read/filter | Byte nén → cột và các dòng sống sót | Đọc nhiều vì pruning kém hay vì cột lớn? |
+| Aggregate | Các dòng → state theo khóa nhóm | Có bao nhiêu state, state mỗi nhóm lớn cỡ nào? |
+| Merge/output | State cục bộ → kết quả cuối | Có phải gộp, sort hoặc truyền nhiều dữ liệu không? |
 
----
+Dùng [EXPLAIN](https://clickhouse.com/docs/reference/statements/explain) để kiểm tra plan/pipeline; đừng dự đoán tên processor cố định từ câu SQL.
+
+### Vectorized không có nghĩa một lệnh CPU xử lý cả query
+
+ClickHouse thường xử lý các mảng giá trị cùng cột thay vì gọi toàn bộ đường biểu thức riêng cho từng dòng. Điều đó giảm một số overhead và tạo cơ hội dùng SIMD — một lệnh thực hiện cùng phép toán trên nhiều phần tử. Bề rộng SIMD phụ thuộc kiểu dữ liệu, instruction set và implementation; không phải một lệnh luôn xử lý 256/512 dòng.
+
+Các cột trong RAM có biểu diễn riêng. Ví dụ cột số có vùng giá trị liên tiếp; chuỗi cần thêm cách xác định ranh giới giá trị. Xem [architecture](https://clickhouse.com/docs/resources/develop-contribute/introduction/architecture) và interface [IColumn](https://github.com/ClickHouse/ClickHouse/blob/master/src/Columns/IColumn.h). Chunk/block xử lý trong RAM không phải granule hay compressed block trên đĩa.
+
+### Processor, trạng thái và backpressure
+
+Processor là một đơn vị công việc nối bằng input/output ports. Trong [IProcessor](https://github.com/ClickHouse/ClickHouse/blob/master/src/Processors/IProcessor.h), các trạng thái như `NeedData`, `PortFull`, `Ready`, `Finished` giúp bộ thực thi biết nên chờ, chạy hay dừng. Nếu phía sau chưa nhận thêm dữ liệu, phía trước không thể cứ đẩy vô hạn; đó là một cơ chế backpressure.
+
+Không đồng nhất processor, thread và stream. Một processor không nhất thiết sở hữu một thread riêng; `max_threads` là giới hạn cho song song xử lý query trong phạm vi setting, không phải lời hứa đúng N lane tại mọi bước. Query ít công việc, nút gộp cuối và giới hạn tài nguyên có thể làm mức song song thấp hơn. Nguồn: [query concurrency and sizing](https://clickhouse.com/resources/engineering/high-concurrency-sizing-user-analytics).
 
 ## 2. PREWHERE
 
-### What & Why
-`PREWHERE` đọc **chỉ các cột trong điều kiện lọc trước**, loại bỏ granule/dòng không khớp, **rồi mới** đọc các cột còn lại cho dòng sống sót → giảm I/O đọc cột lớn.
+Nếu cần lọc theo tenant trước khi đọc payload lớn, đọc cột lọc trước có thể tiết kiệm công việc. `PREWHERE` hỗ trợ trì hoãn đọc các cột khác sau bước lọc; optimizer cũng có thể chuyển điều kiện WHERE phù hợp sang PREWHERE.
 
 ```sql
--- ClickHouse tự động chuyển WHERE → PREWHERE cho cột rẻ (optimize_move_to_prewhere=1)
-SELECT huge_json, payload          -- cột lớn, chỉ đọc cho dòng khớp
-FROM events
-PREWHERE event_type = 'error'      -- đọc cột nhỏ trước, lọc sớm
-WHERE user_id > 1000;
+SELECT sum(length(payload))
+FROM knowledge_clickhouse_lab.events_by_time
+PREWHERE tenant_id = 7;
 ```
-```
-WHERE-only:  đọc TẤT CẢ cột của granule → rồi lọc → lãng phí I/O cột lớn
-PREWHERE:    đọc cột lọc (nhỏ) → loại granule/dòng → đọc cột lớn CHỈ cho dòng còn lại
-```
-- Thường để ClickHouse tự động (`optimize_move_to_prewhere`); đặt PREWHERE thủ công khi cần kiểm soát (cột lọc rẻ + selective cao).
-- Khác **primary index** (loại nguyên granule theo sort key) — PREWHERE lọc trong granule đã chọn. Bổ sung cho index, không thay thế. Xem index ở [clickhouse_performance.md](clickhouse_performance.md).
 
----
+Phân biệt:
+
+- Primary index/skip index cố bỏ vùng không có khả năng khớp.
+- PREWHERE áp dụng lọc sớm trên dữ liệu ứng viên trước khi đọc các cột khác.
+- Dòng sống sót rải khắp nhiều block nén có thể làm tiết kiệm ít hơn kỳ vọng.
+
+`FINAL` có tương tác với thời điểm lọc; không tự di chuyển predicate mà chưa xét semantics replacement. Xem [PREWHERE reference](https://clickhouse.com/docs/reference/statements/select/prewhere). [Lab](clickhouse_internals_lab.md) chỉ so PREWHERE trên MergeTree cơ bản.
 
 ## 3. EXPLAIN
 
 ```sql
-EXPLAIN PLAN SELECT ...;                  -- kế hoạch logic (các bước)
-EXPLAIN PLAN indexes = 1 SELECT ...;      -- granule/part bị loại bởi index (cực hữu ích)
-EXPLAIN PIPELINE SELECT ...;              -- pipeline Processors thực thi (số stream song song)
-EXPLAIN ESTIMATE SELECT ...;             -- ước lượng rows/marks/parts sẽ đọc
-EXPLAIN AST SELECT ...;                   -- cây cú pháp
-EXPLAIN SYNTAX SELECT ...;                -- query sau khi rewrite/optimize
-```
-```sql
--- Kiểm tra index có "ăn" không: so sánh parts/granules trước-sau filter
 EXPLAIN indexes = 1
-SELECT count() FROM events WHERE event_date = '2026-06-01';
--- Output cho biết: "Granules: 12/4096" → index loại bỏ phần lớn → tốt
-```
-> Dùng `EXPLAIN indexes=1` để xác nhận primary key/partition pruning hoạt động; `EXPLAIN ESTIMATE` để đoán chi phí; `EXPLAIN PIPELINE` xem mức song song. Profiling chi tiết (system.query_log, ProfileEvents): [clickhouse_performance.md](clickhouse_performance.md).
+SELECT sum(amount)
+FROM knowledge_clickhouse_lab.events_by_tenant
+WHERE tenant_id = 7;
 
----
+EXPLAIN PIPELINE
+SELECT tenant_id, sum(amount)
+FROM knowledge_clickhouse_lab.events_by_tenant
+GROUP BY tenant_id
+SETTINGS max_threads = 2;
+```
+
+Đọc theo câu hỏi: có bước đọc nào, filter nằm đâu, parts/granules được chọn bao nhiêu, có điểm resize/gộp hay sort không? Output là mô tả kế hoạch, không phải số đo latency thực tế. Tên và số processor tùy phiên bản/settings/dữ liệu. Cú pháp và các lựa chọn AST/PLAN/PIPELINE/ESTIMATE ở [EXPLAIN reference](https://clickhouse.com/docs/reference/statements/explain).
 
 ## 4. JOIN algorithms
 
-ClickHouse hỗ trợ nhiều thuật toán JOIN; chọn qua `join_algorithm` (mặc định `direct,hash`).
+JOIN nối các dòng theo điều kiện. Hiểu cơ chế trước khi chọn setting:
 
-| Algorithm | Cơ chế | Khi tốt | Lưu ý |
-|-----------|--------|---------|-------|
-| `hash` | Build hash table từ **bảng phải** trong RAM | Right table vừa RAM | **Right table phải nhỏ hơn** |
-| `parallel_hash` | Hash song song nhiều thread | Right table lớn vừa RAM, máy nhiều core | Nhanh hơn hash |
-| `grace_hash` | Hash chia partition, spill đĩa | Right table **không vừa RAM** | Tránh OOM, chậm hơn |
-| `full_sorting_merge` | Sort cả 2 rồi merge | Cả 2 lớn, có thể sort | Không cần build hash |
-| `partial_merge` | Merge join tiết kiệm RAM | RAM hạn chế | Chậm |
-| `direct` | Tra cứu trực tiếp (Dictionary/KV right) | Right là dictionary/KV table | Nhanh nhất khi áp dụng được |
-| `auto` | Tự chọn theo dữ liệu | Mặc định linh hoạt | – |
+| Nhóm thuật toán | Cách làm để hình dung | Tài nguyên và điều kiện |
+|---|---|---|
+| Hash/parallel hash | Dựng cấu trúc tra cứu từ build side, tra từ probe side | RAM cho hash table và overhead; duplicate key có thể nở kết quả |
+| Grace hash | Chia dữ liệu để xử lý từng vùng, có thể spill | Đổi RAM lấy I/O tạm |
+| Full sorting merge | Duyệt hai nguồn đã sắp xếp phù hợp; sort nếu cần | Có thể giảm bước sort khi order phù hợp |
+| Partial merge | Dùng cách sort/merge với giới hạn bộ nhớ khác | Đổi thời gian và I/O lấy giảm áp lực RAM |
+| Direct | Tra cấu trúc key-value phù hợp | Phụ thuộc engine/layout và JOIN semantics được hỗ trợ |
 
-### ⚠️ Quy tắc sống còn: bảng NHỎ bên PHẢI
-ClickHouse **build hash table từ bảng bên phải** (right) trong RAM. Đặt bảng lớn bên trái, bảng nhỏ bên phải. Ngược lại → OOM.
-```sql
--- ✅ events (tỷ dòng) LEFT, dim_users (nhỏ) RIGHT
-SELECT e.*, u.name FROM events e JOIN dim_users u ON e.uid = u.id
-SETTINGS join_algorithm = 'parallel_hash';
-
--- Dùng dictionary thay JOIN cho bảng tra cứu nhỏ → direct, nhanh & ít RAM (xem engines.md)
-SELECT dictGet('users_dict', 'name', uid) FROM events;
-```
-> JOIN trong ClickHouse "đắt" hơn DB OLTP truyền thống → ưu tiên **denormalize** (wide table) hoặc **dictionary** cho dim nhỏ. Cú pháp JOIN/ASOF JOIN: [clickhouse_sql.md](clickhouse_sql.md).
-
----
+Build side là phía dùng để dựng cấu trúc hỗ trợ JOIN; probe side đi qua để tra cấu trúc đó. Không áp dụng máy móc “bảng viết bên phải luôn là build side và phải nhỏ”: optimizer có thể đổi phía hoặc reorder JOIN tùy release. Xác nhận plan và semantics, sau đó benchmark. Không thay `ALL` bằng `ANY` chỉ để nhanh nếu nghiệp vụ cần mọi dòng khớp. Nguồn: [minimize and optimize JOINs](https://clickhouse.com/docs/concepts/best-practices/minimize-optimize-joins).
 
 ## 5. Distributed query: GLOBAL IN / GLOBAL JOIN
 
-Trên cluster sharded (Distributed table), JOIN/IN với subquery có thể gây **fan-out bùng nổ** nếu không dùng `GLOBAL`.
+Trong mô hình Distributed truyền thống, cần biết subquery nhìn dữ liệu ở đâu. Điều kiện IN trên bảng local của mỗi shard có thể đúng nếu dữ liệu đã colocate — các dòng liên quan nằm cùng shard. Nếu không, local lookup có thể thiếu ứng viên. Truy vấn lồng trên Distributed lại có thể bị từ chối hoặc tạo thêm fan-out tùy settings.
 
-```sql
--- ❌ IN/JOIN thường: mỗi shard tự chạy subquery cục bộ → kết quả SAI (thiếu dữ liệu shard khác)
-SELECT * FROM distributed_events WHERE uid IN (SELECT uid FROM distributed_vip);
+`GLOBAL IN/JOIN` xây kết quả phụ ở node khởi tạo rồi gửi tới các node xử lý. Nó giải quyết một kiểu phân phối công việc, không tự sửa mọi vấn đề về correctness, duplicate hoặc RAM/mạng. Nguồn về cách IN phân tán: [IN operators](https://clickhouse.com/docs/sql-reference/operators/in); topology ở [Distributed](https://clickhouse.com/docs/reference/engines/table-engines/special/distributed).
 
--- ✅ GLOBAL IN: initiator chạy subquery 1 lần, BROADCAST kết quả tới mọi shard → đúng
-SELECT * FROM distributed_events WHERE uid GLOBAL IN (SELECT uid FROM distributed_vip);
-SELECT ... FROM dist_a GLOBAL JOIN dist_b ON ...;
-```
-```
-Không GLOBAL:  mỗi shard chạy subquery trên dữ liệu CỤC BỘ → sót/sai khi data nằm shard khác
-GLOBAL:        initiator tính 1 lần → gửi tạm tới mọi shard → đúng (nhưng tốn mạng nếu set lớn)
-```
-- `distributed_product_mode` kiểm soát hành vi (deny/local/global/allow).
-- GLOBAL set lớn → tốn băng thông broadcast → cân nhắc. Liên hệ Distributed table/sharding ở [clickhouse_operations.md](clickhouse_operations.md).
-
----
+Ví dụ bằng tay: VIP user 7 nằm ở shard B, event của user 7 ở shard A. Nếu shard A chỉ kiểm tra danh sách VIP local của A thì có thể bỏ event cần lấy. Tự vẽ lại khi cả VIP và event đều shard theo user: khi đó kết luận có thể khác.
 
 ## 6. External aggregation & memory
 
-GROUP BY/ORDER BY/DISTINCT trên cardinality lớn dễ vượt RAM → cho phép **spill ra đĩa**.
+Với `GROUP BY`, **aggregate state** là thông tin tạm cần giữ cho từng nhóm. `sum` giữ tổng; `avg` phải giữ đủ thông tin để kết hợp đúng các nhóm dữ liệu. Nếu một lane có tổng 100 trên 100 dòng, lane khác có tổng 90 trên 1 dòng, trung bình hai giá trị trung bình là sai. Kết quả đúng là `(100+90)/(100+1)`.
 
-```sql
-SET max_memory_usage = 20000000000;                 -- trần RAM/query
-SET max_bytes_before_external_group_by = 10000000000;  -- GROUP BY spill đĩa khi vượt
-SET max_bytes_before_external_sort = 10000000000;      -- ORDER BY spill đĩa
-SET distributed_aggregation_memory_efficient = 1;      -- gộp aggregate tiết kiệm RAM trên cluster
+Mô hình chi phí để suy nghĩ:
+
+```text
+RAM aggregate ≈ số nhóm × kích thước state
+                + cấu trúc tra cứu + buffer và state song song
 ```
-- Giảm RAM còn bằng: `LowCardinality` cho cột group, `uniqCombined` thay `uniqExact`, lọc sớm (PREWHERE), `optimize_aggregation_in_order`.
-- Liên hệ aggregate xấp xỉ ở [clickhouse_functions.md](clickhouse_functions.md), settings ở [clickhouse_performance.md](clickhouse_performance.md).
 
----
+Nhiều group, aggregate state lớn hoặc nhiều query cùng chạy có thể tăng RAM dù kết quả cuối nhỏ. Spill (external aggregation/sort) chuyển một phần dữ liệu tạm ra storage để giảm áp lực RAM; nó thêm I/O và không bảo đảm mọi cấu trúc trong query đều có thể spill. Các setting cụ thể tiếp tục ở [performance](clickhouse_performance.md); cần đo theo version và workload, không dùng một bộ số RAM mẫu cho mọi máy.
 
 ## 7. Query cache
 
-Cache **kết quả** query (không phải dữ liệu) cho query lặp lại giống hệt.
-```sql
-SET use_query_cache = 1;
-SELECT count() FROM events WHERE day = today() SETTINGS use_query_cache = 1, query_cache_ttl = 60;
-```
-- Hợp cho dashboard query lặp lại; cấu hình TTL, max entries. Xem `system.query_cache`.
-- ⚠️ Không hợp dữ liệu thay đổi liên tục (kết quả cũ). Cân nhắc với MV (tiền tổng hợp) thay vì cache.
+Phân biệt cache byte/metadata hỗ trợ đọc với cache **kết quả query**. Cache kết quả có hợp đồng freshness riêng; trước khi dùng cho dashboard phải xác định chấp nhận dữ liệu cũ bao lâu và cách kiểm tra kết quả đang lấy từ đâu. Không bật cache rồi dùng latency cải thiện để kết luận sorting key đã tốt hơn.
 
----
+Bài này chưa triển khai lab kiểm tra invalidation/TTL của query cache; phạm vi đó được ghi là còn thiếu trong [roadmap](roadmap.md).
 
 ## 8. Troubleshooting & Anti-patterns
 
-| Triệu chứng | Nguyên nhân | Khắc phục |
-|-------------|-------------|-----------|
-| `Too many parts (300)` | Insert nhỏ/nhiều quá | Batch lớn, **async_insert**, Buffer; giảm số partition (xem [ingestion](clickhouse_ingestion_formats.md)) |
-| `Memory limit exceeded` | GROUP BY/JOIN/DISTINCT cardinality lớn | External group by/sort, `uniqCombined`, LowCardinality, bảng nhỏ bên phải JOIN |
-| Merge backlog, đĩa phình | Merge không kịp insert | Giảm tần suất insert, tăng `background_pool_size`, ít partition hơn |
-| Replication lag | `system.replication_queue` dài | Kiểm tra Keeper, mạng, merge nặng; xem [operations](clickhouse_operations.md) |
-| Query chậm, đọc full table | Index không "ăn" | `EXPLAIN indexes=1`, sửa ORDER BY/primary key, thêm skip index ([performance](clickhouse_performance.md)) |
-| `FINAL` quá chậm | Gộp dedup lúc đọc | Hạn chế FINAL; dùng ReplacingMergeTree + dedup ở tầng query, hoặc `do_not_merge_across_partitions_select_final` |
+| Triệu chứng | Giả thuyết 1 | Giả thuyết 2 | Phép phân biệt |
+|---|---|---|---|
+| Query ít kết quả nhưng chậm | Đọc quá nhiều ứng viên | JOIN/aggregate/sort tốn CPU/RAM | EXPLAIN + read rows/bytes + state/plan |
+| RAM cao | Nhiều group/state lớn | Nhiều lane/query đồng thời | Giữ dữ liệu, đổi một biến song song và quan sát |
+| CPU thấp nhưng chậm | Chờ I/O/mạng | Chờ bước sau hoặc tài nguyên khác | Log/profile cùng topology và pipeline |
+| Đổi sort key không thấy nhanh hơn | Predicate không tận dụng key | Dữ liệu nhỏ/cache che khác biệt | So granules/read bytes trước latency |
 
-### Anti-patterns (ClickHouse KHÔNG phải OLTP)
-- **Point query / KV lookup** (`WHERE id = 123` trả 1 dòng): ClickHouse quét granule, không phải KV store → dùng dictionary hoặc DB khác cho KV.
-- **SELECT \***: columnar → đọc thừa cột. **Chỉ select cột cần.**
-- **Mutations** (`ALTER TABLE UPDATE/DELETE`): **ghi lại cả part** (rất nặng, bất đồng bộ qua `system.mutations`). Dùng **lightweight DELETE** (`DELETE FROM`) hoặc thiết kế bằng ReplacingMergeTree/TTL thay vì update thường xuyên.
-- **OPTIMIZE TABLE ... FINAL** định kỳ để "dọn": tốn I/O khổng lồ, thường không cần (merge tự chạy). Tránh lạm dụng.
-- **Insert từng dòng** từ app: → too many parts (xem [ingestion](clickhouse_ingestion_formats.md)).
-- **JOIN bảng lớn bên phải**: OOM (mục 4).
-- **Nhiều partition nhỏ** (partition theo ngày + key cardinality cao): quá nhiều part → chậm. Partition thô (theo tháng) thường đủ.
-
----
+Tránh chữa bằng cách tăng mọi thread/pool hoặc tắt FINAL trước khi biết nguyên nhân và yêu cầu đúng dữ liệu. `SELECT *`, số lượng part và phía build JOIN là điều cần khảo sát, không phải danh sách lỗi có một đáp án cho mọi hệ thống.
 
 ## 9. System tables chẩn đoán
 
 ```sql
--- Query đang chạy / đã chạy
-SELECT query, elapsed, memory_usage FROM system.processes ORDER BY elapsed DESC;
-SELECT query, query_duration_ms, read_rows, memory_usage, exception
-FROM system.query_log WHERE type='ExceptionWhileProcessing' AND event_time > now()-3600 ORDER BY event_time DESC;
-
--- Parts & merges
-SELECT table, count() parts, sum(rows) FROM system.parts WHERE active GROUP BY table ORDER BY parts DESC;
-SELECT * FROM system.merges;                 -- merge đang chạy
-SELECT * FROM system.mutations WHERE is_done = 0;   -- mutation chưa xong (nặng)
-
--- Replication & lỗi
-SELECT database, table, type, num_tries, last_exception FROM system.replication_queue;
-SELECT * FROM system.errors ORDER BY value DESC LIMIT 20;     -- lỗi tích lũy
-SELECT metric, value FROM system.asynchronous_metrics WHERE metric LIKE '%Memory%';
+SELECT query_id, query_duration_ms, read_rows, read_bytes,
+       result_rows, memory_usage
+FROM system.query_log
+WHERE type = 'QueryFinish'
+  AND startsWith(query_id, 'ch-internals-')
+ORDER BY event_time_microseconds DESC;
 ```
-> `system.query_log` + `ProfileEvents` (chi tiết I/O/CPU/merge) đã có ở [clickhouse_performance.md](clickhouse_performance.md); monitoring/alert (Prometheus/Grafana) ở [clickhouse_operations.md](clickhouse_operations.md).
 
----
+`system.query_log` ghi bất đồng bộ và phụ thuộc cấu hình logging/quyền. `read_bytes` không đồng nghĩa số byte vật lý đọc từ ổ đĩa: cách đếm, cache và nguồn đọc cần được xét. Với cluster, biết đang đọc log của node nào. Trường dữ liệu và lưu ý ở [query_log reference](https://clickhouse.com/docs/reference/system-tables/query_log).
 
 ## 10. Trade-offs
 
-- (+) Vectorized + parallel pipeline → quét hàng tỷ dòng/giây; PREWHERE + index giảm I/O mạnh; nhiều JOIN algorithm linh hoạt; spill đĩa tránh OOM.
-- (−) JOIN đắt & build right table trong RAM → cần denormalize/dictionary; point query/update không phải sở trường (không thay OLTP).
-- (−) Mutations/FINAL nặng → thiết kế tránh update; quá nhiều tuning knob (settings) → dễ cấu hình sai.
-- (−) Distributed cần hiểu GLOBAL IN/JOIN nếu không kết quả sai/tốn mạng.
-- Triết lý: **thiết kế schema & ingestion đúng** (wide table, batch, partition thô, sort key hợp query) quan trọng hơn tinh chỉnh query sau.
+Đánh đổi nên được diễn đạt bằng công việc chuyển đi đâu: giảm đọc nhờ layout có thể tăng chi phí ghi; pre-aggregate chuyển việc sang ingestion; thêm lane có thể giảm latency một query nhưng tăng tranh chấp; spill giảm áp lực RAM bằng I/O; broadcast đổi tính cục bộ lấy mạng và RAM nhiều node.
 
----
+## 11. Bài tập Feynman
+
+Đóng bài, giải thích query mẫu qua từng bước bằng lời của bạn, rồi:
+
+1. Dự đoán: tăng `max_threads` từ 2 lên 8 có chắc query nhanh gấp bốn không?
+2. Bác bỏ: “Query chỉ trả một dòng nên chắc chỉ đọc và giữ một dòng”.
+3. Biến thể: tăng số tenant từ 16 lên hàng triệu nhưng giữ tổng số event. Công việc GROUP BY thay đổi gì?
+4. Dự đoán: lọc 1% dòng nhưng rải trên mọi block payload, PREWHERE có chắc giảm 99% I/O không?
+
+Chỗ vướng: mô hình processor → mục 1; pruning/PREWHERE → mục 2–3; aggregate state → mục 6; số đo → mục 9.
+
+??? note "Đối chiếu sau khi tự làm"
+
+    1. Không. Còn phần không song song, số công việc thực tế và bottleneck I/O/RAM/concurrency.
+    2. Kết quả có thể đến từ đọc nhiều dòng, dựng state lớn rồi gộp thành một dòng.
+    3. Có thể tăng số state và overhead tra cứu; kết quả cần đo cùng aggregate và song song.
+    4. Không. Layout và block nén có thể khiến phần lớn vùng payload vẫn cần đọc/giải nén.
+
+    Viết lại lời giải thích đã sửa rồi tự đổi aggregate `sum` sang một phép cần state lớn hơn. Nêu số đo nào bạn cần trước khi kết luận.
+
 
 ## Ghi chú – Keywords tiếp theo
 
-- Liên quan: [clickhouse_performance.md](clickhouse_performance.md) (index/skip index/MV/projection/profiling/memory settings), [clickhouse_operations.md](clickhouse_operations.md) (replication queue, Distributed, monitoring), [clickhouse_sql.md](clickhouse_sql.md) (JOIN/ASOF/FINAL/SAMPLE), [clickhouse_functions.md](clickhouse_functions.md) (uniqCombined/quantile giảm RAM), [clickhouse_ingestion_formats.md](clickhouse_ingestion_formats.md) (too many parts).
-- **Keywords**: `optimize_move_to_prewhere`, `optimize_read_in_order`, `max_threads`/`max_final_threads`, `join_algorithm`, `max_rows_in_join`/`join_overflow_mode`, `distributed_product_mode`, `prefer_localhost_replica`, `do_not_merge_across_partitions_select_final`, `lightweight_deletes_sync`, `system.query_thread_log`, `system.opentelemetry_span_log`, `send_logs_level`, `query_plan_*` optimizations, `allow_experimental_analyzer` (new analyzer).
-
-*Cập nhật lần cuối: 2026-06-04*
+[Lab](clickhouse_internals_lab.md) nối EXPLAIN với phép thử. Các interface để tìm kiếm tiếp gồm [QueryPlan](https://github.com/ClickHouse/ClickHouse/blob/master/src/Processors/QueryPlan/QueryPlan.h), [IProcessor](https://github.com/ClickHouse/ClickHouse/blob/master/src/Processors/IProcessor.h) và [MergeTreeDataSelectExecutor](https://github.com/ClickHouse/ClickHouse/blob/master/src/Storages/MergeTree/MergeTreeDataSelectExecutor.cpp). Các link `master` chỉ là điểm tìm kiếm. T01 đã có [walkthrough đọc source theo tag cố định](clickhouse_source_walkthrough.md); phần chưa có bằng chứng là runtime trace trên binary đã pin và binary của người dùng. Không dùng source-reading thay runtime output.

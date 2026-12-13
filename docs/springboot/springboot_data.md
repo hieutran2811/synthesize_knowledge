@@ -3,7 +3,7 @@ title: "Spring Boot Data Layer – Deep Dive"
 topic: springboot
 level: mixed
 review_status: needs_review
-content_updated: 2026-07-27
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 11
@@ -49,16 +49,16 @@ source_count: 11
 
 ## Mục lục
 
-1. [JPA N+1 Problem & Solutions](#1-jpa-n1-problem--solutions)
+1. [JPA N+1 Problem & Solutions](#1-jpa-n1-problem-solutions)
 2. [Projections – Interface, DTO, Dynamic](#2-projections)
-3. [Specifications & Querydsl](#3-specifications--querydsl)
+3. [Specifications & Querydsl](#3-specifications-querydsl)
 4. [Spring Cache Deep Dive](#4-spring-cache-deep-dive)
 5. [Multiple Datasources](#5-multiple-datasources)
-6. [Flyway & Liquibase](#6-flyway--liquibase)
+6. [Flyway & Liquibase](#6-flyway-liquibase)
 7. [R2DBC Reactive Data](#7-r2dbc-reactive-data)
-8. [Compare & Trade-offs](#compare--trade-offs)
-9. [Production Checklist](#production--checklist)
-10. [Ghi chú](#ghi-chú--chủ-đề-tiếp-theo)
+8. [Compare & Trade-offs](#compare-trade-offs)
+9. [Production Checklist](#production-checklist)
+10. [Ghi chú](#ghi-chu-chu-e-tiep-theo)
 
 ---
 

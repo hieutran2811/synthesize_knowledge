@@ -3,7 +3,7 @@ title: "Angular CLI, Build Tooling & Nx Monorepo – Deep Dive"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: 2026-06-04
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -15,14 +15,14 @@ source_count: 0
 > Bổ trợ cho [angular_performance_production.md](angular_performance_production.md) (esbuild, bundle optimization). File này đi sâu CLI/builders/schematics và kiến trúc Nx monorepo (góc DevOps).
 
 ## Mục lục
-1. [Angular CLI & Workspace (What & How)](#1-angular-cli--workspace)
+1. [Angular CLI & Workspace (What & How)](#1-angular-cli-workspace)
 2. [Schematics – code generation](#2-schematics)
-3. [Builders & Build pipeline (esbuild/Vite)](#3-builders--build-pipeline)
+3. [Builders & Build pipeline (esbuild/Vite)](#3-builders-build-pipeline)
 4. [Build configurations, budgets, environments](#4-build-configurations-budgets-environments)
-5. [ng update & migrations](#5-ng-update--migrations)
+5. [ng update & migrations](#5-ng-update-migrations)
 6. [Angular Libraries (ng-packagr)](#6-angular-libraries)
 7. [Nx Monorepo](#7-nx-monorepo)
-8. [So sánh & Trade-offs](#8-so-sánh--trade-offs)
+8. [So sánh & Trade-offs](#8-so-sanh-trade-offs)
 
 ---
 

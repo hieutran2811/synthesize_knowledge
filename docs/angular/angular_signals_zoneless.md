@@ -3,7 +3,7 @@ title: "Angular Signals & Zoneless – Reactivity Model & Change Detection"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: 2026-06-04
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -15,13 +15,13 @@ source_count: 0
 > Bổ trợ cho [angular_state_management.md](angular_state_management.md) (Signals cho quản lý state) và [angular_components_advanced.md](angular_components_advanced.md) (Change Detection Default/OnPush). File này đi sâu vào **mô hình reactivity**, **signal-based components**, và **zoneless**.
 
 ## Mục lục
-1. [Vấn đề: Zone.js & Change Detection truyền thống (What & Why)](#1-zonejs--change-detection-truyền-thống)
-2. [Signals hoạt động thế nào? (How – reactive graph)](#2-signals-hoạt-động-thế-nào)
-3. [effect() chuyên sâu](#3-effect-chuyên-sâu)
+1. [Vấn đề: Zone.js & Change Detection truyền thống (What & Why)](#1-zonejs-change-detection-truyen-thong)
+2. [Signals hoạt động thế nào? (How – reactive graph)](#2-signals-hoat-ong-the-nao)
+3. [effect() chuyên sâu](#3-effect-chuyen-sau)
 4. [Signal-based Components (input/model/output/queries)](#4-signal-based-components)
-5. [linkedSignal & resource() (Angular 19)](#5-linkedsignal--resource)
+5. [linkedSignal & resource() (Angular 19)](#5-linkedsignal-resource)
 6. [Zoneless Change Detection](#6-zoneless-change-detection)
-7. [So sánh & Trade-offs](#7-so-sánh--trade-offs)
+7. [So sánh & Trade-offs](#7-so-sanh-trade-offs)
 
 ---
 

@@ -1,0 +1,1640 @@
+{
+  "date": "2026-12-10",
+  "core_claims": [
+    {
+      "id": "C01",
+      "article": "docs/clickhouse/clickhouse_storage_internals.md",
+      "claim": "Part belongs to a partition; sparse index/marks select ranges rather than unique rows",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/mergetree",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "01_mergetree.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S01: selected granules and part metadata only; no physical IO/codec proof"
+    },
+    {
+      "id": "C02",
+      "article": "docs/clickhouse/clickhouse_engines.md",
+      "claim": "Replacing identity is the full sorting key; background reconciliation is not an immediate unique constraint",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "01_mergetree.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S01: plain versus FINAL before merge; not all sorting-key/partition/tie cases"
+    },
+    {
+      "id": "C03",
+      "article": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "claim": "Incremental MV transforms inserted blocks; source merge does not retract prior target contributions",
+      "kind": "reasoned_consequence",
+      "primary_source": "https://clickhouse.com/docs/concepts/features/materialized-views/incremental-materialized-view",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "02_mv_versions.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S02: source replacement leaves MV target 300 while source becomes 200"
+    },
+    {
+      "id": "C04",
+      "article": "docs/clickhouse/clickhouse_functions.md",
+      "claim": "Average state needs sum and count; averaging partial averages can lose weights",
+      "kind": "official_contract_and_arithmetic",
+      "primary_source": "https://clickhouse.com/docs/reference/data-types/simpleaggregatefunction",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "03_lifecycle.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S03: weighted average state returns 20; no exhaustive combinator/type audit"
+    },
+    {
+      "id": "C05",
+      "article": "docs/clickhouse/clickhouse_functions.md",
+      "claim": "Mergeable aggregation is not generally idempotent under duplicate delivery",
+      "kind": "reasoned_consequence",
+      "primary_source": "https://clickhouse.com/docs/reference/functions/aggregate-functions/combinators",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "02_mv_versions.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S02: multiple versions contribute to target; not a delivery dedup/retry experiment"
+    },
+    {
+      "id": "C06",
+      "article": "docs/clickhouse/clickhouse_engines.md",
+      "claim": "A non-key non-summed SummingMergeTree column does not preserve business latest/first-row semantics",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/summingmergetree",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C07",
+      "article": "docs/clickhouse/clickhouse_functions.md",
+      "claim": "uniq uses adaptive sampling; distinct algorithms are not all HyperLogLog",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/functions/aggregate-functions/uniq",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C08",
+      "article": "docs/clickhouse/clickhouse_sql.md",
+      "claim": "SAMPLE requested row counts do not promise exact cardinality",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/statements/select/sample",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C09",
+      "article": "docs/clickhouse/clickhouse_sql.md",
+      "claim": "Ordinary non-materialized CTE references are not guaranteed cached results",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/statements/select/with",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C10",
+      "article": "docs/clickhouse/clickhouse_sql.md",
+      "claim": "Map missing key can return the value-type default; mapContains distinguishes existence",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/data-types/map",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C11",
+      "article": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "claim": "Async ACK with no flush wait can acknowledge buffered data rather than query-visible committed target data",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/optimize/asynchronous-inserts",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C12",
+      "article": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "claim": "ReplicatedMergeTree data replication is asynchronous multi-master; Keeper is not the row-payload transport",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "07_cluster.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "C01: local replica lag and catch-up; no full multi-master interleaving or payload transport trace"
+    },
+    {
+      "id": "C13",
+      "article": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "claim": "Distributed background queues add an initiator durability/visibility stage distinct from underlying MergeTree",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/engines/table-engines/special/distributed",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C14",
+      "article": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "claim": "ON CLUSTER is queued execution, not simultaneous atomic rollout across all nodes",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/statements/distributed-ddl",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C15",
+      "article": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "claim": "Three Keeper voters and data replica quorum are different protocols/failure domains",
+      "kind": "official_contract_and_reasoning",
+      "primary_source": "https://clickhouse.com/docs/guides/oss/deployment-and-scaling/keeper",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C16",
+      "article": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "claim": "SharedMergeTree has shared storage/metadata and does not inherit the same replica-to-replica transfer model",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/products/cloud/features/infrastructure/shared-merge-tree",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C17",
+      "article": "docs/clickhouse/clickhouse_operations.md",
+      "claim": "Replication does not protect against replicated logical deletion; restore drills are necessary evidence",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/concepts/features/backup-restore/overview",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "06_backup.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S06: backup restore cut compared with changed live data; not a replicated-delete disaster drill"
+    },
+    {
+      "id": "C18",
+      "article": "docs/clickhouse/clickhouse_operations.md",
+      "claim": "Native Disk backup requires configured/allowed destination and restore into an appropriate target",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/concepts/features/backup-restore/local-disk",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "06_backup.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S06: native Disk backup/restore succeeds using the lab allowlist"
+    },
+    {
+      "id": "C19",
+      "article": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "claim": "Classic mutation acceptance/wait/cancellation are not OLTP rollback or an E2E source transaction",
+      "kind": "official_contract_and_reasoning",
+      "primary_source": "https://clickhouse.com/docs/reference/statements/alter/update",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "03_lifecycle.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S03: completed classic update/delete; no cancellation, concurrency or E2E transaction proof"
+    },
+    {
+      "id": "C20",
+      "article": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "claim": "TTL eligibility and physical cleanup occur through background work, not an exact per-row deletion timer",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/concepts/features/operations/delete/ttl",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "03_lifecycle.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S03: forced MATERIALIZE TTL only; no background schedule/deadline proof"
+    },
+    {
+      "id": "C21",
+      "article": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "claim": "Removing a deletion fence before all stale replay is excluded can resurrect a row",
+      "kind": "reasoned_consequence",
+      "primary_source": "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C22",
+      "article": "docs/clickhouse/clickhouse_security.md",
+      "claim": "Effective role grants and storage/replication configuration must be checked; SQL access entities do not automatically sync across every node",
+      "kind": "official_contract_and_configuration_scope",
+      "primary_source": "https://clickhouse.com/docs/concepts/features/security/access-rights",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "05_access.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S05: local row/column/write/admin/settings access only; no cross-node access entity sync proof"
+    },
+    {
+      "id": "C23",
+      "article": "docs/clickhouse/clickhouse_security.md",
+      "claim": "Row policy role combination/unmatched behavior must be checked for the build; explicit policies avoid assuming defaults",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/statements/create/row-policy",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "05_access.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S05: explicit per-reader row policy positive/negative checks; no exhaustive role-combination/default test"
+    },
+    {
+      "id": "C24",
+      "article": "docs/clickhouse/clickhouse_security.md",
+      "claim": "View SQL SECURITY and base/remote access paths matter to whether a mask/policy is bypassable",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/reference/statements/create/view",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C25",
+      "article": "docs/clickhouse/clickhouse_performance.md",
+      "claim": "Skip indices prune candidate ranges; correlation/local cardinality affect usefulness",
+      "kind": "official_contract_and_reasoning",
+      "primary_source": "https://clickhouse.com/docs/concepts/features/performance/skip-indexes/skipping-indexes",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "04_indexes_joins.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S04: correlated versus shuffled minmax selected 1/128 versus 128/128 granules"
+    },
+    {
+      "id": "C26",
+      "article": "docs/clickhouse/clickhouse_performance.md",
+      "claim": "Projection materialization/optimizer choice and maintenance have cost and version constraints",
+      "kind": "official_contract",
+      "primary_source": "https://clickhouse.com/docs/concepts/features/projections/projections",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "04_indexes_joins.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S04: by_tenant projection selected and on/off results equal; no lifecycle/upgrade cost proof"
+    },
+    {
+      "id": "C27",
+      "article": "docs/clickhouse/clickhouse_query_execution.md",
+      "claim": "EXPLAIN and query_log are different planned-work/runtime observations and logical bytes are not device IO",
+      "kind": "official_contract_and_reasoning",
+      "primary_source": "https://clickhouse.com/docs/reference/system-tables/query_log",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "partial_fixture_observed",
+      "runtime_fixture": "01_mergetree.sql",
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance.",
+      "runtime_evidence": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "runtime_observation": "S01/S04: EXPLAIN output only; no query_log-to-device-IO correlation or latency benchmark"
+    },
+    {
+      "id": "C28",
+      "article": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "claim": "The selected historical tag has the stated release commit; it is not declared latest or deployed",
+      "kind": "pinned_release_reading",
+      "primary_source": "https://github.com/ClickHouse/ClickHouse/commit/4f2b50b8c9293522f2e9b593de8f709290fa8312",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C29",
+      "article": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "claim": "Local MergeTreeSink consume/finalize/commit is a scoped path, not proof of client ACK or replicated commit",
+      "kind": "pinned_source_reading",
+      "primary_source": "https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeSink.cpp",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C30",
+      "article": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "claim": "Writer splits partitions and prepares a sorted temporary part; ReadFromMergeTree builds work from selected ranges",
+      "kind": "pinned_source_reading",
+      "primary_source": "https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/QueryPlan/ReadFromMergeTree.cpp",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C31",
+      "article": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "claim": "Replacement selection and deletion/cleanup branches do not undo arbitrary MV side effects",
+      "kind": "pinned_source_reading_and_reasoning",
+      "primary_source": "https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/Merges/Algorithms/ReplacingSortedAlgorithm.cpp",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Historical 25.8 source for pinned paths; online mechanism reference otherwise. No unverified deployed defaults asserted.",
+      "runtime_status": "not_executed",
+      "runtime_fixture": null,
+      "note": "Reference consultation is not a file-level verified status, server experiment or independent review acceptance."
+    },
+    {
+      "id": "C32",
+      "article": "docs/clickhouse/clickhouse_internals_lab.md",
+      "claim": "Inherited localhost identity caused contention in this lab; the corrected topology succeeded on fresh project/volumes. initializeReplication creates directories for all configured host IDs; markReplicasActive reads Keeper children and then filters local host/port. Changing XML alone does not prove stale persistent Keeper entries are removed.",
+      "kind": "scoped_lab_observation_and_source_reasoning",
+      "primary_source": "https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Interpreters/DDLWorker.cpp",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Pinned self-managed 25.8.1.5101 fresh lab; system.clusters guard does not audit existing Keeper metadata; do not delete Keeper metadata without a recovery plan.",
+      "runtime_status": "scoped_observation",
+      "runtime_evidence": [
+        "artifacts/runs/t01-runtime-2026-12-10-r1/diagnostics.json",
+        "artifacts/runs/t01-runtime-2026-12-10-r3/result.json"
+      ]
+    },
+    {
+      "id": "C33",
+      "article": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "claim": "Keeper majority readiness and data replica session/write readiness are distinct; a remaining majority did not immediately imply two live data replicas in the first lab attempt",
+      "kind": "scoped_lab_observation_and_source_reasoning",
+      "primary_source": "https://clickhouse.com/docs/reference/system-tables/replicas",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Pinned self-managed 25.8.1.5101 lab; not a deployed-production or universal failure guarantee",
+      "runtime_status": "scoped_observation",
+      "runtime_evidence": [
+        "artifacts/runs/t01-keeper-faults-2026-12-10-r1/result.json",
+        "artifacts/runs/t01-keeper-faults-2026-12-10-r3/result.json"
+      ]
+    },
+    {
+      "id": "C34",
+      "article": "docs/clickhouse/clickhouse_internals_lab.md",
+      "claim": "A bounded timeout during majority loss was reconciled without retry after recovery; zero matching rows on both replicas in this run is not a universal rollback contract",
+      "kind": "scoped_lab_observation_and_source_reasoning",
+      "primary_source": "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication",
+      "reference_consulted_date": "2026-12-10",
+      "scope": "Pinned self-managed 25.8.1.5101 lab; not a deployed-production or universal failure guarantee",
+      "runtime_status": "scoped_observation",
+      "runtime_evidence": [
+        "artifacts/runs/t01-keeper-faults-2026-12-10-r3/result.json"
+      ]
+    }
+  ],
+  "all_reference_locations": [
+    {
+      "file": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "line": 27,
+      "section": "## 1. Ai sở hữu dữ liệu và metadata?",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication",
+        "https://clickhouse.com/docs/reference/engines/table-engines/special/distributed",
+        "https://clickhouse.com/docs/reference/engines/database-engines/replicated"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "line": 40,
+      "section": "## 2. Theo một INSERT đến replica",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "line": 48,
+      "section": "## 3. Keeper và hai loại quorum",
+      "urls": [
+        "https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper",
+        "https://clickhouse.com/docs/reference/settings/session-settings"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "line": 50,
+      "section": "## 3. Keeper và hai loại quorum",
+      "urls": [
+        "https://clickhouse.com/docs/reference/system-tables/replicas"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "line": 62,
+      "section": "## 4. Distributed insert có thêm hàng đợi",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/special/distributed"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "line": 76,
+      "section": "## 6. Distributed DDL không đồng thời tuyệt đối",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/distributed-ddl"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "line": 84,
+      "section": "## 7. SharedMergeTree Cloud là mô hình khác",
+      "urls": [
+        "https://clickhouse.com/docs/products/cloud/features/infrastructure/shared-merge-tree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_engines.md",
+      "line": 24,
+      "section": "## 1. MergeTree – Base Engine",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/mergetree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_engines.md",
+      "line": 42,
+      "section": "## 2. ReplacingMergeTree – Deduplication",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_engines.md",
+      "line": 79,
+      "section": "## 3. SummingMergeTree – Pre-aggregation",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/summingmergetree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_engines.md",
+      "line": 87,
+      "section": "### 4.1 Concept",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/aggregatingmergetree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_engines.md",
+      "line": 91,
+      "section": "### 4.2 SimpleAggregateFunction – Lighter Weight",
+      "urls": [
+        "https://clickhouse.com/docs/reference/data-types/simpleaggregatefunction"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_engines.md",
+      "line": 97,
+      "section": "### 5.1 CollapsingMergeTree",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/collapsingmergetree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_engines.md",
+      "line": 101,
+      "section": "### 5.2 VersionedCollapsingMergeTree",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/versionedcollapsingmergetree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_engines.md",
+      "line": 105,
+      "section": "## 6. Log Engines – Lightweight Tables",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/log-family"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_engines.md",
+      "line": 122,
+      "section": "## 7. Integration Engines",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/integrations",
+        "https://clickhouse.com/docs/reference/engines/table-engines/integrations/kafka",
+        "https://clickhouse.com/docs/reference/engines/table-engines/integrations/s3",
+        "https://clickhouse.com/docs/reference/engines/table-engines/integrations/postgresql"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_engines.md",
+      "line": 131,
+      "section": "## 8. Special Engines",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/special",
+        "https://clickhouse.com/docs/concepts/dictionaries"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_functions.md",
+      "line": 30,
+      "section": "## 2. Aggregate Combinators",
+      "urls": [
+        "https://clickhouse.com/docs/reference/functions/aggregate-functions/combinators"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_functions.md",
+      "line": 63,
+      "section": "## 3. Mô hình -State / -Merge",
+      "urls": [
+        "https://clickhouse.com/docs/reference/data-types/aggregatefunction"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_functions.md",
+      "line": 83,
+      "section": "## 4. Catalog hàm aggregate",
+      "urls": [
+        "https://clickhouse.com/docs/reference/functions/aggregate-functions/uniq",
+        "https://clickhouse.com/docs/reference/functions/aggregate-functions/uniqexact",
+        "https://clickhouse.com/docs/reference/functions/aggregate-functions/quantileexact",
+        "https://clickhouse.com/docs/reference/functions/aggregate-functions/argmax"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_functions.md",
+      "line": 89,
+      "section": "## 5. Funnel & Sequence analytics",
+      "urls": [
+        "https://clickhouse.com/docs/reference/functions/aggregate-functions/parametric-functions"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_functions.md",
+      "line": 97,
+      "section": "## 6. Higher-order Array Functions",
+      "urls": [
+        "https://clickhouse.com/docs/reference/functions/regular-functions/array-functions"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_functions.md",
+      "line": 108,
+      "section": "## 7. Date/Time functions",
+      "urls": [
+        "https://clickhouse.com/docs/reference/functions/regular-functions/date-time-functions"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_functions.md",
+      "line": 116,
+      "section": "## 8. String, Conditional & Type conversion",
+      "urls": [
+        "https://clickhouse.com/docs/reference/functions/regular-functions/type-conversion-functions",
+        "https://clickhouse.com/docs/reference/functions/regular-functions/json-functions"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_fundamentals.md",
+      "line": 20,
+      "section": "## 1. What – ClickHouse là gì?",
+      "urls": [
+        "https://clickhouse.com/docs/resources/develop-contribute/introduction/architecture"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_fundamentals.md",
+      "line": 70,
+      "section": "### 3.3 Compression Deep Dive",
+      "urls": [
+        "https://clickhouse.com/docs/sql-reference/data-types/lowcardinality"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_fundamentals.md",
+      "line": 82,
+      "section": "## 4. OLAP vs OLTP",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/operations/insert/transactions"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_fundamentals.md",
+      "line": 98,
+      "section": "### 5.1 Single Node Architecture",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/explain"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_fundamentals.md",
+      "line": 110,
+      "section": "### 5.2 Cluster Architecture",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/special/distributed"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_fundamentals.md",
+      "line": 114,
+      "section": "### 5.3 ClickHouse Keeper",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "line": 32,
+      "section": "## 1. Write path & vì sao batch quan trọng",
+      "urls": [
+        "https://clickhouse.com/docs/best-practices/selecting-an-insert-strategy",
+        "https://clickhouse.com/docs/interfaces/http"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "line": 49,
+      "section": "## 3. Async Insert",
+      "urls": [
+        "https://clickhouse.com/docs/optimize/asynchronous-inserts"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "line": 75,
+      "section": "## 5. Input/Output Formats",
+      "urls": [
+        "https://clickhouse.com/docs/interfaces/formats",
+        "https://clickhouse.com/docs/interfaces/formats/JSONEachRow"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "line": 81,
+      "section": "## 6. Format settings & error tolerance",
+      "urls": [
+        "https://clickhouse.com/docs/operations/settings/formats"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "line": 85,
+      "section": "## 7. clickhouse-client & clickhouse-local",
+      "urls": [
+        "https://clickhouse.com/docs/interfaces/cli",
+        "https://clickhouse.com/docs/operations/utilities/clickhouse-local"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "line": 97,
+      "section": "## 8. Insert deduplication",
+      "urls": [
+        "https://clickhouse.com/docs/guides/developer/deduplicating-inserts-on-retries"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "line": 106,
+      "section": "## 9. Schema inference & DEFAULT columns",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/create/table"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_internals_lab.md",
+      "line": 26,
+      "section": "## 1. Phạm vi và chuẩn bị",
+      "urls": [
+        "https://clickhouse.com/docs/install/docker"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_internals_lab.md",
+      "line": 41,
+      "section": "# Khi preflight đạt và chạy trên máy lab riêng:",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/configuration/server-config/configuration-files"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_internals_lab.md",
+      "line": 57,
+      "section": "## 2. Các kịch bản và invariant",
+      "urls": [
+        "https://clickhouse.com/docs/reference/functions/aggregate-functions/combinators",
+        "https://clickhouse.com/docs/concepts/features/backup-restore/local-disk"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_internals_lab.md",
+      "line": 63,
+      "section": "## 3. Đọc EXPLAIN và đo performance",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/select/prewhere",
+        "https://clickhouse.com/docs/reference/system-tables/query_log"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_internals_lab.md",
+      "line": 124,
+      "section": "### Quan sát thật ngày 2026-12-10",
+      "urls": [
+        "https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Interpreters/DDLWorker.cpp"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "line": 28,
+      "section": "## 1. Theo block qua một incremental MV",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/materialized-views/incremental-materialized-view",
+        "https://clickhouse.com/docs/guides/developer/cascading-materialized-views"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "line": 47,
+      "section": "## 2. State lifecycle và backfill",
+      "urls": [
+        "https://clickhouse.com/docs/data-modeling/backfilling"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "line": 49,
+      "section": "## 2. State lifecycle và backfill",
+      "urls": [
+        "https://clickhouse.com/docs/guides/developer/transactional"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "line": 53,
+      "section": "## 3. Classic ALTER mutation",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/alter/update",
+        "https://clickhouse.com/docs/reference/statements/alter/delete",
+        "https://clickhouse.com/docs/reference/system-tables/mutations"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "line": 71,
+      "section": "## 4. Lightweight delete và physical erase",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/operations/delete/lightweight-delete"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "line": 77,
+      "section": "## 5. TTL: điều kiện đủ tuổi không phải đồng hồ xóa chính xác",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/operations/delete/ttl"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "line": 96,
+      "section": "## 6. Tombstone và stale replay",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_operations.md",
+      "line": 30,
+      "section": "### 1.2 ReplicatedMergeTree Setup",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_operations.md",
+      "line": 43,
+      "section": "### 1.3 Replication Status & Lag",
+      "urls": [
+        "https://clickhouse.com/docs/reference/system-tables/replicas",
+        "https://clickhouse.com/docs/reference/system-tables/replication_queue"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_operations.md",
+      "line": 68,
+      "section": "## 3. ON CLUSTER – Distributed DDL",
+      "urls": [
+        "https://clickhouse.com/docs/reference/system-tables/distributed_ddl_queue"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_operations.md",
+      "line": 76,
+      "section": "### 4.1 BACKUP / RESTORE (v22.4+)",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/backup-restore/overview",
+        "https://clickhouse.com/docs/concepts/features/backup-restore/local-disk"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_operations.md",
+      "line": 91,
+      "section": "### 4.2 FREEZE – Hardlink Snapshot",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/alter/partition"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_operations.md",
+      "line": 132,
+      "section": "### Upgrade và đường quay lại",
+      "urls": [
+        "https://clickhouse.com/docs/operations/update"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_performance.md",
+      "line": 30,
+      "section": "### 1.2 Primary Key Design Rules",
+      "urls": [
+        "https://clickhouse.com/docs/best-practices/choosing-a-primary-key"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_performance.md",
+      "line": 38,
+      "section": "## 2. Skip Indexes – Secondary Indexes",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/performance/skip-indexes/skipping-indexes"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_performance.md",
+      "line": 76,
+      "section": "## 3. Partitioning Strategy",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/custom-partitioning-key"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_performance.md",
+      "line": 88,
+      "section": "## 4. Materialized Views – Incremental Aggregation",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/materialized-views/incremental-materialized-view"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_performance.md",
+      "line": 98,
+      "section": "## 5. Projections – Alternative Sort Orders",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/projections/projections"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_performance.md",
+      "line": 108,
+      "section": "### 6.1 EXPLAIN",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/explain"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_performance.md",
+      "line": 118,
+      "section": "### 6.1 EXPLAIN",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/operations/select/joining-tables"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_performance.md",
+      "line": 129,
+      "section": "### 6.2 system.query_log",
+      "urls": [
+        "https://clickhouse.com/docs/reference/system-tables/query_log"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_performance.md",
+      "line": 133,
+      "section": "### 6.3 system.parts & system.part_log",
+      "urls": [
+        "https://clickhouse.com/docs/reference/system-tables/parts",
+        "https://clickhouse.com/docs/reference/system-tables/part_log"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_performance.md",
+      "line": 141,
+      "section": "## 7. Memory & Parallelism Settings",
+      "urls": [
+        "https://clickhouse.com/docs/reference/settings/session-settings"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_production.md",
+      "line": 26,
+      "section": "### 1.1 Wide (Denormalized) Table – ClickHouse Best Practice",
+      "urls": [
+        "https://clickhouse.com/docs/data-modeling/denormalization"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_production.md",
+      "line": 59,
+      "section": "### 3.2 Production Kafka Integration",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/integrations/kafka",
+        "https://clickhouse.com/docs/integrations/java/jdbc-v2"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_production.md",
+      "line": 73,
+      "section": "### 4.2 S3 as Data Lake (external tables)",
+      "urls": [
+        "https://clickhouse.com/docs/operations/storing-data",
+        "https://clickhouse.com/docs/reference/functions/table-functions/s3",
+        "https://clickhouse.com/docs/operations/named-collections"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_production.md",
+      "line": 90,
+      "section": "## 5. Integration – dbt, Superset, Spark",
+      "urls": [
+        "https://clickhouse.com/docs/integrations/dbt",
+        "https://clickhouse.com/docs/integrations/superset",
+        "https://clickhouse.com/docs/integrations/apache-spark"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_query_execution.md",
+      "line": 44,
+      "section": "### Từ câu SQL đến các công việc thật",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/explain"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_query_execution.md",
+      "line": 50,
+      "section": "### Vectorized không có nghĩa một lệnh CPU xử lý cả query",
+      "urls": [
+        "https://clickhouse.com/docs/resources/develop-contribute/introduction/architecture",
+        "https://github.com/ClickHouse/ClickHouse/blob/master/src/Columns/IColumn.h"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_query_execution.md",
+      "line": 54,
+      "section": "### Processor, trạng thái và backpressure",
+      "urls": [
+        "https://github.com/ClickHouse/ClickHouse/blob/master/src/Processors/IProcessor.h"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_query_execution.md",
+      "line": 56,
+      "section": "### Processor, trạng thái và backpressure",
+      "urls": [
+        "https://clickhouse.com/resources/engineering/high-concurrency-sizing-user-analytics"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_query_execution.md",
+      "line": 74,
+      "section": "## 2. PREWHERE",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/select/prewhere"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_query_execution.md",
+      "line": 91,
+      "section": "## 3. EXPLAIN",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/explain"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_query_execution.md",
+      "line": 105,
+      "section": "## 4. JOIN algorithms",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/best-practices/minimize-optimize-joins"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_query_execution.md",
+      "line": 111,
+      "section": "## 5. Distributed query: GLOBAL IN / GLOBAL JOIN",
+      "urls": [
+        "https://clickhouse.com/docs/sql-reference/operators/in",
+        "https://clickhouse.com/docs/reference/engines/table-engines/special/distributed"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_query_execution.md",
+      "line": 156,
+      "section": "## 9. System tables chẩn đoán",
+      "urls": [
+        "https://clickhouse.com/docs/reference/system-tables/query_log"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_query_execution.md",
+      "line": 185,
+      "section": "## Ghi chú – Keywords tiếp theo",
+      "urls": [
+        "https://github.com/ClickHouse/ClickHouse/blob/master/src/Processors/QueryPlan/QueryPlan.h",
+        "https://github.com/ClickHouse/ClickHouse/blob/master/src/Processors/IProcessor.h",
+        "https://github.com/ClickHouse/ClickHouse/blob/master/src/Storages/MergeTree/MergeTreeDataSelectExecutor.cpp"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_reasoning_cases.md",
+      "line": 40,
+      "section": "### Bài toán bạn phải giải",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/core-concepts/parts",
+        "https://clickhouse.com/docs/concepts/core-concepts/merges",
+        "https://clickhouse.com/docs/reference/system-tables/parts"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_reasoning_cases.md",
+      "line": 50,
+      "section": "### Bài toán bạn phải giải",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_reasoning_cases.md",
+      "line": 75,
+      "section": "### Bài toán bạn phải giải",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/core-concepts/primary-indexes"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_reasoning_cases.md",
+      "line": 116,
+      "section": "### Bài toán bạn phải giải",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/materialized-views/incremental-materialized-view",
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_security.md",
+      "line": 32,
+      "section": "## 1. Mô hình bảo mật",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/security/access-rights"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_security.md",
+      "line": 34,
+      "section": "## 1. Mô hình bảo mật",
+      "urls": [
+        "https://clickhouse.com/docs/operations/server-configuration-parameters/settings"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_security.md",
+      "line": 38,
+      "section": "## 2. Users",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/create/user"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_security.md",
+      "line": 46,
+      "section": "## 3. Roles & Privileges (RBAC)",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/grant",
+        "https://clickhouse.com/docs/reference/statements/set-role"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_security.md",
+      "line": 58,
+      "section": "## 4. Row Policies",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/create/row-policy"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_security.md",
+      "line": 73,
+      "section": "## 5. Quotas",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/create/quota"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_security.md",
+      "line": 79,
+      "section": "## 6. Settings Profiles & Constraints",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/create/settings-profile"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_security.md",
+      "line": 85,
+      "section": "## 7. Column-level security",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/create/view"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_security.md",
+      "line": 96,
+      "section": "## 8. Network, TLS & External Auth",
+      "urls": [
+        "https://clickhouse.com/docs/guides/sre/network-ports",
+        "https://clickhouse.com/docs/guides/sre/configuring-ssl"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_security.md",
+      "line": 105,
+      "section": "## 9. Encryption",
+      "urls": [
+        "https://clickhouse.com/docs/operations/storing-data"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_security.md",
+      "line": 111,
+      "section": "## 10. Audit & Compliance",
+      "urls": [
+        "https://clickhouse.com/docs/reference/system-tables/query_log",
+        "https://clickhouse.com/docs/reference/system-tables/session_log"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "line": 20,
+      "section": "## 1. Phạm vi và bằng chứng",
+      "urls": [
+        "https://github.com/ClickHouse/ClickHouse/releases/tag/v25.8.1.5101-lts",
+        "https://github.com/ClickHouse/ClickHouse/commit/4f2b50b8c9293522f2e9b593de8f709290fa8312"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "line": 26,
+      "section": "## 2. Write local: Chunk → partition blocks → temp part → commit",
+      "urls": [
+        "https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeSink.cpp"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "line": 42,
+      "section": "## 3. Writer: vì sao một block có thể sinh nhiều part?",
+      "urls": [
+        "https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeDataWriter.cpp"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "line": 52,
+      "section": "## 4. Read: ranges đã chọn → read work → pipeline",
+      "urls": [
+        "https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/QueryPlan/ReadFromMergeTree.cpp"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "line": 67,
+      "section": "## 5. Replacement là một thuật toán khác với INSERT dedup",
+      "urls": [
+        "https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/Merges/Algorithms/ReplacingSortedAlgorithm.cpp"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 26,
+      "section": "### 1.1 LowCardinality – Dictionary Encoding",
+      "urls": [
+        "https://clickhouse.com/docs/reference/data-types/lowcardinality"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 30,
+      "section": "### 1.2 Nullable – Use Sparingly",
+      "urls": [
+        "https://clickhouse.com/docs/reference/data-types/nullable",
+        "https://clickhouse.com/docs/reference/functions/aggregate-functions"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 51,
+      "section": "### 1.3 Numeric Types",
+      "urls": [
+        "https://clickhouse.com/docs/reference/data-types/int-uint",
+        "https://clickhouse.com/docs/reference/data-types/decimal",
+        "https://clickhouse.com/docs/reference/data-types/float"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 55,
+      "section": "### 1.4 Date/Time Types",
+      "urls": [
+        "https://clickhouse.com/docs/reference/data-types/datetime64"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 65,
+      "section": "## 2. Arrays – Mảng",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/select/array-join"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 81,
+      "section": "## 3. Maps & Tuples & Nested",
+      "urls": [
+        "https://clickhouse.com/docs/reference/data-types/map",
+        "https://clickhouse.com/docs/reference/data-types/tuple",
+        "https://clickhouse.com/docs/reference/data-types/nested-data-structures/nested"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 94,
+      "section": "## 4. JSON Handling",
+      "urls": [
+        "https://clickhouse.com/docs/reference/data-types/newjson",
+        "https://clickhouse.com/docs/reference/functions/regular-functions/json-functions"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 110,
+      "section": "## 5. Window Functions",
+      "urls": [
+        "https://clickhouse.com/docs/reference/functions/window-functions"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 114,
+      "section": "## 6. CTEs & Subqueries",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/select/with"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 124,
+      "section": "## 7. JOIN Types & Algorithms",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/select/join"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 130,
+      "section": "## 8. Advanced GROUP BY",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/select/group-by"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_sql.md",
+      "line": 136,
+      "section": "## 9. SAMPLE – Approximate Queries",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/select/sample"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_storage_internals.md",
+      "line": 37,
+      "section": "## 2. Phân biệt sáu đơn vị trước khi lần luồng",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/mergetree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_storage_internals.md",
+      "line": 41,
+      "section": "### Serialization và codec là hai lớp",
+      "urls": [
+        "https://clickhouse.com/docs/reference/statements/create/table#column-compression-codecs"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_storage_internals.md",
+      "line": 47,
+      "section": "### Vì sao dùng part đã sort, sparse index và merge nền?",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/core-concepts/parts",
+        "https://clickhouse.com/docs/concepts/core-concepts/primary-indexes",
+        "https://clickhouse.com/docs/concepts/core-concepts/merges"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_storage_internals.md",
+      "line": 82,
+      "section": "## 3. Theo tám dòng bằng tay",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/core-concepts/primary-indexes"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_storage_internals.md",
+      "line": 88,
+      "section": "### Sorting key và primary key",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/mergetree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_storage_internals.md",
+      "line": 101,
+      "section": "## 4. Từ INSERT đến part có thể đọc",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/core-concepts/parts"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_storage_internals.md",
+      "line": 119,
+      "section": "## 5. Từ predicate đến byte được đọc",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/performance/prewhere"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_storage_internals.md",
+      "line": 141,
+      "section": "## 6. Merge làm thay đổi trạng thái nào?",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/core-concepts/merges"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_storage_internals.md",
+      "line": 166,
+      "section": "## 7. Điều phải giữ đúng và cách quan sát",
+      "urls": [
+        "https://clickhouse.com/docs/reference/system-tables/parts"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_write_consistency.md",
+      "line": 41,
+      "section": "### Async insert: chuyển nơi gom batch",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_write_consistency.md",
+      "line": 62,
+      "section": "## 3. Phạm vi bảo đảm cần nêu riêng",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/operations/insert/transactions"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_write_consistency.md",
+      "line": 73,
+      "section": "## 4. Timeout để lại một câu hỏi chưa có đáp án",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/operations/insert/deduplicating-inserts-on-retries"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_write_consistency.md",
+      "line": 92,
+      "section": "## 5. ReplacingMergeTree giải quyết một việc khác",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_write_consistency.md",
+      "line": 98,
+      "section": "## 6. Replication: Keeper không chuyển từng dòng dữ liệu",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_write_consistency.md",
+      "line": 110,
+      "section": "## 6. Replication: Keeper không chuyển từng dòng dữ liệu",
+      "urls": [
+        "https://clickhouse.com/docs/reference/engines/table-engines/special/distributed"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    },
+    {
+      "file": "docs/clickhouse/clickhouse_write_consistency.md",
+      "line": 121,
+      "section": "## 7. Những công việc nền không nên gộp thành một từ “update”",
+      "urls": [
+        "https://clickhouse.com/docs/concepts/features/materialized-views/incremental-materialized-view"
+      ],
+      "status": "reference_index; evaluate claims and release scope during review"
+    }
+  ],
+  "limits": "No bulk fact-check/verified promotion. Fixture output supports only the stated subset; source review, runtime scope and learner competence remain separate."
+}

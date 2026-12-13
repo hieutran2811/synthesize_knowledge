@@ -36,6 +36,12 @@ jobs:
         shell: pwsh
         run: ./scripts/Test-Docs.ps1 -Strict
 
+      - name: Test documentation quality checks
+        run: python -m unittest discover -s scripts/tests -p 'test_*.py' -v
+
+      - name: Test CDC reference models
+        run: python -m unittest discover -s docs/data_pipeline/labs -p '*.py' -v
+
       - name: Build documentation
         run: mkdocs build --strict
 

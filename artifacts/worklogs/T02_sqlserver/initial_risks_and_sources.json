@@ -1,0 +1,78 @@
+{
+  "date": "2026-12-11",
+  "status": "triage_only_not_topic_acceptance",
+  "risk_candidates": [
+    {
+      "id": "R01",
+      "files": [
+        "docs/sqlserver/roadmap.md",
+        "docs/sqlserver/fundamentals/architecture.md"
+      ],
+      "candidate": "Several metadata scopes truncate at SQL Server 2022 (16; body spans 2022/2025; defaults and editions need distinct scope.",
+      "status": "observed_metadata_issue; source feature audit pending"
+    },
+    {
+      "id": "R02",
+      "files": [
+        "docs/sqlserver/sqlserver_knowledge.md",
+        "docs/sqlserver/fundamentals/transactions.md"
+      ],
+      "candidate": "Unconditional production RCSI and retry recommendations omit application semantics, remaining locks, version-store cost and retry side effects.",
+      "status": "needs_complete_source_and_example_review"
+    },
+    {
+      "id": "R03",
+      "files": [
+        "docs/sqlserver/sqlserver_knowledge.md",
+        "docs/sqlserver/fundamentals/architecture.md"
+      ],
+      "candidate": "Commit durability is stated without delayed-durability qualification; every IO is 8KB overgeneralizes data pages to all IO.",
+      "status": "source_consulted; article corrections pending"
+    },
+    {
+      "id": "R04",
+      "files": [
+        "docs/sqlserver/fundamentals/architecture.md"
+      ],
+      "candidate": "SQLOS wording denies OS scheduling; yield description and generic wait thresholds need verification; pipeline diagram should not imply one serial subsystem call path.",
+      "status": "needs_complete_source_and_example_review"
+    },
+    {
+      "id": "R05",
+      "files": [
+        "docs/sqlserver/platform/linux_containers.md",
+        "docs/sqlserver/performance/monitoring_troubleshooting.md"
+      ],
+      "candidate": "Floating 2025-latest/exporter latest examples are not the 2022 user profile or a reproducible pinned lab; platform feature parity and HA scope need review.",
+      "status": "observed_examples; compatibility audit pending"
+    }
+  ],
+  "sources_consulted": [
+    {
+      "url": "https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-log-architecture-and-management-guide?view=sql-server-ver16",
+      "consulted_date": "2026-12-11",
+      "scope": "WAL, log records, LSN and recovery architecture"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/sql/relational-databases/logs/control-transaction-durability?view=sql-server-ver16",
+      "consulted_date": "2026-12-11",
+      "scope": "Full versus delayed durable commit; ACK scope"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16",
+      "consulted_date": "2026-12-11",
+      "scope": "Locking and versioning; scope optimized-locking sections separately"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/sql/relational-databases/track-changes/about-change-data-capture-sql-server?view=sql-server-ver16",
+      "consulted_date": "2026-12-11",
+      "scope": "Log -> asynchronous capture -> change tables -> enumeration"
+    },
+    {
+      "url": "https://support.microsoft.com/en-us/servicing/sql/sql-server-2022/cumulative-update/kb5050771-cu18",
+      "consulted_date": "2026-12-11",
+      "scope": "Historical CU18 16.0.4185.3 reference only; not latest or recommendation"
+    }
+  ],
+  "runtime_status": "not_started"
+}

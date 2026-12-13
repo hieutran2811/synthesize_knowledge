@@ -1,0 +1,60 @@
+name: knowledge-clickhouse-t01
+x-server: &server
+  image: clickhouse/clickhouse-server:25.8.1.5101
+  environment: &server_env
+    CLICKHOUSE_USER: lab_admin
+    CLICKHOUSE_PASSWORD: ${CH_LAB_PASSWORD:?Set CH_LAB_PASSWORD for this disposable lab}
+    CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+  depends_on: [keeper1, keeper2, keeper3]
+  networks: [t01]
+  ulimits:
+    nofile: {soft: 262144, hard: 262144}
+services:
+  ch1:
+    <<: *server
+    hostname: ch1
+    environment:
+      <<: *server_env
+      REPLICA_NAME: ch1
+    ports: ["127.0.0.1:18123:8123"]
+    volumes:
+      - ch1:/var/lib/clickhouse
+      - ./config/server.xml:/etc/clickhouse-server/config.d/t01.xml:ro
+  ch2:
+    <<: *server
+    hostname: ch2
+    environment:
+      <<: *server_env
+      REPLICA_NAME: ch2
+    volumes:
+      - ch2:/var/lib/clickhouse
+      - ./config/server.xml:/etc/clickhouse-server/config.d/t01.xml:ro
+  keeper1:
+    image: clickhouse/clickhouse-server:25.8.1.5101
+    hostname: keeper1
+    entrypoint: ["clickhouse", "keeper", "--config-file=/etc/t01/keeper.xml"]
+    environment: {KEEPER_ID: "1"}
+    volumes: ["keeper1:/var/lib/clickhouse", "./config/keeper.xml:/etc/t01/keeper.xml:ro"]
+    networks: [t01]
+  keeper2:
+    image: clickhouse/clickhouse-server:25.8.1.5101
+    hostname: keeper2
+    entrypoint: ["clickhouse", "keeper", "--config-file=/etc/t01/keeper.xml"]
+    environment: {KEEPER_ID: "2"}
+    volumes: ["keeper2:/var/lib/clickhouse", "./config/keeper.xml:/etc/t01/keeper.xml:ro"]
+    networks: [t01]
+  keeper3:
+    image: clickhouse/clickhouse-server:25.8.1.5101
+    hostname: keeper3
+    entrypoint: ["clickhouse", "keeper", "--config-file=/etc/t01/keeper.xml"]
+    environment: {KEEPER_ID: "3"}
+    volumes: ["keeper3:/var/lib/clickhouse", "./config/keeper.xml:/etc/t01/keeper.xml:ro"]
+    networks: [t01]
+networks:
+  t01: {}
+volumes:
+  ch1: {}
+  ch2: {}
+  keeper1: {}
+  keeper2: {}
+  keeper3: {}

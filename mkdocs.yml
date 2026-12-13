@@ -5,6 +5,16 @@ site_dir: site
 use_directory_urls: true
 strict: true
 
+# Broken section links must fail `mkdocs build --strict` as well as missing files.
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+
+exclude_docs: |
+  __pycache__/
+  *.py[cod]
+
 theme:
   name: material
   language: vi

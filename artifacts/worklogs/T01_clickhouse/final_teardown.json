@@ -1,0 +1,17 @@
+{
+  "project": "knowledge-clickhouse-t01-runtime3",
+  "argv": [
+    "docker",
+    "compose",
+    "-p",
+    "knowledge-clickhouse-t01-runtime3",
+    "-f",
+    "docs/clickhouse/labs/compose.yaml",
+    "down"
+  ],
+  "exit_code": 0,
+  "stdout": "",
+  "stderr": " Container knowledge-clickhouse-t01-runtime3-ch1-1  Stopping\n Container knowledge-clickhouse-t01-runtime3-ch2-1  Stopping\n Container knowledge-clickhouse-t01-runtime3-ch2-1  Stopped\n Container knowledge-clickhouse-t01-runtime3-ch2-1  Removing\n Container knowledge-clickhouse-t01-runtime3-ch2-1  Removed\n Container knowledge-clickhouse-t01-runtime3-ch1-1  Stopped\n Container knowledge-clickhouse-t01-runtime3-ch1-1  Removing\n Container knowledge-clickhouse-t01-runtime3-ch1-1  Removed\n Container knowledge-clickhouse-t01-runtime3-keeper2-1  Stopping\n Container knowledge-clickhouse-t01-runtime3-keeper1-1  Stopping\n Container knowledge-clickhouse-t01-runtime3-keeper3-1  Stopping\n Container knowledge-clickhouse-t01-runtime3-keeper1-1  Stopped\n Container knowledge-clickhouse-t01-runtime3-keeper1-1  Removing\n Container knowledge-clickhouse-t01-runtime3-keeper1-1  Removed\n Container knowledge-clickhouse-t01-runtime3-keeper3-1  Stopped\n Container knowledge-clickhouse-t01-runtime3-keeper3-1  Removing\n Container knowledge-clickhouse-t01-runtime3-keeper3-1  Removed\n Container knowledge-clickhouse-t01-runtime3-keeper2-1  Stopped\n Container knowledge-clickhouse-t01-runtime3-keeper2-1  Removing\n Container knowledge-clickhouse-t01-runtime3-keeper2-1  Removed\n Network knowledge-clickhouse-t01-runtime3_t01  Removing\n Network knowledge-clickhouse-t01-runtime3_t01  Removed\n",
+  "named_volumes_preserved": true,
+  "other_projects_touched": false
+}

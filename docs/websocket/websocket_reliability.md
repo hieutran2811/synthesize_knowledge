@@ -3,7 +3,7 @@ title: "WebSocket Reliability"
 topic: websocket
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -13,12 +13,12 @@ source_count: 0
 > Thuật ngữ: [Glossary](glossary.md).
 
 ## Mục lục
-1. [Reconnection với Exponential Backoff](#1-reconnection-với-exponential-backoff)
-2. [Heartbeat / Ping-Pong](#2-heartbeat--ping-pong)
-3. [Message Ordering & Deduplication](#3-message-ordering--deduplication)
+1. [Reconnection với Exponential Backoff](#1-reconnection-voi-exponential-backoff)
+2. [Heartbeat / Ping-Pong](#2-heartbeat-ping-pong)
+3. [Message Ordering & Deduplication](#3-message-ordering-deduplication)
 4. [At-least-once Delivery](#4-at-least-once-delivery)
 5. [Backpressure](#5-backpressure)
-6. [Offline Queue & Session Resumption](#6-offline-queue--session-resumption)
+6. [Offline Queue & Session Resumption](#6-offline-queue-session-resumption)
 
 ---
 

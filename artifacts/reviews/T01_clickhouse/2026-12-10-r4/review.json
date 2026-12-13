@@ -1,0 +1,81 @@
+{
+  "schema": "independent-topic-review-status-recheck-v1",
+  "topic": "T01_clickhouse",
+  "date": "2026-12-10",
+  "round": 4,
+  "reviewer_agent": "/root/review_clickhouse_t01",
+  "verdict": "accepted_docs",
+  "result": "accepted_docs retained; status/evidence recheck",
+  "scope_manifest": "artifacts/reviews/T01_clickhouse/2026-12-10-r4/manifest.json",
+  "scope_manifest_sha256": "cf9ede0efe248f6cb7519acc195a242e0e738e1e406c334d598c8cabd1e1669c",
+  "prior_full_review": {
+    "path": "artifacts/reviews/T01_clickhouse/2026-12-10-r3/review.json",
+    "sha256": "d27ce09625b897666b1dbbe796b40ea9dc593da9861f72ea6bf15a7bc122e6b0",
+    "scope": "Historical r3 full review: all 42 files, all I01-I16 and F01-F03 closures; its verified hashes predate status-only changes."
+  },
+  "current_hash_check": {
+    "matched_files": 42,
+    "changed_since_r3": 4,
+    "unchanged_since_r3": 38,
+    "unchanged_scope": "All SQL, Python runner/tests, YAML/XML configs, mechanism/source articles, claims and legacy mappings are unchanged from accepted r3."
+  },
+  "changed_file_coverage": [
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/gates.json",
+      "sha256": "4dbcef046325f19e5e51de7c029b54695b53feb34c0c8259d5109a63281c4fe3",
+      "kind": "review_scope",
+      "status": "read_and_rechecked",
+      "assessment": "Read final gate evidence: validator/build strict exit 0, repository baseline warnings retained, review_round 4 and server_runtime not_executed; author offline summaries do not claim server proof."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/inventory.json",
+      "sha256": "ad2e84eedb6a4eac4e1c6bd067b35d95808dbf4dae6f1be0f162e6be74e0c4b2",
+      "kind": "review_scope",
+      "status": "read_and_rechecked",
+      "assessment": "Read final inventory: all 19 dispositions have independent_review_accepted_docs; runtime_pending, topic_complete=false, production_manifest unknown; no source/runtime completion inferred."
+    },
+    {
+      "path": "docs/clickhouse/roadmap.md",
+      "sha256": "46b4603535a3af2c7cc593e2cdf324af6d4f7607d192914e5055e7ba3a9be00e",
+      "kind": "review_scope",
+      "status": "read_and_rechecked",
+      "assessment": "Read status/evidence paragraphs and review handoff: accurately records accepted_docs after F01-F03, historical source baseline, runtime_pending and no learner/runtime acceptance; keeps named pending dependencies/rerun conditions."
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "0f6704a94fb72871ecee6caa8de14db96767e9b36b068f0103ca5d4c39ac6213",
+      "kind": "review_scope",
+      "status": "read_and_rechecked",
+      "assessment": "Read T01 row and closure checklist: marks content authoring/review complete, leaves runtime acceptance unchecked and retains explicit pending SQL/fault/restore/TLS/upgrade and production p95."
+    }
+  ],
+  "metadata_check": "All 19 ClickHouse Markdown files retain review_status: in_review and last_verified: null; no automatic verified promotion.",
+  "findings": {
+    "new": [],
+    "F01": "closed_verified_r3; unchanged",
+    "F02": "closed_verified_r3; unchanged",
+    "F03": "closed_verified_r3; unchanged",
+    "open_blocking": 0,
+    "open_nonblocking": 0
+  },
+  "commands_actually_run": [
+    {
+      "command": "Read-only Python -B r3/r4 manifest comparison and SHA256 of all current scope files",
+      "result": "Exactly the expected 4 status/evidence files differ; all 42 current SHA256 values match r4."
+    },
+    {
+      "command": "Get-Content/Select-String of r4 inventory, gate JSON and roadmap/backlog status/review sections",
+      "result": "Status accurately records accepted_docs, runtime_pending and topic_complete=false; gate records remain structural/offline evidence."
+    },
+    {
+      "command": "Read-only Python -B metadata, inventory/gate and prior report assertions",
+      "result": "All 19 metadata states remain in_review/null; all inventory statuses retain runtime_pending; topic_complete=false; author validator/build exit 0; r3 report parses with 42 file and 16 dimension coverage."
+    }
+  ],
+  "limits": "No SQL/server/fault/TLS/restore/production execution or actual image-digest observation. No need to repeat unchanged source/code/test review; r3 runtime limitations and exact experiment dependencies remain in force. Author final full gates were read, not independently rerun.",
+  "runtime_acceptance": false,
+  "topic_complete": false,
+  "learner_competence_assessed": false,
+  "continuation_condition": "Next planned topic may proceed only while retaining named pending experiments, dependencies, owner and rerun conditions. T01 is content-accepted, not runtime-complete.",
+  "authorization": "Parent expressly authorized only new reviewer output JSON files at r3/r4. Reviewer edited no scope file."
+}

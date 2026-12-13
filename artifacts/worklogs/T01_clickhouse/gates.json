@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-10",
+  "validator": {
+    "exit_code": 0,
+    "stdout": "Docs: 407; topics: 21; internal links: 3699\nNeeds review: 362; files over 1000 lines: 71; version-sensitive without sources: 75\nUnspecified version scopes: 317\nWARNING: Suppressed 463 additional warning(s); use the backlog and targeted scans for details.\nValidation passed with 463 warning(s).\n",
+    "stderr": ""
+  },
+  "build": {
+    "exit_code": 0,
+    "stdout": "",
+    "stderr": "\n \\u2502  \\u26a0  Warning from the Material for MkDocs team\n \\u2502\n \\u2502  MkDocs 2.0, the underlying framework of Material for MkDocs,\n \\u2502  will introduce backward-incompatible changes, including:\n \\u2502\n \\u2502  � All plugins will stop working � the plugin system has been removed\n \\u2502  � All theme overrides will break � the theming system has been rewritten\n \\u2502  � No migration path exists � existing projects cannot be upgraded\n \\u2502  � Closed contribution model � community members can't report bugs\n \\u2502  � Currently unlicensed � unsuitable for production use\n \\u2502\n \\u2502  Our full analysis:\n \\u2502\n \\u2502  https://squidfunk.github.io/mkdocs-material/blog/2026/02/18/mkdocs-2.0/\n\nINFO    -  Cleaning site directory\nINFO    -  Building documentation to directory: C:\\Users\\Admin\\AppData\\Local\\Temp\\synthesize-t01-final-site\nINFO    -  Documentation built in 19.15 seconds\n",
+    "site_dir": "C:\\Users\\Admin\\AppData\\Local\\Temp\\synthesize-t01-final-site"
+  },
+  "previous_observed_tool_runs": [
+    {
+      "command": "python -m unittest discover -s scripts/tests -p test_*.py -v",
+      "exit_code": 0,
+      "tests": 23,
+      "evidence_kind": "summary of actual tool output, not a fabricated test log"
+    },
+    {
+      "command": "python -m unittest discover -s docs/data_pipeline/labs -p *.py -q",
+      "exit_code": 0,
+      "tests": 44,
+      "evidence_kind": "summary of actual tool output, not a fabricated test log"
+    }
+  ],
+  "server_runtime": "not_executed; see artifacts/runs/t01-preflight-2026-12-10-r1/result.json",
+  "review_round": 4
+}

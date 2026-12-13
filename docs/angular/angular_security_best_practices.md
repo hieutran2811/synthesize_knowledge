@@ -3,7 +3,7 @@ title: "Angular Security & Best Practices"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 5
@@ -13,10 +13,10 @@ source_count: 5
 > Thuật ngữ: [Glossary](glossary.md).
 
 ## Mục lục
-1. [XSS & DomSanitizer](#1-xss--domsanitizer)
+1. [XSS & DomSanitizer](#1-xss-domsanitizer)
 2. [CSRF Protection](#2-csrf-protection)
-3. [Authentication – JWT + Refresh Token Flow](#3-authentication--jwt--refresh-token-flow)
-4. [Route Guards & Authorization](#4-route-guards--authorization)
+3. [Authentication – JWT + Refresh Token Flow](#3-authentication-jwt-refresh-token-flow)
+4. [Route Guards & Authorization](#4-route-guards-authorization)
 5. [Content Security Policy (CSP)](#5-content-security-policy-csp)
 6. [Angular Security Checklist](#6-angular-security-checklist)
 

@@ -1,273 +1,130 @@
 ---
-title: "ClickHouse Functions & Aggregate Combinators"
+title: "ClickHouse Functions — state, merge và nghĩa của phép tính"
 topic: clickhouse
-level: mixed
-review_status: needs_review
-content_updated: 2026-06-04
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-10
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "Aggregate/combinator tham chiếu 25.8; avg state S03 đã chạy trên 25.8.1.5101; mọi hàm/kiểu/ví dụ còn cần kiểm tra riêng"
+source_count: 11
 ---
+
 # ClickHouse Functions & Aggregate Combinators
 
-> Thuật ngữ: [Glossary](glossary.md).
+<span id="muc-luc"></span>
+<span id="ghi-chu-keywords-tiep-theo"></span>
 
-> Bổ trợ cho [clickhouse_sql.md](clickhouse_sql.md) (arrays/JSON/window) và [clickhouse_engines.md](clickhouse_engines.md) (AggregatingMergeTree dùng -State/-Merge). Theo phương pháp What/How/Why/Compare/Trade-offs.
 
-## Mục lục
-1. [Vì sao function quan trọng ở ClickHouse (What & Why)](#1-vì-sao-function-quan-trọng)
-2. [Aggregate Combinators – hệ thống hậu tố](#2-aggregate-combinators)
-3. [Mô hình -State / -Merge (AggregateFunction)](#3-mô-hình-state--merge)
-4. [Catalog hàm aggregate quan trọng](#4-catalog-hàm-aggregate)
-5. [Funnel & Sequence analytics](#5-funnel--sequence-analytics)
-6. [Higher-order Array Functions (lambda)](#6-higher-order-array-functions)
-7. [Date/Time functions](#7-datetime-functions)
-8. [String, Conditional & Type conversion](#8-string-conditional--type-conversion)
-9. [Trade-offs](#9-trade-offs)
+> Thuật ngữ: [Glossary](glossary.md) · [Roadmap](roadmap.md) · Đọc trước: [SQL/types](clickhouse_sql.md), [query pipeline](clickhouse_query_execution.md).
 
----
+Bài I02, I04, I06–I08 giải thích một phép tổng hợp lưu gì giữa lúc đọc và trả kết quả. **State** là thông tin trung gian phải giữ để xử lý tiếp; không phải lúc nào cũng bằng số cuối cùng. Với điểm 10,20,30, average cần phân biệt nhóm có ba quan sát với một nhóm chỉ có giá trị 20.
 
 ## 1. Vì sao function quan trọng
 
-ClickHouse có **hàng nghìn** hàm built-in, nhưng sức mạnh thật nằm ở **tính tổ hợp (composability)**:
-- **Combinator**: hậu tố gắn vào hàm aggregate để biến đổi hành vi (vd `sumIf`, `uniqArray`, `avgState`).
-- **Higher-order array functions**: áp dụng lambda lên array ngay trong SQL.
-- **-State/-Merge**: nền tảng của **incremental aggregation** (AggregatingMergeTree, Materialized View).
+Hàm scalar nhận giá trị/cột và trả kết quả theo dòng; aggregate kết hợp nhiều dòng thành state rồi finalize; window giữ nghĩa theo partition/frame của dòng kết quả. Một tên hàm giống nhau không chứng minh phép tính có cùng semantics khi đổi NULL, kiểu, thứ tự, duplicate hoặc frame. Các biểu diễn cột và pipeline được giải thích tại [query execution](clickhouse_query_execution.md).
 
-Nắm vững phần này = viết được analytics phức tạp **trong một câu SQL** thay vì kéo dữ liệu ra ngoài xử lý.
-
----
+Lần tay average: `(sum=0,n=0) → (10,1) → (30,2) → (60,3) → 20`. Nếu chia đầu vào thành `[10]` và `[20,30]`, merge `(10,1)+(50,2)=(60,3)`. Lấy trung bình hai kết quả `10` và `25` cho `17.5`, sai vì mất trọng số. Đây là phép tính minh họa, không benchmark.
 
 ## 2. Aggregate Combinators
 
-Gắn **hậu tố** vào tên hàm aggregate để đổi hành vi. **Ghép chuỗi được** (vd `sumArrayIf`).
+Combinator thay giao diện của một aggregate. Xem [combinators](https://clickhouse.com/docs/reference/functions/aggregate-functions/combinators) để kiểm tra thứ tự hậu tố và hàm được hỗ trợ.
 
-| Combinator | Tác dụng | Ví dụ |
-|-----------|----------|-------|
-| `-If` | Aggregate có điều kiện (thay cho `CASE`) | `sumIf(amount, status='paid')` |
-| `-Array` | Áp dụng lên từng phần tử của cột array | `sumArray(scores)` → tổng mọi phần tử |
-| `-Map` | Aggregate theo key của Map | `sumMap(keys, values)` |
-| `-ForEach` | Aggregate song song theo vị trí array | `sumForEach(arr)` |
-| `-Distinct` | Chỉ tính giá trị khác nhau | `countDistinct(x)` ≈ `uniqExact` |
-| `-OrNull` | Trả NULL nếu không có dòng (thay vì 0) | `sumOrNull(x)` |
-| `-OrDefault` | Trả default nếu rỗng | `avgOrDefault(x)` |
-| `-Resample` | Chia theo khoảng → mảng kết quả | `countResample(0,100,10)(x, x)` |
-| `-State` | Trả **trạng thái trung gian** (chưa finalize) | `uniqState(user_id)` |
-| `-Merge` | Gộp các state lại thành kết quả cuối | `uniqMerge(state)` |
-| `-SimpleState` | State cho SimpleAggregateFunction | `sumSimpleState(x)` |
+| Biểu thức | Việc làm | Bẫy |
+|---|---|---|
+| `sumIf(amount, ok)` | Chỉ thêm dòng thỏa điều kiện | Không đồng nghĩa NULL và 0 là cùng một nghĩa |
+| `uniqArray(ids)` | Đếm giá trị phần tử phân biệt trên mọi mảng đầu vào | Không phải số mảng hoặc tổng số phần tử kể cả trùng |
+| `uniqArrayIf(ids, ok)` | Mảng + điều kiện theo dòng | `Array` đứng trước `If`; không gắn hậu tố tùy ý |
+| `avgState(x)` | Trả state thay kết quả cuối | State có kiểu hàm/tham số/argument |
+| `avgMerge(s)` | Merge state rồi finalize | Không nhận một Float64 trung bình thông thường |
+| `avgMergeState(s)` | Merge và vẫn trả state | Chưa phải số để hiển thị |
+| `sumSimpleState(x)` | Biểu diễn simple-state nếu được hỗ trợ | Không mở rộng thành `avgSimpleState` tùy ý |
 
-```sql
--- -If thay cho nhiều CASE WHEN — chạy 1 lần quét, nhanh
-SELECT
-    countIf(status = 'error')                    AS errors,
-    sumIf(bytes, status = 'success')             AS ok_bytes,
-    avgIf(latency, region = 'EU')                AS eu_latency,
-    uniqIf(user_id, event = 'purchase')          AS buyers
-FROM events;
+Điều kiện để chuyển tính toán sang ghi là có thể merge các state tương thích mà vẫn bảo toàn nghĩa. **Mergeable không đồng nghĩa idempotent:** thêm cùng state sum hai lần sẽ nhân đóng góp; distinct có thể không đổi số distinct nhưng các phép khác trong cùng MV vẫn sai.
 
--- Ghép combinator: tổng có điều kiện trên array
-SELECT sumArrayIf(values, tag = 'x') FROM t;
-```
-
----
+Phản ví dụ để phân biệt: hai mảng `[1,1]` và `[1,2]` có tổng cộng 4 phần tử nhưng chỉ 2 giá trị phân biệt; `uniqArray` cho nghĩa thứ hai. Đây là dự đoán theo hợp đồng hàm, chưa phải output server đã chạy. Đổi thành hai mảng `[1,1]`, `[1,1]` rồi tự dự đoán lại để tránh nhầm số mảng với cardinality.
 
 ## 3. Mô hình -State / -Merge
 
-### What – AggregateFunction
-`-State` trả về một **trạng thái nhị phân trung gian** (kiểu `AggregateFunction(func, types)`) thay vì kết quả cuối. `-Merge` gộp nhiều state thành kết quả. Đây là cách ClickHouse **tiền tổng hợp tăng dần** mà vẫn cho phép re-aggregate ở mọi mức (giờ → ngày → tháng).
+<span id="what-aggregatefunction"></span>
+<span id="how-ket-hop-voi-materialized-view-aggregatingmergetree"></span>
 
-```
-Raw rows ──uniqState()──► [state nhị phân] ──uniqMerge()──► kết quả uniq cuối
-                          (lưu trong AggregatingMergeTree, gộp khi merge parts)
-```
-
-### How – kết hợp với Materialized View + AggregatingMergeTree
 ```sql
--- Bảng đích lưu STATE (không phải giá trị cuối)
-CREATE TABLE mv_daily (
-    day Date,
-    uniq_users AggregateFunction(uniq, UInt64),     -- lưu state
-    revenue    AggregateFunction(sum, Decimal(18,2))
-) ENGINE = AggregatingMergeTree ORDER BY day;
-
--- MV ghi state khi có dữ liệu mới (incremental)
-CREATE MATERIALIZED VIEW mv TO mv_daily AS
-SELECT toDate(ts) AS day,
-       uniqState(user_id)  AS uniq_users,
-       sumState(amount)    AS revenue
-FROM events GROUP BY day;
-
--- Đọc: PHẢI -Merge để finalize
-SELECT day, uniqMerge(uniq_users) AS users, sumMerge(revenue) AS rev
-FROM mv_daily GROUP BY day;
+-- Độc lập với bảng: ba quan sát, chia thành hai nhóm trung gian.
+SELECT avgMerge(s)
+FROM
+(
+    SELECT avgState(toFloat64(number + 1)) AS s
+    FROM numbers(3)
+    GROUP BY number % 2
+);
+-- Dự đoán: 2; chưa phải output đã chạy trong repository này.
 ```
-> Vì state có thể gộp ở mọi mức → query đọc cực nhanh trên dữ liệu đã tiền tổng hợp. Liên hệ Materialized View ở [clickhouse_performance.md](clickhouse_performance.md) và AggregatingMergeTree ở [clickhouse_engines.md](clickhouse_engines.md).
-> `SimpleAggregateFunction` (nhẹ hơn) dùng cho hàm mà state = giá trị (sum/min/max/any) — không cần -Merge khi đọc nếu kết hợp đúng.
 
----
+`AggregateFunction(avg, Float64)` chứa state của avg(Float64). Target MV phải nhận đúng kiểu state từ SELECT, không khai báo Float32 rồi tạo state bằng literal Float64. Kiểm tra `toTypeName(...)`, DDL và các tham số, nhất là quantile. Nguồn: [AggregateFunction](https://clickhouse.com/docs/reference/data-types/aggregatefunction).
+
+Đường đi: insert block → aggregate state theo group → target part → merge state nền hoặc khi SELECT → finalize. Nguồn không tự thông báo “trừ lại” khi nó bị mutation, TTL hoặc replacement; xem [lifecycle](clickhouse_lifecycle_internals.md). Thay version/serialization của state cần thử backup/restore/upgrade, không copy blob state giữa các kiểu/build tùy ý.
 
 ## 4. Catalog hàm aggregate
 
-### Đếm distinct (cardinality) – chọn theo độ chính xác/tốc độ
-| Hàm | Cơ chế | Độ chính xác | Khi dùng |
-|-----|--------|--------------|----------|
-| `uniqExact(x)` | Hash set đầy đủ | Chính xác 100% | Cần đúng tuyệt đối, tốn RAM |
-| `uniq(x)` | Adaptive (HLL-ish) | ~xấp xỉ (lỗi ~0.5%) | **Mặc định**, nhanh, ít RAM |
-| `uniqCombined(x)` | Array+hash+HLL | Xấp xỉ, ít RAM hơn `uniq` | Cardinality lớn |
-| `uniqHLL12(x)` | HyperLogLog | Xấp xỉ, RAM cố định | Cực nhiều giá trị |
-| `uniqTheta(x)` | Theta sketch | Xấp xỉ, hỗ trợ set ops | Giao/hợp các tập |
+<span id="em-distinct-cardinality-chon-theo-o-chinh-xactoc-o"></span>
+<span id="quantile-percentile"></span>
+<span id="top-n-arg-group"></span>
 
-### Quantile / percentile
-```sql
-SELECT quantile(0.95)(latency)            AS p95,        -- xấp xỉ (reservoir)
-       quantileExact(0.99)(latency)       AS p99_exact,  -- chính xác, tốn RAM
-       quantileTDigest(0.999)(latency)    AS p999,       -- t-digest, tốt cho tail
-       quantiles(0.5, 0.9, 0.99)(latency) AS multi       -- nhiều percentile 1 lần
-FROM requests;
-```
+| Nhu cầu | Họ hàm | Tính đúng và tài nguyên |
+|---|---|---|
+| Số giá trị khác nhau chính xác | `uniqExact` | State tăng theo cardinality; không cấp RAM vô hạn |
+| Distinct xấp xỉ | `uniq`, `uniqHLL12`, `uniqCombined` | Thuật toán/độ sai và kiểu state khác nhau; `uniq` không được gọi chung là HyperLogLog |
+| Percentile | `quantile`, `quantileExact`, `quantileTDigest` | Chọn mô hình sai số và RAM theo yêu cầu; p95 của p95 các shard không là p95 toàn tập |
+| Dòng theo version/điểm | `argMax(tuple(...), version)` | Tie cần chính sách; không lấy từng cột rồi mặc định cùng row |
+| Top phổ biến | `topK`, `topKWeighted` | Xấp xỉ, không thay `GROUP BY ... ORDER BY count() LIMIT` chính xác |
+| Giữ phần tử | `groupArray`, `groupUniqArray` | Kích thước state; thứ tự không là timeline được bảo đảm |
+| Thống kê | `corr`, `varPop`, `stddevPop` | Kiểu số, ổn định số học và ý nghĩa population/sample |
 
-### Top-N, arg, group
-```sql
-topK(10)(page)                 -- 10 giá trị xuất hiện nhiều nhất (xấp xỉ)
-topKWeighted(10)(page, views)  -- top theo trọng số
-argMax(user_id, score)         -- user_id tại dòng có score lớn nhất
-argMin(price, ts)              -- giá tại thời điểm sớm nhất
-any(x) / anyLast(x)            -- 1 giá trị bất kỳ / cuối (rẻ)
-groupArray(x) / groupArray(5)(x)   -- gom thành array (giới hạn 5)
-groupUniqArray(x)              -- array các giá trị distinct
-sumMap(keys, values)           -- tổng theo key (key-value aggregation)
-avgWeighted(x, w)              -- trung bình có trọng số
-```
+Nguồn theo từng thuật toán: [uniq](https://clickhouse.com/docs/reference/functions/aggregate-functions/uniq), [uniqExact](https://clickhouse.com/docs/reference/functions/aggregate-functions/uniqexact), [quantileExact](https://clickhouse.com/docs/reference/functions/aggregate-functions/quantileexact), [argMax](https://clickhouse.com/docs/reference/functions/aggregate-functions/argmax). Không giữ hàm `uniqApprox` không thuộc ví dụ được kiểm chứng, không gán sai số “1%” chung cho mọi distinct.
 
----
+Phản ví dụ p95: nhóm A có 99 giá trị 1, nhóm B có một giá trị 1000. Average hai p95 hoặc merge hai số p95 làm mất phân bố/trọng số. Muốn phân vị toàn tập phải giữ dữ liệu hoặc state mergeable đúng phép.
 
 ## 5. Funnel & Sequence analytics
 
-Điểm mạnh "killer" của ClickHouse cho product analytics — phân tích hành vi theo trình tự **trong SQL**.
+`windowFunnel` và `sequenceMatch` xét điều kiện/sự kiện trong quan hệ thời gian; duplicate, timestamp bằng nhau và thứ tự event có thể thay kết quả. Trước khi gọi hàm, chốt “cùng user/session”, bước nào cho phép lặp, cửa sổ và tie. Không suy mọi row có thể được sort theo processing time để thay event time. Nguồn: [parametric aggregate functions](https://clickhouse.com/docs/reference/functions/aggregate-functions/parametric-functions).
 
-```sql
--- windowFunnel: đếm user đi qua chuỗi bước trong cửa sổ thời gian
-SELECT level, count() AS users FROM (
-  SELECT user_id,
-    windowFunnel(3600)(ts,                          -- trong 1 giờ
-      event = 'view', event = 'add_cart', event = 'purchase') AS level
-  FROM events GROUP BY user_id
-) GROUP BY level ORDER BY level;                     -- level 0/1/2/3 = đi tới bước nào
-
--- retention: giữ chân theo điều kiện mốc
-SELECT retention(date = '2026-06-01', date = '2026-06-02', date = '2026-06-03') AS r
-FROM events GROUP BY user_id;
-
--- sequenceMatch / sequenceCount: khớp mẫu chuỗi sự kiện
-SELECT sequenceMatch('(?1).*(?2)')(ts, event='login', event='purchase') FROM events;
-```
-> Đây là lý do nhiều công ty dùng ClickHouse cho **clickstream/funnel/retention** thay vì kéo ra Spark. Liên hệ use cases ở [clickhouse_production.md](clickhouse_production.md).
-
----
+Ví dụ tự dựng: user xem hàng ở t=0, thanh toán t=20; cửa sổ 10 chỉ thấy bước đầu. Đổi cửa sổ thành 30 hoặc thêm hai event cùng timestamp: giải thích hợp đồng trước khi dự đoán. Đừng viết “funnel tăng” khi chưa nêu event order/tie của hàm.
 
 ## 6. Higher-order Array Functions
 
-Áp dụng **lambda** (`x -> expr`) lên array ngay trong SQL — không cần unnest.
+<span id="array-tien-ich"></span>
+
+Lambda như `arrayMap(x -> x*2, [1,2])` biến đổi phần tử trong một dòng; `arrayFilter` loại phần tử; `arrayJoin` nở thành nhiều dòng. Với `[1,2]` và amount=10, `arrayJoin` có thể khiến một phép sum sau đó thấy hai dòng amount=10. Đó là thay đổi cardinality, không phải lỗi của sum. Nguồn: [array functions](https://clickhouse.com/docs/reference/functions/regular-functions/array-functions).
 
 ```sql
-arrayMap(x -> x * 2, [1,2,3])                    -- [2,4,6]
-arrayFilter(x -> x > 1, [1,2,3])                 -- [2,3]
-arrayReduce('sum', [1,2,3])                      -- 6 (áp dụng aggregate lên array)
-arrayFold((acc, x) -> acc + x, [1,2,3], 0::Int64)-- fold/reduce có accumulator
-arrayExists(x -> x = 0, arr)                     -- có phần tử thỏa? → 0/1
-arrayAll(x -> x > 0, arr)                        -- mọi phần tử thỏa?
-arrayFirst(x -> x > 5, arr)                      -- phần tử đầu thỏa
-arrayCount(x -> x > 5, arr)                      -- đếm phần tử thỏa
-arraySort(x -> -x, arr)                          -- sort theo key
-arrayCumSum([1,2,3])                             -- [1,3,6] tích lũy
--- Lambda nhiều array (theo vị trí)
-arrayMap((x, y) -> x + y, a, b)
+SELECT arrayMap(x -> x * 2, [1, 2]) AS doubled,
+       arrayFilter(x -> x > 1, [1, 2]) AS selected;
 ```
 
-### Array tiện ích
-```sql
-arrayJoin(arr)            -- "nổ" array thành nhiều dòng (xem sql.md)
-has(arr, 5) / hasAll(a,b) / hasAny(a,b) / indexOf(arr, x)
-arrayDistinct(arr) / arrayConcat(a, b) / arrayFlatten(nested)
-arraySlice(arr, 2, 3) / arrayZip(a, b) / range(10)
-arrayEnumerate(arr) / arrayEnumerateUniq(arr)    -- đánh số / đánh số lần xuất hiện
-```
-> Liên hệ Arrays & Nested ở [clickhouse_sql.md](clickhouse_sql.md).
-
----
+Đổi empty array hoặc NULL: cần xác định giữ row hay mất row theo phép JOIN/mở mảng; không tự chuyển mọi trường hợp về mảng một phần tử 0.
 
 ## 7. Date/Time functions
 
-```sql
--- Truncation (cốt lõi của time-series rollup)
-toStartOfDay(ts) / toStartOfHour(ts) / toStartOfMonth(ts)
-toStartOfInterval(ts, INTERVAL 15 MINUTE)        -- bucket 15 phút
-dateTrunc('hour', ts)
-
--- Arithmetic & diff
-addDays(d, 7) / subtractHours(ts, 3) / now() / today() / yesterday()
-dateDiff('day', start, end) / age('month', a, b)
-toUnixTimestamp(ts) / fromUnixTimestamp(1700000000)
-
--- Định dạng & trích
-formatDateTime(ts, '%Y-%m-%d %H:%M')
-toYYYYMM(d)            -- 202606 (hay dùng làm partition key)
-toYear(d) / toMonth(d) / toDayOfWeek(d) / toHour(ts)
-
--- Timezone (lưu UTC, hiển thị theo tz)
-toTimeZone(ts, 'Asia/Ho_Chi_Minh')
-toDateTime('2026-06-04 10:00:00', 'Asia/Ho_Chi_Minh')
-```
-> Gap-filling cho time-series: `WITH FILL` trong ORDER BY (xem [clickhouse_sql.md](clickhouse_sql.md)). `toYYYYMM` thường làm PARTITION BY (xem [clickhouse_performance.md](clickhouse_performance.md)).
-
----
+`toStartOfHour`, `toStartOfInterval`, `dateDiff` và chuyển timezone phục vụ các câu hỏi khác nhau: bucket theo lịch, khoảng cách theo đơn vị và hiển thị thời gian. Múi giờ/DST có thể làm “một ngày” khác 24 giờ tuyệt đối. Dùng event timestamp có precision/timezone rõ và kiểm tra biên bucket; [date/time functions](https://clickhouse.com/docs/reference/functions/regular-functions/date-time-functions) là nguồn semantics.
 
 ## 8. String, Conditional & Type conversion
 
-### String
-```sql
-position(s, 'abc') / like(s, '%x%') / match(s, '^[0-9]+$')   -- regex (RE2)
-splitByChar(',', s) / splitByString('::', s) / extractAll(s, '\\d+')
-replaceRegexpAll(s, '\\d', '*') / concat(a, b) / format('{0}-{1}', a, b)
-lowerUTF8(s) / upperUTF8(s) / lengthUTF8(s) / trim(s) / substring(s, 1, 3)
-JSONExtractString(json, 'key') / JSONExtractInt(json, 'n')   -- xem sql.md
-```
+<span id="string"></span>
+<span id="conditional"></span>
+<span id="type-conversion"></span>
 
-### Conditional
-```sql
-if(cond, a, b)
-multiIf(c1, r1, c2, r2, default)        -- chuỗi if-else (nhanh hơn CASE lồng)
-CASE WHEN ... THEN ... ELSE ... END
-coalesce(a, b, c) / nullIf(a, b) / ifNull(x, 0) / assumeNotNull(x)
-```
-
-### Type conversion
-```sql
-CAST(x AS UInt32) / x::UInt32           -- cú pháp ::
-toInt64(s) / toFloat64(s) / toString(x) / toDate(s) / toDecimal64(x, 2)
-accurateCast(x, 'UInt8')                -- ném lỗi nếu tràn (an toàn)
-accurateCastOrNull(x, 'UInt8')          -- NULL nếu không hợp lệ
-toTypeName(x)                            -- debug: kiểu thực của biểu thức
-reinterpretAsUInt64(x)                  -- diễn giải lại byte (không convert giá trị)
-```
-> ⚠️ `toInt*` mặc định **overflow im lặng** (wrap-around); dùng `accurateCast*` khi cần an toàn. LowCardinality/Nullable: xem [clickhouse_sql.md](clickhouse_sql.md).
-
----
+`length` đo byte, `lengthUTF8` có hợp đồng UTF-8 riêng; `JSONExtract...` thiếu field không nhất thiết khác được field có giá trị mặc định. `toInt32OrZero('bad')` tạo số 0 chứ không chứng minh nguồn có giá trị 0. Dùng `...OrNull`/cột lỗi + DLQ khi nghiệp vụ cần phân biệt parse fail, null và 0. Nguồn: [type conversion](https://clickhouse.com/docs/reference/functions/regular-functions/type-conversion-functions), [JSON functions](https://clickhouse.com/docs/reference/functions/regular-functions/json-functions).
 
 ## 9. Trade-offs
 
-- (+) Combinator + higher-order + funnel functions → analytics phức tạp trong 1 SQL, không cần ETL ngoài → cực nhanh (vectorized, ngay trên dữ liệu cột).
-- (+) -State/-Merge cho incremental aggregation: query đọc bảng tiền tổng hợp nhỏ thay vì quét raw.
-- (−) **Không chuẩn SQL** → khó port sang DB khác; learning curve cao (nhiều hàm, hậu tố).
-- (−) Hàm xấp xỉ (`uniq`, `quantile`, `topK`) nhanh nhưng **không chính xác tuyệt đối** → chọn Exact khi cần đúng (trả giá RAM/tốc độ).
-- (−) `-Merge` quên gắn khi đọc AggregateFunction → kết quả vô nghĩa (state nhị phân); bẫy thường gặp.
-- (−) Array functions mạnh nhưng array quá lớn/row → tốn RAM, cẩn thận `arrayJoin` nhân dòng.
+Tính tại đọc giữ linh hoạt và tránh duy trì nhiều dạng tổng hợp nhưng tốn scan/state khi query. Tính tại ghi giảm công việc query, đổi lại tăng insert latency, storage, replay/backfill và sửa sai. Với state lớn, giảm số group, approximate theo hợp đồng hoặc spill là các phương án cạnh tranh; cần đo RAM/IO và độ sai, không chỉ latency.
 
----
+## 10. Tự giảng, tìm lỗ hổng và chuyển giao
 
-## Ghi chú – Keywords tiếp theo
+Tự giảng vì sao average cần `(sum,n)`; ghi thuật ngữ chưa giải thích được, đọc lại mục 1–3. Dự đoán: merge state của `[1,1,100]` với `[2]` ra sao? Bác bỏ “aggregate state merge được nên replay an toàn”. Biến thể: thay avg bằng uniqExact rồi hỏi cả `sum(amount)` trong cùng MV có được bảo vệ không?
 
-- Liên quan: [clickhouse_sql.md](clickhouse_sql.md) (arrays/JSON/window/WITH FILL), [clickhouse_engines.md](clickhouse_engines.md) (AggregatingMergeTree/SummingMergeTree), [clickhouse_performance.md](clickhouse_performance.md) (Materialized View incremental), [clickhouse_production.md](clickhouse_production.md) (funnel use cases).
-- **Keywords**: `-State`/`-Merge`/`-MergeState`, `SimpleAggregateFunction`, `initializeAggregation`, `finalizeAggregation`, `arrayReduceInRanges`, `groupArrayMovingSum`, `quantileBFloat16`, `uniqUpTo`, `sumMapFiltered`, `sequenceNextNode`, `categoricalInformationValue`, `runningDifference`/`neighbor` (deprecated → window functions), `mapApply`/`mapFilter` (Map higher-order), `WITH FILL STEP`.
+??? note "Đối chiếu sau khi tự làm"
 
-*Cập nhật lần cuối: 2026-06-04*
+    Tổng là 104 và n=4 nên avg=26. Mergeability bảo toàn cách phân chia, không bỏ đóng góp lặp. Distinct có thể giữ nguyên khi lặp cùng ID, sum vẫn tăng; cần hợp đồng riêng cho replay. Viết lại mô hình bằng lời mình, rồi thêm NULL/tie hoặc một group mới và thiết kế phép kiểm tra có thể bác bỏ dự đoán.
+
+Thực hành [MV/version](labs/02_mv_versions.sql) và [lifecycle](labs/03_lifecycle.sql); trạng thái chạy ghi ở [lab](clickhouse_internals_lab.md).

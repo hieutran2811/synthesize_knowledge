@@ -1,0 +1,155 @@
+{
+  "created_utc": "2026-12-10T14:19:38.324232+00:00",
+  "status": "failed",
+  "requested_image": "clickhouse/clickhouse-server:25.8.1.5101",
+  "source_tag": "v25.8.1.5101-lts",
+  "source_commit": "4f2b50b8c9293522f2e9b593de8f709290fa8312",
+  "actual_images": [],
+  "server_version": "25.8.1.5101",
+  "project": "knowledge-clickhouse-t01-runtime2",
+  "events": [
+    {
+      "label": "ch1 effective topology",
+      "exit_code": 0,
+      "stdout": "{\"cluster\":\"t01\",\"host_name\":\"ch1\",\"is_local\":1}\n{\"cluster\":\"t01\",\"host_name\":\"ch2\",\"is_local\":0}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "ch2 effective topology",
+      "exit_code": 0,
+      "stdout": "{\"cluster\":\"t01\",\"host_name\":\"ch1\",\"is_local\":0}\n{\"cluster\":\"t01\",\"host_name\":\"ch2\",\"is_local\":1}\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper1",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t0\nzk_min_latency\t0\nzk_packets_received\t3\nzk_packets_sent\t2\nzk_num_alive_connections\t1\nzk_outstanding_requests\t0\nzk_server_state\tleader\nzk_znode_count\t94\nzk_watch_count\t0\nzk_ephemerals_count\t4\nzk_approximate_data_size\t19814\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t0\nzk_open_file_descriptor_count\t70\nzk_max_file_descriptor_count\t1048576\nzk_followers\t2\nzk_synced_followers\t2\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper2",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t3\nzk_min_latency\t0\nzk_packets_received\t163\nzk_packets_sent\t166\nzk_num_alive_connections\t2\nzk_outstanding_requests\t0\nzk_server_state\tfollower\nzk_znode_count\t94\nzk_watch_count\t3\nzk_ephemerals_count\t4\nzk_approximate_data_size\t19814\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t0\nzk_open_file_descriptor_count\t72\nzk_max_file_descriptor_count\t1048576\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper3",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t3\nzk_min_latency\t0\nzk_packets_received\t143\nzk_packets_sent\t146\nzk_num_alive_connections\t2\nzk_outstanding_requests\t0\nzk_server_state\tfollower\nzk_znode_count\t94\nzk_watch_count\t3\nzk_ephemerals_count\t4\nzk_approximate_data_size\t19814\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t0\nzk_open_file_descriptor_count\t72\nzk_max_file_descriptor_count\t1048576\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "voter readiness",
+      "voters": [
+        "keeper1",
+        "keeper2",
+        "keeper3"
+      ],
+      "roles": [
+        "leader",
+        "follower",
+        "follower"
+      ]
+    },
+    {
+      "label": "server build",
+      "exit_code": 0,
+      "stdout": "25.8.1.5101\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "create isolated fault fixture",
+      "exit_code": 0,
+      "stdout": "ch1\t9000\t0\t\t1\t0\nch2\t9000\t0\t\t0\t0\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "initial quorum write",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "C02 stop one voter",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": " Container knowledge-clickhouse-t01-runtime2-keeper1-1  Stopping\n Container knowledge-clickhouse-t01-runtime2-keeper1-1  Stopped\n",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper2",
+      "exit_code": 70,
+      "stdout": "",
+      "stderr": "Coordination::Exception: All connection tries failed while connecting to ZooKeeper. nodes: 172.19.0.2:9181\nCode: 999. Coordination::Exception: Keeper server rejected the connection during the handshake. Possibly it's overloaded, doesn't see leader or stale: while receiving handshake from ZooKeeper. (KEEPER_EXCEPTION) (version 25.8.1.5101 (official build)), 172.19.0.2:9181\nCode: 209. DB::NetException: Timeout exceeded while reading from socket (peer: 172.19.0.2:9181, local: 172.19.0.6:40144, 2000 ms): while receiving handshake from ZooKeeper. (SOCKET_TIMEOUT) (version 25.8.1.5101 (official build)), 172.19.0.2:9181\nCode: 209. DB::NetException: Timeout exceeded while reading from socket (peer: 172.19.0.2:9181, local: 172.19.0.6:40146, 2000 ms): while receiving handshake from ZooKeeper. (SOCKET_TIMEOUT) (version 25.8.1.5101 (official build)), 172.19.0.2:9181\n\n",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper2",
+      "exit_code": null,
+      "outcome": "timeout_unknown",
+      "stdout": "",
+      "stderr": "Coordination::Exception: All connection tries failed while connecting to ZooKeeper. nodes: 172.19.0.2:9181\nCode: 209. DB::NetException: Timeout exceeded while reading from socket (peer: 172.19.0.2:9181, local: 172.19.0.6:40154, 2000 ms): while receiving handshake from ZooKeeper. (SOCKET_TIMEOUT) (version 25.8.1.5101 (official build)), 172.19.0.2:9181\nCode: 209. DB::NetException: Timeout exceeded while reading from socket (peer: 172.19.0.2:9181, local: 172.19.0.6:40170, 2000 ms): while receiving handshake from ZooKeeper. (SOCKET_TIMEOUT) (version 25.8.1.5101 (official build)), 172.19.0.2:9181\nCode: 209. DB::NetException: Timeout exceeded while reading from socket (peer: 172.19.0.2:9181, local: 172.19.0.6:40180, 2000 ms): while receiving handshake from ZooKeeper. (SOCKET_TIMEOUT) (version 25.8.1.5101 (official build)), 172.19.0.2:9181\n\n",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper2",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t8\nzk_min_latency\t0\nzk_packets_received\t274\nzk_packets_sent\t278\nzk_num_alive_connections\t1\nzk_outstanding_requests\t0\nzk_server_state\tfollower\nzk_znode_count\t154\nzk_watch_count\t0\nzk_ephemerals_count\t0\nzk_approximate_data_size\t33195\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t0\nzk_open_file_descriptor_count\t69\nzk_max_file_descriptor_count\t1048576\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "Keeper state keeper3",
+      "exit_code": 0,
+      "stdout": "zk_version\tv25.8.1.5101-lts-4f2b50b8c9293522f2e9b593de8f709290fa8312\nzk_avg_latency\t0\nzk_max_latency\t7\nzk_min_latency\t0\nzk_packets_received\t289\nzk_packets_sent\t292\nzk_num_alive_connections\t2\nzk_outstanding_requests\t0\nzk_server_state\tleader\nzk_znode_count\t157\nzk_watch_count\t5\nzk_ephemerals_count\t3\nzk_approximate_data_size\t33875\nzk_key_arena_size\t0\nzk_latest_snapshot_size\t0\nzk_open_file_descriptor_count\t75\nzk_max_file_descriptor_count\t1048576\nzk_followers\t2\nzk_synced_followers\t2\n\n",
+      "stderr": "",
+      "expected_error": null
+    },
+    {
+      "label": "voter readiness",
+      "voters": [
+        "keeper2",
+        "keeper3"
+      ],
+      "roles": [
+        "follower",
+        "leader"
+      ]
+    },
+    {
+      "label": "C02 quorum write with one voter down",
+      "exit_code": 29,
+      "stdout": "",
+      "stderr": "Received exception from server (version 25.8.1):\nCode: 285. DB::Exception: Received from localhost:9000. DB::Exception: Number of alive replicas (1) is less than requested quorum (2/2).. (TOO_FEW_LIVE_REPLICAS)\n(query: INSERT INTO knowledge_clickhouse_cluster.keeper_faults SETTINGS insert_quorum=2, insert_quorum_timeout=10000 VALUES (1,20))\n",
+      "expected_error": null
+    },
+    {
+      "label": "finally restore all voters",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": " Container knowledge-clickhouse-t01-runtime2-keeper1-1  Starting\n Container knowledge-clickhouse-t01-runtime2-keeper1-1  Started\n",
+      "expected_error": null
+    }
+  ],
+  "production_slo_measured": false,
+  "scope": "C02/C03 on existing disposable stack; no up/reset",
+  "predictions": {
+    "C02": "With one of three voters stopped, remaining majority accepts quorum writes",
+    "C03": "Without majority, write returns coordination failure; restore voters then reconcile before retry"
+  },
+  "inputs_sha256": {
+    "run_keeper_faults.py": "c2a7fcfba276485bf70c9c9a2c3fb4c86d938d947f7ca1090b01bcc0b1b34867",
+    "run_lab.py": "7d24dc8d4ccf8e643d6a109fd6631e44a5e57846d2cd9fc1638177bfd18d84b1",
+    "server.xml": "6c19eafff0dc8affe2996543399b25b69c7ad4b5c9584c26a29cc0a0fc64d772",
+    "keeper.xml": "54b99c7474ac8076dc43f18474822283236aab70eab1b745484c23d844cdd00f"
+  },
+  "reason": "C02 quorum write with one voter down: command failed; see recorded output"
+}

@@ -3,7 +3,7 @@ title: "Angular Fundamentals – Nền Tảng"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -13,11 +13,11 @@ source_count: 0
 > Thuật ngữ: [Glossary](glossary.md).
 
 ## Mục lục
-1. [Angular là gì? (What)](#1-angular-là-gì-what)
-2. [Tại sao dùng Angular? (Why)](#2-tại-sao-dùng-angular-why)
-3. [Kiến trúc Angular (How)](#3-kiến-trúc-angular-how)
+1. [Angular là gì? (What)](#1-angular-la-gi-what)
+2. [Tại sao dùng Angular? (Why)](#2-tai-sao-dung-angular-why)
+3. [Kiến trúc Angular (How)](#3-kien-truc-angular-how)
 4. [Components](#4-components)
-5. [Templates & Data Binding](#5-templates--data-binding)
+5. [Templates & Data Binding](#5-templates-data-binding)
 6. [Built-in Directives](#6-built-in-directives)
 7. [Pipes](#7-pipes)
 8. [NgModule vs Standalone Components](#8-ngmodule-vs-standalone-components)

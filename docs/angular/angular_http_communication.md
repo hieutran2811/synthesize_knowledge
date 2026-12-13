@@ -3,7 +3,7 @@ title: "Angular HTTP Communication – HttpClient Deep Dive"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: 2026-06-04
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -16,16 +16,16 @@ source_count: 0
 
 ## Mục lục
 1. [Setup: provideHttpClient (What & How)](#1-setup-providehttpclient)
-2. [Request cơ bản & typed response](#2-request-cơ-bản--typed-response)
-3. [HttpParams, Headers, observe & responseType](#3-httpparams-headers-observe--responsetype)
-4. [Error handling & Retry](#4-error-handling--retry)
+2. [Request cơ bản & typed response](#2-request-co-ban-typed-response)
+3. [HttpParams, Headers, observe & responseType](#3-httpparams-headers-observe-responsetype)
+4. [Error handling & Retry](#4-error-handling-retry)
 5. [Functional Interceptors (Angular 15+)](#5-functional-interceptors)
 6. [HttpContext – truyền metadata cho interceptor](#6-httpcontext)
 7. [Caching](#7-caching)
-8. [Upload & Download với progress](#8-upload--download)
+8. [Upload & Download với progress](#8-upload-download)
 9. [Cancellation](#9-cancellation)
-10. [SSR & TransferState](#10-ssr--transferstate)
-11. [So sánh & Trade-offs](#11-so-sánh--trade-offs)
+10. [SSR & TransferState](#10-ssr-transferstate)
+11. [So sánh & Trade-offs](#11-so-sanh-trade-offs)
 
 ---
 

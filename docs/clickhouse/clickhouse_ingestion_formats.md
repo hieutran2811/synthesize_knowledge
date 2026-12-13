@@ -1,250 +1,123 @@
 ---
-title: "ClickHouse Data Ingestion & Formats"
+title: "ClickHouse ingestion — batch, format, ACK và dữ liệu sai"
 topic: clickhouse
-level: mixed
-review_status: needs_review
-content_updated: 2026-06-04
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-10
 last_verified: null
-version_scope: "unspecified"
-source_count: 2
+version_scope: "Insert/format tham chiếu 25.8 self-managed; JDBC artifact và production settings chưa xác nhận"
+source_count: 10
 ---
+
 # ClickHouse Data Ingestion & Formats
 
-> Thuật ngữ: [Glossary](glossary.md).
+<span id="muc-luc"></span>
+<span id="ghi-chu-keywords-tiep-theo"></span>
 
-> Bổ trợ cho [clickhouse_engines.md](clickhouse_engines.md) (Kafka/S3/Buffer engine), [clickhouse_production.md](clickhouse_production.md) (Kafka pipeline) và [clickhouse_fundamentals.md](clickhouse_fundamentals.md) (write path). Theo phương pháp What/How/Why/Compare/Trade-offs.
 
-## Mục lục
-1. [Write path & vì sao batch quan trọng (What & Why)](#1-write-path--vì-sao-batch-quan-trọng)
-2. [Batch insert – kích thước & chiến lược](#2-batch-insert)
-3. [Async Insert – cho nhiều client nhỏ](#3-async-insert)
-4. [Các cách INSERT (VALUES/SELECT/INFILE/function)](#4-các-cách-insert)
-5. [Input/Output Formats](#5-inputoutput-formats)
-6. [Format settings & error tolerance](#6-format-settings--error-tolerance)
-7. [clickhouse-client & clickhouse-local](#7-clickhouse-client--clickhouse-local)
-8. [Insert deduplication (idempotent)](#8-insert-deduplication)
-9. [Schema inference & DEFAULT/MATERIALIZED columns](#9-schema-inference--default-columns)
-10. [Trade-offs & Best Practices](#10-trade-offs--best-practices)
+> Thuật ngữ: [Glossary](glossary.md) · [Roadmap](roadmap.md) · Đọc trước: [write consistency](clickhouse_write_consistency.md), [types](clickhouse_sql.md).
 
----
+Bài I05, I08, I10–I11, I15 theo một batch từ ứng dụng tới query-visible. **Batch** là nhóm row phía gửi; **block** là đơn vị xử lý cột; **part** là dữ liệu storage đã sort. Một batch không mặc nhiên là một block/part hay transaction xuyên mọi đích.
 
 ## 1. Write path & vì sao batch quan trọng
 
-### How – mỗi INSERT tạo một "part"
-Mỗi câu `INSERT` vào MergeTree tạo ra **một data part** (thư mục bất biến trên đĩa). Background process **merge** các part nhỏ thành part lớn dần. Liên hệ MergeTree internals ở [clickhouse_fundamentals.md](clickhouse_fundamentals.md).
+<span id="how-moi-insert-tao-mot-part"></span>
+<span id="why-too-many-parts-la-anti-pattern-1"></span>
 
+```text
+Flink buffer → JDBC parameter binding/serialization → HTTP request
+→ parse format/convert/check → block → partition/sort → part → response
 ```
-INSERT (1000 dòng) → 1 part mới → ... → merge → part lớn hơn
-INSERT (1 dòng) × 100000  → 100000 part nhỏ → "too many parts" → MERGE không kịp → lỗi/treo
-```
 
-### Why – "Too many parts" là anti-pattern #1
-ClickHouse tối ưu cho **ít insert lớn**, KHÔNG phải nhiều insert nhỏ (ngược OLTP). Quá nhiều part nhỏ → merge không kịp → lỗi `Too many parts (300)` → ngừng nhận insert. **Quy tắc vàng: insert theo batch lớn, tần suất thấp.**
+Mỗi tầng có thể giữ buffer, timeout hoặc retry riêng. Đầu đọc chỉ thấy đúng khi engine/query xử lý version/delete và đường đọc phù hợp. Nguồn: [insert strategy](https://clickhouse.com/docs/best-practices/selecting-an-insert-strategy), [HTTP](https://clickhouse.com/docs/interfaces/http). Chi tiết unknown outcome khi mất response ở [sink protocol](../data_pipeline/sink_protocol_storage.md).
 
----
+Vì sao batch? Suy luận chi phí: ít request hơn có thể giảm parse/network/setup và số part tạo mới; đổi lại row phải chờ buffer, dùng RAM và phạm vi retry lớn hơn. Chia row sang nhiều partition có thể tăng part dù batch lớn. Không áp một ngưỡng “100k row luôn tối ưu” cho mọi schema.
 
 ## 2. Batch insert
 
-```sql
--- ✅ Một INSERT nhiều dòng (lý tưởng: 10K–1M dòng/batch, mỗi 1s+)
-INSERT INTO events VALUES (...), (...), ... ;  -- hàng chục nghìn dòng
+Hợp đồng batch cần nêu: max row/byte, max age, concurrency, timeout, retry identity, flush khi checkpoint/close và error propagation. Tải thấp thường chạm timer trước size; tải cao có thể chạm size/RAM. Bốn timer 3 giây nối tiếp đã có thể vượt mục tiêu end-to-end 10 giây dù mỗi timer có vẻ nhỏ.
+
+```text
+λ = tốc độ row đến; B = ngưỡng size; T = tuổi buffer tối đa
+thời gian chờ điển hình phụ thuộc min(B/λ, T), phân bố arrival và scheduler
 ```
-- **Kích thước batch khuyến nghị**: ≥ 1000 dòng, thường 10K–100K; hoặc ~1-10MB dữ liệu/batch.
-- **Tần suất**: tối đa ~1 insert/giây/bảng cho mỗi client (không spam).
-- Gom batch ở phía ứng dụng (in-memory buffer) HOẶC để ClickHouse gom (async insert / Buffer engine).
-- `max_insert_block_size` (mặc định 1048576): server chia block khi insert qua SELECT.
 
-> Nếu nguồn là stream nhỏ giọt (IoT, log từng dòng) → **không** insert trực tiếp từng dòng; dùng async insert (mục 3), Buffer engine, hoặc một message queue (Kafka) làm lớp đệm. Liên hệ [clickhouse_engines.md](clickhouse_engines.md), [clickhouse_production.md](clickhouse_production.md).
-
----
+Đây là mô hình giải thích cho một buffer, không là công thức p95 toàn pipeline. Đo cohort từ SQL commit đến query đúng tại [operations pipeline](../data_pipeline/operations_recovery.md).
 
 ## 3. Async Insert
 
-Cho phép **nhiều client gửi insert nhỏ**; server **gom (buffer) phía server** rồi flush thành part lớn → giải quyết "too many parts" mà client không phải tự batch.
+Server có thể gom dữ liệu trước khi flush. Với `wait_for_async_insert=1`, caller chờ xử lý/flush theo hợp đồng async insert; với 0, ACK có thể chỉ xác nhận nhận vào buffer và lỗi sau đó không trở lại caller như một insert đồng bộ thông thường. Không tắt chờ chỉ để giảm JDBC duration rồi báo đạt freshness. Nguồn: [async inserts](https://clickhouse.com/docs/optimize/asynchronous-inserts).
 
-```sql
--- Bật per-query hoặc per-user/profile
-SET async_insert = 1;
-SET wait_for_async_insert = 1;     -- 1: chờ flush mới trả OK (an toàn, chậm hơn);
-                                   -- 0: trả OK ngay (nhanh, rủi ro mất nếu crash trước flush)
-SET async_insert_max_data_size = 10000000;   -- flush khi buffer đạt ~10MB
-SET async_insert_busy_timeout_ms = 1000;     -- hoặc flush sau 1s
-```
-```
-Client A ─┐
-Client B ─┼──► [server-side buffer per insert-shape] ──(đủ size HOẶC hết timeout)──► 1 part
-Client C ─┘
-```
-| | `wait_for_async_insert=1` | `=0` |
-|--|---------------------------|------|
-| Độ bền | Cao (đã ghi mới OK) | Thấp (có thể mất khi crash) |
-| Latency client | Cao hơn | Thấp nhất |
-| Khi dùng | Mặc định an toàn | Throughput tối đa, chấp nhận mất ít |
-
-> **Async insert vs Buffer engine**: async insert là cơ chế built-in (khuyến nghị hiện nay); Buffer engine là bảng đệm RAM cũ hơn (rủi ro mất khi restart). Xem Buffer ở [clickhouse_engines.md](clickhouse_engines.md).
-
----
+Nếu client và server cùng buffer, tính tổng tuổi qua cả hai tầng. Async insert không tự là durable queue, transaction với Flink checkpoint hoặc exactly-once. Flush timer/default/adaptive behavior phải lấy từ build và effective settings, không chép một giá trị cố định từ tài liệu khác.
 
 ## 4. Các cách INSERT
 
-```sql
--- 1) VALUES
-INSERT INTO t VALUES (1, 'a'), (2, 'b');
+| Đường ghi | Điểm cần chứng minh |
+|---|---|
+| VALUES / INSERT SELECT | Kiểu biểu thức, block boundaries và tác dụng phụ MV |
+| HTTP format stream | Status/body đầy đủ, lỗi giữa stream và timeout |
+| JDBC batch | Driver version, type mapping, cách executeBatch gửi/nhận và update counts |
+| Kafka engine + MV | Offset/commit/replay của consumer khác hợp đồng JDBC |
+| File/S3 import | File identity, schema, cut và kế hoạch replay/backfill |
 
--- 2) Từ SELECT (ETL nội bộ, copy bảng)
-INSERT INTO target SELECT * FROM source WHERE ts > now() - INTERVAL 1 DAY;
-
--- 3) Từ file (clickhouse-client)
-INSERT INTO t FROM INFILE 'data.parquet' FORMAT Parquet;
-INSERT INTO t FROM INFILE 'data.csv.gz' COMPRESSION 'gzip' FORMAT CSVWithNames;
-
--- 4) Từ table function (đọc trực tiếp nguồn ngoài, không cần engine table)
-INSERT INTO t SELECT * FROM s3('https://bucket/path/*.parquet', 'Parquet');
-INSERT INTO t SELECT * FROM url('https://api/data.json', JSONEachRow);
-INSERT INTO t SELECT * FROM file('local.csv', CSV);
-SELECT * FROM remote('host:9000', db.table);   -- đọc từ ClickHouse khác
-```
-> Table function (`s3`/`url`/`file`/`remote`/`postgresql`/`mysql`) = đọc nguồn ngoài **ad-hoc** không cần tạo engine table. Engine table (S3/Kafka) = tích hợp lâu dài. Xem [clickhouse_engines.md](clickhouse_engines.md).
-
----
+Đường người dùng là **Flink JDBC qua HTTP 8123**; không chuyển bảo đảm của connector Kafka khác sang đường này. Source code sink/driver thực tế cần pin; [pipeline sink](../data_pipeline/clickhouse_sink.md) là canonical.
 
 ## 5. Input/Output Formats
 
-ClickHouse đọc/ghi hàng chục format. Chọn đúng format ảnh hưởng lớn tới tốc độ.
+| Format | Khi cân nhắc | Chi phí/rủi ro |
+|---|---|---|
+| JSONEachRow | Dễ quan sát row và field names | Parse text; null/missing/number/time phải có contract |
+| CSV/TSV | Trao đổi đơn giản | Escape/delimiter/header/null phụ thuộc setting |
+| Native | ClickHouse-compatible column representation | Client/server/type compatibility; không tự là business schema registry |
+| RowBinary | Encoding nhị phân theo row/schema | Thứ tự/width/type sai có thể làm parse hỏng |
+| Parquet/Arrow | File/column interchange | Row groups, codecs và logical types/precision |
 
-| Format | Loại | Tốc độ | Khi dùng |
-|--------|------|--------|----------|
-| **Native** | Binary (cột) | **Nhanh nhất** | ClickHouse↔ClickHouse, dump/restore |
-| **RowBinary** | Binary (dòng) | Rất nhanh | Client driver hiệu năng cao |
-| **Parquet** | Binary cột | Nhanh | Data lake, S3, Spark, dbt |
-| **Arrow / ArrowStream** | Binary cột | Nhanh | Interop in-memory analytics |
-| **Avro / Protobuf** | Binary có schema | Nhanh | Kafka, schema registry |
-| **ORC** | Binary cột | Nhanh | Hadoop/Hive |
-| **JSONEachRow** | Text (1 JSON/dòng) | Trung bình | API, log, dễ debug |
-| **CSV / CSVWithNames** | Text | Trung bình–chậm | Export/import phổ thông |
-| **TSV (TabSeparated)** | Text | Trung bình | Unix pipe |
-| **Values** | Text | Chậm | `INSERT ... VALUES` |
-| **Pretty / PrettyCompact** | Text | – | Hiển thị CLI (không dùng ingest) |
-
-```sql
-SELECT * FROM events FORMAT Parquet INTO OUTFILE 'out.parquet';
-SELECT * FROM events FORMAT JSONEachRow;     -- {"a":1}\n{"a":2}
-```
-> Ingest hiệu năng cao: **Native/RowBinary** (driver) hoặc **Parquet** (file/S3). JSONEachRow tiện nhưng tốn parse. `WithNames`/`WithNamesAndTypes` cho phép map cột theo tên (an toàn khi đổi thứ tự).
-
----
+Nguồn: [formats](https://clickhouse.com/docs/interfaces/formats), [JSONEachRow](https://clickhouse.com/docs/interfaces/formats/JSONEachRow). Chọn format không thay đổi nhu cầu identity, order và kiểm tra schema nguồn.
 
 ## 6. Format settings & error tolerance
 
-```sql
--- Bỏ qua dòng lỗi (đừng để 1 dòng hỏng làm fail cả batch)
-SET input_format_allow_errors_num = 100;       -- cho phép tối đa 100 dòng lỗi
-SET input_format_allow_errors_ratio = 0.01;    -- hoặc tối đa 1%
+Skip lỗi parse, bỏ unknown fields hoặc thay missing bằng default là **quyết định mất/thay nghĩa dữ liệu**, không chỉ tối ưu vận hành. Lập fixture cho field thiếu, null, rỗng, overflow, timezone và UTF-8. Nếu cho phép reject row, cần count, identity, reason, DLQ và đối soát; dashboard “không còn exception” không chứng minh đủ row.
 
--- JSON linh hoạt
-SET input_format_skip_unknown_fields = 1;      -- bỏ field JSON không có trong schema
-SET input_format_null_as_default = 1;          -- null → giá trị default của cột
-SET input_format_import_nested_json = 1;
-
--- Ngày/giờ
-SET date_time_input_format = 'best_effort';    -- parse nhiều định dạng ngày
-SET input_format_defaults_for_omitted_fields = 1;
-
--- CSV
-SET format_csv_delimiter = ';';
-SET input_format_csv_skip_first_lines = 1;     -- bỏ header
-```
-> `best_effort` parse ngày linh hoạt nhưng chậm hơn; `input_format_allow_errors_*` rất quan trọng cho dữ liệu bẩn (logs). Dòng lỗi có thể đẩy sang bảng "dead letter".
-
----
+Nguồn: [format settings](https://clickhouse.com/docs/operations/settings/formats). Settings lỗi theo format/release có phạm vi khác nhau; không bật `input_format_allow_errors_*` rồi mặc định mọi format đều hỗ trợ giống nhau.
 
 ## 7. clickhouse-client & clickhouse-local
 
-```bash
-# clickhouse-client: kết nối server, batch & pipe
-clickhouse-client --query "INSERT INTO t FORMAT CSV" < data.csv
-cat huge.jsonl | clickhouse-client --query "INSERT INTO t FORMAT JSONEachRow"
-clickhouse-client --multiquery --queries-file=migrate.sql
-clickhouse-client -h host --secure --password --query "SELECT 1"   # TLS, xem security
+Client gửi đến server; local xử lý dữ liệu cục bộ trong phạm vi nó hỗ trợ, không mô phỏng replica/Keeper/HTTP ACK. Các lab server trong topic dùng [runner](labs/run_lab.py) và [compose](labs/compose.yaml), không lấy local query thành bằng chứng durability phân tán. Nguồn: [client](https://clickhouse.com/docs/interfaces/cli), [clickhouse-local](https://clickhouse.com/docs/operations/utilities/clickhouse-local).
 
-# clickhouse-local: chạy SQL trên FILE mà KHÔNG cần server (ETL/khám phá nhanh)
-clickhouse-local --query "
-  SELECT count() FROM file('access.log.*', 'JSONEachRow')
-  WHERE status >= 500"
-# Chuyển đổi format: CSV → Parquet
-clickhouse-local --query "SELECT * FROM file('in.csv', CSVWithNames) FORMAT Parquet" > out.parquet
+```sql
+SELECT version();
+SELECT name, value, changed FROM system.settings
+WHERE name IN ('async_insert', 'wait_for_async_insert', 'insert_deduplicate');
 ```
-> `clickhouse-local` = "DuckDB của ClickHouse": query file local/S3 không cần cài server → cực hợp ETL, kiểm tra dữ liệu, chuyển format. `clickhouse-client` cho ingest batch qua pipe.
 
----
+Đây là query quan sát, không thay đổi production. MergeTree-level settings nằm ở phạm vi bảng/server khác; cần lưu DDL và manifest, không chỉ session settings.
 
 ## 8. Insert deduplication
 
-ClickHouse hỗ trợ **idempotent insert** (gửi lại batch trùng không nhân đôi) — quan trọng cho pipeline at-least-once (Kafka retry).
+Dedup block/token có window và điều kiện về engine, settings, thứ tự/boundary/dữ liệu; không phải unique constraint vĩnh viễn trên row ID. Retry cùng business rows nhưng chia batch khác có thể không mang cùng identity ở tầng dedup. Nguồn: [deduplicating inserts on retries](https://clickhouse.com/docs/guides/developer/deduplicating-inserts-on-retries).
 
-```sql
--- ReplicatedMergeTree: tự dedup theo HASH của block (mặc định, trong 1 cửa sổ)
--- Cùng dữ liệu + cùng cấu trúc block → bị bỏ qua nếu trùng block gần đây
-
--- Dedup token tường minh (kiểm soát cửa sổ dedup)
-INSERT INTO t SETTINGS insert_deduplication_token = 'batch-2026-06-04-001' VALUES ...;
--- Gửi lại cùng token → bỏ qua (idempotent), kể cả dữ liệu khác
-```
-- Replicated block dedup dựa trên `insert_deduplication` (mặc định bật cho Replicated). Cửa sổ: `*_deduplication_window`.
-- Khác với **dedup logic nghiệp vụ** (ReplacingMergeTree gộp theo key khi merge) — xem [clickhouse_engines.md](clickhouse_engines.md) và chiến lược dedup ở [clickhouse_production.md](clickhouse_production.md).
-
----
+Một token dùng cho hai payload khác nhau có thể làm mất dữ liệu hợp lệ; dùng một token mới mỗi lần replay lại không chặn tác dụng lặp. Cần protocol ánh xạ stable batch và lifetime hoặc versioned row logic thích hợp; nếu có MV thì kiểm tra cả target. Source replacement không undo side effect đã ghi.
 
 ## 9. Schema inference & DEFAULT columns
 
-### Schema inference (tự đoán schema từ file)
-```sql
-DESCRIBE TABLE file('data.parquet', Parquet);     -- xem schema suy ra
-CREATE TABLE t ENGINE=MergeTree ORDER BY tuple()
-AS SELECT * FROM file('data.parquet', Parquet);   -- tạo bảng theo schema file
-```
+<span id="schema-inference-tu-oan-schema-tu-file"></span>
+<span id="cot-tinh-toan-luc-insert"></span>
 
-### Cột tính toán lúc insert
-```sql
-CREATE TABLE events (
-    raw String,
-    ts DateTime,
-    day Date MATERIALIZED toDate(ts),         -- tính & lưu khi insert, không cần gửi
-    host String DEFAULT 'unknown',            -- default nếu thiếu
-    parsed String EPHEMERAL,                  -- chỉ tồn tại lúc insert, KHÔNG lưu
-    user_id UInt64 DEFAULT JSONExtractUInt(parsed, 'uid')
-) ENGINE = MergeTree ORDER BY ts;
-```
-| Loại | Lưu trên đĩa? | Gửi khi insert? |
-|------|---------------|-----------------|
-| `DEFAULT` | Có | Tùy chọn (thiếu → default) |
-| `MATERIALIZED` | Có | Không (tính từ cột khác) |
-| `ALIAS` | Không | Không (tính khi đọc) |
-| `EPHEMERAL` | Không | Có (dùng để tính cột khác) |
+Inference suy schema từ dữ liệu quan sát được; file hôm nay toàn số nguyên không chứng minh ngày mai không có decimal/null. Default tạo giá trị khi thiếu, MATERIALIZED tính khi ghi theo contract, ALIAS là biểu thức truy cập; thay biểu thức/schema không mặc nhiên rewrite lịch sử. Nguồn: [CREATE TABLE columns](https://clickhouse.com/docs/reference/statements/create/table).
 
----
+Duy trì raw schema/change contract, expand/contract và đối soát cutover ở [production](clickhouse_production.md). Không dùng `now()` làm source commit timestamp để khiến row trông mới.
 
 ## 10. Trade-offs & Best Practices
 
-### Best practices
-- **Batch lớn, tần suất thấp** (≥1000 dòng); KHÔNG insert từng dòng.
-- Nguồn nhỏ giọt → **async_insert** hoặc Kafka làm đệm.
-- Format ingest: **Native/RowBinary** (driver) hoặc **Parquet** (file/S3); JSONEachRow cho tiện/debug.
-- Bật `input_format_allow_errors_*` cho dữ liệu bẩn; route dòng lỗi ra dead-letter.
-- Idempotent: dùng `insert_deduplication_token` cho pipeline at-least-once.
-- `MATERIALIZED`/`DEFAULT` để tính cột (day, parsed) ngay khi ghi → query nhanh.
+<span id="best-practices"></span>
+<span id="trade-offs"></span>
 
-### Trade-offs
-- (+) Ingest throughput rất cao (hàng triệu dòng/s) khi batch đúng; nhiều format & nguồn (S3/Kafka/file/url).
-- (−) Mô hình part → nhạy cảm với insert nhỏ ("too many parts"); cần kỷ luật batch.
-- (−) `async_insert wait=0` nhanh nhưng rủi ro mất dữ liệu; cân bằng độ bền/latency.
-- (−) Schema inference tiện nhưng có thể đoán sai kiểu → production nên khai báo schema tường minh.
+Triệu chứng “ACK nhanh nhưng query chậm cập nhật” có ít nhất ba giả thuyết: còn server buffer, replica đọc chậm, hoặc query semantics/cache sai. Trace cùng event qua buffer/ACK/query; đừng chỉ giảm batch timeout khi bottleneck là merge/replication. Nếu retry do timeout đang tăng, giảm timeout có thể tăng duplicate và tải, một vòng phản hồi làm tệ hơn.
 
----
+## 11. Vòng Feynman
 
-## Ghi chú – Keywords tiếp theo
+Tự giảng ba đơn vị batch/block/part; nếu chưa phân biệt, đọc mục 1–3. Dự đoán tải thấp so với tải cao khi chỉ có size flush. Bác bỏ “HTTP timeout chứng minh server chưa ghi”. Biến thể: `wait_for_async_insert=0` làm JDBC nhanh hơn, có đủ để kết luận p95 commit→query đúng giảm không?
 
-- Liên quan: [clickhouse_engines.md](clickhouse_engines.md) (Kafka/S3/Buffer engine, ReplacingMergeTree), [clickhouse_production.md](clickhouse_production.md) (Kafka→CH pipeline, dedup strategy, S3 cold), [clickhouse_fundamentals.md](clickhouse_fundamentals.md) (parts/merge), [clickhouse_query_execution.md](clickhouse_query_execution.md) (INSERT SELECT performance).
-- **Keywords**: `parts_to_throw_insert`, `max_partitions_per_insert_block`, `async_insert_deduplicate`, `input_format_parallel_parsing`, `output_format_parquet_compression_method`, `min_insert_block_size_rows`, `clickhouse-client --progress`, `INFILE`/`OUTFILE` COMPRESSION, `s3Cluster()` table function, `Distributed` insert, `optimize_on_insert`, materialized view trigger on insert.
+??? note "Đối chiếu sau khi tự làm"
 
-*Cập nhật lần cuối: 2026-06-04*
+    Tải thấp có thể giữ row quá lâu nếu không có age bound. Server có thể ghi xong nhưng response mất; timeout là kết quả chưa xác định. Không chờ flush đổi mốc ACK, chưa chứng minh freshness hoặc correctness. Viết lại mô hình các tầng buffer; thêm replica lag và đặt phép đo phân biệt nó với buffer delay.

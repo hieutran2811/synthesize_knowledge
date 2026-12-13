@@ -3,7 +3,7 @@ title: "Angular Material, CDK & Accessibility – Deep Dive"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: 2026-06-04
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -16,11 +16,11 @@ source_count: 0
 
 ## Mục lục
 1. [Material vs CDK (What & Why)](#1-material-vs-cdk)
-2. [CDK – các primitive cốt lõi](#2-cdk--các-primitive-cốt-lõi)
-3. [Angular Material – components & standalone](#3-angular-material--components)
-4. [Theming với Material 3 (design tokens)](#4-theming-với-material-3)
+2. [CDK – các primitive cốt lõi](#2-cdk-cac-primitive-cot-loi)
+3. [Angular Material – components & standalone](#3-angular-material-components)
+4. [Theming với Material 3 (design tokens)](#4-theming-voi-material-3)
 5. [Accessibility (a11y)](#5-accessibility-a11y)
-6. [So sánh & Trade-offs](#6-so-sánh--trade-offs)
+6. [So sánh & Trade-offs](#6-so-sanh-trade-offs)
 
 ---
 

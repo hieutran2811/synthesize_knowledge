@@ -3,7 +3,7 @@ title: "Angular Performance & Production – Deep Dive"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -14,7 +14,7 @@ source_count: 0
 
 ## Mục lục
 1. [Change Detection Optimization](#1-change-detection-optimization)
-2. [@defer – Deferrable Views (Angular 17+)](#2-defer--deferrable-views-angular-17)
+2. [@defer – Deferrable Views (Angular 17+)](#2-defer-deferrable-views-angular-17)
 3. [Bundle Optimization](#3-bundle-optimization)
 4. [Server-Side Rendering (SSR)](#4-server-side-rendering-ssr)
 5. [Progressive Web App (PWA)](#5-progressive-web-app-pwa)

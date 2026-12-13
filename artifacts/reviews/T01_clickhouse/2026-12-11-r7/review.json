@@ -1,0 +1,103 @@
+{
+  "schema": "independent-final-status-recheck-v1",
+  "topic": "T01_clickhouse",
+  "date": "2026-12-11",
+  "round": 7,
+  "reviewer_agent": "/root/review_clickhouse_t01",
+  "verdict": "accepted_docs",
+  "result": "accepted_docs retained; final T01 status/evidence reconciliation checked",
+  "scope_manifest": "artifacts/reviews/T01_clickhouse/2026-12-11-r7/manifest.json",
+  "scope_manifest_sha256": "b7299d16fb5490ab46710f88e3799cefa42769e962ceba4d7e979b2fc3c7a361",
+  "prior_review": {
+    "path": "artifacts/reviews/T01_clickhouse/2026-12-11-r6/review.json",
+    "sha256": "fd43c2181e9ad3ebd35ed1a9d5d7dc12d7be94b956b5b01605f8d447e01fe565",
+    "verdict": "accepted_docs",
+    "coverage": "r6 full runtime-delta file/I01-I16 review, joined to r3/r4 original content review"
+  },
+  "hash_check": {
+    "matched_current_files": 61,
+    "added_or_changed_from_r6": 6,
+    "unchanged_from_r6": 55,
+    "sql_python_xml_and_runtime_outputs": "unchanged"
+  },
+  "changed_file_coverage": [
+    {
+      "path": "artifacts/reviews/T01_clickhouse/2026-12-11-r6/review.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_rechecked",
+      "assessment": "Exact independently written r6 report retained (SHA256 fd43c218...); accepted_docs and F04-F06 closures are the authority for status reconciliation, not author inference."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/inventory.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_rechecked",
+      "assessment": "All 19 entries now record original/runtime-delta accepted_docs and partial runtime; obsolete runtime_delta_review_pending removed. Production manifest unknown, topic_complete=false and r6 report reference retained."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/runtime_summary.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_rechecked",
+      "assessment": "Status now reflects independent runtime-delta accepted_docs r6, with unchanged selected observations/remaining experiments, topic_complete=false and metadata_promoted=false."
+    },
+    {
+      "path": "artifacts/worklogs/T02_sqlserver/batch1_gates.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_rechecked",
+      "assessment": "Read as latest author full-repository mechanical gate evidence: validator/build/diff exit0, 407 docs/459 warnings and no missing recorded legacy IDs. SQL Server articles were not reviewed or accepted; those structural records do not establish T02 correctness/runtime."
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_rechecked",
+      "assessment": "T01 row accurately records content/runtime-delta r6 accepted_docs, 74 offline tests and remaining cases. T02 row explicitly says in authoring and not topic/runtime reviewed; no implied T02 acceptance."
+    },
+    {
+      "path": "docs/clickhouse/roadmap.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_rechecked",
+      "assessment": "Status/report paragraphs accurately record r6 accepted_docs/F04-F06 closures and retain unverified C04-C07, debugger/performance/deployment/learner scope. The 463-warning T01 gate is historical; current 459-warning full gate is separately included in this manifest."
+    }
+  ],
+  "unchanged_file_coverage": "All 55 remaining file hashes match the independently reviewed r6 snapshot; prior content/source/code/artifact conclusions retained without redundant tests or Docker activity.",
+  "dimension_coverage": {
+    "I01_I16": "Prior r6/r3/r4 coverage retained; no mechanism, version, invariant, code/config or runtime-output change.",
+    "I13_I14_I16_status_delta": "New mechanical gate snapshot distinguished from historical T01 gates; actual runtime scope and review/metadata/topic-completion axes remain separate.",
+    "T02": "Not in this content acceptance; backlog progress row and author gate record only."
+  },
+  "findings": {
+    "new": [],
+    "F01_F06": "Previously verified closures retained; source and output hashes unchanged.",
+    "open_blocking": 0,
+    "open_nonblocking": 0
+  },
+  "metadata_check": "All 19 ClickHouse Markdown files remain review_status: in_review and last_verified: null. Inventory/runtime summary retain topic_complete=false and no metadata promotion.",
+  "gate_interpretation": {
+    "latest_author_full_gate": "artifacts/worklogs/T02_sqlserver/batch1_gates.json",
+    "validator": "407 docs, 459 warnings; exit0",
+    "build_diff": "Both exit0",
+    "T02_legacy_ID_record": "legacy_heading_ids_missing=[] is an author structural check, not independent T02 content acceptance.",
+    "historical_T01": "463 warnings in T01 runtime/recheck gate artifacts remain historical snapshots.",
+    "offline_tests": "30 quality/runner plus44 CDC from final code revision retained; no code changes justify repeating them."
+  },
+  "commands_actually_run": [
+    {
+      "command": "Read-only Python -B hashlib/JSON r6/r7 manifest comparison",
+      "result": "All61 current hashes match; exactly six status/evidence paths differ; r6 report hash is unchanged."
+    },
+    {
+      "command": "Get-Content/Select-String of final T01 inventory/runtime summary, roadmap/backlog and T02 batch1 gate JSON",
+      "result": "Acceptance/status statements match r6 report, remaining work is explicit, T02 is in-progress/not-reviewed."
+    },
+    {
+      "command": "Read-only Python -B metadata/inventory/report/gate assertions",
+      "result": "All19 ClickHouse metadata states remain in_review/null; no obsolete runtime delta reviewer_pending state; topic_complete false; author full gate exit0/407docs/459warnings."
+    }
+  ],
+  "limits": "Read-only status/evidence recheck. No Docker, SQL, stack mutation, independent full build/validator rerun or T02 article review. Author gate records are mechanical evidence only. No scope file edited; only this authorized report is created.",
+  "runtime_complete": false,
+  "topic_complete": false,
+  "learner_competence_assessed": false,
+  "T02_content_reviewed": false,
+  "T02_accepted": false,
+  "continuation_condition": "T01 accepted_docs remains valid within recorded scope; preserve pending C04-C07/debugger/performance/deployment/SLO/learner work and rerun conditions. T02 requires its own complete topic review."
+}

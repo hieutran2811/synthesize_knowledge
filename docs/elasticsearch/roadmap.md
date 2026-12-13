@@ -3,7 +3,7 @@ title: "Roadmap – Elasticsearch"
 topic: elasticsearch
 level: mixed
 review_status: needs_review
-content_updated: 2026-07-31
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -11,6 +11,8 @@ source_count: 0
 # Roadmap – Elasticsearch
 
 > Thuật ngữ: [Glossary](glossary.md).
+
+> **Trạng thái rà soát 2026-12-10:** dấu ✅ trong mục lục chỉ cho biết đã có nội dung; chưa xác nhận đạt Definition of Done. Ma trận I01–I16 chưa được lập cho chủ đề này; cần rà từng cơ chế, bằng chứng và bài Feynman theo [khung chung](../learning_framework.md). Xem [kết quả audit](../MAINTENANCE_BACKLOG.md#ra-soat-rule-ngay-2026-12-10).
 
 > Learning path đi từ mental model phân tán đến mapping, query, aggregation,
 > performance và vận hành production. Phiên bản mục tiêu hiện tại là

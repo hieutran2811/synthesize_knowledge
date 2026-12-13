@@ -2,11 +2,11 @@
 title: "SQL Server Transactions, Locking & Isolation"
 topic: sqlserver
 level: mixed
-review_status: needs_review
-content_updated: 2026-07-30
+review_status: in_review
+content_updated: 2026-12-11
 last_verified: null
-version_scope: "SQL Server 2022 (16"
-source_count: 0
+version_scope: "T02 đang rà: disk-based rowstore SQL Server 2022, không optimized locking; 2025 tách riêng; chưa có runtime hai session"
+source_count: 2
 ---
 # SQL Server Transactions, Locking & Isolation
 
@@ -25,7 +25,7 @@ Transaction tồn tại để trả lời một câu hỏi rất cụ thể: *kh
 | **Atomicity** | Toàn bộ hoặc không gì cả | Transaction log + rollback (hoặc PVS nếu bật ADR) |
 | **Consistency** | Chuyển từ trạng thái hợp lệ sang trạng thái hợp lệ | Constraint, trigger, và chính logic ứng dụng |
 | **Isolation** | Transaction không thấy trạng thái nửa vời của nhau | Lock hoặc row versioning, tùy isolation level |
-| **Durability** | Đã commit là không mất | WAL: log xuống disk trước khi commit trả về |
+| **Durability** | Bảo vệ commit theo mode và failure model | Fully durable chờ log flush; delayed durable có thể ACK trước flush |
 
 Trong bốn cái, **Isolation là cái duy nhất bạn được chọn mức độ** — và cũng là nguồn của gần như mọi sự cố concurrency trong thực tế. Ba mức còn lại engine tự lo.
 
@@ -202,24 +202,28 @@ ALTER DATABASE SalesDB SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;
 | SNAPSHOT | Không | Không | Không | **Không** | Version store, snapshot theo **transaction** |
 | SERIALIZABLE | Không | Không | Không | Có (mạnh nhất) | Key-range lock |
 
-### 4.3 RCSI – thay đổi cấu hình có giá trị nhất
+<span id="43-rcsi-thay-oi-cau-hinh-co-gia-tri-nhat"></span>
 
-Bật RCSI thường là thay đổi một dòng đem lại nhiều lợi ích nhất cho một hệ OLTP đang bị blocking:
+### 4.3 RCSI — đổi cơ chế đọc và kiểm tra semantics
 
-- Reader không còn block writer và ngược lại.
+Bảng isolation trên mô tả đọc dữ liệu thông thường; không bao trùm schema locks, hints, DDL hoặc mọi transaction pattern. Với SQL Server2022 không optimized locking, RCSI thay cách READ COMMITTED đọc bằng row versions theo statement:
+
+- Regular read thường tránh lấy data S-lock để đợi version hiện tại; vẫn có schema locks và các đường yêu cầu lock.
 - Không có dirty read (khác hoàn toàn `NOLOCK`).
-- **Ứng dụng không cần sửa dòng code nào** — `READ COMMITTED` vẫn là mức đang dùng, chỉ đổi cách thực hiện.
+- Tên isolation ở client có thể vẫn READ COMMITTED nhưng hành vi phối hợp đã đổi; ứng dụng dựa vào blocking hoặc đọc-để-ghi cần kiểm tra lại.
 
 Chi phí và rủi ro cần biết trước:
 
 | Chi phí | Chi tiết |
 |---|---|
-| tempdb version store | Mỗi row bị sửa sinh version; transaction đọc dài giữ version lâu |
+| Version store | Khi ADR tắt, versions cho row versioning ở tempdb; ADR bật dùng PVS trong user database theo scope cơ chế |
 | +14 byte mỗi row | Version pointer được thêm khi row lần đầu bị sửa sau khi bật |
-| Thay đổi ngữ nghĩa tinh vi | Reader thấy snapshot lúc statement bắt đầu, có thể "cũ" vài chục ms so với hiện tại |
-| Câu `UPDATE ... WHERE` vẫn đọc bản mới nhất | Writer luôn đọc bản hiện tại, nên logic ghi không bị nới lỏng |
+| Thay đổi ngữ nghĩa | Snapshot theo statement có thể khác thời điểm writer commit; không có độ cũ cố định vài ms |
+| Đường ghi | RCSI không tự biến chuỗi read→compute→write thành atomic compare/update; writers vẫn có xung đột |
 
 Điểm cuối là chi tiết quan trọng nhất và hay bị hiểu sai: **RCSI chỉ đổi hành vi của phần đọc; phần ghi vẫn lock như cũ**. Vì vậy bật RCSI không loại bỏ lost update, và không loại bỏ deadlock giữa hai writer.
+
+Đối chiếu [locking/row versioning guide](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16); các mục optimized locking trong tài liệu online không được gán cho SQL Server2022. Durability là trục khác isolation: xem [fully/delayed durable commits](https://learn.microsoft.com/en-us/sql/relational-databases/logs/control-transaction-durability?view=sql-server-ver16).
 
 Câu lệnh `WITH ROLLBACK IMMEDIATE` sẽ **hủy mọi transaction đang mở** để lấy được database lock cần thiết — chỉ chạy trong cửa sổ bảo trì, không chạy giữa giờ cao điểm.
 
@@ -231,7 +235,7 @@ ALTER DATABASE SalesDB SET ALLOW_SNAPSHOT_ISOLATION ON;
 -- Session A
 SET TRANSACTION ISOLATION LEVEL SNAPSHOT;
 BEGIN TRAN;
-    SELECT Balance FROM Finance.Accounts WHERE AccountID = 1;  -- thấy version tại thời điểm BEGIN
+    SELECT Balance FROM Finance.Accounts WHERE AccountID = 1;  -- lần truy cập dữ liệu đầu thiết lập snapshot; không chỉ BEGIN
 
     -- Session B ở giữa: UPDATE cùng row rồi COMMIT
 
@@ -242,7 +246,7 @@ COMMIT;
 
 SNAPSHOT cho consistent view xuyên suốt transaction (không phantom), nhưng đổi lại **ứng dụng phải xử lý lỗi 3960** bằng retry. Đây là optimistic concurrency ở mức engine: engine không chặn trước, nó phát hiện xung đột lúc ghi.
 
-Khi nào chọn SNAPSHOT thay vì RCSI: report/tính toán dài cần mọi số liệu thuộc cùng một thời điểm. Với đường đi OLTP thường ngày, RCSI hầu như luôn là lựa chọn đúng.
+SNAPSHOT phù hợp khi cần view nhất quán xuyên nhiều statement theo contract của transaction và chấp nhận xử lý update conflicts/version retention. RCSI phù hợp khi snapshot từng statement đủ; locking hoặc cơ chế phối hợp khác có thể phù hợp hơn nếu invariant dựa vào khóa. Chọn bằng interleaving test, không bằng preset chung.
 
 ### 4.5 `NOLOCK` – vì sao đây là anti-pattern
 
@@ -257,7 +261,7 @@ Khi nào chọn SNAPSHOT thay vì RCSI: report/tính toán dài cần mọi số
 
 Điểm thứ hai là điều khiến `NOLOCK` không thể chấp nhận được cho bất cứ số liệu nào dùng để ra quyết định: nó không chỉ "hơi cũ", nó có thể **sai một cách không phát hiện được**.
 
-Nếu vấn đề bạn đang cố giải bằng `NOLOCK` là "reader bị block", câu trả lời đúng gần như luôn là **bật RCSI**.
+Nếu reader bị block, trước hết xác định lock/resource và yêu cầu nhất quán. So RCSI với sửa index/transaction boundary hoặc routing report theo semantics; không đánh đổi correctness bằng NOLOCK chỉ để giảm wait.
 
 ---
 
@@ -453,14 +457,16 @@ Trong graph, ba thông tin quyết định:
 | **Truy cập object theo cùng một thứ tự** ở mọi code path | Phá vỡ điều kiện chu trình — đây là biện pháp gốc |
 | **Transaction ngắn** | Ít cơ hội giao nhau |
 | **Index tốt** | Lock ít row hơn; nhiều deadlock biến mất chỉ nhờ thêm một index |
-| **RCSI** | Loại bỏ deadlock giữa reader và writer (không loại bỏ writer–writer) |
+| **RCSI** | Có thể giảm chu trình chờ do data read locks; không loại mọi deadlock/schema lock/hint path |
 | **Ghi tương đối / một statement** | Không có khoảng trống giữa đọc và ghi |
-| `UPDLOCK` khi đọc-để-ghi | Chuyển deadlock thành blocking (chờ được, không bị rollback) |
+| `UPDLOCK` khi đọc-để-ghi | Có thể tránh một số conversion deadlock nhưng vẫn có blocking/deadlock theo thứ tự truy cập |
 | `DEADLOCK_PRIORITY` | Chỉ chọn *ai* bị hy sinh, không giảm số deadlock |
 
-### 7.4 Retry là bắt buộc, không phải tùy chọn
+<span id="74-retry-la-bat-buoc-khong-phai-tuy-chon"></span>
 
-Deadlock không thể loại bỏ hoàn toàn trong hệ thống có concurrency thật. Mọi ứng dụng phải có retry cho error 1205 (và 1222 nếu dùng lock timeout, 3960 nếu dùng snapshot).
+### 7.4 Retry theo trạng thái và khả năng lặp an toàn
+
+Ứng dụng cần chính sách xử lý xung đột: retry có giới hạn khi cả đơn vị công việc lặp an toàn, hoặc trả lỗi/reload theo yêu cầu. Deadlock victim, lock timeout và update conflict không cho phép suy transaction còn cùng một trạng thái; kiểm tra/rollback trước tạo attempt mới. Không áp mẫu dưới cho mất response sau commit hoặc side effect bên ngoài chưa có identity/đối soát.
 
 ```sql
 DECLARE @attempt INT = 0, @maxAttempt INT = 3;
@@ -485,13 +491,13 @@ BEGIN
 END
 ```
 
-Ở tầng Java, đây chính là việc Spring `@Retryable` hoặc Resilience4j nên bao quanh, với backoff có jitter — retry đồng loạt không jitter sẽ tái tạo lại đúng deadlock vừa xảy ra.
+Ở Java, retry boundary cần nằm ngoài transaction attempt đã kết thúc/rollback; interceptor order và transaction mới mỗi attempt phải được kiểm tra. Backoff có jitter giảm đồng bộ retry nhưng không bảo đảm loại deadlock. Ví dụ SQL này chưa chạy trong T02.
 
 ---
 
 ## 8. Version store và tempdb
 
-Khi bật RCSI/SNAPSHOT, mọi row bị sửa đều sinh version trong tempdb. Version chỉ được dọn khi **không còn transaction nào có thể cần tới nó** — nghĩa là một transaction đọc dài giữ toàn bộ version store lại.
+Version retention phụ thuộc transaction còn cần versions và công việc cleanup. Với ADR tắt, theo dõi version store trong tempdb; ADR bật phải theo dõi PVS của user database nữa. Một transaction dài có thể trì hoãn thu hồi các versions cần giữ, không suy mọi version trong mọi database đều bị một reader giữ lại.
 
 ```sql
 -- Kích thước version store
@@ -509,7 +515,7 @@ JOIN sys.dm_exec_sessions s ON snap.session_id = s.session_id
 ORDER BY snap.elapsed_time_seconds DESC;
 ```
 
-Vòng lặp sự cố kinh điển: một report chạy 40 phút dưới snapshot isolation → version store phình → tempdb đầy → **mọi** transaction ghi bắt đầu lỗi. Phòng ngừa: giới hạn thời gian chạy report, đẩy report sang readable secondary của Always On ([ha_dr.md](../administration/ha_dr.md)), và alert trên `VersionStoreMB`.
+Một report dài có thể giữ versions và làm version store tăng. Không suy tempdb-full luôn làm mọi writer lỗi: theo guide, khi thiếu chỗ cho versions trong tempdb, writes có thể tiếp tục mà không tạo versions và reads cần versions bị thiếu sẽ lỗi; với PVS/ADR cần xét storage/contract tương ứng. So dung lượng, cleanup và transaction retention trước chọn giới hạn report hoặc routing secondary; secondary vẫn cần đánh giá tính mới và tài nguyên.
 
 ---
 
@@ -578,12 +584,12 @@ Các lỗi cần retry khi dùng In-Memory OLTP:
 | Lựa chọn | Được | Mất | Khi nào |
 |---|---|---|---|
 | READ COMMITTED (mặc định) | Đơn giản, không tốn tempdb | Reader block writer | Hệ tải thấp, ít tranh chấp |
-| **RCSI** | Reader/writer không block nhau, không sửa app | tempdb version store, +14B/row | Mặc định nên bật cho OLTP production |
+| **RCSI** | Giảm một số read/write data-lock conflicts | Versions/PVS, semantics đổi; vẫn có locks | Statement snapshot đủ và interleaving test đạt invariant |
 | SNAPSHOT | Consistent view toàn transaction | Phải retry lỗi 3960, version store lớn | Report/tính toán dài cần nhất quán |
 | SERIALIZABLE | Chống được phantom | Blocking và deadlock cao nhất | Bất biến nghiệp vụ chặt (ví dụ chống double-booking) |
 | `NOLOCK` | Không chờ lock | Dirty read, đọc trùng/mất row, lỗi 601 | Gần như không bao giờ — dùng RCSI |
 | Optimistic (`ROWVERSION`) | Không lock qua request, hợp web | Ứng dụng phải retry | Ứng dụng stateless, xung đột thưa |
-| Pessimistic (`UPDLOCK`) | Không cần retry | Blocking, transaction dài hơn | Vùng tranh chấp nhỏ và ngắn |
+| Pessimistic (`UPDLOCK`) | Giữ khóa khi đọc-để-ghi theo scope | Blocking/deadlock; vẫn cần xử lý lỗi | Vùng tranh chấp nhỏ và ngắn, khóa bảo vệ đúng invariant |
 | Optimized Locking (2025) | Ít lock, ít escalation, ít blocking | Cần ADR, phải kiểm thử lại | Bảng lớn có `UPDATE` phạm vi rộng |
 | In-Memory OLTP | Không lock, throughput rất cao | Nhiều giới hạn T-SQL, phải retry | Cache/session/counter tần suất cực cao |
 
@@ -611,9 +617,9 @@ Phút 5–30: Tìm nguyên nhân
 □ Có phải batch quá lớn? → chia batch
 
 Sau sự cố: phòng ngừa
-□ Bật RCSI nếu đây là blocking reader–writer
+□ So RCSI với index/transaction changes nếu là data read/write lock contention; kiểm tra semantics trước đổi
 □ Đặt LOCK_TIMEOUT ở đường đi có SLA
-□ Thêm retry cho 1205/1222/3960 nếu chưa có
+□ Chốt transaction state, whole-attempt safety và giới hạn retry/reload theo từng lỗi
 □ Alert: session bị block > 30s, transaction mở > 5 phút
 □ Extended Events session ghi blocked_process_report vào file để điều tra sau
 ```
@@ -654,6 +660,16 @@ BEGIN TRAN;
 COMMIT;   -- lock tự nhả khi transaction kết thúc
 ```
 
+## 14. Feynman: hai session và một invariant
+
+T02 chưa chạy các ca concurrency trên SQL Server. Tự vẽ timeline: amount100; A đọc100, B đọc100, A ghi110 và commit, B ghi120 từ phép tính cũ rồi commit. Giải thích vì sao kết quả120 không tự là130 dù từng UPDATE có khóa; nếu vướng, đọc mục6 và tách read→compute→write khỏi atomic increment.
+
+Dự đoán đổi sang RCSI có tự sửa timeline đó không? Bác bỏ “UPDLOCK loại mọi deadlock”. Biến thể: hai tài khoản phải giữ tổng số dư không âm nhưng mỗi transaction chỉ kiểm tra một snapshot rồi sửa row khác nhau — cần bảo vệ invariant ở phạm vi nào?
+
+??? note "Đối chiếu sau khi tự làm"
+
+    RCSI không tự thêm compare-and-set vào hai lần đọc cũ. Có thể so atomic update, optimistic version predicate và khóa phù hợp transaction boundary; mỗi cách có conflict/blocking/retry cost. UPDLOCK vẫn chịu thứ tự khóa/tài nguyên và lỗi khác. Invariant nhiều row cần xét toàn bộ điều kiện cùng cách phối hợp, không chỉ xung đột cùng một row. Viết lại lời giải, đề xuất hai phương án và interleaving test có thể bác bỏ từng phương án.
+
 ---
 
-*Cập nhật lần cuối: 2026-07-30*
+*Cập nhật lần cuối: 2026-12-11*

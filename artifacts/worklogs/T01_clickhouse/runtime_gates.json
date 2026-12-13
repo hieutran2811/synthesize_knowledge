@@ -1,0 +1,88 @@
+{
+  "created_utc": "2026-12-10T14:34:54.759448+00:00",
+  "results": {
+    "quality_and_runner_tests": {
+      "argv": [
+        "D:\\MyProject\\synthesize_knowledge\\.venv\\Scripts\\python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "scripts/tests",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "test_effective_topology_accepts_the_two_distinct_local_identities (test_clickhouse_lab.LabGuardTests.test_effective_topology_accepts_the_two_distinct_local_identities) ... ok\ntest_effective_topology_rejects_inherited_localhost_cluster (test_clickhouse_lab.LabGuardTests.test_effective_topology_rejects_inherited_localhost_cluster) ... ok\ntest_effective_topology_rejects_wrong_local_replica_identity (test_clickhouse_lab.LabGuardTests.test_effective_topology_rejects_wrong_local_replica_identity) ... ok\ntest_existing_evidence_is_never_overwritten (test_clickhouse_lab.LabGuardTests.test_existing_evidence_is_never_overwritten) ... ok\ntest_failed_daemon_preflight_is_not_a_sql_pass (test_clickhouse_lab.LabGuardTests.test_failed_daemon_preflight_is_not_a_sql_pass) ... ok\ntest_negative_test_rejects_a_connection_error (test_clickhouse_lab.LabGuardTests.test_negative_test_rejects_a_connection_error) ... ok\ntest_negative_test_rejects_a_success_even_if_text_contains_token (test_clickhouse_lab.LabGuardTests.test_negative_test_rejects_a_success_even_if_text_contains_token) ... ok\ntest_negative_test_requires_the_expected_error (test_clickhouse_lab.LabGuardTests.test_negative_test_requires_the_expected_error) ... ok\ntest_no_docker_is_pending_without_starting_services (test_clickhouse_lab.LabGuardTests.test_no_docker_is_pending_without_starting_services) ... ok\ntest_non_lab_project_is_rejected (test_clickhouse_lab.LabGuardTests.test_non_lab_project_is_rejected) ... ok\ntest_reports_redact_admin_secret (test_clickhouse_lab.LabGuardTests.test_reports_redact_admin_secret) ... ok\ntest_stop_with_unknown_outcome_still_attempts_start_fetches (test_clickhouse_lab.LabGuardTests.test_stop_with_unknown_outcome_still_attempts_start_fetches) ... ok\ntest_successful_preflight_does_not_start_sql_without_run (test_clickhouse_lab.LabGuardTests.test_successful_preflight_does_not_start_sql_without_run) ... ok\ntest_timeout_is_unknown_outcome_not_a_successful_deny (test_clickhouse_lab.LabGuardTests.test_timeout_is_unknown_outcome_not_a_successful_deny) ... ok\ntest_duplicate_nested_glossary_is_rejected (test_docs_validator.DocumentationValidatorTests.test_duplicate_nested_glossary_is_rejected) ... ok\ntest_example_glossary_link_inside_code_is_not_navigation (test_docs_validator.DocumentationValidatorTests.test_example_glossary_link_inside_code_is_not_navigation) ... ok\ntest_glossary_filename_in_tree_is_not_a_link (test_docs_validator.DocumentationValidatorTests.test_glossary_filename_in_tree_is_not_a_link) ... ok\ntest_invalid_calendar_date_is_rejected (test_docs_validator.DocumentationValidatorTests.test_invalid_calendar_date_is_rejected) ... ok\ntest_invalid_review_status_is_rejected (test_docs_validator.DocumentationValidatorTests.test_invalid_review_status_is_rejected) ... ok\ntest_sibling_directory_does_not_pass_docs_boundary (test_docs_validator.DocumentationValidatorTests.test_sibling_directory_does_not_pass_docs_boundary) ... ok\ntest_stale_source_count_is_rejected (test_docs_validator.DocumentationValidatorTests.test_stale_source_count_is_rejected) ... ok\ntest_sync_preserves_explicit_date_over_legacy_footer (test_docs_validator.DocumentationValidatorTests.test_sync_preserves_explicit_date_over_legacy_footer) ... ok\ntest_unspecified_scope_remains_a_visible_warning (test_docs_validator.DocumentationValidatorTests.test_unspecified_scope_remains_a_visible_warning) ... ok\ntest_valid_topic_passes (test_docs_validator.DocumentationValidatorTests.test_valid_topic_passes) ... ok\ntest_verified_requires_date (test_docs_validator.DocumentationValidatorTests.test_verified_requires_date) ... ok\ntest_wrong_topic_is_rejected (test_docs_validator.DocumentationValidatorTests.test_wrong_topic_is_rejected) ... ok\ntest_both_actual_and_escaped_tab_metrics_are_understood (test_keeper_faults.KeeperFaultGuards.test_both_actual_and_escaped_tab_metrics_are_understood) ... ok\ntest_fault_failure_always_attempts_to_restore_all_voters (test_keeper_faults.KeeperFaultGuards.test_fault_failure_always_attempts_to_restore_all_voters) ... ok\ntest_fixture_name_cannot_escape_lab_namespace (test_keeper_faults.KeeperFaultGuards.test_fixture_name_cannot_escape_lab_namespace) ... ok\ntest_unknown_write_is_reconciled_after_recovery_without_retry (test_keeper_faults.KeeperFaultGuards.test_unknown_write_is_reconciled_after_recovery_without_retry) ... ok\n\n----------------------------------------------------------------------\nRan 30 tests in 3.500s\n\nOK\n"
+    },
+    "cdc_model_tests": {
+      "argv": [
+        "D:\\MyProject\\synthesize_knowledge\\.venv\\Scripts\\python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "docs/data_pipeline/labs",
+        "-p",
+        "*.py",
+        "-q"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "----------------------------------------------------------------------\nRan 44 tests in 0.002s\n\nOK\n"
+    },
+    "docs_validator": {
+      "argv": [
+        "powershell",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "scripts/Test-Docs.ps1",
+        "-DocsPath",
+        "D:\\MyProject\\synthesize_knowledge\\docs",
+        "-Strict",
+        "-MaxWarningOutput",
+        "0"
+      ],
+      "exit_code": 0,
+      "stdout": "Docs: 407; topics: 21; internal links: 3708\nNeeds review: 362; files over 1000 lines: 71; version-sensitive without sources: 75\nUnspecified version scopes: 317\nWARNING: Suppressed 463 additional warning(s); use the backlog and targeted scans for details.\nValidation passed with 463 warning(s).\n",
+      "stderr": ""
+    },
+    "mkdocs_strict": {
+      "argv": [
+        "D:\\MyProject\\synthesize_knowledge\\.venv\\Scripts\\python.exe",
+        "-X",
+        "utf8",
+        "-m",
+        "mkdocs",
+        "build",
+        "--strict",
+        "--site-dir",
+        "C:\\Users\\Admin\\AppData\\Local\\Temp\\t01-runtime-site-at9wtw3m"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "\n │  ⚠  Warning from the Material for MkDocs team\n │\n │  MkDocs 2.0, the underlying framework of Material for MkDocs,\n │  will introduce backward-incompatible changes, including:\n │\n │  × All plugins will stop working – the plugin system has been removed\n │  × All theme overrides will break – the theming system has been rewritten\n │  × No migration path exists – existing projects cannot be upgraded\n │  × Closed contribution model – community members can't report bugs\n │  × Currently unlicensed – unsuitable for production use\n │\n │  Our full analysis:\n │\n │  https://squidfunk.github.io/mkdocs-material/blog/2026/02/18/mkdocs-2.0/\n\nINFO    -  Cleaning site directory\nINFO    -  Building documentation to directory: C:\\Users\\Admin\\AppData\\Local\\Temp\\t01-runtime-site-at9wtw3m\nINFO    -  Documentation built in 19.10 seconds\n"
+    },
+    "diff_check": {
+      "argv": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "warning: in the working copy of 'docs/MAINTENANCE_BACKLOG.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_engines.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_functions.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_fundamentals.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_ingestion_formats.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_operations.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_performance.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_production.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_query_execution.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_security.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/clickhouse_sql.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/clickhouse/roadmap.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/java/roadmap.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/kafka/roadmap.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/kafka/streams/connect.md', CRLF will be replaced by LF the next time Git touches it\nwarning: in the working copy of 'docs/mongodb/roadmap.md', CRLF will be replaced by LF the next time Git touches it\n"
+    }
+  },
+  "all_passed": true,
+  "site_dir": "C:\\Users\\Admin\\AppData\\Local\\Temp\\t01-runtime-site-at9wtw3m",
+  "note": "Mechanical gates do not independently validate all claims or production SLO."
+}

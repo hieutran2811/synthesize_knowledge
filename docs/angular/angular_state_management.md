@@ -3,7 +3,7 @@ title: "Angular State Management – BehaviorSubject, NgRx, Signals"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -13,11 +13,11 @@ source_count: 0
 > Thuật ngữ: [Glossary](glossary.md).
 
 ## Mục lục
-1. [Vấn đề State Management là gì? (What & Why)](#1-vấn-đề-state-management-là-gì-what--why)
-2. [Pattern 1 – Service + BehaviorSubject](#2-pattern-1--service--behaviorsubject)
-3. [Pattern 2 – NgRx (Full Redux Pattern)](#3-pattern-2--ngrx-full-redux-pattern)
-4. [Pattern 3 – Angular Signals (Angular 16+)](#4-pattern-3--angular-signals-angular-16)
-5. [So sánh & Khi nào dùng cái nào?](#5-so-sánh--khi-nào-dùng-cái-nào)
+1. [Vấn đề State Management là gì? (What & Why)](#1-van-e-state-management-la-gi-what-why)
+2. [Pattern 1 – Service + BehaviorSubject](#2-pattern-1-service-behaviorsubject)
+3. [Pattern 2 – NgRx (Full Redux Pattern)](#3-pattern-2-ngrx-full-redux-pattern)
+4. [Pattern 3 – Angular Signals (Angular 16+)](#4-pattern-3-angular-signals-angular-16)
+5. [So sánh & Khi nào dùng cái nào?](#5-so-sanh-khi-nao-dung-cai-nao)
 
 ---
 

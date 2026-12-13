@@ -3,7 +3,7 @@ title: "Spring Security – Authentication & Authorization"
 topic: java
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 5
@@ -13,14 +13,14 @@ source_count: 5
 > Thuật ngữ: [Glossary](../glossary.md).
 
 ## Mục lục
-1. [Architecture – Security Filter Chain](#1-architecture--security-filter-chain)
-2. [Authentication – Xác Thực](#2-authentication--xác-thực)
-3. [JWT Authentication – Stateless API](#3-jwt-authentication--stateless-api)
-4. [Authorization – Phân Quyền](#4-authorization--phân-quyền)
+1. [Architecture – Security Filter Chain](#1-architecture-security-filter-chain)
+2. [Authentication – Xác Thực](#2-authentication-xac-thuc)
+3. [JWT Authentication – Stateless API](#3-jwt-authentication-stateless-api)
+4. [Authorization – Phân Quyền](#4-authorization-phan-quyen)
 5. [Method Security](#5-method-security)
-6. [OAuth2 / OIDC](#6-oauth2--oidc)
-7. [CSRF, CORS & Security Headers](#7-csrf-cors--security-headers)
-8. [Password Encoding & Crypto](#8-password-encoding--crypto)
+6. [OAuth2 / OIDC](#6-oauth2-oidc)
+7. [CSRF, CORS & Security Headers](#7-csrf-cors-security-headers)
+8. [Password Encoding & Crypto](#8-password-encoding-crypto)
 
 ---
 

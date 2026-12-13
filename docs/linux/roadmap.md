@@ -3,7 +3,7 @@ title: "Roadmap Tổng Hợp Kiến Thức Linux"
 topic: linux
 level: mixed
 review_status: needs_review
-content_updated: 2026-05-09
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -11,6 +11,8 @@ source_count: 0
 # Roadmap Tổng Hợp Kiến Thức Linux
 
 > Thuật ngữ: [Glossary](glossary.md).
+
+> **Trạng thái rà soát 2026-12-10:** dấu ✅ trong mục lục chỉ cho biết đã có nội dung; chưa xác nhận đạt Definition of Done. Ma trận I01–I16 chưa được lập cho chủ đề này; cần rà từng cơ chế, bằng chứng và bài Feynman theo [khung chung](../learning_framework.md). Xem [kết quả audit](../MAINTENANCE_BACKLOG.md#ra-soat-rule-ngay-2026-12-10).
 
 ## Cấu trúc thư mục
 ```
@@ -39,7 +41,7 @@ linux/
 
 ---
 
-## Mục lục đã hoàn thành ✅
+## Mục lục nội dung hiện có
 
 ### Nền tảng Linux
 | STT | Chủ đề | File | Trạng thái |
@@ -57,7 +59,7 @@ linux/
 
 ---
 
-## Chủ đề đã hoàn thành ✅
+## Nội dung hiện có
 
 ### Commands Deep Dive
 | STT | Chủ đề | File | Trạng thái |
@@ -94,7 +96,7 @@ linux/
 ---
 
 ## Chú thích trạng thái
-- ✅ Hoàn thành – đã có file deep dive
+- ✅ Đã có nội dung; trạng thái kiểm chứng xem `review_status` của từng bài.
 - 🔄 Đang làm
 - ⬜ Chưa làm
 

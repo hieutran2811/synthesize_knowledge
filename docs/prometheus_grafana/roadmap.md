@@ -3,7 +3,7 @@ title: "Roadmap – Prometheus & Grafana Knowledge"
 topic: prometheus_grafana
 level: mixed
 review_status: needs_review
-content_updated: 2026-07-30
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -11,6 +11,8 @@ source_count: 0
 # Roadmap – Prometheus & Grafana Knowledge
 
 > Thuật ngữ: [Glossary](glossary.md).
+
+> **Trạng thái rà soát 2026-12-10:** dấu ✅ trong mục lục chỉ cho biết đã có nội dung; chưa xác nhận đạt Definition of Done. Ma trận I01–I16 chưa được lập cho chủ đề này; cần rà từng cơ chế, bằng chứng và bài Feynman theo [khung chung](../learning_framework.md). Xem [kết quả audit](../MAINTENANCE_BACKLOG.md#ra-soat-rule-ngay-2026-12-10).
 
 > Đã chuẩn hóa **39/39 chủ đề**. Baseline hiện tại: **Prometheus 3.13.x**, **Grafana 13.1.x**, **Mimir 3.1.x**, **OpenTelemetry Java 1.64.x / Collector 0.157.x / Semantic Conventions 1.43.x**, **Pyroscope 2.2.x**, **PostgreSQL 18**, **MySQL 8.4 LTS**, **Redis Open Source 8.x**, **Apache Kafka 4.3.x**, **Apache Airflow 3.3.x**, **Apache Spark 4.2.x**, **OpenLineage 1.50.x**, **MLflow 3.x**, **Blackbox Exporter 0.28.x**, tài liệu **Kubernetes 1.36 stable/multi-tenancy/autoscaling/CSI**, **KEDA 2.20**, Elastic/OpenSearch/Ceph hiện hành, NIST CSF 2.0, NIST Privacy Framework, MITRE ATT&CK v18, OCSF, **SLSA 1.2**, **CDEvents 0.5.0**, **FOCUS 1.4**, **SCI 1.1 / ISO/IEC 21031:2024**, W3C Trace Context, FinOps Unit Economics/Sustainability, OpenFeature/OpenGitOps và OpenTelemetry FaaS/GenAI/CI-CD/feature-flag/session/object-store/Elasticsearch conventions hiện hành, Core Web Vitals, Android Vitals và Apple MetricKit hiện hành, **bpftrace 0.24**, **Cilium/Hubble 1.20.x** và **OBI 0.10**.
 
@@ -130,7 +132,7 @@ Không cần học cứng theo số thứ tự. Người mới nên đi:
 
 ## Chú thích trạng thái
 
-- ✅ Hoàn thành – đã refactor theo baseline mục tiêu
+- ✅ Đã có nội dung; trạng thái kiểm chứng xem `review_status` của từng bài.
 - 🟡 Đã có nội dung nhưng cần rà soát/version hóa
 - 🔄 Đang làm
 - ⬜ Chưa làm

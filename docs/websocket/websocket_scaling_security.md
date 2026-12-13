@@ -3,7 +3,7 @@ title: "WebSocket Scaling & Security"
 topic: websocket
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 10
@@ -13,13 +13,13 @@ source_count: 10
 > Thuật ngữ: [Glossary](glossary.md).
 
 ## Mục lục
-1. [Horizontal Scaling – Sticky Sessions vs Stateless](#1-horizontal-scaling--sticky-sessions-vs-stateless)
+1. [Horizontal Scaling – Sticky Sessions vs Stateless](#1-horizontal-scaling-sticky-sessions-vs-stateless)
 2. [Redis Pub/Sub Adapter](#2-redis-pubsub-adapter)
 3. [Nginx WebSocket Proxy](#3-nginx-websocket-proxy)
 4. [Kubernetes WebSocket](#4-kubernetes-websocket)
-5. [Authentication & Authorization](#5-authentication--authorization)
-6. [Rate Limiting & DoS Protection](#6-rate-limiting--dos-protection)
-7. [Origin Validation & Security Headers](#7-origin-validation--security-headers)
+5. [Authentication & Authorization](#5-authentication-authorization)
+6. [Rate Limiting & DoS Protection](#6-rate-limiting-dos-protection)
+7. [Origin Validation & Security Headers](#7-origin-validation-security-headers)
 
 ---
 

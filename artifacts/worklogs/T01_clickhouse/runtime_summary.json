@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-10",
+  "status": "independent_review_accepted_docs_runtime_delta_r6; remaining_scope_pending",
+  "server_version": "25.8.1.5101",
+  "source_tag": "v25.8.1.5101-lts",
+  "digest": "sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a",
+  "final_sql": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+  "sql_input_hashes": "artifacts/worklogs/T01_clickhouse/final_sql_execution.json",
+  "keeper_faults": "artifacts/runs/t01-keeper-faults-2026-12-10-r3/result.json",
+  "keeper_project_image_provenance": "artifacts/runs/t01-runtime-2026-12-10-r2/result.json",
+  "interpretation": {
+    "topology": "Image default localhost alias caused shared DDL worker identity contention; corrected remote_servers topology succeeded on fresh project/volumes. The guard checks effective config, not persistent Keeper metadata. markReplicasActive reads Keeper children then filters local host IDs; changing XML is not cleanup of old Keeper entries.",
+    "readiness": "Keeper voter majority and data replica sessions/insert quorum are separate readiness conditions",
+    "timeout": "C03 no successful caller ACK within 50 seconds, stderr coordination exception; preserved timeout_unknown rather than treating as completed rejection",
+    "reconciliation": "After full recovery: known IDs 0/1/3 count3 sum70; unknown write ID2 count0 on both replicas, never retried; observation is not universal rollback guarantee"
+  },
+  "tests": {
+    "quality_and_runner": 30,
+    "cdc_model": 44
+  },
+  "gates": "artifacts/worklogs/T01_clickhouse/runtime_gates.json",
+  "cleanup": [
+    "artifacts/worklogs/T01_clickhouse/final_sql_execution.json",
+    "artifacts/worklogs/T01_clickhouse/final_teardown.json"
+  ],
+  "remaining": [
+    "C04 lost ACK proxy fault",
+    "C05 initiator queue/power/disk failure",
+    "C06 upgrade/cross-build restore and backup dependency chain",
+    "C07 TLS and alternate access paths",
+    "debugger/source-call trace",
+    "representative performance and IO/spill/concurrency",
+    "multi-shard/Cloud",
+    "actual SQL Server/Debezium/Kafka/Flink/JDBC manifest and production p95 <= 10s"
+  ],
+  "topic_complete": false,
+  "metadata_promoted": false,
+  "independent_review": "artifacts/reviews/T01_clickhouse/2026-12-11-r6/review.json",
+  "latest_docs_gate": "artifacts/worklogs/T01_clickhouse/runtime_recheck_gates.json"
+}

@@ -1,0 +1,813 @@
+{
+  "schema": "independent-topic-review-v1",
+  "topic": "T01_clickhouse",
+  "reviewer_agent": "/root/review_clickhouse_t01",
+  "date": "2026-12-10",
+  "initial_round": 1,
+  "final_round": 3,
+  "independence": "Reviewer did not author/edit scope, spawn agents or operate server/stack/production. This is an expressly authorized new review output.",
+  "scope_manifest": "artifacts/reviews/T01_clickhouse/2026-12-10-r3/manifest.json",
+  "scope_manifest_sha256": "5bafa0cd8b1fabdc378e731cbb5a6a8503fd27275686001616a30b77115eaece",
+  "scope_hashes": [
+    {
+      "path": "artifacts/runs/t01-preflight-2026-12-10-r1/result.json",
+      "sha256": "70961960bc61ba5a8114e31fa522b492daa3b93f89238f70e04cdb0138690ab0",
+      "kind": "review_scope"
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/claims.json",
+      "sha256": "f14bd64c42679f855e9469cd5b58e65ce1ffb35e06e0b06a8d2e6345556466b1",
+      "kind": "review_scope"
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/gates.json",
+      "sha256": "e426120268c70a6bab9aa948812460db26161d8da3d4035c2483eec420e657d5",
+      "kind": "review_scope"
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/inventory.json",
+      "sha256": "56aa76398c1a8c8ea3ef3839106572ed5cf246acb956e23a8d66163f5d931719",
+      "kind": "review_scope"
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/legacy_anchors.json",
+      "sha256": "660cea1adbd1c9f2335296b133bea715328502b6ff37fe8eab6772856764b933",
+      "kind": "review_scope"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "sha256": "38182850aa56a398d26a423b959c54c0a82dd5ba3dd7709852259ecb4787f2b3",
+      "kind": "policy_context"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "sha256": "4a61e2a24c0324868c21548f7729dfa76b8bd8ee7f37b8148c789184bd2f33d9",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_engines.md",
+      "sha256": "a277c9f91ab48e89bec85d01824c470b623970720ab961a8857911db3d5267bd",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_functions.md",
+      "sha256": "f7be21217fd307e45ff1fe5f8c2825a26e31968c43d8c19c969bb732e0624bb1",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_fundamentals.md",
+      "sha256": "4475417c5b10c9f203079d32ce555d20f13baf12cb3b73abba4fb687e994a8ec",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "sha256": "582773eb058ee72396dbbdbce3bdc7becff8b3c11f9ad2c23a8201c348040e63",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_internals_lab.md",
+      "sha256": "6459ca834bd5fe991be2ac0f418c18c38e618a0be3d1689132b4f82a2da27992",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "sha256": "2d3f074d5aa766d55a768ca0086e024537d10614bb76eedce83495fcbd6f0d30",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_operations.md",
+      "sha256": "9afa597524c1d5f55c515d584e329bc24a89a8ac076a5b42592c18331cf510bc",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_performance.md",
+      "sha256": "4663da0625ca601d84c7a9b163de6b60b064f8abf3b6e74be0e70afa69d68d10",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_production.md",
+      "sha256": "d95d94d8c97c438021726a1ccb0ddc1cffc2435c16cdd8ffe0674edb40c72b6d",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_query_execution.md",
+      "sha256": "1bcb7aa034b5862eba64e9dd7ca8c43eaf73c4e792bb49d6b9164e1a28fd09d4",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_reasoning_cases.md",
+      "sha256": "f65170fc7b012b3efc94da62ef49552f71153e5d403c70ddccc32ceea788586a",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_security.md",
+      "sha256": "e1da7faffbd0155909b2a1cdccb0cd41694e92c680ac4c35574eb6eea359f119",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "sha256": "a123ad902fff020a10adfe80e472efb07b0676f4bca48f554cc97f1c2a6cf86d",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_sql.md",
+      "sha256": "a5e3fd82f15ef671d1fda480490e0b47f4f02e8431d28ece9328b52857c685e5",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_storage_internals.md",
+      "sha256": "9e1f53ebe997b637b16b809332916b3cafd6130613c79d2fe6eedfa4f5460e86",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_write_consistency.md",
+      "sha256": "db93b89efeddd37ba12137cba329adad826055b7a5b0d80ab74a38ca58166a26",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/glossary.md",
+      "sha256": "57fb15986d640a7eac442709a910d6fdfa11a1f7f2ddb0a123ad56da69707749",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/01_mergetree.sql",
+      "sha256": "58b4f082876cfe6c24ce9a0817561e8eefaf8de570989841d90a031a43a49225",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/02_mv_versions.sql",
+      "sha256": "d44fae9e78f0e0f7bda919a3e2f50919ddcff2b92e09841b54ecef05a95d9e60",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/03_lifecycle.sql",
+      "sha256": "a9e33430f43cf3309221ecd19d9ea5972fd3dd23a6afc3abfd9755d7a3dca4b5",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/04_indexes_joins.sql",
+      "sha256": "2eca67a788811bd454b4613259dd2e81612b9d23cd8577b2e0d68ab3c464e6ac",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/05_access.sql",
+      "sha256": "9301fbab30a31922e1e7213a2074ca49ba5ed2e77c0ba7a390b644b4b5d40cd7",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/06_backup.sql",
+      "sha256": "520e986654489ffd76973fbfba06570ebcea19d19d00704889180185e20dcb3d",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/07_cluster.sql",
+      "sha256": "9abaa605ac457165a2e10f97290a09b183a39fe5d32b0de120169205327fd2d6",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/compose.yaml",
+      "sha256": "1e19718aba6399a9de32306534ddd175093818a26df5344a3f6c142b4cd73992",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/config/keeper.xml",
+      "sha256": "54b99c7474ac8076dc43f18474822283236aab70eab1b745484c23d844cdd00f",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/config/server.xml",
+      "sha256": "e2173a6e559bdedb21391839917dba47e185f7281e684d9cfb4b4ea84bebdd54",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/labs/run_lab.py",
+      "sha256": "c1cc20ac699b39d7a7434d14de87131fe0fa51649c8f1ec0d2f59fe80b03818c",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/clickhouse/roadmap.md",
+      "sha256": "9583dca64e4795cd3b381474d5125e3ba1dc0a43aae88c762bee6ebbcc1dbcd4",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/contributing.md",
+      "sha256": "7a88a3184cfe813ab7d619069e14447d6c40c29edd6b55509f372c81c4ca57a5",
+      "kind": "policy_context"
+    },
+    {
+      "path": "docs/internal_article_template.md",
+      "sha256": "b171947cd3fec94507bef8e864a8404bf3eca427160e1b73a2265f33a0c37d4c",
+      "kind": "policy_context"
+    },
+    {
+      "path": "docs/learning_framework.md",
+      "sha256": "710c9f1a5adca7fe8da64f1b31eb5f145ef807e6d607f2873ee09fb1ef864541",
+      "kind": "policy_context"
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "2c00f99069caed7a5062feed45ec304cec3fa0579a308451036820b2bd974be3",
+      "kind": "review_scope"
+    },
+    {
+      "path": "docs/rule.md",
+      "sha256": "ed936885dec92b96603438640645edb65b3353d919cf1349dda9c79dbbda3113",
+      "kind": "policy_context"
+    },
+    {
+      "path": "scripts/tests/test_clickhouse_lab.py",
+      "sha256": "56d7a82b70b83944b1e9573d877f26ce2d3497fe47366adb6e462a1293e8b7ce",
+      "kind": "review_scope"
+    }
+  ],
+  "hash_verification": "All42 r1 and all42 r3 hashes independently matched when reviewed. This is the historical r3 snapshot, verified before parent later updated status files; current status changes are rechecked separately in r4.",
+  "file_coverage": [
+    {
+      "path": "artifacts/runs/t01-preflight-2026-12-10-r1/result.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Actual daemon failure, empty image digests/null version/runtime_pending, no SQL/fault output."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/claims.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "31 core claims read against articles; decisive sources independently checked below; all124 reference line locations match r3."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/gates.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Read author validator/build exit0 and prior23/44 offline summaries; 463 repository baseline warnings; no server evidence."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/inventory.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "All16 original dispositions, three additions and11 lab assets reviewed; all stated final scope covered."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/legacy_anchors.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "All89 IDs rendered and substantive section contexts inspected; F03 meaningful target correction verified."
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Full policy: DoD, independent review, source/date discipline and mechanical-gate limits."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Ownership, multi-master, two quorum protocols, Distributed queue/read/DDL and Cloud boundaries."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_engines.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every engine section; key/version/tie/partition/delete, signed delta/state/cancel protocol and integrations."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_functions.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Weighted average/state types, combinators/approximation/arrays/time/conversion and Feynman. F02 corrected."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_fundamentals.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Beginner progression, bounded analogy, workload limits, columnar/access paths, architecture/units. F01 reconciled."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Batch/block/part, size/age buffers, HTTP/JDBC unknown outcome, formats/defaults, token lifetime and schema."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_internals_lab.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every S01-S06/C01 assertion and C02-C07 pending plan, credentials/evidence/cleanup; S01/S02 manual START MERGES correct."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "MV inserted-block trigger/no source-merge undo, backfill fence, partial side effects, mutations/erase/TTL/tombstone replay."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_operations.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Replica/path/DDL diagnostics, readonly recovery, backup cut/base chain, FREEZE, disk headroom and upgrade rollback."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_performance.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Sparse/minmax/set/bloom/text predicates, correlation, materialization/projection choice, JOIN strictness, spill/concurrency and measurement."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_production.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Dimension history/latest, ledger gap, source order, transport ownership, S3 disk/external data, adapters, tenancy/capacity and capstone."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_query_execution.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Complete read/state/output, processor backpressure, PREWHERE/FINAL, JOIN/GLOBAL, memory/cache/logging and Feynman. F01 corrected."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_reasoning_cases.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "All three cases and unsolved variants; independently recalculated 5000 parts/minute, batching and payload300/latest200; choices retain stop/recovery and changed constraints."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_security.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Effective identity/roles/access storage, row-policy settings, writer/view/remote bypass, columns/profiles/TLS/keys/logs. Explicit lab policies avoid unmatched defaults."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Release and pinned write/writer/read/replacement code independently checked. Local commit is not caller ACK or replicated/deployed-runtime proof."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_sql.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "All numeric/null/decimal/time domains, Map/Nested/JSON, array cardinality, window peers, CTE reuse, JOIN/grouping and sampling."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_storage_internals.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every unit, Wide/Compact, serialization/codec, sparse index/key prefix, traces, merge active/inactive state and crash/disk/design limits."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_write_consistency.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Buffer/flush/commit/ACK, finite dedup, timeout, replacement versus insert dedup, replica lag and persistent MV contributions."
+    },
+    {
+      "path": "docs/clickhouse/glossary.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every definition against owning articles; appropriate lookup/navigation scope."
+    },
+    {
+      "path": "docs/clickhouse/labs/01_mergetree.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every statement: equal layouts, count/EXPLAIN, separate version inserts under STOP MERGES; plain3/60 versus FINAL2/50; START MERGES."
+    },
+    {
+      "path": "docs/clickhouse/labs/02_mv_versions.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every statement: compatible sum target; separate versions; source3/300, FINAL2/200 and MV300 before/after source merge; START before OPTIMIZE."
+    },
+    {
+      "path": "docs/clickhouse/labs/03_lifecycle.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every statement: avgState type/weights20, mutations_sync1 before UPDATE/DELETE/TTL; no background deadline/physical erase proof."
+    },
+    {
+      "path": "docs/clickhouse/labs/04_indexes_joins.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every statement; independent shuffled value17 count128, tenant3 count2048/sum104368; projection on/off invariants, ALL200/ANY100 without latest-label claim."
+    },
+    {
+      "path": "docs/clickhouse/labs/05_access.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every statement: public lab-only HOST LOCAL readers, column grants/default role, explicit UInt32 tenant policies and MAX2 setting constraint."
+    },
+    {
+      "path": "docs/clickhouse/labs/06_backup.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every statement: new source/destination, backup before waited UPDATE, RESTORE AS; restored2/30 versus live120 and allowed disk match."
+    },
+    {
+      "path": "docs/clickhouse/labs/07_cluster.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every statement: ON CLUSTER, same replicated path/distinct replica macros, one shard/two replicas; C01 recovery owned by runner."
+    },
+    {
+      "path": "docs/clickhouse/labs/compose.yaml",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Full YAML/merge resolution; five fixed-tag services, project volumes/network, localhost-only published HTTP, replica/voter identities."
+    },
+    {
+      "path": "docs/clickhouse/labs/config/keeper.xml",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Full XML/parse; voter IDs, three raft endpoints, persistent logs/snapshots."
+    },
+    {
+      "path": "docs/clickhouse/labs/config/server.xml",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Full XML/parse; macros/Keeper/authenticated routes/internal_replication/allowed backup disk; disposable non-TLS scope."
+    },
+    {
+      "path": "docs/clickhouse/labs/run_lab.py",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every function: fixed namespace/services/users/no URL/reset, redaction, precise negative token checks, timeout_unknown, preflight/readiness/version/images, dispatch and uncertain-STOP cleanup finally."
+    },
+    {
+      "path": "docs/clickhouse/roadmap.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Full path/inventory and I01-I16; source/runtime/review/competence separate; continuation does not complete topic."
+    },
+    {
+      "path": "docs/contributing.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Full policy: independence, file/Ixx coverage, severity, hash/recheck and accepted_docs versus accepted."
+    },
+    {
+      "path": "docs/internal_article_template.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Full policy: input/state/output, analogy, alternatives, failure, Feynman, experiment/recovery."
+    },
+    {
+      "path": "docs/learning_framework.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Full framework and reasoning/Feynman criteria; all I01-I16 applied by ownership."
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Full backlog: T01 scope/sequential continuation, independent review/runtime closure and historical baseline counts."
+    },
+    {
+      "path": "docs/rule.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Full policy: prerequisites/glossary, clarity, sources/version/date and mechanism/inference/intent."
+    },
+    {
+      "path": "scripts/tests/test_clickhouse_lab.py",
+      "hash_reference": "scope_manifest files[].sha256",
+      "status": "read_and_reviewed",
+      "assessment": "Every test read; all11 independently passed. Mocks cover isolation/preflight/error class/timeout/redaction/STOP recovery/non-overwrite; do not emulate server."
+    }
+  ],
+  "unreviewed_files": [],
+  "dimension_coverage": [
+    {
+      "id": "I01",
+      "owners": "fundamentals/production/cases",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Workload fit and audit/latest/aggregate explicit.",
+      "runtime_pending": "Representative user workload/SLO."
+    },
+    {
+      "id": "I02",
+      "owners": "glossary/sql/engines/functions",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Units/types/time/null/identity coherent; F02 corrected.",
+      "runtime_pending": "Driver/source-schema round-trip."
+    },
+    {
+      "id": "I03",
+      "owners": "cluster/fundamentals/compose/XML",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Data/control/replica/Keeper/Cloud ownership distinct.",
+      "runtime_pending": "Deployed topology/config."
+    },
+    {
+      "id": "I04",
+      "owners": "storage/functions/source/SQL01-04",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Part/mark/block/codec/state/ranges have concrete traces.",
+      "runtime_pending": "File/codec/deviceIO on binary."
+    },
+    {
+      "id": "I05",
+      "owners": "write/query/ingestion/source",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Normal/failure paths separate publication and response.",
+      "runtime_pending": "Query-ID to parts/log/protocol trace."
+    },
+    {
+      "id": "I06",
+      "owners": "performance/functions/query/SQL04",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Algorithm choice preserves grain/strictness; correlation/cost counterexamples.",
+      "runtime_pending": "Optimizer/skew/concurrency/spill."
+    },
+    {
+      "id": "I07",
+      "owners": "lifecycle/engines/SQL02-03",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "MV/backfill/mutation/TTL/tombstone/reclaim separated.",
+      "runtime_pending": "Actual lifecycle/erase experiments."
+    },
+    {
+      "id": "I08",
+      "owners": "engines/write/lifecycle/security",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Atomicity scope, finite dedup, key/version/tie/delete/side effects bounded.",
+      "runtime_pending": "Concurrent interleavings/ACK loss/replay."
+    },
+    {
+      "id": "I09",
+      "owners": "cluster/operations/SQL07/runner",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Two quorums, replication/routing/DDL/queue not conflated.",
+      "runtime_pending": "C01-C05 plus multi-shard/network/power/disk."
+    },
+    {
+      "id": "I10",
+      "owners": "performance/production/cases",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Groups/bytes/parts/concurrency/disk/catch-up models conditional.",
+      "runtime_pending": "Measured representative resources."
+    },
+    {
+      "id": "I11",
+      "owners": "operations/lifecycle/lab/SQL06",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "RPO/RTO/cut/chain/non-undoing rollback/cleanup clear.",
+      "runtime_pending": "Restore/crash/power/disk/dependency drills."
+    },
+    {
+      "id": "I12",
+      "owners": "security/SQL05/runner/config",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Identity/role/columns/rows/alternate paths/TLS distinct.",
+      "runtime_pending": "S05/C07 actual denies/bypass/TLS."
+    },
+    {
+      "id": "I13",
+      "owners": "query/operations/performance/lab",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Competing causes and plan/logical bytes/deviceIO separated.",
+      "runtime_pending": "Actual logs/dashboard/probes."
+    },
+    {
+      "id": "I14",
+      "owners": "source/operations/lab",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Historical source distinct from requested image/digest/deployment.",
+      "runtime_pending": "Actual build/digest/settings and C06."
+    },
+    {
+      "id": "I15",
+      "owners": "ingestion/production/lifecycle",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Transport/schema/fences/latest/delta/rebuild ownership explicit.",
+      "runtime_pending": "User JAR/driver manifest/T04 E2E."
+    },
+    {
+      "id": "I16",
+      "owners": "source/lab/tests/cases",
+      "status": "content_reviewed_accepted_docs",
+      "assessment": "Pinned reading/fixtures/guards present; no invented runtime/competence.",
+      "runtime_pending": "Actual S/C output/interpretation/learner work."
+    }
+  ],
+  "sources_independently_checked": [
+    {
+      "url": "https://github.com/ClickHouse/ClickHouse/releases/tag/v25.8.1.5101-lts",
+      "check": "Release links exact commit4f2b50b8c9293522f2e9b593de8f709290fa8312; historical only.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/ClickHouse/ClickHouse/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeSink.cpp",
+      "check": "consume/partition/temp/finalize/commitPart/cancel/log-only-if-added; local path not caller ACK.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/ClickHouse/ClickHouse/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeDataWriter.cpp",
+      "check": "Metadata/scatter partitions, sorted temp part and optimize_on_insert; no fixed request=part.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/ClickHouse/ClickHouse/v25.8.1.5101-lts/src/Processors/QueryPlan/ReadFromMergeTree.cpp",
+      "check": "Analysis/limits/selected ranges/marks and spreading strategies.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/ClickHouse/ClickHouse/v25.8.1.5101-lts/src/Processors/Merges/Algorithms/ReplacingSortedAlgorithm.cpp",
+      "check": "Sorting-column grouping, non-strict version/tie comparison and delete/cleanup branches; no general MV undo.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/ClickHouse/ClickHouse/v25.8.1.5101-lts/src/Access/RowPolicyCache.cpp",
+      "check": "Permissive OR/restrictive AND with users_without_row_policies_can_read_rows branch and enabled-role scope.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/ClickHouse/ClickHouse/v25.8.1.5101-lts/docker/server/entrypoint.sh",
+      "check": "Lab USER/PASSWORD/DEFAULT_ACCESS_MANAGEMENT and disk handling supported.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/ClickHouse/ClickHouse/v25.8.1.5101-lts/src/Backups/BackupImpl.cpp",
+      "check": "Base-backed entry requires available correct base; missing/wrong base errors.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://clickhouse.com/docs/concepts/features/materialized-views/incremental-materialized-view",
+      "check": "Inserted-block trigger/target explains no source-merge retraction.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree",
+      "check": "Key/version/delete retention/cleanup, crosschecked pinned code.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://clickhouse.com/docs/reference/functions/aggregate-functions/combinators",
+      "check": "uniqArray distinct across elements; Array before If; State/Merge interfaces.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts",
+      "check": "Flush-wait versus buffer ACK; no current post25.8 defaults imported.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication",
+      "check": "Async multi-master/replica transfer/quorum scope.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://clickhouse.com/docs/reference/engines/table-engines/special/distributed",
+      "check": "Initiator queue/fsync versus underlying MergeTree; no completeness/freshness inference.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://clickhouse.com/docs/reference/statements/create/row-policy",
+      "check": "Explicit policies/enabled roles/read-only trust and bypass boundaries.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://clickhouse.com/docs/reference/statements/create/settings-profile",
+      "check": "User/role target and value/MAX syntax; actual deny pending.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://clickhouse.com/docs/reference/statements/alter/update",
+      "check": "Classic mutation/key restrictions/mutations_sync versus upstream transaction/rollback.",
+      "date": "2026-12-10"
+    },
+    {
+      "url": "https://clickhouse.com/docs/concepts/features/backup-restore/local-disk",
+      "check": "Allowed disk, RESTORE AS and base dependency match lab/runbook.",
+      "date": "2026-12-10"
+    }
+  ],
+  "fact_inference_intent": "Pinned-code/official contracts are separate from arithmetic/workload inferences. Storage tradeoffs explicitly avoid invented historical designer intent. Current docs do not establish all25.8 defaults or user deployment.",
+  "feynman_counterexamples": [
+    "Every explanatory article task/reread pointer/prediction/false statement/changed condition/separated comparison reviewed; roadmap/glossary appropriately lookup/navigation.",
+    "Independently recalculated cases/SQL04 and averages: [10]+[20,30]=20, not mean(10,25)=17.5; [1,1,100]+[2]=26.",
+    "Shuffled values widen minmax ranges; index presence does not prove pruning; projection answer equality does not prove selection.",
+    "Independent variant: id7 A100v1 -> B120v2 -> stale A100v1 has latest B120, while payload MV may retain A200/B120. Delete needs marker/fence against stale replay; replacement does not undo target.",
+    "Timeout after commit/lost response is not rollback; lagging read not missing-write proof; insert quorum not arbitrary read guarantee.",
+    "Alternative role/object/remote identity is another access path; source policy not writer constraint or recovery of tenant grain lost in aggregate.",
+    "No learner submissions/runtime observations/transfer results; learner competence not assessed."
+  ],
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "P2",
+      "r1_locations": [
+        "clickhouse_query_execution.md:185",
+        "clickhouse_fundamentals.md:176"
+      ],
+      "rule": "Accurate source/evidence scope and clear navigation.",
+      "evidence": "Closing text denied pinned source trace despite existing linked walkthrough.",
+      "impact": "Conflated source reading with absent binary/runtime trace.",
+      "requested_fix": "State source-reading exists and runtime trace pending; link pinned walkthrough.",
+      "author_response": "Reconciled both paragraphs; master URLs only search entry points.",
+      "reviewer_confirmation": "Re-read final paragraphs/source and independent pinned release/code.",
+      "status": "closed_verified_r3"
+    },
+    {
+      "id": "F02",
+      "severity": "P2",
+      "r1_locations": [
+        "clickhouse_functions.md:43"
+      ],
+      "rule": "Precise easy explanation/I02-I06 semantics.",
+      "evidence": "uniqArray element-count wording omitted distinctness; [1,1]/[1,2] has4 elements but2 distinct.",
+      "impact": "Could teach total-element cardinality.",
+      "requested_fix": "Explicit distinctness and counterexample.",
+      "author_response": "Clarified table, example and unsolved [1,1]/[1,1] variant as unexecuted prediction.",
+      "reviewer_confirmation": "Re-read section2; official combinator contract/arithmetic match.",
+      "status": "closed_verified_r3"
+    },
+    {
+      "id": "F03",
+      "severity": "P2",
+      "r1_locations": [
+        "clickhouse_security.md:18",
+        "clickhouse_security.md:22",
+        "other substantive legacy spans near article starts"
+      ],
+      "rule": "Useful canonical/legacy navigation, not only ID existence.",
+      "evidence": "#network/#at-rest landed at start away from TLS/Encryption.",
+      "impact": "Structural anchor check overstated meaningful navigation.",
+      "requested_fix": "Move substantive IDs to canonical content; landing/contents may remain landing anchors.",
+      "author_response": "Moved33 IDs/updated mappings; in-transit to security8 and at-rest to9.",
+      "reviewer_confirmation": "Rendered89 IDs and inspected each substantive owning-section context, including transit/network8, at-rest9 and function state/catalog/array/conversion.",
+      "status": "closed_verified_r3"
+    }
+  ],
+  "additional_recheck": "S01/S02 manual START MERGES names correct ch1 tables and admits killed multiquery has no finally guarantee; C01 has START FETCHES finally plus manual recovery.",
+  "commands_and_observations": [
+    {
+      "command": "Batched Get-Content -Encoding utf8; Get-FileHash SHA256 against r1",
+      "result": "All42 initial hashes match; full scope reviewed."
+    },
+    {
+      "command": "python -B -m unittest discover -s scripts/tests -p test_clickhouse_lab.py -v",
+      "result": "WindowsApps interpreter failed to start; no test result."
+    },
+    {
+      "command": ".\\.venv\\Scripts\\python.exe -B -m unittest discover -s scripts/tests -p test_clickhouse_lab.py -v",
+      "result": "Exit0; 11guards passed in0.008s; subprocess/Docker mocked, no server."
+    },
+    {
+      "command": "Read-only inline Python -B: hashlib/json/ast/ElementTree/yaml/Markdown and fixture arithmetic",
+      "result": "r1/r3 all42 hashes matched; JSON/PythonAST/XML/YAML parse;5 services fixed tag;89 IDs render;124 reference lines match; sum104368/count128 independently computed."
+    },
+    {
+      "command": "Read-only r1/r3 hash compare and per-alias owning-H2 enumeration",
+      "result": "15paths changed; first Unicode print hit cp1252 error after successful hashes; ASCII-escaped rerun completed all89 contexts."
+    },
+    {
+      "command": "web open/find/click on listed official release, pinned source and official docs",
+      "result": "Decisive paths independently checked; no checkout/build/debugger/server."
+    },
+    {
+      "command": "Read final r3 gates.json",
+      "result": "Author validator/build strict exit0;463baseline warnings; prior23/44 offline summaries. Reviewer did not rerun full repository validator/build/CDC suite."
+    }
+  ],
+  "limits": [
+    "No compose up, SQL/server execution, fault, actual digest inspection, TLS, restore drill, power-loss or production action.",
+    "Preflight daemon failure/no actual version/digests. WSL enumeration denial supplied as environment limit; no bypass attempted.",
+    "Static syntax/config and mocks do not prove runtime/permissions/planner/durability/performance/recovery timing.",
+    "Decisive sources checked, not every external URL. URL/heading/anchor/gate counts alone do not prove mechanism.",
+    "Historical v25.8.1.5101-lts commit4f2b50b8c9293522f2e9b593de8f709290fa8312 is not latest/recommendation/user binary.",
+    "Historical acceptance applies exact42 r3 hashes. Later content/version/invariant changes require diff/impact review."
+  ],
+  "runtime_pending": [
+    {
+      "ids": "S01-S06",
+      "dependency": "Authorized disposable Docker/Compose, machine/resources manifest and new evidence/project",
+      "required": "Actual build/digests/DDL/settings/SQL stdout-stderr-exit/interpretation; access denials and backup-cut restore."
+    },
+    {
+      "ids": "C01-C05",
+      "dependency": "Disposable replica/Keeper and appropriate bounded proxy/network/process/power/disk environment",
+      "required": "Per-node writes/reads/queues/sessions/unknown outcomes, recovery and row/version/MV reconciliation. C01 cannot pass other cases."
+    },
+    {
+      "ids": "C06-C07",
+      "dependency": "Pinned from/to builds/backup chain, CA/certs and alternate local/remote/view/dictionary identities",
+      "required": "Compatibility/replay/restore and correctly caused TLS/permission/bypass denials."
+    },
+    {
+      "ids": "performance/codec/JOIN spill/query cache",
+      "dependency": "Representative data/hardware/storage/cache/concurrency/settings",
+      "required": "Correctness plus EXPLAIN/bytes/CPU/RAM/deviceIO/latency and selection/freshness interpretation."
+    },
+    {
+      "ids": "user deployment/T04",
+      "dependency": "Confirmed SQLServer/Debezium/Kafka/Flink/JAR/JDBC/CH manifest and staging/cohorts",
+      "required": "Appropriate E01-E24/replay/update/delete/group-change correctness and measured p95 commit-to-correct-query<=10s, not ACK inference."
+    }
+  ],
+  "verdict": "accepted_docs",
+  "open_blocking_findings": 0,
+  "open_nonblocking_findings": 0,
+  "verdict_reason": "Complete file/I01-I16 content scope reviewed; no P0/P1 found; F01-F03 corrected/confirmed on r3. Runtime absent: not accepted runtime/topic completion/learner competence.",
+  "continuation_condition": "Retain named runtime_pending experiments/dependencies/owner/rerun conditions in roadmap/backlog when moving to next topic; no T01 complete or mass verified promotion."
+}

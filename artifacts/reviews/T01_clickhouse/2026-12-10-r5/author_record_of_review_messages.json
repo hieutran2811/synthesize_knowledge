@@ -1,0 +1,33 @@
+{
+  "recorded_by": "/root",
+  "reviewer": "/root/review_clickhouse_t01",
+  "record_type": "Author transcription of reviewer messages; NOT the reviewer final report or acceptance",
+  "review_interrupted": "Reviewer turn ended at usage limit before final JSON report; no acceptance inferred",
+  "manifest": "artifacts/reviews/T01_clickhouse/2026-12-10-r5/manifest.json",
+  "findings": [
+    {
+      "id": "F04",
+      "priority": "P2",
+      "file": "docs/clickhouse/clickhouse_internals_lab.md",
+      "issue": "Historical Keeper r1 output only recorded successful compose start; paragraph incorrectly claimed both r1 and r2 included voter/data-session health probes.",
+      "author_fix": "Clarified r1 records compose start only; r2 has readiness/session probes. Original outputs unchanged.",
+      "status": "author_fixed_pending_independent_recheck"
+    },
+    {
+      "id": "F05",
+      "priority": "P1",
+      "file": "docs/clickhouse/clickhouse_internals_lab.md",
+      "issue": "Pinned DDLWorker trace incorrectly described initializeReplication as collecting local IDs. It creates dirs for all configured host IDs; markReplicasActive reads Keeper children then filters local host/port. Persistent old Keeper entries need not disappear when XML changes.",
+      "author_fix": "Corrected trace and fresh-project/volume scope; stated topology guard is not Keeper metadata audit or cleanup. Reconciled cluster article, C32 claim and runtime summary.",
+      "status": "author_fixed_pending_independent_recheck"
+    },
+    {
+      "id": "F06",
+      "priority": "P2",
+      "file": "docs/clickhouse/clickhouse_reasoning_cases.md",
+      "issue": "Opening blanket no-runtime statement contradicted the S02 observed-result paragraph.",
+      "author_fix": "Separated fictional capacity/workload examples from the S02 runtime counterexample.",
+      "status": "author_fixed_pending_independent_recheck"
+    }
+  ]
+}

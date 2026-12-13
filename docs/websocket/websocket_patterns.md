@@ -3,7 +3,7 @@ title: "WebSocket Real-world Patterns"
 topic: websocket
 level: mixed
 review_status: needs_review
-content_updated: null
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -14,11 +14,11 @@ source_count: 0
 
 ## Mục lục
 1. [Chat Application](#1-chat-application)
-2. [Live Dashboard – Metrics & Stock Ticker](#2-live-dashboard--metrics--stock-ticker)
-3. [Collaborative Editing – CRDT/OT Concepts](#3-collaborative-editing--crdtot-concepts)
-4. [Presence System – Online Users](#4-presence-system--online-users)
-5. [Pub/Sub với Rooms & Topics](#5-pubsub-với-rooms--topics)
-6. [Notification System – Fan-out](#6-notification-system--fan-out)
+2. [Live Dashboard – Metrics & Stock Ticker](#2-live-dashboard-metrics-stock-ticker)
+3. [Collaborative Editing – CRDT/OT Concepts](#3-collaborative-editing-crdtot-concepts)
+4. [Presence System – Online Users](#4-presence-system-online-users)
+5. [Pub/Sub với Rooms & Topics](#5-pubsub-voi-rooms-topics)
+6. [Notification System – Fan-out](#6-notification-system-fan-out)
 
 ---
 

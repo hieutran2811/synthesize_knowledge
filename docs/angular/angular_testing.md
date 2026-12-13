@@ -3,7 +3,7 @@ title: "Angular Testing – Deep Dive (Unit, HTTP, Harness, Marble, E2E)"
 topic: angular
 level: mixed
 review_status: needs_review
-content_updated: 2026-06-04
+content_updated: 2026-12-10
 last_verified: null
 version_scope: "unspecified"
 source_count: 0
@@ -15,16 +15,16 @@ source_count: 0
 > Bổ trợ cho [angular_performance_production.md](angular_performance_production.md) (đã chạm TestBed/Cypress). File này đi sâu: TestBed, ComponentFixture, spies, HttpTestingController, CDK Harness, marble testing, async, signals, E2E.
 
 ## Mục lục
-1. [Testing pyramid & công cụ (What & Why)](#1-testing-pyramid--công-cụ)
-2. [TestBed & ComponentFixture](#2-testbed--componentfixture)
-3. [Service & Spies/Mocks](#3-service--spiesmocks)
+1. [Testing pyramid & công cụ (What & Why)](#1-testing-pyramid-cong-cu)
+2. [TestBed & ComponentFixture](#2-testbed-componentfixture)
+3. [Service & Spies/Mocks](#3-service-spiesmocks)
 4. [HttpTestingController](#4-httptestingcontroller)
-5. [Async: fakeAsync/tick & waitForAsync](#5-async-fakeasynctick--waitforasync)
+5. [Async: fakeAsync/tick & waitForAsync](#5-async-fakeasynctick-waitforasync)
 6. [CDK Component Harnesses](#6-cdk-component-harnesses)
 7. [Marble Testing (RxJS)](#7-marble-testing)
-8. [Testing Signals & Zoneless](#8-testing-signals--zoneless)
-9. [E2E: Playwright & Cypress](#9-e2e-playwright--cypress)
-10. [Best Practices & Trade-offs](#10-best-practices--trade-offs)
+8. [Testing Signals & Zoneless](#8-testing-signals-zoneless)
+9. [E2E: Playwright & Cypress](#9-e2e-playwright-cypress)
+10. [Best Practices & Trade-offs](#10-best-practices-trade-offs)
 
 ---
 

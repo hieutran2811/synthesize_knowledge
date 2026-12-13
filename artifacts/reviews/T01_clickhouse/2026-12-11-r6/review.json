@@ -1,0 +1,742 @@
+{
+  "schema": "independent-runtime-delta-review-v1",
+  "topic": "T01_clickhouse",
+  "reviewer_agent": "/root/review_clickhouse_t01",
+  "date": "2026-12-11",
+  "round": 6,
+  "scope_manifest": "artifacts/reviews/T01_clickhouse/2026-12-11-r6/manifest.json",
+  "scope_manifest_sha256": "f7093393e16c59375b0160eaed3fd9ed2095bf4fe8af01aa296b772e6dc17e18",
+  "hashes_verified": 59,
+  "prior_full_review": "artifacts/reviews/T01_clickhouse/2026-12-10-r3/review.json",
+  "prior_status_recheck": "artifacts/reviews/T01_clickhouse/2026-12-10-r4/review.json",
+  "verdict": "accepted_docs",
+  "state": "final",
+  "reason": "F04/P2, F05/P1 and F06/P2 independently verified closed on r6. Full stated delta and evidence/provenance checks completed; no additional blocking finding found. Existing remaining runtime/deployment experiments prevent accepted/topic-complete status.",
+  "runtime_review_is_read_only": true,
+  "docker_executed_by_reviewer": false,
+  "scope_edits_by_reviewer": false,
+  "findings": [
+    {
+      "id": "F04",
+      "severity": "P2",
+      "location_r6": "docs/clickhouse/clickhouse_internals_lab.md:128",
+      "rule": "docs/rule.md precise mechanisms, source/evidence separation; docs/contributing.md DoD and independent recheck.",
+      "evidence": "Failed Keeper r1 ended with compose start; unlike r2 it had no post-start voter/data-session probes.",
+      "impact": "Original paragraph generalized recovery proof to both attempts.",
+      "requested_fix": "Separate successful start request from measured health; preserve historical output.",
+      "author_response": "Applied in r6; historical outputs/code/config retained.",
+      "reviewer_confirmation": "Read r1/r2 event streams and corrected r6 paragraph; only r2 is credited with health probes.",
+      "status": "closed_verified_r6"
+    },
+    {
+      "id": "F05",
+      "severity": "P1",
+      "location_r6": "docs/clickhouse/clickhouse_internals_lab.md:124",
+      "rule": "docs/rule.md precise mechanisms, source/evidence separation; docs/contributing.md DoD and independent recheck.",
+      "evidence": "Pinned DDLWorker.cpp:1166-1175 collects all configured host IDs and creates directories; 1222-1258 reads Keeper children, filters local host/port, creates ephemeral active.",
+      "impact": "Earlier trace incorrectly collected local IDs at initializeReplication and implied replace config fixed persistent old Keeper IDs.",
+      "requested_fix": "Correct both stages and fresh-project scope; reconcile cluster/C32/summary, no arbitrary metadata deletion.",
+      "author_response": "Applied in r6; historical outputs/code/config retained.",
+      "reviewer_confirmation": "Read corrected lab/cluster/summary and C32; retained-metadata counterexample is explicit and matches independently read pinned source.",
+      "status": "closed_verified_r6"
+    },
+    {
+      "id": "F06",
+      "severity": "P2",
+      "location_r6": "docs/clickhouse/clickhouse_reasoning_cases.md:16",
+      "rule": "docs/rule.md precise mechanisms, source/evidence separation; docs/contributing.md DoD and independent recheck.",
+      "evidence": "Opening blanket no-runtime statement conflicted with observed S02 result.",
+      "impact": "Confused fictional capacity numbers with the real MV/version counterexample.",
+      "requested_fix": "State capacity/workload fictional; explicitly except observed S02.",
+      "author_response": "Applied in r6; historical outputs/code/config retained.",
+      "reviewer_confirmation": "Read corrected introduction and S02 section; output reference remains scoped and coherent.",
+      "status": "closed_verified_r6"
+    }
+  ],
+  "file_coverage": [
+    {
+      "path": "CONTRIBUTING.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Full policy: DoD, independent review, source/date discipline and mechanical-gate limits."
+    },
+    {
+      "path": "artifacts/reviews/T01_clickhouse/2026-12-10-r5/author_record_of_review_messages.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "added",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read all three transcribed findings and explicit interrupted/no-acceptance disclaimer; this is author history, not the basis for reviewer closure or verdict."
+    },
+    {
+      "path": "artifacts/runs/t01-keeper-faults-2026-12-10-r1/result.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read failed C02: Keeper roles alone did not yield two active data replicas; final event only records successful compose start. No post-start health probe is credited after F04 fix."
+    },
+    {
+      "path": "artifacts/runs/t01-keeper-faults-2026-12-10-r2/result.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read successful C02, C03 caller timeout with coordination stderr, finally start and subsequent voter/data-session probes. Overall remains failed and is not silently converted to pass."
+    },
+    {
+      "path": "artifacts/runs/t01-keeper-faults-2026-12-10-r3/result.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read final bounded fault sequence: exact runner/config input hashes, project runtime2, one C03 attempt, timeout_unknown despite KEEPER_EXCEPTION stderr, recovery readiness on both replicas, known-write assertion and two observed id2 zero counts; no retry."
+    },
+    {
+      "path": "artifacts/runs/t01-preflight-2026-12-10-r1/result.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Actual daemon failure, empty image digests/null version/runtime_pending, no SQL/fault output."
+    },
+    {
+      "path": "artifacts/runs/t01-runtime-2026-12-10-planning/predictions.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read pre-run predictions, environment and original input hashes. The seven SQL hashes remain unchanged; original server.xml hash equals the preserved pre-fix XML and r4 baseline. Predictions are distinguished from later observations."
+    },
+    {
+      "path": "artifacts/runs/t01-runtime-2026-12-10-r1/diagnostics.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read effective default/localhost topology, DDL statuses and two ephemeral-identity error lines; diagnosis is scoped to this lab and interpreted with pinned DDLWorker source."
+    },
+    {
+      "path": "artifacts/runs/t01-runtime-2026-12-10-r1/result.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read failed run events/payloads: S01-S06 successful, specific security denials recorded, inherited topology and DDL timeout_unknown. Overall status remains failed; later successes do not rewrite it."
+    },
+    {
+      "path": "artifacts/runs/t01-runtime-2026-12-10-r1/server.before.xml",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Parsed preserved pre-fix XML; SHA256 matches old reviewed server.xml. It lacks whole remote_servers replacement, making inherited image cluster children relevant."
+    },
+    {
+      "path": "artifacts/runs/t01-runtime-2026-12-10-r2/result.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read successful seven-fixture/C01 event payloads, both topology probes, version and raw image RepoDigest inspection. Runtime2 is the separate existing stack used by Keeper fault runs."
+    },
+    {
+      "path": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read final SQL events and independently crosschecked all seven exits, eight precise denials, pruning/projection/MV/backup assertions, C01 ordering and numeric payloads. Both node topology probes precede first fixture write."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/claims.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "changed",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Reviewed 34 core claims and all 127 reference line mappings. C32 source stages/fresh-project/persistent-entry caveat now correct; C33 readiness and C34 no-universal-rollback scoped. Partial fixture observations do not certify entire claims/defaults."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/final_sql_execution.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Verified all 12 current asset hashes against before-run ledger; project/runtime3 agrees with final result. Read runtime2 container provenance/teardown and final SQL process exit 0; no merge of Keeper/runtime3 into one run."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/final_teardown.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read exact project runtime3 docker compose down argv, exit 0 and removal log. No --volumes requested; no independent Docker/storage inspection was performed by reviewer."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/gates.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Read author validator/build exit0 and prior23/44 offline summaries; 463 repository baseline warnings; no server evidence."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/inventory.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read final 19 dispositions, new Keeper harness asset and runtime provenance. Original content acceptance is distinct from pending delta review; production manifest unknown and topic_complete=false."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/legacy_anchors.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "All89 IDs rendered and substantive section contexts inspected; F03 meaningful target correction verified."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/runtime_gates.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read complete author test/validator/build/diff records: 30 quality/runner plus 44 CDC offline tests; strict validator/build/diff exit 0, 463 baseline warnings. Counts are not mechanism/runtime proof."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/runtime_recheck_gates.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "added",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read post-F04-F06 validator/build/diff records, all exit 0; explicitly links unchanged-code offline evidence. Not represented as new SQL execution."
+    },
+    {
+      "path": "artifacts/worklogs/T01_clickhouse/runtime_summary.json",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "changed",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read corrected fresh-project topology diagnosis and metadata-guard limit; separates voter/data readiness, C03 unknown outcome/count observation, projects, partial runtime and remaining cases. topic_complete and metadata_promoted remain false."
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read T01 runtime/evidence/status deltas and pending checklist. Historical audit remains historical; content acceptance is separate from incomplete C04-C07/deployment evidence."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "changed",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read runtime/config/readiness deltas and F05 reconciliation. Distinct Keeper/data quorum, fresh-project identity result and retained Keeper children caveat are accurate; arbitrary read consistency/multi-shard not certified."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_engines.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read observed S01/S02 evidence updates; plain/FINAL and MV target behavior are supported, while all other engine/key/partition/tie cases retain their own proof requirements."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_functions.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read state/S03 evidence scope and retained unexecuted inline examples. Weighted average fixture observation does not certify every combinator/type or distinct algorithm."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_fundamentals.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read evidence handoff: real SQL/EXPLAIN/native restore/replica lag is separated from missing debugger/source-to-binary trace and user deployment."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Reviewed evidence/version context with prior full content: no actual JDBC artifact or producer/HTTP ACK/freshness guarantee is inferred from native lab fixtures."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_internals_lab.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "changed",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read full runtime observation/recovery/source sections and rechecked F04/F05. Tables match actual outputs; failed histories preserved, XML fix limited to fresh stack, C03 unknown outcome not C04/lost-ACK or rollback proof."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read S02/S03 scope update: MV/state/classic mutation/forced TTL observed; lightweight delete/cleanup/background deadline and complete erase remain untested."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_operations.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read native restore/replica-lag evidence scope; single tiny backup cut is separate from RPO/RTO, base-chain, cross-build, power/disk-loss and production recovery."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_performance.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read minmax/projection observation updates and comparison limits. Raw EXPLAIN proves selected granules/this projection choice; it is not latency, device IO, spill/concurrency or optimizer-wide proof."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_production.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Reviewed runtime boundary with prior full design/capstone: no native fixture is promoted to actual source/JDBC/adapter manifest, E2E exactly-once or p95 compliance."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_query_execution.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Complete read/state/output, processor backpressure, PREWHERE/FINAL, JOIN/GLOBAL, memory/cache/logging and Feynman. F01 corrected."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_reasoning_cases.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "changed",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Verified F06 introduction now excepts observed S02 while capacity/workload examples remain hypothetical; S02 300/200/source-merge target invariant agrees with final output."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_security.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read S05 local-path scope; real positive row checks and precise column/write/admin/setting denials do not imply TLS, remote/view/dictionary, role combination or cross-node access storage correctness."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read evidence reconciliation: source reading and matching-release server output are distinct from actual branch/call trace or confirmed user binary; no debugger claim added."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_sql.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read type/example scope: lab fixture execution does not certify every inline SQL/JSON/type/driver round-trip example."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_storage_internals.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Every unit, Wide/Compact, serialization/codec, sparse index/key prefix, traces, merge active/inactive state and crash/disk/design limits."
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_write_consistency.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read S02/S03 evidence handoff; MV/classic mutation observations do not certify ACK-loss, fsync, async buffering or untested background deadlines."
+    },
+    {
+      "path": "docs/clickhouse/glossary.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Every definition against owning articles; appropriate lookup/navigation scope."
+    },
+    {
+      "path": "docs/clickhouse/labs/01_mergetree.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Every statement: equal layouts, count/EXPLAIN, separate version inserts under STOP MERGES; plain3/60 versus FINAL2/50; START MERGES."
+    },
+    {
+      "path": "docs/clickhouse/labs/02_mv_versions.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Every statement: compatible sum target; separate versions; source3/300, FINAL2/200 and MV300 before/after source merge; START before OPTIMIZE."
+    },
+    {
+      "path": "docs/clickhouse/labs/03_lifecycle.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Every statement: avgState type/weights20, mutations_sync1 before UPDATE/DELETE/TTL; no background deadline/physical erase proof."
+    },
+    {
+      "path": "docs/clickhouse/labs/04_indexes_joins.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Every statement; independent shuffled value17 count128, tenant3 count2048/sum104368; projection on/off invariants, ALL200/ANY100 without latest-label claim."
+    },
+    {
+      "path": "docs/clickhouse/labs/05_access.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Every statement: public lab-only HOST LOCAL readers, column grants/default role, explicit UInt32 tenant policies and MAX2 setting constraint."
+    },
+    {
+      "path": "docs/clickhouse/labs/06_backup.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Every statement: new source/destination, backup before waited UPDATE, RESTORE AS; restored2/30 versus live120 and allowed disk match."
+    },
+    {
+      "path": "docs/clickhouse/labs/07_cluster.sql",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Every statement: ON CLUSTER, same replicated path/distinct replica macros, one shard/two replicas; C01 recovery owned by runner."
+    },
+    {
+      "path": "docs/clickhouse/labs/compose.yaml",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Full YAML/merge resolution; five fixed-tag services, project volumes/network, localhost-only published HTTP, replica/voter identities."
+    },
+    {
+      "path": "docs/clickhouse/labs/config/keeper.xml",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Full XML/parse; voter IDs, three raft endpoints, persistent logs/snapshots."
+    },
+    {
+      "path": "docs/clickhouse/labs/config/server.xml",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read full config delta: remote_servers replace attribute replaces inherited children; only t01/ch1/ch2 remain in observed effective topology. It neither audits nor removes pre-existing Keeper host directories."
+    },
+    {
+      "path": "docs/clickhouse/labs/run_keeper_faults.py",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read full new harness: fixed project/fixture namespace, no up/reset, only fixed voter stop/start, bounded voter and data-session readiness, uncertain STOP covered by finally, C03 completed error versus timeout_unknown, recovery and one-attempt reconciliation. Process kill/manual recovery limits documented."
+    },
+    {
+      "path": "docs/clickhouse/labs/run_lab.py",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read every changed code path in context: query timeout forwarded to command, fixed namespace/identities retained, both-node topology guard runs before fixture dispatch, precise negative error checks and timeout_unknown remain distinct. C01 recovery finally retained."
+    },
+    {
+      "path": "docs/clickhouse/roadmap.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Reviewed all I01-I16 evidence updates and pending dependencies: selected runtime observations, source reading, review status and learner competence remain separate; C04-C07/debugger/performance/deployment not complete."
+    },
+    {
+      "path": "docs/contributing.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Full policy: independence, file/Ixx coverage, severity, hash/recheck and accepted_docs versus accepted."
+    },
+    {
+      "path": "docs/internal_article_template.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Full policy: input/state/output, analogy, alternatives, failure, Feynman, experiment/recovery."
+    },
+    {
+      "path": "docs/learning_framework.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Full framework and reasoning/Feynman criteria; all I01-I16 applied by ownership."
+    },
+    {
+      "path": "docs/rule.md",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "prior_full_review_retained_hash_identical",
+      "status": "reviewed",
+      "assessment": "Full policy: prerequisites/glossary, clarity, sources/version/date and mechanism/inference/intent."
+    },
+    {
+      "path": "scripts/tests/test_clickhouse_lab.py",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read all guards including accepted topology, inherited localhost rejection and wrong local identity rejection. Independently ran 14 tests successfully in the r5 continuation; mocks do not execute ClickHouse."
+    },
+    {
+      "path": "scripts/tests/test_keeper_faults.py",
+      "hash_reference": "scope_manifest files[].sha256",
+      "delta_from_r5": "unchanged",
+      "review_mode": "delta_read_and_evidence_crosschecked",
+      "status": "reviewed",
+      "assessment": "Read all four new guards: real/escaped tab role parsing, failure-triggered restoration, fixed fixture namespace, unknown outcome reconciled without retry. Independently ran all four successfully; no server emulation."
+    }
+  ],
+  "checks_completed": [
+    "All 59 r6 SHA256 values match; exact seven added/changed paths since r5.",
+    "All scoped JSON/Python AST/XML and Compose YAML parse.",
+    "All 12 final SQL input hashes and four Keeper r3 input hashes match reviewed assets.",
+    "Final SQL runtime3: both topology guards precede fixtures, all seven fixture exits and eight precise denial classes match; EXPLAIN/numeric/MV/backup/C01 payloads consistent.",
+    "Keeper runtime2: one C03 attempt, timeout_unknown with coordination stderr, finally/readiness/recovery and two observed zero-count reconciliations; no retry.",
+    "Runtime2/3 RepoDigest values agree with raw inspect stdout and project provenance. Failed prior run statuses unchanged.",
+    "All 34 claim scopes reviewed; all 127 reference line mappings match, C32-C34 coherent.",
+    "All 89 legacy anchors and new observation anchor render; all 19 Markdown metadata remain in_review/last_verified:null; topic_complete false.",
+    "F04-F06 rechecked against event/source/content evidence; author transcription not treated as acceptance."
+  ],
+  "checks_remaining": [
+    "C04 lost-response/ACK proxy case and C05 Distributed queue/node/power/disk failure.",
+    "C06 upgrade/cross-build restore/base-chain dependencies and C07 TLS/alternate access paths.",
+    "Debugger/source-to-binary call trace, representative codec/device IO/spill/concurrency performance, multi-shard/Cloud.",
+    "Actual SQL Server/Debezium/Kafka/Flink/JAR/JDBC/ClickHouse manifest, E2E correctness/fault cohort and measured production p95 <=10 seconds.",
+    "Independent learner submissions and transfer-task competence assessment."
+  ],
+  "verdict_scope": "Runtime documentation/code/evidence delta through exact r6 hashes, joined to full r3/r4 content review; not whole-topic runtime completion.",
+  "unreviewed_files": [],
+  "delta_counts": {
+    "files": 59,
+    "hash_identical_to_r4": 20,
+    "added_or_changed_from_r5": 7
+  },
+  "prior_review_chain": [
+    {
+      "path": "artifacts/reviews/T01_clickhouse/2026-12-10-r3/review.json",
+      "sha256": "d27ce09625b897666b1dbbe796b40ea9dc593da9861f72ea6bf15a7bc122e6b0"
+    },
+    {
+      "path": "artifacts/reviews/T01_clickhouse/2026-12-10-r4/review.json",
+      "sha256": "f35ea2d9e24342f054cc9ed7d47b026c350f573029f6244aea2caa79d33f142f"
+    }
+  ],
+  "open_blocking_findings": 0,
+  "open_nonblocking_findings": 0,
+  "dimension_coverage": [
+    {
+      "id": "I01",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Production/workload boundaries unchanged; no benchmark/SLO acceptance inferred.",
+      "still_pending": "User workload and required SLO."
+    },
+    {
+      "id": "I02",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Concrete fixture units/types/state/row cardinalities observed; unrelated inline SQL unexecuted.",
+      "still_pending": "Driver/schema/type/NULL/time round-trip variants."
+    },
+    {
+      "id": "I03",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Fixed self-managed topology observed on both nodes; all-configured-ID versus Keeper-local filtering corrected.",
+      "still_pending": "Existing Keeper metadata audit, production topology and Cloud."
+    },
+    {
+      "id": "I04",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Wide parts/marks and selected granules observed; serialization/codec not exhaustively inspected.",
+      "still_pending": "Physical file/codec/device IO and binary branch trace."
+    },
+    {
+      "id": "I05",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Caller timeout and storage/replica observations remain separate; no caller-ACK inference from local commit.",
+      "still_pending": "Query-ID to parts/log/call trace and lost-ACK protocol."
+    },
+    {
+      "id": "I06",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "S04 minmax correlation and by_tenant selection/result invariance actually observed.",
+      "still_pending": "Other indexes/algorithms/skew/spill/concurrency and performance."
+    },
+    {
+      "id": "I07",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "MV non-retraction, weighted avg, classic mutations and forced TTL observed.",
+      "still_pending": "Lightweight delete/tombstone cleanup/background deadline/erase."
+    },
+    {
+      "id": "I08",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Plain/FINAL and payload/latest distinction supported; timeout reconciled without retry.",
+      "still_pending": "Concurrent/tie/key/partition interleavings, async/ACK-loss and wider dedup contracts."
+    },
+    {
+      "id": "I09",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "C01 lag/catch-up and C02/C03 process-level quorum/readiness behavior recorded on one host.",
+      "still_pending": "C04-C05, multi-shard and physical/network failure domains."
+    },
+    {
+      "id": "I10",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Machine envelope recorded; selected-granule reduction is not latency/device IO scaling.",
+      "still_pending": "Representative resource/latency/capacity/concurrency measurements."
+    },
+    {
+      "id": "I11",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Tiny native restore cut and process-level coordination recovery checked; old failed run recovery evidence corrected.",
+      "still_pending": "RPO/RTO, power/disk/base-chain/cross-build and application recovery."
+    },
+    {
+      "id": "I12",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Eight precise S05 negative errors plus positive local tenant isolation verified in output.",
+      "still_pending": "TLS/views/dictionaries/remote identities/role combinations/writer spoofing."
+    },
+    {
+      "id": "I13",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Raw diagnostic error/topology/probe/event evidence supports a scoped diagnosis; no generic timeout diagnosis.",
+      "still_pending": "Production logs/dashboards/query-log-to-device IO correlation."
+    },
+    {
+      "id": "I14",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Actual lab version/RepoDigest and exact code/input hashes linked; historical baseline not latest/user binary.",
+      "still_pending": "User deployed manifest, upgrade/rollback compatibility."
+    },
+    {
+      "id": "I15",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Native fixtures do not validate JDBC/source-stream delivery or checkpoint/source-cut integration.",
+      "still_pending": "Actual JAR/driver/adapter versions and T04 E2E cohorts."
+    },
+    {
+      "id": "I16",
+      "status": "affected_delta_reviewed_or_prior_content_retained",
+      "assessment": "Pinned DDLWorker and real SQL/fault evidence independently read; guards static/offline only.",
+      "still_pending": "Debugger trace, remaining experiments and learner competence."
+    }
+  ],
+  "sources_independently_checked_in_delta": [
+    {
+      "url": "https://raw.githubusercontent.com/ClickHouse/ClickHouse/v25.8.1.5101-lts/src/Interpreters/DDLWorker.cpp",
+      "lines": "1160-1180, 1219-1259",
+      "finding": "All configured IDs create directories; markReplicasActive reads Keeper children, filters local host/port, creates ephemeral active. Retained persistent IDs are a valid counterexample to XML-only cleanup."
+    },
+    {
+      "url": "https://clickhouse.com/docs/concepts/features/configuration/server-config/configuration-files",
+      "finding": "Normal config merging retains recursively merged children; replace attribute selects replacement children. No Keeper metadata cleanup follows from this XML rule."
+    },
+    {
+      "url": "https://clickhouse.com/docs/reference/system-tables/replicas",
+      "finding": "active_replicas, is_readonly and is_session_expired describe data replica coordination/session state; voter leader/follower readiness is a distinct layer. Actual quorum-write/read probes are still required."
+    }
+  ],
+  "commands_and_observations": [
+    {
+      "command": "Read-only Python -B SHA256 comparison against r5 then r6 manifest; JSON/ast/ElementTree/yaml parsing",
+      "result": "57 r5 hashes matched before author fixes; all 59 r6 hashes matched on resume/final checks, seven added/changed paths. JSON/AST/XML/YAML parsed. No Docker invoked."
+    },
+    {
+      "command": ".\\.venv\\Scripts\\python.exe -B -m unittest discover -s scripts/tests -p test_clickhouse_lab.py -v",
+      "when": "r5 review, 2026-12-10",
+      "result": "14 guard tests passed in 0.007 seconds. Docker/subprocess mocked; not a server run."
+    },
+    {
+      "command": ".\\.venv\\Scripts\\python.exe -B -m unittest discover -s scripts/tests -p test_keeper_faults.py -v",
+      "when": "r5 review, 2026-12-10",
+      "result": "Four guard tests passed in 0.002 seconds. No server emulation. Code/tests unchanged in r6, so no repeat was necessary."
+    },
+    {
+      "command": "Read-only inline Python -B artifact/input-hash/event/numeric/provenance assertions",
+      "when": "2026-12-11",
+      "result": "12 final SQL input hashes and four Keeper input hashes match. Seven SQL exits/eight denial classes, topology-before-fixture ordering, raw pruning/projection/MV/backup/C01 outputs, C03 one-attempt timeout/recovery/counts and project/digest/teardown records agree. Independent sums 12974896/835464/104368."
+    },
+    {
+      "command": "Read-only inline Python -B claims/reference-line, Markdown-anchor, metadata and inventory assertions",
+      "result": "34 core claim scopes reviewed; all 127 URL reference lines match. All 89 legacy IDs plus runtime observation anchor render. Nineteen articles remain in_review/null; topic_complete false."
+    },
+    {
+      "command": "web open/find of exact pinned DDLWorker.cpp and official config/system.replicas pages",
+      "when": "r5 review, 2026-12-10; carried into corrected r6 recheck",
+      "result": "Source stage/retained-metadata counterexample independently identified, causing F05; corrected content now matches source."
+    },
+    {
+      "command": "Get-Content -Encoding utf8 of corrected seven files, relevant policy/DoD, all artifact results/ledgers; targeted runtime/version evidence reads across changed documents",
+      "result": "F04-F06 independently closed. Author runtime gates record 30+44 offline tests and strict validator/build/diff pass; post-fix recheck gates record validator/build/diff pass with 463 baseline warnings. Reviewer did not independently rerun full repository gates."
+    }
+  ],
+  "reasoning_and_counterexamples": [
+    "Feynman prediction/observed-result separation is preserved; workload/capacity examples remain hypothetical while only S02 is credited with the actual runtime counterexample.",
+    "An old Keeper replicas_dir may retain localhost after XML replacement; markReplicasActive can read/filter that entry even when system.clusters shows only new config. Fresh project success does not establish cleanup on an old ensemble.",
+    "Voter leader/follower state is not data-session recovery. The failed C02 and later data probes/quorum write show why two readiness layers must be distinguished.",
+    "C03 caller timeout with coordination stderr is not a completed process exit or universal rollback. A remote operation may outlive the caller; count zero is the observation at reconciliation, not an indefinite no-side-effect proof.",
+    "C03 cannot substitute for C04 proxy loss after a committed write. C01 lag does not establish arbitrary read linearizability or production freshness.",
+    "EXPLAIN selected granules/projection choice in tiny fixtures do not prove proportional latency, physical IO, spill behavior or another build optimizer selection.",
+    "Passing local column/tenant/setting denials does not prove remote/view/dictionary/TLS paths or all role combinations."
+  ],
+  "runtime_evidence_accepted_as_documented": {
+    "sql": "S01-S06 and C01 on knowledge-clickhouse-t01-runtime3, exact inputs in final_sql_execution.json.",
+    "keeper": "C02 and C03 scoped process stop/start observations on knowledge-clickhouse-t01-runtime2; C03 outcome timeout_unknown, known writes assertion 3/sum70, id2 observed count0 on both replicas, not retried.",
+    "image": "Recorded version 25.8.1.5101; RepoDigest sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a agrees with captured inspect stdout. No independent registry/supply-chain attestation is claimed.",
+    "failed_history": "SQL r1 and Keeper r1/r2 remain failed with original hashes; original preflight is historical."
+  },
+  "limits": [
+    "Reviewer ran no Docker command, SQL/server query, stop/start/fault/restore/TLS/production operation and made no scope edit. Only this expressly authorized reviewer output is written.",
+    "Runtime evidence is author-captured raw output independently inspected/crosschecked, not a reviewer rerun. No physical volume contents, registry provenance beyond recorded inspect, production SLO or complete failure-domain behavior were independently measured.",
+    "Offline guards/parses and author validator/build/diff gates do not prove all mechanism claims. Nonzero errors count only where the expected class is checked; a bounded timeout is separately unknown.",
+    "F04-F06 fixes are documentation/claim interpretations; SQL/Python/XML/output hashes are unchanged from their reviewed runtime artifacts. Historical failed output was not rewritten.",
+    "Historical v25.8.1.5101-lts/commit 4f2b50b8c9293522f2e9b593de8f709290fa8312 is not latest, a deployment recommendation or the user binary.",
+    "Acceptance covers exact r6 scope hashes together with prior r3/r4 full review. Subsequent substantive content/version/invariant changes require diff/impact review."
+  ],
+  "topic_complete": false,
+  "runtime_complete": false,
+  "metadata_promoted": false,
+  "learner_competence_assessed": false,
+  "continuation_condition": "Content/runtime-delta documentation may continue to the next planned topic while named remaining experiments retain owner, dependencies and rerun conditions in roadmap/backlog. Do not mark T01 accepted in full, topic_complete, deployed p95 compliant or learners competent."
+}

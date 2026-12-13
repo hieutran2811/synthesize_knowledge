@@ -3,7 +3,7 @@ title: "Kafka Connect & CDC – Deep Dive"
 topic: kafka
 level: mixed
 review_status: needs_review
-content_updated: 2026-07-27
+content_updated: 2026-12-03
 last_verified: null
 version_scope: "Apache Kafka Connect 4"
 source_count: 34
@@ -310,6 +310,8 @@ SMT không thay thế Kafka Streams cho join/window/stateful processing. Filter 
 ---
 
 ## How – Debezium CDC (Change Data Capture)
+
+Luồng SQL Server 2022 của dự án được giải thích tại [CDC/Debezium SQL Server](../../data_pipeline/sqlserver_debezium.md). Các ví dụ PostgreSQL/replication slot bên dưới có phạm vi riêng; sink Flink JDBC/HTTP có [hợp đồng checkpoint/ACK/replay](../../data_pipeline/clickhouse_sink.md) cần kiểm tra độc lập.
 
 **Debezium** *(nền tảng CDC)* đọc transaction log đã commit của database và phát change event. Với PostgreSQL, **WAL (Write-Ahead Log)** *(nhật ký ghi trước)* được đọc qua logical replication slot; **LSN (Log Sequence Number)** là vị trí nguồn dùng để resume.
 
@@ -686,4 +688,4 @@ Theo dõi tối thiểu: trạng thái connector/task và thời điểm chuyể
 
 ---
 
-*Cập nhật lần cuối: 2026-07-27*
+*Cập nhật lần cuối: 2026-12-03*
