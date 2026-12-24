@@ -314,7 +314,7 @@ Nếu tự vẽ lại được sơ đồ này từ trí nhớ và giải thích 
 
 ## 11. Thử trên máy của bạn (tùy chọn)
 
-Phần này là thực hành tối thiểu để nhìn thấy part và granule. **Chưa được chạy riêng cho bài này**; các kết quả ghi bên dưới là dự đoán theo cơ chế ở trên. Các phép đo đã chạy thật nằm ở [lab](clickhouse_internals_lab.md).
+Phần này là thực hành tối thiểu để nhìn thấy part và granule. Các dòng "Dự đoán" bên dưới được viết **trước** khi chạy, theo cơ chế ở trên. Sau đó toàn bộ phần này đã được chạy thật trên 25.8.1.5101 ([số đo E0](clickhouse_measurements.md#e0-thuc-hanh-o-fundamentals-chay-that)): **mọi dự đoán đều đúng**. INSERT 10 triệu dòng tạo 9 part; query lọc tenant 7 chọn 10/1222 granule. Hãy tự chạy và so.
 
 ```bash
 docker run -d --name ch-fund clickhouse/clickhouse-server:25.8.1.5101

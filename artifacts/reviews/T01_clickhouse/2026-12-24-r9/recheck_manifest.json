@@ -1,0 +1,127 @@
+{
+  "topic": "T01_clickhouse",
+  "round": "9-recheck",
+  "created_utc": "2026-12-24T06:42:14.134861+00:00",
+  "baseline": "artifacts/reviews/T01_clickhouse/2026-12-24-r9/manifest.json",
+  "author_response": {
+    "R9-F01": "run_bench.py: measured() appends use_query_condition_cache = 0 to every measured query; drop_caches also runs SYSTEM DROP QUERY CONDITION CACHE. Full suite re-run as r3: E7 rare no-index 2442/2442/2442 marks 32 ms vs index 67 marks 10 ms. measurements 'Cách đọc' explains the cache and the r1 error; E7 table/interpretation, Feynman Q1 and summary rewritten; performance E7 note warns about the cache.",
+    "R9-F02": "measurements E4 no longer claims contiguous ranges; states numbers_mt interleaves blocks (ReadFromSystemNumbersStep.cpp) and that E4 is unsuitable to test the threads model. New E4b on MergeTree (sorted vs spread keys, 5 repeats, prediction recorded before run): sorted ~680 MB for 8 and 2 threads; spread 8t ~1352 MB vs 2t ~675 MB (~2x); unexplained part noted (spread 2t equals sorted). query §2.4 'Số đo' and Q1 answer rewritten from E4b; spill numbers updated (2.5x slower, 2.8-3.2 GB) and labelled observation; roadmap updated.",
+    "R9-F03": "runner records min/median/max for memory, marks and read_bytes; measurements tables show medians and ranges; summary ratios recomputed from medians (uniqExact >100x RAM, ~8x time; argMax ~6x RAM, 2.8x time); functions and engines citations updated.",
+    "R9-F04": "engines §3.2 FINAL row: scoped to E6 conditions (2M ids, 2-3 versions, 5 parts, one node), 'not a rule, measure both'.",
+    "R9-F05": "E2 adds case async_wait1_one_client (1 client, 100 sequential INSERTs): 100 parts, p50 59 ms; measurements and write §4.3 note now cite the measured case.",
+    "R9-F06": "password passed via temporary --env-file (fd closed, file removed after start; failed r2 run caused by unclosed fd, leftover env file deleted); save() scrubs the secret; new tests test_saved_result_scrubs_the_secret and test_measured_queries_disable_query_condition_cache (37 tests OK); measurements notes the password remains visible via docker inspect."
+  },
+  "runs": {
+    "current": "artifacts/runs/t01-bench-2026-12-24-r3/result.json",
+    "failed_kept": "artifacts/runs/t01-bench-2026-12-24-r2/result.json",
+    "superseded": "artifacts/runs/t01-bench-2026-12-24-r1/result.json"
+  },
+  "gates_run_by_author": {
+    "mkdocs_build_strict": "passed",
+    "unittest": "37 OK",
+    "Test-Docs.ps1 -Strict": "NOT RUN (no pwsh)"
+  },
+  "out_of_scope": "interactive/clickhouse/part-merge.html (separate pilot artifact, not part of docs)",
+  "files": [
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-r1/result.json",
+      "sha256": "bda0f2f8b94801b037741ebcd3b926c908147c4d2e920e6e9d267a2225300b4c",
+      "delta_from_r9": "unchanged"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-r2/result.json",
+      "sha256": "6f1c9267fcb58dd8c2d94a4740d190a45b75a9f8bd4ad90e7a74703966d12c49",
+      "delta_from_r9": "added"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-r3/result.json",
+      "sha256": "0a71638cfad2110776db87b461957b25e2df06c0bf63910bbc1e5b91670df3ec",
+      "delta_from_r9": "added"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-smoke1/result.json",
+      "sha256": "35acdc96f58d11e2177175938ced8bb4598eb272aaac0a9f1259b3a601ba89a2",
+      "delta_from_r9": "unchanged"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-smoke2/result.json",
+      "sha256": "4a6773d3aac840b5250e56c769e6343d934dce388481f367d4b6a73bb013a01e",
+      "delta_from_r9": "unchanged"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-smoke3/result.json",
+      "sha256": "6e47195678a14be21de76d7730d0f89c7947bac2e9f141a9dfc391ad7c96641e",
+      "delta_from_r9": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_engines.md",
+      "sha256": "11fb7810c9b1005340427f76b90bd5b18d35e9678fb5e12a662bf6889e766a72",
+      "delta_from_r9": "changed"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_functions.md",
+      "sha256": "6805a831cd87a62c1bb45c53a6effceb8904a7851fef5ad4bc3a18c20f48a5ec",
+      "delta_from_r9": "changed"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_fundamentals.md",
+      "sha256": "1bac21278575a5e1377c6bfadcf83053605b7f16e670aab09c3ca13002d499e0",
+      "delta_from_r9": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "sha256": "224493f8ca65596650313b52b403cea75e52d6a9ebf0f9adfca75d77643dd3e2",
+      "delta_from_r9": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_internals_lab.md",
+      "sha256": "c9c23e47c68cc4ad64a925cb8b181ec07bf1db33a84d60d1e0ec340a6b09c793",
+      "delta_from_r9": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_measurements.md",
+      "sha256": "7e0fa2b9d86d2a08ad5f468d547059dcc70a1a9392c94d30fb8413d06eafa55a",
+      "delta_from_r9": "changed"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_performance.md",
+      "sha256": "30be3205fc785c344bfd01e87154e2f8d5cf5f50ac80c2ec6d20c3cbe0eaf04a",
+      "delta_from_r9": "changed"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_query_execution.md",
+      "sha256": "f56eae53776ac386fac5543ccd2c1ef305d63772815a18c5a8616b74b2340ae3",
+      "delta_from_r9": "changed"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_sql.md",
+      "sha256": "80d3b8f2309f26f0e7e5079cc74d76295c0ea6bc0c9ef540fa46117c91c08654",
+      "delta_from_r9": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_storage_internals.md",
+      "sha256": "c303ad2e55024478eadea169d6b4a8fd2331d0432f7b166e9b60b1176b8d8895",
+      "delta_from_r9": "changed"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_write_consistency.md",
+      "sha256": "59348e8bb836a13e074954460eb26ccd23eaa27860b6b62f47aaa99c3dae4f99",
+      "delta_from_r9": "changed"
+    },
+    {
+      "path": "docs/clickhouse/labs/run_bench.py",
+      "sha256": "924cc8c45a1ba6889f1d084a7ca8e90fab4293be3f95a2e3a96b43c1acacfb57",
+      "delta_from_r9": "changed"
+    },
+    {
+      "path": "docs/clickhouse/roadmap.md",
+      "sha256": "18b7f20050f81c525b80ad64f754e9dd56109b66d881a8b0ff4df5b84640b798",
+      "delta_from_r9": "changed"
+    },
+    {
+      "path": "scripts/tests/test_clickhouse_bench.py",
+      "sha256": "0f64583f276cf249e01b58e3084af275882e53661d0aa081a04466b015807d1b",
+      "delta_from_r9": "changed"
+    }
+  ]
+}

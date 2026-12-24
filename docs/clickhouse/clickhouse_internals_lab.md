@@ -33,6 +33,8 @@ source_count: 7
 | C01 | Replica trễ khi dừng fetch | [cluster](clickhouse_cluster_internals.md) | ch1 2 dòng, ch2 1 dòng, rồi bắt kịp |
 | C02/C03 | Mất một Keeper; mất majority | [cluster](clickhouse_cluster_internals.md) | Vẫn ghi được; mất majority thì timeout, kết quả không xác định |
 
+Số đo cho các **trade-off hiệu năng** (batch, async insert, thứ tự khóa, GROUP BY, đếm phân biệt, FINAL, bloom filter, JOIN) nằm ở trang riêng [số đo tham chiếu](clickhouse_measurements.md), chạy bằng [run_bench.py](labs/run_bench.py).
+
 Mỗi lần chạy lưu đủ chuỗi: **dự đoán → cấu hình và dữ liệu → output và exit code → giải thích chỗ lệch → biến thể**. Assertion trong fixture chỉ kiểm tra những bất biến đã viết sẵn. Nó không chứng minh hiệu năng, và không chứng minh người học đã hiểu.
 
 **Đã chạy ngày 2026-12-10:** S01–S06 và C01 đạt trên build `25.8.1.5101`, image RepoDigest `sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a`. Output thật, các lần lỗi và phạm vi còn thiếu nằm ở mục 5. Unit test chỉ kiểm tra logic của runner, không thay cho việc chạy server. Đây là bản dùng để học, không phải bản khuyến nghị cho production.
@@ -172,6 +174,8 @@ Không có số đo pipeline p95, debugger call trace, benchmark concurrency/spi
     2. **Sai.** Exit code khác 0 có thể do server chưa chạy, sai cú pháp, hay sai mật khẩu. Phép thử deny chỉ hợp lệ khi lỗi đúng **loại** (`ACCESS_DENIED`, `SETTING_CONSTRAINT_VIOLATION`). Runner của lab kiểm tra đúng mã lỗi vì lý do này.
     3. **Không** cho các part cũ: projection chỉ tồn tại trong part ghi **sau** khi thêm, nên query chạm part cũ có thể không dùng được projection. Kiểm chứng bằng `EXPLAIN` trên cả dữ liệu cũ lẫn mới, rồi `MATERIALIZE PROJECTION` và so lại.
     4. Gợi ý: bảng `t (x Int32)` (không Nullable); `INSERT INTO t FORMAT JSONEachRow {"x": null}`; dự đoán `SELECT x FROM t` = 0. Thêm một bảng `Nullable(Int32)` để đối chứng (ra NULL), và một lần chạy với `SETTINGS input_format_null_as_default = 0` (dự đoán: lỗi). Đây là phép thử có thể thất bại: nếu ra NULL thì mô hình sai.
+
+    **Kết quả thật (E8, 2026-12-24) bác bỏ một phần dự đoán.** Cột `Int32` trong JSON vẫn ra **0, không lỗi**, kể cả khi setting bằng 0. Cột Decimal, String và DateTime thì lỗi đúng như dự đoán. Nguyên nhân nằm trong bộ đọc số của JSON ([ingestion mục 6.1](clickhouse_ingestion_formats.md#61-cac-default-lang-le-thay-oi-du-lieu)). Đây đúng là việc lab sinh ra để làm: dự đoán dựa trên mô tả setting, số đo cho thấy mô tả đó không áp dụng cho mọi kiểu, và đọc code giải thích vì sao.
 
     Sau đối chiếu, viết lại lời giải thích của fixture bạn chọn, và tự tạo một biến thể làm kết quả đổi.
 

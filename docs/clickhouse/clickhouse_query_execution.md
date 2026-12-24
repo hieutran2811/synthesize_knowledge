@@ -117,11 +117,15 @@ Hai khóa giống nhau luôn có cùng hash, nên luôn rơi vào cùng ngăn. V
 ### 2.4 Mô hình RAM và spill
 
 ```text
-RAM GROUP BY ≈ số nhóm × (kích thước khóa + kích thước state + overhead hash table)
-               × số luồng đang giữ bảng riêng (trước khi gộp)
+RAM GROUP BY ≈ Σ (theo từng luồng) số nhóm MÀ LUỒNG ĐÓ THẤY
+               × (kích thước khóa + kích thước state + overhead hash table)
 ```
 
+Điều kiện quan trọng nằm ở chữ "mà luồng đó thấy". Nếu khóa rải đều trong dữ liệu, mỗi luồng thấy gần hết các nhóm, và RAM tăng gần tỉ lệ với số luồng. Nếu mỗi luồng đọc một vùng dữ liệu có tập khóa riêng (ví dụ dữ liệu đã sort theo khóa GROUP BY), tổng số nhóm giữ trong RAM gần như không đổi theo số luồng.
+
 Ví dụ: 10 triệu tenant, khóa 4 byte, `sum` 16 byte, overhead hash table khoảng gấp đôi, tức khoảng 40 byte mỗi nhóm. Mỗi luồng cần khoảng 400 MB; 16 luồng mà mỗi luồng đều thấy gần hết các nhóm thì cần khoảng 6,4 GB. Kết quả cuối có 10 triệu dòng nhưng chỉ khoảng 200 MB. Đây là mô hình để lập luận, không phải đo đạc.
+
+**Số đo** ([E4](clickhouse_measurements.md#e4-group-by-so-nhom-va-spill), [E4b](clickhouse_measurements.md#e4b-mo-hinh-ram-theo-so-luong-o-tren-mergetree)): 30 triệu dòng, 1.000 nhóm tốn khoảng 2 MB; 1 triệu nhóm 350–600 MB; 10 triệu nhóm khoảng 1,35 GB (lần đầu có thể tới 2,4 GB). Kiểm mô hình luồng trên hai bảng MergeTree cùng 10 triệu khóa: bảng **sort theo khóa** tốn khoảng 680 MB với cả 8 và 2 luồng; bảng **khóa rải** tốn khoảng 1,35 GB với 8 luồng, **gấp đôi** 2 luồng. Mô hình đúng về chiều (khóa rải thì RAM tăng theo luồng), nhưng mức tăng thấp hơn tỉ lệ số luồng, và RAM đỉnh dao động mạnh giữa các lần chạy.
 
 Khi RAM không đủ:
 
@@ -132,7 +136,7 @@ Khi RAM không đủ:
 | `max_bytes_before_external_group_by` | 0 | Ngưỡng tuyệt đối bằng byte; 0 = dùng ngưỡng tỉ lệ ở trên |
 | `max_bytes_ratio_before_external_sort` | 0,5 | Tương tự cho ORDER BY |
 
-Spill đổi RAM lấy I/O đĩa, và query chậm hơn. Spill không cứu được nếu đĩa tạm đầy. Nguồn: [GROUP BY in external memory](https://clickhouse.com/docs/reference/statements/select/group-by#group-by-in-external-memory).
+Spill đổi RAM lấy I/O đĩa, và query chậm hơn. Spill không cứu được nếu đĩa tạm đầy. **Đừng mặc định spill sẽ giảm RAM đỉnh:** trong [E4](clickhouse_measurements.md#e4-group-by-so-nhom-va-spill), ép spill với ngưỡng 100 MB cho 10 triệu nhóm làm query chậm khoảng 2,5 lần, ghi khoảng 252 MB ra đĩa, nhưng RAM đỉnh lại **cao hơn** khi không spill (2,8–3,2 GB so với 1,35 GB). Đây là quan sát, nguyên nhân chưa được kiểm chứng. Hãy đo trên query thật trước khi dựa vào spill. Nguồn: [GROUP BY in external memory](https://clickhouse.com/docs/reference/statements/select/group-by#group-by-in-external-memory).
 
 **Cách giảm RAM, xếp theo hiệu quả thường gặp:** giảm số nhóm (lọc trước, GROUP BY ở mức thô hơn); thay state lớn bằng state nhỏ (`uniq` thay `uniqExact` nếu chấp nhận kết quả xấp xỉ); giảm `max_threads` cho query đó; cuối cùng mới tới spill. Nếu dữ liệu đã sort theo khóa GROUP BY, `optimize_aggregation_in_order = 1` cho phép gộp xong từng nhóm rồi bỏ nó khỏi RAM, nhưng mất bớt độ song song.
 
@@ -170,6 +174,8 @@ JOIN customers AS c ON o.customer_id = c.id;
 ```
 
 RAM ≈ kích thước **phía build** (cùng overhead hash table), không phụ thuộc phía probe. Vì vậy phía nào làm build side là quyết định quan trọng nhất của một JOIN.
+
+**Số đo** ([E9](clickhouse_measurements.md#e9-join-build-side-va-thuat-toan)): bảng 10.000 dòng JOIN bảng 5 triệu dòng. Để bảng lớn làm build side tốn khoảng **670 MB** và 263 ms; để bảng nhỏ làm build side chỉ tốn khoảng **4,4 MB** và 13 ms. Grace hash giảm RAM khoảng 3 lần và chậm hơn khoảng 2,3 lần.
 
 - Truyền thống trong ClickHouse: **bảng bên phải** là build side.
 - Bản 25.8 có `query_plan_join_swap_table = 'auto'`: planner có thể tự đổi để bảng nhỏ hơn làm build side. Chỉ áp dụng cho `ALL ... JOIN ON`. Kiểm tra bằng `EXPLAIN` thay vì đoán.
@@ -279,7 +285,7 @@ ORDER BY event_time DESC LIMIT 10;
 
 ??? note "Đối chiếu sau khi tự làm"
 
-    1. **Không chắc.** Phần đọc và aggregate cục bộ có thể song song tốt hơn. Nhưng bước gộp cuối, đĩa đã bão hòa, hay số part/granule quá ít để chia việc đều giới hạn mức tăng tốc. RAM thường **tăng**: mỗi luồng có hash table riêng, và với nhiều nhóm thì 8 bảng chiếm gần gấp 4 lần 2 bảng (mục 2.4). Đo cả `query_duration_ms` và `memory_usage`.
+    1. **Không chắc.** Phần đọc và aggregate cục bộ có thể song song tốt hơn. Nhưng bước gộp cuối, đĩa đã bão hòa, hay số part/granule quá ít để chia việc đều giới hạn mức tăng tốc. RAM **có thể** tăng: mỗi luồng có hash table riêng, nên khi khóa rải đều, mỗi luồng giữ nhiều nhóm. [E4b](clickhouse_measurements.md#e4b-mo-hinh-ram-theo-so-luong-o-tren-mergetree) đo được: bảng khóa rải, 8 luồng tốn khoảng **gấp đôi** 2 luồng (không phải gấp 4); bảng sort theo khóa thì RAM **không đổi** và 8 luồng nhanh hơn rõ (282 so với 492 ms). Đo cả `query_duration_ms` và `memory_usage`, đừng đoán.
     2. **Sai.** `SELECT count(DISTINCT user_id)` trả 1 dòng nhưng `uniqExact` giữ mọi `user_id` phân biệt trong RAM. `SELECT max(x)` trả 1 dòng mà vẫn đọc mọi dòng. Kích thước kết quả không nói gì về công việc và RAM.
     3. Số state tăng từ 1.000 lên 100 triệu, hash table chuyển sang two-level (vượt 100.000), RAM tăng mạnh: khoảng 40 byte × 100 triệu × số luồng. Có thể vượt 50% RAM, bắt đầu spill, và chậm hẳn. Kết quả trả về cũng có 100 triệu dòng. Cân nhắc: có thật cần GROUP BY ở mức tenant không, hay chỉ cần top N tenant?
     4. **Khi planner không đổi phía** (bản cũ chưa có `query_plan_join_swap_table`, hoặc setting đặt `false`): bảng bên phải (`orders`, 1 tỷ dòng) làm build side, nên dựng hash table 1 tỷ dòng và rất có thể `MEMORY_LIMIT_EXCEEDED`. **Trên 25.8**, với `ALL JOIN ... ON` và `query_plan_join_swap_table = 'auto'`, planner có thể tự đổi để `customers` làm build side. Không được trông vào điều này: kiểm tra bằng `EXPLAIN`, và cách an toàn là viết bảng nhỏ bên phải. Với `ANY`, `SEMI` hoặc `USING`, swap có thể không áp dụng.

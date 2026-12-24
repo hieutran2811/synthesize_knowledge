@@ -1,0 +1,81 @@
+{
+  "schema": "clickhouse-bench-v1",
+  "image_requested": "clickhouse/clickhouse-server:25.8.1.5101",
+  "container": "knowledge-ch-bench-smoke1",
+  "limits": {
+    "cpus": 8,
+    "memory": "8g"
+  },
+  "started_utc": "2026-12-24T05:57:37.031066+00:00",
+  "experiments": {
+    "E0": {
+      "status": "failed",
+      "error": "SQL failed (exit 184): Received exception from server (version 25.8.1):\nCode: 184. DB::Exception: Received from localhost:9000. DB::Exception: Aggregate function sum(rows) AS rows is found inside another aggregate function in query. (ILLEGAL_AGGREGATION)\n(query: SELECT count() AS parts, sum(rows) AS rows, min(rows) AS min_rows, max(rows) AS max_rows FROM system.part_log WHERE query_id='bench-e0-big-22443c' AND event_type='NewPart')\n--- SELECT count() AS parts, sum(rows) AS rows, min(rows) AS min_rows, max(rows) AS max_rows FROM system.part_log WHERE query_id='bench-e0-big-22443c' AND event_type='NewPart'",
+      "elapsed_s": 2.9
+    },
+    "E8": {
+      "status": "passed",
+      "data": {
+        "non_nullable": [
+          {
+            "id": 1,
+            "x": 0
+          },
+          {
+            "id": 2,
+            "x": 0
+          },
+          {
+            "id": 3,
+            "x": 0
+          },
+          {
+            "id": 4,
+            "x": 0
+          }
+        ],
+        "nullable": [
+          {
+            "id": 1,
+            "x": null
+          },
+          {
+            "id": 2,
+            "x": 0
+          }
+        ],
+        "null_as_default_0": {
+          "exit": 0,
+          "stderr": ""
+        },
+        "unknown_field_default": {
+          "exit": 0,
+          "stderr": "",
+          "stored_row_id4": [
+            {
+              "id": 4,
+              "x": 0
+            }
+          ]
+        }
+      },
+      "elapsed_s": 1.7
+    }
+  },
+  "errors": [],
+  "host": {
+    "ServerVersion": "27.5.1",
+    "NCPU": 20,
+    "MemTotal": 16681119744,
+    "OperatingSystem": "Docker Desktop",
+    "KernelVersion": "5.15.167.4-microsoft-standard-WSL2"
+  },
+  "image": {
+    "id": "sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a",
+    "repo_digests": [
+      "clickhouse/clickhouse-server@sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a"
+    ]
+  },
+  "clickhouse_version": "25.8.1.5101",
+  "finished_utc": "2026-12-24T05:57:47.293250+00:00"
+}

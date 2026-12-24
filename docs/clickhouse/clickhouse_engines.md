@@ -118,7 +118,7 @@ LIMIT 1 BY tenant_id, id;
 
 | Cách | Đúng khi | Lưu ý |
 |---|---|---|
-| `FINAL` | Luôn theo đúng quy tắc engine (mục 3.1) | Phải đọc cả cột key, version, và mọi part chứa key đó. Các bản gần đây chạy FINAL song song, nhưng vẫn tốn hơn đọc thường. Đo trên dữ liệu của bạn |
+| `FINAL` | Luôn theo đúng quy tắc engine (mục 3.1) | Phải đọc cả cột key, version, và mọi part chứa key đó. Tốn hơn đọc thường. Không nên mặc định là chậm hơn `argMax`: trong [E6](clickhouse_measurements.md#e6-oc-trang-thai-moi-nhat-thuong-final-argmax) (2 triệu id, 2–3 version, 5 part, một node), FINAL nhanh hơn khoảng 2,8 lần và tốn RAM ít hơn khoảng 6 lần; sau merge thì gần như miễn phí. Một bộ dữ liệu không đủ để thành quy tắc: đo cả hai trên bảng của bạn |
 | `argMax` | Version không bao giờ bằng nhau | Khi version bằng nhau, dòng được chọn **không** chắc giống `FINAL`. Gói nhiều cột vào `tuple` để mọi cột lấy từ cùng một dòng |
 | `LIMIT 1 BY` | Như `argMax` | Cần sort; tốn RAM khi nhiều nhóm |
 

@@ -1,0 +1,243 @@
+{
+  "schema": "clickhouse-bench-v1",
+  "image_requested": "clickhouse/clickhouse-server:25.8.1.5101",
+  "container": "knowledge-ch-bench-smoke2",
+  "limits": {
+    "cpus": 8,
+    "memory": "8g"
+  },
+  "started_utc": "2026-12-24T05:59:03.609217+00:00",
+  "experiments": {
+    "E0": {
+      "status": "passed",
+      "data": {
+        "parts_after_two_inserts": [
+          {
+            "name": "202612_1_1_0",
+            "part_type": "Compact",
+            "rows": 3,
+            "level": 0,
+            "active": 1
+          },
+          {
+            "name": "202612_2_2_0",
+            "part_type": "Compact",
+            "rows": 2,
+            "level": 0,
+            "active": 1
+          }
+        ],
+        "parts_after_optimize": [
+          {
+            "name": "202612_1_1_0",
+            "part_type": "Compact",
+            "rows": 3,
+            "level": 0,
+            "active": 0
+          },
+          {
+            "name": "202612_1_2_1",
+            "part_type": "Compact",
+            "rows": 5,
+            "level": 1,
+            "active": 1
+          },
+          {
+            "name": "202612_2_2_0",
+            "part_type": "Compact",
+            "rows": 2,
+            "level": 0,
+            "active": 0
+          }
+        ],
+        "big_insert": {
+          "wall_s": 1.459,
+          "new_parts_from_this_insert": {
+            "parts": 9,
+            "total_rows": 10000000,
+            "min_part_rows": 1104376,
+            "max_part_rows": 1111953
+          }
+        },
+        "active_parts_right_after": "5",
+        "explain_tenant7": "Expression ((Project names + Projection))\n  Aggregating\n    Expression (Before GROUP BY)\n      Expression ((WHERE + Change column names to column identifiers))\n        ReadFromMergeTree (bench.events)\n        Indexes:\n          MinMax\n            Condition: true\n            Parts: 5/5\n            Granules: 1222/1222\n          Partition\n            Condition: true\n            Parts: 5/5\n            Granules: 1222/1222\n          PrimaryKey\n            Keys:\n              tenant_id\n            Condition: (tenant_id in [7, 7])\n            Parts: 5/5\n            Granules: 10/1222\n            Search Algorithm: binary search\n            Ranges: 5\n",
+        "defaults": [
+          {
+            "name": "index_granularity",
+            "value": "8192"
+          },
+          {
+            "name": "min_bytes_for_wide_part",
+            "value": "10485760"
+          },
+          {
+            "name": "old_parts_lifetime",
+            "value": "480"
+          },
+          {
+            "name": "parts_to_delay_insert",
+            "value": "1000"
+          },
+          {
+            "name": "parts_to_throw_insert",
+            "value": "3000"
+          },
+          {
+            "name": "index_granularity_bytes",
+            "value": "10485760"
+          }
+        ]
+      },
+      "elapsed_s": 3.5
+    },
+    "E8": {
+      "status": "passed",
+      "data": {
+        "null_matrix": [
+          {
+            "format": "JSONEachRow",
+            "type": "Int32",
+            "null_as_default": 1,
+            "result": "0\tInt32",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Int32",
+            "null_as_default": 0,
+            "result": "0\tInt32",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Float64",
+            "null_as_default": 1,
+            "result": "0\tFloat64",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Float64",
+            "null_as_default": 0,
+            "result": "nan\tFloat64",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Decimal(18,2)",
+            "null_as_default": 1,
+            "result": "0\tDecimal(18, 2)",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Decimal(18,2)",
+            "null_as_default": 0,
+            "result": null,
+            "error": "(query: SELECT c, toTypeName(c) FROM format(JSONEachRow, 'c Decimal(18,2)', '{\"c\":null}') SETTINGS input_format_null_as_default = 0)"
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "String",
+            "null_as_default": 1,
+            "result": "String",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "String",
+            "null_as_default": 0,
+            "result": null,
+            "error": "(query: SELECT c, toTypeName(c) FROM format(JSONEachRow, 'c String', '{\"c\":null}') SETTINGS input_format_null_as_default = 0)"
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "DateTime",
+            "null_as_default": 1,
+            "result": "1970-01-01 00:00:00\tDateTime",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "DateTime",
+            "null_as_default": 0,
+            "result": null,
+            "error": "(query: SELECT c, toTypeName(c) FROM format(JSONEachRow, 'c DateTime', '{\"c\":null}') SETTINGS input_format_null_as_default = 0)"
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Nullable(Int32)",
+            "null_as_default": 1,
+            "result": "\\N\tNullable(Int32)",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Nullable(Int32)",
+            "null_as_default": 0,
+            "result": "\\N\tNullable(Int32)",
+            "error": null
+          },
+          {
+            "format": "CSV",
+            "type": "Int32",
+            "null_as_default": 1,
+            "result": null,
+            "error": "(query: SELECT c, toTypeName(c) FROM format(CSV, 'c Int32', '\\N') SETTINGS input_format_null_as_default = 1)"
+          },
+          {
+            "format": "CSV",
+            "type": "Int32",
+            "null_as_default": 0,
+            "result": null,
+            "error": "(query: SELECT c, toTypeName(c) FROM format(CSV, 'c Int32', '\\N') SETTINGS input_format_null_as_default = 0)"
+          },
+          {
+            "format": "CSV",
+            "type": "String",
+            "null_as_default": 1,
+            "result": null,
+            "error": "(query: SELECT c, toTypeName(c) FROM format(CSV, 'c String', '\\N') SETTINGS input_format_null_as_default = 1)"
+          },
+          {
+            "format": "CSV",
+            "type": "String",
+            "null_as_default": 0,
+            "result": null,
+            "error": "(query: SELECT c, toTypeName(c) FROM format(CSV, 'c String', '\\N') SETTINGS input_format_null_as_default = 0)"
+          }
+        ],
+        "renamed_field_default": {
+          "exit": 0,
+          "stored": [
+            {
+              "id": 1,
+              "amount": 0
+            }
+          ]
+        },
+        "renamed_field_skip_unknown_0": {
+          "exit": 117,
+          "error": "(query: INSERT INTO bench.b8 SELECT * FROM format(JSONEachRow, 'id UInt32, amount Int32', '{\"id\":2,\"total_amount\":500}') SETTINGS input_format_skip_unknown_fields = 0)"
+        }
+      },
+      "elapsed_s": 3.6
+    }
+  },
+  "errors": [],
+  "host": {
+    "ServerVersion": "27.5.1",
+    "NCPU": 20,
+    "MemTotal": 16681119744,
+    "OperatingSystem": "Docker Desktop",
+    "KernelVersion": "5.15.167.4-microsoft-standard-WSL2"
+  },
+  "image": {
+    "id": "sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a",
+    "repo_digests": [
+      "clickhouse/clickhouse-server@sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a"
+    ]
+  },
+  "clickhouse_version": "25.8.1.5101",
+  "finished_utc": "2026-12-24T05:59:13.502054+00:00"
+}

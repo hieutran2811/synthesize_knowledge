@@ -59,7 +59,7 @@ FROM (SELECT arrayJoin([toNullable(1), NULL, toNullable(2)]) AS x);
 -- count() = 3 (đếm dòng), count(x) = 2 (bỏ NULL), sum = 3, avg = 1.5 (trên 2 giá trị, không phải 3)
 ```
 
-**Bẫy quan trọng nhất khi nạp dữ liệu:** `input_format_null_as_default = true` là default. Ghi NULL vào cột **không** `Nullable` sẽ không báo lỗi mà **lặng lẽ thành giá trị mặc định**: 0, chuỗi rỗng, `1970-01-01`. Nếu nguồn có NULL mang nghĩa, cột phải là `Nullable`, hoặc phải chặn ở pipeline. Nguồn: [Nullable](https://clickhouse.com/docs/reference/data-types/nullable).
+**Bẫy quan trọng nhất khi nạp dữ liệu:** `input_format_null_as_default = true` là default. Ghi NULL vào cột **không** `Nullable` sẽ không báo lỗi mà **lặng lẽ thành giá trị mặc định**: 0, chuỗi rỗng, `1970-01-01`. Nếu nguồn có NULL mang nghĩa, cột phải là `Nullable`, hoặc phải chặn ở pipeline. Đặt `input_format_null_as_default = 0` làm INSERT lỗi với nhiều kiểu, nhưng **không** với cột số nguyên và số thực trong JSON: `null` vẫn thành 0 (hoặc NaN) vì bộ đọc số của JSON tự xử lý chữ `null` ([ingestion mục 6.1](clickhouse_ingestion_formats.md#61-cac-default-lang-le-thay-oi-du-lieu), [số đo E8](clickhouse_measurements.md#e8-null-va-field-la-khi-nap)). Nguồn: [Nullable](https://clickhouse.com/docs/reference/data-types/nullable).
 
 ### 1.3 Numeric Types
 
@@ -255,7 +255,7 @@ Danh mục hàm và combinator (`-If`, `-State`, `-Merge`) nằm ở [functions]
 
 ??? note "Đối chiếu sau khi tự làm"
 
-    1. **Không.** `input_format_null_as_default = true` biến `null` thành `0.00`, giống hệt đơn giảm 0đ. Thông tin "không có giảm giá" bị mất lúc nạp, không lấy lại được. Sửa: khai báo `Nullable(Decimal(18,2))`, hoặc thêm cột cờ `has_discount`. Kiểm tra bằng fixture có cả `null` lẫn `0`.
+    1. **Không.** `input_format_null_as_default = true` biến `null` thành `0.00`, giống hệt đơn giảm 0đ. Thông tin "không có giảm giá" bị mất lúc nạp, không lấy lại được. Sửa: khai báo `Nullable(Decimal(18,2))`, hoặc thêm cột cờ `has_discount`. Với riêng cột Decimal, đặt `input_format_null_as_default = 0` cũng làm INSERT báo lỗi (đã đo ở E8). Nhưng nếu cột là `Int32` hay `Float64` thì setting này không có tác dụng với JSON, nên `Nullable` là cách an toàn chung. Kiểm tra bằng fixture có cả `null` lẫn `0`.
     2. **Sai.** Cả hai đều lưu số giây Unix (UTC). Múi giờ nằm trong **kiểu cột**, chỉ ảnh hưởng parse, hiển thị và các hàm theo ngày. Đổi múi giờ của kiểu cột không làm đổi số giây Unix đã lưu, chỉ đổi cách hiển thị và cách chia ngày. Nhưng nếu dữ liệu **đã được parse sai múi giờ** lúc nạp thì giá trị đã sai, và đổi kiểu không sửa được.
     3. `segment = 0`, vì `join_use_nulls = 0` nên dòng không khớp nhận giá trị mặc định. Đơn của khách **không tồn tại** bị tính vào nhóm "khách thường", và báo cáo theo segment sai mà không có dấu hiệu gì. Sửa: `SETTINGS join_use_nulls = 1`, hoặc dùng mã khác 0 cho "khách thường", hoặc kiểm tra số đơn không khớp riêng.
     4. Theo `toDate(t)` với server UTC thì là **24/12**; theo giờ Việt Nam (UTC+7) thì đó là 06:30 sáng **25/12**. Báo cáo cho khách Việt Nam phải dùng `toDate(t, 'Asia/Ho_Chi_Minh')`, hoặc khai báo múi giờ trong kiểu cột. Đây cũng là lý do partition `toYYYYMM(event_time)` có thể xếp đơn đêm 31/12 sang tháng khác với báo cáo kế toán.

@@ -1,0 +1,107 @@
+{
+  "topic": "T01_clickhouse",
+  "round": 9,
+  "created_utc": "2026-12-24T06:26:55.874978+00:00",
+  "state": "delta_review_requested_after_accepted_docs",
+  "baseline_commit": "d11189d99c29d0668a7f8e49ed5683df9db35397",
+  "baseline_review": "artifacts/reviews/T01_clickhouse/2026-12-24-r8/recheck2_review.json (accepted_docs)",
+  "change_summary": "New docs/clickhouse/clickhouse_measurements.md (E0-E9 measured on 25.8.1.5101, single node 8 CPU/8 GB) + labs/run_bench.py + scripts/tests/test_clickhouse_bench.py; docs corrected where measurements refuted claims: JSON numeric null ignores input_format_null_as_default (ingestion §6.1, SQL §1.2 and Q1, lab Q4); GROUP BY RAM vs threads model and spill claim (query §2.4, Q1); FINAL vs argMax (engines §3.2); measurement links (fundamentals §11, storage §5.3, write §4.3, functions §4.1, performance §2.4, query §4.1, roadmap). Smoke runs smoke1-3 kept as history (contain script bugs).",
+  "gates_run_by_author": {
+    "mkdocs_build_strict": "passed",
+    "unittest": "35 OK (30 old + 5 new)",
+    "Test-Docs.ps1 -Strict": "NOT RUN (no pwsh)",
+    "crlf_check": "no CRLF in docs/clickhouse/*.md"
+  },
+  "files": [
+    {
+      "path": "docs/clickhouse/clickhouse_engines.md",
+      "sha256": "2b1ff2eb1e0e035bb8e43daf22a2fde9d40b146fd24b683cde9b5146b9165133",
+      "status": "modified"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_functions.md",
+      "sha256": "35f13fae1eb856e563104b923b1e014e415bf86ed2c728103010d3726baec928",
+      "status": "modified"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_fundamentals.md",
+      "sha256": "1bac21278575a5e1377c6bfadcf83053605b7f16e670aab09c3ca13002d499e0",
+      "status": "modified"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "sha256": "224493f8ca65596650313b52b403cea75e52d6a9ebf0f9adfca75d77643dd3e2",
+      "status": "modified"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_internals_lab.md",
+      "sha256": "c9c23e47c68cc4ad64a925cb8b181ec07bf1db33a84d60d1e0ec340a6b09c793",
+      "status": "modified"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_performance.md",
+      "sha256": "46ba9d446bd716a4d37d9c2657da369aa9c445a17d85cb8f968e8d1deeda6d3b",
+      "status": "modified"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_query_execution.md",
+      "sha256": "172bf5bcc8a10b250c6844f31b691b19d3fda4741401e1acbccb0a1593300335",
+      "status": "modified"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_sql.md",
+      "sha256": "80d3b8f2309f26f0e7e5079cc74d76295c0ea6bc0c9ef540fa46117c91c08654",
+      "status": "modified"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_storage_internals.md",
+      "sha256": "2591950c2269f2cd6135040dbe2dc34e0fb5db97e1b7c1347a9bfab4283eeca0",
+      "status": "modified"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_write_consistency.md",
+      "sha256": "afab411c0bc8a377a1a265576dc195aa94a0f1730c73854eb558f7df8acc03a5",
+      "status": "modified"
+    },
+    {
+      "path": "docs/clickhouse/roadmap.md",
+      "sha256": "26cfdbd3553bea43fffd8f8295a8e5a367788abdce30cb94824a46d50315baee",
+      "status": "modified"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-r1/result.json",
+      "sha256": "bda0f2f8b94801b037741ebcd3b926c908147c4d2e920e6e9d267a2225300b4c",
+      "status": "new"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-smoke1/result.json",
+      "sha256": "35acdc96f58d11e2177175938ced8bb4598eb272aaac0a9f1259b3a601ba89a2",
+      "status": "new"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-smoke2/result.json",
+      "sha256": "4a6773d3aac840b5250e56c769e6343d934dce388481f367d4b6a73bb013a01e",
+      "status": "new"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-smoke3/result.json",
+      "sha256": "6e47195678a14be21de76d7730d0f89c7947bac2e9f141a9dfc391ad7c96641e",
+      "status": "new"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_measurements.md",
+      "sha256": "8259dcf330ec5159d1794432246728eaed33955c861068c89f3b24af6996d6ea",
+      "status": "new"
+    },
+    {
+      "path": "docs/clickhouse/labs/run_bench.py",
+      "sha256": "25ad584c684b6532f49a4fdd401d20c19f896e8b4e1276740069bc05af295749",
+      "status": "new"
+    },
+    {
+      "path": "scripts/tests/test_clickhouse_bench.py",
+      "sha256": "88b8fb34fbc13ea809080f004f932b4703a6c0f03d6a7f620c4d67650c00a4f7",
+      "status": "new"
+    }
+  ]
+}

@@ -206,7 +206,7 @@ Hai điều cần nhớ:
 
 ### 5.3 Vì sao nhiều INSERT nhỏ là có hại
 
-Cùng 64.000 dòng: ghi 1 lần tạo 1 part, ghi 64 lần (mỗi lần 1.000 dòng) tạo 64 part. 64 part nghĩa là 64 thư mục cùng hàng chục file mỗi thư mục, 64 lần đổi tên và commit, 64 bộ primary index cần nạp, và về sau merge phải đọc rồi ghi lại số dữ liệu đó thêm vài lần. Khi số part Active trong **một partition** vượt `parts_to_delay_insert` = 1.000, INSERT bị làm chậm. Vượt `parts_to_throw_insert` = 3.000 thì INSERT bị từ chối. Cách gom batch xem ở [ingestion](clickhouse_ingestion_formats.md).
+Cùng 64.000 dòng: ghi 1 lần tạo 1 part, ghi 64 lần (mỗi lần 1.000 dòng) tạo 64 part. 64 part nghĩa là 64 thư mục cùng hàng chục file mỗi thư mục, 64 lần đổi tên và commit, 64 bộ primary index cần nạp, và về sau merge phải đọc rồi ghi lại số dữ liệu đó thêm vài lần. Khi số part Active trong **một partition** vượt `parts_to_delay_insert` = 1.000, INSERT bị làm chậm. Vượt `parts_to_throw_insert` = 3.000 thì INSERT bị từ chối. Cách gom batch xem ở [ingestion](clickhouse_ingestion_formats.md). Số đo thật ([E1](clickhouse_measurements.md#e1-kich-thuoc-batch)): cùng 200.000 dòng, batch 100 dòng tạo **2.000 part** và chậm hơn khoảng **36 lần** so với một batch duy nhất.
 
 ## 6. Từ predicate đến byte được đọc
 

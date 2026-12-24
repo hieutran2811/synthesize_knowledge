@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-24
 last_verified: null
 version_scope: "Self-managed 25.8; default đối chiếu source v25.8.1.5101-lts; đường JDBC/HTTP của pipeline người dùng chưa có manifest driver/runtime"
-source_count: 12
+source_count: 13
 ---
 
 # ClickHouse Data Ingestion & Formats
@@ -138,13 +138,25 @@ Nguồn: [formats](https://clickhouse.com/docs/interfaces/formats), [JSONEachRow
 
 | Setting | Default 25.8 | Hành vi | Rủi ro |
 |---|---|---|---|
-| `input_format_null_as_default` | `true` | NULL vào cột **không** Nullable thành giá trị mặc định (0, '') | "Không biết" thành "bằng 0" |
+| `input_format_null_as_default` | `true` | NULL vào cột **không** Nullable thành giá trị mặc định (0, '') | "Không biết" thành "bằng 0". Với JSON và cột số nguyên/số thực, tắt setting cũng **không** chặn được (xem dưới) |
 | `input_format_skip_unknown_fields` | `true` | Field lạ trong JSON/TSKV bị **bỏ qua**, không báo | Nguồn đổi tên field thì cột mới nhận default, không ai biết |
 | `input_format_defaults_for_omitted_fields` | `true` | Field thiếu thì lấy biểu thức `DEFAULT` của cột | Nguồn quên gửi field cũng không bị phát hiện |
 | `date_time_input_format` | `basic` | Chỉ nhận vài định dạng cơ bản | Chuỗi ISO 8601 có offset (`+07:00`) có thể lỗi; `best_effort` nhận được nhiều dạng hơn |
 | `input_format_allow_errors_num` / `_ratio` | 0 / 0 | Một dòng lỗi thì cả INSERT lỗi | An toàn: đây là default nên giữ |
 
-Ba dòng đầu thuận tiện cho log và metric, nhưng **nguy hiểm cho dữ liệu nghiệp vụ**. Với bảng tài chính hay CDC, cân nhắc đặt `input_format_null_as_default = 0` và `input_format_skip_unknown_fields = 0` trong profile của user ghi, để thay đổi schema ở nguồn làm INSERT **lỗi rõ ràng** thay vì lặng lẽ mất dữ liệu. Nguồn: [format settings](https://clickhouse.com/docs/operations/settings/formats).
+Ba dòng đầu thuận tiện cho log và metric, nhưng **nguy hiểm cho dữ liệu nghiệp vụ**. Với bảng tài chính hay CDC, đặt `input_format_skip_unknown_fields = 0` trong profile của user ghi, để field bị đổi tên ở nguồn làm INSERT **lỗi rõ ràng** (`Unknown field found`) thay vì lặng lẽ thành 0. Nguồn: [format settings](https://clickhouse.com/docs/operations/settings/formats).
+
+**`input_format_null_as_default = 0` không chặn được mọi NULL.** Đo trên 25.8.1.5101 ([số đo tham chiếu, E8](clickhouse_measurements.md#e8-null-va-field-la-khi-nap)):
+
+| Định dạng, kiểu cột | `null` khi setting = 1 | `null` khi setting = 0 |
+|---|---|---|
+| JSON, `Int32` | 0 | **vẫn 0, không lỗi** |
+| JSON, `Float64` | 0 | **NaN, không lỗi** |
+| JSON, `Decimal`, `String`, `DateTime` | giá trị mặc định | lỗi |
+| CSV `\N`, `Int32` | 0 | lỗi |
+| Cột `Nullable(...)` | NULL | NULL |
+
+Nguyên nhân nằm ở code: hàm đọc **số** từ JSON tự nhận chữ `null` và trả về 0 (hoặc NaN), trước khi setting kịp can thiệp ([SerializationNumber.cpp](https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/DataTypes/Serializations/SerializationNumber.cpp), hàm `deserializeTextJSONImpl`). Vậy với cột số mà NULL có nghĩa (giảm giá, số lượng chưa biết), cách đáng tin là khai báo `Nullable`, hoặc kiểm tra ở pipeline trước khi ghi. Đừng dựa vào setting.
 
 ### 6.2 Chấp nhận lỗi một cách có kiểm soát
 

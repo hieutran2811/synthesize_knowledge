@@ -132,6 +132,8 @@ VALUES (7, '2026-12-24 10:00:00', 100);
 
 Hai cấu hình này trả OK ở hai mốc khác nhau. Vì vậy so sánh "insert nhanh hơn" giữa chúng mà chỉ đo thời gian trả OK là so hai thứ khác nhau.
 
+**Số đo** ([E2](clickhouse_measurements.md#e2-async-insert)): mỗi INSERT 10 dòng. Với 8 client song song, mỗi client 100 INSERT: ghi đồng bộ tạo **800 part**, mỗi INSERT khoảng 2 ms; async `wait = 1` tạo **100 part** nhưng mỗi INSERT chờ khoảng **170 ms**; async `wait = 0` tạo **3 part** và trả OK ngay. Với **một client gửi tuần tự** 100 INSERT và `wait = 1`: vẫn **100 part**, mỗi INSERT chờ thêm khoảng 59 ms. Async insert chỉ gom được khi có **nhiều INSERT đồng thời**.
+
 ## 5. Timeout, retry và insert deduplication
 
 ### 5.1 Vấn đề: kết quả không xác định

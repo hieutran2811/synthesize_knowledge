@@ -1,0 +1,94 @@
+{
+  "topic": "T01_clickhouse",
+  "round": "9-final",
+  "created_utc": "2026-12-24T06:45:20.952229+00:00",
+  "baseline": "artifacts/reviews/T01_clickhouse/2026-12-24-r9/recheck_manifest.json",
+  "verdict_applied": "artifacts/reviews/T01_clickhouse/2026-12-24-r9/recheck_review.json (accepted_docs)",
+  "delta_from_reviewed": "post-acceptance edits only: measurements E1 per-row active part counts (R9R-N1 fix); roadmap §6 and MAINTENANCE_BACKLOG status lines recording the verdict",
+  "files": [
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-r1/result.json",
+      "sha256": "bda0f2f8b94801b037741ebcd3b926c908147c4d2e920e6e9d267a2225300b4c"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-r2/result.json",
+      "sha256": "6f1c9267fcb58dd8c2d94a4740d190a45b75a9f8bd4ad90e7a74703966d12c49"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-r3/result.json",
+      "sha256": "0a71638cfad2110776db87b461957b25e2df06c0bf63910bbc1e5b91670df3ec"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-smoke1/result.json",
+      "sha256": "35acdc96f58d11e2177175938ced8bb4598eb272aaac0a9f1259b3a601ba89a2"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-smoke2/result.json",
+      "sha256": "4a6773d3aac840b5250e56c769e6343d934dce388481f367d4b6a73bb013a01e"
+    },
+    {
+      "path": "artifacts/runs/t01-bench-2026-12-24-smoke3/result.json",
+      "sha256": "6e47195678a14be21de76d7730d0f89c7947bac2e9f141a9dfc391ad7c96641e"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_engines.md",
+      "sha256": "11fb7810c9b1005340427f76b90bd5b18d35e9678fb5e12a662bf6889e766a72"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_functions.md",
+      "sha256": "6805a831cd87a62c1bb45c53a6effceb8904a7851fef5ad4bc3a18c20f48a5ec"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_fundamentals.md",
+      "sha256": "1bac21278575a5e1377c6bfadcf83053605b7f16e670aab09c3ca13002d499e0"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "sha256": "224493f8ca65596650313b52b403cea75e52d6a9ebf0f9adfca75d77643dd3e2"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_internals_lab.md",
+      "sha256": "c9c23e47c68cc4ad64a925cb8b181ec07bf1db33a84d60d1e0ec340a6b09c793"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_measurements.md",
+      "sha256": "45f44f9e018e877f733b07cf9ab6f04e6c451d01b66b839aef9dcda5d3056504"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_performance.md",
+      "sha256": "30be3205fc785c344bfd01e87154e2f8d5cf5f50ac80c2ec6d20c3cbe0eaf04a"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_query_execution.md",
+      "sha256": "f56eae53776ac386fac5543ccd2c1ef305d63772815a18c5a8616b74b2340ae3"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_sql.md",
+      "sha256": "80d3b8f2309f26f0e7e5079cc74d76295c0ea6bc0c9ef540fa46117c91c08654"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_storage_internals.md",
+      "sha256": "c303ad2e55024478eadea169d6b4a8fd2331d0432f7b166e9b60b1176b8d8895"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_write_consistency.md",
+      "sha256": "59348e8bb836a13e074954460eb26ccd23eaa27860b6b62f47aaa99c3dae4f99"
+    },
+    {
+      "path": "docs/clickhouse/labs/run_bench.py",
+      "sha256": "924cc8c45a1ba6889f1d084a7ca8e90fab4293be3f95a2e3a96b43c1acacfb57"
+    },
+    {
+      "path": "docs/clickhouse/roadmap.md",
+      "sha256": "871055492209e537ba0a1d1833cfbdc6f358535ab4dedcbc0379d8d93dc35b89"
+    },
+    {
+      "path": "scripts/tests/test_clickhouse_bench.py",
+      "sha256": "0f64583f276cf249e01b58e3084af275882e53661d0aa081a04466b015807d1b"
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "71b0efb1d5ecbb4d7d3ed8d2273213fbdd20d50d6afb0a4d8e1847e2099a13a7"
+    }
+  ]
+}

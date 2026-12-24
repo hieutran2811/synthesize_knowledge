@@ -109,6 +109,8 @@ SELECT count() FROM events WHERE trace_id = 'abc123';
 
 Thêm vào đó, đo `ProfileEvents['SelectedMarks']` của query thật trong `system.query_log`, khi có và khi không có index (`SETTINGS use_skip_indexes = 0`).
 
+**Số đo** ([E7](clickhouse_measurements.md#e7-bloom-filter-gia-tri-hiem-va-gia-tri-pho-bien)): bloom filter trên giá trị chỉ xuất hiện một lần giảm byte đọc khoảng **36 lần** (13 MB so với 480 MB) và thời gian khoảng 3 lần, ngay cả khi dữ liệu nằm trong page cache. Trên giá trị có mặt ở mọi granule thì **không giảm gì**. Index tốn khoảng 5,7% dung lượng bảng. Khi tự đo, tắt `use_query_condition_cache` (bật mặc định): cache này nhớ granule nào thỏa điều kiện, nên lần lặp thứ hai bỏ qua granule mà không cần index, và làm phép so sánh sai.
+
 ## 3. Partitioning Strategy
 
 <span id="31-partition-design"></span>

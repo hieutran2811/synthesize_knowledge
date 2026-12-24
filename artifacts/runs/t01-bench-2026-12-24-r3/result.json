@@ -1,0 +1,2736 @@
+{
+  "schema": "clickhouse-bench-v1",
+  "image_requested": "clickhouse/clickhouse-server:25.8.1.5101",
+  "container": "knowledge-ch-bench-r3",
+  "limits": {
+    "cpus": 8,
+    "memory": "8g"
+  },
+  "started_utc": "2026-12-24T06:35:59.838080+00:00",
+  "experiments": {
+    "E0": {
+      "status": "passed",
+      "data": {
+        "parts_after_two_inserts": [
+          {
+            "name": "202612_1_1_0",
+            "part_type": "Compact",
+            "rows": 3,
+            "level": 0,
+            "active": 1
+          },
+          {
+            "name": "202612_2_2_0",
+            "part_type": "Compact",
+            "rows": 2,
+            "level": 0,
+            "active": 1
+          }
+        ],
+        "parts_after_optimize": [
+          {
+            "name": "202612_1_1_0",
+            "part_type": "Compact",
+            "rows": 3,
+            "level": 0,
+            "active": 0
+          },
+          {
+            "name": "202612_1_2_1",
+            "part_type": "Compact",
+            "rows": 5,
+            "level": 1,
+            "active": 1
+          },
+          {
+            "name": "202612_2_2_0",
+            "part_type": "Compact",
+            "rows": 2,
+            "level": 0,
+            "active": 0
+          }
+        ],
+        "big_insert": {
+          "wall_s": 1.349,
+          "new_parts_from_this_insert": {
+            "parts": 9,
+            "total_rows": 10000000,
+            "min_part_rows": 1104376,
+            "max_part_rows": 1111953
+          }
+        },
+        "active_parts_right_after": "5",
+        "explain_tenant7": "Expression ((Project names + Projection))\n  Aggregating\n    Expression (Before GROUP BY)\n      Expression ((WHERE + Change column names to column identifiers))\n        ReadFromMergeTree (bench.events)\n        Indexes:\n          MinMax\n            Condition: true\n            Parts: 5/5\n            Granules: 1222/1222\n          Partition\n            Condition: true\n            Parts: 5/5\n            Granules: 1222/1222\n          PrimaryKey\n            Keys:\n              tenant_id\n            Condition: (tenant_id in [7, 7])\n            Parts: 5/5\n            Granules: 10/1222\n            Search Algorithm: binary search\n            Ranges: 5\n",
+        "defaults": [
+          {
+            "name": "index_granularity",
+            "value": "8192"
+          },
+          {
+            "name": "min_bytes_for_wide_part",
+            "value": "10485760"
+          },
+          {
+            "name": "old_parts_lifetime",
+            "value": "480"
+          },
+          {
+            "name": "parts_to_delay_insert",
+            "value": "1000"
+          },
+          {
+            "name": "parts_to_throw_insert",
+            "value": "3000"
+          },
+          {
+            "name": "index_granularity_bytes",
+            "value": "10485760"
+          }
+        ]
+      },
+      "elapsed_s": 3.4
+    },
+    "E1": {
+      "status": "passed",
+      "data": {
+        "100": {
+          "statements": 2000,
+          "wall_s": 6.594,
+          "rows_per_s": 30331,
+          "new_parts": 2000,
+          "active_parts_right_after": 5,
+          "rows_check": 200000,
+          "insert_latency": {
+            "inserts": 2000,
+            "p50_ms": 1,
+            "p95_ms": 2
+          }
+        },
+        "1000": {
+          "statements": 200,
+          "wall_s": 0.718,
+          "rows_per_s": 278552,
+          "new_parts": 200,
+          "active_parts_right_after": 2,
+          "rows_check": 200000,
+          "insert_latency": {
+            "inserts": 200,
+            "p50_ms": 1,
+            "p95_ms": 2
+          }
+        },
+        "10000": {
+          "statements": 20,
+          "wall_s": 0.23,
+          "rows_per_s": 869565,
+          "new_parts": 20,
+          "active_parts_right_after": 2,
+          "rows_check": 200000,
+          "insert_latency": {
+            "inserts": 20,
+            "p50_ms": 2,
+            "p95_ms": 2
+          }
+        },
+        "200000": {
+          "statements": 1,
+          "wall_s": 0.184,
+          "rows_per_s": 1086957,
+          "new_parts": 1,
+          "active_parts_right_after": 1,
+          "rows_check": 200000,
+          "insert_latency": {
+            "inserts": 1,
+            "p50_ms": 10,
+            "p95_ms": 10
+          }
+        }
+      },
+      "elapsed_s": 12.9
+    },
+    "E2": {
+      "status": "passed",
+      "data": {
+        "sync": {
+          "insert_statements": 800,
+          "rows_expected": 8000,
+          "rows_check": 8000,
+          "wall_s_total": 0.607,
+          "client_wall_s": [
+            0.581,
+            0.531,
+            0.6,
+            0.526,
+            0.521,
+            0.57,
+            0.519,
+            0.575
+          ],
+          "new_parts": 800,
+          "insert_latency": {
+            "inserts": 800,
+            "p50_ms": 2,
+            "p95_ms": 3
+          }
+        },
+        "async_wait1": {
+          "insert_statements": 800,
+          "rows_expected": 8000,
+          "rows_check": 8000,
+          "wall_s_total": 17.141,
+          "client_wall_s": [
+            17.136,
+            17.136,
+            17.133,
+            17.135,
+            17.13,
+            17.137,
+            17.132,
+            17.132
+          ],
+          "new_parts": 100,
+          "insert_latency": {
+            "inserts": 800,
+            "p50_ms": 170,
+            "p95_ms": 170
+          }
+        },
+        "async_wait0": {
+          "insert_statements": 800,
+          "rows_expected": 8000,
+          "rows_check": 8000,
+          "wall_s_total": 0.338,
+          "client_wall_s": [
+            0.337,
+            0.326,
+            0.322,
+            0.331,
+            0.316,
+            0.305,
+            0.312,
+            0.302
+          ],
+          "new_parts": 3,
+          "insert_latency": {
+            "inserts": 800,
+            "p50_ms": 0,
+            "p95_ms": 0
+          }
+        },
+        "async_wait1_one_client": {
+          "insert_statements": 100,
+          "rows_expected": 1000,
+          "rows_check": 1000,
+          "wall_s_total": 6.201,
+          "client_wall_s": [
+            6.2
+          ],
+          "new_parts": 100,
+          "insert_latency": {
+            "inserts": 100,
+            "p50_ms": 59,
+            "p95_ms": 60
+          }
+        }
+      },
+      "elapsed_s": 31.1
+    },
+    "E3": {
+      "status": "passed",
+      "data": {
+        "tenant_first": {
+          "table": {
+            "parts": 1,
+            "marks": 2443,
+            "rows": 20000000,
+            "compressed_bytes": 164382480
+          },
+          "one_tenant_one_day": {
+            "runs": [
+              {
+                "ms": 2,
+                "read_rows": 8192,
+                "read_bytes": 98304,
+                "written_rows": 0,
+                "memory_usage": 400506,
+                "result_rows": 1,
+                "selected_marks": 1,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.181,
+                "output": "4669"
+              },
+              {
+                "ms": 2,
+                "read_rows": 8192,
+                "read_bytes": 98304,
+                "written_rows": 0,
+                "memory_usage": 399354,
+                "result_rows": 1,
+                "selected_marks": 1,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.183,
+                "output": "4669"
+              },
+              {
+                "ms": 2,
+                "read_rows": 8192,
+                "read_bytes": 98304,
+                "written_rows": 0,
+                "memory_usage": 399418,
+                "result_rows": 1,
+                "selected_marks": 1,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.192,
+                "output": "4669"
+              },
+              {
+                "ms": 17,
+                "read_rows": 8192,
+                "read_bytes": 98304,
+                "written_rows": 0,
+                "memory_usage": 399354,
+                "result_rows": 1,
+                "selected_marks": 1,
+                "selected_parts": 1,
+                "os_read_bytes": 344064,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.196,
+                "output": "4669"
+              },
+              {
+                "ms": 2,
+                "read_rows": 8192,
+                "read_bytes": 98304,
+                "written_rows": 0,
+                "memory_usage": 399930,
+                "result_rows": 1,
+                "selected_marks": 1,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.182,
+                "output": "4669"
+              }
+            ],
+            "median_ms": 2,
+            "memory": {
+              "median": 399418,
+              "min": 399354,
+              "max": 400506
+            },
+            "marks": {
+              "median": 1,
+              "min": 1,
+              "max": 1
+            },
+            "read_bytes": {
+              "median": 98304,
+              "min": 98304,
+              "max": 98304
+            },
+            "explain": "Expression ((Project names + Projection))\n  Aggregating\n    Expression (Before GROUP BY)\n      Expression ((WHERE + Change column names to column identifiers))\n        ReadFromMergeTree (bench.b3_tenant_first)\n        Indexes:\n          PrimaryKey\n            Keys:\n              tenant_id\n              ts\n            Condition: and((ts in (-Inf, 1796947199]), and((ts in [1796860800, +Inf)), (tenant_id in [7, 7])))\n            Parts: 1/1\n            Granules: 1/2442\n            Search Algorithm: binary search\n            Ranges: 1\n"
+          },
+          "all_tenants_one_hour": {
+            "runs": [
+              {
+                "ms": 9,
+                "read_rows": 14516224,
+                "read_bytes": 74424880,
+                "written_rows": 0,
+                "memory_usage": 388997,
+                "result_rows": 1,
+                "selected_marks": 1772,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.194,
+                "output": "27778\t13838037"
+              },
+              {
+                "ms": 8,
+                "read_rows": 14516224,
+                "read_bytes": 74424880,
+                "written_rows": 0,
+                "memory_usage": 833792,
+                "result_rows": 1,
+                "selected_marks": 1772,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.189,
+                "output": "27778\t13838037"
+              },
+              {
+                "ms": 8,
+                "read_rows": 14516224,
+                "read_bytes": 74424880,
+                "written_rows": 0,
+                "memory_usage": 416901,
+                "result_rows": 1,
+                "selected_marks": 1772,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.185,
+                "output": "27778\t13838037"
+              },
+              {
+                "ms": 24,
+                "read_rows": 14516224,
+                "read_bytes": 74424880,
+                "written_rows": 0,
+                "memory_usage": 401607,
+                "result_rows": 1,
+                "selected_marks": 1772,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.2,
+                "output": "27778\t13838037"
+              },
+              {
+                "ms": 8,
+                "read_rows": 14516224,
+                "read_bytes": 74424880,
+                "written_rows": 0,
+                "memory_usage": 526587,
+                "result_rows": 1,
+                "selected_marks": 1772,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.184,
+                "output": "27778\t13838037"
+              }
+            ],
+            "median_ms": 8,
+            "memory": {
+              "median": 416901,
+              "min": 388997,
+              "max": 833792
+            },
+            "marks": {
+              "median": 1772,
+              "min": 1772,
+              "max": 1772
+            },
+            "read_bytes": {
+              "median": 74424880,
+              "min": 74424880,
+              "max": 74424880
+            },
+            "explain": "Expression ((Project names + Projection))\n  Aggregating\n    Expression (Before GROUP BY)\n      Expression ((WHERE + Change column names to column identifiers))\n        ReadFromMergeTree (bench.b3_tenant_first)\n        Indexes:\n          PrimaryKey\n            Keys:\n              ts\n            Condition: and((ts in (-Inf, 1796900399]), (ts in [1796896800, +Inf)))\n            Parts: 1/1\n            Granules: 1772/2442\n            Search Algorithm: generic exclusion search\n            Ranges: 669\n"
+          }
+        },
+        "time_first": {
+          "table": {
+            "parts": 1,
+            "marks": 2443,
+            "rows": 20000000,
+            "compressed_bytes": 107690254
+          },
+          "one_tenant_one_day": {
+            "runs": [
+              {
+                "ms": 3,
+                "read_rows": 671744,
+                "read_bytes": 8060928,
+                "written_rows": 0,
+                "memory_usage": 341315,
+                "result_rows": 1,
+                "selected_marks": 82,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.189,
+                "output": "4669"
+              },
+              {
+                "ms": 3,
+                "read_rows": 671744,
+                "read_bytes": 8060928,
+                "written_rows": 0,
+                "memory_usage": 503855,
+                "result_rows": 1,
+                "selected_marks": 82,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.186,
+                "output": "4669"
+              },
+              {
+                "ms": 4,
+                "read_rows": 671744,
+                "read_bytes": 8060928,
+                "written_rows": 0,
+                "memory_usage": 502190,
+                "result_rows": 1,
+                "selected_marks": 82,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.199,
+                "output": "4669"
+              },
+              {
+                "ms": 5,
+                "read_rows": 671744,
+                "read_bytes": 8060928,
+                "written_rows": 0,
+                "memory_usage": 382427,
+                "result_rows": 1,
+                "selected_marks": 82,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.22,
+                "output": "4669"
+              },
+              {
+                "ms": 3,
+                "read_rows": 671744,
+                "read_bytes": 8060928,
+                "written_rows": 0,
+                "memory_usage": 344369,
+                "result_rows": 1,
+                "selected_marks": 82,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.2,
+                "output": "4669"
+              }
+            ],
+            "median_ms": 3,
+            "memory": {
+              "median": 382427,
+              "min": 341315,
+              "max": 503855
+            },
+            "marks": {
+              "median": 82,
+              "min": 82,
+              "max": 82
+            },
+            "read_bytes": {
+              "median": 8060928,
+              "min": 8060928,
+              "max": 8060928
+            },
+            "explain": "Expression ((Project names + Projection))\n  Aggregating\n    Expression (Before GROUP BY)\n      Expression ((WHERE + Change column names to column identifiers))\n        ReadFromMergeTree (bench.b3_time_first)\n        Indexes:\n          PrimaryKey\n            Keys:\n              ts\n              tenant_id\n            Condition: and((ts in (-Inf, 1796947199]), and((ts in [1796860800, +Inf)), (tenant_id in [7, 7])))\n            Parts: 1/1\n            Granules: 82/2442\n            Search Algorithm: generic exclusion search\n            Ranges: 1\n"
+          },
+          "all_tenants_one_hour": {
+            "runs": [
+              {
+                "ms": 3,
+                "read_rows": 32768,
+                "read_bytes": 262144,
+                "written_rows": 0,
+                "memory_usage": 285768,
+                "result_rows": 1,
+                "selected_marks": 4,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.197,
+                "output": "27778\t13838037"
+              },
+              {
+                "ms": 2,
+                "read_rows": 32768,
+                "read_bytes": 262144,
+                "written_rows": 0,
+                "memory_usage": 285768,
+                "result_rows": 1,
+                "selected_marks": 4,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.2,
+                "output": "27778\t13838037"
+              },
+              {
+                "ms": 3,
+                "read_rows": 32768,
+                "read_bytes": 262144,
+                "written_rows": 0,
+                "memory_usage": 285160,
+                "result_rows": 1,
+                "selected_marks": 4,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.221,
+                "output": "27778\t13838037"
+              },
+              {
+                "ms": 2,
+                "read_rows": 32768,
+                "read_bytes": 262144,
+                "written_rows": 0,
+                "memory_usage": 285704,
+                "result_rows": 1,
+                "selected_marks": 4,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.189,
+                "output": "27778\t13838037"
+              },
+              {
+                "ms": 2,
+                "read_rows": 32768,
+                "read_bytes": 262144,
+                "written_rows": 0,
+                "memory_usage": 284552,
+                "result_rows": 1,
+                "selected_marks": 4,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.193,
+                "output": "27778\t13838037"
+              }
+            ],
+            "median_ms": 2,
+            "memory": {
+              "median": 285704,
+              "min": 284552,
+              "max": 285768
+            },
+            "marks": {
+              "median": 4,
+              "min": 4,
+              "max": 4
+            },
+            "read_bytes": {
+              "median": 262144,
+              "min": 262144,
+              "max": 262144
+            },
+            "explain": "Expression ((Project names + Projection))\n  Aggregating\n    Expression (Before GROUP BY)\n      Expression ((WHERE + Change column names to column identifiers))\n        ReadFromMergeTree (bench.b3_time_first)\n        Indexes:\n          PrimaryKey\n            Keys:\n              ts\n            Condition: and((ts in (-Inf, 1796900399]), (ts in [1796896800, +Inf)))\n            Parts: 1/1\n            Granules: 4/2442\n            Search Algorithm: binary search\n            Ranges: 1\n"
+          }
+        }
+      },
+      "elapsed_s": 17.2
+    },
+    "E4": {
+      "status": "passed",
+      "data": {
+        "groups_1e3_t8": {
+          "runs": [
+            {
+              "ms": 14,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 2172800,
+              "result_rows": 1000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 438272,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.192,
+              "output": ""
+            },
+            {
+              "ms": 13,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 2171704,
+              "result_rows": 1000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.193,
+              "output": ""
+            },
+            {
+              "ms": 13,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 2175880,
+              "result_rows": 1000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.193,
+              "output": ""
+            }
+          ],
+          "median_ms": 13,
+          "memory": {
+            "median": 2172800,
+            "min": 2171704,
+            "max": 2175880
+          },
+          "marks": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "read_bytes": {
+            "median": 240000000,
+            "min": 240000000,
+            "max": 240000000
+          }
+        },
+        "groups_1e6_t8": {
+          "runs": [
+            {
+              "ms": 303,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 595442752,
+              "result_rows": 1000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 131072,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.478,
+              "output": ""
+            },
+            {
+              "ms": 261,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 346342336,
+              "result_rows": 1000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 12288,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.432,
+              "output": ""
+            },
+            {
+              "ms": 233,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 346346440,
+              "result_rows": 1000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 131072,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.431,
+              "output": ""
+            }
+          ],
+          "median_ms": 261,
+          "memory": {
+            "median": 346346440,
+            "min": 346342336,
+            "max": 595442752
+          },
+          "marks": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "read_bytes": {
+            "median": 240000000,
+            "min": 240000000,
+            "max": 240000000
+          }
+        },
+        "groups_1e7_t8": {
+          "runs": [
+            {
+              "ms": 1007,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 2408365632,
+              "result_rows": 10000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 69632,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 1.172,
+              "output": ""
+            },
+            {
+              "ms": 701,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 1352975808,
+              "result_rows": 10000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 274432,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.881,
+              "output": ""
+            },
+            {
+              "ms": 585,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 1352975056,
+              "result_rows": 10000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.759,
+              "output": ""
+            }
+          ],
+          "median_ms": 701,
+          "memory": {
+            "median": 1352975808,
+            "min": 1352975056,
+            "max": 2408365632
+          },
+          "marks": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "read_bytes": {
+            "median": 240000000,
+            "min": 240000000,
+            "max": 240000000
+          }
+        },
+        "groups_1e7_t2": {
+          "runs": [
+            {
+              "ms": 662,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 1210663352,
+              "result_rows": 10000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.838,
+              "output": ""
+            },
+            {
+              "ms": 586,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 673792440,
+              "result_rows": 10000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.766,
+              "output": ""
+            },
+            {
+              "ms": 784,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 1341735416,
+              "result_rows": 10000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 1.024,
+              "output": ""
+            }
+          ],
+          "median_ms": 662,
+          "memory": {
+            "median": 1210663352,
+            "min": 673792440,
+            "max": 1341735416
+          },
+          "marks": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "read_bytes": {
+            "median": 240000000,
+            "min": 240000000,
+            "max": 240000000
+          }
+        },
+        "groups_1e7_t8_spill": {
+          "runs": [
+            {
+              "ms": 2385,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 3088312718,
+              "result_rows": 10000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 274432,
+              "ext_agg_write_parts": 363,
+              "ext_agg_bytes": 251999785,
+              "wall_s": 2.587,
+              "output": ""
+            },
+            {
+              "ms": 1739,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 2772741230,
+              "result_rows": 10000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 131072,
+              "ext_agg_write_parts": 307,
+              "ext_agg_bytes": 252711222,
+              "wall_s": 1.967,
+              "output": ""
+            },
+            {
+              "ms": 1494,
+              "read_rows": 30000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 3199400938,
+              "result_rows": 10000000,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 77824,
+              "ext_agg_write_parts": 254,
+              "ext_agg_bytes": 254167674,
+              "wall_s": 1.736,
+              "output": ""
+            }
+          ],
+          "median_ms": 1739,
+          "memory": {
+            "median": 3088312718,
+            "min": 2772741230,
+            "max": 3199400938
+          },
+          "marks": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "read_bytes": {
+            "median": 240000000,
+            "min": 240000000,
+            "max": 240000000
+          }
+        }
+      },
+      "elapsed_s": 15.9
+    },
+    "E4b": {
+      "status": "passed",
+      "data": {
+        "prediction": "sorted: low RAM, weak dependence on threads; spread: higher RAM, grows with threads but well below 4x from 2 to 8 threads",
+        "sorted_t8": {
+          "runs": [
+            {
+              "ms": 315,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 686609296,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.495,
+              "output": ""
+            },
+            {
+              "ms": 282,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 686614392,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 98304,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.462,
+              "output": ""
+            },
+            {
+              "ms": 261,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 686611152,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.438,
+              "output": ""
+            },
+            {
+              "ms": 279,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 686615144,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.463,
+              "output": ""
+            },
+            {
+              "ms": 282,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 678222400,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.476,
+              "output": ""
+            }
+          ],
+          "median_ms": 282,
+          "memory": {
+            "median": 686611152,
+            "min": 678222400,
+            "max": 686615144
+          },
+          "marks": {
+            "median": 3663,
+            "min": 3663,
+            "max": 3663
+          },
+          "read_bytes": {
+            "median": 480000000,
+            "min": 480000000,
+            "max": 480000000
+          }
+        },
+        "sorted_t2": {
+          "runs": [
+            {
+              "ms": 515,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 674968240,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.699,
+              "output": ""
+            },
+            {
+              "ms": 492,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 674968400,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.677,
+              "output": ""
+            },
+            {
+              "ms": 481,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 674968400,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.664,
+              "output": ""
+            },
+            {
+              "ms": 456,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 674968240,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.639,
+              "output": ""
+            },
+            {
+              "ms": 519,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 674968400,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.703,
+              "output": ""
+            }
+          ],
+          "median_ms": 492,
+          "memory": {
+            "median": 674968400,
+            "min": 674968240,
+            "max": 674968400
+          },
+          "marks": {
+            "median": 3663,
+            "min": 3663,
+            "max": 3663
+          },
+          "read_bytes": {
+            "median": 480000000,
+            "min": 480000000,
+            "max": 480000000
+          }
+        },
+        "spread_t8": {
+          "runs": [
+            {
+              "ms": 1049,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 2415715528,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 131072,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 1.219,
+              "output": ""
+            },
+            {
+              "ms": 762,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 1351674888,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.931,
+              "output": ""
+            },
+            {
+              "ms": 836,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 1351674888,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 1.016,
+              "output": ""
+            },
+            {
+              "ms": 697,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 1351674888,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.869,
+              "output": ""
+            },
+            {
+              "ms": 709,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 1351674888,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.879,
+              "output": ""
+            }
+          ],
+          "median_ms": 762,
+          "memory": {
+            "median": 1351674888,
+            "min": 1351674888,
+            "max": 2415715528
+          },
+          "marks": {
+            "median": 3663,
+            "min": 3663,
+            "max": 3663
+          },
+          "read_bytes": {
+            "median": 480000000,
+            "min": 480000000,
+            "max": 480000000
+          }
+        },
+        "spread_t2": {
+          "runs": [
+            {
+              "ms": 968,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 1211904688,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 1.141,
+              "output": ""
+            },
+            {
+              "ms": 896,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 675033936,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 1.075,
+              "output": ""
+            },
+            {
+              "ms": 900,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 675033936,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 1.075,
+              "output": ""
+            },
+            {
+              "ms": 806,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 675033936,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.991,
+              "output": ""
+            },
+            {
+              "ms": 923,
+              "read_rows": 30000000,
+              "read_bytes": 480000000,
+              "written_rows": 0,
+              "memory_usage": 675033936,
+              "result_rows": 9502621,
+              "selected_marks": 3663,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 1.103,
+              "output": ""
+            }
+          ],
+          "median_ms": 900,
+          "memory": {
+            "median": 675033936,
+            "min": 675033936,
+            "max": 1211904688
+          },
+          "marks": {
+            "median": 3663,
+            "min": 3663,
+            "max": 3663
+          },
+          "read_bytes": {
+            "median": 480000000,
+            "min": 480000000,
+            "max": 480000000
+          }
+        }
+      },
+      "elapsed_s": 25.6
+    },
+    "E5": {
+      "status": "passed",
+      "data": {
+        "true_distinct": 5000000,
+        "uniq": {
+          "runs": [
+            {
+              "ms": 18,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 2664800,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 102400,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.196,
+              "output": "5020491"
+            },
+            {
+              "ms": 20,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 3735360,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.203,
+              "output": "5020491"
+            },
+            {
+              "ms": 18,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 2153928,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.198,
+              "output": "5020491"
+            }
+          ],
+          "median_ms": 18,
+          "memory": {
+            "median": 2664800,
+            "min": 2153928,
+            "max": 3735360
+          },
+          "marks": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "read_bytes": {
+            "median": 160000000,
+            "min": 160000000,
+            "max": 160000000
+          },
+          "estimate": 5020491,
+          "error_pct": 0.41
+        },
+        "uniqCombined": {
+          "runs": [
+            {
+              "ms": 34,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 422152,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 598016,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.213,
+              "output": "5018874"
+            },
+            {
+              "ms": 30,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 641568,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.204,
+              "output": "5018874"
+            },
+            {
+              "ms": 30,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 536064,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.206,
+              "output": "5018874"
+            }
+          ],
+          "median_ms": 30,
+          "memory": {
+            "median": 536064,
+            "min": 422152,
+            "max": 641568
+          },
+          "marks": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "read_bytes": {
+            "median": 160000000,
+            "min": 160000000,
+            "max": 160000000
+          },
+          "estimate": 5018874,
+          "error_pct": 0.377
+        },
+        "uniqHLL12": {
+          "runs": [
+            {
+              "ms": 26,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 114496,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 110592,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.244,
+              "output": "5069774"
+            },
+            {
+              "ms": 25,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 119496,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.243,
+              "output": "5069774"
+            },
+            {
+              "ms": 25,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 114496,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.203,
+              "output": "5069774"
+            }
+          ],
+          "median_ms": 25,
+          "memory": {
+            "median": 114496,
+            "min": 114496,
+            "max": 119496
+          },
+          "marks": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "read_bytes": {
+            "median": 160000000,
+            "min": 160000000,
+            "max": 160000000
+          },
+          "estimate": 5069774,
+          "error_pct": 1.395
+        },
+        "uniqExact": {
+          "runs": [
+            {
+              "ms": 149,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 280388112,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 65536,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.327,
+              "output": "5000000"
+            },
+            {
+              "ms": 174,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 518036832,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.353,
+              "output": "5000000"
+            },
+            {
+              "ms": 154,
+              "read_rows": 20000000,
+              "read_bytes": 160000000,
+              "written_rows": 0,
+              "memory_usage": 372645280,
+              "result_rows": 1,
+              "selected_marks": 0,
+              "selected_parts": 0,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.341,
+              "output": "5000000"
+            }
+          ],
+          "median_ms": 154,
+          "memory": {
+            "median": 372645280,
+            "min": 280388112,
+            "max": 518036832
+          },
+          "marks": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "read_bytes": {
+            "median": 160000000,
+            "min": 160000000,
+            "max": 160000000
+          },
+          "estimate": 5000000,
+          "error_pct": 0.0
+        }
+      },
+      "elapsed_s": 4.5
+    },
+    "E6": {
+      "status": "passed",
+      "data": {
+        "expected_latest_sum": 102000000,
+        "before_merge": {
+          "plain": {
+            "runs": [
+              {
+                "ms": 2,
+                "read_rows": 5000000,
+                "read_bytes": 40000000,
+                "written_rows": 0,
+                "memory_usage": 92424,
+                "result_rows": 1,
+                "selected_marks": 613,
+                "selected_parts": 5,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.18,
+                "output": "251000000"
+              },
+              {
+                "ms": 2,
+                "read_rows": 5000000,
+                "read_bytes": 40000000,
+                "written_rows": 0,
+                "memory_usage": 74608,
+                "result_rows": 1,
+                "selected_marks": 613,
+                "selected_parts": 5,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.182,
+                "output": "251000000"
+              },
+              {
+                "ms": 2,
+                "read_rows": 5000000,
+                "read_bytes": 40000000,
+                "written_rows": 0,
+                "memory_usage": 74672,
+                "result_rows": 1,
+                "selected_marks": 613,
+                "selected_parts": 5,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.183,
+                "output": "251000000"
+              }
+            ],
+            "median_ms": 2,
+            "memory": {
+              "median": 74672,
+              "min": 74608,
+              "max": 92424
+            },
+            "marks": {
+              "median": 613,
+              "min": 613,
+              "max": 613
+            },
+            "read_bytes": {
+              "median": 40000000,
+              "min": 40000000,
+              "max": 40000000
+            }
+          },
+          "final": {
+            "runs": [
+              {
+                "ms": 42,
+                "read_rows": 5172032,
+                "read_bytes": 103440640,
+                "written_rows": 0,
+                "memory_usage": 76695179,
+                "result_rows": 1,
+                "selected_marks": 613,
+                "selected_parts": 5,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.25,
+                "output": "102000000"
+              },
+              {
+                "ms": 38,
+                "read_rows": 5172032,
+                "read_bytes": 103440640,
+                "written_rows": 0,
+                "memory_usage": 75700957,
+                "result_rows": 1,
+                "selected_marks": 613,
+                "selected_parts": 5,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.209,
+                "output": "102000000"
+              },
+              {
+                "ms": 38,
+                "read_rows": 5172032,
+                "read_bytes": 103440640,
+                "written_rows": 0,
+                "memory_usage": 75879499,
+                "result_rows": 1,
+                "selected_marks": 613,
+                "selected_parts": 5,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.215,
+                "output": "102000000"
+              }
+            ],
+            "median_ms": 38,
+            "memory": {
+              "median": 75879499,
+              "min": 75700957,
+              "max": 76695179
+            },
+            "marks": {
+              "median": 613,
+              "min": 613,
+              "max": 613
+            },
+            "read_bytes": {
+              "median": 103440640,
+              "min": 103440640,
+              "max": 103440640
+            }
+          },
+          "argmax": {
+            "runs": [
+              {
+                "ms": 142,
+                "read_rows": 5000000,
+                "read_bytes": 100000000,
+                "written_rows": 0,
+                "memory_usage": 636241345,
+                "result_rows": 1,
+                "selected_marks": 613,
+                "selected_parts": 5,
+                "os_read_bytes": 131072,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.325,
+                "output": "102000000"
+              },
+              {
+                "ms": 106,
+                "read_rows": 5000000,
+                "read_bytes": 100000000,
+                "written_rows": 0,
+                "memory_usage": 434150362,
+                "result_rows": 1,
+                "selected_marks": 613,
+                "selected_parts": 5,
+                "os_read_bytes": 143360,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.287,
+                "output": "102000000"
+              },
+              {
+                "ms": 100,
+                "read_rows": 5000000,
+                "read_bytes": 100000000,
+                "written_rows": 0,
+                "memory_usage": 451040877,
+                "result_rows": 1,
+                "selected_marks": 613,
+                "selected_parts": 5,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.284,
+                "output": "102000000"
+              }
+            ],
+            "median_ms": 106,
+            "memory": {
+              "median": 451040877,
+              "min": 434150362,
+              "max": 636241345
+            },
+            "marks": {
+              "median": 613,
+              "min": 613,
+              "max": 613
+            },
+            "read_bytes": {
+              "median": 100000000,
+              "min": 100000000,
+              "max": 100000000
+            }
+          }
+        },
+        "after_merge": {
+          "plain": {
+            "runs": [
+              {
+                "ms": 2,
+                "read_rows": 2000000,
+                "read_bytes": 16000000,
+                "written_rows": 0,
+                "memory_usage": 80864,
+                "result_rows": 1,
+                "selected_marks": 245,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.17,
+                "output": "102000000"
+              },
+              {
+                "ms": 2,
+                "read_rows": 2000000,
+                "read_bytes": 16000000,
+                "written_rows": 0,
+                "memory_usage": 82096,
+                "result_rows": 1,
+                "selected_marks": 245,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.175,
+                "output": "102000000"
+              },
+              {
+                "ms": 2,
+                "read_rows": 2000000,
+                "read_bytes": 16000000,
+                "written_rows": 0,
+                "memory_usage": 82096,
+                "result_rows": 1,
+                "selected_marks": 245,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.178,
+                "output": "102000000"
+              }
+            ],
+            "median_ms": 2,
+            "memory": {
+              "median": 82096,
+              "min": 80864,
+              "max": 82096
+            },
+            "marks": {
+              "median": 245,
+              "min": 245,
+              "max": 245
+            },
+            "read_bytes": {
+              "median": 16000000,
+              "min": 16000000,
+              "max": 16000000
+            }
+          },
+          "final": {
+            "runs": [
+              {
+                "ms": 1,
+                "read_rows": 2000000,
+                "read_bytes": 16000000,
+                "written_rows": 0,
+                "memory_usage": 81200,
+                "result_rows": 1,
+                "selected_marks": 245,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.183,
+                "output": "102000000"
+              },
+              {
+                "ms": 2,
+                "read_rows": 2000000,
+                "read_bytes": 16000000,
+                "written_rows": 0,
+                "memory_usage": 82096,
+                "result_rows": 1,
+                "selected_marks": 245,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.181,
+                "output": "102000000"
+              },
+              {
+                "ms": 2,
+                "read_rows": 2000000,
+                "read_bytes": 16000000,
+                "written_rows": 0,
+                "memory_usage": 80720,
+                "result_rows": 1,
+                "selected_marks": 245,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.178,
+                "output": "102000000"
+              }
+            ],
+            "median_ms": 2,
+            "memory": {
+              "median": 81200,
+              "min": 80720,
+              "max": 82096
+            },
+            "marks": {
+              "median": 245,
+              "min": 245,
+              "max": 245
+            },
+            "read_bytes": {
+              "median": 16000000,
+              "min": 16000000,
+              "max": 16000000
+            }
+          },
+          "argmax": {
+            "runs": [
+              {
+                "ms": 67,
+                "read_rows": 2000000,
+                "read_bytes": 40000000,
+                "written_rows": 0,
+                "memory_usage": 350931241,
+                "result_rows": 1,
+                "selected_marks": 245,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.249,
+                "output": "102000000"
+              },
+              {
+                "ms": 42,
+                "read_rows": 2000000,
+                "read_bytes": 40000000,
+                "written_rows": 0,
+                "memory_usage": 149272337,
+                "result_rows": 1,
+                "selected_marks": 245,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.212,
+                "output": "102000000"
+              },
+              {
+                "ms": 41,
+                "read_rows": 2000000,
+                "read_bytes": 40000000,
+                "written_rows": 0,
+                "memory_usage": 149272497,
+                "result_rows": 1,
+                "selected_marks": 245,
+                "selected_parts": 1,
+                "os_read_bytes": 0,
+                "ext_agg_write_parts": 0,
+                "ext_agg_bytes": 0,
+                "wall_s": 0.21,
+                "output": "102000000"
+              }
+            ],
+            "median_ms": 42,
+            "memory": {
+              "median": 149272497,
+              "min": 149272337,
+              "max": 350931241
+            },
+            "marks": {
+              "median": 245,
+              "min": 245,
+              "max": 245
+            },
+            "read_bytes": {
+              "median": 40000000,
+              "min": 40000000,
+              "max": 40000000
+            }
+          }
+        },
+        "parts_before": 5,
+        "parts_after": 1
+      },
+      "elapsed_s": 8.6
+    },
+    "E7": {
+      "status": "passed",
+      "data": {
+        "table": {
+          "marks": 2443,
+          "data_bytes": 351614211
+        },
+        "index_sizes": [
+          {
+            "name": "idx_trace",
+            "data_compressed_bytes": 20091576
+          },
+          {
+            "name": "idx_tag",
+            "data_compressed_bytes": 151
+          }
+        ],
+        "rare_trace_id_skip1": {
+          "runs": [
+            {
+              "ms": 11,
+              "read_rows": 548864,
+              "read_bytes": 13168488,
+              "written_rows": 0,
+              "memory_usage": 184232,
+              "result_rows": 1,
+              "selected_marks": 67,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.192,
+              "output": "1"
+            },
+            {
+              "ms": 10,
+              "read_rows": 548864,
+              "read_bytes": 13168488,
+              "written_rows": 0,
+              "memory_usage": 78344,
+              "result_rows": 1,
+              "selected_marks": 67,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.194,
+              "output": "1"
+            },
+            {
+              "ms": 9,
+              "read_rows": 548864,
+              "read_bytes": 13168488,
+              "written_rows": 0,
+              "memory_usage": 79240,
+              "result_rows": 1,
+              "selected_marks": 67,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.189,
+              "output": "1"
+            }
+          ],
+          "median_ms": 10,
+          "memory": {
+            "median": 79240,
+            "min": 78344,
+            "max": 184232
+          },
+          "marks": {
+            "median": 67,
+            "min": 67,
+            "max": 67
+          },
+          "read_bytes": {
+            "median": 13168488,
+            "min": 13168488,
+            "max": 13168488
+          }
+        },
+        "rare_trace_id_skip0": {
+          "runs": [
+            {
+              "ms": 38,
+              "read_rows": 20000000,
+              "read_bytes": 479843032,
+              "written_rows": 0,
+              "memory_usage": 95728,
+              "result_rows": 1,
+              "selected_marks": 2442,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.214,
+              "output": "1"
+            },
+            {
+              "ms": 32,
+              "read_rows": 20000000,
+              "read_bytes": 479843032,
+              "written_rows": 0,
+              "memory_usage": 90904,
+              "result_rows": 1,
+              "selected_marks": 2442,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.212,
+              "output": "1"
+            },
+            {
+              "ms": 30,
+              "read_rows": 20000000,
+              "read_bytes": 479843032,
+              "written_rows": 0,
+              "memory_usage": 95600,
+              "result_rows": 1,
+              "selected_marks": 2442,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.204,
+              "output": "1"
+            }
+          ],
+          "median_ms": 32,
+          "memory": {
+            "median": 95600,
+            "min": 90904,
+            "max": 95728
+          },
+          "marks": {
+            "median": 2442,
+            "min": 2442,
+            "max": 2442
+          },
+          "read_bytes": {
+            "median": 479843032,
+            "min": 479843032,
+            "max": 479843032
+          }
+        },
+        "common_tag_skip1": {
+          "runs": [
+            {
+              "ms": 20,
+              "read_rows": 20000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 210384,
+              "result_rows": 1,
+              "selected_marks": 2442,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.198,
+              "output": "2000000"
+            },
+            {
+              "ms": 20,
+              "read_rows": 20000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 110520,
+              "result_rows": 1,
+              "selected_marks": 2442,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.207,
+              "output": "2000000"
+            },
+            {
+              "ms": 21,
+              "read_rows": 20000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 107312,
+              "result_rows": 1,
+              "selected_marks": 2442,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.198,
+              "output": "2000000"
+            }
+          ],
+          "median_ms": 20,
+          "memory": {
+            "median": 110520,
+            "min": 107312,
+            "max": 210384
+          },
+          "marks": {
+            "median": 2442,
+            "min": 2442,
+            "max": 2442
+          },
+          "read_bytes": {
+            "median": 240000000,
+            "min": 240000000,
+            "max": 240000000
+          }
+        },
+        "common_tag_skip0": {
+          "runs": [
+            {
+              "ms": 20,
+              "read_rows": 20000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 107312,
+              "result_rows": 1,
+              "selected_marks": 2442,
+              "selected_parts": 1,
+              "os_read_bytes": 212992,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.194,
+              "output": "2000000"
+            },
+            {
+              "ms": 21,
+              "read_rows": 20000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 110520,
+              "result_rows": 1,
+              "selected_marks": 2442,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.207,
+              "output": "2000000"
+            },
+            {
+              "ms": 20,
+              "read_rows": 20000000,
+              "read_bytes": 240000000,
+              "written_rows": 0,
+              "memory_usage": 106416,
+              "result_rows": 1,
+              "selected_marks": 2442,
+              "selected_parts": 1,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.194,
+              "output": "2000000"
+            }
+          ],
+          "median_ms": 20,
+          "memory": {
+            "median": 107312,
+            "min": 106416,
+            "max": 110520
+          },
+          "marks": {
+            "median": 2442,
+            "min": 2442,
+            "max": 2442
+          },
+          "read_bytes": {
+            "median": 240000000,
+            "min": 240000000,
+            "max": 240000000
+          }
+        }
+      },
+      "elapsed_s": 12.0
+    },
+    "E8": {
+      "status": "passed",
+      "data": {
+        "null_matrix": [
+          {
+            "format": "JSONEachRow",
+            "type": "Int32",
+            "null_as_default": 1,
+            "result": "0\tInt32",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Int32",
+            "null_as_default": 0,
+            "result": "0\tInt32",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Float64",
+            "null_as_default": 1,
+            "result": "0\tFloat64",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Float64",
+            "null_as_default": 0,
+            "result": "nan\tFloat64",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Decimal(18,2)",
+            "null_as_default": 1,
+            "result": "0\tDecimal(18, 2)",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Decimal(18,2)",
+            "null_as_default": 0,
+            "result": null,
+            "error": "Code: 27. DB::Exception: Received from localhost:9000. DB::Exception: Cannot parse input: expected ',' before: 'null}': (at row 1)"
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "String",
+            "null_as_default": 1,
+            "result": "String",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "String",
+            "null_as_default": 0,
+            "result": null,
+            "error": "Code: 117. DB::Exception: Received from localhost:9000. DB::Exception: Cannot parse JSON String value here: null: (while reading the value of key c): (at row 1)"
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "DateTime",
+            "null_as_default": 1,
+            "result": "1970-01-01 00:00:00\tDateTime",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "DateTime",
+            "null_as_default": 0,
+            "result": null,
+            "error": "Code: 27. DB::Exception: Received from localhost:9000. DB::Exception: Cannot parse input: expected ',' before: 'null}': (at row 1)"
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Nullable(Int32)",
+            "null_as_default": 1,
+            "result": "\\N\tNullable(Int32)",
+            "error": null
+          },
+          {
+            "format": "JSONEachRow",
+            "type": "Nullable(Int32)",
+            "null_as_default": 0,
+            "result": "\\N\tNullable(Int32)",
+            "error": null
+          },
+          {
+            "format": "CSV",
+            "type": "Int32",
+            "null_as_default": 1,
+            "result": "0\tInt32",
+            "error": null
+          },
+          {
+            "format": "CSV",
+            "type": "Int32",
+            "null_as_default": 0,
+            "result": null,
+            "error": "Code: 117. DB::Exception: Received from localhost:9000. DB::Exception: Expected end of line: (at row 1)"
+          },
+          {
+            "format": "CSV",
+            "type": "String",
+            "null_as_default": 1,
+            "result": "String",
+            "error": null
+          },
+          {
+            "format": "CSV",
+            "type": "String",
+            "null_as_default": 0,
+            "result": "\\\\N\tString",
+            "error": null
+          }
+        ],
+        "renamed_field_default": {
+          "exit": 0,
+          "stored": [
+            {
+              "id": 1,
+              "amount": 0
+            }
+          ]
+        },
+        "renamed_field_skip_unknown_0": {
+          "exit": 117,
+          "error": "Code: 117. DB::Exception: Received from localhost:9000. DB::Exception: Unknown field found while parsing JSONEachRow format: total_amount: (at row 1)"
+        }
+      },
+      "elapsed_s": 3.7
+    },
+    "E9": {
+      "status": "passed",
+      "data": {
+        "small_left_swap_false": {
+          "runs": [
+            {
+              "ms": 263,
+              "read_rows": 5010000,
+              "read_bytes": 40080000,
+              "written_rows": 0,
+              "memory_usage": 670385958,
+              "result_rows": 1,
+              "selected_marks": 612,
+              "selected_parts": 6,
+              "os_read_bytes": 196608,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.442,
+              "output": "10000"
+            },
+            {
+              "ms": 194,
+              "read_rows": 5010000,
+              "read_bytes": 40080000,
+              "written_rows": 0,
+              "memory_usage": 673222716,
+              "result_rows": 1,
+              "selected_marks": 612,
+              "selected_parts": 6,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.372,
+              "output": "10000"
+            },
+            {
+              "ms": 264,
+              "read_rows": 5010000,
+              "read_bytes": 40080000,
+              "written_rows": 0,
+              "memory_usage": 673041412,
+              "result_rows": 1,
+              "selected_marks": 612,
+              "selected_parts": 6,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.445,
+              "output": "10000"
+            }
+          ],
+          "median_ms": 263,
+          "memory": {
+            "median": 673041412,
+            "min": 670385958,
+            "max": 673222716
+          },
+          "marks": {
+            "median": 612,
+            "min": 612,
+            "max": 612
+          },
+          "read_bytes": {
+            "median": 40080000,
+            "min": 40080000,
+            "max": 40080000
+          }
+        },
+        "small_left_swap_auto": {
+          "runs": [
+            {
+              "ms": 12,
+              "read_rows": 5010000,
+              "read_bytes": 40080000,
+              "written_rows": 0,
+              "memory_usage": 4649998,
+              "result_rows": 1,
+              "selected_marks": 612,
+              "selected_parts": 6,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.191,
+              "output": "10000"
+            },
+            {
+              "ms": 15,
+              "read_rows": 5010000,
+              "read_bytes": 40080000,
+              "written_rows": 0,
+              "memory_usage": 4374619,
+              "result_rows": 1,
+              "selected_marks": 612,
+              "selected_parts": 6,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.231,
+              "output": "10000"
+            },
+            {
+              "ms": 13,
+              "read_rows": 5010000,
+              "read_bytes": 40080000,
+              "written_rows": 0,
+              "memory_usage": 4374187,
+              "result_rows": 1,
+              "selected_marks": 612,
+              "selected_parts": 6,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.194,
+              "output": "10000"
+            }
+          ],
+          "median_ms": 13,
+          "memory": {
+            "median": 4374619,
+            "min": 4374187,
+            "max": 4649998
+          },
+          "marks": {
+            "median": 612,
+            "min": 612,
+            "max": 612
+          },
+          "read_bytes": {
+            "median": 40080000,
+            "min": 40080000,
+            "max": 40080000
+          }
+        },
+        "big_big_hash": {
+          "runs": [
+            {
+              "ms": 234,
+              "read_rows": 10000000,
+              "read_bytes": 80000000,
+              "written_rows": 0,
+              "memory_usage": 674084588,
+              "result_rows": 1,
+              "selected_marks": 1222,
+              "selected_parts": 10,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.407,
+              "output": "5000000"
+            },
+            {
+              "ms": 331,
+              "read_rows": 10000000,
+              "read_bytes": 80000000,
+              "written_rows": 0,
+              "memory_usage": 673218532,
+              "result_rows": 1,
+              "selected_marks": 1222,
+              "selected_parts": 10,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.511,
+              "output": "5000000"
+            },
+            {
+              "ms": 268,
+              "read_rows": 10000000,
+              "read_bytes": 80000000,
+              "written_rows": 0,
+              "memory_usage": 673217588,
+              "result_rows": 1,
+              "selected_marks": 1222,
+              "selected_parts": 10,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.451,
+              "output": "5000000"
+            }
+          ],
+          "median_ms": 268,
+          "memory": {
+            "median": 673218532,
+            "min": 673217588,
+            "max": 674084588
+          },
+          "marks": {
+            "median": 1222,
+            "min": 1222,
+            "max": 1222
+          },
+          "read_bytes": {
+            "median": 80000000,
+            "min": 80000000,
+            "max": 80000000
+          }
+        },
+        "big_big_grace_100MB": {
+          "runs": [
+            {
+              "ms": 642,
+              "read_rows": 10000000,
+              "read_bytes": 80000000,
+              "written_rows": 0,
+              "memory_usage": 229599943,
+              "result_rows": 1,
+              "selected_marks": 1222,
+              "selected_parts": 10,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.832,
+              "output": "5000000"
+            },
+            {
+              "ms": 614,
+              "read_rows": 10000000,
+              "read_bytes": 80000000,
+              "written_rows": 0,
+              "memory_usage": 226095770,
+              "result_rows": 1,
+              "selected_marks": 1222,
+              "selected_parts": 10,
+              "os_read_bytes": 131072,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.801,
+              "output": "5000000"
+            },
+            {
+              "ms": 599,
+              "read_rows": 10000000,
+              "read_bytes": 80000000,
+              "written_rows": 0,
+              "memory_usage": 234506253,
+              "result_rows": 1,
+              "selected_marks": 1222,
+              "selected_parts": 10,
+              "os_read_bytes": 0,
+              "ext_agg_write_parts": 0,
+              "ext_agg_bytes": 0,
+              "wall_s": 0.778,
+              "output": "5000000"
+            }
+          ],
+          "median_ms": 614,
+          "memory": {
+            "median": 229599943,
+            "min": 226095770,
+            "max": 234506253
+          },
+          "marks": {
+            "median": 1222,
+            "min": 1222,
+            "max": 1222
+          },
+          "read_bytes": {
+            "median": 80000000,
+            "min": 80000000,
+            "max": 80000000
+          }
+        }
+      },
+      "elapsed_s": 8.1
+    }
+  },
+  "errors": [],
+  "host": {
+    "ServerVersion": "27.5.1",
+    "NCPU": 20,
+    "MemTotal": 16681119744,
+    "OperatingSystem": "Docker Desktop",
+    "KernelVersion": "5.15.167.4-microsoft-standard-WSL2"
+  },
+  "image": {
+    "id": "sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a",
+    "repo_digests": [
+      "clickhouse/clickhouse-server@sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a"
+    ]
+  },
+  "clickhouse_version": "25.8.1.5101",
+  "finished_utc": "2026-12-24T06:38:25.639631+00:00"
+}

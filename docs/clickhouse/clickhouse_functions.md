@@ -138,6 +138,8 @@ Replay một block vào MV: `uniqState(user_id)` không đổi (user đã đếm
 
 Giới hạn 65.536 lấy từ [UniquesHashSet.h](https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/AggregateFunctions/UniquesHashSet.h). Nguồn: [uniq](https://clickhouse.com/docs/reference/functions/aggregate-functions/uniq), [uniqExact](https://clickhouse.com/docs/reference/functions/aggregate-functions/uniqexact). `count(DISTINCT x)` mặc định chạy bằng `uniqExact` (`count_distinct_implementation`).
 
+**Số đo** ([E5](clickhouse_measurements.md#e5-em-phan-biet-chinh-xac-hay-xap-xi), 5 triệu giá trị phân biệt): `uniq` sai +0,41%, tốn khoảng 3 MB; `uniqCombined` sai +0,38%, tốn dưới 1 MB; `uniqExact` chính xác nhưng tốn 280–518 MB (trung vị 373 MB) và chậm khoảng 8 lần.
+
 **Chọn:** đếm cho dashboard với hàng triệu giá trị thì dùng `uniq` hoặc `uniqCombined`. Đếm để thanh toán, đối soát thì dùng `uniqExact`, và tính trước RAM.
 
 ### 4.2 Phân vị (percentile)
