@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-24",
+  "scope": "Batch 2 rewrite: fundamentals/indexing.md, performance/query_optimization.md, performance/partitioning.md, performance/monitoring_troubleshooting.md; plus lab-driven corrections to batch 1 (architecture, transactions, overview)",
+  "lab": {
+    "runner": "docs/sqlserver/labs/run_lab.py",
+    "image": "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04",
+    "image_digest": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+    "version": "Microsoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) 16.0.4335.5 Developer Edition on Linux (Ubuntu 22.04.5)",
+    "runs": ["artifacts/runs/t02-lab-2026-12-24-r1 (L0-L10; XML plan capture truncated for L8/L9)", "artifacts/runs/t02-lab-2026-12-24-r2 (L0, L3b, L4b, L8, L9 with fixed XML capture)", "artifacts/runs/t02-lab-2026-12-24-r3 (L4b threshold search)"],
+    "containers_left_stopped": ["knowledge-mssql-lab-t02-lab-2026-12-24-r1", "knowledge-mssql-lab-t02-lab-2026-12-24-r2", "knowledge-mssql-lab-t02-lab-2026-12-24-r3"]
+  },
+  "confirmed_by_lab": [
+    {"id": "L1", "claim": "Seek reads ~B-tree depth", "result": "2M rows BIGINT key: 3 levels (9,434 leaf, 20 intermediate, 1 root; ~472 entries/non-leaf page); seek 3 logical reads, scan 9,534"},
+    {"id": "L2", "claim": "New DB defaults on 2022", "result": "FULL (from model, Developer), RCSI off, Query Store READ_WRITE AUTO 1000 MB, target_recovery_time 60 s, ADR off, compat 160, CHECKSUM, autogrowth 64 MB data and log"},
+    {"id": "L5", "claim": "RC reader waits, RCSI reader does not", "result": "RC: 2.26 s then error 1222 (LOCK_TIMEOUT 2000); RCSI: returns 100 in 0.19 s; 120 after commit"},
+    {"id": "L6", "claim": "NVARCHAR param vs VARCHAR column depends on collation", "result": "SQL_Latin1_General_CP1_CI_AS: 3 vs 1,387 logical reads (seek lost); Latin1_General_CI_AS: 3 vs 3 (seek kept)"},
+    {"id": "L7", "claim": "Dynamic partition elimination with variables/parameters; TRUNCATE partition logs little", "result": "literal/variable/sp_executesql 847 reads each; YEAR()/MONTH() 10,345; DELETE one month 10,277 KB log vs TRUNCATE WITH (PARTITIONS) 24 KB", "note": "Refutes old partitioning text 'variables prevent elimination'"},
+    {"id": "L8", "claim": "Ascending key estimate depends on CE", "result": "compat 110 (CE 70): estimate 1 vs actual 50,000; compat 160 (CE 160): estimate 46,015 vs actual 50,000", "note": "Refutes old indexing text 'estimate 1 row' as general rule"},
+    {"id": "L9", "claim": "Filtered index unusable with parameter", "result": "literal 10 reads; sp_executesql parameter 8,238 reads; parameter + OPTION (RECOMPILE) 10 reads"},
+    {"id": "L10", "claim": "Deadlock detection ~5 s default", "result": "victim 1205; total 6.68 s with 2 s scripted wait each side (~4 s detection)"}
+  ],
+  "refuted_or_qualified_by_lab": [
+    {"id": "L3/L3b", "doc_claim": "Learn: since SQL Server 2022 a log growth <= 64 MB creates 1 VLF", "result": "On 2022 CU28 Linux: +64 MB growth on a small log created 4 VLFs x 16 MB (manual and autogrowth); +32 MB created 4; +1,024 MB created 8; +64 MB on a 1,192 MB log created 1 (2014 rule '< 1/8 -> 1')", "action": "architecture §7.2 now shows the measured table and tells readers to measure on their instance"},
+    {"id": "L4/L4b", "doc_claim": "Escalation at 5,000 locks per statement", "result": "No escalation at 4,000 / 6,000 / 6,200 rows; escalation from 6,249 rows (~6,250 total locks = 5,000 + 1,250); ROWLOCK hint does not prevent escalation", "action": "transactions §3.3 shows the measured table; explanation (first effective check at the 1,250-lock mark) marked as author inference"},
+    {"id": "L0/L3", "doc_claim": "IFI status via sys.dm_server_services", "result": "On Linux the DMV column returns N while the startup error log says 'Database Instant File Initialization: enabled'", "action": "architecture §6.1 note"}
+  ],
+  "source_checked_claims": [
+    {"claim": "Memory grant feedback persistence and percentile (2022) need compat >= 140 and Query Store READ_WRITE; percentile on by default", "source": "https://learn.microsoft.com/en-us/sql/relational-databases/performance/intelligent-query-processing-memory-grant-feedback?view=sql-server-ver16", "note": "Old table said compat 160"},
+    {"claim": "DOP feedback: compat 160, enabled with DOP_FEEDBACK = ON", "source": "https://learn.microsoft.com/en-us/sql/relational-databases/performance/intelligent-query-processing-degree-parallelism-feedback?view=sql-server-ver16"},
+    {"claim": "PSP: compat 160, up to three at-risk predicates, dispatcher plan and query variants", "source": "https://learn.microsoft.com/en-us/sql/relational-databases/performance/parameter-sensitive-plan-optimization?view=sql-server-ver16"},
+    {"claim": "CE feedback applied through Query Store hints mechanism", "source": "https://learn.microsoft.com/en-us/sql/relational-databases/performance/intelligent-query-processing-cardinality-estimation-feedback?view=sql-server-ver16"},
+    {"claim": "DATABASEPROPERTYEX LastGoodCheckDbTime; on AG returns last good CHECKDB on primary", "source": "https://learn.microsoft.com/en-us/sql/t-sql/functions/databasepropertyex-transact-sql?view=sql-server-ver16", "note": "Replaces an invalid query on sys.dm_db_page_info"},
+    {"claim": "TRUNCATE TABLE WITH (PARTITIONS) since 2016", "source": "https://learn.microsoft.com/en-us/sql/t-sql/statements/truncate-table-transact-sql?view=sql-server-ver16"}
+  ],
+  "link_check": "35 distinct learn.microsoft.com URLs in the 7 rewritten files return HTTP 200 (2026-12-24)",
+  "gates": "mkdocs build --strict OK; 408/408 legacy heading ids resolve; 24 anchor links OK; unittest 47 OK"
+}

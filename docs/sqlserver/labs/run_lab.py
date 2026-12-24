@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""SQL Server 2022 lab: small experiments that check claims made in docs/sqlserver.
+
+Each run starts a NEW container (no published ports), with a random SA password that exists only
+inside the container environment (passed through a temporary env file deleted right after start).
+Results (outputs, image digest, @@VERSION) go to <output>/result.json; the password is never stored.
+
+Usage:
+  python docs/sqlserver/labs/run_lab.py --run --output artifacts/runs/t02-lab-YYYY-MM-DD-rN [--only L1,L4]
+  python docs/sqlserver/labs/run_lab.py            # dry run: list experiments, touch nothing
+"""
+import argparse
+import json
+import os
+import re
+import secrets
+import string
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+IMAGE = "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04"
+SQLCMD = "/opt/mssql-tools18/bin/sqlcmd"
+
+
+def sh(args, **kw):
+    return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", **kw)
+
+
+class Lab:
+    def __init__(self, container):
+        self.c = container
+
+    def sql(self, text, db="master", timeout=600):
+        """Run a batch through sqlcmd inside the container; password read from the container env."""
+        cmd = (f'{SQLCMD} -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d {db} -W -s "|" -w 4000 -I '
+               f'-i /dev/stdin')
+        r = sh(["docker", "exec", "-i", self.c, "bash", "-c", cmd], input=text, timeout=timeout)
+        return (r.stdout + r.stderr).strip()
+
+    def xml(self, text, db="master", timeout=600):
+        """Like sql() but keeps long XML columns (showplan) intact: -y 0, no -W."""
+        cmd = f'{SQLCMD} -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d {db} -y 0 -I -i /dev/stdin'
+        r = sh(["docker", "exec", "-i", self.c, "bash", "-c", cmd], input=text, timeout=timeout)
+        return (r.stdout + r.stderr)
+
+    def sql_bg(self, text, db="master"):
+        cmd = f'{SQLCMD} -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d {db} -W -s "|" -I -i /dev/stdin'
+        p = subprocess.Popen(["docker", "exec", "-i", self.c, "bash", "-c", cmd], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+        p.stdin.write(text)
+        p.stdin.close()
+        return p
+
+
+def reads(out, table):
+    """Logical reads for a table from SET STATISTICS IO output (sum over lines)."""
+    vals = re.findall(rf"Table '{table}'\. Scan count (\d+), logical reads (\d+)", out)
+    return [{"scan_count": int(s), "logical_reads": int(l)} for s, l in vals]
+
+
+def scrub(obj, secret):
+    s = json.dumps(obj, ensure_ascii=False)
+    return json.loads(s.replace(secret, "***")) if secret else obj
+
+
+# ---------------------------------------------------------------- experiments
+def L0(lab):
+    out = lab.sql("""SET NOCOUNT ON;
+SELECT @@VERSION;
+SELECT SERVERPROPERTY('ProductVersion') AS v, SERVERPROPERTY('ProductUpdateLevel') AS cu, SERVERPROPERTY('Edition') AS ed;
+SELECT name, recovery_model_desc FROM sys.databases WHERE name = 'model';
+SELECT instant_file_initialization_enabled FROM sys.dm_server_services;
+SELECT cpu_count, scheduler_count, physical_memory_kb/1024 AS mem_mb FROM sys.dm_os_sys_info;
+SELECT name, value_in_use FROM sys.configurations WHERE name IN ('max server memory (MB)','cost threshold for parallelism','max degree of parallelism','blocked process threshold (s)');""")
+    return {"claim": "Environment and defaults: version, model recovery model, IFI, CPU/memory, key sp_configure defaults", "output": out}
+
+
+def L1(lab):
+    lab.sql("""CREATE DATABASE LabL1; ALTER DATABASE LabL1 SET RECOVERY SIMPLE;""")
+    load = lab.sql("""SET NOCOUNT ON;
+CREATE TABLE dbo.Orders (OrderID BIGINT NOT NULL PRIMARY KEY, TenantID INT NOT NULL, Amount DECIMAL(18,2) NOT NULL, Status VARCHAR(20) NOT NULL);
+WITH n AS (SELECT TOP (2000000) ROW_NUMBER() OVER (ORDER BY (SELECT 1)) AS i FROM sys.all_objects a CROSS JOIN sys.all_objects b CROSS JOIN sys.all_objects c)
+INSERT dbo.Orders WITH (TABLOCK) SELECT i, i % 1000, 100, CASE WHEN i % 100 = 0 THEN 'PENDING' ELSE 'PAID' END FROM n;
+SELECT COUNT(*) FROM dbo.Orders;""", db="LabL1")
+    levels = lab.sql("""SET NOCOUNT ON;
+SELECT index_level, page_count, record_count FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('dbo.Orders'), 1, NULL, 'DETAILED') ORDER BY index_level;
+SELECT index_level, page_count FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('dbo.Orders'), 1, NULL, 'DETAILED') WHERE index_level > 0;""", db="LabL1")
+    io = lab.sql("""SET NOCOUNT ON; DBCC DROPCLEANBUFFERS;
+SET STATISTICS IO ON;
+SELECT Amount FROM dbo.Orders WHERE OrderID = 42;
+SELECT SUM(Amount) FROM dbo.Orders WHERE TenantID = 7;
+SET STATISTICS IO OFF;""", db="LabL1")
+    return {"claim": "Seek reads ~depth of B-tree (3-4 pages); scan reads all leaf pages; ~150-250 rows/leaf page",
+            "load": load[-200:], "levels": levels, "io_raw": io,
+            "seek": reads(io, "Orders")[:1], "scan": reads(io, "Orders")[1:2]}
+
+
+def L2(lab):
+    out = lab.sql("""SET NOCOUNT ON;
+CREATE DATABASE LabL2;
+SELECT name, recovery_model_desc, is_read_committed_snapshot_on, snapshot_isolation_state_desc, is_query_store_on,
+       target_recovery_time_in_seconds, is_accelerated_database_recovery_on, compatibility_level, page_verify_option_desc
+FROM sys.databases WHERE name = 'LabL2';
+SELECT actual_state_desc, desired_state_desc, query_capture_mode_desc, max_storage_size_mb, size_based_cleanup_mode_desc
+FROM LabL2.sys.database_query_store_options;
+SELECT name, type_desc, size*8/1024 AS size_mb, growth*8/1024 AS growth_mb, is_percent_growth FROM LabL2.sys.database_files;""")
+    return {"claim": "New database defaults on 2022: recovery model from model, RCSI off, Query Store on (READ_WRITE), ADR off, indirect checkpoint target, autogrowth 64 MB", "output": out}
+
+
+def L3(lab):
+    out = lab.sql("""SET NOCOUNT ON;
+CREATE DATABASE LabL3 ON (NAME = LabL3, FILENAME = '/var/opt/mssql/data/LabL3.mdf', SIZE = 64MB)
+LOG ON (NAME = LabL3_log, FILENAME = '/var/opt/mssql/data/LabL3_log.ldf', SIZE = 8MB, FILEGROWTH = 64MB);
+ALTER DATABASE LabL3 SET RECOVERY FULL;
+BACKUP DATABASE LabL3 TO DISK = '/dev/null';
+SELECT 'before' AS phase, COUNT(*) AS vlfs, SUM(vlf_size_mb) AS log_mb FROM sys.dm_db_log_info(DB_ID('LabL3'));""")
+    lab.sql("""SET NOCOUNT ON; CREATE TABLE dbo.Pad (id INT IDENTITY PRIMARY KEY, x CHAR(4000) NOT NULL DEFAULT 'x');
+DECLARE @i INT = 0; WHILE @i < 60 BEGIN INSERT dbo.Pad DEFAULT VALUES; INSERT dbo.Pad DEFAULT VALUES; INSERT dbo.Pad DEFAULT VALUES; INSERT dbo.Pad DEFAULT VALUES; INSERT dbo.Pad DEFAULT VALUES; SET @i += 1; END;
+INSERT dbo.Pad (x) SELECT TOP (40000) 'y' FROM sys.all_objects a CROSS JOIN sys.all_objects b;""", db="LabL3", timeout=900)
+    after = lab.sql("""SET NOCOUNT ON;
+SELECT 'after' AS phase, COUNT(*) AS vlfs, SUM(vlf_size_mb) AS log_mb FROM sys.dm_db_log_info(DB_ID('LabL3'));
+SELECT vlf_size_mb, COUNT(*) AS n FROM sys.dm_db_log_info(DB_ID('LabL3')) GROUP BY vlf_size_mb ORDER BY vlf_size_mb;
+SELECT name, log_reuse_wait_desc FROM sys.databases WHERE name = 'LabL3';""")
+    errlog = lab.sql("""SET NOCOUNT ON; EXEC sys.sp_readerrorlog 0, 1, N'Instant File Initialization';""")
+    return {"claim": "2022: each log growth of 64 MB adds exactly 1 VLF; FULL without log backup -> LOG_BACKUP", "before": out, "after": after, "errorlog_ifi": errlog}
+
+
+def L4(lab):
+    lab.sql("CREATE DATABASE LabL4; ALTER DATABASE LabL4 SET RECOVERY SIMPLE;")
+    lab.sql("""SET NOCOUNT ON; CREATE TABLE dbo.T (id INT NOT NULL PRIMARY KEY, v INT NOT NULL);
+INSERT dbo.T SELECT TOP (20000) ROW_NUMBER() OVER (ORDER BY (SELECT 1)), 0 FROM sys.all_objects a CROSS JOIN sys.all_objects b;""", db="LabL4")
+    res = {}
+    for n in (4000, 6000):
+        res[str(n)] = lab.sql(f"""SET NOCOUNT ON;
+BEGIN TRAN;
+UPDATE dbo.T WITH (ROWLOCK) SET v = v + 1 WHERE id <= {n};
+SELECT resource_type, request_mode, COUNT(*) AS locks FROM sys.dm_tran_locks
+WHERE request_session_id = @@SPID AND resource_database_id = DB_ID() GROUP BY resource_type, request_mode ORDER BY resource_type;
+ROLLBACK;""", db="LabL4")
+    return {"claim": "One statement holding >= 5,000 row locks escalates to a table (OBJECT) lock; 4,000 does not", "results": res}
+
+
+def L5(lab):
+    lab.sql("CREATE DATABASE LabL5; ALTER DATABASE LabL5 SET RECOVERY SIMPLE;")
+    lab.sql("SET NOCOUNT ON; CREATE TABLE dbo.Orders (OrderID INT PRIMARY KEY, Amount INT); INSERT dbo.Orders VALUES (42, 100);", db="LabL5")
+    res = {}
+    for mode in ("READ_COMMITTED", "RCSI"):
+        if mode == "RCSI":
+            lab.sql("ALTER DATABASE LabL5 SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;")
+        writer = lab.sql_bg("SET NOCOUNT ON; BEGIN TRAN; UPDATE dbo.Orders SET Amount = 120 WHERE OrderID = 42; WAITFOR DELAY '00:00:06'; COMMIT;", db="LabL5")
+        time.sleep(2)
+        t0 = time.time()
+        during = lab.sql("SET NOCOUNT ON; SET LOCK_TIMEOUT 2000; SELECT Amount AS during_write FROM dbo.Orders WHERE OrderID = 42;", db="LabL5")
+        dt = round(time.time() - t0, 2)
+        writer.wait(timeout=60)
+        after = lab.sql("SET NOCOUNT ON; SELECT Amount AS after_commit FROM dbo.Orders WHERE OrderID = 42;", db="LabL5")
+        lab.sql("SET NOCOUNT ON; UPDATE dbo.Orders SET Amount = 100 WHERE OrderID = 42;", db="LabL5")
+        res[mode] = {"during": during, "reader_seconds": dt, "after": after}
+    return {"claim": "READ COMMITTED reader waits for the writer (LOCK_TIMEOUT 2 s -> error 1222); RCSI reader returns the last committed value (100) without waiting", "results": res}
+
+
+def L6(lab):
+    res = {}
+    for coll in ("SQL_Latin1_General_CP1_CI_AS", "Latin1_General_CI_AS"):
+        db = "LabL6_" + ("sql" if coll.startswith("SQL") else "win")
+        lab.sql(f"CREATE DATABASE {db} COLLATE {coll}; ALTER DATABASE {db} SET RECOVERY SIMPLE;")
+        lab.sql("""SET NOCOUNT ON;
+CREATE TABLE dbo.Customers (CustomerID INT IDENTITY PRIMARY KEY, Code VARCHAR(20) NOT NULL, Name VARCHAR(100) NOT NULL DEFAULT 'n');
+INSERT dbo.Customers (Code) SELECT TOP (500000) 'C' + RIGHT('0000000' + CAST(ROW_NUMBER() OVER (ORDER BY (SELECT 1)) AS VARCHAR(10)), 7)
+FROM sys.all_objects a CROSS JOIN sys.all_objects b;
+CREATE INDEX IX_Code ON dbo.Customers (Code);""", db=db)
+        out = lab.sql("""SET NOCOUNT ON; SET STATISTICS IO ON;
+EXEC sp_executesql N'SELECT CustomerID FROM dbo.Customers WHERE Code = @c', N'@c VARCHAR(20)', @c = 'C0004242';
+EXEC sp_executesql N'SELECT CustomerID FROM dbo.Customers WHERE Code = @c', N'@c NVARCHAR(4000)', @c = N'C0004242';
+SET STATISTICS IO OFF;""", db=db)
+        plan = lab.sql("""SET NOCOUNT ON; SET STATISTICS XML ON;
+EXEC sp_executesql N'SELECT CustomerID FROM dbo.Customers WHERE Code = @c', N'@c NVARCHAR(4000)', @c = N'C0004242';
+SET STATISTICS XML OFF;""", db=db)
+        ops = sorted(set(re.findall(r'PhysicalOp="([^"]+)"', plan)))
+        res[coll] = {"varchar_param": reads(out, "Customers")[:1], "nvarchar_param": reads(out, "Customers")[1:2],
+                     "nvarchar_plan_ops": ops, "convert_implicit": "CONVERT_IMPLICIT" in plan}
+    return {"claim": "NVARCHAR parameter vs VARCHAR column: with a SQL collation the index seek is lost (scan); with a Windows collation the engine can still seek (range via conversion), at a higher cost", "results": res}
+
+
+def L7(lab):
+    lab.sql("CREATE DATABASE LabL7; ALTER DATABASE LabL7 SET RECOVERY SIMPLE;")
+    lab.sql("""SET NOCOUNT ON;
+CREATE PARTITION FUNCTION PF (DATE) AS RANGE RIGHT FOR VALUES ('2026-02-01','2026-03-01','2026-04-01','2026-05-01','2026-06-01','2026-07-01','2026-08-01','2026-09-01','2026-10-01','2026-11-01','2026-12-01');
+CREATE PARTITION SCHEME PS AS PARTITION PF ALL TO ([PRIMARY]);
+CREATE TABLE dbo.Ev (EvDate DATE NOT NULL, Id INT NOT NULL, Pad CHAR(200) NOT NULL DEFAULT 'p', CONSTRAINT PK_Ev PRIMARY KEY (EvDate, Id)) ON PS (EvDate);
+INSERT dbo.Ev (EvDate, Id) SELECT DATEADD(DAY, n % 365, '2026-01-01'), n FROM (SELECT TOP (365000) ROW_NUMBER() OVER (ORDER BY (SELECT 1)) AS n FROM sys.all_objects a CROSS JOIN sys.all_objects b) x;""", db="LabL7")
+    q = lab.sql("""SET NOCOUNT ON; SET STATISTICS IO ON;
+SELECT COUNT(*) FROM dbo.Ev WHERE EvDate >= '2026-07-01' AND EvDate < '2026-08-01';
+DECLARE @f DATE = '2026-07-01', @t DATE = '2026-08-01';
+SELECT COUNT(*) FROM dbo.Ev WHERE EvDate >= @f AND EvDate < @t;
+EXEC sp_executesql N'SELECT COUNT(*) FROM dbo.Ev WHERE EvDate >= @f AND EvDate < @t', N'@f DATE, @t DATE', '2026-07-01', '2026-08-01';
+SELECT COUNT(*) FROM dbo.Ev WHERE YEAR(EvDate) = 2026 AND MONTH(EvDate) = 7;
+SET STATISTICS IO OFF;""", db="LabL7")
+    plan = lab.sql("""SET NOCOUNT ON; SET STATISTICS XML ON;
+DECLARE @f DATE = '2026-07-01', @t DATE = '2026-08-01';
+SELECT COUNT(*) FROM dbo.Ev WHERE EvDate >= @f AND EvDate < @t;
+SET STATISTICS XML OFF;""", db="LabL7")
+    counts = re.findall(r'PartitionsAccessed[^>]*>\s*<PartitionRange Start="(\d+)" End="(\d+)"', plan)
+    actual = re.findall(r'ActualPartitionCount="(\d+)"', plan)
+    log = lab.sql("""SET NOCOUNT ON;
+BEGIN TRAN; DELETE FROM dbo.Ev WHERE EvDate >= '2026-03-01' AND EvDate < '2026-04-01';
+SELECT 'delete' AS op, database_transaction_log_bytes_used/1024 AS log_kb FROM sys.dm_tran_database_transactions WHERE database_id = DB_ID() AND transaction_id = CURRENT_TRANSACTION_ID(); ROLLBACK;
+BEGIN TRAN; TRUNCATE TABLE dbo.Ev WITH (PARTITIONS (3));
+SELECT 'truncate' AS op, database_transaction_log_bytes_used/1024 AS log_kb FROM sys.dm_tran_database_transactions WHERE database_id = DB_ID() AND transaction_id = CURRENT_TRANSACTION_ID(); ROLLBACK;""", db="LabL7")
+    return {"claim": "Partition elimination works with literals AND with variables/parameters (dynamic elimination); a function on the column (YEAR/MONTH) touches all partitions; TRUNCATE ... WITH (PARTITIONS) logs far less than DELETE",
+            "io_raw": q, "reads": reads(q, "Ev"), "variable_plan_actual_partition_count": actual, "variable_plan_ranges": counts, "log": log}
+
+
+def L8(lab):
+    lab.sql("CREATE DATABASE LabL8; ALTER DATABASE LabL8 SET RECOVERY SIMPLE;")
+    lab.sql("""SET NOCOUNT ON;
+CREATE TABLE dbo.Ev (Id INT IDENTITY PRIMARY KEY, EvTime DATETIME2(0) NOT NULL);
+INSERT dbo.Ev (EvTime) SELECT TOP (1000000) DATEADD(SECOND, ROW_NUMBER() OVER (ORDER BY (SELECT 1)) * 30, '2026-01-01') FROM sys.all_objects a CROSS JOIN sys.all_objects b;
+CREATE INDEX IX_EvTime ON dbo.Ev (EvTime);
+UPDATE STATISTICS dbo.Ev IX_EvTime WITH FULLSCAN;
+INSERT dbo.Ev (EvTime) SELECT TOP (50000) DATEADD(SECOND, ROW_NUMBER() OVER (ORDER BY (SELECT 1)), '2027-01-01') FROM sys.all_objects a CROSS JOIN sys.all_objects b;""", db="LabL8")
+    hist = lab.sql("SET NOCOUNT ON; SELECT TOP (1) range_high_key FROM sys.dm_db_stats_histogram(OBJECT_ID('dbo.Ev'), (SELECT stats_id FROM sys.stats WHERE name = 'IX_EvTime')) ORDER BY step_number DESC; SELECT rows, modification_counter FROM sys.dm_db_stats_properties(OBJECT_ID('dbo.Ev'), (SELECT stats_id FROM sys.stats WHERE name = 'IX_EvTime'));", db="LabL8")
+    res = {}
+    for lvl in (110, 160):
+        lab.sql(f"ALTER DATABASE LabL8 SET COMPATIBILITY_LEVEL = {lvl};")
+        plan = lab.xml("""SET NOCOUNT ON; SET STATISTICS XML ON;
+SELECT COUNT(*) FROM dbo.Ev WHERE EvTime >= '2027-01-01' OPTION (RECOMPILE);
+SET STATISTICS XML OFF;""", db="LabL8")
+        est = re.findall(r'EstimateRows="([\d.Ee+-]+)"', plan)
+        act = re.findall(r'ActualRows="(\d+)"', plan)
+        res[str(lvl)] = {"estimate_rows_all_ops": est[:6], "actual_rows_all_ops": act[:6], "ce_version": re.findall(r'CardinalityEstimationModelVersion="(\d+)"', plan)}
+    return {"claim": "Ascending key: rows newer than the last histogram step. Legacy CE (compat 110) estimates ~1 row; new CE (compat >= 120) estimates from density, not 1", "histogram_last_step_and_mods": hist, "results": res}
+
+
+def L9(lab):
+    lab.sql("CREATE DATABASE LabL9; ALTER DATABASE LabL9 SET RECOVERY SIMPLE;")
+    lab.sql("""SET NOCOUNT ON;
+CREATE TABLE dbo.Orders (OrderID INT IDENTITY PRIMARY KEY, Status VARCHAR(20) NOT NULL, TenantID INT NOT NULL, Pad CHAR(100) NOT NULL DEFAULT 'p');
+INSERT dbo.Orders (Status, TenantID) SELECT TOP (500000) CASE WHEN ROW_NUMBER() OVER (ORDER BY (SELECT 1)) % 200 = 0 THEN 'PENDING' ELSE 'PAID' END, 1 FROM sys.all_objects a CROSS JOIN sys.all_objects b;
+CREATE INDEX IX_Pending ON dbo.Orders (TenantID) INCLUDE (Status) WHERE Status = 'PENDING';""", db="LabL9")
+    out = {}
+    for label, q in (("literal", "SELECT COUNT(*) FROM dbo.Orders WHERE Status = 'PENDING' AND TenantID = 1;"),
+                     ("parameter", "EXEC sp_executesql N'SELECT COUNT(*) FROM dbo.Orders WHERE Status = @s AND TenantID = 1', N'@s VARCHAR(20)', 'PENDING';"),
+                     ("parameter_recompile", "EXEC sp_executesql N'SELECT COUNT(*) FROM dbo.Orders WHERE Status = @s AND TenantID = 1 OPTION (RECOMPILE)', N'@s VARCHAR(20)', 'PENDING';")):
+        plan = lab.xml(f"SET NOCOUNT ON; SET STATISTICS XML ON; {q} SET STATISTICS XML OFF;", db="LabL9")
+        io = lab.sql(f"SET NOCOUNT ON; SET STATISTICS IO ON; {q} SET STATISTICS IO OFF;", db="LabL9")
+        out[label] = {"uses_IX_Pending": "IX_Pending" in re.sub(r"UnmatchedIndexes.*?</UnmatchedIndexes>", "", plan, flags=re.S),
+                      "unmatched_warning": "UnmatchedIndexes" in plan, "reads": reads(io, "Orders")}
+    return {"claim": "A filtered index is used for a literal predicate, not for a parameter in a cached plan (UnmatchedIndexes warning), and is used again with OPTION (RECOMPILE)", "results": out}
+
+
+def L10(lab):
+    lab.sql("CREATE DATABASE LabL10; ALTER DATABASE LabL10 SET RECOVERY SIMPLE;")
+    lab.sql("SET NOCOUNT ON; CREATE TABLE dbo.A (id INT PRIMARY KEY, v INT); CREATE TABLE dbo.B (id INT PRIMARY KEY, v INT); INSERT dbo.A VALUES (1,0); INSERT dbo.B VALUES (1,0);", db="LabL10")
+    t0 = time.time()
+    s1 = lab.sql_bg("SET NOCOUNT ON; BEGIN TRAN; UPDATE dbo.A SET v = 1 WHERE id = 1; WAITFOR DELAY '00:00:02'; UPDATE dbo.B SET v = 1 WHERE id = 1; COMMIT; SELECT 's1 done' AS r;", db="LabL10")
+    time.sleep(0.5)
+    s2 = lab.sql_bg("SET NOCOUNT ON; BEGIN TRAN; UPDATE dbo.B SET v = 2 WHERE id = 1; WAITFOR DELAY '00:00:02'; UPDATE dbo.A SET v = 2 WHERE id = 1; COMMIT; SELECT 's2 done' AS r;", db="LabL10")
+    o1 = s1.stdout.read(); s1.wait(timeout=60); t1 = time.time() - t0
+    o2 = s2.stdout.read(); s2.wait(timeout=60); t2 = time.time() - t0
+    return {"claim": "Deadlock detected by the lock monitor (default interval 5 s); victim gets error 1205; total stall ~ a few seconds",
+            "session1": o1.strip(), "session2": o2.strip(), "elapsed_s": [round(t1, 2), round(t2, 2)],
+            "note": "Both sessions wait 2 s before the crossing update; time beyond ~2.5 s is detection latency"}
+
+
+def L3b(lab):
+    """VLFs created per log growth, by growth size and current log size (manual growth, no backups involved)."""
+    lab.sql("""CREATE DATABASE LabL3b ON (NAME = d, FILENAME = '/var/opt/mssql/data/LabL3b.mdf', SIZE = 64MB)
+LOG ON (NAME = l, FILENAME = '/var/opt/mssql/data/LabL3b_log.ldf', SIZE = 8MB, FILEGROWTH = 64MB);
+ALTER DATABASE LabL3b SET RECOVERY SIMPLE;""")
+    steps = []
+    def vlfs():
+        out = lab.sql("SET NOCOUNT ON; SELECT COUNT(*) AS n, CAST(SUM(vlf_size_mb) AS INT) AS mb FROM sys.dm_db_log_info(DB_ID('LabL3b'));")
+        n, mb = re.findall(r"^(\d+)\|(\d+)$", out, re.M)[0]
+        return int(n), int(mb)
+    prev = vlfs(); steps.append({"step": "create 8 MB", "vlfs": prev[0], "log_mb": prev[1]})
+    for target, label in ((72, "+64 MB on 8 MB log"), (104, "+32 MB"), (168, "+64 MB on 104 MB log"), (1192, "+1024 MB"),
+                          (1256, "+64 MB on 1192 MB log (< 1/8)"), (1320, "+64 MB again")):
+        lab.sql(f"ALTER DATABASE LabL3b MODIFY FILE (NAME = l, SIZE = {target}MB);")
+        cur = vlfs()
+        sizes = lab.sql("SET NOCOUNT ON; SELECT TOP (20) vlf_size_mb FROM sys.dm_db_log_info(DB_ID('LabL3b')) ORDER BY vlf_begin_offset DESC;")
+        steps.append({"step": label, "new_vlfs": cur[0] - prev[0], "vlfs": cur[0], "log_mb": cur[1],
+                      "last_vlf_sizes_mb": re.findall(r"^([\d.]+)$", sizes, re.M)[: cur[0] - prev[0]]})
+        prev = cur
+    return {"claim": "Learn: since SQL Server 2022, a growth <= 64 MB creates one VLF; otherwise 2014+ rule (growth < 1/8 of log -> 1 VLF; else <64MB 4, 64MB-1GB 8, >1GB 16)", "steps": steps}
+
+
+def L4b(lab):
+    """Lock escalation threshold, with and without ROWLOCK, read from index operational stats."""
+    lab.sql("CREATE DATABASE LabL4b; ALTER DATABASE LabL4b SET RECOVERY SIMPLE;")
+    lab.sql("""SET NOCOUNT ON; CREATE TABLE dbo.T (id INT NOT NULL PRIMARY KEY, v INT NOT NULL);
+INSERT dbo.T SELECT TOP (50000) ROW_NUMBER() OVER (ORDER BY (SELECT 1)), 0 FROM sys.all_objects a CROSS JOIN sys.all_objects b;""", db="LabL4b")
+    res = []
+    cases = [("", 4000), ("", 6000), ("", 20000), ("WITH (ROWLOCK)", 6000), ("WITH (ROWLOCK)", 20000)]
+    cases += [("", k) for k in (6200, 6249, 6250, 6300, 7000, 7500, 8000, 10000, 12500)]
+    for hint, n in cases:
+        out = lab.sql(f"""SET NOCOUNT ON;
+DECLARE @a BIGINT, @b BIGINT;
+SELECT @a = SUM(index_lock_promotion_count) FROM sys.dm_db_index_operational_stats(DB_ID(), OBJECT_ID('dbo.T'), NULL, NULL);
+BEGIN TRAN;
+UPDATE dbo.T {hint} SET v = v + 1 WHERE id <= {n};
+SELECT resource_type + ':' + request_mode AS lk, COUNT(*) AS locks FROM sys.dm_tran_locks
+WHERE request_session_id = @@SPID AND resource_database_id = DB_ID() AND resource_type IN ('OBJECT','PAGE','KEY')
+GROUP BY resource_type, request_mode;
+ROLLBACK;
+SELECT @b = SUM(index_lock_promotion_count) FROM sys.dm_db_index_operational_stats(DB_ID(), OBJECT_ID('dbo.T'), NULL, NULL);
+SELECT @b - @a AS escalations;""", db="LabL4b")
+        res.append({"hint": hint or "none", "rows": n, "output": out})
+    return {"claim": "Escalation when one statement holds >= 5,000 locks on one table reference", "results": res}
+
+
+EXPERIMENTS = {f.__name__: f for f in (L0, L1, L2, L3, L3b, L4, L4b, L5, L6, L7, L8, L9, L10)}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run", action="store_true")
+    ap.add_argument("--output")
+    ap.add_argument("--only")
+    ap.add_argument("--container")
+    a = ap.parse_args(argv)
+    names = a.only.split(",") if a.only else list(EXPERIMENTS)
+    if not a.run:
+        for n in names:
+            print(n, "-", (EXPERIMENTS[n].__doc__ or "").strip())
+        print("dry run: nothing started")
+        return 0
+    if not a.output:
+        ap.error("--output is required with --run")
+    out = Path(a.output)
+    if out.exists():
+        ap.error(f"{out} already exists; use a new run directory")
+    container = a.container or f"knowledge-mssql-lab-{out.name}"
+    if sh(["docker", "ps", "-a", "--format", "{{.Names}}"]).stdout.split().count(container):
+        ap.error(f"container {container} already exists")
+    pw = "Lab!" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(24))
+    fd, envfile = tempfile.mkstemp(suffix=".env")
+    os.close(fd)
+    try:
+        Path(envfile).write_text(f"ACCEPT_EULA=Y\nMSSQL_PID=Developer\nMSSQL_SA_PASSWORD={pw}\n", encoding="utf-8")
+        r = sh(["docker", "run", "-d", "--name", container, "--cpus", "4", "--memory", "4g", "--env-file", envfile, IMAGE])
+    finally:
+        os.remove(envfile)
+    if r.returncode:
+        print(r.stderr, file=sys.stderr)
+        return 1
+    lab = Lab(container)
+    for _ in range(90):
+        if "1" in lab.sql("SET NOCOUNT ON; SELECT 1;").split():
+            break
+        time.sleep(2)
+    digest = sh(["docker", "image", "inspect", IMAGE, "--format", "{{index .RepoDigests 0}}"]).stdout.strip()
+    result = {"date": time.strftime("%Y-%m-%d"), "image": IMAGE, "image_digest": digest, "container": container,
+              "limits": {"cpus": 4, "memory": "4g"}, "experiments": {}}
+    out.mkdir(parents=True)
+    for n in names:
+        t0 = time.time()
+        try:
+            res = EXPERIMENTS[n](lab)
+        except Exception as e:  # keep going, record the failure
+            res = {"error": repr(e)}
+        res["seconds"] = round(time.time() - t0, 1)
+        result["experiments"][n] = res
+        (out / "result.json").write_text(json.dumps(scrub(result, pw), ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+        print(n, "done in", res["seconds"], "s")
+    sh(["docker", "stop", container])
+    print("container stopped (not removed):", container)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

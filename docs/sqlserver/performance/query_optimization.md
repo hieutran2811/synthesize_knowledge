@@ -1,233 +1,233 @@
 ---
 title: "SQL Server Query Optimization"
 topic: sqlserver
-level: mixed
-review_status: needs_review
-content_updated: 2026-07-30
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-24
 last_verified: null
-version_scope: "SQL Server 2022 (16"
-source_count: 0
+version_scope: "SQL Server 2022 (16.x) self-managed, compatibility level 160 trừ khi ghi khác; điều kiện IQP đối chiếu Microsoft Learn view=sql-server-ver16; mục ghi 2025 là SQL Server 2025 (17.x)"
+source_count: 9
 ---
+
 # SQL Server Query Optimization
 
-> Mục tiêu phiên bản: **SQL Server 2022 (16.x)** và **SQL Server 2025 (17.x)**. Các tính năng Intelligent Query Processing được ghi rõ version và compatibility level yêu cầu.
->
-> Tra cứu nhanh: [SQL Server Glossary](../glossary.md). Nên đọc trước: [Indexing](../fundamentals/indexing.md), [Transactions](../fundamentals/transactions.md). Đọc tiếp: [Monitoring & Troubleshooting](monitoring_troubleshooting.md).
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Indexing](../fundamentals/indexing.md), [Transactions](../fundamentals/transactions.md) · Học tiếp: [Monitoring](monitoring_troubleshooting.md).
 
----
+**Bài này dành cho ai:** người đã biết đọc plan và thiết kế index ở [Indexing](../fundamentals/indexing.md), giờ cần xử lý query "lúc nhanh lúc chậm" và plan đổi bất ngờ.
 
-## 1. Tuning là quản lý plan, không phải viết lại SQL cho đẹp
+**Học xong bạn làm được:**
 
-Sau khi index đã hợp lý ([indexing.md](../fundamentals/indexing.md)), phần lớn sự cố hiệu năng còn lại không phải "query viết dở" mà là **plan không khớp với dữ liệu hiện tại**. Ba nguồn chính:
+1. Giải thích parameter sniffing bằng một ví dụ có số, và chọn đúng cách chữa cho từng phân bố dữ liệu.
+2. Dùng Query Store để tìm query tốn nhất, phát hiện plan đổi, và force hoặc gắn hint có kiểm soát.
+3. Biết tính năng IQP nào của SQL Server 2022 cần compat level nào và có bật sẵn hay không.
 
-| Nguồn | Biểu hiện điển hình |
+Bài chịu trách nhiệm I06 và một phần I10, I13 trong [ma trận roadmap](../roadmap.md). Điều kiện bật của các tính năng lấy từ Microsoft Learn bản **SQL Server 2022 (16.x)**.
+
+<span id="sql-server-query-optimization"></span>
+<span id="1-tuning-la-quan-ly-plan-khong-phai-viet-lai-sql-cho-ep"></span>
+
+## 1. Tuning là quản lý plan
+
+Sau khi index đã hợp lý, phần lớn sự cố hiệu năng còn lại không phải "query viết dở" mà là **plan không khớp với dữ liệu lúc chạy**:
+
+| Nguồn | Biểu hiện |
 |---|---|
 | Plan được cache cho tham số khác | Cùng procedure, tham số này nhanh, tham số kia chậm hàng trăm lần |
-| Cardinality estimate sai | Plan chọn nested loop cho 2 triệu row, hoặc hash spill xuống tempdb |
-| Plan thay đổi sau khi thống kê/version đổi | "Hôm qua chạy 2 giây, hôm nay 3 phút, không ai deploy gì" |
+| Ước lượng số dòng sai | Nested loop cho 2 triệu dòng, hoặc hash tràn xuống tempdb |
+| Plan đổi sau khi thống kê hoặc phiên bản đổi | "Hôm qua 2 giây, hôm nay 3 phút, không ai deploy gì" |
 
-Vì vậy công cụ trung tâm của chương này là **Query Store** (nhìn được plan nào chạy khi nào, nhanh hay chậm) và các cơ chế can thiệp vào plan.
+Công cụ trung tâm là **Query Store**: nó ghi plan nào chạy khi nào, nhanh hay chậm, và còn giữ sau khi restart.
 
----
+<span id="2-plan-cache-va-tai-su-dung-plan"></span>
 
 ## 2. Plan cache và tái sử dụng plan
 
-### 2.1 Query hash và plan reuse
+<span id="21-query-hash-va-plan-reuse"></span>
+
+### 2.1 Plan dùng lại khi nào
+
+Plan được dùng lại khi câu lệnh **giống hệt** (cùng văn bản, cùng kiểu tham số, cùng các `SET` option ảnh hưởng plan). SQL nối chuỗi literal (`WHERE Id = 42`, `WHERE Id = 43`) tạo mỗi giá trị một plan.
 
 ```sql
--- Xem plan cache: cái gì đang chiếm chỗ
-SELECT
-    cp.objtype,                         -- Proc / Adhoc / Prepared / Trigger
-    COUNT(*)                            AS PlanCount,
-    SUM(cp.size_in_bytes) / 1024 / 1024 AS SizeMB,
-    SUM(cp.usecounts)                   AS TotalUse
+-- Plan cache đang chứa gì
+SELECT cp.objtype, COUNT(*) AS PlanCount, SUM(cp.size_in_bytes) / 1048576 AS SizeMB, SUM(cp.usecounts) AS TotalUse
 FROM sys.dm_exec_cached_plans cp
-GROUP BY cp.objtype
-ORDER BY SizeMB DESC;
+GROUP BY cp.objtype ORDER BY SizeMB DESC;
 
--- Plan chỉ dùng 1 lần (single-use ad-hoc) — dấu hiệu SQL không tham số hóa
-SELECT COUNT(*) AS SingleUsePlans,
-       SUM(size_in_bytes) / 1024 / 1024 AS WastedMB
-FROM sys.dm_exec_cached_plans
-WHERE usecounts = 1 AND objtype = 'Adhoc';
+-- Plan ad-hoc chỉ dùng một lần: dấu hiệu SQL không tham số hóa
+SELECT COUNT(*) AS SingleUsePlans, SUM(size_in_bytes) / 1048576 AS WastedMB
+FROM sys.dm_exec_cached_plans WHERE usecounts = 1 AND objtype = 'Adhoc';
 ```
 
-Nếu `WastedMB` lớn (hàng GB trên hệ có nhiều ad-hoc SQL), plan cache đang lấy RAM của buffer pool. Hai biện pháp:
+Hai cách giảm plan cache phình:
 
 ```sql
-EXEC sp_configure 'optimize for ad hoc workloads', 1; RECONFIGURE;  -- lưu stub thay vì plan đầy đủ lần đầu
-ALTER DATABASE SalesDB SET PARAMETERIZATION FORCED;                 -- cẩn thận: có thể gây sniffing mới
+EXEC sp_configure 'optimize for ad hoc workloads', 1; RECONFIGURE;   -- lần đầu chỉ lưu stub nhỏ
+ALTER DATABASE SalesDB SET PARAMETERIZATION FORCED;                  -- biến literal thành tham số
 ```
 
-`PARAMETERIZATION FORCED` là con dao hai lưỡi: nó giảm số plan nhưng biến literal thành tham số, kéo theo đúng vấn đề parameter sniffing ở mục 3. Biện pháp bền vững vẫn là **ứng dụng tham số hóa query** — với JDBC nghĩa là `PreparedStatement` với `?`, không nối chuỗi ([jdbc_java.md](../integration/jdbc_java.md)).
+`PARAMETERIZATION FORCED` giảm số plan nhưng kéo theo đúng vấn đề parameter sniffing ở mục 3. Cách bền vững là **ứng dụng tham số hóa**: ở JDBC là `PreparedStatement` với `?`, không nối chuỗi ([JDBC](../integration/jdbc_java.md)).
 
-### 2.2 Nguyên nhân recompile
+<span id="22-nguyen-nhan-recompile"></span>
+
+### 2.2 Vì sao plan bị biên dịch lại
 
 ```sql
--- Query bị recompile nhiều
-SELECT TOP 20
-    OBJECT_NAME(ps.object_id) AS ProcName,
-    ps.execution_count, ps.plan_generation_num,
-    ps.total_worker_time / ps.execution_count AS AvgCpuUs
+SELECT TOP 20 OBJECT_NAME(ps.object_id) AS ProcName, ps.execution_count, ps.plan_generation_num,
+       ps.total_worker_time / ps.execution_count AS AvgCpuUs
 FROM sys.dm_exec_procedure_stats ps
 WHERE ps.plan_generation_num > 1
 ORDER BY ps.plan_generation_num DESC;
 ```
 
-`plan_generation_num` cao nghĩa là plan bị bỏ và tạo lại nhiều lần. Nguyên nhân thường gặp: statistics được auto-update, schema đổi, `SET` option khác nhau giữa các session, `WITH RECOMPILE`, hoặc dùng bảng tạm theo cách gây recompile.
+Nguyên nhân hay gặp: thống kê được cập nhật, schema đổi, `WITH RECOMPILE`, bảng tạm thay đổi nhiều.
 
-Một chi tiết dễ bỏ sót: **`SET` option khác nhau tạo plan khác nhau**. Nếu app A dùng `ARITHABORT ON` và SSMS dùng `ARITHABORT OFF`, hai bên có hai plan riêng cho cùng câu SQL — đây là lời giải thích cho hiện tượng kinh điển "chạy trong SSMS thì nhanh, từ app thì chậm".
+**Dễ nhầm: "chạy trong SSMS thì nhanh, từ ứng dụng thì chậm".** Các `SET` option khác nhau (ví dụ `ARITHABORT`: SSMS bật, nhiều driver ứng dụng thì không) tạo **hai plan riêng** cho cùng câu SQL. SSMS có plan mới biên dịch cho tham số bạn vừa gõ; ứng dụng dùng plan cũ biên dịch cho tham số khác. Muốn tái hiện đúng, lấy plan của ứng dụng từ Query Store, đừng chạy lại trong SSMS.
 
----
+<span id="3-parameter-sniffing-van-e-so-mot"></span>
 
-## 3. Parameter sniffing – vấn đề số một
+## 3. Parameter sniffing
 
-### 3.1 Cơ chế
+<span id="31-co-che"></span>
+
+### 3.1 Cơ chế, có số
 
 ```sql
 CREATE OR ALTER PROCEDURE Sales.usp_GetOrders @TenantID INT
 AS
-    SELECT OrderID, CustomerID, TotalAmount
-    FROM Sales.Orders
-    WHERE TenantID = @TenantID;
+    SELECT OrderID, CustomerID, TotalAmount FROM Sales.Orders WHERE TenantID = @TenantID;
 ```
 
-Lần đầu chạy với `@TenantID = 1` (tenant có 3 triệu order), optimizer "sniff" giá trị đó, thấy sẽ trả về rất nhiều row, và chọn Clustered Index Scan + hash aggregate. Plan này được cache. Lần sau chạy với `@TenantID = 8842` (12 order) vẫn dùng plan scan → đọc 3 triệu row để trả 12 row.
+Bảng 10 triệu đơn hàng, có index trên `TenantID`. Tenant 1 có 3 triệu đơn; tenant 8842 có 12 đơn.
 
-Chiều ngược lại tệ hơn: plan được compile cho tenant nhỏ (nested loop + key lookup) rồi áp cho tenant lớn → hàng triệu lần lookup.
+| Lần chạy đầu với | Optimizer "sniff" và chọn | Dùng lại cho tenant kia | Hậu quả |
+|---|---|---|---|
+| Tenant 1 (3 triệu dòng) | Quét cả bảng (scan) | Tenant 8842 | Đọc cả bảng để trả 12 dòng |
+| Tenant 8842 (12 dòng) | Seek index + 12 lần key lookup | Tenant 1 | **3 triệu lần key lookup**, mỗi lần 3–4 page: khoảng 10 triệu page đọc |
+
+Chiều thứ hai thường tệ hơn. Plan nào được cache phụ thuộc **ai gọi đầu tiên sau mỗi lần plan bị bỏ**, nên sự cố trông như ngẫu nhiên.
+
+<span id="32-phat-hien"></span>
 
 ### 3.2 Phát hiện
 
 ```sql
--- min/max lệch nhau nhiều lần = nghi vấn sniffing
-SELECT TOP 20
-    OBJECT_NAME(qs.object_id)                                        AS ProcName,
-    qs.execution_count,
-    qs.min_elapsed_time  / 1000                                      AS MinMs,
-    qs.max_elapsed_time  / 1000                                      AS MaxMs,
-    qs.total_elapsed_time / qs.execution_count / 1000                AS AvgMs,
-    CAST(1.0 * qs.max_elapsed_time / NULLIF(qs.min_elapsed_time,0) AS DECIMAL(10,1)) AS MaxOverMin,
-    SUBSTRING(st.text, (qs.statement_start_offset/2)+1, 300)         AS QueryText
+-- Thời gian min/max lệch nhau nhiều lần: nghi parameter sniffing
+SELECT TOP 20 OBJECT_NAME(qs.object_id) AS ProcName, qs.execution_count,
+       qs.min_elapsed_time / 1000 AS MinMs, qs.max_elapsed_time / 1000 AS MaxMs,
+       CAST(1.0 * qs.max_elapsed_time / NULLIF(qs.min_elapsed_time, 0) AS DECIMAL(10,1)) AS MaxOverMin,
+       SUBSTRING(st.text, (qs.statement_start_offset / 2) + 1, 300) AS QueryText
 FROM sys.dm_exec_query_stats qs
 CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) st
 WHERE qs.execution_count > 20 AND qs.min_elapsed_time > 0
 ORDER BY MaxOverMin DESC;
 ```
 
-Trong plan XML, hai giá trị cần so: `ParameterCompiledValue` (giá trị lúc compile) và `ParameterRuntimeValue` (giá trị lần chạy này). Lệch nhau nhiều về selectivity chính là bằng chứng.
+Trong plan XML, so `ParameterCompiledValue` (giá trị lúc biên dịch) với `ParameterRuntimeValue` (giá trị lần này). Hai giá trị có độ chọn lọc rất khác nhau là bằng chứng.
 
-### 3.3 Sáu cách xử lý, và khi nào dùng cái nào
+<span id="33-sau-cach-xu-ly-va-khi-nao-dung-cai-nao"></span>
+
+### 3.3 Sáu cách xử lý
 
 | Cách | Cơ chế | Chi phí | Dùng khi |
 |---|---|---|---|
-| `OPTION (RECOMPILE)` | Compile mới mỗi lần, biết giá trị thật | CPU compile mỗi lần chạy | Query lệch mạnh, tần suất chạy vừa phải |
-| `OPTIMIZE FOR (@p = <giá trị>)` | Luôn compile cho một giá trị đại diện | Sai với các giá trị khác | Có một giá trị chiếm đa số lưu lượng |
-| `OPTIMIZE FOR UNKNOWN` | Dùng density trung bình, bỏ sniffing | Plan trung bình, không tối ưu cho ai | Phân bố tương đối đều, muốn ổn định |
-| Tách procedure theo nhóm dữ liệu | Mỗi nhóm một plan riêng | Code nhiều hơn | Phân bố nhị phân rõ (tenant lớn vs nhỏ) |
-| Dynamic SQL | Mỗi hình dạng query một plan | Phức tạp hơn | Optional parameter (xem [tsql_advanced.md](../fundamentals/tsql_advanced.md) mục 8.1) |
-| **PSP optimization (2022+)** | Engine tự tạo nhiều plan theo dải cardinality | Tự động, không cần sửa code | Bật sẵn ở compat level 160+ |
+| `OPTION (RECOMPILE)` | Biên dịch mới mỗi lần, biết giá trị thật | CPU biên dịch mỗi lần | Query lệch mạnh, tần suất vừa phải |
+| `OPTIMIZE FOR (@p = giá trị)` | Luôn biên dịch cho một giá trị đại diện | Sai với giá trị khác | Một giá trị chiếm phần lớn lưu lượng |
+| `OPTIMIZE FOR UNKNOWN` | Dùng mật độ trung bình, bỏ sniffing | Plan "trung bình", không tối ưu cho ai | Phân bố khá đều, cần ổn định |
+| Tách procedure theo nhóm | Mỗi nhóm một plan | Thêm code | Phân bố rõ hai nhóm (tenant lớn và nhỏ) |
+| Dynamic SQL | Mỗi hình dạng query một plan | Phức tạp hơn | Nhiều tham số tùy chọn |
+| **PSP optimization** (2022) | Engine giữ nhiều plan theo dải số dòng | Tự động | Compat 160, predicate bằng (`=`) trên cột lệch phân bố |
 
 ```sql
--- Recompile: lựa chọn mặc định khi chưa rõ
 SELECT ... WHERE TenantID = @TenantID OPTION (RECOMPILE);
-
--- Chọn giá trị đại diện
 SELECT ... WHERE TenantID = @TenantID OPTION (OPTIMIZE FOR (@TenantID = 500));
-
--- Bỏ sniffing hoàn toàn
 SELECT ... WHERE TenantID = @TenantID OPTION (OPTIMIZE FOR UNKNOWN);
 ```
 
-Mẹo phổ biến "gán tham số vào biến local để chống sniffing" hoạt động, nhưng nó tương đương `OPTIMIZE FOR UNKNOWN` một cách ngầm ẩn và khó đọc hơn. Nếu muốn hành vi đó, hãy viết hint ra để người sau hiểu được ý định.
+**Dễ nhầm:** mẹo "gán tham số vào biến cục bộ để chống sniffing" có tác dụng, nhưng thực chất là `OPTIMIZE FOR UNKNOWN` viết ngầm. Nếu muốn hành vi đó, viết hint ra để người sau hiểu ý định.
 
-### 3.4 Parameter Sensitive Plan optimization (SQL Server 2022+)
+<span id="34-parameter-sensitive-plan-optimization-sql-server-2022"></span>
 
-Từ compatibility level 160, engine có thể **giữ nhiều plan cho cùng một statement**, mỗi plan phục vụ một dải cardinality của tham số:
+### 3.4 Parameter Sensitive Plan optimization (SQL Server 2022)
+
+Ở compat level **160**, engine có thể giữ **nhiều plan cho cùng một câu lệnh có tham số**. Lần biên dịch đầu, nó dùng histogram để tìm các predicate có tham số mà dữ liệu phân bố lệch, xét **tối đa ba predicate**, rồi tạo một *dispatcher plan* chia giá trị tham số thành các dải số dòng; mỗi dải dùng một *query variant* với plan riêng. Nguồn: [PSP optimization](https://learn.microsoft.com/en-us/sql/relational-databases/performance/parameter-sensitive-plan-optimization?view=sql-server-ver16).
 
 ```sql
-ALTER DATABASE SalesDB SET COMPATIBILITY_LEVEL = 160;   -- điều kiện cần
-
--- Tắt riêng PSP nếu nó gây hồi quy
-ALTER DATABASE SCOPED CONFIGURATION SET PARAMETER_SENSITIVE_PLAN_OPTIMIZATION = OFF;
+ALTER DATABASE SalesDB SET COMPATIBILITY_LEVEL = 160;
+ALTER DATABASE SCOPED CONFIGURATION SET PARAMETER_SENSITIVE_PLAN_OPTIMIZATION = OFF;   -- tắt riêng nếu gây hồi quy
 ```
 
-Giới hạn cần biết: PSP chỉ áp dụng cho một số hình dạng predicate (equality trên cột có statistics lệch rõ), tối đa một số ít "dispatcher" phân nhánh, và **không thay thế được thiết kế query tốt**. Nó giảm bớt số ca phải can thiệp thủ công, không xóa bỏ chương này.
+**Dễ nhầm:** PSP chỉ xử lý một số hình dạng predicate. Nó giảm số ca phải can thiệp tay, không thay thế mục 3.3.
 
----
+<span id="4-query-store-hop-en-cua-database"></span>
 
-## 4. Query Store – hộp đen của database
+## 4. Query Store: hộp đen của database
+
+<span id="41-bat-va-cau-hinh"></span>
 
 ### 4.1 Bật và cấu hình
+
+Trên SQL Server 2022, Query Store **bật sẵn ở chế độ READ_WRITE cho database mới tạo**; database nâng cấp từ bản cũ giữ cấu hình cũ. Nguồn: [Query Store](https://learn.microsoft.com/en-us/sql/relational-databases/performance/monitoring-performance-by-using-the-query-store?view=sql-server-ver16).
 
 ```sql
 ALTER DATABASE SalesDB SET QUERY_STORE = ON;
 ALTER DATABASE SalesDB SET QUERY_STORE (
-    OPERATION_MODE              = READ_WRITE,
-    QUERY_CAPTURE_MODE          = AUTO,          -- bỏ query không đáng kể
-    MAX_STORAGE_SIZE_MB         = 2048,
-    INTERVAL_LENGTH_MINUTES     = 15,            -- độ mịn của runtime stats
-    DATA_FLUSH_INTERVAL_SECONDS = 900,
-    CLEANUP_POLICY              = (STALE_QUERY_THRESHOLD_DAYS = 30),
-    SIZE_BASED_CLEANUP_MODE     = AUTO,          -- tự dọn khi gần đầy, tránh chuyển sang READ_ONLY
-    MAX_PLANS_PER_QUERY         = 200,
-    WAIT_STATS_CAPTURE_MODE     = ON             -- 2017+: wait stats theo từng query
-);
+    OPERATION_MODE = READ_WRITE,
+    QUERY_CAPTURE_MODE = AUTO,                 -- bỏ qua query không đáng kể
+    MAX_STORAGE_SIZE_MB = 2048,
+    INTERVAL_LENGTH_MINUTES = 15,
+    CLEANUP_POLICY = (STALE_QUERY_THRESHOLD_DAYS = 30),
+    SIZE_BASED_CLEANUP_MODE = AUTO,            -- tự dọn khi gần đầy
+    WAIT_STATS_CAPTURE_MODE = ON);
+
+SELECT actual_state_desc, desired_state_desc, readonly_reason, current_storage_size_mb, max_storage_size_mb
+FROM sys.database_query_store_options;
 ```
 
-`SIZE_BASED_CLEANUP_MODE = AUTO` là thiết lập hay bị bỏ quên nhưng quan trọng: không có nó, khi Query Store đầy nó chuyển sang `READ_ONLY` và âm thầm ngừng thu dữ liệu — đúng lúc bạn cần nó nhất.
+**Dễ nhầm:** khi Query Store đầy mà không dọn được, nó chuyển sang `READ_ONLY` và **ngừng thu** đúng lúc bạn cần. Cảnh báo khi `actual_state_desc` khác `desired_state_desc`.
 
-`WAIT_STATS_CAPTURE_MODE = ON` cho phép trả lời câu hỏi "query này chậm vì CPU, vì I/O, hay vì bị block?" ngay trong Query Store, không cần dựng monitoring riêng.
+<span id="42-cac-truy-van-query-store-dung-thuong-xuyen"></span>
 
-### 4.2 Các truy vấn Query Store dùng thường xuyên
+### 4.2 Các truy vấn Query Store hay dùng
 
 ```sql
--- Top query theo tổng thời gian trong 24h
-SELECT TOP 20
-    q.query_id, p.plan_id,
-    OBJECT_NAME(q.object_id)                                  AS ObjectName,
-    SUBSTRING(t.query_sql_text, 1, 300)                       AS QueryText,
-    SUM(rs.count_executions)                                  AS Execs,
-    SUM(rs.avg_duration * rs.count_executions) / 1000000.0    AS TotalSec,
-    AVG(rs.avg_duration) / 1000.0                             AS AvgMs,
-    AVG(rs.avg_cpu_time) / 1000.0                             AS AvgCpuMs,
-    AVG(rs.avg_logical_io_reads)                              AS AvgReads
+-- Top query theo TỔNG thời gian trong 24 giờ
+SELECT TOP 20 q.query_id, p.plan_id, OBJECT_NAME(q.object_id) AS ObjectName,
+       SUBSTRING(t.query_sql_text, 1, 300) AS QueryText,
+       SUM(rs.count_executions) AS Execs,
+       SUM(rs.avg_duration * rs.count_executions) / 1000000.0 AS TotalSec,
+       SUM(rs.avg_cpu_time * rs.count_executions) / 1000000.0 AS TotalCpuSec,
+       SUM(rs.avg_logical_io_reads * rs.count_executions) AS TotalReads
 FROM sys.query_store_query q
 JOIN sys.query_store_query_text t ON q.query_text_id = t.query_text_id
-JOIN sys.query_store_plan p       ON q.query_id = p.query_id
+JOIN sys.query_store_plan p ON q.query_id = p.query_id
 JOIN sys.query_store_runtime_stats rs ON p.plan_id = rs.plan_id
 JOIN sys.query_store_runtime_stats_interval i ON rs.runtime_stats_interval_id = i.runtime_stats_interval_id
 WHERE i.start_time > DATEADD(HOUR, -24, SYSUTCDATETIME())
 GROUP BY q.query_id, p.plan_id, q.object_id, t.query_sql_text
 ORDER BY TotalSec DESC;
 
--- Query có nhiều plan và độ lệch lớn → nghi vấn hồi quy plan
-SELECT
-    q.query_id,
-    SUBSTRING(t.query_sql_text, 1, 200)     AS QueryText,
-    COUNT(DISTINCT p.plan_id)               AS PlanCount,
-    MIN(rs.avg_duration) / 1000.0           AS BestAvgMs,
-    MAX(rs.avg_duration) / 1000.0           AS WorstAvgMs
+-- Query có nhiều plan với thời gian chênh lớn: nghi plan đổi (regression)
+SELECT q.query_id, COUNT(DISTINCT p.plan_id) AS PlanCount,
+       MIN(rs.avg_duration) / 1000.0 AS BestAvgMs, MAX(rs.avg_duration) / 1000.0 AS WorstAvgMs
 FROM sys.query_store_query q
-JOIN sys.query_store_query_text t ON q.query_text_id = t.query_text_id
-JOIN sys.query_store_plan p       ON q.query_id = p.query_id
+JOIN sys.query_store_plan p ON q.query_id = p.query_id
 JOIN sys.query_store_runtime_stats rs ON p.plan_id = rs.plan_id
-GROUP BY q.query_id, t.query_sql_text
-HAVING COUNT(DISTINCT p.plan_id) > 1
-   AND MAX(rs.avg_duration) > 5 * MIN(rs.avg_duration)
+GROUP BY q.query_id
+HAVING COUNT(DISTINCT p.plan_id) > 1 AND MAX(rs.avg_duration) > 5 * MIN(rs.avg_duration)
 ORDER BY WorstAvgMs DESC;
 
--- Query chờ gì (2017+)
-SELECT TOP 20
-    ws.wait_category_desc, q.query_id,
-    SUBSTRING(t.query_sql_text, 1, 200) AS QueryText,
-    SUM(ws.total_query_wait_time_ms)    AS TotalWaitMs
+-- Query chờ gì
+SELECT TOP 20 ws.wait_category_desc, p.query_id, SUM(ws.total_query_wait_time_ms) AS TotalWaitMs
 FROM sys.query_store_wait_stats ws
-JOIN sys.query_store_plan p       ON ws.plan_id = p.plan_id
-JOIN sys.query_store_query q      ON p.query_id = q.query_id
-JOIN sys.query_store_query_text t ON q.query_text_id = t.query_text_id
-GROUP BY ws.wait_category_desc, q.query_id, t.query_sql_text
+JOIN sys.query_store_plan p ON ws.plan_id = p.plan_id
+GROUP BY ws.wait_category_desc, p.query_id
 ORDER BY TotalWaitMs DESC;
 ```
+
+**Dễ nhầm:** `avg_duration` là trung bình **trong một khoảng thời gian** của Query Store. Muốn tổng thì nhân với `count_executions` rồi mới cộng, như câu đầu.
+
+<span id="43-force-plan"></span>
 
 ### 4.3 Force plan
 
@@ -235,322 +235,258 @@ ORDER BY TotalWaitMs DESC;
 EXEC sp_query_store_force_plan   @query_id = 42, @plan_id = 7;
 EXEC sp_query_store_unforce_plan @query_id = 42, @plan_id = 7;
 
--- Kiểm tra plan đã force và có bị force fail không
-SELECT p.query_id, p.plan_id, p.is_forced_plan,
-       p.force_failure_count, p.last_force_failure_reason_desc
-FROM sys.query_store_plan p
-WHERE p.is_forced_plan = 1;
+SELECT p.query_id, p.plan_id, p.is_forced_plan, p.force_failure_count, p.last_force_failure_reason_desc
+FROM sys.query_store_plan p WHERE p.is_forced_plan = 1;
 ```
 
-Force plan là **biện pháp tạm thời có chủ đích**, không phải cách sửa. `force_failure_count` tăng nghĩa là plan bị force không còn hợp lệ (index bị xóa, schema đổi) và engine đã âm thầm bỏ qua — nên phải có alert trên cột này. Ghi lại lý do force và ngày dự kiến bỏ; nếu không, sau 2 năm sẽ không ai dám bỏ.
+Force plan là **biện pháp tạm có chủ đích**. `force_failure_count` tăng nghĩa là plan không áp được nữa (index bị xóa, schema đổi) và engine đã lặng lẽ bỏ qua, nên cần cảnh báo trên cột này. Ghi lý do và ngày dự kiến gỡ; không thì hai năm sau không ai dám gỡ.
+
+<span id="44-automatic-tuning"></span>
 
 ### 4.4 Automatic tuning
 
 ```sql
 ALTER DATABASE SalesDB SET AUTOMATIC_TUNING (FORCE_LAST_GOOD_PLAN = ON);
 
--- Xem engine đã đề xuất / tự làm gì
-SELECT reason, score, JSON_VALUE(details,'$.implementationDetails.script') AS Script,
-       state, is_revertable_action, execute_action_start_time
-FROM sys.dm_db_tuning_recommendations
-ORDER BY score DESC;
+SELECT reason, score, state, is_revertable_action, execute_action_start_time
+FROM sys.dm_db_tuning_recommendations ORDER BY score DESC;
 ```
 
-`FORCE_LAST_GOOD_PLAN` phát hiện hồi quy và tự force lại plan tốt trước đó, rồi tự bỏ force nếu không còn tốt. Đây là tính năng đáng bật cho hệ production ổn định: nó xử lý đúng lớp sự cố "3h sáng plan đổi".
+`FORCE_LAST_GOOD_PLAN` phát hiện plan đổi làm chậm, tự force lại plan tốt trước đó, và tự gỡ nếu plan được force không còn tốt hơn. Trên SQL Server cài trên máy, tính năng này mặc định tắt. Nguồn: [Automatic tuning](https://learn.microsoft.com/en-us/sql/relational-databases/automatic-tuning/automatic-tuning?view=sql-server-ver16).
 
-### 4.5 Query Store hints (SQL Server 2022+)
+<span id="45-query-store-hints-sql-server-2022"></span>
 
-Trước 2022, muốn áp hint cho query không sửa được code (ứng dụng đóng, ORM sinh SQL) phải dùng Plan Guide — cú pháp rườm rà và khó bảo trì. Từ 2022 có Query Store hints:
+### 4.5 Query Store hints (SQL Server 2022)
+
+Trước 2022, muốn gắn hint cho query không sửa được code (ứng dụng đóng, ORM sinh SQL) phải dùng Plan Guide, cú pháp rườm rà. Từ 2022:
 
 ```sql
--- Áp hint theo query_id, không cần đổi câu SQL
-EXEC sys.sp_query_store_set_hints
-     @query_id = 42,
-     @query_hints = N'OPTION (RECOMPILE, MAXDOP 1)';
-
--- Xem và bỏ
+EXEC sys.sp_query_store_set_hints @query_id = 42, @query_hints = N'OPTION (RECOMPILE, MAXDOP 1)';
 SELECT * FROM sys.query_store_query_hints;
 EXEC sys.sp_query_store_clear_hints @query_id = 42;
 ```
 
-Đây là công cụ giá trị nhất cho hệ thống dùng ORM: Hibernate/JPA sinh SQL mà bạn không thể thêm `OPTION (...)` vào, nhưng vẫn áp được hint từ phía database.
+Đây là công cụ giá trị nhất cho hệ dùng Hibernate/JPA: không thêm `OPTION (...)` vào SQL do ORM sinh ra được, nhưng vẫn gắn hint từ phía database. Nguồn: [Query Store hints](https://learn.microsoft.com/en-us/sql/relational-databases/performance/query-store-hints?view=sql-server-ver16).
 
-Plan Guide vẫn còn dùng được và cần khi phải khớp theo văn bản câu lệnh:
+**Dễ nhầm:** hint gắn qua Query Store **ẩn với developer**. Ghi lại ở nơi đội phát triển đọc được, nếu không thì sửa code xong vẫn thấy hành vi lạ.
 
-```sql
-EXEC sp_create_plan_guide
-    @name = N'PG_GetOrders',
-    @stmt = N'SELECT OrderID, CustomerID, TotalAmount FROM Sales.Orders WHERE TenantID = @TenantID',
-    @type = N'SQL',
-    @module_or_batch = NULL,
-    @params = N'@TenantID INT',
-    @hints = N'OPTION (OPTIMIZE FOR UNKNOWN)';
-
-SELECT * FROM sys.plan_guides;
-EXEC sp_control_plan_guide N'VALIDATE', N'PG_GetOrders';   -- kiểm tra còn khớp sau khi schema đổi
-```
-
----
+<span id="5-intelligent-query-processing-iqp"></span>
 
 ## 5. Intelligent Query Processing (IQP)
 
-IQP là tập tính năng engine tự sửa các lỗi kinh điển của optimizer. Bảng dưới ghi version và điều kiện — vì "tại sao bật rồi mà không thấy tác dụng" hầu hết là do compat level.
+IQP là nhóm tính năng engine tự sửa các lỗi ước lượng kinh điển. "Bật rồi mà không thấy tác dụng" hầu hết do **compat level** hoặc **Query Store chưa ở READ_WRITE**. Nguồn: [IQP details](https://learn.microsoft.com/en-us/sql/relational-databases/performance/intelligent-query-processing-details?view=sql-server-ver16).
 
-| Tính năng | Từ version | Compat level | Giải quyết vấn đề |
+| Tính năng | Có từ | Điều kiện | Mặc định |
 |---|---|---|---|
-| Adaptive join | 2017 | 140 | Chọn Hash vs Nested Loops lúc runtime |
-| Memory grant feedback (batch mode) | 2017 | 140 | Grant quá lớn/quá nhỏ |
-| Interleaved execution (multi-statement TVF) | 2017 | 140 | Estimate cố định của MSTVF |
-| Batch mode on rowstore | 2019 | 150 | Batch mode không cần columnstore |
-| Scalar UDF inlining | 2019 | 150 | Scalar UDF gọi từng row |
-| Table variable deferred compilation | 2019 | 150 | Table variable luôn estimate 1 row |
-| Approximate count distinct | 2019 | – | `APPROX_COUNT_DISTINCT` |
-| Row mode memory grant feedback | 2019 | 150 | Mở rộng feedback sang row mode |
-| Memory grant feedback **persistence** | 2022 | 160 | Feedback không mất khi plan bị evict |
-| Memory grant feedback percentile | 2022 | 160 | Dùng percentile thay vì lần chạy gần nhất |
-| Cardinality estimation feedback | 2022 | 160 | Tự thử model estimate khác |
-| DOP feedback | 2022 | 160 | Tự giảm MAXDOP nếu song song không giúp |
-| Parameter sensitive plan optimization | 2022 | 160 | Nhiều plan theo dải tham số |
-| Optional parameter plan optimization | 2025 | 170 | Query catch-all nhiều tham số tùy chọn |
+| Adaptive join, batch mode memory grant feedback, interleaved execution | 2017 | Compat 140 | Bật |
+| Batch mode on rowstore, scalar UDF inlining, table variable deferred compilation, row mode memory grant feedback | 2019 | Compat 150 | Bật |
+| Memory grant feedback **persistence** và **percentile** | 2022 | Compat **140** trở lên **và Query Store READ_WRITE** | Bật |
+| Cardinality estimation (CE) feedback | 2022 | Compat 160, cần Query Store (áp qua cơ chế Query Store hints) | Bật |
+| DOP feedback | 2022 | Compat 160, cần Query Store | **Phải tự bật** (`DOP_FEEDBACK = ON`) |
+| PSP optimization | 2022 | Compat 160 | Bật |
+| Optimized plan forcing | 2022 | Query Store | Bật |
+| Optional parameter plan optimization | 2025 | Compat 170 | Xem [2025](../modern/sqlserver_2025.md) |
+
+Nguồn từng tính năng: [memory grant feedback](https://learn.microsoft.com/en-us/sql/relational-databases/performance/intelligent-query-processing-memory-grant-feedback?view=sql-server-ver16), [DOP feedback](https://learn.microsoft.com/en-us/sql/relational-databases/performance/intelligent-query-processing-degree-parallelism-feedback?view=sql-server-ver16), [CE feedback](https://learn.microsoft.com/en-us/sql/relational-databases/performance/intelligent-query-processing-cardinality-estimation-feedback?view=sql-server-ver16).
 
 ```sql
--- Bật/tắt từng tính năng ở mức database khi cần điều tra hồi quy
 ALTER DATABASE SCOPED CONFIGURATION SET DOP_FEEDBACK = ON;
-ALTER DATABASE SCOPED CONFIGURATION SET CE_FEEDBACK = ON;
-ALTER DATABASE SCOPED CONFIGURATION SET MEMORY_GRANT_FEEDBACK_PERSISTENCE = ON;
-ALTER DATABASE SCOPED CONFIGURATION SET PARAMETER_SENSITIVE_PLAN_OPTIMIZATION = ON;
-
--- Kiểm tra một scalar UDF có inline được không
-SELECT name, is_inlineable, inline_type
-FROM sys.sql_modules m JOIN sys.objects o ON m.object_id = o.object_id
-WHERE o.type = 'FN';
+-- Tắt riêng một tính năng khi điều tra hồi quy, giữ nguyên compat level:
+ALTER DATABASE SCOPED CONFIGURATION SET CE_FEEDBACK = OFF;
+ALTER DATABASE SCOPED CONFIGURATION SET PARAMETER_SENSITIVE_PLAN_OPTIMIZATION = OFF;
 ```
 
-Điểm quan trọng về vận hành: **nâng compatibility level là một thay đổi hiệu năng, không phải một thay đổi tương thích cú pháp**. Cách nâng an toàn:
+**Nâng compat level là thay đổi hiệu năng, không chỉ là thay đổi cú pháp.** Cách nâng an toàn:
 
 ```text
-1. Bật Query Store, thu baseline ít nhất một tuần đủ chu kỳ nghiệp vụ
+1. Query Store bật, thu baseline ít nhất một chu kỳ nghiệp vụ
 2. Nâng compat level
 3. Theo dõi "Regressed Queries" trong Query Store
-4. Query nào hồi quy → force plan cũ (biện pháp tạm) rồi điều tra nguyên nhân
-5. Nếu cần: giữ compat level mới nhưng tắt riêng một IQP feature bằng database scoped configuration
+4. Query nào chậm đi → force plan cũ (tạm), rồi điều tra
+5. Nếu cần: giữ compat mới nhưng tắt riêng một tính năng bằng database scoped configuration
 ```
 
-Cách này tốt hơn hẳn việc lùi cả compat level, vì bạn giữ được các cải tiến khác.
+Cách này tốt hơn lùi cả compat level, vì giữ được các cải tiến khác.
 
-**Optional Parameter Plan Optimization (2025)** đáng chú ý với ai viết nhiều query catch-all: nó xử lý đúng dạng `WHERE (@p IS NULL OR col = @p)` mà mục 3 phải chữa bằng dynamic SQL. Chi tiết ở [sqlserver_2025.md](../modern/sqlserver_2025.md).
+<span id="6-memory-grant-spill-va-song-song-hoa"></span>
 
----
+## 6. Memory grant, spill và song song
 
-## 6. Memory grant, spill và song song hóa
+<span id="61-memory-grant"></span>
 
 ### 6.1 Memory grant
 
-Hash join, hash aggregate và sort xin bộ nhớ **trước khi chạy**, dựa trên estimate. Estimate sai theo cả hai chiều đều gây vấn đề:
+Hash join, hash aggregate và sort xin bộ nhớ **trước khi chạy**, dựa trên số dòng và độ rộng dòng ước lượng:
 
-| Tình huống | Hậu quả | Wait/warning |
+| Tình huống | Hậu quả | Dấu hiệu |
 |---|---|---|
-| Grant quá lớn | Query khác không xin được grant, phải xếp hàng | `RESOURCE_SEMAPHORE`, warning "excessive grant" |
-| Grant quá nhỏ | Spill dữ liệu ra tempdb, chậm nhiều lần | warning "sort/hash spill" |
+| Xin quá nhiều | Query khác không được cấp, phải xếp hàng | Wait `RESOURCE_SEMAPHORE`, cảnh báo "excessive grant" |
+| Xin quá ít | Tràn dữ liệu xuống tempdb, chậm nhiều lần | Cảnh báo "spill" trên operator |
 
 ```sql
--- Ai đang giữ và ai đang chờ memory grant
-SELECT
-    mg.session_id, mg.requested_memory_kb / 1024 AS RequestedMB,
-    mg.granted_memory_kb / 1024                  AS GrantedMB,
-    mg.used_memory_kb / 1024                     AS UsedMB,
-    mg.max_used_memory_kb / 1024                 AS MaxUsedMB,
-    mg.wait_time_ms, mg.dop,
-    SUBSTRING(t.text, 1, 300)                    AS QueryText
+SELECT mg.session_id, mg.requested_memory_kb / 1024 AS RequestedMB, mg.granted_memory_kb / 1024 AS GrantedMB,
+       mg.max_used_memory_kb / 1024 AS MaxUsedMB, mg.wait_time_ms, mg.dop
 FROM sys.dm_exec_query_memory_grants mg
-CROSS APPLY sys.dm_exec_sql_text(mg.sql_handle) t
 ORDER BY mg.requested_memory_kb DESC;
 ```
 
-Cách can thiệp, theo thứ tự nên thử:
+Thứ tự can thiệp: sửa gốc (ước lượng sai, kiểu dữ liệu, hình dạng query), rồi để memory grant feedback tự học, cuối cùng mới hint:
 
 ```sql
--- 1. Sửa gốc: estimate sai (statistics, kiểu dữ liệu, query shape)
--- 2. Để engine tự học: memory grant feedback (2019+/2022+ persistence)
--- 3. Cuối cùng mới hint
 SELECT ... OPTION (MIN_GRANT_PERCENT = 5, MAX_GRANT_PERCENT = 25);
 ```
 
-Một nguyên nhân "grant khổng lồ" rất hay gặp và dễ sửa: cột khai báo `NVARCHAR(MAX)` hoặc `VARCHAR(4000)` trong khi dữ liệu thật chỉ vài chục ký tự. Optimizer tính grant theo **kích thước khai báo**, không theo dữ liệu thực.
+**Dễ nhầm:** cột khai báo `NVARCHAR(4000)` hay `NVARCHAR(MAX)` trong khi dữ liệu thật chỉ vài chục ký tự làm grant phình, vì optimizer tính độ rộng dòng **từ độ dài khai báo**, không đo dữ liệu thật.
 
-### 6.2 Song song hóa
+<span id="62-song-song-hoa"></span>
+
+### 6.2 Song song
 
 ```sql
--- Cấu hình mức instance
-EXEC sp_configure 'max degree of parallelism', 8;      RECONFIGURE;
-EXEC sp_configure 'cost threshold for parallelism', 40; RECONFIGURE;   -- mặc định 5 là quá thấp
-
--- Mức database (ưu tiên dùng cái này, linh hoạt hơn)
-ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 8;
-
--- Mức query
-SELECT ... OPTION (MAXDOP 1);
+EXEC sp_configure 'max degree of parallelism', 8; RECONFIGURE;
+EXEC sp_configure 'cost threshold for parallelism', 40; RECONFIGURE;   -- mặc định là 5
+ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 8;                    -- theo database, linh hoạt hơn
+SELECT ... OPTION (MAXDOP 1);                                          -- theo query
 ```
 
-Hướng dẫn thực dụng cho `MAXDOP`: đặt theo số core **trong một NUMA node**, tối đa 8 cho OLTP. Để `0` (không giới hạn) trên máy 64 core khiến một query đơn lẻ có thể chiếm toàn bộ CPU.
+- **MAXDOP:** khuyến nghị của Microsoft dựa trên số CPU logic mỗi NUMA node, thường không quá 8 với OLTP. Từ SQL Server 2019, trình cài trên Windows gợi ý sẵn. Nguồn: [Configure MAXDOP](https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/configure-the-max-degree-of-parallelism-server-configuration-option?view=sql-server-ver16).
+- **Cost threshold for parallelism:** mặc định 5 (đơn vị chi phí nội bộ). Với phần cứng hiện nay, mức này làm nhiều query nhỏ chạy song song vô ích. Các giá trị 30–50 hay được dùng làm điểm khởi đầu; đây là kinh nghiệm cộng đồng, không phải khuyến nghị chính thức, nên đo trước và sau.
 
-`cost threshold for parallelism` mặc định là 5 — con số từ thập niên 1990. Trên phần cứng hiện nay, để 5 nghĩa là rất nhiều query nhỏ bị song song hóa vô ích, sinh overhead và `CXPACKET`. Điểm khởi đầu hợp lý là 30–50, rồi kiểm chứng.
+**Dễ nhầm:** `CXPACKET`/`CXCONSUMER` gần như luôn là **triệu chứng**: các thread của một plan song song không nhận việc đều nhau, thường vì ước lượng sai hoặc dữ liệu lệch. Đặt `MAXDOP 1` cho cả hệ để "chữa" là đánh mất song song cho mọi query lớn.
 
-Về `CXPACKET`/`CXCONSUMER`: đây gần như luôn là **triệu chứng, không phải nguyên nhân**. Nó cho biết các thread trong một plan song song không nhận đều việc — nguyên nhân gốc thường là estimate sai hoặc dữ liệu skew. Đừng "chữa" bằng cách đặt `MAXDOP 1` toàn hệ.
-
----
+<span id="7-in-memory-oltp-cho-uong-i-nong"></span>
 
 ## 7. In-Memory OLTP cho đường đi nóng
 
 ```sql
--- 1. Filegroup memory-optimized (một database chỉ có một, không xóa được)
-ALTER DATABASE SalesDB ADD FILEGROUP MemOptFG CONTAINS MEMORY_OPTIMIZED_DATA;
-ALTER DATABASE SalesDB ADD FILE (NAME = 'SalesDB_MemOpt',
-    FILENAME = '/var/opt/mssql/data/SalesDB_MemOpt') TO FILEGROUP MemOptFG;
+ALTER DATABASE SalesDB ADD FILEGROUP MemOptFG CONTAINS MEMORY_OPTIMIZED_DATA;   -- mỗi database một cái, không xóa được
+ALTER DATABASE SalesDB ADD FILE (NAME = 'SalesDB_MemOpt', FILENAME = '/var/opt/mssql/data/SalesDB_MemOpt') TO FILEGROUP MemOptFG;
 
--- 2. Bảng memory-optimized
 CREATE TABLE Session.Cache (
-    SessionID UNIQUEIDENTIFIER NOT NULL
-        PRIMARY KEY NONCLUSTERED HASH WITH (BUCKET_COUNT = 2097152),   -- ≈ 2× số key dự kiến, lũy thừa 2
-    UserID    INT NOT NULL,
-    Payload   NVARCHAR(4000) NULL,
-    ExpiresAt DATETIME2(0) NOT NULL,
-    INDEX IX_Cache_Expiry NONCLUSTERED (ExpiresAt)                     -- range index cho quét hết hạn
+    SessionID UNIQUEIDENTIFIER NOT NULL PRIMARY KEY NONCLUSTERED HASH WITH (BUCKET_COUNT = 2097152),
+    UserID INT NOT NULL, Payload NVARCHAR(4000) NULL, ExpiresAt DATETIME2(0) NOT NULL,
+    INDEX IX_Cache_Expiry NONCLUSTERED (ExpiresAt)
 ) WITH (MEMORY_OPTIMIZED = ON, DURABILITY = SCHEMA_AND_DATA);
-
--- 3. Natively compiled procedure
-CREATE OR ALTER PROCEDURE Session.usp_GetCache @SessionID UNIQUEIDENTIFIER
-WITH NATIVE_COMPILATION, SCHEMABINDING, EXECUTE AS OWNER
-AS
-BEGIN ATOMIC WITH (TRANSACTION ISOLATION LEVEL = SNAPSHOT, LANGUAGE = N'us_english')
-    SELECT UserID, Payload, ExpiresAt
-    FROM Session.Cache
-    WHERE SessionID = @SessionID AND ExpiresAt > SYSUTCDATETIME();
-END;
 ```
-
-Điều cần biết trước khi chọn In-Memory OLTP:
 
 | Chủ đề | Chi tiết |
 |---|---|
-| Bộ nhớ | Toàn bộ dữ liệu phải nằm trong RAM; hết RAM là hết ghi |
-| `DURABILITY` | `SCHEMA_AND_DATA` (bền) vs `SCHEMA_ONLY` (mất khi restart, nhanh hơn — hợp cho staging/session) |
-| Hash index | `BUCKET_COUNT` quá nhỏ → chuỗi dài, quá lớn → tốn RAM; không range scan được |
-| Range index | Dùng cho `>`/`<`/`ORDER BY`; là Bw-tree, không phải B-tree |
-| Concurrency | MVCC lock-free, nhưng ứng dụng **phải** retry 41302/41305/41325/41301 ([transactions.md](../fundamentals/transactions.md) mục 10) |
-| Giới hạn | Không phải mọi cú pháp T-SQL được hỗ trợ trong native procedure; `ALTER TABLE` có giới hạn |
+| Bộ nhớ | Toàn bộ dữ liệu nằm trong RAM; hết RAM là hết ghi |
+| `DURABILITY` | `SCHEMA_AND_DATA` bền; `SCHEMA_ONLY` mất dữ liệu khi restart, hợp cho staging hoặc session |
+| Hash index | `BUCKET_COUNT` khoảng 1–2 lần số khóa khác nhau; không quét theo khoảng được |
+| Range index | Dùng cho `>`, `<`, `ORDER BY` |
+| Concurrency | Không lock; ứng dụng **phải** làm lại khi gặp 41302/41305/41325/41301 ([Transactions §10](../fundamentals/transactions.md#10-in-memory-oltp-concurrency-khong-co-lock)) |
 
-In-Memory OLTP thắng rõ ở: session store, cache, counter/sequence tần suất rất cao, bảng staging của ETL (`SCHEMA_ONLY`), và bảng chịu tranh chấp latch nghiêm trọng. Nó không phải công cụ tổng quát để "tăng tốc database".
+Thắng rõ ở: session store, cache, counter tần suất rất cao, bảng staging `SCHEMA_ONLY`, bảng có tranh chấp latch nặng. Không phải công cụ "tăng tốc database" nói chung.
 
----
+<span id="8-anti-pattern-query-va-cach-sua"></span>
 
 ## 8. Anti-pattern query và cách sửa
 
 ```sql
--- 1. Non-SARGable: hàm bọc quanh cột
-WHERE CONVERT(DATE, CreatedAt) = '2026-07-15'                            -- ✗
-WHERE CreatedAt >= '2026-07-15' AND CreatedAt < '2026-07-16'             -- ✓
+-- 1. Hàm bọc cột: không seek được (non-SARGable)
+WHERE CONVERT(DATE, CreatedAt) = '2026-07-15'                          -- ✗
+WHERE CreatedAt >= '2026-07-15' AND CreatedAt < '2026-07-16'           -- ✓
 
--- 2. Implicit conversion (nguyên nhân #1 của "có index mà vẫn scan")
-WHERE CustomerCode = N'ABC'      -- ✗ nếu cột là VARCHAR: SQL Server convert CỘT sang NVARCHAR
-WHERE CustomerCode = 'ABC'       -- ✓ và ở JDBC: sendStringParametersAsUnicode=false
+-- 2. Kiểu tham số khác kiểu cột (chuyển kiểu ngầm), xem Indexing §7.4
+WHERE CustomerCode = @c        -- @c là NVARCHAR, cột là VARCHAR: có thể mất seek
 
--- 3. OR giữa các cột khác nhau
-WHERE CustomerID = @c OR OrderNo = @o                                    -- ✗
-SELECT ... WHERE CustomerID = @c UNION SELECT ... WHERE OrderNo = @o     -- ✓
+-- 3. OR giữa hai cột khác nhau
+WHERE CustomerID = @c OR OrderNo = @o                                  -- ✗ thường thành scan
+SELECT ... WHERE CustomerID = @c UNION SELECT ... WHERE OrderNo = @o   -- ✓ hai seek
 
--- 4. Catch-all optional parameter không có RECOMPILE
-WHERE (@c IS NULL OR CustomerID = @c) AND (@s IS NULL OR Status = @s)    -- ✗ một plan cho mọi tổ hợp
--- ✓ OPTION (RECOMPILE), dynamic SQL, hoặc OPPO (2025)
+-- 4. Tham số tùy chọn không có RECOMPILE
+WHERE (@c IS NULL OR CustomerID = @c) AND (@s IS NULL OR Status = @s)  -- ✗ một plan cho mọi tổ hợp
+-- ✓ OPTION (RECOMPILE) hoặc dynamic SQL
 
--- 5. NOT IN với subquery có NULL → kết quả rỗng lặng lẽ
-WHERE CustomerID NOT IN (SELECT CustomerID FROM Sales.Orders)            -- ✗
-WHERE NOT EXISTS (SELECT 1 FROM Sales.Orders o WHERE o.CustomerID = c.CustomerID)  -- ✓
+-- 5. NOT IN với subquery có NULL: kết quả rỗng mà không báo lỗi
+WHERE CustomerID NOT IN (SELECT CustomerID FROM Sales.Orders)          -- ✗
+WHERE NOT EXISTS (SELECT 1 FROM Sales.Orders o WHERE o.CustomerID = c.CustomerID)   -- ✓
 
--- 6. Multi-statement TVF trong JOIN → hộp đen, estimate cố định
---    ✓ viết lại thành inline TVF (một câu RETURN SELECT)
+-- 6. DISTINCT để chữa JOIN nhân dòng
+SELECT DISTINCT c.CustomerID, c.Name FROM ...                          -- ✗ che lỗi JOIN
+-- ✓ EXISTS, hoặc sửa điều kiện JOIN
 
--- 7. SELECT * qua nhiều tầng view
---    Đọc cột không cần, phá covering index, và làm memory grant phình
-
--- 8. DISTINCT để chữa join sai
-SELECT DISTINCT c.CustomerID, c.Name FROM ... -- ✗ thường là dấu hiệu join nhân bản row
--- ✓ dùng EXISTS hoặc sửa điều kiện join
-
--- 9. Paging bằng OFFSET lớn
-ORDER BY OrderDate OFFSET 500000 ROWS FETCH NEXT 50 ROWS ONLY            -- ✗ vẫn phải đọc 500.050 row
--- ✓ keyset pagination
-WHERE (OrderDate, OrderID) < (@lastDate, @lastId) ORDER BY OrderDate DESC, OrderID DESC
--- (trong T-SQL viết tường minh: WHERE OrderDate < @lastDate
---                                  OR (OrderDate = @lastDate AND OrderID < @lastId))
-
--- 10. Cursor cho việc set-based được (xem tsql_advanced.md mục 1)
+-- 7. OFFSET sâu
+ORDER BY OrderDate DESC OFFSET 500000 ROWS FETCH NEXT 50 ROWS ONLY     -- ✗ vẫn đọc 500.050 dòng
+-- ✓ keyset: nhớ (OrderDate, OrderID) của dòng cuối trang trước
+WHERE OrderDate < @lastDate OR (OrderDate = @lastDate AND OrderID < @lastId)
+ORDER BY OrderDate DESC, OrderID DESC
+OFFSET 0 ROWS FETCH NEXT 50 ROWS ONLY;
 ```
 
-Mục 9 — keyset pagination — đáng nhấn mạnh vì nó là nguồn chậm phổ biến của API danh sách: `OFFSET` tăng dần khiến trang càng sâu càng chậm theo cấp số cộng, còn keyset thì mọi trang đều nhanh như trang đầu.
+**Phép tính bằng tay cho mục 7.** Trang 10.000 với 50 dòng mỗi trang: `OFFSET` phải đọc và bỏ 499.950 dòng trước khi trả 50. Keyset seek thẳng tới vị trí của dòng cuối trang trước và đọc 50 dòng, nên trang 10.000 nhanh như trang 1. Đổi lại, keyset không nhảy trực tiếp tới "trang 7.342" được.
 
----
+<span id="9-trade-offs"></span>
 
-## 9. Trade-offs
+## 9. Trade-off
 
 | Biện pháp | Được | Mất | Khi nào |
 |---|---|---|---|
-| `OPTION (RECOMPILE)` | Plan luôn khớp tham số | CPU compile mỗi lần chạy, không có số liệu tích lũy trong plan cache | Query lệch mạnh, tần suất thấp–trung |
-| Force plan (Query Store) | Chặn hồi quy ngay lập tức | Đóng băng plan, có thể lạc hậu | Xử lý sự cố; phải có ngày review |
-| `FORCE_LAST_GOOD_PLAN` | Tự động chống hồi quy | Ít kiểm soát, cần theo dõi | Production ổn định |
-| Query Store hints | Áp hint mà không sửa code app | Ẩn với developer, phải tài liệu hóa | Ứng dụng đóng / ORM sinh SQL |
-| Nâng compat level | Được IQP mới | Có thể hồi quy vài query | Có Query Store làm bằng chứng và quy trình lùi |
-| MAXDOP thấp | Ổn định, ít CXPACKET | Query lớn chậm hơn | OLTP; không dùng làm thuốc chữa mọi bệnh |
-| Memory grant hint | Chặn grant phi lý | Cố định số, dữ liệu đổi thì sai | Sau khi feedback không giải quyết được |
-| In-Memory OLTP | Throughput rất cao, không lock | Tốn RAM, nhiều giới hạn, phải retry | Đường đi nóng cụ thể, không phải toàn hệ |
-| `PARAMETERIZATION FORCED` | Giảm plan cache bloat | Sinh sniffing mới | Hệ nhiều ad-hoc SQL không sửa được |
+| `OPTION (RECOMPILE)` | Plan luôn khớp tham số | CPU biên dịch mỗi lần | Query lệch mạnh, tần suất thấp tới vừa |
+| Force plan | Chặn hồi quy ngay | Plan bị đóng băng, có thể lạc hậu | Xử lý sự cố; có ngày gỡ |
+| `FORCE_LAST_GOOD_PLAN` | Tự động chống hồi quy | Ít kiểm soát | Production ổn định, có theo dõi |
+| Query Store hints | Gắn hint không sửa code | Ẩn với developer | Ứng dụng đóng, ORM |
+| Nâng compat level | Có IQP mới | Một số query có thể chậm đi | Có Query Store làm bằng chứng, có đường lui |
+| MAXDOP thấp | Ổn định, ít `CXPACKET` | Query lớn chậm hơn | OLTP; không dùng làm thuốc chữa mọi bệnh |
+| In-Memory OLTP | Throughput rất cao, không lock | Tốn RAM, nhiều giới hạn, phải làm lại khi xung đột | Một đường đi nóng cụ thể |
+| `PARAMETERIZATION FORCED` | Giảm plan cache phình | Sinh parameter sniffing mới | Hệ nhiều SQL ad-hoc không sửa được |
 
----
+<span id="10-real-world-quy-trinh-tuning-co-ky-luat"></span>
 
-## 10. Real-world – quy trình tuning có kỷ luật
+## 10. Quy trình tuning có kỷ luật
 
 ```text
-Bước 1: Xác định query mục tiêu bằng số liệu
-   → Query Store: sắp theo TotalSec (không phải AvgMs — query chạy 1 triệu lần với 5ms
-     tốn nhiều hơn query chạy 1 lần với 60s)
-
-Bước 2: Phân loại "chậm vì gì" bằng wait stats theo query
-   → sys.query_store_wait_stats: CPU / Buffer IO / Lock / Memory / Parallelism
-
-Bước 3: Lấy plan + số đo mốc
-   → SET STATISTICS IO, TIME ON. Ghi logical reads, CPU, elapsed vào ticket
-
-Bước 4: Chẩn đoán theo thứ tự
-   a. Có implicit conversion? → sửa kiểu tham số (rẻ nhất, hiệu quả nhất)
-   b. Estimate lệch ở đâu đầu tiên? → statistics / query shape / ascending key
-   c. Key Lookup nhiều? → INCLUDE
-   d. Sort/Hash spill? → estimate hoặc grant
-   e. min/max elapsed lệch nhiều lần? → parameter sniffing
-   f. Nhiều plan trong Query Store? → hồi quy plan
-
-Bước 5: Sửa MỘT thứ, đo lại bằng đúng chỉ số bước 3
-
-Bước 6: Kiểm tra tác động phụ
-   → Index mới: INSERT/UPDATE chậm thêm bao nhiêu? Có trùng index cũ?
-   → Hint mới: có được ghi lại ở đâu để người sau biết?
-
-Bước 7: Ghi lại
-   → Trước/sau, nguyên nhân, biện pháp, và điều kiện để bỏ biện pháp tạm
+1. Chọn query mục tiêu bằng số liệu: Query Store, sắp theo TỔNG thời gian (hoặc tổng CPU)
+2. Phân loại "chậm vì gì": sys.query_store_wait_stats (CPU / IO / Lock / Memory / Parallelism)
+3. Lấy plan + số đo mốc: SET STATISTICS IO, TIME ON; ghi logical reads, CPU, elapsed
+4. Chẩn đoán theo thứ tự:
+   a. Chuyển kiểu ngầm?                  → sửa kiểu tham số
+   b. Ước lượng lệch đầu tiên ở đâu?     → thống kê, hình dạng query, khóa tăng dần
+   c. Key lookup nhiều?                  → INCLUDE
+   d. Sort/hash spill?                   → ước lượng hoặc grant
+   e. min/max thời gian lệch nhiều lần?  → parameter sniffing
+   f. Nhiều plan trong Query Store?      → plan đổi
+5. Sửa MỘT thứ, đo lại bằng đúng chỉ số bước 3
+6. Kiểm tra tác động phụ (index mới làm ghi chậm bao nhiêu? hint được ghi lại ở đâu?)
+7. Ghi lại trước/sau, nguyên nhân, biện pháp, điều kiện gỡ biện pháp tạm
 ```
 
-Điểm dễ sai nhất trong quy trình này là bước 1: tối ưu query có `AvgMs` lớn nhất thay vì `TotalSec` lớn nhất. Query báo cáo chạy một lần/ngày mất 60 giây thường không phải vấn đề; query 5ms chạy 2000 lần/giây mới là nơi CPU của server đang đi.
+**Phép tính bằng tay cho bước 1.** Query A: 60 giây, chạy 1 lần mỗi ngày, tổng 60 giây. Query B: 5 ms, chạy 2.000 lần mỗi giây, tổng 10 giây **mỗi giây**, tức 864.000 giây mỗi ngày. Làm B nhanh hơn 20% tiết kiệm nhiều CPU gấp hàng nghìn lần làm A nhanh hơn 100%.
 
----
+## 11. Tự giải thích theo Feynman
 
-## 11. Ghi chú – chủ đề tiếp theo
+1. Procedure chạy 30 ms suốt tuần, sáng thứ Hai chạy 40 giây. Không ai deploy. Nêu chuỗi sự kiện có thể dẫn tới chuyện này.
+2. Bạn bật compat 160 nhưng không thấy memory grant feedback percentile hoạt động. Kiểm tra gì trước?
+3. Đồng nghiệp muốn đặt `MAXDOP 1` cho cả server vì `CXPACKET` chiếm 40% wait. Bạn phản biện thế nào?
+4. ORM sinh ra một query cần `OPTION (RECOMPILE)`, nhưng không sửa được code ORM. Làm thế nào, và rủi ro là gì?
+5. API danh sách trang 1 mất 20 ms, trang 5.000 mất 4 giây. Giải thích và sửa.
 
-- [monitoring_troubleshooting.md](monitoring_troubleshooting.md): Extended Events, baseline tự động, runbook.
-- [partitioning.md](partitioning.md): partition elimination và ảnh hưởng tới plan.
-- [sqlserver_2025.md](../modern/sqlserver_2025.md): OPPO, Optimized Locking, và các IQP mới.
-- [jdbc_java.md](../integration/jdbc_java.md): tham số hóa, kiểu dữ liệu, và fetch size từ phía Java.
+??? note "Đáp án 1"
 
-Từ khóa mở rộng: `sys.dm_exec_query_profiles`, `USE HINT` (`DISABLE_OPTIMIZED_NESTED_LOOP`, `ASSUME_JOIN_PREDICATE_DEPENDS_ON_FILTERS`, `QUERY_OPTIMIZER_COMPATIBILITY_LEVEL_n`), Resource Governor, `sp_whoisactive`, cardinality estimation model version, columnstore batch mode window aggregate.
+    Một chuỗi điển hình: cuối tuần job cập nhật thống kê (hoặc restart, hoặc plan bị đẩy khỏi cache vì thiếu bộ nhớ) làm plan cũ bị bỏ. Sáng thứ Hai, lần gọi đầu tiên tình cờ dùng tham số "hiếm" (tenant nhỏ), nên plan seek + key lookup được biên dịch và cache. Các lần gọi sau với tenant lớn dùng lại plan đó và làm hàng triệu key lookup. Kiểm chứng: Query Store có hai plan cho query này, thời điểm đổi plan, và `ParameterCompiledValue` của plan mới. Chữa tạm bằng force plan cũ; chữa gốc bằng một cách ở §3.3 hoặc PSP.
 
----
+??? note "Đáp án 2"
 
-*Cập nhật lần cuối: 2026-07-30*
+    Percentile và persistence của memory grant feedback chỉ cần compat **140** trở lên, nhưng bắt buộc **Query Store bật và ở READ_WRITE**. Kiểm tra `sys.database_query_store_options`: `actual_state_desc` có phải `READ_WRITE` không, hay đã chuyển `READ_ONLY` vì đầy. Sau đó xem query có thật sự dùng sort/hash xin bộ nhớ không.
+
+??? note "Đáp án 3"
+
+    `CXPACKET` là thời gian các thread của plan song song chờ nhau, thường vì việc chia không đều (ước lượng sai, dữ liệu lệch), không tự nó là lỗi. `MAXDOP 1` cho cả server làm mọi query lớn (báo cáo, rebuild index) mất song song và chậm đi nhiều lần. Nên: tìm các query song song tốn nhất trong Query Store, sửa ước lượng của chúng; xem lại cost threshold (mặc định 5 làm nhiều query nhỏ chạy song song vô ích); đặt MAXDOP theo NUMA node; dùng `MAXDOP 1` theo từng query hoặc bật DOP feedback nếu cần.
+
+??? note "Đáp án 4"
+
+    Dùng **Query Store hints** (SQL Server 2022): tìm `query_id` của query đó trong Query Store, rồi `sp_query_store_set_hints @query_id = ..., @query_hints = N'OPTION (RECOMPILE)'`. Rủi ro: hint ẩn với developer; nếu ORM đổi văn bản SQL (thêm cột, đổi alias) thì `query_id` mới không có hint. Phải ghi lại, và kiểm tra định kỳ hint còn áp được không.
+
+??? note "Đáp án 5"
+
+    API dùng `OFFSET`: trang 5.000 với 50 dòng mỗi trang phải đọc và bỏ khoảng 250.000 dòng trước khi trả 50, nên thời gian tăng theo số trang. Sửa bằng keyset pagination: client gửi giá trị khóa sắp xếp của dòng cuối trang trước (ví dụ `OrderDate` và `OrderID`), query seek thẳng tới đó và đọc 50 dòng. Cần index đúng thứ tự `(OrderDate DESC, OrderID DESC)`. Đổi lại, không nhảy thẳng tới một số trang bất kỳ được.
+
+<span id="11-ghi-chu-chu-e-tiep-theo"></span>
+
+## 12. Học tiếp
+
+- [Monitoring](monitoring_troubleshooting.md): Extended Events, baseline, runbook.
+- [Partitioning](partitioning.md): loại partition và ảnh hưởng tới plan.
+- [SQL Server 2025](../modern/sqlserver_2025.md): optional parameter plan optimization và các tính năng mới.
+- [JDBC](../integration/jdbc_java.md): tham số hóa, kiểu dữ liệu, fetch size từ phía Java.

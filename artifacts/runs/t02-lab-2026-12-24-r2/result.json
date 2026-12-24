@@ -1,0 +1,206 @@
+{
+ "date": "2026-12-24",
+ "image": "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04",
+ "image_digest": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+ "container": "knowledge-mssql-lab-t02-lab-2026-12-24-r2",
+ "limits": {
+  "cpus": 4,
+  "memory": "4g"
+ },
+ "experiments": {
+  "L0": {
+   "claim": "Environment and defaults: version, model recovery model, IFI, CPU/memory, key sp_configure defaults",
+   "output": "-\nMicrosoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0.4335.5 (X64) \n\tDec  2 2026 22:26:39 \n\tCopyright (C) 2022 Microsoft Corporation\n\tDeveloper Edition (64-bit) on Linux (Ubuntu 22.04.5 LTS) <X64>\nv|cu|ed\n-|--|--\n16.0.4335.5|CU28|Developer Edition (64-bit)\nname|recovery_model_desc\n----|-------------------\nmodel|FULL\ninstant_file_initialization_enabled\n-----------------------------------\nN\ncpu_count|scheduler_count|mem_mb\n---------|---------------|------\n20|20|3277\nname|value_in_use\n----|------------\ncost threshold for parallelism|5\nmax degree of parallelism|0\nmax server memory (MB)|2147483647\nblocked process threshold (s)|0",
+   "seconds": 0.2
+  },
+  "L3b": {
+   "claim": "Learn: since SQL Server 2022, a growth <= 64 MB creates one VLF; otherwise 2014+ rule (growth < 1/8 of log -> 1 VLF; else <64MB 4, 64MB-1GB 8, >1GB 16)",
+   "steps": [
+    {
+     "step": "create 8 MB",
+     "vlfs": 4,
+     "log_mb": 7
+    },
+    {
+     "step": "+64 MB on 8 MB log",
+     "new_vlfs": 4,
+     "vlfs": 8,
+     "log_mb": 71,
+     "last_vlf_sizes_mb": [
+      "16.0",
+      "16.0",
+      "16.0",
+      "16.0"
+     ]
+    },
+    {
+     "step": "+32 MB",
+     "new_vlfs": 4,
+     "vlfs": 12,
+     "log_mb": 103,
+     "last_vlf_sizes_mb": [
+      "8.0",
+      "8.0",
+      "8.0",
+      "8.0"
+     ]
+    },
+    {
+     "step": "+64 MB on 104 MB log",
+     "new_vlfs": 4,
+     "vlfs": 16,
+     "log_mb": 167,
+     "last_vlf_sizes_mb": [
+      "16.0",
+      "16.0",
+      "16.0",
+      "16.0"
+     ]
+    },
+    {
+     "step": "+1024 MB",
+     "new_vlfs": 8,
+     "vlfs": 24,
+     "log_mb": 1191,
+     "last_vlf_sizes_mb": [
+      "128.0",
+      "128.0",
+      "128.0",
+      "128.0",
+      "128.0",
+      "128.0",
+      "128.0",
+      "128.0"
+     ]
+    },
+    {
+     "step": "+64 MB on 1192 MB log (< 1/8)",
+     "new_vlfs": 1,
+     "vlfs": 25,
+     "log_mb": 1255,
+     "last_vlf_sizes_mb": [
+      "64.0"
+     ]
+    },
+    {
+     "step": "+64 MB again",
+     "new_vlfs": 1,
+     "vlfs": 26,
+     "log_mb": 1319,
+     "last_vlf_sizes_mb": [
+      "64.0"
+     ]
+    }
+   ],
+   "seconds": 4.3
+  },
+  "L4b": {
+   "claim": "Escalation when one statement holds >= 5,000 locks on one table reference",
+   "results": [
+    {
+     "hint": "none",
+     "rows": 4000,
+     "output": "lk|locks\n--|-----\nOBJECT:IX|1\nPAGE:IX|9\nKEY:X|4000\nescalations\n-----------\n0"
+    },
+    {
+     "hint": "none",
+     "rows": 6000,
+     "output": "lk|locks\n--|-----\nOBJECT:IX|1\nPAGE:IX|13\nKEY:X|6000\nescalations\n-----------\n0"
+    },
+    {
+     "hint": "none",
+     "rows": 20000,
+     "output": "lk|locks\n--|-----\nOBJECT:X|20\nescalations\n-----------\n1"
+    },
+    {
+     "hint": "WITH (ROWLOCK)",
+     "rows": 6000,
+     "output": "lk|locks\n--|-----\nOBJECT:IX|1\nPAGE:IX|13\nKEY:X|6000\nescalations\n-----------\n0"
+    },
+    {
+     "hint": "WITH (ROWLOCK)",
+     "rows": 20000,
+     "output": "lk|locks\n--|-----\nOBJECT:X|20\nescalations\n-----------\n1"
+    }
+   ],
+   "seconds": 1.8
+  },
+  "L8": {
+   "claim": "Ascending key: rows newer than the last histogram step. Legacy CE (compat 110) estimates ~1 row; new CE (compat >= 120) estimates from density, not 1",
+   "histogram_last_step_and_mods": "range_high_key\n--------------\n2026-12-14 05:20:00\nrows|modification_counter\n----|--------------------\n1000000|50000",
+   "results": {
+    "110": {
+     "estimate_rows_all_ops": [
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1"
+     ],
+     "actual_rows_all_ops": [
+      "1",
+      "50000",
+      "1",
+      "1",
+      "50000"
+     ],
+     "ce_version": [
+      "70"
+     ]
+    },
+    "160": {
+     "estimate_rows_all_ops": [
+      "1",
+      "1",
+      "46015.2"
+     ],
+     "actual_rows_all_ops": [
+      "1",
+      "50000"
+     ],
+     "ce_version": [
+      "160"
+     ]
+    }
+   },
+   "seconds": 3.6
+  },
+  "L9": {
+   "claim": "A filtered index is used for a literal predicate, not for a parameter in a cached plan (UnmatchedIndexes warning), and is used again with OPTION (RECOMPILE)",
+   "results": {
+    "literal": {
+     "uses_IX_Pending": true,
+     "unmatched_warning": true,
+     "reads": [
+      {
+       "scan_count": 1,
+       "logical_reads": 10
+      }
+     ]
+    },
+    "parameter": {
+     "uses_IX_Pending": true,
+     "unmatched_warning": true,
+     "reads": [
+      {
+       "scan_count": 21,
+       "logical_reads": 8238
+      }
+     ]
+    },
+    "parameter_recompile": {
+     "uses_IX_Pending": true,
+     "unmatched_warning": false,
+     "reads": [
+      {
+       "scan_count": 1,
+       "logical_reads": 10
+      }
+     ]
+    }
+   },
+   "seconds": 2.6
+  }
+ }
+}

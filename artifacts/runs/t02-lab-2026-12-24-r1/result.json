@@ -1,0 +1,200 @@
+{
+ "date": "2026-12-24",
+ "image": "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04",
+ "image_digest": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+ "container": "knowledge-mssql-lab-t02-lab-2026-12-24-r1",
+ "limits": {
+  "cpus": 4,
+  "memory": "4g"
+ },
+ "experiments": {
+  "L0": {
+   "claim": "Environment and defaults: version, model recovery model, IFI, CPU/memory, key sp_configure defaults",
+   "output": "-\nMicrosoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0.4335.5 (X64) \n\tDec  2 2026 22:26:39 \n\tCopyright (C) 2022 Microsoft Corporation\n\tDeveloper Edition (64-bit) on Linux (Ubuntu 22.04.5 LTS) <X64>\nv|cu|ed\n-|--|--\n16.0.4335.5|CU28|Developer Edition (64-bit)\nname|recovery_model_desc\n----|-------------------\nmodel|FULL\ninstant_file_initialization_enabled\n-----------------------------------\nN\ncpu_count|scheduler_count|mem_mb\n---------|---------------|------\n20|20|3277\nname|value_in_use\n----|------------\ncost threshold for parallelism|5\nmax degree of parallelism|0\nmax server memory (MB)|2147483647\nblocked process threshold (s)|0",
+   "seconds": 0.2
+  },
+  "L1": {
+   "claim": "Seek reads ~depth of B-tree (3-4 pages); scan reads all leaf pages; ~150-250 rows/leaf page",
+   "load": "-\n2000000",
+   "levels": "index_level|page_count|record_count\n-----------|----------|------------\n0|9434|2000000\n1|20|9434\n2|1|20\nindex_level|page_count\n-----------|----------\n1|20\n2|1",
+   "io_raw": "DBCC execution completed. If DBCC printed error messages, contact your system administrator.\nAmount\n------\n100.00\nTable 'Orders'. Scan count 0, logical reads 3, physical reads 2, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.\n \n-\n200000.00\nTable 'Orders'. Scan count 21, logical reads 9534, physical reads 0, page server reads 0, read-ahead reads 9445, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.",
+   "seek": [
+    {
+     "scan_count": 0,
+     "logical_reads": 3
+    }
+   ],
+   "scan": [
+    {
+     "scan_count": 21,
+     "logical_reads": 9534
+    }
+   ],
+   "seconds": 2.0
+  },
+  "L2": {
+   "claim": "New database defaults on 2022: recovery model from model, RCSI off, Query Store on (READ_WRITE), ADR off, indirect checkpoint target, autogrowth 64 MB",
+   "output": "name|recovery_model_desc|is_read_committed_snapshot_on|snapshot_isolation_state_desc|is_query_store_on|target_recovery_time_in_seconds|is_accelerated_database_recovery_on|compatibility_level|page_verify_option_desc\n----|-------------------|-----------------------------|-----------------------------|-----------------|-------------------------------|-----------------------------------|-------------------|-----------------------\nLabL2|FULL|0|OFF|1|60|0|160|CHECKSUM\nactual_state_desc|desired_state_desc|query_capture_mode_desc|max_storage_size_mb|size_based_cleanup_mode_desc\n-----------------|------------------|-----------------------|-------------------|----------------------------\nREAD_WRITE|READ_WRITE|AUTO|1000|AUTO\nname|type_desc|size_mb|growth_mb|is_percent_growth\n----|---------|-------|---------|-----------------\nLabL2|ROWS|8|64|0\nLabL2_log|LOG|8|64|0",
+   "seconds": 0.3
+  },
+  "L3": {
+   "claim": "2022: each log growth of 64 MB adds exactly 1 VLF; FULL without log backup -> LOG_BACKUP",
+   "before": "Processed 352 pages for database 'LabL3', file 'LabL3' on file 1.\nProcessed 2 pages for database 'LabL3', file 'LabL3_log' on file 1.\nMsg 3634, Level 16, State 2, Server 28519be872ff, Line 5\nThe operating system returned the error '31(A device attached to the system is not functioning.)' while attempting 'DiskChangeFileSize' on '/dev/null'.\nMsg 3013, Level 16, State 1, Server 28519be872ff, Line 5\nBACKUP DATABASE is terminating abnormally.\nphase|vlfs|log_mb\n-----|----|------\nbefore|4|7.96",
+   "after": "phase|vlfs|log_mb\n-----|----|------\nafter|20|263.96000000000004\nvlf_size_mb|n\n-----------|-\n1.9299999999999999|3\n2.1699999999999999|1\n16.0|16\nname|log_reuse_wait_desc\n----|-------------------\nLabL3|ACTIVE_TRANSACTION",
+   "errorlog_ifi": "LogDate|ProcessInfo|Text\n-------|-----------|----\n2026-12-24 10:39:49.630|Server|Database Instant File Initialization: enabled. For security and performance considerations see the topic 'Database Instant File Initialization' in SQL Server Books Online. This is an informational message only. No user action is required.",
+   "seconds": 1.7
+  },
+  "L4": {
+   "claim": "One statement holding >= 5,000 row locks escalates to a table (OBJECT) lock; 4,000 does not",
+   "results": {
+    "4000": "resource_type|request_mode|locks\n-------------|------------|-----\nDATABASE|S|1\nKEY|X|4000\nOBJECT|IX|1\nPAGE|IX|9",
+    "6000": "resource_type|request_mode|locks\n-------------|------------|-----\nDATABASE|S|1\nKEY|X|6000\nOBJECT|IX|1\nPAGE|IX|13"
+   },
+   "seconds": 1.0
+  },
+  "L5": {
+   "claim": "READ COMMITTED reader waits for the writer (LOCK_TIMEOUT 2 s -> error 1222); RCSI reader returns the last committed value (100) without waiting",
+   "results": {
+    "READ_COMMITTED": {
+     "during": "Msg 1222, Level 16, State 51, Server 28519be872ff, Line 1\nLock request time out period exceeded.",
+     "reader_seconds": 2.26,
+     "after": "after_commit\n------------\n120"
+    },
+    "RCSI": {
+     "during": "during_write\n------------\n100",
+     "reader_seconds": 0.19,
+     "after": "after_commit\n------------\n120"
+    }
+   },
+   "seconds": 14.2
+  },
+  "L6": {
+   "claim": "NVARCHAR parameter vs VARCHAR column: with a SQL collation the index seek is lost (scan); with a Windows collation the engine can still seek (range via conversion), at a higher cost",
+   "results": {
+    "SQL_Latin1_General_CP1_CI_AS": {
+     "varchar_param": [
+      {
+       "scan_count": 1,
+       "logical_reads": 3
+      }
+     ],
+     "nvarchar_param": [
+      {
+       "scan_count": 1,
+       "logical_reads": 1387
+      }
+     ],
+     "nvarchar_plan_ops": [],
+     "convert_implicit": false
+    },
+    "Latin1_General_CI_AS": {
+     "varchar_param": [
+      {
+       "scan_count": 1,
+       "logical_reads": 3
+      }
+     ],
+     "nvarchar_param": [
+      {
+       "scan_count": 1,
+       "logical_reads": 3
+      }
+     ],
+     "nvarchar_plan_ops": [],
+     "convert_implicit": false
+    }
+   },
+   "seconds": 4.1
+  },
+  "L7": {
+   "claim": "Partition elimination works with literals AND with variables/parameters (dynamic elimination); a function on the column (YEAR/MONTH) touches all partitions; TRUNCATE ... WITH (PARTITIONS) logs far less than DELETE",
+   "io_raw": "-\n31000\nTable 'Ev'. Scan count 2, logical reads 847, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.\n \n-\n31000\nTable 'Ev'. Scan count 2, logical reads 847, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.\n \n-\n31000\nTable 'Ev'. Scan count 2, logical reads 847, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.\n \n-\n31000\nTable 'Ev'. Scan count 32, logical reads 10345, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.\nTable 'Worktable'. Scan count 0, logical reads 0, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.",
+   "reads": [
+    {
+     "scan_count": 2,
+     "logical_reads": 847
+    },
+    {
+     "scan_count": 2,
+     "logical_reads": 847
+    },
+    {
+     "scan_count": 2,
+     "logical_reads": 847
+    },
+    {
+     "scan_count": 32,
+     "logical_reads": 10345
+    }
+   ],
+   "variable_plan_actual_partition_count": [],
+   "variable_plan_ranges": [],
+   "log": "op|log_kb\n--|------\ndelete|10277\nop|log_kb\n--|------\ntruncate|24",
+   "seconds": 2.2
+  },
+  "L8": {
+   "claim": "Ascending key: rows newer than the last histogram step. Legacy CE (compat 110) estimates ~1 row; new CE (compat >= 120) estimates from density, not 1",
+   "histogram_last_step_and_mods": "range_high_key\n--------------\n2026-12-14 05:20:00\nrows|modification_counter\n----|--------------------\n1000000|50000",
+   "results": {
+    "110": {
+     "estimate_rows_all_ops": [],
+     "actual_rows_all_ops": [],
+     "ce_version": []
+    },
+    "160": {
+     "estimate_rows_all_ops": [],
+     "actual_rows_all_ops": [],
+     "ce_version": []
+    }
+   },
+   "seconds": 3.3
+  },
+  "L9": {
+   "claim": "A filtered index is used for a literal predicate, not for a parameter in a cached plan (UnmatchedIndexes warning), and is used again with OPTION (RECOMPILE)",
+   "results": {
+    "literal": {
+     "uses_IX_Pending": false,
+     "unmatched_warning": false,
+     "reads": [
+      {
+       "scan_count": 1,
+       "logical_reads": 10
+      }
+     ]
+    },
+    "parameter": {
+     "uses_IX_Pending": false,
+     "unmatched_warning": false,
+     "reads": [
+      {
+       "scan_count": 21,
+       "logical_reads": 8238
+      }
+     ]
+    },
+    "parameter_recompile": {
+     "uses_IX_Pending": false,
+     "unmatched_warning": false,
+     "reads": [
+      {
+       "scan_count": 1,
+       "logical_reads": 10
+      }
+     ]
+    }
+   },
+   "seconds": 2.4
+  },
+  "L10": {
+   "claim": "Deadlock detected by the lock monitor (default interval 5 s); victim gets error 1205; total stall ~ a few seconds",
+   "session1": "r\n-\ns1 done",
+   "session2": "Msg 1205, Level 13, State 51, Server 28519be872ff, Line 1\nTransaction (Process ID 75) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.",
+   "elapsed_s": [
+    6.68,
+    6.68
+   ],
+   "note": "Both sessions wait 2 s before the crossing update; time beyond ~2.5 s is detection latency",
+   "seconds": 7.1
+  }
+ }
+}
