@@ -312,7 +312,104 @@ SELECT @b - @a AS escalations;""", db="LabL4b")
     return {"claim": "Escalation when one statement holds >= 5,000 locks on one table reference", "results": res}
 
 
-EXPERIMENTS = {f.__name__: f for f in (L0, L1, L2, L3, L3b, L4, L4b, L5, L6, L7, L8, L9, L10)}
+def L11(lab):
+    """T-SQL behaviours: RANGE vs ROWS worktable, temporal ValidFrom, || operator, GENERATE_SERIES compat, NOT IN with NULL."""
+    lab.sql("CREATE DATABASE LabL11; ALTER DATABASE LabL11 SET RECOVERY SIMPLE;")
+    lab.sql("""SET NOCOUNT ON;
+CREATE TABLE dbo.S (Id INT IDENTITY PRIMARY KEY, D DATE NOT NULL, Amount INT NOT NULL);
+INSERT dbo.S (D, Amount) SELECT TOP (200000) DATEADD(DAY, ROW_NUMBER() OVER (ORDER BY (SELECT 1)) % 500, '2026-01-01'), 1
+FROM sys.all_objects a CROSS JOIN sys.all_objects b;
+CREATE INDEX IX_D ON dbo.S (D) INCLUDE (Amount);""", db="LabL11")
+    frames = lab.sql("""SET NOCOUNT ON; SET STATISTICS IO ON;
+SELECT MAX(r) FROM (SELECT SUM(Amount) OVER (ORDER BY D) AS r FROM dbo.S) x;
+SELECT MAX(r) FROM (SELECT SUM(Amount) OVER (ORDER BY D ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS r FROM dbo.S) x;
+SET STATISTICS IO OFF;
+SELECT TOP (3) D, SUM(Amount) OVER (ORDER BY D) AS range_default, SUM(Amount) OVER (ORDER BY D ROWS UNBOUNDED PRECEDING) AS rows_frame FROM dbo.S ORDER BY D, Id;""", db="LabL11")
+    temporal = lab.sql("""SET NOCOUNT ON;
+CREATE TABLE dbo.P (Id INT PRIMARY KEY, Price INT NOT NULL,
+  ValidFrom DATETIME2(3) GENERATED ALWAYS AS ROW START NOT NULL, ValidTo DATETIME2(3) GENERATED ALWAYS AS ROW END NOT NULL,
+  PERIOD FOR SYSTEM_TIME (ValidFrom, ValidTo)) WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = dbo.P_History));
+INSERT dbo.P (Id, Price) VALUES (1, 100), (2, 200);
+DECLARE @t0 DATETIME2(3) = SYSUTCDATETIME();
+BEGIN TRAN;
+  SELECT 1 AS first_statement_in_tran;
+  WAITFOR DELAY '00:00:02';
+  UPDATE dbo.P SET Price = 110 WHERE Id = 1;
+  WAITFOR DELAY '00:00:02';
+  UPDATE dbo.P SET Price = 210 WHERE Id = 2;
+COMMIT;
+SELECT Id, Price, ValidFrom, DATEDIFF(MILLISECOND, @t0, ValidFrom) AS ms_after_tran_start FROM dbo.P ORDER BY Id;""", db="LabL11")
+    concat = lab.sql("SET NOCOUNT ON; SELECT 'a' || 'b' AS c;", db="LabL11")
+    series = {}
+    for lvl in (150, 160):
+        lab.sql(f"ALTER DATABASE LabL11 SET COMPATIBILITY_LEVEL = {lvl};")
+        series[str(lvl)] = lab.sql("SET NOCOUNT ON; SELECT COUNT(*) AS n FROM GENERATE_SERIES(1, 10);", db="LabL11")
+    notin = lab.sql("""SET NOCOUNT ON;
+SELECT COUNT(*) AS not_in_rows FROM (VALUES (1),(2),(3)) a(x) WHERE x NOT IN (SELECT y FROM (VALUES (1),(NULL)) b(y));
+SELECT COUNT(*) AS not_exists_rows FROM (VALUES (1),(2),(3)) a(x) WHERE NOT EXISTS (SELECT 1 FROM (VALUES (1),(NULL)) b(y) WHERE b.y = a.x);""", db="LabL11")
+    return {"claim": "RANGE default frame uses an on-disk worktable, ROWS does not; temporal ValidFrom = transaction begin time for all rows of the transaction; || not available on 2022; GENERATE_SERIES needs compat 160; NOT IN with a NULL returns nothing",
+            "frames": frames, "worktable": reads(frames, "Worktable"), "temporal": temporal, "concat_pipe": concat, "generate_series": series, "not_in": notin}
+
+
+def L12(lab):
+    """CDC: job defaults, commit -> change table latency, log held while capture is stopped, retention gap error."""
+    lab.sql("CREATE DATABASE LabCdc; ALTER DATABASE LabCdc SET RECOVERY SIMPLE;")
+    setup = lab.sql("""SET NOCOUNT ON;
+EXEC sys.sp_cdc_enable_db;
+CREATE TABLE dbo.Orders (OrderID INT PRIMARY KEY, Amount INT NOT NULL, Pad CHAR(400) NOT NULL DEFAULT 'p');
+EXEC sys.sp_cdc_enable_table @source_schema = N'dbo', @source_name = N'Orders', @role_name = NULL, @supports_net_changes = 1;
+EXEC sys.sp_cdc_help_jobs;""", db="LabCdc")
+    lat = []
+    for i in range(1, 6):
+        lab.sql(f"SET NOCOUNT ON; INSERT dbo.Orders (OrderID, Amount) VALUES ({i}, 100);", db="LabCdc")
+        t0 = time.time(); seen = None
+        while time.time() - t0 < 30:
+            if re.search(r"^1$", lab.sql(f"SET NOCOUNT ON; SELECT COUNT(*) FROM cdc.dbo_Orders_CT WHERE OrderID = {i};", db="LabCdc"), re.M):
+                seen = round(time.time() - t0, 2); break
+            time.sleep(0.25)
+        lat.append(seen)
+    upd = lab.sql("""SET NOCOUNT ON; UPDATE dbo.Orders SET Amount = 120 WHERE OrderID = 1; WAITFOR DELAY '00:00:08';
+SELECT __$operation AS op, OrderID, Amount FROM cdc.fn_cdc_get_all_changes_dbo_Orders(sys.fn_cdc_get_min_lsn('dbo_Orders'), sys.fn_cdc_get_max_lsn(), N'all update old') WHERE OrderID = 1 ORDER BY __$start_lsn, __$seqval;""", db="LabCdc")
+    # stop capture, generate log, look at log reuse
+    lab.sql("EXEC sys.sp_cdc_stop_job @job_type = N'capture';", db="LabCdc")
+    time.sleep(3)
+    lab.sql("""SET NOCOUNT ON; DECLARE @i INT = 0; WHILE @i < 40 BEGIN UPDATE dbo.Orders SET Amount = Amount + 1; INSERT dbo.Orders (OrderID, Amount) SELECT TOP (500) 1000 + @i * 500 + ROW_NUMBER() OVER (ORDER BY (SELECT 1)), 1 FROM sys.all_objects; SET @i += 1; END; CHECKPOINT;""", db="LabCdc", timeout=900)
+    held = lab.sql("SET NOCOUNT ON; SELECT name, recovery_model_desc, log_reuse_wait_desc FROM sys.databases WHERE name = 'LabCdc'; SELECT CAST(used_log_space_in_percent AS DECIMAL(5,1)) AS used_pct, CAST(total_log_size_in_bytes/1048576.0 AS DECIMAL(9,1)) AS log_mb FROM LabCdc.sys.dm_db_log_space_usage;", db="LabCdc")
+    lab.sql("EXEC sys.sp_cdc_start_job @job_type = N'capture';", db="LabCdc")
+    time.sleep(20)
+    lab.sql("CHECKPOINT;", db="LabCdc")
+    released = lab.sql("SET NOCOUNT ON; SELECT name, log_reuse_wait_desc FROM sys.databases WHERE name = 'LabCdc'; SELECT CAST(used_log_space_in_percent AS DECIMAL(5,1)) AS used_pct FROM LabCdc.sys.dm_db_log_space_usage;", db="LabCdc")
+    # retention gap: a consumer remembered an old LSN; cleanup moves the low water mark past it
+    gap = lab.sql("""SET NOCOUNT ON;
+DECLARE @consumer_lsn BINARY(10) = sys.fn_cdc_get_min_lsn('dbo_Orders');
+UPDATE dbo.Orders SET Amount = Amount + 1 WHERE OrderID <= 5;
+WAITFOR DELAY '00:00:08';
+DECLARE @mark BINARY(10) = sys.fn_cdc_get_max_lsn();
+EXEC sys.sp_cdc_cleanup_change_table @capture_instance = N'dbo_Orders', @low_water_mark = @mark, @threshold = 100000;
+SELECT CASE WHEN @consumer_lsn < sys.fn_cdc_get_min_lsn('dbo_Orders') THEN 'consumer LSN is below the new minimum' ELSE 'still valid' END AS state;
+SELECT COUNT(*) AS rows_read FROM cdc.fn_cdc_get_all_changes_dbo_Orders(@consumer_lsn, sys.fn_cdc_get_max_lsn(), N'all');""", db="LabCdc")
+    return {"claim": "CDC capture is asynchronous (poll interval 5 s); a stopped capture job holds the log even in SIMPLE (REPLICATION); reading below the minimum LSN after cleanup fails (error 313) instead of returning partial data",
+            "setup_jobs": setup, "commit_to_ct_seconds": lat, "update_all_update_old": upd, "capture_stopped": held, "capture_restarted": released, "retention_gap": gap}
+
+
+def L13(lab):
+    """Change Tracking: querying with a version older than the minimum valid version."""
+    lab.sql("CREATE DATABASE LabCt; ALTER DATABASE LabCt SET RECOVERY SIMPLE; ALTER DATABASE LabCt SET CHANGE_TRACKING = ON (CHANGE_RETENTION = 1 MINUTES, AUTO_CLEANUP = ON);")
+    lab.sql("""SET NOCOUNT ON; CREATE TABLE dbo.T (Id INT PRIMARY KEY, V INT NOT NULL); ALTER TABLE dbo.T ENABLE CHANGE_TRACKING;
+INSERT dbo.T VALUES (1, 0), (2, 0), (3, 0);""", db="LabCt")
+    v0 = lab.sql("SET NOCOUNT ON; SELECT CHANGE_TRACKING_CURRENT_VERSION();", db="LabCt")
+    v0 = int(re.findall(r"^(\d+)$", v0, re.M)[0])
+    lab.sql("SET NOCOUNT ON; UPDATE dbo.T SET V = 1 WHERE Id = 1; UPDATE dbo.T SET V = 2 WHERE Id = 1; DELETE dbo.T WHERE Id = 3;", db="LabCt")
+    before = lab.sql(f"SET NOCOUNT ON; SELECT Id, SYS_CHANGE_OPERATION AS op, SYS_CHANGE_VERSION AS ver FROM CHANGETABLE(CHANGES dbo.T, {v0}) ct ORDER BY Id;", db="LabCt")
+    time.sleep(75)
+    lab.sql("SET NOCOUNT ON; UPDATE dbo.T SET V = 9 WHERE Id = 2; EXEC sys.sp_flush_CT_internal_table_on_demand @TableToClean = 'dbo.T';", db="LabCt")
+    after = lab.sql(f"""SET NOCOUNT ON;
+SELECT {v0} AS client_version, CHANGE_TRACKING_MIN_VALID_VERSION(OBJECT_ID('dbo.T')) AS min_valid_version, CHANGE_TRACKING_CURRENT_VERSION() AS current_version;
+SELECT Id, SYS_CHANGE_OPERATION AS op, SYS_CHANGE_VERSION AS ver FROM CHANGETABLE(CHANGES dbo.T, {v0}) ct ORDER BY Id;""", db="LabCt")
+    return {"claim": "Change Tracking collapses multiple changes per row; after cleanup, CHANGETABLE with a version older than the minimum valid version returns an incomplete result without error", "client_version": v0, "before_cleanup": before, "after_cleanup": after}
+
+
+EXPERIMENTS = {f.__name__: f for f in (L0, L1, L2, L3, L3b, L4, L4b, L5, L6, L7, L8, L9, L10, L11, L12, L13)}
 
 
 def main(argv=None):
@@ -340,7 +437,7 @@ def main(argv=None):
     fd, envfile = tempfile.mkstemp(suffix=".env")
     os.close(fd)
     try:
-        Path(envfile).write_text(f"ACCEPT_EULA=Y\nMSSQL_PID=Developer\nMSSQL_SA_PASSWORD={pw}\n", encoding="utf-8")
+        Path(envfile).write_text(f"ACCEPT_EULA=Y\nMSSQL_PID=Developer\nMSSQL_AGENT_ENABLED=true\nMSSQL_SA_PASSWORD={pw}\n", encoding="utf-8")
         r = sh(["docker", "run", "-d", "--name", container, "--cpus", "4", "--memory", "4g", "--env-file", envfile, IMAGE])
     finally:
         os.remove(envfile)
