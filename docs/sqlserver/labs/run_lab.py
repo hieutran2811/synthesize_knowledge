@@ -409,7 +409,130 @@ SELECT Id, SYS_CHANGE_OPERATION AS op, SYS_CHANGE_VERSION AS ver FROM CHANGETABL
     return {"claim": "Change Tracking collapses multiple changes per row; after cleanup, CHANGETABLE with a version older than the minimum valid version returns an incomplete result without error", "client_version": v0, "before_cleanup": before, "after_cleanup": after}
 
 
-EXPERIMENTS = {f.__name__: f for f in (L0, L1, L2, L3, L3b, L4, L4b, L5, L6, L7, L8, L9, L10, L11, L12, L13)}
+def L14(lab):
+    """Backup and restore: pseudo-simple before the first full backup, PITR before a DROP TABLE, COPY_ONLY and the differential base."""
+    D = "/var/opt/mssql/data"
+    lab.sql("CREATE DATABASE LabBk; ALTER DATABASE LabBk SET RECOVERY FULL;")
+    lab.sql("SET NOCOUNT ON; CREATE TABLE dbo.Important (Id INT IDENTITY PRIMARY KEY, Pad CHAR(500) NOT NULL DEFAULT 'x'); INSERT dbo.Important DEFAULT VALUES;", db="LabBk")
+    churn = "SET NOCOUNT ON; DECLARE @i INT = 0; WHILE @i < 20 BEGIN INSERT dbo.Important (Pad) SELECT TOP (2000) 'y' FROM sys.all_objects; UPDATE dbo.Important SET Pad = CAST(@i AS CHAR(500)); SET @i += 1; END; CHECKPOINT;"
+    state = "SET NOCOUNT ON; SELECT recovery_model_desc, log_reuse_wait_desc FROM sys.databases WHERE name = 'LabBk'; SELECT CAST(used_log_space_in_percent AS DECIMAL(5,1)) AS used_pct, CAST(total_log_size_in_bytes/1048576.0 AS DECIMAL(9,1)) AS log_mb FROM LabBk.sys.dm_db_log_space_usage;"
+    lab.sql(churn, db="LabBk", timeout=900)
+    before_full = lab.sql(state, db="LabBk")
+    full = lab.sql(f"SET NOCOUNT ON; BACKUP DATABASE LabBk TO DISK = '{D}/LabBk_full.bak' WITH CHECKSUM, COMPRESSION, INIT;")
+    lab.sql(churn, db="LabBk", timeout=900)
+    after_full = lab.sql(state, db="LabBk")
+    lab.sql(f"BACKUP LOG LabBk TO DISK = '{D}/LabBk_log1.trn' WITH CHECKSUM, INIT;")
+    pitr = lab.sql(f"""SET NOCOUNT ON;
+INSERT dbo.Important (Pad) VALUES ('before-drop');
+SELECT COUNT(*) AS rows_before_drop FROM dbo.Important;
+WAITFOR DELAY '00:00:02';
+DECLARE @good DATETIME2(3) = SYSDATETIME();
+SELECT CONVERT(VARCHAR(23), @good, 126) AS stopat;
+WAITFOR DELAY '00:00:02';
+DROP TABLE dbo.Important;
+BACKUP LOG LabBk TO DISK = '{D}/LabBk_log2.trn' WITH CHECKSUM, INIT;""", db="LabBk")
+    stopat = re.findall(r"^(\d{4}-\d\d-\d\dT[\d:.]+)$", pitr, re.M)[0]
+    t0 = time.time()
+    restore = lab.sql(f"""SET NOCOUNT ON;
+RESTORE DATABASE LabBk_R FROM DISK = '{D}/LabBk_full.bak' WITH NORECOVERY,
+  MOVE 'LabBk' TO '{D}/LabBk_R.mdf', MOVE 'LabBk_log' TO '{D}/LabBk_R_log.ldf';
+RESTORE LOG LabBk_R FROM DISK = '{D}/LabBk_log1.trn' WITH NORECOVERY;
+RESTORE LOG LabBk_R FROM DISK = '{D}/LabBk_log2.trn' WITH RECOVERY, STOPAT = '{stopat}';
+SELECT COUNT(*) AS rows_after_pitr FROM LabBk_R.dbo.Important;""", timeout=900)
+    restore_s = round(time.time() - t0, 2)
+    copyonly = lab.sql(f"""SET NOCOUNT ON;
+BACKUP DATABASE LabBk TO DISK = '{D}/LabBk_copy.bak' WITH COPY_ONLY, CHECKSUM, INIT;
+BACKUP DATABASE LabBk TO DISK = '{D}/LabBk_diff.bak' WITH DIFFERENTIAL, CHECKSUM, INIT;
+SELECT type, is_copy_only, CONVERT(VARCHAR(40), first_lsn) AS first_lsn, CONVERT(VARCHAR(40), differential_base_lsn) AS diff_base_lsn,
+       CAST(backup_size/1048576.0 AS DECIMAL(9,1)) AS size_mb, CAST(compressed_backup_size/1048576.0 AS DECIMAL(9,1)) AS compressed_mb
+FROM msdb.dbo.backupset WHERE database_name = 'LabBk' ORDER BY backup_start_date;
+RESTORE VERIFYONLY FROM DISK = '{D}/LabBk_full.bak' WITH CHECKSUM;""")
+    return {"claim": "FULL without a first full backup behaves like SIMPLE (log reused); after it, LOG_BACKUP; PITR with STOPAT recovers a dropped table; COPY_ONLY does not become the differential base",
+            "before_first_full": before_full, "full_backup": full[-300:], "after_first_full": after_full, "pitr_setup": pitr, "stopat": stopat,
+            "restore": restore, "restore_seconds": restore_s, "copy_only_and_diff": copyonly}
+
+
+def L15(lab):
+    """Security: RLS FILTER vs BLOCK, RLS and sysadmin, read-only session context, DDM inference, DENY vs GRANT."""
+    lab.sql("CREATE DATABASE LabSec; ALTER DATABASE LabSec SET RECOVERY SIMPLE;")
+    lab.sql("""SET NOCOUNT ON;
+CREATE TABLE dbo.Orders (Id INT IDENTITY PRIMARY KEY, TenantID INT NOT NULL, Amount INT NOT NULL);
+INSERT dbo.Orders (TenantID, Amount) VALUES (1, 10), (1, 20), (2, 30);
+CREATE TABLE dbo.Customers (Id INT PRIMARY KEY, Name NVARCHAR(50), CreditLimit INT MASKED WITH (FUNCTION = 'default()'));
+INSERT dbo.Customers VALUES (1, N'A', 1000), (2, N'B', 50000), (3, N'C', 90000);
+CREATE USER app_user WITHOUT LOGIN;
+GRANT SELECT, INSERT ON dbo.Orders TO app_user;
+GRANT SELECT ON dbo.Customers TO app_user;""", db="LabSec")
+    lab.sql("""CREATE FUNCTION dbo.fn_Tenant (@TenantID INT) RETURNS TABLE WITH SCHEMABINDING AS
+RETURN SELECT 1 AS ok WHERE @TenantID = CAST(SESSION_CONTEXT(N'TenantID') AS INT);""", db="LabSec")
+    lab.sql("CREATE SECURITY POLICY dbo.TenantFilter ADD FILTER PREDICATE dbo.fn_Tenant(TenantID) ON dbo.Orders WITH (STATE = ON);", db="LabSec")
+    filter_only = lab.sql("""SET NOCOUNT ON;
+EXECUTE AS USER = 'app_user';
+EXEC sys.sp_set_session_context @key = N'TenantID', @value = 1;
+SELECT COUNT(*) AS visible_rows_tenant1 FROM dbo.Orders;
+INSERT dbo.Orders (TenantID, Amount) VALUES (2, 999);
+SELECT COUNT(*) AS visible_after_cross_insert FROM dbo.Orders;
+REVERT;
+SELECT COUNT(*) AS sa_visible_no_context FROM dbo.Orders;
+SELECT IS_SRVROLEMEMBER('sysadmin') AS i_am_sysadmin;""", db="LabSec")
+    lab.sql("ALTER SECURITY POLICY dbo.TenantFilter ADD BLOCK PREDICATE dbo.fn_Tenant(TenantID) ON dbo.Orders AFTER INSERT;", db="LabSec")
+    with_block = lab.sql("""SET NOCOUNT ON;
+EXECUTE AS USER = 'app_user';
+EXEC sys.sp_set_session_context @key = N'TenantID', @value = 1;
+INSERT dbo.Orders (TenantID, Amount) VALUES (2, 888);
+REVERT;""", db="LabSec")
+    readonly_ctx = lab.sql("""SET NOCOUNT ON;
+EXEC sys.sp_set_session_context @key = N'TenantID', @value = 1, @read_only = 1;
+EXEC sys.sp_set_session_context @key = N'TenantID', @value = 2;
+SELECT CAST(SESSION_CONTEXT(N'TenantID') AS INT) AS tenant_now;""", db="LabSec")
+    ddm = lab.sql("""SET NOCOUNT ON;
+EXECUTE AS USER = 'app_user';
+SELECT Id, CreditLimit FROM dbo.Customers ORDER BY Id;
+SELECT COUNT(*) AS rows_with_limit_over_40000 FROM dbo.Customers WHERE CreditLimit > 40000;
+SELECT Id FROM dbo.Customers WHERE CreditLimit BETWEEN 89999 AND 90001;
+REVERT;""", db="LabSec")
+    deny = lab.sql("""SET NOCOUNT ON;
+DENY SELECT ON dbo.Customers(CreditLimit) TO app_user;
+EXECUTE AS USER = 'app_user';
+SELECT Id, CreditLimit FROM dbo.Customers;
+REVERT;""", db="LabSec")
+    return {"claim": "FILTER-only RLS lets a user insert another tenant's row; BLOCK stops it; RLS also filters for sysadmin; read_only session context cannot be changed; DDM values can be inferred with WHERE; column DENY beats table GRANT",
+            "filter_only": filter_only, "with_block": with_block, "readonly_context": readonly_ctx, "ddm_inference": ddm, "column_deny": deny}
+
+
+def L16(lab):
+    """SQL Server 2025 checks (run with --image 2025): defaults, optimized locking prerequisites, ||, REGEXP, json and vector types and indexes."""
+    out = {}
+    out["version"] = lab.sql("SET NOCOUNT ON; SELECT @@VERSION; SELECT SERVERPROPERTY('ProductVersion') AS v, SERVERPROPERTY('ProductUpdateLevel') AS cu;")
+    lab.sql("CREATE DATABASE Lab25;")
+    out["defaults"] = lab.sql("""SET NOCOUNT ON;
+SELECT compatibility_level, is_read_committed_snapshot_on, is_accelerated_database_recovery_on, is_query_store_on,
+       DATABASEPROPERTYEX(name, 'IsOptimizedLockingOn') AS optimized_locking FROM sys.databases WHERE name = 'Lab25';""")
+    out["optlock_without_adr"] = lab.sql("ALTER DATABASE Lab25 SET OPTIMIZED_LOCKING = ON;")
+    out["optlock_with_adr"] = lab.sql("""SET NOCOUNT ON; ALTER DATABASE Lab25 SET ACCELERATED_DATABASE_RECOVERY = ON; ALTER DATABASE Lab25 SET OPTIMIZED_LOCKING = ON;
+SELECT DATABASEPROPERTYEX('Lab25', 'IsOptimizedLockingOn') AS optimized_locking;""")
+    out["concat_pipe"] = lab.sql("SET NOCOUNT ON; SELECT 'a' || 'b' AS c;", db="Lab25")
+    out["regexp"] = lab.sql("SET NOCOUNT ON; SELECT CASE WHEN REGEXP_LIKE('ab12', '^[a-z]+[0-9]+$') THEN 1 ELSE 0 END AS m, REGEXP_REPLACE('09-12 34', '[^0-9]', '') AS digits;", db="Lab25")
+    out["json_type"] = lab.sql("""SET NOCOUNT ON;
+CREATE TABLE dbo.E (Id INT IDENTITY PRIMARY KEY, Payload JSON NOT NULL);
+INSERT dbo.E (Payload) VALUES (N'{"tenantId":42,"amount":250}');
+INSERT dbo.E (Payload) VALUES (N'not json');
+SELECT Id, JSON_VALUE(Payload, '$.tenantId') AS tenant FROM dbo.E;""", db="Lab25")
+    out["json_index"] = lab.sql("SET NOCOUNT ON; CREATE JSON INDEX IX_E_Payload ON dbo.E (Payload) FOR ('$.tenantId'); SELECT name, type_desc FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.E');", db="Lab25")
+    out["vector"] = lab.sql("""SET NOCOUNT ON;
+CREATE TABLE dbo.V (Id INT PRIMARY KEY, Emb VECTOR(3) NOT NULL);
+INSERT dbo.V VALUES (1, '[1,0,0]'), (2, '[0,1,0]'), (3, '[0.9,0.1,0]');
+DECLARE @q VECTOR(3) = '[1,0,0]';
+SELECT Id, CAST(VECTOR_DISTANCE('cosine', Emb, @q) AS DECIMAL(6,4)) AS d FROM dbo.V ORDER BY d;""", db="Lab25")
+    out["vector_index"] = lab.sql("SET NOCOUNT ON; CREATE VECTOR INDEX VIX_V ON dbo.V (Emb) WITH (METRIC = 'cosine', TYPE = 'diskann');", db="Lab25")
+    lab.sql("ALTER DATABASE SCOPED CONFIGURATION SET PREVIEW_FEATURES = ON;", db="Lab25")   # separate batch: 343 is a compile error
+    out["vector_index_preview"] = lab.sql("""SET NOCOUNT ON;
+CREATE VECTOR INDEX VIX_V ON dbo.V (Emb) WITH (METRIC = 'cosine', TYPE = 'diskann');
+SELECT name, type_desc FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.V');""", db="Lab25")
+    return {"claim": "2025: defaults of a new database; optimized locking requires ADR; || and REGEXP work; json type validates; JSON index and vector index syntax", **out}
+
+
+EXPERIMENTS = {f.__name__: f for f in (L0, L1, L2, L3, L3b, L4, L4b, L5, L6, L7, L8, L9, L10, L11, L12, L13, L14, L15, L16)}
 
 
 def main(argv=None):
@@ -418,6 +541,7 @@ def main(argv=None):
     ap.add_argument("--output")
     ap.add_argument("--only")
     ap.add_argument("--container")
+    ap.add_argument("--image", default=IMAGE, help="image to run (default: pinned 2022 image)")
     a = ap.parse_args(argv)
     names = a.only.split(",") if a.only else list(EXPERIMENTS)
     if not a.run:
@@ -438,7 +562,7 @@ def main(argv=None):
     os.close(fd)
     try:
         Path(envfile).write_text(f"ACCEPT_EULA=Y\nMSSQL_PID=Developer\nMSSQL_AGENT_ENABLED=true\nMSSQL_SA_PASSWORD={pw}\n", encoding="utf-8")
-        r = sh(["docker", "run", "-d", "--name", container, "--cpus", "4", "--memory", "4g", "--env-file", envfile, IMAGE])
+        r = sh(["docker", "run", "-d", "--name", container, "--cpus", "4", "--memory", "4g", "--env-file", envfile, a.image])
     finally:
         os.remove(envfile)
     if r.returncode:
@@ -449,8 +573,8 @@ def main(argv=None):
         if "1" in lab.sql("SET NOCOUNT ON; SELECT 1;").split():
             break
         time.sleep(2)
-    digest = sh(["docker", "image", "inspect", IMAGE, "--format", "{{index .RepoDigests 0}}"]).stdout.strip()
-    result = {"date": time.strftime("%Y-%m-%d"), "image": IMAGE, "image_digest": digest, "container": container,
+    digest = sh(["docker", "image", "inspect", a.image, "--format", "{{index .RepoDigests 0}}"]).stdout.strip()
+    result = {"date": time.strftime("%Y-%m-%d"), "image": a.image, "image_digest": digest, "container": container,
               "limits": {"cpus": 4, "memory": "4g"}, "experiments": {}}
     out.mkdir(parents=True)
     for n in names:

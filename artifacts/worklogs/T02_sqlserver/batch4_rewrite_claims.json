@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-24",
+  "scope": "Batch 4 rewrite: administration/backup_recovery.md, administration/ha_dr.md, administration/security.md, platform/linux_containers.md, modern/sqlserver_2025.md",
+  "lab": {
+    "runner": "docs/sqlserver/labs/run_lab.py (new --image option)",
+    "runs": {
+      "2022": "artifacts/runs/t02-lab-2026-12-24-r5 (L0, L14, L15) on mssql/server:2022-CU28-GDR1-ubuntu-22.04 16.0.4335.5",
+      "2025": "artifacts/runs/t02-lab-2026-12-24-r6-2025, -r7-2025, -r8-2025 (L0, L16) on mssql/server:2025-CU11-ubuntu-22.04 17.0.5065.9, digest sha256:ee45df93117986941f5e47e1b074897b115c62d6733f2f0b24b1d51259a77723"
+    },
+    "not_run": "Always On availability group, FCI, log shipping, Change Event Streaming, external models / REST endpoint, tempdb resource governance, OPPO"
+  },
+  "measured": [
+    {"id": "L14", "result": "FULL before first full backup: log_reuse_wait NOTHING, 0.6% used; after first full + same churn: LOG_BACKUP, 77% of 200 MB; PITR with STOPAT restored the dropped table (80,002 rows) into a new database in 2.96 s; differential_base_lsn of a DIFF taken after a COPY_ONLY full equals the regular full's first_lsn; RESTORE VERIFYONLY valid; compression 27.1 MB -> 0.9 MB on synthetic repetitive data"},
+    {"id": "L15", "result": "FILTER-only RLS: cross-tenant INSERT succeeds silently; with BLOCK AFTER INSERT: error 33504; sa (sysadmin) also filtered; session context persists after REVERT; read_only context change: error 15664; DDM shows 0 but WHERE CreditLimit > 40000 returns 2 and BETWEEN 89999 AND 90001 returns Id 3; column DENY beats table GRANT (error 230)"},
+    {"id": "L16 (2025 CU11)", "result": "new DB: compat 170, RCSI off, ADR off, Query Store on, optimized locking off; OPTIMIZED_LOCKING without ADR: error 12133; with ADR: on; || and REGEXP_LIKE/REGEXP_REPLACE work; json type rejects invalid JSON (13609); CREATE JSON INDEX works (type_desc JSON); VECTOR(3) + VECTOR_DISTANCE work; CREATE VECTOR INDEX: error 343 unless PREVIEW_FEATURES = ON in a separate batch (343 is a compile error), then works (type_desc VECTOR)"}
+  ],
+  "corrections": [
+    {"doc": "linux_containers", "old": "compose example uses MSSQL_SA_PASSWORD_FILE", "new": "No such variable in the official list; password via env-file, orchestrator secret mapped to MSSQL_SA_PASSWORD, or an entrypoint wrapper", "source": "https://learn.microsoft.com/en-us/sql/linux/sql-server-linux-configure-environment-variables?view=sql-server-ver16"},
+    {"doc": "linux_containers", "old": "K8s backup CronJob image mcr.microsoft.com/mssql-tools18", "new": "Use the server image, which ships /opt/mssql-tools18/bin/sqlcmd (used by the lab)"},
+    {"doc": "linux_containers", "new": "memory.memorylimitmb defaults to 80% of physical memory (container limit): measured 3,277 of 4,096 MB", "source": "https://learn.microsoft.com/en-us/sql/linux/sql-server-linux-configure-mssql-conf?view=sql-server-ver16"},
+    {"doc": "sqlserver_2025", "old": "vector index shown as available; optimized locking 'RCSI recommended'; CES to Kafka-compatible endpoints", "new": "vector index is preview (343 without PREVIEW_FEATURES); LAQ requires RCSI; CES preview to Event Hubs / Fabric Eventstream"},
+    {"doc": "backup_recovery", "new": "pseudo-simple before the first full backup (L14) and STOPAT uses server time"},
+    {"doc": "ha_dr", "new": "readable secondary adds row-version overhead on the primary; RTO figures labelled as experience, AG lab not run"}
+  ],
+  "gates": "mkdocs build --strict OK; 408/408 legacy ids resolve; 55 anchor links OK; all learn.microsoft.com URLs in the five files return 200; unittest 47 OK"
+}
