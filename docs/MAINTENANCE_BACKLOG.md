@@ -35,7 +35,7 @@ Thứ tự dưới đây là mặc định thực hiện tuần tự. Mỗi hàn
 
 | Đợt / ID | Topic lớn | Các batch phải hoàn thiện | Bằng chứng thực hành trọng tâm | Trạng thái |
 |---|---|---|---|---|
-| 1 / T01 | [ClickHouse](clickhouse/roadmap.md) | 8 bài cũ đã viết lại; storage/index/codec, projection/skip index, plan/JOIN/spill; MV/state/TTL/mutation; ACK/dedup/replacement; cluster/Keeper/restore; quyền và Cloud/self-managed | Source walkthrough; S01–S06/C01 đã chạy, C02/C03 có recovery/đối soát; phản ví dụ latest-state aggregate | accepted_docs cho nội dung và delta runtime r6; 19 docs/74 tests ngoại tuyến; C04–C07/production p95 còn pending |
+| 1 / T01 | [ClickHouse](clickhouse/roadmap.md) | 8 bài cũ đã viết lại; storage/index/codec, projection/skip index, plan/JOIN/spill; MV/state/TTL/mutation; ACK/dedup/replacement; cluster/Keeper/restore; quyền và Cloud/self-managed | Source walkthrough; S01–S06/C01 đã chạy, C02/C03 có recovery/đối soát; phản ví dụ latest-state aggregate | viết lại toàn topic ngày 2026-12-24; review độc lập r8 kết luận accepted_docs sau hai vòng sửa; C04–C07/production p95 còn pending |
 | 1 / T02 | [SQL Server](sqlserver/roadmap.md) | SQL Server 2022 là profile người dùng; buffer/WAL/recovery, page/index/planner, lock/latch/isolation, CDC/cleanup, HA/DR, JDBC/types, quyền và quan sát; tách bài 2025 khỏi bảo đảm 2022 | Theo COMMIT → log/CDC; plan/IO, tranh chấp transaction, retention gap và backup/restore trên lab | Đang biên soạn: inventory17file; batch đầu sửa tổng quan/architecture/transactions và lập ma trận; chưa review topic/runtime |
 | 1 / T03 | [Kafka](kafka/roadmap.md) | Broker/controller, log/segment/index/compaction, producer batching/idempotence/transaction, ISR/ACK, consumer assignment/offset/rebalance, Connect, Streams/ksqlDB/schema và vận hành | Mất ACK/retry, giảm ISR, rebalance/restore, retention/compaction và schema; phân biệt transaction Kafka với sink ngoài | Chờ T02 |
 | 1 / T04 | [Data pipeline](data_pipeline/roadmap.md) | Rà toàn luồng SQL Server CDC → Debezium → Kafka → Flink → JDBC/HTTP 8123 → ClickHouse; bổ sung Debezium queue/snapshot/schema history/query mode, Flink task/state/backend/timer/watermark/checkpoint/shuffle/join/recovery, sink/aggregate/cutover | Manifest, codec/driver round-trip, các ca E01–E24 áp dụng; đối soát update/delete/đổi nhóm; đo **p95 commit → query đúng ≤ 10 giây**, không bỏ mẫu chưa tới; tách catch-up khỏi steady-state | Chờ T01–T03 |
@@ -117,7 +117,7 @@ Chưa tạo lịch tự động hay deadline. Khi bắt đầu mỗi topic, cậ
 |---|---:|---:|---|
 | [AI](ai/roadmap.md) | 10 | 0 | Chưa có; đã có đường học và vòng Feynman |
 | [Angular](angular/roadmap.md) | 16 | 16 | Chưa có |
-| [ClickHouse](clickhouse/roadmap.md) | 16 | 8 | Có; còn các chiều một phần và lab chưa chạy |
+| [ClickHouse](clickhouse/roadmap.md) | 16 | 8 | Có; S01–S06/C01–C03 đã chạy; C04–C07, benchmark và production p95 còn chờ |
 | [Data pipeline](data_pipeline/roadmap.md) | 16 | 0 | Có; runtime/manifest/SLO còn thiếu bằng chứng |
 | [Docker](docker/roadmap.md) | 18 | 18 | Chưa có |
 | [Elasticsearch](elasticsearch/roadmap.md) | 10 | 10 | Chưa có |
@@ -153,7 +153,8 @@ Ngoài bảng có 6 trang cấp gốc. Ban đầu trạng thái toàn kho là 37
 - [x] Bổ sung yêu cầu lý giải thiết kế và quy trình từ cơ chế tới quyết định; thêm [tình huống ClickHouse](clickhouse/clickhouse_reasoning_cases.md) về part growth, lựa chọn layout và latest-state aggregate, có biến thể chưa giải sẵn.
 - [x] Chạy SQL MV/version trên 25.8.1.5101, lưu source300/latest200 và source merge200/MV300; chưa nghiệm thu năng lực phân tích độc lập của người học theo giả thuyết, lựa chọn, dự đoán/rủi ro và điều kiện đổi quyết định.
 - [x] Chạy 7 SQL fixtures trên patch/digest cụ thể sau khi Docker Desktop hoạt động; lưu output thật, sửa XML topology gây tranh DDL identity và readiness probe của fault harness. Kết quả từng lần ở hồ sơ T01; không suy mọi inline SQL đều đã thử.
-- [x] T01 hoàn tất vòng biên soạn/review nội dung: 19 tài liệu, 8 bài cũ viết lại, thêm lifecycle/cluster/source walkthrough; agent độc lập accepted_docs sau sửa F01–F03.
+- [x] T01 vòng biên soạn/review nội dung đầu (trước 2026-12-24): 19 tài liệu, 8 bài cũ viết lại, thêm lifecycle/cluster/source walkthrough; agent độc lập accepted_docs sau sửa F01–F03. Kết quả này **không** áp dụng cho bản viết lại.
+- [x] T01 viết lại toàn topic ngày 2026-12-24 (văn phong Feynman cho người mới, tầng cài đặt): review độc lập r8 trả `changes_requested` (3 P1, 16 P2); sau hai vòng sửa (F01–F19, rồi N1–N3), cùng reviewer kết luận `accepted_docs`. Runtime C04–C07, debugger trace, p95 vẫn chờ; `Test-Docs.ps1 -Strict` chưa chạy vì thiếu PowerShell 7. Hồ sơ: `artifacts/reviews/T01_clickhouse/2026-12-24-r8/`.
 - [ ] Nghiệm thu đủ runtime T01 theo [roadmap](clickhouse/roadmap.md): S01–S06/C01 và C02/C03 đã có kết quả, còn C04–C07, debugger trace/performance đại diện và production p95. Native restore nhỏ đã chạy; không thay mọi restore/upgrade drill.
 - [ ] Áp dụng ma trận cho từng chủ đề khác khi rà tiếp; không mặc định các chủ đề cũ đã đáp ứng chỉ vì có roadmap/glossary.
 

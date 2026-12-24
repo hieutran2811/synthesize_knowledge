@@ -1,0 +1,233 @@
+{
+  "topic": "T01_clickhouse",
+  "round": "8-recheck-2",
+  "created_utc": "2026-12-24T04:29:31.411756+00:00",
+  "baseline": "artifacts/reviews/T01_clickhouse/2026-12-24-r8/recheck_manifest.json",
+  "author_response": {
+    "N1": "production §9 answer 5: tuple(amount, is_deleted, event_hour), argMaxMerge per payment_id, filter is_deleted=0, then sum per hour; cost note",
+    "N2": "write_consistency §6.2 paragraph and Q5; cluster §5.3 row and Q5: concurrent INSERT rejected with exception, client serializes or retries with dedup (Settings.cpp insert_quorum_parallel docstring)",
+    "N3": "roadmap §6 status bullets updated with r8 outcome, N1-N3, dossier path"
+  },
+  "gates_run_by_author": {
+    "mkdocs_build_strict": "passed",
+    "unittest": "30 OK",
+    "Test-Docs.ps1 -Strict": "NOT RUN (no pwsh)"
+  },
+  "files": [
+    {
+      "path": "artifacts/runs/t01-keeper-faults-2026-12-10-r1/result.json",
+      "sha256": "f8385d5ee3ffa0ca37afe6e67fc6c55c16447ccdd19bec641c40e0e21a45ecdb",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "artifacts/runs/t01-keeper-faults-2026-12-10-r2/result.json",
+      "sha256": "73ef8e5672175f7a578762efb45080185a9b8ff80437ea28a521a832246cb1cd",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "artifacts/runs/t01-keeper-faults-2026-12-10-r3/result.json",
+      "sha256": "cde4fd8b8f0cdcf4e4b000866ebe95f5769a59c734ef6806d9bc817a3de843f2",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "artifacts/runs/t01-preflight-2026-12-10-r1/result.json",
+      "sha256": "70961960bc61ba5a8114e31fa522b492daa3b93f89238f70e04cdb0138690ab0",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "artifacts/runs/t01-runtime-2026-12-10-r1/result.json",
+      "sha256": "cac9fe5608040beaac045c83eb9c71657551e410f9bab1c0c0daa7e52ec4b605",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "artifacts/runs/t01-runtime-2026-12-10-r2/result.json",
+      "sha256": "45f90eab728f7cab22299bb56fded0e007dcffc018ce6ec0462add6bfcedf58b",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "artifacts/runs/t01-runtime-2026-12-10-r3/result.json",
+      "sha256": "d5a82b864a78bd95dd4762951cdb6e67691ab214a93aefc8215129da462fae16",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "86c924d9a1eeab31051ad462672b9ccd99433ea994f6d8a2eba1805b86175ee1",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/config/keeper.xml",
+      "sha256": "54b99c7474ac8076dc43f18474822283236aab70eab1b745484c23d844cdd00f",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/config/server.xml",
+      "sha256": "6c19eafff0dc8affe2996543399b25b69c7ad4b5c9584c26a29cc0a0fc64d772",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/01_mergetree.sql",
+      "sha256": "58b4f082876cfe6c24ce9a0817561e8eefaf8de570989841d90a031a43a49225",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/02_mv_versions.sql",
+      "sha256": "d44fae9e78f0e0f7bda919a3e2f50919ddcff2b92e09841b54ecef05a95d9e60",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/03_lifecycle.sql",
+      "sha256": "a9e33430f43cf3309221ecd19d9ea5972fd3dd23a6afc3abfd9755d7a3dca4b5",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/04_indexes_joins.sql",
+      "sha256": "2eca67a788811bd454b4613259dd2e81612b9d23cd8577b2e0d68ab3c464e6ac",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/05_access.sql",
+      "sha256": "9301fbab30a31922e1e7213a2074ca49ba5ed2e77c0ba7a390b644b4b5d40cd7",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/06_backup.sql",
+      "sha256": "520e986654489ffd76973fbfba06570ebcea19d19d00704889180185e20dcb3d",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/07_cluster.sql",
+      "sha256": "9abaa605ac457165a2e10f97290a09b183a39fe5d32b0de120169205327fd2d6",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/compose.yaml",
+      "sha256": "1e19718aba6399a9de32306534ddd175093818a26df5344a3f6c142b4cd73992",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/run_keeper_faults.py",
+      "sha256": "832ac981b7dcc82df4f28de58a8ade730ae3563c1608106393c5b46ba9c388a4",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/labs/run_lab.py",
+      "sha256": "7d24dc8d4ccf8e643d6a109fd6631e44a5e57846d2cd9fc1638177bfd18d84b1",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_cluster_internals.md",
+      "sha256": "65e60fb7072bcb4884ea90c042d948db6aed413948736f4e01518b25ac87f548",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_engines.md",
+      "sha256": "68d10e56be5b444e6884214d84aa85ae599496ab5c504b4b660b6cb63d26d1ac",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_functions.md",
+      "sha256": "d8bec613f76e428017e96de47836071250cdc6589cdd653257e1e8ec18962d30",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_fundamentals.md",
+      "sha256": "c3c47ef3e7a27e02d0089de65d90412b3005cc4ddbcc4319c7534a2e26155889",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "sha256": "7bf4725f4e3c31451e6ce6ab6f6ca323af5938480b0b34519af1dff5b4f3e3ec",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_internals_lab.md",
+      "sha256": "ba7f682c2da9f1ad17d1142347f2a39c05724628f341bd7a47dbc479db07d647",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+      "sha256": "e726687a69ef5912fdc13bd974b7985d634b52ac8a026bd6da20b9935e7e00d6",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_operations.md",
+      "sha256": "d77c59947fa28d3be33f7d4237bc207892faa7741754efbc24986a5be14db51d",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_performance.md",
+      "sha256": "a78dc5b6e911757363db0dc610f385f4c65da99844d85c2d61ba9d66465c2865",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_production.md",
+      "sha256": "2f2626f6008c683e484fdf31b064e638778dbd750f3c0b77701f7cb02a1e5805",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_query_execution.md",
+      "sha256": "d4de65c2fe9ed86a484855ac5193b5f89aae0c2e2f1977aeb83443fbb1dd8997",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_reasoning_cases.md",
+      "sha256": "1cf02354aec5c972800ee63c91d209a79e70839ab73870e6de973b1b67fd361c",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_security.md",
+      "sha256": "22888144c26caa86adcae2001c8890143b65d0c2dd0c0b5ee4b65328e5dc0ee7",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_source_walkthrough.md",
+      "sha256": "f564a97d13f24c4346870a1b30820799a469eb85bae37fd00f28dda22f6ec1db",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_sql.md",
+      "sha256": "ef3630af5bd083a652117dd83dc23573bdd9d230100fc36d54ed51bafc378d8c",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_storage_internals.md",
+      "sha256": "05c71dd3de3712d8427014a567f453edc8421b2775662c39fbe473f8b9098431",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_write_consistency.md",
+      "sha256": "827b736ba3cfecbf674f1c7b1cae7ebf4c42ac337be7523df6c1dd967b1ea243",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "docs/clickhouse/glossary.md",
+      "sha256": "5b58183d4101ce44062d4ef1e180fea0f443c4367d30ced9a3bb43fbf6e916e9",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/clickhouse/roadmap.md",
+      "sha256": "45157153e4d619dbd5344bbbfb7c4ea0e26b9aae6929376fc35b6f7738931a96",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "docs/contributing.md",
+      "sha256": "7a88a3184cfe813ab7d619069e14447d6c40c29edd6b55509f372c81c4ca57a5",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/internal_article_template.md",
+      "sha256": "b171947cd3fec94507bef8e864a8404bf3eca427160e1b73a2265f33a0c37d4c",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/learning_framework.md",
+      "sha256": "710c9f1a5adca7fe8da64f1b31eb5f145ef807e6d607f2873ee09fb1ef864541",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/rule.md",
+      "sha256": "ed936885dec92b96603438640645edb65b3353d919cf1349dda9c79dbbda3113",
+      "delta_from_recheck1": "unchanged"
+    }
+  ]
+}
