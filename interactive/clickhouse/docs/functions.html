@@ -1,0 +1,467 @@
+<h1 id="clickhouse-functions-aggregate-combinators">ClickHouse Functions &amp; Aggregate Combinators</h1>
+<p><span id="muc-luc"></span>
+<span id="ghi-chu-keywords-tiep-theo"></span></p>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-sql">SQL/types</a>, <a href="#doc-query-execution">query execution</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người viết query tổng hợp hoặc materialized view, cần biết một hàm aggregate giữ gì trong RAM, gộp được không, và chính xác tới đâu.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Giải thích một aggregate state là gì, và vì sao <code>avg</code> phải lưu <code>(tổng, số lượng)</code> chứ không lưu số trung bình.</li>
+<li>Chọn hàm đếm phân biệt và phân vị theo yêu cầu độ chính xác và RAM: <code>uniq</code>, <code>uniqExact</code>, <code>quantile</code>, <code>quantileExact</code>.</li>
+<li>Phân biệt <strong>gộp được</strong> (mergeable) với <strong>chạy lại vẫn đúng</strong> (idempotent), và thiết kế MV chịu được replay.</li>
+</ol>
+<p>Bài chịu trách nhiệm I02, I04, I06–I08 trong <a href="#doc-roadmap">ma trận roadmap</a>. Thuật toán được đối chiếu với source <strong>v25.8.1.5101-lts</strong>.</p>
+<h2 id="1-vi-sao-function-quan-trong">1. Vì sao function quan trọng</h2>
+<p>Có ba loại hàm, khác nhau ở <strong>đơn vị dòng</strong> đầu vào và đầu ra:</p>
+<table>
+<thead>
+<tr>
+<th>Loại</th>
+<th>Đầu vào → đầu ra</th>
+<th>Ví dụ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scalar</td>
+<td>1 dòng → 1 giá trị</td>
+<td><code>toDate(ts)</code>, <code>lower(s)</code></td>
+</tr>
+<tr>
+<td>Aggregate</td>
+<td>N dòng → 1 giá trị (mỗi nhóm)</td>
+<td><code>sum</code>, <code>uniq</code>, <code>quantile</code></td>
+</tr>
+<tr>
+<td>Window</td>
+<td>N dòng → N giá trị</td>
+<td><code>sum(x) OVER (...)</code> (<a href="#doc-sql--5-window-functions">SQL mục 5</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>Aggregate là loại quyết định RAM và khả năng tính trước. Mỗi aggregate có ba thao tác:</p>
+<pre class="highlight"><code class="language-text">add(state, giá trị)      thêm một dòng vào state
+merge(state1, state2)    gộp hai state (từ hai luồng, hai shard, hai part)
+finalize(state)          state → kết quả hiển thị</code></pre>
+<p>Lần tay với <code>avg</code> trên <code>[10, 20, 30]</code>:</p>
+<pre class="highlight"><code class="language-text">(sum=0, n=0) → add 10 → (10, 1) → add 20 → (30, 2) → add 30 → (60, 3) → finalize → 20
+
+Chia hai luồng:  luồng 1: [10] → (10, 1)     luồng 2: [20, 30] → (50, 2)
+merge:  (10+50, 1+2) = (60, 3) → 20  ✓
+Trung bình hai kết quả: (10 + 25) / 2 = 17,5  ✗  (mất trọng số)</code></pre>
+<p>Mọi thứ trong bài đều đi từ mô hình <code>add</code>/<code>merge</code>/<code>finalize</code> này.</p>
+<h2 id="2-aggregate-combinators">2. Aggregate Combinators</h2>
+<p>Combinator là <strong>hậu tố</strong> đổi cách một aggregate hoạt động. Nguồn: <a href="https://clickhouse.com/docs/reference/functions/aggregate-functions/combinators" target="_blank" rel="noopener">combinators</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Biểu thức</th>
+<th>Làm gì</th>
+<th>Bẫy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sumIf(amount, status = 'paid')</code></td>
+<td>Chỉ <code>add</code> dòng thỏa điều kiện</td>
+<td>Nhanh hơn <code>sum(if(...))</code> và rõ nghĩa hơn</td>
+</tr>
+<tr>
+<td><code>uniqArray(ids)</code></td>
+<td><code>add</code> từng <strong>phần tử</strong> của mảng</td>
+<td>Đếm phần tử phân biệt trên mọi mảng, không phải số mảng</td>
+</tr>
+<tr>
+<td><code>uniqArrayIf(ids, ok)</code></td>
+<td>Mảng + điều kiện</td>
+<td>Thứ tự hậu tố có nghĩa: <code>Array</code> trước <code>If</code></td>
+</tr>
+<tr>
+<td><code>avgState(x)</code></td>
+<td>Trả <strong>state</strong> thay vì kết quả</td>
+<td>Kiểu là <code>AggregateFunction(avg, ...)</code>, không hiển thị được</td>
+</tr>
+<tr>
+<td><code>avgMerge(s)</code></td>
+<td><code>merge</code> các state rồi <code>finalize</code></td>
+<td>Đầu vào phải là state cùng hàm và cùng kiểu</td>
+</tr>
+<tr>
+<td><code>avgMergeState(s)</code></td>
+<td><code>merge</code> các state, vẫn trả state</td>
+<td>Dùng cho MV nhiều tầng</td>
+</tr>
+<tr>
+<td><code>sumOrNull(x)</code></td>
+<td>Trả NULL thay vì 0 khi không có dòng</td>
+<td>Phân biệt "không có dữ liệu" với "tổng bằng 0"</td>
+</tr>
+<tr>
+<td><code>sumForEach(arr)</code></td>
+<td>Cộng theo từng vị trí của mảng</td>
+<td><code>[1,2] + [3,4]</code> thành <code>[4,6]</code></td>
+</tr>
+</tbody>
+</table>
+<p>Ví dụ phân biệt: hai mảng <code>[1,1]</code> và <code>[1,2]</code> có 4 phần tử nhưng chỉ 2 giá trị phân biệt (1 và 2). <code>uniqArray</code> trả <strong>2</strong>. Đổi thành <code>[1,1]</code> và <code>[1,1]</code> thì trả 1.</p>
+<h2 id="3-mo-hinh-state-merge">3. Mô hình -State / -Merge</h2>
+<p><span id="what-aggregatefunction"></span>
+<span id="how-ket-hop-voi-materialized-view-aggregatingmergetree"></span></p>
+<h3 id="31-state-la-mot-gia-tri-luu-uoc">3.1 State là một giá trị lưu được</h3>
+<pre class="highlight"><code class="language-sql">-- Ba giá trị 1, 2, 3 chia thành hai nhóm theo chẵn/lẻ, rồi gộp lại
+SELECT avgMerge(s)
+FROM
+(
+    SELECT avgState(toFloat64(number + 1)) AS s
+    FROM numbers(3)
+    GROUP BY number % 2
+);
+-- nhóm lẻ: (1+3, 2) ; nhóm chẵn: (2, 1) → merge (6, 3) → 2</code></pre>
+<p><code>avgState</code> trả giá trị kiểu <code>AggregateFunction(avg, Float64)</code>: một chuỗi byte biểu diễn <code>(tổng, số lượng)</code>. Giá trị này <strong>lưu được vào bảng</strong>, gộp được về sau, và chỉ <code>avgMerge</code> mới đọc được. Nguồn: <a href="https://clickhouse.com/docs/reference/data-types/aggregatefunction" target="_blank" rel="noopener">AggregateFunction</a>.</p>
+<h3 id="32-ket-hop-voi-mv-va-aggregatingmergetree">3.2 Kết hợp với MV và AggregatingMergeTree</h3>
+<pre class="highlight"><code class="language-text">INSERT block → MV: avgState(...) GROUP BY key → bảng đích (AggregatingMergeTree)
+              → merge nền: merge state cùng key
+              → SELECT: avgMerge(state) GROUP BY key → finalize</code></pre>
+<p>Ví dụ SQL đầy đủ ở <a href="#doc-engines--5-aggregatingmergetree-luu-trang-thai-tong-hop">engines mục 5</a>. <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S03</a> chạy trên 25.8.1.5101 ra <code>avgMerge = 20</code>.</p>
+<p>Ba điều phải khớp:</p>
+<ol>
+<li><strong>Kiểu state ở bảng đích khớp với SELECT của MV:</strong> <code>avgState(amount)</code> với <code>amount Decimal(18,2)</code> cho state khác với <code>avgState(toFloat64(amount))</code>. Kiểm tra bằng <code>toTypeName(avgState(...))</code>.</li>
+<li><strong>Tham số khớp:</strong> state của <code>quantile(0.95)</code> không gộp được với <code>quantile(0.99)</code>.</li>
+<li><strong>Khóa GROUP BY của MV khớp <code>ORDER BY</code> của bảng đích.</strong> Sai thì merge gộp nhầm nhóm.</li>
+</ol>
+<p>State được serialize theo định dạng của từng hàm. Khi nâng cấp phiên bản, phải thử backup, restore và đọc state cũ trên bản mới. Không copy blob state giữa các hàm hay kiểu khác nhau.</p>
+<h3 id="33-mergeable-khong-co-nghia-la-idempotent">3.3 Mergeable không có nghĩa là idempotent</h3>
+<table>
+<thead>
+<tr>
+<th>Tính chất</th>
+<th>Nghĩa</th>
+<th>Ví dụ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Mergeable</strong></td>
+<td>Chia dữ liệu kiểu gì rồi gộp lại cũng ra cùng kết quả</td>
+<td><code>sum</code>, <code>avg</code>, <code>uniq</code>: đều mergeable</td>
+</tr>
+<tr>
+<td><strong>Idempotent</strong></td>
+<td>Thêm <strong>cùng dữ liệu hai lần</strong> vẫn ra cùng kết quả</td>
+<td><code>max</code>, <code>min</code>, <code>uniq</code>, <code>uniqExact</code>: có. <code>sum</code>, <code>count</code>, <code>avg</code>: <strong>không</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Replay một block vào MV: <code>uniqState(user_id)</code> không đổi (user đã đếm rồi), nhưng <code>sumState(amount)</code> <strong>cộng thêm</strong>. Cùng một MV có cả hai thì cột <code>uniq</code> trông đúng còn cột <code>sum</code> sai. Đừng lấy cột đúng để kết luận replay an toàn. Chống trùng phải làm ở đường ghi (<a href="#doc-write-consistency--5-timeout-retry-va-insert-deduplication">write path mục 5</a>).</p>
+<h2 id="4-catalog-ham-aggregate">4. Catalog hàm aggregate</h2>
+<p><span id="em-distinct-cardinality-chon-theo-o-chinh-xactoc-o"></span>
+<span id="quantile-percentile"></span>
+<span id="top-n-arg-group"></span></p>
+<h3 id="41-em-phan-biet">4.1 Đếm phân biệt</h3>
+<table>
+<thead>
+<tr>
+<th>Hàm</th>
+<th>Thuật toán</th>
+<th>Chính xác</th>
+<th>RAM mỗi nhóm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>uniqExact</code></td>
+<td>Hash set chứa mọi giá trị</td>
+<td>Chính xác</td>
+<td>Tỉ lệ với số giá trị phân biệt; 100 triệu user là vài GB</td>
+</tr>
+<tr>
+<td><code>uniq</code></td>
+<td>Adaptive sampling: giữ tối đa 65.536 hash, vượt thì chỉ giữ hash thỏa một điều kiện bit rồi nhân lại</td>
+<td>Xấp xỉ, <strong>tất định</strong> (cùng dữ liệu ra cùng kết quả)</td>
+<td>Chặn trên khoảng vài trăm KB</td>
+</tr>
+<tr>
+<td><code>uniqCombined</code></td>
+<td>Mảng → hash table → HyperLogLog theo kích thước; precision mặc định 17</td>
+<td>Xấp xỉ, sai số nhỏ hơn <code>uniq</code> khi cardinality lớn</td>
+<td>Chặn trên khoảng 96 KiB</td>
+</tr>
+<tr>
+<td><code>uniqHLL12</code></td>
+<td>HyperLogLog 2^12 ô</td>
+<td>Kém chính xác hơn</td>
+<td>Nhỏ, cố định</td>
+</tr>
+</tbody>
+</table>
+<p>Giới hạn 65.536 lấy từ <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/AggregateFunctions/UniquesHashSet.h" target="_blank" rel="noopener">UniquesHashSet.h</a>. Nguồn: <a href="https://clickhouse.com/docs/reference/functions/aggregate-functions/uniq" target="_blank" rel="noopener">uniq</a>, <a href="https://clickhouse.com/docs/reference/functions/aggregate-functions/uniqexact" target="_blank" rel="noopener">uniqExact</a>. <code>count(DISTINCT x)</code> mặc định chạy bằng <code>uniqExact</code> (<code>count_distinct_implementation</code>).</p>
+<p><strong>Số đo</strong> (<a href="#doc-measurements--e5-em-phan-biet-chinh-xac-hay-xap-xi">E5</a>, 5 triệu giá trị phân biệt): <code>uniq</code> sai +0,41%, tốn khoảng 3 MB; <code>uniqCombined</code> sai +0,38%, tốn dưới 1 MB; <code>uniqExact</code> chính xác nhưng tốn 280–518 MB (trung vị 373 MB) và chậm khoảng 8 lần.</p>
+<p><strong>Chọn:</strong> đếm cho dashboard với hàng triệu giá trị thì dùng <code>uniq</code> hoặc <code>uniqCombined</code>. Đếm để thanh toán, đối soát thì dùng <code>uniqExact</code>, và tính trước RAM.</p>
+<h3 id="42-phan-vi-percentile">4.2 Phân vị (percentile)</h3>
+<table>
+<thead>
+<tr>
+<th>Hàm</th>
+<th>Cách làm</th>
+<th>Tất định?</th>
+<th>RAM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>quantile</code></td>
+<td>Reservoir sampling, giữ tối đa <strong>8.192</strong> mẫu</td>
+<td><strong>Không</strong>: hai lần chạy có thể khác</td>
+<td>Cố định, nhỏ</td>
+</tr>
+<tr>
+<td><code>quantileDeterministic(x, seed)</code></td>
+<td>Như trên nhưng chọn mẫu theo hash của seed</td>
+<td>Có</td>
+<td>Cố định</td>
+</tr>
+<tr>
+<td><code>quantileTDigest</code></td>
+<td>Cấu trúc t-digest</td>
+<td>Gần tất định</td>
+<td>Nhỏ; chính xác ở đuôi (p99)</td>
+</tr>
+<tr>
+<td><code>quantileTiming</code></td>
+<td>Tối ưu cho thời gian tính bằng ms</td>
+<td>Có</td>
+<td>Nhỏ; chỉ đúng với miền giá trị nhất định</td>
+</tr>
+<tr>
+<td><code>quantileExact</code></td>
+<td>Giữ <strong>mọi</strong> giá trị rồi sắp</td>
+<td>Có, chính xác</td>
+<td>Tỉ lệ với số dòng</td>
+</tr>
+</tbody>
+</table>
+<p>Giới hạn 8.192 lấy từ <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/AggregateFunctions/ReservoirSampler.h" target="_blank" rel="noopener">ReservoirSampler.h</a>. Nguồn: <a href="https://clickhouse.com/docs/reference/functions/aggregate-functions/quantile" target="_blank" rel="noopener">quantile</a>, <a href="https://clickhouse.com/docs/reference/functions/aggregate-functions/quantileexact" target="_blank" rel="noopener">quantileExact</a>.</p>
+<p><strong>Bẫy p95 của p95:</strong> shard A có p95 = 10 ms trên 1 triệu request, shard B có p95 = 900 ms trên 100 request. Trung bình hai p95 là 455 ms, và <strong>sai</strong>: p95 toàn hệ thống gần 10 ms vì B gần như không có trọng lượng. Muốn phân vị toàn tập phải gộp <strong>state</strong> (<code>quantileMerge</code>), không gộp <strong>kết quả</strong>.</p>
+<h3 id="43-chon-dong-top-n-gom-gia-tri">4.3 Chọn dòng, top N, gom giá trị</h3>
+<table>
+<thead>
+<tr>
+<th>Hàm</th>
+<th>Làm gì</th>
+<th>Bẫy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>argMax(val, ver)</code></td>
+<td>Giá trị <code>val</code> ở dòng có <code>ver</code> lớn nhất</td>
+<td><code>ver</code> bằng nhau thì dòng được chọn không xác định. Nhiều cột phải gói <code>tuple(...)</code>, nếu không mỗi cột có thể lấy từ một dòng khác</td>
+</tr>
+<tr>
+<td><code>any(x)</code></td>
+<td>Một giá trị bất kỳ</td>
+<td>Không phải "đầu tiên" hay "mới nhất"</td>
+</tr>
+<tr>
+<td><code>topK(N)(x)</code></td>
+<td>N giá trị phổ biến nhất, thuật toán Filtered Space-Saving</td>
+<td><strong>Xấp xỉ</strong>; báo cáo cần chính xác thì dùng <code>GROUP BY ... ORDER BY count() DESC LIMIT N</code></td>
+</tr>
+<tr>
+<td><code>groupArray(x)</code></td>
+<td>Gom mọi giá trị thành mảng</td>
+<td>State tỉ lệ số dòng; <strong>thứ tự không bảo đảm</strong> khi chạy song song</td>
+</tr>
+<tr>
+<td><code>groupUniqArray(x)</code></td>
+<td>Gom giá trị phân biệt</td>
+<td>Như trên</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/functions/aggregate-functions/argmax" target="_blank" rel="noopener">argMax</a>. Cần mảng theo thứ tự thời gian thì dùng <code>arraySort</code> với mảng tuple <code>(ts, value)</code>, hoặc <code>groupArraySorted</code>.</p>
+<h3 id="44-thong-ke">4.4 Thống kê</h3>
+<p><code>varPop</code>/<code>varSamp</code>, <code>stddevPop</code>/<code>stddevSamp</code> và <code>corr</code>. Phân biệt population (chia n) với sample (chia n-1). Với dữ liệu lớn có giá trị gần nhau, các bản <code>...Stable</code> ổn định số học hơn nhưng chậm hơn.</p>
+<h2 id="5-funnel-sequence-analytics">5. Funnel &amp; Sequence analytics</h2>
+<pre class="highlight"><code class="language-sql">SELECT user_id,
+       windowFunnel(3600)(ts, event = 'view', event = 'cart', event = 'pay') AS buoc
+FROM events
+GROUP BY user_id;
+-- buoc = số bước liên tiếp đạt được trong cửa sổ 3600 giây tính từ bước đầu</code></pre>
+<p>Lần tay: user xem lúc t=0, thêm giỏ lúc t=600, trả tiền lúc t=4000. Cửa sổ 3600 giây cho <code>buoc = 2</code>, vì trả tiền nằm ngoài cửa sổ. Đổi cửa sổ thành 5000 thì <code>buoc = 3</code>.</p>
+<p>Trước khi tin kết quả, phải chốt:</p>
+<ul>
+<li>Cùng user hay cùng session?</li>
+<li>Hai event <strong>cùng timestamp</strong> thì thứ tự nào? Hàm có các chế độ như <code>'strict_order'</code>, <code>'strict_deduplication'</code>, và kết quả phụ thuộc vào chế độ.</li>
+<li>Dùng <strong>event time</strong> (lúc xảy ra), không dùng processing time (lúc ghi).</li>
+</ul>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/functions/aggregate-functions/parametric-functions" target="_blank" rel="noopener">parametric aggregate functions</a>.</p>
+<h2 id="6-higher-order-array-functions">6. Higher-order Array Functions</h2>
+<p><span id="array-tien-ich"></span></p>
+<p>Hàm bậc cao nhận một <strong>lambda</strong> và áp dụng lên từng phần tử của mảng, <strong>trong cùng một dòng</strong>, không làm đổi số dòng:</p>
+<pre class="highlight"><code class="language-sql">SELECT arrayMap(x -&gt; x * 2, [1, 2, 3])          AS nhan_doi,   -- [2, 4, 6]
+       arrayFilter(x -&gt; x &gt; 1, [1, 2, 3])       AS loc,        -- [2, 3]
+       arraySum(x -&gt; x.2, [('a', 10), ('b', 20)]) AS tong,     -- 30
+       arrayExists(x -&gt; x = 'sale', ['gift', 'sale']) AS co_sale; -- 1</code></pre>
+<table>
+<thead>
+<tr>
+<th>Muốn</th>
+<th>Dùng</th>
+<th>Không làm đổi số dòng?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Biến đổi từng phần tử</td>
+<td><code>arrayMap</code>, <code>arrayFilter</code></td>
+<td>Đúng</td>
+</tr>
+<tr>
+<td>Gộp mảng thành một số</td>
+<td><code>arraySum</code>, <code>arrayCount</code>, <code>arrayExists</code></td>
+<td>Đúng</td>
+</tr>
+<tr>
+<td>Biến mỗi phần tử thành một dòng</td>
+<td><code>ARRAY JOIN</code> / <code>arrayJoin()</code></td>
+<td><strong>Không</strong>: số dòng tăng</td>
+</tr>
+</tbody>
+</table>
+<p>Nguyên tắc tránh nhân trùng (<a href="#doc-sql--2-arrays-mang">SQL mục 2</a>): tính trong mảng bằng hàm bậc cao khi có thể. Chỉ dùng <code>ARRAY JOIN</code> khi thật sự cần grain theo phần tử. Nguồn: <a href="https://clickhouse.com/docs/reference/functions/regular-functions/array-functions" target="_blank" rel="noopener">array functions</a>.</p>
+<h2 id="7-datetime-functions">7. Date/Time functions</h2>
+<table>
+<thead>
+<tr>
+<th>Hàm</th>
+<th>Câu hỏi</th>
+<th>Bẫy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>toStartOfHour(ts)</code>, <code>toStartOfDay(ts, tz)</code></td>
+<td>Thuộc giờ/ngày nào?</td>
+<td>Kết quả phụ thuộc múi giờ; luôn truyền <code>tz</code> khi báo cáo theo giờ địa phương</td>
+</tr>
+<tr>
+<td><code>toStartOfInterval(ts, INTERVAL 5 MINUTE)</code></td>
+<td>Bucket 5 phút</td>
+<td>Bucket căn theo mốc cố định, không theo dòng đầu tiên</td>
+</tr>
+<tr>
+<td><code>dateDiff('day', a, b)</code></td>
+<td>Cách nhau mấy ranh giới ngày?</td>
+<td>Đếm <strong>ranh giới</strong> đã vượt qua: từ 23:59 tới 00:01 hôm sau là 1 ngày</td>
+</tr>
+<tr>
+<td><code>now()</code></td>
+<td>Thời gian hiện tại</td>
+<td>Không dùng làm thời gian sự kiện khi nạp dữ liệu</td>
+</tr>
+</tbody>
+</table>
+<p>Múi giờ có giờ mùa hè (DST) thì "một ngày" có thể dài 23 hoặc 25 giờ. Việt Nam không có DST, nhưng dữ liệu đa quốc gia thì có. Nguồn: <a href="https://clickhouse.com/docs/reference/functions/regular-functions/date-time-functions" target="_blank" rel="noopener">date/time functions</a>.</p>
+<h2 id="8-string-conditional-type-conversion">8. String, Conditional &amp; Type conversion</h2>
+<p><span id="string"></span>
+<span id="conditional"></span>
+<span id="type-conversion"></span></p>
+<p><strong>String.</strong> <code>length('Việt')</code> trả <strong>6</strong> (đếm byte), còn <code>lengthUTF8('Việt')</code> trả <strong>4</strong> (đếm ký tự). Tương tự, <code>substring</code> cắt theo byte, <code>substringUTF8</code> cắt theo ký tự. Với tiếng Việt luôn dùng bản <code>UTF8</code>, nếu không có thể cắt giữa một ký tự.</p>
+<p><strong>Conditional.</strong> Vì xử lý theo khối (vectorized), cách đơn giản nhất là tính <strong>cả hai nhánh</strong> trên toàn khối rồi chọn. Như vậy một nhánh có thể lỗi (chia cho 0, parse lỗi) ngay cả khi điều kiện không chọn nó. Để tránh, default <code>short_circuit_function_evaluation = 'enable'</code> cho <code>if</code>, <code>multiIf</code>, <code>and</code> và <code>or</code> <strong>chỉ tính nhánh được chọn</strong> với những hàm có thể lỗi hoặc tốn nặng. Hàm rẻ, không lỗi vẫn có thể được tính trên cả khối. Đặt <code>'force_enable'</code> thì áp dụng cho mọi hàm.</p>
+<p><strong>Type conversion.</strong> Có ba họ hàm với ba cách xử lý giá trị không hợp lệ:</p>
+<table>
+<thead>
+<tr>
+<th>Hàm</th>
+<th>Gặp <code>'abc'</code></th>
+<th>Dùng khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>toInt32('abc')</code></td>
+<td><strong>Lỗi</strong>, query dừng</td>
+<td>Dữ liệu phải sạch; lỗi là tín hiệu cần sửa</td>
+</tr>
+<tr>
+<td><code>toInt32OrZero('abc')</code></td>
+<td>0</td>
+<td>Chấp nhận 0 là "không biết", nhưng không phân biệt được với 0 thật</td>
+</tr>
+<tr>
+<td><code>toInt32OrNull('abc')</code></td>
+<td>NULL</td>
+<td>Cần biết dòng nào parse lỗi để đếm hoặc đẩy vào DLQ</td>
+</tr>
+</tbody>
+</table>
+<p><code>toInt32OrZero</code> trên dữ liệu nghiệp vụ dễ <strong>giấu lỗi</strong>: tổng tiền thiếu mà không ai biết. Ưu tiên <code>OrNull</code>, rồi đếm số NULL. Nguồn: <a href="https://clickhouse.com/docs/reference/functions/regular-functions/type-conversion-functions" target="_blank" rel="noopener">type conversion</a>, <a href="https://clickhouse.com/docs/reference/functions/regular-functions/json-functions" target="_blank" rel="noopener">JSON functions</a>.</p>
+<h2 id="9-trade-offs">9. Trade-offs</h2>
+<table>
+<thead>
+<tr>
+<th>Tính lúc</th>
+<th>Được</th>
+<th>Mất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Đọc</strong> (query trên dữ liệu thô)</td>
+<td>Linh hoạt; luôn đúng với dữ liệu hiện tại</td>
+<td>Scan lớn và state lớn mỗi lần</td>
+</tr>
+<tr>
+<td><strong>Ghi</strong> (MV + state)</td>
+<td>Đọc rất nhanh</td>
+<td>Ghi chậm hơn; phải backfill; không tự sửa khi nguồn sửa hay replay</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Giảm RAM aggregate bằng</th>
+<th>Đổi lại</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hàm xấp xỉ (<code>uniq</code> thay <code>uniqExact</code>)</td>
+<td>Sai số; phải được chấp nhận trong yêu cầu</td>
+</tr>
+<tr>
+<td>Ít nhóm hơn (grain thô hơn)</td>
+<td>Mất chi tiết</td>
+</tr>
+<tr>
+<td>Spill ra đĩa</td>
+<td>Chậm hơn; tốn đĩa tạm</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-tu-giang-tim-lo-hong-va-chuyen-giao">10. Tự giảng, tìm lỗ hổng và chuyển giao</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Giải thích cho đồng nghiệp vì sao <code>avg</code> phải lưu <code>(tổng, số lượng)</code>, dùng mô hình <code>add</code>/<code>merge</code>/<code>finalize</code>.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. State ở mục 1 và 3, đếm phân biệt và phân vị ở mục 4, mảng ở mục 6.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> gộp state <code>avg</code> của <code>[1, 1, 100]</code> với state của <code>[2]</code>. Kết quả là gì?</li>
+<li><strong>Bác bỏ:</strong> "Aggregate state gộp được, nên MV dùng AggregatingMergeTree chịu được replay."</li>
+<li><strong>Đổi điều kiện:</strong> MV có cả <code>uniqState(user_id)</code> và <code>sumState(amount)</code>. Một block bị insert hai lần. Cột nào sai?</li>
+<li><strong>Dự đoán:</strong> chạy <code>quantile(0.95)(latency)</code> hai lần trên cùng dữ liệu 10 triệu dòng. Hai kết quả có giống nhau không? Nếu báo cáo SLA cần lặp lại được thì sao?</li>
+<li><strong>Thiết kế:</strong> dashboard cần "số user phân biệt theo ngày" và "theo tháng", có 50 triệu user mỗi tháng. Lưu gì trong MV để có cả hai?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li>State thứ nhất là <code>(102, 3)</code>, state thứ hai là <code>(2, 1)</code>. Gộp lại được <code>(104, 4)</code>, và avg = <strong>26</strong>. Trung bình hai kết quả <code>(34 + 2) / 2 = 18</code> là sai.</li>
+<li><strong>Sai.</strong> Mergeable chỉ bảo đảm chia dữ liệu kiểu nào cũng ra cùng kết quả. Thêm cùng dữ liệu <strong>hai lần</strong> vẫn là hai đóng góp: <code>sumState</code>, <code>countState</code> và <code>avgState</code> đều sai. Chỉ các hàm idempotent (<code>max</code>, <code>min</code>, <code>uniq*</code>) mới không đổi khi replay.</li>
+<li>Cột <code>uniq</code> <strong>đúng</strong> (user đã đếm rồi), cột <code>sum</code> <strong>sai</strong> (cộng thêm một lần). Nguy hiểm là ai kiểm tra cột <code>uniq</code> sẽ tưởng không có replay. Kiểm tra replay phải dùng chỉ số không idempotent, như <code>count()</code> so với nguồn.</li>
+<li><strong>Có thể khác</strong>, vì <code>quantile</code> dùng reservoir sampling ngẫu nhiên với 8.192 mẫu. Báo cáo SLA cần lặp lại được thì dùng <code>quantileDeterministic(latency, seed_column)</code>, <code>quantileTDigest</code>, hoặc <code>quantileExact</code> nếu RAM cho phép. Ghi rõ hàm và sai số chấp nhận được trong định nghĩa SLA.</li>
+<li>Lưu <strong><code>uniqState(user_id)</code></strong> theo ngày trong <code>AggregatingMergeTree</code>. Theo tháng thì <code>uniqMerge</code> các state của 30 ngày. Kết quả đúng vì gộp state chứ không cộng 30 con số (cộng thì user hoạt động nhiều ngày bị đếm nhiều lần). Nếu cần chính xác tuyệt đối thì <code>uniqExactState</code>, nhưng 50 triệu user là vài GB mỗi state tháng. Cân nhắc <code>uniqCombined</code>. Nếu lưu sẵn kết quả <code>uniq</code> dạng số theo ngày thì <strong>không</strong> tính được tháng.</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại lời giải thích ở Bước 1. Sau đó thêm biến thể: thêm NULL vào dữ liệu, hoặc thêm một nhóm mới. Dự đoán <code>avg</code>, <code>count</code> và <code>uniq</code> thay đổi thế nào rồi kiểm chứng bằng query nhỏ.</p>
+</details>
+<p>Thực hành: <span class="ext" title="Có trong repository: docs/clickhouse/labs/02_mv_versions.sql">MV/version</span> và <span class="ext" title="Có trong repository: docs/clickhouse/labs/03_lifecycle.sql">lifecycle</span>. Trạng thái chạy ghi ở <a href="#doc-internals-lab">lab</a>.</p>

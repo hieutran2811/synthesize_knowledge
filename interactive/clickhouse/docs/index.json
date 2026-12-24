@@ -1,0 +1,2992 @@
+{
+ "source": "docs/clickhouse/*.md",
+ "docs": [
+  {
+   "key": "cluster-internals",
+   "file": "docs/clickhouse/clickhouse_cluster_internals.md",
+   "title": "ClickHouse cluster internals — routing, replication, Keeper và ranh giới ACK",
+   "sections": [
+    {
+     "id": "1-bon-vai-tro-va-ba-chuc-nang-khong-thay-the-nhau",
+     "level": 2,
+     "num": "1",
+     "text": "1. Bốn vai trò và ba chức năng không thay thế nhau"
+    },
+    {
+     "id": "2-keeper",
+     "level": 2,
+     "num": "2",
+     "text": "2. Keeper"
+    },
+    {
+     "id": "21-keeper-lam-gi",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Keeper làm gì"
+    },
+    {
+     "id": "22-cac-default-ang-nho",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Các default đáng nhớ"
+    },
+    {
+     "id": "23-hai-loai-quorum-khac-nhau",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 Hai loại quorum khác nhau"
+    },
+    {
+     "id": "3-mot-insert-i-qua-cluster",
+     "level": 2,
+     "num": "3",
+     "text": "3. Một INSERT đi qua cluster"
+    },
+    {
+     "id": "4-mat-session-keeper-bang-chuyen-readonly",
+     "level": 2,
+     "num": "4",
+     "text": "4. Mất session Keeper: bảng chuyển readonly"
+    },
+    {
+     "id": "5-oc-phan-tan-u-du-lieu-va-moi-toi-au",
+     "level": 2,
+     "num": "5",
+     "text": "5. Đọc phân tán: đủ dữ liệu và mới tới đâu"
+    },
+    {
+     "id": "51-uong-i-cua-mot-select-qua-bang-distributed",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Đường đi của một SELECT qua bảng Distributed"
+    },
+    {
+     "id": "52-chon-replica-nao-e-oc",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Chọn replica nào để đọc"
+    },
+    {
+     "id": "53-read-after-write-thay-ngay-cai-vua-ghi",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Read-after-write: thấy ngay cái vừa ghi"
+    },
+    {
+     "id": "54-phep-thu-phan-biet-lag-voi-loi-ghi",
+     "level": 3,
+     "num": "5.4",
+     "text": "5.4 Phép thử phân biệt lag với lỗi ghi"
+    },
+    {
+     "id": "6-ghi-phan-tan-va-ddl-phan-tan",
+     "level": 2,
+     "num": "6",
+     "text": "6. Ghi phân tán và DDL phân tán"
+    },
+    {
+     "id": "61-ghi-qua-distributed",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Ghi qua Distributed"
+    },
+    {
+     "id": "62-on-cluster-khong-phai-ong-thoi",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 ON CLUSTER: không phải đồng thời"
+    },
+    {
+     "id": "7-clickhouse-cloud-sharedmergetree-la-mo-hinh-khac",
+     "level": 2,
+     "num": "7",
+     "text": "7. ClickHouse Cloud: SharedMergeTree là mô hình khác"
+    },
+    {
+     "id": "8-ma-tran-loi",
+     "level": 2,
+     "num": "8",
+     "text": "8. Ma trận lỗi"
+    },
+    {
+     "id": "9-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "9",
+     "text": "9. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "10-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "10",
+     "text": "10. Tự giải thích theo Feynman"
+    }
+   ]
+  },
+  {
+   "key": "engines",
+   "file": "docs/clickhouse/clickhouse_engines.md",
+   "title": "ClickHouse Table Engines",
+   "sections": [
+    {
+     "id": "1-chon-y-nghia-du-lieu-truoc-ten-engine-sau",
+     "level": 2,
+     "num": "1",
+     "text": "1. Chọn ý nghĩa dữ liệu trước, tên engine sau"
+    },
+    {
+     "id": "2-mergetree-khong-gop-gi-ca",
+     "level": 2,
+     "num": "2",
+     "text": "2. MergeTree: không gộp gì cả"
+    },
+    {
+     "id": "3-replacingmergetree-giu-phien-ban-moi-nhat",
+     "level": 2,
+     "num": "3",
+     "text": "3. ReplacingMergeTree: giữ phiên bản mới nhất"
+    },
+    {
+     "id": "31-quy-tac-chinh-xac",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Quy tắc chính xác"
+    },
+    {
+     "id": "32-ba-cach-oc-latest",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Ba cách đọc \"latest\""
+    },
+    {
+     "id": "33-xoa-cot-is_deleted",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Xóa: cột is_deleted"
+    },
+    {
+     "id": "34-bon-bay-thuong-gap",
+     "level": 3,
+     "num": "3.4",
+     "text": "3.4 Bốn bẫy thường gặp"
+    },
+    {
+     "id": "4-summingmergetree-cong-don-ong-gop",
+     "level": 2,
+     "num": "4",
+     "text": "4. SummingMergeTree: cộng dồn đóng góp"
+    },
+    {
+     "id": "5-aggregatingmergetree-luu-trang-thai-tong-hop",
+     "level": 2,
+     "num": "5",
+     "text": "5. AggregatingMergeTree: lưu trạng thái tổng hợp"
+    },
+    {
+     "id": "51-vi-sao-can-state",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Vì sao cần \"state\""
+    },
+    {
+     "id": "52-simpleaggregatefunction-khi-ket-qua-cung-la-state",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 SimpleAggregateFunction: khi kết quả cũng là state"
+    },
+    {
+     "id": "53-mergeable-khong-co-nghia-la-idempotent",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Mergeable không có nghĩa là idempotent"
+    },
+    {
+     "id": "6-collapsingmergetree-va-versionedcollapsingmergetree",
+     "level": 2,
+     "num": "6",
+     "text": "6. CollapsingMergeTree và VersionedCollapsingMergeTree"
+    },
+    {
+     "id": "61-collapsingmergetree",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 CollapsingMergeTree"
+    },
+    {
+     "id": "62-versionedcollapsingmergetree",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 VersionedCollapsingMergeTree"
+    },
+    {
+     "id": "7-integration-engines",
+     "level": 2,
+     "num": "7",
+     "text": "7. Integration Engines"
+    },
+    {
+     "id": "8-special-engines",
+     "level": 2,
+     "num": "8",
+     "text": "8. Special Engines"
+    },
+    {
+     "id": "9-bang-chon-engine",
+     "level": 2,
+     "num": "9",
+     "text": "9. Bảng chọn engine"
+    },
+    {
+     "id": "10-vi-sao-gop-khi-merge-thay-vi-sua-khi-ghi",
+     "level": 2,
+     "num": "10",
+     "text": "10. Vì sao \"gộp khi merge\" thay vì \"sửa khi ghi\""
+    },
+    {
+     "id": "11-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Tự giải thích theo Feynman"
+    }
+   ]
+  },
+  {
+   "key": "functions",
+   "file": "docs/clickhouse/clickhouse_functions.md",
+   "title": "ClickHouse Functions & Aggregate Combinators",
+   "sections": [
+    {
+     "id": "1-vi-sao-function-quan-trong",
+     "level": 2,
+     "num": "1",
+     "text": "1. Vì sao function quan trọng"
+    },
+    {
+     "id": "2-aggregate-combinators",
+     "level": 2,
+     "num": "2",
+     "text": "2. Aggregate Combinators"
+    },
+    {
+     "id": "3-mo-hinh-state-merge",
+     "level": 2,
+     "num": "3",
+     "text": "3. Mô hình -State / -Merge"
+    },
+    {
+     "id": "31-state-la-mot-gia-tri-luu-uoc",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 State là một giá trị lưu được"
+    },
+    {
+     "id": "32-ket-hop-voi-mv-va-aggregatingmergetree",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Kết hợp với MV và AggregatingMergeTree"
+    },
+    {
+     "id": "33-mergeable-khong-co-nghia-la-idempotent",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Mergeable không có nghĩa là idempotent"
+    },
+    {
+     "id": "4-catalog-ham-aggregate",
+     "level": 2,
+     "num": "4",
+     "text": "4. Catalog hàm aggregate"
+    },
+    {
+     "id": "41-em-phan-biet",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Đếm phân biệt"
+    },
+    {
+     "id": "42-phan-vi-percentile",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Phân vị (percentile)"
+    },
+    {
+     "id": "43-chon-dong-top-n-gom-gia-tri",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 Chọn dòng, top N, gom giá trị"
+    },
+    {
+     "id": "44-thong-ke",
+     "level": 3,
+     "num": "4.4",
+     "text": "4.4 Thống kê"
+    },
+    {
+     "id": "5-funnel-sequence-analytics",
+     "level": 2,
+     "num": "5",
+     "text": "5. Funnel & Sequence analytics"
+    },
+    {
+     "id": "6-higher-order-array-functions",
+     "level": 2,
+     "num": "6",
+     "text": "6. Higher-order Array Functions"
+    },
+    {
+     "id": "7-datetime-functions",
+     "level": 2,
+     "num": "7",
+     "text": "7. Date/Time functions"
+    },
+    {
+     "id": "8-string-conditional-type-conversion",
+     "level": 2,
+     "num": "8",
+     "text": "8. String, Conditional & Type conversion"
+    },
+    {
+     "id": "9-trade-offs",
+     "level": 2,
+     "num": "9",
+     "text": "9. Trade-offs"
+    },
+    {
+     "id": "10-tu-giang-tim-lo-hong-va-chuyen-giao",
+     "level": 2,
+     "num": "10",
+     "text": "10. Tự giảng, tìm lỗ hổng và chuyển giao"
+    }
+   ]
+  },
+  {
+   "key": "fundamentals",
+   "file": "docs/clickhouse/clickhouse_fundamentals.md",
+   "title": "ClickHouse Fundamentals",
+   "sections": [
+    {
+     "id": "1-clickhouse-giai-bai-toan-gi",
+     "level": 2,
+     "num": "1",
+     "text": "1. ClickHouse giải bài toán gì?"
+    },
+    {
+     "id": "2-bon-y-tuong-tao-ra-toc-o-va-cai-gia-cua-tung-y-tuong",
+     "level": 2,
+     "num": "2",
+     "text": "2. Bốn ý tưởng tạo ra tốc độ, và cái giá của từng ý tưởng"
+    },
+    {
+     "id": "3-khi-nao-nen-va-khong-nen-chon-clickhouse",
+     "level": 2,
+     "num": "3",
+     "text": "3. Khi nào nên và không nên chọn ClickHouse"
+    },
+    {
+     "id": "4-tu-create-table-toi-file-tren-ia",
+     "level": 2,
+     "num": "4",
+     "text": "4. Từ CREATE TABLE tới file trên đĩa"
+    },
+    {
+     "id": "41-mot-bang-hoan-chinh",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Một bảng hoàn chỉnh"
+    },
+    {
+     "id": "42-moi-insert-tao-part-moi",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Mỗi INSERT tạo part mới"
+    },
+    {
+     "id": "43-ben-trong-mot-part",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 Bên trong một part"
+    },
+    {
+     "id": "5-index-thua-bo-qua-du-lieu-ma-khong-oc-no",
+     "level": 2,
+     "num": "5",
+     "text": "5. Index thưa: bỏ qua dữ liệu mà không đọc nó"
+    },
+    {
+     "id": "51-granule-on-vi-chon-e-oc",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Granule: đơn vị chọn để đọc"
+    },
+    {
+     "id": "52-lan-mot-query-bang-tay",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Lần một query bằng tay"
+    },
+    {
+     "id": "53-khi-index-khong-giup-uoc-nhieu",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Khi index không giúp được nhiều"
+    },
+    {
+     "id": "6-uong-i-cua-mot-select",
+     "level": 2,
+     "num": "6",
+     "text": "6. Đường đi của một SELECT"
+    },
+    {
+     "id": "7-update-va-delete-vi-sao-khac-oltp",
+     "level": 2,
+     "num": "7",
+     "text": "7. UPDATE và DELETE: vì sao khác OLTP"
+    },
+    {
+     "id": "8-nhieu-may-shard-replica-va-keeper",
+     "level": 2,
+     "num": "8",
+     "text": "8. Nhiều máy: shard, replica và Keeper"
+    },
+    {
+     "id": "9-ban-o-nhan-qua-mot-trang",
+     "level": 2,
+     "num": "9",
+     "text": "9. Bản đồ nhân quả một trang"
+    },
+    {
+     "id": "10-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "10",
+     "text": "10. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "11-thu-tren-may-cua-ban-tuy-chon",
+     "level": 2,
+     "num": "11",
+     "text": "11. Thử trên máy của bạn (tùy chọn)"
+    },
+    {
+     "id": "12-hoc-tiep",
+     "level": 2,
+     "num": "12",
+     "text": "12. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "ingestion-formats",
+   "file": "docs/clickhouse/clickhouse_ingestion_formats.md",
+   "title": "ClickHouse Data Ingestion & Formats",
+   "sections": [
+    {
+     "id": "1-write-path-vi-sao-batch-quan-trong",
+     "level": 2,
+     "num": "1",
+     "text": "1. Write path & vì sao batch quan trọng"
+    },
+    {
+     "id": "2-batch-insert",
+     "level": 2,
+     "num": "2",
+     "text": "2. Batch insert"
+    },
+    {
+     "id": "21-hai-nguong-so-dong-va-tuoi",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Hai ngưỡng: số dòng và tuổi"
+    },
+    {
+     "id": "22-o-tre-cong-don-qua-nhieu-tang",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Độ trễ cộng dồn qua nhiều tầng"
+    },
+    {
+     "id": "23-hop-ong-cua-mot-batch",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 Hợp đồng của một batch"
+    },
+    {
+     "id": "3-async-insert",
+     "level": 2,
+     "num": "3",
+     "text": "3. Async Insert"
+    },
+    {
+     "id": "4-cac-cach-insert",
+     "level": 2,
+     "num": "4",
+     "text": "4. Các cách INSERT"
+    },
+    {
+     "id": "5-inputoutput-formats",
+     "level": 2,
+     "num": "5",
+     "text": "5. Input/Output Formats"
+    },
+    {
+     "id": "6-format-settings-error-tolerance",
+     "level": 2,
+     "num": "6",
+     "text": "6. Format settings & error tolerance"
+    },
+    {
+     "id": "61-cac-default-lang-le-thay-oi-du-lieu",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Các default lặng lẽ thay đổi dữ liệu"
+    },
+    {
+     "id": "62-chap-nhan-loi-mot-cach-co-kiem-soat",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 Chấp nhận lỗi một cách có kiểm soát"
+    },
+    {
+     "id": "7-clickhouse-client-clickhouse-local",
+     "level": 2,
+     "num": "7",
+     "text": "7. clickhouse-client & clickhouse-local"
+    },
+    {
+     "id": "8-insert-deduplication",
+     "level": 2,
+     "num": "8",
+     "text": "8. Insert deduplication"
+    },
+    {
+     "id": "9-schema-inference-default-columns",
+     "level": 2,
+     "num": "9",
+     "text": "9. Schema inference & DEFAULT columns"
+    },
+    {
+     "id": "91-schema-inference",
+     "level": 3,
+     "num": "9.1",
+     "text": "9.1 Schema inference"
+    },
+    {
+     "id": "92-cot-tinh-luc-insert",
+     "level": 3,
+     "num": "9.2",
+     "text": "9.2 Cột tính lúc insert"
+    },
+    {
+     "id": "10-trade-offs-best-practices",
+     "level": 2,
+     "num": "10",
+     "text": "10. Trade-offs & Best Practices"
+    },
+    {
+     "id": "best-practices",
+     "level": 3,
+     "num": null,
+     "text": "Best practices"
+    },
+    {
+     "id": "trade-offs",
+     "level": 3,
+     "num": null,
+     "text": "Trade-offs"
+    },
+    {
+     "id": "11-vong-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Vòng Feynman"
+    }
+   ]
+  },
+  {
+   "key": "internals-lab",
+   "file": "docs/clickhouse/clickhouse_internals_lab.md",
+   "title": "ClickHouse internals lab — dự đoán, quan sát và giải thích",
+   "sections": [
+    {
+     "id": "1-pham-vi-va-chuan-bi",
+     "level": 2,
+     "num": "1",
+     "text": "1. Phạm vi và chuẩn bị"
+    },
+    {
+     "id": "2-cac-kich-ban-va-invariant",
+     "level": 2,
+     "num": "2",
+     "text": "2. Các kịch bản và invariant"
+    },
+    {
+     "id": "3-oc-explain-va-o-performance",
+     "level": 2,
+     "num": "3",
+     "text": "3. Đọc EXPLAIN và đo performance"
+    },
+    {
+     "id": "4-fault-cluster-va-nhung-ca-con-cho",
+     "level": 2,
+     "num": "4",
+     "text": "4. Fault cluster và những ca còn chờ"
+    },
+    {
+     "id": "5-output-va-cach-dien-giai",
+     "level": 2,
+     "num": "5",
+     "text": "5. Output và cách diễn giải"
+    },
+    {
+     "id": "quan-sat-that-ngay-2026-12-10",
+     "level": 3,
+     "num": null,
+     "text": "Quan sát thật ngày 2026-12-10"
+    },
+    {
+     "id": "6-tu-giang-va-bai-chuyen-giao",
+     "level": 2,
+     "num": "6",
+     "text": "6. Tự giảng và bài chuyển giao"
+    },
+    {
+     "id": "7-thu-don-va-khoi-phuc",
+     "level": 2,
+     "num": "7",
+     "text": "7. Thu dọn và khôi phục"
+    }
+   ]
+  },
+  {
+   "key": "lifecycle-internals",
+   "file": "docs/clickhouse/clickhouse_lifecycle_internals.md",
+   "title": "ClickHouse lifecycle — MV, mutation, TTL và trạng thái đã xóa",
+   "sections": [
+    {
+     "id": "1-incremental-mv-chi-nhin-thay-block-moi",
+     "level": 2,
+     "num": "1",
+     "text": "1. Incremental MV chỉ nhìn thấy block mới"
+    },
+    {
+     "id": "11-co-che",
+     "level": 3,
+     "num": "1.1",
+     "text": "1.1 Cơ chế"
+    },
+    {
+     "id": "12-lan-vi-du-cdc-i-qua-mv-cong-tong",
+     "level": 3,
+     "num": "1.2",
+     "text": "1.2 Lần ví dụ: CDC đi qua MV cộng tổng"
+    },
+    {
+     "id": "13-ba-cach-lam-ung",
+     "level": 3,
+     "num": "1.3",
+     "text": "1.3 Ba cách làm đúng"
+    },
+    {
+     "id": "14-mv-co-join",
+     "level": 3,
+     "num": "1.4",
+     "text": "1.4 MV có JOIN"
+    },
+    {
+     "id": "15-loi-mot-nhanh-mv",
+     "level": 3,
+     "num": "1.5",
+     "text": "1.5 Lỗi một nhánh MV"
+    },
+    {
+     "id": "2-backfill-dung-bang-ich-cho-du-lieu-a-co",
+     "level": 2,
+     "num": "2",
+     "text": "2. Backfill: dựng bảng đích cho dữ liệu đã có"
+    },
+    {
+     "id": "3-mutation-alter-update-va-alter-delete",
+     "level": 2,
+     "num": "3",
+     "text": "3. Mutation: ALTER UPDATE và ALTER DELETE"
+    },
+    {
+     "id": "31-co-che",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Cơ chế"
+    },
+    {
+     "id": "32-gioi-han-va-bay",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Giới hạn và bẫy"
+    },
+    {
+     "id": "33-alter-khac-khong-phai-luc-nao-cung-viet-lai-du-lieu",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 ALTER khác không phải lúc nào cũng viết lại dữ liệu"
+    },
+    {
+     "id": "4-lightweight-delete-va-lightweight-update",
+     "level": 2,
+     "num": "4",
+     "text": "4. Lightweight DELETE và lightweight UPDATE"
+    },
+    {
+     "id": "41-lightweight-delete",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Lightweight DELETE"
+    },
+    {
+     "id": "42-lightweight-update-beta-trong-258",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Lightweight UPDATE (BETA trong 25.8)"
+    },
+    {
+     "id": "43-khong-hien-khi-select-khac-a-xoa-khoi-moi-noi",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 \"Không hiện khi SELECT\" khác \"đã xóa khỏi mọi nơi\""
+    },
+    {
+     "id": "5-ttl-ieu-kien-het-han-khong-phai-ong-ho-hen-gio",
+     "level": 2,
+     "num": "5",
+     "text": "5. TTL: điều kiện hết hạn, không phải đồng hồ hẹn giờ"
+    },
+    {
+     "id": "51-co-che",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Cơ chế"
+    },
+    {
+     "id": "52-hai-toi-uu-hay-quen",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Hai tối ưu hay quên"
+    },
+    {
+     "id": "6-tombstone-va-du-lieu-bi-gui-lai-muon",
+     "level": 2,
+     "num": "6",
+     "text": "6. Tombstone và dữ liệu bị gửi lại muộn"
+    },
+    {
+     "id": "61-vi-sao-khong-uoc-xoa-tombstone-som",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Vì sao không được xóa tombstone sớm"
+    },
+    {
+     "id": "62-ieu-kien-an-toan-e-don",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 Điều kiện an toàn để dọn"
+    },
+    {
+     "id": "7-chon-co-che",
+     "level": 2,
+     "num": "7",
+     "text": "7. Chọn cơ chế"
+    },
+    {
+     "id": "8-bang-trieu-chung",
+     "level": 2,
+     "num": "8",
+     "text": "8. Bảng triệu chứng"
+    },
+    {
+     "id": "9-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "9",
+     "text": "9. Tự giải thích theo Feynman"
+    }
+   ]
+  },
+  {
+   "key": "measurements",
+   "file": "docs/clickhouse/clickhouse_measurements.md",
+   "title": "ClickHouse — số đo tham chiếu cho các trade-off",
+   "sections": [
+    {
+     "id": "cach-oc-trang-nay",
+     "level": 2,
+     "num": null,
+     "text": "Cách đọc trang này"
+    },
+    {
+     "id": "e0-thuc-hanh-o-fundamentals-chay-that",
+     "level": 2,
+     "num": "E0",
+     "text": "E0. Thực hành ở Fundamentals chạy thật"
+    },
+    {
+     "id": "e1-kich-thuoc-batch",
+     "level": 2,
+     "num": "E1",
+     "text": "E1. Kích thước batch"
+    },
+    {
+     "id": "e2-async-insert",
+     "level": 2,
+     "num": "E2",
+     "text": "E2. Async insert"
+    },
+    {
+     "id": "e3-thu-tu-khoa-tenant-truoc-hay-thoi-gian-truoc",
+     "level": 2,
+     "num": "E3",
+     "text": "E3. Thứ tự khóa: tenant trước hay thời gian trước"
+    },
+    {
+     "id": "e4-group-by-so-nhom-va-spill",
+     "level": 2,
+     "num": "E4",
+     "text": "E4. GROUP BY: số nhóm và spill"
+    },
+    {
+     "id": "e4b-mo-hinh-ram-theo-so-luong-o-tren-mergetree",
+     "level": 2,
+     "num": "E4b",
+     "text": "E4b. Mô hình RAM theo số luồng, đo trên MergeTree"
+    },
+    {
+     "id": "e5-em-phan-biet-chinh-xac-hay-xap-xi",
+     "level": 2,
+     "num": "E5",
+     "text": "E5. Đếm phân biệt: chính xác hay xấp xỉ"
+    },
+    {
+     "id": "e6-oc-trang-thai-moi-nhat-thuong-final-argmax",
+     "level": 2,
+     "num": "E6",
+     "text": "E6. Đọc trạng thái mới nhất: thường, FINAL, argMax"
+    },
+    {
+     "id": "e7-bloom-filter-gia-tri-hiem-va-gia-tri-pho-bien",
+     "level": 2,
+     "num": "E7",
+     "text": "E7. Bloom filter: giá trị hiếm và giá trị phổ biến"
+    },
+    {
+     "id": "e8-null-va-field-la-khi-nap",
+     "level": 2,
+     "num": "E8",
+     "text": "E8. NULL và field lạ khi nạp"
+    },
+    {
+     "id": "e9-join-build-side-va-thuat-toan",
+     "level": 2,
+     "num": "E9",
+     "text": "E9. JOIN: build side và thuật toán"
+    },
+    {
+     "id": "tom-tat-o-lon-cua-tung-anh-oi",
+     "level": 2,
+     "num": null,
+     "text": "Tóm tắt: độ lớn của từng đánh đổi"
+    },
+    {
+     "id": "tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": null,
+     "text": "Tự giải thích theo Feynman"
+    },
+    {
+     "id": "nguon-va-buoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Nguồn và bước tiếp"
+    }
+   ]
+  },
+  {
+   "key": "operations",
+   "file": "docs/clickhouse/clickhouse_operations.md",
+   "title": "ClickHouse Operations",
+   "sections": [
+    {
+     "id": "1-replication-replicatedmergetree",
+     "level": 2,
+     "num": "1",
+     "text": "1. Replication – ReplicatedMergeTree"
+    },
+    {
+     "id": "11-how-replication-works",
+     "level": 3,
+     "num": "1.1",
+     "text": "1.1 How Replication Works"
+    },
+    {
+     "id": "12-replicatedmergetree-setup",
+     "level": 3,
+     "num": "1.2",
+     "text": "1.2 ReplicatedMergeTree Setup"
+    },
+    {
+     "id": "13-replication-status-lag",
+     "level": 3,
+     "num": "1.3",
+     "text": "1.3 Replication Status & Lag"
+    },
+    {
+     "id": "14-handling-readonly-mode",
+     "level": 3,
+     "num": "1.4",
+     "text": "1.4 Handling Readonly Mode"
+    },
+    {
+     "id": "2-sharding-distributed-tables",
+     "level": 2,
+     "num": "2",
+     "text": "2. Sharding & Distributed Tables"
+    },
+    {
+     "id": "3-on-cluster-distributed-ddl",
+     "level": 2,
+     "num": "3",
+     "text": "3. ON CLUSTER – Distributed DDL"
+    },
+    {
+     "id": "4-backup-recovery",
+     "level": 2,
+     "num": "4",
+     "text": "4. Backup & Recovery"
+    },
+    {
+     "id": "41-backup-restore-v224",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 BACKUP / RESTORE (v22.4+)"
+    },
+    {
+     "id": "42-freeze-hardlink-snapshot",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 FREEZE – Hardlink Snapshot"
+    },
+    {
+     "id": "43-clickhouse-backup-tool",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 clickhouse-backup Tool"
+    },
+    {
+     "id": "44-replica-khong-phai-backup",
+     "level": 3,
+     "num": "4.4",
+     "text": "4.4 Replica không phải backup"
+    },
+    {
+     "id": "5-alter-mutations",
+     "level": 2,
+     "num": "5",
+     "text": "5. ALTER & Mutations"
+    },
+    {
+     "id": "6-system-tables-observability",
+     "level": 2,
+     "num": "6",
+     "text": "6. System Tables – Observability"
+    },
+    {
+     "id": "7-monitoring-prometheus-grafana",
+     "level": 2,
+     "num": "7",
+     "text": "7. Monitoring – Prometheus & Grafana"
+    },
+    {
+     "id": "bat-endpoint",
+     "level": 3,
+     "num": null,
+     "text": "Bật endpoint"
+    },
+    {
+     "id": "metric-nen-canh-bao",
+     "level": 3,
+     "num": null,
+     "text": "Metric nên cảnh báo"
+    },
+    {
+     "id": "upgrade-va-uong-quay-lai",
+     "level": 3,
+     "num": null,
+     "text": "Upgrade và đường quay lại"
+    },
+    {
+     "id": "8-tu-giang-va-tinh-huong-moi",
+     "level": 2,
+     "num": "8",
+     "text": "8. Tự giảng và tình huống mới"
+    }
+   ]
+  },
+  {
+   "key": "performance",
+   "file": "docs/clickhouse/clickhouse_performance.md",
+   "title": "ClickHouse Performance Optimization",
+   "sections": [
+    {
+     "id": "1-primary-key-cong-cu-manh-nhat-chi-chon-uoc-mot-lan",
+     "level": 2,
+     "num": "1",
+     "text": "1. Primary key: công cụ mạnh nhất, chỉ chọn được một lần"
+    },
+    {
+     "id": "11-nhac-lai-co-che",
+     "level": 3,
+     "num": "1.1",
+     "text": "1.1 Nhắc lại cơ chế"
+    },
+    {
+     "id": "12-quy-trinh-chon-key",
+     "level": 3,
+     "num": "1.2",
+     "text": "1.2 Quy trình chọn key"
+    },
+    {
+     "id": "13-vi-du-bang-so-tu-lab",
+     "level": 3,
+     "num": "1.3",
+     "text": "1.3 Ví dụ bằng số từ lab"
+    },
+    {
+     "id": "2-skip-indexes-secondary-indexes",
+     "level": 2,
+     "num": "2",
+     "text": "2. Skip Indexes – Secondary Indexes"
+    },
+    {
+     "id": "21-co-che-tom-tat-tung-vung",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Cơ chế: tóm tắt từng vùng"
+    },
+    {
+     "id": "22-phan-bo-du-lieu-quyet-inh-tat-ca",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Phân bố dữ liệu quyết định tất cả"
+    },
+    {
+     "id": "23-cac-loai-index",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 Các loại index"
+    },
+    {
+     "id": "24-kiem-chung",
+     "level": 3,
+     "num": "2.4",
+     "text": "2.4 Kiểm chứng"
+    },
+    {
+     "id": "3-partitioning-strategy",
+     "level": 2,
+     "num": "3",
+     "text": "3. Partitioning Strategy"
+    },
+    {
+     "id": "4-materialized-views-incremental-aggregation",
+     "level": 2,
+     "num": "4",
+     "text": "4. Materialized Views – Incremental Aggregation"
+    },
+    {
+     "id": "y-tuong-tinh-luc-ghi-e-oc-nhanh",
+     "level": 3,
+     "num": null,
+     "text": "Ý tưởng: tính lúc ghi để đọc nhanh"
+    },
+    {
+     "id": "chi-phi-chuyen-i-au",
+     "level": 3,
+     "num": null,
+     "text": "Chi phí chuyển đi đâu"
+    },
+    {
+     "id": "5-projections-alternative-sort-orders",
+     "level": 2,
+     "num": "5",
+     "text": "5. Projections – Alternative Sort Orders"
+    },
+    {
+     "id": "y-tuong-mot-bang-hai-thu-tu-luu",
+     "level": 3,
+     "num": null,
+     "text": "Ý tưởng: một bảng, hai thứ tự lưu"
+    },
+    {
+     "id": "projection-hay-bang-phu",
+     "level": 3,
+     "num": null,
+     "text": "Projection hay bảng phụ?"
+    },
+    {
+     "id": "6-query-profiling-optimization",
+     "level": 2,
+     "num": "6",
+     "text": "6. Query Profiling & Optimization"
+    },
+    {
+     "id": "61-quy-trinh-o-co-the-bac-bo",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Quy trình đo có thể bác bỏ"
+    },
+    {
+     "id": "62-cong-cu",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 Công cụ"
+    },
+    {
+     "id": "63-join-nang",
+     "level": 3,
+     "num": "6.3",
+     "text": "6.3 JOIN nặng"
+    },
+    {
+     "id": "7-memory-parallelism-settings",
+     "level": 2,
+     "num": "7",
+     "text": "7. Memory & Parallelism Settings"
+    },
+    {
+     "id": "8-bang-chon-cong-cu",
+     "level": 2,
+     "num": "8",
+     "text": "8. Bảng chọn công cụ"
+    },
+    {
+     "id": "9-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "9",
+     "text": "9. Tự giải thích theo Feynman"
+    }
+   ]
+  },
+  {
+   "key": "production",
+   "file": "docs/clickhouse/clickhouse_production.md",
+   "title": "ClickHouse Production Patterns",
+   "sections": [
+    {
+     "id": "1-schema-design-wide-table-vs-star-schema",
+     "level": 2,
+     "num": "1",
+     "text": "1. Schema Design – Wide Table vs Star Schema"
+    },
+    {
+     "id": "11-wide-denormalized-table-clickhouse-best-practice",
+     "level": 3,
+     "num": "1.1",
+     "text": "1.1 Wide (Denormalized) Table – ClickHouse Best Practice"
+    },
+    {
+     "id": "12-star-schema-when-joins-are-acceptable",
+     "level": 3,
+     "num": "1.2",
+     "text": "1.2 Star Schema (when JOINs are acceptable)"
+    },
+    {
+     "id": "13-column-design-best-practices",
+     "level": 3,
+     "num": "1.3",
+     "text": "1.3 Column Design Best Practices"
+    },
+    {
+     "id": "2-deduplication-strategies",
+     "level": 2,
+     "num": "2",
+     "text": "2. Deduplication Strategies"
+    },
+    {
+     "id": "21-replay-safe-ingestion-va-pham-vi-bao-am",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Replay-safe ingestion và phạm vi bảo đảm"
+    },
+    {
+     "id": "22-pre-deduplication-in-pipeline",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Pre-deduplication in Pipeline"
+    },
+    {
+     "id": "3-kafka-clickhouse-pipeline",
+     "level": 2,
+     "num": "3",
+     "text": "3. Kafka → ClickHouse Pipeline"
+    },
+    {
+     "id": "31-production-architecture",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Production Architecture"
+    },
+    {
+     "id": "32-ngan-sach-o-tre-cho-p95-10-giay",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Ngân sách độ trễ cho p95 ≤ 10 giây"
+    },
+    {
+     "id": "33-production-kafka-integration",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Production Kafka Integration"
+    },
+    {
+     "id": "34-error-handling",
+     "level": 3,
+     "num": "3.4",
+     "text": "3.4 Error Handling"
+    },
+    {
+     "id": "4-s3-tiered-storage-data-lake",
+     "level": 2,
+     "num": "4",
+     "text": "4. S3 Tiered Storage & Data Lake"
+    },
+    {
+     "id": "41-hot-cold-archive-tiering",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Hot-Cold-Archive Tiering"
+    },
+    {
+     "id": "42-s3-as-data-lake-external-tables",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 S3 as Data Lake (external tables)"
+    },
+    {
+     "id": "5-integration-dbt-superset-spark",
+     "level": 2,
+     "num": "5",
+     "text": "5. Integration – dbt, Superset, Spark"
+    },
+    {
+     "id": "6-multi-tenancy-patterns",
+     "level": 2,
+     "num": "6",
+     "text": "6. Multi-tenancy Patterns"
+    },
+    {
+     "id": "61-schema-per-tenant-vs-shared-table",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Schema-per-Tenant vs Shared Table"
+    },
+    {
+     "id": "62-quota-resource-limits",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 Quota & Resource Limits"
+    },
+    {
+     "id": "7-cost-optimization",
+     "level": 2,
+     "num": "7",
+     "text": "7. Cost Optimization"
+    },
+    {
+     "id": "71-storage-optimization",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Storage Optimization"
+    },
+    {
+     "id": "72-compute-optimization",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 Compute Optimization"
+    },
+    {
+     "id": "8-real-world-use-cases",
+     "level": 2,
+     "num": "8",
+     "text": "8. Real-world Use Cases"
+    },
+    {
+     "id": "trade-offs-summary",
+     "level": 2,
+     "num": null,
+     "text": "Trade-offs Summary"
+    },
+    {
+     "id": "9-feynman-va-capstone",
+     "level": 2,
+     "num": "9",
+     "text": "9. Feynman và capstone"
+    }
+   ]
+  },
+  {
+   "key": "query-execution",
+   "file": "docs/clickhouse/clickhouse_query_execution.md",
+   "title": "ClickHouse Query Execution Internals & Troubleshooting",
+   "sections": [
+    {
+     "id": "1-tu-sql-toi-cac-buoc-thuc-thi",
+     "level": 2,
+     "num": "1",
+     "text": "1. Từ SQL tới các bước thực thi"
+    },
+    {
+     "id": "11-bon-giai-oan",
+     "level": 3,
+     "num": "1.1",
+     "text": "1.1 Bốn giai đoạn"
+    },
+    {
+     "id": "12-pipeline-mot-day-chuyen-co-nhanh",
+     "level": 3,
+     "num": "1.2",
+     "text": "1.2 Pipeline: một dây chuyền có nhánh"
+    },
+    {
+     "id": "13-vectorized-execution",
+     "level": 3,
+     "num": "1.3",
+     "text": "1.3 Vectorized execution"
+    },
+    {
+     "id": "2-group-by-ben-trong-hash-table-chuyen-biet",
+     "level": 2,
+     "num": "2",
+     "text": "2. GROUP BY bên trong: hash table chuyên biệt"
+    },
+    {
+     "id": "21-aggregate-state",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Aggregate state"
+    },
+    {
+     "id": "22-hash-table-uoc-chon-theo-kieu-khoa",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Hash table được chọn theo kiểu khóa"
+    },
+    {
+     "id": "23-two-level-chia-256-ngan-e-gop-song-song",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 Two-level: chia 256 ngăn để gộp song song"
+    },
+    {
+     "id": "24-mo-hinh-ram-va-spill",
+     "level": 3,
+     "num": "2.4",
+     "text": "2.4 Mô hình RAM và spill"
+    },
+    {
+     "id": "3-prewhere-oc-cot-loc-truoc",
+     "level": 2,
+     "num": "3",
+     "text": "3. PREWHERE: đọc cột lọc trước"
+    },
+    {
+     "id": "4-join",
+     "level": 2,
+     "num": "4",
+     "text": "4. JOIN"
+    },
+    {
+     "id": "41-hash-join-mac-inh",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Hash join: mặc định"
+    },
+    {
+     "id": "42-chon-thuat-toan",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Chọn thuật toán"
+    },
+    {
+     "id": "43-bay-ve-nghia-truoc-bay-ve-toc-o",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 Bẫy về nghĩa, trước bẫy về tốc độ"
+    },
+    {
+     "id": "5-query-phan-tan-in-va-join-qua-nhieu-shard",
+     "level": 2,
+     "num": "5",
+     "text": "5. Query phân tán: IN và JOIN qua nhiều shard"
+    },
+    {
+     "id": "6-query-cache",
+     "level": 2,
+     "num": "6",
+     "text": "6. Query cache"
+    },
+    {
+     "id": "7-chan-oan-oc-nhieu-hay-xu-ly-nang",
+     "level": 2,
+     "num": "7",
+     "text": "7. Chẩn đoán: đọc nhiều hay xử lý nặng?"
+    },
+    {
+     "id": "71-hai-cau-hoi-au-tien",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Hai câu hỏi đầu tiên"
+    },
+    {
+     "id": "72-bang-trieu-chung",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 Bảng triệu chứng"
+    },
+    {
+     "id": "8-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "8",
+     "text": "8. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "9-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "9",
+     "text": "9. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "10-thuc-nghiem-va-hoc-tiep",
+     "level": 2,
+     "num": "10",
+     "text": "10. Thực nghiệm và học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "reasoning-cases",
+   "file": "docs/clickhouse/clickhouse_reasoning_cases.md",
+   "title": "ClickHouse — phân tích hành vi và lựa chọn giải pháp",
+   "sections": [
+    {
+     "id": "cach-lam-moi-tinh-huong",
+     "level": 2,
+     "num": null,
+     "text": "Cách làm mỗi tình huống"
+    },
+    {
+     "id": "1-tinh-huong-a-throughput-khong-oi-nhung-he-thong-ngay-cang-kho-van-hanh",
+     "level": 2,
+     "num": "1",
+     "text": "1. Tình huống A: throughput không đổi nhưng hệ thống ngày càng khó vận hành"
+    },
+    {
+     "id": "du-kien",
+     "level": 3,
+     "num": null,
+     "text": "Dữ kiện"
+    },
+    {
+     "id": "nhiem-vu",
+     "level": 3,
+     "num": null,
+     "text": "Nhiệm vụ"
+    },
+    {
+     "id": "2-tinh-huong-b-chon-layout-cho-hai-nhom-truy-van",
+     "level": 2,
+     "num": "2",
+     "text": "2. Tình huống B: chọn layout cho hai nhóm truy vấn"
+    },
+    {
+     "id": "du-kien_1",
+     "level": 3,
+     "num": null,
+     "text": "Dữ kiện"
+    },
+    {
+     "id": "nhiem-vu_1",
+     "level": 3,
+     "num": null,
+     "text": "Nhiệm vụ"
+    },
+    {
+     "id": "bien-the-khong-co-loi-giai-mau",
+     "level": 3,
+     "num": null,
+     "text": "Biến thể không có lời giải mẫu"
+    },
+    {
+     "id": "3-tinh-huong-c-so-lieu-can-trang-thai-moi-nhat",
+     "level": 2,
+     "num": "3",
+     "text": "3. Tình huống C: số liệu cần \"trạng thái mới nhất\""
+    },
+    {
+     "id": "du-kien_2",
+     "level": 3,
+     "num": null,
+     "text": "Dữ kiện"
+    },
+    {
+     "id": "nhiem-vu_2",
+     "level": 3,
+     "num": null,
+     "text": "Nhiệm vụ"
+    },
+    {
+     "id": "tu-chay-phan-vi-du",
+     "level": 3,
+     "num": null,
+     "text": "Tự chạy phản ví dụ"
+    },
+    {
+     "id": "bien-the-khong-co-loi-giai-mau_1",
+     "level": 3,
+     "num": null,
+     "text": "Biến thể không có lời giải mẫu"
+    },
+    {
+     "id": "4-tinh-huong-d-co-nen-dung-clickhouse-khong",
+     "level": 2,
+     "num": "4",
+     "text": "4. Tình huống D: có nên dùng ClickHouse không?"
+    },
+    {
+     "id": "du-kien_3",
+     "level": 3,
+     "num": null,
+     "text": "Dữ kiện"
+    },
+    {
+     "id": "nhiem-vu_3",
+     "level": 3,
+     "num": null,
+     "text": "Nhiệm vụ"
+    },
+    {
+     "id": "5-cach-anh-gia-ban-phan-tich-cua-minh",
+     "level": 2,
+     "num": "5",
+     "text": "5. Cách đánh giá bản phân tích của mình"
+    }
+   ]
+  },
+  {
+   "key": "security",
+   "file": "docs/clickhouse/clickhouse_security.md",
+   "title": "ClickHouse Security & Access Control",
+   "sections": [
+    {
+     "id": "1-mo-hinh-bao-mat",
+     "level": 2,
+     "num": "1",
+     "text": "1. Mô hình bảo mật"
+    },
+    {
+     "id": "11-uong-i-cua-mot-query",
+     "level": 3,
+     "num": "1.1",
+     "text": "1.1 Đường đi của một query"
+    },
+    {
+     "id": "12-hai-cach-quan-ly-user-va-quyen-luu-o-au",
+     "level": 3,
+     "num": "1.2",
+     "text": "1.2 Hai cách quản lý user, và quyền lưu ở đâu"
+    },
+    {
+     "id": "2-users",
+     "level": 2,
+     "num": "2",
+     "text": "2. Users"
+    },
+    {
+     "id": "21-default-ban-au",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Default ban đầu"
+    },
+    {
+     "id": "22-tach-danh-tinh-theo-vai-tro",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Tách danh tính theo vai trò"
+    },
+    {
+     "id": "3-roles-privileges-rbac",
+     "level": 2,
+     "num": "3",
+     "text": "3. Roles & Privileges (RBAC)"
+    },
+    {
+     "id": "4-row-policies",
+     "level": 2,
+     "num": "4",
+     "text": "4. Row Policies"
+    },
+    {
+     "id": "41-co-che",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Cơ chế"
+    },
+    {
+     "id": "42-bay-lon-nhat-user-khong-co-policy-thay-moi-dong",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Bẫy lớn nhất: user không có policy thấy mọi dòng"
+    },
+    {
+     "id": "43-nhung-uong-row-policy-khong-che",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 Những đường row policy không che"
+    },
+    {
+     "id": "5-quotas",
+     "level": 2,
+     "num": "5",
+     "text": "5. Quotas"
+    },
+    {
+     "id": "6-settings-profiles-constraints",
+     "level": 2,
+     "num": "6",
+     "text": "6. Settings Profiles & Constraints"
+    },
+    {
+     "id": "7-column-level-security",
+     "level": 2,
+     "num": "7",
+     "text": "7. Column-level security"
+    },
+    {
+     "id": "8-network-tls-external-auth",
+     "level": 2,
+     "num": "8",
+     "text": "8. Network, TLS & External Auth"
+    },
+    {
+     "id": "81-cac-uong-mang-can-ma-hoa",
+     "level": 3,
+     "num": "8.1",
+     "text": "8.1 Các đường mạng cần mã hóa"
+    },
+    {
+     "id": "82-xac-thuc-ngoai",
+     "level": 3,
+     "num": "8.2",
+     "text": "8.2 Xác thực ngoài"
+    },
+    {
+     "id": "9-encryption",
+     "level": 2,
+     "num": "9",
+     "text": "9. Encryption"
+    },
+    {
+     "id": "10-audit-compliance",
+     "level": 2,
+     "num": "10",
+     "text": "10. Audit & Compliance"
+    },
+    {
+     "id": "11-trade-offs-best-practices",
+     "level": 2,
+     "num": "11",
+     "text": "11. Trade-offs & Best Practices"
+    },
+    {
+     "id": "checklist-production",
+     "level": 3,
+     "num": null,
+     "text": "Checklist production"
+    },
+    {
+     "id": "bo-deny-test-toi-thieu",
+     "level": 3,
+     "num": null,
+     "text": "Bộ deny test tối thiểu"
+    },
+    {
+     "id": "trade-offs-mo-hinh-nhieu-tenant",
+     "level": 3,
+     "num": null,
+     "text": "Trade-offs: mô hình nhiều tenant"
+    },
+    {
+     "id": "12-feynman-va-tinh-huong-moi",
+     "level": 2,
+     "num": "12",
+     "text": "12. Feynman và tình huống mới"
+    }
+   ]
+  },
+  {
+   "key": "source-walkthrough",
+   "file": "docs/clickhouse/clickhouse_source_walkthrough.md",
+   "title": "ClickHouse source walkthrough — một write và một read trên release cố định",
+   "sections": [
+    {
+     "id": "1-pham-vi-va-quy-tac",
+     "level": 2,
+     "num": "1",
+     "text": "1. Phạm vi và quy tắc"
+    },
+    {
+     "id": "2-uong-ghi-mergetree-tren-mot-node",
+     "level": 2,
+     "num": "2",
+     "text": "2. Đường ghi: MergeTree trên một node"
+    },
+    {
+     "id": "21-nhan-chunk-chia-theo-partition",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Nhận chunk, chia theo partition"
+    },
+    {
+     "id": "22-sort-va-ghi-part-tam",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Sort và ghi part tạm"
+    },
+    {
+     "id": "23-at-mark-va-cat-block-nen",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 Đặt mark và cắt block nén"
+    },
+    {
+     "id": "24-commit-tu-part-tam-thanh-part-active",
+     "level": 3,
+     "num": "2.4",
+     "text": "2.4 Commit: từ part tạm thành part active"
+    },
+    {
+     "id": "3-uong-ghi-replicated-iem-commit-nam-o-keeper",
+     "level": 2,
+     "num": "3",
+     "text": "3. Đường ghi replicated: điểm commit nằm ở Keeper"
+    },
+    {
+     "id": "4-uong-oc-chon-granule-bang-primary-index",
+     "level": 2,
+     "num": "4",
+     "text": "4. Đường đọc: chọn granule bằng primary index"
+    },
+    {
+     "id": "41-tim-nhi-phan-khi-ieu-kien-la-mot-khoang-khoa-lien-mach",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Tìm nhị phân: khi điều kiện là một khoảng khóa liền mạch"
+    },
+    {
+     "id": "42-generic-exclusion-search-cac-truong-hop-con-lai",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Generic exclusion search: các trường hợp còn lại"
+    },
+    {
+     "id": "5-replacingmergetree-ai-thang-khi-version-bang-nhau",
+     "level": 2,
+     "num": "5",
+     "text": "5. ReplacingMergeTree: ai thắng khi version bằng nhau?"
+    },
+    {
+     "id": "6-quy-trinh-tu-oc-sau-hon",
+     "level": 2,
+     "num": "6",
+     "text": "6. Quy trình tự đọc sâu hơn"
+    },
+    {
+     "id": "7-feynman-va-phan-bien",
+     "level": 2,
+     "num": "7",
+     "text": "7. Feynman và phản biện"
+    }
+   ]
+  },
+  {
+   "key": "sql",
+   "file": "docs/clickhouse/clickhouse_sql.md",
+   "title": "ClickHouse SQL & Data Types",
+   "sections": [
+    {
+     "id": "1-data-types-ac-trung",
+     "level": 2,
+     "num": "1",
+     "text": "1. Data Types Đặc Trưng"
+    },
+    {
+     "id": "11-lowcardinality-dictionary-encoding",
+     "level": 3,
+     "num": "1.1",
+     "text": "1.1 LowCardinality – Dictionary Encoding"
+    },
+    {
+     "id": "12-nullable-use-sparingly",
+     "level": 3,
+     "num": "1.2",
+     "text": "1.2 Nullable – Use Sparingly"
+    },
+    {
+     "id": "13-numeric-types",
+     "level": 3,
+     "num": "1.3",
+     "text": "1.3 Numeric Types"
+    },
+    {
+     "id": "14-datetime-types",
+     "level": 3,
+     "num": "1.4",
+     "text": "1.4 Date/Time Types"
+    },
+    {
+     "id": "2-arrays-mang",
+     "level": 2,
+     "num": "2",
+     "text": "2. Arrays – Mảng"
+    },
+    {
+     "id": "3-maps-tuples-nested",
+     "level": 2,
+     "num": "3",
+     "text": "3. Maps & Tuples & Nested"
+    },
+    {
+     "id": "4-json-handling",
+     "level": 2,
+     "num": "4",
+     "text": "4. JSON Handling"
+    },
+    {
+     "id": "5-window-functions",
+     "level": 2,
+     "num": "5",
+     "text": "5. Window Functions"
+    },
+    {
+     "id": "6-ctes-subqueries",
+     "level": 2,
+     "num": "6",
+     "text": "6. CTEs & Subqueries"
+    },
+    {
+     "id": "7-join-types-algorithms",
+     "level": 2,
+     "num": "7",
+     "text": "7. JOIN Types & Algorithms"
+    },
+    {
+     "id": "8-advanced-group-by",
+     "level": 2,
+     "num": "8",
+     "text": "8. Advanced GROUP BY"
+    },
+    {
+     "id": "9-sample-approximate-queries",
+     "level": 2,
+     "num": "9",
+     "text": "9. SAMPLE – Approximate Queries"
+    },
+    {
+     "id": "10-useful-functions",
+     "level": 2,
+     "num": "10",
+     "text": "10. Useful Functions"
+    },
+    {
+     "id": "11-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Tự giải thích theo Feynman"
+    }
+   ]
+  },
+  {
+   "key": "storage-internals",
+   "file": "docs/clickhouse/clickhouse_storage_internals.md",
+   "title": "ClickHouse storage internals — từ dòng dữ liệu đến part, mark và merge",
+   "sections": [
+    {
+     "id": "1-hinh-dung-mot-kho-ho-so",
+     "level": 2,
+     "num": "1",
+     "text": "1. Hình dung: một kho hồ sơ"
+    },
+    {
+     "id": "2-sau-on-vi-can-phan-biet",
+     "level": 2,
+     "num": "2",
+     "text": "2. Sáu đơn vị cần phân biệt"
+    },
+    {
+     "id": "3-ben-trong-mot-part-lan-tung-byte",
+     "level": 2,
+     "num": "3",
+     "text": "3. Bên trong một part: lần từng byte"
+    },
+    {
+     "id": "31-tam-dong-bang-tay",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Tám dòng bằng tay"
+    },
+    {
+     "id": "32-file-bin-chuoi-block-nen",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 File .bin: chuỗi block nén"
+    },
+    {
+     "id": "33-mark-ba-con-so-cho-moi-granule",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Mark: ba con số cho mỗi granule"
+    },
+    {
+     "id": "34-mot-cot-co-the-co-nhieu-stream",
+     "level": 3,
+     "num": "3.4",
+     "text": "3.4 Một cột có thể có nhiều stream"
+    },
+    {
+     "id": "35-codec-bien-oi-truoc-khi-nen",
+     "level": 3,
+     "num": "3.5",
+     "text": "3.5 Codec: biến đổi trước khi nén"
+    },
+    {
+     "id": "36-wide-va-compact",
+     "level": 3,
+     "num": "3.6",
+     "text": "3.6 Wide và Compact"
+    },
+    {
+     "id": "4-sorting-key-va-primary-key",
+     "level": 2,
+     "num": "4",
+     "text": "4. Sorting key và primary key"
+    },
+    {
+     "id": "5-tu-insert-en-part-ma-reader-nhin-thay",
+     "level": 2,
+     "num": "5",
+     "text": "5. Từ INSERT đến part mà reader nhìn thấy"
+    },
+    {
+     "id": "51-cac-buoc",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Các bước"
+    },
+    {
+     "id": "52-vong-oi-trang-thai-cua-part",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Vòng đời trạng thái của part"
+    },
+    {
+     "id": "53-vi-sao-nhieu-insert-nho-la-co-hai",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Vì sao nhiều INSERT nhỏ là có hại"
+    },
+    {
+     "id": "6-tu-predicate-en-byte-uoc-oc",
+     "level": 2,
+     "num": "6",
+     "text": "6. Từ predicate đến byte được đọc"
+    },
+    {
+     "id": "7-merge",
+     "level": 2,
+     "num": "7",
+     "text": "7. Merge"
+    },
+    {
+     "id": "71-merge-thay-oi-gi",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Merge thay đổi gì"
+    },
+    {
+     "id": "72-chon-part-nao-e-merge",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 Chọn part nào để merge"
+    },
+    {
+     "id": "73-horizontal-va-vertical-merge",
+     "level": 3,
+     "num": "7.3",
+     "text": "7.3 Horizontal và vertical merge"
+    },
+    {
+     "id": "8-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "8",
+     "text": "8. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "9-bat-bien-va-cach-quan-sat",
+     "level": 2,
+     "num": "9",
+     "text": "9. Bất biến và cách quan sát"
+    },
+    {
+     "id": "10-crash-giua-chung-thi-sao",
+     "level": 2,
+     "num": "10",
+     "text": "10. Crash giữa chừng thì sao"
+    },
+    {
+     "id": "11-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "12-thuc-nghiem-va-buoc-tiep",
+     "level": 2,
+     "num": "12",
+     "text": "12. Thực nghiệm và bước tiếp"
+    }
+   ]
+  },
+  {
+   "key": "write-consistency",
+   "file": "docs/clickhouse/clickhouse_write_consistency.md",
+   "title": "ClickHouse write path — ACK, retry, merge và replication",
+   "sections": [
+    {
+     "id": "1-hinh-dung-gui-buu-kien",
+     "level": 2,
+     "num": "1",
+     "text": "1. Hình dung: gửi bưu kiện"
+    },
+    {
+     "id": "2-sau-moc-cua-mot-lan-ghi",
+     "level": 2,
+     "num": "2",
+     "text": "2. Sáu mốc của một lần ghi"
+    },
+    {
+     "id": "3-ghi-ong-bo-vao-mergetree",
+     "level": 2,
+     "num": "3",
+     "text": "3. Ghi đồng bộ vào MergeTree"
+    },
+    {
+     "id": "31-uong-i",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Đường đi"
+    },
+    {
+     "id": "32-pham-vi-atomic",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Phạm vi atomic"
+    },
+    {
+     "id": "33-ok-chua-co-nghia-la-ben-khi-mat-ien",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 \"OK\" chưa có nghĩa là bền khi mất điện"
+    },
+    {
+     "id": "4-async-insert-server-gom-batch-ho",
+     "level": 2,
+     "num": "4",
+     "text": "4. Async insert: server gom batch hộ"
+    },
+    {
+     "id": "41-vi-sao-can",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Vì sao cần"
+    },
+    {
+     "id": "42-co-che",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Cơ chế"
+    },
+    {
+     "id": "43-wait_for_async_insert-chon-moc-ack",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 wait_for_async_insert: chọn mốc ACK"
+    },
+    {
+     "id": "5-timeout-retry-va-insert-deduplication",
+     "level": 2,
+     "num": "5",
+     "text": "5. Timeout, retry và insert deduplication"
+    },
+    {
+     "id": "51-van-e-ket-qua-khong-xac-inh",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Vấn đề: kết quả không xác định"
+    },
+    {
+     "id": "52-insert-deduplication-hoat-ong-the-nao",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Insert deduplication hoạt động thế nào"
+    },
+    {
+     "id": "53-quy-trinh-khi-gap-timeout",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Quy trình khi gặp timeout"
+    },
+    {
+     "id": "6-replication-uong-i-qua-keeper",
+     "level": 2,
+     "num": "6",
+     "text": "6. Replication: đường đi qua Keeper"
+    },
+    {
+     "id": "61-lan-mot-insert-vao-replicatedmergetree",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Lần một INSERT vào ReplicatedMergeTree"
+    },
+    {
+     "id": "62-insert_quorum-cho-nhieu-replica-hon",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 insert_quorum: chờ nhiều replica hơn"
+    },
+    {
+     "id": "7-ghi-qua-bang-distributed",
+     "level": 2,
+     "num": "7",
+     "text": "7. Ghi qua bảng Distributed"
+    },
+    {
+     "id": "8-replacingmergetree-giai-quyet-viec-khac-voi-dedup",
+     "level": 2,
+     "num": "8",
+     "text": "8. ReplacingMergeTree giải quyết việc khác với dedup"
+    },
+    {
+     "id": "9-cac-cong-viec-nen-khong-phai-update",
+     "level": 2,
+     "num": "9",
+     "text": "9. Các công việc nền không phải \"update\""
+    },
+    {
+     "id": "10-dung-o-giua-thi-sao",
+     "level": 2,
+     "num": "10",
+     "text": "10. Dừng ở giữa thì sao"
+    },
+    {
+     "id": "11-vi-sao-clickhouse-chon-cach-nay",
+     "level": 2,
+     "num": "11",
+     "text": "11. Vì sao ClickHouse chọn cách này"
+    },
+    {
+     "id": "12-bang-trieu-chung-thu-bang-chung-truoc-khi-oi-settings",
+     "level": 2,
+     "num": "12",
+     "text": "12. Bảng triệu chứng: thu bằng chứng trước khi đổi settings"
+    },
+    {
+     "id": "13-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "13",
+     "text": "13. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "14-thuc-nghiem-va-gioi-han",
+     "level": 2,
+     "num": "14",
+     "text": "14. Thực nghiệm và giới hạn"
+    }
+   ]
+  },
+  {
+   "key": "glossary",
+   "file": "docs/clickhouse/glossary.md",
+   "title": "Glossary ClickHouse",
+   "sections": [
+    {
+     "id": "mo-hinh-va-luu-tru",
+     "level": 2,
+     "num": null,
+     "text": "Mô hình và lưu trữ"
+    },
+    {
+     "id": "oc-va-thuc-thi",
+     "level": 2,
+     "num": null,
+     "text": "Đọc và thực thi"
+    },
+    {
+     "id": "ghi-phan-tan-va-tinh-ung",
+     "level": 2,
+     "num": null,
+     "text": "Ghi, phân tán và tính đúng"
+    },
+    {
+     "id": "bao-mat",
+     "level": 2,
+     "num": null,
+     "text": "Bảo mật"
+    }
+   ]
+  },
+  {
+   "key": "roadmap",
+   "file": "docs/clickhouse/roadmap.md",
+   "title": "ClickHouse — lộ trình hiểu internals theo Feynman",
+   "sections": [
+    {
+     "id": "1-lo-trinh-nay-danh-cho-ai-va-dan-toi-au",
+     "level": 2,
+     "num": "1",
+     "text": "1. Lộ trình này dành cho ai và dẫn tới đâu"
+    },
+    {
+     "id": "2-uong-hoc",
+     "level": 2,
+     "num": "2",
+     "text": "2. Đường học"
+    },
+    {
+     "id": "3-ma-tran-i01i16",
+     "level": 2,
+     "num": "3",
+     "text": "3. Ma trận I01–I16"
+    },
+    {
+     "id": "4-inventory-moi-bai-goc-va-trang-chinh",
+     "level": 2,
+     "num": "4",
+     "text": "4. Inventory: mọi bài gốc và trang chính"
+    },
+    {
+     "id": "5-phan-runtime-con-cho",
+     "level": 2,
+     "num": "5",
+     "text": "5. Phần runtime còn chờ"
+    },
+    {
+     "id": "6-ho-so-nghiem-thu",
+     "level": 2,
+     "num": "6",
+     "text": "6. Hồ sơ nghiệm thu"
+    },
+    {
+     "id": "trang-thai-hien-tai",
+     "level": 3,
+     "num": null,
+     "text": "Trạng thái hiện tại"
+    },
+    {
+     "id": "bang-chung-runtime-khong-oi-khi-viet-lai",
+     "level": 3,
+     "num": null,
+     "text": "Bằng chứng runtime (không đổi khi viết lại)"
+    },
+    {
+     "id": "lich-su-review-truoc-khi-viet-lai",
+     "level": 3,
+     "num": null,
+     "text": "Lịch sử review trước khi viết lại"
+    }
+   ]
+  }
+ ],
+ "glossary": [
+  {
+   "term": "OLAP",
+   "aliases": [
+    "OLAP"
+   ],
+   "meaning": "Workload đọc và tổng hợp rất nhiều dòng, ít cột",
+   "confuse": "Một bảo đảm latency",
+   "link": "#doc-fundamentals--3-khi-nao-nen-va-khong-nen-chon-clickhouse"
+  },
+  {
+   "term": "OLTP",
+   "aliases": [
+    "OLTP"
+   ],
+   "meaning": "Workload giao dịch nhỏ, chính xác trên từng bản ghi",
+   "confuse": "Mọi database hướng dòng",
+   "link": "#doc-fundamentals--3-khi-nao-nen-va-khong-nen-chon-clickhouse"
+  },
+  {
+   "term": "Columnar",
+   "aliases": [
+    "Columnar"
+   ],
+   "meaning": "Giá trị cùng cột lưu cạnh nhau; query chỉ đọc cột cần",
+   "confuse": "Mỗi cột luôn có một file riêng",
+   "link": "#doc-fundamentals--4-tu-create-table-toi-file-tren-ia"
+  },
+  {
+   "term": "Storage engine",
+   "aliases": [
+    "Storage engine"
+   ],
+   "meaning": "Quy tắc bảng lưu, đọc và gộp dữ liệu",
+   "confuse": "Định dạng file",
+   "link": "#doc-engines"
+  },
+  {
+   "term": "MergeTree",
+   "aliases": [
+    "MergeTree"
+   ],
+   "meaning": "Họ engine lưu dữ liệu thành các part đã sort và gộp dần ở nền",
+   "confuse": "B-tree; unique index",
+   "link": "#doc-storage-internals"
+  },
+  {
+   "term": "Partition",
+   "aliases": [
+    "Partition"
+   ],
+   "meaning": "Nhóm dữ liệu theo PARTITION BY; đơn vị quản lý và giới hạn của merge",
+   "confuse": "Shard; công cụ tăng tốc chính",
+   "link": "#doc-performance--3-partitioning-strategy"
+  },
+  {
+   "term": "Part",
+   "aliases": [
+    "Part"
+   ],
+   "meaning": "Một thư mục chứa dữ liệu đã sort của một partition; tên dạng partition_min_max_level",
+   "confuse": "Một INSERT luôn bằng một part",
+   "link": "#doc-storage-internals--5-tu-insert-en-part-ma-reader-nhin-thay"
+  },
+  {
+   "term": "Trạng thái part",
+   "aliases": [
+    "Trạng thái part"
+   ],
+   "meaning": "Temporary → PreActive → Active → Outdated → Deleting",
+   "confuse": "Part inactive xóa tay được",
+   "link": "#doc-storage-internals--52-vong-oi-trang-thai-cua-part"
+  },
+  {
+   "term": "Wide / Compact",
+   "aliases": [
+    "Wide",
+    "Compact"
+   ],
+   "meaning": "Part mỗi cột một file / mọi cột chung một file; ngưỡng 10 MiB",
+   "confuse": "Hai kiểu query khác nhau",
+   "link": "#doc-storage-internals--36-wide-va-compact"
+  },
+  {
+   "term": "Granule",
+   "aliases": [
+    "Granule"
+   ],
+   "meaning": "Nhóm dòng liên tiếp (mặc định 8.192), đơn vị chọn để đọc",
+   "confuse": "Block nén; đơn vị byte đọc",
+   "link": "#doc-storage-internals--2-sau-on-vi-can-phan-biet"
+  },
+  {
+   "term": "Sparse primary index",
+   "aliases": [
+    "Sparse primary index"
+   ],
+   "meaning": "Lưu khóa ở đầu mỗi granule; nằm trong RAM",
+   "confuse": "Index trỏ đúng từng dòng",
+   "link": "#doc-fundamentals--5-index-thua-bo-qua-du-lieu-ma-khong-oc-no"
+  },
+  {
+   "term": "Mark",
+   "aliases": [
+    "Mark"
+   ],
+   "meaning": "Mỗi granule × mỗi cột: 2 offset (trong file nén, trong block giải nén); file mark lưu thêm số dòng của granule",
+   "confuse": "Giá trị khóa",
+   "link": "#doc-storage-internals--33-mark-ba-con-so-cho-moi-granule"
+  },
+  {
+   "term": "Compressed block",
+   "aliases": [
+    "Compressed block"
+   ],
+   "meaning": "Đơn vị nén trong file .bin, 64 KiB – 1 MiB trước khi nén, có checksum",
+   "confuse": "Granule",
+   "link": "#doc-storage-internals--32-file-bin-chuoi-block-nen"
+  },
+  {
+   "term": "Sorting key",
+   "aliases": [
+    "Sorting key"
+   ],
+   "meaning": "ORDER BY của bảng: thứ tự dòng trong mỗi part",
+   "confuse": "ORDER BY của SELECT",
+   "link": "#doc-storage-internals--4-sorting-key-va-primary-key"
+  },
+  {
+   "term": "Primary key",
+   "aliases": [
+    "Primary key"
+   ],
+   "meaning": "Các cột ghi vào index thưa; tiền tố của sorting key; không bảo đảm duy nhất",
+   "confuse": "Unique constraint",
+   "link": "#doc-storage-internals--4-sorting-key-va-primary-key"
+  },
+  {
+   "term": "Binary search / generic exclusion search",
+   "aliases": [
+    "Binary search",
+    "generic exclusion search"
+   ],
+   "meaning": "Hai cách chọn granule: khoảng khóa liền mạch / chia đoạn và loại dần",
+   "confuse": "Luôn tìm nhị phân",
+   "link": "#doc-source-walkthrough--4-uong-oc-chon-granule-bang-primary-index"
+  },
+  {
+   "term": "Merge",
+   "aliases": [
+    "Merge"
+   ],
+   "meaning": "Gộp các part liền nhau trong cùng partition thành part lớn hơn",
+   "confuse": "SELECT FINAL",
+   "link": "#doc-storage-internals--7-merge"
+  },
+  {
+   "term": "Write amplification",
+   "aliases": [
+    "Write amplification"
+   ],
+   "meaning": "Tổng byte ghi ra (dữ liệu gốc + mọi lần merge) so với dữ liệu gốc",
+   "confuse": "Số part",
+   "link": "#doc-storage-internals--72-chon-part-nao-e-merge"
+  },
+  {
+   "term": "Codec",
+   "aliases": [
+    "Codec"
+   ],
+   "meaning": "Cách biến đổi và nén một cột (LZ4, ZSTD, Delta…)",
+   "confuse": "LowCardinality",
+   "link": "#doc-storage-internals--35-codec-bien-oi-truoc-khi-nen"
+  },
+  {
+   "term": "LowCardinality",
+   "aliases": [
+    "LowCardinality"
+   ],
+   "meaning": "Kiểu thay chuỗi lặp bằng mã + từ điển; tốt dưới khoảng 10.000 giá trị",
+   "confuse": "Mã hóa bảo mật",
+   "link": "#doc-sql--11-lowcardinality-dictionary-encoding"
+  },
+  {
+   "term": "Nullable",
+   "aliases": [
+    "Nullable"
+   ],
+   "meaning": "Thêm stream \"null map\"; dùng khi NULL có nghĩa",
+   "confuse": "Không tốn gì",
+   "link": "#doc-sql--12-nullable-use-sparingly"
+  },
+  {
+   "term": "Skip index",
+   "aliases": [
+    "Skip index"
+   ],
+   "meaning": "Bản tóm tắt mỗi vùng (minmax, set, bloom) để loại vùng chắc chắn không khớp",
+   "confuse": "Index luôn làm query nhanh",
+   "link": "#doc-performance--2-skip-indexes-secondary-indexes"
+  },
+  {
+   "term": "Projection",
+   "aliases": [
+    "Projection"
+   ],
+   "meaning": "Bản dữ liệu thứ hai trong mỗi part, sort hay tổng hợp theo cách khác",
+   "confuse": "MV tự do; luôn được chọn",
+   "link": "#doc-performance--5-projections-alternative-sort-orders"
+  },
+  {
+   "term": "Pruning",
+   "aliases": [
+    "Pruning"
+   ],
+   "meaning": "Bỏ vùng dữ liệu không thể khớp trước khi đọc",
+   "confuse": "Đã lọc xong từng dòng",
+   "link": "#doc-performance"
+  },
+  {
+   "term": "Predicate",
+   "aliases": [
+    "Predicate"
+   ],
+   "meaning": "Điều kiện chọn dòng, ví dụ tenant_id = 7",
+   "confuse": "Index",
+   "link": "#doc-storage-internals--6-tu-predicate-en-byte-uoc-oc"
+  },
+  {
+   "term": "Query plan / pipeline",
+   "aliases": [
+    "Query plan",
+    "pipeline"
+   ],
+   "meaning": "Các bước logic / đồ thị processor chạy song song",
+   "confuse": "Một thread mỗi bước",
+   "link": "#doc-query-execution--1-tu-sql-toi-cac-buoc-thuc-thi"
+  },
+  {
+   "term": "Processor",
+   "aliases": [
+    "Processor"
+   ],
+   "meaning": "Một bước xử lý có cổng vào ra; executor cấp thread khi nó sẵn sàng",
+   "confuse": "Thread riêng",
+   "link": "#doc-query-execution--12-pipeline-mot-day-chuyen-co-nhanh"
+  },
+  {
+   "term": "Chunk",
+   "aliases": [
+    "Chunk"
+   ],
+   "meaning": "Khối cột trong RAM khi xử lý, tối đa khoảng 65.000 dòng",
+   "confuse": "Granule; block nén",
+   "link": "#doc-query-execution--12-pipeline-mot-day-chuyen-co-nhanh"
+  },
+  {
+   "term": "Vectorized / SIMD",
+   "aliases": [
+    "Vectorized",
+    "SIMD"
+   ],
+   "meaning": "Xử lý cả mảng giá trị mỗi lần gọi hàm / một lệnh CPU cho nhiều giá trị",
+   "confuse": "Một lệnh cho cả query",
+   "link": "#doc-query-execution--13-vectorized-execution"
+  },
+  {
+   "term": "Backpressure",
+   "aliases": [
+    "Backpressure"
+   ],
+   "meaning": "Bước sau chưa nhận thì bước trước dừng",
+   "confuse": "Buffer vô hạn",
+   "link": "#doc-query-execution--12-pipeline-mot-day-chuyen-co-nhanh"
+  },
+  {
+   "term": "PREWHERE",
+   "aliases": [
+    "PREWHERE"
+   ],
+   "meaning": "Đọc cột lọc trước; bỏ granule không còn dòng khớp trước khi đọc cột lớn",
+   "confuse": "Primary index",
+   "link": "#doc-query-execution--3-prewhere-oc-cot-loc-truoc"
+  },
+  {
+   "term": "Aggregate state",
+   "aliases": [
+    "Aggregate state"
+   ],
+   "meaning": "Thông tin tạm đủ để gộp và tính kết quả (avg = tổng + số lượng)",
+   "confuse": "Kết quả cuối",
+   "link": "#doc-functions--1-vi-sao-function-quan-trong"
+  },
+  {
+   "term": "Two-level aggregation",
+   "aliases": [
+    "Two-level aggregation"
+   ],
+   "meaning": "Hash table chia 256 ngăn khi vượt 100.000 nhóm, để gộp song song",
+   "confuse": "Spill",
+   "link": "#doc-query-execution--23-two-level-chia-256-ngan-e-gop-song-song"
+  },
+  {
+   "term": "Spill",
+   "aliases": [
+    "Spill"
+   ],
+   "meaning": "Ghi dữ liệu tạm ra đĩa khi RAM vượt ngưỡng (mặc định 50%)",
+   "confuse": "Không bao giờ OOM",
+   "link": "#doc-query-execution--24-mo-hinh-ram-va-spill"
+  },
+  {
+   "term": "Build / probe side",
+   "aliases": [
+    "Build",
+    "probe side"
+   ],
+   "meaning": "Phía dựng hash table / phía đi tra trong JOIN",
+   "confuse": "Luôn là bảng bên phải",
+   "link": "#doc-query-execution--4-join"
+  },
+  {
+   "term": "Cardinality",
+   "aliases": [
+    "Cardinality"
+   ],
+   "meaning": "Số giá trị khác nhau",
+   "confuse": "Tổng số dòng",
+   "link": "#doc-sql--11-lowcardinality-dictionary-encoding"
+  },
+  {
+   "term": "Grain",
+   "aliases": [
+    "Grain"
+   ],
+   "meaning": "Mỗi dòng đại diện cho cái gì (đơn hàng, đơn hàng × tag)",
+   "confuse": "—",
+   "link": "#doc-sql--2-arrays-mang"
+  },
+  {
+   "term": "Mergeable / idempotent",
+   "aliases": [
+    "Mergeable",
+    "idempotent"
+   ],
+   "meaning": "Chia kiểu gì gộp lại cũng đúng / thêm hai lần vẫn đúng",
+   "confuse": "Cùng một tính chất",
+   "link": "#doc-functions--33-mergeable-khong-co-nghia-la-idempotent"
+  },
+  {
+   "term": "Short-circuit",
+   "aliases": [
+    "Short-circuit"
+   ],
+   "meaning": "if/and/or chỉ tính nhánh được chọn với hàm có thể lỗi hoặc nặng",
+   "confuse": "Luôn tính cả hai nhánh",
+   "link": "#doc-functions--8-string-conditional-type-conversion"
+  },
+  {
+   "term": "ACK",
+   "aliases": [
+    "ACK"
+   ],
+   "meaning": "Phản hồi \"OK\"; xác nhận đúng một mốc tùy cấu hình",
+   "confuse": "Đã fsync, mọi replica đã có",
+   "link": "#doc-write-consistency--2-sau-moc-cua-mot-lan-ghi"
+  },
+  {
+   "term": "Batch / block",
+   "aliases": [
+    "Batch",
+    "block"
+   ],
+   "meaning": "Nhóm dòng client gửi / khối server xử lý (khoảng 1 triệu dòng)",
+   "confuse": "Một part",
+   "link": "#doc-ingestion-formats"
+  },
+  {
+   "term": "Async insert",
+   "aliases": [
+    "Async insert"
+   ],
+   "meaning": "Server gom nhiều INSERT nhỏ trước khi tạo part",
+   "confuse": "Replication bất đồng bộ",
+   "link": "#doc-write-consistency--4-async-insert-server-gom-batch-ho"
+  },
+  {
+   "term": "Insert deduplication",
+   "aliases": [
+    "Insert deduplication"
+   ],
+   "meaning": "Bỏ batch gửi lại y hệt nhờ block_id; cửa sổ 1.000 block / 7 ngày",
+   "confuse": "Unique theo business key",
+   "link": "#doc-write-consistency--5-timeout-retry-va-insert-deduplication"
+  },
+  {
+   "term": "block_id",
+   "aliases": [
+    "block_id"
+   ],
+   "meaning": "partition_id + hash nội dung part; lưu ở /blocks trong Keeper",
+   "confuse": "Business ID",
+   "link": "#doc-write-consistency--52-insert-deduplication-hoat-ong-the-nao"
+  },
+  {
+   "term": "Idempotency",
+   "aliases": [
+    "Idempotency"
+   ],
+   "meaning": "Lặp một thao tác không nhân đôi tác dụng",
+   "confuse": "Có retry là an toàn",
+   "link": "#doc-write-consistency--5-timeout-retry-va-insert-deduplication"
+  },
+  {
+   "term": "ReplacingMergeTree",
+   "aliases": [
+    "ReplacingMergeTree"
+   ],
+   "meaning": "Giữ dòng có version lớn nhất (bằng nhau thì dòng sau) cho mỗi sorting key, khi merge hoặc FINAL",
+   "confuse": "Chặn trùng lúc INSERT",
+   "link": "#doc-engines--3-replacingmergetree-giu-phien-ban-moi-nhat"
+  },
+  {
+   "term": "FINAL",
+   "aliases": [
+    "FINAL"
+   ],
+   "meaning": "Áp quy tắc gộp của engine lúc đọc",
+   "confuse": "OPTIMIZE TABLE ... FINAL (ép merge vật lý)",
+   "link": "#doc-engines--32-ba-cach-oc-latest"
+  },
+  {
+   "term": "Mutation",
+   "aliases": [
+    "Mutation"
+   ],
+   "meaning": "ALTER UPDATE/DELETE: viết lại part ở nền; lệnh trả OK khi mới xếp hàng",
+   "confuse": "Sửa tức thì",
+   "link": "#doc-lifecycle-internals--3-mutation-alter-update-va-alter-delete"
+  },
+  {
+   "term": "Lightweight DELETE",
+   "aliases": [
+    "Lightweight DELETE"
+   ],
+   "meaning": "Ghi cột ẩn _row_exists; byte bị bỏ khi merge",
+   "confuse": "Xóa vật lý ngay",
+   "link": "#doc-lifecycle-internals--4-lightweight-delete-va-lightweight-update"
+  },
+  {
+   "term": "Patch part",
+   "aliases": [
+    "Patch part"
+   ],
+   "meaning": "Phần nhỏ chứa giá trị mới của lightweight UPDATE (BETA ở 25.8)",
+   "confuse": "Mutation",
+   "link": "#doc-lifecycle-internals--42-lightweight-update-beta-trong-258"
+  },
+  {
+   "term": "TTL",
+   "aliases": [
+    "TTL"
+   ],
+   "meaning": "Điều kiện tuổi; xóa hay chuyển qua merge nền, trễ tới vài giờ",
+   "confuse": "Đồng hồ xóa đúng giây",
+   "link": "#doc-lifecycle-internals--5-ttl-ieu-kien-het-han-khong-phai-ong-ho-hen-gio"
+  },
+  {
+   "term": "Incremental MV",
+   "aliases": [
+    "Incremental MV"
+   ],
+   "meaning": "Trigger chạy query trên từng block mới insert",
+   "confuse": "View tự làm mới",
+   "link": "#doc-lifecycle-internals--1-incremental-mv-chi-nhin-thay-block-moi"
+  },
+  {
+   "term": "Refreshable MV",
+   "aliases": [
+    "Refreshable MV"
+   ],
+   "meaning": "Chạy lại toàn bộ query theo lịch, thay bảng đích",
+   "confuse": "Incremental MV",
+   "link": "#doc-performance--4-materialized-views-incremental-aggregation"
+  },
+  {
+   "term": "Tombstone",
+   "aliases": [
+    "Tombstone"
+   ],
+   "meaning": "Dòng đánh dấu \"đã xóa\", giữ lại để chặn bản cũ đến muộn",
+   "confuse": "Byte đã bị xóa khắp nơi",
+   "link": "#doc-lifecycle-internals--6-tombstone-va-du-lieu-bi-gui-lai-muon"
+  },
+  {
+   "term": "Retraction",
+   "aliases": [
+    "Retraction"
+   ],
+   "meaning": "Rút lại đóng góp cũ (trừ 100) trước khi thêm mới (cộng 120)",
+   "confuse": "Lọc dòng đã xóa",
+   "link": "#doc-lifecycle-internals--13-ba-cach-lam-ung"
+  },
+  {
+   "term": "Fence / cutover",
+   "aliases": [
+    "Fence",
+    "cutover"
+   ],
+   "meaning": "Mốc cắt có thứ tự chứng minh được / chuyển reader sang bảng mới",
+   "confuse": "Timestamp tự gán",
+   "link": "#doc-lifecycle-internals--2-backfill-dung-bang-ich-cho-du-lieu-a-co"
+  },
+  {
+   "term": "CDC",
+   "aliases": [
+    "CDC"
+   ],
+   "meaning": "Change Data Capture: đọc nhật ký thay đổi của database nguồn, phát mỗi thay đổi thành một sự kiện",
+   "confuse": "Đồng bộ định kỳ bằng query",
+   "link": "#doc-production--3-kafka-clickhouse-pipeline"
+  },
+  {
+   "term": "LSN",
+   "aliases": [
+    "LSN"
+   ],
+   "meaning": "Log Sequence Number: số thứ tự tăng dần của bản ghi trong nhật ký giao dịch nguồn; dùng làm version",
+   "confuse": "Thời gian nhận dữ liệu",
+   "link": "#doc-engines--34-bon-bay-thuong-gap"
+  },
+  {
+   "term": "Offset (Kafka)",
+   "aliases": [
+    "Offset"
+   ],
+   "meaning": "Vị trí của một message trong partition Kafka; consumer lưu offset để biết đọc tới đâu",
+   "confuse": "Version nghiệp vụ",
+   "link": "#doc-ingestion-formats--8-insert-deduplication"
+  },
+  {
+   "term": "Shard / replica",
+   "aliases": [
+    "Shard",
+    "replica"
+   ],
+   "meaning": "Một phần dữ liệu / bản sao của một shard",
+   "confuse": "Như nhau",
+   "link": "#doc-cluster-internals--1-bon-vai-tro-va-ba-chuc-nang-khong-thay-the-nhau"
+  },
+  {
+   "term": "Initiator",
+   "aliases": [
+    "Initiator"
+   ],
+   "meaning": "Node nhận query phân tán, chia việc và gộp kết quả",
+   "confuse": "Write leader",
+   "link": "#doc-cluster-internals--5-oc-phan-tan-u-du-lieu-va-moi-toi-au"
+  },
+  {
+   "term": "Keeper",
+   "aliases": [
+    "Keeper"
+   ],
+   "meaning": "Dịch vụ điều phối dùng Raft; giữ metadata, log, block_id; fsync mỗi thay đổi",
+   "confuse": "Kho dữ liệu dòng",
+   "link": "#doc-cluster-internals--2-keeper"
+  },
+  {
+   "term": "Quorum (Keeper) / insert_quorum",
+   "aliases": [
+    "Quorum",
+    "insert_quorum"
+   ],
+   "meaning": "Đa số node Keeper / số data replica phải có part trước OK",
+   "confuse": "Cùng một khái niệm",
+   "link": "#doc-cluster-internals--23-hai-loai-quorum-khac-nhau"
+  },
+  {
+   "term": "Readonly replica",
+   "aliases": [
+    "Readonly replica"
+   ],
+   "meaning": "Bảng replicated không ghi được khi mất session Keeper",
+   "confuse": "Bảng hỏng",
+   "link": "#doc-cluster-internals--4-mat-session-keeper-bang-chuyen-readonly"
+  },
+  {
+   "term": "Replication lag",
+   "aliases": [
+    "Replication lag"
+   ],
+   "meaning": "Replica khác chưa fetch part mới",
+   "confuse": "Ghi thất bại",
+   "link": "#doc-cluster-internals--5-oc-phan-tan-u-du-lieu-va-moi-toi-au"
+  },
+  {
+   "term": "Distributed table",
+   "aliases": [
+    "Distributed table"
+   ],
+   "meaning": "Định tuyến đọc ghi tới các shard; không lưu dữ liệu",
+   "confuse": "Replication",
+   "link": "#doc-write-consistency--7-ghi-qua-bang-distributed"
+  },
+  {
+   "term": "Invariant",
+   "aliases": [
+    "Invariant"
+   ],
+   "meaning": "Điều luôn đúng trong phạm vi đã nêu",
+   "confuse": "Lời khuyên tối ưu",
+   "link": "#doc-storage-internals--9-bat-bien-va-cach-quan-sat"
+  },
+  {
+   "term": "RPO / RTO",
+   "aliases": [
+    "RPO",
+    "RTO"
+   ],
+   "meaning": "Được mất tối đa bao nhiêu dữ liệu / khôi phục xong trong bao lâu",
+   "confuse": "Có replica là đạt",
+   "link": "#doc-operations"
+  },
+  {
+   "term": "Authentication / authorization",
+   "aliases": [
+    "Authentication",
+    "authorization"
+   ],
+   "meaning": "Bạn là ai / bạn được làm gì",
+   "confuse": "Một bước",
+   "link": "#doc-security--1-mo-hinh-bao-mat"
+  },
+  {
+   "term": "Role",
+   "aliases": [
+    "Role"
+   ],
+   "meaning": "Nhóm quyền; quyền hiệu lực là hợp của mọi role đang bật",
+   "confuse": "Giới hạn quyền",
+   "link": "#doc-security--3-roles-privileges-rbac"
+  },
+  {
+   "term": "Row policy",
+   "aliases": [
+    "Row policy"
+   ],
+   "meaning": "Server tự thêm điều kiện lọc dòng theo user/role; chỉ cho SELECT",
+   "confuse": "Chặn INSERT sai tenant",
+   "link": "#doc-security--4-row-policies"
+  },
+  {
+   "term": "users_without_row_policies_can_read_rows",
+   "aliases": [
+    "users_without_row_policies_can_read_rows"
+   ],
+   "meaning": "Default true: user không có policy thấy mọi dòng",
+   "confuse": "An toàn mặc định",
+   "link": "#doc-security--42-bay-lon-nhat-user-khong-co-policy-thay-moi-dong"
+  },
+  {
+   "term": "SQL SECURITY",
+   "aliases": [
+    "SQL SECURITY"
+   ],
+   "meaning": "View đọc bảng gốc bằng quyền người chạy (INVOKER) hay người tạo (DEFINER)",
+   "confuse": "Cấp view là đủ che",
+   "link": "#doc-security--7-column-level-security"
+  },
+  {
+   "term": "Quota / constraint",
+   "aliases": [
+    "Quota",
+    "constraint"
+   ],
+   "meaning": "Giới hạn tổng sử dụng theo thời gian / giới hạn giá trị settings",
+   "confuse": "Cách ly tài nguyên hoàn toàn",
+   "link": "#doc-security--5-quotas"
+  }
+ ]
+}

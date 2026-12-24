@@ -1,0 +1,498 @@
+<h1 id="glossary-clickhouse">Glossary ClickHouse</h1>
+<p>Bảng tra nhanh. Mỗi thuật ngữ có một câu định nghĩa, một điểm dễ nhầm, và link tới <strong>mục giải thích đầy đủ</strong>. Học theo thứ tự ở <a href="#doc-roadmap">roadmap</a>; glossary chỉ dùng để tra lại.</p>
+<h2 id="mo-hinh-va-luu-tru">Mô hình và lưu trữ</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OLAP</td>
+<td>Workload đọc và tổng hợp rất nhiều dòng, ít cột</td>
+<td>Một bảo đảm latency</td>
+<td><a href="#doc-fundamentals--3-khi-nao-nen-va-khong-nen-chon-clickhouse">fundamentals §3</a></td>
+</tr>
+<tr>
+<td>OLTP</td>
+<td>Workload giao dịch nhỏ, chính xác trên từng bản ghi</td>
+<td>Mọi database hướng dòng</td>
+<td><a href="#doc-fundamentals--3-khi-nao-nen-va-khong-nen-chon-clickhouse">fundamentals §3</a></td>
+</tr>
+<tr>
+<td>Columnar</td>
+<td>Giá trị cùng cột lưu cạnh nhau; query chỉ đọc cột cần</td>
+<td>Mỗi cột luôn có một file riêng</td>
+<td><a href="#doc-fundamentals--4-tu-create-table-toi-file-tren-ia">fundamentals §4</a></td>
+</tr>
+<tr>
+<td>Storage engine</td>
+<td>Quy tắc bảng lưu, đọc và gộp dữ liệu</td>
+<td>Định dạng file</td>
+<td><a href="#doc-engines">engines</a></td>
+</tr>
+<tr>
+<td>MergeTree</td>
+<td>Họ engine lưu dữ liệu thành các part đã sort và gộp dần ở nền</td>
+<td>B-tree; unique index</td>
+<td><a href="#doc-storage-internals">storage</a></td>
+</tr>
+<tr>
+<td>Partition</td>
+<td>Nhóm dữ liệu theo <code>PARTITION BY</code>; đơn vị quản lý và giới hạn của merge</td>
+<td>Shard; công cụ tăng tốc chính</td>
+<td><a href="#doc-performance--3-partitioning-strategy">performance §3</a></td>
+</tr>
+<tr>
+<td>Part</td>
+<td>Một thư mục chứa dữ liệu đã sort của <strong>một</strong> partition; tên dạng <code>partition_min_max_level</code></td>
+<td>Một INSERT luôn bằng một part</td>
+<td><a href="#doc-storage-internals--5-tu-insert-en-part-ma-reader-nhin-thay">storage §5</a></td>
+</tr>
+<tr>
+<td>Trạng thái part</td>
+<td>Temporary → PreActive → Active → Outdated → Deleting</td>
+<td>Part inactive xóa tay được</td>
+<td><a href="#doc-storage-internals--52-vong-oi-trang-thai-cua-part">storage §5.2</a></td>
+</tr>
+<tr>
+<td>Wide / Compact</td>
+<td>Part mỗi cột một file / mọi cột chung một file; ngưỡng 10 MiB</td>
+<td>Hai kiểu query khác nhau</td>
+<td><a href="#doc-storage-internals--36-wide-va-compact">storage §3.6</a></td>
+</tr>
+<tr>
+<td>Granule</td>
+<td>Nhóm dòng liên tiếp (mặc định 8.192), đơn vị chọn để đọc</td>
+<td>Block nén; đơn vị byte đọc</td>
+<td><a href="#doc-storage-internals--2-sau-on-vi-can-phan-biet">storage §2</a></td>
+</tr>
+<tr>
+<td>Sparse primary index</td>
+<td>Lưu khóa ở đầu mỗi granule; nằm trong RAM</td>
+<td>Index trỏ đúng từng dòng</td>
+<td><a href="#doc-fundamentals--5-index-thua-bo-qua-du-lieu-ma-khong-oc-no">fundamentals §5</a></td>
+</tr>
+<tr>
+<td>Mark</td>
+<td>Mỗi granule × mỗi cột: 2 offset (trong file nén, trong block giải nén); file mark lưu thêm số dòng của granule</td>
+<td>Giá trị khóa</td>
+<td><a href="#doc-storage-internals--33-mark-ba-con-so-cho-moi-granule">storage §3.3</a></td>
+</tr>
+<tr>
+<td>Compressed block</td>
+<td>Đơn vị nén trong file <code>.bin</code>, 64 KiB – 1 MiB trước khi nén, có checksum</td>
+<td>Granule</td>
+<td><a href="#doc-storage-internals--32-file-bin-chuoi-block-nen">storage §3.2</a></td>
+</tr>
+<tr>
+<td>Sorting key</td>
+<td><code>ORDER BY</code> của bảng: thứ tự dòng trong mỗi part</td>
+<td><code>ORDER BY</code> của SELECT</td>
+<td><a href="#doc-storage-internals--4-sorting-key-va-primary-key">storage §4</a></td>
+</tr>
+<tr>
+<td>Primary key</td>
+<td>Các cột ghi vào index thưa; tiền tố của sorting key; <strong>không</strong> bảo đảm duy nhất</td>
+<td>Unique constraint</td>
+<td><a href="#doc-storage-internals--4-sorting-key-va-primary-key">storage §4</a></td>
+</tr>
+<tr>
+<td>Binary search / generic exclusion search</td>
+<td>Hai cách chọn granule: khoảng khóa liền mạch / chia đoạn và loại dần</td>
+<td>Luôn tìm nhị phân</td>
+<td><a href="#doc-source-walkthrough--4-uong-oc-chon-granule-bang-primary-index">source §4</a></td>
+</tr>
+<tr>
+<td>Merge</td>
+<td>Gộp các part <strong>liền nhau</strong> trong cùng partition thành part lớn hơn</td>
+<td><code>SELECT FINAL</code></td>
+<td><a href="#doc-storage-internals--7-merge">storage §7</a></td>
+</tr>
+<tr>
+<td>Write amplification</td>
+<td>Tổng byte ghi ra (dữ liệu gốc + mọi lần merge) so với dữ liệu gốc</td>
+<td>Số part</td>
+<td><a href="#doc-storage-internals--72-chon-part-nao-e-merge">storage §7.2</a></td>
+</tr>
+<tr>
+<td>Codec</td>
+<td>Cách biến đổi và nén một cột (LZ4, ZSTD, Delta…)</td>
+<td>LowCardinality</td>
+<td><a href="#doc-storage-internals--35-codec-bien-oi-truoc-khi-nen">storage §3.5</a></td>
+</tr>
+<tr>
+<td>LowCardinality</td>
+<td>Kiểu thay chuỗi lặp bằng mã + từ điển; tốt dưới khoảng 10.000 giá trị</td>
+<td>Mã hóa bảo mật</td>
+<td><a href="#doc-sql--11-lowcardinality-dictionary-encoding">SQL §1.1</a></td>
+</tr>
+<tr>
+<td>Nullable</td>
+<td>Thêm stream "null map"; dùng khi NULL có nghĩa</td>
+<td>Không tốn gì</td>
+<td><a href="#doc-sql--12-nullable-use-sparingly">SQL §1.2</a></td>
+</tr>
+<tr>
+<td>Skip index</td>
+<td>Bản tóm tắt mỗi vùng (minmax, set, bloom) để loại vùng chắc chắn không khớp</td>
+<td>Index luôn làm query nhanh</td>
+<td><a href="#doc-performance--2-skip-indexes-secondary-indexes">performance §2</a></td>
+</tr>
+<tr>
+<td>Projection</td>
+<td>Bản dữ liệu thứ hai trong mỗi part, sort hay tổng hợp theo cách khác</td>
+<td>MV tự do; luôn được chọn</td>
+<td><a href="#doc-performance--5-projections-alternative-sort-orders">performance §5</a></td>
+</tr>
+<tr>
+<td>Pruning</td>
+<td>Bỏ vùng dữ liệu không thể khớp trước khi đọc</td>
+<td>Đã lọc xong từng dòng</td>
+<td><a href="#doc-performance">performance</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="oc-va-thuc-thi">Đọc và thực thi</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Predicate</td>
+<td>Điều kiện chọn dòng, ví dụ <code>tenant_id = 7</code></td>
+<td>Index</td>
+<td><a href="#doc-storage-internals--6-tu-predicate-en-byte-uoc-oc">storage §6</a></td>
+</tr>
+<tr>
+<td>Query plan / pipeline</td>
+<td>Các bước logic / đồ thị processor chạy song song</td>
+<td>Một thread mỗi bước</td>
+<td><a href="#doc-query-execution--1-tu-sql-toi-cac-buoc-thuc-thi">query §1</a></td>
+</tr>
+<tr>
+<td>Processor</td>
+<td>Một bước xử lý có cổng vào ra; executor cấp thread khi nó sẵn sàng</td>
+<td>Thread riêng</td>
+<td><a href="#doc-query-execution--12-pipeline-mot-day-chuyen-co-nhanh">query §1.2</a></td>
+</tr>
+<tr>
+<td>Chunk</td>
+<td>Khối cột trong RAM khi xử lý, tối đa khoảng 65.000 dòng</td>
+<td>Granule; block nén</td>
+<td><a href="#doc-query-execution--12-pipeline-mot-day-chuyen-co-nhanh">query §1.2</a></td>
+</tr>
+<tr>
+<td>Vectorized / SIMD</td>
+<td>Xử lý cả mảng giá trị mỗi lần gọi hàm / một lệnh CPU cho nhiều giá trị</td>
+<td>Một lệnh cho cả query</td>
+<td><a href="#doc-query-execution--13-vectorized-execution">query §1.3</a></td>
+</tr>
+<tr>
+<td>Backpressure</td>
+<td>Bước sau chưa nhận thì bước trước dừng</td>
+<td>Buffer vô hạn</td>
+<td><a href="#doc-query-execution--12-pipeline-mot-day-chuyen-co-nhanh">query §1.2</a></td>
+</tr>
+<tr>
+<td>PREWHERE</td>
+<td>Đọc cột lọc trước; bỏ granule không còn dòng khớp trước khi đọc cột lớn</td>
+<td>Primary index</td>
+<td><a href="#doc-query-execution--3-prewhere-oc-cot-loc-truoc">query §3</a></td>
+</tr>
+<tr>
+<td>Aggregate state</td>
+<td>Thông tin tạm đủ để gộp và tính kết quả (<code>avg</code> = tổng + số lượng)</td>
+<td>Kết quả cuối</td>
+<td><a href="#doc-functions--1-vi-sao-function-quan-trong">functions §1</a></td>
+</tr>
+<tr>
+<td>Two-level aggregation</td>
+<td>Hash table chia 256 ngăn khi vượt 100.000 nhóm, để gộp song song</td>
+<td>Spill</td>
+<td><a href="#doc-query-execution--23-two-level-chia-256-ngan-e-gop-song-song">query §2.3</a></td>
+</tr>
+<tr>
+<td>Spill</td>
+<td>Ghi dữ liệu tạm ra đĩa khi RAM vượt ngưỡng (mặc định 50%)</td>
+<td>Không bao giờ OOM</td>
+<td><a href="#doc-query-execution--24-mo-hinh-ram-va-spill">query §2.4</a></td>
+</tr>
+<tr>
+<td>Build / probe side</td>
+<td>Phía dựng hash table / phía đi tra trong JOIN</td>
+<td>Luôn là bảng bên phải</td>
+<td><a href="#doc-query-execution--4-join">query §4</a></td>
+</tr>
+<tr>
+<td>Cardinality</td>
+<td>Số giá trị khác nhau</td>
+<td>Tổng số dòng</td>
+<td><a href="#doc-sql--11-lowcardinality-dictionary-encoding">SQL §1.1</a></td>
+</tr>
+<tr>
+<td>Grain</td>
+<td>Mỗi dòng đại diện cho cái gì (đơn hàng, đơn hàng × tag)</td>
+<td>—</td>
+<td><a href="#doc-sql--2-arrays-mang">SQL §2</a></td>
+</tr>
+<tr>
+<td>Mergeable / idempotent</td>
+<td>Chia kiểu gì gộp lại cũng đúng / thêm hai lần vẫn đúng</td>
+<td>Cùng một tính chất</td>
+<td><a href="#doc-functions--33-mergeable-khong-co-nghia-la-idempotent">functions §3.3</a></td>
+</tr>
+<tr>
+<td>Short-circuit</td>
+<td><code>if</code>/<code>and</code>/<code>or</code> chỉ tính nhánh được chọn với hàm có thể lỗi hoặc nặng</td>
+<td>Luôn tính cả hai nhánh</td>
+<td><a href="#doc-functions--8-string-conditional-type-conversion">functions §8</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="ghi-phan-tan-va-tinh-ung">Ghi, phân tán và tính đúng</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ACK</td>
+<td>Phản hồi "OK"; xác nhận đúng <strong>một mốc</strong> tùy cấu hình</td>
+<td>Đã fsync, mọi replica đã có</td>
+<td><a href="#doc-write-consistency--2-sau-moc-cua-mot-lan-ghi">write §2</a></td>
+</tr>
+<tr>
+<td>Batch / block</td>
+<td>Nhóm dòng client gửi / khối server xử lý (khoảng 1 triệu dòng)</td>
+<td>Một part</td>
+<td><a href="#doc-ingestion-formats">ingestion</a></td>
+</tr>
+<tr>
+<td>Async insert</td>
+<td>Server gom nhiều INSERT nhỏ trước khi tạo part</td>
+<td>Replication bất đồng bộ</td>
+<td><a href="#doc-write-consistency--4-async-insert-server-gom-batch-ho">write §4</a></td>
+</tr>
+<tr>
+<td>Insert deduplication</td>
+<td>Bỏ batch gửi lại y hệt nhờ <code>block_id</code>; cửa sổ 1.000 block / 7 ngày</td>
+<td>Unique theo business key</td>
+<td><a href="#doc-write-consistency--5-timeout-retry-va-insert-deduplication">write §5</a></td>
+</tr>
+<tr>
+<td>block_id</td>
+<td><code>partition_id</code> + hash nội dung part; lưu ở <code>/blocks</code> trong Keeper</td>
+<td>Business ID</td>
+<td><a href="#doc-write-consistency--52-insert-deduplication-hoat-ong-the-nao">write §5.2</a></td>
+</tr>
+<tr>
+<td>Idempotency</td>
+<td>Lặp một thao tác không nhân đôi tác dụng</td>
+<td>Có retry là an toàn</td>
+<td><a href="#doc-write-consistency--5-timeout-retry-va-insert-deduplication">write §5</a></td>
+</tr>
+<tr>
+<td>ReplacingMergeTree</td>
+<td>Giữ dòng có version lớn nhất (bằng nhau thì dòng sau) cho mỗi sorting key, khi merge hoặc <code>FINAL</code></td>
+<td>Chặn trùng lúc INSERT</td>
+<td><a href="#doc-engines--3-replacingmergetree-giu-phien-ban-moi-nhat">engines §3</a></td>
+</tr>
+<tr>
+<td>FINAL</td>
+<td>Áp quy tắc gộp của engine <strong>lúc đọc</strong></td>
+<td><code>OPTIMIZE TABLE ... FINAL</code> (ép merge vật lý)</td>
+<td><a href="#doc-engines--32-ba-cach-oc-latest">engines §3.2</a></td>
+</tr>
+<tr>
+<td>Mutation</td>
+<td><code>ALTER UPDATE/DELETE</code>: viết lại part ở nền; lệnh trả OK khi mới xếp hàng</td>
+<td>Sửa tức thì</td>
+<td><a href="#doc-lifecycle-internals--3-mutation-alter-update-va-alter-delete">lifecycle §3</a></td>
+</tr>
+<tr>
+<td>Lightweight DELETE</td>
+<td>Ghi cột ẩn <code>_row_exists</code>; byte bị bỏ khi merge</td>
+<td>Xóa vật lý ngay</td>
+<td><a href="#doc-lifecycle-internals--4-lightweight-delete-va-lightweight-update">lifecycle §4</a></td>
+</tr>
+<tr>
+<td>Patch part</td>
+<td>Phần nhỏ chứa giá trị mới của lightweight UPDATE (BETA ở 25.8)</td>
+<td>Mutation</td>
+<td><a href="#doc-lifecycle-internals--42-lightweight-update-beta-trong-258">lifecycle §4.2</a></td>
+</tr>
+<tr>
+<td>TTL</td>
+<td>Điều kiện tuổi; xóa hay chuyển qua merge nền, trễ tới vài giờ</td>
+<td>Đồng hồ xóa đúng giây</td>
+<td><a href="#doc-lifecycle-internals--5-ttl-ieu-kien-het-han-khong-phai-ong-ho-hen-gio">lifecycle §5</a></td>
+</tr>
+<tr>
+<td>Incremental MV</td>
+<td>Trigger chạy query trên <strong>từng block mới insert</strong></td>
+<td>View tự làm mới</td>
+<td><a href="#doc-lifecycle-internals--1-incremental-mv-chi-nhin-thay-block-moi">lifecycle §1</a></td>
+</tr>
+<tr>
+<td>Refreshable MV</td>
+<td>Chạy lại toàn bộ query theo lịch, thay bảng đích</td>
+<td>Incremental MV</td>
+<td><a href="#doc-performance--4-materialized-views-incremental-aggregation">performance §4</a></td>
+</tr>
+<tr>
+<td>Tombstone</td>
+<td>Dòng đánh dấu "đã xóa", giữ lại để chặn bản cũ đến muộn</td>
+<td>Byte đã bị xóa khắp nơi</td>
+<td><a href="#doc-lifecycle-internals--6-tombstone-va-du-lieu-bi-gui-lai-muon">lifecycle §6</a></td>
+</tr>
+<tr>
+<td>Retraction</td>
+<td>Rút lại đóng góp cũ (trừ 100) trước khi thêm mới (cộng 120)</td>
+<td>Lọc dòng đã xóa</td>
+<td><a href="#doc-lifecycle-internals--13-ba-cach-lam-ung">lifecycle §1.3</a></td>
+</tr>
+<tr>
+<td>Fence / cutover</td>
+<td>Mốc cắt có thứ tự chứng minh được / chuyển reader sang bảng mới</td>
+<td>Timestamp tự gán</td>
+<td><a href="#doc-lifecycle-internals--2-backfill-dung-bang-ich-cho-du-lieu-a-co">lifecycle §2</a></td>
+</tr>
+<tr>
+<td>CDC</td>
+<td>Change Data Capture: đọc nhật ký thay đổi của database nguồn, phát mỗi thay đổi thành một sự kiện</td>
+<td>Đồng bộ định kỳ bằng query</td>
+<td><a href="#doc-production--3-kafka-clickhouse-pipeline">production §3</a></td>
+</tr>
+<tr>
+<td>LSN</td>
+<td>Log Sequence Number: số thứ tự tăng dần của bản ghi trong nhật ký giao dịch nguồn; dùng làm version</td>
+<td>Thời gian nhận dữ liệu</td>
+<td><a href="#doc-engines--34-bon-bay-thuong-gap">engines §3.4</a></td>
+</tr>
+<tr>
+<td>Offset (Kafka)</td>
+<td>Vị trí của một message trong partition Kafka; consumer lưu offset để biết đọc tới đâu</td>
+<td>Version nghiệp vụ</td>
+<td><a href="#doc-ingestion-formats--8-insert-deduplication">ingestion §8</a></td>
+</tr>
+<tr>
+<td>Shard / replica</td>
+<td>Một phần dữ liệu / bản sao của một shard</td>
+<td>Như nhau</td>
+<td><a href="#doc-cluster-internals--1-bon-vai-tro-va-ba-chuc-nang-khong-thay-the-nhau">cluster §1</a></td>
+</tr>
+<tr>
+<td>Initiator</td>
+<td>Node nhận query phân tán, chia việc và gộp kết quả</td>
+<td>Write leader</td>
+<td><a href="#doc-cluster-internals--5-oc-phan-tan-u-du-lieu-va-moi-toi-au">cluster §5</a></td>
+</tr>
+<tr>
+<td>Keeper</td>
+<td>Dịch vụ điều phối dùng Raft; giữ metadata, log, block_id; fsync mỗi thay đổi</td>
+<td>Kho dữ liệu dòng</td>
+<td><a href="#doc-cluster-internals--2-keeper">cluster §2</a></td>
+</tr>
+<tr>
+<td>Quorum (Keeper) / <code>insert_quorum</code></td>
+<td>Đa số node Keeper / số data replica phải có part trước OK</td>
+<td>Cùng một khái niệm</td>
+<td><a href="#doc-cluster-internals--23-hai-loai-quorum-khac-nhau">cluster §2.3</a></td>
+</tr>
+<tr>
+<td>Readonly replica</td>
+<td>Bảng replicated không ghi được khi mất session Keeper</td>
+<td>Bảng hỏng</td>
+<td><a href="#doc-cluster-internals--4-mat-session-keeper-bang-chuyen-readonly">cluster §4</a></td>
+</tr>
+<tr>
+<td>Replication lag</td>
+<td>Replica khác chưa fetch part mới</td>
+<td>Ghi thất bại</td>
+<td><a href="#doc-cluster-internals--5-oc-phan-tan-u-du-lieu-va-moi-toi-au">cluster §5</a></td>
+</tr>
+<tr>
+<td>Distributed table</td>
+<td>Định tuyến đọc ghi tới các shard; không lưu dữ liệu</td>
+<td>Replication</td>
+<td><a href="#doc-write-consistency--7-ghi-qua-bang-distributed">write §7</a></td>
+</tr>
+<tr>
+<td>Invariant</td>
+<td>Điều luôn đúng trong phạm vi đã nêu</td>
+<td>Lời khuyên tối ưu</td>
+<td><a href="#doc-storage-internals--9-bat-bien-va-cach-quan-sat">storage §9</a></td>
+</tr>
+<tr>
+<td>RPO / RTO</td>
+<td>Được mất tối đa bao nhiêu dữ liệu / khôi phục xong trong bao lâu</td>
+<td>Có replica là đạt</td>
+<td><a href="#doc-operations">operations</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="bao-mat">Bảo mật</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Authentication / authorization</td>
+<td>Bạn là ai / bạn được làm gì</td>
+<td>Một bước</td>
+<td><a href="#doc-security--1-mo-hinh-bao-mat">security §1</a></td>
+</tr>
+<tr>
+<td>Role</td>
+<td>Nhóm quyền; quyền hiệu lực là hợp của mọi role đang bật</td>
+<td>Giới hạn quyền</td>
+<td><a href="#doc-security--3-roles-privileges-rbac">security §3</a></td>
+</tr>
+<tr>
+<td>Row policy</td>
+<td>Server tự thêm điều kiện lọc dòng theo user/role; chỉ cho SELECT</td>
+<td>Chặn INSERT sai tenant</td>
+<td><a href="#doc-security--4-row-policies">security §4</a></td>
+</tr>
+<tr>
+<td><code>users_without_row_policies_can_read_rows</code></td>
+<td>Default <code>true</code>: user không có policy thấy <strong>mọi dòng</strong></td>
+<td>An toàn mặc định</td>
+<td><a href="#doc-security--42-bay-lon-nhat-user-khong-co-policy-thay-moi-dong">security §4.2</a></td>
+</tr>
+<tr>
+<td>SQL SECURITY</td>
+<td>View đọc bảng gốc bằng quyền người chạy (INVOKER) hay người tạo (DEFINER)</td>
+<td>Cấp view là đủ che</td>
+<td><a href="#doc-security--7-column-level-security">security §7</a></td>
+</tr>
+<tr>
+<td>Quota / constraint</td>
+<td>Giới hạn tổng sử dụng theo thời gian / giới hạn giá trị settings</td>
+<td>Cách ly tài nguyên hoàn toàn</td>
+<td><a href="#doc-security--5-quotas">security §5–6</a></td>
+</tr>
+</tbody>
+</table>

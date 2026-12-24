@@ -1,0 +1,206 @@
+<h1 id="clickhouse-source-walkthrough-mot-write-va-mot-read-tren-release-co-inh">ClickHouse source walkthrough — một write và một read trên release cố định</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-storage-internals">storage</a>, <a href="#doc-write-consistency">write path</a>, <a href="#doc-query-execution">query execution</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã hiểu cơ chế qua các bài trước và muốn <strong>tự kiểm chứng trong code</strong>: hành vi mà tài liệu mô tả nằm ở dòng code nào, và có đúng như mô tả không.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Mở đúng file và hàm của một bước trong đường ghi hay đường đọc, rồi chỉ ra đầu vào, trạng thái và đầu ra.</li>
+<li>Đọc một đoạn code ngắn và trả lời một câu hỏi cụ thể. Ví dụ: version bằng nhau thì dòng nào thắng?</li>
+<li>Biết giới hạn của việc đọc code: đọc source không thay được output chạy thật.</li>
+</ol>
+<p>Bài chịu trách nhiệm I04–I08 và I16 trong <a href="#doc-roadmap">ma trận roadmap</a>.</p>
+<h2 id="1-pham-vi-va-quy-tac">1. Phạm vi và quy tắc</h2>
+<p>Mọi link trỏ tới <a href="https://github.com/ClickHouse/ClickHouse/releases/tag/v25.8.1.5101-lts" target="_blank" rel="noopener">release v25.8.1.5101-lts</a>, commit <a href="https://github.com/ClickHouse/ClickHouse/commit/4f2b50b8c9293522f2e9b593de8f709290fa8312" target="_blank" rel="noopener">4f2b50b8c9293522f2e9b593de8f709290fa8312</a>. Đây là <strong>mốc cố định để đối chiếu</strong>, không phải bản mới nhất hay bản khuyến nghị cho production.</p>
+<p>Ba loại bằng chứng, không thay được nhau:</p>
+<table>
+<thead>
+<tr>
+<th>Loại</th>
+<th>Có trong topic</th>
+<th>Chứng minh được</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đọc source ở tag cố định</td>
+<td>Có (bài này)</td>
+<td>Code <strong>có</strong> nhánh xử lý đó</td>
+</tr>
+<tr>
+<td>Output SQL chạy trên image cùng release</td>
+<td>Có (<a href="#doc-internals-lab">lab</a>)</td>
+<td>Hành vi <strong>quan sát được</strong> trên dữ liệu thử</td>
+</tr>
+<tr>
+<td>Debugger hay trace trên binary</td>
+<td><strong>Chưa</strong></td>
+<td>Nhánh nào <strong>thật sự chạy</strong> với một input</td>
+</tr>
+</tbody>
+</table>
+<p>Link <code>master</code> trong tài liệu online chỉ dùng để tìm. Code ở <code>master</code> có thể đã khác bản bạn chạy.</p>
+<p><strong>Cách đọc code không bị lạc:</strong> đặt một input nhỏ (3 dòng) và một câu hỏi cụ thể trước. Theo dữ liệu đi qua từng hàm, ghi lại ai sở hữu dữ liệu và lúc nào nó được công bố. Không nối hai class với nhau chỉ vì tên giống nhau.</p>
+<h2 id="2-uong-ghi-mergetree-tren-mot-node">2. Đường ghi: MergeTree trên một node</h2>
+<p>Input: <code>INSERT</code> 3 dòng, hai dòng tháng 1 và một dòng tháng 2, vào bảng <code>PARTITION BY toYYYYMM(ts)</code>.</p>
+<h3 id="21-nhan-chunk-chia-theo-partition">2.1 Nhận chunk, chia theo partition</h3>
+<p><a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeSink.cpp#L74" target="_blank" rel="noopener">MergeTreeSink.cpp#L74</a>:</p>
+<pre class="highlight"><code class="language-cpp">void MergeTreeSink::consume(Chunk &amp; chunk)
+{
+    if (num_blocks_processed &gt; 0)
+        storage.delayInsertOrThrowIfNeeded(nullptr, context, false);   // (1)
+
+    auto block = getHeader().cloneWithColumns(chunk.getColumns());
+    ...
+    auto part_blocks = MergeTreeDataWriter::splitBlockIntoParts(        // (2)
+        std::move(block), max_parts_per_block, metadata_snapshot, context);</code></pre>
+<ol>
+<li><code>delayInsertOrThrowIfNeeded</code>: chỗ thực thi ngưỡng <strong>too many parts</strong> (1.000 thì làm chậm, 3.000 thì từ chối). Nó được gọi <strong>trước</strong> khi ghi block.</li>
+<li><code>splitBlockIntoParts</code>: tính biểu thức partition cho từng dòng rồi chia block. Với input của ta: một block tháng 1 (2 dòng) và một block tháng 2 (1 dòng). <code>max_parts_per_block</code> là giới hạn 100 partition mỗi block (<a href="#doc-ingestion-formats--1-write-path-vi-sao-batch-quan-trong">ingestion mục 1</a>).</li>
+</ol>
+<h3 id="22-sort-va-ghi-part-tam">2.2 Sort và ghi part tạm</h3>
+<p><a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeDataWriter.cpp#L625" target="_blank" rel="noopener">MergeTreeDataWriter.cpp#L625</a>:</p>
+<pre class="highlight"><code class="language-cpp">    /// Sort
+    IColumn::Permutation perm;
+    if (!sort_description.empty())
+    {
+        if (!isAlreadySorted(block, sort_description))
+        {
+            stableGetPermutation(block, sort_description, perm);   // tính thứ tự, chưa di chuyển dữ liệu
+            perm_ptr = &amp;perm;
+        }
+        ...</code></pre>
+<p>Writer không sắp xếp lại từng cột ngay. Nó tính một <strong>hoán vị</strong> (permutation): mảng chỉ số cho biết dòng nào đứng trước. Mỗi cột sau đó được ghi theo hoán vị này. Nếu block <strong>đã sort sẵn</strong> thì bỏ qua bước tính hoán vị. Client gửi dữ liệu đã sort theo <code>ORDER BY</code> sẽ tiết kiệm được CPU ở đây. Kết quả là một thư mục <code>tmp_insert_*</code>.</p>
+<h3 id="23-at-mark-va-cat-block-nen">2.3 Đặt mark và cắt block nén</h3>
+<p><a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeDataPartWriterWide.cpp#L380" target="_blank" rel="noopener">MergeTreeDataPartWriterWide.cpp#L380</a>, hàm <code>getCurrentMarksForColumn</code>:</p>
+<pre class="highlight"><code class="language-cpp">        /// There could already be enough data to compress into the new block.
+        if (stream.compressed_hashing.offset() &gt;= min_compress_block_size)
+            stream.compressed_hashing.next();                     // đóng block nén hiện tại
+
+        stream_with_mark.mark.offset_in_compressed_file = stream.plain_hashing.count();
+        stream_with_mark.mark.offset_in_decompressed_block = stream.compressed_hashing.offset();</code></pre>
+<p>Đây là bằng chứng code cho <a href="#doc-storage-internals--32-file-bin-chuoi-block-nen">storage mục 3.2–3.3</a>. Ở <strong>đầu mỗi granule</strong>, nếu bộ đệm đã có từ 64 KiB trở lên thì đóng block nén. Sau đó mark ghi hai offset: vị trí trong file nén, và vị trí trong block đã giải nén.</p>
+<h3 id="24-commit-tu-part-tam-thanh-part-active">2.4 Commit: từ part tạm thành part active</h3>
+<p><a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeSink.cpp#L223" target="_blank" rel="noopener">MergeTreeSink.cpp#L223</a>:</p>
+<pre class="highlight"><code class="language-cpp">bool MergeTreeSink::commitPart(MergeTreeMutableDataPartPtr &amp; part, const String &amp; deduplication_token)
+{
+    MergeTreeData::Transaction transaction(storage, ...);
+    {
+        auto lock = storage.lockParts();                                  // (1)
+        auto block_holder = storage.fillNewPartName(part, lock);          // (2)
+
+        auto * deduplication_log = storage.getDeduplicationLog();         // (3)
+        if (settings[insert_deduplicate] &amp;&amp; deduplication_log)
+        {
+            const String block_id = part-&gt;getNewPartBlockID(deduplication_token);
+            auto res = deduplication_log-&gt;addPart(block_id, part-&gt;info);
+            if (!res.second)
+            {
+                ProfileEvents::increment(ProfileEvents::DuplicatedInsertedBlocks);
+                return false;                                             // bản trùng: bỏ qua
+            }
+        }
+        added = storage.renameTempPartAndAdd(part, transaction, lock, ...);  // (4)
+        transaction.commit(&amp;lock);                                        // (5)
+    }</code></pre>
+<ol>
+<li><strong>Khóa danh sách part.</strong> Mọi thay đổi tập part (insert, merge) đều đi qua khóa này.</li>
+<li><strong>Đặt tên part</strong>, cấp số block tăng dần, tức phần <code>_1_1_</code> trong tên <code>202601_1_1_0</code>.</li>
+<li><strong>Dedup cho MergeTree không replicated.</strong> <code>deduplication_log</code> chỉ tồn tại khi <code>non_replicated_deduplication_window</code> &gt; 0, mà mặc định là 0 (<a href="#doc-write-consistency--52-insert-deduplication-hoat-ong-the-nao">write path mục 5.2</a>). Đây là bằng chứng code vì sao MergeTree thường mặc định không chống trùng.</li>
+<li><strong>Đổi tên</strong> <code>tmp_insert_*</code> thành tên thật, đưa part vào danh sách ở trạng thái <code>PreActive</code>.</li>
+<li><strong>Commit</strong>: part thành <code>Active</code>, và SELECT mới bắt đầu thấy dữ liệu.</li>
+</ol>
+<p>Đoạn code ở bước (4) có một comment <code>FIXME</code> mô tả một race giữa đổi tên part và merge đang chạy. Comment này giải thích vì sao đổi tên chưa được làm bên trong transaction. Đọc những comment như vậy giúp hiểu ràng buộc đồng thời mà tài liệu người dùng không nhắc tới.</p>
+<p><strong>Câu hỏi kiểm tra:</strong> crash giữa bước (4) và (5) thì part ở trạng thái nào? Client có nhận OK không? Trả lời cần cả trạng thái lưu trữ (<a href="#doc-storage-internals--10-crash-giua-chung-thi-sao">storage mục 10</a>) lẫn giao thức với client. <code>commitPart</code> trả <code>true</code> mới chỉ là trong server; client có thể vẫn chưa nhận được gì.</p>
+<h2 id="3-uong-ghi-replicated-iem-commit-nam-o-keeper">3. Đường ghi replicated: điểm commit nằm ở Keeper</h2>
+<p><a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/ReplicatedMergeTreeSink.cpp" target="_blank" rel="noopener">ReplicatedMergeTreeSink.cpp</a> khác MergeTree ở chỗ commit. Hai đoạn chính:</p>
+<pre class="highlight"><code class="language-cpp">// Đường INSERT: ReplicatedMergeTreeSink::consume  (dòng ~362-367)
+if (deduplicate)
+{
+    /// We add the hash from the data and partition identifier to deduplication ID.
+    /// That is, do not insert the same data to the same partition twice.
+    block_id = temp_part-&gt;part-&gt;getNewPartBlockID(block_dedup_token);
+}
+
+// log entry cho replica khác  (dòng ~818)
+ops.emplace_back(zkutil::makeCreateRequest(
+        storage.zookeeper_path + "/log/log-",
+        log_entry.toString(),
+        zkutil::CreateMode::PersistentSequential));</code></pre>
+<p><code>getNewPartBlockID</code> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/IMergeTreeDataPart.cpp#L2527" target="_blank" rel="noopener">IMergeTreeDataPart.cpp#L2527</a>) tạo chuỗi <code>partition_id</code> + <code>_</code> + hai số 64 bit của một <strong>SipHash128</strong>. Không có token thì hash được tính trên <strong>checksum dữ liệu của part đã sort</strong> (<code>computeTotalChecksumDataOnly</code>), không phải trên byte của request. Có <code>insert_deduplication_token</code> thì hash được tính trên token.</p>
+<p>Trong cùng file còn một đoạn tạo block_id khác ở dòng ~590, dùng <code>getTotalChecksumHex()</code>. Đoạn đó thuộc <code>writeExistingPart</code>, đường <strong>ATTACH</strong> một part có sẵn, không phải đường INSERT. Đây là ví dụ cho quy tắc ở mục 1: theo dữ liệu đi qua hàm nào, đừng lấy đoạn code đầu tiên khớp từ khóa.</p>
+<p>Các thao tác Keeper (tạo <code>/blocks/&lt;block_id&gt;</code>, đăng ký part, thêm log entry) được gom vào một <strong>multi-request</strong>: tất cả cùng thành công, hoặc không cái nào. Node <code>/blocks/&lt;block_id&gt;</code> đã tồn tại thì đó là bản trùng. Đây là cơ chế đằng sau <a href="#doc-write-consistency--5-timeout-retry-va-insert-deduplication">write path mục 5–6</a>.</p>
+<h2 id="4-uong-oc-chon-granule-bang-primary-index">4. Đường đọc: chọn granule bằng primary index</h2>
+<p>Input: <code>SELECT sum(amount) WHERE tenant_id = 2</code> trên bảng <code>ORDER BY (tenant_id, event_time)</code>.</p>
+<p>Hàm <code>markRangesFromPKRange</code> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeDataSelectExecutor.cpp#L1346" target="_blank" rel="noopener">MergeTreeDataSelectExecutor.cpp#L1346</a>) chọn <strong>một trong hai thuật toán</strong>:</p>
+<h3 id="41-tim-nhi-phan-khi-ieu-kien-la-mot-khoang-khoa-lien-mach">4.1 Tìm nhị phân: khi điều kiện là một khoảng khóa liền mạch</h3>
+<p><a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeDataSelectExecutor.cpp#L1615" target="_blank" rel="noopener">Dòng 1615</a>:</p>
+<pre class="highlight"><code class="language-cpp">        /// In case when SELECT's predicate defines a single continuous interval of keys,
+        /// we can use binary search algorithm to find the left and right endpoint key marks of such interval.
+        res.search_algorithm = MarkRanges::SearchAlgorithm::BinarySearch;</code></pre>
+<p><code>tenant_id = 2</code> trên khóa <code>(tenant_id, …)</code> là một khoảng liền: mọi khóa từ <code>(2, -∞)</code> tới <code>(2, +∞)</code>. Tìm nhị phân hai đầu khoảng là đủ.</p>
+<h3 id="42-generic-exclusion-search-cac-truong-hop-con-lai">4.2 Generic exclusion search: các trường hợp còn lại</h3>
+<p><a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeDataSelectExecutor.cpp#L1555" target="_blank" rel="noopener">Dòng 1555</a>:</p>
+<pre class="highlight"><code class="language-cpp">        /// There will always be disjoint suspicious segments on the stack, the leftmost one at the top (back).
+        /// At each step, take the left segment and check if it fits.
+        /// If fits, split it into smaller ones and put them on the stack. If not, discard it.
+        /// If the segment is already of one mark length, add it to response and discard it.
+        std::vector&lt;MarkRange&gt; ranges_stack = { {0, marks_count - ...} };
+        ...
+        size_t step = (range.end - range.begin - 1) / settings[merge_tree_coarse_index_granularity] + 1;</code></pre>
+<p>Lần bằng tay với 64 granule và <code>merge_tree_coarse_index_granularity = 8</code> (mặc định):</p>
+<pre class="highlight"><code class="language-text">Ngăn xếp: [0,64)
+Lấy [0,64): dùng khóa ở hai đầu, kiểm tra "có thể có dòng khớp không?" → có → chia 8 đoạn: [0,8) [8,16) … [56,64)
+Lấy [0,8):  có thể khớp? KHÔNG → bỏ cả 8 granule, không đọc
+Lấy [8,16): có thể khớp? có  → chia tiếp: [8,9) [9,10) … [15,16)
+Lấy [8,9):  đoạn 1 granule, có thể khớp → thêm vào kết quả
+...</code></pre>
+<p>Đây là cách lọc theo <strong>cột thứ hai</strong> của khóa (ví dụ chỉ <code>event_time</code>) vẫn loại được vùng. Một đoạn bị loại khi giá trị khóa ở hai đầu cho thấy điều kiện chắc chắn sai. Khi cột đứng trước có nhiều giá trị khác nhau, hai đầu đoạn hầu như luôn "có thể khớp", nên gần như không loại được gì. Điều này khớp với <a href="#doc-storage-internals--4-sorting-key-va-primary-key">storage mục 4</a>.</p>
+<p><strong>Quan sát được:</strong> khi log ở mức trace, server ghi <code>Running binary search on index range for part ...</code> hoặc <code>Used generic exclusion search ... with N steps</code>. Có thể so hai dòng log này khi đổi điều kiện WHERE.</p>
+<p>Sau khi có danh sách mark range, <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/QueryPlan/ReadFromMergeTree.cpp" target="_blank" rel="noopener">ReadFromMergeTree.cpp</a> (<code>getAnalysisResult</code>, <code>spreadMarkRanges</code>, <code>initializePipeline</code>) chia các range cho các luồng đọc và dựng pipeline. Có nhánh riêng cho <code>FINAL</code>, cho đọc theo thứ tự và cho các chiến lược đọc song song.</p>
+<h2 id="5-replacingmergetree-ai-thang-khi-version-bang-nhau">5. ReplacingMergeTree: ai thắng khi version bằng nhau?</h2>
+<p><a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/Merges/Algorithms/ReplacingSortedAlgorithm.cpp#L202" target="_blank" rel="noopener">ReplacingSortedAlgorithm.cpp#L202</a>:</p>
+<pre class="highlight"><code class="language-cpp">        /// A non-strict comparison, since we select the last row for the same version values.
+        if (version_column_number == -1
+            || selected_row.empty()
+            || current-&gt;all_columns[version_column_number]-&gt;compareAt(
+                current-&gt;getRow(), selected_row.row_num, ...) &gt;= 0)
+        {
+            max_pos = current_pos;
+            setRowRef(selected_row, current);
+        }</code></pre>
+<p>Ba điều rút ra trực tiếp từ đoạn code:</p>
+<ul>
+<li><strong>Không có cột version</strong> (<code>version_column_number == -1</code>): mỗi dòng mới luôn thay dòng đã chọn, nên dòng <strong>cuối cùng</strong> thắng.</li>
+<li><strong>Version bằng nhau</strong>: so sánh <code>&gt;=</code>, nên dòng <strong>đến sau</strong> thắng.</li>
+<li>Thuật toán chỉ nhìn các dòng cùng sorting key trong các part đang merge. Nó không gọi MV, không trừ gì ở bảng khác.</li>
+</ul>
+<p>Phần xử lý <code>is_deleted</code> ở đầu file (dòng ~59): dòng có <code>is_deleted = 1</code> chỉ bị bỏ khi <code>cleanup</code> bật. Đọc <code>FINAL</code> bật <code>cleanup</code> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/QueryPlan/ReadFromMergeTree.cpp" target="_blank" rel="noopener">ReadFromMergeTree.cpp</a>); merge nền thì không, trừ khi bật setting thử nghiệm. Đây là bằng chứng cho <a href="#doc-engines--33-xoa-cot-is_deleted">engines mục 3.3</a>.</p>
+<h2 id="6-quy-trinh-tu-oc-sau-hon">6. Quy trình tự đọc sâu hơn</h2>
+<ol>
+<li><strong>Ghim</strong> tag/commit cùng phiên bản binary đang chạy. Tìm symbol ở đúng tag đó.</li>
+<li><strong>Đặt input nhỏ và một câu hỏi.</strong> Ví dụ: "3 dòng, 2 partition: có mấy part?"</li>
+<li><strong>Theo dữ liệu</strong>, không theo tên class. Ghi: hàm nào nhận gì, trả gì, giữ trạng thái gì, công bố lúc nào.</li>
+<li><strong>Đặt một điểm lỗi</strong> trước hoặc sau một tác dụng phụ (ghi file, đổi tên, commit Keeper). Hỏi: lúc đó client biết gì?</li>
+<li><strong>Kiểm chứng bằng chạy thật:</strong> <code>EXPLAIN</code>, log trace, <code>system.part_log</code>. Ghi lại chỗ đọc code chưa khớp với output.</li>
+</ol>
+<p><strong>Phạm vi chưa đọc:</strong> parser và analyzer, serialize chi tiết từng kiểu, scheduler của executor, merge selector (ngoài comment thiết kế đã trích ở <a href="#doc-storage-internals--72-chon-part-nao-e-merge">storage mục 7.2</a>), đường fetch part giữa replica, SharedMergeTree của Cloud.</p>
+<h2 id="7-feynman-va-phan-bien">7. Feynman và phản biện</h2>
+<p><strong>Bước 1.</strong> Đóng code. Vẽ dữ liệu 3 dòng (2 tháng) đi qua mục 2.1 → 2.4, ghi tên hàm và trạng thái ở mỗi bước.</p>
+<p><strong>Bước 2.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> bảng <code>MergeTree</code> (không replicated), gửi cùng một INSERT hai lần. Theo code mục 2.4, lần thứ hai có bị bỏ không?</li>
+<li><strong>Bác bỏ:</strong> "<code>commitPart</code> trả <code>true</code> nên client đã nhận OK."</li>
+<li><strong>Đổi điều kiện:</strong> <code>WHERE tenant_id IN (2, 5)</code>. Theo mục 4, dùng tìm nhị phân hay exclusion search?</li>
+<li><strong>Đọc code:</strong> không khai báo version, hai dòng cùng khóa ở hai part. Part nào thắng khi merge?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Không bị bỏ</strong> với setting mặc định: <code>deduplication_log</code> chỉ có khi <code>non_replicated_deduplication_window</code> &gt; 0, mà default là 0. Với window &gt; 0, <code>block_id</code> giống nhau thì <code>addPart</code> trả <code>false</code>, <code>DuplicatedInsertedBlocks</code> tăng, và part bị bỏ.</li>
+<li><strong>Sai.</strong> <code>commitPart</code> chạy trong server. Sau đó còn phải gửi response qua mạng, và response có thể bị mất (<a href="#doc-write-consistency--51-van-e-ket-qua-khong-xac-inh">write path mục 5.1</a>). Ngoài ra, MV và các block khác trong cùng request có thể chưa xong.</li>
+<li><strong>Exclusion search</strong>: <code>IN (2, 5)</code> là <strong>hai</strong> khoảng rời nhau, không phải một khoảng liền (<code>matchesExactContinuousRange</code> sai). Thuật toán vẫn hiệu quả vì đoạn của tenant 3 và 4 bị loại theo từng nhóm. Kiểm chứng bằng log trace.</li>
+<li>Dòng được merge đọc <strong>sau cùng</strong> trong luồng đã sort thắng (không có version thì luôn thay). Các nguồn được trộn theo thứ tự part, nên thường là dòng của part có số block lớn hơn, tức insert sau. Đây là suy luận từ code; kiểm chứng bằng một fixture nhỏ.</li>
+</ol>
+<p><strong>Bước 3.</strong> Chuyển input từ <code>MergeTree</code> sang <code>ReplicatedMergeTree</code>. Liệt kê những phần code ở mục 3 bạn cần đọc thêm để trả lời: "crash sau khi Keeper commit nhưng trước khi trả OK thì sao?"</p>
+</details>

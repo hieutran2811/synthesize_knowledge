@@ -1,0 +1,412 @@
+<h1 id="clickhouse-security-access-control">ClickHouse Security &amp; Access Control</h1>
+<p><span id="muc-luc"></span>
+<span id="ghi-chu-keywords-tiep-theo"></span></p>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-cluster-internals">cluster</a>, <a href="#doc-sql">SQL/types</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người thiết kế quyền truy cập cho ClickHouse dùng chung nhiều tenant hay nhiều team, và phải trả lời: user của tenant A có đường nào đọc được dữ liệu của tenant B không?</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Lần một query qua các lớp kiểm tra: kết nối → xác thực → role → quyền đối tượng → row policy → giới hạn tài nguyên.</li>
+<li>Thiết kế row policy cho nhiều tenant mà không để lộ dữ liệu qua user mới, view, hay bảng tổng hợp.</li>
+<li>Viết bộ <strong>deny test</strong>: những phép thử phải <strong>thất bại</strong>, để chứng minh cách ly.</li>
+</ol>
+<p>Bài chịu trách nhiệm I03, I08, I12–I14 trong <a href="#doc-roadmap">ma trận roadmap</a>. Default lấy từ source và <code>config.xml</code> của <strong>v25.8.1.5101-lts</strong>.</p>
+<p>Bốn thuật ngữ:</p>
+<ul>
+<li><strong>Authentication</strong> (xác thực): bạn là ai?</li>
+<li><strong>Authorization</strong> (phân quyền): bạn được làm gì với đối tượng nào?</li>
+<li><strong>Row policy</strong>: lọc những dòng bạn được thấy.</li>
+<li><strong>Quota / constraint</strong>: giới hạn tài nguyên và settings bạn được dùng.</li>
+</ul>
+<p>Không lớp nào thay được các lớp còn lại.</p>
+<h2 id="1-mo-hinh-bao-mat">1. Mô hình bảo mật</h2>
+<p><span id="what-hai-co-che-access-control"></span>
+<span id="why-cac-tang-phong-thu"></span></p>
+<h3 id="11-uong-i-cua-mot-query">1.1 Đường đi của một query</h3>
+<pre class="highlight"><code class="language-text">1. Kết nối      network: server có lắng nghe địa chỉ này không? TLS?
+2. Xác thực     user + password/cert/LDAP → danh tính
+3. Role         role nào đang được bật cho phiên này?
+4. Quyền        GRANT SELECT trên bảng/cột này không?
+5. Row policy   thêm điều kiện lọc dòng theo user/role
+6. Giới hạn     settings profile, constraint, quota
+7. Ghi log      query_log, session_log</code></pre>
+<p>Query đi qua view, dictionary, table function (<code>remote()</code>, <code>s3()</code>) hay bảng Distributed thì <strong>mở thêm đường</strong>, và phải xét lại bước 3–5 cho từng đường. Nguồn: <a href="https://clickhouse.com/docs/concepts/features/security/access-rights" target="_blank" rel="noopener">access control</a>.</p>
+<h3 id="12-hai-cach-quan-ly-user-va-quyen-luu-o-au">1.2 Hai cách quản lý user, và quyền lưu ở đâu</h3>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Lưu ở đâu</th>
+<th>Đồng bộ giữa các node?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File XML (<code>users.xml</code>)</td>
+<td>File trên từng server</td>
+<td>Không: phải phân phối file</td>
+</tr>
+<tr>
+<td>SQL (<code>CREATE USER</code>, <code>GRANT</code>)</td>
+<td>Mặc định <code>local_directory</code>: thư mục <code>access/</code> trên <strong>từng node</strong></td>
+<td><strong>Không</strong>, trừ khi cấu hình <code>user_directories</code> kiểu <code>replicated</code> (lưu qua Keeper) hoặc chạy <code>ON CLUSTER</code></td>
+</tr>
+</tbody>
+</table>
+<p>Hệ quả: <code>CREATE USER</code> trên node 1 <strong>không</strong> tự có ở node 2. Query Distributed từ node 1 tới node 2 có thể lỗi xác thực, hoặc tệ hơn, chạy bằng một danh tính khác ở node 2. Kiểm tra <code>user_directories</code> trong config và danh sách user trên <strong>từng</strong> node. Nguồn: <a href="https://clickhouse.com/docs/operations/server-configuration-parameters/settings" target="_blank" rel="noopener">server configuration</a>.</p>
+<h2 id="2-users">2. Users</h2>
+<h3 id="21-default-ban-au">2.1 Default ban đầu</h3>
+<table>
+<thead>
+<tr>
+<th>Điểm</th>
+<th>Default 25.8 (package và config gốc)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Địa chỉ lắng nghe</td>
+<td>Chỉ <code>::1</code> và <code>127.0.0.1</code> (localhost). Mở mạng phải sửa <code>listen_host</code></td>
+</tr>
+<tr>
+<td>User <code>default</code></td>
+<td>Có sẵn. Image Docker <strong>tắt truy cập mạng</strong> của <code>default</code> nếu chưa đặt <code>CLICKHOUSE_PASSWORD</code></td>
+</tr>
+<tr>
+<td>HTTPS / native TLS</td>
+<td><strong>Tắt</strong>: <code>https_port</code> 8443, <code>tcp_port_secure</code> 9440 đều bị comment</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/programs/server/config.xml" target="_blank" rel="noopener">config.xml ở tag v25.8.1.5101-lts</a>.</p>
+<h3 id="22-tach-danh-tinh-theo-vai-tro">2.2 Tách danh tính theo vai trò</h3>
+<pre class="highlight"><code class="language-sql">CREATE USER ingest_flink IDENTIFIED WITH sha256_password BY '...' HOST IP '10.0.5.0/24';
+CREATE USER bi_tenant_a  IDENTIFIED WITH sha256_password BY '...';
+CREATE USER ops_readonly IDENTIFIED WITH ssl_certificate CN 'ops.internal';</code></pre>
+<ul>
+<li><strong>Ghi</strong> (Flink), <strong>đọc</strong> (BI theo tenant), <strong>vận hành</strong> và <strong>admin</strong>: mỗi loại một user riêng, quyền tối thiểu.</li>
+<li><code>HOST IP ...</code> giới hạn nơi được kết nối.</li>
+<li>User ghi chỉ cần <code>INSERT</code> vào bảng đích. Nó không cần <code>ALTER</code>, <code>DROP</code> hay <code>SELECT</code> trên bảng khác.</li>
+<li>Password lấy từ secret manager. Không đặt password trong URL hay câu query, vì sẽ bị ghi vào log.</li>
+<li>Khi đổi password: connection pool cũ vẫn dùng phiên đã xác thực; credential dùng cho truy vấn liên node (<code>remote_servers</code>) cũng phải đổi.</li>
+</ul>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/statements/create/user" target="_blank" rel="noopener">CREATE USER</a>.</p>
+<h2 id="3-roles-privileges-rbac">3. Roles &amp; Privileges (RBAC)</h2>
+<p><span id="granular-privileges"></span></p>
+<pre class="highlight"><code class="language-sql">CREATE ROLE tenant_reader;
+GRANT SELECT(tenant_id, event_time, event_type, amount) ON analytics.events TO tenant_reader;
+-- KHÔNG cấp cột payload (có PII)
+
+GRANT tenant_reader TO bi_tenant_a;
+SET DEFAULT ROLE tenant_reader TO bi_tenant_a;</code></pre>
+<p><strong>Quyền hiệu lực = hợp của mọi role đang bật.</strong> Nếu <code>bi_tenant_a</code> còn có role <code>analyst</code> với <code>GRANT SELECT ON analytics.*</code>, thì việc giới hạn cột ở <code>tenant_reader</code> vô nghĩa. Kiểm tra quyền thật bằng:</p>
+<pre class="highlight"><code class="language-sql">SHOW GRANTS FOR bi_tenant_a;                        -- quyền trực tiếp và role
+SELECT * FROM system.grants WHERE role_name = 'analyst';
+-- Hoặc đăng nhập bằng user đó và thử: SELECT payload FROM analytics.events LIMIT 1 → phải lỗi</code></pre>
+<p>Các quyền "mở cửa" cần xét riêng: <code>WITH GRANT OPTION</code> (cấp tiếp cho người khác), <code>CREATE VIEW</code> / <code>CREATE DICTIONARY</code> (tạo đường đọc mới), table function <code>remote()</code>, <code>url()</code>, <code>s3()</code> (đọc hoặc ghi ra ngoài), <code>SYSTEM</code> và <code>ACCESS MANAGEMENT</code>. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/grant" target="_blank" rel="noopener">GRANT</a>, <a href="https://clickhouse.com/docs/reference/statements/set-role" target="_blank" rel="noopener">SET ROLE</a>.</p>
+<h2 id="4-row-policies">4. Row Policies</h2>
+<h3 id="41-co-che">4.1 Cơ chế</h3>
+<pre class="highlight"><code class="language-sql">CREATE ROW POLICY tenant_a ON analytics.events FOR SELECT USING tenant_id = 1 TO bi_tenant_a;
+CREATE ROW POLICY tenant_b ON analytics.events FOR SELECT USING tenant_id = 2 TO bi_tenant_b;</code></pre>
+<p>Khi <code>bi_tenant_a</code> chạy <code>SELECT * FROM analytics.events</code>, server tự thêm <code>WHERE tenant_id = 1</code>. User không bỏ được điều kiện này. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/create/row-policy" target="_blank" rel="noopener">CREATE ROW POLICY</a>.</p>
+<ul>
+<li>Nhiều policy <strong>permissive</strong> (mặc định) áp cho cùng user thì kết hợp bằng <strong>OR</strong>.</li>
+<li>Policy <strong>restrictive</strong> (<code>AS RESTRICTIVE</code>) kết hợp bằng <strong>AND</strong> với kết quả trên.</li>
+</ul>
+<h3 id="42-bay-lon-nhat-user-khong-co-policy-thay-moi-dong">4.2 Bẫy lớn nhất: user không có policy thấy mọi dòng</h3>
+<p>Default <code>access_control_improvements.users_without_row_policies_can_read_rows = true</code> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/programs/server/config.xml" target="_blank" rel="noopener">config.xml</a>, <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Access/AccessControl.cpp" target="_blank" rel="noopener">AccessControl.cpp</a>). Nghĩa là: bảng có row policy cho <code>bi_tenant_a</code> và <code>bi_tenant_b</code>, nhưng một user thứ ba <strong>không có policy nào</strong> trên bảng đó sẽ <strong>thấy mọi dòng của mọi tenant</strong>.</p>
+<p>Kịch bản thật: team BI tạo user <code>superset_service</code>, cấp role <code>tenant_reader</code>, và quên tạo row policy. Dashboard thấy dữ liệu của tất cả khách hàng.</p>
+<p>Hai cách chặn:</p>
+<ol>
+<li>Đặt <code>users_without_row_policies_can_read_rows = false</code> trong config. User không có policy thì <strong>không thấy dòng nào</strong>. An toàn hơn, nhưng mọi user (kể cả admin, ETL) cần policy rõ ràng, ví dụ <code>USING 1 TO admin</code>.</li>
+<li>Tạo một policy <strong>restrictive</strong> cho mọi người: <code>CREATE ROW POLICY deny_all ON analytics.events AS RESTRICTIVE FOR SELECT USING 0 TO ALL EXCEPT bi_tenant_a, bi_tenant_b, etl</code>. Khó bảo trì hơn.</li>
+</ol>
+<h3 id="43-nhung-uong-row-policy-khong-che">4.3 Những đường row policy không che</h3>
+<table>
+<thead>
+<tr>
+<th>Đường</th>
+<th>Vì sao lọt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WHERE tenant_id = 1</code> do client tự gửi</td>
+<td>Client bỏ được; không phải cách ly</td>
+</tr>
+<tr>
+<td>User mới không có policy</td>
+<td>Mục 4.2</td>
+</tr>
+<tr>
+<td><strong>Bảng đích của MV</strong> đã gộp nhiều tenant</td>
+<td>Policy đặt trên bảng nguồn không áp cho bảng đích. Bảng đích cần policy riêng, và <strong>phải giữ cột <code>tenant_id</code></strong></td>
+</tr>
+<tr>
+<td>Bảng tổng hợp <strong>đã mất</strong> cột <code>tenant_id</code></td>
+<td>Không còn gì để lọc; phải đổi thiết kế</td>
+</tr>
+<tr>
+<td>View <code>SQL SECURITY DEFINER</code></td>
+<td>Đọc bảng gốc bằng quyền của <strong>người tạo view</strong>: xem mục 7</td>
+</tr>
+<tr>
+<td>INSERT</td>
+<td>Row policy chỉ áp cho SELECT. Writer của tenant A vẫn insert được dòng <code>tenant_id = 2</code> nếu có quyền INSERT</td>
+</tr>
+<tr>
+<td>Node khác trong cluster</td>
+<td>Policy tạo bằng SQL lưu local (mục 1.2)</td>
+</tr>
+</tbody>
+</table>
+<p>Đừng so <code>tenant_id</code> (UInt32) với <code>currentUser()</code> (String) như một cách ánh xạ tự nhiên. Ánh xạ user → tenant phải được quản lý rõ ràng, ví dụ một policy cho mỗi user, hoặc một dictionary ánh xạ có kiểm soát.</p>
+<h2 id="5-quotas">5. Quotas</h2>
+<pre class="highlight"><code class="language-sql">CREATE QUOTA bi_quota
+FOR INTERVAL 1 hour MAX queries = 1000, read_rows = 10000000000, execution_time = 3600
+TO bi_tenant_a, bi_tenant_b;</code></pre>
+<p>Quota đếm <strong>tổng</strong> tài nguyên trong một khoảng thời gian (ví dụ mỗi giờ). Vượt thì query bị từ chối tới hết khoảng. Đây khác với giới hạn <strong>một query</strong> (<code>max_memory_usage</code>, <code>max_execution_time</code> trong settings profile). Cả hai đều không phải bộ lập lịch công bằng: một tenant vẫn có thể chiếm CPU trong lúc còn quota. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/create/quota" target="_blank" rel="noopener">CREATE QUOTA</a>.</p>
+<p>Quota quá chặt cho <strong>user ghi</strong> sẽ làm ingest lỗi, backlog tăng và phát sinh replay. Đặt quota từ số liệu sử dụng thật, và theo dõi số lần bị từ chối.</p>
+<h2 id="6-settings-profiles-constraints">6. Settings Profiles &amp; Constraints</h2>
+<pre class="highlight"><code class="language-sql">CREATE SETTINGS PROFILE bi_profile SETTINGS
+    max_memory_usage = 10000000000 MAX 20000000000,   -- mặc định 10 GB, user tự tăng tới tối đa 20 GB
+    max_execution_time = 60 READONLY                  -- user không đổi được
+TO bi_tenant_a, bi_tenant_b;</code></pre>
+<p>Muốn user <strong>chỉ đọc</strong>, cấp quyền <code>SELECT</code> mà không cấp <code>INSERT</code>/<code>ALTER</code> là đủ. Cẩn thận với setting <code>readonly = 1</code>: nó chặn <strong>mọi</strong> lệnh <code>SET</code> (lỗi <code>READONLY</code>), kể cả những setting mà constraint <code>MAX</code> cho phép tăng. Hai cơ chế này không cộng dồn như trực giác: ví dụ trên sẽ không còn "tự tăng tới 20 GB" nếu thêm <code>readonly = 1</code> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Access/SettingsConstraints.cpp" target="_blank" rel="noopener">SettingsConstraints.cpp</a>). Nếu cần cả hai, đánh dấu setting được phép đổi bằng <code>CHANGEABLE_IN_READONLY</code>.</p>
+<p>Constraint <code>MIN</code>, <code>MAX</code>, <code>READONLY</code> (hay <code>CONST</code>) ngăn user tự tăng giới hạn qua <code>SET</code>, qua tham số URL của HTTP, hay qua thuộc tính JDBC. <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S05</a> trên 25.8.1.5101: user cố đổi <code>max_threads</code> bị từ chối với <code>SETTING_CONSTRAINT_VIOLATION</code>. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/create/settings-profile" target="_blank" rel="noopener">CREATE SETTINGS PROFILE</a>.</p>
+<p>Kiểm tra bằng cách <strong>thử vượt</strong> từ mọi đường vào (HTTP, native, JDBC), không chỉ đọc <code>SHOW CREATE SETTINGS PROFILE</code>.</p>
+<h2 id="7-column-level-security">7. Column-level security</h2>
+<p><strong>Cấp quyền theo cột</strong> (mục 3) là cách trực tiếp nhất. Thử cả <code>SELECT *</code>: phải lỗi nếu có cột không được cấp.</p>
+<p><strong>View để che dữ liệu:</strong> tạo view chỉ chứa cột an toàn hoặc cột đã che, rồi cấp view thay vì bảng gốc. Hành vi phụ thuộc <strong><code>SQL SECURITY</code></strong> của view:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>INVOKER</code></th>
+<th><code>DEFINER</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đọc bảng gốc bằng quyền của</td>
+<td>Người <strong>chạy</strong> query</td>
+<td>Người <strong>tạo</strong> view (<code>DEFINER = ...</code>)</td>
+</tr>
+<tr>
+<td>Default 25.8</td>
+<td>View thường (<code>default_normal_view_sql_security</code>)</td>
+<td>Materialized view (<code>default_materialized_view_sql_security</code>)</td>
+</tr>
+<tr>
+<td>Muốn che PII</td>
+<td>User vẫn cần quyền trên bảng gốc, nên che không có tác dụng</td>
+<td><strong>Đúng cách</strong>: user chỉ có quyền trên view, không có quyền trên bảng gốc</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/statements/create/view" target="_blank" rel="noopener">CREATE VIEW: SQL SECURITY</a>. Với <code>DEFINER</code>, phải kiểm chứng: thu hồi quyền bảng gốc của user, thử đọc trực tiếp (phải lỗi), thử đọc qua view (được, và đã che).</p>
+<p>Hash PII (<code>sipHash64(email)</code>) <strong>không</strong> phải ẩn danh: hash email có thể bị dò ngược bằng từ điển email. Nó cũng không phải mã hóa.</p>
+<h2 id="8-network-tls-external-auth">8. Network, TLS &amp; External Auth</h2>
+<p><span id="in-transit"></span>
+<span id="network"></span>
+<span id="ldap-kerberos-ssl-cert-sso-doanh-nghiep"></span></p>
+<h3 id="81-cac-uong-mang-can-ma-hoa">8.1 Các đường mạng cần mã hóa</h3>
+<pre class="highlight"><code class="language-text">client ──① HTTP 8123 / HTTPS 8443 / native 9000 / native TLS 9440──→ ClickHouse
+ClickHouse ──② query liên node (9000/9440)──→ ClickHouse khác
+ClickHouse ──③ truyền part (interserver 9009 / 9010)──→ replica
+ClickHouse ──④ Keeper client (9181, có thể TLS)──→ Keeper
+Keeper ──⑤ Raft (9234)──→ Keeper khác</code></pre>
+<p>Mặc định <strong>không đường nào có TLS</strong>. Bật HTTPS ở đường ① mà để ②–⑤ plaintext thì dữ liệu vẫn đi trần trong mạng nội bộ. Cổng 8123 trong pipeline của dự án là <strong>HTTP, không phải HTTPS</strong>. Nguồn: <a href="https://clickhouse.com/docs/guides/sre/network-ports" target="_blank" rel="noopener">network ports</a>, <a href="https://clickhouse.com/docs/guides/sre/configuring-ssl" target="_blank" rel="noopener">TLS guide</a>.</p>
+<p><strong>Kiểm tra TLS phải có phép thử thất bại:</strong> sai CA, sai hostname, cert hết hạn, cert client không hợp lệ thì <strong>phải</strong> bị từ chối. Tắt kiểm tra cert (<code>verificationMode = none</code>) để "cho chạy được" là hủy toàn bộ ý nghĩa của TLS.</p>
+<h3 id="82-xac-thuc-ngoai">8.2 Xác thực ngoài</h3>
+<p>ClickHouse hỗ trợ LDAP, Kerberos, chứng chỉ SSL client (<code>ssl_certificate CN ...</code>) và các cơ chế khác. Mỗi cơ chế có cấu hình và mô hình đe dọa riêng. Lab của topic chưa kiểm thử cơ chế nào trong số này.</p>
+<h2 id="9-encryption">9. Encryption</h2>
+<p><span id="at-rest"></span>
+<span id="column-level-encryption-function"></span></p>
+<table>
+<thead>
+<tr>
+<th>Lớp</th>
+<th>Bảo vệ khỏi</th>
+<th>Không bảo vệ khỏi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mã hóa ổ đĩa (OS, cloud volume)</td>
+<td>Mất hoặc trộm đĩa vật lý</td>
+<td>Ai có quyền đọc trên server</td>
+</tr>
+<tr>
+<td>Disk <code>encrypted</code> của ClickHouse</td>
+<td>Đọc trực tiếp file part</td>
+<td>Ai có quyền SELECT</td>
+</tr>
+<tr>
+<td>Hàm <code>encrypt()</code> / <code>decrypt()</code> theo cột</td>
+<td>Người có SELECT mà không có khóa</td>
+<td>Khóa nằm trong câu query thì sẽ vào log (xem mục 10)</td>
+</tr>
+<tr>
+<td>Mã hóa backup</td>
+<td>Lộ file backup</td>
+<td>Mất khóa thì mất backup</td>
+</tr>
+</tbody>
+</table>
+<p>Phải liệt kê <strong>mọi nơi</strong> dữ liệu nằm: part, file spill tạm, backup, log, Kafka. Mã hóa một nơi không bảo vệ nơi khác. Thử <strong>khôi phục bằng khóa</strong>, và thử xoay vòng khóa, trước khi dựa vào chúng. Nguồn: <a href="https://clickhouse.com/docs/operations/storing-data" target="_blank" rel="noopener">storage configuration</a>.</p>
+<h2 id="10-audit-compliance">10. Audit &amp; Compliance</h2>
+<table>
+<thead>
+<tr>
+<th>Nguồn</th>
+<th>Ghi gì</th>
+<th>Giới hạn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>system.query_log</code></td>
+<td>Mọi query: ai, lúc nào, đọc bao nhiêu</td>
+<td>Ghi bất đồng bộ; có TTL; user có quyền có thể xóa; <strong>chứa nguyên văn query</strong></td>
+</tr>
+<tr>
+<td><code>system.session_log</code></td>
+<td>Đăng nhập thành công và thất bại</td>
+<td>Phải bật trong config</td>
+</tr>
+<tr>
+<td><code>system.grants</code>, <code>system.row_policies</code>, <code>system.role_grants</code></td>
+<td>Trạng thái quyền hiện tại</td>
+<td>Không có lịch sử thay đổi</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Secret trong log:</strong> <code>INSERT ... VALUES ('mật khẩu')</code> hay <code>encrypt(data, 'khóa')</code> được ghi <strong>nguyên văn</strong> vào <code>query_log</code>. Dùng <code>query_masking_rules</code> trong config (mẫu có sẵn nhưng bị comment trong <code>config.xml</code> gốc) để thay chuỗi nhạy cảm bằng <code>******</code>. Log là bằng chứng hữu ích, nhưng không phải log bất biến chống sửa. Compliance thật cần đẩy log ra hệ thống riêng. Nguồn: <a href="https://clickhouse.com/docs/reference/system-tables/query_log" target="_blank" rel="noopener">query_log</a>, <a href="https://clickhouse.com/docs/reference/system-tables/session_log" target="_blank" rel="noopener">session_log</a>.</p>
+<h2 id="11-trade-offs-best-practices">11. Trade-offs &amp; Best Practices</h2>
+<p><span id="checklist-production"></span>
+<span id="trade-offs"></span></p>
+<h3 id="checklist-production">Checklist production</h3>
+<ul>
+<li>[ ] <code>listen_host</code> chỉ mở trên mạng cần thiết; firewall chặn các cổng không dùng.</li>
+<li>[ ] User <code>default</code> có mật khẩu mạnh hoặc bị tắt; không dùng cho ứng dụng.</li>
+<li>[ ] Mỗi ứng dụng một user, quyền tối thiểu, giới hạn <code>HOST IP</code>.</li>
+<li>[ ] <code>users_without_row_policies_can_read_rows = false</code>, hoặc có policy restrictive cho mọi người.</li>
+<li>[ ] Mọi bảng chứa dữ liệu tenant (kể cả bảng đích của MV) có row policy và giữ cột <code>tenant_id</code>.</li>
+<li>[ ] View che PII dùng <code>SQL SECURITY DEFINER</code>; user không có quyền trên bảng gốc.</li>
+<li>[ ] Settings profile có constraint <code>MAX</code> hoặc <code>READONLY</code> cho user BI.</li>
+<li>[ ] Quyền SQL được đồng bộ (<code>replicated</code> user directory, hoặc <code>ON CLUSTER</code>), và kiểm tra trên từng node.</li>
+<li>[ ] TLS trên mọi đường ①–⑤; có phép thử thất bại.</li>
+<li>[ ] <code>query_masking_rules</code> cho secret; <code>session_log</code> bật; log đẩy ra ngoài.</li>
+<li>[ ] <strong>Bộ deny test</strong> chạy định kỳ (bên dưới).</li>
+</ul>
+<h3 id="bo-deny-test-toi-thieu">Bộ deny test tối thiểu</h3>
+<table>
+<thead>
+<tr>
+<th>Thử</th>
+<th>Kết quả phải là</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bi_tenant_a</code>: <code>SELECT count() FROM events WHERE tenant_id = 2</code></td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>bi_tenant_a</code>: <code>SELECT payload FROM events</code></td>
+<td><code>ACCESS_DENIED</code></td>
+</tr>
+<tr>
+<td><code>bi_tenant_a</code>: <code>INSERT INTO events ...</code></td>
+<td><code>ACCESS_DENIED</code></td>
+</tr>
+<tr>
+<td><code>bi_tenant_a</code>: <code>SET max_memory_usage = 100000000000</code> (vượt <code>MAX</code>)</td>
+<td><code>SETTING_CONSTRAINT_VIOLATION</code></td>
+</tr>
+<tr>
+<td>User có <code>readonly = 1</code>: <code>SET max_threads = 4</code></td>
+<td><code>READONLY</code></td>
+</tr>
+<tr>
+<td>User mới không policy: <code>SELECT count() FROM events</code></td>
+<td>0 (nếu đã tắt default ở mục 4.2)</td>
+</tr>
+<tr>
+<td><code>bi_tenant_a</code> đọc bảng đích MV tổng hợp</td>
+<td>Chỉ dòng tenant 1</td>
+</tr>
+<tr>
+<td><code>bi_tenant_a</code> gọi <code>remote('other-node', analytics.events)</code></td>
+<td><code>ACCESS_DENIED</code></td>
+</tr>
+</tbody>
+</table>
+<p><a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S05</a> (<span class="ext" title="Có trong repository: docs/clickhouse/labs/05_access.sql">05_access.sql</span>) đã chạy 4 dòng đầu trên 25.8.1.5101 và đạt (dòng thứ 4 thử với <code>max_threads</code> thay vì <code>max_memory_usage</code>). Các dòng còn lại, cùng TLS và LDAP, chưa chạy.</p>
+<h3 id="trade-offs-mo-hinh-nhieu-tenant">Trade-offs: mô hình nhiều tenant</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Bảng chung + row policy</th>
+<th>Database/bảng riêng mỗi tenant</th>
+<th>Cluster riêng mỗi tenant</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cách ly</td>
+<td>Dựa vào cấu hình đúng</td>
+<td>Mạnh hơn (quyền theo database)</td>
+<td>Mạnh nhất</td>
+</tr>
+<tr>
+<td>Số tenant chịu được</td>
+<td>Rất nhiều</td>
+<td>Hàng trăm (mỗi bảng thêm part và merge)</td>
+<td>Ít</td>
+</tr>
+<tr>
+<td>Tài nguyên</td>
+<td>Dùng chung; tenant ồn ảnh hưởng tenant khác</td>
+<td>Dùng chung</td>
+<td>Tách biệt</td>
+</tr>
+<tr>
+<td>Vận hành</td>
+<td>Đơn giản: một schema</td>
+<td>Đổi schema N lần</td>
+<td>N cluster</td>
+</tr>
+<tr>
+<td>Rủi ro chính</td>
+<td>Quên policy (mục 4.2)</td>
+<td>Quá nhiều part, quá nhiều bảng</td>
+<td>Chi phí</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-feynman-va-tinh-huong-moi">12. Feynman và tình huống mới</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Giải thích cho đồng nghiệp vì sao <code>WHERE tenant_id = 1</code> do ứng dụng tự thêm không thay được row policy, và vì sao row policy một mình chưa đủ.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. Đường đi query ở mục 1, role ở mục 3, policy ở mục 4, view ở mục 7.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> bảng có policy cho <code>bi_tenant_a</code> và <code>bi_tenant_b</code>. Team tạo <code>superset_service</code>, cấp <code>GRANT SELECT ON analytics.events</code>. Nó thấy gì?</li>
+<li><strong>Bác bỏ:</strong> "Tạo user bằng SQL trên node 1 thì cả cluster đều có user đó."</li>
+<li><strong>Đổi điều kiện:</strong> <code>bi_tenant_a</code> được thêm role <code>analyst</code> có <code>GRANT SELECT ON analytics.*</code>. Giới hạn cột có còn tác dụng không? Row policy thì sao?</li>
+<li><strong>Đổi điều kiện:</strong> dashboard đọc bảng <code>revenue_by_day</code> (bảng đích của MV) chỉ có cột <code>day</code> và <code>revenue</code>, không có <code>tenant_id</code>. Thêm row policy được không?</li>
+<li><strong>Quyết định:</strong> SaaS có 5.000 khách hàng, vài khách lớn yêu cầu cách ly mạnh vì hợp đồng. Chọn mô hình.</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Mọi dòng của mọi tenant.</strong> <code>users_without_row_policies_can_read_rows = true</code> (default) nghĩa là user không có policy nào trên bảng thì không bị lọc. Sửa: đặt setting này thành <code>false</code>, hoặc thêm policy restrictive, và chạy deny test cho mọi user mới.</li>
+<li><strong>Sai.</strong> Mặc định quyền SQL lưu ở <code>local_directory</code> trên từng node. Phải cấu hình <code>user_directories</code> kiểu <code>replicated</code>, hoặc tạo bằng <code>ON CLUSTER</code>, rồi kiểm tra <code>system.users</code> trên từng node.</li>
+<li><strong>Giới hạn cột mất tác dụng</strong>: quyền hiệu lực là hợp của mọi role, và <code>analyst</code> cho đọc mọi cột. <strong>Row policy vẫn còn</strong>, vì policy gắn với user <code>bi_tenant_a</code> không phụ thuộc vào role. Nếu policy gắn <strong>theo role</strong> <code>tenant_reader</code>, policy vẫn áp dụng khi role đó đang bật. Nhưng phiên chạy <code>SET ROLE analyst</code> (chỉ bật <code>analyst</code>) thì policy của <code>tenant_reader</code> không còn áp dụng, và nếu user không có policy nào khác thì quay về trường hợp câu 1. Kiểm tra bằng deny test, đừng suy luận.</li>
+<li><strong>Không</strong> lọc được theo tenant, vì không còn cột để lọc. Dữ liệu tổng hợp đã trộn mọi tenant. Phải đổi thiết kế: thêm <code>tenant_id</code> vào khóa GROUP BY của MV và bảng đích, rồi tạo policy. Đây là lý do cách ly phải được thiết kế <strong>từ đầu</strong>, ở mọi tầng tổng hợp.</li>
+<li>Mô hình lai: phần lớn khách ở <strong>bảng chung + row policy</strong> (5.000 bảng riêng sẽ tạo quá nhiều part và merge). Khách lớn có yêu cầu hợp đồng được đặt ở <strong>database riêng</strong> (cách ly bằng quyền database) hoặc <strong>cluster riêng</strong> nếu cần cách ly tài nguyên. Đổi lại phải vận hành hai mô hình, và pipeline phải định tuyến theo tenant. Mọi mô hình đều cần bộ deny test tự động và checklist ở mục 11.</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại đường đi identity → role → object → row/column. Sau đó thêm một query đi qua bảng Distributed tới node khác, và tìm xem có đường lọt nào.</p>
+</details>

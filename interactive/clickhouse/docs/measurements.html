@@ -1,0 +1,737 @@
+<h1 id="clickhouse-so-o-tham-chieu-cho-cac-trade-off">ClickHouse — số đo tham chiếu cho các trade-off</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc cùng: <a href="#doc-internals-lab">lab</a>, <a href="#doc-performance">performance</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã đọc các bài cơ chế và muốn <strong>thấy con số thật</strong> cho những đánh đổi mà bài viết chỉ mô tả bằng mô hình: batch to hay nhỏ, async insert, thứ tự khóa, GROUP BY, hàm đếm xấp xỉ, <code>FINAL</code>, bloom filter, JOIN.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Ước lượng <strong>độ lớn</strong> của từng đánh đổi: gấp 2 lần hay gấp 100 lần.</li>
+<li>Phân biệt số đo <strong>bền</strong> (số part, số granule, byte đọc) với số đo <strong>dễ dao động</strong> (RAM đỉnh, mili giây trên dữ liệu đã nằm trong cache).</li>
+<li>Thiết kế một phép đo không bị cache đánh lừa, và đo lại trên máy và dữ liệu của chính bạn.</li>
+</ol>
+<h2 id="cach-oc-trang-nay">Cách đọc trang này</h2>
+<p>Mỗi thí nghiệm có bốn phần: <strong>câu hỏi</strong>, <strong>dự đoán</strong> lấy từ bài cơ chế, <strong>kết quả</strong>, và <strong>diễn giải</strong>, gồm cả chỗ số đo <strong>bác bỏ</strong> dự đoán. Chỗ bác bỏ được giữ nguyên. Điều chưa giải thích được ghi là <strong>quan sát</strong> hoặc <strong>giả thuyết</strong>, không ghi là cơ chế.</p>
+<p><strong>Môi trường</strong> (đầy đủ trong <code>artifacts/runs/t01-bench-2026-12-24-r3/result.json</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Mục</th>
+<th>Giá trị</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ClickHouse</td>
+<td>25.8.1.5101 (image <code>clickhouse/clickhouse-server:25.8.1.5101</code>)</td>
+</tr>
+<tr>
+<td>Container</td>
+<td>Giới hạn 8 CPU, 8 GB RAM; một node; không replica</td>
+</tr>
+<tr>
+<td>Máy</td>
+<td>Docker Desktop 27.5.1 trên WSL2, 20 CPU logic, khoảng 15,5 GB RAM cấp cho Docker</td>
+</tr>
+<tr>
+<td>Dữ liệu</td>
+<td>Tổng hợp bằng <code>numbers()</code>, từ 200.000 tới 30 triệu dòng</td>
+</tr>
+<tr>
+<td>Lặp</td>
+<td>Mỗi query chạy 3 lần (E3, E4b: 5 lần). Bảng ghi <strong>trung vị</strong>; khi đại lượng dao động thì ghi <strong>dải</strong> thấp nhất – cao nhất</td>
+</tr>
+<tr>
+<td>Cache</td>
+<td>Page cache của OS <strong>nóng</strong>. E3 và E7 xóa mark cache, uncompressed cache, query cache và query condition cache trước mỗi lần chạy. Mọi query được đo đều đặt <code>use_query_condition_cache = 0</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Bài học từ chính lần đo này.</strong> Lần chạy đầu (r1) bỏ sót <strong>query condition cache</strong>: một cache bật mặc định (<code>use_query_condition_cache = 1</code>), nhớ granule nào thỏa một điều kiện lọc. Khi lặp cùng query, cache này cho phép bỏ qua granule mà không cần index, nên số đo E7 ở r1 sai, và diễn giải cũng sai theo. Reviewer độc lập phát hiện và tái lập được lỗi này. Khi tự đo, hãy tắt <strong>mọi</strong> cache có thể trả lời thay cho cơ chế bạn muốn đo.</p>
+<p><strong>Giới hạn diễn giải:</strong></p>
+<ul>
+<li>Dữ liệu nhỏ và nằm trong page cache, nên chênh lệch <strong>mili giây</strong> nhỏ hơn nhiều so với khi đọc từ đĩa thật hay object storage. Đại lượng đáng tin nhất là <strong>số granule, byte đọc, số part</strong>.</li>
+<li><strong>RAM đỉnh</strong> (<code>memory_usage</code> trong <code>system.query_log</code>) dao động mạnh giữa các lần chạy, thường lần đầu cao hơn. Hãy đọc <strong>dải</strong>, đừng đọc một số.</li>
+<li>Một máy, một lần chạy cho mỗi cấu hình (cộng lặp query). Không phải benchmark production; dùng để biết <strong>độ lớn và chiều</strong> của đánh đổi.</li>
+</ul>
+<p><strong>Chạy lại:</strong></p>
+<pre class="highlight"><code class="language-powershell">./.venv/Scripts/python.exe docs/clickhouse/labs/run_bench.py --run --output artifacts/runs/&lt;thư-mục-mới&gt;
+# Chỉ một số thí nghiệm:
+./.venv/Scripts/python.exe docs/clickhouse/labs/run_bench.py --run --only E3,E7 --output artifacts/runs/&lt;thư-mục-mới&gt;</code></pre>
+<p>Runner (<span class="ext" title="Có trong repository: docs/clickhouse/labs/run_bench.py">run_bench.py</span>) tạo một container <strong>mới</strong>, không publish cổng, và không ghi đè thư mục kết quả có sẵn. Mật khẩu truyền qua một env-file tạm (xóa ngay sau khi container khởi động) và bị che khi lưu kết quả; nó vẫn nằm trong cấu hình container (<code>docker inspect</code>). Runner không tự xóa container: dọn dẹp bằng <code>docker rm -f &lt;tên container in ra cuối lần chạy&gt;</code>.</p>
+<h2 id="e0-thuc-hanh-o-fundamentals-chay-that">E0. Thực hành ở Fundamentals chạy thật</h2>
+<p><strong>Câu hỏi:</strong> các dự đoán ở <a href="#doc-fundamentals--11-thu-tren-may-cua-ban-tuy-chon">Fundamentals mục 11</a> có đúng không?</p>
+<table>
+<thead>
+<tr>
+<th>Dự đoán</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hai INSERT tạo <code>202612_1_1_0</code> (3 dòng) và <code>202612_2_2_0</code> (2 dòng), dạng Compact, level 0</td>
+<td><strong>Đúng</strong></td>
+</tr>
+<tr>
+<td><code>OPTIMIZE ... FINAL</code> tạo <code>202612_1_2_1</code> (5 dòng); hai part cũ thành inactive</td>
+<td><strong>Đúng</strong></td>
+</tr>
+<tr>
+<td>Một <code>INSERT ... SELECT</code> 10 triệu dòng tạo khoảng 10 part</td>
+<td><strong>9 part</strong>, mỗi part 1.104.376–1.111.953 dòng</td>
+</tr>
+<tr>
+<td><code>EXPLAIN</code> lọc tenant 7 chọn vài granule trên hơn 1.200</td>
+<td><strong>10/1222 granule</strong></td>
+</tr>
+<tr>
+<td>Default: <code>index_granularity</code> 8192, <code>min_bytes_for_wide_part</code> 10 MiB, <code>parts_to_delay/throw_insert</code> 1000/3000, <code>old_parts_lifetime</code> 480</td>
+<td><strong>Đúng</strong> (đọc từ <code>system.merge_tree_settings</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Mỗi part của INSERT lớn có hơi hơn 1.048.449 dòng: server gom các block đọc (65.409 dòng mỗi block) cho tới khi <strong>vượt</strong> ngưỡng <code>min_insert_block_size_rows</code>. Ví dụ 17 × 65.409 = 1.111.953.</p>
+<h2 id="e1-kich-thuoc-batch">E1. Kích thước batch</h2>
+<p><strong>Câu hỏi:</strong> cùng 200.000 dòng, ghi theo batch 100, 1.000, 10.000 và 200.000 dòng thì khác nhau thế nào?</p>
+<p><strong>Dự đoán</strong> (<a href="#doc-storage-internals--53-vi-sao-nhieu-insert-nho-la-co-hai">storage mục 5.3</a>): mỗi INSERT tạo một part; batch nhỏ thì nhiều part và chậm hơn.</p>
+<table>
+<thead>
+<tr>
+<th>Batch</th>
+<th>Số INSERT</th>
+<th>Part được tạo</th>
+<th>Thời gian tổng</th>
+<th>Dòng/giây</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100</td>
+<td>2.000</td>
+<td><strong>2.000</strong></td>
+<td>6,59 s</td>
+<td>30.331</td>
+</tr>
+<tr>
+<td>1.000</td>
+<td>200</td>
+<td>200</td>
+<td>0,72 s</td>
+<td>278.552</td>
+</tr>
+<tr>
+<td>10.000</td>
+<td>20</td>
+<td>20</td>
+<td>0,23 s</td>
+<td>869.565</td>
+</tr>
+<tr>
+<td>200.000</td>
+<td>1</td>
+<td>1</td>
+<td>0,18 s</td>
+<td>1.086.957</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Diễn giải:</strong></p>
+<ul>
+<li><strong>Số part tạo ra đúng bằng số INSERT</strong>, như mô hình.</li>
+<li>Batch 100 dòng chậm hơn khoảng <strong>36 lần</strong> so với một batch. Mỗi INSERT chỉ mất 1–2 ms phía server (p50 1 ms), nên chi phí nằm ở <strong>số lần</strong> ghi: tạo thư mục part, commit, round-trip.</li>
+<li>Dữ liệu nhỏ nên merge theo kịp: ngay sau đó chỉ còn 5 part active với batch 100 dòng, 2 part với batch 1.000 và 10.000 dòng, và 1 part với một batch duy nhất. Với tải thật, merge có thể không theo kịp, như ở <a href="#doc-reasoning-cases--1-tinh-huong-a-throughput-khong-oi-nhung-he-thong-ngay-cang-kho-van-hanh">tình huống A</a>. Thí nghiệm này không mô phỏng điều đó.</li>
+</ul>
+<h2 id="e2-async-insert">E2. Async insert</h2>
+<p><strong>Câu hỏi:</strong> mỗi INSERT 10 dòng. So ghi đồng bộ, async <code>wait = 1</code>, async <code>wait = 0</code> với 8 client song song (mỗi client 100 INSERT), và async <code>wait = 1</code> với <strong>một</strong> client gửi tuần tự.</p>
+<p><strong>Dự đoán</strong> (<a href="#doc-write-consistency--4-async-insert-server-gom-batch-ho">write path mục 4</a>): async insert giảm số part; <code>wait = 1</code> làm mỗi INSERT chờ flush; <code>wait = 0</code> trả ngay; một client tuần tự không có gì để gom.</p>
+<table>
+<thead>
+<tr>
+<th>Chế độ</th>
+<th>INSERT</th>
+<th>Part được tạo</th>
+<th>Độ trễ mỗi INSERT (p50 / p95)</th>
+<th>Thời gian tổng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đồng bộ, 8 client</td>
+<td>800</td>
+<td><strong>800</strong></td>
+<td>2 / 3 ms</td>
+<td>0,61 s</td>
+</tr>
+<tr>
+<td>Async <code>wait = 1</code>, 8 client</td>
+<td>800</td>
+<td><strong>100</strong></td>
+<td><strong>170 / 170 ms</strong></td>
+<td>17,1 s</td>
+</tr>
+<tr>
+<td>Async <code>wait = 0</code>, 8 client</td>
+<td>800</td>
+<td><strong>3</strong></td>
+<td>0 / 0 ms</td>
+<td>0,34 s</td>
+</tr>
+<tr>
+<td>Async <code>wait = 1</code>, <strong>1 client tuần tự</strong></td>
+<td>100</td>
+<td><strong>100</strong></td>
+<td>59 / 60 ms</td>
+<td>6,2 s</td>
+</tr>
+</tbody>
+</table>
+<p>Mọi trường hợp đều đủ số dòng (sau khi flush với <code>wait = 0</code>).</p>
+<p><strong>Diễn giải:</strong></p>
+<ul>
+<li>Với 8 client đồng thời, <code>wait = 1</code> gom 8 INSERT thành 1 part, đổi lại mỗi INSERT chờ khoảng <strong>170 ms</strong>.</li>
+<li><strong>Một client gửi tuần tự với <code>wait = 1</code> không được gom gì:</strong> 100 INSERT vẫn tạo <strong>100 part</strong>, lại chậm thêm khoảng 59 ms mỗi lần. Async insert chỉ có ích khi có <strong>nhiều INSERT đồng thời</strong> tới cùng một node.</li>
+<li><code>wait = 0</code> gom gần hết thành 3 part và trả OK ngay. Nhưng OK đó chỉ có nghĩa là dữ liệu đã vào buffer RAM (<a href="#doc-write-consistency--2-sau-moc-cua-mot-lan-ghi">write path mục 2</a>).</li>
+<li>Độ trễ chờ khác nhau (170 ms so với 59 ms) phù hợp với timeout gom <strong>thích ứng</strong> (50–200 ms), nhưng runner không đo trực tiếp timeout đó.</li>
+</ul>
+<h2 id="e3-thu-tu-khoa-tenant-truoc-hay-thoi-gian-truoc">E3. Thứ tự khóa: tenant trước hay thời gian trước</h2>
+<p><strong>Câu hỏi:</strong> 20 triệu dòng, 1.000 tenant, 30 ngày. So <code>ORDER BY (tenant_id, ts)</code> với <code>ORDER BY (ts, tenant_id)</code> trên hai loại query.</p>
+<p><strong>Dự đoán</strong> (<a href="#doc-storage-internals--4-sorting-key-va-primary-key">storage mục 4</a>): mỗi khóa thắng ở query lọc theo cột đứng đầu; cột thứ hai vẫn loại được một phần nhờ generic exclusion search.</p>
+<table>
+<thead>
+<tr>
+<th>Khóa</th>
+<th>Query</th>
+<th>Granule đọc (trên 2.443)</th>
+<th>Byte đọc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tenant trước</td>
+<td>1 tenant, 1 ngày</td>
+<td><strong>1</strong></td>
+<td>0,1 MB</td>
+</tr>
+<tr>
+<td>Tenant trước</td>
+<td>Mọi tenant, 1 giờ</td>
+<td><strong>1.772</strong> (73%)</td>
+<td>74,4 MB</td>
+</tr>
+<tr>
+<td>Thời gian trước</td>
+<td>1 tenant, 1 ngày</td>
+<td><strong>82</strong></td>
+<td>8,1 MB</td>
+</tr>
+<tr>
+<td>Thời gian trước</td>
+<td>Mọi tenant, 1 giờ</td>
+<td><strong>4</strong></td>
+<td>0,3 MB</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Khóa</th>
+<th>Kích thước nén của bảng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tenant trước</td>
+<td>164 MB</td>
+</tr>
+<tr>
+<td>Thời gian trước</td>
+<td><strong>108 MB</strong> (nhỏ hơn 35%)</td>
+</tr>
+</tbody>
+</table>
+<p>Số granule giống hệt nhau qua cả 5 lần chạy. Hai bảng trả cùng kết quả. Thời gian nằm trong khoảng 2–8 ms (dữ liệu trong page cache), nên không dùng để so.</p>
+<p><strong>Diễn giải:</strong></p>
+<ul>
+<li>Mỗi khóa thắng ở query của nó với <strong>chênh lệch rất lớn</strong>: 1 so với 82 granule, và 4 so với 1.772 granule.</li>
+<li>Với tenant đứng trước, query theo giờ vẫn <strong>loại được 27%</strong> granule: đó là tác dụng của generic exclusion search khi cột đứng trước chỉ có 1.000 giá trị.</li>
+<li><strong>Thứ tự khóa đổi cả dung lượng.</strong> Cột <code>payload</code> của dữ liệu thử tăng dần theo thời gian, nên sort theo thời gian làm các giá trị gần nhau giống nhau hơn và nén tốt hơn. Con số 35% là tính chất của <strong>dữ liệu thử này</strong>; điều nên mang theo là: chọn khóa phải xét cả nén (<a href="#doc-performance--12-quy-trinh-chon-key">performance mục 1.2</a>).</li>
+</ul>
+<h2 id="e4-group-by-so-nhom-va-spill">E4. GROUP BY: số nhóm và spill</h2>
+<p><strong>Câu hỏi:</strong> 30 triệu dòng đầu vào từ <code>numbers_mt</code>. GROUP BY ra 1.000, 1 triệu và 10 triệu nhóm; đổi số luồng; ép spill ra đĩa.</p>
+<p><strong>Dự đoán</strong> (<a href="#doc-query-execution--24-mo-hinh-ram-va-spill">query mục 2.4</a>): RAM tăng theo số nhóm; spill giảm RAM nhưng chậm hơn.</p>
+<table>
+<thead>
+<tr>
+<th>Trường hợp</th>
+<th>Thời gian (trung vị)</th>
+<th>RAM đỉnh (thấp nhất – trung vị – cao nhất)</th>
+<th>Spill</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.000 nhóm, 8 luồng</td>
+<td>13 ms</td>
+<td>2,2 MB</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>1 triệu nhóm, 8 luồng</td>
+<td>261 ms</td>
+<td>346 – 346 – 595 MB</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>10 triệu nhóm, 8 luồng</td>
+<td>701 ms</td>
+<td>1.353 – 1.353 – 2.408 MB</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>10 triệu nhóm, 2 luồng</td>
+<td>662 ms</td>
+<td>674 – 1.211 – 1.342 MB</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>10 triệu nhóm, 8 luồng, <strong>ép spill</strong> (ngưỡng 100 MB)</td>
+<td><strong>1.739 ms</strong></td>
+<td><strong>2.773 – 3.088 – 3.199 MB</strong></td>
+<td>254–363 phần, khoảng 252 MB ra đĩa</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Diễn giải:</strong></p>
+<ul>
+<li><strong>RAM tăng theo số nhóm</strong>, đúng mô hình: từ 2 MB lên khoảng 1,35 GB khi số nhóm tăng 10.000 lần. Kết quả GROUP BY vẫn chỉ là "một bảng", nhưng công việc bên trong khác hẳn.</li>
+<li><strong>Số luồng:</strong> ở đây 8 luồng và 2 luồng có thời gian gần nhau, và RAM chồng lấn nhau trong dải dao động. <code>numbers_mt</code> chia các block cho các luồng <strong>xen kẽ</strong> nhau (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/QueryPlan/ReadFromSystemNumbersStep.cpp" target="_blank" rel="noopener">ReadFromSystemNumbersStep.cpp</a>), nên thí nghiệm này <strong>không</strong> phù hợp để kiểm mô hình RAM theo luồng. Phép kiểm đúng nằm ở E4b.</li>
+<li><strong>Spill không giảm RAM đỉnh trong cấu hình này (quan sát, chưa giải thích được).</strong> Query chậm hơn khoảng <strong>2,5 lần</strong> và ghi khoảng 252 MB ra đĩa, nhưng RAM đỉnh lại <strong>cao hơn</strong> không spill (2,8–3,2 GB so với 1,35 GB). Hai giả thuyết chưa kiểm chứng: (1) giai đoạn gộp các phần đã spill vẫn phải dựng đủ 10 triệu nhóm của kết quả; (2) ngưỡng 100 MB được kiểm tra theo từng luồng, nên phần giữ trong RAM vẫn lớn trước khi đổ ra. Bài học thực tế: <strong>đừng mặc định bật spill là RAM sẽ giảm</strong>. Hãy đo trên query thật, và cân nhắc giảm số nhóm trước.</li>
+</ul>
+<h2 id="e4b-mo-hinh-ram-theo-so-luong-o-tren-mergetree">E4b. Mô hình RAM theo số luồng, đo trên MergeTree</h2>
+<p><strong>Câu hỏi:</strong> cùng 30 triệu dòng và 10 triệu khóa, lưu ở hai bảng: một bảng <strong>sort theo khóa</strong> (mỗi luồng đọc các vùng khóa riêng), một bảng có khóa <strong>rải ngẫu nhiên</strong> (mỗi luồng thấy nhiều khóa). GROUP BY với 8 và 2 luồng, lặp 5 lần.</p>
+<p><strong>Dự đoán</strong> (ghi trong runner trước khi chạy): bảng sort có RAM thấp và ít phụ thuộc số luồng; bảng rải có RAM cao hơn và tăng theo số luồng, nhưng dưới 4 lần khi đi từ 2 lên 8 luồng.</p>
+<table>
+<thead>
+<tr>
+<th>Bảng</th>
+<th>Luồng</th>
+<th>Thời gian (trung vị)</th>
+<th>RAM đỉnh (thấp nhất – trung vị – cao nhất)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sort theo khóa</td>
+<td>8</td>
+<td>282 ms</td>
+<td>678 – 687 – 687 MB</td>
+</tr>
+<tr>
+<td>Sort theo khóa</td>
+<td>2</td>
+<td>492 ms</td>
+<td>675 MB (cả 5 lần)</td>
+</tr>
+<tr>
+<td>Khóa rải</td>
+<td>8</td>
+<td>762 ms</td>
+<td>1.352 – 1.352 – 2.416 MB</td>
+</tr>
+<tr>
+<td>Khóa rải</td>
+<td>2</td>
+<td>900 ms</td>
+<td>675 – 675 – 1.212 MB</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Diễn giải:</strong></p>
+<ul>
+<li><strong>Đúng dự đoán:</strong> khi dữ liệu sort theo khóa, RAM <strong>không đổi</strong> theo số luồng (khoảng 680 MB), và thêm luồng thì nhanh hơn (282 so với 492 ms). Khi khóa rải, 8 luồng tốn khoảng <strong>gấp đôi</strong> 2 luồng (trung vị 1.352 so với 675 MB), tức tăng theo số luồng nhưng còn xa mới tới gấp 4.</li>
+<li><strong>Chưa khớp hoàn toàn:</strong> với 2 luồng, bảng khóa rải tốn RAM <strong>bằng</strong> bảng sort (675 MB), trong khi mô hình "tổng số khóa mà mỗi luồng thấy" dự đoán cao hơn khoảng 1,5 lần. Mô hình đúng về chiều nhưng thô về độ lớn; RAM đỉnh còn phụ thuộc cách hash table chia ngăn và gộp (<a href="#doc-query-execution--23-two-level-chia-256-ngan-e-gop-song-song">query mục 2.3</a>).</li>
+<li>Bài học thực tế: nếu GROUP BY tốn nhiều RAM khi thêm luồng, xem dữ liệu có được <strong>sort theo khóa GROUP BY</strong> không. Sort đúng làm RAM ít phụ thuộc số luồng.</li>
+</ul>
+<h2 id="e5-em-phan-biet-chinh-xac-hay-xap-xi">E5. Đếm phân biệt: chính xác hay xấp xỉ</h2>
+<p><strong>Câu hỏi:</strong> 20 triệu dòng, đúng 5.000.000 giá trị phân biệt.</p>
+<p><strong>Dự đoán</strong> (<a href="#doc-functions--41-em-phan-biet">functions mục 4.1</a>): hàm xấp xỉ dùng RAM nhỏ, cố định; <code>uniqExact</code> chính xác nhưng RAM tỉ lệ với số giá trị.</p>
+<table>
+<thead>
+<tr>
+<th>Hàm</th>
+<th>Kết quả</th>
+<th>Sai số</th>
+<th>RAM đỉnh (thấp nhất – trung vị – cao nhất)</th>
+<th>Thời gian</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>uniq</code></td>
+<td>5.020.491</td>
+<td>+0,41%</td>
+<td>2,2 – 2,7 – 3,7 MB</td>
+<td>18 ms</td>
+</tr>
+<tr>
+<td><code>uniqCombined</code></td>
+<td>5.018.874</td>
+<td>+0,38%</td>
+<td>0,4 – 0,5 – 0,6 MB</td>
+<td>30 ms</td>
+</tr>
+<tr>
+<td><code>uniqHLL12</code></td>
+<td>5.069.774</td>
+<td>+1,40%</td>
+<td>0,1 MB</td>
+<td>25 ms</td>
+</tr>
+<tr>
+<td><code>uniqExact</code></td>
+<td>5.000.000</td>
+<td>0</td>
+<td><strong>280 – 373 – 518 MB</strong></td>
+<td><strong>154 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Diễn giải:</strong> <code>uniqExact</code> tốn RAM gấp <strong>hơn 100 lần</strong> <code>uniq</code> (trung vị 373 so với 2,7 MB) và chậm gấp khoảng <strong>8 lần</strong>, để bỏ đi sai số dưới 0,5%. Đó là cho <strong>một</strong> nhóm. Với GROUP BY theo ngày trên 365 ngày, chênh lệch RAM nhân lên tương ứng. Dashboard dùng <code>uniq</code> hoặc <code>uniqCombined</code>; đối soát hay tính tiền dùng <code>uniqExact</code>.</p>
+<h2 id="e6-oc-trang-thai-moi-nhat-thuong-final-argmax">E6. Đọc trạng thái mới nhất: thường, FINAL, argMax</h2>
+<p><strong>Câu hỏi:</strong> <code>ReplacingMergeTree(version)</code>, 2 triệu id. Mỗi id có version 1 và 2; id chẵn thêm version 3. Merge bị dừng nên có 5 part. Tổng <code>amount</code> của bản mới nhất phải là <strong>102.000.000</strong>.</p>
+<p><strong>Dự đoán</strong> (<a href="#doc-engines--32-ba-cach-oc-latest">engines mục 3.2</a>): đọc thường cho tổng sai; <code>FINAL</code> và <code>argMax</code> cho tổng đúng.</p>
+<table>
+<thead>
+<tr>
+<th>Lúc đo</th>
+<th>Cách đọc</th>
+<th>Kết quả</th>
+<th>Thời gian</th>
+<th>RAM đỉnh (thấp nhất – trung vị – cao nhất)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trước merge (5 part)</td>
+<td>Thường</td>
+<td>251.000.000 <strong>(sai)</strong></td>
+<td>2 ms</td>
+<td>0,1 MB</td>
+</tr>
+<tr>
+<td>Trước merge</td>
+<td><code>FINAL</code></td>
+<td>102.000.000</td>
+<td><strong>38 ms</strong></td>
+<td><strong>76 MB</strong></td>
+</tr>
+<tr>
+<td>Trước merge</td>
+<td><code>argMax</code> + GROUP BY</td>
+<td>102.000.000</td>
+<td>106 ms</td>
+<td>434 – 451 – 636 MB</td>
+</tr>
+<tr>
+<td>Sau merge (1 part)</td>
+<td>Thường</td>
+<td>102.000.000</td>
+<td>2 ms</td>
+<td>0,1 MB</td>
+</tr>
+<tr>
+<td>Sau merge</td>
+<td><code>FINAL</code></td>
+<td>102.000.000</td>
+<td><strong>2 ms</strong></td>
+<td>0,1 MB</td>
+</tr>
+<tr>
+<td>Sau merge</td>
+<td><code>argMax</code> + GROUP BY</td>
+<td>102.000.000</td>
+<td>42 ms</td>
+<td>149 – 149 – 351 MB</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Diễn giải:</strong></p>
+<ul>
+<li>Đọc thường <strong>sai gấp 2,5 lần</strong> trước merge: cộng mọi version. Đây là lý do mọi query cần "mới nhất" phải hòa giải lúc đọc.</li>
+<li><strong>Trong thí nghiệm này</strong>, <code>FINAL</code> nhanh hơn khoảng <strong>2,8 lần</strong> và tốn RAM ít hơn khoảng <strong>6 lần</strong> (trung vị) so với <code>argMax</code>. Một cách giải thích từ cơ chế: <code>FINAL</code> trộn các luồng <strong>đã sort sẵn</strong> theo khóa, giống bước merge; còn <code>argMax</code> phải dựng hash table cho 2 triệu nhóm. Sau khi merge xong, <code>FINAL</code> gần như không tốn thêm gì.</li>
+<li>Đây là <strong>một</strong> bộ dữ liệu tổng hợp (khóa đơn giản, ít version, 5 part, một node). Với khóa rộng, nhiều version, nhiều partition hay bản ClickHouse khác, kết quả có thể khác. Đừng lấy "FINAL luôn chậm" hay "FINAL luôn nhanh" làm quy tắc: <strong>đo cả hai</strong> trên bảng của bạn.</li>
+</ul>
+<h2 id="e7-bloom-filter-gia-tri-hiem-va-gia-tri-pho-bien">E7. Bloom filter: giá trị hiếm và giá trị phổ biến</h2>
+<p><strong>Câu hỏi:</strong> 20 triệu dòng, sort theo thời gian. Bloom filter trên <code>trace_id</code> (mỗi giá trị chỉ xuất hiện 1 lần) và trên <code>tag</code> (10 giá trị, có mặt ở mọi granule). Query condition cache <strong>tắt</strong>.</p>
+<p><strong>Dự đoán</strong> (<a href="#doc-performance--2-skip-indexes-secondary-indexes">performance mục 2</a>): bloom chỉ có ích với giá trị hiếm.</p>
+<table>
+<thead>
+<tr>
+<th>Query</th>
+<th>Index</th>
+<th>Granule đọc (trên 2.443)</th>
+<th>Byte đọc</th>
+<th>Thời gian (trung vị)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>trace_id = &lt;một giá trị&gt;</code></td>
+<td>Bật</td>
+<td><strong>67</strong></td>
+<td><strong>13,2 MB</strong></td>
+<td><strong>10 ms</strong></td>
+</tr>
+<tr>
+<td><code>trace_id = &lt;một giá trị&gt;</code></td>
+<td>Tắt</td>
+<td>2.442</td>
+<td>479,8 MB</td>
+<td>32 ms</td>
+</tr>
+<tr>
+<td><code>tag = 'svc3'</code></td>
+<td>Bật</td>
+<td>2.442</td>
+<td>240,0 MB</td>
+<td>20 ms</td>
+</tr>
+<tr>
+<td><code>tag = 'svc3'</code></td>
+<td>Tắt</td>
+<td>2.442</td>
+<td>240,0 MB</td>
+<td>20 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Số granule giống hệt nhau qua cả 3 lần chạy.</p>
+<table>
+<thead>
+<tr>
+<th>Index</th>
+<th>Kích thước</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>idx_trace</code> (bloom trên giá trị duy nhất)</td>
+<td>20,1 MB (khoảng 5,7% của 352 MB dữ liệu)</td>
+</tr>
+<tr>
+<td><code>idx_tag</code></td>
+<td>151 byte</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Diễn giải:</strong></p>
+<ul>
+<li>Giá trị hiếm: byte đọc giảm khoảng <strong>36 lần</strong>, và thời gian giảm khoảng <strong>3 lần</strong> ngay cả khi dữ liệu đã nằm trong page cache. Khi phải đọc thật từ đĩa hay object storage, chênh lệch thời gian sẽ gần với chênh lệch byte hơn.</li>
+<li>Giá trị phổ biến: <strong>không giảm gì</strong>, đúng như dự đoán. Index này vô ích cho loại query đó.</li>
+<li>67 granule thay vì 1 là do <strong>false positive</strong> của bloom filter, và do các granule gần nhau được gom thành khoảng đọc liền.</li>
+<li>Cái giá: index 20 MB, và CPU lúc ghi.</li>
+</ul>
+<h2 id="e8-null-va-field-la-khi-nap">E8. NULL và field lạ khi nạp</h2>
+<p><strong>Câu hỏi:</strong> <code>null</code> ghi vào cột không <code>Nullable</code> thì ra gì, khi <code>input_format_null_as_default</code> bằng 1 và bằng 0? Field bị đổi tên thì sao?</p>
+<p><strong>Dự đoán</strong> (mô tả của setting): setting bằng 0 thì INSERT báo lỗi.</p>
+<table>
+<thead>
+<tr>
+<th>Định dạng, kiểu</th>
+<th>Setting = 1</th>
+<th>Setting = 0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JSON, <code>Int32</code></td>
+<td>0</td>
+<td><strong>0 (không lỗi)</strong></td>
+</tr>
+<tr>
+<td>JSON, <code>Float64</code></td>
+<td>0</td>
+<td><strong>NaN (không lỗi)</strong></td>
+</tr>
+<tr>
+<td>JSON, <code>Decimal(18,2)</code></td>
+<td>0</td>
+<td>Lỗi</td>
+</tr>
+<tr>
+<td>JSON, <code>String</code></td>
+<td>chuỗi rỗng</td>
+<td>Lỗi</td>
+</tr>
+<tr>
+<td>JSON, <code>DateTime</code></td>
+<td>1970-01-01 00:00:00</td>
+<td>Lỗi</td>
+</tr>
+<tr>
+<td>JSON, <code>Nullable(Int32)</code></td>
+<td>NULL</td>
+<td>NULL</td>
+</tr>
+<tr>
+<td>CSV <code>\N</code>, <code>Int32</code></td>
+<td>0</td>
+<td>Lỗi</td>
+</tr>
+<tr>
+<td>CSV <code>\N</code>, <code>String</code></td>
+<td>chuỗi rỗng</td>
+<td>chuỗi <code>\N</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Field <code>amount</code> bị đổi tên thành <code>total_amount</code></th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mặc định (<code>input_format_skip_unknown_fields = 1</code>)</td>
+<td>INSERT <strong>thành công</strong>, <code>amount = 0</code></td>
+</tr>
+<tr>
+<td><code>input_format_skip_unknown_fields = 0</code></td>
+<td>Lỗi <code>Unknown field found while parsing JSONEachRow format: total_amount</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Diễn giải:</strong></p>
+<ul>
+<li><strong>Bác bỏ một phần dự đoán:</strong> với <strong>JSON và cột số nguyên hay số thực</strong>, tắt setting không chặn được <code>null</code>. Nguyên nhân trong code: khi setting bằng 0, <code>JSONUtils::readField</code> gọi thẳng bộ đọc của kiểu, và bộ đọc <strong>số</strong> từ JSON tự nhận chữ <code>null</code> rồi trả về 0 hoặc NaN (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/DataTypes/Serializations/SerializationNumber.cpp" target="_blank" rel="noopener">SerializationNumber.cpp</a>, <code>deserializeTextJSONImpl</code>). Reviewer độc lập đã đọc source và tái lập kết quả này. Bài <a href="#doc-ingestion-formats--61-cac-default-lang-le-thay-oi-du-lieu">ingestion mục 6.1</a> và <a href="#doc-sql--12-nullable-use-sparingly">SQL mục 1.2</a> đã được sửa theo.</li>
+<li>Với CSV, <code>\N</code> vào cột String khi setting bằng 0 không lỗi, mà lưu nguyên chuỗi hai ký tự <code>\N</code>. Đây cũng là một cách dữ liệu bị đổi nghĩa lặng lẽ.</li>
+<li>Field đổi tên được phát hiện đáng tin bằng <code>input_format_skip_unknown_fields = 0</code>.</li>
+</ul>
+<h2 id="e9-join-build-side-va-thuat-toan">E9. JOIN: build side và thuật toán</h2>
+<p><strong>Câu hỏi:</strong> bảng nhỏ 10.000 dòng JOIN bảng lớn 5 triệu dòng; bảng lớn JOIN chính nó.</p>
+<p><strong>Dự đoán</strong> (<a href="#doc-query-execution--4-join">query mục 4</a>): RAM theo phía build; planner 25.8 có thể tự đổi phía; grace hash đổi RAM lấy thời gian.</p>
+<table>
+<thead>
+<tr>
+<th>Trường hợp</th>
+<th>Thời gian</th>
+<th>RAM đỉnh</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>small JOIN big</code>, không cho đổi phía (<code>swap = false</code>): <strong>big làm build</strong></td>
+<td>263 ms</td>
+<td><strong>670–673 MB</strong></td>
+<td>10.000</td>
+</tr>
+<tr>
+<td><code>small JOIN big</code>, <code>swap = auto</code>: planner cho <strong>small làm build</strong></td>
+<td><strong>13 ms</strong></td>
+<td><strong>4,4–4,6 MB</strong></td>
+<td>10.000</td>
+</tr>
+<tr>
+<td><code>big JOIN big</code>, hash</td>
+<td>268 ms</td>
+<td>673–674 MB</td>
+<td>5.000.000</td>
+</tr>
+<tr>
+<td><code>big JOIN big</code>, grace hash, <code>max_bytes_in_join</code> = 100 MB</td>
+<td>614 ms</td>
+<td>226–235 MB</td>
+<td>5.000.000</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Diễn giải:</strong></p>
+<ul>
+<li><strong>Chọn đúng build side</strong> tạo chênh lệch lớn nhất trong cả trang: nhanh hơn khoảng <strong>20 lần</strong>, RAM ít hơn khoảng <strong>150 lần</strong>. Với <code>swap = auto</code> (default 25.8), planner tự làm đúng trong trường hợp này. Trên bản cũ hơn, hoặc với loại JOIN không được hỗ trợ đổi phía, phải tự đặt bảng nhỏ bên phải.</li>
+<li>Grace hash giảm RAM khoảng <strong>3 lần</strong> và chậm hơn khoảng <strong>2,3 lần</strong>. RAM thực tế (khoảng 230 MB) vẫn <strong>vượt</strong> giới hạn 100 MB đặt cho hash table, vì còn các buffer khác. Đừng coi <code>max_bytes_in_join</code> là trần RAM của cả query.</li>
+</ul>
+<h2 id="tom-tat-o-lon-cua-tung-anh-oi">Tóm tắt: độ lớn của từng đánh đổi</h2>
+<table>
+<thead>
+<tr>
+<th>Đánh đổi</th>
+<th>Chênh lệch đo được</th>
+<th>Thí nghiệm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Build side đúng và sai</td>
+<td>khoảng 150× RAM, 20× thời gian</td>
+<td>E9</td>
+</tr>
+<tr>
+<td>Thứ tự khóa khớp và không khớp query</td>
+<td>82× đến 440× granule</td>
+<td>E3</td>
+</tr>
+<tr>
+<td><code>uniqExact</code> và <code>uniq</code></td>
+<td>hơn 100× RAM, khoảng 8× thời gian, đổi lấy sai số dưới 0,5%</td>
+<td>E5</td>
+</tr>
+<tr>
+<td>Batch 100 và 200.000 dòng</td>
+<td>2.000× số part, khoảng 36× thời gian</td>
+<td>E1</td>
+</tr>
+<tr>
+<td>Bloom với giá trị hiếm</td>
+<td>khoảng 36× byte đọc, khoảng 3× thời gian; giá trị phổ biến: không đổi</td>
+<td>E7</td>
+</tr>
+<tr>
+<td><code>argMax</code> và <code>FINAL</code> (trước merge, bộ dữ liệu này)</td>
+<td><code>argMax</code> tốn khoảng 6× RAM, 2,8× thời gian</td>
+<td>E6</td>
+</tr>
+<tr>
+<td>Async <code>wait = 1</code> và đồng bộ (8 client)</td>
+<td>8× ít part hơn, +170 ms mỗi INSERT; 1 client tuần tự: không bớt part nào</td>
+<td>E2</td>
+</tr>
+<tr>
+<td>Thêm luồng khi khóa rải và khi dữ liệu sort theo khóa</td>
+<td>khoảng 2× RAM so với không đổi</td>
+<td>E4b</td>
+</tr>
+<tr>
+<td>Spill ép buộc</td>
+<td>khoảng 2,5× chậm hơn; RAM đỉnh <strong>không</strong> giảm</td>
+<td>E4</td>
+</tr>
+</tbody>
+</table>
+<h2 id="tu-giai-thich-theo-feynman">Tự giải thích theo Feynman</h2>
+<p><strong>Bước 1.</strong> Chọn hai dòng trong bảng tóm tắt. Giải thích cơ chế nào tạo ra chênh lệch đó, dựa vào bài cơ chế tương ứng.</p>
+<p><strong>Bước 2.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> chạy lại E7 nhưng <strong>bật</strong> lại query condition cache, và lặp query không dùng index 3 lần. Số granule đọc ở lần 2 và lần 3 sẽ thế nào? Kết luận nào về bloom filter sẽ sai?</li>
+<li><strong>Bác bỏ:</strong> "E4b cho thấy thêm luồng luôn làm GROUP BY tốn gấp đôi RAM."</li>
+<li><strong>Đổi điều kiện:</strong> E6 với 50 version cho mỗi id thay vì 2–3. <code>FINAL</code> và <code>argMax</code> thay đổi thế nào?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li>Lần 1 đọc khoảng 2.442 granule. Từ lần 2, query condition cache đã nhớ những granule không thỏa điều kiện, nên chỉ còn đọc vài granule, kể cả <strong>không</strong> có index. Khi đó trông như "không index cũng nhanh ngang có index", và người đo sẽ kết luận sai rằng bloom filter vô ích. Đây chính là lỗi của lần đo r1, được reviewer phát hiện. Quy tắc: khi đo một cơ chế, tắt mọi cache có thể trả lời thay cho nó.</li>
+<li><strong>Sai.</strong> RAM chỉ tăng theo số luồng khi <strong>mỗi luồng thấy nhiều khóa</strong>, như với bảng khóa rải (khoảng 2× từ 2 lên 8 luồng). Với bảng sort theo khóa, RAM không đổi. Ngay cả với khóa rải, mức tăng (2×) cũng thấp hơn tỉ lệ số luồng (4×), và mô hình đơn giản chưa giải thích hết độ lớn.</li>
+<li>Đọc thường sai nặng hơn (cộng 50 version). <code>FINAL</code> phải trộn nhiều dòng hơn cho mỗi khóa, nên chi phí tăng gần theo tổng số dòng. <code>argMax</code> cũng tăng theo số dòng, nhưng RAM của nó chủ yếu theo <strong>số id</strong> (số nhóm), không theo số version. Merge nền làm cả hai nhẹ đi. Đây là dự đoán từ cơ chế: hãy đo, đừng suy luận thay cho số đo.</li>
+</ol>
+</details>
+<h2 id="nguon-va-buoc-tiep">Nguồn và bước tiếp</h2>
+<p>Kết quả thô: <code>artifacts/runs/t01-bench-2026-12-24-r3/result.json</code> (query ID, số liệu từng lần chạy, output <code>EXPLAIN</code>). Các lần chạy trước được giữ làm lịch sử:</p>
+<ul>
+<li><code>r1</code>: E7 bị query condition cache làm sai; E4 diễn giải sai về cách <code>numbers_mt</code> chia dữ liệu.</li>
+<li><code>r2</code>: thất bại khi khởi động (lỗi của runner trên Windows, file env tạm không xóa được).</li>
+<li><code>smoke1..3</code>: chạy thử có lỗi script.</li>
+</ul>
+<p>Chưa đo ở đây: nhiều node (replication, Keeper), cache lạnh và storage chậm, tải đồng thời nhiều query, dữ liệu thật có phân bố lệch, nguyên nhân RAM đỉnh khi spill. Những phần đó vẫn được ghi "còn chờ" trong <a href="#doc-roadmap--5-phan-runtime-con-cho">roadmap</a>.</p>

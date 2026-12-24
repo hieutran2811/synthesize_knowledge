@@ -1,0 +1,494 @@
+<h1 id="clickhouse-data-ingestion-formats">ClickHouse Data Ingestion &amp; Formats</h1>
+<p><span id="muc-luc"></span>
+<span id="ghi-chu-keywords-tiep-theo"></span></p>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-write-consistency">write path</a>, <a href="#doc-sql">SQL/types</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người xây pipeline đưa dữ liệu vào ClickHouse (từ app, Kafka, Flink hay file), cần chọn kích thước batch, format, và cách xử lý dữ liệu lỗi mà không mất hay đổi nghĩa dữ liệu.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Tính độ trễ mà batch thêm vào, và chọn ngưỡng theo cả <strong>số dòng</strong> lẫn <strong>tuổi tối đa</strong>.</li>
+<li>Chọn format theo tốc độ, khả năng debug và độ an toàn kiểu dữ liệu.</li>
+<li>Nhận ra các default <strong>lặng lẽ đổi hoặc bỏ dữ liệu</strong> khi nạp, và cấu hình lại cho dữ liệu nghiệp vụ.</li>
+</ol>
+<p>Bài chịu trách nhiệm I05, I08, I10, I11, I15 trong <a href="#doc-roadmap">ma trận roadmap</a>. Default lấy từ source <strong>v25.8.1.5101-lts</strong> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Core/Settings.cpp" target="_blank" rel="noopener">Settings.cpp</a>, <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Core/FormatFactorySettings.h" target="_blank" rel="noopener">FormatFactorySettings.h</a>).</p>
+<p>Ba đơn vị dễ lẫn:</p>
+<table>
+<thead>
+<tr>
+<th>Đơn vị</th>
+<th>Ở đâu</th>
+<th>Là gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Batch</strong></td>
+<td>Phía client</td>
+<td>Nhóm dòng client gửi trong một request</td>
+</tr>
+<tr>
+<td><strong>Block</strong></td>
+<td>Trong server</td>
+<td>Khối cột server xử lý; một batch lớn bị chia thành nhiều block khoảng 1 triệu dòng</td>
+</tr>
+<tr>
+<td><strong>Part</strong></td>
+<td>Trên đĩa</td>
+<td>Mỗi block × mỗi partition tạo một part</td>
+</tr>
+</tbody>
+</table>
+<h2 id="1-write-path-vi-sao-batch-quan-trong">1. Write path &amp; vì sao batch quan trọng</h2>
+<p><span id="how-moi-insert-tao-mot-part"></span>
+<span id="why-too-many-parts-la-anti-pattern-1"></span></p>
+<pre class="highlight"><code class="language-text">App / Flink: gom batch trong buffer
+   → driver (JDBC) serialize theo format
+   → HTTP POST tới cổng 8123   (hoặc native TCP 9000)
+ClickHouse: parse format → chuyển kiểu → block → chia partition → sort → part → trả OK</code></pre>
+<p>Mỗi INSERT tạo <strong>ít nhất một part</strong> (<a href="#doc-storage-internals--5-tu-insert-en-part-ma-reader-nhin-thay">storage mục 5</a>). Part nhiều thì merge nhiều, và khi một partition vượt 1.000 part thì INSERT bị làm chậm, vượt 3.000 thì bị từ chối (<code>Too many parts</code>). Thêm một giới hạn hay gặp: một block chạm hơn <code>max_partitions_per_insert_block</code> = <strong>100</strong> partition thì INSERT lỗi. Đây thường là dấu hiệu partition quá vụn, hoặc dữ liệu lịch sử bị trộn vào batch live.</p>
+<p>Theo <a href="https://clickhouse.com/docs/best-practices/selecting-an-insert-strategy" target="_blank" rel="noopener">insert strategy</a>, ClickHouse khuyến nghị mỗi lần insert ít nhất <strong>1.000 dòng</strong>, lý tưởng <strong>10.000–100.000 dòng</strong>. Đường HTTP mô tả ở <a href="https://clickhouse.com/docs/interfaces/http" target="_blank" rel="noopener">HTTP interface</a>. Khi mất response, xem <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/sink_protocol_storage.md">sink protocol</span>.</p>
+<h2 id="2-batch-insert">2. Batch insert</h2>
+<h3 id="21-hai-nguong-so-dong-va-tuoi">2.1 Hai ngưỡng: số dòng và tuổi</h3>
+<p>Batch gửi khi đạt <strong>một trong hai</strong> ngưỡng:</p>
+<ul>
+<li><strong>B</strong>: đủ số dòng (hoặc số byte).</li>
+<li><strong>T</strong>: dòng đầu tiên trong buffer đã chờ T giây.</li>
+</ul>
+<p>Với tốc độ đến λ dòng/giây, thời gian chờ để đủ B dòng là B/λ. Dòng đầu batch chờ lâu nhất, tối đa <code>min(B/λ, T)</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Tải</th>
+<th>λ</th>
+<th>B = 10.000</th>
+<th>T = 1 giây</th>
+<th>Batch gửi khi</th>
+<th>Dòng đầu chờ tối đa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cao</td>
+<td>50.000 dòng/s</td>
+<td>0,2 s</td>
+<td>1 s</td>
+<td>Đủ dòng</td>
+<td>0,2 s</td>
+</tr>
+<tr>
+<td>Thấp</td>
+<td>100 dòng/s</td>
+<td>100 s</td>
+<td>1 s</td>
+<td>Hết tuổi</td>
+<td><strong>1 s</strong> (batch 100 dòng)</td>
+</tr>
+<tr>
+<td>Không có T</td>
+<td>100 dòng/s</td>
+<td>100 s</td>
+<td>—</td>
+<td>Đủ dòng</td>
+<td><strong>100 s</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Hàng cuối là lỗi thường gặp: chỉ đặt ngưỡng số dòng thì lúc tải thấp, dữ liệu trễ rất lâu. <strong>Luôn có ngưỡng tuổi.</strong></p>
+<h3 id="22-o-tre-cong-don-qua-nhieu-tang">2.2 Độ trễ cộng dồn qua nhiều tầng</h3>
+<p>Pipeline có nhiều buffer nối tiếp thì độ trễ xấu nhất <strong>cộng lại</strong>:</p>
+<pre class="highlight"><code class="language-text">Debezium poll (≤1 s) + Kafka linger + Flink buffer (T=3 s) + async insert (≤0,2 s) + replica fetch</code></pre>
+<p>Bốn tầng, mỗi tầng 3 giây, đã có thể vượt mục tiêu 10 giây từ lúc commit tới lúc query thấy. Đo theo nhóm sự kiện từ lúc commit ở nguồn tới lúc query thấy được (<span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/operations_recovery.md">operations pipeline</span>), không đo riêng từng tầng.</p>
+<h3 id="23-hop-ong-cua-mot-batch">2.3 Hợp đồng của một batch</h3>
+<p>Một batch sink đúng nghĩa cần nêu rõ:</p>
+<table>
+<thead>
+<tr>
+<th>Mục</th>
+<th>Câu hỏi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ngưỡng</td>
+<td>B dòng / byte, T giây</td>
+</tr>
+<tr>
+<td>Song song</td>
+<td>Bao nhiêu batch gửi cùng lúc? (mỗi batch là một part)</td>
+</tr>
+<tr>
+<td>Timeout và retry</td>
+<td>Retry cùng nội dung? Bao nhiêu lần? Có <code>insert_deduplication_token</code> không?</td>
+</tr>
+<tr>
+<td>Flush khi dừng</td>
+<td>Checkpoint của Flink, tắt app: buffer có được flush hay mất?</td>
+</tr>
+<tr>
+<td>Lỗi</td>
+<td>Lỗi một dòng làm hỏng cả batch, hay đẩy dòng đó vào DLQ?</td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-async-insert">3. Async Insert</h2>
+<p>Server gom hộ thay vì client gom. Cơ chế, ngưỡng flush (10 MiB, 450 query, 200 ms có điều chỉnh) và ý nghĩa của <code>wait_for_async_insert</code> nằm ở <a href="#doc-write-consistency--4-async-insert-server-gom-batch-ho">write path mục 4</a>. Nguồn: <a href="https://clickhouse.com/docs/optimize/asynchronous-inserts" target="_blank" rel="noopener">async inserts</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Chọn</th>
+<th>Khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Client gom batch</td>
+<td>Client kiểm soát được (Flink, service có state); muốn ACK rõ nghĩa và dedup theo batch</td>
+</tr>
+<tr>
+<td>Async insert, <code>wait=1</code></td>
+<td>Nhiều client nhỏ không gom được (thiết bị IoT, nhiều pod gửi lẻ)</td>
+</tr>
+<tr>
+<td>Async insert, <code>wait=0</code></td>
+<td>Chỉ khi chấp nhận <strong>mất dữ liệu đã nhận OK</strong> (metric, log không quan trọng)</td>
+</tr>
+</tbody>
+</table>
+<p>Không bật <code>wait_for_async_insert = 0</code> chỉ để giảm thời gian chờ của JDBC rồi báo là freshness đã tốt hơn. OK đến sớm hơn không có nghĩa dữ liệu được thấy sớm hơn. Nếu cả client lẫn server cùng gom thì độ trễ cộng cả hai tầng.</p>
+<h2 id="4-cac-cach-insert">4. Các cách INSERT</h2>
+<table>
+<thead>
+<tr>
+<th>Đường ghi</th>
+<th>Phù hợp</th>
+<th>Cần kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INSERT ... VALUES</code></td>
+<td>Thử nghiệm, lượng nhỏ</td>
+<td>Parse SQL chậm với batch lớn</td>
+</tr>
+<tr>
+<td><code>INSERT ... FORMAT &lt;fmt&gt;</code> qua HTTP</td>
+<td>App, Flink JDBC</td>
+<td>Mã HTTP, lỗi trong body, timeout</td>
+</tr>
+<tr>
+<td><code>INSERT ... SELECT</code></td>
+<td>Chuyển dữ liệu giữa bảng, backfill</td>
+<td>Chia block; MV chạy trên từng block</td>
+</tr>
+<tr>
+<td>JDBC <code>executeBatch</code></td>
+<td>Ứng dụng Java</td>
+<td>Phiên bản driver, ánh xạ kiểu, cách driver gom và gửi</td>
+</tr>
+<tr>
+<td>Kafka engine + MV</td>
+<td>Đọc thẳng từ Kafka</td>
+<td>Offset commit sau khi ghi, nên replay có thể tạo trùng (<a href="#doc-engines--7-integration-engines">engines mục 7</a>)</td>
+</tr>
+<tr>
+<td><code>s3()</code> / <code>file()</code> + <code>INSERT SELECT</code></td>
+<td>Nạp file lớn</td>
+<td>Danh tính file, schema, nạp lại khi lỗi</td>
+</tr>
+</tbody>
+</table>
+<p><strong>HTTP và lỗi:</strong> với INSERT, server đọc hết dữ liệu, ghi, rồi mới trả mã. 200 nghĩa là thành công. Lỗi trả mã 4xx/5xx kèm thông báo trong body, nhưng block <strong>đã commit trước đó</strong> trong cùng request vẫn còn (<a href="#doc-write-consistency--32-pham-vi-atomic">write path mục 3.2</a>). Với SELECT trả dữ liệu dạng luồng, lỗi xảy ra <strong>sau khi đã gửi header 200</strong> sẽ chỉ xuất hiện ở cuối body. Client phải đọc hết body, hoặc dùng <code>wait_end_of_query=1</code> để server đệm kết quả trước khi gửi.</p>
+<p>Đường của dự án là <strong>Flink JDBC qua HTTP 8123</strong>. Hợp đồng của Kafka engine không áp dụng cho đường này. Chi tiết nằm ở <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/clickhouse_sink.md">pipeline sink</span>.</p>
+<h2 id="5-inputoutput-formats">5. Input/Output Formats</h2>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Dạng</th>
+<th>Tốc độ parse</th>
+<th>Debug</th>
+<th>Bẫy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Native</code></td>
+<td>Cột, nhị phân, đúng cách ClickHouse lưu trong RAM</td>
+<td>Nhanh nhất</td>
+<td>Khó</td>
+<td>Client và server phải hiểu cùng kiểu</td>
+</tr>
+<tr>
+<td><code>RowBinary</code></td>
+<td>Dòng, nhị phân</td>
+<td>Nhanh</td>
+<td>Khó</td>
+<td>Sai thứ tự hay độ rộng một cột là lệch toàn bộ phần sau</td>
+</tr>
+<tr>
+<td><code>JSONEachRow</code></td>
+<td>Mỗi dòng một object JSON</td>
+<td>Chậm hơn</td>
+<td>Dễ</td>
+<td>NULL, field thiếu, số lớn, định dạng thời gian</td>
+</tr>
+<tr>
+<td><code>CSV</code> / <code>TSV</code></td>
+<td>Text</td>
+<td>Trung bình</td>
+<td>Dễ</td>
+<td>Escape, dấu phân cách, header, biểu diễn NULL</td>
+</tr>
+<tr>
+<td><code>Parquet</code> / <code>Arrow</code></td>
+<td>Cột, file</td>
+<td>Nhanh</td>
+<td>Trung bình</td>
+<td>Ánh xạ kiểu logic (decimal, timestamp)</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/interfaces/formats" target="_blank" rel="noopener">formats</a>, <a href="https://clickhouse.com/docs/interfaces/formats/JSONEachRow" target="_blank" rel="noopener">JSONEachRow</a>.</p>
+<p><strong>Bẫy số lớn khi xuất JSON:</strong> <code>output_format_json_quote_64bit_integers = false</code> (default) xuất <code>UInt64</code> thành <strong>số</strong>, không có ngoặc kép. JavaScript chỉ giữ chính xác số nguyên tới 2^53, nên ID như <code>9007199254740993</code> bị làm tròn ở dashboard web. Bật setting này lên hoặc xuất ID dạng chuỗi.</p>
+<h2 id="6-format-settings-error-tolerance">6. Format settings &amp; error tolerance</h2>
+<h3 id="61-cac-default-lang-le-thay-oi-du-lieu">6.1 Các default lặng lẽ thay đổi dữ liệu</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default 25.8</th>
+<th>Hành vi</th>
+<th>Rủi ro</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>input_format_null_as_default</code></td>
+<td><code>true</code></td>
+<td>NULL vào cột <strong>không</strong> Nullable thành giá trị mặc định (0, '')</td>
+<td>"Không biết" thành "bằng 0". Với JSON và cột số nguyên/số thực, tắt setting cũng <strong>không</strong> chặn được (xem dưới)</td>
+</tr>
+<tr>
+<td><code>input_format_skip_unknown_fields</code></td>
+<td><code>true</code></td>
+<td>Field lạ trong JSON/TSKV bị <strong>bỏ qua</strong>, không báo</td>
+<td>Nguồn đổi tên field thì cột mới nhận default, không ai biết</td>
+</tr>
+<tr>
+<td><code>input_format_defaults_for_omitted_fields</code></td>
+<td><code>true</code></td>
+<td>Field thiếu thì lấy biểu thức <code>DEFAULT</code> của cột</td>
+<td>Nguồn quên gửi field cũng không bị phát hiện</td>
+</tr>
+<tr>
+<td><code>date_time_input_format</code></td>
+<td><code>basic</code></td>
+<td>Chỉ nhận vài định dạng cơ bản</td>
+<td>Chuỗi ISO 8601 có offset (<code>+07:00</code>) có thể lỗi; <code>best_effort</code> nhận được nhiều dạng hơn</td>
+</tr>
+<tr>
+<td><code>input_format_allow_errors_num</code> / <code>_ratio</code></td>
+<td>0 / 0</td>
+<td>Một dòng lỗi thì cả INSERT lỗi</td>
+<td>An toàn: đây là default nên giữ</td>
+</tr>
+</tbody>
+</table>
+<p>Ba dòng đầu thuận tiện cho log và metric, nhưng <strong>nguy hiểm cho dữ liệu nghiệp vụ</strong>. Với bảng tài chính hay CDC, đặt <code>input_format_skip_unknown_fields = 0</code> trong profile của user ghi, để field bị đổi tên ở nguồn làm INSERT <strong>lỗi rõ ràng</strong> (<code>Unknown field found</code>) thay vì lặng lẽ thành 0. Nguồn: <a href="https://clickhouse.com/docs/operations/settings/formats" target="_blank" rel="noopener">format settings</a>.</p>
+<p><strong><code>input_format_null_as_default = 0</code> không chặn được mọi NULL.</strong> Đo trên 25.8.1.5101 (<a href="#doc-measurements--e8-null-va-field-la-khi-nap">số đo tham chiếu, E8</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Định dạng, kiểu cột</th>
+<th><code>null</code> khi setting = 1</th>
+<th><code>null</code> khi setting = 0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JSON, <code>Int32</code></td>
+<td>0</td>
+<td><strong>vẫn 0, không lỗi</strong></td>
+</tr>
+<tr>
+<td>JSON, <code>Float64</code></td>
+<td>0</td>
+<td><strong>NaN, không lỗi</strong></td>
+</tr>
+<tr>
+<td>JSON, <code>Decimal</code>, <code>String</code>, <code>DateTime</code></td>
+<td>giá trị mặc định</td>
+<td>lỗi</td>
+</tr>
+<tr>
+<td>CSV <code>\N</code>, <code>Int32</code></td>
+<td>0</td>
+<td>lỗi</td>
+</tr>
+<tr>
+<td>Cột <code>Nullable(...)</code></td>
+<td>NULL</td>
+<td>NULL</td>
+</tr>
+</tbody>
+</table>
+<p>Nguyên nhân nằm ở code: hàm đọc <strong>số</strong> từ JSON tự nhận chữ <code>null</code> và trả về 0 (hoặc NaN), trước khi setting kịp can thiệp (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/DataTypes/Serializations/SerializationNumber.cpp" target="_blank" rel="noopener">SerializationNumber.cpp</a>, hàm <code>deserializeTextJSONImpl</code>). Vậy với cột số mà NULL có nghĩa (giảm giá, số lượng chưa biết), cách đáng tin là khai báo <code>Nullable</code>, hoặc kiểm tra ở pipeline trước khi ghi. Đừng dựa vào setting.</p>
+<h3 id="62-chap-nhan-loi-mot-cach-co-kiem-soat">6.2 Chấp nhận lỗi một cách có kiểm soát</h3>
+<p>Bật <code>input_format_allow_errors_num = 10</code> cho phép bỏ tối đa 10 dòng lỗi. Đó là <strong>quyết định bỏ dữ liệu</strong>, nên phải đi kèm:</p>
+<ul>
+<li>Đếm số dòng bị bỏ, và biết dòng nào (ID, lý do).</li>
+<li>Đẩy dòng lỗi vào DLQ (dead letter queue) để xử lý lại.</li>
+<li>Đối soát số dòng nguồn với đích.</li>
+</ul>
+<p>Dashboard "không còn exception" không chứng minh không mất dòng nào. Khả năng hỗ trợ bỏ lỗi khác nhau giữa các format, nên phải thử với đúng format đang dùng.</p>
+<p><strong>Kiểm tra bằng fixture:</strong> trước khi đưa pipeline lên production, gửi một file có đủ các trường hợp: field thiếu, <code>null</code>, chuỗi rỗng, số tràn, thời gian có và không có múi giờ, ký tự UTF-8, field lạ. Ghi lại hành vi thực tế của từng trường hợp.</p>
+<h2 id="7-clickhouse-client-clickhouse-local">7. clickhouse-client &amp; clickhouse-local</h2>
+<ul>
+<li><strong><code>clickhouse-client</code></strong>: kết nối tới server qua native TCP (9000). Dùng cho thao tác tay, script và nạp file: <code>clickhouse-client --query "INSERT INTO t FORMAT CSV" &lt; data.csv</code>.</li>
+<li><strong><code>clickhouse-local</code></strong>: chạy engine ClickHouse <strong>không cần server</strong>, đọc file trực tiếp. Rất hợp để khám phá file hay chuyển format: <code>clickhouse-local --query "SELECT * FROM file('data.parquet') LIMIT 10"</code>. Nó không có replica, Keeper hay HTTP, nên không dùng làm bằng chứng về độ bền dữ liệu.</li>
+</ul>
+<p>Nguồn: <a href="https://clickhouse.com/docs/interfaces/cli" target="_blank" rel="noopener">client</a>, <a href="https://clickhouse.com/docs/operations/utilities/clickhouse-local" target="_blank" rel="noopener">clickhouse-local</a>.</p>
+<pre class="highlight"><code class="language-sql">-- Xem settings đang hiệu lực của phiên (không thay đổi gì)
+SELECT name, value, changed FROM system.settings
+WHERE name IN ('async_insert', 'wait_for_async_insert', 'insert_deduplicate',
+               'input_format_null_as_default', 'input_format_skip_unknown_fields');</code></pre>
+<p>Settings của bảng MergeTree nằm ở <code>system.merge_tree_settings</code> và trong DDL, không nằm trong <code>system.settings</code>.</p>
+<h2 id="8-insert-deduplication">8. Insert deduplication</h2>
+<p>Cơ chế (<code>block_id</code> là hash nội dung, cửa sổ 1.000 block / 7 ngày, <code>MergeTree</code> thường mặc định không dedup) nằm ở <a href="#doc-write-consistency--5-timeout-retry-va-insert-deduplication">write path mục 5</a>. Quy tắc cho pipeline:</p>
+<table>
+<thead>
+<tr>
+<th>Làm</th>
+<th>Không làm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Retry <strong>đúng</strong> batch cũ: cùng tập dòng, cùng ranh giới batch</td>
+<td>Gom lại batch khác khi retry (hash đổi, dedup mất tác dụng)</td>
+</tr>
+<tr>
+<td>Dùng <code>insert_deduplication_token</code> từ danh tính ổn định, ví dụ <code>topic-partition-offsetĐầu-offsetCuối</code></td>
+<td>Dùng một token cho hai nội dung khác nhau (batch thứ hai bị bỏ oan)</td>
+</tr>
+<tr>
+<td>Đối soát theo business ID khi retry có thể vượt cửa sổ</td>
+<td>Tạo token mới mỗi lần retry (không chặn được trùng)</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/guides/developer/deduplicating-inserts-on-retries" target="_blank" rel="noopener">deduplicating inserts on retries</a>. Nếu bảng có MV, kiểm tra cả bảng đích. <code>ReplacingMergeTree</code> ở nguồn không hoàn tác những gì MV đã ghi.</p>
+<h2 id="9-schema-inference-default-columns">9. Schema inference &amp; DEFAULT columns</h2>
+<p><span id="schema-inference-tu-oan-schema-tu-file"></span>
+<span id="cot-tinh-toan-luc-insert"></span></p>
+<h3 id="91-schema-inference">9.1 Schema inference</h3>
+<pre class="highlight"><code class="language-sql">DESCRIBE file('events.jsonl');   -- ClickHouse đoán kiểu từ dữ liệu</code></pre>
+<p>ClickHouse đọc tối đa <code>input_format_max_rows_to_read_for_schema_inference</code> = <strong>25.000</strong> dòng đầu để đoán kiểu. File hôm nay toàn số nguyên không có nghĩa là ngày mai không có số thập phân hay <code>null</code>. Field JSON chỉ toàn <code>null</code> trong 25.000 dòng đầu được đoán là <code>String</code> (<code>input_format_json_infer_incomplete_types_as_strings = true</code>).</p>
+<p><strong>Dùng inference để khám phá, không dùng làm schema production.</strong> Bảng production phải có DDL viết tay, khớp với hợp đồng schema của nguồn.</p>
+<h3 id="92-cot-tinh-luc-insert">9.2 Cột tính lúc insert</h3>
+<table>
+<thead>
+<tr>
+<th>Kiểu cột</th>
+<th>Khi nào tính</th>
+<th>Lưu trên đĩa?</th>
+<th>Ví dụ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DEFAULT expr</code></td>
+<td>Khi INSERT không có giá trị cho cột</td>
+<td>Có</td>
+<td><code>created_date Date DEFAULT toDate(created_at)</code></td>
+</tr>
+<tr>
+<td><code>MATERIALIZED expr</code></td>
+<td><strong>Luôn</strong> tính khi INSERT; không nhận giá trị từ INSERT</td>
+<td>Có</td>
+<td><code>domain String MATERIALIZED domain(url)</code></td>
+</tr>
+<tr>
+<td><code>ALIAS expr</code></td>
+<td>Mỗi lần SELECT</td>
+<td>Không</td>
+<td><code>amount_vnd Decimal ALIAS amount * rate</code></td>
+</tr>
+<tr>
+<td><code>EPHEMERAL</code></td>
+<td>Chỉ dùng làm đầu vào cho cột khác khi INSERT</td>
+<td>Không</td>
+<td>Nhận JSON gốc để tách ra các cột</td>
+</tr>
+</tbody>
+</table>
+<p>Đổi biểu thức <code>DEFAULT</code> hay <code>MATERIALIZED</code> <strong>không</strong> tự tính lại dữ liệu cũ. Phải chạy <code>ALTER TABLE ... MATERIALIZE COLUMN</code>, tức một mutation. <code>MATERIALIZED</code> không xuất hiện trong <code>SELECT *</code>. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/create/table" target="_blank" rel="noopener">CREATE TABLE columns</a>.</p>
+<p>Không dùng <code>DEFAULT now()</code> làm thời gian commit của nguồn. Đó là thời gian nạp, không phải thời gian sự kiện. Quy trình đổi schema (expand, migrate, contract) nằm ở <a href="#doc-production">production</a>.</p>
+<h2 id="10-trade-offs-best-practices">10. Trade-offs &amp; Best Practices</h2>
+<p><span id="best-practices"></span>
+<span id="trade-offs"></span></p>
+<h3 id="best-practices">Best practices</h3>
+<ol>
+<li><strong>Batch có hai ngưỡng:</strong> 10.000–100.000 dòng <strong>và</strong> tuổi tối đa khoảng 1 giây (theo yêu cầu freshness).</li>
+<li><strong>Mỗi batch nằm trong ít partition</strong>, lý tưởng là một.</li>
+<li><strong>Retry đúng batch cũ</strong>, có token ổn định.</li>
+<li><strong>Tắt các default lặng lẽ</strong> (<code>null_as_default</code>, <code>skip_unknown_fields</code>) cho dữ liệu nghiệp vụ.</li>
+<li><strong>Format:</strong> <code>Native</code> hoặc <code>RowBinary</code> cho throughput; <code>JSONEachRow</code> khi cần debug dễ.</li>
+<li><strong>Đo end-to-end</strong> từ commit ở nguồn tới lúc query thấy, không đo thời gian trả OK.</li>
+</ol>
+<h3 id="trade-offs">Trade-offs</h3>
+<table>
+<thead>
+<tr>
+<th>Tăng</th>
+<th>Được</th>
+<th>Mất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kích thước batch</td>
+<td>Ít part, ít request</td>
+<td>Trễ hơn; buffer RAM lớn hơn; retry tốn hơn</td>
+</tr>
+<tr>
+<td>Ngưỡng tuổi T</td>
+<td>Batch to hơn lúc tải thấp</td>
+<td>Freshness kém hơn</td>
+</tr>
+<tr>
+<td>Số batch song song</td>
+<td>Throughput cao hơn</td>
+<td>Nhiều part hơn cùng lúc</td>
+</tr>
+<tr>
+<td>Khả năng chịu lỗi parse</td>
+<td>Pipeline không dừng</td>
+<td>Mất dòng; cần DLQ và đối soát</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Triệu chứng "OK nhanh nhưng query thấy chậm"</strong> có ít nhất ba giả thuyết: dữ liệu còn nằm trong buffer server (async <code>wait=0</code>), replica đọc bị trễ, hoặc query hay cache sai. Lần theo <strong>một sự kiện cụ thể</strong> qua từng tầng trước khi giảm timeout. Nếu retry do timeout đang tăng, giảm timeout có thể tạo thêm trùng lặp và thêm tải, làm tình hình tệ hơn.</p>
+<h2 id="11-vong-feynman">11. Vòng Feynman</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Giải thích ba đơn vị batch, block và part, và vì sao 1 batch có thể thành 5 part.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. Batch ở mục 2, format ở mục 5, default lặng lẽ ở mục 6, schema ở mục 9.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> sink Flink chỉ có ngưỡng 50.000 dòng, không có ngưỡng tuổi. Ban ngày 20.000 dòng/s, ban đêm 50 dòng/s. Freshness ban đêm ra sao?</li>
+<li><strong>Bác bỏ:</strong> "HTTP timeout chứng minh server chưa ghi."</li>
+<li><strong>Đổi điều kiện:</strong> team nguồn đổi tên field <code>amount</code> thành <code>total_amount</code> trong JSON, không báo trước. Với default 25.8, chuyện gì xảy ra ở ClickHouse?</li>
+<li><strong>Đổi điều kiện:</strong> đặt <code>wait_for_async_insert = 0</code> làm thời gian JDBC giảm từ 150 ms xuống 5 ms. Có kết luận được p95 từ commit tới query đã giảm không?</li>
+<li><strong>Thiết kế:</strong> nạp lại file CSV lịch sử 3 năm (dữ liệu nhiều tháng trộn lẫn) vào bảng partition theo tháng. Cách nạp nào để không bị lỗi partition và không tạo quá nhiều part?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li>Ban đêm cần 50.000 / 50 = <strong>1.000 giây</strong> (khoảng 17 phút) mới đủ một batch, nên dashboard trễ tới 17 phút. Ban ngày chỉ 2,5 giây. Sửa: thêm ngưỡng tuổi (ví dụ 1 giây). Ban đêm khi đó mỗi giây gửi một batch 50 dòng, và 50 dòng một lần vẫn chấp nhận được với 1 part mỗi giây.</li>
+<li><strong>Sai.</strong> Server có thể đã commit, chỉ có response bị mất (<a href="#doc-write-consistency--51-van-e-ket-qua-khong-xac-inh">write path mục 5.1</a>). Timeout là trạng thái <strong>không xác định</strong>. Phải retry đúng batch cũ (để dedup) hoặc đối soát trước.</li>
+<li><code>input_format_skip_unknown_fields = true</code> nên <code>total_amount</code> bị <strong>bỏ qua</strong> không báo. <code>input_format_defaults_for_omitted_fields = true</code> nên cột <code>amount</code> nhận giá trị mặc định là <strong>0</strong>. Mọi đơn hàng mới có tiền bằng 0, INSERT vẫn thành công, và không có lỗi nào. Sửa: đặt <code>input_format_skip_unknown_fields = 0</code> cho user ghi, để INSERT lỗi ngay khi schema đổi. Thêm cảnh báo khi tổng tiền theo giờ giảm bất thường.</li>
+<li><strong>Không.</strong> OK đến sớm hơn vì dữ liệu mới vào <strong>buffer</strong> (mốc M1), chưa thành part. Thời điểm query thấy được vẫn phụ thuộc flush (tới 200 ms) và replication. Còn rủi ro mới: node crash trước flush thì mất dữ liệu đã OK, và lỗi flush không về tới client. Phải đo từ commit tới lúc query thấy được, không đo thời gian JDBC.</li>
+<li>Nạp thẳng sẽ có block chạm hơn 100 tháng (<code>max_partitions_per_insert_block</code>) hoặc tạo hàng nghìn part nhỏ. Cách tốt: nạp file vào <strong>bảng staging</strong> không partition (hoặc dùng <code>clickhouse-local</code>/<code>s3()</code> đọc trực tiếp), rồi <code>INSERT INTO target SELECT ... WHERE toYYYYMM(ts) = 202301</code> <strong>lần lượt từng tháng</strong>. Mỗi lần chỉ chạm một partition, tạo ít part lớn, và có thể đối soát số dòng theo tháng. Nếu đích có MV, tính cả tác dụng của backfill lên bảng đích (<a href="#doc-lifecycle-internals--2-backfill-dung-bang-ich-cho-du-lieu-a-co">lifecycle mục 2</a>).</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại lời giải thích ở Bước 1. Sau đó thiết kế bộ fixture kiểm tra cho pipeline của bạn theo mục 6.2, và ghi dự đoán cho từng trường hợp trước khi chạy.</p>
+</details>

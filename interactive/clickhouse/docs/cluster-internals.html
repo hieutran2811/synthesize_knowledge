@@ -1,0 +1,438 @@
+<h1 id="clickhouse-cluster-internals-routing-replication-keeper-va-ranh-gioi-ack">ClickHouse cluster internals — routing, replication, Keeper và ranh giới ACK</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-fundamentals">fundamentals</a>, <a href="#doc-write-consistency">write path</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người sắp vận hành hoặc thiết kế ClickHouse trên nhiều máy, và cần trả lời được: máy nào chết thì còn ghi được không, còn đọc được không, và đọc có đủ dữ liệu không.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Vẽ được ai giữ dữ liệu, ai giữ metadata, ai điều phối trong một cluster có shard, replica và Keeper.</li>
+<li>Với từng kiểu lỗi (mất một replica, mất một Keeper, mất majority Keeper, mất initiator), dự đoán ghi và đọc còn hoạt động thế nào.</li>
+<li>Chọn cấu hình đọc và ghi theo yêu cầu: đủ dữ liệu, mới nhất, hay luôn trả lời được.</li>
+</ol>
+<p>Bài chịu trách nhiệm I03, I08–I11, I14 trong <a href="#doc-roadmap">ma trận roadmap</a>. Default lấy từ source <strong>v25.8.1.5101-lts</strong>. Mô hình là self-managed; ClickHouse Cloud khác ở mục 7.</p>
+<h2 id="1-bon-vai-tro-va-ba-chuc-nang-khong-thay-the-nhau">1. Bốn vai trò và ba chức năng không thay thế nhau</h2>
+<pre class="highlight"><code class="language-text">                          client
+                            │
+                   initiator (node nhận query)
+                    + bảng Distributed
+              ┌─────────────┴─────────────┐
+          Shard 1                      Shard 2              ← mỗi shard: MỘT PHẦN dữ liệu
+     ┌───────┴───────┐            ┌───────┴───────┐
+   A1  ⇄ part ⇄  A2             B1  ⇄ part ⇄  B2            ← replica: BẢN SAO trong shard
+     ╲             ╱              ╲             ╱
+      ╲───────── Keeper ensemble (3 node, Raft) ─────────╱  ← metadata + log điều phối</code></pre>
+<table>
+<thead>
+<tr>
+<th>Vai trò</th>
+<th>Giữ gì</th>
+<th>Không giữ gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Shard</strong></td>
+<td>Một phần dữ liệu, chia theo sharding key</td>
+<td>Bản sao của shard khác</td>
+</tr>
+<tr>
+<td><strong>Replica</strong></td>
+<td>Bản đầy đủ của shard đó</td>
+<td>Dữ liệu shard khác</td>
+</tr>
+<tr>
+<td><strong>Initiator</strong></td>
+<td>Không giữ gì lâu dài; chia query ra các shard và gộp kết quả</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Keeper</strong></td>
+<td>Tên part, log replication, block_id dedup, hàng đợi DDL</td>
+<td><strong>Byte dữ liệu</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Ba <strong>chức năng</strong> thường bị nhầm là của nhau:</p>
+<table>
+<thead>
+<tr>
+<th>Chức năng</th>
+<th>Do ai làm</th>
+<th>Nếu thiếu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sao chép dữ liệu</td>
+<td>Engine <code>ReplicatedMergeTree</code> của <strong>từng bảng local</strong></td>
+<td>Bảng chỉ có một bản, dù cluster có nhiều node</td>
+</tr>
+<tr>
+<td>Định tuyến đọc và ghi qua nhiều shard</td>
+<td>Engine <code>Distributed</code></td>
+<td>Client phải tự gửi tới đúng shard</td>
+</tr>
+<tr>
+<td>Sao chép <strong>DDL</strong> (CREATE, ALTER)</td>
+<td><code>ON CLUSTER</code>, hoặc database engine <code>Replicated</code></td>
+<td>Phải chạy DDL trên từng node</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication" target="_blank" rel="noopener">replicated tables</a>, <a href="https://clickhouse.com/docs/reference/engines/table-engines/special/distributed" target="_blank" rel="noopener">Distributed</a>, <a href="https://clickhouse.com/docs/reference/engines/database-engines/replicated" target="_blank" rel="noopener">Replicated database</a>.</p>
+<p><strong>Control plane và data plane:</strong> Keeper là control plane, quyết định ai có part nào và việc gì cần làm. Đường truyền part giữa các replica và đường query là data plane. Mất control plane thì <strong>thay đổi mới bị chặn</strong> (ghi, merge, DDL), nhưng dữ liệu đã có thường vẫn đọc được.</p>
+<h2 id="2-keeper">2. Keeper</h2>
+<h3 id="21-keeper-lam-gi">2.1 Keeper làm gì</h3>
+<p>ClickHouse Keeper là dịch vụ điều phối tương thích giao thức ZooKeeper, dùng thuật toán đồng thuận <strong>Raft</strong>. Một ensemble gồm 3 hoặc 5 node. Mọi thay đổi (tạo node, xóa node) phải được <strong>đa số</strong> (majority) xác nhận rồi mới có hiệu lực. Nguồn: <a href="https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper" target="_blank" rel="noopener">ClickHouse Keeper</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Ensemble</th>
+<th>Majority</th>
+<th>Chịu được mất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 node</td>
+<td>1</td>
+<td>0 node: không có HA</td>
+</tr>
+<tr>
+<td>3 node</td>
+<td>2</td>
+<td>1 node</td>
+</tr>
+<tr>
+<td>5 node</td>
+<td>3</td>
+<td>2 node</td>
+</tr>
+</tbody>
+</table>
+<p>Số chẵn không có lợi: 4 node cần 3 để có majority, nên cũng chỉ chịu mất 1 node như 3 node.</p>
+<h3 id="22-cac-default-ang-nho">2.2 Các default đáng nhớ</h3>
+<p>Theo <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Coordination/CoordinationSettings.cpp" target="_blank" rel="noopener">CoordinationSettings.cpp</a> và <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Common/ZooKeeper/ZooKeeperConstants.h" target="_blank" rel="noopener">ZooKeeperConstants.h</a>:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Ý nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>heart_beat_interval_ms</code></td>
+<td>500 ms</td>
+<td>Leader gửi heartbeat cho follower</td>
+</tr>
+<tr>
+<td><code>election_timeout_lower/upper_bound_ms</code></td>
+<td>1.000 – 2.000 ms</td>
+<td>Follower không nghe leader trong khoảng này thì đòi bầu leader mới</td>
+</tr>
+<tr>
+<td>Session timeout phía client</td>
+<td>30.000 ms</td>
+<td>ClickHouse server mất liên lạc với Keeper quá 30 giây thì session hết hạn</td>
+</tr>
+<tr>
+<td>Operation timeout</td>
+<td>10.000 ms</td>
+<td>Một thao tác với Keeper chờ tối đa 10 giây</td>
+</tr>
+<tr>
+<td><code>force_sync</code></td>
+<td><code>true</code></td>
+<td><strong>Fsync mỗi thay đổi</strong> trong Raft log</td>
+</tr>
+</tbody>
+</table>
+<p>Dòng cuối đáng chú ý: Keeper fsync từng thay đổi metadata, trong khi data part mặc định <strong>không</strong> fsync (<a href="#doc-write-consistency--33-ok-chua-co-nghia-la-ben-khi-mat-ien">write path mục 3.3</a>). Metadata nhỏ nhưng phải đúng tuyệt đối. Byte dữ liệu thì lớn và được bảo vệ bằng nhiều replica.</p>
+<p>Lab dùng cổng client 9181 và cổng Raft 9234 (<span class="ext" title="Có trong repository: docs/clickhouse/labs/config/keeper.xml">keeper.xml</span>). Đây là các giá trị thường gặp trong ví dụ cấu hình, không phải giá trị bắt buộc.</p>
+<h3 id="23-hai-loai-quorum-khac-nhau">2.3 Hai loại quorum khác nhau</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Quorum của Keeper</th>
+<th><code>insert_quorum</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đếm cái gì</td>
+<td>Node Keeper xác nhận một thay đổi metadata</td>
+<td><strong>Data replica</strong> đã có part</td>
+</tr>
+<tr>
+<td>Mục đích</td>
+<td>Metadata không bị mất hay mâu thuẫn</td>
+<td>Dữ liệu sống sót khi mất một máy ngay sau ACK</td>
+</tr>
+<tr>
+<td>Mặc định</td>
+<td>Luôn bật (Raft)</td>
+<td>0: tắt</td>
+</tr>
+</tbody>
+</table>
+<p>"3 Keeper và 2 data replica" <strong>không</strong> có nghĩa có 5 bản sao của mỗi dòng. Có đúng 2 bản dữ liệu (A1, A2). Keeper chỉ giữ metadata.</p>
+<h2 id="3-mot-insert-i-qua-cluster">3. Một INSERT đi qua cluster</h2>
+<p>Đường đi chi tiết (multi-request tạo block_id, part và log entry <code>GET_PART</code>, rồi replica khác fetch qua cổng 9009) đã có ở <a href="#doc-write-consistency--6-replication-uong-i-qua-keeper">write path mục 6</a>. Tóm tắt góc nhìn cluster:</p>
+<pre class="highlight"><code class="language-text">client → A1: ghi part cục bộ → Keeper (cần majority) → OK
+                                          ↓ log
+         A2: đọc log → queue → fetch part từ A1 → có dữ liệu</code></pre>
+<p>Ba hệ quả:</p>
+<ol>
+<li><strong>Ghi cần Keeper.</strong> Mất majority Keeper thì INSERT vào bảng replicated thất bại hoặc treo, dù A1 và A2 vẫn sống.</li>
+<li><strong>Đọc ngay sau ghi có thể thiếu dữ liệu.</strong> OK đến sau bước của A1; A2 có dữ liệu muộn hơn, tùy độ trễ fetch.</li>
+<li><strong>Không có write leader.</strong> Ghi vào A2 cũng được, và A1 sẽ fetch từ A2.</li>
+</ol>
+<h2 id="4-mat-session-keeper-bang-chuyen-readonly">4. Mất session Keeper: bảng chuyển readonly</h2>
+<p>Khi một ClickHouse server mất session Keeper (Keeper chết, mạng đứt, hoặc server bị treo quá 30 giây):</p>
+<pre class="highlight"><code class="language-text">session hết hạn → các bảng Replicated trên server đó: is_readonly = 1
+  - INSERT, ALTER, merge mới: lỗi (TABLE_IS_READ_ONLY, hoặc lỗi Keeper)
+  - SELECT dữ liệu đã có: vẫn chạy
+Keeper trở lại → server tạo session mới → khởi tạo lại trạng thái replica → is_readonly = 0</code></pre>
+<p><strong>Trước khi bảng chuyển readonly, INSERT tự retry.</strong> Khi thao tác Keeper lỗi trong lúc INSERT, server thử lại tối đa <code>insert_keeper_max_retries</code> = 20 lần, khoảng chờ tăng dần từ 100 ms (<code>insert_keeper_retry_initial_backoff_ms</code>) tới 10 s (<code>insert_keeper_retry_max_backoff_ms</code>) (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Core/Settings.cpp" target="_blank" rel="noopener">Settings.cpp</a>). Nếu kết nối mất đúng lúc gửi lệnh commit, server kiểm tra lại Keeper xem part đã được đăng ký chưa, rồi mới kết luận. Hệ quả: một INSERT có thể treo hàng chục giây khi Keeper chập chờn, và client có timeout ngắn hơn sẽ thấy <strong>timeout trong khi server vẫn đang thử</strong>. Đây là một cách giải thích cho ca C03, nơi client timeout sau 50 giây khi mất majority.</p>
+<p><strong>Kiểm tra phục hồi phải đủ hai lớp.</strong> <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab C02/C03</a> gặp lỗi <code>TOO_FEW_LIVE_REPLICAS</code> khi Keeper <strong>đã có leader</strong> nhưng data replica <strong>chưa nối lại session</strong>. Vì vậy:</p>
+<ol>
+<li>Lớp Keeper: ensemble có leader và đủ majority. Lệnh <code>ruok</code> trả <code>imok</code> chỉ chứng tỏ process còn sống, chưa chứng tỏ có majority.</li>
+<li>Lớp bảng, trên từng replica:</li>
+</ol>
+<pre class="highlight"><code class="language-sql">SELECT database, table, is_readonly, is_session_expired,
+       active_replicas, total_replicas, queue_size, absolute_delay
+FROM system.replicas;</code></pre>
+<p>Chỉ khi <code>is_readonly = 0</code>, <code>is_session_expired = 0</code> và <code>active_replicas</code> đủ thì mới cho ghi lại, và sau đó phải đối soát dữ liệu. Nguồn: <a href="https://clickhouse.com/docs/reference/system-tables/replicas" target="_blank" rel="noopener">system.replicas</a>.</p>
+<p><strong>Đừng xóa metadata trong Keeper để "chữa" readonly.</strong> Làm vậy có thể khiến replica quên lịch sử part của chính nó. Khôi phục metadata (<code>SYSTEM RESTORE REPLICA</code>) chỉ dùng khi metadata thật sự mất, và theo runbook ở <a href="#doc-operations">operations</a>.</p>
+<h2 id="5-oc-phan-tan-u-du-lieu-va-moi-toi-au">5. Đọc phân tán: đủ dữ liệu và mới tới đâu</h2>
+<h3 id="51-uong-i-cua-mot-select-qua-bang-distributed">5.1 Đường đi của một SELECT qua bảng Distributed</h3>
+<pre class="highlight"><code class="language-text">1. Initiator phân tích query, gửi phần query tới MỘT replica của MỖI shard
+2. Mỗi shard: đọc + lọc + aggregate cục bộ → gửi state trung gian về
+3. Initiator: gộp state → kết quả cuối</code></pre>
+<p>Bước 2 gửi về <strong>state trung gian</strong>, không phải dòng thô. <code>sum</code> gửi tổng của từng nhóm, nên mạng chỉ chở lượng dữ liệu tỉ lệ với số nhóm. Đó là lý do GROUP BY phân tán thường rẻ hơn nhiều so với kéo dữ liệu thô về một chỗ.</p>
+<h3 id="52-chon-replica-nao-e-oc">5.2 Chọn replica nào để đọc</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Ý nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>load_balancing</code></td>
+<td><code>random</code></td>
+<td>Chọn ngẫu nhiên trong các replica có ít lỗi nhất</td>
+</tr>
+<tr>
+<td><code>prefer_localhost_replica</code></td>
+<td><code>true</code></td>
+<td>Nếu initiator là một replica của shard thì đọc local</td>
+</tr>
+<tr>
+<td><code>max_replica_delay_for_distributed_queries</code></td>
+<td>300 giây</td>
+<td>Replica trễ hơn mức này bị tránh</td>
+</tr>
+<tr>
+<td><code>fallback_to_stale_replicas_for_distributed_queries</code></td>
+<td><code>true</code></td>
+<td>Nếu mọi replica đều trễ thì <strong>vẫn đọc</strong> replica trễ</td>
+</tr>
+<tr>
+<td><code>skip_unavailable_shards</code></td>
+<td><code>false</code></td>
+<td>Shard không trả lời thì query <strong>lỗi</strong>, không bỏ qua shard đó</td>
+</tr>
+</tbody>
+</table>
+<p>Hệ quả: với default, một query có thể đọc từ replica <strong>trễ tới 300 giây</strong> mà không báo gì. Bật <code>skip_unavailable_shards = 1</code> thì query trả kết quả <strong>thiếu cả một shard</strong> mà không có lỗi. Với báo cáo tài chính, cả hai điều này đều nguy hiểm.</p>
+<h3 id="53-read-after-write-thay-ngay-cai-vua-ghi">5.3 Read-after-write: thấy ngay cái vừa ghi</h3>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Cơ chế</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đọc đúng replica đã ghi</td>
+<td>Client giữ "sticky" với một replica</td>
+<td>Mất cân bằng tải; replica đó chết thì phải chuyển</td>
+</tr>
+<tr>
+<td><code>insert_quorum = N</code> + <code>insert_quorum_parallel = 0</code> + <code>select_sequential_consistency = 1</code></td>
+<td>Ghi chờ N replica; đọc chỉ dùng replica có mọi dữ liệu đã đạt quorum</td>
+<td>Ghi chậm hơn; INSERT đồng thời vào cùng bảng <strong>bị từ chối bằng exception</strong> khi INSERT trước chưa đạt quorum, nên client phải tự tuần tự hóa hoặc retry; mất replica thì ghi lỗi. Với default <code>insert_quorum_parallel = 1</code>, <code>select_sequential_consistency</code> <strong>không hoạt động</strong> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Core/Settings.cpp#L1872" target="_blank" rel="noopener">Settings.cpp</a>)</td>
+</tr>
+<tr>
+<td><code>SYSTEM SYNC REPLICA</code> trước khi đọc</td>
+<td>Chờ replica xử lý xong queue</td>
+<td>Chỉ hợp cho batch hoặc test, không dùng trên đường request</td>
+</tr>
+<tr>
+<td>Chấp nhận trễ</td>
+<td>Dashboard ghi rõ "dữ liệu tới thời điểm X"</td>
+<td>Không đúng với nghiệp vụ cần số mới nhất</td>
+</tr>
+</tbody>
+</table>
+<p><code>insert_quorum = 2</code> một mình <strong>không</strong> làm mọi SELECT qua load balancer thấy dữ liệu mới. Phải đi kèm điều kiện ở phía đọc.</p>
+<h3 id="54-phep-thu-phan-biet-lag-voi-loi-ghi">5.4 Phép thử phân biệt lag với lỗi ghi</h3>
+<p>Cùng một ID: query trực tiếp A1, rồi A2, rồi qua Distributed; ghi lại thời gian và version. A1 có mà A2 chưa có thì là <strong>lag replication</strong>. Cả hai đều có mà dashboard vẫn không thấy thì kiểm tra <strong>routing, cache hoặc query</strong>. <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab C01</a>: khi <code>STOP FETCHES</code> trên ch2, ch1 có 2 dòng còn ch2 có 1; sau <code>START FETCHES</code> và <code>SYNC REPLICA</code>, ch2 có 2 dòng, tổng 30.</p>
+<h2 id="6-ghi-phan-tan-va-ddl-phan-tan">6. Ghi phân tán và DDL phân tán</h2>
+<h3 id="61-ghi-qua-distributed">6.1 Ghi qua Distributed</h3>
+<p>Mặc định OK chỉ có nghĩa là dữ liệu đã nằm trong <strong>hàng đợi trên đĩa của initiator</strong> (<a href="#doc-write-consistency--7-ghi-qua-bang-distributed">write path mục 7</a>).</p>
+<pre class="highlight"><code class="language-text">OK (hàng đợi initiator) → gửi tới shard → shard OK → replica khác fetch
+     ↑ initiator chết ở đây, mất đĩa thì mất dữ liệu chưa gửi</code></pre>
+<ul>
+<li><code>internal_replication = true</code>: mỗi shard chỉ ghi vào <strong>một</strong> replica, để replication lo phần còn lại. Đây là cấu hình đúng khi bảng local là Replicated.</li>
+<li><strong>Sharding key lệch</strong> thì có shard nóng: <code>rand()</code> chia đều nhưng mất khả năng colocate; <code>user_id</code> giúp JOIN local nhưng user lớn sẽ dồn vào một shard.</li>
+<li><strong>Thêm shard không tự dời dữ liệu cũ.</strong> Shard mới chỉ nhận dữ liệu ghi sau đó (qua trọng số trong cấu hình). ClickHouse self-managed <strong>không</strong> tự cân bằng lại: tải bị lệch cho tới khi bạn tự dời dữ liệu (ví dụ <code>INSERT ... SELECT</code> sang bảng mới) hoặc dữ liệu cũ hết hạn.</li>
+</ul>
+<h3 id="62-on-cluster-khong-phai-ong-thoi">6.2 <code>ON CLUSTER</code>: không phải đồng thời</h3>
+<pre class="highlight"><code class="language-sql">ALTER TABLE events ON CLUSTER prod ADD COLUMN source LowCardinality(String);</code></pre>
+<ol>
+<li>Initiator ghi task vào hàng đợi DDL trong Keeper.</li>
+<li>Mỗi node tự đọc hàng đợi và thực thi, <strong>vào thời điểm khác nhau</strong>.</li>
+<li>Initiator chờ tối đa <code>distributed_ddl_task_timeout</code> = <strong>180 giây</strong>, rồi trả về trạng thái từng host. Host chưa xong vẫn tiếp tục chạy ở nền.</li>
+</ol>
+<p>Timeout <strong>không</strong> có nghĩa là rollback. Có thể có giai đoạn node 1 đã có cột mới còn node 2 chưa. Vì vậy, quy trình đổi schema an toàn là <strong>expand, rồi migrate, rồi contract</strong>: thêm cột trước (mọi node), đổi producer sau, xóa cột cũ cuối cùng. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/distributed-ddl" target="_blank" rel="noopener">distributed DDL</a>.</p>
+<p><strong>Bài học từ lab:</strong> cấu hình topology kế thừa <code>localhost:9000</code> trên hai process khiến DDL worker của cả hai tranh cùng một danh tính trong Keeper, và fixture bị timeout. Đọc <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Interpreters/DDLWorker.cpp" target="_blank" rel="noopener">DDLWorker.cpp</a> cho thấy worker đọc danh sách host trong Keeper rồi lọc host "là mình". Một entry cũ còn lại trong Keeper không tự mất đi khi sửa XML. Chi tiết và cách sửa nằm ở <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">lab</a>.</p>
+<h2 id="7-clickhouse-cloud-sharedmergetree-la-mo-hinh-khac">7. ClickHouse Cloud: SharedMergeTree là mô hình khác</h2>
+<p>Trên Cloud, <code>SharedMergeTree</code> đặt part trên <strong>object storage dùng chung</strong>. Các compute replica không truyền part cho nhau; metadata được điều phối qua dịch vụ riêng. Hệ quả: thêm replica không cần copy dữ liệu, nhưng độ trễ object storage, cache cục bộ và chi phí request trở thành yếu tố chính. Nguồn: <a href="https://clickhouse.com/docs/products/cloud/features/infrastructure/shared-merge-tree" target="_blank" rel="noopener">SharedMergeTree</a>.</p>
+<p>Không áp cấu hình Keeper, disk hay ngưỡng part của self-managed lên Cloud. Ví dụ ngưỡng Wide part trên Cloud là 1 GiB thay vì 10 MiB. Lab của topic này chỉ nghiệm thu self-managed.</p>
+<h2 id="8-ma-tran-loi">8. Ma trận lỗi</h2>
+<table>
+<thead>
+<tr>
+<th>Lỗi</th>
+<th>Ghi</th>
+<th>Đọc</th>
+<th>Quan sát / phục hồi</th>
+<th>Lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A2 ngừng fetch</td>
+<td>A1 vẫn ghi được (<code>insert_quorum = 0</code>); quorum 2 thì ghi lỗi</td>
+<td>A2 trả dữ liệu cũ; Distributed có thể chọn A2</td>
+<td><code>system.replicas.absolute_delay</code>, <code>queue_size</code>; <code>SYSTEM START FETCHES</code>, <code>SYNC REPLICA</code></td>
+<td>C01 đạt</td>
+</tr>
+<tr>
+<td>Mất 1/3 Keeper</td>
+<td>Bình thường (2/3 vẫn là majority)</td>
+<td>Bình thường</td>
+<td>Kiểm tra leader; ghi thử và đối soát</td>
+<td>C02 đạt: quorum2 vẫn ghi, replica2 có 2 dòng</td>
+</tr>
+<tr>
+<td>Mất 2/3 Keeper</td>
+<td><strong>Lỗi hoặc treo</strong> (server tự retry thao tác Keeper trước khi trả lỗi); bảng chuyển readonly sau khi session hết hạn</td>
+<td>Đọc dữ liệu đã có vẫn được</td>
+<td>Khôi phục majority → chờ session → <code>is_readonly = 0</code> → đối soát</td>
+<td>C03 đạt: <code>timeout_unknown</code>, sau phục hồi dòng đó không có</td>
+</tr>
+<tr>
+<td>Initiator chết sau OK của Distributed</td>
+<td>OK đã trả mà dữ liệu chưa tới shard</td>
+<td>Thiếu dữ liệu</td>
+<td><code>system.distribution_queue</code> khi node trở lại; replay từ nguồn nếu mất đĩa</td>
+<td>Chưa chạy</td>
+</tr>
+<tr>
+<td>Client timeout sau khi shard đã ghi</td>
+<td>Kết quả không xác định</td>
+<td>—</td>
+<td>block_id dedup nếu retry y hệt; đối soát theo ID</td>
+<td>C04 chưa chạy</td>
+</tr>
+<tr>
+<td>Mạng chia đôi cluster</td>
+<td>Phía có majority Keeper ghi được; phía còn lại readonly</td>
+<td>Cả hai phía đọc được dữ liệu cũ</td>
+<td>Không có split-brain về metadata nhờ Raft</td>
+<td>Chưa chạy</td>
+</tr>
+<tr>
+<td>Restore bản cũ rồi replay</td>
+<td>Version và tombstone có thể lệch</td>
+<td>—</td>
+<td>Dựng bảng riêng, chốt mốc cắt, đối soát rồi đổi route</td>
+<td>Chưa chạy</td>
+</tr>
+</tbody>
+</table>
+<p><span class="ext" title="Có trong repository: docs/clickhouse/labs/compose.yaml">Compose của lab</span> có 2 data replica của 1 shard và 3 Keeper voter. Nó <strong>không</strong> có 2 shard, object storage, mất đĩa vật lý hay chia mạng. Kết quả lab chỉ áp dụng trong phạm vi đó.</p>
+<h2 id="9-vi-sao-thiet-ke-nhu-vay">9. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Phương án thay thế</th>
+<th>Được gì</th>
+<th>Trả giá</th>
+<th>Loại phát biểu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Keeper chỉ giữ metadata; byte đi thẳng giữa replica</td>
+<td>Đồng thuận cho cả dữ liệu (mỗi INSERT qua Raft)</td>
+<td>Raft log nhỏ, nhanh; throughput dữ liệu không bị giới hạn bởi tầng đồng thuận</td>
+<td>Ngay sau ACK, dữ liệu mới chỉ có trên một máy</td>
+<td>Cơ chế theo <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication" target="_blank" rel="noopener">replication docs</a>; đánh đổi là suy luận</td>
+</tr>
+<tr>
+<td>Multi-master, không write leader</td>
+<td>Primary/replica như PostgreSQL</td>
+<td>Ghi vào replica nào cũng được, không cần failover khi một replica chết</td>
+<td>Merge và dedup phải phối hợp qua log</td>
+<td>Theo replication docs</td>
+</tr>
+<tr>
+<td>Distributed tách khỏi replication</td>
+<td>Một engine làm cả hai</td>
+<td>Ghép linh hoạt, ví dụ shard không replica cho dữ liệu tạm</td>
+<td>Dễ cấu hình sai (<code>internal_replication</code>)</td>
+<td>Suy luận</td>
+</tr>
+<tr>
+<td>DDL qua hàng đợi, bất đồng bộ</td>
+<td>DDL đồng bộ toàn cluster</td>
+<td>Node chậm hoặc chết không chặn cả cluster</td>
+<td>Có giai đoạn schema không đồng nhất giữa các node</td>
+<td>Theo distributed DDL docs</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-tu-giai-thich-theo-feynman">10. Tự giải thích theo Feynman</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Vẽ cluster 2 shard × 2 replica + 3 Keeper. Giải thích cho đồng nghiệp vì sao đó là 4 bản dữ liệu (2 shard × 2 replica), không phải 7.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. Vai trò ở mục 1, Keeper ở mục 2, readonly ở mục 4, đọc ở mục 5, DDL ở mục 6.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> A2 ngừng fetch 10 phút. Query qua Distributed trả gì?</li>
+<li><strong>Bác bỏ:</strong> "<code>ON CLUSTER</code> đổi schema trên mọi node cùng lúc."</li>
+<li><strong>Đổi điều kiện:</strong> Keeper có 4 node trong 2 datacenter, mỗi nơi 2 node. Mạng giữa hai datacenter đứt. Chuyện gì xảy ra?</li>
+<li><strong>Đổi điều kiện:</strong> báo cáo tài chính chạy với <code>skip_unavailable_shards = 1</code> để "không bao giờ lỗi". Một shard chết. Rủi ro là gì?</li>
+<li><strong>Quyết định:</strong> hệ thống thanh toán yêu cầu (a) không mất dữ liệu đã OK khi mất một máy bất kỳ, (b) dashboard thấy dữ liệu trong 5 giây, (c) vẫn ghi được khi mất một máy. Thiết kế số replica và settings.</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Tùy replica được chọn.</strong> Trễ 10 phút (600 giây) vượt <code>max_replica_delay_for_distributed_queries</code> = 300 giây, nên A2 bị tránh, và nếu A1 khỏe thì query đọc A1, dữ liệu đủ. Nếu A1 cũng trễ hoặc lỗi, <code>fallback_to_stale_replicas = true</code> sẽ cho đọc A2 và trả dữ liệu thiếu 10 phút <strong>mà không báo lỗi</strong>. Trong vòng 300 giây đầu, A2 vẫn có thể được chọn ngẫu nhiên, và kết quả thiếu dữ liệu mới.</li>
+<li><strong>Sai.</strong> DDL đi qua hàng đợi trong Keeper, mỗi node tự thực thi vào thời điểm khác nhau. Initiator chờ 180 giây; node chưa xong vẫn tiếp tục chạy ở nền. Có giai đoạn schema khác nhau giữa các node, nên producer phải chịu được cả hai schema (expand trước, contract sau).</li>
+<li><strong>Cả hai phía đều mất majority</strong>: mỗi phía có 2/4, mà 4 node cần 3. Toàn bộ cluster không ghi được vào bảng replicated, và các bảng chuyển readonly. Đây là lý do không dùng số chẵn và không chia đều qua 2 datacenter. Phương án: 3 node đặt ở 3 vị trí, hoặc 5 node chia 2-2-1 qua 3 vị trí.</li>
+<li>Query trả <strong>thiếu toàn bộ dữ liệu của một shard</strong>, và không có lỗi nào. Báo cáo ra số sai mà trông vẫn hợp lệ. Với báo cáo tài chính, đầy đủ quan trọng hơn khả dụng: để <code>skip_unavailable_shards = 0</code> cho query lỗi rõ ràng. Nếu cần trả lời một phần thì phải hiển thị rõ shard nào thiếu.</li>
+<li>Gợi ý: <strong>3 replica mỗi shard</strong>, <code>insert_quorum = 2</code>. Đáp (a): OK chỉ về khi 2 máy đã có part, nên mất một máy vẫn còn bản kia. Đáp (c): mất 1 trong 3 thì vẫn còn 2, đủ quorum. Với 2 replica và quorum 2 thì (a) và (c) mâu thuẫn. Đáp (b): <code>select_sequential_consistency = 1</code> chỉ có tác dụng khi <code>insert_quorum_parallel = 0</code>, khi đó INSERT đồng thời vào cùng bảng bị từ chối, nên client phải tự tuần tự hóa hoặc retry, và phải đo xem throughput ghi còn đủ không. Nếu không đủ: dashboard đọc sticky replica đã nhận ghi, hoặc chấp nhận trễ vài giây và cảnh báo theo <code>absolute_delay</code>. Cần 3 Keeper ở 3 vị trí lỗi khác nhau. Chi phí: lưu trữ gấp 3, và latency INSERT thêm thời gian fetch. Phải đo p95 thời gian fetch để biết có giữ được 5 giây không.</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại sơ đồ ở Bước 1, đánh dấu chỗ trả OK và chỗ đọc. Sau đó tự đề xuất hai phương án routing đọc cho dashboard (đọc sticky, hay quorum đọc), mỗi phương án kèm một phép thử bác bỏ và điều kiện khiến bạn đổi phương án.</p>
+</details>

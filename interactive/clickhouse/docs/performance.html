@@ -1,0 +1,401 @@
+<h1 id="clickhouse-performance-optimization">ClickHouse Performance Optimization</h1>
+<p><span id="muc-luc"></span>
+<span id="ghi-chu-keywords-tiep-theo"></span></p>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-storage-internals">storage</a>, <a href="#doc-query-execution">query execution</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã biết index thưa và pipeline, giờ phải làm một query chậm nhanh lên, hoặc thiết kế bảng cho nhiều kiểu query khác nhau.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Chọn đúng công cụ cho một query chậm: đổi sorting key, skip index, projection, materialized view hay bảng phụ. Mỗi công cụ chuyển chi phí đi đâu.</li>
+<li>Dự đoán một skip index có giúp được không chỉ từ cách dữ liệu phân bố, trước khi tạo nó.</li>
+<li>Thiết kế phép đo có thể <strong>bác bỏ</strong> giả thuyết tối ưu, thay vì chỉ nhìn latency giảm một lần.</li>
+</ol>
+<p>Bài chịu trách nhiệm I04, I06, I10, I13 trong <a href="#doc-roadmap">ma trận roadmap</a>. Default lấy từ source <strong>v25.8.1.5101-lts</strong>. Không có số benchmark trong bài: mọi số là phép tính minh họa, hoặc output lab có ghi rõ phiên bản.</p>
+<p><strong>Nguyên tắc chung:</strong> trước khi tối ưu, xác định query đang <strong>đọc quá nhiều</strong> hay <strong>xử lý quá nặng</strong> (<a href="#doc-query-execution--7-chan-oan-oc-nhieu-hay-xu-ly-nang">query execution mục 7</a>). Bài này chủ yếu chữa trường hợp thứ nhất. Trường hợp thứ hai xem mục 6.</p>
+<h2 id="1-primary-key-cong-cu-manh-nhat-chi-chon-uoc-mot-lan">1. Primary key: công cụ mạnh nhất, chỉ chọn được một lần</h2>
+<h3 id="11-nhac-lai-co-che">1.1 Nhắc lại cơ chế</h3>
+<p>Primary index lưu khóa ở đầu mỗi granule (8.192 dòng). Lọc theo <strong>cột đầu</strong> thì tìm nhị phân; lọc theo cột sau thì dùng <em>generic exclusion search</em>, hiệu quả phụ thuộc vào số giá trị khác nhau của cột đứng trước (<a href="#doc-storage-internals--4-sorting-key-va-primary-key">storage mục 4</a>). Sorting key <strong>không đổi được</strong> trên bảng có dữ liệu nếu không tạo lại bảng (chỉ được thêm cột mới vào cuối key).</p>
+<h3 id="12-quy-trinh-chon-key">1.2 Quy trình chọn key</h3>
+<ol>
+<li><strong>Liệt kê các query quan trọng</strong> kèm tần suất và yêu cầu latency. Ví dụ: 90% request lọc <code>tenant_id</code> và một ngày; 10% lọc chỉ theo một khoảng thời gian ngắn.</li>
+<li><strong>Cột luôn có trong WHERE của query quan trọng nhất</strong> đặt đầu tiên. Ở ví dụ trên là <code>tenant_id</code>.</li>
+<li><strong>Tiếp theo là cột hay lọc theo khoảng</strong>, thường là thời gian: <code>(tenant_id, event_time)</code>.</li>
+<li><strong>Giữa các cột cùng quan trọng, đặt cột ít giá trị khác nhau trước.</strong> Lý do có hai: generic exclusion search hiệu quả hơn với các cột phía sau, và dữ liệu nằm cạnh nhau giống nhau hơn nên nén tốt hơn. Nguồn: <a href="https://clickhouse.com/docs/best-practices/choosing-a-primary-key" target="_blank" rel="noopener">choosing a primary key</a>.</li>
+<li><strong>Không đưa vào key</strong> cột hay thay đổi (với <code>ReplacingMergeTree</code> nó phá danh tính, xem <a href="#doc-engines--34-bon-bay-thuong-gap">engines mục 3.4</a>), hoặc cột rất dài (index to ra, sort chậm đi).</li>
+</ol>
+<p>Bước 4 là heuristic, không phải định lý. Query 10% còn lại (chỉ lọc theo thời gian) xử lý ở mục 5.</p>
+<h3 id="13-vi-du-bang-so-tu-lab">1.3 Ví dụ bằng số từ lab</h3>
+<p><a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S01</a> trên 25.8.1.5101: cùng dữ liệu, query lọc một tenant chọn <strong>17/256 granule</strong> khi key là <code>(tenant_id, time)</code>, và <strong>256/256</strong> khi key là <code>(time, tenant_id)</code>. Tổng <code>sum</code> giống nhau (835464). Kết quả này nói về số granule, không nói latency giảm 15 lần.</p>
+<h2 id="2-skip-indexes-secondary-indexes">2. Skip Indexes – Secondary Indexes</h2>
+<h3 id="21-co-che-tom-tat-tung-vung">2.1 Cơ chế: tóm tắt từng vùng</h3>
+<p>Skip index <strong>không</strong> trỏ tới dòng. Với mỗi nhóm <code>GRANULARITY</code> granule (mặc định <code>GRANULARITY 1</code>, tức mỗi granule một bản tóm tắt), nó lưu một <strong>bản tóm tắt</strong> của giá trị trong vùng. Khi query chạy, bản tóm tắt được dùng để kết luận vùng nào <strong>chắc chắn không</strong> chứa dòng khớp, và bỏ vùng đó.</p>
+<pre class="highlight"><code class="language-sql">ALTER TABLE events ADD INDEX idx_amount amount TYPE minmax GRANULARITY 4;
+-- Mỗi bản tóm tắt phủ 4 granule = 32.768 dòng
+ALTER TABLE events MATERIALIZE INDEX idx_amount;
+-- ADD chỉ áp dụng cho part mới; MATERIALIZE chạy như mutation để tính cho part cũ</code></pre>
+<p>Skip index chỉ có ích khi đồng thời đúng ba điều:</p>
+<ol>
+<li>Predicate thuộc loại index đó hỗ trợ.</li>
+<li>Giá trị trong vùng <strong>tập trung</strong>, để bản tóm tắt loại được nhiều vùng.</li>
+<li>Phần tiết kiệm lớn hơn chi phí đọc chính index.</li>
+</ol>
+<h3 id="22-phan-bo-du-lieu-quyet-inh-tat-ca">2.2 Phân bố dữ liệu quyết định tất cả</h3>
+<pre class="highlight"><code class="language-text">Dữ liệu tương quan với sorting key (value tăng theo thứ tự lưu):
+  Vùng A: [1, 2, 3, 4]         min=1   max=4
+  Vùng B: [100,101,102,103]    min=100 max=103
+  WHERE value = 50 → bỏ cả A và B ✓
+
+Cùng các giá trị đó nhưng xáo trộn:
+  Vùng A: [1, 101, 2, 102]     min=1   max=102
+  Vùng B: [3, 103, 4, 104]     min=3   max=104
+  WHERE value = 50 → không bỏ được vùng nào ✗</code></pre>
+<p><a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S04</a>: minmax trên cột tương quan chọn <strong>1/128</strong> granule; trên cột xáo trộn chọn <strong>128/128</strong>, cùng số dòng khớp. Bài học: benchmark trên dữ liệu được sort thuận lợi sẽ cho kỳ vọng sai khi dữ liệu thật bị xáo trộn.</p>
+<h3 id="23-cac-loai-index">2.3 Các loại index</h3>
+<table>
+<thead>
+<tr>
+<th>Loại</th>
+<th>Tóm tắt lưu gì</th>
+<th>Hợp với predicate</th>
+<th>Khi nào hiệu quả</th>
+<th>Khi nào vô ích</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>minmax</code></td>
+<td>Min và max của vùng</td>
+<td><code>=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code></td>
+<td>Giá trị tương quan với sorting key, ví dụ <code>created_at</code> khi sort theo <code>event_time</code></td>
+<td>Giá trị rải đều trong mọi vùng</td>
+</tr>
+<tr>
+<td><code>set(N)</code></td>
+<td>Tập giá trị phân biệt, tối đa N (<code>set(0)</code> = không giới hạn)</td>
+<td><code>=</code>, <code>IN</code></td>
+<td>Mỗi vùng chỉ có ít giá trị, như <code>status</code> trong dữ liệu theo tenant</td>
+<td>Vùng có hơn N giá trị: bản tóm tắt bị bỏ, coi như không có index</td>
+</tr>
+<tr>
+<td><code>bloom_filter([fpr])</code></td>
+<td>Bloom filter, tỉ lệ false positive mặc định <strong>0,025</strong></td>
+<td><code>=</code>, <code>IN</code>, <code>has()</code></td>
+<td>Tìm giá trị <strong>hiếm</strong>, như một <code>trace_id</code> cụ thể</td>
+<td>Giá trị phổ biến, có mặt ở mọi vùng</td>
+</tr>
+<tr>
+<td><code>tokenbf_v1</code></td>
+<td>Bloom filter của các <strong>từ</strong> (tách theo ký tự không phải chữ/số)</td>
+<td><code>hasToken</code>, <code>LIKE '%từ%'</code>, <code>=</code></td>
+<td>Tìm một từ hiếm trong log</td>
+<td>Tìm chuỗi con không trọn từ</td>
+</tr>
+<tr>
+<td><code>ngrambf_v1(n, …)</code></td>
+<td>Bloom filter của mọi n-gram</td>
+<td><code>LIKE '%abc%'</code></td>
+<td>Tìm chuỗi con dài hơn hoặc bằng n</td>
+<td>Chuỗi tìm ngắn hơn n; index rất to</td>
+</tr>
+<tr>
+<td><code>text</code></td>
+<td>Inverted index</td>
+<td>Tìm kiếm text</td>
+<td>—</td>
+<td><strong>Thử nghiệm</strong> trong 25.8 (<code>allow_experimental_full_text_index = false</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/concepts/features/performance/skip-indexes/skipping-indexes" target="_blank" rel="noopener">skipping indexes</a>. Tỉ lệ 0,025 lấy từ <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeIndexBloomFilter.cpp" target="_blank" rel="noopener">MergeTreeIndexBloomFilter.cpp</a>.</p>
+<p>Bloom filter có thể trả lời "<strong>chắc chắn không có</strong>" (bỏ vùng) hoặc "<strong>có thể có</strong>" (phải đọc). Nó không bao giờ khẳng định "chắc chắn có". Vì vậy nó không dùng được để kiểm tra tồn tại hay chống trùng.</p>
+<h3 id="24-kiem-chung">2.4 Kiểm chứng</h3>
+<pre class="highlight"><code class="language-sql">EXPLAIN indexes = 1
+SELECT count() FROM events WHERE trace_id = 'abc123';
+-- Đọc dòng Skip: Name: idx_trace, Granules: x/y
+-- x giảm mạnh so với PrimaryKey thì index có ích</code></pre>
+<p>Thêm vào đó, đo <code>ProfileEvents['SelectedMarks']</code> của query thật trong <code>system.query_log</code>, khi có và khi không có index (<code>SETTINGS use_skip_indexes = 0</code>).</p>
+<p><strong>Số đo</strong> (<a href="#doc-measurements--e7-bloom-filter-gia-tri-hiem-va-gia-tri-pho-bien">E7</a>): bloom filter trên giá trị chỉ xuất hiện một lần giảm byte đọc khoảng <strong>36 lần</strong> (13 MB so với 480 MB) và thời gian khoảng 3 lần, ngay cả khi dữ liệu nằm trong page cache. Trên giá trị có mặt ở mọi granule thì <strong>không giảm gì</strong>. Index tốn khoảng 5,7% dung lượng bảng. Khi tự đo, tắt <code>use_query_condition_cache</code> (bật mặc định): cache này nhớ granule nào thỏa điều kiện, nên lần lặp thứ hai bỏ qua granule mà không cần index, và làm phép so sánh sai.</p>
+<h2 id="3-partitioning-strategy">3. Partitioning Strategy</h2>
+<p><span id="31-partition-design"></span>
+<span id="32-partition-operations"></span>
+<span id="33-ttl-data-lifecycle"></span></p>
+<p><strong>Partition là công cụ quản lý dữ liệu, không phải công cụ tăng tốc chính.</strong> Nó giúp:</p>
+<ul>
+<li><strong>Xóa theo khối:</strong> <code>ALTER TABLE events DROP PARTITION 202501</code> xóa cả tháng gần như tức thì, chỉ gỡ các part ra.</li>
+<li><strong>Thao tác theo khối:</strong> <code>DETACH</code>, <code>ATTACH</code>, <code>MOVE PARTITION</code>, <code>REPLACE PARTITION</code> (thay dữ liệu một tháng bằng bản đã tính lại).</li>
+<li><strong>Bỏ qua thô:</strong> query có điều kiện trên cột partition sẽ bỏ hẳn partition không khớp.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Hệ quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Theo tháng (<code>toYYYYMM</code>)</td>
+<td>Mặc định hợp lý cho đa số bảng sự kiện; retention theo tháng</td>
+</tr>
+<tr>
+<td>Theo ngày</td>
+<td>Chỉ khi dữ liệu mỗi ngày rất lớn, hoặc retention tính theo ngày</td>
+</tr>
+<tr>
+<td>Theo <code>tenant_id</code></td>
+<td>Thường <strong>sai</strong>: hàng nghìn partition, mỗi partition ít part có thể merge, dễ vượt ngưỡng too many parts. Sorting key đã giải quyết việc lọc theo tenant</td>
+</tr>
+<tr>
+<td>Theo cột hay thay đổi (<code>updated_at</code>)</td>
+<td>Sai với <code>ReplacingMergeTree</code>: các version của một entity rơi vào partition khác nhau</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/custom-partitioning-key" target="_blank" rel="noopener">custom partitioning key</a>.</p>
+<p>TTL xóa hoặc chuyển dữ liệu quá hạn qua merge nền, không đúng giây hết hạn. Nếu TTL trùng ranh giới partition thì đặt <code>ttl_only_drop_parts = 1</code> để xóa cả part thay vì viết lại part. Chi tiết ở <a href="#doc-lifecycle-internals--5-ttl-ieu-kien-het-han-khong-phai-ong-ho-hen-gio">lifecycle mục 5</a>.</p>
+<h2 id="4-materialized-views-incremental-aggregation">4. Materialized Views – Incremental Aggregation</h2>
+<p><span id="41-concept-architecture"></span>
+<span id="42-mv-with-aggregatingmergetree"></span>
+<span id="43-chained-materialized-views"></span>
+<span id="44-mv-caveats"></span></p>
+<h3 id="y-tuong-tinh-luc-ghi-e-oc-nhanh">Ý tưởng: tính lúc ghi để đọc nhanh</h3>
+<p>Dashboard đếm request theo service theo giờ, trên 10 tỷ dòng thô. Thay vì scan 10 tỷ dòng mỗi lần mở dashboard, có thể tính sẵn lúc ghi:</p>
+<pre class="highlight"><code class="language-text">INSERT block vào requests ──→ MV chạy SELECT ... GROUP BY trên RIÊNG block đó
+                              ──→ ghi state vào bảng đích (AggregatingMergeTree)
+Dashboard đọc bảng đích: vài nghìn dòng thay vì 10 tỷ</code></pre>
+<p>Mẫu SQL đầy đủ (bảng đích, MV, câu đọc dùng <code>...Merge</code>) có ở <a href="#doc-engines--5-aggregatingmergetree-luu-trang-thai-tong-hop">engines mục 5</a>. MV có thể nối tầng: MV thứ hai đọc từ bảng đích của MV thứ nhất. Xem <a href="https://clickhouse.com/docs/guides/developer/cascading-materialized-views" target="_blank" rel="noopener">cascading MV</a>.</p>
+<h3 id="chi-phi-chuyen-i-au">Chi phí chuyển đi đâu</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Query trực tiếp bảng thô</th>
+<th>Incremental MV</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đọc</td>
+<td>Scan lớn</td>
+<td>Rất nhỏ</td>
+</tr>
+<tr>
+<td>Ghi</td>
+<td>Chỉ bảng thô</td>
+<td>Thêm một query mỗi block insert; latency INSERT tăng</td>
+</tr>
+<tr>
+<td>Lưu trữ</td>
+<td>Bảng thô</td>
+<td>Thêm bảng đích</td>
+</tr>
+<tr>
+<td>Linh hoạt</td>
+<td>Hỏi gì cũng được</td>
+<td>Chỉ hỏi được những chiều đã tính sẵn</td>
+</tr>
+<tr>
+<td>Khi nguồn sửa/xóa/replay</td>
+<td>Luôn phản ánh đúng nguồn</td>
+<td>Bảng đích <strong>không tự sửa</strong> (<a href="#doc-lifecycle-internals--1-incremental-mv-chi-nhin-thay-block-moi">lifecycle mục 1</a>)</td>
+</tr>
+<tr>
+<td>Đổi logic</td>
+<td>Sửa query</td>
+<td>Tạo MV mới + backfill dữ liệu lịch sử</td>
+</tr>
+</tbody>
+</table>
+<p>Ba bẫy chính: (1) MV chỉ thấy block <strong>mới insert</strong>, không thấy dữ liệu có sẵn trước khi tạo MV; (2) merge, mutation hay dedup ở nguồn không truyền sang bảng đích (<a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">lab S02</a>); (3) MV có JOIN chỉ chạy khi bảng <strong>bên trái</strong> nhận insert, nên sửa bảng dimension không sửa lịch sử đã tính. Nguồn: <a href="https://clickhouse.com/docs/concepts/features/materialized-views/incremental-materialized-view" target="_blank" rel="noopener">incremental MV</a>.</p>
+<p><strong>Refreshable MV</strong> chạy lại toàn bộ query theo lịch (ví dụ mỗi 5 phút) và thay bảng đích. Nó tốn công hơn nhưng luôn khớp với nguồn tại thời điểm chạy. Đây là lựa chọn hợp khi nguồn hay sửa và chấp nhận độ trễ bằng chu kỳ chạy.</p>
+<h2 id="5-projections-alternative-sort-orders">5. Projections – Alternative Sort Orders</h2>
+<p><span id="51-concept"></span>
+<span id="52-aggregate-projection"></span></p>
+<h3 id="y-tuong-mot-bang-hai-thu-tu-luu">Ý tưởng: một bảng, hai thứ tự lưu</h3>
+<p>Bảng <code>events</code> sort theo <code>(tenant_id, event_time)</code>. Query điều tra lọc chỉ theo <code>event_time</code> thì chậm. Projection lưu <strong>thêm một bản dữ liệu</strong>, sort theo thứ tự khác, <strong>bên trong mỗi part</strong>:</p>
+<pre class="highlight"><code class="language-sql">ALTER TABLE events ADD PROJECTION by_time
+(
+    SELECT * ORDER BY event_time
+);
+ALTER TABLE events MATERIALIZE PROJECTION by_time;   -- tính cho part cũ</code></pre>
+<p>Khi query chạy, optimizer (<code>optimize_use_projections = true</code>) tự chọn đọc bảng chính hay projection, tùy cái nào phải đọc ít hơn. Query không cần sửa. Projection cũng có thể là <strong>aggregate</strong>: <code>SELECT tenant_id, toStartOfHour(event_time), count() GROUP BY ...</code>. Đây là một MV nhỏ gắn liền với bảng. Nguồn: <a href="https://clickhouse.com/docs/concepts/features/projections/projections" target="_blank" rel="noopener">projections</a>.</p>
+<p><a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S04</a>: projection <code>by_tenant</code> được chọn (1/2 granule); bật và tắt projection cho cùng count 2048 và sum 104368.</p>
+<h3 id="projection-hay-bang-phu">Projection hay bảng phụ?</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Projection</th>
+<th>Bảng phụ + MV</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đồng bộ với bảng chính</td>
+<td>Luôn đồng bộ: cùng part, cùng merge, cùng xóa partition</td>
+<td>Có thể lệch (MV lỗi, backfill)</td>
+</tr>
+<tr>
+<td>Query</td>
+<td>Không phải sửa; optimizer tự chọn</td>
+<td>Phải đọc bảng khác</td>
+</tr>
+<tr>
+<td>Chi phí ghi và lưu</td>
+<td>Gấp khoảng 2 lần nếu <code>SELECT *</code></td>
+<td>Tương tự</td>
+</tr>
+<tr>
+<td>Kiểm soát</td>
+<td>Optimizer có thể không chọn</td>
+<td>Hoàn toàn chủ động</td>
+</tr>
+<tr>
+<td>Query có <code>FINAL</code> hoặc <code>SAMPLE</code></td>
+<td><strong>Không dùng</strong> projection (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/QueryPlan/Optimizations/projectionsCommon.cpp#L46" target="_blank" rel="noopener">projectionsCommon.cpp</a>)</td>
+<td>Không bị ràng buộc</td>
+</tr>
+<tr>
+<td>Tương tác với delete/update</td>
+<td>Lightweight DELETE trên bảng có projection <strong>báo lỗi</strong> theo mặc định (<code>lightweight_mutation_projection_mode = throw</code>); <code>ReplacingMergeTree</code> cần cấu hình <code>deduplicate_merge_projection_mode</code></td>
+<td>Không bị ràng buộc</td>
+</tr>
+</tbody>
+</table>
+<p>Hai dòng cuối từ <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeSettings.cpp" target="_blank" rel="noopener">MergeTreeSettings.cpp</a>. Với bảng hay xóa, sửa, hoặc là <code>ReplacingMergeTree</code>, bảng phụ thường dễ vận hành hơn.</p>
+<h2 id="6-query-profiling-optimization">6. Query Profiling &amp; Optimization</h2>
+<h3 id="61-quy-trinh-o-co-the-bac-bo">6.1 Quy trình đo có thể bác bỏ</h3>
+<ol>
+<li><strong>Ghi lại môi trường:</strong> phiên bản, phần cứng, số dòng và phân bố dữ liệu, settings, số query đồng thời, cache nóng hay lạnh.</li>
+<li><strong>Viết giả thuyết kèm số đo bác bỏ được.</strong> Ví dụ: "Đổi key làm <code>SelectedMarks</code> giảm ít nhất 10 lần. Nếu không giảm thì giả thuyết pruning sai, dù latency có giảm."</li>
+<li><strong>Chỉ đổi một yếu tố mỗi lần.</strong> Giữ một phép kiểm tra kết quả, ví dụ <code>sum</code> và <code>count</code> giống nhau.</li>
+<li><strong>Chạy nhiều lần, báo p50/p95</strong>, đảo thứ tự giữa phương án A và B để cache không ưu ái một bên.</li>
+<li><strong>Đo cả chi phí chuyển sang:</strong> latency INSERT, dung lượng, tải merge.</li>
+</ol>
+<h3 id="62-cong-cu">6.2 Công cụ</h3>
+<pre class="highlight"><code class="language-sql">-- Thuật toán JOIN, thứ tự bước
+EXPLAIN PLAN actions = 1 SELECT ...;
+
+-- Query thật: đọc bao nhiêu, RAM bao nhiêu, lỗi gì
+SELECT query_id, query_duration_ms, read_rows, read_bytes, memory_usage,
+       ProfileEvents['SelectedMarks'] AS marks, exception_code
+FROM system.query_log
+WHERE type IN ('QueryFinish', 'ExceptionWhileProcessing') AND event_date = today()
+ORDER BY event_time DESC LIMIT 20;
+
+-- Bảng có quá nhiều part không
+SELECT table, partition_id, count() AS parts, sum(rows) AS rows
+FROM system.parts WHERE active
+GROUP BY table, partition_id ORDER BY parts DESC LIMIT 10;</code></pre>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/system-tables/query_log" target="_blank" rel="noopener">query_log</a>, <a href="https://clickhouse.com/docs/reference/system-tables/parts" target="_blank" rel="noopener">parts</a>, <a href="https://clickhouse.com/docs/reference/system-tables/part_log" target="_blank" rel="noopener">part_log</a>. Khi part quá nhiều, <strong>đừng tăng <code>parts_to_throw_insert</code></strong>: làm vậy chỉ che giấu việc merge đang tụt lại. Hãy sửa đường ghi (<a href="#doc-ingestion-formats">ingestion</a>).</p>
+<h3 id="63-join-nang">6.3 JOIN nặng</h3>
+<p>Thuật toán JOIN và cách chọn build side nằm ở <a href="#doc-query-execution--4-join">query execution mục 4</a>. Các cách thường hiệu quả nhất, theo thứ tự: (1) lọc trước khi JOIN để build side nhỏ lại; (2) đặt bảng nhỏ làm build side; (3) thay JOIN dimension bằng <strong>Dictionary</strong> (tra trong RAM, <code>dictGet</code>); (4) denormalize cột cần vào bảng fact lúc ghi; (5) chỉ khi build side vẫn lớn hơn RAM mới chuyển sang <code>grace_hash</code> hoặc <code>full_sorting_merge</code>. Nguồn: <a href="https://clickhouse.com/docs/concepts/features/operations/select/joining-tables" target="_blank" rel="noopener">JOIN algorithms</a>.</p>
+<h2 id="7-memory-parallelism-settings">7. Memory &amp; Parallelism Settings</h2>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default 25.8</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_threads</code></td>
+<td>0 = theo số nhân CPU</td>
+<td>Luồng tối đa cho một giai đoạn của query</td>
+</tr>
+<tr>
+<td><code>max_memory_usage</code></td>
+<td>0 = không giới hạn riêng</td>
+<td>Vượt thì query lỗi <code>MEMORY_LIMIT_EXCEEDED</code>; server vẫn có giới hạn tổng</td>
+</tr>
+<tr>
+<td><code>max_bytes_ratio_before_external_group_by</code> / <code>..._sort</code></td>
+<td>0,5</td>
+<td>Dùng tới 50% RAM khả dụng thì GROUP BY / ORDER BY spill ra đĩa</td>
+</tr>
+<tr>
+<td><code>max_bytes_in_join</code></td>
+<td>0</td>
+<td>Giới hạn hash table của JOIN</td>
+</tr>
+</tbody>
+</table>
+<p>Mô hình RAM toàn node để lập luận:</p>
+<pre class="highlight"><code class="language-text">RAM node ≈ Σ query đang chạy (state GROUP BY + build side JOIN + buffer sort)
+          + merge nền + cache (mark, uncompressed, query) + kết nối</code></pre>
+<p>Mười query mỗi query giới hạn 10 GB trên máy 64 GB thì vẫn có thể OOM khi chúng chạy cùng lúc. Một query nhanh hơn nhờ nhiều luồng có thể làm cả node chậm đi vì tranh CPU và RAM. Với workload nhiều người dùng đồng thời, giới hạn theo user hoặc theo profile (<code>max_concurrent_queries_for_user</code>, quota) quan trọng hơn tối ưu từng query. Nguồn: <a href="https://clickhouse.com/docs/reference/settings/session-settings" target="_blank" rel="noopener">session settings</a>.</p>
+<h2 id="8-bang-chon-cong-cu">8. Bảng chọn công cụ</h2>
+<table>
+<thead>
+<tr>
+<th>Vấn đề</th>
+<th>Công cụ đầu tiên</th>
+<th>Chi phí chuyển sang</th>
+<th>Khi nào chọn cái khác</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Query chính lọc theo cột không ở đầu key</td>
+<td>Đổi sorting key (tạo bảng mới + migrate)</td>
+<td>Migration; query khác có thể chậm đi</td>
+<td>Có nhiều query quan trọng ngang nhau, dùng projection</td>
+</tr>
+<tr>
+<td>Query phụ lọc theo chiều khác</td>
+<td>Projection</td>
+<td>Gấp khoảng 2 lần ghi và lưu; vướng delete/Replacing</td>
+<td>Bảng hay xóa/sửa, dùng bảng phụ</td>
+</tr>
+<tr>
+<td>Tìm giá trị hiếm (<code>trace_id</code>)</td>
+<td><code>bloom_filter</code> skip index</td>
+<td>Thêm dung lượng, CPU lúc ghi</td>
+<td>Tra cứu rất thường xuyên, dùng bảng phụ sort theo <code>trace_id</code></td>
+</tr>
+<tr>
+<td>Dashboard tổng hợp lặp đi lặp lại</td>
+<td>MV + AggregatingMergeTree</td>
+<td>Ghi chậm hơn; không tự sửa</td>
+<td>Nguồn hay sửa, dùng refreshable MV</td>
+</tr>
+<tr>
+<td>JOIN dimension</td>
+<td>Dictionary</td>
+<td>Dữ liệu dimension trễ theo lịch làm mới</td>
+<td>Cần đúng theo thời điểm, cần JOIN có điều kiện thời gian</td>
+</tr>
+<tr>
+<td><code>MEMORY_LIMIT_EXCEEDED</code> ở GROUP BY</td>
+<td>Giảm số nhóm, state nhỏ hơn</td>
+<td>Có thể mất độ chính xác (<code>uniq</code>)</td>
+<td>Bắt buộc chính xác: spill</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-tu-giai-thich-theo-feynman">9. Tự giải thích theo Feynman</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Vẽ hai layout minmax ở mục 2.2, giải thích vì sao cùng dữ liệu mà một layout bỏ được vùng còn layout kia không.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. Key ở mục 1, skip index ở mục 2, MV ở mục 4, projection ở mục 5.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> thêm <code>bloom_filter</code> cho <code>user_id</code> trên bảng sort theo <code>(tenant_id, event_time)</code>. Mỗi granule 8.192 dòng có khoảng 3.000 user khác nhau. Query <code>WHERE user_id = 42</code> có nhanh hơn không?</li>
+<li><strong>Bác bỏ:</strong> "Bloom filter trả 'có' nghĩa là granule chắc chắn chứa dòng cần tìm."</li>
+<li><strong>Đổi điều kiện:</strong> bảng có projection <code>by_time</code>. Team chạy <code>DELETE FROM events WHERE tenant_id = 9</code> để xóa dữ liệu của một khách. Chuyện gì xảy ra?</li>
+<li><strong>Thiết kế:</strong> 80% query lọc theo <code>time</code>, nhưng 20% query lọc theo <code>tenant</code> lại có SLA nghiêm ngặt. So đổi <code>ORDER BY</code>, projection và bảng phụ.</li>
+<li><strong>Đo đạc:</strong> sau khi thêm index, query nhanh từ 2 giây xuống 0,5 giây. Có đủ để kết luận index có ích không?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Gần như không.</strong> Với khoảng 3.000 user mỗi granule, <code>user_id = 42</code> có thể có mặt ở rất nhiều granule; chưa kể false positive 2,5%. Bloom filter chỉ có ích khi giá trị cần tìm <strong>hiếm</strong>: chỉ xuất hiện trong một phần nhỏ số granule. Kiểm tra trước khi tạo: <code>SELECT uniqExact(_part, intDiv(_part_offset, 8192)) FROM events WHERE user_id = 42</code> cho biết xấp xỉ user 42 rải trên bao nhiêu granule (xấp xỉ vì granule có thể ngắn hơn 8.192 dòng; chạy trên mẫu nếu bảng lớn). Nếu <code>user_id</code> là chiều tra cứu chính, cần bảng phụ hoặc projection sort theo <code>user_id</code>.</li>
+<li><strong>Sai.</strong> Bloom filter chỉ khẳng định được "chắc chắn <strong>không</strong> có". "Có thể có" bao gồm cả false positive (khoảng 2,5% với cấu hình mặc định), nên granule vẫn phải đọc và lọc. Hệ quả: không dùng bloom filter để kiểm tra tồn tại hay chống trùng.</li>
+<li><strong><code>DELETE</code> báo lỗi</strong>, vì mặc định <code>lightweight_mutation_projection_mode = throw</code>: lightweight delete không biết cách xóa dòng tương ứng trong projection. Lựa chọn: đặt setting của bảng thành <code>drop</code> (bỏ projection, phải materialize lại) hoặc <code>rebuild</code> (dựng lại projection, tốn I/O); dùng <code>ALTER TABLE ... DELETE</code> (mutation cổ điển, viết lại cả part và projection); hoặc nếu tenant được partition riêng thì <code>DROP PARTITION</code>. Với yêu cầu xóa dữ liệu khách hàng (GDPR), còn phải xét backup và replica (<a href="#doc-lifecycle-internals--4-lightweight-delete-va-lightweight-update">lifecycle mục 4</a>).</li>
+<li><strong>Đổi ORDER BY sang time trước:</strong> query time nhanh, query tenant chậm, và SLA bị vi phạm. <strong>Giữ tenant-first cộng projection <code>by_time</code>:</strong> cả hai nhanh, đổi lại khoảng gấp đôi ghi và lưu; kiểm tra optimizer có chọn projection không (<code>EXPLAIN</code>), và xem bảng có xóa hay sửa không (mục 5). <strong>Bảng phụ:</strong> chủ động hoàn toàn, nhưng phải tự bảo đảm hai bảng đồng bộ. Điều kiện đổi quyết định: bảng hay xóa thì dùng bảng phụ; SLA thật ra nằm ở query time thì đảo lại.</li>
+<li><strong>Chưa đủ.</strong> Lần chạy sau có thể nhanh vì cache nóng. Cần: <code>SelectedMarks</code> giảm (bằng chứng index loại được vùng); kết quả giống nhau; chạy nhiều lần đảo thứ tự với <code>use_skip_indexes = 0</code>; so cả khi cache lạnh; đo chi phí INSERT tăng thêm. Nếu <code>SelectedMarks</code> không đổi mà latency giảm thì nguyên nhân khác index.</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại lời giải thích ở Bước 1. Sau đó chọn một query chậm trong dự án của bạn, viết giả thuyết theo mẫu mục 6.1, kèm con số sẽ bác bỏ giả thuyết.</p>
+</details>
+<p>Bài toán thiết kế đầy đủ, có tiêu chí tự đánh giá, nằm ở <a href="#doc-reasoning-cases">tình huống B</a>.</p>

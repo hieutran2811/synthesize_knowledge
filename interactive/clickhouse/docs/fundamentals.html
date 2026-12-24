@@ -1,0 +1,509 @@
+<h1 id="clickhouse-fundamentals">ClickHouse Fundamentals</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Học tiếp: <a href="#doc-storage-internals">Storage internals</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người biết lập trình và SQL cơ bản (<code>SELECT</code>, <code>WHERE</code>, <code>GROUP BY</code>), chưa từng dùng ClickHouse.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Giải thích bằng lời của mình vì sao ClickHouse tổng hợp hàng tỷ dòng nhanh, và cái giá phải trả cho tốc độ đó.</li>
+<li>Nhìn một workload và nói được nó hợp hay không hợp với ClickHouse, kèm lý do cơ chế.</li>
+<li>Đọc một câu <code>CREATE TABLE</code> và dự đoán: dữ liệu nằm trên đĩa ra sao, câu query nào đọc ít, câu nào đọc nhiều.</li>
+</ol>
+<p>Bài chịu trách nhiệm I01–I03 trong <a href="#doc-roadmap">ma trận roadmap</a>. Mọi con số mặc định trong bài lấy từ source <strong>v25.8.1.5101-lts</strong> và được liên kết tới <strong>file</strong> source ở tag đó (một số chỗ có số dòng cụ thể). Bản khác có thể đổi default, nên với hệ thống thật hãy kiểm tra bằng <code>system.merge_tree_settings</code> và <code>system.settings</code>.</p>
+<h2 id="1-clickhouse-giai-bai-toan-gi">1. ClickHouse giải bài toán gì?</h2>
+<p>Hình dung bảng <code>events</code> có <strong>1 tỷ dòng</strong>, mỗi dòng là một sự kiện của một khách hàng doanh nghiệp (tenant):</p>
+<table>
+<thead>
+<tr>
+<th>Cột</th>
+<th>Kiểu</th>
+<th>Kích thước mỗi giá trị</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tenant_id</code></td>
+<td><code>UInt32</code></td>
+<td>4 byte</td>
+</tr>
+<tr>
+<td><code>event_time</code></td>
+<td><code>DateTime</code></td>
+<td>4 byte</td>
+</tr>
+<tr>
+<td><code>event_type</code></td>
+<td><code>LowCardinality(String)</code></td>
+<td>nhỏ, giá trị lặp nhiều</td>
+</tr>
+<tr>
+<td><code>amount</code></td>
+<td><code>Decimal(18,2)</code></td>
+<td>8 byte</td>
+</tr>
+<tr>
+<td><code>payload</code></td>
+<td><code>String</code></td>
+<td>trung bình khoảng 1 KB</td>
+</tr>
+</tbody>
+</table>
+<p>Dashboard hỏi: <em>"Tổng <code>amount</code> của từng tenant hôm nay là bao nhiêu?"</em> Câu hỏi này chỉ cần 3 cột (<code>tenant_id</code>, <code>event_time</code>, <code>amount</code>), nhưng phải duyệt rất nhiều dòng.</p>
+<p><strong>Phép tính bằng tay, trước khi nén:</strong></p>
+<ul>
+<li>Nếu đọc nguyên dòng, mỗi dòng khoảng 1 KB, tức khoảng <strong>1 TB</strong> cho 1 tỷ dòng.</li>
+<li>Nếu chỉ đọc 3 cột cần, mỗi dòng 16 byte, tức khoảng <strong>16 GB</strong>.</li>
+</ul>
+<p>Riêng việc chọn cột đã giảm dữ liệu cần đọc khoảng 60 lần. Thêm nén và bỏ qua những vùng không thuộc "hôm nay" thì con số còn nhỏ hơn nhiều. Đây là phép tính minh họa, không phải benchmark.</p>
+<p><strong>Định nghĩa:</strong> ClickHouse là hệ quản trị cơ sở dữ liệu <strong>hướng cột</strong> (columnar) dành cho <strong>OLAP</strong>, tức workload đọc và tổng hợp khối lượng lớn dữ liệu. Thiết kế tổng thể được mô tả trong <a href="https://clickhouse.com/docs/resources/develop-contribute/introduction/architecture" target="_blank" rel="noopener">architecture overview</a>.</p>
+<h2 id="2-bon-y-tuong-tao-ra-toc-o-va-cai-gia-cua-tung-y-tuong">2. Bốn ý tưởng tạo ra tốc độ, và cái giá của từng ý tưởng</h2>
+<p>Đây là bảng quan trọng nhất của bài. Mỗi ý tưởng <strong>tiết kiệm</strong> một loại công việc và <strong>chuyển</strong> chi phí sang chỗ khác.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Ý tưởng</th>
+<th>Tiết kiệm được gì</th>
+<th>Trả giá ở đâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>Lưu theo cột</strong>: giá trị cùng cột nằm cạnh nhau</td>
+<td>Chỉ đọc cột cần; cùng kiểu dữ liệu nên nén tốt</td>
+<td>Lấy đủ mọi cột của một dòng phải ghép từ nhiều nơi; sửa một dòng là việc đắt</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Sắp xếp dữ liệu và dùng index thưa</strong> (sparse index)</td>
+<td>Bỏ qua cả vùng lớn mà không cần đọc</td>
+<td>Chỉ có lợi khi điều kiện lọc khớp thứ tự sắp xếp; chọn sai thứ tự thì khó đổi về sau</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Mỗi lần ghi tạo một "part" bất biến; ghép (merge) dần ở nền</strong></td>
+<td>Ghi nhanh, không phải chèn vào giữa dữ liệu cũ, không khóa reader</td>
+<td>Ghi lẻ tẻ tạo quá nhiều part; UPDATE/DELETE trở thành công việc nền</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Xử lý theo khối (vectorized), nhiều luồng song song</strong></td>
+<td>Mỗi lệnh CPU xử lý nhiều giá trị; dùng hết các nhân CPU</td>
+<td><code>GROUP BY</code> và <code>JOIN</code> lớn cần nhiều RAM</td>
+</tr>
+</tbody>
+</table>
+<p>Phần còn lại của bài lần lượt giải thích từng ý tưởng: ý tưởng 1 ở mục 4, ý tưởng 2 ở mục 5, ý tưởng 3 ở mục 4 và 7, ý tưởng 4 ở mục 6.</p>
+<p><strong>Dễ nhầm:</strong></p>
+<ul>
+<li>"Columnar nên query nào cũng nhanh." Sai. <code>SELECT *</code> lấy một bản ghi, hoặc lọc theo cột không nằm trong thứ tự sắp xếp, vẫn có thể phải đọc nhiều.</li>
+<li>"ClickHouse không có transaction / không có UPDATE." Cũng sai. Có <code>ALTER ... UPDATE</code> và lightweight <code>DELETE</code>. Một block INSERT vào một partition của bảng MergeTree cũng là atomic. Nhưng một câu INSERT lớn có thể bị chia thành nhiều block hoặc chạm nhiều partition, và khi đó không còn atomic như một khối. Tóm lại, các cơ chế này hoạt động khác cơ sở dữ liệu giao dịch. Xem <a href="https://clickhouse.com/docs/concepts/features/operations/insert/transactions" target="_blank" rel="noopener">transactional support</a> và <a href="#doc-lifecycle-internals">lifecycle</a>.</li>
+</ul>
+<h2 id="3-khi-nao-nen-va-khong-nen-chon-clickhouse">3. Khi nào nên và không nên chọn ClickHouse</h2>
+<p><strong>OLTP</strong> (giao dịch) thao tác nhỏ, chính xác trên từng bản ghi: tạo đơn, trừ tồn kho, chuyển tiền. <strong>OLAP</strong> (phân tích) đọc và tổng hợp rất nhiều bản ghi. Một hệ thống thật thường có cả hai, mỗi loại ở một nơi.</p>
+<table>
+<thead>
+<tr>
+<th>Workload</th>
+<th>Hợp với ClickHouse?</th>
+<th>Lý do theo cơ chế</th>
+<th>Thường cân nhắc thêm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dashboard tổng hợp sự kiện, log, metric theo thời gian</td>
+<td>Rất hợp</td>
+<td>Đọc ít cột, nhiều dòng, lọc theo thứ tự sắp xếp</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Dữ liệu chủ yếu append, ít sửa</td>
+<td>Hợp</td>
+<td>Đúng mô hình part bất biến + merge</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Trừ tồn kho và ghi đơn hàng trong cùng một transaction</td>
+<td>Không hợp</td>
+<td>Không có transaction nhiều câu lệnh, nhiều bảng như OLTP; UPDATE là công việc nền</td>
+<td>PostgreSQL, MySQL, SQL Server</td>
+</tr>
+<tr>
+<td>Tra một bản ghi theo id hàng nghìn lần mỗi giây, cần latency rất thấp và ổn định</td>
+<td>Thường không hợp</td>
+<td>Index thưa trỏ tới một nhóm khoảng 8.192 dòng, không trỏ tới đúng một dòng</td>
+<td>Database OLTP, Redis/cache</td>
+</tr>
+<tr>
+<td>Sửa cùng một bản ghi liên tục (trạng thái đơn hàng đổi nhiều lần)</td>
+<td>Làm được, có điều kiện</td>
+<td>Phải thiết kế theo phiên bản (<code>ReplacingMergeTree</code>), chấp nhận đọc thấy bản cũ cho tới khi merge hoặc khi dùng <code>FINAL</code></td>
+<td>Giữ nguồn sự thật ở OLTP, đẩy sang ClickHouse qua CDC (Change Data Capture: đọc nhật ký thay đổi của database nguồn và phát mỗi INSERT/UPDATE/DELETE thành một sự kiện)</td>
+</tr>
+<tr>
+<td>Tìm kiếm full-text có xếp hạng mức độ liên quan</td>
+<td>Hạn chế</td>
+<td>Skip index cho text có hỗ trợ lọc, nhưng không có mô hình xếp hạng như search engine</td>
+<td>Elasticsearch, OpenSearch</td>
+</tr>
+<tr>
+<td>JOIN nhiều bảng lớn tùy ý, kiểu data warehouse cổ điển</td>
+<td>Làm được, cần thiết kế</td>
+<td>JOIN mặc định dựng hash table trong RAM; thường phải denormalize hoặc dùng dictionary</td>
+<td>Thiết kế bảng rộng; xem <a href="#doc-production">production</a></td>
+</tr>
+</tbody>
+</table>
+<p>Cột "Thường cân nhắc thêm" là gợi ý để so sánh, không phải kết luận. Quyết định thật phải dựa trên workload và yêu cầu đúng dữ liệu của bạn. Cách lập luận xem tại <a href="#doc-reasoning-cases">tình huống phân tích</a>.</p>
+<h2 id="4-tu-create-table-toi-file-tren-ia">4. Từ CREATE TABLE tới file trên đĩa</h2>
+<h3 id="41-mot-bang-hoan-chinh">4.1 Một bảng hoàn chỉnh</h3>
+<pre class="highlight"><code class="language-sql">CREATE TABLE events
+(
+    tenant_id  UInt32,
+    event_time DateTime('UTC'),
+    event_type LowCardinality(String),
+    amount     Decimal(18, 2),
+    payload    String
+)
+ENGINE = MergeTree                     -- (1) họ engine lưu theo part + merge
+PARTITION BY toYYYYMM(event_time)      -- (2) mỗi tháng là một partition
+ORDER BY (tenant_id, event_time);      -- (3) thứ tự sắp xếp trong mỗi part</code></pre>
+<table>
+<thead>
+<tr>
+<th>Mệnh đề</th>
+<th>Nghĩa</th>
+<th>Ảnh hưởng chính</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ENGINE = MergeTree</code></td>
+<td>Cách bảng lưu và duy trì dữ liệu. Có các biến thể như <code>ReplacingMergeTree</code>, <code>SummingMergeTree</code></td>
+<td>Quy tắc gộp dòng khi merge; xem <a href="#doc-engines">engines</a></td>
+</tr>
+<tr>
+<td><code>PARTITION BY</code></td>
+<td>Chia dữ liệu thành nhóm quản lý; tháng 12/2026 có partition id <code>202612</code></td>
+<td>Xóa cả tháng bằng <code>DROP PARTITION</code>; merge <strong>không bao giờ</strong> ghép hai partition</td>
+</tr>
+<tr>
+<td><code>ORDER BY</code></td>
+<td>Thứ tự dòng trong mỗi part. Không khai báo <code>PRIMARY KEY</code> riêng thì đây cũng là primary key</td>
+<td>Quyết định query nào bỏ qua được nhiều dữ liệu (mục 5)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong></p>
+<ul>
+<li>Primary key của MergeTree <strong>không bảo đảm duy nhất</strong>. Chèn hai dòng cùng <code>(tenant_id, event_time)</code> thì cả hai cùng được lưu.</li>
+<li><code>ORDER BY</code> của bảng là thứ tự lưu. <code>ORDER BY</code> trong <code>SELECT</code> là yêu cầu thứ tự kết quả. Muốn kết quả có thứ tự thì vẫn phải viết <code>ORDER BY</code> trong query.</li>
+<li>Partition không giúp lọc nhanh hơn sorting key. Chia partition quá nhỏ (theo ngày cho dữ liệu ít, hay theo tenant) tạo quá nhiều part. Partition chủ yếu là công cụ quản lý vòng đời dữ liệu.</li>
+</ul>
+<h3 id="42-moi-insert-tao-part-moi">4.2 Mỗi INSERT tạo part mới</h3>
+<p>Giả sử chạy hai lệnh INSERT riêng, đều chứa dữ liệu tháng 12/2026:</p>
+<pre class="highlight"><code class="language-text">INSERT #1 (3 dòng) → part 202612_1_1_0
+INSERT #2 (2 dòng) → part 202612_2_2_0
+merge nền          → part 202612_1_2_1  (5 dòng); hai part cũ chuyển inactive</code></pre>
+<p>Tên part có dạng <code>partition_minBlock_maxBlock_level</code>:</p>
+<ul>
+<li><code>202612</code>: partition id.</li>
+<li><code>1_1</code>, <code>2_2</code>: khoảng số thứ tự block mà part chứa. Mỗi INSERT được cấp một số tăng dần.</li>
+<li><code>0</code>, <code>1</code>: level, tức số lần đã merge. Part mới từ INSERT có level 0; merge tạo level lớn hơn các part nguồn.</li>
+</ul>
+<p>Quy tắc đặt tên này có trong <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreePartInfo.cpp" target="_blank" rel="noopener">MergeTreePartInfo.cpp</a> và <a href="https://clickhouse.com/docs/concepts/core-concepts/parts" target="_blank" rel="noopener">table parts</a>. Sau một mutation (<code>ALTER ... UPDATE/DELETE</code>, mục 7), tên part có thêm hậu tố là số mutation, ví dụ <code>202612_1_2_1_5</code>.</p>
+<p>Ba quy tắc rút ra:</p>
+<ol>
+<li><strong>Part không bao giờ bị sửa tại chỗ.</strong> Merge đọc các part cũ, ghi part mới, rồi tráo. Part cũ còn trên đĩa thêm một thời gian (<code>old_parts_lifetime</code> mặc định 480 giây) trước khi bị xóa.</li>
+<li><strong>Một part chỉ thuộc một partition.</strong> Một INSERT chứa dữ liệu của hai tháng tạo ít nhất hai part.</li>
+<li><strong>Ghi lẻ tẻ thì part tăng nhanh hơn tốc độ merge.</strong> Khi số part active trong <strong>một partition</strong> vượt <code>parts_to_delay_insert</code> (mặc định 1000), INSERT bị làm chậm có chủ ý. Khi vượt <code>parts_to_throw_insert</code> (mặc định 3000), INSERT bị từ chối với lỗi <code>Too many parts</code>. Nguồn: <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeSettings.cpp" target="_blank" rel="noopener">MergeTreeSettings.cpp</a>.</li>
+</ol>
+<p>Vì vậy ClickHouse <a href="https://clickhouse.com/docs/best-practices/selecting-an-insert-strategy" target="_blank" rel="noopener">khuyến nghị</a> mỗi lần insert ít nhất 1.000 dòng, lý tưởng là 10.000–100.000 dòng. Ứng dụng tạo nhiều request nhỏ có thể gom batch phía client, hoặc bật <strong>async insert</strong> để server gom hộ. Async insert mặc định tắt (<code>async_insert=0</code>), và khi bật thì mặc định client chờ tới lúc dữ liệu được ghi xuống (<code>wait_for_async_insert=1</code>), theo <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Core/Settings.cpp" target="_blank" rel="noopener">Settings.cpp</a>. Thời điểm trả "OK" và ý nghĩa của nó được phân tích ở <a href="#doc-write-consistency">write path</a>.</p>
+<h3 id="43-ben-trong-mot-part">4.3 Bên trong một part</h3>
+<p>Một part là một thư mục. Có hai dạng:</p>
+<table>
+<thead>
+<tr>
+<th>Dạng</th>
+<th>Khi nào (mặc định self-managed 25.8)</th>
+<th>Bên trong</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Wide</strong></td>
+<td>Part từ 10 MiB trở lên (<code>min_bytes_for_wide_part</code>)</td>
+<td>Mỗi cột một cặp file: <code>tenant_id.bin</code> (dữ liệu nén) và <code>tenant_id.cmrk2</code> (mark)</td>
+</tr>
+<tr>
+<td><strong>Compact</strong></td>
+<td>Part nhỏ hơn ngưỡng trên</td>
+<td>Mọi cột chung một file <code>data.bin</code> và một file mark</td>
+</tr>
+</tbody>
+</table>
+<p>Ngoài ra mỗi part đều có <code>primary.cidx</code> (primary index, nén), <code>checksums.txt</code>, <code>columns.txt</code>, <code>count.txt</code> cùng vài file metadata khác. Phần mở rộng <code>.cmrk2</code> và <code>.cidx</code> có chữ <code>c</code> vì từ default 25.8, mark và primary index cũng được nén (<code>compress_marks</code>, <code>compress_primary_key</code> đều bằng <code>true</code>).</p>
+<p>Trên ClickHouse Cloud, ngưỡng Wide là 1 GiB và dữ liệu nằm trên object storage, nên đừng áp nguyên bảng này cho Cloud.</p>
+<pre class="highlight"><code class="language-text">202612_1_2_1/              (Wide part, minh họa)
+├── primary.cidx           giá trị (tenant_id, event_time) ở đầu mỗi granule
+├── tenant_id.bin          giá trị tenant_id, chia thành các block nén
+├── tenant_id.cmrk2        mark: chỉ chỗ bắt đầu của từng granule trong tenant_id.bin
+├── amount.bin / amount.cmrk2
+├── payload.bin / payload.cmrk2
+├── ... (event_time, event_type)
+├── count.txt              số dòng của part
+├── columns.txt            danh sách cột và kiểu
+└── checksums.txt          checksum từng file</code></pre>
+<p>Đây là hình dung ý tưởng 1 trên đĩa: query chỉ cần <code>tenant_id</code> và <code>amount</code> thì <strong>không mở</strong> <code>payload.bin</code>. Lưu ý rằng các part nhỏ khi mới thí nghiệm thường ở dạng Compact, nên bạn sẽ không thấy file riêng cho từng cột. Đó không phải lỗi.</p>
+<h2 id="5-index-thua-bo-qua-du-lieu-ma-khong-oc-no">5. Index thưa: bỏ qua dữ liệu mà không đọc nó</h2>
+<h3 id="51-granule-on-vi-chon-e-oc">5.1 Granule: đơn vị chọn để đọc</h3>
+<p>ClickHouse không đánh index cho từng dòng. Sau khi sắp xếp, các dòng của part được chia thành từng nhóm liên tiếp gọi là <strong>granule</strong>, mặc định <strong>8.192 dòng</strong> (<code>index_granularity</code>). Nếu dòng quá to, granule được cắt sớm hơn để không vượt khoảng 10 MiB (<code>index_granularity_bytes</code>). Primary index chỉ lưu <strong>giá trị khóa của dòng đầu mỗi granule</strong>.</p>
+<p>So sánh với bảng 1 tỷ dòng ở mục 1, khóa <code>(tenant_id, event_time)</code> dài 8 byte:</p>
+<table>
+<thead>
+<tr>
+<th>Cách đánh index</th>
+<th>Số mục</th>
+<th>Kích thước phần khóa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mỗi dòng một mục (kiểu B-tree)</td>
+<td>1.000.000.000</td>
+<td>khoảng 8 GB</td>
+</tr>
+<tr>
+<td>Mỗi granule một mục (sparse)</td>
+<td>khoảng 122.000</td>
+<td>khoảng 1 MB</td>
+</tr>
+</tbody>
+</table>
+<p>1 MB thì nằm gọn trong RAM. Theo comment trong <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/IMergeTreeDataPart.h" target="_blank" rel="noopener">IMergeTreeDataPart.h</a>, primary index được nạp vào RAM khi cần dùng, còn mark được giữ trong cache. Đó là điều kiện để bước chọn vùng đọc gần như không tốn I/O.</p>
+<h3 id="52-lan-mot-query-bang-tay">5.2 Lần một query bằng tay</h3>
+<p>Giả sử 1.000 tenant có lượng dữ liệu đều nhau. Mỗi tenant có khoảng 1 triệu dòng, và vì bảng sắp xếp theo <code>tenant_id</code> trước, các dòng đó nằm liền nhau trong khoảng <strong>123 granule</strong>.</p>
+<pre class="highlight"><code class="language-sql">SELECT sum(amount) FROM events WHERE tenant_id = 7;</code></pre>
+<ol>
+<li><strong>Tìm trong primary index.</strong> Index đã sắp xếp theo <code>tenant_id</code>, nên ClickHouse dùng tìm kiếm nhị phân để tìm đoạn granule có thể chứa tenant 7: khoảng 123–124 granule trên tổng 122.000.</li>
+<li><strong>Dùng mark để nhảy tới đúng chỗ trong file.</strong> Mỗi mark là <strong>hai con số</strong>: vị trí của block nén trong file <code>.bin</code>, và vị trí bên trong block đó sau khi giải nén (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Formats/MarkInCompressedFile.h" target="_blank" rel="noopener">MarkInCompressedFile.h</a>). Nhờ vậy ClickHouse đọc đúng đoạn cần mà không giải nén cả file. (File mark trên đĩa còn lưu thêm số dòng của granule; chi tiết ở <a href="#doc-storage-internals--33-mark-ba-con-so-cho-moi-granule">storage mục 3.3</a>.)</li>
+<li><strong>Đọc và lọc.</strong> Chỉ đọc <code>tenant_id.bin</code> và <code>amount.bin</code> ở các vùng đó, giải nén, rồi lọc lại từng dòng. Granule ở ranh giới có thể chứa cả tenant 6 hoặc tenant 8, và các dòng đó bị loại ở bước này.</li>
+</ol>
+<p>Kết quả: đọc khoảng <strong>0,1%</strong> số granule, và chỉ 2 trong 5 cột.</p>
+<h3 id="53-khi-index-khong-giup-uoc-nhieu">5.3 Khi index không giúp được nhiều</h3>
+<p>Đổi query thành lọc <strong>chỉ theo thời gian</strong>:</p>
+<pre class="highlight"><code class="language-sql">SELECT count() FROM events WHERE event_time &gt;= '2026-12-24 00:00:00';</code></pre>
+<p><code>event_time</code> đứng thứ hai trong khóa. Dữ liệu "hôm nay" nằm rải trong cả 1.000 đoạn của 1.000 tenant. ClickHouse không dùng tìm kiếm nhị phân được nữa mà chuyển sang <strong>generic exclusion search</strong>: xét từng khoảng giữa hai mark và loại những khoảng chắc chắn nằm ngoài điều kiện.</p>
+<p>Theo <a href="https://clickhouse.com/docs/guides/best-practices/sparse-primary-indexes" target="_blank" rel="noopener">hướng dẫn sparse primary index</a>, hiệu quả của cách này phụ thuộc vào <strong>số giá trị khác nhau của cột đứng trước</strong>:</p>
+<ul>
+<li><code>tenant_id</code> chỉ có 1.000 giá trị, nên trong đoạn của mỗi tenant, <code>event_time</code> vẫn tăng dần và nhiều granule vẫn bị loại được.</li>
+<li>Nếu cột đầu là <code>user_id</code> với hàng trăm triệu giá trị, gần như mỗi granule chứa nhiều user khác nhau, <code>event_time</code> trong granule nào cũng gần như phủ toàn bộ khoảng thời gian, và gần như không loại được gì.</li>
+</ul>
+<p>Ngoài ra <code>PARTITION BY toYYYYMM(event_time)</code> vẫn giúp ở mức thô: các partition tháng khác bị bỏ qua hoàn toàn.</p>
+<p><strong>Quy tắc thiết kế rút ra:</strong> đặt vào đầu <code>ORDER BY</code> những cột mà các query quan trọng <strong>luôn</strong> lọc theo. Nếu có hai nhóm query lọc theo hai chiều khác nhau, xem các lựa chọn projection hoặc bảng phụ trong <a href="#doc-performance">performance</a>.</p>
+<p><strong>Kiểm tra bằng EXPLAIN, đừng chỉ đoán:</strong></p>
+<pre class="highlight"><code class="language-sql">EXPLAIN indexes = 1
+SELECT sum(amount) FROM events WHERE tenant_id = 7;</code></pre>
+<p>Kết quả có dòng dạng <code>Granules: x/y</code>. Nếu <code>x</code> gần bằng <code>y</code> thì index không loại được gì. Xem <a href="https://clickhouse.com/docs/reference/statements/explain" target="_blank" rel="noopener">EXPLAIN</a>.</p>
+<h2 id="6-uong-i-cua-mot-select">6. Đường đi của một SELECT</h2>
+<p>Gắn các ý tưởng ở mục 2 vào từng bước, kèm loại công việc được tiết kiệm:</p>
+<table>
+<thead>
+<tr>
+<th>Bước</th>
+<th>Làm gì</th>
+<th>Ý tưởng</th>
+<th>Dữ liệu bị loại ở bước này</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Parse, analyze</td>
+<td>Đọc SQL, giải quyết tên bảng/cột và kiểu</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>2. Plan</td>
+<td>Chọn các bước đọc, lọc, tổng hợp; có thể đẩy điều kiện xuống sớm (PREWHERE)</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>3. Chọn part và granule</td>
+<td>Bỏ partition không khớp, dùng primary index và skip index</td>
+<td>2</td>
+<td>Phần lớn dữ liệu</td>
+</tr>
+<tr>
+<td>4. Đọc cột</td>
+<td>Chỉ mở file của cột cần, giải nén block</td>
+<td>1</td>
+<td>Các cột không dùng</td>
+</tr>
+<tr>
+<td>5. Lọc và tổng hợp</td>
+<td>Xử lý từng khối khoảng 65.000 dòng (<code>max_block_size</code> mặc định 65.409) trên nhiều luồng</td>
+<td>4</td>
+<td>Dòng không khớp điều kiện</td>
+</tr>
+<tr>
+<td>6. Gộp kết quả</td>
+<td>Gộp kết quả tạm của các luồng, sắp xếp nếu cần, trả về</td>
+<td>4</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>Ở bước 5, "vectorized" nghĩa là một hàm xử lý <strong>cả mảng giá trị</strong> của một cột thay vì gọi lại cho từng dòng. Cách này giảm chi phí gọi hàm và cho phép CPU dùng lệnh SIMD, mỗi lệnh xử lý nhiều giá trị cùng lúc. Mỗi luồng giữ <strong>aggregate state</strong> riêng cho từng nhóm <code>GROUP BY</code> (ví dụ tổng tạm theo từng tenant). Nhiều nhóm thì cần nhiều RAM, kể cả khi kết quả cuối chỉ vài dòng.</p>
+<p>Chi tiết pipeline, processor và cách đo nằm ở <a href="#doc-query-execution">query execution</a>.</p>
+<h2 id="7-update-va-delete-vi-sao-khac-oltp">7. UPDATE và DELETE: vì sao khác OLTP</h2>
+<p>Vì part không được sửa tại chỗ (mục 4.2), muốn thay đổi dữ liệu cũ thì phải chọn một trong các cách sau:</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Hoạt động thế nào</th>
+<th>Khi nào dùng</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ghi phiên bản mới (<code>ReplacingMergeTree</code>)</td>
+<td>Chèn dòng mới cùng khóa với version lớn hơn; merge giữ bản mới nhất</td>
+<td>Dữ liệu từ CDC, trạng thái thay đổi thường xuyên</td>
+<td>Trước khi merge, query thường thấy cả bản cũ; cần <code>FINAL</code> hoặc <code>argMax</code></td>
+</tr>
+<tr>
+<td><code>ALTER TABLE ... UPDATE/DELETE</code> (mutation)</td>
+<td>Ghi lại các part bị ảnh hưởng ở nền</td>
+<td>Sửa dữ liệu hiếm khi, hàng loạt</td>
+<td>Tốn I/O vì viết lại cả part; không xong ngay lập tức</td>
+</tr>
+<tr>
+<td>Lightweight <code>DELETE</code></td>
+<td>Đánh dấu dòng là đã xóa, dọn byte sau</td>
+<td>Xóa theo điều kiện, cần ẩn dòng nhanh</td>
+<td>Byte vẫn còn trên đĩa tới khi merge</td>
+</tr>
+<tr>
+<td><code>DROP PARTITION</code></td>
+<td>Bỏ cả một partition</td>
+<td>Xóa theo tháng/ngày cho retention</td>
+<td>Chỉ xóa theo ranh giới partition</td>
+</tr>
+</tbody>
+</table>
+<p>Đọc tiếp: <a href="#doc-engines">engines</a> giải thích chọn engine theo ý nghĩa dữ liệu, <a href="#doc-lifecycle-internals">lifecycle</a> giải thích mutation, TTL và tombstone.</p>
+<h2 id="8-nhieu-may-shard-replica-va-keeper">8. Nhiều máy: shard, replica và Keeper</h2>
+<pre class="highlight"><code class="language-text">                       Client
+                         │
+                Distributed table (node nhận query = initiator)
+                ┌────────┴────────┐
+             Shard 1           Shard 2          ← mỗi shard giữ MỘT PHẦN dữ liệu
+          ┌────┴────┐       ┌────┴────┐
+        A1  ⇄  A2         B1  ⇄  B2             ← replica: BẢN SAO trong cùng shard
+             ╲   ╱             ╲   ╱               (⇄ là truyền part giữa replica)
+          ClickHouse Keeper (3 node)            ← chỉ giữ metadata và log điều phối</code></pre>
+<table>
+<thead>
+<tr>
+<th>Vai trò</th>
+<th>Giải quyết việc gì</th>
+<th>Dễ nhầm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Shard</strong></td>
+<td>Dữ liệu quá lớn hoặc query quá nặng cho một máy, nên chia ra nhiều máy</td>
+<td>Thêm shard mới không tự dời dữ liệu cũ sang</td>
+</tr>
+<tr>
+<td><strong>Replica</strong> (<code>ReplicatedMergeTree</code>)</td>
+<td>Một máy chết thì vẫn còn bản sao để đọc và ghi</td>
+<td>Replica <strong>không</strong> phải backup: lệnh xóa nhầm cũng được sao chép sang</td>
+</tr>
+<tr>
+<td><strong>Distributed table</strong></td>
+<td>Định tuyến INSERT/SELECT tới các shard rồi gộp kết quả</td>
+<td>Bảng này tự nó không lưu dữ liệu và không tạo replication</td>
+</tr>
+<tr>
+<td><strong>Keeper</strong></td>
+<td>Điều phối: replica nào có part nào, việc merge nào cần làm</td>
+<td>Dữ liệu dòng <strong>không</strong> đi qua Keeper; 3 Keeper và 2 replica không có nghĩa có 5 bản sao</td>
+</tr>
+</tbody>
+</table>
+<p>Replication là <strong>bất đồng bộ và multi-master</strong>: ghi vào replica nào cũng được. Mặc định, INSERT trả OK khi <strong>replica nhận ghi</strong> đã lưu xong. Các replica khác tải part về sau, nên đọc ngay ở replica khác có thể chưa thấy dữ liệu mới. Muốn chờ nhiều replica thì dùng <code>insert_quorum</code>, đổi lại ghi chậm hơn và có thể lỗi khi thiếu replica. Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication" target="_blank" rel="noopener">replicated tables</a>, <a href="https://clickhouse.com/docs/reference/engines/table-engines/special/distributed" target="_blank" rel="noopener">Distributed</a>. Trên ClickHouse Cloud, SharedMergeTree đặt dữ liệu trên object storage dùng chung, nên các replica không truyền part cho nhau như sơ đồ trên.</p>
+<p>Lần từng bước, kèm các ca lỗi, ở <a href="#doc-cluster-internals">cluster internals</a>.</p>
+<h2 id="9-ban-o-nhan-qua-mot-trang">9. Bản đồ nhân quả một trang</h2>
+<pre class="highlight"><code class="language-text">Workload OLAP: đọc ít cột, nhiều dòng, chủ yếu append
+  ├─ lưu theo cột ──────────→ đọc ít byte, nén tốt  ──→ giá: lấy cả dòng, sửa dòng đắt
+  ├─ sắp xếp + index thưa ──→ bỏ qua cả vùng         ──→ giá: chỉ lợi cho filter theo key
+  ├─ part bất biến + merge ─→ ghi nhanh, không khóa  ──→ giá: cần batch; UPDATE là việc nền
+  └─ vectorized + song song → dùng hết CPU           ──→ giá: RAM cho GROUP BY/JOIN</code></pre>
+<p>Nếu tự vẽ lại được sơ đồ này từ trí nhớ và giải thích được từng mũi tên, bạn đã nắm phần nền.</p>
+<h2 id="10-tu-giai-thich-theo-feynman">10. Tự giải thích theo Feynman</h2>
+<p><strong>Bước 1. Tự giảng.</strong> Đóng bài lại. Giải thích cho một người chỉ biết Excel vì sao câu <code>SELECT sum(amount) FROM events WHERE tenant_id = 7</code> trên 1 tỷ dòng lại đọc rất ít dữ liệu. Ghi ra giấy.</p>
+<p><strong>Bước 2. Đánh dấu chỗ vướng.</strong> Gạch dưới từ nào bạn dùng mà không giải thích được (granule? mark? part?). Chỗ nào bạn nói "vì nó nhanh" mà không có cơ chế? Đọc lại mục tương ứng: part ở mục 4, index ở mục 5, pipeline ở mục 6.</p>
+<p><strong>Bước 3. Thử với các câu hỏi dưới đây, trả lời trước rồi mới mở đối chiếu.</strong></p>
+<ol>
+<li><strong>Dự đoán:</strong> thêm cột <code>payload</code> dài 10 KB mỗi dòng. Câu <code>sum(amount) WHERE tenant_id = 7</code> thay đổi bao nhiêu? Còn <code>SELECT * WHERE tenant_id = 7</code>?</li>
+<li><strong>Bác bỏ:</strong> "Đặt <code>id</code> làm primary key thì ClickHouse chặn được dòng trùng <code>id</code>."</li>
+<li><strong>Đổi điều kiện:</strong> một service gửi 500 INSERT mỗi giây, mỗi INSERT 1 dòng. Sau một lúc thì chuyện gì xảy ra? Có hai cách sửa nào?</li>
+<li><strong>Đổi điều kiện:</strong> đổi thành <code>ORDER BY (event_time, tenant_id)</code>. Query lọc theo tenant và query lọc theo thời gian thay đổi ra sao?</li>
+<li><strong>Quyết định:</strong> một team muốn chuyển bảng <code>orders</code> (cập nhật trạng thái liên tục, cần trừ tồn kho chính xác) từ PostgreSQL sang ClickHouse "cho nhanh". Bạn khuyên gì?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Query <code>sum(amount)</code> gần như không đổi về lượng đọc.</strong> Nó chỉ mở <code>tenant_id.bin</code> và <code>amount.bin</code>, không đụng <code>payload.bin</code>. Granule vẫn chọn như cũ, trừ khi dòng to làm granule bị cắt nhỏ hơn theo <code>index_granularity_bytes</code>. Khi đó số granule tăng nhưng tổng byte của hai cột cần đọc không đổi. <strong><code>SELECT *</code> thì đọc nhiều hơn hẳn</strong>, vì phải đọc cả <code>payload.bin</code> ở mọi granule được chọn. Bài học: chi phí đi theo <strong>cột được dùng</strong>, không theo kích thước bảng.</li>
+<li><strong>Sai.</strong> Primary key của MergeTree chỉ dùng để sắp xếp và dựng index thưa. Hai dòng cùng <code>id</code> đều được lưu. Muốn "giữ bản mới nhất" thì dùng <code>ReplacingMergeTree</code>, và kể cả vậy, trước khi merge vẫn có thể thấy cả hai dòng. Muốn duy nhất tuyệt đối thì phải chống trùng ở pipeline (xem <a href="#doc-write-consistency">write path</a>).</li>
+<li>Mỗi INSERT tạo ít nhất một part, tức khoảng <strong>30.000 part mỗi phút</strong>. Merge không theo kịp. Khi một partition vượt 1.000 part active, INSERT bị làm chậm; vượt 3.000 thì INSERT bị từ chối với lỗi <code>Too many parts</code>. <strong>Cách 1:</strong> gom batch phía client, ví dụ mỗi giây hoặc mỗi 10.000 dòng thì gửi một lần; đổi lại dữ liệu xuất hiện trễ thêm tối đa khoảng 1 giây, và client phải giữ buffer an toàn khi crash. <strong>Cách 2:</strong> bật <code>async_insert=1</code> để server gom hộ, giữ <code>wait_for_async_insert=1</code> để "OK" vẫn có nghĩa là đã ghi. <strong>Không</strong> sửa bằng cách tăng <code>parts_to_throw_insert</code>: làm vậy chỉ che giấu việc merge đang tụt lại.</li>
+<li><strong>Lọc theo tenant sẽ tệ đi.</strong> Dữ liệu một tenant giờ rải khắp mọi khoảng thời gian, <code>tenant_id</code> thành cột thứ hai, nên chỉ còn generic exclusion search. <strong>Lọc theo khoảng thời gian thì tốt lên</strong>, vì dùng được tìm kiếm nhị phân trên cột đầu. Không layout nào thắng cả hai, nên phải chọn theo query quan trọng hơn hoặc thêm projection. Kiểm chứng bằng <code>EXPLAIN indexes = 1</code>: so <code>Granules: x/y</code> giữa hai layout. <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S01</a> đã đo 17/256 granule với layout tenant trước, so với 256/256 khi đổi thứ tự.</li>
+<li><strong>Không chuyển nguồn sự thật.</strong> Trừ tồn kho cần transaction nhiều câu lệnh và kiểm tra ràng buộc tức thời. ClickHouse không có hợp đồng đó, và UPDATE là việc nền. Phương án hợp lý: giữ <code>orders</code> ở PostgreSQL, đẩy thay đổi sang ClickHouse (CDC) vào một bảng <code>ReplacingMergeTree</code> cho báo cáo. Đổi lại, báo cáo trễ vài giây và phải đọc bằng <code>FINAL</code>/<code>argMax</code>. Quyết định này đổi nếu team chỉ cần báo cáo, không cần ghi giao dịch. Cách lập luận đầy đủ: <a href="#doc-reasoning-cases">tình huống C</a>.</li>
+</ol>
+<p><strong>Bước 4. Viết lại.</strong> Sau khi đối chiếu, viết lại lời giải thích ở Bước 1 bằng lời của bạn, sửa những chỗ sai. Sau đó tự tạo thêm một biến thể: bảng có cột <code>user_id</code> với 100 triệu giá trị, đặt ở đầu <code>ORDER BY</code>. Dự đoán query lọc theo thời gian sẽ chọn bao nhiêu phần granule, rồi kiểm chứng bằng mục 11.</p>
+</details>
+<h2 id="11-thu-tren-may-cua-ban-tuy-chon">11. Thử trên máy của bạn (tùy chọn)</h2>
+<p>Phần này là thực hành tối thiểu để nhìn thấy part và granule. Các dòng "Dự đoán" bên dưới được viết <strong>trước</strong> khi chạy, theo cơ chế ở trên. Sau đó toàn bộ phần này đã được chạy thật trên 25.8.1.5101 (<a href="#doc-measurements--e0-thuc-hanh-o-fundamentals-chay-that">số đo E0</a>): <strong>mọi dự đoán đều đúng</strong>. INSERT 10 triệu dòng tạo 9 part; query lọc tenant 7 chọn 10/1222 granule. Hãy tự chạy và so.</p>
+<pre class="highlight"><code class="language-bash">docker run -d --name ch-fund clickhouse/clickhouse-server:25.8.1.5101
+docker exec -it ch-fund clickhouse-client</code></pre>
+<p>Image này tắt truy cập mạng của user <code>default</code> nếu chưa đặt mật khẩu. <code>clickhouse-client</code> chạy bên trong container nên vẫn kết nối được.</p>
+<pre class="highlight"><code class="language-sql">-- 1. Tạo bảng như mục 4.1, rồi insert hai lần
+INSERT INTO events VALUES
+  (7, '2026-12-24 09:00:00', 'view', 10, 'a'),
+  (7, '2026-12-24 09:01:00', 'buy',  20, 'b'),
+  (9, '2026-12-24 09:02:00', 'view', 30, 'c');
+INSERT INTO events VALUES
+  (7, '2026-12-24 10:00:00', 'buy',  40, 'd'),
+  (9, '2026-12-24 10:01:00', 'view', 50, 'e');
+
+SELECT name, part_type, rows, level, active
+FROM system.parts WHERE table = 'events' ORDER BY name;
+-- Dự đoán: 202612_1_1_0 (3 dòng) và 202612_2_2_0 (2 dòng), part_type = Compact, level 0
+
+OPTIMIZE TABLE events FINAL;   -- ép merge, chỉ dùng để học
+SELECT name, rows, level, active
+FROM system.parts WHERE table = 'events' ORDER BY name;
+-- Dự đoán: 202612_1_2_1 active với 5 dòng; hai part cũ active = 0 cho tới khi bị dọn
+
+-- 2. Dữ liệu đủ lớn để thấy pruning: 10 triệu dòng, 1.000 tenant, cùng một ngày
+INSERT INTO events
+SELECT number % 1000,
+       toDateTime('2026-12-24 00:00:00', 'UTC') + intDiv(number, 1000),
+       'view', number % 100, repeat('x', 100)
+FROM numbers(10000000);
+
+EXPLAIN indexes = 1 SELECT sum(amount) FROM events WHERE tenant_id = 7;
+-- Dự đoán: chỉ vài granule được chọn trên tổng hơn 1.200</code></pre>
+<p>Câu INSERT cuối là <strong>một</strong> câu lệnh nhưng sẽ sinh khoảng 10 part. Lý do: với <code>INSERT ... SELECT</code>, server gom dữ liệu thành các block khoảng 1 triệu dòng (<code>min_insert_block_size_rows</code> = 1.048.449), mỗi block thành một part. Đây là ví dụ cho thấy "một INSERT = một part" chỉ là mô hình đơn giản. Hãy chạy lại câu <code>system.parts</code> để kiểm tra, và quan sát các part này tự được merge dần.</p>
+<p>Nếu kết quả khác dự đoán, đừng sửa dự đoán cho khớp. Ghi lại phiên bản, câu lệnh và output, rồi tìm nguyên nhân: merge đã chạy chưa, có insert nào khác không, và kiểm tra default bằng <code>SELECT name, value FROM system.merge_tree_settings WHERE name LIKE 'index_granularity%'</code>.</p>
+<p>Dọn dẹp: <code>docker rm -f ch-fund</code>.</p>
+<h2 id="12-hoc-tiep">12. Học tiếp</h2>
+<p>Theo thứ tự: <a href="#doc-sql">SQL và kiểu dữ liệu</a> → <a href="#doc-storage-internals">storage internals</a> (mark, block nén, merge chi tiết) → <a href="#doc-write-consistency">write path</a> (ý nghĩa của "OK") → <a href="#doc-query-execution">query execution</a> → <a href="#doc-engines">engines</a>. <a href="#doc-roadmap">Roadmap</a> có lộ trình đầy đủ.</p>

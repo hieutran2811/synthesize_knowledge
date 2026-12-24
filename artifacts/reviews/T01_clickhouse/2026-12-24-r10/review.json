@@ -1,0 +1,37 @@
+{
+  "schema": "independent-content-review-v1",
+  "topic": "T01_clickhouse",
+  "date": "2026-12-24",
+  "round": 10,
+  "scope_manifest": "artifacts/reviews/T01_clickhouse/2026-12-24-r10/manifest.json",
+  "hash_check": {"matched": 34, "mismatched": []},
+  "summary": "Interactive course (7 chapters, app, build, tests). 26 claim groups checked against accepted docs (r8/r9) and t01-bench r3; all defaults and measurements match. Models are labelled as models. 79 'Đọc thêm' references resolve to relevant sections. Bundle matches a fresh build. No secrets. 9 P2 findings.",
+  "findings": [
+    {"id": "R10-F01", "severity": "P2", "location": "chapters/c3-index.js step 'Khi cột đứng trước có quá nhiều giá trị'", "evidence": "Text says 'loại được phần lớn (số đo E3: loại 27%)'; r3 E3 reads 1.772/2.443 granules (73%).", "fix": "Illustration with many granules per tenant prunes most; in E3 each tenant has ~2.4 granules so only 27% pruned."},
+    {"id": "R10-F02", "severity": "P2", "location": "chapters/c7-latest.js mv reducer", "evidence": "mv skips amount of delete rows; a real MV sum(amount) without is_deleted filter adds tombstone amount 120.", "fix": "Add delete rows to MV sum, or relabel and explain."},
+    {"id": "R10-F03", "severity": "P2", "location": "chapters/c1-columns.js step 5 diagram", "evidence": "With ORDER BY (tenant_id, event_time), one day's data is spread across each tenant's range, not 2 adjacent granules.", "fix": "Draw selected cells spread per tenant or change the example filter to tenant_id = 7."},
+    {"id": "R10-F04", "severity": "P2", "location": "chapters/c4-ack.js steps 4, 7, 8", "evidence": "Uses ReplicatedMergeTree, Keeper, /blocks, multi-request, GET_PART before chapter 5 introduces them; need lists only chapter 2.", "fix": "Introduce replica/Keeper briefly in step 4 or need."},
+    {"id": "R10-F05", "severity": "P2", "location": "app.js refs()", "evidence": "Ranges like '§5.2–5.3' show and link only §5.2.", "fix": "Keep the range label."},
+    {"id": "R10-F06", "severity": "P2", "location": "c2/c3/c5/c6/c7 extra 'Xem lại: ...'", "evidence": "Inserted as plain text, not through refs(); not clickable.", "fix": "Route through refs(); add route for 'Bước N'."},
+    {"id": "R10-F07", "severity": "P2", "location": "app.js save()", "evidence": "Snapshot holds only the open chapter's widget state.", "fix": "Collect state of all chapters, or state the scope."},
+    {"id": "R10-F08", "severity": "P2", "location": "index.html L8-L9", "evidence": "Loads fonts from fonts.googleapis.com.", "fix": "Use system or bundled fonts."},
+    {"id": "R10-F09", "severity": "P2", "location": "chapters/c7-latest.js next", "evidence": "Typo 'tầng part tăng không ngừng'.", "fix": "'số part tăng không ngừng'."}
+  ],
+  "commands_run": [
+    {"cmd": "hash check vs manifest r10", "result": "34/34"},
+    {"cmd": "python -m unittest discover -s scripts/tests", "result": "Ran 41 tests, OK"},
+    {"cmd": "node --check all JS", "result": "OK"},
+    {"cmd": "node interactive/clickhouse/tests/smoke.js", "result": "NO ERRORS; 105 course links, 459 in-doc links, 93 glossary buttons; 3 glossary links point to whole docs"},
+    {"cmd": "resolve 79 'Đọc thêm'/'Xem lại' references", "result": "all relevant; ranges truncated (F05)"},
+    {"cmd": "grep secrets/IP/paths in interactive/clickhouse/docs", "result": "no secrets"}
+  ],
+  "not_verified": [
+    "Visual check in a real browser (layout, animation, colors, mobile, keyboard, screen reader).",
+    "Real behaviour of window.claude.hot and artifact CSP.",
+    "SVG coordinates (only text and numbers checked).",
+    "Accepted docs/ content not re-reviewed (bundle equality only)."
+  ],
+  "verdict": "accepted_docs",
+  "verdict_reason": "All claims, defaults and measurements in the 7 chapters match accepted docs and r3; simulations are labelled as models; references resolve correctly; bundle equals fresh build; no sensitive data; tests, node --check and smoke pass. Only P2 remain; fix F01-F03 before giving to learners. Visual check pending.",
+  "note": "Condensed by the author from the reviewer's hand-back; full claims_verified list is in the session transcript."
+}

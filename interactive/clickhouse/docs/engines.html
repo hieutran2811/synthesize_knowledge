@@ -1,0 +1,443 @@
+<h1 id="clickhouse-table-engines">ClickHouse Table Engines</h1>
+<p><span id="muc-luc"></span>
+<span id="ghi-chu-keywords-tiep-theo"></span></p>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-storage-internals">storage</a>, <a href="#doc-write-consistency">write path</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã biết part và merge (<a href="#doc-storage-internals">storage</a>), cần chọn engine cho một bảng thật: lưu sự kiện, giữ trạng thái mới nhất từ CDC, hay giữ số liệu tổng hợp sẵn.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Với cùng một chuỗi dòng đầu vào, dự đoán kết quả của từng engine <strong>trước merge</strong>, <strong>sau merge</strong> và khi đọc bằng <code>FINAL</code>.</li>
+<li>Chọn engine dựa trên ý nghĩa dữ liệu (lịch sử, trạng thái mới nhất, hay tổng đóng góp), không dựa vào tên engine.</li>
+<li>Nhận ra các bẫy làm sai số liệu: version không ổn định, key chứa cột hay thay đổi, replay, MV không tự sửa.</li>
+</ol>
+<p>Bài chịu trách nhiệm I02, I06–I08 và I15 trong <a href="#doc-roadmap">ma trận roadmap</a>. Quy tắc chọn dòng được đối chiếu trực tiếp với thuật toán merge ở tag <strong>v25.8.1.5101-lts</strong>.</p>
+<h2 id="1-chon-y-nghia-du-lieu-truoc-ten-engine-sau">1. Chọn ý nghĩa dữ liệu trước, tên engine sau</h2>
+<p>Ba dòng đến lần lượt cho đơn hàng <code>id=7</code>:</p>
+<pre class="highlight"><code class="language-text">(id=7, version=1, amount=100)     tạo đơn
+(id=7, version=2, amount=120)     sửa số tiền
+(id=7, version=2, amount=120)     consumer gửi lại (replay) dòng thứ hai</code></pre>
+<p>"Đúng" phụ thuộc vào câu hỏi nghiệp vụ:</p>
+<table>
+<thead>
+<tr>
+<th>Câu hỏi</th>
+<th>Đáp án đúng</th>
+<th>Engine thường dùng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"Đã nhận những sự kiện nào?" (audit)</td>
+<td>3 dòng, hoặc 2 nếu replay được loại</td>
+<td><code>MergeTree</code> + danh tính sự kiện</td>
+</tr>
+<tr>
+<td>"Đơn hàng 7 hiện có số tiền bao nhiêu?" (latest state)</td>
+<td>120</td>
+<td><code>ReplacingMergeTree(version)</code></td>
+</tr>
+<tr>
+<td>"Tổng doanh thu?" (aggregate)</td>
+<td>120, không phải 340 hay 220</td>
+<td><code>SummingMergeTree</code>/<code>AggregatingMergeTree</code> <strong>với dữ liệu delta đúng</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Engine không biết nghiệp vụ của bạn. Nó chỉ áp <strong>một quy tắc gộp dòng cố định khi merge</strong>. Chọn sai ý nghĩa thì engine "đúng" vẫn cho số sai.</p>
+<h2 id="2-mergetree-khong-gop-gi-ca">2. MergeTree: không gộp gì cả</h2>
+<pre class="highlight"><code class="language-sql">CREATE TABLE order_events
+(
+    tenant_id UInt32,
+    id        UInt64,
+    ts        DateTime('UTC'),
+    amount    Decimal(18, 2)
+)
+ENGINE = MergeTree
+PARTITION BY toYYYYMM(ts)
+ORDER BY (tenant_id, ts, id);</code></pre>
+<p>Merge của <code>MergeTree</code> chỉ sắp lại dòng: 3 dòng vào là 3 dòng ra, kể cả dòng trùng. Đây là engine cho <strong>lịch sử bất biến</strong>: log, click, giao dịch đã chốt. Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/mergetree" target="_blank" rel="noopener">MergeTree reference</a>.</p>
+<p>Chống trùng do retry phải làm ở đường ghi (insert dedup, xem <a href="#doc-write-consistency--5-timeout-retry-va-insert-deduplication">write path mục 5</a>), không phải ở engine. Lưu ý: <code>MergeTree</code> không replicated mặc định <strong>không</strong> dedup.</p>
+<h2 id="3-replacingmergetree-giu-phien-ban-moi-nhat">3. ReplacingMergeTree: giữ phiên bản mới nhất</h2>
+<h3 id="31-quy-tac-chinh-xac">3.1 Quy tắc chính xác</h3>
+<pre class="highlight"><code class="language-sql">CREATE TABLE current_orders
+(
+    tenant_id UInt32,
+    id        UInt64,
+    version   UInt64,
+    amount    Decimal(18, 2)
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY (tenant_id, id);</code></pre>
+<p>Khi merge, với mỗi nhóm dòng có <strong>cùng toàn bộ sorting key</strong> <code>(tenant_id, id)</code>, engine giữ lại đúng một dòng:</p>
+<ol>
+<li><strong>Có cột version:</strong> giữ dòng có <code>version</code> lớn nhất.</li>
+<li><strong>Version bằng nhau, hoặc không khai báo version:</strong> giữ dòng <strong>đến sau cùng</strong>. Source dùng phép so sánh <code>&gt;=</code> với chú thích <em>"we select the last row for the same version values"</em> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/Merges/Algorithms/ReplacingSortedAlgorithm.cpp" target="_blank" rel="noopener">ReplacingSortedAlgorithm.cpp</a>).</li>
+</ol>
+<p>Lần ví dụ ở mục 1 (ba dòng, ba INSERT riêng):</p>
+<table>
+<thead>
+<tr>
+<th>Thời điểm</th>
+<th><code>SELECT *</code> thấy</th>
+<th><code>SELECT ... FINAL</code> thấy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ngay sau 3 INSERT (3 part)</td>
+<td>3 dòng: 100, 120, 120</td>
+<td>1 dòng: v2, 120</td>
+</tr>
+<tr>
+<td>Sau khi merge gộp cả 3 part</td>
+<td>1 dòng: v2, 120</td>
+<td>1 dòng: v2, 120</td>
+</tr>
+<tr>
+<td>Sau khi merge chỉ gộp 2 part đầu</td>
+<td>2 dòng: 120 (đã gộp), 120 (bản replay)</td>
+<td>1 dòng</td>
+</tr>
+</tbody>
+</table>
+<p>Hàng cuối là điều nhiều người bất ngờ: <strong>merge không có thời hạn và không bắt buộc gộp hết.</strong> Hai part rất lớn có thể không bao giờ được merge với nhau (<a href="#doc-storage-internals--72-chon-part-nao-e-merge">storage mục 7.2</a>). Vì thế mọi query cần "latest" phải tự hòa giải lúc đọc.</p>
+<h3 id="32-ba-cach-oc-latest">3.2 Ba cách đọc "latest"</h3>
+<pre class="highlight"><code class="language-sql">-- (a) FINAL: áp quy tắc engine ngay lúc đọc
+SELECT * FROM current_orders FINAL WHERE tenant_id = 7;
+
+-- (b) argMax: tự viết quy tắc chọn
+SELECT tenant_id, id,
+       argMax(tuple(amount), version).1 AS amount
+FROM current_orders
+WHERE tenant_id = 7
+GROUP BY tenant_id, id;
+
+-- (c) LIMIT BY: lấy dòng đầu mỗi nhóm sau khi sort
+SELECT * FROM current_orders
+WHERE tenant_id = 7
+ORDER BY tenant_id, id, version DESC
+LIMIT 1 BY tenant_id, id;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Đúng khi</th>
+<th>Lưu ý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FINAL</code></td>
+<td>Luôn theo đúng quy tắc engine (mục 3.1)</td>
+<td>Phải đọc cả cột key, version, và mọi part chứa key đó. Tốn hơn đọc thường. Không nên mặc định là chậm hơn <code>argMax</code>: trong <a href="#doc-measurements--e6-oc-trang-thai-moi-nhat-thuong-final-argmax">E6</a> (2 triệu id, 2–3 version, 5 part, một node), FINAL nhanh hơn khoảng 2,8 lần và tốn RAM ít hơn khoảng 6 lần; sau merge thì gần như miễn phí. Một bộ dữ liệu không đủ để thành quy tắc: đo cả hai trên bảng của bạn</td>
+</tr>
+<tr>
+<td><code>argMax</code></td>
+<td>Version không bao giờ bằng nhau</td>
+<td>Khi version bằng nhau, dòng được chọn <strong>không</strong> chắc giống <code>FINAL</code>. Gói nhiều cột vào <code>tuple</code> để mọi cột lấy từ cùng một dòng</td>
+</tr>
+<tr>
+<td><code>LIMIT 1 BY</code></td>
+<td>Như <code>argMax</code></td>
+<td>Cần sort; tốn RAM khi nhiều nhóm</td>
+</tr>
+</tbody>
+</table>
+<p>Setting <code>do_not_merge_across_partitions_select_final = 1</code> cho FINAL xử lý từng partition độc lập. Chỉ an toàn khi mọi phiên bản của một entity luôn nằm cùng một partition (mục 3.4).</p>
+<h3 id="33-xoa-cot-is_deleted">3.3 Xóa: cột <code>is_deleted</code></h3>
+<pre class="highlight"><code class="language-sql">ENGINE = ReplacingMergeTree(version, is_deleted)   -- is_deleted UInt8: 0 hoặc 1</code></pre>
+<table>
+<thead>
+<tr>
+<th>Thao tác</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Insert dòng mới nhất với <code>is_deleted = 1</code></td>
+<td>Đánh dấu entity đã xóa (tombstone)</td>
+</tr>
+<tr>
+<td><code>SELECT ... FINAL</code></td>
+<td>Entity <strong>không hiện</strong>: đọc FINAL bật chế độ cleanup (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/QueryPlan/ReadFromMergeTree.cpp" target="_blank" rel="noopener">ReadFromMergeTree.cpp</a>)</td>
+</tr>
+<tr>
+<td>Merge nền thông thường</td>
+<td><strong>Giữ</strong> dòng tombstone. Đây là điều cần thiết: nếu bản <code>version=1</code> cũ đến muộn, tombstone <code>version=3</code> vẫn thắng</td>
+</tr>
+<tr>
+<td>Dọn tombstone vật lý</td>
+<td>Cần <code>allow_experimental_replacing_merge_with_cleanup</code> (mặc định <code>false</code>, đang thử nghiệm) và <code>OPTIMIZE ... FINAL CLEANUP</code></td>
+</tr>
+</tbody>
+</table>
+<p>Giá trị <code>is_deleted</code> khác 0 và 1 làm merge báo lỗi <code>INCORRECT_DATA</code>. Khi nào dọn tombstone là an toàn được bàn ở <a href="#doc-lifecycle-internals--6-tombstone-va-du-lieu-bi-gui-lai-muon">lifecycle mục 6</a>. Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree" target="_blank" rel="noopener">ReplacingMergeTree</a>.</p>
+<h3 id="34-bon-bay-thuong-gap">3.4 Bốn bẫy thường gặp</h3>
+<ol>
+<li><strong>Đưa cột hay thay đổi vào <code>ORDER BY</code>.</strong> Ví dụ <code>ORDER BY (tenant_id, status, id)</code>: đơn đổi <code>status</code> thì key mới khác key cũ, nên thành <strong>hai entity</strong>, và không bao giờ được gộp. Sorting key chỉ chứa danh tính không đổi.</li>
+<li><strong>Partition theo cột hay thay đổi.</strong> Merge không gộp qua partition. <code>PARTITION BY toYYYYMM(updated_at)</code> làm bản sửa tháng 1 và bản gốc tháng 12 không bao giờ gặp nhau. Hãy partition theo thời điểm <strong>tạo</strong> entity, hoặc theo cột không đổi.</li>
+<li><strong>Dùng thời gian nhận dữ liệu làm version.</strong> Hai consumer nhận lệch thứ tự thì bản cũ có thể có thời gian nhận mới hơn. Version phải đến từ <strong>thứ tự ở nguồn</strong>: LSN (Log Sequence Number: số thứ tự tăng dần mà database nguồn gán cho mỗi bản ghi trong nhật ký giao dịch), sequence, hoặc <code>updated_at</code> của nguồn nếu được bảo đảm tăng. Cách ánh xạ LSN của SQL Server nằm ở <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/source_order_snapshot.md">source-order pipeline</span>.</li>
+<li><strong>Tin rằng ReplacingMergeTree sửa luôn bảng tổng hợp.</strong> Một MV cộng <code>amount</code> đã cộng cả 100 lẫn 120. Merge ở bảng nguồn không trừ lại ở bảng đích (<a href="#doc-write-consistency--9-cac-cong-viec-nen-khong-phai-update">write path mục 9</a>, <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S02</a>).</li>
+</ol>
+<h2 id="4-summingmergetree-cong-don-ong-gop">4. SummingMergeTree: cộng dồn đóng góp</h2>
+<pre class="highlight"><code class="language-sql">CREATE TABLE revenue_daily
+(
+    tenant_id UInt32,
+    day       Date,
+    revenue   Decimal(18, 2),
+    orders    Int64
+)
+ENGINE = SummingMergeTree
+ORDER BY (tenant_id, day);</code></pre>
+<p>Quy tắc khi merge, với mỗi nhóm cùng sorting key (<a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/summingmergetree" target="_blank" rel="noopener">SummingMergeTree</a>, <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/Merges/Algorithms/SummingSortedAlgorithm.cpp" target="_blank" rel="noopener">SummingSortedAlgorithm.cpp</a>):</p>
+<ul>
+<li>Cột số <strong>không thuộc key</strong> được cộng lại. Có thể chỉ định danh sách cột cần cộng: <code>SummingMergeTree((revenue, orders))</code>.</li>
+<li>Dòng mà <strong>mọi cột cộng đều bằng 0</strong> bị bỏ.</li>
+<li>Cột không thuộc key mà cũng không cộng được (ví dụ String) giữ <strong>một giá trị bất kỳ</strong> trong nhóm. Đừng lưu "latest" ở đây.</li>
+</ul>
+<p>Hai dòng <code>(7, 2026-12-24, 100)</code> và <code>(7, 2026-12-24, 120)</code> nghĩa là <strong>tổng 220</strong>, không phải "100 được sửa thành 120". Muốn sửa đơn từ 100 thành 120, pipeline phải gửi <strong>delta</strong>: <code>-100</code> rồi <code>+120</code>, hoặc gộp thành <code>+20</code>. Điều này đòi hỏi:</p>
+<ul>
+<li>Kiểu có dấu: <code>Decimal</code> hoặc <code>Int64</code>. Với <code>UInt</code> thì <code>-100</code> bị tràn số.</li>
+<li>Pipeline biết giá trị cũ chính xác.</li>
+<li>Replay không gửi lại delta hai lần. Engine không có cơ chế nào chống điều này.</li>
+</ul>
+<p>Đọc luôn phải <code>GROUP BY</code> và <code>sum</code> lại, vì có thể còn nhiều part chưa merge:</p>
+<pre class="highlight"><code class="language-sql">SELECT tenant_id, day, sum(revenue), sum(orders)
+FROM revenue_daily
+GROUP BY tenant_id, day;</code></pre>
+<h2 id="5-aggregatingmergetree-luu-trang-thai-tong-hop">5. AggregatingMergeTree: lưu trạng thái tổng hợp</h2>
+<h3 id="51-vi-sao-can-state">5.1 Vì sao cần "state"</h3>
+<p>Trung bình không cộng dồn được. Part A có trung bình 10 trên 100 dòng, part B có trung bình 90 trên 1 dòng. Trung bình hai số trung bình là 50, nhưng đúng phải là <code>(1000 + 90) / 101 ≈ 10,8</code>. Muốn gộp đúng thì phải giữ <strong>(tổng, số lượng)</strong> chứ không phải kết quả cuối. Cặp đó gọi là <strong>aggregate state</strong>.</p>
+<pre class="highlight"><code class="language-sql">CREATE TABLE latency_hourly
+(
+    service String,
+    hour    DateTime,
+    avg_ms  AggregateFunction(avg, Float64),
+    p95_ms  AggregateFunction(quantile(0.95), Float64),
+    users   AggregateFunction(uniq, UInt64)
+)
+ENGINE = AggregatingMergeTree
+ORDER BY (service, hour);
+
+CREATE MATERIALIZED VIEW latency_hourly_mv TO latency_hourly AS
+SELECT service,
+       toStartOfHour(ts)          AS hour,
+       avgState(ms)               AS avg_ms,
+       quantileState(0.95)(ms)    AS p95_ms,
+       uniqState(user_id)         AS users
+FROM requests
+GROUP BY service, hour;
+
+-- Đọc: hậu tố -Merge gộp các state còn lại rồi tính kết quả
+SELECT service, hour,
+       avgMerge(avg_ms), quantileMerge(0.95)(p95_ms), uniqMerge(users)
+FROM latency_hourly
+GROUP BY service, hour;</code></pre>
+<p>Luồng: mỗi block insert vào <code>requests</code> → MV tính <code>...State</code> cho block đó → ghi vào <code>latency_hourly</code> → merge nền gộp các state cùng key → reader dùng <code>...Merge</code> để gộp nốt phần còn lại. Kiểu state phải khớp chính xác hàm và tham số: state của <code>quantile(0.95)</code> không gộp được với <code>quantile(0.99)</code>. Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/aggregatingmergetree" target="_blank" rel="noopener">AggregatingMergeTree</a>, <a href="#doc-functions">functions/combinators</a>.</p>
+<h3 id="52-simpleaggregatefunction-khi-ket-qua-cung-la-state">5.2 SimpleAggregateFunction: khi kết quả cũng là state</h3>
+<p>Với <code>sum</code>, <code>min</code>, <code>max</code>, <code>any</code>, gộp hai kết quả trung gian bằng chính phép đó vẫn cho kết quả đúng: <code>max(max(A), max(B)) = max(A ∪ B)</code>. Những cột này dùng <code>SimpleAggregateFunction(max, Float64)</code>: lưu như số thường, đọc trực tiếp được, nhẹ hơn <code>AggregateFunction</code>. <code>avg</code>, <code>quantile</code> và <code>uniq</code> không có tính chất này. Nguồn: <a href="https://clickhouse.com/docs/reference/data-types/simpleaggregatefunction" target="_blank" rel="noopener">SimpleAggregateFunction</a>.</p>
+<h3 id="53-mergeable-khong-co-nghia-la-idempotent">5.3 Mergeable không có nghĩa là idempotent</h3>
+<p>State gộp được (<em>mergeable</em>) <strong>không</strong> có nghĩa là gộp hai lần vẫn đúng (<em>idempotent</em>). Replay một block thì <code>sumState</code> cộng thêm một lần nữa. Riêng <code>uniqState</code> thì không đổi vì đếm phần tử phân biệt, nhưng đó là tính chất của từng hàm, không phải của engine. Phân tích chi tiết ở <a href="#doc-functions">functions</a>.</p>
+<h2 id="6-collapsingmergetree-va-versionedcollapsingmergetree">6. CollapsingMergeTree và VersionedCollapsingMergeTree</h2>
+<h3 id="61-collapsingmergetree">6.1 CollapsingMergeTree</h3>
+<p>Ứng dụng tự gửi cặp "hủy rồi thay": dòng <code>sign = -1</code> hủy trạng thái cũ, dòng <code>sign = +1</code> ghi trạng thái mới. Merge xóa các cặp <code>+1/-1</code> cùng key.</p>
+<pre class="highlight"><code class="language-text">(id=7, amount=100, sign=+1)     tạo đơn
+(id=7, amount=100, sign=-1)     hủy trạng thái cũ (phải chép ĐÚNG giá trị cũ)
+(id=7, amount=120, sign=+1)     trạng thái mới
+→ sau merge: (id=7, amount=120, sign=+1)</code></pre>
+<p>Đọc đúng mà không cần chờ merge: <code>SELECT sum(amount * sign) ... HAVING sum(sign) &gt; 0</code>. Engine đòi ứng dụng biết giá trị cũ, và đòi các dòng đến đúng thứ tự (dòng hủy sau dòng được hủy). Mất dòng hủy hoặc replay một dòng <code>+1</code> thì sai tổng, và engine không phát hiện được. Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/collapsingmergetree" target="_blank" rel="noopener">CollapsingMergeTree</a>.</p>
+<h3 id="62-versionedcollapsingmergetree">6.2 VersionedCollapsingMergeTree</h3>
+<p>Thêm cột version để ghép cặp hủy theo <code>(key, version)</code>, nên các dòng đến <strong>sai thứ tự</strong> vẫn ghép đúng. Khi sửa v1 thành v2: dòng hủy mang <code>version = 1</code> (trỏ vào bản cũ), dòng mới mang <code>version = 2</code>. Gán v2 cho cả hai dòng là sai. Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/versionedcollapsingmergetree" target="_blank" rel="noopener">VersionedCollapsingMergeTree</a>.</p>
+<p>So với <code>ReplacingMergeTree</code>: nhóm Collapsing cho phép <strong>tổng hợp đúng mà không cần FINAL</strong> (chỉ cần <code>sum(x * sign)</code>). Đổi lại, producer phải giữ trạng thái cũ để sinh dòng hủy.</p>
+<h2 id="7-integration-engines">7. Integration Engines</h2>
+<p><span id="71-kafka-engine"></span>
+<span id="72-s3-engine"></span>
+<span id="73-postgresql-engine"></span>
+<span id="74-jdbc-mysql-engine"></span></p>
+<p>Các engine này không lưu dữ liệu trong part MergeTree. Chúng đọc hoặc ghi hệ thống khác.</p>
+<table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Dữ liệu và tiến độ nằm ở đâu</th>
+<th>Bẫy cần kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Kafka</code></td>
+<td>Kafka log và consumer group; một MV chuyển từng block sang bảng MergeTree đích</td>
+<td>Offset commit và việc ghi vào bảng đích là hai bước, nên replay có thể tạo trùng; message lỗi định dạng phải có chính sách xử lý rõ</td>
+</tr>
+<tr>
+<td><code>S3</code> / hàm <code>s3()</code></td>
+<td>Object storage</td>
+<td>Quyền truy cập, chi phí request, file bị sửa trong lúc đọc. Khác hẳn <strong>S3 disk</strong> của MergeTree (part lưu trên S3)</td>
+</tr>
+<tr>
+<td><code>PostgreSQL</code> / <code>MySQL</code></td>
+<td>Server ngoài; mỗi query gửi qua kết nối</td>
+<td>Tạo tải lên nguồn; không có transaction chung với ClickHouse</td>
+</tr>
+<tr>
+<td><code>JDBC</code> (bridge)</td>
+<td>ClickHouse gọi ra DB ngoài qua bridge</td>
+<td>Ngược chiều với <strong>Flink dùng JDBC ghi vào ClickHouse qua HTTP 8123</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/integrations" target="_blank" rel="noopener">integration engines</a>, <a href="https://clickhouse.com/docs/reference/engines/table-engines/integrations/kafka" target="_blank" rel="noopener">Kafka</a>, <a href="https://clickhouse.com/docs/reference/engines/table-engines/integrations/s3" target="_blank" rel="noopener">S3</a>, <a href="https://clickhouse.com/docs/reference/engines/table-engines/integrations/postgresql" target="_blank" rel="noopener">PostgreSQL</a>. Pipeline thực tế của dự án nằm ở <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/roadmap.md">data pipeline</span>.</p>
+<h2 id="8-special-engines">8. Special Engines</h2>
+<p><span id="81-dictionary-engine"></span>
+<span id="82-buffer-engine"></span>
+<span id="83-null-engine"></span></p>
+<table>
+<thead>
+<tr>
+<th>Engine</th>
+<th>Làm gì</th>
+<th>Khi dùng</th>
+<th>Bẫy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Dictionary</code></td>
+<td>Bảng tra cứu nạp vào RAM, tự làm mới theo lịch</td>
+<td>Tra dimension nhanh thay cho JOIN</td>
+<td>Làm mới có độ trễ; không phải snapshot nhất quán với bảng fact</td>
+</tr>
+<tr>
+<td><code>Buffer</code></td>
+<td>Gom dòng trong RAM rồi flush sang bảng đích</td>
+<td>Hệ thống cũ chưa có async insert</td>
+<td>Mất khi server crash; không atomic. Thường nên dùng async insert</td>
+</tr>
+<tr>
+<td><code>Null</code></td>
+<td>Bỏ dữ liệu, nhưng MV gắn vào vẫn chạy</td>
+<td>Chỉ giữ dữ liệu đã biến đổi ở bảng đích, không giữ raw</td>
+<td>Không có raw để rebuild hay đối soát</td>
+</tr>
+<tr>
+<td><code>Memory</code></td>
+<td>Giữ toàn bộ trong RAM</td>
+<td>Dữ liệu tạm, nhỏ</td>
+<td>Mất khi restart</td>
+</tr>
+<tr>
+<td><code>Distributed</code></td>
+<td>Định tuyến tới bảng local ở các shard</td>
+<td>Mọi cluster nhiều shard</td>
+<td>Không lưu dữ liệu, không tạo replication (<a href="#doc-write-consistency--7-ghi-qua-bang-distributed">write path mục 7</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/special" target="_blank" rel="noopener">special engines</a>, <a href="https://clickhouse.com/docs/concepts/dictionaries" target="_blank" rel="noopener">dictionaries</a>. Họ <code>Log</code> (<code>TinyLog</code>, <code>Log</code>, <code>StripeLog</code>) dành cho bảng nhỏ, ghi một lần; không có index, merge hay replication. Xem <a href="https://clickhouse.com/docs/reference/engines/table-engines/log-family" target="_blank" rel="noopener">Log family</a>.</p>
+<h2 id="9-bang-chon-engine">9. Bảng chọn engine</h2>
+<table>
+<thead>
+<tr>
+<th>Bạn cần</th>
+<th>Chọn</th>
+<th>Đọc bằng</th>
+<th>Chi phí chuyển sang</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lịch sử sự kiện bất biến</td>
+<td><code>MergeTree</code></td>
+<td>Query thường</td>
+<td>Dedup phải làm ở đường ghi</td>
+</tr>
+<tr>
+<td>Trạng thái mới nhất từ CDC</td>
+<td><code>ReplacingMergeTree(version, is_deleted)</code></td>
+<td><code>FINAL</code> hoặc <code>argMax</code></td>
+<td>Hòa giải lúc đọc; version phải đến từ thứ tự nguồn</td>
+</tr>
+<tr>
+<td>Tổng cộng được, nguồn gửi delta</td>
+<td><code>SummingMergeTree</code></td>
+<td><code>GROUP BY</code> + <code>sum</code></td>
+<td>Pipeline phải tính delta đúng và không replay</td>
+</tr>
+<tr>
+<td>Tổng hợp phức tạp (avg, quantile, uniq)</td>
+<td><code>AggregatingMergeTree</code> + MV</td>
+<td><code>...Merge</code></td>
+<td>Lưu state; không tự sửa khi nguồn thay đổi</td>
+</tr>
+<tr>
+<td>Tổng hợp đúng cả khi sửa, không muốn FINAL</td>
+<td><code>VersionedCollapsingMergeTree</code></td>
+<td><code>sum(x * sign)</code></td>
+<td>Producer phải phát dòng hủy</td>
+</tr>
+<tr>
+<td>Báo cáo latest cộng tổng hợp</td>
+<td><strong>Hai bảng:</strong> Replacing cho latest; tổng hợp tính từ latest theo lịch, hoặc delta có state ở pipeline</td>
+<td></td>
+<td>Xem <a href="#doc-reasoning-cases">tình huống C</a></td>
+</tr>
+</tbody>
+</table>
+<p>Lab đã chạy: <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">S01</a> (plain 3 dòng, tổng 60; FINAL 2 dòng, tổng 50) và <span class="ext" title="Có trong repository: docs/clickhouse/labs/02_mv_versions.sql">S02</span> (nguồn sau merge 200, MV vẫn 300). Hai lab này không kiểm thử mọi engine trong bài.</p>
+<h2 id="10-vi-sao-gop-khi-merge-thay-vi-sua-khi-ghi">10. Vì sao "gộp khi merge" thay vì "sửa khi ghi"</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Sửa khi ghi (B-tree, OLTP)</th>
+<th>Gộp khi merge (họ MergeTree)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ghi một bản sửa</td>
+<td>Tìm dòng cũ, khóa, sửa tại chỗ</td>
+<td>Append một dòng mới</td>
+</tr>
+<tr>
+<td>Đọc ngay sau ghi</td>
+<td>Luôn thấy bản mới, một bản duy nhất</td>
+<td>Có thể thấy nhiều bản; cần FINAL/argMax</td>
+</tr>
+<tr>
+<td>Ghi hàng triệu dòng mỗi giây</td>
+<td>Tra index cho từng dòng là nút cổ chai</td>
+<td>Ghi tuần tự theo cột</td>
+</tr>
+<tr>
+<td>Quy tắc gộp</td>
+<td>Ứng dụng tùy ý</td>
+<td>Cố định theo engine</td>
+</tr>
+</tbody>
+</table>
+<p>Đây là suy luận từ cơ chế: chi phí "tìm và sửa" được dời từ đường ghi sang merge nền và đường đọc. Lựa chọn này hợp khi tỉ lệ sửa thấp so với tổng dữ liệu, và khi query chấp nhận được chi phí hòa giải. Nó <strong>không</strong> hợp khi phần lớn dòng bị sửa liên tục và mọi lần đọc cần thấy bản mới ngay. Khi đó nguồn sự thật nên ở OLTP.</p>
+<h2 id="11-tu-giai-thich-theo-feynman">11. Tự giải thích theo Feynman</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Giải thích cho người chỉ biết Excel vì sao ba dòng <code>id=7</code> ở mục 1 cho ba đáp án "đúng" khác nhau, và engine nào cho đáp án nào.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. Latest ở mục 3, tổng ở mục 4–5, dòng hủy ở mục 6.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> <code>ReplacingMergeTree(version)</code>, hai dòng <code>(id=7, v=2, amount=120)</code> và <code>(id=7, v=2, amount=130)</code> đến lần lượt. <code>FINAL</code> trả gì? <code>argMax(amount, version)</code> trả gì?</li>
+<li><strong>Bác bỏ:</strong> "Đã dùng ReplacingMergeTree thì MV cộng doanh thu sẽ tự đúng sau khi merge."</li>
+<li><strong>Đổi điều kiện:</strong> <code>ORDER BY (tenant_id, region, id)</code> và khách đổi <code>region</code> từ A sang B. Đọc FINAL thấy gì?</li>
+<li><strong>Đổi điều kiện:</strong> <code>PARTITION BY toYYYYMM(updated_at)</code>. Bản v1 vào tháng 11, bản v2 vào tháng 12. Merge có gộp không? <code>FINAL</code> có ra một dòng không?</li>
+<li><strong>Thiết kế:</strong> CDC từ PostgreSQL gửi insert/update/delete của bảng <code>orders</code>. Dashboard cần (a) chi tiết đơn hiện tại, (b) doanh thu theo ngày. Chọn engine cho từng nhu cầu.</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong><code>FINAL</code> trả 130</strong>: version bằng nhau thì giữ dòng đến sau (so sánh <code>&gt;=</code> trong <code>ReplacingSortedAlgorithm</code>). <strong><code>argMax</code> không bảo đảm</strong> cùng kết quả, vì với hai giá trị version bằng nhau, hàm có thể trả 120 hoặc 130. Bài học: version bằng nhau nhưng payload khác là dấu hiệu nguồn có vấn đề. Pipeline CDC nên phát hiện trường hợp này thay vì để tie-break quyết định.</li>
+<li><strong>Sai.</strong> MV chạy trên <strong>từng block insert</strong> vào nguồn, nên đã cộng cả 100 lẫn 120. Merge ở bảng nguồn chỉ thay đổi part của bảng nguồn, không gửi gì sang bảng đích. <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S02</a>: nguồn còn 200, MV vẫn 300.</li>
+<li><strong>Thấy hai dòng</strong>: <code>(…, A, 7)</code> và <code>(…, B, 7)</code> là hai sorting key khác nhau, nên là hai entity, và không bao giờ được gộp. Doanh thu bị đếm đôi. Sửa: bỏ <code>region</code> khỏi <code>ORDER BY</code>, chỉ giữ danh tính không đổi <code>(tenant_id, id)</code>.</li>
+<li><strong>Merge không gộp</strong>, vì hai partition khác nhau. <strong><code>FINAL</code> vẫn ra một dòng</strong> với mặc định <code>do_not_merge_across_partitions_select_final = 0</code>: FINAL hòa giải theo key xuyên partition, nhưng phải tốn công đọc cả hai partition mỗi lần. Bật setting đó lên <code>1</code> để FINAL nhanh hơn thì kết quả <strong>sai</strong> (hai dòng). Sửa gốc: partition theo <code>created_at</code> (không đổi) thay vì <code>updated_at</code>.</li>
+<li><strong>(a)</strong> <code>ReplacingMergeTree(lsn, is_deleted)</code>, <code>ORDER BY (tenant_id, order_id)</code>, version là thứ tự nguồn (LSN), đọc bằng <code>FINAL</code>. <strong>(b)</strong> Không cộng thẳng mọi bản update, vì sẽ cộng trùng. Có ba lựa chọn: (i) tính doanh thu từ bảng (a) bằng <code>FINAL</code> theo lịch (refreshable MV hoặc job), độ trễ bằng chu kỳ chạy; (ii) pipeline (ví dụ Flink) giữ giá trị cũ, phát delta <code>-cũ/+mới</code> vào <code>SummingMergeTree</code>, phải bảo đảm không replay trùng delta; (iii) <code>VersionedCollapsingMergeTree</code>. Chọn theo yêu cầu độ trễ và khả năng giữ state ở pipeline: xem <a href="#doc-reasoning-cases">tình huống C</a>.</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại lời giải thích ở Bước 1. Sau đó thêm một biến thể: đơn hàng bị xóa (<code>is_deleted = 1</code>, v3), rồi một bản v1 cũ bị replay. Dự đoán <code>FINAL</code> trả gì trước và sau khi merge, rồi đối chiếu với <a href="#doc-lifecycle-internals--6-tombstone-va-du-lieu-bi-gui-lai-muon">lifecycle mục 6</a>.</p>
+</details>

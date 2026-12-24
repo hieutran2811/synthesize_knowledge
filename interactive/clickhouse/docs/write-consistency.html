@@ -1,0 +1,581 @@
+<h1 id="clickhouse-write-path-ack-retry-merge-va-replication">ClickHouse write path — ACK, retry, merge và replication</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-storage-internals">Storage internals</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã biết part được tạo thế nào (<a href="#doc-storage-internals">storage</a>) và cần viết code ghi dữ liệu vào ClickHouse an toàn: không mất, không trùng.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Với một cấu hình ghi cụ thể, chỉ ra chính xác "OK" mà client nhận được xác nhận điều gì, và chưa xác nhận điều gì.</li>
+<li>Khi INSERT bị timeout, quyết định có nên gửi lại không, và gửi lại thế nào để không tạo bản trùng.</li>
+<li>Giải thích một INSERT vào bảng replicated đi qua Keeper và tới replica khác như thế nào, kèm những gì xảy ra khi một bước lỗi.</li>
+</ol>
+<p>Bài chịu trách nhiệm I05, I07–I11 trong <a href="#doc-roadmap">ma trận roadmap</a>. Default lấy từ source <strong>v25.8.1.5101-lts</strong> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Core/Settings.cpp" target="_blank" rel="noopener">Settings.cpp</a>, <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeSettings.cpp" target="_blank" rel="noopener">MergeTreeSettings.cpp</a>). Trên hệ thống thật hãy kiểm tra bằng <code>system.settings</code> và <code>system.merge_tree_settings</code>.</p>
+<p><strong>ACK</strong> (acknowledgement) là phản hồi "OK" mà server gửi cho client. Câu hỏi trung tâm của bài: <strong>OK này xác nhận việc gì?</strong></p>
+<h2 id="1-hinh-dung-gui-buu-kien">1. Hình dung: gửi bưu kiện</h2>
+<p>Bạn gửi một bưu kiện. Biên nhận có thể mang những nghĩa rất khác nhau:</p>
+<table>
+<thead>
+<tr>
+<th>Biên nhận nói</th>
+<th>Trong ClickHouse</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"Đã nhận ở quầy, chưa xếp vào kho"</td>
+<td>Async insert với <code>wait_for_async_insert=0</code>: dữ liệu mới nằm trong RAM</td>
+</tr>
+<tr>
+<td>"Đã xếp vào kho chi nhánh A"</td>
+<td>INSERT đồng bộ: part đã commit trên node nhận</td>
+</tr>
+<tr>
+<td>"Đã xếp vào kho A, và kho B đã có bản sao"</td>
+<td><code>insert_quorum=2</code>: hai replica đã có part</td>
+</tr>
+<tr>
+<td>Bạn không nhận được biên nhận</td>
+<td>Timeout: bưu kiện <strong>có thể</strong> đã vào kho, cũng có thể chưa</td>
+</tr>
+</tbody>
+</table>
+<p>Giới hạn của hình ảnh này: "đã xếp vào kho" chưa có nghĩa là sống sót qua mất điện, vì mặc định ClickHouse không fsync (mục 3.3). Nó cũng không nói gì về việc người khác <strong>đọc</strong> có thấy bưu kiện hay chưa.</p>
+<h2 id="2-sau-moc-cua-mot-lan-ghi">2. Sáu mốc của một lần ghi</h2>
+<pre class="highlight"><code class="language-text">M0 Client gửi batch
+M1 Server nhận, parse, kiểm tra kiểu
+M2 Part được commit trên node nhận      → SELECT trên node đó thấy dữ liệu
+M3 Byte thật sự nằm trên thiết bị lưu trữ → sống sót qua mất điện
+M4 Replica khác đã fetch part           → SELECT trên replica khác thấy dữ liệu
+M5 Mọi materialized view đích đã ghi xong</code></pre>
+<p>Mỗi cấu hình trả OK ở một mốc khác nhau:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>OK được trả sau mốc</th>
+<th>Chưa bảo đảm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>async_insert=1, wait_for_async_insert=0</code></td>
+<td>M1 (đã vào buffer RAM)</td>
+<td>M2–M5: node crash là mất</td>
+</tr>
+<tr>
+<td><code>async_insert=1, wait_for_async_insert=1</code> (default khi bật async)</td>
+<td>M2 (buffer đã flush thành part)</td>
+<td>M3, M4</td>
+</tr>
+<tr>
+<td>INSERT đồng bộ vào <code>MergeTree</code> (default)</td>
+<td>M2, kèm MV đồng bộ (M5 trên node đó)</td>
+<td>M3, M4</td>
+</tr>
+<tr>
+<td>INSERT đồng bộ vào <code>ReplicatedMergeTree</code> (default <code>insert_quorum=0</code>)</td>
+<td>M2 + đăng ký part trong Keeper</td>
+<td>M3, và M4 ở replica khác</td>
+</tr>
+<tr>
+<td><code>ReplicatedMergeTree</code> + <code>insert_quorum=2</code></td>
+<td>M4 với 2 replica</td>
+<td>M3 (fsync), M4 với replica thứ ba trở đi</td>
+</tr>
+<tr>
+<td><code>Distributed</code>, default <code>distributed_foreground_insert=0</code></td>
+<td>Dữ liệu ghi vào <strong>hàng đợi trên đĩa của initiator</strong></td>
+<td>Còn chưa tới shard nào cả</td>
+</tr>
+</tbody>
+</table>
+<p>Chỉ cần nhớ bảng này là đã tránh được phần lớn sự cố mất dữ liệu và đọc thiếu dữ liệu trong thực tế.</p>
+<h2 id="3-ghi-ong-bo-vao-mergetree">3. Ghi đồng bộ vào MergeTree</h2>
+<h3 id="31-uong-i">3.1 Đường đi</h3>
+<p>Đây là đường đã lần ở <a href="#doc-storage-internals--5-tu-insert-en-part-ma-reader-nhin-thay">storage mục 5</a>: parse → chia partition → sort → ghi thư mục <code>tmp_insert_*</code> → commit (đổi tên, trạng thái <code>PreActive → Active</code>) → trả OK. Một request lớn được chia thành các block khoảng 1 triệu dòng (<code>max_insert_block_size</code> = 1.048.449), mỗi block có thể thành nhiều part.</p>
+<h3 id="32-pham-vi-atomic">3.2 Phạm vi atomic</h3>
+<p>Theo <a href="https://clickhouse.com/docs/concepts/features/operations/insert/transactions" target="_blank" rel="noopener">transactional support</a>:</p>
+<table>
+<thead>
+<tr>
+<th>Trường hợp</th>
+<th>Atomic?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một block vào một partition của một bảng MergeTree</td>
+<td>Có: cả block hiện ra, hoặc không gì cả</td>
+</tr>
+<tr>
+<td>Một INSERT chạm nhiều partition</td>
+<td>Atomic <strong>từng partition</strong>, không atomic cả câu lệnh</td>
+</tr>
+<tr>
+<td>INSERT lớn hơn một block</td>
+<td>Không atomic cả câu: có thể có block đã commit, block sau lỗi</td>
+</tr>
+<tr>
+<td>INSERT vào bảng <code>Distributed</code></td>
+<td>Không atomic xuyên shard</td>
+</tr>
+<tr>
+<td>Bảng <code>Buffer</code></td>
+<td>Không atomic, không bền</td>
+</tr>
+</tbody>
+</table>
+<p>Hệ quả thực tế: nếu batch có 3 triệu dòng và lỗi giữa chừng, <strong>một phần</strong> có thể đã nằm trong bảng. Gửi lại cả batch thì cần cơ chế chống trùng (mục 5).</p>
+<h3 id="33-ok-chua-co-nghia-la-ben-khi-mat-ien">3.3 "OK" chưa có nghĩa là bền khi mất điện</h3>
+<p>Mặc định <code>fsync_after_insert = false</code> và <code>fsync_part_directory = false</code>. Server ghi file qua page cache của hệ điều hành rồi trả OK. Mất điện trước khi OS ghi xuống đĩa thì part mới có thể mất hoặc hỏng. Lúc khởi động, server chỉ kiểm tra file của part có đủ và đúng kích thước; part không đạt bị chuyển vào <code>detached/</code>. Nội dung hỏng mà kích thước không đổi chỉ lộ ra khi đọc hoặc khi chạy <code>CHECK TABLE</code> (<a href="#doc-storage-internals--10-crash-giua-chung-thi-sao">storage mục 10</a>).</p>
+<p>ClickHouse mặc định dựa vào <strong>replication</strong> (nhiều máy, nhiều nguồn điện) thay vì fsync từng insert. Đây là suy luận từ default, không phải trích dẫn tác giả. Nếu chỉ có một node và không chấp nhận mất dữ liệu đã ACK, phải bật fsync và đo lại throughput trên storage thật.</p>
+<h2 id="4-async-insert-server-gom-batch-ho">4. Async insert: server gom batch hộ</h2>
+<h3 id="41-vi-sao-can">4.1 Vì sao cần</h3>
+<p>Mỗi INSERT tạo ít nhất một part. Ứng dụng có hàng nghìn client, mỗi client gửi vài dòng, sẽ chạm ngưỡng too many parts (<a href="#doc-storage-internals--53-vi-sao-nhieu-insert-nho-la-co-hai">storage mục 5.3</a>). Có hai cách gom: client tự gom batch, hoặc bật async insert để server gom. Nguồn: <a href="https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts" target="_blank" rel="noopener">asynchronous inserts</a>.</p>
+<h3 id="42-co-che">4.2 Cơ chế</h3>
+<pre class="highlight"><code class="language-text">Client 1: INSERT ... 5 dòng ─┐
+Client 2: INSERT ... 3 dòng ─┼─→ buffer trong RAM của NODE NHẬN, tách theo
+Client 3: INSERT ... 7 dòng ─┘   (bảng, dạng câu INSERT, settings)
+                                   │ flush khi đạt một trong các ngưỡng
+                                   ▼
+                       một lần ghi → một (hoặc vài) part</code></pre>
+<p>Ngưỡng flush (default 25.8):</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Ý nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>async_insert_max_data_size</code></td>
+<td>10 MiB</td>
+<td>Buffer đủ lớn thì flush</td>
+</tr>
+<tr>
+<td><code>async_insert_max_query_number</code></td>
+<td>450</td>
+<td>Đủ số câu INSERT thì flush</td>
+</tr>
+<tr>
+<td><code>async_insert_busy_timeout_max_ms</code></td>
+<td>200 ms</td>
+<td>Dữ liệu đầu tiên chờ tối đa bấy lâu</td>
+</tr>
+<tr>
+<td><code>async_insert_use_adaptive_busy_timeout</code></td>
+<td><code>true</code></td>
+<td>Tự điều chỉnh thời gian chờ trong khoảng từ <code>async_insert_busy_timeout_min_ms</code> (50 ms) tới mức tối đa ở trên</td>
+</tr>
+</tbody>
+</table>
+<p>Hai điều dễ bỏ sót:</p>
+<ul>
+<li><strong>Buffer nằm trên từng node.</strong> Client gửi qua load balancer tới 3 node thì có 3 buffer riêng, nên số part ít nhất gấp 3 lần so với gom về một chỗ.</li>
+<li><strong>Buffer tách theo dạng câu lệnh và settings.</strong> Hai client gửi cùng bảng nhưng khác danh sách cột hoặc khác settings sẽ không được gom chung.</li>
+</ul>
+<h3 id="43-wait_for_async_insert-chon-moc-ack">4.3 <code>wait_for_async_insert</code>: chọn mốc ACK</h3>
+<pre class="highlight"><code class="language-sql">INSERT INTO events
+SETTINGS async_insert = 1, wait_for_async_insert = 1
+VALUES (7, '2026-12-24 10:00:00', 100);</code></pre>
+<ul>
+<li><code>wait_for_async_insert = 1</code> (default): client chờ tới khi buffer được flush thành part (mốc M2). Lỗi lúc flush, ví dụ sai kiểu dữ liệu, được trả về đúng client đó. Latency INSERT tăng thêm tối đa khoảng 200 ms theo default.</li>
+<li><code>wait_for_async_insert = 0</code>: OK ngay khi dữ liệu vào buffer (mốc M1). Node crash trước khi flush thì <strong>mất dữ liệu đã được xác nhận</strong>. Lỗi lúc flush chỉ hiện trong log server và <code>system.asynchronous_insert_log</code>, client không biết. Chỉ dùng khi chấp nhận mất dữ liệu, ví dụ metric có thể bỏ sót.</li>
+</ul>
+<p>Hai cấu hình này trả OK ở hai mốc khác nhau. Vì vậy so sánh "insert nhanh hơn" giữa chúng mà chỉ đo thời gian trả OK là so hai thứ khác nhau.</p>
+<p><strong>Số đo</strong> (<a href="#doc-measurements--e2-async-insert">E2</a>): mỗi INSERT 10 dòng. Với 8 client song song, mỗi client 100 INSERT: ghi đồng bộ tạo <strong>800 part</strong>, mỗi INSERT khoảng 2 ms; async <code>wait = 1</code> tạo <strong>100 part</strong> nhưng mỗi INSERT chờ khoảng <strong>170 ms</strong>; async <code>wait = 0</code> tạo <strong>3 part</strong> và trả OK ngay. Với <strong>một client gửi tuần tự</strong> 100 INSERT và <code>wait = 1</code>: vẫn <strong>100 part</strong>, mỗi INSERT chờ thêm khoảng 59 ms. Async insert chỉ gom được khi có <strong>nhiều INSERT đồng thời</strong>.</p>
+<h2 id="5-timeout-retry-va-insert-deduplication">5. Timeout, retry và insert deduplication</h2>
+<h3 id="51-van-e-ket-qua-khong-xac-inh">5.1 Vấn đề: kết quả không xác định</h3>
+<pre class="highlight"><code class="language-text">Client gửi batch B ──→ server commit part (M2) ──→ gói OK bị mất trên mạng
+                                                    ↓
+                                    client thấy timeout</code></pre>
+<p>Client không phân biệt được "server chưa ghi" với "server đã ghi nhưng OK bị mất". Gửi lại B thì có thể tạo bản trùng, không gửi lại thì có thể mất B. Đây là bài toán chung của mọi hệ phân tán, không riêng ClickHouse.</p>
+<h3 id="52-insert-deduplication-hoat-ong-the-nao">5.2 Insert deduplication hoạt động thế nào</h3>
+<p>Với <code>ReplicatedMergeTree</code>, theo <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/ReplicatedMergeTreeSink.cpp" target="_blank" rel="noopener">ReplicatedMergeTreeSink.cpp</a> và <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/IMergeTreeDataPart.cpp" target="_blank" rel="noopener">IMergeTreeDataPart.cpp</a>:</p>
+<ol>
+<li>Mỗi part mới từ INSERT được gán một <strong>block_id</strong> = <code>partition_id</code> + <code>_</code> + <strong>hash nội dung dữ liệu</strong> của part.</li>
+<li>Lúc commit, server tạo node <code>&lt;zookeeper_path&gt;/blocks/&lt;block_id&gt;</code> trong Keeper, <strong>cùng một giao dịch</strong> với việc đăng ký part.</li>
+<li>Nếu node đó đã tồn tại thì block này đã được ghi trước đó. Server bỏ qua part mới và vẫn <strong>trả OK</strong> cho client.</li>
+</ol>
+<p>Keeper chỉ giữ một số block_id gần nhất:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>insert_deduplicate</code></td>
+<td><code>true</code></td>
+<td>Bật dedup cho bảng replicated</td>
+</tr>
+<tr>
+<td><code>replicated_deduplication_window</code></td>
+<td>1.000</td>
+<td>Giữ block_id của 1.000 block gần nhất</td>
+</tr>
+<tr>
+<td><code>replicated_deduplication_window_seconds</code></td>
+<td>604.800 (7 ngày)</td>
+<td>Và không giữ quá 7 ngày</td>
+</tr>
+<tr>
+<td><code>non_replicated_deduplication_window</code></td>
+<td><strong>0</strong></td>
+<td><code>MergeTree</code> thường <strong>không</strong> dedup</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hệ quả quan trọng:</strong></p>
+<ul>
+<li><strong>Bảng <code>MergeTree</code> không replicated mặc định không chống trùng khi retry.</strong> Muốn có thì phải đặt <code>non_replicated_deduplication_window</code> &gt; 0 trong settings của bảng.</li>
+<li><strong>Hash được tính trên dữ liệu của part sau khi parse và sort</strong>, không phải trên byte của request (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/IMergeTreeDataPart.cpp#L2520" target="_blank" rel="noopener">IMergeTreeDataPart.cpp#L2520</a>). Vì vậy cùng tập dòng gửi theo thứ tự khác, hoặc bằng format khác, vẫn có thể ra cùng block_id. Nhưng chỉ cần <strong>tập dòng của một block</strong> khác đi thì hash khác: client gom lại batch khác (thêm vài dòng mới) hoặc batch bị chia block khác thì không còn dedup. Quy tắc thực dụng: <strong>retry đúng batch gốc, cùng ranh giới batch.</strong> Hệ quả ngược: hai batch hợp lệ khác nhau mà sau khi sort cho ra cùng dữ liệu cũng bị coi là trùng.</li>
+<li><strong>Hai batch hợp lệ có nội dung giống hệt nhau sẽ bị coi là trùng.</strong> Ví dụ hai sự kiện thật cùng giá trị trong cùng một phút, mỗi sự kiện gửi thành một batch. Lúc đó dùng <code>insert_deduplication_token</code> để tự đặt danh tính cho batch thay vì dựa vào hash.</li>
+<li><strong>Cửa sổ là hữu hạn.</strong> Retry sau 1.000 block khác, hoặc sau 7 ngày, có thể tạo bản trùng. Muốn bảo đảm lâu hơn thì phải đối soát theo business ID ở tầng ứng dụng.</li>
+<li><strong>Async insert:</strong> dedup mặc định tắt (<code>async_insert_deduplicate = false</code>).</li>
+<li><strong>Materialized view:</strong> nếu block bị dedup ở bảng nguồn thì toàn bộ INSERT bị bỏ, kể cả phần đẩy sang MV. Bảng đích của MV không tự dedup riêng (<code>deduplicate_blocks_in_dependent_materialized_views = false</code>). Chi tiết ở <a href="https://clickhouse.com/docs/concepts/features/operations/insert/deduplicating-inserts-on-retries" target="_blank" rel="noopener">deduplicating inserts on retries</a>.</li>
+</ul>
+<h3 id="53-quy-trinh-khi-gap-timeout">5.3 Quy trình khi gặp timeout</h3>
+<ol>
+<li><strong>Xác định đường ghi:</strong> bảng local, async buffer, hay hàng đợi Distributed? Mỗi đường có mốc ACK khác nhau (mục 2).</li>
+<li><strong>Giữ nguyên batch gốc:</strong> cùng tập dòng, cùng ranh giới batch, và cùng <code>insert_deduplication_token</code> nếu có dùng.</li>
+<li><strong>Retry trong cửa sổ dedup</strong> nếu bảng có dedup. Server tự bỏ bản trùng và trả OK.</li>
+<li><strong>Không có dedup</strong> (MergeTree thường, async không dedup): trước khi retry, đối soát bằng query theo business ID hoặc theo khoảng dữ liệu của batch, hoặc thiết kế bảng đích chịu được trùng (<code>ReplacingMergeTree</code> theo business key).</li>
+<li><strong>Timeout phía client không chứng minh server đã rollback.</strong> <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab C03</a> ghi một ca timeout khi Keeper mất majority: sau khi phục hồi, dòng đó <strong>không</strong> có. Đó là quan sát của một lần chạy, không phải hợp đồng cho mọi timeout.</li>
+</ol>
+<h2 id="6-replication-uong-i-qua-keeper">6. Replication: đường đi qua Keeper</h2>
+<h3 id="61-lan-mot-insert-vao-replicatedmergetree">6.1 Lần một INSERT vào ReplicatedMergeTree</h3>
+<p>Giả sử shard có hai replica A1, A2, và client ghi vào A1. Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication" target="_blank" rel="noopener">replicated tables</a>, <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/ReplicatedMergeTreeSink.cpp" target="_blank" rel="noopener">ReplicatedMergeTreeSink.cpp</a>.</p>
+<pre class="highlight"><code class="language-text">A1: parse → sort → ghi part tạm trên đĩa A1
+A1 → Keeper: MỘT multi-request (tất cả hoặc không gì cả):
+      • tạo /blocks/&lt;block_id&gt;                  (dedup, mục 5.2)
+      • đăng ký part dưới /replicas/A1/parts/
+      • thêm log entry GET_PART vào /log/log-NNNN
+A1: commit part cục bộ → trả OK cho client        ← mặc định ACK ở đây
+
+A2 (bất đồng bộ): đọc /log → chép entry vào /replicas/A2/queue
+A2: thực hiện GET_PART → tải part từ A1 qua cổng interserver (mặc định 9009)
+A2: commit part → SELECT trên A2 giờ mới thấy dữ liệu</code></pre>
+<p>Ba điều rút ra:</p>
+<ul>
+<li><strong>Dữ liệu dòng không đi qua Keeper.</strong> Keeper chỉ giữ metadata: tên part, log entry, block_id. Byte của part đi thẳng giữa các replica.</li>
+<li><strong>Multi-master.</strong> Ghi vào A2 cũng được, và A2 sẽ ghi log để A1 fetch. Không có một "write leader" cố định cho mọi INSERT.</li>
+<li><strong>Merge cũng được điều phối qua log.</strong> Replica nào chọn được một merge sẽ ghi entry <code>MERGE_PARTS</code> vào log. Các replica khác hoặc tự thực hiện merge giống hệt (cùng part nguồn, cùng kết quả), hoặc fetch part đã merge. Các loại entry khác gồm <code>MUTATE_PART</code>, <code>DROP_RANGE</code>, <code>REPLACE_RANGE</code> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/ReplicatedMergeTreeLogEntry.h" target="_blank" rel="noopener">ReplicatedMergeTreeLogEntry.h</a>).</li>
+</ul>
+<h3 id="62-insert_quorum-cho-nhieu-replica-hon">6.2 insert_quorum: chờ nhiều replica hơn</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>insert_quorum</code></td>
+<td>0</td>
+<td>Số replica phải có part trước khi trả OK. 0 = chỉ replica nhận ghi. <code>auto</code> = majority</td>
+</tr>
+<tr>
+<td><code>insert_quorum_timeout</code></td>
+<td>600.000 ms</td>
+<td>Chờ tối đa 10 phút</td>
+</tr>
+<tr>
+<td><code>insert_quorum_parallel</code></td>
+<td><code>true</code></td>
+<td>Cho phép nhiều INSERT quorum chạy song song</td>
+</tr>
+<tr>
+<td><code>select_sequential_consistency</code></td>
+<td>0</td>
+<td>Bật lên thì SELECT chỉ chạy trên replica có mọi dữ liệu đã đạt quorum. <strong>Chỉ hoạt động khi <code>insert_quorum_parallel = 0</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>Theo mô tả trong source, nếu không đủ <code>insert_quorum</code> replica ghi thành công trong thời gian chờ, INSERT bị coi là thất bại và block bị xóa khỏi các replica đã ghi.</p>
+<p>Đánh đổi: <code>insert_quorum=2</code> bảo vệ trước việc mất <strong>một</strong> máy ngay sau ACK, đổi lại INSERT chậm hơn (chờ fetch). Khi chỉ còn một replica sống thì INSERT lỗi: bạn đổi khả dụng ghi lấy độ bền. Quorum này <strong>không</strong> làm mọi SELECT qua load balancer thấy dữ liệu mới nhất.</p>
+<p><strong>Đọc ngay sau ghi cần thêm điều kiện.</strong> Theo mô tả trong <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Core/Settings.cpp#L1872" target="_blank" rel="noopener">Settings.cpp</a>, <code>select_sequential_consistency = 1</code> <strong>không hoạt động</strong> khi <code>insert_quorum_parallel</code> đang ở default <code>true</code>. Lý do: các INSERT song song có thể đạt quorum trên những bộ replica khác nhau, nên không replica nào chắc chắn có đủ mọi lần ghi. Muốn dùng nó thì phải đặt <code>insert_quorum_parallel = 0</code>. Cái giá: khi một INSERT quorum chưa xong, INSERT khác vào <strong>cùng bảng</strong> bị <strong>từ chối bằng exception</strong>, không được server xếp hàng. Client phải tự tuần tự hóa các lần ghi, hoặc retry (kèm dedup) khi bị từ chối, nên throughput ghi giảm. Các cách khác: client đọc đúng replica vừa ghi (sticky), hoặc <code>SYSTEM SYNC REPLICA</code> trước khi đọc (chỉ hợp cho batch hay test).</p>
+<p>Quorum của Keeper (3 node cần 2 sống) là một khái niệm <strong>khác</strong> <code>insert_quorum</code> của data replica. Xem <a href="#doc-cluster-internals">cluster internals</a>.</p>
+<h2 id="7-ghi-qua-bang-distributed">7. Ghi qua bảng Distributed</h2>
+<p>Bảng <code>Distributed</code> không lưu dữ liệu. Nó nhận INSERT trên initiator rồi chuyển tới các shard theo sharding key. Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/special/distributed" target="_blank" rel="noopener">Distributed</a>.</p>
+<pre class="highlight"><code class="language-text">Mặc định (distributed_foreground_insert = 0):
+  initiator ghi batch vào thư mục hàng đợi trên ĐĨA CỦA INITIATOR → trả OK
+  luồng nền gửi dần tới từng shard → shard ghi vào bảng local → replica fetch
+
+distributed_foreground_insert = 1:
+  initiator gửi tới mọi shard và chờ → trả OK khi mọi shard đã ghi
+  (với internal_replication = true: mỗi shard ít nhất một replica)</code></pre>
+<ul>
+<li>Mặc định, OK chỉ có nghĩa là "nằm trong hàng đợi của initiator". Initiator chết mất đĩa thì dữ liệu chưa gửi bị mất. Theo dõi hàng đợi bằng <code>system.distribution_queue</code>.</li>
+<li><code>internal_replication = true</code>: Distributed chỉ ghi vào <strong>một</strong> replica mỗi shard, để <code>ReplicatedMergeTree</code> tự sao chép. Đặt <code>false</code> trong khi bảng local là Replicated thì Distributed tự ghi vào mọi replica, chồng lên cơ chế replication. Tài liệu không khuyến nghị cấu hình này, vì không có gì kiểm tra các replica còn giống nhau khi một lần ghi thất bại giữa chừng.</li>
+<li>Nhiều đội chọn ghi thẳng vào bảng local của từng shard (client tự định tuyến) để có ACK rõ nghĩa và tránh một tầng hàng đợi.</li>
+</ul>
+<h2 id="8-replacingmergetree-giai-quyet-viec-khac-voi-dedup">8. ReplacingMergeTree giải quyết việc khác với dedup</h2>
+<p>Insert dedup (mục 5) bỏ <strong>batch</strong> được gửi lại. <code>ReplacingMergeTree</code> gộp các <strong>dòng cùng sorting key</strong> khi merge. Hai cơ chế khác nhau:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Insert dedup</th>
+<th>ReplacingMergeTree</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nhận diện bằng</td>
+<td>Hash của batch hoặc token</td>
+<td>Toàn bộ sorting key</td>
+</tr>
+<tr>
+<td>Xảy ra lúc</td>
+<td>INSERT</td>
+<td>Merge nền, hoặc lúc đọc với <code>FINAL</code></td>
+</tr>
+<tr>
+<td>Phạm vi</td>
+<td>Cửa sổ 1.000 block / 7 ngày</td>
+<td>Trong cùng partition, không giới hạn thời gian</td>
+</tr>
+<tr>
+<td>Đọc ngay sau khi ghi</td>
+<td>Không bao giờ thấy bản trùng</td>
+<td><strong>Có thể thấy</strong> cả bản cũ lẫn bản mới cho tới khi merge</td>
+</tr>
+</tbody>
+</table>
+<p>Ví dụ: <code>(id=7, version=1, amount=10)</code> rồi <code>(id=7, version=2, amount=20)</code>, <code>ORDER BY id</code>, <code>ReplacingMergeTree(version)</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Đọc lúc</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trước merge, <code>SELECT</code> thường</td>
+<td>Có thể thấy 2 dòng</td>
+</tr>
+<tr>
+<td><code>SELECT ... FINAL</code></td>
+<td>1 dòng, <code>version=2</code>: gộp ngay lúc đọc</td>
+</tr>
+<tr>
+<td>Sau khi merge nền gộp hai part</td>
+<td>1 dòng. Nhưng merge không có thời hạn; có thể không bao giờ gộp hai part rất lớn</td>
+</tr>
+</tbody>
+</table>
+<p><code>SELECT ... FINAL</code> gộp lúc đọc. <code>OPTIMIZE TABLE ... FINAL</code> ép merge vật lý, rất tốn I/O. Không dùng tên này thay tên kia. Thiết kế version, delete và các bẫy liên quan nằm ở <a href="#doc-engines">engines</a>.</p>
+<h2 id="9-cac-cong-viec-nen-khong-phai-update">9. Các công việc nền không phải "update"</h2>
+<table>
+<thead>
+<tr>
+<th>Cơ chế</th>
+<th>Làm gì</th>
+<th>Hiểu nhầm thường gặp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Merge</td>
+<td>Gộp part theo quy tắc engine</td>
+<td>"Sau vài giây mọi bản trùng sẽ biến mất"</td>
+</tr>
+<tr>
+<td>Mutation (<code>ALTER ... UPDATE/DELETE</code>)</td>
+<td>Viết lại các part bị ảnh hưởng ở nền</td>
+<td>"Lệnh trả OK nghĩa là đã sửa xong" (mặc định <code>mutations_sync = 0</code>: không chờ)</td>
+</tr>
+<tr>
+<td>TTL</td>
+<td>Xóa hoặc chuyển dữ liệu quá hạn qua merge nền</td>
+<td>"Row hết hạn đúng giây đó thì biến mất"</td>
+</tr>
+<tr>
+<td>Incremental materialized view</td>
+<td>Chạy query trên <strong>block vừa insert</strong>, ghi sang bảng đích</td>
+<td>"Merge hoặc dedup ở bảng nguồn sẽ tự sửa bảng đích"</td>
+</tr>
+</tbody>
+</table>
+<p>Ví dụ: MV cộng <code>amount</code> của mọi version được insert. Bảng nguồn là <code>ReplacingMergeTree</code>, và merge chỉ giữ version 2. Nhưng bảng đích đã cộng cả 10 lẫn 20: merge ở nguồn không trừ ngược ở đích. <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S02</a> đã đo đúng hiện tượng này: nguồn còn 200 nhưng MV ra 300. Cách thiết kế đúng nằm ở <a href="#doc-lifecycle-internals">lifecycle</a>.</p>
+<h2 id="10-dung-o-giua-thi-sao">10. Dừng ở giữa thì sao</h2>
+<table>
+<thead>
+<tr>
+<th>Điểm lỗi</th>
+<th>Trạng thái còn lại</th>
+<th>Client biết gì</th>
+<th>Hành động đúng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Server lỗi khi parse (sai kiểu)</td>
+<td>Không có part nào từ block lỗi</td>
+<td>Nhận lỗi rõ ràng</td>
+<td>Sửa dữ liệu; block trước đó trong cùng request có thể đã commit</td>
+</tr>
+<tr>
+<td>Crash khi đang ghi <code>tmp_insert_*</code></td>
+<td>Thư mục tạm, bị dọn sau</td>
+<td>Mất kết nối, không xác định</td>
+<td>Retry cùng batch; có dedup thì an toàn</td>
+</tr>
+<tr>
+<td>Commit Keeper xong, OK mất trên mạng</td>
+<td>Part đã có, block_id đã ghi</td>
+<td>Timeout</td>
+<td>Retry cùng batch: server nhận ra block_id và bỏ qua</td>
+</tr>
+<tr>
+<td>Keeper chập chờn khi đang commit</td>
+<td>Server <strong>tự retry</strong> thao tác Keeper: <code>insert_keeper_max_retries</code> = 20, chờ tăng dần từ 100 ms tới 10 s. Nếu kết nối mất đúng lúc commit, server kiểm tra lại Keeper xem part đã được đăng ký chưa</td>
+<td>INSERT chờ lâu hơn rồi thành công, hoặc lỗi</td>
+<td>Timeout phía client có thể ngắn hơn tổng thời gian server retry, nên client thấy timeout trong khi server vẫn đang thử. Đặt timeout client lớn hơn thời gian retry, hoặc đối soát trước khi retry</td>
+</tr>
+<tr>
+<td>Keeper mất majority khi đang commit</td>
+<td>Bảng không ghi được (có thể readonly)</td>
+<td>Lỗi hoặc timeout</td>
+<td>Không retry dồn dập; khôi phục Keeper, chờ <code>is_readonly = 0</code>, rồi đối soát (<a href="#doc-cluster-internals">cluster</a>)</td>
+</tr>
+<tr>
+<td>OK xong, A1 mất đĩa trước khi A2 fetch</td>
+<td>Part chỉ từng có trên A1</td>
+<td>Đã nhận OK</td>
+<td>Dữ liệu <strong>mất</strong> với <code>insert_quorum=0</code>. Đây là lý do có <code>insert_quorum</code></td>
+</tr>
+<tr>
+<td>Async, <code>wait=0</code>, node crash trước flush</td>
+<td>Buffer RAM mất</td>
+<td>Đã nhận OK</td>
+<td>Không phục hồi được từ ClickHouse; cần replay từ nguồn (Kafka, log)</td>
+</tr>
+<tr>
+<td>Distributed: initiator chết, đĩa hàng đợi mất</td>
+<td>Batch chưa gửi bị mất</td>
+<td>Đã nhận OK</td>
+<td>Replay từ nguồn và đối soát từng shard</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-vi-sao-clickhouse-chon-cach-nay">11. Vì sao ClickHouse chọn cách này</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Phương án thay thế</th>
+<th>Được gì</th>
+<th>Trả giá gì</th>
+<th>Loại phát biểu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Replication bất đồng bộ, multi-master, Keeper chỉ giữ metadata</td>
+<td>Đồng thuận (Raft/Paxos) cho từng lần ghi dữ liệu</td>
+<td>INSERT không chờ mạng tới các replica; byte lớn không đi qua tầng đồng thuận</td>
+<td>Ngay sau ACK, dữ liệu chỉ có trên một máy; replica khác đọc trễ</td>
+<td>Cơ chế theo <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication" target="_blank" rel="noopener">replication docs</a>; đánh đổi là suy luận</td>
+</tr>
+<tr>
+<td>Dedup theo hash, cửa sổ hữu hạn</td>
+<td>Unique index trên business key</td>
+<td>Không phải tra index cho từng dòng lúc ghi; chi phí theo số <strong>batch</strong>, không theo số dòng</td>
+<td>Chỉ bắt được retry giống hệt, trong cửa sổ; uniqueness lâu dài là việc của ứng dụng</td>
+<td>Suy luận từ cơ chế</td>
+</tr>
+<tr>
+<td>Không fsync mặc định</td>
+<td>fsync từng insert</td>
+<td>Throughput ghi cao hơn trên đa số storage</td>
+<td>Node đơn mất điện có thể mất dữ liệu đã ACK</td>
+<td>Default trong source; động cơ là suy luận</td>
+</tr>
+<tr>
+<td>Async insert là tùy chọn</td>
+<td>Luôn gom ở server</td>
+<td>Người dùng tự chọn giữa latency, độ bền và số part</td>
+<td>Phải hiểu <code>wait_for_async_insert</code> để không mất dữ liệu</td>
+<td>Theo <a href="https://clickhouse.com/docs/concepts/features/operations/insert/asyncinserts" target="_blank" rel="noopener">async insert docs</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Khi nào nên chọn khác:</strong> cần mọi lần đọc thấy ngay dữ liệu vừa ghi, cần uniqueness tuyệt đối theo business key, hoặc cần transaction nhiều bảng. Lúc đó hãy giữ nguồn sự thật ở một database OLTP và đưa dữ liệu sang ClickHouse cho phân tích.</p>
+<h2 id="12-bang-trieu-chung-thu-bang-chung-truoc-khi-oi-settings">12. Bảng triệu chứng: thu bằng chứng trước khi đổi settings</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Hai giả thuyết</th>
+<th>Bằng chứng phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>INSERT timeout</td>
+<td>Chưa ghi / đã ghi nhưng mất OK</td>
+<td><code>system.query_log</code> theo <code>query_id</code>, <code>system.part_log</code>, đếm theo business ID</td>
+</tr>
+<tr>
+<td>Too many parts</td>
+<td>Ghi nhỏ lẻ / partition quá vụn</td>
+<td><code>system.parts</code> group theo <code>partition_id</code>; kích thước batch thực tế</td>
+</tr>
+<tr>
+<td>Replica thiếu dữ liệu mới</td>
+<td>Replication lag / dữ liệu nằm ở shard khác</td>
+<td><code>system.replicas</code> (<code>absolute_delay</code>, <code>queue_size</code>), <code>system.replication_queue</code>; sharding key</td>
+</tr>
+<tr>
+<td>Thấy nhiều version</td>
+<td>Chưa merge / sorting key không ổn định giữa các version</td>
+<td>DDL, so <code>SELECT</code> với <code>SELECT ... FINAL</code>, partition của từng version</td>
+</tr>
+<tr>
+<td>Số tổng hợp tăng gấp đôi</td>
+<td>MV cộng mọi version / retry không được dedup</td>
+<td>DDL nguồn, MV và đích; log retry; <code>non_replicated_deduplication_window</code></td>
+</tr>
+<tr>
+<td>OK nhưng shard không có dữ liệu</td>
+<td>Còn nằm trong hàng đợi Distributed</td>
+<td><code>system.distribution_queue</code> trên initiator</td>
+</tr>
+</tbody>
+</table>
+<p>Replication phục vụ khả dụng, <strong>không thay backup</strong>: một lệnh <code>DELETE</code>, <code>TRUNCATE</code>, <code>DROP PARTITION</code> hay <code>DROP TABLE ... ON CLUSTER</code> nhầm được áp dụng trên mọi replica. Xem <a href="#doc-operations">operations</a>.</p>
+<h2 id="13-tu-giai-thich-theo-feynman">13. Tự giải thích theo Feynman</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Vẽ sơ đồ mục 6.1 và đánh dấu chỗ trả OK với ba cấu hình: MergeTree đồng bộ, Replicated không quorum, async với <code>wait=0</code>.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. Mốc ACK ở mục 2, dedup ở mục 5, replication ở mục 6, Distributed ở mục 7.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> bảng <code>MergeTree</code> (không replicated), client timeout rồi gửi lại y hệt batch. Sau đó có bao nhiêu bản?</li>
+<li><strong>Bác bỏ:</strong> "Dùng <code>ReplacingMergeTree</code> thì retry không bao giờ làm số liệu tăng gấp đôi."</li>
+<li><strong>Đổi điều kiện:</strong> service Kafka consumer gom 5.000 dòng một batch. Khi retry, nó gom lại từ offset cũ nhưng lần này được 5.200 dòng (có thêm tin mới). Dedup còn hoạt động không? Sửa thế nào?</li>
+<li><strong>Đổi điều kiện:</strong> ghi vào A1 thành công, rồi đọc ngay qua load balancer và không thấy dữ liệu. Có kết luận được là ghi thất bại không?</li>
+<li><strong>Quyết định:</strong> dữ liệu thanh toán, một shard hai replica, yêu cầu "mất một máy bất kỳ ngay sau OK vẫn không mất dữ liệu". Cấu hình gì, và trả giá gì?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Có thể là 2 bản.</strong> <code>non_replicated_deduplication_window</code> mặc định 0, nên MergeTree thường không dedup. Nếu lần đầu đã commit thì lần retry tạo thêm một part giống hệt. Sửa: đặt <code>non_replicated_deduplication_window</code> (ví dụ 1000) trong <code>SETTINGS</code> của bảng, dùng <code>ReplicatedMergeTree</code>, hoặc đối soát trước khi retry.</li>
+<li><strong>Sai.</strong> <code>ReplacingMergeTree</code> chỉ gộp lúc merge hoặc lúc đọc với <code>FINAL</code>. <code>SELECT</code> thường trước merge vẫn thấy 2 bản. Quan trọng hơn: mọi MV đã cộng <strong>cả hai lần insert</strong>, và merge ở nguồn không trừ lại ở đích. Muốn không trùng ở mọi tầng thì phải chặn ngay từ đầu (dedup hoặc token), không trông vào merge.</li>
+<li><strong>Không.</strong> Hash của batch 5.200 dòng khác hash của batch 5.000 dòng, nên ClickHouse coi đây là batch mới, và 5.000 dòng đầu bị ghi hai lần. Sửa, theo một trong hai cách: (a) consumer ghi lại ranh giới offset của từng batch và retry <strong>đúng</strong> ranh giới đó; (b) đặt <code>insert_deduplication_token</code> từ danh tính ổn định, ví dụ <code>topic-partition-offsetĐầu-offsetCuối</code>, và giữ nguyên nội dung batch khi retry. Cả hai đều đòi consumer xác định batch một cách tất định.</li>
+<li><strong>Không.</strong> Load balancer có thể đã đưa query tới A2, nơi chưa fetch part (lag replication). Cũng có thể dữ liệu thuộc shard khác. Kiểm tra: query trực tiếp A1 và A2, xem <code>system.replicas.absolute_delay</code> và <code>queue_size</code> trên A2. Nếu A1 có còn A2 chưa thì đó là lag, không phải ghi lỗi. <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab C01</a> dừng fetch trên một replica và đo đúng tình huống này.</li>
+<li><strong><code>insert_quorum = 2</code></strong> (hoặc <code>auto</code> với 2 replica) để OK chỉ trả về khi cả hai replica đã có part. Trả giá: (a) latency INSERT tăng thêm thời gian fetch; (b) khi một replica chết, <strong>mọi INSERT lỗi</strong> cho tới khi nó trở lại, vì ghi ít khả dụng hơn; (c) vẫn chưa chống được mất điện đồng thời cả hai máy nếu không bật fsync. Nếu yêu cầu là "không bao giờ dừng ghi" thì mâu thuẫn với yêu cầu độ bền. Lúc đó cần 3 replica, <code>insert_quorum = 2</code>, hoặc một nguồn replay được (Kafka) cộng với đối soát. Đọc ngay sau ghi cần thêm điều kiện: <code>select_sequential_consistency = 1</code> chỉ hoạt động khi <code>insert_quorum_parallel = 0</code>, khi đó INSERT đồng thời vào cùng bảng bị từ chối, nên client phải tự tuần tự hóa hoặc retry (mục 6.2). Nếu throughput ghi không chịu được điều đó, cho client đọc sticky đúng replica vừa ghi.</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại sơ đồ ở Bước 1 với mọi mốc ACK. Tự đặt thêm một điểm crash, ví dụ initiator Distributed chết sau OK, rồi nêu bằng chứng cần có trước khi quyết định replay.</p>
+</details>
+<h2 id="14-thuc-nghiem-va-gioi-han">14. Thực nghiệm và giới hạn</h2>
+<p><a href="#doc-internals-lab">Lab</a> đã chạy trên 25.8.1.5101: part và replacement trên một node (S01), MV không trừ ngược (S02), lag replica (C01), mất một Keeper voter và mất majority (C02/C03). Lab <strong>chưa</strong> chứng minh fsync và mất điện, ca proxy làm mất OK sau khi ghi (C04), hay nhiều shard. Các ca này được theo dõi trong <a href="#doc-roadmap">ma trận roadmap</a>.</p>
+<p>Học tiếp: <a href="#doc-query-execution">query execution</a>. Khi cần chọn kiến trúc, làm <a href="#doc-reasoning-cases">tình huống C về latest state và tổng hợp</a>: so xử lý lúc đọc, luồng delta và snapshot theo yêu cầu đúng dữ liệu, độ trễ, retry và chi phí.</p>

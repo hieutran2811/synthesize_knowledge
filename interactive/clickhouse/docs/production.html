@@ -1,0 +1,517 @@
+<h1 id="clickhouse-production-patterns">ClickHouse Production Patterns</h1>
+<p><span id="muc-luc"></span>
+<span id="ghi-chu-keywords"></span></p>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-engines">engines</a>, <a href="#doc-lifecycle-internals">lifecycle</a>, <a href="#doc-cluster-internals">cluster</a>, <a href="#doc-ingestion-formats">ingestion</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã học các bài cơ chế và giờ phải ghép chúng thành một hệ thống chạy thật. Đây là <strong>bài tổng hợp</strong>: mỗi mục chỉ ra cơ chế nào ở bài nào quyết định lựa chọn.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Thiết kế bộ bảng cho một luồng CDC: bảng thô, bảng trạng thái mới nhất, bảng tổng hợp. Mỗi bảng trả lời đúng một câu hỏi.</li>
+<li>Lập ngân sách độ trễ cho mục tiêu "p95 từ commit tới query thấy ≤ 10 giây", và biết đo nó thế nào.</li>
+<li>Ước lượng thời gian bắt kịp sau sự cố, chi phí lưu trữ, và chọn mô hình nhiều tenant.</li>
+</ol>
+<p>Bài chịu trách nhiệm I01, I08–I15 trong <a href="#doc-roadmap">ma trận roadmap</a>. Số liệu trong bài là <strong>giả định để minh họa</strong> cách tính, không phải số đo.</p>
+<p><strong>Câu hỏi đầu tiên luôn là: số liệu này có nghĩa gì?</strong> Có bốn loại nghĩa khác nhau:</p>
+<table>
+<thead>
+<tr>
+<th>Nghĩa</th>
+<th>Ví dụ câu hỏi</th>
+<th>Bảng phù hợp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lịch sử thay đổi (audit)</td>
+<td>"Đơn 7 đã đổi trạng thái những lần nào?"</td>
+<td>Bảng thô, append-only</td>
+</tr>
+<tr>
+<td>Trạng thái hiện tại</td>
+<td>"Đơn 7 đang ở trạng thái gì?"</td>
+<td><code>ReplacingMergeTree</code></td>
+</tr>
+<tr>
+<td>Số liệu tại thời điểm xảy ra</td>
+<td>"Doanh thu tháng 11 theo tên khách <strong>lúc đó</strong>"</td>
+<td>Bảng thô + dimension tại thời điểm</td>
+</tr>
+<tr>
+<td>Số liệu theo dimension mới nhất</td>
+<td>"Doanh thu theo tên khách <strong>hiện tại</strong>"</td>
+<td>JOIN hoặc dictionary lúc đọc</td>
+</tr>
+</tbody>
+</table>
+<p>Dùng một bảng cho mọi nghĩa rồi tối ưu cho tới khi nó chạy nhanh là cách chắc chắn ra số sai.</p>
+<h2 id="1-schema-design-wide-table-vs-star-schema">1. Schema Design – Wide Table vs Star Schema</h2>
+<h3 id="11-wide-denormalized-table-clickhouse-best-practice">1.1 Wide (Denormalized) Table – ClickHouse Best Practice</h3>
+<p><strong>Bảng rộng</strong> chép thuộc tính dimension (tên khách, khu vực) vào từng dòng fact lúc ghi.</p>
+<table>
+<thead>
+<tr>
+<th>Được</th>
+<th>Mất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không cần JOIN khi đọc, nên query nhanh và RAM thấp</td>
+<td>Lưu trữ tăng (giảm nhiều nhờ nén và <code>LowCardinality</code>)</td>
+</tr>
+<tr>
+<td>Giữ đúng giá trị <strong>tại thời điểm</strong> sự kiện</td>
+<td>Khách đổi tên thì dòng cũ vẫn giữ tên cũ: đúng cho audit, sai cho báo cáo "theo tên hiện tại"</td>
+</tr>
+<tr>
+<td></td>
+<td>Sửa dimension hàng loạt thì phải viết lại fact (mutation, backfill)</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/data-modeling/denormalization" target="_blank" rel="noopener">denormalization</a>. Bảng rộng là lựa chọn mặc định tốt cho ClickHouse <strong>khi</strong> dimension ít đổi, hoặc khi cần giá trị tại thời điểm sự kiện.</p>
+<h3 id="12-star-schema-when-joins-are-acceptable">1.2 Star Schema (when JOINs are acceptable)</h3>
+<p>Fact chỉ giữ khóa (<code>customer_id</code>). Dimension nằm ở bảng riêng, JOIN hoặc tra lúc đọc.</p>
+<table>
+<thead>
+<tr>
+<th>Cách tra dimension</th>
+<th>Độ mới</th>
+<th>Chi phí</th>
+<th>Bẫy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>JOIN</code></td>
+<td>Luôn mới nhất</td>
+<td>Hash table của dimension trong RAM mỗi query</td>
+<td>Khóa dimension trùng làm nhân dòng fact</td>
+</tr>
+<tr>
+<td><strong>Dictionary</strong> + <code>dictGet</code></td>
+<td>Trễ theo chu kỳ làm mới (<code>LIFETIME</code>)</td>
+<td>Dimension nằm sẵn trong RAM, tra rất nhanh</td>
+<td>Không phải snapshot nhất quán với fact</td>
+</tr>
+<tr>
+<td><code>ASOF JOIN</code> theo thời gian</td>
+<td>Đúng tại thời điểm sự kiện</td>
+<td>Phải giữ lịch sử dimension</td>
+<td>Cần thiết kế bảng lịch sử (SCD)</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/concepts/dictionaries" target="_blank" rel="noopener">dictionaries</a>, <a href="#doc-query-execution--4-join">query execution mục 4</a>.</p>
+<h3 id="13-column-design-best-practices">1.3 Column Design Best Practices</h3>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Theo</th>
+<th>Bài chính</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ORDER BY</code></td>
+<td>Query quan trọng nhất; cột luôn có trong WHERE đặt trước</td>
+<td><a href="#doc-performance--1-primary-key-cong-cu-manh-nhat-chi-chon-uoc-mot-lan">performance mục 1</a></td>
+</tr>
+<tr>
+<td><code>PARTITION BY</code></td>
+<td>Retention và thao tác quản lý (thường theo tháng)</td>
+<td><a href="#doc-performance--3-partitioning-strategy">performance mục 3</a></td>
+</tr>
+<tr>
+<td>Kiểu dữ liệu</td>
+<td>Giữ nghĩa nguồn: Decimal cho tiền, <code>DateTime64</code> có múi giờ, <code>Nullable</code> khi NULL có nghĩa</td>
+<td><a href="#doc-sql">SQL/types</a></td>
+</tr>
+<tr>
+<td><code>LowCardinality</code></td>
+<td>Chuỗi dưới khoảng 10.000 giá trị</td>
+<td><a href="#doc-sql--11-lowcardinality-dictionary-encoding">SQL mục 1.1</a></td>
+</tr>
+<tr>
+<td>Codec</td>
+<td><code>Delta</code>/<code>DoubleDelta</code> + <code>ZSTD</code> cho thời gian và số tăng dần; đo trước</td>
+<td><a href="#doc-storage-internals--35-codec-bien-oi-truoc-khi-nen">storage mục 3.5</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-deduplication-strategies">2. Deduplication Strategies</h2>
+<p><span id="21-exactly-once-ingestion"></span></p>
+<h3 id="21-replay-safe-ingestion-va-pham-vi-bao-am">2.1 Replay-safe ingestion và phạm vi bảo đảm</h3>
+<p>"Exactly-once" ở mức hệ thống nghĩa là <strong>tác dụng</strong> của mỗi thay đổi nguồn xuất hiện đúng một lần trong <strong>kết quả query</strong>. Nó không có nghĩa là mỗi batch chỉ được gửi một lần. Retry là bình thường. Có ba tầng chống trùng, mỗi tầng một phạm vi:</p>
+<table>
+<thead>
+<tr>
+<th>Tầng</th>
+<th>Cơ chế</th>
+<th>Phạm vi</th>
+<th>Bài</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ghi</td>
+<td>Insert dedup theo hash hoặc token</td>
+<td>Retry y hệt, trong 1.000 block / 7 ngày</td>
+<td><a href="#doc-write-consistency--5-timeout-retry-va-insert-deduplication">write path mục 5</a></td>
+</tr>
+<tr>
+<td>Bảng</td>
+<td><code>ReplacingMergeTree(lsn, is_deleted)</code></td>
+<td>Mọi bản trùng của cùng khóa, không giới hạn thời gian; phải đọc <code>FINAL</code></td>
+<td><a href="#doc-engines--3-replacingmergetree-giu-phien-ban-moi-nhat">engines mục 3</a></td>
+</tr>
+<tr>
+<td>Pipeline</td>
+<td>Flink giữ state đã thấy</td>
+<td>Trong thời gian sống của state</td>
+<td>Mục 2.2</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Bẫy sổ ghi riêng (dedup ledger):</strong> ghi "đã xử lý batch X" vào một bảng khác, rồi ghi dữ liệu. Hai bước này không atomic. Crash sau khi ghi dữ liệu mà trước khi ghi sổ thì retry tạo trùng. Crash sau khi ghi sổ mà trước khi ghi dữ liệu thì dữ liệu mất. Timeline lỗi chi tiết ở <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/sink_protocol_storage.md">sink protocol</span>.</p>
+<h3 id="22-pre-deduplication-in-pipeline">2.2 Pre-deduplication in Pipeline</h3>
+<p>Flink có thể giữ state "LSN lớn nhất đã thấy theo khóa" và bỏ bản cũ hoặc bản trùng trước khi ghi. Nhưng:</p>
+<ul>
+<li>State có thời gian sống (TTL). Bản cũ đến sau khi state đã quên thì lọt qua.</li>
+<li>Restore Flink từ checkpoint cũ thì phát lại các bản đã ghi.</li>
+<li>Rescale đổi phân bố state.</li>
+</ul>
+<p>Vì vậy dedup ở Flink là <strong>tối ưu</strong>, không phải bảo đảm. Bảo đảm cuối cùng phải nằm ở bảng đích: version theo LSN nguồn cộng với <code>ReplacingMergeTree</code>.</p>
+<p><strong>Hai hướng thiết kế cho số liệu tổng hợp từ CDC:</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>A. Latest-state tại đích</th>
+<th>B. Delta có rút lại</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cách làm</td>
+<td>Bảng <code>ReplacingMergeTree</code>; tổng hợp tính từ bảng này (<code>FINAL</code>) theo lịch</td>
+<td>Flink giữ giá trị cũ, phát <code>-cũ, +mới</code> vào <code>SummingMergeTree</code></td>
+</tr>
+<tr>
+<td>Đúng khi replay</td>
+<td>Có: version quyết định</td>
+<td>Chỉ khi chống được delta trùng</td>
+</tr>
+<tr>
+<td>Độ trễ tổng hợp</td>
+<td>Bằng chu kỳ tính lại</td>
+<td>Gần thời gian thực</td>
+</tr>
+<tr>
+<td>Gánh nặng</td>
+<td>Query hay job tính lại</td>
+<td>State và giao thức ở Flink</td>
+</tr>
+</tbody>
+</table>
+<p>MV cộng thẳng mọi bản insert <strong>không</strong> là phương án nào trong hai cái trên (<a href="#doc-lifecycle-internals--1-incremental-mv-chi-nhin-thay-block-moi">lifecycle mục 1</a>).</p>
+<h2 id="3-kafka-clickhouse-pipeline">3. Kafka → ClickHouse Pipeline</h2>
+<h3 id="31-production-architecture">3.1 Production Architecture</h3>
+<p>Kiến trúc tham chiếu cho dự án:</p>
+<pre class="highlight"><code class="language-text">SQL Server 2022 ─CDC─→ Debezium ─→ Kafka ─→ Flink ─JDBC/HTTP 8123─→ ClickHouse
+                                                                      │
+  ┌───────────────────────────────────────────────────────────────────┤
+  ▼                                ▼                                  ▼
+orders_raw                     orders_latest                    revenue_daily
+MergeTree                      ReplacingMergeTree(lsn, deleted) AggregatingMergeTree
+mọi thay đổi, có lsn, op       ORDER BY (tenant_id, order_id)   tính từ orders_latest
+TTL 90 ngày (audit, rebuild)   đọc FINAL                        (refreshable MV)</code></pre>
+<table>
+<thead>
+<tr>
+<th>Bảng</th>
+<th>Trả lời câu hỏi</th>
+<th>Vì sao chọn engine này</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>orders_raw</code></td>
+<td>Lịch sử, đối soát, dựng lại hai bảng kia</td>
+<td>Append-only; nguồn để rebuild</td>
+</tr>
+<tr>
+<td><code>orders_latest</code></td>
+<td>Trạng thái hiện tại</td>
+<td>Version = LSN nguồn: replay hay đến sai thứ tự vẫn đúng</td>
+</tr>
+<tr>
+<td><code>revenue_daily</code></td>
+<td>Dashboard tổng hợp</td>
+<td>Tính từ bảng latest, nên không cộng trùng các bản update</td>
+</tr>
+</tbody>
+</table>
+<p>Phiên bản và JAR của pipeline chưa được ghim. Manifest và mục tiêu nằm ở <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/roadmap.md">roadmap pipeline</span>.</p>
+<h3 id="32-ngan-sach-o-tre-cho-p95-10-giay">3.2 Ngân sách độ trễ cho p95 ≤ 10 giây</h3>
+<p>Độ trễ từ commit tới lúc query thấy là <strong>tổng</strong> các tầng. Lập ngân sách trước, đo sau:</p>
+<table>
+<thead>
+<tr>
+<th>Tầng</th>
+<th>Ngân sách giả định</th>
+<th>Phụ thuộc vào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL Server commit → bảng CDC</td>
+<td>1–5 s</td>
+<td>Chu kỳ của capture job</td>
+</tr>
+<tr>
+<td>Debezium poll → Kafka</td>
+<td>≤ 1 s</td>
+<td><code>poll.interval.ms</code></td>
+</tr>
+<tr>
+<td>Flink buffer → INSERT</td>
+<td>≤ 1 s</td>
+<td>Ngưỡng tuổi của batch (<a href="#doc-ingestion-formats--2-batch-insert">ingestion mục 2</a>)</td>
+</tr>
+<tr>
+<td>INSERT → part commit</td>
+<td>≤ 0,5 s</td>
+<td>Kích thước batch, số partition</td>
+</tr>
+<tr>
+<td>Replica fetch (nếu đọc replica khác)</td>
+<td>≤ 1 s</td>
+<td>Mạng, tải merge</td>
+</tr>
+<tr>
+<td><strong>Tổng xấu nhất</strong></td>
+<td><strong>≈ 8,5 s</strong></td>
+<td>Còn khoảng 1,5 s dự phòng</td>
+</tr>
+</tbody>
+</table>
+<p>Hai điều rút ra: ngân sách <strong>rất chật</strong>, và tầng CDC của SQL Server thường chiếm phần lớn. Đo thật bằng <strong>probe</strong>: định kỳ ghi một dòng đánh dấu vào SQL Server, ghi thời điểm commit, rồi poll ClickHouse cho tới khi thấy dòng đó. Không dùng thời gian JDBC trả OK, hay <code>absolute_delay</code> của replica, làm số đo thay thế.</p>
+<h3 id="33-production-kafka-integration">3.3 Production Kafka Integration</h3>
+<table>
+<thead>
+<tr>
+<th>Đường</th>
+<th>Ai giữ tiến độ</th>
+<th>Khi chọn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flink JDBC → HTTP (dự án đang dùng)</td>
+<td>Flink checkpoint</td>
+<td>Cần biến đổi, dedup hay giữ state phức tạp</td>
+</tr>
+<tr>
+<td>Kafka table engine + MV</td>
+<td>ClickHouse consumer group</td>
+<td>Ánh xạ đơn giản, không cần thêm hệ thống</td>
+</tr>
+<tr>
+<td>Kafka Connect sink</td>
+<td>Connect offset</td>
+<td>Đã có hạ tầng Connect</td>
+</tr>
+</tbody>
+</table>
+<p>Mỗi đường có giao thức ghi và replay khác nhau. Không chuyển bảo đảm của đường này sang đường kia chỉ vì cùng tên "Kafka". Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/integrations/kafka" target="_blank" rel="noopener">Kafka engine</a>, <a href="https://clickhouse.com/docs/integrations/java/jdbc-v2" target="_blank" rel="noopener">JDBC</a>.</p>
+<h3 id="34-error-handling">3.4 Error Handling</h3>
+<p><strong>DLQ</strong> (dead letter queue) giữ bản ghi không xử lý được. Mỗi bản ghi trong DLQ cần: khóa, vị trí nguồn (LSN, offset), phiên bản schema, lý do lỗi, payload (theo quyền truy cập dữ liệu).</p>
+<p>Khi xử lý lại DLQ: bản ghi giữ <strong>LSN gốc</strong>. Đừng gán thời gian hay version mới, nếu không bản cũ sẽ đè bản mới hơn. Đối soát sau đó phải kiểm tra <strong>thiếu, thừa, trạng thái mới nhất, dòng đã xóa và tổng theo nhóm</strong>. Số dòng bằng nhau chưa chứng minh dữ liệu giống nhau.</p>
+<h2 id="4-s3-tiered-storage-data-lake">4. S3 Tiered Storage &amp; Data Lake</h2>
+<h3 id="41-hot-cold-archive-tiering">4.1 Hot-Cold-Archive Tiering</h3>
+<pre class="highlight"><code class="language-sql">-- storage_policy 'tiered' được định nghĩa trong config: volume 'hot' (SSD) và 'cold' (S3 disk)
+CREATE TABLE events (...) ENGINE = MergeTree
+ORDER BY (tenant_id, event_time)
+TTL event_time + INTERVAL 30 DAY TO VOLUME 'cold',
+    event_time + INTERVAL 2 YEAR DELETE
+SETTINGS storage_policy = 'tiered';</code></pre>
+<p>Part cũ hơn 30 ngày được chuyển sang S3 ở nền. Query đọc part trên S3 <strong>trong suốt</strong>, nhưng chậm hơn và tốn phí request. Cấu hình cache cục bộ cho S3 disk để giảm phí và độ trễ cho lần đọc lặp lại.</p>
+<table>
+<thead>
+<tr>
+<th>Được</th>
+<th>Trả giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Giá mỗi GB thấp hơn nhiều</td>
+<td>Phí mỗi request GET/PUT; đọc chậm hơn; merge trên S3 tốn request</td>
+</tr>
+<tr>
+<td>Dung lượng gần như vô hạn</td>
+<td>Phụ thuộc mạng; cần quyền bucket, lifecycle rule và khóa</td>
+</tr>
+</tbody>
+</table>
+<p>So sánh chi phí phải tính cả <strong>request</strong> và <strong>truyền dữ liệu</strong>, không chỉ giá lưu trữ. Nguồn: <a href="https://clickhouse.com/docs/operations/storing-data" target="_blank" rel="noopener">storage</a>.</p>
+<h3 id="42-s3-as-data-lake-external-tables">4.2 S3 as Data Lake (external tables)</h3>
+<pre class="highlight"><code class="language-sql">SELECT count() FROM s3('https://bucket.s3.amazonaws.com/lake/events/*.parquet', 'Parquet');</code></pre>
+<p>Đọc file Parquet trên S3 bằng table function <strong>khác hẳn</strong> S3 disk. Ở đây ClickHouse chỉ đọc file, không quản lý part, không có index thưa, không merge. Dùng để khám phá, nạp vào bảng MergeTree, hay query thỉnh thoảng. Không đặt access key trong câu query, vì sẽ vào log. Dùng <strong>named collection</strong> để giữ credential. Nguồn: <a href="https://clickhouse.com/docs/reference/functions/table-functions/s3" target="_blank" rel="noopener">S3 table function</a>, <a href="https://clickhouse.com/docs/operations/named-collections" target="_blank" rel="noopener">named collections</a>.</p>
+<h2 id="5-integration-dbt-superset-spark">5. Integration – dbt, Superset, Spark</h2>
+<p><span id="51-dbt-clickhouse"></span>
+<span id="52-apache-superset"></span>
+<span id="53-spark-clickhouse"></span></p>
+<table>
+<thead>
+<tr>
+<th>Công cụ</th>
+<th>Điểm cần kiểm tra</th>
+<th>Bẫy hay gặp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>dbt</strong></td>
+<td>Chiến lược incremental, cách xử lý <code>unique_key</code>, full refresh</td>
+<td><code>unique_key</code> không tạo ràng buộc duy nhất trong ClickHouse; incremental có thể tạo trùng nếu không dùng engine thay thế</td>
+</tr>
+<tr>
+<td><strong>Superset / BI</strong></td>
+<td>Driver, múi giờ, cache, user và row policy, timeout</td>
+<td>Dùng một service user cho mọi tenant thì cách ly bằng row policy mất tác dụng (<a href="#doc-security--42-bay-lon-nhat-user-khong-co-policy-thay-moi-dong">security mục 4.2</a>)</td>
+</tr>
+<tr>
+<td><strong>Spark</strong></td>
+<td>Batch ghi, retry task, speculation, ánh xạ decimal và thời gian</td>
+<td>Task bị retry hoặc chạy speculation ghi hai lần; cần dedup ở đích</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/integrations/dbt" target="_blank" rel="noopener">dbt</a>, <a href="https://clickhouse.com/docs/integrations/superset" target="_blank" rel="noopener">Superset</a>, <a href="https://clickhouse.com/docs/integrations/apache-spark" target="_blank" rel="noopener">Spark</a>. Với mỗi tích hợp, viết test "retry rồi đếm" thay vì chỉ kiểm tra job báo thành công.</p>
+<h2 id="6-multi-tenancy-patterns">6. Multi-tenancy Patterns</h2>
+<h3 id="61-schema-per-tenant-vs-shared-table">6.1 Schema-per-Tenant vs Shared Table</h3>
+<p>So sánh đầy đủ ba mô hình (bảng chung + row policy, database riêng, cluster riêng) và bộ deny test nằm ở <a href="#doc-security--11-trade-offs-best-practices">security mục 11</a>. Từ góc độ storage:</p>
+<ul>
+<li><strong>Bảng chung:</strong> <code>tenant_id</code> đứng đầu <code>ORDER BY</code>, nên query của một tenant đọc ít. <strong>Không</strong> partition theo tenant.</li>
+<li><strong>Bảng riêng mỗi tenant:</strong> 1.000 tenant × 12 tháng = 12.000 partition, mỗi partition có nhiều part. Merge và metadata tăng theo số bảng, nên mô hình này hợp với hàng chục tới hàng trăm tenant, không hợp hàng nghìn.</li>
+</ul>
+<h3 id="62-quota-resource-limits">6.2 Quota &amp; Resource Limits</h3>
+<table>
+<thead>
+<tr>
+<th>Công cụ</th>
+<th>Chặn được</th>
+<th>Không chặn được</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_memory_usage</code>, <code>max_execution_time</code> (profile)</td>
+<td>Một query quá lớn</td>
+<td>Nhiều query vừa phải chạy cùng lúc</td>
+</tr>
+<tr>
+<td>Quota theo giờ</td>
+<td>Tổng sử dụng của một tenant</td>
+<td>Một tenant chiếm CPU trong lúc còn quota</td>
+</tr>
+<tr>
+<td><code>max_concurrent_queries_for_user</code></td>
+<td>Số query đồng thời</td>
+<td>Một query nặng</td>
+</tr>
+<tr>
+<td>Workload scheduling (resource, workload)</td>
+<td>Chia CPU và I/O theo trọng số</td>
+<td>Cần cấu hình riêng; thử trên phiên bản đang chạy</td>
+</tr>
+</tbody>
+</table>
+<p>Tách ingest và query lên replica khác nhau (ghi vào một replica, dashboard đọc replica kia) là cách thô nhưng hiệu quả để query nặng không làm chậm ghi.</p>
+<h2 id="7-cost-optimization">7. Cost Optimization</h2>
+<h3 id="71-storage-optimization">7.1 Storage Optimization</h3>
+<pre class="highlight"><code class="language-sql">SELECT table,
+       formatReadableSize(sum(data_compressed_bytes))   AS compressed,
+       formatReadableSize(sum(data_uncompressed_bytes)) AS raw,
+       round(sum(data_uncompressed_bytes) / sum(data_compressed_bytes), 1) AS ratio
+FROM system.parts WHERE active GROUP BY table ORDER BY sum(data_compressed_bytes) DESC;</code></pre>
+<p>Dung lượng thật = (bảng + projection + bảng MV) × số replica + backup. Các đòn bẩy theo thứ tự thường hiệu quả: (1) retention đúng nhu cầu (TTL, <code>DROP PARTITION</code>); (2) kiểu dữ liệu hẹp hơn và <code>LowCardinality</code>; (3) codec cho cột lớn; (4) tầng S3 cho dữ liệu lạnh; (5) bỏ projection hay MV không ai dùng.</p>
+<p><strong>Đừng xóa bảng thô trước khi chứng minh mọi bảng dẫn xuất dựng lại được</strong> trong RPO/RTO yêu cầu. Bảng thô là đường lui duy nhất khi phát hiện MV sai.</p>
+<h3 id="72-compute-optimization">7.2 Compute Optimization</h3>
+<p><strong>Mô hình bắt kịp sau sự cố.</strong> Pipeline dừng 1 giờ, tốc độ đến λ = 10.000 dòng/s, nên tồn đọng 36 triệu dòng. Năng lực xử lý tối đa μ = 15.000 dòng/s.</p>
+<pre class="highlight"><code class="language-text">Thời gian bắt kịp = tồn đọng / (μ − λ) = 36.000.000 / 5.000 = 7.200 s = 2 giờ</code></pre>
+<p>Nếu μ chỉ là 11.000 dòng/s thì mất 10 giờ. Nếu μ ≤ λ thì <strong>không bao giờ</strong> bắt kịp. Hai bài học: (1) dự phòng năng lực ghi (μ/λ) quyết định thời gian phục hồi; (2) trong lúc bắt kịp, batch lớn hơn nên số part ít hơn, nhưng merge vẫn phải xử lý thêm lượng dữ liệu tồn đọng. Đây là mô hình để ước lượng, không thay cho phép đo.</p>
+<p>Chi phí compute bền vững = query + ingest + <strong>merge và mutation nền</strong> + bắt kịp + backup. Đo cả phần nền, không chỉ query.</p>
+<h2 id="8-real-world-use-cases">8. Real-world Use Cases</h2>
+<p><span id="81-web-analytics-yandexmetrica-style"></span>
+<span id="82-log-analytics-elasticsearch-alternative"></span>
+<span id="83-time-series-metrics"></span>
+<span id="84-fraud-detection"></span></p>
+<table>
+<thead>
+<tr>
+<th>Bài toán</th>
+<th>Thiết kế điển hình</th>
+<th>Câu hỏi quyết định</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Web analytics</strong></td>
+<td>Bảng event rộng, <code>ORDER BY (site_id, toDate(ts), user_id)</code>, MV tổng hợp theo giờ, <code>uniq</code> cho số user</td>
+<td>Event trùng (retry của SDK) có làm tăng đếm không? Funnel xử lý event cùng timestamp thế nào?</td>
+</tr>
+<tr>
+<td><strong>Log analytics</strong></td>
+<td><code>ORDER BY (service, ts)</code>, <code>tokenbf_v1</code> cho message, TTL 30 ngày, tầng S3</td>
+<td>Từ khóa hay tìm có hiếm không (bloom chỉ có ích với giá trị hiếm)? Log có PII không?</td>
+</tr>
+<tr>
+<td><strong>Time-series metrics</strong></td>
+<td><code>ORDER BY (metric, tags_hash, ts)</code>, codec <code>DoubleDelta</code>/<code>Gorilla</code>, TTL rollup</td>
+<td>Dữ liệu đến muộn có được tính lại không? Bucket theo múi giờ nào?</td>
+</tr>
+<tr>
+<td><strong>Fraud gần thời gian thực</strong></td>
+<td>Feature từ MV, dictionary cho danh sách đen</td>
+<td>Độ trễ có đủ cho quyết định chặn không? Hay ClickHouse chỉ phục vụ phân tích sau?</td>
+</tr>
+</tbody>
+</table>
+<p>Đây là điểm xuất phát, không phải công thức. Mỗi dự án phải tự lập workload và ràng buộc, rồi bảo vệ lựa chọn bằng phép thử (<a href="#doc-reasoning-cases">tình huống phân tích</a>).</p>
+<h2 id="trade-offs-summary">Trade-offs Summary</h2>
+<p>Mọi thay đổi lớn (schema, engine, nâng cấp, backfill) theo một khuôn:</p>
+<pre class="highlight"><code class="language-text">1. Kết quả đúng nào KHÔNG được vi phạm?
+2. Ít nhất hai phương án; mỗi phương án chuyển chi phí đi đâu?
+3. Dự đoán tác động; phép đo nào sẽ BÁC BỎ dự đoán?
+4. Thử ở phạm vi nhỏ; tiêu chí đạt và tiêu chí dừng
+5. Đường lui: rollback cấu hình KHÔNG sửa được dữ liệu đã ghi sai → cần đối soát hoặc rebuild
+6. Điều kiện nào khiến phải xem lại quyết định?</code></pre>
+<p>Sau mọi thay đổi, đối soát cả reader cũ và mới, và mọi bảng dẫn xuất (MV, dictionary, cache) còn giữ trạng thái cũ.</p>
+<h2 id="9-feynman-va-capstone">9. Feynman và capstone</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Vẽ kiến trúc ở mục 3.1 và giải thích cho đồng nghiệp vì sao cần <strong>ba</strong> bảng chứ không phải một.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. Nghĩa dữ liệu ở đầu bài, dedup ở mục 2, ngân sách độ trễ ở mục 3.2, chi phí ở mục 7.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> khách hàng đổi tên. Báo cáo doanh thu tháng trước dùng bảng rộng (tên đã chép vào fact) hiển thị tên nào? Dùng dictionary thì sao?</li>
+<li><strong>Bác bỏ:</strong> "Có 3 replica rồi, không cần giữ bảng thô <code>orders_raw</code>."</li>
+<li><strong>Đổi điều kiện:</strong> TTL của <code>orders_raw</code> là 7 ngày. Phát hiện MV <code>revenue_daily</code> sai từ 30 ngày trước. Sửa được không?</li>
+<li><strong>Ước lượng:</strong> Kafka giữ 3 ngày. Flink chết 6 giờ vào cuối tuần, λ = 8.000 dòng/s, μ = 12.000 dòng/s. Bao lâu bắt kịp? Có mất dữ liệu không?</li>
+<li><strong>Capstone:</strong> thiết kế hệ thống báo cáo cho bảng <code>payments</code> của SQL Server: (a) trạng thái từng giao dịch, (b) doanh thu theo giờ, (c) đối soát với ngân hàng hằng ngày, (d) p95 ≤ 10 giây, (e) khách hàng chỉ xem dữ liệu của mình.</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Bảng rộng:</strong> tên <strong>cũ</strong>, tức tên lúc giao dịch xảy ra. <strong>Dictionary:</strong> tên <strong>mới</strong> (sau chu kỳ làm mới). Không cái nào "đúng" sẵn: kế toán thường cần tên lúc giao dịch, còn CRM cần tên hiện tại. Chốt nghĩa với người dùng báo cáo rồi mới chọn.</li>
+<li><strong>Sai.</strong> Replica bảo vệ khỏi mất máy, không bảo vệ khỏi <strong>logic sai</strong>. Phát hiện MV hay bảng latest sai thì chỉ có bảng thô (hoặc replay từ Kafka nếu còn trong retention) mới dựng lại được. Replica sao chép cả lỗi (<a href="#doc-operations--44-replica-khong-phai-backup">operations mục 4.4</a>).</li>
+<li><strong>Không, chỉ từ ClickHouse.</strong> Dữ liệu thô 30 ngày trước đã bị TTL xóa. Lựa chọn: replay từ Kafka (nếu retention ≥ 30 ngày), dựng lại từ SQL Server (snapshot mới cộng đối soát), hoặc chấp nhận sai và ghi nhận. Bài học: retention của bảng thô phải ≥ <strong>thời gian tối đa để phát hiện lỗi</strong> cộng thời gian sửa.</li>
+<li>Tồn đọng = 8.000 × 6 × 3.600 = 172,8 triệu dòng. Bắt kịp = 172.800.000 / (12.000 − 8.000) = 43.200 s = <strong>12 giờ</strong>. Không mất dữ liệu, vì 6 giờ dừng cộng 12 giờ bắt kịp vẫn trong 3 ngày retention của Kafka. Nhưng dashboard trễ dần trong suốt 12 giờ đó, và merge phải xử lý thêm tải. Nếu Flink dừng 2 ngày thì tổng thời gian vượt retention, và mất dữ liệu. Cần cảnh báo sớm khi consumer lag tăng.</li>
+<li>Gợi ý: <strong>(a)</strong> <code>payments_latest</code> là <code>ReplacingMergeTree(lsn, is_deleted)</code>, <code>ORDER BY (merchant_id, payment_id)</code>, đọc <code>FINAL</code>. <strong>(b)</strong> <code>revenue_hourly</code> là refreshable MV mỗi 1–5 phút tính từ <code>payments_latest</code>; nếu cần dưới 10 giây thì dùng delta có state ở Flink, đổi lại phải chống trùng delta. <strong>(c)</strong> <code>payments_raw</code> (MergeTree, giữ ≥ 90 ngày) làm nguồn đối soát, so tổng theo ngày với file ngân hàng. <strong>(d)</strong> Ngân sách độ trễ như mục 3.2, probe đo end-to-end, batch Flink có ngưỡng tuổi 1 giây, <code>insert_quorum</code> nếu không được mất giao dịch đã ghi. <strong>(e)</strong> Row policy theo <code>merchant_id</code> trên <strong>cả ba</strong> bảng, <code>users_without_row_policies_can_read_rows = false</code>, bộ deny test (<a href="#doc-security--11-trade-offs-best-practices">security mục 11</a>). <strong>(d) còn thiếu một điều kiện:</strong> <code>insert_quorum</code> chỉ có ở bảng replicated, nên phải dùng <code>ReplicatedMergeTree</code>.</li>
+</ol>
+<p><strong>Điều kiện đổi thiết kế:</strong> nếu (b) cần dưới 10 giây <strong>và</strong> không giữ được state ở Flink, thì phải tổng hợp <strong>lúc đọc</strong> trên <code>payments_latest</code> bằng <code>FINAL</code>. Đừng định tăng tốc bằng projection: projection <strong>không được dùng</strong> khi query có <code>FINAL</code> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/QueryPlan/Optimizations/projectionsCommon.cpp#L46" target="_blank" rel="noopener">projectionsCommon.cpp</a>), còn bỏ <code>FINAL</code> thì aggregate projection tính trên từng part và <strong>cộng cả version cũ</strong>. Ngoài ra, tạo projection trên <code>ReplacingMergeTree</code> mặc định bị từ chối (<code>deduplicate_merge_projection_mode = throw</code>). Các cách tăng tốc đúng: giới hạn phạm vi <code>FINAL</code> bằng partition và điều kiện trên key (ví dụ chỉ hôm nay), rồi đo chi phí; hoặc thêm một bảng <code>AggregatingMergeTree</code> theo <code>payment_id</code>, giữ <code>argMaxState(tuple(amount, is_deleted, event_hour), lsn)</code>. Khi đọc: <code>argMaxMerge</code> theo <code>payment_id</code> để lấy <strong>bản mới nhất</strong>, lọc <code>is_deleted = 0</code>, <strong>rồi</strong> mới <code>sum(amount)</code> theo giờ. Phải giữ <code>is_deleted</code> trong tuple: nếu chỉ giữ <code>amount</code>, bản ghi xóa (có <code>lsn</code> lớn nhất) vẫn bị cộng vào doanh thu. Chi phí: mỗi lần đọc vẫn phải gộp một dòng cho mỗi payment, nên chỉ nhanh hơn <code>FINAL</code> khi bảng này nhỏ hơn hẳn bảng gốc (ít cột hơn, đã gộp bớt version).</p>
+<p><strong>Bước 4.</strong> Viết lại thiết kế capstone của bạn theo khuôn ở mục "Trade-offs Summary". Sau đó giảm RTO yêu cầu xuống một nửa, và tìm xem phần nào của thiết kế phải đổi.</p>
+</details>

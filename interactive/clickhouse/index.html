@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClickHouse từ đầu</title>
+<meta name="claude:search" content="Khóa học ClickHouse tương tác bằng tiếng Việt: bảy chương, mỗi chương là một sơ đồ người học bấm qua từng bước, từ lưu trữ theo cột, part và merge, index thưa, ý nghĩa của OK khi INSERT, replica và Keeper, GROUP BY và JOIN, tới trạng thái mới nhất và tổng hợp. Có phần thử tay, số đo thật và câu hỏi dự đoán. Giống một khóa học system design dạng sơ đồ động.">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#ece8e2);--panel:light-dark(#fff,#221f1c);
+ --mute:light-dark(#625c56,#a8a199);--soft:light-dark(#d6d1ca,#34302c);
+ --acc:light-dark(#c8371e,#ec6a4f);--accbg:light-dark(#f6ddd6,#3a221c);--ok:light-dark(#2f6b3a,#7fc08a);--warn:light-dark(#9a6a00,#e0b44c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,52px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 10px;font-weight:700}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.1;margin:0 0 12px}
+h3{font-size:19px;margin:0 0 6px;line-height:1.25}
+p{margin:0 0 12px;max-width:68ch}
+.lede{color:var(--mute);font-size:17px}
+.muted{color:var(--mute)}.small{font-size:14px}
+a{color:var(--acc)}
+code{font-size:.92em;overflow-wrap:anywhere}
+button,input,select{font:inherit}
+button{min-height:44px;padding:0 16px;border:2px solid var(--ink);background:var(--panel);color:var(--ink);border-radius:8px;cursor:pointer;font-weight:600}
+button:hover{background:var(--soft)}
+button.pri{background:var(--ink);color:var(--bg)}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+select{min-height:44px;font-size:16px;padding:0 10px;border:2px solid var(--ink);border-radius:8px;background:var(--panel);color:var(--ink)}
+.top{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.top a{color:var(--ink);text-decoration:none;font-weight:700}
+.nav{display:flex;gap:6px;overflow-x:auto;padding-block:4px}
+.nav a{flex:none;font-weight:600;font-size:14px;padding:8px 10px;border-radius:6px;color:var(--ink);text-decoration:none}
+.nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
+.crumb{color:var(--mute);font-size:14px}.crumb a{color:var(--mute)}
+.chapters{display:grid;gap:10px}
+.chap{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:16px;align-items:center;background:var(--panel);border:2px solid var(--ink);border-radius:12px;padding:14px 18px;color:var(--ink);text-decoration:none}
+.chap:hover{background:var(--accbg)}
+.chap .num{font-size:34px;font-weight:700;color:var(--acc);line-height:1}
+.stage{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:860px){.stage{grid-template-columns:minmax(0,1fr)}}
+.fig{margin:0;background:var(--panel);border:2px solid var(--ink);border-radius:12px;padding:12px}
+.fig svg{display:block;width:100%;height:auto;color:var(--ink)}
+.side{display:flex;flex-direction:column;gap:14px}
+.dots{display:flex;flex-wrap:wrap;gap:6px}
+.dots button{min-width:44px;padding:0 8px}
+.dots button[aria-current=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.stepno{color:var(--acc);font-weight:700;margin:0}
+.trap{border-left:4px solid var(--acc);padding:6px 0 6px 12px}
+.trap b{color:var(--acc)}
+.src{color:var(--mute);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dark{background:var(--ink);color:var(--bg)}
+.dark .lede,.dark .note{color:light-dark(#bdb6ad,#5a544e)}
+.dark a{color:light-dark(#ff8a70,#c8371e)}
+.dark button{border-color:var(--bg);background:transparent;color:var(--bg)}
+.dark button.pri{background:var(--bg);color:var(--ink)}
+.dark button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.dark select{border-color:var(--bg)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:24px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-weight:600;margin-top:10px}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600;margin:0}
+.val{font-variant-numeric:tabular-nums;color:var(--acc);font-weight:700}
+.big{font-size:clamp(28px,4vw,44px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.status{font-size:22px;font-weight:700;margin:8px 0}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.card{background:var(--panel);border:2px solid var(--ink);border-radius:12px;padding:16px;color:var(--ink)}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) minmax(0,9em);gap:12px;align-items:center}
+.bar .track{display:block;height:26px;background:var(--soft);border-radius:4px;overflow:hidden}
+.bar .fill{display:block;height:100%;background:var(--acc)}
+.bar .num{font-variant-numeric:tabular-nums}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) minmax(0,8em)}.bar .track{grid-column:1/-1;order:3}}
+details{background:var(--panel);border:2px solid var(--ink);border-radius:12px;padding:12px 16px;margin-bottom:12px;color:var(--ink)}
+summary{cursor:pointer;font-weight:700;min-height:28px}
+details[open] summary{margin-bottom:8px}
+.note{font-size:13px;color:var(--mute)}
+.kbd{border:1px solid var(--mute);border-radius:4px;padding:0 5px;font-size:13px}
+.pager{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-weight:700}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--soft);vertical-align:top}
+th{font-size:14px}
+.yes{color:var(--ok);font-weight:700}.no{color:var(--acc);font-weight:700}.mid{color:var(--warn);font-weight:700}
+.chipx{display:inline-block;padding:4px 10px;border-radius:14px;background:var(--accbg);color:var(--ink);margin:2px;font-size:14px}
+.term{all:unset;cursor:pointer;border-bottom:2px dotted var(--acc);color:inherit;font:inherit}
+.term:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#tip{position:absolute;z-index:20;background:var(--panel);color:var(--ink);border:2px solid var(--ink);border-radius:10px;padding:12px 14px;box-shadow:0 8px 24px rgb(0 0 0/.18);font-size:15px}
+#tip p{margin:0 0 8px}#tip button{min-height:36px;padding:0 12px}
+.guide{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;background:var(--panel);border:2px solid var(--ink);border-radius:12px;padding:14px 18px;margin-top:8px}
+.guide ul{margin:6px 0 0;padding-left:20px}.guide li{margin-bottom:4px}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px}
+.doclist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
+.doclist a{display:block;padding:10px 12px;border:2px solid currentColor;border-radius:8px;color:inherit;text-decoration:none;font-weight:600}
+.doclist a:hover{background:var(--acc);border-color:var(--acc);color:#fff}
+.nextq{border-color:var(--acc)}
+.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:700;text-decoration:none}
+.reader{display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr);gap:32px;align-items:start}
+@media(max-width:900px){.reader{grid-template-columns:minmax(0,1fr)}.toc{max-height:none!important;position:static!important}}
+.toc{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;font-size:14px;border-right:2px solid var(--soft);padding-right:12px}
+.toc a{display:block;padding:4px 0;color:var(--ink);text-decoration:none}.toc a:hover{color:var(--acc)}.toc a.l3{padding-left:14px;color:var(--mute)}
+.doc{max-width:78ch}
+.doc h1{margin-top:0}.doc h2{margin-top:32px;padding-top:8px;border-top:2px solid var(--soft)}.doc h3{margin-top:24px}
+.doc :is(h1,h2,h3).hit{background:var(--accbg);box-shadow:-8px 0 0 var(--accbg),8px 0 0 var(--accbg);border-radius:4px}
+.doc pre{background:var(--panel);border:1px solid var(--soft);border-radius:8px;padding:12px;overflow-x:auto;font-size:14px}
+.doc code{background:var(--soft);padding:1px 4px;border-radius:4px}.doc pre code{background:none;padding:0}
+.doc blockquote{margin:0 0 12px;padding:8px 14px;border-left:4px solid var(--acc);background:var(--panel)}
+.doc ul,.doc ol{padding-left:22px}.doc li{margin-bottom:4px}
+.doc .ext{border-bottom:1px dashed var(--mute);cursor:help}
+.doc details{margin:12px 0}
+.anim{animation:pop .45s ease-out both}
+@keyframes pop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.anim{animation:none}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-block:14px;border-bottom:2px solid var(--ink)">
+  <div class="wrap top">
+    <a href="#home">ClickHouse từ đầu</a>
+    <nav class="nav" id="nav" aria-label="Các chương"></nav>
+  </div>
+</header>
+<main id="view"><p class="band">Đang tải khóa học…</p></main>
+
+<script src="lib.js"></script>
+<script src="chapters/c1-columns.js"></script>
+<script src="chapters/c2-parts.js"></script>
+<script src="chapters/c3-index.js"></script>
+<script src="chapters/c4-ack.js"></script>
+<script src="chapters/c5-replica.js"></script>
+<script src="chapters/c6-groupby.js"></script>
+<script src="chapters/c7-latest.js"></script>
+<script>
+{
+  const nav = document.getElementById('nav');
+  const draw = () => {
+    const id = location.hash.slice(1);
+    nav.innerHTML = CH.map((c, i) => `<a href="#${c.id}"${c.id === id ? ' aria-current="page"' : ''}>${i + 1}. ${L.esc(c.short)}</a>`).join('');
+  };
+  addEventListener('hashchange', draw); draw();
+}
+</script>
+<script src="app.js"></script>
+</body>
+</html>

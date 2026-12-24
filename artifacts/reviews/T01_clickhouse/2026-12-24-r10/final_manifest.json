@@ -1,0 +1,218 @@
+{
+  "schema": "final-manifest-v1",
+  "round": 10,
+  "date": "2026-12-24",
+  "verdict": "accepted_docs",
+  "post_review_changes": "Fixed R10-F01..F09 after the accepted_docs verdict, without a recheck round: c3 E3 wording, c7 MV sums tombstones, c1 step-5 diagram spread per tenant, c4 replica/Keeper intro + need, refs keeps ranges, Xem lại via refs with Bước N step links, snapshot keeps every chapter state, no Google Fonts, typo. smoke.js extended (Xem lại links, step links, no external resources).",
+  "checks": {
+    "unittest": "Ran 41 tests, OK",
+    "node_check": "all JS OK",
+    "smoke": "NO ERRORS; 127 course links, 459 in-doc links, 95 term buttons"
+  },
+  "files": [
+    {
+      "path": "interactive/clickhouse/app.js",
+      "sha256": "a97b9db1afea18bec5118f894a81d57f0131757a8b41d9c566fd04c7d5821f51",
+      "reviewed_sha256": "e3810bbe44f5fdf25962f3557e37c521b21e70992f2dc84c62bafc7e61145fdc",
+      "changed_after_review": true
+    },
+    {
+      "path": "interactive/clickhouse/build_docs.py",
+      "sha256": "c0ed851be4e09f2ff81767ffa0dc9b78484df34b3d604d7dab15334b989ff753",
+      "reviewed_sha256": "c0ed851be4e09f2ff81767ffa0dc9b78484df34b3d604d7dab15334b989ff753",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c1-columns.js",
+      "sha256": "1969137b3331d63d1926ccfb497e01b23f813dfb393f24fa259311e845b03f51",
+      "reviewed_sha256": "cd6d27ef866b72421bb393db12fb039877ccfba967943694157a3e844f253b2e",
+      "changed_after_review": true
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c2-parts.js",
+      "sha256": "d08d40aed6f1907bc3abccc5f2931c545696750f11a7c2eef08bcb378da6fef4",
+      "reviewed_sha256": "5ecbd4deb05eb7dce4632d53c3b3d5dc21c7f732df6996a406f0c70f8d57ea1e",
+      "changed_after_review": true
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c3-index.js",
+      "sha256": "7eed0ce18bb5132e67474b6860532bc08bf8613123891cebee5a97131e88a01d",
+      "reviewed_sha256": "71b2cbd9255606a7ffa0dcd3cd8fa56bf471d12956bd731b0254266673172933",
+      "changed_after_review": true
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c4-ack.js",
+      "sha256": "136c7fcc87de4b553b9b9e40f3c9def87fcf05d10c827faa2b5661661d6f2962",
+      "reviewed_sha256": "044a58dfaac633e6a33ff596af5225778d6db29a1bb72b283aac04cde6dfff1b",
+      "changed_after_review": true
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c5-replica.js",
+      "sha256": "89d0efc0283b2071dc800c9c44634710113df273a381d7a9f124dea789233d5f",
+      "reviewed_sha256": "9a520549051e415b858ac2be7585054796d4e60f9f84da60475d839e5d8fc019",
+      "changed_after_review": true
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c6-groupby.js",
+      "sha256": "fad63e38db200f19e4fd1042c4adb47811bb8985fb237900ae67fe3c29f72614",
+      "reviewed_sha256": "9b0afda6d9aba7c28f17d1013414136752c617aeaa7e5ac1775d7d900c1df5d1",
+      "changed_after_review": true
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c7-latest.js",
+      "sha256": "a81f973c739058527fde9e954374257eb5b394199f36813a61fbe8c9218cf549",
+      "reviewed_sha256": "bdb5efc5aa10e0461e813fa64ac89d80cdc91d4150bdf13624dd314c657bf9a3",
+      "changed_after_review": true
+    },
+    {
+      "path": "interactive/clickhouse/docs/cluster-internals.html",
+      "sha256": "2a752f4d3584cd0d6276d44fc725bfef51b588cff054501189bccee20e169f81",
+      "reviewed_sha256": "2a752f4d3584cd0d6276d44fc725bfef51b588cff054501189bccee20e169f81",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/engines.html",
+      "sha256": "d83320cdd182206d706165f110d49d90214f50e90b95709d98af92d80e94e7bf",
+      "reviewed_sha256": "d83320cdd182206d706165f110d49d90214f50e90b95709d98af92d80e94e7bf",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/functions.html",
+      "sha256": "d5a374261b629cc46c80258130c5bbe08b431f40265bdf04f50323f899706377",
+      "reviewed_sha256": "d5a374261b629cc46c80258130c5bbe08b431f40265bdf04f50323f899706377",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/fundamentals.html",
+      "sha256": "b5259b286769e33fbea91a90a5817ed879f096f4afc231c05cf3d6e11a5a7cd1",
+      "reviewed_sha256": "b5259b286769e33fbea91a90a5817ed879f096f4afc231c05cf3d6e11a5a7cd1",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/glossary.html",
+      "sha256": "3cb66b4b3feee7b0d8a3e32c8544e114aca673fc1bede1e1fb21928840cd5289",
+      "reviewed_sha256": "3cb66b4b3feee7b0d8a3e32c8544e114aca673fc1bede1e1fb21928840cd5289",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/index.json",
+      "sha256": "1d753023f1214c9346c118af0a1dfad0d88ca4cb31978f944e941918603f77db",
+      "reviewed_sha256": "1d753023f1214c9346c118af0a1dfad0d88ca4cb31978f944e941918603f77db",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/ingestion-formats.html",
+      "sha256": "cf5f1e39d382d935c305b52288f360ea40b5755c76378c3676900863b0620fd4",
+      "reviewed_sha256": "cf5f1e39d382d935c305b52288f360ea40b5755c76378c3676900863b0620fd4",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/internals-lab.html",
+      "sha256": "eddaa2c128de8f00514d2571f15b8f9bdca7ad76121e36b702179bca3b55241a",
+      "reviewed_sha256": "eddaa2c128de8f00514d2571f15b8f9bdca7ad76121e36b702179bca3b55241a",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/lifecycle-internals.html",
+      "sha256": "a84415795cb5ff77073d7314e6ca00fa1714d8347f6ccdc244c7a2d1510fdadb",
+      "reviewed_sha256": "a84415795cb5ff77073d7314e6ca00fa1714d8347f6ccdc244c7a2d1510fdadb",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/measurements.html",
+      "sha256": "e617602773b77ce4a235e080a2f00715ee56ad69fbd0ffd28aa0356c9d214d67",
+      "reviewed_sha256": "e617602773b77ce4a235e080a2f00715ee56ad69fbd0ffd28aa0356c9d214d67",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/operations.html",
+      "sha256": "dc27a9eedad4a4c0db40b90f90e04495545e1439cd35c0c237ab0f528b8d7af2",
+      "reviewed_sha256": "dc27a9eedad4a4c0db40b90f90e04495545e1439cd35c0c237ab0f528b8d7af2",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/performance.html",
+      "sha256": "16ee2d56c168061e180a157e75033956f6477e100696948fccaf4b01edafd609",
+      "reviewed_sha256": "16ee2d56c168061e180a157e75033956f6477e100696948fccaf4b01edafd609",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/production.html",
+      "sha256": "679f41feb91ce13dca91e258122f50569d34801a20b876ba26588fb883a3134c",
+      "reviewed_sha256": "679f41feb91ce13dca91e258122f50569d34801a20b876ba26588fb883a3134c",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/query-execution.html",
+      "sha256": "1109dcbe0468b7287ea831709df3f8fecf2541c995356999a1d1e61913e188a4",
+      "reviewed_sha256": "1109dcbe0468b7287ea831709df3f8fecf2541c995356999a1d1e61913e188a4",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/reasoning-cases.html",
+      "sha256": "0ea154dbb55095cafd09e081ff440eee9a6525fbba4648431cdfbe0f29410b81",
+      "reviewed_sha256": "0ea154dbb55095cafd09e081ff440eee9a6525fbba4648431cdfbe0f29410b81",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/roadmap.html",
+      "sha256": "8b1926c16af56908451b29a84755e6020875233b2ecd42bc4de43b4df64a97b1",
+      "reviewed_sha256": "8b1926c16af56908451b29a84755e6020875233b2ecd42bc4de43b4df64a97b1",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/security.html",
+      "sha256": "f02fac6cd589afddfa8ba145bf80a558c3cac348b32c93f59af44db7ae572274",
+      "reviewed_sha256": "f02fac6cd589afddfa8ba145bf80a558c3cac348b32c93f59af44db7ae572274",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/source-walkthrough.html",
+      "sha256": "1bc9a7b50ecd56eed720a5fbbe52f14c0aa4e0cb014dc5ccdae80f5ede8984a3",
+      "reviewed_sha256": "1bc9a7b50ecd56eed720a5fbbe52f14c0aa4e0cb014dc5ccdae80f5ede8984a3",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/sql.html",
+      "sha256": "fa7db172a9e8f43f0433ab13126163165c1ce471ea04c7ef71752e4743e0d4c0",
+      "reviewed_sha256": "fa7db172a9e8f43f0433ab13126163165c1ce471ea04c7ef71752e4743e0d4c0",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/storage-internals.html",
+      "sha256": "3c8794205b533bc5516cb0ea279944e7aba50ab1b06b8dfe86fe78e9c66c1e12",
+      "reviewed_sha256": "3c8794205b533bc5516cb0ea279944e7aba50ab1b06b8dfe86fe78e9c66c1e12",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/docs/write-consistency.html",
+      "sha256": "5a141537d33aaa9fa9b00220332d8c6b02a45c469048caf1ebe23eae43de8d55",
+      "reviewed_sha256": "5a141537d33aaa9fa9b00220332d8c6b02a45c469048caf1ebe23eae43de8d55",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/index.html",
+      "sha256": "81e89a3a763223e2194d7e0db94b1ee582c648f275dd876309ba61e557224bf6",
+      "reviewed_sha256": "aa29810cbfca396682e7e83977ec72b7935933b4f1d1b1172e92dfd05acb6b7f",
+      "changed_after_review": true
+    },
+    {
+      "path": "interactive/clickhouse/lib.js",
+      "sha256": "afcf855bcc19bd40a74389fd4730fbc45f81a604b03359d4cd117acdfb566b98",
+      "reviewed_sha256": "afcf855bcc19bd40a74389fd4730fbc45f81a604b03359d4cd117acdfb566b98",
+      "changed_after_review": false
+    },
+    {
+      "path": "interactive/clickhouse/tests/smoke.js",
+      "sha256": "dbad02e35cc39e5257a8d092b9d2fa0279980c3186cdaae4c461eaa3e95fb3c6",
+      "reviewed_sha256": "c9197a4016226a4dd5754dcf62cc7694a9d598e504dfd4c1bbd67de3c6896da7",
+      "changed_after_review": true
+    },
+    {
+      "path": "scripts/tests/test_clickhouse_course.py",
+      "sha256": "aeddfa5ea42e064086ae3e661f62bea5791cfa60b5b3c9a95359ce65ffba7a56",
+      "reviewed_sha256": "aeddfa5ea42e064086ae3e661f62bea5791cfa60b5b3c9a95359ce65ffba7a56",
+      "changed_after_review": false
+    }
+  ]
+}

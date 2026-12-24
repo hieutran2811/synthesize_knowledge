@@ -1,0 +1,352 @@
+<h1 id="clickhouse-lo-trinh-hieu-internals-theo-feynman">ClickHouse — lộ trình hiểu internals theo Feynman</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Phương pháp: <span class="ext" title="Có trong repository: docs/clickhouse/../learning_framework.md">khung I01–I16</span> · Điều phối: <span class="ext" title="Có trong repository: docs/clickhouse/../MAINTENANCE_BACKLOG.md">kế hoạch toàn kho</span>.</p>
+</blockquote>
+<h2 id="1-lo-trinh-nay-danh-cho-ai-va-dan-toi-au">1. Lộ trình này dành cho ai và dẫn tới đâu</h2>
+<p><strong>Đầu vào:</strong> biết lập trình, biết SQL cơ bản (<code>SELECT</code>, <code>WHERE</code>, <code>GROUP BY</code>), phân biệt được RAM và đĩa. Không cần biết ClickHouse hay hệ phân tán.</p>
+<p><strong>Đầu ra:</strong> sau lộ trình, bạn tự làm được những việc sau trên một bài toán <strong>chưa có lời giải sẵn</strong>:</p>
+<ol>
+<li>Lần một lần ghi và một lần đọc qua từng cấu trúc dữ liệu: part, granule, mark, block nén, Keeper. Kể cả khi crash hay mất ACK ở giữa.</li>
+<li>Chọn engine, sorting key, partition và kiểu dữ liệu theo <strong>ý nghĩa</strong> của số liệu (lịch sử, mới nhất, tổng hợp).</li>
+<li>Dự đoán một thay đổi (key, batch, index, số replica) chuyển chi phí đi đâu, và chọn phép đo có thể <strong>bác bỏ</strong> dự đoán đó.</li>
+<li>So ít nhất hai phương án, chọn có điều kiện, và nêu điều gì sẽ khiến bạn đổi quyết định.</li>
+</ol>
+<p>Mọi bài dùng chung một bộ dữ liệu ví dụ (tenant, đơn hàng, sự kiện) để kiến thức nối liền nhau. Mọi default được ghi kèm phiên bản và link tới file source ở tag <strong>v25.8.1.5101-lts</strong> (một số chỗ có số dòng cụ thể).</p>
+<h2 id="2-uong-hoc">2. Đường học</h2>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Đọc</th>
+<th>Bạn phải tự làm được (không nhìn bài)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>0. Chạm tay</strong></td>
+<td><a href="#doc-fundamentals--11-thu-tren-may-cua-ban-tuy-chon">Fundamentals §11</a></td>
+<td>Tạo bảng, insert hai lần, đọc <code>system.parts</code>, giải thích tên part</td>
+</tr>
+<tr>
+<td><strong>1. Mô hình</strong></td>
+<td><a href="#doc-fundamentals">Fundamentals</a>, <a href="#doc-sql">SQL/types</a></td>
+<td>Giải thích 4 ý tưởng tạo tốc độ cùng cái giá của từng ý tưởng; chọn kiểu cho tiền, thời gian, NULL; chỉ ra một workload <strong>không</strong> hợp</td>
+</tr>
+<tr>
+<td><strong>2. Lưu trữ và đọc</strong></td>
+<td><a href="#doc-storage-internals">Storage</a>, <a href="#doc-query-execution">query execution</a>, <a href="#doc-performance">performance</a></td>
+<td>Vẽ part → granule → mark → block nén; ước lượng RAM của GROUP BY; dự đoán skip index có giúp không</td>
+</tr>
+<tr>
+<td><strong>3. Nghĩa của dữ liệu</strong></td>
+<td><a href="#doc-engines">Engines</a>, <a href="#doc-functions">functions</a>, <a href="#doc-lifecycle-internals">lifecycle</a></td>
+<td>Dự đoán kết quả trước, sau merge và với <code>FINAL</code>; giải thích vì sao MV không tự sửa; phân biệt mergeable với idempotent</td>
+</tr>
+<tr>
+<td><strong>4. Đường ghi</strong></td>
+<td><a href="#doc-write-consistency">Write path</a>, <a href="#doc-ingestion-formats">ingestion</a></td>
+<td>Chỉ ra OK xác nhận mốc nào với từng cấu hình; thiết kế retry không trùng; nêu các default lặng lẽ đổi dữ liệu</td>
+</tr>
+<tr>
+<td><strong>5. Nhiều máy và vận hành</strong></td>
+<td><a href="#doc-cluster-internals">Cluster</a>, <a href="#doc-operations">operations</a>, <a href="#doc-security">security</a></td>
+<td>Dự đoán ghi và đọc khi mất từng thành phần; chứng minh RTO bằng restore; viết bộ deny test</td>
+</tr>
+<tr>
+<td><strong>6. Kiểm chứng</strong></td>
+<td><a href="#doc-source-walkthrough">Source walkthrough</a>, <a href="#doc-internals-lab">lab</a>, <a href="#doc-measurements">số đo tham chiếu</a></td>
+<td>Chỉ ra dòng code của một hành vi; chạy một fixture với dự đoán ghi trước; nói được độ lớn của từng đánh đổi (gấp 2 hay gấp 100) và đại lượng nào đáng tin</td>
+</tr>
+<tr>
+<td><strong>7. Ra quyết định</strong></td>
+<td><a href="#doc-reasoning-cases">Reasoning cases</a>, <a href="#doc-production">production</a></td>
+<td>Giải tình huống A–D và capstone theo khuôn 8 bước; đổi một ràng buộc rồi tự phân tích lại</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Vòng học ở mỗi mốc (Feynman):</strong> đọc → đóng bài, tự giảng cho người chưa biết → gạch dưới chỗ không giải thích được → đọc lại đúng mục → viết lại → làm câu hỏi cuối bài <strong>trước</strong> khi mở đối chiếu → tự tạo một biến thể. Lưu bản giải thích đầu, chỗ vướng và bản đã sửa. Một bài giảng trôi chảy hay việc nhớ tên thuật ngữ chưa phải bằng chứng đã hiểu.</p>
+<p>Nếu bạn đang làm pipeline của dự án, học tiếp <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/roadmap.md">SQL Server 2022 → CDC/Debezium → Kafka → Flink → JDBC/HTTP 8123</span>. Mục tiêu <strong>p95 từ commit tới query thấy ≤ 10 giây</strong> chưa được đo; cách lập ngân sách độ trễ nằm ở <a href="#doc-production--32-ngan-sach-o-tre-cho-p95-10-giay">production §3.2</a>.</p>
+<h2 id="3-ma-tran-i01i16">3. Ma trận I01–I16</h2>
+<p>"Có nội dung" là phạm vi bài viết. Nó khác với kiểm chứng nguồn, kết quả chạy thật và review độc lập; bốn trục này không gộp thành một dấu hoàn thành.</p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Bài chính</th>
+<th>Nội dung đã có</th>
+<th>Còn thiếu để nghiệm thu runtime hoặc triển khai</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>I01 bài toán và ranh giới</td>
+<td><a href="#doc-fundamentals--3-khi-nao-nen-va-khong-nen-chon-clickhouse">Fundamentals §3</a>, <a href="#doc-reasoning-cases">cases D</a></td>
+<td>OLAP/OLTP theo cơ chế; bảng hợp hay không hợp; so với hệ khác</td>
+<td>Workload, query và SLO thật của dự án</td>
+</tr>
+<tr>
+<td>I02 mô hình và thuật ngữ</td>
+<td><a href="#doc-glossary">Glossary</a>, <a href="#doc-sql">SQL</a>, <a href="#doc-engines">engines</a></td>
+<td>Đơn vị dữ liệu; kiểu; NULL; thời gian; 4 nghĩa của số liệu</td>
+<td>Round-trip kiểu qua driver thật</td>
+</tr>
+<tr>
+<td>I03 kiến trúc</td>
+<td><a href="#doc-cluster-internals--1-bon-vai-tro-va-ba-chuc-nang-khong-thay-the-nhau">Cluster §1</a>, <a href="#doc-fundamentals--8-nhieu-may-shard-replica-va-keeper">fundamentals §8</a></td>
+<td>Shard, replica, initiator, Keeper; control và data plane; SharedMergeTree</td>
+<td>Topology thật; Cloud runtime ngoài phạm vi</td>
+</tr>
+<tr>
+<td>I04 cấu trúc dữ liệu</td>
+<td><a href="#doc-storage-internals--2-sau-on-vi-can-phan-biet">Storage §2–3</a>, <a href="#doc-query-execution--2-group-by-ben-trong-hash-table-chuyen-biet">query §2</a></td>
+<td>File part; định dạng block nén; mark (2 offset, file lưu thêm số dòng); stream của Nullable/LowCardinality; hash table theo kiểu khóa; two-level 256 ngăn</td>
+<td>Xem file và I/O trực tiếp trên binary</td>
+</tr>
+<tr>
+<td>I05 đường đi yêu cầu</td>
+<td><a href="#doc-write-consistency--2-sau-moc-cua-mot-lan-ghi">Write §2–6</a>, <a href="#doc-source-walkthrough--2-uong-ghi-mergetree-tren-mot-node">source §2–4</a></td>
+<td>Ghi qua consume → split → sort → commit, có trích code; điểm commit Keeper; đọc qua chọn mark range</td>
+<td>Trace query ID → part → log trên runtime</td>
+</tr>
+<tr>
+<td>I06 thuật toán</td>
+<td><a href="#doc-source-walkthrough--4-uong-oc-chon-granule-bang-primary-index">Source §4–5</a>, <a href="#doc-storage-internals--72-chon-part-nao-e-merge">storage §7.2</a>, <a href="#doc-performance">performance</a></td>
+<td>Binary search và exclusion search; merge selector; Replacing tie-break; JOIN; skip index; S01/S04 đã chạy; <a href="#doc-measurements">số đo E3, E5–E7, E9</a> trên một node</td>
+<td>Dữ liệu lệch thật, tải đồng thời, cache lạnh</td>
+</tr>
+<tr>
+<td>I07 vòng đời</td>
+<td><a href="#doc-lifecycle-internals">Lifecycle</a></td>
+<td>MV; backfill; mutation (hardlink); lightweight DELETE/UPDATE; TTL; tombstone; S02/S03 đã chạy</td>
+<td>Độ trễ TTL nền; lightweight DELETE/UPDATE; xóa trong backup</td>
+</tr>
+<tr>
+<td>I08 tính đúng</td>
+<td><a href="#doc-engines">Engines</a>, <a href="#doc-write-consistency--3-ghi-ong-bo-vao-mergetree">write §3, §5</a>, <a href="#doc-lifecycle-internals">lifecycle</a></td>
+<td>Phạm vi atomic; dedup; version; mergeable và idempotent; default lặng lẽ đổi dữ liệu</td>
+<td>Các thứ tự xen kẽ đồng thời; mất ACK (C04)</td>
+</tr>
+<tr>
+<td>I09 phân tán</td>
+<td><a href="#doc-cluster-internals">Cluster</a></td>
+<td>Hai loại quorum; default của Keeper; readonly; chọn replica khi đọc; DDL; C01–C03 đã chạy</td>
+<td>C04–C05; nhiều shard; chia mạng</td>
+</tr>
+<tr>
+<td>I10 tài nguyên</td>
+<td><a href="#doc-query-execution--24-mo-hinh-ram-va-spill">Query §2.4</a>, <a href="#doc-performance--7-memory-parallelism-settings">performance §7</a>, <a href="#doc-production--7-cost-optimization">production §7</a></td>
+<td>Mô hình RAM; ngưỡng spill; mô hình bắt kịp; <a href="#doc-measurements">số đo E1, E2, E4</a> cho batch, async insert, RAM của GROUP BY và spill</td>
+<td>Tải đồng thời nhiều query; giải thích RAM đỉnh khi spill (E4); storage chậm</td>
+</tr>
+<tr>
+<td>I11 khôi phục</td>
+<td><a href="#doc-operations--4-backup-recovery">Operations §4</a>, <a href="#doc-storage-internals--10-crash-giua-chung-thi-sao">storage §10</a></td>
+<td>Crash từng bước; <code>broken-on-start</code>; không fsync; quy trình chứng minh RTO; S06 đã chạy</td>
+<td>Mất điện, mất đĩa; RPO/RTO đại diện</td>
+</tr>
+<tr>
+<td>I12 bảo mật</td>
+<td><a href="#doc-security">Security</a></td>
+<td>Đường đi query; default nguy hiểm của row policy; SQL SECURITY; TLS mọi đường; deny test; S05 đã chạy</td>
+<td>C07: TLS, view, remote, dictionary</td>
+</tr>
+<tr>
+<td>I13 quan sát</td>
+<td><a href="#doc-query-execution--7-chan-oan-oc-nhieu-hay-xu-ly-nang">Query §7</a>, <a href="#doc-operations--6-system-tables-observability">operations §6–7</a></td>
+<td>Bảng triệu chứng hai giả thuyết; metric cảnh báo đã kiểm tra tên; probe end-to-end</td>
+<td>Dashboard và output từ manifest thật</td>
+</tr>
+<tr>
+<td>I14 phiên bản</td>
+<td><a href="#doc-operations--7-monitoring-prometheus-grafana">Operations §7</a>, <a href="#doc-source-walkthrough--1-pham-vi-va-quy-tac">source §1</a></td>
+<td>Tag cố định; <code>compatibility</code>; rolling upgrade; rollback thật</td>
+<td>C06; downgrade chưa chứng minh</td>
+</tr>
+<tr>
+<td>I15 tích hợp</td>
+<td><a href="#doc-ingestion-formats">Ingestion</a>, <a href="#doc-production--3-kafka-clickhouse-pipeline">production §3–5</a></td>
+<td>Batch; format; JDBC/HTTP; kiến trúc 3 bảng cho CDC; ngân sách độ trễ; dbt/BI/Spark</td>
+<td>Manifest adapter; p95 thật</td>
+</tr>
+<tr>
+<td>I16 thí nghiệm và source</td>
+<td><a href="#doc-source-walkthrough">Source</a>, <a href="#doc-internals-lab">lab</a></td>
+<td>Trích code ở tag cố định; 7 SQL fixture cùng C02/C03 có output thật</td>
+<td>Debugger trace; C04–C07; bài làm của người học</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-inventory-moi-bai-goc-va-trang-chinh">4. Inventory: mọi bài gốc và trang chính</h2>
+<p><span id="roadmap-tong-hop-kien-thuc-clickhouse-co-ban-en-nang-cao"></span>
+<span id="cau-truc-thu-muc"></span>
+<span id="muc-luc"></span>
+<span id="bo-sung-2026-06-lap-gap-chuyen-gia-4-cum"></span>
+<span id="chu-thich-trang-thai"></span>
+<span id="quick-reference-clickhouse-vs-alternatives"></span>
+<span id="clickhouse-architecture-overview"></span>
+<span id="mergetree-engine-family"></span></p>
+<table>
+<thead>
+<tr>
+<th>Bài</th>
+<th>Vai trò</th>
+<th>Lần viết lại 2026-12-24</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#doc-fundamentals">Fundamentals</a></td>
+<td>Nhập môn, thực hành đầu tiên</td>
+<td>Thêm phép tính bằng tay, file part, index thưa, bảng chọn công nghệ</td>
+</tr>
+<tr>
+<td><a href="#doc-sql">SQL/types</a></td>
+<td>Kiểu, NULL, thời gian, grain</td>
+<td>Khoảng giá trị; default lặng lẽ; bẫy JOIN và ROLLUP</td>
+</tr>
+<tr>
+<td><a href="#doc-storage-internals">Storage</a></td>
+<td>Part, granule, mark, block nén, merge</td>
+<td>Định dạng byte; vòng đời part; merge selector; crash</td>
+</tr>
+<tr>
+<td><a href="#doc-write-consistency">Write path</a></td>
+<td>ACK, dedup, replication</td>
+<td>Sáu mốc ACK; <code>block_id</code>; đường đi qua Keeper; bảng lỗi</td>
+</tr>
+<tr>
+<td><a href="#doc-query-execution">Query execution</a></td>
+<td>Pipeline, GROUP BY, JOIN</td>
+<td>Hash table theo kiểu khóa; two-level; ngưỡng spill; build side</td>
+</tr>
+<tr>
+<td><a href="#doc-engines">Engines</a></td>
+<td>Chọn engine theo nghĩa dữ liệu</td>
+<td>Tie-break theo code; <code>is_deleted</code>; bốn bẫy</td>
+</tr>
+<tr>
+<td><a href="#doc-functions">Functions</a></td>
+<td>State, combinator, độ chính xác</td>
+<td>Thuật toán của <code>uniq</code> và <code>quantile</code>; mergeable và idempotent</td>
+</tr>
+<tr>
+<td><a href="#doc-performance">Performance</a></td>
+<td>Key, skip index, projection, MV</td>
+<td>Quy trình đo bác bỏ được; projection và delete</td>
+</tr>
+<tr>
+<td><a href="#doc-lifecycle-internals">Lifecycle</a></td>
+<td>MV, mutation, TTL, tombstone</td>
+<td>Hardlink; <code>_row_exists</code>; patch part; GDPR</td>
+</tr>
+<tr>
+<td><a href="#doc-ingestion-formats">Ingestion</a></td>
+<td>Batch, format, lỗi parse</td>
+<td>Mô hình độ trễ batch; default nguy hiểm</td>
+</tr>
+<tr>
+<td><a href="#doc-cluster-internals">Cluster</a></td>
+<td>Keeper, replica, đọc và ghi phân tán</td>
+<td>Default của Keeper; readonly; chọn replica</td>
+</tr>
+<tr>
+<td><a href="#doc-operations">Operations</a></td>
+<td>Chẩn đoán, backup, nâng cấp</td>
+<td>Quy trình RTO; metric cảnh báo; rollback</td>
+</tr>
+<tr>
+<td><a href="#doc-security">Security</a></td>
+<td>Quyền, row policy, TLS</td>
+<td>User không có policy thấy mọi dòng; deny test</td>
+</tr>
+<tr>
+<td><a href="#doc-production">Production</a></td>
+<td>Bài tổng hợp đầu-cuối</td>
+<td>Kiến trúc 3 bảng; ngân sách độ trễ; capstone</td>
+</tr>
+<tr>
+<td><a href="#doc-reasoning-cases">Reasoning cases</a></td>
+<td>Luyện ra quyết định</td>
+<td>Thêm tình huống D (chọn công nghệ)</td>
+</tr>
+<tr>
+<td><a href="#doc-source-walkthrough">Source walkthrough</a></td>
+<td>Đọc code ở tag cố định</td>
+<td>Trích code thật cho ghi, đọc, Replacing</td>
+</tr>
+<tr>
+<td><a href="#doc-internals-lab">Lab</a></td>
+<td>Fixture có dự đoán và output thật</td>
+<td>Bảng fixture → bài cơ chế; Feynman mới</td>
+</tr>
+<tr>
+<td><a href="#doc-measurements">Số đo tham chiếu</a></td>
+<td>Độ lớn của các trade-off trên một node</td>
+<td><strong>Mới 2026-12-24</strong>: E0–E9 và E4b chạy thật (lần r3), có chỗ bác bỏ bài viết (<code>null_as_default</code> với JSON số, mức tăng RAM theo luồng, spill, FINAL so với argMax)</td>
+</tr>
+<tr>
+<td><a href="#doc-glossary">Glossary</a></td>
+<td>Tra cứu</td>
+<td>Thêm thuật ngữ internals, link tới mục giải thích</td>
+</tr>
+</tbody>
+</table>
+<p>Inventory gốc của 16 tài liệu trước T01 (hash trước khi sửa) lưu ở <code>artifacts/worklogs/T01_clickhouse/inventory.json</code>. Cả 89 legacy anchor trong <code>legacy_anchors.json</code> cùng 89 mục đích của chúng được giữ lại, và đã kiểm tra trên site build ngày 2026-12-24.</p>
+<h2 id="5-phan-runtime-con-cho">5. Phần runtime còn chờ</h2>
+<table>
+<thead>
+<tr>
+<th>Nhóm</th>
+<th>Đang thiếu</th>
+<th>Hành động khi đủ điều kiện</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SQL/type/index/state/mutation/TTL/access/restore</td>
+<td>S01–S06 đạt; chưa thử mọi ví dụ inline, driver, lightweight DELETE/UPDATE</td>
+<td>Mở rộng fixture theo từng khẳng định; ví dụ ở <a href="#doc-internals-lab--6-tu-giang-va-bai-chuyen-giao">lab §6</a></td>
+</tr>
+<tr>
+<td>Replica/Keeper/ACK/queue</td>
+<td>C01–C03 có output; C04–C05 cần proxy và mô hình lỗi</td>
+<td>Fault có phục hồi và đối soát; timeout không phải bằng chứng rollback</td>
+</tr>
+<tr>
+<td>TLS, mọi đường quyền, nâng cấp</td>
+<td>CA, cert, identity; build nguồn và đích; chuỗi backup</td>
+<td>C06–C07 với deny test đúng mã lỗi</td>
+</tr>
+<tr>
+<td>Performance, JOIN, spill, codec, I/O</td>
+<td>Một node, dữ liệu tổng hợp, cache nóng đã đo (<a href="#doc-measurements">E0–E9</a>); còn thiếu phân bố lệch thật, tải đồng thời, cache lạnh, storage chậm, nhiều node</td>
+<td>So EXPLAIN, byte, CPU, RAM, I/O, latency; có điều kiện dừng</td>
+</tr>
+<tr>
+<td>Pipeline dự án</td>
+<td>Manifest SQL Server, connector, JAR, driver, DDL; staging đại diện</td>
+<td>Fault và đối soát E01–E24; nghiệm thu p95 ≤ 10 giây riêng ở T04</td>
+</tr>
+</tbody>
+</table>
+<p>Không mở quyền hệ thống, khởi động dịch vụ production hay dựng số đo giả để lấp ô này.</p>
+<h2 id="6-ho-so-nghiem-thu">6. Hồ sơ nghiệm thu</h2>
+<p>Mục này dành cho người review. Người học có thể bỏ qua.</p>
+<h3 id="trang-thai-hien-tai">Trạng thái hiện tại</h3>
+<ul>
+<li><strong>Viết lại 2026-12-24.</strong> 17 bài được viết lại theo văn phong dễ hiểu hơn và bổ sung tầng cài đặt. Bài lab sửa phần mở đầu, phần Feynman và thêm ghi chú ở mục 1; hồ sơ chạy giữ nguyên. Mọi default mới được đối chiếu với source v25.8.1.5101-lts trước khi viết.</li>
+<li><strong>Review độc lập r8 (2026-12-24).</strong> Kết quả <code>accepted_docs</code> của vòng r6 (bên dưới) chỉ áp dụng cho <strong>bản trước khi viết lại</strong>. Bản viết lại được một reviewer độc lập mới review theo <span class="ext" title="Có trong repository: docs/clickhouse/../contributing.md">quy trình</span>: lần đầu <code>changes_requested</code> (3 P1, 16 P2: F01–F19). Lần kiểm tra lại xác nhận F01–F19 đã sửa, nhưng nêu thêm N1 (P1) cùng N2, N3 (P2) do lần sửa gây ra. Cả ba đã được sửa, và lần kiểm tra cuối (recheck 2) của cùng reviewer kết luận <strong><code>accepted_docs</code></strong>: không còn finding chặn nghiệm thu nội dung. Topic <strong>chưa</strong> ở mức <code>accepted</code>, vì runtime C04–C07, debugger trace và p95 production còn chờ (mục 5). Kết luận này không tự chuyển file nào sang <code>verified</code>. Hồ sơ: <code>artifacts/reviews/T01_clickhouse/2026-12-24-r8/</code> (<code>review.json</code>, <code>recheck_review.json</code>, <code>recheck2_review.json</code> và các manifest).</li>
+<li><strong>Thay đổi sau review r8 (2026-12-24):</strong> thêm <a href="#doc-measurements">số đo tham chiếu</a> và sửa các khẳng định bị số đo bác bỏ: <code>input_format_null_as_default = 0</code> không chặn <code>null</code> ở cột số trong JSON (ingestion, SQL, lab); mô hình RAM của GROUP BY theo luồng và spill (query); FINAL so với argMax chỉ đúng cho bộ dữ liệu đã đo (engines). Kèm runner <code>labs/run_bench.py</code> và test <code>scripts/tests/test_clickhouse_bench.py</code>. Review delta r9 trả <code>changes_requested</code> (2 P1: query condition cache làm sai E7; tiền đề sai về <code>numbers_mt</code> ở E4); đã sửa runner, đo lại thành r3 (thêm E4b), viết lại diễn giải. Lần kiểm tra lại của cùng reviewer kết luận <strong><code>accepted_docs</code></strong> (một P2 nhỏ về số part ở E1 đã sửa). Hồ sơ: <code>artifacts/reviews/T01_clickhouse/2026-12-24-r9/</code>.</li>
+<li><strong>Gate:</strong> build <code>mkdocs --strict</code> đạt và 30 unit test đạt sau khi viết lại. <code>scripts/Test-Docs.ps1 -Strict</code> chưa chạy được trên máy biên soạn vì thiếu PowerShell 7.</li>
+<li><strong>Metadata:</strong> mọi bài giữ <code>in_review</code>, chưa cấp <code>last_verified</code>.</li>
+</ul>
+<h3 id="bang-chung-runtime-khong-oi-khi-viet-lai">Bằng chứng runtime (không đổi khi viết lại)</h3>
+<ul>
+<li><strong>Source-reading:</strong> tag và commit ở <a href="#doc-source-walkthrough">source walkthrough</a>; chưa có debugger hay build runtime.</li>
+<li><strong>Lab:</strong> 7 SQL fixture, runner không reset hay xóa bằng chứng, Compose 2 replica và 3 Keeper voter.</li>
+<li><strong>Runtime:</strong> <code>artifacts/runs/t01-runtime-2026-12-10-r3/result.json</code> là lần cuối đạt 7 fixture và C01. Hash đầu vào và log dừng stack cũ ở <code>artifacts/worklogs/T01_clickhouse/final_sql_execution.json</code>. <code>t01-keeper-faults-2026-12-10-r3/result.json</code> đạt C02/C03 trên stack r2: C03 ghi <code>timeout_unknown</code>; sau phục hồi, id lỗi có count 0 trên cả hai replica, không retry; các lần ghi đã biết có count 3, tổng 70. Không suy ra timeout luôn là rollback. Preflight và mọi lần thất bại được giữ nguyên.</li>
+</ul>
+<h3 id="lich-su-review-truoc-khi-viet-lai">Lịch sử review trước khi viết lại</h3>
+<p>Inventory <code>artifacts/worklogs/T01_clickhouse/inventory.json</code>; ledger khẳng định <code>claims.json</code>; 89 legacy heading ID <code>legacy_anchors.json</code> cùng thư mục. Gate trước runtime: 23 test chất lượng và runner cộng 44 test mô hình CDC, validator 407 docs / 21 topic với 463 cảnh báo baseline, build strict đạt.</p>
+<p>Review nội dung vòng 3: <code>artifacts/reviews/T01_clickhouse/2026-12-10-r3/review.json</code>; manifest và trạng thái cuối vòng 4: <code>artifacts/reviews/T01_clickhouse/2026-12-10-r4/</code>. F01 sửa trạng thái source-reading và runtime; F02 sửa nghĩa <code>uniqArray</code> và thêm phản ví dụ; F03 đưa legacy anchor về đúng mục.</p>
+<p>Review runtime r6: <code>artifacts/reviews/T01_clickhouse/2026-12-11-r6/review.json</code>, xác nhận 59 hash và đóng F04–F06 (không suy health probe của r2 sang r1; sửa trace DDLWorker và config so với entry Keeper còn lưu; thống nhất trạng thái S02 trong bài tình huống). Gate sau sửa ở <code>artifacts/worklogs/T01_clickhouse/runtime_recheck_gates.json</code>; 30 test chất lượng và runner cộng 44 test mô hình CDC đạt trong <code>runtime_gates.json</code>.</p>
