@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-24
 last_verified: null
 version_scope: "SQL Server 2022 (16.x) self-managed, disk-based rowstore, không có optimized locking; mục 9 là SQL Server 2025 (17.x); In-Memory OLTP chỉ nhắc ở mục 10; Azure SQL bật RCSI sẵn"
-source_count: 7
+source_count: 8
 ---
 
 # SQL Server Transactions, Locking & Isolation
@@ -149,7 +149,7 @@ Database
                └── Row hoặc Key (S / U / X, và key-range)
 ```
 
-Intent lock cho phép engine biết "bên dưới có ai đang lock" mà không phải duyệt từng dòng. Đó là lý do `ALTER TABLE` (cần Sch-M) bị một `SELECT` dài (giữ Sch-S) chặn, và khi đã xếp hàng chờ Sch-M thì mọi query mới vào bảng cũng phải chờ sau nó. Deploy schema giữa giờ cao điểm hay vấp đúng chỗ này.
+Intent lock cho phép engine biết "bên dưới có ai đang lock" mà không phải duyệt từng dòng, nhờ đó lock mức bảng xung đột được phát hiện ngay. Một chuyện khác hay gặp khi deploy là **schema lock**: `ALTER TABLE` cần Sch-M, không tương thích với Sch-S mà mọi query đang chạy giữ, nên bị một `SELECT` dài chặn, và khi đã xếp hàng chờ Sch-M thì mọi query mới vào bảng cũng phải chờ sau nó. Deploy schema giữa giờ cao điểm hay vấp đúng chỗ này.
 
 <span id="33-lock-escalation"></span>
 
@@ -167,7 +167,7 @@ Khi **một câu lệnh** giữ **ít nhất 5.000 lock** trên một bảng ho�
 | 6.249 trở lên | **Có**: còn đúng một lock X mức OBJECT |
 | 6.000 và 20.000 với hint `ROWLOCK` | Như không có hint: 6.000 không, 20.000 có |
 
-Escalation thực tế xảy ra khi câu lệnh giữ khoảng **6.250 lock** (khoảng 6.235 key lock, cộng page lock và lock bảng), trùng mốc 5.000 + 1.250. Cách giải thích của tác giả, chưa có nguồn xác nhận: engine chỉ kiểm tra ở các mốc 1.250 lock, và lần kiểm đầu tiên có hiệu lực rơi vào mốc 6.250. Dù vì sao, hai điều chắc chắn: "5.000" là ngưỡng tối thiểu chứ không phải điểm escalate, và **`ROWLOCK` không ngăn escalation**.
+Escalation thực tế xảy ra khi câu lệnh giữ khoảng **6.250 lock** (khoảng 6.235 key lock, cộng page lock và lock bảng), trùng mốc 5.000 + 1.250. Số đo này **khớp tài liệu**: engine chỉ kiểm tra khả năng escalate ở mỗi 1.250 lock mới, và escalate khi câu lệnh đã giữ ít nhất 5.000 lock trên một tham chiếu bảng ([Locking guide](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16)). Lần kiểm ở mốc 5.000 lock chưa đủ (một phần lock là page và bảng), lần kế tiếp ở khoảng 6.250 thì đủ. Hai điều cần nhớ: "5.000" là ngưỡng tối thiểu chứ không phải điểm escalate chính xác, và **`ROWLOCK` không ngăn escalation**.
 
 Hậu quả của escalation: blocking cục bộ thành blocking cả bảng.
 
@@ -657,6 +657,10 @@ COMMIT;   -- lock tự nhả khi transaction kết thúc
 4. Ứng dụng nhận lỗi 1222, ghi log rồi chạy tiếp câu lệnh kế. Vài phút sau một loạt session khác bị chặn. Vì sao?
 5. Hai tài khoản phải luôn có tổng số dư không âm. Mỗi transaction đọc cả hai dưới SNAPSHOT, rồi trừ tiền **một** tài khoản khác nhau. Cả hai cùng commit thành công và tổng âm. Vì sao SNAPSHOT không chặn được?
 
+**Sai câu nào thì đọc lại:** câu 1 → §6.1 · câu 2 → §4.3 · câu 3 → §3.3 · câu 4 → §5.2, §7.4 · câu 5 → §6.2.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: làm lại câu 2 với isolation SNAPSHOT thay vì RCSI: lần đọc thứ hai trong cùng transaction thấy giá trị nào?
+
 ??? note "Đáp án 1"
 
     **Không.** RCSI chỉ đổi cách đọc; hai câu đọc vẫn thấy 10 và hai câu ghi vẫn ghi đè nhau. Sửa bằng ghi tương đối có điều kiện:
@@ -718,7 +722,8 @@ SELECT Amount FROM dbo.Orders WHERE OrderID = 42;
 -- treo, vì RCSI đang tắt (lab L5)
 
 -- Cửa sổ 1: ROLLBACK. Bật RCSI (không còn transaction mở), rồi lặp lại hai bước trên.
-ALTER DATABASE Lab SET READ_COMMITTED_SNAPSHOT ON;
+-- Thoát cửa sổ 2 trước: đổi RCSI cần không còn kết nối nào khác vào database (hoặc dùng WITH ROLLBACK IMMEDIATE)
+ALTER DATABASE Lab SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;
 -- cửa sổ 2 trả 100 ngay; sau khi cửa sổ 1 COMMIT, chạy lại thì trả 120 (lab L5)
 ```
 

@@ -1,0 +1,28 @@
+{
+ "date": "2026-12-24",
+ "image": "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04",
+ "image_digest": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+ "container": "knowledge-mssql-lab-t02-lab-2026-12-24-r10",
+ "limits": {
+  "cpus": 4,
+  "memory": "4g"
+ },
+ "experiments": {
+  "L15": {
+   "table_deny_column_grant": "Name\n----\nA\nB\nC\nMsg 230, Level 14, State 1, Server b2dac1e56ec8, Line 8\nThe SELECT permission was denied on the column 'CreditLimit' of the object 'Customers', database 'LabSec', schema 'dbo'.",
+   "claim": "FILTER-only RLS lets a user insert another tenant's row; BLOCK stops it; RLS also filters for sysadmin; read_only session context cannot be changed; DDM values can be inferred with WHERE; column DENY beats table GRANT",
+   "filter_only": "visible_rows_tenant1\n--------------------\n2\nvisible_after_cross_insert\n--------------------------\n2\nsa_visible_no_context\n---------------------\n2\ni_am_sysadmin\n-------------\n1",
+   "with_block": "Msg 33504, Level 16, State 1, Server b2dac1e56ec8, Line 4\nThe attempted operation failed because the target object 'LabSec.dbo.Orders' has a block predicate that conflicts with this operation. If the operation is performed on a view, the block predicate might be enforced on the underlying table. Modify the operation to target only the rows that are allowed by the block predicate.\nThe statement has been terminated.",
+   "readonly_context": "Msg 15664, Level 16, State 1, Server b2dac1e56ec8, Procedure sys.sp_set_session_context, Line 1\nCannot set key 'TenantID' in the session context. The key has been set as read_only for this session.\ntenant_now\n----------\n1",
+   "ddm_inference": "Id|CreditLimit\n--|-----------\n1|0\n2|0\n3|0\nrows_with_limit_over_40000\n--------------------------\n2\nId\n--\n3",
+   "column_deny": "Msg 230, Level 14, State 1, Server b2dac1e56ec8, Line 4\nThe SELECT permission was denied on the column 'CreditLimit' of the object 'Customers', database 'LabSec', schema 'dbo'.",
+   "seconds": 2.1,
+   "sql_errors": [
+    "Msg 33504, Level 16, State 1, Server b2dac1e56ec8, Line 4",
+    "Msg 15664, Level 16, State 1, Server b2dac1e56ec8, Procedure sys.sp_set_session_context, Line 1",
+    "Msg 230, Level 14, State 1, Server b2dac1e56ec8, Line 4",
+    "Msg 230, Level 14, State 1, Server b2dac1e56ec8, Line 8"
+   ]
+  }
+ }
+}

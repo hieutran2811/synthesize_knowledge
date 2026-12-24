@@ -259,6 +259,10 @@ Thứ tự đọc theo vai trò: [roadmap](roadmap.md).
 4. File log tăng đều 10 GB mỗi ngày dù database chỉ có 5 GB. Liệt kê ba nguyên nhân có thể, và cột nào cho biết nguyên nhân thật.
 5. Client gửi `UPDATE`, mạng đứt trước khi nhận "OK". Gửi lại ngay có an toàn không?
 
+**Sai câu nào thì đọc lại:** câu 1 → §3 · câu 2 → §2 và [Architecture §5](fundamentals/architecture.md#5-buffer-pool-va-bo-nho) · câu 3 → [Transactions §4.3](fundamentals/transactions.md#43-rcsi-oc-ban-a-commit-thay-vi-cho-lock) · câu 4 → [Architecture §7.2](fundamentals/architecture.md#72-vlf-va-ly-do-log-khong-uoc-tai-dung) · câu 5 → [Transactions §7.4](fundamentals/transactions.md#74-retry-chi-an-toan-khi-ca-on-vi-cong-viec-lap-lai-uoc).
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: nếu database bật delayed durability, câu 1 còn trả lời "120" chắc chắn không, và mất tối đa bao nhiêu?
+
 ??? note "Đáp án 1"
 
     **120.** Fully durable commit chỉ trả "OK" sau khi log record đã nằm trên file log. Khi khởi động lại, recovery đọc log và làm lại (redo) thay đổi trên page. Data file chưa có 120 không quan trọng, vì log mới là nguồn sự thật cho những gì đã commit. Ngoại lệ là delayed durability: "OK" có thể trả trước khi log xuống đĩa, khi đó có thể mất.

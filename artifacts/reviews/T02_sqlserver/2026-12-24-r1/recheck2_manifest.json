@@ -1,0 +1,179 @@
+{
+  "topic": "T02_sqlserver",
+  "round": "r1-recheck2",
+  "created_utc": "2026-12-24T15:16:27Z",
+  "baseline_commit": "3e224e16403c8bc10ade9416f1bc070ca983b1d1",
+  "previous_manifest": "artifacts/reviews/T02_sqlserver/2026-12-24-r1/recheck1_manifest.json",
+  "author_responses": {
+    "N01": "reasoning case B: H3 now says offline AND online rebuilds are one fully logged transaction; remedy = RESUMABLE (frequent log truncation), per-partition rebuild, ADR (aggressive truncation); explicit \"do not switch to ONLINE to fix the log\"; Learn online-index guidelines + ADR cited.",
+    "N02": "MEASURED with new lab L17 (docs/sqlserver/labs/jdbc/ParamTypes.java, mssql-jdbc 12.10.2.jre11 SHA-1 checked, eclipse-temurin:21-jdk sharing the lab network namespace, password on stdin). Default setString -> nvarchar(4000), 1,387 reads; setObject(Types.VARCHAR) -> ALSO nvarchar (so the reviewer suggestion was wrong too); sendStringParametersAsUnicode=false + setString -> varchar(8000), 3 reads; setNString stays nvarchar. Round trip of a Vietnamese string into NVARCHAR with unicode=false + setString -> 3 question marks, no error; setNString keeps it. Hibernate 6.6.0 source: VarcharJdbcType binds with setString, NVarcharJdbcType with setNString when supportsNationalizedMethods() (default true, SQLServerDialect does not override). jdbc_java §3, answer 1, §4 example, trade-off row, reasoning case A rewritten. Final run r15 (r14 same data, check names before renaming).",
+    "N03": "case C premise reworded (\"chạy lại và không báo lỗi\"); added why H1 is still plausible: a quiet restart means the connector did not resume from the old offset (offset lost / renamed -> new snapshot, or config/version starting from min LSN); stated as dependent on Debezium version/config and not lab-checked.",
+    "N04": "L8 now records rows_sampled; r11: ON/160 rows_sampled 472,860 of 1,050,000, estimate 24,694 (r9: 20,141); indexing §8.3 states sampling as measured and that the estimate varies by run.",
+    "N05": "partitioning §5.3 uses DECLARE @p = $PARTITION.PF_OrderMonth('2026-09-01') instead of a hard-coded 10.",
+    "N06": "glossary Filtered index row mentions OPTION (RECOMPILE) and UnmatchedIndexes.",
+    "F06": "L3 and L15 claim strings fixed; per-experiment expected_errors + sql_errors_unexpected; per-claim checks (True = what the docs state was observed); plan parsers are functions with unit tests (incl. UnmatchedIndexes and DefinedValues-before-Object shapes from real plans); L6/L7/L9 rerun (r11, r12) with the same reads; L16 adds the same-batch case: r13 shows 343 and PREVIEW_FEATURES still 0 afterwards. NOTE: the first r12 attempt used a too-strict detector, reported wrongly and was deleted, then rerun under the same name (recorded in roadmap §5).",
+    "F07_residuals": "try/finally now starts right after docker run succeeds (test: KeyboardInterrupt during readiness loop still removes the container); free space checked on home and every --docker-data path (test)."
+  },
+  "reruns": {
+    "r11": "L0,L3,L6,L7,L8,L9,L15,L17 (2022 CU28)",
+    "r12": "L0,L9 after detector fix",
+    "r13-2025": "L16 (2025 CU11) with same-batch case",
+    "r14": "L0,L17 with round trip (old check names)",
+    "r15": "L0,L3,L17 final, all checks True"
+  },
+  "gates_run_by_author": [
+    "mkdocs build --strict: 0 warnings",
+    "legacy ids missing 0; 130 anchor links, 0 broken",
+    "unittest 58 OK (16 for the runner)",
+    "source_count recomputed",
+    "new external links return 200",
+    "no password-like string in r11-r15 results"
+  ],
+  "files": [
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r10/result.json",
+      "sha256": "b3ddc4e5206761ef6445e204113576badce6dc4c852cb5a91e21b5a92a9354d0",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r11/result.json",
+      "sha256": "d5b91e675bbfde4b986c3198e5221dbed8de22a06d6f8fd1943dcd2d0e8c9c93",
+      "delta_from_recheck1": "new"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r12/result.json",
+      "sha256": "39b36eecc41a9895f9fe4e1a0480ab410fcf189b9a467e799d2bde64f053eae0",
+      "delta_from_recheck1": "new"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r13-2025/result.json",
+      "sha256": "0b89ad56246877b73035ddd0f598ff6ba916f5f231b706bf0105eda48adbd2be",
+      "delta_from_recheck1": "new"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r14/result.json",
+      "sha256": "b2c4edb61c95eb2373ff6a38764353a79ac67d3ec49578739f5ff25fbb430430",
+      "delta_from_recheck1": "new"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r15/result.json",
+      "sha256": "971c6a95381c5e086eaa9dc6322165368117ebf70a96c6a08af76b8191561e86",
+      "delta_from_recheck1": "new"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r9/result.json",
+      "sha256": "d300c3e5e0301b29dad5b1a0c35fd159898fbd3e05f35d04dc4631e770d61050",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "adefd19c1912c8f4c37e7ce9a1e9951b26a99dc2c059bd04b6d06519aee902f4",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/administration/backup_recovery.md",
+      "sha256": "9ad63d341ab7d85faa70c65fcc7ee9224ab5c2ee7aad78897c453e38eff893a7",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/administration/ha_dr.md",
+      "sha256": "f60f3bd2aaeb03da2912aa46ba2d7bf7dcb0a107022eaf0155ae7881b14ba9d5",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/administration/security.md",
+      "sha256": "13ec46e55db57b551e40ec266ff141e6c952be6e875367ce87c3151f4911506f",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/architecture.md",
+      "sha256": "c3b6b9fbd7ad7a40b3ae4deeb7741345eed925f10e648ceb168e3feca2ed2b23",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/indexing.md",
+      "sha256": "bda2427b8f6952b3a5e906300f842df0177c1ab683033c50992d81f06c52a88f",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/transactions.md",
+      "sha256": "dc8f439c7a3b77ff03012cb4c701985d7791ffd6d4658dd82a31252b3d3e05b5",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/tsql_advanced.md",
+      "sha256": "fb8fb114489b671a4b88bbe6415bb1bfb518a83f1a3fb4fe2ae34d8ab4258cbf",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/glossary.md",
+      "sha256": "48fe280415c46db4c85ca1d98ea3fd1f55c9b4b57bf2c40df5af5ac573759233",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/integration/data_movement.md",
+      "sha256": "1e20801c996b186d3cdf36b64b5d18c8e7baa862d887ab093941c359afc1bf06",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/integration/jdbc_java.md",
+      "sha256": "acb2d4bb3102fb569e63ed449d829ae8a14a8f7d09753b0af4eae978daa245c3",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/labs/jdbc/ParamTypes.java",
+      "sha256": "74b67700d3d12db51ffbf3088cfe4ac8a8ae8e30a43e2cbe5ff4dbd8c2e48a00",
+      "delta_from_recheck1": "new"
+    },
+    {
+      "path": "docs/sqlserver/labs/run_lab.py",
+      "sha256": "c31f533285dd5c4a092d138f108523a1cc226ec859101a8d11ff501665b8744b",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/modern/sqlserver_2025.md",
+      "sha256": "ae2e6fa6c21d2ab9b86aaadad320d7cc7b6327f3cc3053c7a4a0a4371fe350c2",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/performance/monitoring_troubleshooting.md",
+      "sha256": "87befee865628423e151609c751aa1d685a87595c3d4bf98cb61031b94eee492",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/performance/partitioning.md",
+      "sha256": "960c0a989cde1889c42a34e1d9bd841345d5139d6807b27a0785fbf8b908a3fe",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/performance/query_optimization.md",
+      "sha256": "daa2920d2fd5ffbee99fcea46d9c4d1393f0870637476431f0c397d03b28e772",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/platform/linux_containers.md",
+      "sha256": "d9ba89486ab15373863bfe05f19396d5f3306872144d974b16a69ae5db4d33a7",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/roadmap.md",
+      "sha256": "7c0a2478bfd6433ab02e7d8ef189deef30ebeb8db68b18ebff8d42e0a243287c",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/sqlserver_knowledge.md",
+      "sha256": "a663f698ab0cbed375c597b00009707454d338878e80d77897d86769ba407db9",
+      "delta_from_recheck1": "unchanged"
+    },
+    {
+      "path": "docs/sqlserver/sqlserver_reasoning_cases.md",
+      "sha256": "29d88a69b2589a96bde193436c78a3485d5a2334d8b2277c736aceb095585a3d",
+      "delta_from_recheck1": "changed"
+    },
+    {
+      "path": "scripts/tests/test_sqlserver_lab.py",
+      "sha256": "665a5e37c2ad73902da4ed0dbcd14652b9398d9f7453df56552b291c54de45ab",
+      "delta_from_recheck1": "changed"
+    }
+  ]
+}

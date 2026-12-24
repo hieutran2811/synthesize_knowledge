@@ -1,0 +1,153 @@
+{
+  "topic": "T02_sqlserver",
+  "round": "r1-recheck1",
+  "created_utc": "2026-12-24T14:59:20Z",
+  "baseline_commit": "3e224e16403c8bc10ade9416f1bc070ca983b1d1",
+  "previous_manifest": "artifacts/reviews/T02_sqlserver/2026-12-24-r1/manifest.json",
+  "author_responses": {
+    "F01": "security §3.2 + glossary DENY/230: exception stated with Learn source; lab L15 case table_deny_column_grant isolated in r10 (SELECT Name -> 3 rows; SELECT CreditLimit -> Msg 230).",
+    "F02": "indexing §8.3 rewritten from r9: 4 runs AUTO_UPDATE OFF/ON x compat 110/160 with stats_before/after. OFF/160 = 15,000 (CE only); ON/160 = 20,141 with stats auto-updated during compile; answer 5 and glossary CE updated. Old 46,015 explicitly not used.",
+    "F03": "new sqlserver_reasoning_cases.md (cases A-C with hypothesis table, distinguishing measurements, decision/risk/stop criteria, self-assessment); re-read + variant step before answers in all 15 docs; roadmap milestone 15.",
+    "F04": "ha_dr log shipping not in Express (editions link); backup TDE compression auto 128K since 2019 CU5; partitioning NEXT USED with ALL TO; linux swappiness 1 with best-practices link.",
+    "F05": "escalation ~6,250 reclassified as matching Learn (checked every 1,250 locks, >=5,000).",
+    "F06": "runner records sql_errors per experiment; tests added.",
+    "F07": "runner removes container by default (--keep to retain), refuses below --min-free-gb (10); L3 backup path fixed and rerun in r9 (LOG_BACKUP confirmed).",
+    "F08": "roadmap matrix uses the 4 standard statuses with per-row gaps; full \"Chưa chạy\" table.",
+    "F09": "batch mode in L11 marked as inference (plan not captured).",
+    "F10": "pool-reset wording made conditional.",
+    "F11": "Sch-S vs Sch-M wording corrected.",
+    "F12": "lab RCSI switch uses WITH ROLLBACK IMMEDIATE.",
+    "F13": "label changed to JDBC §16.",
+    "F14": "filtered index: not used with parameter unless OPTION (RECOMPILE).",
+    "F15": "extra SPLIT 2026-10-01 so the last partition stays empty before the next SPLIT.",
+    "F16": "CDC latency 0-5 s with phase caveat; sp_cdc_help_jobs vs Learn wording explained."
+  },
+  "reruns": {
+    "r9": "L0,L3,L8,L15 after runner fixes (2022 CU28)",
+    "r10": "L15 only, DENY/GRANT case isolated"
+  },
+  "gates_run_by_author": [
+    "mkdocs build --strict (anchors validated): 0 warnings",
+    "legacy ids missing 0; 128 anchor links, 0 broken",
+    "unittest 50 OK",
+    "source_count matches https?:// count for every docs/sqlserver file",
+    "learn.microsoft.com links 200 (checked after review fixes)"
+  ],
+  "files": [
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r10/result.json",
+      "sha256": "b3ddc4e5206761ef6445e204113576badce6dc4c852cb5a91e21b5a92a9354d0",
+      "delta_from_r1": "new"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r9/result.json",
+      "sha256": "d300c3e5e0301b29dad5b1a0c35fd159898fbd3e05f35d04dc4631e770d61050",
+      "delta_from_r1": "new"
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "adefd19c1912c8f4c37e7ce9a1e9951b26a99dc2c059bd04b6d06519aee902f4",
+      "delta_from_r1": "new"
+    },
+    {
+      "path": "docs/sqlserver/labs/run_lab.py",
+      "sha256": "164792547a484451a0266e1308584e4af6a951eb32b18cf0edaca6c76ef06614",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/administration/backup_recovery.md",
+      "sha256": "9ad63d341ab7d85faa70c65fcc7ee9224ab5c2ee7aad78897c453e38eff893a7",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/administration/ha_dr.md",
+      "sha256": "f60f3bd2aaeb03da2912aa46ba2d7bf7dcb0a107022eaf0155ae7881b14ba9d5",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/administration/security.md",
+      "sha256": "13ec46e55db57b551e40ec266ff141e6c952be6e875367ce87c3151f4911506f",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/architecture.md",
+      "sha256": "c3b6b9fbd7ad7a40b3ae4deeb7741345eed925f10e648ceb168e3feca2ed2b23",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/indexing.md",
+      "sha256": "396591bb532fa74877c1d5576200566558d4d7d2291862a7b5d94170b8ba2231",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/transactions.md",
+      "sha256": "dc8f439c7a3b77ff03012cb4c701985d7791ffd6d4658dd82a31252b3d3e05b5",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/tsql_advanced.md",
+      "sha256": "fb8fb114489b671a4b88bbe6415bb1bfb518a83f1a3fb4fe2ae34d8ab4258cbf",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/glossary.md",
+      "sha256": "3a9047b1257516729a44ce46d20b8c1393707f515a3e841c5ecee24a46f43045",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/integration/data_movement.md",
+      "sha256": "1e20801c996b186d3cdf36b64b5d18c8e7baa862d887ab093941c359afc1bf06",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/integration/jdbc_java.md",
+      "sha256": "0faf9618e78672a5d44f7d499b5c31a5c43b75273c77cd54f10b24f5771f6e38",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/modern/sqlserver_2025.md",
+      "sha256": "4ceaa7d9801d12788459a370a1bd8fa73bfa07c9337958707db1d9685df69dc5",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/performance/monitoring_troubleshooting.md",
+      "sha256": "87befee865628423e151609c751aa1d685a87595c3d4bf98cb61031b94eee492",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/performance/partitioning.md",
+      "sha256": "9c1c17b40b1f338b60b0ca161d8ad6a6737352d67fc2d6341bcfa10f2f9324d6",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/performance/query_optimization.md",
+      "sha256": "daa2920d2fd5ffbee99fcea46d9c4d1393f0870637476431f0c397d03b28e772",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/platform/linux_containers.md",
+      "sha256": "d9ba89486ab15373863bfe05f19396d5f3306872144d974b16a69ae5db4d33a7",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/roadmap.md",
+      "sha256": "f1b5e9736d8561c840f8cce082e1ac60bb05c791c7957ffed05cd0cbaf9e60b8",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/sqlserver_knowledge.md",
+      "sha256": "a663f698ab0cbed375c597b00009707454d338878e80d77897d86769ba407db9",
+      "delta_from_r1": "changed"
+    },
+    {
+      "path": "docs/sqlserver/sqlserver_reasoning_cases.md",
+      "sha256": "5f2766b10420c88b77cbaea3cf0829fbefbfc64021da87fba001f3872e76e84f",
+      "delta_from_r1": "new"
+    },
+    {
+      "path": "scripts/tests/test_sqlserver_lab.py",
+      "sha256": "4d054738d76738bd5cb799dda022c6bb7e0f7d50d3085f07c3090a2dbb98bffe",
+      "delta_from_r1": "changed"
+    }
+  ]
+}

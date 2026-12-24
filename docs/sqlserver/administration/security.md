@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-24
 last_verified: null
 version_scope: "SQL Server 2022 (16.x) self-managed; Ledger và UNMASK theo cột từ 2022; số đo lab L15 trên 2022-CU28-GDR1 (16.0.4335.5)"
-source_count: 3
+source_count: 4
 ---
 
 # SQL Server Security
@@ -111,7 +111,12 @@ Cấp thẳng cho user tạo ra mê cung không rà soát được sau vài năm
 
 **Số đo (lab L15):** user có `GRANT SELECT` trên bảng, thêm `DENY SELECT` trên một cột. Đọc cột đó: **lỗi 230** "The SELECT permission was denied on the column 'CreditLimit'".
 
-`DENY` thắng `GRANT` ở mọi mức, **trừ** thành viên `sysadmin`: họ bỏ qua mọi kiểm tra quyền. Vì vậy danh sách `sysadmin` phải rất ngắn và được audit.
+Thường thì `DENY` thắng `GRANT`, với hai ngoại lệ phải nhớ:
+
+1. Thành viên `sysadmin` bỏ qua mọi kiểm tra quyền, nên danh sách `sysadmin` phải rất ngắn và được audit.
+2. **`DENY` ở mức bảng không thắng `GRANT` ở mức cột.** Tài liệu ghi rõ đây là điểm không nhất quán được giữ lại vì tương thích ngược ([GRANT object permissions](https://learn.microsoft.com/en-us/sql/t-sql/statements/grant-object-permissions-transact-sql?view=sql-server-ver16)). `DENY SELECT ON dbo.Customers` cộng `GRANT SELECT ON dbo.Customers(Email)` thì người dùng **vẫn đọc được cột Email**. Muốn chặn, `DENY` theo đúng cột, hoặc thu hồi `GRANT` theo cột.
+
+**Số đo (lab L15, lần chạy r10):** `DENY SELECT ON dbo.Customers` cho user, rồi `GRANT SELECT ON dbo.Customers(Name)`. `SELECT Name FROM dbo.Customers` **trả đủ 3 dòng**; `SELECT CreditLimit FROM dbo.Customers` bị **lỗi 230**. Ngoại lệ đúng như tài liệu: GRANT mức cột thắng DENY mức bảng, nhưng chỉ cho đúng cột được GRANT. Chú ý: nếu query nhắc tới cột khác (kể cả trong `WHERE`), nó vẫn lỗi 230 ở cột đó.
 
 ### 3.3 Ownership chaining và `EXECUTE AS`
 
@@ -191,7 +196,7 @@ Chỉ có FILTER là một lỗ hổng: người dùng ghi được vào dữ li
 |---|---|---|
 | RLS áp cả với `sysadmin` | `sa` (sysadmin) chỉ thấy 2 dòng của tenant đang đặt trong context, không thấy cả bảng | Đúng như mong muốn; muốn quản trị thấy tất cả thì predicate phải tự cho phép (ví dụ `IS_MEMBER(...)`) |
 | `read_only` chặn đổi context | Đặt lần hai: **lỗi 15664** "The key has been set as read_only" | Một lỗ SQL injection không đổi được tenant |
-| Context **sống qua `REVERT`** | Context đặt trong `EXECUTE AS USER` vẫn còn sau `REVERT` | Context thuộc **session**, không thuộc danh tính đang mượn; kết nối trả về pool vẫn mang context cũ ([JDBC §10](../integration/jdbc_java.md#10-multi-tenant-voi-rls-va-session-context)) |
+| Context **sống qua `REVERT`** | Context đặt trong `EXECUTE AS USER` vẫn còn sau `REVERT` | Context thuộc **session**, không thuộc danh tính đang mượn. Nếu pool/driver không reset kết nối khi trả về pool (ví dụ HikariCP với DataSource của mssql-jdbc mặc định), kết nối dùng lại vẫn mang context cũ ([JDBC §10](../integration/jdbc_java.md#10-multi-tenant-voi-rls-va-session-context)) |
 
 Giới hạn khác: predicate được thêm vào mọi truy vấn, nên cần index có `TenantID` đứng đầu và hàm predicate phải rất nhẹ. Có kênh phụ suy luận được sự tồn tại của dòng bị ẩn (ví dụ lỗi trùng khóa unique). RLS là lớp phòng thủ thứ hai, không thay kiểm soát ở ứng dụng.
 
@@ -346,6 +351,10 @@ EXEC sp_configure 'Ad Hoc Distributed Queries', 0; RECONFIGURE;
 3. Đã bật TDE. Một DBA nghỉ việc mang theo bản dump bảng khách hàng chạy bằng `SELECT`. TDE có ngăn được không?
 4. Sau khi restore database sang server mới, ứng dụng báo đăng nhập lỗi, dù login cùng tên đã tồn tại. Vì sao?
 5. Vì sao `sp_set_session_context` phải có `@read_only = 1`, và cái giá của nó với connection pool là gì?
+
+**Sai câu nào thì đọc lại:** câu 1 → §5.1 · câu 2 → §6 · câu 3 → §7 · câu 4 → §2.2 · câu 5 → §5.2.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: nếu bảng có `DENY SELECT` mức bảng cho một role nhưng ai đó cấp `GRANT SELECT` cho một cột, role đó đọc được cột đó không (xem §3.2)?
 
 ??? note "Đáp án 1"
 

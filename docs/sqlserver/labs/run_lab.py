@@ -3,7 +3,18 @@
 
 Each run starts a NEW container (no published ports), with a random SA password that exists only
 inside the container environment (passed through a temporary env file deleted right after start).
-Results (outputs, image digest, @@VERSION) go to <output>/result.json; the password is never stored.
+The container is REMOVED at the end (and on errors/interrupts, from the moment `docker run` succeeds)
+unless --keep is given, so neither its data nor the password in its configuration outlives the run.
+Results go to <output>/result.json with the password scrubbed. Per experiment: outputs, the SQL errors
+seen, split into expected (the experiment provokes them on purpose) and unexpected, and `checks`: a
+pass/fail verdict for each part of the claim that can be decided automatically (True = what the docs state was observed).
+
+Before starting, free space is checked on the home drive and on every --docker-data path (the drive that
+holds Docker Desktop's disk image, if it was moved off the system drive).
+
+L17 also starts a short-lived eclipse-temurin container that shares the network namespace of the lab
+container (still no published port), downloads mssql-jdbc from Maven Central (SHA-1 checked) into a temp
+cache, and runs docs/sqlserver/labs/jdbc/ParamTypes.java; the password reaches it on stdin only.
 
 Usage:
   python docs/sqlserver/labs/run_lab.py --run --output artifacts/runs/t02-lab-YYYY-MM-DD-rN [--only L1,L4]
@@ -14,6 +25,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import string
 import subprocess
 import sys
@@ -23,6 +35,8 @@ from pathlib import Path
 
 IMAGE = "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04"
 SQLCMD = "/opt/mssql-tools18/bin/sqlcmd"
+JAVA_IMAGE = "eclipse-temurin:21-jdk"
+JDBC_VERSION = "12.10.2.jre11"
 
 
 def sh(args, **kw):
@@ -30,21 +44,27 @@ def sh(args, **kw):
 
 
 class Lab:
-    def __init__(self, container):
+    def __init__(self, container, password=None):
         self.c = container
+        self.pw = password       # only for L17, which hands it to Java on stdin; never written out
+        self.errors = []          # "Msg ..." lines seen during the current experiment
+
+    def _note(self, out):
+        self.errors += [l.strip() for l in out.splitlines() if l.startswith("Msg ")]
+        return out
 
     def sql(self, text, db="master", timeout=600):
         """Run a batch through sqlcmd inside the container; password read from the container env."""
         cmd = (f'{SQLCMD} -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d {db} -W -s "|" -w 4000 -I '
                f'-i /dev/stdin')
         r = sh(["docker", "exec", "-i", self.c, "bash", "-c", cmd], input=text, timeout=timeout)
-        return (r.stdout + r.stderr).strip()
+        return self._note((r.stdout + r.stderr).strip())
 
     def xml(self, text, db="master", timeout=600):
         """Like sql() but keeps long XML columns (showplan) intact: -y 0, no -W."""
         cmd = f'{SQLCMD} -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d {db} -y 0 -I -i /dev/stdin'
         r = sh(["docker", "exec", "-i", self.c, "bash", "-c", cmd], input=text, timeout=timeout)
-        return (r.stdout + r.stderr)
+        return self._note(r.stdout + r.stderr)
 
     def sql_bg(self, text, db="master"):
         cmd = f'{SQLCMD} -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d {db} -W -s "|" -I -i /dev/stdin'
@@ -59,6 +79,66 @@ def reads(out, table):
     """Logical reads for a table from SET STATISTICS IO output (sum over lines)."""
     vals = re.findall(rf"Table '{table}'\. Scan count (\d+), logical reads (\d+)", out)
     return [{"scan_count": int(s), "logical_reads": int(l)} for s, l in vals]
+
+
+def plan_estimates(plan):
+    """EstimateRows of every RelOp, in document order."""
+    return re.findall(r'<RelOp [^>]*?EstimateRows="([\d.Ee+-]+)"', plan)
+
+
+def plan_actuals(plan):
+    """ActualRows per thread entry of the runtime information, in document order."""
+    return re.findall(r'ActualRows="(\d+)"', plan)
+
+
+def plan_ops(plan):
+    return sorted(set(re.findall(r'PhysicalOp="([^"]+)"', plan)))
+
+
+def uses_index(plan, index):
+    """True if a seek/scan operator reads the given index. Only <IndexScan> objects count: the plan also lists
+    filtered indexes it could NOT use because of parameterization under <UnmatchedIndexes>."""
+    return bool(re.search(rf'<IndexScan\b[^>]*>(?:(?!</IndexScan>)[\s\S])*?<Object [^>]*Index="\[{re.escape(index)}\]"', plan))
+
+
+def partition_info(plan):
+    """(ActualPartitionCount values, (start, end) ranges of PartitionsAccessed)."""
+    return (re.findall(r'ActualPartitionCount="(\d+)"', plan),
+            re.findall(r'<PartitionRange Start="(\d+)" End="(\d+)"', plan))
+
+
+def vlf_sizes(out):
+    """{vlf_size_mb rounded to 0.1: count} from the 'vlf_size_mb|n' result set of L3."""
+    sizes, on = {}, False
+    for line in out.splitlines():
+        if line.startswith("vlf_size_mb|"):
+            on = True
+            continue
+        m = re.match(r"^([\d.]+)\|(\d+)$", line) if on else None
+        if m:
+            sizes[round(float(m.group(1)), 1)] = sizes.get(round(float(m.group(1)), 1), 0) + int(m.group(2))
+        elif on and line and not line.startswith("-"):
+            on = False
+    return sizes
+
+
+def msg_numbers(lines):
+    return [int(m.group(1)) for l in lines for m in [re.match(r"Msg (\d+)", l)] if m]
+
+
+def split_errors(lines, expected):
+    """(expected, unexpected) error lines, by Msg number."""
+    exp = set(expected or ())
+    return ([l for l in lines if msg_numbers([l])[0] in exp], [l for l in lines if msg_numbers([l])[0] not in exp])
+
+
+def free_space_problems(paths, min_gb):
+    out = []
+    for p in paths:
+        free = shutil.disk_usage(p).free / 2**30
+        if free < min_gb:
+            out.append(f"only {free:.1f} GB free at {p}; need {min_gb} GB")
+    return out
 
 
 def scrub(obj, secret):
@@ -115,7 +195,7 @@ def L3(lab):
 CREATE DATABASE LabL3 ON (NAME = LabL3, FILENAME = '/var/opt/mssql/data/LabL3.mdf', SIZE = 64MB)
 LOG ON (NAME = LabL3_log, FILENAME = '/var/opt/mssql/data/LabL3_log.ldf', SIZE = 8MB, FILEGROWTH = 64MB);
 ALTER DATABASE LabL3 SET RECOVERY FULL;
-BACKUP DATABASE LabL3 TO DISK = '/dev/null';
+BACKUP DATABASE LabL3 TO DISK = '/var/opt/mssql/data/LabL3_full.bak' WITH INIT;
 SELECT 'before' AS phase, COUNT(*) AS vlfs, SUM(vlf_size_mb) AS log_mb FROM sys.dm_db_log_info(DB_ID('LabL3'));""")
     lab.sql("""SET NOCOUNT ON; CREATE TABLE dbo.Pad (id INT IDENTITY PRIMARY KEY, x CHAR(4000) NOT NULL DEFAULT 'x');
 DECLARE @i INT = 0; WHILE @i < 60 BEGIN INSERT dbo.Pad DEFAULT VALUES; INSERT dbo.Pad DEFAULT VALUES; INSERT dbo.Pad DEFAULT VALUES; INSERT dbo.Pad DEFAULT VALUES; INSERT dbo.Pad DEFAULT VALUES; SET @i += 1; END;
@@ -125,7 +205,11 @@ SELECT 'after' AS phase, COUNT(*) AS vlfs, SUM(vlf_size_mb) AS log_mb FROM sys.d
 SELECT vlf_size_mb, COUNT(*) AS n FROM sys.dm_db_log_info(DB_ID('LabL3')) GROUP BY vlf_size_mb ORDER BY vlf_size_mb;
 SELECT name, log_reuse_wait_desc FROM sys.databases WHERE name = 'LabL3';""")
     errlog = lab.sql("""SET NOCOUNT ON; EXEC sys.sp_readerrorlog 0, 1, N'Instant File Initialization';""")
-    return {"claim": "2022: each log growth of 64 MB adds exactly 1 VLF; FULL without log backup -> LOG_BACKUP", "before": out, "after": after, "errorlog_ifi": errlog}
+    return {"claim": "Learn: on 2022 a log growth <= 64 MB creates 1 VLF. Docs (architecture 7.2) report what this build does: each 64 MB autogrowth adds 4 VLFs of 16 MB. FULL after the first full backup and without log backups -> log_reuse_wait LOG_BACKUP",
+            "before": out, "after": after, "errorlog_ifi": errlog,
+            "checks": {"log_reuse_wait_is_LOG_BACKUP": "LOG_BACKUP" in after,
+                       "growth_64MB_made_4_vlfs_of_16MB": vlf_sizes(after).get(16.0, 0) % 4 == 0 and vlf_sizes(after).get(16.0, 0) > 0,
+                       "learn_rule_1_vlf_per_64MB_growth_not_reproduced": 64.0 not in vlf_sizes(after)}}
 
 
 def L4(lab):
@@ -140,7 +224,7 @@ UPDATE dbo.T WITH (ROWLOCK) SET v = v + 1 WHERE id <= {n};
 SELECT resource_type, request_mode, COUNT(*) AS locks FROM sys.dm_tran_locks
 WHERE request_session_id = @@SPID AND resource_database_id = DB_ID() GROUP BY resource_type, request_mode ORDER BY resource_type;
 ROLLBACK;""", db="LabL4")
-    return {"claim": "One statement holding >= 5,000 row locks escalates to a table (OBJECT) lock; 4,000 does not", "results": res}
+    return {"claim": "Escalation is checked every 1,250 new locks and needs >= 5,000 locks on one table reference (Learn); measure where it actually happens", "results": res}
 
 
 def L5(lab):
@@ -159,7 +243,7 @@ def L5(lab):
         after = lab.sql("SET NOCOUNT ON; SELECT Amount AS after_commit FROM dbo.Orders WHERE OrderID = 42;", db="LabL5")
         lab.sql("SET NOCOUNT ON; UPDATE dbo.Orders SET Amount = 100 WHERE OrderID = 42;", db="LabL5")
         res[mode] = {"during": during, "reader_seconds": dt, "after": after}
-    return {"claim": "READ COMMITTED reader waits for the writer (LOCK_TIMEOUT 2 s -> error 1222); RCSI reader returns the last committed value (100) without waiting", "results": res}
+    return {"expected_errors": [1222], "claim": "READ COMMITTED reader waits for the writer (LOCK_TIMEOUT 2 s -> error 1222); RCSI reader returns the last committed value (100) without waiting", "results": res}
 
 
 def L6(lab):
@@ -176,10 +260,10 @@ CREATE INDEX IX_Code ON dbo.Customers (Code);""", db=db)
 EXEC sp_executesql N'SELECT CustomerID FROM dbo.Customers WHERE Code = @c', N'@c VARCHAR(20)', @c = 'C0004242';
 EXEC sp_executesql N'SELECT CustomerID FROM dbo.Customers WHERE Code = @c', N'@c NVARCHAR(4000)', @c = N'C0004242';
 SET STATISTICS IO OFF;""", db=db)
-        plan = lab.sql("""SET NOCOUNT ON; SET STATISTICS XML ON;
+        plan = lab.xml("""SET NOCOUNT ON; SET STATISTICS XML ON;
 EXEC sp_executesql N'SELECT CustomerID FROM dbo.Customers WHERE Code = @c', N'@c NVARCHAR(4000)', @c = N'C0004242';
 SET STATISTICS XML OFF;""", db=db)
-        ops = sorted(set(re.findall(r'PhysicalOp="([^"]+)"', plan)))
+        ops = plan_ops(plan)
         res[coll] = {"varchar_param": reads(out, "Customers")[:1], "nvarchar_param": reads(out, "Customers")[1:2],
                      "nvarchar_plan_ops": ops, "convert_implicit": "CONVERT_IMPLICIT" in plan}
     return {"claim": "NVARCHAR parameter vs VARCHAR column: with a SQL collation the index seek is lost (scan); with a Windows collation the engine can still seek (range via conversion), at a higher cost", "results": res}
@@ -199,12 +283,11 @@ SELECT COUNT(*) FROM dbo.Ev WHERE EvDate >= @f AND EvDate < @t;
 EXEC sp_executesql N'SELECT COUNT(*) FROM dbo.Ev WHERE EvDate >= @f AND EvDate < @t', N'@f DATE, @t DATE', '2026-07-01', '2026-08-01';
 SELECT COUNT(*) FROM dbo.Ev WHERE YEAR(EvDate) = 2026 AND MONTH(EvDate) = 7;
 SET STATISTICS IO OFF;""", db="LabL7")
-    plan = lab.sql("""SET NOCOUNT ON; SET STATISTICS XML ON;
+    plan = lab.xml("""SET NOCOUNT ON; SET STATISTICS XML ON;
 DECLARE @f DATE = '2026-07-01', @t DATE = '2026-08-01';
 SELECT COUNT(*) FROM dbo.Ev WHERE EvDate >= @f AND EvDate < @t;
 SET STATISTICS XML OFF;""", db="LabL7")
-    counts = re.findall(r'PartitionsAccessed[^>]*>\s*<PartitionRange Start="(\d+)" End="(\d+)"', plan)
-    actual = re.findall(r'ActualPartitionCount="(\d+)"', plan)
+    actual, counts = partition_info(plan)
     log = lab.sql("""SET NOCOUNT ON;
 BEGIN TRAN; DELETE FROM dbo.Ev WHERE EvDate >= '2026-03-01' AND EvDate < '2026-04-01';
 SELECT 'delete' AS op, database_transaction_log_bytes_used/1024 AS log_kb FROM sys.dm_tran_database_transactions WHERE database_id = DB_ID() AND transaction_id = CURRENT_TRANSACTION_ID(); ROLLBACK;
@@ -224,15 +307,21 @@ UPDATE STATISTICS dbo.Ev IX_EvTime WITH FULLSCAN;
 INSERT dbo.Ev (EvTime) SELECT TOP (50000) DATEADD(SECOND, ROW_NUMBER() OVER (ORDER BY (SELECT 1)), '2027-01-01') FROM sys.all_objects a CROSS JOIN sys.all_objects b;""", db="LabL8")
     hist = lab.sql("SET NOCOUNT ON; SELECT TOP (1) range_high_key FROM sys.dm_db_stats_histogram(OBJECT_ID('dbo.Ev'), (SELECT stats_id FROM sys.stats WHERE name = 'IX_EvTime')) ORDER BY step_number DESC; SELECT rows, modification_counter FROM sys.dm_db_stats_properties(OBJECT_ID('dbo.Ev'), (SELECT stats_id FROM sys.stats WHERE name = 'IX_EvTime'));", db="LabL8")
     res = {}
-    for lvl in (110, 160):
-        lab.sql(f"ALTER DATABASE LabL8 SET COMPATIBILITY_LEVEL = {lvl};")
+    stats_q = "SET NOCOUNT ON; SELECT CONVERT(VARCHAR(23), last_updated, 126) AS last_updated, rows, rows_sampled, modification_counter FROM sys.dm_db_stats_properties(OBJECT_ID('dbo.Ev'), (SELECT stats_id FROM sys.stats WHERE name = 'IX_EvTime'));"
+    for auto in ("OFF", "ON"):
+      for lvl in (110, 160):
+        lab.sql(f"ALTER DATABASE LabL8 SET AUTO_UPDATE_STATISTICS {auto}; ALTER DATABASE LabL8 SET COMPATIBILITY_LEVEL = {lvl};")
+        lab.sql("UPDATE STATISTICS dbo.Ev IX_EvTime WITH FULLSCAN; DELETE dbo.Ev WHERE EvTime >= '2027-01-01'; UPDATE STATISTICS dbo.Ev IX_EvTime WITH FULLSCAN; INSERT dbo.Ev (EvTime) SELECT TOP (50000) DATEADD(SECOND, ROW_NUMBER() OVER (ORDER BY (SELECT 1)), '2027-01-01') FROM sys.all_objects a CROSS JOIN sys.all_objects b;", db="LabL8")
+        before = lab.sql(stats_q, db="LabL8")
         plan = lab.xml("""SET NOCOUNT ON; SET STATISTICS XML ON;
 SELECT COUNT(*) FROM dbo.Ev WHERE EvTime >= '2027-01-01' OPTION (RECOMPILE);
 SET STATISTICS XML OFF;""", db="LabL8")
-        est = re.findall(r'EstimateRows="([\d.Ee+-]+)"', plan)
-        act = re.findall(r'ActualRows="(\d+)"', plan)
-        res[str(lvl)] = {"estimate_rows_all_ops": est[:6], "actual_rows_all_ops": act[:6], "ce_version": re.findall(r'CardinalityEstimationModelVersion="(\d+)"', plan)}
-    return {"claim": "Ascending key: rows newer than the last histogram step. Legacy CE (compat 110) estimates ~1 row; new CE (compat >= 120) estimates from density, not 1", "histogram_last_step_and_mods": hist, "results": res}
+        est = plan_estimates(plan)
+        act = plan_actuals(plan)
+        res[f"auto_update_{auto}_compat_{lvl}"] = {"estimate_rows_all_ops": est[:6], "actual_rows_all_ops": act[:6],
+            "ce_version": re.findall(r'CardinalityEstimationModelVersion="(\d+)"', plan),
+            "stats_before_query": before, "stats_after_query": lab.sql(stats_q, db="LabL8")}
+    return {"claim": "Ascending key: rows newer than the last histogram step. Separate the CE model from auto-update of statistics (compat >= 130 lowers the threshold): run with AUTO_UPDATE_STATISTICS OFF and ON, record last_updated, rows and rows_sampled before and after", "histogram_last_step_and_mods": hist, "results": res}
 
 
 def L9(lab):
@@ -247,9 +336,11 @@ CREATE INDEX IX_Pending ON dbo.Orders (TenantID) INCLUDE (Status) WHERE Status =
                      ("parameter_recompile", "EXEC sp_executesql N'SELECT COUNT(*) FROM dbo.Orders WHERE Status = @s AND TenantID = 1 OPTION (RECOMPILE)', N'@s VARCHAR(20)', 'PENDING';")):
         plan = lab.xml(f"SET NOCOUNT ON; SET STATISTICS XML ON; {q} SET STATISTICS XML OFF;", db="LabL9")
         io = lab.sql(f"SET NOCOUNT ON; SET STATISTICS IO ON; {q} SET STATISTICS IO OFF;", db="LabL9")
-        out[label] = {"uses_IX_Pending": "IX_Pending" in re.sub(r"UnmatchedIndexes.*?</UnmatchedIndexes>", "", plan, flags=re.S),
-                      "unmatched_warning": "UnmatchedIndexes" in plan, "reads": reads(io, "Orders")}
-    return {"claim": "A filtered index is used for a literal predicate, not for a parameter in a cached plan (UnmatchedIndexes warning), and is used again with OPTION (RECOMPILE)", "results": out}
+        out[label] = {"reads": reads(io, "Orders"), "relop_on_IX_Pending": uses_index(plan, "IX_Pending")}
+    return {"claim": "A filtered index is used for a literal predicate, not for a parameter in a cached plan, and is used again with OPTION (RECOMPILE); judged by logical reads (plan operator check is secondary)", "results": out,
+            "checks": {"literal_uses_filtered_index": out["literal"]["relop_on_IX_Pending"],
+                       "parameter_does_not": not out["parameter"]["relop_on_IX_Pending"],
+                       "recompile_uses_it": out["parameter_recompile"]["relop_on_IX_Pending"]}}
 
 
 def L10(lab):
@@ -261,7 +352,7 @@ def L10(lab):
     s2 = lab.sql_bg("SET NOCOUNT ON; BEGIN TRAN; UPDATE dbo.B SET v = 2 WHERE id = 1; WAITFOR DELAY '00:00:02'; UPDATE dbo.A SET v = 2 WHERE id = 1; COMMIT; SELECT 's2 done' AS r;", db="LabL10")
     o1 = s1.stdout.read(); s1.wait(timeout=60); t1 = time.time() - t0
     o2 = s2.stdout.read(); s2.wait(timeout=60); t2 = time.time() - t0
-    return {"claim": "Deadlock detected by the lock monitor (default interval 5 s); victim gets error 1205; total stall ~ a few seconds",
+    return {"expected_errors": [1205], "claim": "Deadlock detected by the lock monitor (default interval 5 s); victim gets error 1205; total stall ~ a few seconds",
             "session1": o1.strip(), "session2": o2.strip(), "elapsed_s": [round(t1, 2), round(t2, 2)],
             "note": "Both sessions wait 2 s before the crossing update; time beyond ~2.5 s is detection latency"}
 
@@ -309,7 +400,7 @@ ROLLBACK;
 SELECT @b = SUM(index_lock_promotion_count) FROM sys.dm_db_index_operational_stats(DB_ID(), OBJECT_ID('dbo.T'), NULL, NULL);
 SELECT @b - @a AS escalations;""", db="LabL4b")
         res.append({"hint": hint or "none", "rows": n, "output": out})
-    return {"claim": "Escalation when one statement holds >= 5,000 locks on one table reference", "results": res}
+    return {"claim": "Escalation is checked every 1,250 new locks and needs >= 5,000 locks held by one statement on one table reference (Learn); find the row count where it happens", "results": res}
 
 
 def L11(lab):
@@ -347,7 +438,7 @@ SELECT Id, Price, ValidFrom, DATEDIFF(MILLISECOND, @t0, ValidFrom) AS ms_after_t
     notin = lab.sql("""SET NOCOUNT ON;
 SELECT COUNT(*) AS not_in_rows FROM (VALUES (1),(2),(3)) a(x) WHERE x NOT IN (SELECT y FROM (VALUES (1),(NULL)) b(y));
 SELECT COUNT(*) AS not_exists_rows FROM (VALUES (1),(2),(3)) a(x) WHERE NOT EXISTS (SELECT 1 FROM (VALUES (1),(NULL)) b(y) WHERE b.y = a.x);""", db="LabL11")
-    return {"claim": "RANGE default frame uses an on-disk worktable, ROWS does not; temporal ValidFrom = transaction begin time for all rows of the transaction; || not available on 2022; GENERATE_SERIES needs compat 160; NOT IN with a NULL returns nothing",
+    return {"expected_errors": [102, 208], "claim": "RANGE vs ROWS give different running totals; record Worktable reads; temporal ValidFrom = transaction begin time; || not available on 2022; GENERATE_SERIES needs compat 160; NOT IN with a NULL returns nothing",
             "frames": frames, "worktable": reads(frames, "Worktable"), "temporal": temporal, "concat_pipe": concat, "generate_series": series, "not_in": notin}
 
 
@@ -388,7 +479,7 @@ DECLARE @mark BINARY(10) = sys.fn_cdc_get_max_lsn();
 EXEC sys.sp_cdc_cleanup_change_table @capture_instance = N'dbo_Orders', @low_water_mark = @mark, @threshold = 100000;
 SELECT CASE WHEN @consumer_lsn < sys.fn_cdc_get_min_lsn('dbo_Orders') THEN 'consumer LSN is below the new minimum' ELSE 'still valid' END AS state;
 SELECT COUNT(*) AS rows_read FROM cdc.fn_cdc_get_all_changes_dbo_Orders(@consumer_lsn, sys.fn_cdc_get_max_lsn(), N'all');""", db="LabCdc")
-    return {"claim": "CDC capture is asynchronous (poll interval 5 s); a stopped capture job holds the log even in SIMPLE (REPLICATION); reading below the minimum LSN after cleanup fails (error 313) instead of returning partial data",
+    return {"expected_errors": [313], "claim": "CDC capture is asynchronous (poll interval 5 s); a stopped capture job holds the log even in SIMPLE (REPLICATION); reading below the minimum LSN after cleanup fails (error 313) instead of returning partial data",
             "setup_jobs": setup, "commit_to_ct_seconds": lat, "update_all_update_old": upd, "capture_stopped": held, "capture_restarted": released, "retention_gap": gap}
 
 
@@ -496,7 +587,20 @@ DENY SELECT ON dbo.Customers(CreditLimit) TO app_user;
 EXECUTE AS USER = 'app_user';
 SELECT Id, CreditLimit FROM dbo.Customers;
 REVERT;""", db="LabSec")
-    return {"claim": "FILTER-only RLS lets a user insert another tenant's row; BLOCK stops it; RLS also filters for sysadmin; read_only session context cannot be changed; DDM values can be inferred with WHERE; column DENY beats table GRANT",
+    table_deny_col_grant = lab.sql("""SET NOCOUNT ON;
+REVOKE SELECT ON dbo.Customers(CreditLimit) FROM app_user;
+REVOKE SELECT ON dbo.Customers FROM app_user;
+DENY SELECT ON dbo.Customers TO app_user;
+GRANT SELECT ON dbo.Customers(Name) TO app_user;
+EXECUTE AS USER = 'app_user';
+SELECT Name FROM dbo.Customers;          -- only the column-level GRANT, no other column referenced
+SELECT CreditLimit FROM dbo.Customers;   -- not granted at column level: table DENY applies
+REVERT;""", db="LabSec")
+    return {"table_deny_column_grant": table_deny_col_grant, "claim": "FILTER-only RLS lets a user insert another tenant's row; BLOCK stops it (33504); RLS also filters for sysadmin; read_only session context cannot be changed (15664); DDM values can be inferred with WHERE; column DENY beats table GRANT (230); exception: a column-level GRANT beats a table-level DENY for that column only",
+            "expected_errors": [33504, 15664, 230],
+            "checks": {"column_deny_beats_table_grant": "denied on the column 'CreditLimit'" in deny,
+                       "column_grant_beats_table_deny": re.search(r"Name\s*\n-+\s*\nA\s*\nB\s*\nC", table_deny_col_grant) is not None,
+                       "other_column_still_denied": "denied on the column 'CreditLimit'" in table_deny_col_grant},
             "filter_only": filter_only, "with_block": with_block, "readonly_context": readonly_ctx, "ddm_inference": ddm, "column_deny": deny}
 
 
@@ -525,14 +629,88 @@ INSERT dbo.V VALUES (1, '[1,0,0]'), (2, '[0,1,0]'), (3, '[0.9,0.1,0]');
 DECLARE @q VECTOR(3) = '[1,0,0]';
 SELECT Id, CAST(VECTOR_DISTANCE('cosine', Emb, @q) AS DECIMAL(6,4)) AS d FROM dbo.V ORDER BY d;""", db="Lab25")
     out["vector_index"] = lab.sql("SET NOCOUNT ON; CREATE VECTOR INDEX VIX_V ON dbo.V (Emb) WITH (METRIC = 'cosine', TYPE = 'diskann');", db="Lab25")
-    lab.sql("ALTER DATABASE SCOPED CONFIGURATION SET PREVIEW_FEATURES = ON;", db="Lab25")   # separate batch: 343 is a compile error
+    # Same batch: 343 is raised when the batch is compiled, so the ALTER in front of it never runs either.
+    out["vector_index_same_batch"] = lab.sql("""SET NOCOUNT ON;
+ALTER DATABASE SCOPED CONFIGURATION SET PREVIEW_FEATURES = ON;
+CREATE VECTOR INDEX VIX_V ON dbo.V (Emb) WITH (METRIC = 'cosine', TYPE = 'diskann');""", db="Lab25")
+    out["preview_after_same_batch"] = lab.sql("SET NOCOUNT ON; SELECT value FROM sys.database_scoped_configurations WHERE name = 'PREVIEW_FEATURES';", db="Lab25")
+    lab.sql("ALTER DATABASE SCOPED CONFIGURATION SET PREVIEW_FEATURES = ON;", db="Lab25")   # separate batch
     out["vector_index_preview"] = lab.sql("""SET NOCOUNT ON;
 CREATE VECTOR INDEX VIX_V ON dbo.V (Emb) WITH (METRIC = 'cosine', TYPE = 'diskann');
 SELECT name, type_desc FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.V');""", db="Lab25")
-    return {"claim": "2025: defaults of a new database; optimized locking requires ADR; || and REGEXP work; json type validates; JSON index and vector index syntax", **out}
+    return {"claim": "2025: defaults of a new database; optimized locking requires ADR (12133); || and REGEXP work; json type validates (13609); vector index needs PREVIEW_FEATURES set in an EARLIER batch (343 otherwise, also when set in the same batch)",
+            "expected_errors": [12133, 5069, 13609, 343], **out,
+            "checks": {"vector_index_without_preview_fails_343": "Msg 343" in out["vector_index"],
+                       "same_batch_also_fails_343": "Msg 343" in out["vector_index_same_batch"],
+                       "separate_batch_creates_index": "VIX_V" in out["vector_index_preview"] and "Msg " not in out["vector_index_preview"]}}
 
 
-EXPERIMENTS = {f.__name__: f for f in (L0, L1, L2, L3, L3b, L4, L4b, L5, L6, L7, L8, L9, L10, L11, L12, L13, L14, L15, L16)}
+def fetch_jdbc_jar():
+    """mssql-jdbc from Maven Central into a temp cache, SHA-1 checked against the published .sha1."""
+    import hashlib
+    import urllib.request
+    cache = Path(tempfile.gettempdir()) / "sk-sqlserver-lab-cache"
+    cache.mkdir(exist_ok=True)
+    jar = cache / f"mssql-jdbc-{JDBC_VERSION}.jar"
+    url = f"https://repo1.maven.org/maven2/com/microsoft/sqlserver/mssql-jdbc/{JDBC_VERSION}/mssql-jdbc-{JDBC_VERSION}.jar"
+    want = urllib.request.urlopen(url + ".sha1", timeout=60).read().decode().split()[0]
+    if not jar.exists() or hashlib.sha1(jar.read_bytes()).hexdigest() != want:
+        data = urllib.request.urlopen(url, timeout=300).read()
+        if hashlib.sha1(data).hexdigest() != want:
+            raise RuntimeError("mssql-jdbc SHA-1 mismatch")
+        jar.write_bytes(data)
+    return jar, want
+
+
+def L17(lab):
+    """mssql-jdbc String parameters: setString / setNString / setObject(VARCHAR), with and without sendStringParametersAsUnicode=false, against a VARCHAR column with a SQL collation."""
+    lab.sql("CREATE DATABASE LabL17 COLLATE SQL_Latin1_General_CP1_CI_AS; ALTER DATABASE LabL17 SET RECOVERY SIMPLE;")
+    lab.sql("""SET NOCOUNT ON;
+CREATE TABLE dbo.Customers (CustomerID INT IDENTITY PRIMARY KEY, Code VARCHAR(20) NOT NULL, Name VARCHAR(100) NOT NULL DEFAULT 'n');
+INSERT dbo.Customers (Code) SELECT TOP (500000) 'C' + RIGHT('0000000' + CAST(ROW_NUMBER() OVER (ORDER BY (SELECT 1)) AS VARCHAR(10)), 7)
+FROM sys.all_objects a CROSS JOIN sys.all_objects b;
+CREATE INDEX IX_Code ON dbo.Customers (Code);
+CREATE TABLE dbo.Names (Label VARCHAR(40) NOT NULL PRIMARY KEY, Val NVARCHAR(50) NOT NULL);""", db="LabL17")
+    jar, sha1 = fetch_jdbc_jar()
+    src = Path(__file__).resolve().parent / "jdbc" / "ParamTypes.java"
+    jc = lab.c + "-java"
+    try:
+        r = sh(["docker", "create", "-i", "--name", jc, "--network", f"container:{lab.c}", JAVA_IMAGE,
+                "java", "-cp", "/tmp/mssql-jdbc.jar", "/tmp/ParamTypes.java", "LabL17"], timeout=900)
+        if r.returncode:
+            return {"error": r.stderr.strip()}
+        sh(["docker", "cp", str(jar), f"{jc}:/tmp/mssql-jdbc.jar"])
+        sh(["docker", "cp", str(src), f"{jc}:/tmp/ParamTypes.java"])
+        run = sh(["docker", "start", "-ai", jc], input=(lab.pw or "") + "\n", timeout=600)
+        java_out = (run.stdout + run.stderr).strip()
+    finally:
+        sh(["docker", "rm", "-f", jc])
+    java_digest = sh(["docker", "image", "inspect", JAVA_IMAGE, "--format", "{{index .RepoDigests 0}}"]).stdout.strip()
+    plans = {}
+    for line in java_out.splitlines():
+        if line.startswith("plan|"):
+            _, text, ex, rd = line.split("|", 3)
+            label = re.search(r"/\*L17:(\w+)\*/", text).group(1)
+            plans[label] = {"declared": re.match(r"\(([^)]*)\)", text).group(1) if text.startswith("(") else "",
+                            "reads": int(rd.split("=")[1]), "executions": int(ex.split("=")[1])}
+    trips = {}
+    for line in java_out.splitlines():
+        if line.startswith("roundtrip|"):
+            _, label, *kv = line.split("|")
+            trips[label] = dict(x.split("=", 1) for x in kv)
+    nv = lambda k: "nvarchar" in plans.get(k, {}).get("declared", "")
+    return {"claim": "Hibernate's VARCHAR binder calls setString (VarcharJdbcType, 6.6). With the default sendStringParametersAsUnicode=true, mssql-jdbc sends setString (and setObject VARCHAR) as NVARCHAR, so @JdbcTypeCode(SqlTypes.VARCHAR) alone does not change the parameter type; sendStringParametersAsUnicode=false sends VARCHAR, and then an NVARCHAR column written with setString loses characters outside the code page while setNString keeps them",
+            "jdbc_version": JDBC_VERSION, "jdbc_sha1": sha1, "java_image": JAVA_IMAGE, "java_image_digest": java_digest,
+            "java_output": java_out, "plans": plans, "nvarchar_roundtrip": trips,
+            "checks": {"setString_default_sends_nvarchar": nv("setString_default"),
+                       "setObject_VARCHAR_default_still_sends_nvarchar": nv("setObject_VARCHAR_default"),
+                       "setString_unicode_false_sends_varchar": not nv("setString_unicode_false") and "setString_unicode_false" in plans,
+                       "setNString_unicode_false_sends_nvarchar": nv("setNString_unicode_false"),
+                       "nvarchar_column_setString_unicode_false_loses_characters": trips.get("setString_unicode_false", {}).get("equal") == "false",
+                       "nvarchar_column_setNString_unicode_false_keeps_them": trips.get("setNString_unicode_false", {}).get("equal") == "true"}}
+
+
+EXPERIMENTS = {f.__name__: f for f in (L0, L1, L2, L3, L3b, L4, L4b, L5, L6, L7, L8, L9, L10, L11, L12, L13, L14, L15, L16, L17)}
 
 
 def main(argv=None):
@@ -542,6 +720,9 @@ def main(argv=None):
     ap.add_argument("--only")
     ap.add_argument("--container")
     ap.add_argument("--image", default=IMAGE, help="image to run (default: pinned 2022 image)")
+    ap.add_argument("--keep", action="store_true", help="keep the container (stopped) after the run")
+    ap.add_argument("--min-free-gb", type=float, default=10.0, help="refuse to start below this free space on the home drive and on each --docker-data path")
+    ap.add_argument("--docker-data", action="append", default=[], help="a path on the drive that holds Docker's data (repeatable)")
     a = ap.parse_args(argv)
     names = a.only.split(",") if a.only else list(EXPERIMENTS)
     if not a.run:
@@ -557,6 +738,9 @@ def main(argv=None):
     container = a.container or f"knowledge-mssql-lab-{out.name}"
     if sh(["docker", "ps", "-a", "--format", "{{.Names}}"]).stdout.split().count(container):
         ap.error(f"container {container} already exists")
+    problems = free_space_problems([Path.home(), *a.docker_data], a.min_free_gb)
+    if problems:
+        ap.error("; ".join(problems))
     pw = "Lab!" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(24))
     fd, envfile = tempfile.mkstemp(suffix=".env")
     os.close(fd)
@@ -568,27 +752,38 @@ def main(argv=None):
     if r.returncode:
         print(r.stderr, file=sys.stderr)
         return 1
-    lab = Lab(container)
-    for _ in range(90):
-        if "1" in lab.sql("SET NOCOUNT ON; SELECT 1;").split():
-            break
-        time.sleep(2)
-    digest = sh(["docker", "image", "inspect", a.image, "--format", "{{index .RepoDigests 0}}"]).stdout.strip()
-    result = {"date": time.strftime("%Y-%m-%d"), "image": a.image, "image_digest": digest, "container": container,
-              "limits": {"cpus": 4, "memory": "4g"}, "experiments": {}}
-    out.mkdir(parents=True)
-    for n in names:
-        t0 = time.time()
-        try:
-            res = EXPERIMENTS[n](lab)
-        except Exception as e:  # keep going, record the failure
-            res = {"error": repr(e)}
-        res["seconds"] = round(time.time() - t0, 1)
-        result["experiments"][n] = res
-        (out / "result.json").write_text(json.dumps(scrub(result, pw), ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-        print(n, "done in", res["seconds"], "s")
-    sh(["docker", "stop", container])
-    print("container stopped (not removed):", container)
+    try:   # from here on the container exists: remove it whatever happens
+        lab = Lab(container, pw)
+        for _ in range(90):
+            if "1" in lab.sql("SET NOCOUNT ON; SELECT 1;").split():
+                break
+            time.sleep(2)
+        digest = sh(["docker", "image", "inspect", a.image, "--format", "{{index .RepoDigests 0}}"]).stdout.strip()
+        result = {"date": time.strftime("%Y-%m-%d"), "image": a.image, "image_digest": digest, "container": container,
+                  "limits": {"cpus": 4, "memory": "4g"}, "experiments": {}}
+        out.mkdir(parents=True)
+        for n in names:
+            t0 = time.time()
+            lab.errors = []
+            try:
+                res = EXPERIMENTS[n](lab)
+            except Exception as e:  # keep going, record the failure
+                res = {"error": repr(e)}
+            res["seconds"] = round(time.time() - t0, 1)
+            res["sql_errors"] = lab.errors
+            res["sql_errors_unexpected"] = split_errors(lab.errors, res.get("expected_errors"))[1]
+            result["experiments"][n] = res
+            (out / "result.json").write_text(json.dumps(scrub(result, pw), ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+            failed = [k for k, v in res.get("checks", {}).items() if v is False]
+            print(n, "done in", res["seconds"], "s", f"({len(lab.errors)} SQL errors, {len(res['sql_errors_unexpected'])} unexpected)" if lab.errors else "",
+                  f"checks failed: {failed}" if failed else "")
+    finally:
+        if a.keep:
+            sh(["docker", "stop", container])
+            print("container stopped and KEPT (holds data and the password in its config):", container)
+        else:
+            sh(["docker", "rm", "-f", container])
+            print("container removed:", container)
     return 0
 
 

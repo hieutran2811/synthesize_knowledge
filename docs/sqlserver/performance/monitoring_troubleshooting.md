@@ -437,6 +437,10 @@ Nguyên tắc xuyên suốt: **thu bằng chứng trước khi can thiệp**. `K
 4. Job baseline chạy 5 phút một lần, server restart lúc 9:20. Báo cáo "giờ 9 hôm nay" cho số âm hoặc vô lý. Vì sao, và sửa thế nào?
 5. Trước khi `KILL` một session đang chặn 200 session khác, bạn cần lưu những gì, và vì sao `KILL` có thể không giải phóng ngay?
 
+**Sai câu nào thì đọc lại:** câu 1 → §3, §3.1 · câu 2 → §3 · câu 3 → §3.1 · câu 4 → §5 · câu 5 → §6.3.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 1, nếu `PAGEIOLATCH_SH` cao nhưng độ trễ đọc của file bình thường, giả thuyết nào còn lại và đo gì tiếp?
+
 ??? note "Đáp án 1"
 
     Thiếu ba thứ. **Cửa sổ thời gian:** số cộng dồn từ lúc khởi động có thể là chuyện của tuần trước; phải lấy hiệu theo cửa sổ sự cố. **Độ trễ thật của file:** so `io_stall_read_ms / num_of_reads` với baseline; đĩa có thể bình thường còn query thì đọc quá nhiều. **Lượng đọc:** `PAGEIOLATCH` cao cũng xảy ra khi một query thiếu index quét cả bảng lớn hơn RAM. Lúc đó chữa ở query, không phải ở đĩa.

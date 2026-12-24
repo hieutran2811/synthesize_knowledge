@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-24
 last_verified: null
 version_scope: "SQL Server 2022 (16.x) và 2025 (17.x) trên Linux; biến môi trường và mssql-conf đối chiếu Microsoft Learn view=sql-server-ver16; số đo trên image 2022-CU28-GDR1-ubuntu-22.04 với giới hạn container 4 CPU / 4 GB"
-source_count: 2
+source_count: 3
 ---
 
 # SQL Server trên Linux, Docker & Kubernetes
@@ -76,12 +76,12 @@ sudo systemctl restart mssql-server
 
 ```bash
 echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled   # THP: madvise, không always
-sudo sysctl -w vm.swappiness=10                                         # hạn chế đẩy buffer pool ra swap
+sudo sysctl -w vm.swappiness=1                                          # Microsoft khuyến nghị 1
 # /etc/security/limits.d/99-mssql.conf: nofile và memlock cho user mssql
 # Data volume: XFS hoặc ext4, mount noatime; log trên đĩa nhanh nhất
 ```
 
-Swappiness đặc biệt quan trọng: OS đẩy buffer pool ra swap thì hiệu năng sụt mạnh, và trong SQL Server chỉ thấy `PAGEIOLATCH` cao, rất khó đoán ra nguyên nhân ở tầng OS.
+Các giá trị kernel nên lấy theo [Performance best practices for SQL Server on Linux](https://learn.microsoft.com/en-us/sql/linux/sql-server-linux-performance-best-practices?view=sql-server-ver16) (ví dụ `vm.swappiness = 1`). Swappiness đặc biệt quan trọng: OS đẩy buffer pool ra swap thì hiệu năng sụt mạnh, và trong SQL Server chỉ thấy `PAGEIOLATCH` cao, rất khó đoán ra nguyên nhân ở tầng OS.
 
 ### 2.4 Instant File Initialization trên Linux
 
@@ -345,6 +345,10 @@ Kubernetes
 3. Pod SQL Server trên Kubernetes bị restart mỗi lần tải cao, log không có lỗi SQL. Nêu nguyên nhân có thể và cách kiểm.
 4. Bật CDC trong container dev nhưng change table luôn rỗng. Vì sao?
 5. DMV báo Instant File Initialization tắt trên Linux. Có nên lo không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §2.2 · câu 2 → §3.1 · câu 3 → §4.2 · câu 4 → §1 và [Data movement §4](../integration/data_movement.md#4-change-data-capture-cdc-oi-the-nao) · câu 5 → §2.4.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 1, nếu bạn đặt `MSSQL_MEMORY_LIMIT_MB` bằng đúng giới hạn container, chuyện gì xảy ra khi tải cao?
 
 ??? note "Đáp án 1"
 

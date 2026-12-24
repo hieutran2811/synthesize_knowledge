@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-24
 last_verified: null
 version_scope: "SQL Server 2022 (16.x) self-managed; partitioning có ở mọi edition từ 2016 SP1; số đo lab trên 2022-CU28-GDR1 (16.0.4335.5) Developer, Linux container"
-source_count: 3
+source_count: 4
 ---
 
 # Table Partitioning & Quản lý bảng rất lớn
@@ -226,13 +226,17 @@ DROP TABLE Sales.Orders_Out;
 -- Thêm partition tương lai TRƯỚC khi có dữ liệu
 ALTER PARTITION SCHEME PS_OrderMonth NEXT USED [PRIMARY];
 ALTER PARTITION FUNCTION PF_OrderMonth() SPLIT RANGE ('2026-09-01');
+ALTER PARTITION SCHEME PS_OrderMonth NEXT USED [PRIMARY];
+ALTER PARTITION FUNCTION PF_OrderMonth() SPLIT RANGE ('2026-10-01');   -- partition cuối (từ 10/2026) vẫn rỗng
 
 -- Nạp vào staging rồi tráo vào
 CREATE TABLE Sales.Orders_In ( /* cấu trúc y hệt */ ) ON [PRIMARY];
 ALTER TABLE Sales.Orders_In ADD CONSTRAINT CK_Orders_In_Range
     CHECK (OrderDate >= '2026-09-01' AND OrderDate < '2026-10-01');
 -- BULK INSERT / INSERT ... vào Sales.Orders_In, tạo index tương ứng
-ALTER TABLE Sales.Orders_In SWITCH TO Sales.Orders PARTITION 10;
+-- Số partition tính từ chính hàm partition: con số cứng (ví dụ 10) sai ngay khi đã MERGE hay SPLIT ở chỗ khác
+DECLARE @p INT = $PARTITION.PF_OrderMonth('2026-09-01');
+ALTER TABLE Sales.Orders_In SWITCH TO Sales.Orders PARTITION @p;
 ```
 
 `SWITCH` vẫn cần lock schema ngắn trên cả hai bảng. Trên hệ bận, dùng `WAIT_AT_LOW_PRIORITY` để nó không chặn workload khi phải chờ.
@@ -246,7 +250,7 @@ ALTER TABLE Sales.Orders_In SWITCH TO Sales.Orders PARTITION 10;
 | **Chỉ SPLIT partition rỗng** | SPLIT partition có dữ liệu là di chuyển dữ liệu: log lớn, lock lâu |
 | **Chỉ MERGE khi một bên rỗng** | Hai bên đều có dữ liệu thì phải di chuyển |
 | **Luôn giữ partition đầu và cuối rỗng** | Làm đệm để SPLIT/MERGE luôn chỉ đổi metadata |
-| **`NEXT USED` trước mỗi SPLIT** | Thiếu nó, SPLIT lỗi vì scheme không biết đặt partition mới ở đâu |
+| **Biết partition mới nằm ở filegroup nào** | Scheme tạo bằng `ALL TO ([fg])` giữ sẵn `NEXT USED` cho filegroup đó; scheme liệt kê từng filegroup thì phải `ALTER PARTITION SCHEME ... NEXT USED` trước mỗi `SPLIT`, nếu không `SPLIT` lỗi ([CREATE PARTITION SCHEME](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-partition-scheme-transact-sql?view=sql-server-ver16)) |
 | **Tạo partition tương lai trước** | Dữ liệu tháng mới đã rơi vào partition cuối thì SPLIT thành di chuyển dữ liệu |
 
 **Dễ nhầm:** lỗi vận hành phổ biến nhất là job thêm partition chạy trễ một ngày. Dữ liệu tháng mới đã vào partition cuối, và lệnh `SPLIT` tưởng tức thì biến thành thao tác nhiều giờ giữa giờ làm việc. Đặt cảnh báo khi partition cuối có dòng.
@@ -375,6 +379,10 @@ Vận hành
 3. Job xóa tháng cũ bằng `DELETE` mất 3 giờ và làm log phình 40 GB. Đề xuất cách khác và điều kiện cần có trước.
 4. Đêm 1/10 job thêm partition tháng 10 không chạy. Sáng 2/10 nó chạy lại. Chuyện gì xảy ra?
 5. Sau khi partition, query `WHERE CustomerID = 42` chậm đi rõ rệt. Vì sao, và có những lựa chọn nào?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §4 · câu 3 → §1, §5.1 · câu 4 → §5.4 · câu 5 → §4.1.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 3, nếu có một index non-aligned trên bảng, `TRUNCATE ... WITH (PARTITIONS)` còn dùng được không, và bạn chọn gì?
 
 ??? note "Đáp án 1"
 

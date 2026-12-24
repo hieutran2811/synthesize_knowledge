@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-24
 last_verified: null
 version_scope: "SQL Server 2022 (16.x) self-managed; backup tới S3-compatible từ 2022; số đo lab L14 trên 2022-CU28-GDR1 (16.0.4335.5) Linux container, dữ liệu tổng hợp"
-source_count: 2
+source_count: 3
 ---
 
 # SQL Server Backup & Recovery
@@ -98,7 +98,7 @@ WITH COMPRESSION, CHECKSUM;
 - `CHECKSUM` kiểm checksum của từng page khi đọc, phát hiện page hỏng ngay lúc backup.
 - `COMPRESSION` tiết kiệm dung lượng và thời gian ghi, tốn CPU. Lab L14: full 27,1 MB nén còn 0,9 MB, nhưng dữ liệu của lab là chuỗi lặp nên nén rất tốt; dữ liệu thật thường nén ít hơn nhiều.
 - Chia file (striping): **mất một file là mất cả bộ**.
-- Database có TDE: muốn nén hiệu quả thì đặt `MAXTRANSFERSIZE` lớn hơn 65536.
+- Database có TDE: từ SQL Server 2019 CU5, khi backup có nén, `MAXTRANSFERSIZE` **tự tăng lên 128K** để dùng thuật toán nén tối ưu cho TDE; không cần đặt tay như trước ([Backup compression](https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/backup-compression-sql-server?view=sql-server-ver16)).
 
 ### 3.2 Differential
 
@@ -344,6 +344,10 @@ SQL Server 2022 có snapshot backup bằng T-SQL (`ALTER DATABASE ... SET SUSPEN
 3. Trước khi deploy, đồng nghiệp chụp một full backup thường (không `COPY_ONLY`) ra ổ tạm, rồi xóa sau khi deploy xong. Tối đó differential vẫn chạy. Tuần sau cần restore. Chuyện gì xảy ra?
 4. `RESTORE VERIFYONLY` báo valid mỗi đêm suốt một năm. Đủ để cam kết RTO 1 giờ chưa?
 5. Database TDE, server bị mất hoàn toàn. Bạn có đủ file `.bak` và `.trn`. Còn thiếu gì?
+
+**Sai câu nào thì đọc lại:** câu 1 → §2 · câu 2 → §5.2 · câu 3 → §3.2 · câu 4 → §6 · câu 5 → §4.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 2, nếu log backup chạy mỗi 1 giờ và sự cố lúc 14:32, bạn cần thêm bước nào để không mất dữ liệu từ 14:00 tới 14:32?
 
 ??? note "Đáp án 1"
 

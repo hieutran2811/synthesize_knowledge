@@ -161,7 +161,7 @@ ALTER DATABASE SCOPED CONFIGURATION SET PREVIEW_FEATURES = ON;   -- chạy ở b
 -- rồi CREATE VECTOR INDEX ở batch sau: tạo thành công, type_desc = VECTOR
 ```
 
-**Dễ nhầm:** lỗi 343 là lỗi **biên dịch**, nên đặt `PREVIEW_FEATURES = ON` chung batch với `CREATE VECTOR INDEX` vẫn lỗi (lab L16): cả batch bị từ chối trước khi chạy. Tính năng preview không nên dùng cho production.
+**Dễ nhầm:** lỗi 343 là lỗi **biên dịch**, nên đặt `PREVIEW_FEATURES = ON` chung batch với `CREATE VECTOR INDEX` vẫn lỗi (lab L16, lần chạy r13): cả batch bị từ chối trước khi chạy, và sau đó `PREVIEW_FEATURES` vẫn là `0`, chứng tỏ lệnh `ALTER` đứng đầu batch không hề chạy. Tính năng preview không nên dùng cho production.
 
 Không có index, mỗi truy vấn so với **mọi** vector: được với vài chục nghìn dòng, không được với hàng triệu. Index ANN đổi độ chính xác lấy tốc độ: kết quả "gần đúng", không bảo đảm đúng top-K.
 
@@ -260,6 +260,10 @@ Nguyên tắc: **mỗi tính năng mới là một thay đổi riêng, lùi đư
 4. Đội muốn chuyển mọi cột `nvarchar(max)` chứa JSON sang kiểu `json` "cho hiện đại". Phản biện.
 5. Vì sao nâng binary và nâng compat level nên là hai đợt riêng?
 
+**Sai câu nào thì đọc lại:** câu 1 → §2.3 · câu 2 → §2.2 · câu 3 → §5.2 · câu 4 → §3 · câu 5 → §8.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: nếu một job cũ dùng `UPDLOCK` để chỉ một worker xử lý một dòng tại một thời điểm, bật Optimized Locking có thể đổi hành vi đó không, và bạn kiểm bằng cách nào?
+
 ??? note "Đáp án 1"
 
     Optimized Locking yêu cầu **ADR**, mà ADR mặc định tắt (lab L16: lỗi 12133 "Accelerated Database Recovery is not enabled"). Thứ tự: bật ADR, rồi `OPTIMIZED_LOCKING = ON`, kiểm bằng `DATABASEPROPERTYEX(..., 'IsOptimizedLockingOn')`. Muốn có LAQ thì bật thêm RCSI (sau khi đã thử ngữ nghĩa đọc bằng hai session).
@@ -270,7 +274,7 @@ Nguyên tắc: **mỗi tính năng mới là một thay đổi riêng, lùi đư
 
 ??? note "Đáp án 3"
 
-    Lỗi 343 là lỗi **biên dịch**: khi biên dịch batch, `CREATE VECTOR INDEX` chưa được nhận diện vì preview features chưa bật, nên cả batch bị từ chối và lệnh `PREVIEW_FEATURES = ON` chưa từng chạy (lab L16). Đặt `PREVIEW_FEATURES = ON` ở một batch riêng trước (ví dụ ngăn bằng `GO`). Và đây là tính năng preview, không nên nằm trong script production.
+    Lỗi 343 là lỗi **biên dịch**: khi biên dịch batch, `CREATE VECTOR INDEX` chưa được nhận diện vì preview features chưa bật, nên cả batch bị từ chối và lệnh `PREVIEW_FEATURES = ON` chưa từng chạy (lab L16, r13: giá trị vẫn là `0` sau batch lỗi). Đặt `PREVIEW_FEATURES = ON` ở một batch riêng trước (ví dụ ngăn bằng `GO`). Và đây là tính năng preview, không nên nằm trong script production.
 
 ??? note "Đáp án 4"
 

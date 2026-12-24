@@ -365,7 +365,7 @@ Số VLF tạo ra phụ thuộc kích thước mỗi lần grow. Microsoft Learn
 | +1.024 MB | 168 MB | 8 VLF × 128 MB |
 | +64 MB | 1.192 MB (64 MB nhỏ hơn 1/8) | **1 VLF** × 64 MB |
 
-Trên build này, grow ≤ 64 MB **không** tạo 1 VLF như tài liệu viết; kết quả khớp quy tắc từ bản 2014 (với 64 MB rơi vào nhóm "4 VLF"). Chưa rõ quy tắc mới áp dụng trong điều kiện nào; khi cần con số chắc chắn, đo trên đúng instance của bạn bằng `sys.dm_db_log_info`.
+Lần chạy lại r9 cho cùng kết quả (log 4 VLF lúc tạo, 20 VLF sau các lần grow 64 MB), và sau khi có full backup thì `log_reuse_wait_desc` = `LOG_BACKUP`, đúng với bảng chẩn đoán bên dưới. Trên build này, grow ≤ 64 MB **không** tạo 1 VLF như tài liệu viết; kết quả khớp quy tắc từ bản 2014 (với 64 MB rơi vào nhóm "4 VLF"). Chưa rõ quy tắc mới áp dụng trong điều kiện nào; khi cần con số chắc chắn, đo trên đúng instance của bạn bằng `sys.dm_db_log_info`.
 
 Hàng nghìn VLF làm chậm khởi động database, log backup và recovery. Cách phòng không phụ thuộc vào chi tiết trên: **đặt sẵn kích thước log đủ dùng**, để log hiếm khi phải grow.
 
@@ -633,6 +633,10 @@ Quan sát
 3. Log 50 GB, `log_reuse_wait_desc = LOG_BACKUP`. Bạn chạy `DBCC SHRINKFILE` ngay. Chuyện gì xảy ra?
 4. Trên SQL Server 2022, đặt log autogrowth 64 MB hay 1 GB tốt hơn? Nêu các cơ chế ảnh hưởng tới lựa chọn.
 5. Database bật ADR. Một báo cáo chạy 2 giờ dưới SNAPSHOT. tempdb không đổi kích thước, nhưng database phình. Vì sao?
+
+**Sai câu nào thì đọc lại:** câu 1 → §4.1 · câu 2 → §4.2 · câu 3 → §7.2, §7.3 · câu 4 → §6.1, §7.2 · câu 5 → §7.4, §8.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: đổi khóa clustered từ `BIGINT` tăng dần sang `UNIQUEIDENTIFIER` ngẫu nhiên: số tầng ở câu 1 và hiện tượng ở câu 2 thay đổi thế nào?
 
 ??? note "Đáp án 1"
 

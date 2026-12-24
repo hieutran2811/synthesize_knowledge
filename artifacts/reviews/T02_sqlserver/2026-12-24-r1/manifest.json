@@ -1,0 +1,167 @@
+{
+  "topic": "T02_sqlserver",
+  "round": 1,
+  "created_utc": "2026-12-24T14:12:59.321233+00:00",
+  "state": "full_content_review_requested_after_rewrite",
+  "baseline_commit": "3e224e16403c8bc10ade9416f1bc070ca983b1d1",
+  "change_summary": "All 17 docs/sqlserver files rewritten 2026-12-24 (beginner-first Feynman style with internals); claims checked against Microsoft Learn (view=sql-server-ver16, ver17 for 2025) and a lab runner on pinned images 2022-CU28-GDR1 (16.0.4335.5) and 2025-CU11 (17.0.5065.9). Batches 1-4 committed (6e7e0f1, 0a29c6c, 3e224e1); glossary and roadmap uncommitted in working tree.",
+  "gates_run_by_author": {
+    "mkdocs_build_strict": "passed (validates anchors)",
+    "unittest": "passed, 47 tests",
+    "legacy_anchors": "408/408 pre-rewrite heading ids resolve (artifacts/worklogs/T02_sqlserver/legacy_anchors.json)",
+    "learn_urls": "all learn.microsoft.com URLs in scope returned HTTP 200 on 2026-12-24",
+    "Test-Docs.ps1 -Strict": "NOT RUN: PowerShell 7 unavailable"
+  },
+  "runtime_not_run": [
+    "Always On AG / FCI / log shipping",
+    "Change Event Streaming, external models / REST endpoint",
+    "Java-side driver/Hibernate behaviour",
+    "Change Tracking expired version (could not reproduce)"
+  ],
+  "files": [
+    {
+      "path": "docs/sqlserver/administration/backup_recovery.md",
+      "sha256": "ff97fc91720d18ceedf453d7e035a5412b4e7cadac22b9af4cf5995fd8ff6977"
+    },
+    {
+      "path": "docs/sqlserver/administration/ha_dr.md",
+      "sha256": "b6c5882611a37109187c5fc1b22083bea4eb52ead8322599449400823a02a096"
+    },
+    {
+      "path": "docs/sqlserver/administration/security.md",
+      "sha256": "77bf6887a6eaf0a49b25a484148fddb90ef8ed0602473d2f75ed0ba693ffa774"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/architecture.md",
+      "sha256": "c222010164d86cdfe70d642fde71c6543ce656c140dfc6dae0dbd4f39c8aea93"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/indexing.md",
+      "sha256": "7001a15fe63223aab3737fa73d4e17729e754e3b7c968e22bd494078b049752c"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/transactions.md",
+      "sha256": "ea5ec9b3a4a72cc2ed90eeb7b4eac0d119fa8c8d696d27e16fc59bbaf8586856"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/tsql_advanced.md",
+      "sha256": "f20178885acee08235d1478cad042abaf20dc6ee6e63ec25b100e820329377b9"
+    },
+    {
+      "path": "docs/sqlserver/glossary.md",
+      "sha256": "6fb383fc71f91d2a4aa4e5af9334b637ae7e8c8a41c19fd1c4ae938daa00c302"
+    },
+    {
+      "path": "docs/sqlserver/integration/data_movement.md",
+      "sha256": "cda4feb5574196d37de3ec5c1e20b8b47b159fe6f37e69e67a0230f60d111e4c"
+    },
+    {
+      "path": "docs/sqlserver/integration/jdbc_java.md",
+      "sha256": "6fe290e1871a847ccc15832a8751535dee6dff784ab840c62d0b87edecd4496e"
+    },
+    {
+      "path": "docs/sqlserver/modern/sqlserver_2025.md",
+      "sha256": "e6465d26a3e838289cd71929a5193d59d1f47b58be3b7573b55c49445e738d0e"
+    },
+    {
+      "path": "docs/sqlserver/performance/monitoring_troubleshooting.md",
+      "sha256": "7524082a2fc901312ec54a5fc6472e0e7314f626a63ddffdb27bd237f86c83bc"
+    },
+    {
+      "path": "docs/sqlserver/performance/partitioning.md",
+      "sha256": "4110c7f151501d19f5bcbec58c05cccdf6efa139c7a87c9e34ffa96d23bc2bbb"
+    },
+    {
+      "path": "docs/sqlserver/performance/query_optimization.md",
+      "sha256": "1c156b989ae699bfc1a66f761b9d5d0a4946f168089ec4d5253610e83a33f90c"
+    },
+    {
+      "path": "docs/sqlserver/platform/linux_containers.md",
+      "sha256": "b263a8c10439b4a9c5c5f3c782607df04e967352a28483a2026eeaad7c3fce77"
+    },
+    {
+      "path": "docs/sqlserver/roadmap.md",
+      "sha256": "fbfd084ade9f087d7d10242abca7acfcecef2d94fdf7fa7fb164fa311ac7cb20"
+    },
+    {
+      "path": "docs/sqlserver/sqlserver_knowledge.md",
+      "sha256": "214219386c04fef1198ee658252e0791be6e9048df43d6bd8e0eb36efbe4eb66"
+    },
+    {
+      "path": "docs/sqlserver/labs/run_lab.py",
+      "sha256": "3f005a4f039758ab695ab8f14687714c0e371b000ce8dc3e68a57228d7519387"
+    },
+    {
+      "path": "scripts/tests/test_sqlserver_lab.py",
+      "sha256": "f8cecc130468be90489ddae4791f8475e8d4a923b561eb7f2fcf2c0ebd6c1fa5"
+    },
+    {
+      "path": "artifacts/worklogs/T02_sqlserver/batch1_gates.json",
+      "sha256": "b8dbbc965ba08313cca134cadd8415a0326a892471b3d1ab26fc2a605cdfb367"
+    },
+    {
+      "path": "artifacts/worklogs/T02_sqlserver/batch1_rewrite_claims.json",
+      "sha256": "d39ec7be1cb96fc65cdfda545c7a59cadd6022b314a5b816c24215c43e9514f3"
+    },
+    {
+      "path": "artifacts/worklogs/T02_sqlserver/batch2_rewrite_claims.json",
+      "sha256": "2720d38af62a82dd5b81a506ac09e96b9043a4333e1e33d973ddc1107aac6f44"
+    },
+    {
+      "path": "artifacts/worklogs/T02_sqlserver/batch3_rewrite_claims.json",
+      "sha256": "60b96c584f12db46677a2f9b11d8327dc0ad23d23c723b41fe40fe3b1c195584"
+    },
+    {
+      "path": "artifacts/worklogs/T02_sqlserver/batch4_rewrite_claims.json",
+      "sha256": "6a30a23f04e665c2d4b77311cced4191b3eafa6404be7e5ac8811cdf5f633a79"
+    },
+    {
+      "path": "artifacts/worklogs/T02_sqlserver/claims.json",
+      "sha256": "5b3d699f19c5240ad7a9357a9270afe62d7948cbcc16d0f6671fd513940c5396"
+    },
+    {
+      "path": "artifacts/worklogs/T02_sqlserver/initial_risks_and_sources.json",
+      "sha256": "464049c564875d9259d9a320bcce99eb348bb0b422e969469f97934f3cf83fe1"
+    },
+    {
+      "path": "artifacts/worklogs/T02_sqlserver/inventory.json",
+      "sha256": "1615b3900d0085aec4c7183727bcd196e1234f445c4b03b4d775fa30714037ca"
+    },
+    {
+      "path": "artifacts/worklogs/T02_sqlserver/legacy_anchors.json",
+      "sha256": "97484048cbc9080438ad4efae4eac952a76ce7ac12e42eb108257ff7ae1e2c26"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r1/result.json",
+      "sha256": "dbd32d99755a251bda8b14fc0698ea717535ae8c5d8d60b37b11f4331f8d6def"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r2/result.json",
+      "sha256": "44aacb3e98a0686d14be1d3d15a52b24d5b04a3e5f00bea66425b7ada21c672e"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r3/result.json",
+      "sha256": "520d84e8ec8530a4fa283f3368e27a9ac3fa45516e1d9c3c820b8898f3934ba9"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r4/result.json",
+      "sha256": "3616c44e466eb6cb668a5f0827cc83f735d85a6ecade533601892b09ad7f30dd"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r5/result.json",
+      "sha256": "c889ed28cda3c20a6a1a7219f7d2d167f878d57f1182a52435416b7a505ca312"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r6-2025/result.json",
+      "sha256": "2f940cd0c9f7f9159cf1ab4e260e88a4fc738f8520a0336480d56029e278129c"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r7-2025/result.json",
+      "sha256": "99887fd19a6b089ba360d2b075882a0b1c35d2124e8ca7ec46d835890ee4853c"
+    },
+    {
+      "path": "artifacts/runs/t02-lab-2026-12-24-r8-2025/result.json",
+      "sha256": "c63bb4154849d5198d0f5fd4b6e88f2440732c896fa173b6a432328efc2b272a"
+    }
+  ]
+}

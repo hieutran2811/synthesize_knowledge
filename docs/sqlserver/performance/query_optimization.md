@@ -462,6 +462,10 @@ OFFSET 0 ROWS FETCH NEXT 50 ROWS ONLY;
 4. ORM sinh ra một query cần `OPTION (RECOMPILE)`, nhưng không sửa được code ORM. Làm thế nào, và rủi ro là gì?
 5. API danh sách trang 1 mất 20 ms, trang 5.000 mất 4 giây. Giải thích và sửa.
 
+**Sai câu nào thì đọc lại:** câu 1 → §3.1, §4.3 · câu 2 → §5 · câu 3 → §6.2 · câu 4 → §4.5 · câu 5 → §8.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 1, nếu database ở compat 160 và PSP optimization hoạt động cho câu lệnh đó, chuỗi sự kiện còn xảy ra không?
+
 ??? note "Đáp án 1"
 
     Một chuỗi điển hình: cuối tuần job cập nhật thống kê (hoặc restart, hoặc plan bị đẩy khỏi cache vì thiếu bộ nhớ) làm plan cũ bị bỏ. Sáng thứ Hai, lần gọi đầu tiên tình cờ dùng tham số "hiếm" (tenant nhỏ), nên plan seek + key lookup được biên dịch và cache. Các lần gọi sau với tenant lớn dùng lại plan đó và làm hàng triệu key lookup. Kiểm chứng: Query Store có hai plan cho query này, thời điểm đổi plan, và `ParameterCompiledValue` của plan mới. Chữa tạm bằng force plan cũ; chữa gốc bằng một cách ở §3.3 hoặc PSP.

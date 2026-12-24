@@ -112,7 +112,7 @@ try (Connection conn = dataSource.getConnection(); SQLServerBulkCopy bulk = new 
 }
 ```
 
-Bulk copy dùng giao thức bulk của TDS như `bcp`, không đi qua đường `INSERT` từng câu. Lựa chọn một dòng cấu hình `useBulkCopyForBatchInsert=true` ở [JDBC §15](jdbc_java.md#15-ghi-chu-chu-e-tiep-theo).
+Bulk copy dùng giao thức bulk của TDS như `bcp`, không đi qua đường `INSERT` từng câu. Lựa chọn một dòng cấu hình `useBulkCopyForBatchInsert=true` ở [JDBC §16](jdbc_java.md#15-ghi-chu-chu-e-tiep-theo).
 
 ## 3. Change Tracking: nhẹ, chỉ cho biết "cái gì đã đổi"
 
@@ -187,7 +187,7 @@ Transaction ghi bảng → log record vào transaction log
 
 **Default của job (lab L12, `sp_cdc_help_jobs`):** capture `maxtrans = 500`, `maxscans = 10`, `pollinginterval = 5` giây, chạy liên tục; cleanup `retention = 4320` phút (3 ngày), `threshold = 5000`. Nguồn: [About CDC](https://learn.microsoft.com/en-us/sql/relational-databases/track-changes/about-change-data-capture-sql-server?view=sql-server-ver16).
 
-**Độ trễ (lab L12):** thời gian từ lúc commit tới lúc dòng xuất hiện trong change table, đo năm lần: **1,08 / 5,42 / 5,00 / 4,96 / 5,08 giây**. Capture job quét log, hết việc thì nghỉ `pollinginterval` 5 giây, nên một thay đổi phải chờ tới **khoảng 5 giây** trước khi consumer thấy.
+**Độ trễ (lab L12):** thời gian từ lúc commit tới lúc dòng xuất hiện trong change table, đo năm lần: **1,08 / 5,42 / 5,00 / 4,96 / 5,08 giây**. Capture job quét log, hết việc thì nghỉ `pollinginterval` 5 giây, nên một thay đổi phải chờ **từ 0 tới khoảng 5 giây** trước khi consumer thấy, tùy nó rơi vào đâu trong chu kỳ. Lưu ý: lab chèn dòng mới ngay sau khi phát hiện dòng trước, nên bốn trên năm lần rơi vào đầu chu kỳ nghỉ và đo được gần 5 giây; đó là **trường hợp xấu**, không phải giá trị điển hình. Các default của job lấy từ `sp_cdc_help_jobs` trên lab (`maxtrans` 500, `maxscans` 10); trang About CDC diễn đạt khác ("1000 transactions per scan cycle"), nên với hệ thật hãy đọc `sp_cdc_help_jobs`.
 
 **Phép tính bằng tay cho pipeline:** mục tiêu "commit tới truy vấn đúng ở hệ đích, p95 ≤ 10 giây". Riêng chặng CDC đã tốn tới khoảng 5 giây, còn lại khoảng 5 giây cho Debezium đọc change table (cũng theo chu kỳ poll), Kafka, xử lý luồng và ghi vào đích. Giảm `pollinginterval` (ví dụ 1 giây) cắt được phần lớn chặng đầu, đổi lại capture job quét log dày hơn. Cách tính toàn luồng ở [hợp đồng pipeline](../../data_pipeline/pipeline_contracts.md).
 
@@ -395,6 +395,10 @@ Chung
 3. Database ở SIMPLE, log vẫn phình tới đầy. `log_reuse_wait_desc = REPLICATION`. Không có replication nào. Vì sao?
 4. Debezium ngừng 4 ngày vì sự cố Kafka. Khởi động lại thì lỗi. Chuyện gì đã xảy ra, và có cứu được dữ liệu 4 ngày không?
 5. Đồng nghiệp đề xuất "bật heartbeat của Debezium để log SQL Server không phình". Phản biện.
+
+**Sai câu nào thì đọc lại:** câu 1 → §1, §3, §4 · câu 2 → §4.2 · câu 3 → §4.2 · câu 4 → §4.2, §5 · câu 5 → §5.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 4, nếu retention CDC là 7 ngày thay vì 3, sự cố còn xảy ra không, và cái giá của retention dài là gì?
 
 ??? note "Đáp án 1"
 

@@ -1,0 +1,59 @@
+{
+ "date": "2026-12-24",
+ "image": "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04",
+ "image_digest": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+ "container": "knowledge-mssql-lab-t02-lab-2026-12-24-r12",
+ "limits": {
+  "cpus": 4,
+  "memory": "4g"
+ },
+ "experiments": {
+  "L0": {
+   "claim": "Environment and defaults: version, model recovery model, IFI, CPU/memory, key sp_configure defaults",
+   "output": "-\nMicrosoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0.4335.5 (X64) \n\tDec  2 2026 22:26:39 \n\tCopyright (C) 2022 Microsoft Corporation\n\tDeveloper Edition (64-bit) on Linux (Ubuntu 22.04.5 LTS) <X64>\nv|cu|ed\n-|--|--\n16.0.4335.5|CU28|Developer Edition (64-bit)\nname|recovery_model_desc\n----|-------------------\nmodel|FULL\ninstant_file_initialization_enabled\n-----------------------------------\nN\ncpu_count|scheduler_count|mem_mb\n---------|---------------|------\n20|20|3277\nname|value_in_use\n----|------------\ncost threshold for parallelism|5\nmax degree of parallelism|0\nmax server memory (MB)|2147483647\nblocked process threshold (s)|0",
+   "seconds": 0.2,
+   "sql_errors": [],
+   "sql_errors_unexpected": []
+  },
+  "L9": {
+   "claim": "A filtered index is used for a literal predicate, not for a parameter in a cached plan, and is used again with OPTION (RECOMPILE); judged by logical reads (plan operator check is secondary)",
+   "results": {
+    "literal": {
+     "reads": [
+      {
+       "scan_count": 1,
+       "logical_reads": 10
+      }
+     ],
+     "relop_on_IX_Pending": true
+    },
+    "parameter": {
+     "reads": [
+      {
+       "scan_count": 21,
+       "logical_reads": 8238
+      }
+     ],
+     "relop_on_IX_Pending": false
+    },
+    "parameter_recompile": {
+     "reads": [
+      {
+       "scan_count": 1,
+       "logical_reads": 10
+      }
+     ],
+     "relop_on_IX_Pending": true
+    }
+   },
+   "checks": {
+    "literal_uses_filtered_index": true,
+    "parameter_does_not": true,
+    "recompile_uses_it": true
+   },
+   "seconds": 2.6,
+   "sql_errors": [],
+   "sql_errors_unexpected": []
+  }
+ }
+}

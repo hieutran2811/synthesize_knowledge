@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-24
 last_verified: null
 version_scope: "SQL Server 2022 (16.x) self-managed; Always On trên Windows (WSFC) và Linux (Pacemaker, CLUSTER_TYPE EXTERNAL/NONE); chưa có lab Availability Group: các con số RTO là kinh nghiệm, không phải số đo"
-source_count: 2
+source_count: 3
 ---
 
 # SQL Server High Availability & Disaster Recovery
@@ -222,6 +222,8 @@ Nhược điểm: không tự failover, RPO bằng tần suất log backup.
 
 ## 6. Chọn công nghệ theo yêu cầu
 
+Điều kiện edition theo [Editions and supported features of SQL Server 2022](https://learn.microsoft.com/en-us/sql/sql-server/editions-and-components-of-sql-server-2022?view=sql-server-ver16); kiểm lại trên bảng đó trước khi chọn.
+
 | | AG đồng bộ | AG bất đồng bộ | FCI | Log shipping | Chỉ backup |
 |---|---|---|---|---|---|
 | RPO | 0 | Giây | 0 | Phút | Phút |
@@ -229,7 +231,7 @@ Nhược điểm: không tự failover, RPO bằng tần suất log backup.
 | Tự failover | Có | Không | Có | Không | – |
 | Đọc trên secondary | Có | Có | Không | Có (STANDBY) | Không |
 | Bảo vệ khỏi lỗi logic | Không | Không | Không | **Có** (với restore delay) | **Có** |
-| Edition | Enterprise (Standard: Basic AG giới hạn) | Enterprise | Standard/Enterprise | Mọi edition | Mọi edition |
+| Edition (2022) | Enterprise (Standard: Basic AG giới hạn) | Enterprise | Standard/Enterprise | Enterprise, Standard, Web; **không có trên Express** | Mọi edition |
 
 Kiến trúc tham chiếu cho hệ quan trọng, bốn lớp cho bốn loại sự cố:
 
@@ -312,6 +314,10 @@ Backup trên secondary: full phải là `COPY_ONLY`, log backup bình thường,
 3. Đặt `REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT = 1` với đúng một secondary đồng bộ. Secondary đó hỏng đĩa. Chuyện gì xảy ra với ứng dụng?
 4. Đội muốn bỏ backup vì "đã có AG 3 replica". Phản biện bằng một kịch bản cụ thể.
 5. Sau failover, ứng dụng báo "Login failed". Database vẫn khỏe. Vì sao?
+
+**Sai câu nào thì đọc lại:** câu 1 → §2.1 · câu 2 → §2.3 · câu 3 → §2.2 · câu 4 → §1 · câu 5 → §2.6.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 2, nếu `log_send_queue_size` là 500 MB thay vì 0, khi primary chết bạn mất gì, và ai quyết định có ép failover không?
 
 ??? note "Đáp án 1"
 

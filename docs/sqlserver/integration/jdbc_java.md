@@ -5,8 +5,8 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-24
 last_verified: null
-version_scope: "SQL Server 2022 (16.x); Microsoft JDBC Driver for SQL Server (mssql-jdbc) 12.x, default đối chiếu trang connection properties trên Microsoft Learn; Hibernate 6, HikariCP; hành vi phía server đo trên 2022-CU28-GDR1"
-source_count: 3
+version_scope: "SQL Server 2022 (16.x); Microsoft JDBC Driver for SQL Server (mssql-jdbc) 12.x, default đối chiếu trang connection properties trên Microsoft Learn; Hibernate 6, HikariCP; hành vi phía server đo trên 2022-CU28-GDR1; kiểu tham số từ Java đo bằng mssql-jdbc 12.10.2.jre11 trên eclipse-temurin 21 (lab L17)"
+source_count: 5
 ---
 
 # SQL Server từ Java: JDBC, Spring Boot & JPA
@@ -21,7 +21,7 @@ source_count: 3
 2. Nhận ra và sửa bốn lỗi tầng driver/ORM hay gặp: kiểu tham số, không tham số hóa, đọc kết quả chậm, N+1.
 3. Viết retry và timeout đúng với trạng thái transaction phía SQL Server.
 
-Bài chịu trách nhiệm I02, I12 (một phần) và I15 (một phần) trong [ma trận roadmap](../roadmap.md). Default của driver lấy từ [JDBC connection properties](https://learn.microsoft.com/en-us/sql/connect/jdbc/setting-the-connection-properties?view=sql-server-ver16). Hành vi phía server (chuyển kiểu ngầm, lock, deadlock) đã đo bằng `docs/sqlserver/labs/run_lab.py`; phía Java chưa có lab riêng trong bài này.
+Bài chịu trách nhiệm I02, I12 (một phần) và I15 (một phần) trong [ma trận roadmap](../roadmap.md). Default của driver lấy từ [JDBC connection properties](https://learn.microsoft.com/en-us/sql/connect/jdbc/setting-the-connection-properties?view=sql-server-ver16). Hành vi phía server (chuyển kiểu ngầm, lock, deadlock) đã đo bằng `docs/sqlserver/labs/run_lab.py`. Kiểu tham số gửi từ Java đo bằng thí nghiệm L17 của cùng runner (`--only L17`): chương trình [`labs/jdbc/ParamTypes.java`](../labs/jdbc/ParamTypes.java) chạy trong container Java 21 dùng chung mạng với container SQL Server. Hibernate chưa chạy thật; các khẳng định về Hibernate dựa trên mã nguồn 6.6.0, có dẫn link.
 
 <span id="sql-server-tu-java-jdbc-spring-boot-jpa"></span>
 
@@ -43,6 +43,8 @@ Nhiều sự cố hiệu năng SQL Server của ứng dụng Java **không nằm
 ### 2.1 Cấu hình cho production
 
 ```properties
+# sendStringParametersAsUnicode=false CHỈ khi mọi cột NVARCHAR đã đánh dấu @Nationalized / setNString (mục 3);
+# sót một cột thì chuỗi tiếng Việt mất ký tự thành '?' mà không báo lỗi (lab L17)
 spring.datasource.url=jdbc:sqlserver://sales-listener:1433;\
   databaseName=SalesDB;\
   encrypt=true;trustServerCertificate=false;hostNameInCertificate=*.corp.local;\
@@ -56,7 +58,7 @@ spring.datasource.url=jdbc:sqlserver://sales-listener:1433;\
 |---|---|---|
 | `encrypt` | `true` từ bản 10.2 (trước đó `false`) | Mã hóa kết nối |
 | `trustServerCertificate` | `false` | Giữ `false` để **xác minh** server, chống giả mạo |
-| `sendStringParametersAsUnicode` | `true` | Đặt `false` nếu schema chủ yếu `VARCHAR` (mục 3) |
+| `sendStringParametersAsUnicode` | `true` | Đặt `false` khi cột `VARCHAR` bị scan do chuyển kiểu, **và** mọi cột `NVARCHAR` đã đánh dấu `@Nationalized`/`setNString` (mục 3) |
 | `applicationName` | không đặt | Hiện trong `sys.dm_exec_sessions.program_name`; DBA biết query từ service nào |
 | `socketTimeout` | 0 (không giới hạn) | Không có nó, một query treo giữ kết nối mãi và làm cạn pool |
 | `multiSubnetFailover` | `false` | Bật khi kết nối qua listener của Always On có nhiều IP ([HA/DR](../administration/ha_dr.md)) |
@@ -97,18 +99,39 @@ Mặc định driver gửi `String` dạng `NVARCHAR`. Nếu cột là `VARCHAR`
 
 Mức độ nghiêm trọng **phụ thuộc collation**: với SQL collation, mất seek; với Windows collation, engine vẫn seek được nhờ chuyển giá trị tham số thành khoảng. Kiểm tra collation thật (`SELECT collation_name FROM sys.databases`) trước khi kết luận. Chi tiết ở [Indexing §7.4](../fundamentals/indexing.md#74-warning-trong-plan-va-cach-xu-ly).
 
-```properties
-sendStringParametersAsUnicode=false     # sửa toàn cục khi schema chủ yếu VARCHAR
-```
+**Số đo phía Java (lab L17):** cùng bảng trên với SQL collation, gọi từ mssql-jdbc 12.10.2 (Java 21). Mỗi cách gán tham số chạy 3 lần; cột "server nhận" là khai báo tham số trong plan cache.
 
-Nếu schema có **cả** `VARCHAR` và `NVARCHAR`, sửa toàn cục sẽ chuyển vấn đề sang cột `NVARCHAR` (và ký tự ngoài bảng mã có thể bị hỏng). Khi đó chỉ định kiểu ở từng tham số:
+| Cách gán tham số | `sendStringParametersAsUnicode` | Server nhận | Logical reads |
+|---|---|---|---|
+| `setString` | `true` (mặc định) | `nvarchar(4000)` | **1.387** |
+| `setObject(i, v, Types.VARCHAR)` | `true` | `nvarchar(4000)` | **1.387** |
+| `setNString` | `true` | `nvarchar(4000)` | 1.387 |
+| `setString` | `false` | `varchar(8000)` | **3** |
+| `setNString` | `false` | `nvarchar(4000)` | 1.387 (đúng ý: dành cho cột `NVARCHAR`) |
+
+Hai điều số đo này bác bỏ:
+
+- **`setObject(..., Types.VARCHAR)` không đổi được kiểu** khi `sendStringParametersAsUnicode=true`: driver vẫn gửi `nvarchar`.
+- **`@JdbcTypeCode(SqlTypes.VARCHAR)` của Hibernate cũng không đổi được.** Hibernate 6.6 gán kiểu VARCHAR bằng chính `setString` ([`VarcharJdbcType`](https://github.com/hibernate/hibernate-orm/blob/6.6.0/hibernate-core/src/main/java/org/hibernate/type/descriptor/jdbc/VarcharJdbcType.java)), giống hệt ánh xạ `String` mặc định, nên driver vẫn gửi `nvarchar`.
+
+Cách duy nhất đo được là **tắt ở mức kết nối**, rồi đánh dấu riêng các cột `NVARCHAR`:
+
+```properties
+sendStringParametersAsUnicode=false     # setString gửi varchar; setNString vẫn gửi nvarchar
+```
 
 ```java
-ps.setObject(1, code, java.sql.Types.VARCHAR);
-ps.setObject(2, name, java.sql.Types.NVARCHAR);
+// Hibernate 6: cột NVARCHAR đánh dấu @Nationalized -> NVarcharJdbcType -> setNString
+@Nationalized
+@Column(name = "CustomerName")
+private String customerName;
+
+// JDBC thuần: cột NVARCHAR dùng setNString
+ps.setString(1, code);          // cột VARCHAR
+ps.setNString(2, name);         // cột NVARCHAR
 ```
 
-Với Hibernate 6, khai báo ở entity: `@JdbcTypeCode(SqlTypes.VARCHAR)` trên trường ánh xạ cột `VARCHAR`.
+**Dễ nhầm:** với `sendStringParametersAsUnicode=false`, một cột `NVARCHAR` chưa được đánh dấu sẽ nhận tham số `varchar`, và ký tự ngoài bảng mã của collation bị thay bằng `?`. **Số đo (lab L17):** ghi "Nguyễn Thị Hằng" vào cột `NVARCHAR(50)` (collation bảng mã 1252) bằng `setString` thì đọc lại được "Nguy?n Th? H?ng", INSERT **không báo lỗi**; cùng chuỗi ghi bằng `setNString` thì giữ nguyên. Trước khi tắt, liệt kê mọi cột `NVARCHAR` và đánh dấu đủ; thêm một test ghi rồi đọc lại chuỗi có dấu, như lab L17 làm. `@Nationalized` gọi `setNString` vì Hibernate 6.6 coi SQL Server hỗ trợ các hàm "N" ([`NVarcharJdbcType`](https://github.com/hibernate/hibernate-orm/blob/6.6.0/hibernate-core/src/main/java/org/hibernate/type/descriptor/jdbc/NVarcharJdbcType.java)); lab chưa chạy Hibernate thật, chỉ đo các lời gọi JDBC mà Hibernate thực hiện.
 
 ### 3.1 Bảng ánh xạ kiểu
 
@@ -134,7 +157,7 @@ Với Hibernate 6, khai báo ở entity: `@JdbcTypeCode(SqlTypes.VARCHAR)` trên
 String sql = "SELECT OrderID, CustomerID, TotalAmount FROM Sales.Orders WHERE TenantID = ? AND Status = ? AND OrderDate >= ?";
 try (PreparedStatement ps = conn.prepareStatement(sql)) {
     ps.setInt(1, tenantId);
-    ps.setObject(2, status, Types.VARCHAR);
+    ps.setString(2, status);      // cột VARCHAR: cần sendStringParametersAsUnicode=false (mục 3)
     ps.setObject(3, from);
     try (ResultSet rs = ps.executeQuery()) { /* ... */ }
 }
@@ -403,7 +426,7 @@ try (CallableStatement cs = conn.prepareCall("{call sys.sp_set_session_context(N
 }
 ```
 
-**Dễ nhầm:** kết nối trả về pool vẫn giữ session context của tenant trước. Với `@read_only = 1`, giá trị không đặt lại được trên cùng kết nối. Hai lựa chọn, mỗi cái một giá:
+**Dễ nhầm:** nếu pool không reset kết nối khi trả về (HikariCP với mssql-jdbc mặc định không reset), kết nối dùng lại vẫn giữ session context của tenant trước. Với `@read_only = 1`, giá trị không đặt lại được trên cùng kết nối. Hai lựa chọn, mỗi cái một giá:
 
 1. Không dùng `read_only`, đặt lại context mỗi lần lấy kết nối: đơn giản, nhưng code nào đó quên đặt lại sẽ đọc dữ liệu tenant khác.
 2. Giữ `read_only` và **xóa kết nối khỏi pool sau mỗi lần dùng** (hoặc dùng pool riêng theo tenant khi số tenant nhỏ): an toàn hơn, tốn chi phí mở kết nối.
@@ -434,7 +457,7 @@ Cột đã mã hóa **phải** so sánh qua tham số (driver mã hóa giá tr�
 
 | Quyết định | Được | Mất | Khi nào |
 |---|---|---|---|
-| `sendStringParametersAsUnicode=false` | Seek trên cột `VARCHAR` (khi collation làm mất seek) | Sai với cột `NVARCHAR`, ký tự ngoài bảng mã | Schema chủ yếu `VARCHAR` |
+| `sendStringParametersAsUnicode=false` | Seek trên cột `VARCHAR` (lab L17: 3 thay vì 1.387 page) | Cột `NVARCHAR` chưa đánh dấu `@Nationalized`/`setNString` mất ký tự ngoài bảng mã, không báo lỗi | Khi đo được scan do chuyển kiểu, và đã đánh dấu đủ cột `NVARCHAR` |
 | `encrypt=true` + xác minh certificate | Chống giả mạo | Quản lý truststore | Luôn trên production |
 | Pool lớn | Nhiều request song song | Tranh tài nguyên trong database | Chỉ khi đo được chờ kết nối và database chưa nghẽn |
 | `SEQUENCE` thay `IDENTITY` | Batch insert | Id có khoảng trống | Ứng dụng chèn theo lô |
@@ -478,9 +501,13 @@ Kiểm thử
 4. Service bị deadlock, đội thêm `@Retryable` lên chính method `@Transactional`. Lỗi vẫn ném ra. Vì sao?
 5. Ứng dụng multi-tenant dùng RLS và HikariCP. Một khách thấy dữ liệu của khách khác. Kịch bản nào gây ra?
 
+**Sai câu nào thì đọc lại:** câu 1 → §3 và [Indexing §7.4](../fundamentals/indexing.md#74-warning-trong-plan-va-cach-xu-ly) · câu 2 → §5 · câu 3 → §8.2 · câu 4 → §7.3 · câu 5 → §10.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 1, nếu database dùng Windows collation, triệu chứng còn không, và nguyên nhân nào bạn kiểm tiếp?
+
 ??? note "Đáp án 1"
 
-    Driver gửi tham số dạng `NVARCHAR` (mặc định `sendStringParametersAsUnicode=true`), cột là `VARCHAR`; với SQL collation, engine phải chuyển cột và mất seek (lab L6: 3 so với 1.387 page). Trong SSMS, literal `'C0004242'` là `VARCHAR` nên seek. Kiểm chứng: (1) lấy plan của ứng dụng từ Query Store hoặc plan cache, tìm `CONVERT_IMPLICIT`; (2) kiểm tra `collation_name` của database. Sửa: `sendStringParametersAsUnicode=false` hoặc khai kiểu `VARCHAR` cho tham số đó. Một khả năng khác cần loại trừ: parameter sniffing (plan của ứng dụng biên dịch cho giá trị khác).
+    Driver gửi tham số dạng `NVARCHAR` (mặc định `sendStringParametersAsUnicode=true`), cột là `VARCHAR`; với SQL collation, engine phải chuyển cột và mất seek (lab L6: 3 so với 1.387 page). Trong SSMS, literal `'C0004242'` là `VARCHAR` nên seek. Kiểm chứng: (1) lấy plan của ứng dụng từ Query Store hoặc plan cache, tìm `CONVERT_IMPLICIT`; (2) kiểm tra `collation_name` của database. Sửa: `sendStringParametersAsUnicode=false`, kèm `@Nationalized` (hoặc `setNString`) cho mọi cột `NVARCHAR`. Khai `setObject(..., Types.VARCHAR)` hay `@JdbcTypeCode(SqlTypes.VARCHAR)` **không** đủ: lab L17 cho thấy driver vẫn gửi `nvarchar`. Một khả năng khác cần loại trừ: parameter sniffing (plan của ứng dụng biên dịch cho giá trị khác).
 
 ??? note "Đáp án 2"
 

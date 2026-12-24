@@ -206,7 +206,7 @@ Filtered index nhỏ, rẻ để bảo trì, và có thống kê riêng cho tậ
 
 Lý do: plan có tham số phải đúng với **mọi** giá trị của `@s`, kể cả `'PAID'` không nằm trong bộ lọc, nên optimizer không được dùng index lọc. Với `RECOMPILE`, plan biên dịch cho đúng giá trị lần này.
 
-**Dễ nhầm:** ứng dụng Java dùng `PreparedStatement` luôn gửi tham số. Filtered index viết cho điều kiện literal sẽ **không bao giờ được dùng** từ ứng dụng đó, trừ khi điều kiện lọc được viết cứng trong câu SQL.
+**Dễ nhầm:** ứng dụng Java dùng `PreparedStatement` luôn gửi tham số. Filtered index viết cho điều kiện literal sẽ **không được dùng** cho câu SQL có tham số từ ứng dụng đó, trừ khi điều kiện lọc được viết cứng trong câu SQL hoặc câu lệnh có `OPTION (RECOMPILE)` (bảng trên).
 
 Trường hợp filtered index luôn đáng dùng: **unique nhưng bỏ qua NULL**.
 
@@ -438,14 +438,23 @@ UPDATE STATISTICS Sales.Orders WITH SAMPLE 30 PERCENT, PERSIST_SAMPLE_PERCENT = 
 | Điều kiện trên biểu thức (`WHERE a + b > 10`) | Không có thống kê cho biểu thức | Computed column persisted kèm thống kê |
 | Khóa tăng dần: dữ liệu mới nằm ngoài histogram | Bước cuối của histogram chưa biết dữ liệu mới | Phụ thuộc phiên bản cardinality estimator, xem dưới |
 
-**Số đo khóa tăng dần (lab L8):** bảng 1 triệu sự kiện, thống kê `FULLSCAN`, rồi chèn thêm 50.000 sự kiện mới hơn bước cuối của histogram (chưa đủ ngưỡng tự cập nhật). Query `WHERE EvTime >= <mốc mới>`:
+**Số đo khóa tăng dần (lab L8, lần chạy r9):** bảng 1 triệu sự kiện, thống kê `FULLSCAN`, rồi chèn thêm 50.000 sự kiện mới hơn bước cuối của histogram (`modification_counter` = 50.000). Query `WHERE EvTime >= <mốc mới>` với `OPTION (RECOMPILE)`, chạy bốn lần: bật/tắt `AUTO_UPDATE_STATISTICS` × compat 110/160. Trước mỗi lần, thống kê được đặt lại đúng trạng thái trên; trước và sau query đều ghi `last_updated` của thống kê.
 
-| Compat level | Cardinality estimator | Ước lượng | Thực tế |
-|---|---|---|---|
-| 110 | CE cũ (70) | **1 dòng** | 50.000 |
-| 160 | CE mới (160) | **46.015 dòng** | 50.000 |
+| Tự cập nhật thống kê | Compat (CE) | Thống kê có được cập nhật trong lúc biên dịch? | Ước lượng của toán tử seek | Thực tế |
+|---|---|---|---|---|
+| Tắt | 110 (CE 70) | Không | **1 dòng** | 50.000 |
+| Tắt | 160 (CE 160) | Không | **15.000 dòng** | 50.000 |
+| Bật | 110 (CE 70) | Không: 50.000 < ngưỡng 500 + 20% = 200.500 | **1 dòng** | 50.000 |
+| Bật | 160 (CE 160) | **Có**: 50.000 > ngưỡng √(1000 × 1.000.000) ≈ 31.623; sau query `rows` = 1.050.000, `modification_counter` = 0, `rows_sampled` = 472.860 | **20.141 dòng** (r9), **24.694 dòng** (r11) | 50.000 |
 
-Với CE cũ, ước lượng 1 dòng dẫn tới plan nested loops cho 50.000 dòng. CE mới (từ compat 120) giả định có dữ liệu ngoài histogram và ước lượng từ mật độ, nên gần đúng hơn nhiều. Nếu database đang ở compat cũ, đây là một lý do để nâng (theo quy trình ở [Query optimization §5](../performance/query_optimization.md#5-intelligent-query-processing-iqp)).
+**Đọc kết quả cho đúng:** có **hai** cơ chế độc lập, và lab tách được cả hai.
+
+1. **Mô hình ước lượng.** Hai dòng "Tắt" dùng cùng một histogram cũ, chỉ khác CE. CE 70 coi vùng ngoài histogram là gần như rỗng (1 dòng). CE 160 không làm vậy và ước lượng 15.000 dòng: vẫn thấp hơn thực tế hơn 3 lần, nhưng không còn là con số 1 dẫn tới nested loops cho 50.000 dòng.
+2. **Ngưỡng tự cập nhật.** Ở compat 130 trở lên, ngưỡng động thấp hơn nhiều (31.623 so với 200.500 với bảng 1 triệu dòng), nên dòng "Bật, 160" đã **lấy mẫu lại thống kê ngay trước khi biên dịch**. Lần tự cập nhật này **lấy mẫu**: lần chạy r11 ghi `rows_sampled` = 472.860 trên 1.050.000 dòng. Vì mẫu ngẫu nhiên, ước lượng khác nhau giữa các lần chạy (20.141 ở r9, 24.694 ở r11) và đều thấp hơn 50.000.
+
+Không cơ chế nào cho ước lượng đúng. Bài học thực tế: compat mới giảm mức độ của bài toán khóa tăng dần, nhưng với bảng nạp theo lô và query nhạy với số dòng, vẫn nên cập nhật thống kê chủ động sau mỗi đợt nạp. (Một lần chạy cũ ghi 46.015 dòng ở compat 160; lần đó không cố định trạng thái thống kê trước query nên không dùng để so sánh.)
+
+Bài học chắc chắn từ phép đo: ở compat 130 trở lên, **ngưỡng tự cập nhật thấp hơn nhiều**, nên bài toán khóa tăng dần xuất hiện ít hơn. Bảng càng lớn, khoảng cách càng xa.
 
 <span id="9-bao-tri-index"></span>
 
@@ -565,6 +574,10 @@ Quy trình xóa index an toàn, vì `Reads = 0` có thể chỉ là "chưa tới
 4. Cột `Code VARCHAR(20)` có index. Hai server cùng ứng dụng Java, một server seek, server kia scan. Nêu một nguyên nhân có thể và cách kiểm.
 5. Bảng log, query "1 giờ gần nhất" ước lượng 1 dòng, thực tế 50.000 dòng. Nêu hai cách chữa.
 
+**Sai câu nào thì đọc lại:** câu 1 → §1 và [Architecture §4.1](architecture.md#41-page-8-kib-on-vi-oc-ghi-du-lieu) · câu 2 → §4.1 · câu 3 → §4.2 · câu 4 → §7.4 · câu 5 → §8.2, §8.3.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 2, thêm `INCLUDE` đủ cột trả về: optimizer còn chọn quét bảng không, và số page dự đoán là bao nhiêu?
+
 ??? note "Đáp án 1"
 
     Khoảng **4–5 page**. Mỗi page trung gian chứa khoảng 470 mục (lab: 9.434 page lá / 20 page tầng giữa). 2 tỷ dòng với khoảng 212 dòng mỗi page lá là khoảng 9,4 triệu page lá; 9,4 triệu / 470 ≈ 20.000 page tầng 1; / 470 ≈ 43 page tầng 2; rồi một page gốc. Tổng 4 tầng, seek đọc 4 page. Dữ liệu tăng 1.000 lần, seek chỉ đọc thêm 1 page: đó là sức mạnh của B-tree.
@@ -583,7 +596,7 @@ Quy trình xóa index an toàn, vì `Reads = 0` có thể chỉ là "chưa tới
 
 ??? note "Đáp án 5"
 
-    Đây là bài toán khóa tăng dần: dữ liệu mới nằm ngoài bước cuối của histogram. Ước lượng **1 dòng** là hành vi của cardinality estimator cũ (compat dưới 120). Cách 1: nâng compat level lên mức dùng CE mới (lab L8: compat 160 ước lượng 46.015 trên thực tế 50.000), theo quy trình nâng an toàn. Cách 2: cập nhật thống kê thường xuyên hơn cho bảng đó (job riêng), hoặc partition theo thời gian để thống kê của phần mới nhỏ và mới.
+    Đây là bài toán khóa tăng dần: dữ liệu mới nằm ngoài bước cuối của histogram, và thống kê chưa được cập nhật (lab L8, compat 110: ước lượng 1 dòng, thực tế 50.000). Cách 1: **cập nhật thống kê kịp thời** cho bảng đó (job riêng sau mỗi đợt nạp, hoặc trước các báo cáo theo giờ). Cách 2: nâng compat level lên 130 trở lên để dùng **ngưỡng tự cập nhật động** (bảng 1 triệu dòng: khoảng 31.623 thay đổi thay vì 200.500), theo quy trình nâng an toàn. Cách 3: partition theo thời gian để thống kê của phần mới nhỏ và mới. Lab L8 tách được hai phần: chỉ riêng CE 160 (thống kê không đổi) ước lượng 15.000 thay vì 1; ngưỡng động làm thống kê tự lấy mẫu lại (ước lượng 20.141). Cả hai vẫn thấp hơn 50.000, nên nâng compat giúp giảm mức độ nhưng không thay cho việc cập nhật thống kê sau mỗi đợt nạp.
 
 ## 14. Thử trên máy của bạn
 
@@ -592,6 +605,8 @@ Các số đo trong bài lấy từ `docs/sqlserver/labs/run_lab.py` (thí nghi�
 ```bash
 python docs/sqlserver/labs/run_lab.py --run --output artifacts/runs/<thư-mục-mới> --only L1,L6,L8,L9
 ```
+
+Số đo L8 ở mục 8.3 lấy từ các lần chạy `artifacts/runs/t02-lab-2026-12-24-r9` và `-r11` (có biến thể `AUTO_UPDATE_STATISTICS OFF`, ghi `last_updated`, `rows` và `rows_sampled` trước, sau query). L6 và L9 được chạy lại ở r11 và r12 với cùng số đọc; từ r12, runner tự xác nhận filtered index có được dùng hay không bằng toán tử đọc trong plan, không tính danh sách `UnmatchedIndexes`.
 
 Runner tạo container mới, không mở cổng, sinh mật khẩu ngẫu nhiên không lưu ra ngoài, và ghi `result.json`. Số page và số dòng sẽ giống; thời gian thì tùy máy.
 

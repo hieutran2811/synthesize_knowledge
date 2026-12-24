@@ -1,0 +1,79 @@
+{
+  "schema": "independent-content-review-v1",
+  "topic": "T02_sqlserver",
+  "round": "r1-recheck1",
+  "date": "2026-12-24",
+  "reviewer": "same independent reviewer as r1",
+  "manifest": "artifacts/reviews/T02_sqlserver/2026-12-24-r1/recheck1_manifest.json",
+  "hash_check": {
+    "files": 23,
+    "matched": 23,
+    "mismatched": []
+  },
+  "gates_rerun_by_reviewer": [
+    "mkdocs build --strict: exit 0",
+    "anchor check: legacy ids missing 0; 128 anchor links, 0 broken",
+    "unittest: Ran 50, OK",
+    "re-read pointers: 15 docs x 5 questions mapped to existing, relevant headings",
+    "run_lab.py --only L0,L3,L8,L15 in own container (digest aa8b3d8c...): L8 1/15000/1/20141.2 with stats auto-updated only for ON/160; L15 Name 3 rows, CreditLimit Msg 230; L3 4->20 VLF, LOG_BACKUP; container auto-removed"
+  ],
+  "findings_status": {
+    "F01": "fixed",
+    "F02": "fixed (residual N04)",
+    "F03": "fixed (new-content issues N01, N02)",
+    "F04": "fixed",
+    "F05": "fixed",
+    "F06": "partially_fixed: stale L3/L15 claim strings; no per-claim verdict; expected vs unexpected errors mixed; no plan-parser tests; L6/L7/L9 not rerun; same-batch 343 claim not reproducible",
+    "F07": "fixed (residual P3: interrupt before try; disk check on home drive only)",
+    "F08": "fixed",
+    "F09": "fixed",
+    "F10": "fixed",
+    "F11": "fixed",
+    "F12": "fixed",
+    "F13": "fixed",
+    "F14": "fixed (residual N06)",
+    "F15": "fixed (residual N05)",
+    "F16": "fixed"
+  },
+  "new_findings": [
+    {
+      "id": "N01",
+      "severity": "P2",
+      "location": "sqlserver_reasoning_cases.md answer B",
+      "note": "ONLINE rebuild is fully logged and holds the log; only RESUMABLE allows frequent truncation"
+    },
+    {
+      "id": "N02",
+      "severity": "P2",
+      "location": "sqlserver_reasoning_cases.md:48; jdbc_java.md:111",
+      "note": "@JdbcTypeCode(SqlTypes.VARCHAR) likely ineffective (setString still NVARCHAR with default driver setting); verify or caveat"
+    },
+    {
+      "id": "N03",
+      "severity": "P3",
+      "location": "case C H1",
+      "note": "state when a restart can succeed despite expired LSN"
+    },
+    {
+      "id": "N04",
+      "severity": "P3",
+      "location": "indexing §8.3",
+      "note": "sampling attribution not measured"
+    },
+    {
+      "id": "N05",
+      "severity": "P3",
+      "location": "partitioning §5.3",
+      "note": "hard-coded partition number"
+    },
+    {
+      "id": "N06",
+      "severity": "P3",
+      "location": "glossary Filtered index",
+      "note": "missing RECOMPILE exception"
+    }
+  ],
+  "conclusion": "changes_requested",
+  "reason": "No P1 left; repo-fixable P2 remain (N01, N02, F06 residuals)",
+  "note": "Transcribed by the author from the reviewer's hand-back report; the report itself is the source."
+}

@@ -151,7 +151,7 @@ Viết `ORDER BY` trong `OVER()` mà **không** viết frame thì mặc định 
 | Dòng 2 của ngày đầu | **400** | 2 |
 | Dòng 3 của ngày đầu | **400** | 3 |
 
-Với RANGE, mọi dòng cùng ngày đều thấy tổng của **cả ngày**: một "lũy kế" trông như sai. Trên compat 160, cả hai cách chạy bằng batch mode và **không tạo worktable** (lab: 0 logical reads trên Worktable). Lời khuyên cũ "RANGE luôn tạo spool tốn kém trên đĩa" đúng với chế độ row mode cũ hơn, không phải lý do chính nữa; lý do chính là **ngữ nghĩa khác nhau**.
+Với RANGE, mọi dòng cùng ngày đều thấy tổng của **cả ngày**: một "lũy kế" trông như sai. Trên lab (compat 160, Developer edition), cả hai cách đều **không tạo worktable** (0 logical reads trên Worktable). Tác giả suy luận đó là nhờ batch mode on rowstore, nhưng lab không chụp plan để xác nhận; batch mode on rowstore còn phụ thuộc edition. Lời khuyên cũ "RANGE tạo spool tốn kém trên đĩa" vẫn có thể đúng ở row mode; dù vậy, lý do chắc chắn để viết `ROWS` là **ngữ nghĩa khác nhau**.
 
 Quy tắc: **luôn viết frame ra**, và chọn `ROWS` trừ khi thật sự muốn gộp theo giá trị.
 
@@ -511,6 +511,10 @@ Vì sao `NOT IN` với NULL trả rỗng: `x NOT IN (1, NULL)` nghĩa là `x <> 
 3. Hai service cùng upsert một `ProductID` mới bằng `MERGE` không có `HOLDLOCK`, thỉnh thoảng lỗi trùng khóa. Giải thích bằng timeline.
 4. Bạn dùng temporal table để xem "giá lúc 10:00:01", nhưng transaction cập nhật giá bắt đầu lúc 09:59 và commit lúc 10:02. Thấy giá nào, vì sao?
 5. `WHERE CustomerID NOT IN (SELECT CustomerID FROM Sales.Orders)` trả 0 dòng dù chắc chắn có khách chưa mua. Vì sao, và sửa thế nào?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §3.2 · câu 3 → §5 · câu 4 → §9 · câu 5 → §13.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 3, nếu hai service upsert hai `ProductID` khác nhau cùng lúc, `HOLDLOCK` có làm chúng chặn nhau không, vì sao?
 
 ??? note "Đáp án 1"
 

@@ -1,0 +1,75 @@
+{
+  "schema": "independent-content-review-v1",
+  "topic": "T02_sqlserver",
+  "round": "r1-recheck2",
+  "date": "2026-12-24",
+  "reviewer": "same independent reviewer as r1",
+  "manifest": "artifacts/reviews/T02_sqlserver/2026-12-24-r1/recheck2_manifest.json",
+  "hash_check": {
+    "files": 29,
+    "matched": 29,
+    "mismatched": []
+  },
+  "gates_rerun_by_reviewer": [
+    "mkdocs build --strict: exit 0",
+    "anchors: legacy ids missing 0; 130 links, 0 broken",
+    "unittest discover scripts/tests: Ran 58, OK",
+    "run_lab.py --docker-data D:/ --only L0,L9,L17 (own container, digest aa8b3d8c...): L9 10/8238/10 reads, relop true/false/true; L17 setString/setObject(VARCHAR)/setNString default -> nvarchar(4000) 1387 reads, setString unicode=false -> varchar(8000) 3 reads; Vietnamese round trip loses 3 chars with setString unicode=false, kept with setNString; container removed; no password-like strings",
+    "Maven Central .sha1 for mssql-jdbc-12.10.2.jre11 = ee97088ca7c42afa6f38b457b76845207ca50a9d (match)",
+    "Hibernate 6.6.0 source: VarcharJdbcType binds setString; NVarcharJdbcType binds setNString if Dialect.supportsNationalizedMethods() (default true; SQLServerDialect does not override)",
+    "Learn ALTER TABLE: partition_number_expression may reference variables/functions (N05 fix valid)"
+  ],
+  "items_status": {
+    "N01": "fixed",
+    "N02": "fixed, measured by L17; reviewer's earlier setObject(Types.VARCHAR) suggestion was wrong and is correctly rejected",
+    "N03": "fixed",
+    "N04": "fixed",
+    "N05": "fixed",
+    "N06": "fixed",
+    "F06": "fixed",
+    "F07_residuals": "fixed"
+  },
+  "contradiction_scan": "no remaining recommendation of setObject(Types.VARCHAR), @JdbcTypeCode(SqlTypes.VARCHAR) or ONLINE rebuild as a log remedy anywhere in docs/sqlserver",
+  "process_question_r12": "minor process issue (P3), disclosed: prefer immutable run ids and annotate r11 L9 check as invalid due to detector bug",
+  "new_findings": [
+    {
+      "id": "P3-1",
+      "location": "jdbc_java.md §2.1",
+      "note": "add NVARCHAR prerequisite next to sendStringParametersAsUnicode=false",
+      "author_action": "fixed"
+    },
+    {
+      "id": "P3-2",
+      "location": "reasoning case B",
+      "note": "RESUMABLE needs ONLINE (Enterprise/Developer)",
+      "author_action": "fixed"
+    },
+    {
+      "id": "P3-3",
+      "location": "runs r11/r12",
+      "note": "annotate r11 L9 check as superseded",
+      "author_action": "fixed in roadmap §5; policy: keep failed runs under their own id"
+    },
+    {
+      "id": "P3-4",
+      "location": "glossary CE",
+      "note": "mention run-to-run variation",
+      "author_action": "fixed"
+    },
+    {
+      "id": "P3-5",
+      "location": "run_lab.py L4b claim",
+      "note": "align with L4",
+      "author_action": "fixed"
+    }
+  ],
+  "runtime_pending": [
+    "real Hibernate run (@Nationalized end to end)",
+    "Debezium behaviour with expired offset",
+    "AG/FCI/log shipping",
+    "Test-Docs.ps1 -Strict"
+  ],
+  "conclusion": "accepted_docs",
+  "reason": "All P1/P2 findings from r1, recheck1 and N01-N06 fixed and verified, with independent reruns reproducing the documented numbers; only P3 suggestions remain (fixed after this report); runtime-only evidence stays runtime_pending.",
+  "note": "Transcribed by the author from the reviewer's hand-back report; P3 author_action added after the report."
+}

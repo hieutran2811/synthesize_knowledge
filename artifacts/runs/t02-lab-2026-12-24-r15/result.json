@@ -1,0 +1,96 @@
+{
+ "date": "2026-12-24",
+ "image": "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04",
+ "image_digest": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+ "container": "knowledge-mssql-lab-t02-lab-2026-12-24-r15",
+ "limits": {
+  "cpus": 4,
+  "memory": "4g"
+ },
+ "experiments": {
+  "L0": {
+   "claim": "Environment and defaults: version, model recovery model, IFI, CPU/memory, key sp_configure defaults",
+   "output": "-\nMicrosoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0.4335.5 (X64) \n\tDec  2 2026 22:26:39 \n\tCopyright (C) 2022 Microsoft Corporation\n\tDeveloper Edition (64-bit) on Linux (Ubuntu 22.04.5 LTS) <X64>\nv|cu|ed\n-|--|--\n16.0.4335.5|CU28|Developer Edition (64-bit)\nname|recovery_model_desc\n----|-------------------\nmodel|FULL\ninstant_file_initialization_enabled\n-----------------------------------\nN\ncpu_count|scheduler_count|mem_mb\n---------|---------------|------\n20|20|3277\nname|value_in_use\n----|------------\ncost threshold for parallelism|5\nmax degree of parallelism|0\nmax server memory (MB)|2147483647\nblocked process threshold (s)|0",
+   "seconds": 0.2,
+   "sql_errors": [],
+   "sql_errors_unexpected": []
+  },
+  "L3": {
+   "claim": "Learn: on 2022 a log growth <= 64 MB creates 1 VLF. Docs (architecture 7.2) report what this build does: each 64 MB autogrowth adds 4 VLFs of 16 MB. FULL after the first full backup and without log backups -> log_reuse_wait LOG_BACKUP",
+   "before": "Processed 352 pages for database 'LabL3', file 'LabL3' on file 1.\nProcessed 2 pages for database 'LabL3', file 'LabL3_log' on file 1.\nBACKUP DATABASE successfully processed 354 pages in 0.021 seconds (131.510 MB/sec).\nphase|vlfs|log_mb\n-----|----|------\nbefore|4|7.96",
+   "after": "phase|vlfs|log_mb\n-----|----|------\nafter|20|263.96000000000004\nvlf_size_mb|n\n-----------|-\n1.9299999999999999|3\n2.1699999999999999|1\n16.0|16\nname|log_reuse_wait_desc\n----|-------------------\nLabL3|LOG_BACKUP",
+   "errorlog_ifi": "LogDate|ProcessInfo|Text\n-------|-----------|----\n2026-12-24 15:13:55.660|Server|Database Instant File Initialization: enabled. For security and performance considerations see the topic 'Database Instant File Initialization' in SQL Server Books Online. This is an informational message only. No user action is required.",
+   "checks": {
+    "log_reuse_wait_is_LOG_BACKUP": true,
+    "growth_64MB_made_4_vlfs_of_16MB": true,
+    "learn_rule_1_vlf_per_64MB_growth_not_reproduced": true
+   },
+   "seconds": 2.1,
+   "sql_errors": [],
+   "sql_errors_unexpected": []
+  },
+  "L17": {
+   "claim": "Hibernate's VARCHAR binder calls setString (VarcharJdbcType, 6.6). With the default sendStringParametersAsUnicode=true, mssql-jdbc sends setString (and setObject VARCHAR) as NVARCHAR, so @JdbcTypeCode(SqlTypes.VARCHAR) alone does not change the parameter type; sendStringParametersAsUnicode=false sends VARCHAR, and then an NVARCHAR column written with setString loses characters outside the code page while setNString keeps them",
+   "jdbc_version": "12.10.2.jre11",
+   "jdbc_sha1": "ee97088ca7c42afa6f38b457b76845207ca50a9d",
+   "java_image": "eclipse-temurin:21-jdk",
+   "java_image_digest": "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "java_output": "driver=null\ncase|setString_default|rows=1\ncase|setNString_default|rows=1\ncase|setObject_VARCHAR_default|rows=1\ncase|setString_unicode_false|rows=1\ncase|setNString_unicode_false|rows=1\nroundtrip|setString_default|equal=true|char5_code=7877|question_marks=0\nroundtrip|setString_unicode_false|equal=false|char5_code=63|question_marks=3\nroundtrip|setNString_unicode_false|equal=true|char5_code=7877|question_marks=0\nplan|(@P0 nvarchar(4000))SELECT CustomerID FROM dbo.Customers WHERE Code =  @P0 /*L17:setNString_default*/|exec=3|reads=1387\nplan|(@P0 nvarchar(4000))SELECT CustomerID FROM dbo.Customers WHERE Code =  @P0 /*L17:setNString_unicode_false*/|exec=3|reads=1387\nplan|(@P0 nvarchar(4000))SELECT CustomerID FROM dbo.Customers WHERE Code =  @P0 /*L17:setObject_VARCHAR_default*/|exec=3|reads=1387\nplan|(@P0 nvarchar(4000))SELECT CustomerID FROM dbo.Customers WHERE Code =  @P0 /*L17:setString_default*/|exec=3|reads=1387\nplan|(@P0 varchar(8000))SELECT CustomerID FROM dbo.Customers WHERE Code =  @P0 /*L17:setString_unicode_false*/|exec=3|reads=3",
+   "plans": {
+    "setNString_default": {
+     "declared": "@P0 nvarchar(4000",
+     "reads": 1387,
+     "executions": 3
+    },
+    "setNString_unicode_false": {
+     "declared": "@P0 nvarchar(4000",
+     "reads": 1387,
+     "executions": 3
+    },
+    "setObject_VARCHAR_default": {
+     "declared": "@P0 nvarchar(4000",
+     "reads": 1387,
+     "executions": 3
+    },
+    "setString_default": {
+     "declared": "@P0 nvarchar(4000",
+     "reads": 1387,
+     "executions": 3
+    },
+    "setString_unicode_false": {
+     "declared": "@P0 varchar(8000",
+     "reads": 3,
+     "executions": 3
+    }
+   },
+   "nvarchar_roundtrip": {
+    "setString_default": {
+     "equal": "true",
+     "char5_code": "7877",
+     "question_marks": "0"
+    },
+    "setString_unicode_false": {
+     "equal": "false",
+     "char5_code": "63",
+     "question_marks": "3"
+    },
+    "setNString_unicode_false": {
+     "equal": "true",
+     "char5_code": "7877",
+     "question_marks": "0"
+    }
+   },
+   "checks": {
+    "setString_default_sends_nvarchar": true,
+    "setObject_VARCHAR_default_still_sends_nvarchar": true,
+    "setString_unicode_false_sends_varchar": true,
+    "setNString_unicode_false_sends_nvarchar": true,
+    "nvarchar_column_setString_unicode_false_loses_characters": true,
+    "nvarchar_column_setNString_unicode_false_keeps_them": true
+   },
+   "seconds": 3.8,
+   "sql_errors": [],
+   "sql_errors_unexpected": []
+  }
+ }
+}
