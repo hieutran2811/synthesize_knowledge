@@ -131,7 +131,11 @@ const PATH = [
 function home(){
   current = null;
   document.title = 'ClickHouse từ đầu';
-  const docs = DOCS ? DOCS.docs : [];
+  const ORDER = ['roadmap', 'fundamentals', 'storage-internals', 'write-consistency', 'engines', 'query-execution', 'performance',
+    'lifecycle-internals', 'cluster-internals', 'sql', 'functions', 'ingestion-formats', 'operations', 'security', 'production',
+    'measurements', 'reasoning-cases', 'source-walkthrough', 'internals-lab', 'glossary'];
+  const rank = k => { const i = ORDER.indexOf(k); return i < 0 ? ORDER.length : i; };
+  const docs = DOCS ? [...DOCS.docs].sort((a, b) => rank(a.key) - rank(b.key)) : [];
   view.innerHTML = `
   <section class="band hero"><div class="wrap">
     <h1>ClickHouse từ đầu</h1>
@@ -149,7 +153,7 @@ function home(){
     <h2>Tài liệu đầy đủ</h2>
     <p class="lede">Dựng từ chính các file Markdown của bộ tài liệu (docs/clickhouse), cùng anchor với site tài liệu. Đọc theo thứ tự lộ trình, hoặc tra khi khóa học trỏ tới.</p>
     <div class="doclist">${docs.length ? docs.map(d => `<a href="#doc-${d.key}">${esc(d.title)}</a>`).join('') : '<p>Đang tải danh sách tài liệu…</p>'}</div>
-    <p class="note">Mốc phiên bản 25.8.1.5101-lts. Bộ tài liệu đã qua review độc lập; khóa học tương tác thì chưa.</p>
+    <p class="note">Mốc phiên bản 25.8.1.5101-lts. Tài liệu và khóa học đều đã qua review độc lập. Thư viện xếp theo thứ tự nên đọc, bắt đầu từ lộ trình.</p>
   </div></section>`;
   window.scrollTo(0, 0);
 }
@@ -172,7 +176,7 @@ function chapter(c){
     </div>` : ''}
   </div></section>
   <section class="band" style="padding-top:0" aria-label="Sơ đồ từng bước"><div class="wrap stage">
-    <figure class="fig"><svg id="svg" viewBox="${c.vb || '0 0 720 420'}" role="img"></svg></figure>
+    <div><figure class="fig"><svg id="svg" viewBox="${c.vb || '0 0 720 420'}" role="img"></svg></figure><p class="note mobhint">Vuốt ngang trên sơ đồ để xem hết.</p></div>
     <div class="side">
       <div class="dots" id="dots" role="tablist" aria-label="Các bước">
         ${c.steps.map((s, k) => `<button role="tab" data-i="${k}" aria-label="Bước ${k + 1}: ${esc(s.t)}">${k + 1}</button>`).join('')}
@@ -243,9 +247,9 @@ async function reader(key, anchor){
     <p class="crumb"><a href="#home">ClickHouse từ đầu</a> · Tài liệu${back ? ` · <a href="#${back.id}">← Quay lại chương "${esc(back.title)}" (bước ${(steps[back.id] ?? 0) + 1})</a>` : ''}</p>
   </div></section>
   <section class="band"><div class="wrap reader">
-    <nav class="toc" aria-label="Mục lục"><p class="stepno">Mục lục</p>
+    <nav class="toc" aria-label="Mục lục"><details${matchMedia('(min-width: 861px)').matches ? ' open' : ''}><summary class="stepno">Mục lục (${d.sections.length} mục)</summary>
       ${d.sections.map(s => `<a class="l${s.level}" href="#doc-${key}--${s.id}">${esc(s.text)}</a>`).join('')}
-      <p class="note">Nguồn: ${esc(d.file)}</p></nav>
+      <p class="note">Nguồn: ${esc(d.file)}</p></details></nav>
     <article class="doc" id="doc">Đang tải…</article>
   </div></section>`;
   try {

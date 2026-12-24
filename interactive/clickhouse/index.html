@@ -8,7 +8,7 @@
 <style>
 :root{color-scheme:light dark;
  --bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#ece8e2);--panel:light-dark(#fff,#221f1c);
- --mute:light-dark(#625c56,#a8a199);--soft:light-dark(#d6d1ca,#34302c);
+ --mute:light-dark(#625c56,#a8a199);--soft:light-dark(#d6d1ca,#4d4741);
  --acc:light-dark(#c8371e,#ec6a4f);--accbg:light-dark(#f6ddd6,#3a221c);--ok:light-dark(#2f6b3a,#7fc08a);--warn:light-dark(#9a6a00,#e0b44c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -58,6 +58,7 @@ select{min-height:44px;font-size:16px;padding:0 10px;border:2px solid var(--ink)
 .dark{background:var(--ink);color:var(--bg)}
 .dark .lede,.dark .note{color:light-dark(#bdb6ad,#5a544e)}
 .dark a{color:light-dark(#ff8a70,#c8371e)}
+.dark .card .note,.dark .card .muted,.dark details .note{color:var(--mute)}
 .dark button{border-color:var(--bg);background:transparent;color:var(--bg)}
 .dark button.pri{background:var(--bg);color:var(--ink)}
 .dark button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -78,6 +79,10 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 .bar .track{display:block;height:26px;background:var(--soft);border-radius:4px;overflow:hidden}
 .bar .fill{display:block;height:100%;background:var(--acc)}
 .bar .num{font-variant-numeric:tabular-nums}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.toc details{background:none;border:0;padding:0;margin:0;color:inherit}.toc summary{cursor:pointer;min-height:32px}
+.mobhint{display:none}
+@media(max-width:700px){.fig{overflow-x:auto;overscroll-behavior-x:contain}.fig svg{min-width:640px}.hscroll{overflow-x:auto}.hscroll svg{min-width:540px}.mobhint{display:block;margin:6px 0 0}}
 @media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) minmax(0,8em)}.bar .track{grid-column:1/-1;order:3}}
 details{background:var(--panel);border:2px solid var(--ink);border-radius:12px;padding:12px 16px;margin-bottom:12px;color:var(--ink)}
 summary{cursor:pointer;font-weight:700;min-height:28px}

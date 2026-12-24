@@ -59,8 +59,8 @@ const steps = [
   draw: c => {
     const bars = [['Sắp theo khóa, 8 luồng', 687], ['Sắp theo khóa, 2 luồng', 675], ['Khóa rải, 8 luồng', 1352], ['Khóa rải, 2 luồng', 675]];
     let out = T(20, 30, '10 triệu nhóm, 30 triệu dòng: RAM đỉnh (trung vị)', {bold: true, size: 15});
-    bars.forEach(([n, v], i) => out += g(c.anim, T(20, 76 + i * 56, n) + box(230, 56 + i * 56, Math.max(6, v / 1352 * 440), 30, {r: 4, fill: i === 2 ? 'var(--acc)' : 'var(--soft)', stroke: 'none'}) +
-      T(240 + Math.max(6, v / 1352 * 440), 76 + i * 56, fmt(v) + ' MB', {size: 12, bold: true}), i * 0.06));
+    bars.forEach(([n, v], i) => out += g(c.anim, T(20, 76 + i * 56, n) + box(230, 56 + i * 56, Math.max(6, v / 1352 * 400), 30, {r: 4, fill: i === 2 ? 'var(--acc)' : 'var(--soft)', stroke: 'none'}) +
+      T(240 + Math.max(6, v / 1352 * 400), 76 + i * 56, fmt(v) + ' MB', {size: 12, bold: true}), i * 0.06));
     out += T(20, 300, 'Dữ liệu sắp theo khóa GROUP BY: mỗi luồng gặp một vùng khóa riêng → RAM không đổi theo số luồng', {size: 12, fill: 'var(--mute)'});
     return out;
   }},

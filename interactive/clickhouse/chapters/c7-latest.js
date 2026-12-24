@@ -11,7 +11,7 @@ const steps = [
   src: 'Engines §1',
   draw: c => {
     let out = T(20, 30, 'Dữ liệu tới', {bold: true, size: 15}) + row(20, 44, 1, 100) + row(20, 88, 2, 120) + row(20, 132, 2, 120, {dash: true}) + T(232, 154, '← gửi lại', {size: 12, fill: 'var(--mute)'});
-    [['Lịch sử', '3 sự kiện (hoặc 2 nếu loại bản gửi lại)'], ['Mới nhất', '120'], ['Tổng doanh thu', '120']].forEach(([a, b], i) =>
+    [['Lịch sử', '3 sự kiện (2 nếu bỏ bản gửi lại)'], ['Mới nhất', '120'], ['Tổng doanh thu', '120']].forEach(([a, b], i) =>
       out += g(c.anim, box(340, 44 + i * 60, 360, 48, {fill: 'var(--accbg)', stroke: 'var(--acc)'}) + T(356, 74 + i * 60, a, {bold: true}) + T(500, 74 + i * 60, b, {fill: 'var(--acc)', bold: true}), i * 0.1));
     return out;
   }},
@@ -45,7 +45,7 @@ const steps = [
     let out = T(20, 30, 'INSERT → MV → bảng tổng', {bold: true, size: 15});
     [[1, 100, '+100 → 100'], [2, 120, '+120 → 220'], [2, 120, '+120 → 340']].forEach(([v, a, s], i) =>
       out += g(c.anim, row(20, 50 + i * 50, v, a, {dash: i === 2}) + arrow(222, 67 + i * 50, 300, 67 + i * 50) + chip(304, 54 + i * 50, 140, s, {size: 13}), i * 0.15));
-    out += box(480, 60, 220, 110, {fill: 'var(--accbg)', stroke: 'var(--acc)', sw: 3}) + T(590, 100, 'bảng tổng', {anchor: 'middle', bold: true}) + T(590, 130, '340', {anchor: 'middle', size: 26, bold: true, fill: 'var(--acc)'});
+    out += box(480, 60, 220, 110, {fill: 'var(--accbg)', stroke: 'var(--acc)', sw: 3}) + T(590, 92, 'bảng tổng', {anchor: 'middle', bold: true}) + T(590, 140, '340', {anchor: 'middle', size: 26, bold: true, fill: 'var(--acc)'});
     out += T(20, 230, 'Nguồn merge còn v2 = 120, nhưng bảng tổng vẫn 340: không có "trừ ngược"', {fill: 'var(--acc)', bold: true});
     return out;
   }},

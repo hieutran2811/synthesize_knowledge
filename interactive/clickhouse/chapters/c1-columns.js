@@ -48,7 +48,7 @@ const steps = [
         T(32, y + 23, `dòng ${r + 1}:  7 | 09:0${r} | view | 10 | {……………… payload khoảng 1 KB ………………}`, {size: 12}), r * 0.06);
     }
     out += T(20, 345, 'Phải đọc cả khối để lấy 3 giá trị nhỏ', {fill: 'var(--acc)', bold: true});
-    out += T(20, 370, '1 tỷ dòng × khoảng 1 KB ≈ 1 TB', {size: 22, bold: true});
+    out += T(20, 380, '1 tỷ dòng × khoảng 1 KB ≈ 1 TB', {size: 22, bold: true});
     return out;
   }},
  {t: 'Lưu theo cột: chỉ mở 3 file',

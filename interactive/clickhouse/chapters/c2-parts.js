@@ -107,7 +107,7 @@ function draw(state){
   let out = L.line(Lm, h - Bm, w - 10, h - Bm, {op: 0.5});
   [[DELAY, '1.000: INSERT bị làm chậm', 'var(--warn)'], [THROW, '3.000: INSERT bị từ chối', 'var(--acc)']].forEach(([v, t, c]) =>
     out += L.line(Lm, y(v), w - 10, y(v), {c, dash: true}) + T(Lm + 6, y(v) - 6, t, {fill: c}));
-  [0, 30, 60, 90, 120].forEach(t => out += T(x(t), h - 6, t + 's', {anchor: 'middle', size: 12, op: 0.7}));
+  [0, 30, 60, 90, 120].forEach(t => out += T(x(t), h - 6, t + 's', {anchor: t === 120 ? 'end' : t === 0 ? 'start' : 'middle', size: 12, op: 0.7}));
   [0, 1000, 2000, 3000].forEach(v => out += T(Lm - 6, y(v) + 4, fmt(v), {anchor: 'end', size: 12, op: 0.7}));
   out += `<polyline points="${sim.hist.map((v, t) => x(t).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}" fill="none" stroke="currentColor" stroke-width="3"/>`;
   svg.innerHTML = out;
@@ -145,7 +145,7 @@ CH.push({
       <div class="row"><button id="c2play" class="pri">Tạm dừng</button><button id="c2reset">Chạy lại</button></div>
       <p class="status" id="c2status"></p><p id="c2exp"></p>
     </div>
-    <div><svg id="c2chart" viewBox="0 0 600 300" role="img" aria-label="Số part active theo thời gian, ngưỡng 1.000 và 3.000" style="width:100%;height:auto"></svg>
+    <div class="hscroll"><svg id="c2chart" viewBox="0 0 600 300" role="img" aria-label="Số part active theo thời gian, ngưỡng 1.000 và 3.000" style="width:100%;height:auto"></svg>
       <p class="note">Mô hình đơn giản để thấy xu hướng, không phải ClickHouse thật: bỏ qua kích thước part, I/O, nhiều partition và việc merge chậm dần khi part lớn lên. Ngưỡng 1.000 và 3.000 là default thật của 25.8.</p></div>
   </div></section>
   <section class="band"><div class="wrap">
