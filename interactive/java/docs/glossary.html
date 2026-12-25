@@ -1,0 +1,2003 @@
+<h1 id="glossary-bang-thuat-ngu-java">Glossary – Bảng thuật ngữ Java</h1>
+<blockquote>
+<p>Đọc cùng: <a href="#doc-knowledge">Tổng quan</a> · <a href="#doc-roadmap">Roadmap</a>.</p>
+</blockquote>
+<p>Các bảng theo chữ cái chứa thuật ngữ <strong>đã rà soát</strong> cùng các bài đã viết lại: mỗi dòng có nghĩa, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích. Thuật ngữ của các bài chưa viết lại nằm ở <a href="#doc-glossary--thuat-ngu-tu-cac-bai-chua-viet-lai-chua-ra-soat">bảng cuối</a>, giữ nguyên từ bản cũ và <strong>chưa được rà soát</strong> theo chuẩn hiện tại.</p>
+<h2 id="a">A</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ABA problem</strong></td>
+<td>Giá trị đổi A→B→A khiến CAS tưởng chưa có gì thay đổi</td>
+<td>Vô hại với bộ đếm; nguy hiểm với cấu trúc liên kết tái dùng node</td>
+<td><a href="#doc-concurrency-advanced--2-compare-and-swap">Concurrency nâng cao §2</a></td>
+</tr>
+<tr>
+<td><strong>Allocation (cấp phát)</strong></td>
+<td>Lấy chỗ trên heap cho object mới</td>
+<td>JIT có thể bỏ hẳn cấp phát nhờ escape analysis (lab J4: 0 byte)</td>
+<td><a href="#doc-jit-compiler--32-escape-analysis-object-khong-thoat-thi-khong-can-cap-phat">JIT §3.2</a></td>
+</tr>
+<tr>
+<td><strong>Allocation stall (ZGC)</strong></td>
+<td>Thread ứng dụng phải chờ vì ZGC chưa giải phóng kịp chỗ để cấp phát</td>
+<td>Không phải pause nhưng request vẫn đứng: lab J3 kịch bản B, khoảng 4,8 s trong 10 s</td>
+<td><a href="#doc-gc--4-so-o-mot-tai-bon-collector">GC §4</a></td>
+</tr>
+<tr>
+<td><strong>ArrayDeque</strong></td>
+<td>Hàng đợi hai đầu bằng mảng vòng</td>
+<td>Lựa chọn mặc định cho stack và queue một thread, thay <code>Stack</code>/<code>LinkedList</code></td>
+<td><a href="#doc-collections-internals--4-arraydeque-hang-oi-hai-au-bang-mang-vong">Collections internals §4</a></td>
+</tr>
+<tr>
+<td><strong>ArrayList</strong></td>
+<td>Danh sách trên mảng, tăng 1,5 lần khi đầy</td>
+<td><code>new ArrayList&lt;&gt;()</code> có dung lượng 0, lần <code>add</code> đầu cấp 10</td>
+<td><a href="#doc-collections-internals--21-arraylist-tang-15-lan">Collections internals §2.1</a></td>
+</tr>
+<tr>
+<td><strong>AtomicLong / AtomicInteger</strong></td>
+<td>Biến có thao tác đọc-sửa-ghi nguyên tử</td>
+<td><code>incrementAndGet</code> là lệnh cộng nguyên tử của CPU (một lệnh trên x86); chậm khoảng 3 lần so với <code>LongAdder</code> khi nhiều thread cùng cộng vì tranh dòng cache (lab J9)</td>
+<td><a href="#doc-concurrency-advanced--3-longadder-chia-nho-e-het-tranh-chap">Concurrency nâng cao §3</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="b">B</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Batch (JDBC)</strong></td>
+<td>Gửi nhiều câu lệnh trong một lượt bằng <code>addBatch</code>/<code>executeBatch</code></td>
+<td>10.000 dòng: khoảng 60 ms so với khoảng 7 s autocommit (lab J11)</td>
+<td><a href="#doc-jdbc--5-ghi-hang-loat-bon-cach-bon-toc-o">JDBC §5</a></td>
+</tr>
+<tr>
+<td><strong>Batch fetch</strong></td>
+<td>Hibernate nạp quan hệ LAZY theo nhóm id</td>
+<td><code>default_batch_fetch_size=25</code>: 101 câu SQL thành 5 (lab J12)</td>
+<td><a href="#doc-jpa-hibernate--4-n1-van-e-hieu-nang-so-mot">JPA/Hibernate §4</a></td>
+</tr>
+<tr>
+<td><strong>Bootstrap / platform / app class loader</strong></td>
+<td>Ba loader dựng sẵn từ JDK 9</td>
+<td><code>String.class.getClassLoader()</code> là <code>null</code> (bootstrap)</td>
+<td><a href="#doc-classloader--3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha">ClassLoader §3</a></td>
+</tr>
+<tr>
+<td><strong>Bucket (HashMap)</strong></td>
+<td>Ô của mảng <code>table</code>, chứa các node cùng vị trí băm</td>
+<td>Thành cây khi vượt 8 node và bảng có ít nhất 64 ô</td>
+<td><a href="#doc-collections-internals--13-bucket-thanh-cay">Collections internals §1.3</a></td>
+</tr>
+<tr>
+<td><strong>Bytecode</strong></td>
+<td>Lệnh cho máy ảo dùng stack, nội dung của file <code>.class</code></td>
+<td>Không phụ thuộc CPU; tốc độ đến từ JIT</td>
+<td><a href="#doc-runtime-data-areas--5-bytecode-thu-jvm-thuc-su-chay">Runtime Data Areas §5</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="c">C</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>C1 / C2</strong></td>
+<td>Hai trình biên dịch JIT của HotSpot: C1 nhanh, C2 tối ưu mạnh</td>
+<td>Đường thường gặp: thông dịch → C1 cấp 3 → C2 cấp 4</td>
+<td><a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2</a></td>
+</tr>
+<tr>
+<td><strong>Carrier thread</strong></td>
+<td>Platform thread chạy các virtual thread</td>
+<td>Mặc định số carrier = số CPU, tối đa 256</td>
+<td><a href="#doc-virtual-threads--2-co-che-mount-unmount-carrier">Virtual threads §2</a></td>
+</tr>
+<tr>
+<td><strong>CAS (compare-and-swap)</strong></td>
+<td>Lệnh CPU: đặt giá trị mới chỉ khi giá trị hiện tại bằng giá trị kỳ vọng</td>
+<td>Thất bại thì thử lại; tranh chấp cao thì tốn CPU</td>
+<td><a href="#doc-concurrency-advanced--2-compare-and-swap">Concurrency nâng cao §2</a></td>
+</tr>
+<tr>
+<td><strong>CDS (Class Data Sharing)</strong></td>
+<td>Archive dựng sẵn các class JDK, ánh xạ thẳng vào bộ nhớ</td>
+<td><code>java -version</code> nạp 394 class, đều từ CDS (lab J7)</td>
+<td><a href="#doc-classloader--1-classloader-lam-gi">ClassLoader §1</a></td>
+</tr>
+<tr>
+<td><strong>Checked exception</strong></td>
+<td>Exception compiler buộc khai báo hoặc bắt</td>
+<td>Mọi lớp con của <code>Throwable</code> trừ <code>RuntimeException</code>, <code>Error</code></td>
+<td><a href="#doc-exceptions--3-checked-hay-unchecked">Exceptions §3</a></td>
+</tr>
+<tr>
+<td><strong>Code cache</strong></td>
+<td>Vùng ngoài heap chứa mã máy JIT đã biên dịch</td>
+<td>Mặc định dành sẵn 240 MB; đầy thì JIT ngừng biên dịch</td>
+<td><a href="#doc-jit-compiler--4-deoptimization-khi-cuoc-sai">JIT §4</a></td>
+</tr>
+<tr>
+<td><strong>Common pool (ForkJoinPool.commonPool)</strong></td>
+<td>Pool dùng chung của <code>parallelStream</code> (cùng thread gọi) và của <code>supplyAsync</code> khi pool có hơn 1 thread</td>
+<td>Số thread = số CPU − 1, tối thiểu 1 (lab J8, J14)</td>
+<td><a href="#doc-concurrency--4-completablefuture-ghep-cac-viec-bat-ong-bo">Concurrency §4</a></td>
+</tr>
+<tr>
+<td><strong>CompletableFuture</strong></td>
+<td>Kết quả bất đồng bộ ghép được (<code>thenCombine</code>, <code>allOf</code>)</td>
+<td>Không truyền executor: chạy trên common pool từ 3 CPU, tạo một thread mỗi tác vụ trên 1–2 CPU (lab J14)</td>
+<td><a href="#doc-concurrency--4-completablefuture-ghep-cac-viec-bat-ong-bo">Concurrency §4</a></td>
+</tr>
+<tr>
+<td><strong>Compressed oops</strong></td>
+<td>Tham chiếu 32-bit trên JVM 64-bit khi heap dưới 32 GB</td>
+<td>Bật mặc định; một tham chiếu tốn 4 byte</td>
+<td><a href="#doc-runtime-data-areas--52-mot-object-ton-bao-nhieu-byte">Runtime Data Areas §5.2</a></td>
+</tr>
+<tr>
+<td><strong>ConcurrentHashMap</strong></td>
+<td>Map an toàn với thread</td>
+<td>Mỗi lời gọi nguyên tử, chuỗi <code>get</code> rồi <code>put</code> thì không (lab J9)</td>
+<td><a href="#doc-concurrency--5-bao-ve-du-lieu-dung-chung">Concurrency §5</a></td>
+</tr>
+<tr>
+<td><strong>ConcurrentModificationException</strong></td>
+<td>Iterator phát hiện collection bị sửa trong lúc duyệt</td>
+<td>Chỉ "best-effort": xóa phần tử áp chót không ném lỗi mà bỏ sót phần tử cuối (lab J10)</td>
+<td><a href="#doc-collections-internals--3-iterator-fail-fast-bao-ve-tot-nhat-co-the">Collections internals §3</a></td>
+</tr>
+<tr>
+<td><strong>Connection pool</strong></td>
+<td>Tập kết nối database mở sẵn để mượn và trả</td>
+<td>Với virtual thread, pool là giới hạn đồng thời thật (lab J11)</td>
+<td><a href="#doc-jdbc--6-connection-pool-hikaricp">JDBC §6</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="d">D</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Data race</strong></td>
+<td>Hai thread truy cập cùng biến, ít nhất một ghi, không có happens-before</td>
+<td>Kết quả có thể cũ, lạ, hoặc không bao giờ thấy giá trị mới</td>
+<td><a href="#doc-memory-model--2-happens-before-inh-nghia-va-cac-quy-tac">JMM §2</a></td>
+</tr>
+<tr>
+<td><strong>Deadlock</strong></td>
+<td>Các thread giữ khóa và chờ khóa của nhau, không ai thoát được</td>
+<td><code>ThreadMXBean.findDeadlockedThreads</code> tìm ra (lab J9); thread dump in "Found one Java-level deadlock"</td>
+<td><a href="#doc-concurrency--8-deadlock-livelock-starvation">Concurrency §8</a></td>
+</tr>
+<tr>
+<td><strong>Deoptimization</strong></td>
+<td>Bỏ mã JIT khi giả định của nó sai, quay về thông dịch</td>
+<td><code>made not entrant</code> trong <code>PrintCompilation</code></td>
+<td><a href="#doc-jit-compiler--4-deoptimization-khi-cuoc-sai">JIT §4</a></td>
+</tr>
+<tr>
+<td><strong>Dirty checking</strong></td>
+<td>Hibernate tự phát hiện field entity bị sửa và sinh UPDATE lúc flush</td>
+<td>Tốn chi phí so sánh theo số entity trong session</td>
+<td><a href="#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session">JPA/Hibernate §3</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="e">E</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Escape analysis</strong></td>
+<td>C2 chứng minh object không thoát khỏi method và bỏ việc cấp phát</td>
+<td>Tắt bằng <code>-XX:-DoEscapeAnalysis</code>: 24 byte mỗi lời gọi (lab J4)</td>
+<td><a href="#doc-jit-compiler--32-escape-analysis-object-khong-thoat-thi-khong-can-cap-phat">JIT §3.2</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="f">F</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Fail-fast iterator</strong></td>
+<td>Iterator ném ConcurrentModificationException khi phát hiện sửa đổi</td>
+<td>Không phải cơ chế an toàn đa luồng</td>
+<td><a href="#doc-collections-internals--3-iterator-fail-fast-bao-ve-tot-nhat-co-the">Collections internals §3</a></td>
+</tr>
+<tr>
+<td><strong>Final field</strong></td>
+<td>Field <code>final</code> được bảo đảm thấy đã gán khi constructor không làm lộ <code>this</code></td>
+<td>Bảo đảm chỉ cho chính field, không cho nội dung object nó trỏ tới</td>
+<td><a href="#doc-memory-model--6-field-final">JMM §6</a></td>
+</tr>
+<tr>
+<td><strong>Flush (Hibernate)</strong></td>
+<td>Gửi thay đổi của persistence context thành SQL</td>
+<td><code>persist</code> chưa chắc đã có <code>INSERT</code></td>
+<td><a href="#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session">JPA/Hibernate §3</a></td>
+</tr>
+<tr>
+<td><strong>ForkJoinPool</strong></td>
+<td>Pool cho việc tính toán chia đôi, có work stealing</td>
+<td>Không dành cho việc chặn I/O</td>
+<td><a href="#doc-concurrency-advanced--4-forkjoin-va-work-stealing">Concurrency nâng cao §4</a></td>
+</tr>
+<tr>
+<td><strong>Full GC</strong></td>
+<td>Lần dọn dừng toàn bộ cả heap</td>
+<td>Xuất hiện khi Old đầy nhanh, ví dụ object sống vừa đủ lâu bị đẩy lên Old (lab J3 kịch bản B)</td>
+<td><a href="#doc-gc--6-oc-gc-log">GC §6</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="g">G</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>G1 (Garbage-First)</strong></td>
+<td>GC mặc định trên máy server-class, chia heap thành region</td>
+<td>Mục tiêu pause mặc định 200 ms</td>
+<td><a href="#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung">GC §6.1</a></td>
+</tr>
+<tr>
+<td><strong>GC log</strong></td>
+<td>Log của mọi lần GC (<code>-Xlog:gc*</code>): loại, heap trước/sau, thời gian dừng</td>
+<td>Heap sau GC tăng dần là dấu hiệu rò hoặc dữ liệu sống tăng</td>
+<td><a href="#doc-gc--6-oc-gc-log">GC §6</a></td>
+</tr>
+<tr>
+<td><strong>GC roots</strong></td>
+<td>Điểm xuất phát để xác định object còn sống: stack, field static, JNI</td>
+<td>Object không tới được từ gốc là rác</td>
+<td><a href="#doc-gc--1-gc-lam-gi-va-cai-gia-la-gi">GC §1</a></td>
+</tr>
+<tr>
+<td><strong>Generational hypothesis</strong></td>
+<td>Phần lớn object chết trẻ</td>
+<td>Lý do chia heap thành young và old</td>
+<td><a href="#doc-gc--21-the-he-vi-sao-chia-heap-lam-hai">GC §2.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="h">H</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Happens-before</strong></td>
+<td>Quan hệ bảo đảm mọi thứ A ghi được B nhìn thấy</td>
+<td>Chỉ được tạo bởi các quy tắc của JLS §17.4.5</td>
+<td><a href="#doc-memory-model--2-happens-before-inh-nghia-va-cac-quy-tac">JMM §2</a></td>
+</tr>
+<tr>
+<td><strong>Heap dump</strong></td>
+<td>Ảnh chụp toàn bộ object trên heap</td>
+<td>Phân tích bằng Eclipse MAT, dominator tree</td>
+<td><a href="#doc-gc--8-ro-bo-nho-trong-java">GC §8</a></td>
+</tr>
+<tr>
+<td><strong>Heap</strong></td>
+<td>Vùng nhớ dùng chung chứa mọi object và mảng</td>
+<td>Mặc định tối đa 25% giới hạn container (lab J0)</td>
+<td><a href="#doc-runtime-data-areas--3-heap-noi-moi-object-song">Runtime Data Areas §3</a></td>
+</tr>
+<tr>
+<td><strong>HikariCP</strong></td>
+<td>Pool kết nối JDBC mặc định của Spring Boot</td>
+<td>Pool nhỏ thường nhanh hơn pool lớn</td>
+<td><a href="#doc-jdbc--6-connection-pool-hikaricp">JDBC §6</a></td>
+</tr>
+<tr>
+<td><strong>Humongous object (G1)</strong></td>
+<td>Object từ nửa region trở lên, cấp phát vào region riêng</td>
+<td>Region 1 MB thì mảng 600 KB đã là humongous</td>
+<td><a href="#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung">GC §6.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="i">I</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>IDENTITY (id generator)</strong></td>
+<td>Database sinh id khi INSERT</td>
+<td>Hibernate tắt chèn theo lô (lab J12: 2.000 câu)</td>
+<td><a href="#doc-jpa-hibernate--6-chen-hang-loat-qua-orm-identity-tat-batching">JPA/Hibernate §6</a></td>
+</tr>
+<tr>
+<td><strong>Inlining</strong></td>
+<td>Chép thân method được gọi vào chỗ gọi</td>
+<td>Method dưới 35 byte luôn inline; method nóng tới 325 byte</td>
+<td><a href="#doc-jit-compiler--31-inlining-chep-than-method-vao-cho-goi">JIT §3.1</a></td>
+</tr>
+<tr>
+<td><strong>Interrupt</strong></td>
+<td>Yêu cầu một thread dừng: đặt cờ và đánh thức method chặn</td>
+<td>Bắt <code>InterruptedException</code> mà bỏ qua là mất yêu cầu dừng</td>
+<td><a href="#doc-concurrency--21-vong-oi-cua-thread">Concurrency §2.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="j">J</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>JFR (Java Flight Recorder)</strong></td>
+<td>Bộ ghi sự kiện có sẵn trong JDK: CPU, cấp phát, GC, khóa</td>
+<td>Cấu hình mặc định tốn vài phần trăm (lab J13)</td>
+<td><a href="#doc-performance-tuning--2-jfr-hop-en-co-san-trong-jdk">Performance tuning §2</a></td>
+</tr>
+<tr>
+<td><strong>JIT (just-in-time compiler)</strong></td>
+<td>Biên dịch method nóng sang mã máy lúc chạy</td>
+<td>Lý do của warmup</td>
+<td><a href="#doc-jit-compiler--1-vi-sao-can-jit">JIT §1</a></td>
+</tr>
+<tr>
+<td><strong>JMH</strong></td>
+<td>Thư viện micro-benchmark của OpenJDK</td>
+<td>Đo bằng <code>nanoTime</code> tự viết thường sai vì JIT</td>
+<td><a href="#doc-performance-tuning--4-micro-benchmark-dung-jmh-hoac-ung-tin-con-so">Performance tuning §4</a></td>
+</tr>
+<tr>
+<td><strong>JMM (Java Memory Model)</strong></td>
+<td>Hợp đồng về việc thread nào thấy lần ghi nào</td>
+<td>Không đổi từ Java 5</td>
+<td><a href="#doc-memory-model--1-van-e-mot-thread-ghi-thread-khac-co-thay-khong">JMM §1</a></td>
+</tr>
+<tr>
+<td><strong>Join fetch</strong></td>
+<td>Nạp quan hệ cùng truy vấn bằng JOIN trong JPQL</td>
+<td>101 câu SQL thành 1 (lab J12)</td>
+<td><a href="#doc-jpa-hibernate--4-n1-van-e-hieu-nang-so-mot">JPA/Hibernate §4</a></td>
+</tr>
+<tr>
+<td><strong>JVM stack / stack frame</strong></td>
+<td>Stack riêng của mỗi thread, một frame cho mỗi lời gọi method</td>
+<td>Mặc định 1 MB mỗi thread (lab J0)</td>
+<td><a href="#doc-runtime-data-areas--2-stack-moi-loi-goi-method-la-mot-frame">Runtime Data Areas §2</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="l">L</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Lazy loading</strong></td>
+<td>Hoãn nạp quan hệ tới lúc dùng, qua proxy</td>
+<td>Gây N+1 và <code>LazyInitializationException</code> khi dùng không chủ đích</td>
+<td><a href="#doc-jpa-hibernate--41-lazyinitializationexception-va-bay-proxy">JPA/Hibernate §4.1</a></td>
+</tr>
+<tr>
+<td><strong>Load factor</strong></td>
+<td>Ngưỡng tỉ lệ đầy để HashMap resize, mặc định 0,75</td>
+<td><code>new HashMap&lt;&gt;(200)</code> vẫn resize trước 200 phần tử</td>
+<td><a href="#doc-collections-internals--12-khi-nao-resize">Collections internals §1.2</a></td>
+</tr>
+<tr>
+<td><strong>LongAdder</strong></td>
+<td>Bộ đếm chia thành nhiều ô để giảm tranh chấp</td>
+<td><code>sum()</code> không phải ảnh chụp nguyên tử</td>
+<td><a href="#doc-concurrency-advanced--3-longadder-chia-nho-e-het-tranh-chap">Concurrency nâng cao §3</a></td>
+</tr>
+<tr>
+<td><strong>Lost update / race condition</strong></td>
+<td>Hai thread đọc rồi ghi đè lên nhau</td>
+<td><code>int++</code> 4 thread mất 7.000–13.000 lần (lab J2)</td>
+<td><a href="#doc-concurrency--5-bao-ve-du-lieu-dung-chung">Concurrency §5</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="m">M</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>MaxRAMPercentage</strong></td>
+<td>Phần trăm giới hạn bộ nhớ dùng làm heap tối đa, mặc định 25</td>
+<td>Không có tác dụng khi đã đặt <code>-Xmx</code></td>
+<td><a href="#doc-runtime-data-areas--32-heap-khong-phai-toan-bo-bo-nho-cua-tien-trinh">Runtime Data Areas §3.2</a></td>
+</tr>
+<tr>
+<td><strong>Metaspace</strong></td>
+<td>Vùng nhớ native chứa thông tin class (thay PermGen từ JDK 8)</td>
+<td>Mặc định không có trần</td>
+<td><a href="#doc-runtime-data-areas--4-method-area-metaspace-va-constant-pool">Runtime Data Areas §4</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="n">N</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>@Nationalized</strong></td>
+<td>Annotation Hibernate đánh dấu cột NVARCHAR, gán bằng <code>setNString</code></td>
+<td>Cần khi <code>sendStringParametersAsUnicode=false</code> (lab J12)</td>
+<td><a href="#doc-jpa-hibernate--7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi">JPA/Hibernate §7</a></td>
+</tr>
+<tr>
+<td><strong>N+1 query</strong></td>
+<td>Một truy vấn chính rồi một truy vấn cho mỗi dòng kết quả</td>
+<td>Phát hiện bằng Hibernate statistics (lab J12: 101 câu)</td>
+<td><a href="#doc-jpa-hibernate--4-n1-van-e-hieu-nang-so-mot">JPA/Hibernate §4</a></td>
+</tr>
+<tr>
+<td><strong>Native Memory Tracking</strong></td>
+<td>Theo dõi bộ nhớ ngoài heap của JVM (<code>-XX:NativeMemoryTracking</code>)</td>
+<td>Dùng trước khi chọn <code>MaxRAMPercentage</code></td>
+<td><a href="#doc-runtime-data-areas--32-heap-khong-phai-toan-bo-bo-nho-cua-tien-trinh">Runtime Data Areas §3.2</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="o">O</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OmitStackTraceInFastThrow</strong></td>
+<td>Tối ưu của HotSpot: ném exception dựng sẵn không stack trace khi chỗ ném đã nóng</td>
+<td>Lab J6: 142.658 trên 200.000 NPE không có stack trace, lần đầu khoảng lần thứ 2.000–3.000</td>
+<td><a href="#doc-runtime-data-areas--6-oc-stack-trace">Runtime Data Areas §6</a></td>
+</tr>
+<tr>
+<td><strong>OSR (on-stack replacement)</strong></td>
+<td>Thay mã đang chạy giữa vòng lặp bằng mã JIT</td>
+<td>Dấu <code>%</code> trong <code>PrintCompilation</code></td>
+<td><a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="p">P</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Parallel GC</strong></td>
+<td>GC dừng toàn bộ, nhiều thread dọn, ưu tiên thông lượng</td>
+<td>Mặc định của Java 8</td>
+<td><a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a></td>
+</tr>
+<tr>
+<td><strong>Parent delegation</strong></td>
+<td>Loader hỏi loader cha trước khi tự tìm class</td>
+<td>Ứng dụng không thể thay <code>java.lang.String</code></td>
+<td><a href="#doc-classloader--3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha">ClassLoader §3</a></td>
+</tr>
+<tr>
+<td><strong>Persistence context</strong></td>
+<td>Bảng entity được quản lý trong một session Hibernate</td>
+<td>Cache cấp 1 và dirty checking</td>
+<td><a href="#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session">JPA/Hibernate §3</a></td>
+</tr>
+<tr>
+<td><strong>Pinning (virtual thread)</strong></td>
+<td>Virtual thread không unmount được khi chặn, giữ luôn carrier</td>
+<td>JDK 21: trong <code>synchronized</code> và code native (lab J5: 10 s so với 100 ms)</td>
+<td><a href="#doc-virtual-threads--41-pinning-tren-jdk-21">Virtual threads §4.1</a></td>
+</tr>
+<tr>
+<td><strong>Platform thread</strong></td>
+<td>Thread Java gắn 1-1 với thread hệ điều hành</td>
+<td>Stack mặc định 1 MB</td>
+<td><a href="#doc-virtual-threads--2-co-che-mount-unmount-carrier">Virtual threads §2</a></td>
+</tr>
+<tr>
+<td><strong>PreparedStatement</strong></td>
+<td>Câu lệnh có tham số, giá trị gửi riêng với SQL</td>
+<td>Chống SQL injection và dùng lại plan</td>
+<td><a href="#doc-jdbc--3-preparedstatement-an-toan-va-co-plan-dung-lai">JDBC §3</a></td>
+</tr>
+<tr>
+<td><strong>PriorityQueue</strong></td>
+<td>Binary heap trong mảng</td>
+<td>Duyệt for-each không theo thứ tự ưu tiên</td>
+<td><a href="#doc-collections-internals--5-priorityqueue-binary-heap-trong-mang">Collections internals §5</a></td>
+</tr>
+<tr>
+<td><strong>Proxy (Hibernate)</strong></td>
+<td>Class con sinh lúc chạy thay cho entity chưa nạp</td>
+<td>Đọc field trực tiếp trên proxy ra <code>null</code> (lab J12)</td>
+<td><a href="#doc-jpa-hibernate--41-lazyinitializationexception-va-bay-proxy">JPA/Hibernate §4.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="r">R</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Region (G1)</strong></td>
+<td>Đơn vị chia heap của G1, cùng kích thước</td>
+<td>1 MB với heap 512 MB–2 GB (lab J0)</td>
+<td><a href="#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung">GC §6.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="s">S</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Safe publication</strong></td>
+<td>Công bố object sao cho thread khác thấy trạng thái đã khởi tạo</td>
+<td>Năm cách: static init, volatile, final, khóa, collection an toàn</td>
+<td><a href="#doc-memory-model--5-cong-bo-an-toan-mot-object">JMM §5</a></td>
+</tr>
+<tr>
+<td><strong>sendStringParametersAsUnicode</strong></td>
+<td>Thuộc tính mssql-jdbc quyết định gửi chuỗi dạng nvarchar hay varchar</td>
+<td>Mặc định <code>true</code>: mọi <code>String</code> thành <code>nvarchar(4000)</code> (lab J12)</td>
+<td><a href="#doc-jpa-hibernate--7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi">JPA/Hibernate §7</a></td>
+</tr>
+<tr>
+<td><strong>SEQUENCE (id generator)</strong></td>
+<td>Hibernate lấy trước một khối id từ sequence</td>
+<td>Cho phép chèn theo lô: 41 câu thay vì 2.000 (lab J12)</td>
+<td><a href="#doc-jpa-hibernate--6-chen-hang-loat-qua-orm-identity-tat-batching">JPA/Hibernate §6</a></td>
+</tr>
+<tr>
+<td><strong>Serial GC</strong></td>
+<td>GC dừng toàn bộ, một thread dọn</td>
+<td>JVM tự chọn khi dưới 2 CPU hoặc dưới khoảng 1,8 GB (lab J0)</td>
+<td><a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a></td>
+</tr>
+<tr>
+<td><strong>Server-class machine</strong></td>
+<td>Máy có ít nhất 2 CPU và 2 GB − 256 MB bộ nhớ</td>
+<td>Quyết định G1 hay Serial</td>
+<td><a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a></td>
+</tr>
+<tr>
+<td><strong>Shenandoah</strong></td>
+<td>GC pause thấp, dọn song song</td>
+<td>Có trong bản Temurin 21</td>
+<td><a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a></td>
+</tr>
+<tr>
+<td><strong>StackOverflowError</strong></td>
+<td>Stack của thread đầy, thường do đệ quy không dừng</td>
+<td>Tăng <code>-Xss</code> chỉ che lỗi</td>
+<td><a href="#doc-runtime-data-areas--21-kich-thuoc-stack-va-stackoverflowerror">Runtime Data Areas §2.1</a></td>
+</tr>
+<tr>
+<td><strong>Suppressed exception</strong></td>
+<td>Exception từ <code>close()</code> được gắn vào exception chính</td>
+<td>Đọc bằng <code>getSuppressed()</code></td>
+<td><a href="#doc-exceptions--5-try-with-resources-va-suppressed-exception">Exceptions §5</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="t">T</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ThreadLocal</strong></td>
+<td>Giá trị riêng cho mỗi thread</td>
+<td>Rò và lẫn dữ liệu giữa request nếu không <code>remove()</code> trong pool</td>
+<td><a href="#doc-concurrency-advanced--5-threadlocal">Concurrency nâng cao §5</a></td>
+</tr>
+<tr>
+<td><strong>ThreadPoolExecutor</strong></td>
+<td>Pool thread có core, max, hàng đợi</td>
+<td>Chỉ vượt core khi hàng đợi từ chối (lab J8)</td>
+<td><a href="#doc-concurrency--3-threadpoolexecutor-pool-khong-chay-nhu-ten-goi">Concurrency §3</a></td>
+</tr>
+<tr>
+<td><strong>Tiered compilation</strong></td>
+<td>Biên dịch theo nhiều cấp 0–4</td>
+<td>Ngưỡng cấp 3: 200 lần gọi, cấp 4: 5.000</td>
+<td><a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2</a></td>
+</tr>
+<tr>
+<td><strong>Treeify</strong></td>
+<td>Bucket HashMap chuyển từ danh sách sang cây đỏ đen</td>
+<td>Khóa không <code>Comparable</code> thì cây tra chậm gần 900 lần (lab J1)</td>
+<td><a href="#doc-collections-internals--13-bucket-thanh-cay">Collections internals §1.3</a></td>
+</tr>
+<tr>
+<td><strong>try-with-resources</strong></td>
+<td>Tự đóng <code>AutoCloseable</code> theo thứ tự ngược khi khối kết thúc</td>
+<td>Lỗi <code>close()</code> không che lỗi chính</td>
+<td><a href="#doc-exceptions--5-try-with-resources-va-suppressed-exception">Exceptions §5</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="u">U</h2>
+<p>Chưa có thuật ngữ đã rà soát cho chữ này; xem bảng cuối.</p>
+<h2 id="v">V</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Virtual thread</strong></td>
+<td>Thread nhẹ do JVM lập lịch trên vài carrier</td>
+<td>Giúp việc chờ I/O, không giúp việc tính</td>
+<td><a href="#doc-virtual-threads--2-co-che-mount-unmount-carrier">Virtual threads §2</a></td>
+</tr>
+<tr>
+<td><strong>volatile</strong></td>
+<td>Biến mà mọi lần đọc thấy lần ghi gần nhất</td>
+<td>Không làm <code>++</code> nguyên tử</td>
+<td><a href="#doc-memory-model--3-volatile-u-cho-co-khong-u-cho-em">JMM §3</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="w">W</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Warmup</strong></td>
+<td>Thời gian đầu chạy chậm khi method còn thông dịch hoặc ở C1</td>
+<td>Vòng đo đầu của lab J4 còn cấp phát 450 KB</td>
+<td><a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2</a></td>
+</tr>
+<tr>
+<td><strong>Work stealing</strong></td>
+<td>Worker rảnh lấy việc từ hàng đợi của worker khác</td>
+<td>Cơ chế của ForkJoinPool</td>
+<td><a href="#doc-concurrency-advanced--4-forkjoin-va-work-stealing">Concurrency nâng cao §4</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="y-z">Y-Z</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Young / Old generation</strong></td>
+<td>Hai thế hệ của heap: object mới và object sống lâu</td>
+<td>Tuổi tối đa trước khi lên Old: 15</td>
+<td><a href="#doc-gc--21-the-he-vi-sao-chia-heap-lam-hai">GC §2.1</a></td>
+</tr>
+<tr>
+<td><strong>ZGC</strong></td>
+<td>GC dọn gần như hoàn toàn song song, pause dưới mili giây</td>
+<td>JDK 21: phải thêm <code>-XX:+ZGenerational</code>; pause dưới 0,5 ms nhưng có thể allocation stall (lab J3)</td>
+<td><a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="thuat-ngu-tu-cac-bai-chua-viet-lai-chua-ra-soat">Thuật ngữ từ các bài chưa viết lại (chưa rà soát)</h2>
+<p>Giữ nguyên từ bản trước 2026-12-25. Khi một bài được viết lại, thuật ngữ của nó được rà soát và chuyển lên các bảng chữ cái ở trên.</p>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Giải thích ngắn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Access modifier</strong></td>
+<td>Phạm vi truy cập</td>
+<td>Từ khóa <code>private</code>, <code>protected</code>, <code>public</code> hoặc package-private quy định code nào được dùng một member.</td>
+</tr>
+<tr>
+<td><strong>Adapter Pattern</strong></td>
+<td>Mẫu bộ chuyển đổi</td>
+<td>Bọc và dịch một interface hiện có sang interface mà client mong đợi.</td>
+</tr>
+<tr>
+<td><strong>ADT (Algebraic Data Type)</strong></td>
+<td>Kiểu dữ liệu đại số</td>
+<td>Model một giá trị bằng các cách kết hợp kiểu; sealed hierarchy thường biểu diễn lựa chọn “A hoặc B”.</td>
+</tr>
+<tr>
+<td><strong>Age (object age)</strong></td>
+<td>Tuổi của object</td>
+<td>Số lần một object sống sót qua các đợt dọn rác Young GC. Đủ "già" thì được chuyển sang Old Gen.</td>
+</tr>
+<tr>
+<td><strong>Aggregate root</strong></td>
+<td>Gốc aggregate</td>
+<td>Entity làm cổng bảo vệ invariant và điều phối thay đổi bên trong một aggregate.</td>
+</tr>
+<tr>
+<td><strong>Aggregator POM</strong></td>
+<td>POM tổng hợp</td>
+<td>POM khai báo <code>&lt;modules&gt;</code> để gom nhiều Maven module vào cùng một reactor build.</td>
+</tr>
+<tr>
+<td><strong>Allowlist</strong></td>
+<td>Danh sách cho phép</td>
+<td>Chỉ chấp nhận class, subtype hoặc giá trị đã được liệt kê rõ; mọi trường hợp khác bị từ chối mặc định.</td>
+</tr>
+<tr>
+<td><strong>Anemic Domain Model</strong></td>
+<td>Mô hình miền thiếu hành vi</td>
+<td>Domain object chủ yếu chứa getter/setter trong khi business rule bị đẩy hết ra service.</td>
+</tr>
+<tr>
+<td><strong>Anti-pattern</strong></td>
+<td>Mẫu giải pháp phản tác dụng</td>
+<td>Cách làm lặp lại có vẻ hợp lý nhưng tạo hậu quả lớn hơn lợi ích trong bối cảnh sử dụng.</td>
+</tr>
+<tr>
+<td><strong>Artifact</strong></td>
+<td>Sản phẩm build</td>
+<td>File hoặc metadata được định danh bằng tọa độ dependency, thường là JAR, WAR hoặc POM.</td>
+</tr>
+<tr>
+<td><strong>Atomic</strong></td>
+<td>Nguyên tử / bất khả chia cắt</td>
+<td>Thao tác chạy "một phát ăn ngay", không thể bị xen giữa chừng → không lo dữ liệu sai khi nhiều luồng cùng chạy.</td>
+</tr>
+<tr>
+<td><strong>AtomicStampedReference / AtomicMarkableReference</strong></td>
+<td>Tham chiếu nguyên tử kèm phiên bản/dấu</td>
+<td>Ghép reference với stamp hoặc boolean mark để CAS phát hiện thêm trạng thái như ABA.</td>
+</tr>
+<tr>
+<td><strong>AutoCloseable</strong></td>
+<td>Tài nguyên có thể tự đóng</td>
+<td>Contract có method <code>close()</code> để try-with-resources tự giải phóng resource khi rời block.</td>
+</tr>
+<tr>
+<td><strong>Backpressure</strong></td>
+<td>Điều tiết ngược</td>
+<td>Consumer báo lượng dữ liệu nó xử lý được để producer không đẩy nhanh hơn sức chứa.</td>
+</tr>
+<tr>
+<td><strong>Binary heap</strong></td>
+<td>Heap nhị phân</td>
+<td>Cây gần hoàn chỉnh lưu trong mảng, duy trì quan hệ cha–con để lấy min/max ở gốc.</td>
+</tr>
+<tr>
+<td><strong>BlockingQueue</strong></td>
+<td>Hàng đợi có thể chặn</td>
+<td>Queue thread-safe khiến producer chờ khi đầy và consumer chờ khi rỗng.</td>
+</tr>
+<tr>
+<td><strong>BOM (Bill of Materials)</strong></td>
+<td>Bảng kê phiên bản</td>
+<td>POM/platform tập trung version của một họ artifact; không tự thêm dependency vào project.</td>
+</tr>
+<tr>
+<td><strong>Bridge Pattern</strong></td>
+<td>Mẫu cầu nối</td>
+<td>Tách abstraction và implementation thành hai hierarchy có thể phát triển và kết hợp độc lập.</td>
+</tr>
+<tr>
+<td><strong>Build cache</strong></td>
+<td>Bộ nhớ đệm build</td>
+<td>Tái sử dụng output của task có cùng input thay vì thực thi lại.</td>
+</tr>
+<tr>
+<td><strong>Build tool</strong></td>
+<td>Công cụ dựng dự án</td>
+<td>Tự động hóa compile, test, package, quản lý dependency và publish artifact.</td>
+</tr>
+<tr>
+<td><strong>Bulkhead Pattern</strong></td>
+<td>Mẫu vách ngăn</td>
+<td>Cô lập quota tài nguyên để lỗi ở một dependency không làm cạn tài nguyên của phần khác.</td>
+</tr>
+<tr>
+<td><strong>Call stack</strong></td>
+<td>Ngăn xếp lời gọi</td>
+<td>Chuỗi stack frame từ method hiện tại ngược về các method đã gọi nó; exception được truyền ngược dọc chuỗi này.</td>
+</tr>
+<tr>
+<td><strong>Canonical constructor</strong></td>
+<td>Constructor chuẩn của record</td>
+<td>Constructor nhận đầy đủ component theo đúng thứ tự và là nơi duy trì invariant của record.</td>
+</tr>
+<tr>
+<td><strong>Circuit Breaker Pattern</strong></td>
+<td>Mẫu cầu dao</td>
+<td>Ngắt tạm lời gọi tới dependency đang lỗi để fail fast và cho hệ thống thời gian hồi phục.</td>
+</tr>
+<tr>
+<td><strong>Circular buffer</strong></td>
+<td>Bộ đệm vòng</td>
+<td>Mảng mà con trỏ đầu/cuối chạy vòng để tái sử dụng chỗ trống, nền tảng của ArrayDeque.</td>
+</tr>
+<tr>
+<td><strong>ClassLoader</strong></td>
+<td>Bộ nạp lớp</td>
+<td>Thành phần tìm, kiểm tra và đưa bytecode của class vào JVM.</td>
+</tr>
+<tr>
+<td><strong>Classpath</strong></td>
+<td>Đường dẫn lớp/thư viện</td>
+<td>Tập vị trí JVM/compiler dùng để tìm class và resource ở một giai đoạn build hoặc runtime.</td>
+</tr>
+<tr>
+<td><strong>Cohesion</strong></td>
+<td>Độ gắn kết</td>
+<td>Mức độ các field và method trong một module cùng phục vụ một mục đích liên quan.</td>
+</tr>
+<tr>
+<td><strong>Colored pointers</strong></td>
+<td>Con trỏ "tô màu"</td>
+<td>Kỹ thuật của ZGC: nhét vài bit trạng thái GC vào ngay địa chỉ con trỏ để biết object đã xử lý hay chưa.</td>
+</tr>
+<tr>
+<td><strong>Compact / Mark-Compact</strong></td>
+<td>Dồn nén</td>
+<td>Sau khi đánh dấu object sống, dồn chúng về một phía heap cho liền mạch → hết phân mảnh.</td>
+</tr>
+<tr>
+<td><strong>Comparable</strong></td>
+<td>Thứ tự tự nhiên</td>
+<td>Interface để chính class định nghĩa một cách so sánh qua <code>compareTo</code>.</td>
+</tr>
+<tr>
+<td><strong>Comparator</strong></td>
+<td>Bộ so sánh bên ngoài</td>
+<td>Object/lambda định nghĩa ordering thay thế hoặc bổ sung cho natural ordering.</td>
+</tr>
+<tr>
+<td><strong>Composite Pattern</strong></td>
+<td>Mẫu hợp thể</td>
+<td>Tổ chức object thành cây và cho leaf/composite dùng chung một contract.</td>
+</tr>
+<tr>
+<td><strong>Composition</strong></td>
+<td>Hợp thành</td>
+<td>Object chứa và ủy quyền cho dependency theo quan hệ “có một”, thay vì kế thừa theo quan hệ “là một”.</td>
+</tr>
+<tr>
+<td><strong>Concurrency</strong></td>
+<td>Tính đồng thời</td>
+<td>Nhiều task cùng tiến triển trong một khoảng thời gian, không nhất thiết chạy cùng một thời điểm.</td>
+</tr>
+<tr>
+<td><strong>Concurrent</strong></td>
+<td>Chạy song song (đồng thời)</td>
+<td>GC làm việc <em>cùng lúc</em> với ứng dụng thay vì bắt ứng dụng dừng lại. Đối lập với stop-the-world.</td>
+</tr>
+<tr>
+<td><strong>Condition</strong></td>
+<td>Điều kiện chờ của lock</td>
+<td>Hàng chờ gắn với <code>Lock</code>, cho phép thread <code>await()</code> và được thread khác <code>signal()</code>.</td>
+</tr>
+<tr>
+<td><strong>Configuration cache</strong></td>
+<td>Bộ đệm cấu hình Gradle</td>
+<td>Tái sử dụng kết quả giai đoạn cấu hình khi build và plugin đáp ứng yêu cầu tương thích.</td>
+</tr>
+<tr>
+<td><strong>Constructor chaining</strong></td>
+<td>Chuỗi gọi constructor</td>
+<td>Quá trình constructor lớp con gọi constructor lớp cha trước khi khởi tạo phần riêng của nó.</td>
+</tr>
+<tr>
+<td><strong>Contention</strong></td>
+<td>Tranh chấp tài nguyên</td>
+<td>Nhiều thread cùng cạnh tranh lock, CPU cache line hoặc tài nguyên hữu hạn.</td>
+</tr>
+<tr>
+<td><strong>Continuation</strong></td>
+<td>Phần việc có thể tạm dừng/tiếp tục</td>
+<td>Trạng thái thực thi được JVM lưu lại khi virtual thread unmount và khôi phục khi chạy tiếp.</td>
+</tr>
+<tr>
+<td><strong>Copying (algorithm)</strong></td>
+<td>Thuật toán sao chép</td>
+<td>Dọn rác bằng cách copy object còn sống sang vùng mới, rồi xóa sạch vùng cũ — nhanh, không phân mảnh.</td>
+</tr>
+<tr>
+<td><strong>CopyOnWriteArrayList</strong></td>
+<td>List sao chép khi ghi</td>
+<td>Collection phù hợp đọc nhiều ghi ít; mỗi lần ghi tạo mảng snapshot mới cho iterator.</td>
+</tr>
+<tr>
+<td><strong>CountDownLatch</strong></td>
+<td>Chốt đếm ngược</td>
+<td>Cho một hay nhiều thread chờ đến khi bộ đếm một chiều giảm về 0.</td>
+</tr>
+<tr>
+<td><strong>CQRS</strong></td>
+<td>Phân tách lệnh và truy vấn</td>
+<td>Tách model/path ghi khỏi model/path đọc để mỗi phía tối ưu theo nhu cầu riêng.</td>
+</tr>
+<tr>
+<td><strong>Custom serializer / deserializer</strong></td>
+<td>Bộ ghi/đọc dữ liệu tùy biến</td>
+<td>Code tự định nghĩa cách một type được chuyển sang hoặc dựng từ định dạng ngoài; phải kiểm tra input như tại một trust boundary.</td>
+</tr>
+<tr>
+<td><strong>CyclicBarrier</strong></td>
+<td>Hàng rào tái sử dụng</td>
+<td>Cho một nhóm thread chờ nhau tại checkpoint rồi cùng tiếp tục sang vòng kế tiếp.</td>
+</tr>
+<tr>
+<td><strong>Data binding</strong></td>
+<td>Ánh xạ dữ liệu</td>
+<td>Tự động chuyển giữa cấu trúc dữ liệu ngoài như JSON và object/DTO Java.</td>
+</tr>
+<tr>
+<td><strong>Decorator Pattern</strong></td>
+<td>Mẫu trang trí</td>
+<td>Bọc object để bổ sung hành vi trong khi vẫn giữ contract tương thích với object được bọc.</td>
+</tr>
+<tr>
+<td><strong>Defensive copy</strong></td>
+<td>Bản sao phòng vệ</td>
+<td>Sao chép dữ liệu mutable khi nhận hoặc trả ra để caller không sửa được state nội bộ.</td>
+</tr>
+<tr>
+<td><strong>Delegation</strong></td>
+<td>Ủy quyền</td>
+<td>Object chuyển một phần công việc cho object cộng tác thông qua method của dependency.</td>
+</tr>
+<tr>
+<td><strong>Denial of Service (DoS)</strong></td>
+<td>Từ chối dịch vụ</td>
+<td>Làm cạn CPU, bộ nhớ, thread hoặc tài nguyên khác khiến hệ thống không phục vụ được request hợp lệ.</td>
+</tr>
+<tr>
+<td><strong>Dependency Injection (DI)</strong></td>
+<td>Tiêm phụ thuộc</td>
+<td>Truyền dependency từ bên ngoài vào object thay vì để object tự khởi tạo dependency.</td>
+</tr>
+<tr>
+<td><strong>Dependency Inversion Principle (DIP)</strong></td>
+<td>Nguyên lý đảo ngược phụ thuộc</td>
+<td>Module chính sách và chi tiết cùng phụ thuộc abstraction; chi tiết triển khai hướng về contract.</td>
+</tr>
+<tr>
+<td><strong>Dependency locking</strong></td>
+<td>Khóa phiên bản phụ thuộc</td>
+<td>Ghi lại version đã resolve để các lần build sau không tự thay đổi dependency ngoài ý muốn.</td>
+</tr>
+<tr>
+<td><strong>Dependency mediation</strong></td>
+<td>Hòa giải phiên bản phụ thuộc</td>
+<td>Quy tắc chọn một version khi dependency graph yêu cầu nhiều version của cùng module.</td>
+</tr>
+<tr>
+<td><strong>Dependency scope</strong></td>
+<td>Phạm vi phụ thuộc</td>
+<td>Quy định dependency xuất hiện trên compile/test/runtime classpath và có truyền tiếp hay không.</td>
+</tr>
+<tr>
+<td><strong>Deserialization</strong></td>
+<td>Giải tuần tự hóa</td>
+<td>Dựng lại dữ liệu hoặc object từ chuỗi byte/văn bản; input phải được xem là chưa tin cậy tại boundary.</td>
+</tr>
+<tr>
+<td><strong>Double logging</strong></td>
+<td>Ghi log trùng lỗi</td>
+<td>Cùng một exception bị log ở nhiều layer rồi ném tiếp, tạo nhiều bản ghi cho một sự cố và làm nhiễu cảnh báo.</td>
+</tr>
+<tr>
+<td><strong>Downcasting</strong></td>
+<td>Ép kiểu xuống</td>
+<td>Ép reference từ type cha về type con; cần kiểm tra vì có thể gây <code>ClassCastException</code>.</td>
+</tr>
+<tr>
+<td><strong>DTO (Data Transfer Object)</strong></td>
+<td>Đối tượng truyền dữ liệu</td>
+<td>Object dùng để mang dữ liệu giữa các tầng hoặc qua API, thường không chứa business logic phức tạp.</td>
+</tr>
+<tr>
+<td><strong>Dynamic dispatch</strong></td>
+<td>Phân phối động</td>
+<td>JVM chọn overridden instance method theo kiểu thực của object tại runtime.</td>
+</tr>
+<tr>
+<td><strong>Eden</strong></td>
+<td>Vườn địa đàng (khu sinh)</td>
+<td>Vùng trong Young Gen nơi mọi object mới <code>new</code> được đặt vào đầu tiên.</td>
+</tr>
+<tr>
+<td><strong>Eligible for GC</strong></td>
+<td>Đủ điều kiện bị dọn</td>
+<td>Object không còn ai tham chiếu tới → GC được phép thu hồi.</td>
+</tr>
+<tr>
+<td><strong>Encapsulation</strong></td>
+<td>Đóng gói</td>
+<td>Gom state và behavior vào class, đồng thời kiểm soát cách code bên ngoài tương tác với chúng.</td>
+</tr>
+<tr>
+<td><strong>EnumMap</strong></td>
+<td>Map theo enum</td>
+<td>Map dùng mảng/index theo enum key, thường gọn và nhanh hơn HashMap tương ứng.</td>
+</tr>
+<tr>
+<td><strong>EnumSet</strong></td>
+<td>Set theo enum</td>
+<td>Set biểu diễn enum bằng bit vector, hiệu quả khi tập phần tử thuộc cùng một enum type.</td>
+</tr>
+<tr>
+<td><strong>Error</strong></td>
+<td>Lỗi nghiêm trọng ngoài luồng xử lý thông thường</td>
+<td>Nhánh <code>Throwable</code> thường báo vấn đề JVM/môi trường mà ứng dụng không nên bắt rộng rồi tiếp tục như bình thường.</td>
+</tr>
+<tr>
+<td><strong>Event Sourcing</strong></td>
+<td>Lưu nguồn sự kiện</td>
+<td>Lưu chuỗi domain event và dựng state bằng replay thay vì chỉ lưu state hiện tại.</td>
+</tr>
+<tr>
+<td><strong>Exception</strong></td>
+<td>Ngoại lệ</td>
+<td>Object mô tả tình huống bất thường; khi được <code>throw</code>, nó làm JVM tìm <code>catch</code> phù hợp dọc call stack.</td>
+</tr>
+<tr>
+<td><strong>Exception chaining / translation</strong></td>
+<td>Nối chuỗi / chuyển đổi ngoại lệ</td>
+<td>Đổi exception sang abstraction của layer hiện tại nhưng giữ exception gốc trong <code>cause</code> để truy vết.</td>
+</tr>
+<tr>
+<td><strong>Exception swallowing</strong></td>
+<td>Nuốt exception</td>
+<td>Bắt lỗi nhưng xóa hoặc che tín hiệu thất bại mà không xử lý có chủ đích.</td>
+</tr>
+<tr>
+<td><strong>Exchanger</strong></td>
+<td>Điểm trao đổi hai thread</td>
+<td>Cho đúng hai thread gặp nhau để hoán đổi object tại một điểm đồng bộ.</td>
+</tr>
+<tr>
+<td><strong>ExecutorService</strong></td>
+<td>Dịch vụ thực thi task</td>
+<td>Quản lý việc submit, chạy và shutdown nhóm task tách biệt khỏi cách tạo thread.</td>
+</tr>
+<tr>
+<td><strong>Exhaustive matching</strong></td>
+<td>So khớp đầy đủ trường hợp</td>
+<td>Compiler xác nhận <code>switch</code> đã xử lý mọi subtype/case có thể xảy ra.</td>
+</tr>
+<tr>
+<td><strong>Externalizable</strong></td>
+<td>Tuần tự hóa do class tự kiểm soát</td>
+<td>Contract buộc class tự ghi/đọc toàn bộ serial form và có public no-arg constructor; linh hoạt nhưng dễ sai.</td>
+</tr>
+<tr>
+<td><strong>Extrinsic state</strong></td>
+<td>Trạng thái ngoại tại</td>
+<td>Phần state phụ thuộc từng context sử dụng, được truyền vào flyweight thay vì lưu dùng chung.</td>
+</tr>
+<tr>
+<td><strong>Facade Pattern</strong></td>
+<td>Mẫu mặt tiền</td>
+<td>Cung cấp API đơn giản cho một subsystem phức tạp mà không nhất thiết che kín API cấp thấp.</td>
+</tr>
+<tr>
+<td><strong>Field shadowing</strong></td>
+<td>Che khuất field</td>
+<td>Lớp con khai báo field trùng tên lớp cha; field được chọn theo kiểu khai báo, không đa hình.</td>
+</tr>
+<tr>
+<td><strong>Finalization / finalize()</strong></td>
+<td>Dọn dẹp cuối đời</td>
+<td>Cơ chế cũ cho object tự dọn tài nguyên trước khi bị thu hồi — đã lỗi thời, thay bằng <code>Cleaner</code>.</td>
+</tr>
+<tr>
+<td><strong>Flyweight Pattern</strong></td>
+<td>Mẫu hạng ruồi</td>
+<td>Chia sẻ intrinsic state giữa rất nhiều object nhỏ để giảm bộ nhớ.</td>
+</tr>
+<tr>
+<td><strong>Fork/Join Framework</strong></td>
+<td>Khung chia để trị song song</td>
+<td>Chia task lớn thành task con, chạy trên ForkJoinPool rồi ghép kết quả.</td>
+</tr>
+<tr>
+<td><strong>Fragmentation</strong></td>
+<td>Phân mảnh bộ nhớ</td>
+<td>Chỗ trống nằm rải rác xen kẽ, tổng thì đủ nhưng không khe nào đủ lớn cho object to.</td>
+</tr>
+<tr>
+<td><strong>Functional interface</strong></td>
+<td>Interface hàm</td>
+<td>Interface chỉ có một abstract method, có thể được triển khai bằng lambda hoặc method reference.</td>
+</tr>
+<tr>
+<td><strong>Future</strong></td>
+<td>Kết quả sẽ có</td>
+<td>Handle để chờ, lấy kết quả hoặc yêu cầu hủy một computation bất đồng bộ.</td>
+</tr>
+<tr>
+<td><strong>G1 GC (Garbage First)</strong></td>
+<td>GC ưu tiên rác</td>
+<td>GC chia heap thành nhiều "region" nhỏ, dọn region nhiều rác nhất trước. Mặc định từ Java 9.</td>
+</tr>
+<tr>
+<td><strong>Gadget chain</strong></td>
+<td>Chuỗi mảnh code có thể bị lợi dụng</td>
+<td>Chuỗi hành vi từ các class sẵn có bị kích hoạt bởi input độc hại, có thể dẫn tới RCE hoặc tác động khác.</td>
+</tr>
+<tr>
+<td><strong>Garbage Collection (GC)</strong></td>
+<td>Thu gom rác bộ nhớ</td>
+<td>Cơ chế tự động thu hồi bộ nhớ của object không còn dùng.</td>
+</tr>
+<tr>
+<td><strong>GAV (Group–Artifact–Version)</strong></td>
+<td>Tọa độ Maven</td>
+<td>Bộ ba định danh một artifact và version cụ thể trong repository.</td>
+</tr>
+<tr>
+<td><strong>GC Root</strong></td>
+<td>Gốc dò tìm</td>
+<td>Điểm gốc chắc chắn đang hoạt động (biến cục bộ, static, thread...) mà GC bắt đầu lần theo để xác định object nào còn sống.</td>
+</tr>
+<tr>
+<td><strong>Generational GC</strong></td>
+<td>GC phân thế hệ</td>
+<td>Chia object theo "tuổi" (Young/Old) để dọn khu trẻ thường xuyên, khu già ít khi.</td>
+</tr>
+<tr>
+<td><strong>God Object</strong></td>
+<td>Đối tượng ôm đồm</td>
+<td>Class tập trung quá nhiều trách nhiệm và nguồn thay đổi không liên quan.</td>
+</tr>
+<tr>
+<td><strong>Gradle Daemon</strong></td>
+<td>Tiến trình Gradle thường trú</td>
+<td>JVM nền chạy build và giữ cache/trạng thái để giảm chi phí khởi động ở các lần sau.</td>
+</tr>
+<tr>
+<td><strong>Gradle Platform</strong></td>
+<td>Nền tảng ràng buộc version</td>
+<td>Tập dependency constraints tham gia vào quá trình resolve version của Gradle.</td>
+</tr>
+<tr>
+<td><strong>Gradle Wrapper</strong></td>
+<td>Bộ chạy Gradle cố định version</td>
+<td>Script và metadata giúp developer/CI tải, kiểm tra và chạy đúng Gradle version của dự án.</td>
+</tr>
+<tr>
+<td><strong>HashMap</strong></td>
+<td>Map dựa trên bảng băm</td>
+<td>Map key-value lookup trung bình O(1), dùng bucket và có thể treeify collision trong Java 8+.</td>
+</tr>
+<tr>
+<td><strong>HashSet</strong></td>
+<td>Set dựa trên bảng băm</td>
+<td>Set không trùng dựa trên HashMap, không bảo đảm thứ tự phần tử.</td>
+</tr>
+<tr>
+<td><strong>HotSpot</strong></td>
+<td>(Tên JVM của Oracle)</td>
+<td>Máy ảo Java phổ biến nhất, nơi các cơ chế GC/JIT này được triển khai.</td>
+</tr>
+<tr>
+<td><strong>Idempotency</strong></td>
+<td>Tính lũy đẳng</td>
+<td>Xử lý cùng request/event nhiều lần vẫn tạo hiệu ứng nghiệp vụ tương đương một lần.</td>
+</tr>
+<tr>
+<td><strong>Idempotency key</strong></td>
+<td>Khóa chống thực thi trùng</td>
+<td>Mã ổn định gắn với một operation để lần retry cùng mã nhận lại kết quả cũ thay vì tạo hiệu ứng lần nữa.</td>
+</tr>
+<tr>
+<td><strong>IdentityHashMap</strong></td>
+<td>Map theo danh tính object</td>
+<td>So sánh key bằng <code>==</code> và <code>System.identityHashCode()</code> thay vì <code>equals()</code>/<code>hashCode()</code>.</td>
+</tr>
+<tr>
+<td><strong>Immutable</strong></td>
+<td>Bất biến</td>
+<td>Trạng thái không đổi sau khi tạo; với record, tính bất biến mặc định chỉ là bất biến nông.</td>
+</tr>
+<tr>
+<td><strong>Information hiding</strong></td>
+<td>Che giấu thông tin</td>
+<td>Giấu chi tiết triển khai để caller chỉ phụ thuộc vào API cần thiết.</td>
+</tr>
+<tr>
+<td><strong>InheritableThreadLocal</strong></td>
+<td>Biến thread-local có kế thừa</td>
+<td>Child thread nhận giá trị ban đầu từ parent lúc được tạo; không phù hợp để truyền context qua thread pool tái sử dụng.</td>
+</tr>
+<tr>
+<td><strong>Inheritance</strong></td>
+<td>Kế thừa</td>
+<td>Class con nhận và mở rộng hành vi của class cha, tạo quan hệ subtype “is-a”.</td>
+</tr>
+<tr>
+<td><strong>Insecure deserialization</strong></td>
+<td>Giải tuần tự hóa không an toàn</td>
+<td>Dựng object từ dữ liệu không đáng tin mà thiếu giới hạn/allowlist, có thể kích hoạt gadget hoặc làm cạn tài nguyên.</td>
+</tr>
+<tr>
+<td><strong>Interface Segregation Principle (ISP)</strong></td>
+<td>Nguyên lý phân tách interface</td>
+<td>Client chỉ nên phụ thuộc vào các operation nó thực sự sử dụng.</td>
+</tr>
+<tr>
+<td><strong>Interpreter</strong></td>
+<td>Trình thông dịch</td>
+<td>Chạy bytecode từng lệnh; khởi động nhanh nhưng chậm hơn native code đã được JIT tối ưu.</td>
+</tr>
+<tr>
+<td><strong>Interruption</strong></td>
+<td>Tín hiệu yêu cầu dừng hợp tác</td>
+<td>Cơ chế báo cho thread nên dừng/chuyển hướng; task phải kiểm tra hoặc xử lý <code>InterruptedException</code>.</td>
+</tr>
+<tr>
+<td><strong>Intrinsic lock</strong></td>
+<td>Khóa nội tại</td>
+<td>Monitor gắn với object/class và được chiếm qua <code>synchronized</code>.</td>
+</tr>
+<tr>
+<td><strong>Intrinsic state</strong></td>
+<td>Trạng thái nội tại</td>
+<td>Phần state ổn định, không phụ thuộc context và có thể chia sẻ giữa nhiều flyweight.</td>
+</tr>
+<tr>
+<td><strong>Invariant</strong></td>
+<td>Điều kiện bất biến nghiệp vụ</td>
+<td>Quy tắc phải luôn đúng đối với state hợp lệ của object, ví dụ số dư không âm.</td>
+</tr>
+<tr>
+<td><strong>invokedynamic</strong></td>
+<td>Lệnh gọi liên kết động</td>
+<td>Bytecode trì hoãn việc chọn cách thực thi tới runtime; được dùng để triển khai lambda.</td>
+</tr>
+<tr>
+<td><strong>I/O-bound</strong></td>
+<td>Bị giới hạn bởi thời gian chờ I/O</td>
+<td>Workload dành phần lớn thời gian chờ database, mạng hoặc file thay vì tính toán trên CPU.</td>
+</tr>
+<tr>
+<td><strong>IoC (Inversion of Control)</strong></td>
+<td>Đảo ngược quyền điều khiển</td>
+<td>Framework hoặc composition root quản lý việc tạo, nối và vòng đời object thay cho business object.</td>
+</tr>
+<tr>
+<td><strong>Jackson</strong></td>
+<td>Hệ sinh thái xử lý dữ liệu cho Java</td>
+<td>Bộ thư viện thường dùng để parse, tạo và ánh xạ JSON với object Java qua streaming, tree model hoặc data binding.</td>
+</tr>
+<tr>
+<td><strong>JAR hell</strong></td>
+<td>Địa ngục JAR</td>
+<td>Xung đột, thiếu hoặc trùng version thư viện làm classpath khó dự đoán.</td>
+</tr>
+<tr>
+<td><strong>JNI (Java Native Interface)</strong></td>
+<td>Cầu nối mã native</td>
+<td>Cho phép Java gọi mã C/C++; các reference từ đây cũng là GC Root.</td>
+</tr>
+<tr>
+<td><strong>JSON (JavaScript Object Notation)</strong></td>
+<td>Định dạng dữ liệu văn bản</td>
+<td>Biểu diễn object, array và giá trị nguyên thủy theo cấu trúc dễ trao đổi giữa nhiều ngôn ngữ.</td>
+</tr>
+<tr>
+<td><strong>JsonNode / MissingNode</strong></td>
+<td>Node cây JSON / node báo thiếu</td>
+<td><code>JsonNode</code> biểu diễn một phần của tree model; <code>path()</code> trả <code>MissingNode</code> khi không có field thay vì Java <code>null</code>.</td>
+</tr>
+<tr>
+<td><strong>Latency</strong></td>
+<td>Độ trễ</td>
+<td>Thời gian phản hồi một yêu cầu. GC pause dài làm latency tăng đột biến.</td>
+</tr>
+<tr>
+<td><strong>Leaky abstraction</strong></td>
+<td>Abstraction bị rò</td>
+<td>Contract để lộ chi tiết triển khai mà caller buộc phải biết hoặc có thể làm hỏng.</td>
+</tr>
+<tr>
+<td><strong>LinkedHashMap</strong></td>
+<td>Map giữ thứ tự liên kết</td>
+<td>HashMap bổ sung linked list để giữ insertion/access order, thường dùng làm nền LRU local.</td>
+</tr>
+<tr>
+<td><strong>LinkedList</strong></td>
+<td>Danh sách liên kết đôi</td>
+<td>List/Deque gồm node rời rạc; nối đầu/cuối O(1) nhưng truy cập index O(n).</td>
+</tr>
+<tr>
+<td><strong>Liskov Substitution Principle (LSP)</strong></td>
+<td>Nguyên tắc thay thế Liskov</td>
+<td>Object type con phải thay được type cha mà không phá hành vi đúng hay hợp đồng đã hứa.</td>
+</tr>
+<tr>
+<td><strong>Livelock</strong></td>
+<td>Khóa sống</td>
+<td>Thread không bị chặn nhưng liên tục phản ứng/nhường nhau nên không tạo tiến triển hữu ích.</td>
+</tr>
+<tr>
+<td><strong>Load barrier</strong></td>
+<td>Rào chắn khi đọc</td>
+<td>(ZGC) đoạn kiểm tra tí hon chạy kèm mỗi lần đọc con trỏ, tự sửa con trỏ nếu object vừa bị dời.</td>
+</tr>
+<tr>
+<td><strong>Lock-free</strong></td>
+<td>Không khóa ở cấp thuật toán</td>
+<td>Ít nhất một operation có thể tiến triển dù thread khác bị trì hoãn; thường dựa trên CAS/retry.</td>
+</tr>
+<tr>
+<td><strong>Magic number/string</strong></td>
+<td>Giá trị bí ẩn</td>
+<td>Literal mang ý nghĩa nghiệp vụ nhưng không có tên hoặc type giải thích mục đích.</td>
+</tr>
+<tr>
+<td><strong>Major GC</strong></td>
+<td>Dọn rác khu già</td>
+<td>Đợt dọn Old Generation, chậm hơn Minor GC.</td>
+</tr>
+<tr>
+<td><strong>Marker interface</strong></td>
+<td>Interface đánh dấu</td>
+<td>Interface không cần method, dùng sự hiện diện của nó để báo một đặc tính cho runtime/framework, như <code>Serializable</code>.</td>
+</tr>
+<tr>
+<td><strong>Mark-Sweep</strong></td>
+<td>Đánh dấu – quét</td>
+<td>Thuật toán GC: đánh dấu object sống rồi quét xóa object không được đánh dấu.</td>
+</tr>
+<tr>
+<td><strong>Maven Reactor</strong></td>
+<td>Bộ điều phối đa module Maven</td>
+<td>Thu thập module của một build và sắp thứ tự theo quan hệ phụ thuộc.</td>
+</tr>
+<tr>
+<td><strong>Maven Wrapper</strong></td>
+<td>Bộ chạy Maven cố định version</td>
+<td>Script và metadata để dự án dùng Maven version thống nhất mà máy không cần cài sẵn.</td>
+</tr>
+<tr>
+<td><strong>Memory barrier / fence</strong></td>
+<td>Hàng rào bộ nhớ</td>
+<td>Ranh giới buộc các thao tác đọc/ghi tuân theo thứ tự và visibility cần thiết giữa các core CPU.</td>
+</tr>
+<tr>
+<td><strong>Memory leak</strong></td>
+<td>Rò rỉ bộ nhớ</td>
+<td>Object đáng lẽ thành rác nhưng vẫn bị giữ tham chiếu → không được dọn → bộ nhớ phình dần tới OOM.</td>
+</tr>
+<tr>
+<td><strong>Method overriding</strong></td>
+<td>Ghi đè phương thức</td>
+<td>Lớp con cung cấp implementation mới cho instance method có cùng signature từ lớp cha/interface.</td>
+</tr>
+<tr>
+<td><strong>Minor GC / Young GC</strong></td>
+<td>Dọn rác khu trẻ</td>
+<td>Đợt dọn nhanh chỉ quét Young Generation.</td>
+</tr>
+<tr>
+<td><strong>Monitor</strong></td>
+<td>Bộ giám sát khóa</td>
+<td>Cơ chế khóa/chờ nội tại đứng sau <code>synchronized</code>, <code>wait()</code> và <code>notify()</code>.</td>
+</tr>
+<tr>
+<td><strong>Multi-catch</strong></td>
+<td>Bắt nhiều loại ngoại lệ</td>
+<td>Một <code>catch</code> xử lý nhiều exception không có quan hệ kế thừa trực tiếp bằng cú pháp <code>A | B</code>.</td>
+</tr>
+<tr>
+<td><strong>Native code</strong></td>
+<td>Mã máy bản địa</td>
+<td>Lệnh chạy trực tiếp trên CPU cụ thể, thường do JIT tạo từ bytecode.</td>
+</tr>
+<tr>
+<td><strong>Native serialization</strong></td>
+<td>Tuần tự hóa object gốc của Java</td>
+<td>Cơ chế <code>ObjectOutputStream</code>/<code>ObjectInputStream</code> ghi và dựng object graph Java cùng serial form riêng.</td>
+</tr>
+<tr>
+<td><strong>Null sentinel</strong></td>
+<td><code>null</code> làm tín hiệu</td>
+<td>Dùng <code>null</code> cho nhiều trạng thái như vắng mặt, lỗi hoặc chưa tải khiến contract mơ hồ.</td>
+</tr>
+<tr>
+<td><strong>Object</strong></td>
+<td>Đối tượng</td>
+<td>Một thực thể dữ liệu tạo ra bằng <code>new</code>, chiếm chỗ trong heap.</td>
+</tr>
+<tr>
+<td><strong>Object graph</strong></td>
+<td>Đồ thị object</td>
+<td>Một object cùng mọi object có thể đi tới qua reference, bao gồm shared reference và vòng tham chiếu.</td>
+</tr>
+<tr>
+<td><strong>ObjectInputFilter</strong></td>
+<td>Bộ lọc giải tuần tự hóa Java</td>
+<td>Filter JEP 290 kiểm tra class và giới hạn độ sâu, reference, byte hoặc array trước/trong khi <code>readObject()</code>.</td>
+</tr>
+<tr>
+<td><strong>ObjectMapper</strong></td>
+<td>Bộ ánh xạ chính của Jackson</td>
+<td>Thành phần cấu hình và thực hiện data binding/tree/streaming integration; nên cấu hình xong rồi tái sử dụng.</td>
+</tr>
+<tr>
+<td><strong>ObjectReader / ObjectWriter</strong></td>
+<td>Bộ đọc / ghi Jackson đã cấu hình</td>
+<td>Object bất biến, có thể tái sử dụng cho một type hoặc policy cụ thể mà không mutate mapper dùng chung.</td>
+</tr>
+<tr>
+<td><strong>OOM (OutOfMemoryError)</strong></td>
+<td>Hết bộ nhớ</td>
+<td>Lỗi khi JVM không còn chỗ cấp phát object mới.</td>
+</tr>
+<tr>
+<td><strong>Open/Closed Principle (OCP)</strong></td>
+<td>Nguyên lý mở/đóng</td>
+<td>Thiết kế mở cho extension nhưng hạn chế sửa phần ổn định đã hoạt động.</td>
+</tr>
+<tr>
+<td><strong>Optimistic read</strong></td>
+<td>Đọc lạc quan</td>
+<td>Đọc không giữ read lock trước, sau đó validate để biết có writer chen vào hay không.</td>
+</tr>
+<tr>
+<td><strong>Outbox Pattern</strong></td>
+<td>Mẫu hộp thư đi</td>
+<td>Ghi event vào bảng outbox cùng transaction với dữ liệu nghiệp vụ rồi relay bất đồng bộ.</td>
+</tr>
+<tr>
+<td><strong>Overloading</strong></td>
+<td>Nạp chồng phương thức</td>
+<td>Nhiều method cùng tên nhưng khác danh sách tham số; compiler chọn overload tại compile-time.</td>
+</tr>
+<tr>
+<td><strong>Overriding</strong></td>
+<td>Ghi đè phương thức</td>
+<td>Subtype thay implementation của instance method và được chọn bằng dynamic dispatch ở runtime.</td>
+</tr>
+<tr>
+<td><strong>Parallelism</strong></td>
+<td>Tính song song</td>
+<td>Nhiều task thực sự chạy cùng lúc, thường nhờ nhiều CPU core.</td>
+</tr>
+<tr>
+<td><strong>Parent POM</strong></td>
+<td>POM cha</td>
+<td>POM được module con kế thừa properties, plugin management và dependency management.</td>
+</tr>
+<tr>
+<td><strong>PermGen</strong></td>
+<td>Vùng vĩnh viễn (cũ)</td>
+<td>Vùng lưu metadata class trước Java 8, đã bị Metaspace thay thế.</td>
+</tr>
+<tr>
+<td><strong>Phaser</strong></td>
+<td>Hàng rào nhiều giai đoạn</td>
+<td>Đồng bộ các party qua nhiều phase và cho phép đăng ký/rời nhóm động.</td>
+</tr>
+<tr>
+<td><strong>Pointer bump</strong></td>
+<td>Dịch con trỏ</td>
+<td>Cách cấp phát siêu nhanh: chỉ dời con trỏ tới ô trống kế tiếp (như <code>++</code>).</td>
+</tr>
+<tr>
+<td><strong>Polymorphic typing</strong></td>
+<td>Ánh xạ kiểu đa hình</td>
+<td>Chọn subtype cụ thể từ type metadata; cần allowlist hẹp khi input có thể bị kiểm soát từ bên ngoài.</td>
+</tr>
+<tr>
+<td><strong>Polymorphism</strong></td>
+<td>Đa hình</td>
+<td>Một abstraction hoặc lời gọi có nhiều implementation/hình thái tùy kiểu và ngữ cảnh.</td>
+</tr>
+<tr>
+<td><strong>Primitive Obsession</strong></td>
+<td>Ám ảnh kiểu nguyên thủy</td>
+<td>Dùng String/số cho domain concept có invariant hoặc ý nghĩa riêng thay vì Value Object.</td>
+</tr>
+<tr>
+<td><strong>Promote / Promotion</strong></td>
+<td>Thăng cấp</td>
+<td>Chuyển object đủ "già" từ Young Gen sang Old Gen.</td>
+</tr>
+<tr>
+<td><strong>Proxy Pattern</strong></td>
+<td>Mẫu đại diện</td>
+<td>Đặt object cùng contract trước subject thật để kiểm soát truy cập, lazy-load, cache hoặc chèn advice.</td>
+</tr>
+<tr>
+<td><strong>RCE (Remote Code Execution)</strong></td>
+<td>Thực thi mã từ xa</td>
+<td>Khả năng attacker khiến hệ thống chạy code/lệnh do họ kiểm soát qua một lỗ hổng từ xa.</td>
+</tr>
+<tr>
+<td><strong>ReadWriteLock</strong></td>
+<td>Khóa đọc–ghi</td>
+<td>Cho nhiều reader cùng vào nhưng writer cần quyền độc quyền.</td>
+</tr>
+<tr>
+<td><strong>Record</strong></td>
+<td>Lớp biểu diễn dữ liệu cô đọng</td>
+<td>Class đặc biệt tự sinh constructor, accessor, <code>equals</code>, <code>hashCode</code> và <code>toString</code> từ các component.</td>
+</tr>
+<tr>
+<td><strong>Red-black tree</strong></td>
+<td>Cây đỏ-đen</td>
+<td>Cây tìm kiếm tự cân bằng dùng trong TreeMap và bucket HashMap bị treeify.</td>
+</tr>
+<tr>
+<td><strong>ReentrantLock</strong></td>
+<td>Khóa tái nhập linh hoạt</td>
+<td>Lock tường minh hỗ trợ timeout, interruption, fairness và nhiều <code>Condition</code>; phải unlock trong <code>finally</code>.</td>
+</tr>
+<tr>
+<td><strong>Reference</strong></td>
+<td>Tham chiếu</td>
+<td>"Sợi dây" trỏ từ chỗ này tới một object; còn dây thì object còn sống.</td>
+</tr>
+<tr>
+<td><strong>Reject-list</strong></td>
+<td>Danh sách từ chối</td>
+<td>Chặn các class/giá trị đã biết là xấu; thường yếu hơn allowlist vì trường hợp nguy hiểm mới có thể chưa được liệt kê.</td>
+</tr>
+<tr>
+<td><strong>Relocation</strong></td>
+<td>Dời chỗ object</td>
+<td>Việc GC di chuyển object sang vị trí mới (ZGC làm việc này song song với ứng dụng).</td>
+</tr>
+<tr>
+<td><strong>Repository Pattern</strong></td>
+<td>Mẫu kho lưu trữ</td>
+<td>Abstraction theo ngôn ngữ domain để truy xuất/lưu aggregate mà không lộ persistence.</td>
+</tr>
+<tr>
+<td><strong>Reproducible build</strong></td>
+<td>Build tái lập</td>
+<td>Cùng đầu vào và môi trường đã kiểm soát tạo ra artifact tương đương qua các lần build.</td>
+</tr>
+<tr>
+<td><strong>Retry</strong></td>
+<td>Thử lại</td>
+<td>Thực hiện lại operation sau failure tạm thời, thường kèm giới hạn lần thử, backoff, jitter và idempotency.</td>
+</tr>
+<tr>
+<td><strong>Role interface</strong></td>
+<td>Interface theo vai trò</td>
+<td>Interface nhỏ mô tả đúng nhóm năng lực mà một loại client cần sử dụng.</td>
+</tr>
+<tr>
+<td><strong>Root cause</strong></td>
+<td>Nguyên nhân gốc</td>
+<td>Exception hoặc sự kiện ban đầu gây ra chuỗi lỗi được wrap/chuyển tiếp qua nhiều layer.</td>
+</tr>
+<tr>
+<td><strong>Saga Pattern</strong></td>
+<td>Mẫu Saga</td>
+<td>Chuỗi local transaction có bước bù để quản lý tiến trình nghiệp vụ phân tán.</td>
+</tr>
+<tr>
+<td><strong>Sealed class/interface</strong></td>
+<td>Lớp/interface niêm phong</td>
+<td>Type giới hạn chính xác các subtype được phép kế thừa hoặc triển khai.</td>
+</tr>
+<tr>
+<td><strong>Semaphore</strong></td>
+<td>Bộ đếm giấy phép</td>
+<td>Giới hạn số thread được đồng thời sử dụng một tài nguyên; không tự giới hạn tốc độ theo thời gian.</td>
+</tr>
+<tr>
+<td><strong>Serialization</strong></td>
+<td>Tuần tự hóa</td>
+<td>Chuyển dữ liệu hoặc object thành dạng byte/văn bản để lưu trữ hay truyền đi.</td>
+</tr>
+<tr>
+<td><strong>Serialization Proxy Pattern</strong></td>
+<td>Mẫu đại diện tuần tự hóa</td>
+<td>Ghi một proxy ổn định thay cho object thật rồi gọi constructor/domain API khi đọc để tái lập invariant.</td>
+</tr>
+<tr>
+<td><strong>serialVersionUID</strong></td>
+<td>Mã phiên bản serial form</td>
+<td>Giá trị dùng để kiểm tra tương thích giữa class Serializable hiện tại và dữ liệu đã ghi trước đó.</td>
+</tr>
+<tr>
+<td><strong>Service Locator</strong></td>
+<td>Bộ định vị dịch vụ</td>
+<td>Global registry cho business object tự tìm dependency, khiến dependency bị ẩn.</td>
+</tr>
+<tr>
+<td><strong>Set</strong></td>
+<td>Tập hợp không trùng</td>
+<td>Collection không cho duplicate; implementation quyết định hash, thứ tự chèn hoặc sorting.</td>
+</tr>
+<tr>
+<td><strong>Sift-down</strong></td>
+<td>Đẩy phần tử xuống</td>
+<td>Bước sửa heap sau khi lấy root, đổi chỗ phần tử với child phù hợp cho tới khi đúng heap property.</td>
+</tr>
+<tr>
+<td><strong>Sift-up</strong></td>
+<td>Đẩy phần tử lên</td>
+<td>Bước sửa heap sau khi chèn, đưa phần tử lên qua parent cho tới khi đúng heap property.</td>
+</tr>
+<tr>
+<td><strong>Single Responsibility Principle (SRP)</strong></td>
+<td>Nguyên lý đơn trách nhiệm</td>
+<td>Một module nên có một nguồn hoặc actor tạo ra lý do thay đổi.</td>
+</tr>
+<tr>
+<td><strong>Singleton overuse</strong></td>
+<td>Lạm dụng singleton</td>
+<td>Dùng global instance quá mức, đặc biệt với mutable state và dependency ẩn.</td>
+</tr>
+<tr>
+<td><strong>Snapshot Pattern</strong></td>
+<td>Mẫu ảnh chụp</td>
+<td>Lưu state tại một version để giảm số event cần replay; event log vẫn là nguồn sự thật.</td>
+</tr>
+<tr>
+<td><strong>Soft reference</strong></td>
+<td>Tham chiếu mềm</td>
+<td>GC chỉ dọn khi sắp hết bộ nhớ. Hợp cho cache.</td>
+</tr>
+<tr>
+<td><strong>SOLID</strong></td>
+<td>Bộ năm nguyên lý thiết kế</td>
+<td>Nhóm SRP, OCP, LSP, ISP và DIP giúp đánh giá khả năng thay đổi của thiết kế OOP.</td>
+</tr>
+<tr>
+<td><strong>Spliterator</strong></td>
+<td>Bộ lặp có thể tách</td>
+<td>Iterator hỗ trợ chia dữ liệu thành các đoạn để stream xử lý song song.</td>
+</tr>
+<tr>
+<td><strong>Stack trace</strong></td>
+<td>Dấu vết ngăn xếp</td>
+<td>Danh sách các lời gọi method tại thời điểm lỗi, dùng để lần ngược nơi exception phát sinh và truyền qua.</td>
+</tr>
+<tr>
+<td><strong>StampedLock</strong></td>
+<td>Khóa dùng stamp</td>
+<td>Lock không tái nhập hỗ trợ read/write và optimistic read; phải validate hoặc mở khóa bằng đúng stamp.</td>
+</tr>
+<tr>
+<td><strong>Starvation</strong></td>
+<td>Bỏ đói</td>
+<td>Một thread liên tục không được cấp CPU/lock/tài nguyên dù hệ thống vẫn có tiến triển.</td>
+</tr>
+<tr>
+<td><strong>Stop-the-world (STW)</strong></td>
+<td>Tạm dừng toàn bộ</td>
+<td>GC bắt mọi thread ứng dụng đứng im để dọn an toàn → ứng dụng "khựng" trong lúc đó.</td>
+</tr>
+<tr>
+<td><strong>Strategy Pattern</strong></td>
+<td>Mẫu chiến lược</td>
+<td>Đóng gói thuật toán thành object để có thể thay thế hành vi qua composition.</td>
+</tr>
+<tr>
+<td><strong>Streaming API</strong></td>
+<td>API xử lý tuần tự</td>
+<td>Đọc/ghi từng token hoặc phần tử mà không cần giữ toàn bộ document trong bộ nhớ.</td>
+</tr>
+<tr>
+<td><strong>Strong reference</strong></td>
+<td>Tham chiếu mạnh</td>
+<td>Tham chiếu mặc định; còn nó thì GC không bao giờ dọn object.</td>
+</tr>
+<tr>
+<td><strong>Structural Pattern</strong></td>
+<td>Mẫu cấu trúc</td>
+<td>Nhóm pattern tổ chức và kết nối class/object thành cấu trúc lớn hơn.</td>
+</tr>
+<tr>
+<td><strong>Structured concurrency</strong></td>
+<td>Đồng thời có cấu trúc</td>
+<td>Tổ chức task con trong scope của task cha để quản lý chờ, hủy và lỗi theo một vòng đời rõ ràng.</td>
+</tr>
+<tr>
+<td><strong>Survivor (S0/S1)</strong></td>
+<td>Khu sống sót</td>
+<td>Hai vùng nhỏ trong Young Gen, luân phiên chứa object sống sót sau mỗi Minor GC.</td>
+</tr>
+<tr>
+<td><strong>Synchronization</strong></td>
+<td>Đồng bộ hóa</td>
+<td>Cơ chế khóa để nhiều thread truy cập an toàn; tốn thời gian chờ.</td>
+</tr>
+<tr>
+<td><strong>Task DAG</strong></td>
+<td>Đồ thị tác vụ không chu trình</td>
+<td>Mô tả dependency và thứ tự giữa các task build mà không tạo vòng chờ.</td>
+</tr>
+<tr>
+<td><strong>Tenuring threshold</strong></td>
+<td>Ngưỡng lên lão</td>
+<td>Số tuổi tối thiểu (mặc định 15) để object được thăng cấp sang Old Gen.</td>
+</tr>
+<tr>
+<td><strong>Thread confinement</strong></td>
+<td>Giới hạn dữ liệu trong một thread</td>
+<td>Bảo đảm object không được chia sẻ sang thread khác nên không cần đồng bộ truy cập.</td>
+</tr>
+<tr>
+<td><strong>Thread lifecycle</strong></td>
+<td>Vòng đời thread</td>
+<td>Tập trạng thái NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING và TERMINATED cùng các chuyển đổi.</td>
+</tr>
+<tr>
+<td><strong>ThreadLocalMap</strong></td>
+<td>Map riêng trong Thread</td>
+<td>Cấu trúc nội bộ giữ weak key là ThreadLocal và strong value cho từng thread.</td>
+</tr>
+<tr>
+<td><strong>Throughput</strong></td>
+<td>Thông lượng</td>
+<td>Tỷ lệ thời gian CPU dành cho công việc thật (thay vì cho GC).</td>
+</tr>
+<tr>
+<td><strong>TLAB (Thread Local Allocation Buffer)</strong></td>
+<td>Bộ đệm cấp phát riêng luồng</td>
+<td>Mỗi thread có một "khay" riêng trong Eden để cấp phát object không phải tranh khóa.</td>
+</tr>
+<tr>
+<td><strong>Token bucket</strong></td>
+<td>Xô token giới hạn tốc độ</td>
+<td>Request phải lấy token; token được bù theo thời gian nên cho phép burst trong giới hạn.</td>
+</tr>
+<tr>
+<td><strong>transient</strong></td>
+<td>Field không thuộc default serial form</td>
+<td>Từ khóa loại field instance khỏi cơ chế serialization mặc định; custom hook vẫn có thể tự ghi nó.</td>
+</tr>
+<tr>
+<td><strong>Transitive dependency</strong></td>
+<td>Phụ thuộc bắc cầu</td>
+<td>Dependency được kéo vào vì một dependency trực tiếp khác cần nó.</td>
+</tr>
+<tr>
+<td><strong>TreeMap</strong></td>
+<td>Map dựa trên cây</td>
+<td>Map giữ key theo thứ tự và hỗ trợ range/navigation query với chi phí O(log n).</td>
+</tr>
+<tr>
+<td><strong>Trust boundary</strong></td>
+<td>Ranh giới tin cậy</td>
+<td>Điểm dữ liệu đi từ nguồn có mức tin cậy khác vào hệ thống, nơi cần xác thực, giới hạn và validation.</td>
+</tr>
+<tr>
+<td><strong>Type metadata</strong></td>
+<td>Thông tin nhận diện kiểu</td>
+<td>Dữ liệu giúp binder chọn subtype cụ thể; nếu nhận tên class quá rộng từ input có thể tạo rủi ro.</td>
+</tr>
+<tr>
+<td><strong>TypeReference</strong></td>
+<td>Mô tả generic type cho Jackson</td>
+<td>Giữ thông tin như <code>List&lt;User&gt;</code> để Jackson không mất phần generic do type erasure.</td>
+</tr>
+<tr>
+<td><strong>Unchecked exception</strong></td>
+<td>Ngoại lệ không bị compiler bắt buộc xử lý</td>
+<td><code>RuntimeException</code> mà caller không buộc phải <code>catch</code>/khai báo; API vẫn nên document failure quan trọng.</td>
+</tr>
+<tr>
+<td><strong>Unit of Work</strong></td>
+<td>Đơn vị công việc</td>
+<td>Theo dõi thay đổi entity trong một transaction và commit như một đơn vị nhất quán.</td>
+</tr>
+<tr>
+<td><strong>Unknown-field policy</strong></td>
+<td>Chính sách xử lý field lạ</td>
+<td>Quyết định reject hay bỏ qua property JSON chưa biết theo contract và trust boundary cụ thể.</td>
+</tr>
+<tr>
+<td><strong>Upcasting</strong></td>
+<td>Ép kiểu lên</td>
+<td>Xem object type con qua reference type cha; diễn ra ngầm định và luôn an toàn về kiểu.</td>
+</tr>
+<tr>
+<td><strong>Update policy</strong></td>
+<td>Chính sách kiểm tra cập nhật</td>
+<td>Quy định repository client kiểm tra metadata/artifact mới thường xuyên đến mức nào.</td>
+</tr>
+<tr>
+<td><strong>Version Catalog</strong></td>
+<td>Danh mục phiên bản Gradle</td>
+<td>Gom alias và version dependency type-safe; không tự ép version cuối cùng khi resolve xung đột.</td>
+</tr>
+<tr>
+<td><strong>Visibility</strong></td>
+<td>Khả năng nhìn thấy thay đổi</td>
+<td>Bảo đảm một thread đọc được giá trị mới do thread khác ghi.</td>
+</tr>
+<tr>
+<td><strong>Vtable (Virtual Method Table)</strong></td>
+<td>Bảng phương thức ảo</td>
+<td>Bảng ánh xạ slot method tới implementation mà JVM dùng để hỗ trợ dynamic dispatch.</td>
+</tr>
+<tr>
+<td><strong>Weak Generational Hypothesis</strong></td>
+<td>Giả thuyết phân thế hệ</td>
+<td>Quan sát: hầu hết object "chết trẻ", chỉ số ít sống lâu.</td>
+</tr>
+<tr>
+<td><strong>WeakHashMap</strong></td>
+<td>Map giữ key yếu</td>
+<td>Map dùng weak key để entry có thể tự biến mất khi key không còn strong reference.</td>
+</tr>
+<tr>
+<td><strong>Weakly consistent iterator</strong></td>
+<td>Iterator nhất quán yếu</td>
+<td>Iterator concurrent không fail-fast và có thể thấy một phần thay đổi trong lúc duyệt.</td>
+</tr>
+<tr>
+<td><strong>Weak reference</strong></td>
+<td>Tham chiếu yếu</td>
+<td>Không ngăn GC thu hồi object; object có thể bị dọn khi GC chạy, không được đảm bảo thời điểm cụ thể. Dùng cho <code>WeakHashMap</code>.</td>
+</tr>
+<tr>
+<td><strong>Wither method</strong></td>
+<td>Phương thức tạo bản sao có thay đổi</td>
+<td>Trả về value object mới với một component được đổi, không mutate object gốc.</td>
+</tr>
+<tr>
+<td><strong>Work-stealing</strong></td>
+<td>Trộm việc</td>
+<td>Worker rảnh lấy task từ deque của worker khác để cân bằng tải trong ForkJoinPool.</td>
+</tr>
+<tr>
+<td><strong>Write-only property</strong></td>
+<td>Thuộc tính chỉ nhận khi đọc input</td>
+<td>Jackson có thể nhận field từ JSON nhưng không ghi nó ra output; không có nghĩa dữ liệu được che khỏi log/debugger.</td>
+</tr>
+<tr>
+<td><strong>Young Generation</strong></td>
+<td>Khu "trẻ"</td>
+<td>Vùng heap chứa object mới sinh (gồm Eden + 2 Survivor).</td>
+</tr>
+</tbody>
+</table>

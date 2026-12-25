@@ -1,0 +1,282 @@
+<h1 id="jvm-classloader-deep-dive">JVM ClassLoader (Deep Dive)</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-runtime-data-areas">Runtime Data Areas</a> · Học tiếp: <a href="#doc-jit-compiler">JIT</a>, <a href="#doc-gc">GC</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người từng gặp <code>ClassNotFoundException</code>, <code>NoClassDefFoundError</code> hay <code>ClassCastException: X cannot be cast to X</code> mà không hiểu vì sao, hoặc cần hiểu Tomcat, Spring Boot và các plugin nạp class thế nào.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Kể ba bước một class đi qua trước khi chạy được (load, link, initialize), và biết static initializer chạy lúc nào.</li>
+<li>Giải thích vì sao hai class cùng tên có thể là hai kiểu khác nhau, và đọc ra nguyên nhân của <code>ClassCastException: X cannot be cast to X</code>.</li>
+<li>Chẩn đoán Metaspace phình do classloader bị rò.</li>
+</ol>
+<p>Số đo trong bài lấy từ lab <strong>J7</strong> (Temurin 21.0.13.1+2, <code>docs/java/labs/java/ClassLoaderLab.java</code>).</p>
+<p><span id="what-classloader-la-gi"></span></p>
+<h2 id="1-classloader-lam-gi">1. ClassLoader làm gì</h2>
+<p>Một file <code>.class</code> chỉ là byte trên đĩa (hoặc trong jar). <strong>ClassLoader</strong> là object tìm những byte đó theo tên class, đưa cho JVM để dựng thành một <code>Class</code> trong method area (<a href="#doc-runtime-data-areas--4-method-area-metaspace-va-constant-pool">Runtime Data Areas §4</a>). JVM không nạp mọi class lúc khởi động: class được nạp <strong>khi lần đầu cần tới</strong>.</p>
+<p>Lab J7: một chương trình chỉ chạy <code>java -version</code> đã nạp <strong>394 class</strong> của JDK. Mọi class đó đến từ <em>CDS archive</em> (bản dựng sẵn các class JDK, ánh xạ thẳng vào bộ nhớ thay vì đọc và phân tích lại), nên khởi động nhanh. Ứng dụng có thêm class của riêng nó thì số này lên vài nghìn tới vài chục nghìn. Nguồn: <a href="https://docs.oracle.com/en/java/javase/21/vm/class-data-sharing.html" target="_blank" rel="noopener">Class Data Sharing</a>.</p>
+<p><span id="how-3-giai-oan-class-loading"></span>
+<span id="giai-oan-1-loading"></span>
+<span id="giai-oan-2-linking"></span>
+<span id="giai-oan-3-initialization"></span></p>
+<h2 id="2-ba-buoc-load-link-initialize">2. Ba bước: load, link, initialize</h2>
+<p>Theo <a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html" target="_blank" rel="noopener">JVMS SE 21 chương 5</a>:</p>
+<table>
+<thead>
+<tr>
+<th>Bước</th>
+<th>Làm gì</th>
+<th>Lỗi hay gặp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Load</strong></td>
+<td>Tìm byte của class theo tên, dựng <code>Class</code></td>
+<td><code>ClassNotFoundException</code> (khi code gọi <code>loadClass</code>/<code>forName</code>), <code>NoClassDefFoundError</code> (khi JVM tự cần class đó)</td>
+</tr>
+<tr>
+<td><strong>Link</strong>: verify</td>
+<td>Kiểm tra bytecode hợp lệ, không phá an toàn kiểu</td>
+<td><code>VerifyError</code></td>
+</tr>
+<tr>
+<td><strong>Link</strong>: prepare</td>
+<td>Cấp chỗ cho field <code>static</code>, gán giá trị mặc định (0, <code>null</code>)</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Link</strong>: resolve</td>
+<td>Đổi tham chiếu tượng trưng ("method <code>foo</code> của class <code>Bar</code>") thành tham chiếu thật; có thể làm muộn, lúc lần đầu dùng</td>
+<td><code>NoSuchMethodError</code>, <code>NoSuchFieldError</code></td>
+</tr>
+<tr>
+<td><strong>Initialize</strong></td>
+<td>Chạy static initializer (<code>static { ... }</code> và các gán <code>static</code> có giá trị), một lần duy nhất</td>
+<td><code>ExceptionInInitializerError</code>, rồi <code>NoClassDefFoundError</code> ở các lần dùng sau</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Khi nào initialize?</strong> Ở lần "sử dụng chủ động" đầu tiên (<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.4.1" target="_blank" rel="noopener">JLS SE 21 §12.4.1</a>): tạo instance, gọi method static, đọc hoặc gán field static không phải hằng số, hoặc khởi tạo class con. Nạp class thôi thì chưa initialize.</p>
+<p><strong>Lab J7:</strong></p>
+<pre class="highlight"><code class="language-text">step|loadClass Lazy done           ← loadClass: class đã nạp, static initializer CHƯA chạy
+init|Lazy static initializer ran   ← chỉ chạy khi gọi Class.forName
+step|forName Lazy done</code></pre>
+<p><code>Class.forName(name)</code> mặc định initialize class; <code>ClassLoader.loadClass(name)</code> thì không (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Class.html" target="_blank" rel="noopener"><code>Class.forName</code></a>).</p>
+<p><strong>Dễ nhầm:</strong> <code>NoClassDefFoundError</code> không phải lúc nào cũng là thiếu jar. Nếu static initializer của một class ném exception, lần đầu bạn thấy <code>ExceptionInInitializerError</code>, và <strong>mọi lần sau</strong> dùng class đó là <code>NoClassDefFoundError</code>. Nguyên nhân thật nằm ở lỗi đầu tiên trong log.</p>
+<p><span id="components-classloader-hierarchy"></span>
+<span id="bootstrap-classloader"></span>
+<span id="platform-classloader-java-9-extension-classloader-java-8"></span>
+<span id="application-classloader"></span></p>
+<h2 id="3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha">3. Ba loader có sẵn và mô hình ủy quyền cho cha</h2>
+<p>Từ JDK 9 (hệ thống module, <a href="https://openjdk.org/jeps/261" target="_blank" rel="noopener">JEP 261</a>), JVM có ba loader dựng sẵn (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ClassLoader.html" target="_blank" rel="noopener"><code>ClassLoader</code></a>):</p>
+<table>
+<thead>
+<tr>
+<th>Loader</th>
+<th>Nạp gì</th>
+<th><code>getClassLoader()</code> trả về</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bootstrap</td>
+<td>Module lõi: <code>java.base</code> (<code>String</code>, <code>Object</code>, <code>HashMap</code>…)</td>
+<td><code>null</code></td>
+</tr>
+<tr>
+<td>Platform</td>
+<td>Phần còn lại của Java SE và JDK (<code>java.sql</code>…)</td>
+<td>loader tên <code>platform</code></td>
+</tr>
+<tr>
+<td>Application (system)</td>
+<td>Class trên classpath / module path của ứng dụng</td>
+<td>loader tên <code>app</code></td>
+</tr>
+</tbody>
+</table>
+<p>Lab J7 in ra đúng chuỗi này: loader của class ứng dụng tên <code>app</code>, cha của nó tên <code>platform</code>, và <code>String.class.getClassLoader()</code> là <code>null</code> (bootstrap).</p>
+<p><span id="how-parent-delegation-model"></span></p>
+<p><strong>Ủy quyền cho cha (parent delegation):</strong> khi được hỏi một class, loader mặc định <strong>hỏi cha trước</strong>; chỉ khi cha không tìm thấy mới tự tìm. Vì vậy class của ứng dụng không thể thay <code>java.lang.String</code>: yêu cầu luôn đi lên bootstrap trước.</p>
+<p><span id="how-classloader-isolation-classloader-hell"></span></p>
+<h2 id="4-danh-tinh-cua-class-ten-cong-loader">4. Danh tính của class: tên cộng loader</h2>
+<p>Đây là ý quan trọng nhất của bài: JVM nhận diện một class bằng <strong>cặp (tên đầy đủ, loader đã định nghĩa nó)</strong>, không chỉ bằng tên (<a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html#jvms-5.3" target="_blank" rel="noopener">JVMS §5.3</a>).</p>
+<p><strong>Lab J7:</strong> hai <code>URLClassLoader</code> tên A và B cùng đọc một thư mục, cha là platform loader (nên không ủy quyền được cho <code>app</code>), cùng nạp <code>ClassLoaderLab$Plugin</code>:</p>
+<pre class="highlight"><code class="language-text">identity|same_name=true|same_class=false|a_loader=A
+cast|ClassCastException|Cannot cast ClassLoaderLab$Plugin to ClassLoaderLab$Plugin</code></pre>
+<p>Cùng tên, cùng byte, nhưng là <strong>hai class khác nhau</strong>, và ép kiểu giữa chúng thất bại với thông báo trông vô lý.</p>
+<p>Hai tình huống thực tế sinh ra lỗi này:</p>
+<ul>
+<li><strong>Hai bản của một thư viện</strong> trên hai loader (thư viện nằm cả trong <code>WEB-INF/lib</code> của webapp lẫn trong <code>lib/</code> chung của Tomcat). Object tạo ở loader này đi sang code của loader kia.</li>
+<li><strong>Hot reload</strong> (devtools, plugin): class cũ và class mới cùng tên, object cũ còn giữ trong cache.</li>
+</ul>
+<p><span id="how-classforname-vs-classloaderloadclass"></span></p>
+<h3 id="41-classforname-dung-loader-nao">4.1 <code>Class.forName</code> dùng loader nào</h3>
+<p><code>Class.forName(name)</code> dùng loader của <strong>class đang gọi</strong>. Trong framework, class cần nạp thường nằm ở loader con (code của ứng dụng), nên framework dùng <strong>context classloader</strong> của thread (<code>Thread.currentThread().getContextClassLoader()</code>). Lỗi <code>ClassNotFoundException</code> trong thread của thư viện bên thứ ba (scheduler, pool) hay do context classloader của thread đó không phải loader của ứng dụng.</p>
+<p><span id="how-memory-gc-cua-classloader"></span></p>
+<h2 id="5-khi-nao-class-uoc-do-khoi-bo-nho">5. Khi nào class được dỡ khỏi bộ nhớ</h2>
+<p>Class nằm trong Metaspace cho tới khi <strong>loader của nó</strong> không còn được tham chiếu và bị GC thu hồi; class do loader dựng sẵn thì không bao giờ được dỡ. <strong>Lab J7:</strong> bỏ mọi tham chiếu tới A, B và object của chúng, gọi GC: <code>getUnloadedClassCount</code> tăng <strong>2</strong> (bản <code>Plugin</code> của A và của B), log <code>class+unload</code> có 2 dòng về <code>Plugin</code>.</p>
+<p>Hệ quả: chỉ một tham chiếu còn sót (một <code>ThreadLocal</code>, một listener đăng ký vào singleton của loader cha, một thread do webapp tạo chưa dừng) giữ cả loader, kéo theo <strong>mọi class</strong> nó đã nạp. Redeploy một webapp nhiều lần mà Metaspace tăng mãi là dấu hiệu kinh điển. Chẩn đoán: <code>jcmd &lt;pid&gt; VM.classloader_stats</code> (số class theo loader), heap dump rồi tìm đường giữ loader cũ.</p>
+<p><span id="how-custom-classloader"></span>
+<span id="when-khi-nao-can-custom-classloader"></span></p>
+<h2 id="6-viet-classloader-rieng-khi-nao-ang">6. Viết classloader riêng: khi nào đáng</h2>
+<p>Hầu hết ứng dụng không cần. Lý do hợp lý: tách biệt plugin (mỗi plugin một loader, dỡ được), nạp class từ nguồn khác (mạng, mã hóa), sinh class lúc chạy. Cách đúng là kế thừa <code>ClassLoader</code> và <strong>ghi đè <code>findClass</code></strong>, để giữ nguyên ủy quyền cho cha trong <code>loadClass</code>:</p>
+<pre class="highlight"><code class="language-java">class PluginLoader extends ClassLoader {
+    PluginLoader(ClassLoader parent) { super(parent); }
+    @Override protected Class&lt;?&gt; findClass(String name) throws ClassNotFoundException {
+        byte[] b = readBytesFromPluginJar(name);            // nguồn của bạn
+        if (b == null) throw new ClassNotFoundException(name);
+        return defineClass(name, b, 0, b.length);
+    }
+}</code></pre>
+<p>Ghi đè <code>loadClass</code> để đảo thứ tự (con trước, cha sau) là kỹ thuật của container web, nhưng dễ gây đúng lỗi ở §4.</p>
+<p><span id="real-world-usage-production"></span>
+<span id="1-spi-service-provider-interface"></span>
+<span id="2-jdbc-driver-registration-java-4-cach-cu"></span>
+<span id="3-tomcat-war-isolation"></span>
+<span id="4-spring-boot-fat-jar-classloader"></span></p>
+<h2 id="7-gap-o-au-trong-thuc-te">7. Gặp ở đâu trong thực tế</h2>
+<table>
+<thead>
+<tr>
+<th>Nơi</th>
+<th>Chuyện gì xảy ra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ServiceLoader (SPI)</strong></td>
+<td>Tìm cài đặt của một interface qua file <code>META-INF/services/...</code> trong các jar (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ServiceLoader.html" target="_blank" rel="noopener"><code>ServiceLoader</code></a>)</td>
+</tr>
+<tr>
+<td><strong>JDBC driver</strong></td>
+<td>Từ JDBC 4.0, <code>DriverManager</code> tự tìm driver bằng ServiceLoader; <code>Class.forName("com.mysql...Driver")</code> không còn cần (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.sql/java/sql/DriverManager.html" target="_blank" rel="noopener"><code>DriverManager</code></a>)</td>
+</tr>
+<tr>
+<td><strong>Tomcat</strong></td>
+<td>Mỗi webapp một loader riêng, ưu tiên <code>WEB-INF/classes</code> và <code>WEB-INF/lib</code> trước loader chung, để các webapp không đụng thư viện của nhau</td>
+</tr>
+<tr>
+<td><strong>Spring Boot fat jar</strong></td>
+<td>Một loader riêng của Spring Boot đọc các jar lồng bên trong jar chính (<code>BOOT-INF/lib</code>), vì loader chuẩn của JDK không đọc được jar lồng</td>
+</tr>
+<tr>
+<td><strong>Agent, proxy, ORM</strong></td>
+<td>Sinh class lúc chạy (proxy của Spring, Hibernate, Mockito), làm tăng số class trong Metaspace</td>
+</tr>
+</tbody>
+</table>
+<p><span id="trade-offs"></span></p>
+<h2 id="8-vi-sao-thiet-ke-nhu-vay">8. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do được công bố</th>
+<th>Suy luận của tác giả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ủy quyền cho cha</td>
+<td><code>ClassLoader</code> javadoc: mô hình ủy quyền mặc định</td>
+<td>Class lõi luôn từ một nguồn tin cậy, không bị ứng dụng thay</td>
+</tr>
+<tr>
+<td>Danh tính = tên + loader</td>
+<td>JVMS §5.3</td>
+<td>Cho phép nhiều phiên bản một thư viện cùng chạy (webapp, plugin), đổi lại lỗi ép kiểu khó hiểu</td>
+</tr>
+<tr>
+<td>Nạp lười</td>
+<td>JVMS chương 5 cho phép resolve muộn</td>
+<td>Khởi động nhanh hơn; lỗi thiếu class lộ ra muộn, lúc chạy tới code đó</td>
+</tr>
+<tr>
+<td>Dỡ class theo loader</td>
+<td>JLS §12.7</td>
+<td>Không phải theo dõi từng class; cái giá là một tham chiếu sót giữ cả loader</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-bang-chan-oan">9. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Lỗi</th>
+<th>Nghĩa thật</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ClassNotFoundException</code></td>
+<td>Code gọi <code>forName</code>/<code>loadClass</code>, loader không tìm thấy</td>
+<td>Jar có trên classpath của <strong>đúng loader</strong> không; context classloader</td>
+</tr>
+<tr>
+<td><code>NoClassDefFoundError</code></td>
+<td>Lúc biên dịch có, lúc chạy không có; hoặc static initializer từng lỗi</td>
+<td>Tìm <code>ExceptionInInitializerError</code> đầu tiên trong log</td>
+</tr>
+<tr>
+<td><code>NoSuchMethodError</code></td>
+<td>Biên dịch với phiên bản thư viện này, chạy với phiên bản khác</td>
+<td><code>mvn dependency:tree</code>, tìm hai phiên bản của một thư viện</td>
+</tr>
+<tr>
+<td><code>ClassCastException: X cannot be cast to X</code></td>
+<td>Hai class cùng tên ở hai loader</td>
+<td>In <code>x.getClass().getClassLoader()</code> ở hai phía</td>
+</tr>
+<tr>
+<td>Metaspace tăng mãi sau mỗi redeploy</td>
+<td>Loader cũ bị giữ</td>
+<td><code>jcmd VM.classloader_stats</code>, heap dump</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Java 11 khác gì</p>
+<p>Không khác: Java 11 đã có ba loader bootstrap, platform, application và hệ thống module từ JDK 9. Khác biệt đáng nhớ là với Java 8: loader thứ hai tên là <em>extension</em> (nạp từ <code>jre/lib/ext</code>), không có module, và loader ứng dụng là <code>URLClassLoader</code> (code cũ ép kiểu system loader sang <code>URLClassLoader</code> sẽ lỗi từ JDK 9).</p>
+</div>
+<p><span id="compare-classloader-trong-java-8-vs-java-9"></span></p>
+<h2 id="10-tu-giai-thich-theo-feynman">10. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Gọi <code>MyConfig.class.getName()</code> có làm static initializer của <code>MyConfig</code> chạy không? Còn <code>MyConfig.VERSION</code> với <code>static final String VERSION = "1.0"</code>?</li>
+<li>Log có một <code>ExceptionInInitializerError</code> lúc 08:00, sau đó hàng trăm <code>NoClassDefFoundError</code> cùng class. Nguyên nhân gốc ở đâu?</li>
+<li>Vì sao <code>ClassCastException: com.acme.Order cannot be cast to com.acme.Order</code> không phải lỗi của JVM?</li>
+<li>Webapp redeploy 20 lần, Metaspace tăng đều, heap bình thường. Nêu hai nguyên nhân có thể và cách kiểm.</li>
+<li>Vì sao code mới không nên gọi <code>Class.forName</code> để đăng ký JDBC driver?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §2 · câu 2 → §2 · câu 3 → §4 · câu 4 → §5 · câu 5 → §7.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p><code>MyConfig.class.getName()</code>: <strong>không</strong> initialize, chỉ cần class được nạp (lab J7: nạp xong mà static initializer chưa chạy). <code>MyConfig.VERSION</code>: cũng <strong>không</strong>, vì đó là hằng số lúc biên dịch: <code>javac</code> chép thẳng giá trị <code>"1.0"</code> vào class gọi (<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.4.1" target="_blank" rel="noopener">JLS §12.4.1</a> không coi đọc hằng số là sử dụng chủ động).</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Ở <code>ExceptionInInitializerError</code> lúc 08:00: static initializer ném exception (thường là đọc cấu hình hay kết nối thất bại). Class bị đánh dấu khởi tạo hỏng, nên mọi lần dùng sau là <code>NoClassDefFoundError</code> dù jar vẫn còn. Sửa lỗi gốc rồi khởi động lại.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>JVM nhận diện class bằng tên <strong>cộng</strong> loader. Object được tạo bởi class <code>Order</code> của loader A, còn code ép kiểu dùng <code>Order</code> của loader B: hai kiểu khác nhau (lab J7). Nguyên nhân thường là hai bản của một thư viện trên hai loader, hoặc hot reload.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>(1) Một tham chiếu từ loader cha hay từ thread còn sống giữ loader cũ của webapp: <code>ThreadLocal</code> của thread trong pool chung, thread do webapp tạo chưa dừng, listener hay driver JDBC đăng ký vào <code>DriverManager</code> mà không hủy. (2) Thư viện sinh class liên tục (proxy, script) trong cùng loader. Kiểm bằng <code>jcmd &lt;pid&gt; VM.classloader_stats</code> (nhiều loader cũ cùng loại là dấu hiệu 1), rồi heap dump để tìm đường tham chiếu giữ loader.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Từ JDBC 4.0, driver khai báo trong <code>META-INF/services/java.sql.Driver</code> và <code>DriverManager</code> tự tìm bằng ServiceLoader. <code>Class.forName</code> thừa, và hard-code tên class làm code khó đổi driver.</p>
+</details>
+<h2 id="11-thu-tren-may-cua-ban">11. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only J7
+java -Xlog:class+load -version | head      # xem từng class được nạp và nguồn của nó</code></pre>
+<h2 id="12-hoc-tiep">12. Học tiếp</h2>
+<ul>
+<li><a href="#doc-jit-compiler">JIT</a>: class đã nạp được biên dịch thành mã máy thế nào.</li>
+<li><a href="#doc-gc">GC</a>: loader và class được thu hồi ra sao.</li>
+</ul>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>

@@ -1,0 +1,307 @@
+<h1 id="jdbc-connection-pooling">JDBC &amp; Connection Pooling</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-exceptions">Exceptions</a> · Học tiếp: <a href="#doc-jpa-hibernate">JPA/Hibernate</a>, <span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span>. Chi tiết riêng cho SQL Server: <span class="ext" title="Có trong repository: docs/sqlserver/integration/jdbc_java.md">SQL Server từ Java</span>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người viết code truy cập database từ Java (trực tiếp hoặc qua Spring, Hibernate) và cần hiểu tầng bên dưới: kết nối, câu lệnh, transaction, pool, để chẩn đoán chậm, rò kết nối và timeout.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Viết truy vấn an toàn và nhanh bằng <code>PreparedStatement</code>, đóng tài nguyên đúng cách.</li>
+<li>Chọn cách ghi hàng loạt và chứng minh bằng số: autocommit, transaction, batch.</li>
+<li>Chọn kích thước pool kết nối, đặt timeout, và hiểu vì sao với virtual thread pool kết nối thành giới hạn thật.</li>
+</ol>
+<p>Số đo lấy từ lab <strong>J11</strong> (<code>docs/java/labs/run_db_lab.py</code>): Java 21 (21.0.12.1, image <code>maven:3.9-eclipse-temurin-21</code>) cùng mạng với một SQL Server 2022 CU28 trong Docker, mssql-jdbc 12.10.2, HikariCP 6.3.3.</p>
+<p><span id="what-jdbc-la-gi"></span></p>
+<h2 id="1-jdbc-la-gi">1. JDBC là gì</h2>
+<p>JDBC là bộ interface chuẩn của Java (<code>java.sql</code>) để nói chuyện với database: <code>Connection</code>, <code>PreparedStatement</code>, <code>ResultSet</code>. Mỗi database có một <strong>driver</strong> cài đặt các interface đó và nói giao thức riêng (SQL Server dùng TDS). Hibernate, Spring <code>JdbcTemplate</code> hay jOOQ đều chạy trên JDBC; hiểu JDBC là hiểu chúng đang làm gì với database.</p>
+<p><span id="how-jdbc-connection"></span>
+<span id="jdbc-url-format"></span>
+<span id="ket-noi-co-ban-khong-nen-dung-trong-production"></span></p>
+<h2 id="2-ket-noi-cau-lenh-ket-qua">2. Kết nối, câu lệnh, kết quả</h2>
+<pre class="highlight"><code class="language-java">String url = "jdbc:sqlserver://db:1433;databaseName=Shop;encrypt=true";
+try (Connection c = dataSource.getConnection();                       // từ pool, không phải DriverManager mỗi lần
+     PreparedStatement ps = c.prepareStatement("SELECT id, total FROM Orders WHERE customer_id = ?")) {
+    ps.setLong(1, customerId);
+    try (ResultSet rs = ps.executeQuery()) {
+        while (rs.next()) { use(rs.getLong("id"), rs.getBigDecimal("total")); }
+    }
+}</code></pre>
+<ul>
+<li>URL có dạng <code>jdbc:&lt;driver&gt;://host:port;tham-số</code>; tham số của từng driver khác nhau (<a href="https://learn.microsoft.com/en-us/sql/connect/jdbc/setting-the-connection-properties?view=sql-server-ver16" target="_blank" rel="noopener">mssql-jdbc connection properties</a>).</li>
+<li><code>DriverManager.getConnection</code> mở một kết nối TCP mới, xác thực, có thể bắt tay TLS: hàng chục mili giây. Chỉ dùng cho script; ứng dụng dùng <code>DataSource</code> có pool (§6).</li>
+<li><strong>Luôn đóng</strong> <code>ResultSet</code>, <code>PreparedStatement</code>, <code>Connection</code> bằng <code>try-with-resources</code> (<a href="#doc-exceptions--5-try-with-resources-va-suppressed-exception">Exceptions §5</a>). Với pool, <code>close()</code> trả kết nối về pool; quên đóng là rò kết nối.</li>
+</ul>
+<p><span id="how-resultset-navigation"></span></p>
+<p>Driver có thể đọc kết quả theo từng phần chứ không nạp hết vào RAM; cách làm khác nhau giữa các driver (với SQL Server, mặc định đọc theo luồng; xem <span class="ext" title="Có trong repository: docs/sqlserver/integration/jdbc_java.md">SQL Server từ Java §5</span>). Đọc hàng triệu dòng thì xử lý trong vòng <code>while (rs.next())</code>, đừng gom vào một <code>List</code>.</p>
+<p><span id="how-statement-vs-preparedstatement"></span>
+<span id="statement-sql-injection-vulnerability"></span>
+<span id="preparedstatement-chuan-an-toan-hieu-qua"></span>
+<span id="tai-sao-preparedstatement-an-toan-hon"></span></p>
+<h2 id="3-preparedstatement-an-toan-va-co-plan-dung-lai">3. <code>PreparedStatement</code>: an toàn và có plan dùng lại</h2>
+<pre class="highlight"><code class="language-java">// SAI: nối chuỗi. id = "1 OR 1=1" là đọc cả bảng; id = "1; DROP TABLE Orders" tệ hơn.
+stmt.executeQuery("SELECT * FROM Orders WHERE id = " + id);
+
+// ĐÚNG: giá trị đi riêng với câu SQL, database không bao giờ coi nó là code
+PreparedStatement ps = c.prepareStatement("SELECT * FROM Orders WHERE id = ?");
+ps.setLong(1, id);</code></pre>
+<p>Hai lợi ích, cùng một cơ chế: giá trị không thể thành câu lệnh (chống SQL injection), và câu SQL có tham số giống nhau qua mọi lần gọi nên database dùng lại được plan đã biên dịch.</p>
+<p><strong>Kiểu tham số quan trọng hơn bạn nghĩ.</strong> Mặc định mssql-jdbc gửi mọi <code>String</code> dạng <code>nvarchar(4000)</code>. Lab J12 xác nhận cả khi đi qua Hibernate: <code>String</code> thường và cả <code>@JdbcTypeCode(VARCHAR)</code> đều đến server dạng <code>nvarchar(4000)</code>. Trên cột <code>VARCHAR</code> có index với SQL collation, điều đó làm mất seek. Chi tiết và cách sửa ở <a href="#doc-jpa-hibernate--7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi">JPA/Hibernate §7</a> và <span class="ext" title="Có trong repository: docs/sqlserver/integration/jdbc_java.md">SQL Server từ Java §3</span>.</p>
+<p><span id="how-transaction-management"></span></p>
+<h2 id="4-transaction-va-autocommit">4. Transaction và autocommit</h2>
+<p>Mặc định <code>Connection</code> ở chế độ <strong>autocommit</strong>: mỗi câu lệnh là một transaction, commit ngay (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.sql/java/sql/Connection.html" target="_blank" rel="noopener"><code>Connection</code></a>). Mỗi commit bắt database chờ ghi log xuống đĩa (<span class="ext" title="Có trong repository: docs/sqlserver/sqlserver_knowledge.md">SQL Server: một UPDATE đi tới đĩa</span>).</p>
+<pre class="highlight"><code class="language-java">c.setAutoCommit(false);
+try {
+    debit(c, from, amount);
+    credit(c, to, amount);
+    c.commit();
+} catch (SQLException e) {
+    c.rollback();
+    throw e;
+}</code></pre>
+<p>Transaction vừa để <strong>đúng</strong> (hai thao tác cùng thành công hoặc cùng không), vừa để <strong>nhanh</strong> (ít lần chờ ghi log, xem §5). Trong ứng dụng Spring, <code>@Transactional</code> làm đúng các bước trên.</p>
+<p><span id="how-batch-operations"></span></p>
+<h2 id="5-ghi-hang-loat-bon-cach-bon-toc-o">5. Ghi hàng loạt: bốn cách, bốn tốc độ</h2>
+<p><strong>Lab J11</strong> (run <code>t11-dblab-2026-12-25-r3</code>), chèn 10.000 dòng vào một bảng ba cột, hai lần đo:</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Lần 1</th>
+<th>Lần 2</th>
+<th>Vì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Autocommit, <code>executeUpdate</code> từng dòng</td>
+<td>6.653 ms</td>
+<td>7.425 ms</td>
+<td>10.000 lượt đi về mạng <strong>và</strong> 10.000 lần commit</td>
+</tr>
+<tr>
+<td>Một transaction, <code>executeUpdate</code> từng dòng</td>
+<td>1.201 ms</td>
+<td>1.076 ms</td>
+<td>Vẫn 10.000 lượt đi về, nhưng một lần commit</td>
+</tr>
+<tr>
+<td>Một transaction, <code>addBatch</code> + <code>executeBatch</code> mỗi 1.000 dòng</td>
+<td><strong>68 ms</strong></td>
+<td><strong>58 ms</strong></td>
+<td>Gửi theo lô, ít lượt đi về</td>
+</tr>
+<tr>
+<td>Như trên, thêm <code>useBulkCopyForBatchInsert=true</code></td>
+<td>137 ms</td>
+<td>57 ms</td>
+<td>Driver chuyển batch INSERT thành bulk copy</td>
+</tr>
+</tbody>
+</table>
+<p>Từ autocommit tới batch: nhanh khoảng <strong>100 lần</strong>, với cùng câu SQL. Hai bước quan trọng nhất là gom vào một transaction (khoảng 5,5–7 lần) và dùng batch (thêm khoảng 18 lần).</p>
+<pre class="highlight"><code class="language-java">c.setAutoCommit(false);
+try (PreparedStatement ps = c.prepareStatement("INSERT INTO Events(Id, Tenant, Payload) VALUES (?, ?, ?)")) {
+    for (int i = 0; i &lt; rows.size(); i++) {
+        bind(ps, rows.get(i));
+        ps.addBatch();
+        if ((i + 1) % 1000 == 0) ps.executeBatch();     // gửi từng lô, giữ bộ nhớ của driver có giới hạn
+    }
+    ps.executeBatch();
+}
+c.commit();</code></pre>
+<p>Chế độ bulk copy của mssql-jdbc có điều kiện áp dụng (kiểu cột, câu INSERT đơn giản) và hành vi khác INSERT thường (<a href="https://learn.microsoft.com/en-us/sql/connect/jdbc/use-bulk-copy-api-batch-insert-operation?view=sql-server-ver16" target="_blank" rel="noopener">Microsoft Learn: bulk copy for batch insert</a>); trong lab nó không nhanh hơn batch thường một cách ổn định (137 rồi 57 ms). Bật khi đã đo trên dữ liệu thật.</p>
+<p><strong>Dễ nhầm:</strong> mảng kết quả của <code>executeBatch</code> có thể chứa <code>Statement.SUCCESS_NO_INFO</code> thay vì số dòng (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.sql/java/sql/Statement.html" target="_blank" rel="noopener"><code>Statement</code></a>); đừng dựa vào nó để đếm dòng đã chèn.</p>
+<p><span id="how-connection-pooling"></span>
+<span id="why-tai-sao-can-connection-pool"></span>
+<span id="how-hikaricp-industry-standard-pool"></span>
+<span id="hikaricp-lifecycle"></span></p>
+<h2 id="6-connection-pool-hikaricp">6. Connection pool (HikariCP)</h2>
+<p>Pool giữ sẵn một số kết nối mở; <code>getConnection()</code> mượn một cái, <code>close()</code> trả lại. HikariCP là pool mặc định của Spring Boot (<a href="https://github.com/brettwooldridge/HikariCP" target="_blank" rel="noopener">HikariCP</a>).</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Ý nghĩa</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>maximumPoolSize</code></td>
+<td>Số kết nối tối đa</td>
+<td>Giới hạn số truy vấn chạy đồng thời của instance này</td>
+</tr>
+<tr>
+<td><code>connectionTimeout</code></td>
+<td>Chờ mượn kết nối tối đa bao lâu, rồi ném lỗi</td>
+<td>Thời gian ngắn giúp từ chối nhanh thay vì treo</td>
+</tr>
+<tr>
+<td><code>maxLifetime</code></td>
+<td>Thay kết nối sau thời gian này</td>
+<td>Đặt ngắn hơn timeout của firewall/load balancer</td>
+</tr>
+<tr>
+<td><code>leakDetectionThreshold</code></td>
+<td>Cảnh báo khi một kết nối bị giữ quá lâu</td>
+<td>Bật trong môi trường thử để bắt rò</td>
+</tr>
+</tbody>
+</table>
+<p><span id="hikaricp-pool-sizing-formula"></span></p>
+<h3 id="61-chon-kich-thuoc-pool">6.1 Chọn kích thước pool</h3>
+<p>Trang wiki của HikariCP đưa công thức khởi điểm <code>connections = (core_count * 2) + effective_spindle_count</code>, với <code>core_count</code> là số nhân <strong>của máy database</strong> (<a href="https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing" target="_blank" rel="noopener">About Pool Sizing</a>). Ý chính: pool <strong>nhỏ</strong> thường nhanh hơn pool lớn, vì database chỉ thực sự chạy song song được bằng số nhân của nó; thêm kết nối chỉ thêm tranh chấp. Nhớ nhân với số instance ứng dụng: 10 pod × 20 kết nối là 200 kết nối tới một database.</p>
+<h3 id="62-virtual-thread-pool-ket-noi-thanh-gioi-han-that">6.2 Virtual thread: pool kết nối thành giới hạn thật</h3>
+<p>Với pool platform thread, số thread giới hạn số truy vấn đồng thời. Với <a href="#doc-virtual-threads">virtual thread</a>, giới hạn đó biến mất, và pool kết nối là chỗ duy nhất còn lại.</p>
+<p><strong>Lab J11,</strong> HikariCP 10 kết nối, 100 virtual thread, mỗi thread chạy một truy vấn 200 ms (<code>WAITFOR DELAY</code>):</p>
+<table>
+<thead>
+<tr>
+<th><code>connectionTimeout</code></th>
+<th>Thành công</th>
+<th>Timeout lấy kết nối</th>
+<th>Chờ lâu nhất</th>
+<th>Tổng thời gian</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>30.000 ms</td>
+<td>100</td>
+<td>0</td>
+<td>2.032 ms</td>
+<td>2.238 ms</td>
+</tr>
+<tr>
+<td>500 ms</td>
+<td>24</td>
+<td><strong>76</strong></td>
+<td>498 ms</td>
+<td>699 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Với timeout dài, 100 truy vấn chạy thành 10 đợt (100 / 10 × 200 ms ≈ 2 s) và người cuối chờ 2 giây. Với timeout ngắn, phần lớn request bị từ chối nhanh. Cả hai đều đúng, tùy ý đồ: tăng <code>maximumPoolSize</code> để "chữa" chỉ chuyển nghẽn sang database. Quyết định đúng là chọn pool theo khả năng database, đặt timeout theo SLA, và trả lỗi rõ ràng (HTTP 503) khi quá tải.</p>
+<p><span id="how-datasource-exception-hierarchy"></span></p>
+<h2 id="7-loi-sqlexception-va-cach-phan-loai">7. Lỗi: <code>SQLException</code> và cách phân loại</h2>
+<p><code>SQLException</code> mang <code>getSQLState()</code> (mã chuẩn), <code>getErrorCode()</code> (mã riêng của database, ví dụ SQL Server 1205 là deadlock, 1222 là lock timeout) và chuỗi lỗi qua <code>getNextException()</code>.</p>
+<p>JDBC 4 định nghĩa các lớp con để phân loại (<code>SQLTransientException</code> cho lỗi thử lại được, <code>SQLNonTransientException</code> cho lỗi phải sửa), nhưng <strong>driver không bắt buộc dùng chúng</strong>. mssql-jdbc 12.10.2 ném <code>com.microsoft.sqlserver.jdbc.SQLServerException</code>, khai báo <code>public final class SQLServerException extends java.sql.SQLException</code> (kiểm bằng <code>javap</code> trên jar của lab): một deadlock không bao giờ đến dưới dạng <code>SQLTransientException</code>, nên code <code>catch (SQLTransientException e) { retry(); }</code> <strong>không bao giờ thử lại</strong> trên SQL Server.</p>
+<p>Phân loại theo <code>getErrorCode()</code> hoặc <code>getSQLState()</code> của từng database, hoặc dùng bộ dịch lỗi của Spring (cây <code>DataAccessException</code>, ví dụ <code>CannotAcquireLockException</code>, <code>PessimisticLockingFailureException</code>), vốn tra mã lỗi theo từng database. Chỉ thử lại lỗi tạm thời, và chỉ khi cả đơn vị công việc lặp lại được (<span class="ext" title="Có trong repository: docs/sqlserver/fundamentals/transactions.md">SQL Server Transactions §7.4</span>).</p>
+<p><span id="how-jdbctemplate-spring"></span>
+<span id="components-so-sanh-jdbc-apis"></span>
+<span id="when-khi-nao-dung-jdbc-truc-tiep"></span></p>
+<h2 id="8-jdbc-thuan-jdbctemplate-hay-orm">8. JDBC thuần, <code>JdbcTemplate</code>, hay ORM</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>JDBC thuần</th>
+<th>Spring <code>JdbcTemplate</code> / <code>JdbcClient</code></th>
+<th>JPA/Hibernate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Code mẫu lặp lại</td>
+<td>Nhiều</td>
+<td>Ít</td>
+<td>Ít nhất</td>
+</tr>
+<tr>
+<td>Kiểm soát SQL</td>
+<td>Hoàn toàn</td>
+<td>Hoàn toàn</td>
+<td>Gián tiếp (cần đọc SQL sinh ra)</td>
+</tr>
+<tr>
+<td>Hợp với</td>
+<td>Thư viện, công cụ</td>
+<td>Báo cáo, nạp dữ liệu, truy vấn phức tạp</td>
+<td>CRUD theo mô hình domain</td>
+</tr>
+</tbody>
+</table>
+<p>Nhiều hệ thống dùng cả hai: ORM cho nghiệp vụ, JDBC/<code>JdbcTemplate</code> cho báo cáo và ghi hàng loạt (lab J11 cho thấy batch JDBC nhanh hơn ghi từng entity rất nhiều).</p>
+<p><span id="trade-offs"></span>
+<span id="real-world-usage-production"></span>
+<span id="1-multi-tenant-voi-schema-per-tenant"></span>
+<span id="2-readwrite-splitting"></span>
+<span id="3-monitoring-hikaricp-voi-actuator"></span></p>
+<h2 id="9-trong-production">9. Trong production</h2>
+<ul>
+<li><strong>Theo dõi pool:</strong> số kết nối đang dùng, số request đang chờ, thời gian chờ mượn kết nối (HikariCP xuất các metric này qua Micrometer; Spring Boot Actuator hiển thị). Thời gian chờ tăng là dấu hiệu pool hoặc database là nút thắt.</li>
+<li><strong>Tách đọc và ghi:</strong> một <code>DataSource</code> riêng cho replica chỉ đọc, chọn theo <code>@Transactional(readOnly = true)</code>; nhớ replica có thể trễ.</li>
+<li><strong>Multi-tenant:</strong> schema hoặc database riêng cho từng tenant nghĩa là pool riêng cho từng tenant: số kết nối nhân lên rất nhanh. Cách dùng chung pool với cột tenant và Row-Level Security ở <span class="ext" title="Có trong repository: docs/sqlserver/integration/jdbc_java.md">SQL Server từ Java §10</span>.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Hiện tượng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Bước đầu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Connection is not available, request timed out</code></td>
+<td>Pool cạn: truy vấn chậm, rò kết nối, hoặc quá nhiều request đồng thời (lab J11)</td>
+<td>Metric pool; <code>leakDetectionThreshold</code></td>
+</tr>
+<tr>
+<td>Ghi hàng loạt rất chậm</td>
+<td>Autocommit từng dòng (lab J11: khoảng 100 lần chậm hơn batch)</td>
+<td>Transaction + batch</td>
+</tr>
+<tr>
+<td>Kết nối bị cắt sau thời gian im lặng</td>
+<td>Firewall đóng kết nối nhàn rỗi</td>
+<td><code>maxLifetime</code> ngắn hơn timeout của hạ tầng</td>
+</tr>
+<tr>
+<td>Truy vấn theo khóa chuỗi chậm bất thường</td>
+<td>Tham số gửi dạng nvarchar</td>
+<td><a href="#doc-jpa-hibernate--7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi">JPA/Hibernate §7</a></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Java 11 khác gì</p>
+<p>API JDBC giống nhau (JDBC 4.3 có từ Java 9). Khác biệt nằm ở mô hình thread: trên Java 11 không có virtual thread, nên số thread của pool ứng dụng vẫn là giới hạn tự nhiên phía trước pool kết nối; bật virtual thread trên Java 21 bỏ giới hạn đó (§6.2).</p>
+</div>
+<h2 id="10-tu-giai-thich-theo-feynman">10. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Vì sao chèn 10.000 dòng bằng autocommit chậm hơn batch khoảng 100 lần, dù cùng câu SQL? Tách hai nguyên nhân.</li>
+<li>Đồng nghiệp đề xuất tăng <code>maximumPoolSize</code> từ 10 lên 200 vì "hay bị timeout lấy kết nối". Bạn hỏi lại những gì?</li>
+<li>Sau khi bật virtual thread, timeout lấy kết nối tăng vọt. Giải thích bằng lab J11.</li>
+<li><code>PreparedStatement</code> chống SQL injection bằng cơ chế nào?</li>
+<li>Một method mở kết nối từ pool, ném exception trước khi tới <code>c.close()</code>. Hậu quả sau vài nghìn lần?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §4, §5 · câu 2 → §6.1 · câu 3 → §6.2 · câu 4 → §3 · câu 5 → §2, §6.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>(1) <strong>Commit:</strong> autocommit nghĩa là 10.000 transaction, mỗi lần database chờ ghi log; gom vào một transaction đưa lab từ khoảng 6,7–7,4 s xuống khoảng 1,1–1,2 s. (2) <strong>Lượt đi về mạng:</strong> vẫn 10.000 lần gửi câu lệnh; batch gửi theo lô, đưa xuống khoảng 60 ms.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Truy vấn nào đang giữ kết nối lâu, và vì sao (metric thời gian giữ, truy vấn chậm)? Có rò kết nối không (<code>leakDetectionThreshold</code>)? Database có bao nhiêu nhân và đang chịu tải thế nào? Có bao nhiêu instance ứng dụng (200 × số pod)? Pool lớn hơn thường chỉ chuyển hàng đợi sang database và làm mọi truy vấn chậm hơn.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Trước đó số thread giới hạn số request đồng thời. Virtual thread bỏ giới hạn này, nên hàng trăm request cùng xin kết nối từ pool 10. Lab J11: 100 truy vấn 200 ms qua 10 kết nối thì người cuối phải chờ khoảng 2 s; với <code>connectionTimeout</code> 500 ms, 76 trên 100 bị timeout. Pool đang làm đúng việc giới hạn; cần chọn timeout theo SLA và từ chối có chủ đích.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Câu SQL và giá trị tham số được gửi <strong>riêng</strong>: câu SQL có dấu <code>?</code> được biên dịch thành plan, giá trị chỉ được dùng như dữ liệu, không bao giờ được phân tích như một phần của câu lệnh.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Kết nối không bao giờ được trả về pool (rò). Sau khi rò đủ <code>maximumPoolSize</code> kết nối, mọi <code>getConnection()</code> chờ tới <code>connectionTimeout</code> rồi lỗi: ứng dụng như bị treo. Dùng <code>try-with-resources</code>; bật <code>leakDetectionThreshold</code> để log stack của chỗ mượn mà không trả.</p>
+</details>
+<h2 id="11-thu-tren-may-cua-ban">11. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_db_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --docker-data D:/</code></pre>
+<h2 id="12-hoc-tiep">12. Học tiếp</h2>
+<ul>
+<li><a href="#doc-jpa-hibernate">JPA/Hibernate</a>: N+1, batch insert qua ORM, kiểu tham số chuỗi.</li>
+<li><span class="ext" title="Có trong repository: docs/sqlserver/integration/jdbc_java.md">SQL Server từ Java</span>: cấu hình riêng cho SQL Server.</li>
+</ul>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>

@@ -8,6 +8,11 @@ Each course folder has a course.json:
   {"src": "docs/<topic>", "prefix": "<topic>_"}
 src     folder of the topic's Markdown, read recursively (sub-folders such as fundamentals/)
 prefix  file-name prefix dropped from document keys ("clickhouse_engines.md" -> "engines")
+include optional list of paths relative to src: only these documents are bundled (a topic
+        whose rewrite is partial bundles its reviewed documents only); links to the others
+        become plain text, like links that leave the topic
+glossary_until  optional line prefix in glossary.md where glossary parsing stops (rows below
+        it, such as terms of documents that are not bundled, are not used)
 
 Output (interactive/<topic>/docs/):
   <key>.html   one HTML fragment per document (no front matter, links rewritten)
@@ -39,10 +44,19 @@ class Topic:
         self.src_rel = cfg["src"].strip("/")
         self.src = ROOT / self.src_rel
         self.prefix = cfg.get("prefix", "")
+        self.include = cfg.get("include")
+        self.glossary_until = cfg.get("glossary_until")
         self.out = INTERACTIVE / name / "docs"
 
     def files(self):
-        return sorted(self.src.rglob("*.md"), key=lambda p: p.relative_to(self.src).as_posix())
+        found = sorted(self.src.rglob("*.md"), key=lambda p: p.relative_to(self.src).as_posix())
+        if self.include is None:
+            return found
+        wanted = set(self.include)
+        missing = wanted - {self.rel(f) for f in found}
+        if missing:
+            raise SystemExit("course.json include lists missing documents: " + ", ".join(sorted(missing)))
+        return [f for f in found if self.rel(f) in wanted]
 
     def key_of(self, name):
         stem = Path(name).stem
@@ -125,7 +139,13 @@ def glossary(topic, known):
     Four columns: term | meaning | confused with | where to read.
     Three columns: term | meaning | what to remember (may contain the link)."""
     rows, width = [], 0
-    for line in (topic.src / "glossary.md").read_text(encoding="utf-8").splitlines():
+    lines = (topic.src / "glossary.md").read_text(encoding="utf-8").splitlines()
+    if topic.glossary_until:
+        stop = next((i for i, line in enumerate(lines) if line.startswith(topic.glossary_until)), None)
+        if stop is None:   # a renamed heading must not let the rows below leak into the popovers
+            raise SystemExit(f"glossary_until line not found in glossary.md: {topic.glossary_until!r}")
+        lines = lines[:stop]
+    for line in lines:
         if line.startswith("| Thuật ngữ"):
             width = len(line.strip().strip("|").split("|"))
             continue

@@ -106,6 +106,13 @@ class CourseChecks:
         topic = build.Topic(self.topic)
         self.assertEqual({d["key"] for d in self.index["docs"]}, {topic.key_of(f.name) for f in topic.files()})
 
+    def test_in_page_links_name_bundled_documents(self):
+        """A link to a document left out of the bundle (course.json include) must not become an in-page route."""
+        keys = {d["key"] for d in self.index["docs"]}
+        for page in (self.course / "docs").glob("*.html"):
+            for key in re.findall(r'href="#doc-([a-z0-9-]+?)(?:--[^"]*)?"', page.read_text(encoding="utf-8")):
+                self.assertIn(key, keys, f"{page.name} links to unbundled document '{key}'")
+
     def test_glossary_links_point_at_existing_anchors(self):
         self.assertGreater(len(self.index["glossary"]), self.min_glossary)
         for g in self.index["glossary"]:
@@ -157,6 +164,12 @@ class ClickHouseCourseTests(CourseChecks, unittest.TestCase):
 
 class SqlServerCourseTests(CourseChecks, unittest.TestCase):
     topic = "sqlserver"
+    chapters = 8
+
+
+class JavaCourseTests(CourseChecks, unittest.TestCase):
+    """Bundles only the reviewed wave A documents (course.json include)."""
+    topic = "java"
     chapters = 8
 
 

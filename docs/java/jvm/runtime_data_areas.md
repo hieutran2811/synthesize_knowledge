@@ -213,7 +213,7 @@ Caused by: java.sql.SQLException: ...                            ← exception g
 
 Đọc từ trên xuống: dòng đầu là nơi exception được **tạo**, các dòng dưới là ai đã gọi tới đó. Khối `Caused by:` là exception gốc; nguyên nhân thật thường nằm ở khối `Caused by` cuối cùng.
 
-**Dễ nhầm:** stack trace có thể **rỗng**. HotSpot có tối ưu `OmitStackTraceInFastThrow` (mặc định bật): khi cùng một chỗ ném `NullPointerException` hay `ArithmeticException` rất nhiều lần và đã được JIT biên dịch, JVM ném lại một exception dựng sẵn không có stack trace. Lab J6: 200.000 lần NPE ở cùng một dòng, 142.658 lần không có stack trace; lần đầu không có stack trace là lần thứ 3.072 (run r1); sau đó phần lớn (không phải tất cả) lần ném không có stack trace; chạy với `-XX:-OmitStackTraceInFastThrow` thì không lần nào rỗng. Log production đầy `NullPointerException` mà không có dòng `at ...` nào là dấu hiệu này: tìm lần xuất hiện **đầu tiên** của lỗi trong log.
+**Dễ nhầm:** stack trace có thể **rỗng**. HotSpot có tối ưu `OmitStackTraceInFastThrow` (mặc định bật): khi cùng một chỗ ném `NullPointerException` hay `ArithmeticException` rất nhiều lần và đã được JIT biên dịch, JVM ném lại một exception dựng sẵn không có stack trace. Lab J6: 200.000 lần NPE ở cùng một dòng, 142.658 lần không có stack trace; lần đầu không có stack trace là lần thứ 3.073 (run r1 in chỉ số đếm từ 0: `first_empty_at=3072`); sau đó phần lớn (không phải tất cả) lần ném không có stack trace; chạy với `-XX:-OmitStackTraceInFastThrow` thì không lần nào rỗng. Log production đầy `NullPointerException` mà không có dòng `at ...` nào là dấu hiệu này: tìm lần xuất hiện **đầu tiên** của lỗi trong log.
 
 <span id="components-runtime-areas-summary"></span>
 
@@ -280,7 +280,7 @@ Caused by: java.sql.SQLException: ...                            ← exception g
 
 ??? note "Đáp án 5"
 
-    `OmitStackTraceInFastThrow`: sau khi một chỗ ném NPE đã nóng và được JIT biên dịch, JVM ném exception dựng sẵn không có stack trace (lab J6: lần đầu ở lần thứ 3.072, sau đó phần lớn các lần ném). Tìm lần xuất hiện **đầu tiên** của lỗi trong log (lúc đó stack trace còn đầy đủ), hoặc chạy với `-XX:-OmitStackTraceInFastThrow` trong lúc điều tra.
+    `OmitStackTraceInFastThrow`: sau khi một chỗ ném NPE đã nóng và được JIT biên dịch, JVM ném exception dựng sẵn không có stack trace (lab J6: lần đầu ở lần thứ 3.073, sau đó phần lớn các lần ném). Tìm lần xuất hiện **đầu tiên** của lỗi trong log (lúc đó stack trace còn đầy đủ), hoặc chạy với `-XX:-OmitStackTraceInFastThrow` trong lúc điều tra.
 
 ## 11. Thử trên máy của bạn
 

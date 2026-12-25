@@ -140,7 +140,7 @@ Chụp stack trace làm mỗi lần ném đắt khoảng **2,6 lần** ở độ
 
 Bài học thực tế: vài micro giây mỗi lần là không đáng kể cho lỗi thật, nhưng **đáng kể** khi exception thành luồng điều khiển (parse số bằng cách bắt `NumberFormatException` cho mỗi dòng của file triệu dòng, kiểm tra tồn tại bằng cách bắt exception).
 
-**JVM tự tối ưu một số exception:** khi cùng một chỗ ném `NullPointerException` hay `ArithmeticException` đủ nhiều lần, HotSpot ném exception dựng sẵn **không có stack trace** (`OmitStackTraceInFastThrow`). Lab J6: 142.658 trên 200.000 lần NPE không có stack trace; lần đầu không có stack trace là lần thứ 3.072 (run r1); sau đó phần lớn (không phải tất cả) lần ném không có stack trace ([Runtime Data Areas §6](../jvm/runtime_data_areas.md#6-oc-stack-trace)).
+**JVM tự tối ưu một số exception:** khi cùng một chỗ ném `NullPointerException` hay `ArithmeticException` đủ nhiều lần, HotSpot ném exception dựng sẵn **không có stack trace** (`OmitStackTraceInFastThrow`). Lab J6: 142.658 trên 200.000 lần NPE không có stack trace; lần đầu không có stack trace là lần thứ 3.073 (run r1 in chỉ số đếm từ 0: `first_empty_at=3072`); sau đó phần lớn (không phải tất cả) lần ném không có stack trace ([Runtime Data Areas §6](../jvm/runtime_data_areas.md#6-oc-stack-trace)).
 
 <span id="how-exception-trong-lambda-stream"></span>
 
@@ -222,7 +222,7 @@ Bài học thực tế: vài micro giây mỗi lần là không đáng kể cho 
 
 ??? note "Đáp án 5"
 
-    `OmitStackTraceInFastThrow`: sau khi chỗ ném đã nóng, HotSpot ném NPE dựng sẵn không có stack trace (lab J6: lần đầu ở lần thứ 3.072, sau đó phần lớn các lần ném). Tìm lần xuất hiện đầu tiên trong log (còn stack trace đầy đủ), hoặc tạm chạy với `-XX:-OmitStackTraceInFastThrow`.
+    `OmitStackTraceInFastThrow`: sau khi chỗ ném đã nóng, HotSpot ném NPE dựng sẵn không có stack trace (lab J6: lần đầu ở lần thứ 3.073, sau đó phần lớn các lần ném). Tìm lần xuất hiện đầu tiên trong log (còn stack trace đầy đủ), hoặc tạm chạy với `-XX:-OmitStackTraceInFastThrow`.
 
 ## 14. Thử trên máy của bạn
 

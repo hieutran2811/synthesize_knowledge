@@ -1,0 +1,426 @@
+<h1 id="jpa-hibernate">JPA &amp; Hibernate</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-jdbc">JDBC</a> · Học tiếp: <span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span>, <span class="ext" title="Có trong repository: docs/sqlserver/integration/jdbc_java.md">SQL Server từ Java</span>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người dùng Spring Data JPA hay Hibernate hằng ngày nhưng thấy "ORM chậm" mà không rõ vì sao, hoặc từng gặp <code>LazyInitializationException</code>, N+1, batch insert không batch.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Giải thích persistence context: entity được quản lý, dirty checking, flush.</li>
+<li>Phát hiện N+1 bằng số câu SQL, và chọn cách sửa: <code>join fetch</code>, entity graph, batch fetch, DTO projection.</li>
+<li>Biết vì sao batch insert không chạy với id IDENTITY, và kiểu tham số chuỗi Hibernate thực sự gửi lên database.</li>
+</ol>
+<p>Số đo lấy từ lab <strong>J12</strong> (<code>docs/java/labs/run_db_lab.py</code>): Hibernate <strong>6.6.59.Final</strong> chạy thật trên Java 21.0.12.1 (image <code>maven:3.9-eclipse-temurin-21</code>) với SQL Server 2022 CU28, đếm câu SQL bằng Hibernate statistics và đọc khai báo tham số trong plan cache của SQL Server.</p>
+<p><span id="what-jpa-hibernate-la-gi"></span>
+<span id="why-tai-sao-jpahibernate"></span></p>
+<h2 id="1-jpa-hibernate-spring-data-ai-la-ai">1. JPA, Hibernate, Spring Data: ai là ai</h2>
+<table>
+<thead>
+<tr>
+<th>Tầng</th>
+<th>Là gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>JPA</strong> (Jakarta Persistence)</td>
+<td>Đặc tả: annotation <code>@Entity</code>, <code>EntityManager</code>, JPQL</td>
+</tr>
+<tr>
+<td><strong>Hibernate</strong></td>
+<td>Cài đặt phổ biến nhất của JPA, có thêm tính năng riêng (<code>@BatchSize</code>, <code>@Nationalized</code>…)</td>
+</tr>
+<tr>
+<td><strong>Spring Data JPA</strong></td>
+<td>Sinh repository từ interface, chạy trên JPA (<span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span>)</td>
+</tr>
+<tr>
+<td><strong>JDBC</strong></td>
+<td>Mọi thứ trên cuối cùng đều là câu SQL qua JDBC (<a href="#doc-jdbc">JDBC</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>ORM đổi việc viết SQL tay lấy việc phải <strong>biết SQL nào được sinh ra</strong>. Hầu hết vấn đề hiệu năng của JPA là sinh ra quá nhiều câu SQL, không phải câu SQL chậm.</p>
+<p><span id="how-entity-mapping"></span>
+<span id="basic-mapping"></span>
+<span id="relationships"></span></p>
+<h2 id="2-anh-xa-entity">2. Ánh xạ entity</h2>
+<pre class="highlight"><code class="language-java">@Entity
+class PurchaseOrder {
+    @Id Integer id;
+    @ManyToOne(fetch = FetchType.LAZY) Customer customer;     // nên đặt LAZY rõ ràng
+    int amount;
+}</code></pre>
+<p>Quan hệ <code>@ManyToOne</code> và <code>@OneToOne</code> mặc định là <strong>EAGER</strong> theo đặc tả JPA; <code>@OneToMany</code>, <code>@ManyToMany</code> mặc định LAZY. Đặt mọi quan hệ thành LAZY rồi nạp có chủ đích khi cần (§4) là quy tắc an toàn: EAGER không cho bạn chọn, và thường sinh JOIN hoặc truy vấn thừa ở mọi chỗ nạp entity.</p>
+<p><span id="how-entity-lifecycle"></span>
+<span id="how-persistence-context-first-level-cache"></span>
+<span id="flush-modes"></span></p>
+<h2 id="3-persistence-context-hibernate-nho-gi-trong-mot-session">3. Persistence context: Hibernate nhớ gì trong một session</h2>
+<p>Mỗi <code>Session</code>/<code>EntityManager</code> có một <strong>persistence context</strong>: bảng các entity nó đang quản lý, theo id.</p>
+<table>
+<thead>
+<tr>
+<th>Trạng thái</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Transient</td>
+<td>Object mới <code>new</code>, Hibernate chưa biết</td>
+</tr>
+<tr>
+<td>Managed</td>
+<td>Trong persistence context; mọi thay đổi field được tự phát hiện</td>
+</tr>
+<tr>
+<td>Detached</td>
+<td>Từng được quản lý, session đã đóng</td>
+</tr>
+<tr>
+<td>Removed</td>
+<td>Đã đánh dấu xóa, sẽ <code>DELETE</code> lúc flush</td>
+</tr>
+</tbody>
+</table>
+<p>Ba hệ quả:</p>
+<ul>
+<li><strong>Cache cấp 1:</strong> <code>find(Order.class, 1)</code> hai lần trong một session chỉ chạy một câu SELECT.</li>
+<li><strong>Dirty checking:</strong> sửa field của entity managed rồi commit là có <code>UPDATE</code>, không cần gọi <code>save</code>. Cái giá: lúc flush, Hibernate so từng entity với bản chụp ban đầu; session giữ hàng chục nghìn entity thì flush chậm và tốn bộ nhớ.</li>
+<li><strong>Flush:</strong> Hibernate gom thay đổi và gửi SQL lúc commit, hoặc trước một truy vấn có thể bị ảnh hưởng (<code>FlushMode.AUTO</code>). Vì vậy <code>persist</code> không có nghĩa là đã có <code>INSERT</code>.</li>
+</ul>
+<p><span id="how-n1-problem-quan-trong-nhat"></span></p>
+<h2 id="4-n1-van-e-hieu-nang-so-mot">4. N+1: vấn đề hiệu năng số một</h2>
+<p>Nạp 100 đơn hàng, rồi đọc tên khách hàng của từng đơn:</p>
+<pre class="highlight"><code class="language-java">List&lt;PurchaseOrder&gt; orders = s.createQuery("from PurchaseOrder o where o.id &lt;= 100", PurchaseOrder.class).list();
+for (PurchaseOrder o : orders) o.getCustomer().getName();    // mỗi khách hàng chưa nạp: một SELECT</code></pre>
+<p><strong>Lab J12,</strong> 100 đơn thuộc 100 khách hàng khác nhau, đếm số câu SQL bằng <code>Statistics.getPrepareStatementCount()</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Cách nạp</th>
+<th>Số câu SQL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LAZY mặc định, đọc từng <code>getCustomer().getName()</code></td>
+<td><strong>101</strong> (1 lấy đơn + 100 lấy khách)</td>
+</tr>
+<tr>
+<td><code>join fetch o.customer</code> trong JPQL</td>
+<td><strong>1</strong></td>
+</tr>
+<tr>
+<td><code>hibernate.default_batch_fetch_size = 25</code></td>
+<td><strong>5</strong> (1 + 100 / 25)</td>
+</tr>
+</tbody>
+</table>
+<p>Đây là "N+1" (<a href="https://github.com/hibernate/hibernate-orm/blob/6.6/documentation/src/main/asciidoc/userguide/chapters/fetching/Fetching.adoc" target="_blank" rel="noopener">tài liệu Hibernate, Fetching</a>). Mỗi câu nhanh, nhưng 100 lượt đi về mạng cộng lại thành độ trễ lớn, và nó tăng theo dữ liệu: 1.000 đơn là 1.001 câu.</p>
+<p><span id="fix-1-join-fetch-jpql"></span>
+<span id="fix-2-entitygraph"></span>
+<span id="fix-3-batchsize-hibernate"></span>
+<span id="fix-4-dto-projection-tot-nhat-cho-reporting"></span></p>
+<table>
+<thead>
+<tr>
+<th>Cách sửa</th>
+<th>Khi dùng</th>
+<th>Lưu ý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>join fetch</code></td>
+<td>Biết chắc cần quan hệ đó cho truy vấn này</td>
+<td><code>join fetch</code> collection kèm phân trang: Hibernate lấy hết rồi phân trang trong bộ nhớ, kèm cảnh báo trong log</td>
+</tr>
+<tr>
+<td><code>@EntityGraph</code> (Spring Data)</td>
+<td>Muốn chọn quan hệ cần nạp theo từng method repository</td>
+<td>Cùng cơ chế với <code>join fetch</code></td>
+</tr>
+<tr>
+<td>Batch fetch (<code>default_batch_fetch_size</code> hoặc <code>@BatchSize</code>)</td>
+<td>Lưới an toàn chung cho cả ứng dụng</td>
+<td>Vẫn nhiều câu hơn <code>join fetch</code>, nhưng không còn tăng theo N</td>
+</tr>
+<tr>
+<td>DTO projection (<code>select new OrderView(o.id, c.name) ...</code>)</td>
+<td>Báo cáo, danh sách chỉ đọc</td>
+<td>Không có entity managed: không dirty checking, ít bộ nhớ</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Phát hiện N+1:</strong> bật <code>hibernate.generate_statistics</code> trong môi trường thử và so số câu SQL với kỳ vọng (lab J12 dùng đúng cách này), hoặc log SQL kèm đếm theo request.</p>
+<p><span id="1-avoid-lazyinitializationexception"></span></p>
+<h3 id="41-lazyinitializationexception-va-bay-proxy">4.1 <code>LazyInitializationException</code> và bẫy proxy</h3>
+<p>Quan hệ LAZY được thay bằng một <strong>proxy</strong> (class con do Hibernate sinh). Gọi method của proxy khi session còn mở thì Hibernate nạp dữ liệu; session đã đóng thì ném <code>LazyInitializationException</code>. Sửa bằng cách nạp đủ trong transaction (§4), không phải bằng "open session in view" kéo dài session qua cả tầng web.</p>
+<p><strong>Bẫy ít người biết, lab J12 đo được:</strong> proxy chặn <strong>lời gọi method</strong>, không chặn <strong>truy cập field</strong>. Trên một <code>PurchaseOrder</code> vừa nạp, <code>o.customer.name</code> (đọc thẳng field) trả về <code>null</code>, còn <code>o.getCustomer().getName()</code> trả về "Khách 1". Đọc field trực tiếp chỉ xảy ra khi code nằm cùng class hoặc cùng package với entity (field không <code>private</code>, <code>equals</code>/<code>hashCode</code> viết tay so <code>other.name</code>): luôn dùng getter khi đối tượng có thể là proxy.</p>
+<p><span id="how-jpql-vs-criteria-api-vs-native-sql"></span>
+<span id="jpql-java-persistence-query-language"></span>
+<span id="criteria-api-type-safe-dynamic-queries"></span>
+<span id="native-sql-khi-jpql-khong-u"></span>
+<span id="compare-jpql-vs-criteria-api-vs-native-sql"></span></p>
+<h2 id="5-jpql-criteria-sql-thuan">5. JPQL, Criteria, SQL thuần</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>JPQL</th>
+<th>Criteria API</th>
+<th>SQL thuần (native query)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Viết theo</td>
+<td>Entity và field</td>
+<td>Code Java, kiểm tra kiểu</td>
+<td>Bảng và cột</td>
+</tr>
+<tr>
+<td>Hợp với</td>
+<td>Truy vấn cố định</td>
+<td>Truy vấn ghép động (bộ lọc tùy chọn)</td>
+<td>Tính năng riêng của database (window function, hint, CTE đệ quy)</td>
+</tr>
+<tr>
+<td>Nhược điểm</td>
+<td>Không có mọi tính năng SQL</td>
+<td>Dài, khó đọc</td>
+<td>Mất tính độc lập database, kết quả không tự thành entity managed</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-chen-hang-loat-qua-orm-identity-tat-batching">6. Chèn hàng loạt qua ORM: IDENTITY tắt batching</h2>
+<p>Với <code>hibernate.jdbc.batch_size</code>, Hibernate gom các câu INSERT thành batch JDBC. Nhưng tài liệu Hibernate ghi rõ: <em>"Hibernate disables insert batching at the JDBC level transparently if you use an identity identifier generator"</em> (<a href="https://github.com/hibernate/hibernate-orm/blob/6.6/documentation/src/main/asciidoc/userguide/chapters/batch/Batching.adoc" target="_blank" rel="noopener">Batching</a>). Lý do: với cột IDENTITY, database mới sinh id, nên Hibernate phải chạy từng INSERT ngay để lấy id cho entity.</p>
+<p><strong>Lab J12,</strong> <code>persist</code> 2.000 entity trong một transaction, <code>batch_size = 50</code>, đo hai lần:</p>
+<table>
+<thead>
+<tr>
+<th>Chiến lược id</th>
+<th>Câu lệnh chuẩn bị</th>
+<th>Thời gian</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GenerationType.IDENTITY</code></td>
+<td>2.000</td>
+<td>463 / 410 ms</td>
+</tr>
+<tr>
+<td><code>GenerationType.SEQUENCE</code>, <code>allocationSize = 50</code></td>
+<td>42 / 41</td>
+<td><strong>51 / 37 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Với SEQUENCE, Hibernate lấy trước một khối 50 id (một câu gọi sequence cho mỗi 50 entity), rồi gửi INSERT theo lô: nhanh khoảng 10 lần. Chọn chiến lược id là quyết định thiết kế bảng: bảng ghi nhiều theo lô nên dùng sequence; bảng ít ghi thì IDENTITY tiện hơn. Ghi hàng chục nghìn dòng trở lên thì cân nhắc JDBC batch trực tiếp (<a href="#doc-jdbc--5-ghi-hang-loat-bon-cach-bon-toc-o">JDBC §5</a>).</p>
+<h2 id="7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi">7. Kiểu tham số chuỗi: Hibernate thực sự gửi gì</h2>
+<p>Mặc định, driver SQL Server gửi chuỗi dạng <code>nvarchar</code> (chi tiết và hậu quả ở <span class="ext" title="Có trong repository: docs/sqlserver/integration/jdbc_java.md">SQL Server từ Java §3</span>). <strong>Lab J12</strong> đọc khai báo tham số trong plan cache của SQL Server cho các truy vấn Hibernate:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Ánh xạ field</th>
+<th>Server nhận</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Driver mặc định</td>
+<td><code>String code</code></td>
+<td><code>(@P0 nvarchar(4000))</code></td>
+</tr>
+<tr>
+<td>Driver mặc định</td>
+<td><code>@JdbcTypeCode(SqlTypes.VARCHAR) String code</code></td>
+<td><code>(@P0 nvarchar(4000))</code>: <strong>annotation không đổi được kiểu</strong></td>
+</tr>
+<tr>
+<td><code>sendStringParametersAsUnicode=false</code></td>
+<td><code>String code</code></td>
+<td><code>(@P0 varchar(8000))</code></td>
+</tr>
+</tbody>
+</table>
+<p>Và với <code>sendStringParametersAsUnicode=false</code>, ghi chuỗi "Nguyễn Thị Hằng" rồi đọc lại:</p>
+<table>
+<thead>
+<tr>
+<th>Cột</th>
+<th>Ánh xạ</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NVARCHAR(50)</code></td>
+<td><code>@Nationalized String name</code></td>
+<td>Giữ nguyên</td>
+</tr>
+<tr>
+<td><code>NVARCHAR(50)</code></td>
+<td><code>String text</code> (không đánh dấu)</td>
+<td><strong>Mất 3 ký tự thành <code>?</code></strong>, không có lỗi nào</td>
+</tr>
+</tbody>
+</table>
+<p>Quy trình đúng khi cần tham số <code>varchar</code> (cột <code>VARCHAR</code> có index, collation kiểu SQL): đặt <code>sendStringParametersAsUnicode=false</code> ở URL kết nối, đánh dấu <strong>mọi</strong> field ánh xạ cột <code>NVARCHAR</code> bằng <code>@Nationalized</code>, và giữ một test ghi rồi đọc lại chuỗi có dấu.</p>
+<p><span id="how-optimistic-vs-pessimistic-locking"></span>
+<span id="optimistic-locking-version"></span>
+<span id="pessimistic-locking"></span></p>
+<h2 id="8-khoa-lac-quan-va-khoa-bi-quan">8. Khóa lạc quan và khóa bi quan</h2>
+<pre class="highlight"><code class="language-java">@Version Long version;     // Hibernate thêm "WHERE version = ?" vào UPDATE và tăng version</code></pre>
+<p><strong>Lạc quan (<code>@Version</code>):</strong> không khóa lúc đọc; lúc ghi, nếu ai đó đã đổi dòng (version khác) thì <code>UPDATE</code> ảnh hưởng 0 dòng và Hibernate ném <code>OptimisticLockException</code>. Hợp khi xung đột hiếm (sửa hồ sơ khách hàng). Trên SQL Server, cột <code>ROWVERSION</code> làm việc này ở phía database (<span class="ext" title="Có trong repository: docs/sqlserver/fundamentals/transactions.md">SQL Server Transactions §6.2</span>).</p>
+<p><strong>Bi quan (<code>LockModeType.PESSIMISTIC_WRITE</code>):</strong> khóa dòng ngay lúc đọc (<code>SELECT ... FOR UPDATE</code>, trên SQL Server là hint <code>UPDLOCK</code>). Hợp khi xung đột thường xuyên và phải xếp hàng (trừ tồn kho của sản phẩm bán chạy). Giữ transaction ngắn.</p>
+<p><span id="how-inheritance-mapping"></span></p>
+<h2 id="9-anh-xa-ke-thua">9. Ánh xạ kế thừa</h2>
+<table>
+<thead>
+<tr>
+<th>Chiến lược</th>
+<th>Bảng</th>
+<th>Truy vấn đa hình</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SINGLE_TABLE</code> (mặc định)</td>
+<td>Một bảng, cột phân loại</td>
+<td>Nhanh nhất</td>
+<td>Cột của lớp con phải cho phép <code>NULL</code></td>
+</tr>
+<tr>
+<td><code>JOINED</code></td>
+<td>Một bảng mỗi lớp</td>
+<td>Cần JOIN</td>
+<td>Chuẩn hóa, ghi chậm hơn</td>
+</tr>
+<tr>
+<td><code>TABLE_PER_CLASS</code></td>
+<td>Một bảng mỗi lớp cụ thể</td>
+<td>Cần <code>UNION</code></td>
+<td>Hiếm khi đáng</td>
+</tr>
+</tbody>
+</table>
+<p><span id="trade-offs"></span></p>
+<h2 id="10-vi-sao-thiet-ke-nhu-vay">10. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do được công bố</th>
+<th>Suy luận của tác giả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Persistence context với dirty checking</td>
+<td>Đặc tả JPA: entity managed được đồng bộ lúc flush</td>
+<td>Code nghiệp vụ không phải gọi <code>update</code>; cái giá là chi phí so sánh và bộ nhớ theo số entity</td>
+</tr>
+<tr>
+<td>Proxy cho quan hệ LAZY</td>
+<td>Tài liệu Hibernate (fetching)</td>
+<td>Hoãn truy vấn tới lúc cần; sinh ra N+1 và <code>LazyInitializationException</code> khi dùng không có chủ đích</td>
+</tr>
+<tr>
+<td>IDENTITY tắt insert batching</td>
+<td>Tài liệu Hibernate (batching)</td>
+<td>Đúng đắn hơn nhanh: id phải có ngay sau <code>persist</code></td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world-usage-production"></span>
+<span id="2-hibernate-statistics-debug-n1"></span>
+<span id="3-soft-delete-voi-sqldelete"></span></p>
+<h2 id="11-bang-chan-oan">11. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Bằng chứng, cách sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một trang danh sách chạy hàng trăm câu SQL</td>
+<td>N+1 (lab J12: 101 câu)</td>
+<td>Statistics; <code>join fetch</code> hoặc batch fetch</td>
+</tr>
+<tr>
+<td><code>LazyInitializationException</code></td>
+<td>Đọc quan hệ LAZY sau khi session đóng</td>
+<td>Nạp đủ trong transaction; DTO projection</td>
+</tr>
+<tr>
+<td>Giá trị <code>null</code> lạ trên quan hệ vừa nạp</td>
+<td>Đọc field thẳng trên proxy (lab J12)</td>
+<td>Dùng getter</td>
+</tr>
+<tr>
+<td>Batch insert không nhanh hơn</td>
+<td>Id IDENTITY (lab J12: 2.000 câu)</td>
+<td>SEQUENCE với <code>allocationSize</code>, hoặc JDBC batch</td>
+</tr>
+<tr>
+<td>Truy vấn theo mã chuỗi quét cả index</td>
+<td>Tham số <code>nvarchar</code> trên cột <code>VARCHAR</code> (lab J12)</td>
+<td>§7</td>
+</tr>
+<tr>
+<td>Flush chậm, heap lớn trong job nạp dữ liệu</td>
+<td>Session giữ quá nhiều entity</td>
+<td><code>flush()</code> + <code>clear()</code> theo lô; hoặc <code>StatelessSession</code></td>
+</tr>
+</tbody>
+</table>
+<p>Xóa mềm (<code>@SQLDelete</code> + <code>@SQLRestriction</code> trong Hibernate 6) đổi <code>DELETE</code> thành <code>UPDATE deleted = true</code> và lọc tự động; nhớ rằng mọi truy vấn native và báo cáo phải tự lọc theo cột đó.</p>
+<div class="admonition note">
+<p class="admonition-title">Java 11 khác gì</p>
+<p>Hibernate 6 cần Java 11 trở lên và dùng namespace <code>jakarta.persistence</code> (Hibernate 5 dùng <code>javax.persistence</code>): nâng Spring Boot 2 lên 3 là đổi toàn bộ import. Các cơ chế trong bài (N+1, batching, kiểu tham số) giống nhau trên Java 11 và 21.</p>
+</div>
+<h2 id="12-tu-giai-thich-theo-feynman">12. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Một API danh sách trả 50 đơn hàng kèm tên khách hàng và chạy 51 câu SQL. Giải thích và nêu hai cách sửa, kèm số câu SQL sau khi sửa.</li>
+<li>Vì sao <code>persist</code> 10.000 entity với <code>batch_size = 50</code> vẫn chạy 10.000 câu INSERT riêng lẻ?</li>
+<li>Đồng nghiệp đánh dấu field <code>code</code> bằng <code>@JdbcTypeCode(SqlTypes.VARCHAR)</code> để sửa lỗi "có index mà vẫn quét". Lab J12 nói gì?</li>
+<li>Sau khi đặt <code>sendStringParametersAsUnicode=false</code>, tên khách hàng mới có dấu <code>?</code>. Vì sao không có lỗi nào, và sửa ở đâu?</li>
+<li><code>equals()</code> của entity viết <code>return name.equals(((Customer) o).name)</code>. Có thể sai khi nào?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §4 · câu 2 → §6 · câu 3 → §7 · câu 4 → §7 · câu 5 → §4.1.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>N+1: một câu lấy 50 đơn, rồi mỗi lần đọc khách hàng của một đơn là một câu. Sửa bằng <code>join fetch o.customer</code> (1 câu) hoặc <code>default_batch_fetch_size = 25</code> (1 + 2 = 3 câu); lab J12 với 100 đơn cho 101 → 1 và 101 → 5.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Id dùng <code>GenerationType.IDENTITY</code>: Hibernate phải chạy từng INSERT ngay để database sinh id, nên tắt batching (tài liệu Hibernate; lab J12: 2.000 câu cho 2.000 entity). Dùng SEQUENCE với <code>allocationSize</code> (lab: 41–42 câu, nhanh khoảng 10 lần), hoặc JDBC batch.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Không có tác dụng với cấu hình mặc định: lab J12 thấy server vẫn nhận <code>(@P0 nvarchar(4000))</code>. Cách có tác dụng là <code>sendStringParametersAsUnicode=false</code> ở URL, kèm <code>@Nationalized</code> cho mọi cột NVARCHAR.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Cột NVARCHAR đó chưa được đánh dấu <code>@Nationalized</code>, nên Hibernate gán bằng <code>setString</code> và driver gửi <code>varchar</code>; ký tự ngoài bảng mã của collation bị thay bằng <code>?</code> ngay khi chuyển kiểu, và đó là chuyển kiểu hợp lệ nên không có lỗi (lab J12: mất 3 ký tự). Đánh dấu <code>@Nationalized</code> cho field đó, sửa dữ liệu đã hỏng, thêm test ghi rồi đọc lại.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Khi <code>o</code> là proxy Hibernate chưa nạp: đọc thẳng field <code>name</code> của proxy ra <code>null</code> (lab J12), nên <code>equals</code> trả sai hoặc ném NPE. Dùng getter (<code>other.getName()</code>), và nói chung so entity theo id ổn định.</p>
+</details>
+<h2 id="13-thu-tren-may-cua-ban">13. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_db_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --docker-data D:/</code></pre>
+<h2 id="14-hoc-tiep">14. Học tiếp</h2>
+<ul>
+<li><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span>: repository, <code>@EntityGraph</code>, projection.</li>
+<li><span class="ext" title="Có trong repository: docs/sqlserver/integration/jdbc_java.md">SQL Server từ Java</span>: kiểu tham số, timeout, retry deadlock.</li>
+</ul>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>

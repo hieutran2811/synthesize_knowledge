@@ -1,0 +1,421 @@
+<h1 id="jvm-runtime-data-areas-bytecode">JVM Runtime Data Areas &amp; Bytecode</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-knowledge">Tổng quan Java</a> · Học tiếp: <a href="#doc-classloader">ClassLoader</a>, <a href="#doc-gc">GC</a>, <a href="#doc-jit-compiler">JIT</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người viết Java hằng ngày nhưng chưa từng nhìn vào bên trong JVM, muốn hiểu "biến này nằm ở đâu", "vì sao container bị OOMKilled dù <code>-Xmx</code> còn trống", và đọc được một stack trace hay một đoạn bytecode.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Chỉ ra một biến cục bộ, một object, một class và một đoạn code đã biên dịch nằm ở vùng nhớ nào, và vùng nào dùng chung giữa các thread.</li>
+<li>Tính được bộ nhớ tối thiểu một tiến trình Java cần trong container: heap cộng phần ngoài heap.</li>
+<li>Đọc một đoạn <code>javap -c</code> đơn giản và một stack trace, biết mỗi dòng nói gì.</li>
+</ol>
+<p>Bài dùng HotSpot của <strong>JDK 21</strong> (Temurin 21.0.13.1+2) làm chuẩn; con số mặc định lấy từ lab J0 (<code>-XX:+PrintFlagsFinal</code> trong container) và mã nguồn tag <a href="https://github.com/openjdk/jdk21u/tree/jdk-21.0.13+9" target="_blank" rel="noopener"><code>jdk-21.0.13+9</code></a>. Chỗ nào Java 11 khác, bài ghi rõ.</p>
+<p><span id="what-jvm-runtime-data-areas-la-gi"></span>
+<span id="why-hieu-runtime-areas-e-lam-gi"></span></p>
+<h2 id="1-mot-chuong-trinh-java-chay-trong-nhung-vung-nho-nao">1. Một chương trình Java chạy trong những vùng nhớ nào</h2>
+<p>Đặc tả JVM (<a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html#jvms-2.5" target="_blank" rel="noopener">JVMS SE 21 §2.5</a>) định nghĩa sáu vùng dữ liệu lúc chạy. Cách nhớ đơn giản nhất là chia theo câu hỏi "ai được thấy nó":</p>
+<table>
+<thead>
+<tr>
+<th>Vùng</th>
+<th>Riêng từng thread hay dùng chung</th>
+<th>Chứa gì</th>
+<th>Hết chỗ thì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>pc register</strong></td>
+<td>Riêng</td>
+<td>Địa chỉ lệnh bytecode đang chạy</td>
+<td>Không bao giờ hết</td>
+</tr>
+<tr>
+<td><strong>JVM stack</strong></td>
+<td>Riêng</td>
+<td>Một <em>frame</em> cho mỗi lời gọi method: biến cục bộ, toán hạng</td>
+<td><code>StackOverflowError</code></td>
+</tr>
+<tr>
+<td><strong>Native method stack</strong></td>
+<td>Riêng</td>
+<td>Frame của code native (JNI)</td>
+<td><code>StackOverflowError</code></td>
+</tr>
+<tr>
+<td><strong>Heap</strong></td>
+<td>Chung</td>
+<td>Mọi object và mảng</td>
+<td><code>OutOfMemoryError: Java heap space</code></td>
+</tr>
+<tr>
+<td><strong>Method area</strong></td>
+<td>Chung</td>
+<td>Thông tin class, method, code bytecode</td>
+<td><code>OutOfMemoryError: Metaspace</code></td>
+</tr>
+<tr>
+<td><strong>Run-time constant pool</strong></td>
+<td>Chung, theo từng class</td>
+<td>Hằng số và tham chiếu tượng trưng của class</td>
+<td>(nằm trong method area)</td>
+</tr>
+</tbody>
+</table>
+<p>Ví dụ bằng tay với đoạn code này:</p>
+<pre class="highlight"><code class="language-java">class Order { long id; int amount; }
+
+void handle(long id) {            // id: biến cục bộ, nằm trong frame của handle()
+    Order o = new Order();        // o: tham chiếu nằm trong frame; object Order nằm trên heap
+    o.id = id;
+    process(o);                   // gọi process(): thêm một frame mới lên đỉnh stack
+}</code></pre>
+<ul>
+<li><code>id</code> và <code>o</code> là <strong>biến cục bộ</strong>: nằm trong frame của <code>handle()</code> trên stack của thread đang chạy. Thread khác không thấy chúng.</li>
+<li>Object <code>Order</code> nằm trên <strong>heap</strong>. Nó không thuộc về thread nào; ai giữ tham chiếu thì dùng được.</li>
+<li>Thông tin "class <code>Order</code> có hai field <code>id</code>, <code>amount</code>" và bytecode của <code>handle()</code> nằm trong <strong>method area</strong> (HotSpot gọi phần cài đặt của nó là <em>Metaspace</em>).</li>
+</ul>
+<p><strong>Dễ nhầm:</strong></p>
+<ul>
+<li>"Kiểu nguyên thủy nằm trên stack, object nằm trên heap" chỉ đúng với <strong>biến cục bộ</strong>. Field <code>long id</code> của <code>Order</code> là kiểu nguyên thủy nhưng nằm trên heap, bên trong object.</li>
+<li>Đặc tả chỉ nói object được cấp phát trên heap. JIT có thể bỏ hẳn việc cấp phát nếu object không thoát khỏi method (escape analysis, §5.2): lab J4 đo được 0 byte cấp phát sau khi JIT.</li>
+</ul>
+<p><span id="how-java-stack-thread-stack"></span>
+<span id="stack-frame"></span>
+<span id="how-pc-register-program-counter"></span></p>
+<h2 id="2-stack-moi-loi-goi-method-la-mot-frame">2. Stack: mỗi lời gọi method là một frame</h2>
+<p>Mỗi thread có một JVM stack riêng. Gọi một method là đẩy một frame; method trả về (hoặc ném exception ra ngoài) là bỏ frame đó. Một frame có ba phần:</p>
+<table>
+<thead>
+<tr>
+<th>Phần</th>
+<th>Chứa gì</th>
+<th>Ví dụ với <code>handle(42L)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mảng biến cục bộ</td>
+<td><code>this</code> (nếu là instance method), tham số, biến cục bộ</td>
+<td>slot 0 = <code>this</code>, slot 1–2 = <code>id</code> (<code>long</code> chiếm 2 slot), slot 3 = <code>o</code></td>
+</tr>
+<tr>
+<td>Stack toán hạng</td>
+<td>Giá trị tạm khi tính toán</td>
+<td>đẩy <code>o</code>, đẩy <code>id</code>, rồi lệnh <code>putfield</code> lấy cả hai ra</td>
+</tr>
+<tr>
+<td>Tham chiếu tới constant pool</td>
+<td>Để giải tên method, field</td>
+<td><code>process</code>, <code>Order.id</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>pc register</strong> của thread trỏ vào lệnh bytecode đang chạy trong frame trên cùng. Khi thread đang chạy code native, giá trị của nó không xác định (<a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html#jvms-2.5.1" target="_blank" rel="noopener">JVMS §2.5.1</a>).</p>
+<p><span id="stack-size-stackoverflowerror"></span></p>
+<h3 id="21-kich-thuoc-stack-va-stackoverflowerror">2.1 Kích thước stack và <code>StackOverflowError</code></h3>
+<p>Mặc định mỗi thread có <strong>1 MB</strong> stack trên Linux x64 (<code>ThreadStackSize = 1024</code> KB, lab J0, cả JDK 21 lẫn 11). Đệ quy quá sâu làm stack đầy và JVM ném <code>StackOverflowError</code>.</p>
+<p>Phép tính bằng tay: 200 thread × 1 MB = 200 MB không gian địa chỉ dành cho stack. Phần thực sự dùng (RSS) nhỏ hơn nhiều, vì hệ điều hành chỉ cấp trang nhớ khi stack chạm tới. Nhưng 200 MB này là lý do một pool vài nghìn platform thread tốn bộ nhớ đáng kể, và là động lực của virtual thread (<a href="#doc-virtual-threads">Virtual threads</a>).</p>
+<p><strong>Dễ nhầm:</strong> <code>-Xss</code> đổi kích thước stack cho thread mới tạo. Tăng <code>-Xss</code> để "chữa" <code>StackOverflowError</code> chỉ che đi một đệ quy không có điểm dừng.</p>
+<p><span id="how-heap"></span>
+<span id="object-allocation"></span></p>
+<h2 id="3-heap-noi-moi-object-song">3. Heap: nơi mọi object sống</h2>
+<p>Heap là vùng dùng chung lớn nhất. Mọi <code>new</code> (trừ khi JIT loại bỏ được) lấy chỗ ở đây, và GC dọn các object không còn ai tham chiếu (<a href="#doc-gc">GC</a>).</p>
+<h3 id="31-kich-thuoc-heap-mac-inh-trong-container">3.1 Kích thước heap mặc định trong container</h3>
+<p>JDK 21 đọc giới hạn bộ nhớ của container (cgroup) và tính heap từ đó. <strong>Lab J0</strong>, Temurin 21.0.13.1+2, không đặt <code>-Xmx</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Giới hạn container</th>
+<th>Heap tối đa (<code>MaxHeapSize</code>)</th>
+<th>Heap ban đầu (<code>InitialHeapSize</code>)</th>
+<th>GC được chọn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 CPU, 1 GB</td>
+<td>256 MB</td>
+<td>16 MB</td>
+<td>Serial</td>
+</tr>
+<tr>
+<td>1 CPU, 2 GB</td>
+<td>512 MB</td>
+<td>32 MB</td>
+<td>Serial</td>
+</tr>
+<tr>
+<td>2 CPU, 1 GB</td>
+<td>256 MB</td>
+<td>16 MB</td>
+<td>Serial</td>
+</tr>
+<tr>
+<td>2 CPU, 2 GB</td>
+<td>512 MB</td>
+<td>32 MB</td>
+<td>G1</td>
+</tr>
+<tr>
+<td>4 CPU, 8 GB</td>
+<td>2.048 MB</td>
+<td>128 MB</td>
+<td>G1</td>
+</tr>
+</tbody>
+</table>
+<p>Hai quy tắc đọc ra từ bảng, khớp với mã nguồn:</p>
+<ul>
+<li>Heap tối đa = <strong>25%</strong> giới hạn bộ nhớ (<code>MaxRAMPercentage = 25.0</code>, <a href="https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/hotspot/share/gc/shared/gc_globals.hpp" target="_blank" rel="noopener">gc_globals.hpp</a>); heap ban đầu = 1,5625% (<code>InitialRAMPercentage</code>).</li>
+<li>GC được chọn theo "server-class machine" (<a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a>).</li>
+</ul>
+<p>Java 11 (Temurin 11.0.33.1+1) cho <strong>đúng cùng các con số</strong> ở cả năm cấu hình.</p>
+<p><span id="1-jvm-memory-sizing-cho-container-kubernetes"></span></p>
+<h3 id="32-heap-khong-phai-toan-bo-bo-nho-cua-tien-trinh">3.2 Heap không phải toàn bộ bộ nhớ của tiến trình</h3>
+<p>Container bị kernel giết (OOMKilled) theo <strong>tổng</strong> bộ nhớ của tiến trình, không theo heap. Ngoài heap, một JVM còn dùng:</p>
+<table>
+<thead>
+<tr>
+<th>Phần ngoài heap</th>
+<th>Mặc định đo được (lab J0, JDK 21)</th>
+<th>Lớn lên khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metaspace (class, method)</td>
+<td>Không giới hạn (<code>MaxMetaspaceSize</code> = giá trị lớn nhất)</td>
+<td>Nạp nhiều class, sinh class động</td>
+</tr>
+<tr>
+<td>Code cache (code JIT đã biên dịch)</td>
+<td>Dành sẵn 240 MB (<code>ReservedCodeCacheSize</code>)</td>
+<td>Nhiều method nóng</td>
+</tr>
+<tr>
+<td>Stack của các thread</td>
+<td>1 MB mỗi thread</td>
+<td>Nhiều thread</td>
+</tr>
+<tr>
+<td>Cấu trúc của GC, buffer native (<code>ByteBuffer.allocateDirect</code>, NIO, thư viện native)</td>
+<td>—</td>
+<td>Tùy collector và ứng dụng</td>
+</tr>
+</tbody>
+</table>
+<p>Đây là lý do đặt <code>-Xmx</code> bằng đúng giới hạn container là sai: heap đầy thì phần ngoài heap không còn chỗ, và tiến trình bị giết mà không có <code>OutOfMemoryError</code> nào để đọc. Mặc định 25% của JDK là an toàn nhưng thường lãng phí; giá trị hay gặp trong thực tế là <code>-XX:MaxRAMPercentage</code> khoảng 50–75 tùy lượng bộ nhớ ngoài heap của ứng dụng. Con số đó là kinh nghiệm, không phải đặc tả: đo bằng Native Memory Tracking (<code>-XX:NativeMemoryTracking=summary</code> rồi <code>jcmd &lt;pid&gt; VM.native_memory summary</code>) trên chính ứng dụng của bạn trước khi chọn.</p>
+<p><strong>Dễ nhầm:</strong> <code>-XX:MaxRAMPercentage</code> chỉ có tác dụng khi <strong>không</strong> đặt <code>-Xmx</code>. Đặt cả hai thì <code>-Xmx</code> thắng.</p>
+<p><span id="how-method-area-metaspace"></span>
+<span id="java-7-permgen-permanent-generation"></span>
+<span id="java-8-metaspace-native-memory"></span>
+<span id="runtime-constant-pool"></span></p>
+<h2 id="4-method-area-metaspace-va-constant-pool">4. Method area, Metaspace và constant pool</h2>
+<p>Method area giữ thông tin của từng class đã nạp: tên, field, method, bytecode và <strong>run-time constant pool</strong> (bảng hằng số và tham chiếu tượng trưng như "method <code>process</code> của class <code>Service</code>"). Đặc tả không quy định cài đặt.</p>
+<p>Trong HotSpot, từ JDK 8 phần này nằm ở <strong>Metaspace</strong>, cấp phát từ bộ nhớ native; trước đó là <em>PermGen</em> nằm trong heap và có kích thước cố định (<a href="https://openjdk.org/jeps/122" target="_blank" rel="noopener">JEP 122</a>). Hệ quả thực tế:</p>
+<ul>
+<li>Mặc định Metaspace <strong>không có trần</strong>. Một ứng dụng sinh class liên tục (proxy, script engine, classloader bị rò) làm tiến trình lớn dần cho tới khi container bị giết.</li>
+<li>Đặt <code>-XX:MaxMetaspaceSize</code> biến lỗi đó thành <code>OutOfMemoryError: Metaspace</code> có thể chẩn đoán được. Class được dọn khỏi Metaspace chỉ khi <strong>classloader</strong> của nó bị GC thu hồi (<a href="#doc-classloader--5-khi-nao-class-uoc-do-khoi-bo-nho">ClassLoader §5</a>).</li>
+</ul>
+<p><span id="string-pool-string-interning"></span></p>
+<p><strong>String pool</strong> (bảng các chuỗi đã <code>intern()</code>, gồm mọi literal trong code) nằm trong heap của HotSpot hiện đại. <code>intern()</code> thủ công trên dữ liệu người dùng làm bảng này phình; JDK 21 có tùy chọn <code>-XX:+UseStringDeduplication</code> để GC gộp mảng ký tự trùng nhau mà không đổi ngữ nghĩa của <code>==</code>.</p>
+<p><span id="how-native-method-stack-jni"></span></p>
+<p><strong>Native method stack</strong> dùng khi Java gọi code C/C++ qua JNI (hoặc Foreign Function API). Lỗi ở đây thường làm sập cả tiến trình (<code>hs_err_pid*.log</code>), không thành exception Java.</p>
+<p><span id="how-bytecode-intermediate-language"></span>
+<span id="class-file-structure"></span>
+<span id="bytecode-instructions"></span></p>
+<h2 id="5-bytecode-thu-jvm-thuc-su-chay">5. Bytecode: thứ JVM thực sự chạy</h2>
+<p><code>javac</code> biên dịch <code>.java</code> thành <code>.class</code> chứa <strong>bytecode</strong>: lệnh cho một máy ảo dùng stack, không phụ thuộc CPU. Xem bằng <code>javap -c</code>:</p>
+<pre class="highlight"><code class="language-java">static int add(int a, int b) { return a + b; }</code></pre>
+<pre class="highlight"><code class="language-text">static int add(int, int);
+  Code:
+     0: iload_0      // đẩy biến cục bộ slot 0 (a) lên stack toán hạng
+     1: iload_1      // đẩy b
+     2: iadd         // lấy hai giá trị ra, cộng, đẩy kết quả
+     3: ireturn      // trả về giá trị trên đỉnh stack</code></pre>
+<p>Bốn nhóm lệnh hay gặp: nạp/lưu biến (<code>iload</code>, <code>astore</code>), số học (<code>iadd</code>), object (<code>new</code>, <code>getfield</code>, <code>putfield</code>), và gọi method (<code>invokestatic</code>, <code>invokevirtual</code>, <code>invokeinterface</code>, <code>invokespecial</code>, <code>invokedynamic</code>).</p>
+<p><span id="invokedynamic-lambda-implementation"></span></p>
+<p><code>invokedynamic</code> cho phép quyết định <em>cách gọi</em> lúc chạy. <code>javac</code> dùng nó cho lambda (lần đầu chạy, JVM sinh một class cài đặt interface) và cho nối chuỗi từ JDK 9 (<a href="https://openjdk.org/jeps/280" target="_blank" rel="noopener">JEP 280</a>). Vì vậy lambda đầu tiên của một kiểu chạy chậm hơn các lần sau.</p>
+<h3 id="51-tu-bytecode-toi-ma-may">5.1 Từ bytecode tới mã máy</h3>
+<p>JVM bắt đầu bằng cách <strong>thông dịch</strong> bytecode. Method chạy đủ nhiều thì JIT biên dịch nó sang mã máy: lab J4 thấy method nóng được C1 biên dịch ở tier 3 rồi C2 ở tier 4 (<a href="#doc-jit-compiler">JIT</a>). Mã máy nằm trong <strong>code cache</strong>, ngoài heap.</p>
+<h3 id="52-mot-object-ton-bao-nhieu-byte">5.2 Một object tốn bao nhiêu byte</h3>
+<p>Lab J4 tắt escape analysis để buộc JVM cấp phát thật: 10 triệu lần <code>new Point(x, y)</code> (record có hai <code>int</code>) tốn <strong>240.000.000 byte</strong>, tức <strong>24 byte</strong> mỗi object. Cách hiểu con số đó trên HotSpot 64-bit với compressed oops (mặc định bật khi heap dưới 32 GB; lab J0 đo <code>UseCompressedOops = true</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Phần</th>
+<th>Byte</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Header (mark word 8 + con trỏ class nén 4)</td>
+<td>12</td>
+</tr>
+<tr>
+<td>Hai field <code>int</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td>Đệm để chia hết cho 8</td>
+<td>4</td>
+</tr>
+<tr>
+<td><strong>Tổng</strong></td>
+<td><strong>24</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Bảng chia nhỏ là cách tính phổ biến của HotSpot, dùng để giải thích con số 24 đo được; muốn xem layout chính xác của một class cụ thể, dùng thư viện JOL (Java Object Layout). Bài học thực dụng: một <code>Integer</code> đóng gói tốn khoảng 16 byte để giữ 4 byte dữ liệu, nên <code>List&lt;Integer&gt;</code> một triệu phần tử nặng gấp nhiều lần <code>int[]</code>.</p>
+<p><span id="how-reading-stack-traces"></span></p>
+<h2 id="6-oc-stack-trace">6. Đọc stack trace</h2>
+<p>Stack trace là ảnh chụp các frame của thread tại lúc exception được tạo:</p>
+<pre class="highlight"><code class="language-text">java.lang.IllegalStateException: order 42 has no items
+    at com.shop.OrderService.validate(OrderService.java:88)     ← frame trên cùng: nơi ném
+    at com.shop.OrderService.place(OrderService.java:41)
+    at com.shop.OrderController.create(OrderController.java:27)
+    ...
+Caused by: java.sql.SQLException: ...                            ← exception gốc được bọc lại
+    at ...</code></pre>
+<p>Đọc từ trên xuống: dòng đầu là nơi exception được <strong>tạo</strong>, các dòng dưới là ai đã gọi tới đó. Khối <code>Caused by:</code> là exception gốc; nguyên nhân thật thường nằm ở khối <code>Caused by</code> cuối cùng.</p>
+<p><strong>Dễ nhầm:</strong> stack trace có thể <strong>rỗng</strong>. HotSpot có tối ưu <code>OmitStackTraceInFastThrow</code> (mặc định bật): khi cùng một chỗ ném <code>NullPointerException</code> hay <code>ArithmeticException</code> rất nhiều lần và đã được JIT biên dịch, JVM ném lại một exception dựng sẵn không có stack trace. Lab J6: 200.000 lần NPE ở cùng một dòng, 142.658 lần không có stack trace; lần đầu không có stack trace là lần thứ 3.073 (run r1 in chỉ số đếm từ 0: <code>first_empty_at=3072</code>); sau đó phần lớn (không phải tất cả) lần ném không có stack trace; chạy với <code>-XX:-OmitStackTraceInFastThrow</code> thì không lần nào rỗng. Log production đầy <code>NullPointerException</code> mà không có dòng <code>at ...</code> nào là dấu hiệu này: tìm lần xuất hiện <strong>đầu tiên</strong> của lỗi trong log.</p>
+<p><span id="components-runtime-areas-summary"></span></p>
+<h2 id="7-vi-sao-thiet-ke-nhu-vay">7. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do được công bố</th>
+<th>Suy luận của tác giả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stack riêng cho từng thread</td>
+<td>JVMS: mỗi thread có JVM stack riêng, tạo cùng lúc với thread</td>
+<td>Không cần đồng bộ khi đọc ghi biến cục bộ, nên biến cục bộ luôn an toàn với thread</td>
+</tr>
+<tr>
+<td>Heap dùng chung, có GC</td>
+<td>JVMS: heap tạo lúc JVM khởi động và được quản lý tự động</td>
+<td>Đổi lấy việc không phải giải phóng tay; cái giá là pause và chi phí CPU của GC</td>
+</tr>
+<tr>
+<td>Metaspace thay PermGen</td>
+<td>JEP 122: bỏ giới hạn cố định khó chọn của PermGen</td>
+<td>Đổi lỗi "PermGen đầy" khó lường thành tăng bộ nhớ native, nên cần trần ở mức container</td>
+</tr>
+<tr>
+<td>Bytecode dựa trên stack</td>
+<td>Đặc tả: bộ lệnh độc lập phần cứng</td>
+<td>Dễ sinh và dễ kiểm chứng; hiệu năng đến từ JIT, không từ bộ lệnh</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-hong-o-vung-nao-thi-thay-gi">8. Hỏng ở vùng nào thì thấy gì</h2>
+<table>
+<thead>
+<tr>
+<th>Hiện tượng</th>
+<th>Vùng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Bước đầu tiên</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>StackOverflowError</code></td>
+<td>Stack</td>
+<td>Đệ quy không dừng, vòng gọi giữa hai bean</td>
+<td>Đọc các frame lặp lại trong stack trace</td>
+</tr>
+<tr>
+<td><code>OutOfMemoryError: Java heap space</code></td>
+<td>Heap</td>
+<td>Giữ tham chiếu quá lâu (cache không giới hạn, collection tĩnh), heap quá nhỏ</td>
+<td>Heap dump (<code>-XX:+HeapDumpOnOutOfMemoryError</code>)</td>
+</tr>
+<tr>
+<td><code>OutOfMemoryError: Metaspace</code></td>
+<td>Metaspace</td>
+<td>Classloader bị rò, sinh class liên tục</td>
+<td><code>jcmd &lt;pid&gt; VM.classloader_stats</code></td>
+</tr>
+<tr>
+<td><code>OutOfMemoryError: unable to create native thread</code></td>
+<td>Ngoài heap, giới hạn của OS</td>
+<td>Quá nhiều thread</td>
+<td>Đếm thread (<code>jcmd &lt;pid&gt; Thread.print</code>)</td>
+</tr>
+<tr>
+<td>Container bị OOMKilled, không có log OOM</td>
+<td>Tổng tiến trình</td>
+<td><code>-Xmx</code> quá sát giới hạn, bộ nhớ ngoài heap lớn</td>
+<td>Native Memory Tracking</td>
+</tr>
+<tr>
+<td>Log đầy NPE không có stack trace</td>
+<td>—</td>
+<td><code>OmitStackTraceInFastThrow</code></td>
+<td>Tìm lần xuất hiện đầu tiên</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world-usage-production"></span>
+<span id="2-diagnose-memory-leak-voi-jmap-mat"></span>
+<span id="3-bytecode-instrumentation-apm-agents"></span></p>
+<h2 id="9-trong-production">9. Trong production</h2>
+<ul>
+<li><strong>Đặt trần cho mọi vùng lớn:</strong> heap (<code>-XX:MaxRAMPercentage</code> hoặc <code>-Xmx</code>), Metaspace (<code>-XX:MaxMetaspaceSize</code>), và để khoảng trống cho phần còn lại.</li>
+<li><strong>Luôn bật heap dump khi OOM</strong> và ghi ra volume có đủ chỗ: <code>-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps</code>. Phân tích bằng Eclipse MAT, nhìn vào "dominator tree" để thấy object nào giữ phần lớn heap.</li>
+<li><strong>Agent APM</strong> (OpenTelemetry Java agent và tương tự) sửa bytecode lúc class được nạp (<code>java.lang.instrument</code>). Chúng làm tăng Metaspace và thời gian khởi động; tính vào ngân sách bộ nhớ.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Java 11 khác gì</p>
+<p>Với các vùng nhớ trong bài, Java 11 giống Java 21: lab J0 cho cùng heap mặc định, cùng GC được chọn và cùng <code>ThreadStackSize</code> ở cả năm cấu hình container. Khác biệt lớn nằm ở phần khác: Java 21 có virtual thread (stack nằm trên heap, nhỏ và co giãn), generational ZGC, và record (giúp viết <code>Point</code> ở §5.2 gọn hơn).</p>
+</div>
+<h2 id="10-tu-giai-thich-theo-feynman">10. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Một thread gọi <code>handle(42L)</code> ở §1 và giữa chừng thread khác đọc <code>o.id</code>. Có thể không? Vì sao?</li>
+<li>Container giới hạn 2 GB, ứng dụng không đặt <code>-Xmx</code>. Heap tối đa bao nhiêu, GC nào được chọn, và đổi thành 1 CPU thì sao?</li>
+<li>Đồng nghiệp đặt <code>-Xmx2g</code> cho container 2 GB "để tận dụng hết". Điều gì có thể xảy ra, và vì sao log ứng dụng không có gì?</li>
+<li><code>List&lt;Integer&gt;</code> một triệu phần tử so với <code>int[]</code> một triệu phần tử: ước lượng bộ nhớ mỗi cái.</li>
+<li>Log production toàn <code>java.lang.NullPointerException</code> không kèm dòng <code>at</code>. Giải thích và cách tìm chỗ lỗi.</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §1, §2 · câu 2 → §3.1 · câu 3 → §3.2 · câu 4 → §5.2 · câu 5 → §6.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Biến <code>o</code> nằm trong frame của thread đầu, thread khác <strong>không thấy biến đó</strong>. Nhưng object <code>Order</code> nằm trên heap: nếu thread đầu chuyển tham chiếu cho thread khác (đưa vào hàng đợi, field dùng chung) thì thread kia đọc được <code>o.id</code>. Thấy giá trị mới hay cũ là chuyện của Java Memory Model (<a href="#doc-memory-model">JMM</a>).</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Heap tối đa 512 MB (25% của 2 GB), heap ban đầu 32 MB. Với 2 CPU và 2 GB, máy đạt "server-class" nên JVM chọn <strong>G1</strong>. Đổi thành 1 CPU thì heap vẫn 512 MB nhưng GC thành <strong>Serial</strong> (lab J0), vì quy tắc server-class cần ít nhất 2 CPU.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Heap được phép lớn tới 2 GB, bằng toàn bộ giới hạn. Metaspace, code cache, stack của thread và buffer native cần thêm vài trăm MB, nên khi heap lớn lên, tổng tiến trình vượt 2 GB và kernel giết tiến trình (OOMKilled). JVM bị giết từ bên ngoài nên không kịp ghi <code>OutOfMemoryError</code>. Chọn heap nhỏ hơn giới hạn và đo phần ngoài heap bằng Native Memory Tracking.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p><code>int[]</code>: khoảng 4 MB (4 byte mỗi phần tử cộng header nhỏ). <code>List&lt;Integer&gt;</code>: mỗi <code>Integer</code> khoảng 16 byte (12 header + 4 dữ liệu), cộng một tham chiếu 4 byte trong mảng nội bộ của <code>ArrayList</code> (compressed oops), tức khoảng 20 MB, gấp khoảng 5 lần. Giá trị từ -128 tới 127 được lấy từ cache <code>Integer</code> nên không tạo object mới, nhưng dữ liệu thực tế thường vượt khoảng đó.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p><code>OmitStackTraceInFastThrow</code>: sau khi một chỗ ném NPE đã nóng và được JIT biên dịch, JVM ném exception dựng sẵn không có stack trace (lab J6: lần đầu ở lần thứ 3.073, sau đó phần lớn các lần ném). Tìm lần xuất hiện <strong>đầu tiên</strong> của lỗi trong log (lúc đó stack trace còn đầy đủ), hoặc chạy với <code>-XX:-OmitStackTraceInFastThrow</code> trong lúc điều tra.</p>
+</details>
+<h2 id="11-thu-tren-may-cua-ban">11. Thử trên máy của bạn</h2>
+<p>Lab của topic: <span class="ext" title="Có trong repository: docs/java/labs/run_lab.py"><code>docs/java/labs/run_lab.py</code></span>, chạy các chương trình trong <code>docs/java/labs/java/</code> trên image <code>eclipse-temurin:21-jdk</code> và <code>eclipse-temurin:11-jdk</code>:</p>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only J0,J4,J6</code></pre>
+<p>Tự thử nhanh:</p>
+<pre class="highlight"><code class="language-bash">docker run --rm --cpus=1 --memory=1g eclipse-temurin:21-jdk java -XX:+PrintFlagsFinal -version | grep -E "MaxHeapSize|UseSerialGC|UseG1GC"
+javap -c -p YourClass.class        # xem bytecode</code></pre>
+<h2 id="12-hoc-tiep">12. Học tiếp</h2>
+<ul>
+<li><a href="#doc-classloader">ClassLoader</a>: class vào method area thế nào, và vì sao classloader rò làm Metaspace phình.</li>
+<li><a href="#doc-gc">GC</a>: heap được dọn ra sao, chọn collector nào.</li>
+<li><a href="#doc-jit-compiler">JIT</a>: bytecode thành mã máy, escape analysis.</li>
+<li><a href="#doc-memory-model">Java Memory Model</a>: object trên heap được nhìn thấy giữa các thread khi nào.</li>
+</ul>
+<p><span id="ghi-chu-jvm-deep-dive-hoan-thanh"></span></p>

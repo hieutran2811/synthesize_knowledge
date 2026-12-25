@@ -1,0 +1,396 @@
+<h1 id="concurrency-nang-cao-forkjoin-lock-free-va-cac-mau-an-toan">Concurrency nâng cao: ForkJoin, lock-free và các mẫu an toàn</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-concurrency">Concurrency</a>, <a href="#doc-memory-model">Java Memory Model</a> · Học tiếp: <a href="#doc-virtual-threads">Virtual threads</a>, <a href="#doc-performance-tuning">Performance tuning</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã dùng thành thạo <code>ExecutorService</code> và khóa, giờ cần hiểu những gì bên dưới: CAS và vì sao <code>LongAdder</code> nhanh hơn <code>AtomicLong</code>, ForkJoin và <code>parallelStream</code>, <code>ThreadLocal</code> rò bộ nhớ ra sao, và cách thiết kế để khỏi cần khóa.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Giải thích compare-and-swap, vòng thử lại, và vấn đề ABA.</li>
+<li>Chọn giữa <code>AtomicLong</code>, <code>LongAdder</code> và khóa dựa trên mức tranh chấp, có số đo.</li>
+<li>Dùng ForkJoin và <code>parallelStream</code> đúng chỗ, và tránh rò bộ nhớ qua <code>ThreadLocal</code> trong pool.</li>
+</ol>
+<p>Số đo lấy từ lab <strong>J8</strong> và <strong>J9</strong> (Temurin 21.0.13.1+2, container 4 CPU).</p>
+<p><span id="concurrency-advanced-forkjoin-lock-free-patterns"></span>
+<span id="what-advanced-concurrency-giai-quyet-ieu-gi"></span></p>
+<h2 id="1-ba-cach-e-nhieu-thread-cung-sua-mot-thu">1. Ba cách để nhiều thread cùng sửa một thứ</h2>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Ý tưởng</th>
+<th>Khi tranh chấp cao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Khóa</td>
+<td>Chỉ một thread vào vùng găng, các thread khác chờ</td>
+<td>Thread chờ, có thể bị đưa ra khỏi CPU</td>
+</tr>
+<tr>
+<td>Lock-free (CAS)</td>
+<td>Ai cũng thử sửa; ai thua thì thử lại</td>
+<td>Nhiều lần thử lại, CPU tốn cho việc vô ích</td>
+</tr>
+<tr>
+<td>Chia nhỏ (striping)</td>
+<td>Mỗi thread sửa một ô riêng, gộp lại khi đọc</td>
+<td>Gần như không tranh chấp</td>
+</tr>
+<tr>
+<td>Không chia sẻ</td>
+<td>Dữ liệu bất biến, hoặc mỗi thread giữ phần của mình</td>
+<td>Không có tranh chấp</td>
+</tr>
+</tbody>
+</table>
+<p><span id="how-lock-free-programming-lap-trinh-khong-dung-khoa-loai-tru"></span>
+<span id="cas-compare-and-swap-so-sanh-va-hoan-oi-pattern"></span></p>
+<h2 id="2-compare-and-swap">2. Compare-and-swap</h2>
+<p>CAS là một lệnh nguyên tử của CPU: "nếu giá trị hiện tại bằng <code>expected</code> thì đặt thành <code>new</code>, trả về thành công; nếu không thì không làm gì". Các phép cập nhật tùy ý (<code>updateAndGet</code>, <code>accumulateAndGet</code>, hay code tự viết bằng <code>compareAndSet</code>) dùng CAS trong một vòng thử lại:</p>
+<pre class="highlight"><code class="language-java">long cur, next;
+do {
+    cur = value.get();               // đọc
+    next = f(cur);                   // tính
+} while (!value.compareAndSet(cur, next));   // thua (ai đó đã đổi) thì đọc lại, thử lại</code></pre>
+<p>Riêng phép cộng thì không cần vòng: <code>AtomicLong.incrementAndGet()</code> gọi <code>Unsafe.getAndAddLong</code>, một method <code>@IntrinsicCandidate</code> (<a href="https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/util/concurrent/atomic/AtomicLong.java" target="_blank" rel="noopener">AtomicLong.java</a>): JIT thay nó bằng lệnh cộng nguyên tử của CPU: trên x86 (như lab) là một lệnh <code>lock xadd</code>, không bao giờ "thất bại"; trên ARM có phần mở rộng LSE cũng là một lệnh, còn ARMv8.0 không có LSE thì là một vòng load-linked/store-conditional có thể thử lại. Dù vậy, khi nhiều thread cùng sửa <strong>một ô nhớ</strong>, mỗi lệnh nguyên tử phải giành quyền sở hữu độc quyền dòng cache (<em>cache line</em>: khối bộ nhớ nhỏ, thường 64 byte, mà CPU chép vào cache riêng của mỗi nhân) chứa ô đó. Dòng cache bị chuyền qua lại giữa các nhân, và mỗi lần chuyền chậm hơn nhiều so với cộng vào cache riêng. Đó là cái giá đo được ở §3, chứ không phải số lần thử lại.</p>
+<p><span id="aba-problem-van-e-trang-thai-oi-roi-quay-lai-gia-tri-cu"></span></p>
+<p><strong>Vấn đề ABA:</strong> thread 1 đọc A; thread 2 đổi A→B→A; thread 1 CAS thành công vì giá trị "vẫn là A", dù trạng thái đã đổi giữa chừng. Với số đếm thì vô hại; với cấu trúc dữ liệu liên kết (stack lock-free, tái dùng node) thì sai. Cách chữa: kèm số phiên bản (<code>AtomicStampedReference</code>), hoặc không tái dùng node.</p>
+<p><span id="lock-free-stack-implementation"></span></p>
+<p>Viết cấu trúc lock-free đúng là việc của chuyên gia và cần kiểm thử bằng công cụ như jcstress (<a href="#doc-memory-model--11-kiem-thu-code-a-luong">JMM §11</a>). Mã ứng dụng nên dùng các lớp có sẵn: <code>ConcurrentHashMap</code>, <code>ConcurrentLinkedQueue</code>, <code>Atomic*</code>, <code>LongAdder</code>.</p>
+<h2 id="3-longadder-chia-nho-e-het-tranh-chap">3. <code>LongAdder</code>: chia nhỏ để hết tranh chấp</h2>
+<p><code>LongAdder</code> giữ một nhóm ô đếm; dưới tranh chấp, mỗi thread cộng vào một ô khác nhau, <code>sum()</code> cộng các ô lại (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/atomic/LongAdder.html" target="_blank" rel="noopener"><code>LongAdder</code></a>).</p>
+<p><strong>Lab J9,</strong> 8 thread, mỗi thread tăng 5 triệu lần (tổng 40 triệu), container 4 CPU, ba lần đo:</p>
+<table>
+<thead>
+<tr>
+<th>Bộ đếm</th>
+<th>Lần 1</th>
+<th>Lần 2</th>
+<th>Lần 3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AtomicLong</code></td>
+<td>697 ms</td>
+<td>539 ms</td>
+<td>519 ms</td>
+</tr>
+<tr>
+<td><strong><code>LongAdder</code></strong></td>
+<td><strong>221 ms</strong></td>
+<td><strong>184 ms</strong></td>
+<td><strong>185 ms</strong></td>
+</tr>
+<tr>
+<td><code>synchronized</code></td>
+<td>1.662 ms</td>
+<td>1.491 ms</td>
+<td>358 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Cả ba đều cho đúng 40 triệu. <code>LongAdder</code> nhanh khoảng 3 lần so với <code>AtomicLong</code> ở cả ba lần. Cột <code>synchronized</code> dao động mạnh (lần 3 nhanh hơn hẳn): kết quả của khóa phụ thuộc nhiều vào cách lập lịch thread trong lần chạy, nên chỉ đọc nó như "thường chậm nhất và khó đoán". Đây là phép đo không dùng JMH, chỉ đọc như tỉ lệ (<a href="#doc-jit-compiler--5-o-hieu-nang-java-cho-ung">JIT §5</a>).</p>
+<table>
+<thead>
+<tr>
+<th>Dùng</th>
+<th>Khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LongAdder</code></td>
+<td>Nhiều thread cùng cộng, ít khi đọc (metric, bộ đếm request)</td>
+</tr>
+<tr>
+<td><code>AtomicLong</code></td>
+<td>Cần giá trị chính xác ngay sau mỗi lần cộng, hoặc cần CAS (sinh ID tuần tự)</td>
+</tr>
+<tr>
+<td>Khóa</td>
+<td>Cập nhật nhiều biến phải nhất quán với nhau</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong> <code>LongAdder.sum()</code> không phải ảnh chụp nguyên tử: nếu các thread vẫn đang cộng, tổng trả về có thể chưa gồm những lần cộng đang diễn ra. Đủ cho metric, không đủ cho "cấp số thứ tự duy nhất".</p>
+<p><span id="how-forkjoin-framework-java-7"></span>
+<span id="work-stealing-algorithm-thuat-toan-anh-cap-cong-viec"></span>
+<span id="recursivetask-co-ket-qua"></span>
+<span id="recursiveaction-khong-co-ket-qua"></span>
+<span id="1-forkjoin-parallel-report-generation"></span></p>
+<h2 id="4-forkjoin-va-work-stealing">4. ForkJoin và work stealing</h2>
+<p><code>ForkJoinPool</code> dành cho việc <strong>tính toán</strong> chia đôi được: một tác vụ lớn tự chia thành hai, đẩy một nửa vào hàng đợi của mình, làm nửa kia, rồi gộp. Mỗi worker có hàng đợi riêng; worker rảnh <strong>lấy trộm</strong> việc từ đuôi hàng đợi của worker khác. Nhờ vậy tải tự cân bằng mà không cần một hàng đợi trung tâm bị tranh chấp (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ForkJoinPool.html" target="_blank" rel="noopener"><code>ForkJoinPool</code></a>).</p>
+<pre class="highlight"><code class="language-java">class Sum extends RecursiveTask&lt;Long&gt; {
+    final long[] a; final int lo, hi;
+    Sum(long[] a, int lo, int hi) { this.a = a; this.lo = lo; this.hi = hi; }
+    protected Long compute() {
+        if (hi - lo &lt;= 10_000) { long s = 0; for (int i = lo; i &lt; hi; i++) s += a[i]; return s; }  // đủ nhỏ: làm luôn
+        int mid = (lo + hi) &gt;&gt;&gt; 1;
+        Sum left = new Sum(a, lo, mid); left.fork();            // đẩy nửa trái cho người khác lấy
+        return new Sum(a, mid, hi).compute() + left.join();     // tự làm nửa phải, rồi chờ nửa trái
+    }
+}</code></pre>
+<p><code>RecursiveTask</code> trả kết quả, <code>RecursiveAction</code> thì không. Ngưỡng "đủ nhỏ" quyết định hiệu năng: quá nhỏ thì chi phí chia vượt lợi ích.</p>
+<p><span id="parallel-stream-dung-forkjoinpool"></span></p>
+<h3 id="41-parallelstream-chay-tren-common-pool">4.1 <code>parallelStream()</code> chạy trên common pool</h3>
+<p><code>parallelStream()</code> dùng <code>ForkJoinPool.commonPool()</code> (mặc định số CPU trừ 1 thread, tối thiểu 1) <strong>cộng với chính thread gọi</strong>: thread gọi cũng nhận việc. <strong>Lab J14,</strong> 20 phần tử, mỗi phần tử 200 ms:</p>
+<table>
+<thead>
+<tr>
+<th>Container</th>
+<th>Thread tham gia</th>
+<th>Thời gian</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 CPU</td>
+<td>2 (<code>main</code> + 1 worker)</td>
+<td>2.002 ms</td>
+</tr>
+<tr>
+<td>2 CPU</td>
+<td>2 (<code>main</code> + 1 worker)</td>
+<td>2.002 ms</td>
+</tr>
+<tr>
+<td>4 CPU</td>
+<td>4 (<code>main</code> + 3 worker)</td>
+<td>1.001 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Hệ quả:</p>
+<ul>
+<li>Trên container 2 CPU, <code>parallelStream</code> chạy 2 luồng song song, tức dùng được cả 2 CPU; trên 1 CPU thì 2 luồng tranh 1 CPU.</li>
+<li>Từ 3 CPU, <code>parallelStream</code> và <code>CompletableFuture.supplyAsync</code> không truyền executor dùng chung pool này; một thao tác chặn I/O trong <code>parallelStream</code> làm chậm tất cả. (Trên 1–2 CPU, <code>supplyAsync</code> không dùng common pool mà tạo một thread mỗi tác vụ, <a href="#doc-concurrency--4-completablefuture-ghep-cac-viec-bat-ong-bo">Concurrency §4</a>.)</li>
+<li><code>parallelStream</code> đáng dùng khi dữ liệu lớn, phép tính nặng CPU, không chặn, và nguồn dữ liệu chia đôi dễ (<code>ArrayList</code>, mảng; <code>LinkedList</code> chia rất kém).</li>
+</ul>
+<p><span id="how-threadlocal-deep-dive"></span>
+<span id="2-threadlocal-cho-request-context"></span>
+<span id="memory-leak-trong-thread-pool"></span>
+<span id="inheritablethreadlocal"></span></p>
+<h2 id="5-threadlocal">5. <code>ThreadLocal</code></h2>
+<p><code>ThreadLocal&lt;T&gt;</code> cho mỗi thread một bản giá trị riêng; giá trị được lưu trong chính object <code>Thread</code> (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ThreadLocal.html" target="_blank" rel="noopener"><code>ThreadLocal</code></a>). Dùng cho ngữ cảnh request (tenant, user, trace id) hay object không an toàn với thread như <code>SimpleDateFormat</code>.</p>
+<p><strong>Rò bộ nhớ trong pool:</strong> thread trong pool sống suốt đời ứng dụng, nên giá trị <code>ThreadLocal</code> không bao giờ được dọn trừ khi gọi <code>remove()</code>. Tệ hơn, request sau chạy trên cùng thread sẽ <strong>thấy ngữ cảnh của request trước</strong> (tenant của khách khác) nếu code quên đặt lại. Luôn dọn trong <code>finally</code>:</p>
+<pre class="highlight"><code class="language-java">TENANT.set(tenantId);
+try { handle(request); }
+finally { TENANT.remove(); }</code></pre>
+<p><code>InheritableThreadLocal</code> sao giá trị sang thread con <strong>lúc tạo thread</strong>. Với pool, thread được tạo trước khi request đến, nên giá trị "kế thừa" là của request đầu tiên tạo ra thread đó: gần như luôn sai. Truyền ngữ cảnh qua tham số, hoặc bọc tác vụ để đặt và dọn ngữ cảnh. Với virtual thread, xem <a href="#doc-virtual-threads--5-threadlocal-va-virtual-thread">Virtual threads §5</a>.</p>
+<p><span id="how-thread-safety-patterns"></span>
+<span id="1-immutable-object-safest"></span>
+<span id="2-thread-confinement"></span>
+<span id="3-safe-publication-patterns"></span>
+<span id="4-immutable-object-volatile-reference-pattern"></span></p>
+<h2 id="6-thiet-ke-e-khoi-can-khoa">6. Thiết kế để khỏi cần khóa</h2>
+<table>
+<thead>
+<tr>
+<th>Mẫu</th>
+<th>Ý tưởng</th>
+<th>Ví dụ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Bất biến</strong></td>
+<td>Object không đổi sau khi tạo, mọi field <code>final</code></td>
+<td><code>record</code>, <code>List.of(...)</code>, <code>String</code></td>
+</tr>
+<tr>
+<td><strong>Giam trong thread</strong></td>
+<td>Chỉ một thread chạm vào dữ liệu</td>
+<td>Biến cục bộ; một consumer duy nhất của hàng đợi</td>
+</tr>
+<tr>
+<td><strong>Bất biến + tham chiếu volatile</strong></td>
+<td>Thay cả object khi cần đổi, công bố bằng <code>volatile</code>/<code>AtomicReference</code></td>
+<td>Cấu hình được nạp lại: <code>config.set(newConfig)</code></td>
+</tr>
+<tr>
+<td><strong>Công bố an toàn</strong></td>
+<td>Năm cách ở <a href="#doc-memory-model--5-cong-bo-an-toan-mot-object">JMM §5</a></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Mẫu thứ ba rất hữu ích: người đọc luôn thấy một cấu hình <strong>trọn vẹn</strong> (cũ hoặc mới), không bao giờ thấy nửa này nửa kia, và không cần khóa khi đọc.</p>
+<p><span id="how-advanced-completablefuture"></span></p>
+<h2 id="7-completablefuture-nang-cao">7. <code>CompletableFuture</code> nâng cao</h2>
+<table>
+<thead>
+<tr>
+<th>Cần</th>
+<th>API</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chạy nhiều việc, chờ tất cả</td>
+<td><code>CompletableFuture.allOf(a, b, c)</code></td>
+</tr>
+<tr>
+<td>Lấy kết quả đầu tiên</td>
+<td><code>anyOf</code></td>
+</tr>
+<tr>
+<td>Xử lý lỗi</td>
+<td><code>exceptionally</code>, <code>handle</code>, <code>whenComplete</code></td>
+</tr>
+<tr>
+<td>Giới hạn thời gian</td>
+<td><code>orTimeout</code>, <code>completeOnTimeout</code> (từ JDK 9)</td>
+</tr>
+</tbody>
+</table>
+<p>Ba lỗi hay gặp: quên truyền executor (chạy trên common pool từ 3 CPU, hoặc mỗi tác vụ một thread mới trên 1–2 CPU, §4.1); gọi <code>join()</code> trong callback (chặn thread của pool); và exception bị bọc trong <code>CompletionException</code>, nên <code>catch</code> sai kiểu không bắt được (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html" target="_blank" rel="noopener"><code>CompletableFuture</code></a>).</p>
+<p><span id="how-phaser-java-7"></span>
+<span id="how-exchanger"></span>
+<span id="how-flow-api-reactive-streams-java-9"></span>
+<span id="components-concurrency-tools-summary"></span>
+<span id="internals"></span></p>
+<h2 id="8-cong-cu-it-gap">8. Công cụ ít gặp</h2>
+<table>
+<thead>
+<tr>
+<th>Công cụ</th>
+<th>Dùng khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Phaser</code></td>
+<td>Như <code>CyclicBarrier</code> nhưng số bên tham gia thay đổi theo thời gian</td>
+</tr>
+<tr>
+<td><code>Exchanger</code></td>
+<td>Hai thread đổi buffer cho nhau (đầy lấy rỗng)</td>
+</tr>
+<tr>
+<td><code>Flow</code> (JDK 9)</td>
+<td>Các interface Reactive Streams chuẩn (<code>Publisher</code>, <code>Subscriber</code>) có backpressure; thư viện reactive cài đặt chúng</td>
+</tr>
+</tbody>
+</table>
+<p><span id="how-deadlock-prevention-strategies"></span>
+<span id="3-rate-limiter-voi-semaphore"></span></p>
+<h2 id="9-phong-deadlock-va-gioi-han-tai-nguyen">9. Phòng deadlock và giới hạn tài nguyên</h2>
+<ul>
+<li><strong>Thứ tự khóa cố định</strong>, <strong>không gọi code lạ khi giữ khóa</strong>, <strong><code>tryLock</code> với timeout</strong> (<a href="#doc-concurrency--8-deadlock-livelock-starvation">Concurrency §8</a>). Lab J9 cho thấy deadlock của <code>synchronized</code> được <code>ThreadMXBean.findDeadlockedThreads()</code> phát hiện (2 thread); deadlock giữa các <code>ReentrantLock</code> cũng được phát hiện qua cùng API (method này bao cả <em>ownable synchronizers</em>, <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.management/java/lang/management/ThreadMXBean.html" target="_blank" rel="noopener"><code>ThreadMXBean</code></a>).</li>
+<li><strong>Giới hạn số lời gọi đồng thời</strong> tới một tài nguyên bằng <code>Semaphore</code>:</li>
+</ul>
+<pre class="highlight"><code class="language-java">private final Semaphore permits = new Semaphore(20);
+Response call(Request r) throws InterruptedException {
+    if (!permits.tryAcquire(500, TimeUnit.MILLISECONDS)) throw new Busy();   // từ chối nhanh thay vì xếp hàng vô hạn
+    try { return client.send(r); } finally { permits.release(); }
+}</code></pre>
+<p><span id="trade-offs"></span></p>
+<h2 id="10-vi-sao-thiet-ke-nhu-vay-va-trade-off">10. Vì sao thiết kế như vậy, và trade-off</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do được công bố</th>
+<th>Suy luận của tác giả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LongAdder</code> tách khỏi <code>AtomicLong</code></td>
+<td>Javadoc: thông lượng cao hơn dưới tranh chấp, tốn thêm bộ nhớ</td>
+<td>Đổi tính nhất quán tức thời của <code>sum()</code> lấy tốc độ ghi</td>
+</tr>
+<tr>
+<td>Common pool dùng chung</td>
+<td>Javadoc <code>ForkJoinPool</code>: pool tĩnh cho mọi tác vụ không chỉ định pool</td>
+<td>Tiện, nhưng biến một thao tác chặn thành vấn đề toàn ứng dụng</td>
+</tr>
+<tr>
+<td><code>ThreadLocal</code> lưu trong <code>Thread</code></td>
+<td>Javadoc</td>
+<td>Đọc nhanh, không khóa; cái giá là vòng đời gắn với thread, rò trong pool</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world-usage-production"></span></p>
+<h2 id="11-bang-chan-oan">11. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Hướng xử lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU cao, bộ đếm metric là điểm nóng trong profile</td>
+<td><code>AtomicLong</code> bị tranh chấp</td>
+<td><code>LongAdder</code> (lab J9: nhanh khoảng 3 lần)</td>
+</tr>
+<tr>
+<td>Request thấy dữ liệu của tenant khác</td>
+<td><code>ThreadLocal</code> không được <code>remove()</code> trong pool</td>
+<td>Dọn trong <code>finally</code></td>
+</tr>
+<tr>
+<td>Heap tăng theo số thread của pool</td>
+<td>Giá trị lớn trong <code>ThreadLocal</code></td>
+<td>Như trên</td>
+</tr>
+<tr>
+<td><code>parallelStream</code> nhanh hơn ít trên production</td>
+<td>Container ít CPU: chỉ thread gọi + (số CPU − 1) worker (lab J14: 2 luồng trên 2 CPU)</td>
+<td>Kiểm số CPU; đo trước khi dùng</td>
+</tr>
+<tr>
+<td>Mọi việc bất đồng bộ cùng chậm</td>
+<td>I/O chặn trên common pool</td>
+<td>Executor riêng cho I/O</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Java 11 khác gì</p>
+<p>Các lớp trong bài đều có từ Java 8 hoặc 9 nên giống nhau trên 11 và 21. Khác biệt đáng nhớ: trên Java 21, việc chờ I/O hàng loạt nên giao cho virtual thread thay vì pool lớn; và <code>ThreadLocal</code> trên virtual thread có ngữ nghĩa giống nhưng chi phí khác (mỗi tác vụ một bản).</p>
+</div>
+<h2 id="12-tu-giai-thich-theo-feynman">12. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Vì sao 8 thread cùng <code>incrementAndGet()</code> trên một <code>AtomicLong</code> chậm hơn <code>LongAdder</code>, dù cả hai đều lock-free?</li>
+<li>Có thể dùng <code>LongAdder</code> để cấp mã đơn hàng tăng dần duy nhất không?</li>
+<li>Một <code>parallelStream()</code> gọi REST API cho mỗi phần tử. Điều gì xảy ra trên container 2 CPU?</li>
+<li>Sau khi deploy, thỉnh thoảng người dùng thấy dữ liệu của công ty khác. Ứng dụng lưu tenant trong <code>ThreadLocal</code>. Lỗi có thể nằm ở đâu?</li>
+<li>Cấu hình được nạp lại mỗi phút từ file. Thiết kế thế nào để người đọc không bao giờ thấy cấu hình "nửa cũ nửa mới" mà không cần khóa khi đọc?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §2, §3 · câu 2 → §3 · câu 3 → §4.1 · câu 4 → §5 · câu 5 → §6.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Cả 8 thread cộng nguyên tử vào <strong>cùng một ô nhớ</strong>: mỗi lệnh phải giành dòng cache chứa ô đó về nhân của mình, nên dòng cache bị chuyền qua lại giữa các nhân (trên x86, <code>incrementAndGet</code> là một lệnh <code>lock xadd</code>, không có vòng thử lại). <code>LongAdder</code> cho mỗi thread cộng vào một ô khác nhau, gần như không xung đột (lab J9: 184–221 ms so với 519–697 ms).</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p><strong>Không.</strong> <code>LongAdder</code> không có thao tác "cộng rồi trả về giá trị mới" nguyên tử, và <code>sum()</code> không phải ảnh chụp nguyên tử. Cấp số tăng dần duy nhất dùng <code>AtomicLong.incrementAndGet()</code> hoặc sequence của database.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Common pool có 1 worker (2 CPU trừ 1) và thread gọi cũng tham gia, nên chỉ 2 lời gọi REST chạy song song (lab J14: 20 tác vụ 200 ms mất khoảng 2 giây). Lời gọi chặn chiếm chỗ của việc tính toán: <code>parallelStream</code> dành cho việc CPU, không cho I/O. Dùng executor riêng có kích thước theo giới hạn của API, hoặc virtual thread.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Thread trong pool được dùng lại cho request sau. Nếu một nhánh code (thường là nhánh lỗi) không gọi <code>TENANT.remove()</code>, request sau trên cùng thread đọc được tenant cũ. Dọn trong <code>finally</code>, và kiểm thử nhánh lỗi. Nếu có <code>InheritableThreadLocal</code> với pool thì giá trị kế thừa từ request tạo ra thread, càng sai.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Làm cấu hình bất biến (record, mọi field <code>final</code>). Khi nạp lại, dựng <strong>object mới hoàn chỉnh</strong> rồi thay tham chiếu bằng một lần ghi vào <code>AtomicReference</code>/field <code>volatile</code>. Người đọc lấy tham chiếu một lần và dùng object đó, nên luôn thấy một bản trọn vẹn.</p>
+</details>
+<h2 id="13-thu-tren-may-cua-ban">13. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only J8,J9</code></pre>
+<h2 id="14-hoc-tiep">14. Học tiếp</h2>
+<ul>
+<li><a href="#doc-virtual-threads">Virtual threads</a></li>
+<li><a href="#doc-performance-tuning">Performance tuning</a>: tìm điểm nóng tranh chấp bằng JFR.</li>
+</ul>
+<p><span id="ghi-chu-chu-e-lien-quan"></span></p>
