@@ -91,6 +91,93 @@
 </tr>
 </tbody>
 </table>
+<p><strong>Chặng 2: thư viện lõi và Java hiện đại (làn sóng B).</strong> Đọc sau chặng 1. Các mốc 15–20 về ngôn ngữ có thể đọc theo thứ tự bất kỳ; mốc 26–29 nên đọc sau mốc 10–12.</p>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Bài</th>
+<th>Tự kiểm: trả lời được thì qua</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>15</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/generics.md">Generics</span></td>
+<td>Vì sao <code>ClassCastException</code> do heap pollution nổ ở dòng <strong>đọc</strong> phần tử, không ở dòng đã nhét sai kiểu vào?</td>
+</tr>
+<tr>
+<td>16</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/lambda.md">Lambda</span></td>
+<td>Lambda có capture biến tốn bao nhiêu byte mỗi lần tạo khi được lưu lại, và vì sao dùng ngay tại chỗ thì có thể là 0?</td>
+</tr>
+<tr>
+<td>17</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream API</span></td>
+<td>Vì sao <code>parallel().forEach(list::add)</code> mất phần tử mà không báo lỗi, và <code>sorted()</code> làm gì với tính lười?</td>
+</tr>
+<tr>
+<td>18</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/records.md">Records</span></td>
+<td>Giải tuần tự hóa một record có chạy phần kiểm tra trong compact constructor không? Vì sao hai record chứa mảng cùng nội dung lại không <code>equals</code>?</td>
+</tr>
+<tr>
+<td>19</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/sealed_classes.md">Sealed classes</span></td>
+<td>Thêm một lớp con vào sealed interface: những <code>switch</code> nào gãy biên dịch, những <code>switch</code> nào vẫn im lặng?</td>
+</tr>
+<tr>
+<td>20</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/pattern_matching.md">Pattern matching</span></td>
+<td>Type pattern lồng trong record pattern có khớp thành phần <code>null</code> không, và khi nào?</td>
+</tr>
+<tr>
+<td>21</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/strings.md">String</span></td>
+<td>Vì sao <code>s += c</code> trong vòng 40.000 lần cấp phát khoảng 800 MB, và vì sao <code>(\w+,?){1,50}$</code> có thể treo một thread?</td>
+</tr>
+<tr>
+<td>22</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/object_methods.md">equals/hashCode</span></td>
+<td>Sửa field tham gia <code>hashCode</code> sau khi đưa object vào <code>HashSet</code>: <code>contains</code> và <code>remove</code> trả gì?</td>
+</tr>
+<tr>
+<td>23</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/collections.md">Collections</span></td>
+<td><code>TreeSet</code> với comparator chỉ so độ dài: thêm <code>"ab"</code>, <code>"cd"</code>, <code>"efg"</code> thì còn mấy phần tử?</td>
+</tr>
+<tr>
+<td>24</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/datetime.md">java.time</span></td>
+<td>Vì sao <code>YYYY-MM-dd</code> in ngày 28/12/2026 thành 2027, và vì sao giờ trong container lệch 7 giờ so với máy dev?</td>
+</tr>
+<tr>
+<td>25</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/io_nio.md">I/O và NIO</span></td>
+<td>Vì sao <code>Files.lines</code> không đóng làm service gãy sau khoảng 120 lời gọi khi giới hạn 128 file, dù GC có dọn?</td>
+</tr>
+<tr>
+<td>26</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/errors.md">Error</span></td>
+<td>Một worker thread chết vì <code>OutOfMemoryError</code>: JVM còn chạy không, và nên đặt cờ nào cho container?</td>
+</tr>
+<tr>
+<td>27</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging</span></td>
+<td>Một dòng <code>log.debug("x=" + x)</code> đang tắt tốn gì? <code>AsyncAppender</code> mặc định bỏ dòng nào khi hàng đợi gần đầy?</td>
+</tr>
+<tr>
+<td>28</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing</span></td>
+<td>Vì sao một test pass khi chạy riêng nhưng fail khi chạy cả lớp, và strict stubs của Mockito bắt lỗi gì?</td>
+</tr>
+<tr>
+<td>29</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span></td>
+<td>Vì sao <code>save()</code> 100 entity có id tự gán chạy 200 câu SQL, và trang cuối của <code>Page</code> đắt hơn keyset ở đâu?</td>
+</tr>
+</tbody>
+</table>
 <p><strong>Theo vai:</strong></p>
 <table>
 <thead>
@@ -103,18 +190,18 @@
 <tbody>
 <tr>
 <td>Backend developer</td>
-<td>Mốc 0, 1, 6, 8, 11, 12, 13</td>
-<td>2, 7</td>
+<td>Mốc 0, 1, 6, 8, 11, 12, 13, rồi 17, 22, 24, 26–29</td>
+<td>2, 7, 19</td>
 </tr>
 <tr>
 <td>Người vận hành, DevOps</td>
-<td>Mốc 0, 1, 3, 4, 13</td>
-<td>9, 10, 12</td>
+<td>Mốc 0, 1, 3, 4, 13, rồi 24–27</td>
+<td>9, 10, 12, 15–20</td>
 </tr>
 <tr>
 <td>Người viết thư viện, hạ tầng</td>
-<td>Mốc 1–7, 9</td>
-<td>11, 12</td>
+<td>Mốc 1–7, 9, rồi 15–23</td>
+<td>11, 12, 29</td>
 </tr>
 </tbody>
 </table>
@@ -142,7 +229,7 @@
 <tr>
 <td>I02 mô hình và thuật ngữ</td>
 <td><a href="#doc-glossary">Glossary</a>, <a href="#doc-runtime-data-areas--1-mot-chuong-trinh-java-chay-trong-nhung-vung-nho-nao">Runtime Data Areas §1</a></td>
-<td>90 thuật ngữ có link tới mục giải thích</td>
+<td>158 thuật ngữ có link tới mục giải thích</td>
 </tr>
 <tr>
 <td>I03 kiến trúc</td>
@@ -151,8 +238,8 @@
 </tr>
 <tr>
 <td>I04 cấu trúc dữ liệu</td>
-<td><a href="#doc-collections-internals">Collections internals</a>, <a href="#doc-runtime-data-areas--52-mot-object-ton-bao-nhieu-byte">Runtime Data Areas §5.2</a></td>
-<td>Lab J1, J4, J10</td>
+<td><a href="#doc-collections-internals">Collections internals</a>, <a href="#doc-runtime-data-areas--52-mot-object-ton-bao-nhieu-byte">Runtime Data Areas §5.2</a>, <span class="ext" title="Có trong repository: docs/java/core/collections.md">Collections §7</span>, <span class="ext" title="Có trong repository: docs/java/core/strings.md">String §1</span></td>
+<td>Lab J1, J4, J10, J20, J22</td>
 </tr>
 <tr>
 <td>I05 đường đi của một yêu cầu</td>
@@ -171,8 +258,8 @@
 </tr>
 <tr>
 <td>I08 đồng thời và tính đúng</td>
-<td><a href="#doc-memory-model">JMM</a>, <a href="#doc-concurrency">Concurrency</a></td>
-<td>Lab J2, J9</td>
+<td><a href="#doc-memory-model">JMM</a>, <a href="#doc-concurrency">Concurrency</a>, <span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream §7</span>, <span class="ext" title="Có trong repository: docs/java/core/datetime.md">java.time §5</span> (<code>SimpleDateFormat</code> dùng chung)</td>
+<td>Lab J2, J9, J17, J23</td>
 </tr>
 <tr>
 <td>I09 phân tán và giao tiếp</td>
@@ -186,8 +273,8 @@
 </tr>
 <tr>
 <td>I11 lỗi và khôi phục</td>
-<td><a href="#doc-exceptions">Exceptions</a>, <a href="#doc-runtime-data-areas--8-hong-o-vung-nao-thi-thay-gi">Runtime Data Areas §8</a></td>
-<td>Lab J6</td>
+<td><a href="#doc-exceptions">Exceptions</a>, <a href="#doc-runtime-data-areas--8-hong-o-vung-nao-thi-thay-gi">Runtime Data Areas §8</a>, <span class="ext" title="Có trong repository: docs/java/core/errors.md">Error</span></td>
+<td>Lab J6, J25</td>
 </tr>
 <tr>
 <td>I12 bảo mật và cách ly</td>
@@ -196,23 +283,23 @@
 </tr>
 <tr>
 <td>I13 quan sát và chẩn đoán</td>
-<td><a href="#doc-performance-tuning--2-jfr-hop-en-co-san-trong-jdk">Performance tuning §2–3</a>, <a href="#doc-gc--6-oc-gc-log">GC §6</a></td>
-<td>Lab J13</td>
+<td><a href="#doc-performance-tuning--2-jfr-hop-en-co-san-trong-jdk">Performance tuning §2–3</a>, <a href="#doc-gc--6-oc-gc-log">GC §6</a>, <span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging</span></td>
+<td>Lab J13, J26</td>
 </tr>
 <tr>
 <td>I14 phiên bản</td>
-<td>Khung "Java 11 khác gì" ở mọi bài, <a href="#doc-knowledge--4-nang-java-11-len-21-uoc-gi-phai-kiem-gi">Tổng quan §4</a></td>
-<td>Lab J0 chạy cả JDK 11 và 21</td>
+<td>Khung "Java 11 khác gì" ở mọi bài, <a href="#doc-knowledge--4-nang-java-11-len-21-uoc-gi-phai-kiem-gi">Tổng quan §4</a>, <span class="ext" title="Có trong repository: docs/java/core/io_nio.md">I/O §6</span> (charset mặc định)</td>
+<td>Lab J0, J19, J24 chạy cả JDK 11 và 21</td>
 </tr>
 <tr>
 <td>I15 tích hợp và đánh đổi</td>
-<td><a href="#doc-jpa-hibernate">JPA/Hibernate</a>, <a href="#doc-jdbc--8-jdbc-thuan-jdbctemplate-hay-orm">JDBC §8</a></td>
-<td>Lab J12</td>
+<td><a href="#doc-jpa-hibernate">JPA/Hibernate</a>, <a href="#doc-jdbc--8-jdbc-thuan-jdbctemplate-hay-orm">JDBC §8</a>, <span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span>, <span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing §4</span></td>
+<td>Lab J12, J27, J28</td>
 </tr>
 <tr>
 <td>I16 thực nghiệm và mã nguồn</td>
 <td>Mọi bài: mục "Thử trên máy của bạn"</td>
-<td>Lab J0–J14; mã nguồn tag jdk-21.0.13+9</td>
+<td>Lab J0–J28; mã nguồn tag jdk-21.0.13+9</td>
 </tr>
 </tbody>
 </table>
@@ -246,7 +333,7 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/collections.md">Collections Framework (Deep Dive)</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><a href="#doc-collections-internals">Collections Internals – Advanced Deep Dive</a></td>
@@ -262,7 +349,7 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/datetime.md">Date/Time API (java.time)</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/enums.md">Enums Deep Dive</span></td>
@@ -270,7 +357,7 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/errors.md">Java Error – Deep Dive</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><a href="#doc-exceptions">Exception Handling (Deep Dive)</a></td>
@@ -278,7 +365,7 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/generics.md">Generics (Deep Dive)</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/grpc_protobuf.md">gRPC &amp; Protobuf – Java</span></td>
@@ -286,7 +373,7 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/io_nio.md">Java I/O &amp; NIO (Deep Dive)</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/json_jackson.md">JSON Processing với Jackson (Deep Dive)</span></td>
@@ -294,11 +381,11 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/lambda.md">Lambda &amp; Functional Interface (Deep Dive)</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging – Java/Spring</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/messaging.md">Messaging – Spring Kafka &amp; Spring AMQP</span></td>
@@ -314,7 +401,7 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/object_methods.md">Object Contract Methods: equals / hashCode / Comparable / clone (Deep Dive)</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/observability.md">Observability – Micrometer, Prometheus, OpenTelemetry</span></td>
@@ -338,15 +425,15 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream API (Deep Dive)</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/strings.md">String – Deep Dive</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/testing.md">Java Testing – JUnit 5, Mockito, Integration Testing</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><a href="#doc-jdbc">JDBC &amp; Connection Pooling</a></td>
@@ -358,7 +445,7 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><a href="#doc-glossary">Glossary – Bảng thuật ngữ Java</a></td>
@@ -398,15 +485,15 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/modern/pattern_matching.md">Pattern Matching (Java 16 → 21)</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/modern/records.md">Records (Java 16)</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/modern/sealed_classes.md">Sealed Classes &amp; Interfaces (Java 17)</span></td>
-<td>Làn sóng B</td>
+<td>Đã viết lại (làn sóng B, chờ review)</td>
 </tr>
 <tr>
 <td><a href="#doc-virtual-threads">Virtual Threads – Project Loom (Java 21)</a></td>
@@ -576,6 +663,42 @@
 <td>1–2 CPU: <code>runAsync</code> một thread mỗi tác vụ; <code>parallelStream</code> = thread gọi + worker</td>
 </tr>
 <tr>
+<td></td>
+<td>J15–J19 generics, lambda, stream, record, sealed/pattern (javac 21 và 11)</td>
+<td>r9 (r8: trước khi thêm phép thử <code>null</code> lồng và <code>StrictComparable</code>)</td>
+<td>Heap pollution nổ ở dòng đọc; lambda lưu lại 16 byte mỗi lần; <code>parallel().forEach(list::add)</code> mất 57–66% phần tử; 9 file mẫu biên dịch lỗi đúng như bài nói</td>
+</tr>
+<tr>
+<td></td>
+<td>J20 String: compact strings, nối chuỗi, regex, dedup</td>
+<td>r13 (J20 của r10 bị thay vì Python đọc sai codepage)</td>
+<td><code>s += c</code> 40.000 vòng cấp 801,8 MB so với 189 KB; <code>(\w+,?){1,50}$</code> 53→2.854 ms khi n 20→26</td>
+</tr>
+<tr>
+<td></td>
+<td>J21–J23 equals/hashCode, collections API, java.time</td>
+<td>r10</td>
+<td>Key bị sửa: <code>contains</code>/<code>remove</code> false; <code>Map.of</code> 4 thứ tự trong 5 JVM; <code>SimpleDateFormat</code> dùng chung sai 72.742/160.000; <code>YYYY</code> ra 2027</td>
+</tr>
+<tr>
+<td></td>
+<td>J24 I/O, charset (JDK 21 và 11 với <code>LC_ALL=C</code>)</td>
+<td>r12 (r11: mất dòng <code>javac</code> do dấu gạch đứng không có ngoặc kép trong <code>sh</code>, được giữ lại)</td>
+<td><code>read()</code> trần chậm khoảng 17 lần; <code>Files.lines</code> không đóng gãy ở lời gọi 123/128; JDK 11 làm "Tiếng Việt" còn 10 byte</td>
+</tr>
+<tr>
+<td></td>
+<td>J25 Error: các loại OOM, OOM trong worker, khởi tạo tĩnh, lỗi liên kết, thread pool nuốt <code>Error</code></td>
+<td>r14</td>
+<td>G1 chỉ chứa 15/32 MB mảng 1 MB; JVM sống tiếp sau OOM của worker; <code>ExitOnOutOfMemoryError</code> thoát mã 3</td>
+</tr>
+<tr>
+<td></td>
+<td>J26–J27 SLF4J/Logback, JUnit 6, Mockito, AssertJ</td>
+<td>r16 (r15: một kiểm tra quá chặt với API fluent, được giữ lại)</td>
+<td>Logback không cấu hình log DEBUG; nối chuỗi khi DEBUG tắt 48–72 MB/1 triệu lời gọi; <code>AsyncAppender</code> giữ 414/2.000 INFO; thứ tự test mặc định <code>b &gt; c &gt; a</code></td>
+</tr>
+<tr>
 <td><span class="ext" title="Có trong repository: docs/java/labs/run_db_lab.py"><code>run_db_lab.py</code></span></td>
 <td>J11 JDBC, HikariCP + virtual thread</td>
 <td><code>t11-dblab-2026-12-25-r3</code></td>
@@ -587,13 +710,20 @@
 <td>r3 (r1 lỗi build, r2 dừng ở NPE của proxy, đều được giữ lại)</td>
 <td>N+1 101→1→5; IDENTITY tắt batching; <code>@JdbcTypeCode</code> vẫn gửi <code>nvarchar</code></td>
 </tr>
+<tr>
+<td></td>
+<td>J28 Spring Data JPA (Spring Boot 4.2.1, Hibernate 7.4.18)</td>
+<td><code>t11-dblab-2026-12-25-r5</code> (r4: không nhận ra <code>count_big</code>, được giữ lại)</td>
+<td><code>save()</code> id tự gán: 200 câu cho 100 dòng; trang cuối <code>Page</code> 19,7 ms, <code>Slice</code> 10,6 ms, keyset 1,3 ms; <code>deleteAll</code> 101 câu; <code>@Modifying</code> để entity cũ</td>
+</tr>
 </tbody>
 </table>
-<p>Lần chạy r1 và r2 được tạo bằng phiên bản runner cũ hơn (bước <code>javac</code> còn bỏ qua lỗi); các lần sau dùng runner hiện tại. Kết quả nằm ở <code>artifacts/runs/t11-*</code>; khẳng định và nguồn của từng đợt ở <code>artifacts/worklogs/T11_java/batch*_rewrite_claims.json</code>. Số đo thời gian không dùng JMH: đọc như tỉ lệ; số đếm (byte, câu SQL, lần mất cập nhật) là phần đáng tin.</p>
-<p><strong>Chưa chạy:</strong> micro-benchmark bằng JMH; kiểm thử đa luồng bằng jcstress; async-profiler; các bài làn sóng B, C.</p>
+<p>Lần chạy r1 và r2 được tạo bằng phiên bản runner cũ hơn (bước <code>javac</code> còn bỏ qua lỗi); các lần sau dùng runner hiện tại. Kết quả nằm ở <code>artifacts/runs/t11-*</code>; khẳng định và nguồn của từng đợt ở <code>artifacts/worklogs/T11_java/batch*_rewrite_claims.json</code> (làn sóng A) và <code>waveB_batch*_claims.json</code> (làn sóng B). Số đo thời gian không dùng JMH: đọc như tỉ lệ; số đếm (byte, câu SQL, lần mất cập nhật) là phần đáng tin.</p>
+<p><strong>Chưa chạy:</strong> micro-benchmark bằng JMH; kiểm thử đa luồng bằng jcstress; async-profiler; Testcontainers và test slice của Spring (bài Testing chỉ dẫn tài liệu); các bài làn sóng C.</p>
 <h2 id="5-ho-so-nghiem-thu">5. Hồ sơ nghiệm thu</h2>
 <ul>
 <li><strong>Làn sóng A (16 bài, 2026-12-25):</strong> viết lại theo văn phong đã duyệt ở topic ClickHouse; anchor cũ của cả 16 bài được giữ (<code>artifacts/worklogs/T11_java/legacy_anchors.json</code>). Commit theo đợt: JVM, rồi concurrency/collections/exceptions, rồi performance/JDBC/JPA, rồi tổng quan/roadmap/glossary.</li>
 <li><strong>Review độc lập r1 (2026-12-25, <code>artifacts/reviews/T11_java/2026-12-25-r1/</code>):</strong> <code>changes_requested</code> với 3 P1 (ZGC khi heap chật bỏ qua allocation stall; <code>supplyAsync</code> trên 1–2 CPU tạo một thread mỗi tác vụ chứ không dùng common pool; thiếu bài tình huống suy luận), 7 P2 và các P3. Đã sửa: lab J3 đếm stall và chạy lại (r7), thêm J14, viết lại các mục liên quan, thêm <a href="#doc-reasoning-cases">bài tình huống</a>. <strong>Kiểm lại lần 1:</strong> <code>accepted_docs</code>, cả 10 finding P1/P2 đã sửa đúng, reviewer tự chạy lại J14 ra cùng số; 9 gợi ý P3 còn lại đã sửa trước khi commit. Chưa đạt <code>accepted</code> vì còn bằng chứng runtime chưa chạy: JMH, jcstress, async-profiler, và các làn sóng B, C.</li>
+<li><strong>Làn sóng B (15 bài, 2026-12-25):</strong> viết lại theo cùng khuôn trong ba đợt: generics/lambda/stream/record/sealed/pattern matching; strings/object methods/collections/date-time/I/O; errors/logging/testing/Spring Data JPA. Anchor cũ được giữ (<code>artifacts/worklogs/T11_java/legacy_anchors_waveB.json</code>); lab J15–J28. <strong>Chưa qua review độc lập.</strong></li>
 <li>Mọi bài giữ <code>review_status: in_review</code> cho tới khi review độc lập chấp nhận.</li>
 </ul>

@@ -45,6 +45,12 @@
 <td><a href="#doc-collections-internals--21-arraylist-tang-15-lan">Collections internals §2.1</a></td>
 </tr>
 <tr>
+<td><strong>AsyncAppender (Logback)</strong></td>
+<td>Appender đưa sự kiện log vào hàng đợi để một thread riêng ghi ra</td>
+<td>Mặc định hàng đợi 256 chỗ; còn dưới 20% chỗ trống thì bỏ <code>TRACE</code>, <code>DEBUG</code>, <code>INFO</code>; đầy hẳn thì chặn thread gọi. Lab J26 chỉ giữ 414/2.000 dòng INFO</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging §6</span></td>
+</tr>
+<tr>
 <td><strong>AtomicLong / AtomicInteger</strong></td>
 <td>Biến có thao tác đọc-sửa-ghi nguyên tử</td>
 <td><code>incrementAndGet</code> là lệnh cộng nguyên tử của CPU (một lệnh trên x86); chậm khoảng 3 lần so với <code>LongAdder</code> khi nhiều thread cùng cộng vì tranh dòng cache (lab J9)</td>
@@ -82,10 +88,28 @@
 <td><a href="#doc-classloader--3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha">ClassLoader §3</a></td>
 </tr>
 <tr>
+<td><strong>Boxing / unboxing</strong></td>
+<td>Chuyển giữa kiểu nguyên thủy và object bọc (<code>long</code> ↔ <code>Long</code>)</td>
+<td>Cộng 10 triệu số qua <code>Stream&lt;Long&gt;</code> cấp khoảng 480 MB; <code>LongStream</code> chỉ 240 byte (lab J17)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream §5</span></td>
+</tr>
+<tr>
+<td><strong>Bridge method</strong></td>
+<td>Method do <code>javac</code> sinh để class cài interface generic vẫn khớp chữ ký sau erasure</td>
+<td>Thấy trong reflection (<code>isBridge() = true</code>) và stack trace, nhưng không có trong mã nguồn</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/generics.md">Generics §5</span></td>
+</tr>
+<tr>
 <td><strong>Bucket (HashMap)</strong></td>
 <td>Ô của mảng <code>table</code>, chứa các node cùng vị trí băm</td>
 <td>Thành cây khi vượt 8 node và bảng có ít nhất 64 ô</td>
 <td><a href="#doc-collections-internals--13-bucket-thanh-cay">Collections internals §1.3</a></td>
+</tr>
+<tr>
+<td><strong>Buffered stream</strong></td>
+<td><code>BufferedInputStream</code>, <code>BufferedWriter</code>…: gom nhiều lần đọc ghi nhỏ thành một lời gọi hệ điều hành</td>
+<td><code>read()</code> trần trên file 4 MB chậm khoảng 17 lần; <code>BufferedWriter</code> không đóng để lại file 0 byte (lab J24)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/io_nio.md">I/O §3</span></td>
 </tr>
 <tr>
 <td><strong>Bytecode</strong></td>
@@ -113,6 +137,18 @@
 <td><a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2</a></td>
 </tr>
 <tr>
+<td><strong>Canonical constructor (record)</strong></td>
+<td>Constructor nhận đủ mọi thành phần của record, đúng thứ tự khai báo</td>
+<td>Giải tuần tự hóa một record đi qua constructor này, nên phần kiểm tra dữ liệu vẫn chạy (lab J18), khác class thường</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/records.md">Records §4</span></td>
+</tr>
+<tr>
+<td><strong>Capture (lambda)</strong></td>
+<td>Lambda dùng biến cục bộ của method bao ngoài</td>
+<td>Lambda có capture được lưu lại tốn 16 byte mỗi lần tạo; dùng ngay tại chỗ thì escape analysis có thể bỏ cấp phát (lab J16)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/lambda.md">Lambda §5</span></td>
+</tr>
+<tr>
 <td><strong>Carrier thread</strong></td>
 <td>Platform thread chạy các virtual thread</td>
 <td>Mặc định số carrier = số CPU, tối đa 256</td>
@@ -125,10 +161,22 @@
 <td><a href="#doc-concurrency-advanced--2-compare-and-swap">Concurrency nâng cao §2</a></td>
 </tr>
 <tr>
+<td><strong>Catastrophic backtracking</strong></td>
+<td>Regex thử số cách ghép tăng theo hàm mũ khi chuỗi không khớp</td>
+<td>JDK 21 chặn được <code>(a+)+b</code> nhưng không chặn <code>(\w+,?){1,50}$</code>: 53 ms lên 2.854 ms khi độ dài tăng 20→26 (lab J20); dạng possessive <code>\w++</code> chạy 0 ms</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/strings.md">String §7.2</span></td>
+</tr>
+<tr>
 <td><strong>CDS (Class Data Sharing)</strong></td>
 <td>Archive dựng sẵn các class JDK, ánh xạ thẳng vào bộ nhớ</td>
 <td><code>java -version</code> nạp 394 class, đều từ CDS (lab J7)</td>
 <td><a href="#doc-classloader--1-classloader-lam-gi">ClassLoader §1</a></td>
+</tr>
+<tr>
+<td><strong>Charset mặc định</strong></td>
+<td>Bảng mã dùng khi code không ghi charset</td>
+<td>Từ JDK 18 là UTF-8 (JEP 400); JDK 11 lấy theo locale, với <code>LC_ALL=C</code> "Tiếng Việt" còn 10 byte. Tên file vẫn theo locale cả trên JDK 21 (lab J24)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/io_nio.md">I/O §6</span></td>
 </tr>
 <tr>
 <td><strong>Checked exception</strong></td>
@@ -147,6 +195,24 @@
 <td>Pool dùng chung của <code>parallelStream</code> (cùng thread gọi) và của <code>supplyAsync</code> khi pool có hơn 1 thread</td>
 <td>Số thread = số CPU − 1, tối thiểu 1 (lab J8, J14)</td>
 <td><a href="#doc-concurrency--4-completablefuture-ghep-cac-viec-bat-ong-bo">Concurrency §4</a></td>
+</tr>
+<tr>
+<td><strong>Compact constructor (record)</strong></td>
+<td>Constructor của record không liệt kê tham số, dùng để kiểm tra và chuẩn hóa trước khi field được gán</td>
+<td>Không gán field trong đó; muốn chuẩn hóa thì gán lại tham số, field nhận giá trị mới ở cuối</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/records.md">Records §2</span></td>
+</tr>
+<tr>
+<td><strong>Compact strings</strong></td>
+<td>Từ Java 9, <code>String</code> lưu 1 byte mỗi ký tự khi mọi ký tự thuộc Latin-1, ngược lại 2 byte (UTF-16)</td>
+<td>Một ký tự ngoài Latin-1 như <code>ạ</code> hay <code>đ</code> đẩy cả chuỗi sang 2 byte mỗi ký tự</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/strings.md">String §1</span></td>
+</tr>
+<tr>
+<td><strong>Comparable / Comparator</strong></td>
+<td><code>Comparable</code>: thứ tự tự nhiên do class tự định nghĩa; <code>Comparator</code>: thứ tự đặt từ bên ngoài</td>
+<td>So bằng phép trừ thì tràn số (lab J21 sắp sai <code>{MIN, 1, -1, MAX, 0}</code>); thứ tự không nhất quán với <code>equals</code> làm <code>TreeSet</code> và <code>HashSet</code> khác kích thước (<code>BigDecimal</code> 1.0 và 1.00)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/object_methods.md">equals/hashCode §4</span></td>
 </tr>
 <tr>
 <td><strong>CompletableFuture</strong></td>
@@ -178,6 +244,12 @@
 <td>Với virtual thread, pool là giới hạn đồng thời thật (lab J11)</td>
 <td><a href="#doc-jdbc--6-connection-pool-hikaricp">JDBC §6</a></td>
 </tr>
+<tr>
+<td><strong>Context caching (Spring test)</strong></td>
+<td>Spring dùng lại <code>ApplicationContext</code> giữa các lớp test có cùng cấu hình, tối đa 32 context</td>
+<td>Mỗi tổ hợp <code>@MockitoBean</code>, profile hay thuộc tính khác nhau là một lần khởi động context mới; lab chưa đo thời gian</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing §6</span></td>
+</tr>
 </tbody>
 </table>
 <h2 id="d">D</h2>
@@ -204,16 +276,40 @@
 <td><a href="#doc-concurrency--8-deadlock-livelock-starvation">Concurrency §8</a></td>
 </tr>
 <tr>
+<td><strong>Defensive copy</strong></td>
+<td>Sao chép dữ liệu khả biến khi nhận vào hoặc trả ra để giữ bất biến</td>
+<td>Record chỉ bất biến "nông": thành phần mảng vẫn bị sửa từ ngoài nếu không copy (lab J18)</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/records.md">Records §3</span></td>
+</tr>
+<tr>
 <td><strong>Deoptimization</strong></td>
 <td>Bỏ mã JIT khi giả định của nó sai, quay về thông dịch</td>
 <td><code>made not entrant</code> trong <code>PrintCompilation</code></td>
 <td><a href="#doc-jit-compiler--4-deoptimization-khi-cuoc-sai">JIT §4</a></td>
 </tr>
 <tr>
+<td><strong>Derived query (Spring Data)</strong></td>
+<td>Truy vấn sinh từ tên method repository, như <code>findByStatusOrderByIdAsc</code></td>
+<td>Không nạp quan hệ lazy: 50 đơn hàng rồi đọc khách hàng là 51 câu SQL (lab J28)</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §2</span></td>
+</tr>
+<tr>
+<td><strong>Direct buffer</strong></td>
+<td><code>ByteBuffer</code> cấp phát ngoài heap Java</td>
+<td>Giới hạn mặc định bằng <code>-Xmx</code> và không nằm trong heap dump; lab J24 báo "Cannot reserve … direct buffer memory" sau 64 MB</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/io_nio.md">I/O §7.2</span></td>
+</tr>
+<tr>
 <td><strong>Dirty checking</strong></td>
 <td>Hibernate tự phát hiện field entity bị sửa và sinh UPDATE lúc flush</td>
-<td>Tốn chi phí so sánh theo số entity trong session</td>
-<td><a href="#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session">JPA/Hibernate §3</a></td>
+<td>Tốn chi phí so sánh theo số entity trong session; trong transaction <code>readOnly</code> thì không ghi (lab J28)</td>
+<td><a href="#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session">JPA/Hibernate §3</a>, <span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §8</span></td>
+</tr>
+<tr>
+<td><strong>DST gap / overlap</strong></td>
+<td>Giờ không tồn tại (đồng hồ nhảy tới) và giờ xảy ra hai lần (đồng hồ lùi) khi đổi giờ mùa hè</td>
+<td><code>ZonedDateTime</code> dời 02:30 ngày 8/3/2026 ở New York thành 03:30 (lab J23); Việt Nam hiện không đổi giờ nhưng độ lệch đã đổi trong lịch sử (+08:00 năm 1970)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/datetime.md">java.time §3</span></td>
 </tr>
 </tbody>
 </table>
@@ -229,10 +325,46 @@
 </thead>
 <tbody>
 <tr>
+<td><strong>Effectively final</strong></td>
+<td>Biến cục bộ không bị gán lại sau khi khởi tạo, dù không ghi <code>final</code></td>
+<td>Lambda chỉ capture giá trị nên không sửa được biến bao ngoài; <code>javac</code> báo lỗi (lab J19)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/lambda.md">Lambda §5</span></td>
+</tr>
+<tr>
+<td><strong>@EntityGraph</strong></td>
+<td>Chỉ định quan hệ cần nạp cùng câu truy vấn của repository</td>
+<td>Chữa N+1 của derived query: 51 câu còn 1 (lab J28)</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §7</span></td>
+</tr>
+<tr>
+<td><strong>Error (<code>java.lang.Error</code>)</strong></td>
+<td>Lỗi của JVM hay môi trường mà ứng dụng thường không phục hồi được: OOM, <code>StackOverflowError</code>, lỗi liên kết</td>
+<td><code>catch (Exception e)</code> không bắt; <code>executor.submit</code> và <code>runAsync</code> giữ nó trong <code>Future</code>, handler không được gọi (lab J25)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/errors.md">Error §1</span></td>
+</tr>
+<tr>
 <td><strong>Escape analysis</strong></td>
 <td>C2 chứng minh object không thoát khỏi method và bỏ việc cấp phát</td>
 <td>Tắt bằng <code>-XX:-DoEscapeAnalysis</code>: 24 byte mỗi lời gọi (lab J4)</td>
 <td><a href="#doc-jit-compiler--32-escape-analysis-object-khong-thoat-thi-khong-can-cap-phat">JIT §3.2</a></td>
+</tr>
+<tr>
+<td><strong>ExceptionInInitializerError</strong></td>
+<td>Bọc exception ném ra trong khởi tạo tĩnh của class</td>
+<td>Chỉ có ở lần đầu; các lần sau là <code>NoClassDefFoundError: Could not initialize class</code>, không kèm lỗi gốc (lab J25)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/errors.md">Error §5.2</span></td>
+</tr>
+<tr>
+<td><strong>Exhaustive switch</strong></td>
+<td><code>switch</code> mà trình biên dịch chứng minh đã phủ mọi giá trị (sealed, enum)</td>
+<td>Thêm <code>default</code> là mất kiểm tra: lớp con mới rơi vào <code>default</code> mà không có lỗi biên dịch</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/sealed_classes.md">Sealed §4</span></td>
+</tr>
+<tr>
+<td><strong>ExitOnOutOfMemoryError</strong></td>
+<td>Cờ JVM kết thúc tiến trình với mã 3 ngay lần OOM đầu tiên</td>
+<td>Không có cờ này, OOM trong một worker chỉ giết thread đó và service chạy "nửa sống" (lab J25)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/errors.md">Error §3</span></td>
 </tr>
 </tbody>
 </table>
@@ -276,6 +408,12 @@
 <td>Lần dọn dừng toàn bộ cả heap</td>
 <td>Xuất hiện khi Old đầy nhanh, ví dụ object sống vừa đủ lâu bị đẩy lên Old (lab J3 kịch bản B)</td>
 <td><a href="#doc-gc--6-oc-gc-log">GC §6</a></td>
+</tr>
+<tr>
+<td><strong>Functional interface</strong></td>
+<td>Interface có đúng một method trừu tượng; lambda và method reference là giá trị của nó</td>
+<td><code>@FunctionalInterface</code> chỉ để trình biên dịch kiểm, không bắt buộc; method <code>default</code> và <code>static</code> không tính</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/lambda.md">Lambda §3</span></td>
 </tr>
 </tbody>
 </table>
@@ -334,16 +472,28 @@
 <td><a href="#doc-memory-model--2-happens-before-inh-nghia-va-cac-quy-tac">JMM §2</a></td>
 </tr>
 <tr>
+<td><strong>Heap</strong></td>
+<td>Vùng nhớ dùng chung chứa mọi object và mảng</td>
+<td>Mặc định tối đa 25% giới hạn container (lab J0)</td>
+<td><a href="#doc-runtime-data-areas--3-heap-noi-moi-object-song">Runtime Data Areas §3</a></td>
+</tr>
+<tr>
 <td><strong>Heap dump</strong></td>
 <td>Ảnh chụp toàn bộ object trên heap</td>
 <td>Phân tích bằng Eclipse MAT, dominator tree</td>
 <td><a href="#doc-gc--8-ro-bo-nho-trong-java">GC §8</a></td>
 </tr>
 <tr>
-<td><strong>Heap</strong></td>
-<td>Vùng nhớ dùng chung chứa mọi object và mảng</td>
-<td>Mặc định tối đa 25% giới hạn container (lab J0)</td>
-<td><a href="#doc-runtime-data-areas--3-heap-noi-moi-object-song">Runtime Data Areas §3</a></td>
+<td><strong>Heap pollution</strong></td>
+<td>Biến kiểu generic trỏ tới object sai kiểu tham số, thường qua raw type hay varargs</td>
+<td><code>ClassCastException</code> nổ ở dòng đọc phần tử, xa nơi gây ra (lab J15: dòng 27 thay vì dòng 22)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/generics.md">Generics §6</span></td>
+</tr>
+<tr>
+<td><strong>Hidden class</strong></td>
+<td>Class sinh lúc chạy, không tìm được theo tên, dỡ được khi không còn dùng (JDK 15+, JEP 371)</td>
+<td>Lambda dùng nó qua <code>LambdaMetafactory</code>; sinh quá nhiều vẫn làm đầy Metaspace (lab J25)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/lambda.md">Lambda §4</span></td>
 </tr>
 <tr>
 <td><strong>HikariCP</strong></td>
@@ -354,8 +504,8 @@
 <tr>
 <td><strong>Humongous object (G1)</strong></td>
 <td>Object từ nửa region trở lên, cấp phát vào region riêng</td>
-<td>Region 1 MB thì mảng 600 KB đã là humongous</td>
-<td><a href="#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung">GC §6.1</a></td>
+<td>Region 1 MB thì mảng 600 KB đã là humongous; lab J25: heap 32 MB chỉ chứa được 15 MB mảng 1 MB</td>
+<td><a href="#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung">GC §6.1</a>, <span class="ext" title="Có trong repository: docs/java/core/errors.md">Error §2.1</span></td>
 </tr>
 </tbody>
 </table>
@@ -377,16 +527,40 @@
 <td><a href="#doc-jpa-hibernate--6-chen-hang-loat-qua-orm-identity-tat-batching">JPA/Hibernate §6</a></td>
 </tr>
 <tr>
+<td><strong>Immutable / unmodifiable</strong></td>
+<td>Bất biến: không ai sửa được; unmodifiable: không sửa được qua tham chiếu này</td>
+<td><code>Collections.unmodifiableList</code> là view, vẫn đổi theo list gốc; <code>List.copyOf</code> là bản sao (lab J22)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/collections.md">Collections §3</span></td>
+</tr>
+<tr>
 <td><strong>Inlining</strong></td>
 <td>Chép thân method được gọi vào chỗ gọi</td>
 <td>Method dưới 35 byte luôn inline; method nóng tới 325 byte</td>
 <td><a href="#doc-jit-compiler--31-inlining-chep-than-method-vao-cho-goi">JIT §3.1</a></td>
 </tr>
 <tr>
+<td><strong>Instant / LocalDateTime</strong></td>
+<td><code>Instant</code>: một điểm trên dòng thời gian; <code>LocalDateTime</code>: ngày giờ trên lịch, không có múi giờ</td>
+<td>Lưu thời điểm sự kiện bằng <code>LocalDateTime</code> là mất thông tin múi giờ</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/datetime.md">java.time §1</span></td>
+</tr>
+<tr>
+<td><strong>Integer cache</strong></td>
+<td><code>Integer.valueOf</code> trả object dùng chung cho -128..127</td>
+<td><code>==</code> giữa hai <code>Integer</code> đúng với 127, sai với 128 (lab J21)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/object_methods.md">equals/hashCode §8</span></td>
+</tr>
+<tr>
 <td><strong>Interrupt</strong></td>
 <td>Yêu cầu một thread dừng: đặt cờ và đánh thức method chặn</td>
 <td>Bắt <code>InterruptedException</code> mà bỏ qua là mất yêu cầu dừng</td>
 <td><a href="#doc-concurrency--21-vong-oi-cua-thread">Concurrency §2.1</a></td>
+</tr>
+<tr>
+<td><strong>invokedynamic</strong></td>
+<td>Lệnh bytecode liên kết lời gọi lúc chạy qua bootstrap method</td>
+<td>Lambda dùng nó với <code>LambdaMetafactory</code>; nối chuỗi từ Java 9 dùng với <code>StringConcatFactory</code> (JEP 280)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/lambda.md">Lambda §4</span></td>
 </tr>
 </tbody>
 </table>
@@ -439,6 +613,25 @@
 </tr>
 </tbody>
 </table>
+<h2 id="k">K</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Keyset pagination</strong></td>
+<td>Phân trang bằng điều kiện <code>WHERE id &gt; :lastId</code> thay vì <code>OFFSET</code></td>
+<td>Trang cuối: keyset 1,3 ms so với <code>Page</code> 19,7 ms (lab J28); không nhảy được tới trang bất kỳ</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §5.2</span></td>
+</tr>
+</tbody>
+</table>
 <h2 id="l">L</h2>
 <table>
 <thead>
@@ -451,10 +644,22 @@
 </thead>
 <tbody>
 <tr>
+<td><strong>Lazy evaluation (stream)</strong></td>
+<td>Thao tác trung gian chỉ chạy khi có thao tác kết thúc, và chỉ chạy đủ cho kết quả</td>
+<td><code>sorted()</code> phải đọc hết đầu vào: <code>map</code> chạy 1.000.000 lần thay vì 7 (lab J17)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream §2</span></td>
+</tr>
+<tr>
 <td><strong>Lazy loading</strong></td>
 <td>Hoãn nạp quan hệ tới lúc dùng, qua proxy</td>
 <td>Gây N+1 và <code>LazyInitializationException</code> khi dùng không chủ đích</td>
 <td><a href="#doc-jpa-hibernate--41-lazyinitializationexception-va-bay-proxy">JPA/Hibernate §4.1</a></td>
+</tr>
+<tr>
+<td><strong>Linkage error</strong></td>
+<td>Lỗi khi JVM nối lời gọi với class hay method lúc chạy: <code>NoClassDefFoundError</code>, <code>NoSuchMethodError</code>…</td>
+<td><code>NoSuchMethodError</code> do hai phiên bản thư viện chỉ nổ khi dòng đó chạy, không nổ lúc khởi động (lab J25)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/errors.md">Error §5</span></td>
 </tr>
 <tr>
 <td><strong>Load factor</strong></td>
@@ -494,10 +699,40 @@
 <td><a href="#doc-runtime-data-areas--32-heap-khong-phai-toan-bo-bo-nho-cua-tien-trinh">Runtime Data Areas §3.2</a></td>
 </tr>
 <tr>
+<td><strong>MDC (Mapped Diagnostic Context)</strong></td>
+<td>Bảng khóa–giá trị theo thread, gắn vào mọi dòng log</td>
+<td>Không xóa trong thread pool thì tác vụ sau mang nhãn của tác vụ trước (lab J26)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging §4</span></td>
+</tr>
+<tr>
 <td><strong>Metaspace</strong></td>
 <td>Vùng nhớ native chứa thông tin class (thay PermGen từ JDK 8)</td>
 <td>Mặc định không có trần</td>
 <td><a href="#doc-runtime-data-areas--4-method-area-metaspace-va-constant-pool">Runtime Data Areas §4</a></td>
+</tr>
+<tr>
+<td><strong>Method reference</strong></td>
+<td>Cú pháp <code>Class::method</code> hay <code>obj::method</code> thay cho lambda chỉ gọi một method</td>
+<td><code>obj::method</code> đánh giá <code>obj</code> ngay lúc tạo: <code>obj</code> null thì NPE ở dòng tạo, không phải dòng gọi</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/lambda.md">Lambda §2</span></td>
+</tr>
+<tr>
+<td><strong>Mock / stub / spy / fake</strong></td>
+<td>Các loại test double: mock ghi nhận lời gọi, stub trả giá trị đặt sẵn, spy bọc object thật, fake là cài đặt đơn giản chạy được</td>
+<td>Mock chưa stub trả <code>null</code>, 0, <code>false</code>, list rỗng, <code>Optional.empty</code>, không ném lỗi (lab J27)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing §4</span></td>
+</tr>
+<tr>
+<td><strong>@Modifying (Spring Data)</strong></td>
+<td>Đánh dấu một <code>@Query</code> là UPDATE hay DELETE</td>
+<td>Đi vòng persistence context: entity đã nạp vẫn giữ giá trị cũ, trừ khi <code>clearAutomatically = true</code> (lab J28)</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §9.1</span></td>
+</tr>
+<tr>
+<td><strong>Mutation testing</strong></td>
+<td>Đo chất lượng test bằng cách sửa nhỏ code (mutant) và xem test có fail không</td>
+<td>Coverage cao vẫn có thể không kiểm gì; mutation testing bắt được assert thiếu</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing §10</span></td>
 </tr>
 </tbody>
 </table>
@@ -544,16 +779,40 @@
 </thead>
 <tbody>
 <tr>
+<td><strong>ObjectInputFilter</strong></td>
+<td>Bộ lọc lớp được phép khi giải tuần tự hóa Java (JEP 290)</td>
+<td>Lab J24: mẫu <code>java.util.Date;!*</code> từ chối <code>StringBuilder</code>. Tốt hơn cả là không giải tuần tự hóa dữ liệu không tin cậy</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/io_nio.md">I/O §8</span></td>
+</tr>
+<tr>
 <td><strong>OmitStackTraceInFastThrow</strong></td>
 <td>Tối ưu của HotSpot: ném exception dựng sẵn không stack trace khi chỗ ném đã nóng</td>
 <td>Lab J6: 142.658 trên 200.000 NPE không có stack trace, lần đầu khoảng lần thứ 2.000–3.000</td>
 <td><a href="#doc-runtime-data-areas--6-oc-stack-trace">Runtime Data Areas §6</a></td>
 </tr>
 <tr>
+<td><strong>Open EntityManager in View (OSIV)</strong></td>
+<td>Spring Boot mặc định giữ <code>EntityManager</code> mở suốt request web</td>
+<td>N+1 xảy ra lúc serialize JSON, ngoài service, và kết nối database bị giữ lâu hơn</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §13</span></td>
+</tr>
+<tr>
+<td><strong>Optional</strong></td>
+<td>Kiểu trả về cho giá trị có thể vắng</td>
+<td>Theo javadoc, không dùng làm field, tham số hay phần tử collection; <code>get()</code> khi vắng ném <code>NoSuchElementException</code></td>
+<td><span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream §6</span></td>
+</tr>
+<tr>
 <td><strong>OSR (on-stack replacement)</strong></td>
 <td>Thay mã đang chạy giữa vòng lặp bằng mã JIT</td>
 <td>Dấu <code>%</code> trong <code>PrintCompilation</code></td>
 <td><a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2</a></td>
+</tr>
+<tr>
+<td><strong>OutOfMemoryError</strong></td>
+<td>JVM không cấp được bộ nhớ ở một vùng</td>
+<td>Thông báo cho biết vùng: <code>Java heap space</code>, <code>Metaspace</code>, <code>unable to create native thread</code>, direct buffer…; lab J25 không tái hiện được <code>GC overhead limit exceeded</code></td>
+<td><span class="ext" title="Có trong repository: docs/java/core/errors.md">Error §2</span></td>
 </tr>
 </tbody>
 </table>
@@ -569,16 +828,52 @@
 </thead>
 <tbody>
 <tr>
+<td><strong>Page / Slice (Spring Data)</strong></td>
+<td><code>Page</code> chạy thêm câu đếm để biết tổng số trang; <code>Slice</code> chỉ lấy dư một dòng để biết có trang sau</td>
+<td>Lab J28: <code>Page</code> 2 câu SQL, <code>Slice</code> 1 câu; trang cuối <code>Page</code> 19,7 ms, <code>Slice</code> 10,6 ms</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §5.1</span></td>
+</tr>
+<tr>
 <td><strong>Parallel GC</strong></td>
 <td>GC dừng toàn bộ, nhiều thread dọn, ưu tiên thông lượng</td>
 <td>Mặc định của Java 8</td>
 <td><a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a></td>
 </tr>
 <tr>
+<td><strong>Parallel stream</strong></td>
+<td>Stream chia việc cho common pool</td>
+<td>Side effect vào <code>ArrayList</code> mất 57–66% phần tử không báo lỗi (lab J17); chỉ nhanh khi việc đủ lớn</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream §7</span></td>
+</tr>
+<tr>
 <td><strong>Parent delegation</strong></td>
 <td>Loader hỏi loader cha trước khi tự tìm class</td>
 <td>Ứng dụng không thể thay <code>java.lang.String</code></td>
 <td><a href="#doc-classloader--3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha">ClassLoader §3</a></td>
+</tr>
+<tr>
+<td><strong>Pattern (type pattern, record pattern)</strong></td>
+<td><code>instanceof</code> hay <code>case</code> vừa kiểm kiểu vừa lấy giá trị; record pattern mở luôn các thành phần</td>
+<td>Type pattern lồng bao trọn kiểu của thành phần thì khớp cả <code>null</code> (lab J18)</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/pattern_matching.md">Pattern matching §4</span></td>
+</tr>
+<tr>
+<td><strong>PECS</strong></td>
+<td>Producer <code>extends</code>, consumer <code>super</code>: chọn wildcard theo chiều dữ liệu đi</td>
+<td><code>List&lt;String&gt;</code> không phải <code>List&lt;Object&gt;</code>: generics bất biến, khác mảng</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/generics.md">Generics §4</span></td>
+</tr>
+<tr>
+<td><strong>permits / non-sealed</strong></td>
+<td><code>permits</code> liệt kê lớp con được phép; mỗi lớp con phải là <code>final</code>, <code>sealed</code> hoặc <code>non-sealed</code></td>
+<td><code>non-sealed</code> mở lại cho mọi lớp kế thừa phía dưới</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/sealed_classes.md">Sealed §2</span></td>
+</tr>
+<tr>
+<td><strong>Persistable (Spring Data)</strong></td>
+<td>Interface để entity tự báo mới hay cũ qua <code>isNew()</code></td>
+<td>Không có nó, <code>save()</code> entity có id tự gán gọi <code>merge</code>: SELECT rồi INSERT, 200 câu cho 100 dòng (lab J28)</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §4</span></td>
 </tr>
 <tr>
 <td><strong>Persistence context</strong></td>
@@ -611,6 +906,12 @@
 <td><a href="#doc-collections-internals--5-priorityqueue-binary-heap-trong-mang">Collections internals §5</a></td>
 </tr>
 <tr>
+<td><strong>Projection (Spring Data)</strong></td>
+<td>Repository trả interface hay DTO chỉ chứa các cột cần</td>
+<td>Kết quả không được quản lý: sửa nó không ghi xuống database</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §6</span></td>
+</tr>
+<tr>
 <td><strong>Proxy (Hibernate)</strong></td>
 <td>Class con sinh lúc chạy thay cho entity chưa nạp</td>
 <td>Đọc field trực tiếp trên proxy ra <code>null</code> (lab J12)</td>
@@ -630,10 +931,28 @@
 </thead>
 <tbody>
 <tr>
+<td><strong>Raw type</strong></td>
+<td>Dùng kiểu generic không có tham số (<code>List</code> thay vì <code>List&lt;String&gt;</code>)</td>
+<td>Tắt kiểm tra kiểu; nguồn chính của heap pollution</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/generics.md">Generics §6</span></td>
+</tr>
+<tr>
+<td><strong>Record</strong></td>
+<td>Class mang dữ liệu: <code>javac</code> sinh field <code>private final</code>, constructor chuẩn, accessor, <code>equals</code>/<code>hashCode</code>/<code>toString</code></td>
+<td>Thành phần mảng so sánh theo địa chỉ: hai record có mảng cùng nội dung không bằng nhau (lab J18)</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/records.md">Records §1</span></td>
+</tr>
+<tr>
 <td><strong>Region (G1)</strong></td>
 <td>Đơn vị chia heap của G1, cùng kích thước</td>
 <td>1 MB với heap 512 MB–2 GB (lab J0)</td>
 <td><a href="#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung">GC §6.1</a></td>
+</tr>
+<tr>
+<td><strong>Reifiable type</strong></td>
+<td>Kiểu còn đủ thông tin lúc chạy: <code>String</code>, <code>List&lt;?&gt;</code>, mảng của kiểu reifiable</td>
+<td>Không viết được <code>new T[]</code> hay <code>instanceof List&lt;String&gt;</code></td>
+<td><span class="ext" title="Có trong repository: docs/java/core/generics.md">Generics §7</span></td>
 </tr>
 </tbody>
 </table>
@@ -653,6 +972,12 @@
 <td>Công bố object sao cho thread khác thấy trạng thái đã khởi tạo</td>
 <td>Năm cách: static init, volatile, final, khóa, collection an toàn</td>
 <td><a href="#doc-memory-model--5-cong-bo-an-toan-mot-object">JMM §5</a></td>
+</tr>
+<tr>
+<td><strong>Sealed class / interface</strong></td>
+<td>Kiểu chỉ cho phép một danh sách lớp con xác định</td>
+<td>Kết hợp với record thành kiểu "hoặc cái này, hoặc cái kia" để <code>switch</code> kiểm đủ</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/sealed_classes.md">Sealed §1</span></td>
 </tr>
 <tr>
 <td><strong>sendStringParametersAsUnicode</strong></td>
@@ -685,10 +1010,46 @@
 <td><a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a></td>
 </tr>
 <tr>
+<td><strong>SimpleDateFormat</strong></td>
+<td>Lớp định dạng ngày cũ, giữ trạng thái bên trong</td>
+<td>Dùng chung giữa 8 thread: 72.742/160.000 kết quả sai mà không có exception (lab J23); dùng <code>DateTimeFormatter</code></td>
+<td><span class="ext" title="Có trong repository: docs/java/core/datetime.md">java.time §5.1</span></td>
+</tr>
+<tr>
+<td><strong>SLF4J / Logback</strong></td>
+<td>SLF4J là facade (API) code gọi tới; Logback là implementation ghi log</td>
+<td>Không có file cấu hình, Logback log từ mức DEBUG (lab J26)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging §1</span></td>
+</tr>
+<tr>
 <td><strong>StackOverflowError</strong></td>
 <td>Stack của thread đầy, thường do đệ quy không dừng</td>
-<td>Tăng <code>-Xss</code> chỉ che lỗi</td>
-<td><a href="#doc-runtime-data-areas--21-kich-thuoc-stack-va-stackoverflowerror">Runtime Data Areas §2.1</a></td>
+<td>Tăng <code>-Xss</code> chỉ che lỗi; là <code>Error</code>, không phải exception</td>
+<td><a href="#doc-runtime-data-areas--21-kich-thuoc-stack-va-stackoverflowerror">Runtime Data Areas §2.1</a>, <span class="ext" title="Có trong repository: docs/java/core/errors.md">Error §4</span></td>
+</tr>
+<tr>
+<td><strong>Strict stubs (Mockito)</strong></td>
+<td>Chế độ mặc định của <code>MockitoExtension</code>: stub không dùng tới làm test fail</td>
+<td>Stub gọi với tham số khác cũng fail, với <code>UnnecessaryStubbingException</code> (lab J27)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing §3.2</span></td>
+</tr>
+<tr>
+<td><strong>String deduplication (G1)</strong></td>
+<td>GC cho các <code>String</code> cùng nội dung dùng chung một mảng <code>byte[]</code></td>
+<td>Khác <code>intern</code>: vẫn là các object khác nhau, <code>==</code> vẫn false; chỉ áp dụng cho chuỗi đã sống qua vài lần GC</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/strings.md">String §3</span></td>
+</tr>
+<tr>
+<td><strong>String pool / intern</strong></td>
+<td>Bảng chuỗi dùng chung cho literal và <code>intern()</code></td>
+<td><code>==</code> giữa hai literal đúng, giữa chuỗi tạo lúc chạy thì sai; so nội dung bằng <code>equals</code></td>
+<td><span class="ext" title="Có trong repository: docs/java/core/strings.md">String §3</span></td>
+</tr>
+<tr>
+<td><strong>Structured logging</strong></td>
+<td>Log mỗi dòng là một object JSON với các trường riêng</td>
+<td>Từ Spring Boot 3.4 bật bằng <code>logging.structured.format.console</code>, không cần thư viện ngoài</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging §5</span></td>
 </tr>
 <tr>
 <td><strong>Suppressed exception</strong></td>
@@ -709,6 +1070,24 @@
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><strong>Terminal / intermediate operation</strong></td>
+<td>Thao tác kết thúc (<code>collect</code>, <code>forEach</code>) chạy dây chuyền; thao tác trung gian (<code>map</code>, <code>filter</code>) chỉ khai báo</td>
+<td>Stream chỉ dùng một lần: thao tác kết thúc thứ hai ném <code>IllegalStateException</code></td>
+<td><span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream §3</span></td>
+</tr>
+<tr>
+<td><strong>Test instance per method (JUnit)</strong></td>
+<td>JUnit tạo một instance mới của lớp test cho mỗi test method</td>
+<td>Field không chia sẻ giữa các test; thứ tự chạy mặc định không theo bảng chữ cái (lab J27: <code>b &gt; c &gt; a</code>)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing §2.1</span></td>
+</tr>
+<tr>
+<td><strong>Testcontainers</strong></td>
+<td>Thư viện chạy database thật trong Docker cho test</td>
+<td>Bản 2.x bỏ tham số generic: <code>new MSSQLServerContainer("…")</code>; lab chưa chạy</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing §7</span></td>
+</tr>
 <tr>
 <td><strong>ThreadLocal</strong></td>
 <td>Giá trị riêng cho mỗi thread</td>
@@ -734,15 +1113,51 @@
 <td><a href="#doc-collections-internals--13-bucket-thanh-cay">Collections internals §1.3</a></td>
 </tr>
 <tr>
+<td><strong>TreeSet / TreeMap</strong></td>
+<td>Tập và map sắp thứ tự bằng cây đỏ-đen</td>
+<td>Duy nhất theo comparator chứ không theo <code>equals</code>: comparator so độ dài làm <code>"ab"</code> và <code>"cd"</code> thành một phần tử (lab J22)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/collections.md">Collections §5</span></td>
+</tr>
+<tr>
 <td><strong>try-with-resources</strong></td>
 <td>Tự đóng <code>AutoCloseable</code> theo thứ tự ngược khi khối kết thúc</td>
 <td>Lỗi <code>close()</code> không che lỗi chính</td>
 <td><a href="#doc-exceptions--5-try-with-resources-va-suppressed-exception">Exceptions §5</a></td>
 </tr>
+<tr>
+<td><strong>Type erasure</strong></td>
+<td><code>javac</code> xóa tham số kiểu sau khi kiểm, bytecode chỉ còn kiểu thô</td>
+<td>Không biết <code>T</code> lúc chạy; <code>List&lt;String&gt;</code> và <code>List&lt;Integer&gt;</code> là cùng một class</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/generics.md">Generics §5</span></td>
+</tr>
 </tbody>
 </table>
 <h2 id="u">U</h2>
 <p>Chưa có thuật ngữ đã rà soát cho chữ này; xem bảng cuối.</p>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>UncaughtExceptionHandler</strong></td>
+<td>Handler JVM gọi khi một thread chết vì exception chưa bắt</td>
+<td>Không được gọi cho tác vụ chạy qua <code>submit</code> hay <code>runAsync</code>, vì lỗi nằm trong <code>Future</code> (lab J25)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/errors.md">Error §7</span></td>
+</tr>
+<tr>
+<td><strong>Unnamed variable <code>_</code></strong></td>
+<td><code>_</code> cho thành phần hay biến không dùng tới</td>
+<td>Preview trên Java 21 (JEP 443), chính thức từ Java 22 (JEP 456)</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/pattern_matching.md">Pattern matching §6</span></td>
+</tr>
+</tbody>
+</table>
 <h2 id="v">V</h2>
 <table>
 <thead>
@@ -754,6 +1169,12 @@
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><strong>View (collection)</strong></td>
+<td>Collection phản ánh collection gốc thay vì sao chép</td>
+<td><code>Arrays.asList</code> đổi được phần tử nhưng <code>add</code> ném <code>UnsupportedOperationException</code>; <code>subList</code> hỏng sau khi list gốc đổi cấu trúc (lab J22)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/collections.md">Collections §3</span></td>
+</tr>
 <tr>
 <td><strong>Virtual thread</strong></td>
 <td>Thread nhẹ do JVM lập lịch trên vài carrier</td>
@@ -786,6 +1207,12 @@
 <td><a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2</a></td>
 </tr>
 <tr>
+<td><strong>Week-based year (<code>YYYY</code>)</strong></td>
+<td>Năm theo tuần trong <code>DateTimeFormatter</code></td>
+<td><code>YYYY-MM-dd</code> in ngày 28/12/2026 thành 2027 (lab J23); năm lịch là <code>yyyy</code> hoặc <code>uuuu</code></td>
+<td><span class="ext" title="Có trong repository: docs/java/core/datetime.md">java.time §5.2</span></td>
+</tr>
+<tr>
 <td><strong>Work stealing</strong></td>
 <td>Worker rảnh lấy việc từ hàng đợi của worker khác</td>
 <td>Cơ chế của ForkJoinPool</td>
@@ -815,6 +1242,12 @@
 <td>GC dọn gần như hoàn toàn song song, pause dưới mili giây</td>
 <td>JDK 21: phải thêm <code>-XX:+ZGenerational</code>; pause dưới 0,5 ms nhưng có thể allocation stall (lab J3)</td>
 <td><a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a></td>
+</tr>
+<tr>
+<td><strong>ZoneId / ZoneOffset</strong></td>
+<td><code>ZoneId</code> là bộ luật múi giờ (<code>Asia/Ho_Chi_Minh</code>); <code>ZoneOffset</code> là độ lệch cố định (<code>+07:00</code>)</td>
+<td>Container Temurin mặc định UTC, lệch 7 giờ so với máy dev ở Việt Nam (lab J23)</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/datetime.md">java.time §2</span></td>
 </tr>
 </tbody>
 </table>
@@ -940,11 +1373,6 @@
 <td>Chuỗi stack frame từ method hiện tại ngược về các method đã gọi nó; exception được truyền ngược dọc chuỗi này.</td>
 </tr>
 <tr>
-<td><strong>Canonical constructor</strong></td>
-<td>Constructor chuẩn của record</td>
-<td>Constructor nhận đầy đủ component theo đúng thứ tự và là nơi duy trì invariant của record.</td>
-</tr>
-<tr>
 <td><strong>Circuit Breaker Pattern</strong></td>
 <td>Mẫu cầu dao</td>
 <td>Ngắt tạm lời gọi tới dependency đang lỗi để fail fast và cho hệ thống thời gian hồi phục.</td>
@@ -978,16 +1406,6 @@
 <td><strong>Compact / Mark-Compact</strong></td>
 <td>Dồn nén</td>
 <td>Sau khi đánh dấu object sống, dồn chúng về một phía heap cho liền mạch → hết phân mảnh.</td>
-</tr>
-<tr>
-<td><strong>Comparable</strong></td>
-<td>Thứ tự tự nhiên</td>
-<td>Interface để chính class định nghĩa một cách so sánh qua <code>compareTo</code>.</td>
-</tr>
-<tr>
-<td><strong>Comparator</strong></td>
-<td>Bộ so sánh bên ngoài</td>
-<td>Object/lambda định nghĩa ordering thay thế hoặc bổ sung cho natural ordering.</td>
 </tr>
 <tr>
 <td><strong>Composite Pattern</strong></td>
@@ -1075,11 +1493,6 @@
 <td>Bọc object để bổ sung hành vi trong khi vẫn giữ contract tương thích với object được bọc.</td>
 </tr>
 <tr>
-<td><strong>Defensive copy</strong></td>
-<td>Bản sao phòng vệ</td>
-<td>Sao chép dữ liệu mutable khi nhận hoặc trả ra để caller không sửa được state nội bộ.</td>
-</tr>
-<tr>
 <td><strong>Delegation</strong></td>
 <td>Ủy quyền</td>
 <td>Object chuyển một phần công việc cho object cộng tác thông qua method của dependency.</td>
@@ -1165,11 +1578,6 @@
 <td>Set biểu diễn enum bằng bit vector, hiệu quả khi tập phần tử thuộc cùng một enum type.</td>
 </tr>
 <tr>
-<td><strong>Error</strong></td>
-<td>Lỗi nghiêm trọng ngoài luồng xử lý thông thường</td>
-<td>Nhánh <code>Throwable</code> thường báo vấn đề JVM/môi trường mà ứng dụng không nên bắt rộng rồi tiếp tục như bình thường.</td>
-</tr>
-<tr>
 <td><strong>Event Sourcing</strong></td>
 <td>Lưu nguồn sự kiện</td>
 <td>Lưu chuỗi domain event và dựng state bằng replay thay vì chỉ lưu state hiện tại.</td>
@@ -1198,11 +1606,6 @@
 <td><strong>ExecutorService</strong></td>
 <td>Dịch vụ thực thi task</td>
 <td>Quản lý việc submit, chạy và shutdown nhóm task tách biệt khỏi cách tạo thread.</td>
-</tr>
-<tr>
-<td><strong>Exhaustive matching</strong></td>
-<td>So khớp đầy đủ trường hợp</td>
-<td>Compiler xác nhận <code>switch</code> đã xử lý mọi subtype/case có thể xảy ra.</td>
 </tr>
 <tr>
 <td><strong>Externalizable</strong></td>
@@ -1243,11 +1646,6 @@
 <td><strong>Fragmentation</strong></td>
 <td>Phân mảnh bộ nhớ</td>
 <td>Chỗ trống nằm rải rác xen kẽ, tổng thì đủ nhưng không khe nào đủ lớn cho object to.</td>
-</tr>
-<tr>
-<td><strong>Functional interface</strong></td>
-<td>Interface hàm</td>
-<td>Interface chỉ có một abstract method, có thể được triển khai bằng lambda hoặc method reference.</td>
 </tr>
 <tr>
 <td><strong>Future</strong></td>
@@ -1335,11 +1733,6 @@
 <td>So sánh key bằng <code>==</code> và <code>System.identityHashCode()</code> thay vì <code>equals()</code>/<code>hashCode()</code>.</td>
 </tr>
 <tr>
-<td><strong>Immutable</strong></td>
-<td>Bất biến</td>
-<td>Trạng thái không đổi sau khi tạo; với record, tính bất biến mặc định chỉ là bất biến nông.</td>
-</tr>
-<tr>
 <td><strong>Information hiding</strong></td>
 <td>Che giấu thông tin</td>
 <td>Giấu chi tiết triển khai để caller chỉ phụ thuộc vào API cần thiết.</td>
@@ -1388,11 +1781,6 @@
 <td><strong>Invariant</strong></td>
 <td>Điều kiện bất biến nghiệp vụ</td>
 <td>Quy tắc phải luôn đúng đối với state hợp lệ của object, ví dụ số dư không âm.</td>
-</tr>
-<tr>
-<td><strong>invokedynamic</strong></td>
-<td>Lệnh gọi liên kết động</td>
-<td>Bytecode trì hoãn việc chọn cách thực thi tới runtime; được dùng để triển khai lambda.</td>
 </tr>
 <tr>
 <td><strong>I/O-bound</strong></td>
@@ -1555,11 +1943,6 @@
 <td>Một object cùng mọi object có thể đi tới qua reference, bao gồm shared reference và vòng tham chiếu.</td>
 </tr>
 <tr>
-<td><strong>ObjectInputFilter</strong></td>
-<td>Bộ lọc giải tuần tự hóa Java</td>
-<td>Filter JEP 290 kiểm tra class và giới hạn độ sâu, reference, byte hoặc array trước/trong khi <code>readObject()</code>.</td>
-</tr>
-<tr>
 <td><strong>ObjectMapper</strong></td>
 <td>Bộ ánh xạ chính của Jackson</td>
 <td>Thành phần cấu hình và thực hiện data binding/tree/streaming integration; nên cấu hình xong rồi tái sử dụng.</td>
@@ -1568,11 +1951,6 @@
 <td><strong>ObjectReader / ObjectWriter</strong></td>
 <td>Bộ đọc / ghi Jackson đã cấu hình</td>
 <td>Object bất biến, có thể tái sử dụng cho một type hoặc policy cụ thể mà không mutate mapper dùng chung.</td>
-</tr>
-<tr>
-<td><strong>OOM (OutOfMemoryError)</strong></td>
-<td>Hết bộ nhớ</td>
-<td>Lỗi khi JVM không còn chỗ cấp phát object mới.</td>
 </tr>
 <tr>
 <td><strong>Open/Closed Principle (OCP)</strong></td>
@@ -1660,11 +2038,6 @@
 <td>Cho nhiều reader cùng vào nhưng writer cần quyền độc quyền.</td>
 </tr>
 <tr>
-<td><strong>Record</strong></td>
-<td>Lớp biểu diễn dữ liệu cô đọng</td>
-<td>Class đặc biệt tự sinh constructor, accessor, <code>equals</code>, <code>hashCode</code> và <code>toString</code> từ các component.</td>
-</tr>
-<tr>
 <td><strong>Red-black tree</strong></td>
 <td>Cây đỏ-đen</td>
 <td>Cây tìm kiếm tự cân bằng dùng trong TreeMap và bucket HashMap bị treeify.</td>
@@ -1718,11 +2091,6 @@
 <td><strong>Saga Pattern</strong></td>
 <td>Mẫu Saga</td>
 <td>Chuỗi local transaction có bước bù để quản lý tiến trình nghiệp vụ phân tán.</td>
-</tr>
-<tr>
-<td><strong>Sealed class/interface</strong></td>
-<td>Lớp/interface niêm phong</td>
-<td>Type giới hạn chính xác các subtype được phép kế thừa hoặc triển khai.</td>
 </tr>
 <tr>
 <td><strong>Semaphore</strong></td>
@@ -1898,11 +2266,6 @@
 <td><strong>Transitive dependency</strong></td>
 <td>Phụ thuộc bắc cầu</td>
 <td>Dependency được kéo vào vì một dependency trực tiếp khác cần nó.</td>
-</tr>
-<tr>
-<td><strong>TreeMap</strong></td>
-<td>Map dựa trên cây</td>
-<td>Map giữ key theo thứ tự và hỗ trợ range/navigation query với chi phí O(log n).</td>
 </tr>
 <tr>
 <td><strong>Trust boundary</strong></td>

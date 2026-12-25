@@ -13,6 +13,8 @@ include optional list of paths relative to src: only these documents are bundled
         become plain text, like links that leave the topic
 glossary_until  optional line prefix in glossary.md where glossary parsing stops (rows below
         it, such as terms of documents that are not bundled, are not used)
+glossary_bundled_only  optional, true: keep only glossary rows whose link points into a bundled
+        document (terms of documents written but not yet reviewed stay out of the popovers)
 
 Output (interactive/<topic>/docs/):
   <key>.html   one HTML fragment per document (no front matter, links rewritten)
@@ -46,6 +48,7 @@ class Topic:
         self.prefix = cfg.get("prefix", "")
         self.include = cfg.get("include")
         self.glossary_until = cfg.get("glossary_until")
+        self.glossary_bundled_only = bool(cfg.get("glossary_bundled_only", False))
         self.out = INTERACTIVE / name / "docs"
 
     def files(self):
@@ -165,6 +168,8 @@ def glossary(topic, known):
         else:
             note = re.sub(r"\s*\(\[[^\]]+\]\([^)]+\)\)\s*$", "", cells[2])
             row.update(note=plain(note), link=cell_link(cells[2], topic, "glossary.md", known))
+        if topic.glossary_bundled_only and not row["link"]:
+            continue
         rows.append(row)
     return rows
 

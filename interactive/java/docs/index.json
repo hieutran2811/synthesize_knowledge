@@ -752,6 +752,12 @@
      "text": "J"
     },
     {
+     "id": "k",
+     "level": 2,
+     "num": null,
+     "text": "K"
+    },
+    {
      "id": "l",
      "level": 2,
      "num": null,
@@ -1785,7 +1791,7 @@
     "Dirty checking"
    ],
    "meaning": "Hibernate tự phát hiện field entity bị sửa và sinh UPDATE lúc flush",
-   "confuse": "Tốn chi phí so sánh theo số entity trong session",
+   "confuse": "Tốn chi phí so sánh theo số entity trong session; trong transaction readOnly thì không ghi (lab J28)",
    "link": "#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session"
   },
   {
@@ -1886,15 +1892,6 @@
    "link": "#doc-memory-model--2-happens-before-inh-nghia-va-cac-quy-tac"
   },
   {
-   "term": "Heap dump",
-   "aliases": [
-    "Heap dump"
-   ],
-   "meaning": "Ảnh chụp toàn bộ object trên heap",
-   "confuse": "Phân tích bằng Eclipse MAT, dominator tree",
-   "link": "#doc-gc--8-ro-bo-nho-trong-java"
-  },
-  {
    "term": "Heap",
    "aliases": [
     "Heap"
@@ -1902,6 +1899,15 @@
    "meaning": "Vùng nhớ dùng chung chứa mọi object và mảng",
    "confuse": "Mặc định tối đa 25% giới hạn container (lab J0)",
    "link": "#doc-runtime-data-areas--3-heap-noi-moi-object-song"
+  },
+  {
+   "term": "Heap dump",
+   "aliases": [
+    "Heap dump"
+   ],
+   "meaning": "Ảnh chụp toàn bộ object trên heap",
+   "confuse": "Phân tích bằng Eclipse MAT, dominator tree",
+   "link": "#doc-gc--8-ro-bo-nho-trong-java"
   },
   {
    "term": "HikariCP",
@@ -1918,7 +1924,7 @@
     "Humongous object"
    ],
    "meaning": "Object từ nửa region trở lên, cấp phát vào region riêng",
-   "confuse": "Region 1 MB thì mảng 600 KB đã là humongous",
+   "confuse": "Region 1 MB thì mảng 600 KB đã là humongous; lab J25: heap 32 MB chỉ chứa được 15 MB mảng 1 MB",
    "link": "#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung"
   },
   {
@@ -2244,7 +2250,7 @@
     "StackOverflowError"
    ],
    "meaning": "Stack của thread đầy, thường do đệ quy không dừng",
-   "confuse": "Tăng -Xss chỉ che lỗi",
+   "confuse": "Tăng -Xss chỉ che lỗi; là Error, không phải exception",
    "link": "#doc-runtime-data-areas--21-kich-thuoc-stack-va-stackoverflowerror"
   },
   {

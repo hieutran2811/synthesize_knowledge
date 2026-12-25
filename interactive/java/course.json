@@ -4,4 +4,5 @@
              "core/concurrency.md", "core/concurrency_advanced.md", "modern/virtual_threads.md",
              "core/collections_internals.md", "core/exceptions.md", "core/performance_tuning.md",
              "data/jdbc.md", "data/jpa_hibernate.md"],
- "glossary_until": "## Thuật ngữ từ các bài chưa viết lại"}
+ "glossary_until": "## Thuật ngữ từ các bài chưa viết lại",
+ "glossary_bundled_only": true}
