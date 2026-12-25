@@ -1,509 +1,266 @@
 ---
 title: "Collections Framework (Deep Dive)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "javadoc List, Map, Set, Arrays, Collections, TreeSet, SequencedCollection SE 21; JEP 269, JEP 431; HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J22 (run r10), J9, J10; khung \"Java 11 khác gì\""
+source_count: 6
 ---
+
 # Collections Framework (Deep Dive)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Object methods](object_methods.md), [Generics](generics.md) · Học tiếp: [Collections internals](collections_internals.md), [Stream API](streams.md).
 
----
+**Bài này dành cho ai:** người dùng `List`, `Map`, `Set` hằng ngày và đã từng gặp `UnsupportedOperationException`, `ConcurrentModificationException` hay `NullPointerException` từ một collection mà không hiểu vì sao. Bài này nói về **hợp đồng** của API; cấu trúc bên trong (bucket, resize, cây) nằm ở [Collections internals](collections_internals.md).
 
-## What – Collections Framework là gì?
+**Học xong bạn làm được:**
 
-**Java Collections Framework (JCF)** là kiến trúc thống nhất cung cấp:
-- **Interfaces**: contract (List, Set, Map, Queue...)
-- **Implementations**: cài đặt cụ thể (ArrayList, HashMap...)
-- **Algorithms**: `Collections.sort()`, `Collections.binarySearch()`...
+1. Chọn đúng interface và đúng lớp cài đặt cho một nhu cầu.
+2. Phân biệt collection sửa được, không sửa được, và **view** của một collection khác.
+3. Tránh các lỗi lúc chạy của `Arrays.asList`, `List.of`, `subList`, `TreeSet` và `Map.of`.
 
-Mục tiêu: tái sử dụng, interoperability, hiệu suất đã được tối ưu sẵn.
+Đặc tả: javadoc [`List`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html), [`Map`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Map.html), [`Collections`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collections.html). Số đo lấy từ lab **J22** (`docs/java/labs/java/CollectionApiLab.java`), lần chạy `t11-lab-2026-12-25-r10`; phần đa luồng và iterator dẫn lab **J9**, **J10** đã đo ở làn sóng A.
 
-> 💡 **Giải thích dễ hiểu — interface là luật chơi, implementation là sân cụ thể:**
-> Code nên khai báo `List`, `Set` hoặc `Map` theo nhu cầu hành vi; chỉ chọn `ArrayList`, `HashSet` hay `TreeMap` ở nơi cần quyết định hiệu năng/đặc tính. Giống hợp đồng “có thể xếp hàng”, implementation cụ thể quyết định hàng nằm trong mảng, cây hay bảng băm. Nhờ vậy có thể thay implementation mà ít ảnh hưởng caller, nhưng vẫn phải hiểu trade-off của cấu trúc thật.
+<span id="what-collections-framework-la-gi"></span>
+<span id="how-tong-quan-hierarchy"></span>
 
----
+## 1. Bản đồ: interface trước, lớp cài đặt sau
 
-## How – Tổng quan Hierarchy
+Collections Framework tách **cái bạn cần** (interface) khỏi **cách làm** (lớp cài đặt):
 
-```
+| Interface | Ý nghĩa | Lớp cài đặt hay dùng |
+|---|---|---|
+| `List` | Dãy có thứ tự, truy cập theo vị trí, cho phép trùng | `ArrayList` |
+| `Set` | Không trùng | `HashSet`, `LinkedHashSet` (giữ thứ tự thêm), `TreeSet` (sắp xếp) |
+| `Queue`, `Deque` | Lấy ra ở đầu (và đuôi) | `ArrayDeque`, `PriorityQueue` |
+| `Map` | Khóa → giá trị (không phải một `Collection`) | `HashMap`, `LinkedHashMap`, `TreeMap` |
 
-Iterable<T>
-  └── Collection<T>
-        ├── List<T>              (thứ tự, cho phép trùng)
-        │     ├── ArrayList
-        │     ├── LinkedList
-        │     ├── Vector (legacy, synchronized)
-        │     └── Stack (legacy, extends Vector)
-        ├── Set<T>               (không trùng)
-        │     ├── HashSet
-        │     ├── LinkedHashSet
-        │     └── SortedSet → NavigableSet → TreeSet
-        └── Queue<T>             (FIFO)
-              ├── LinkedList
-              ├── PriorityQueue
-              └── Deque<T>       (double-ended queue)
-                    ├── ArrayDeque
-                    └── LinkedList
+Java 21 thêm **sequenced collections** ([JEP 431](https://openjdk.org/jeps/431)): `SequencedCollection` và `SequencedMap` cho mọi collection có thứ tự xác định (`List`, `Deque`, `LinkedHashSet`, `TreeSet`, `LinkedHashMap`...). Chúng có chung `getFirst()`, `getLast()`, `addFirst`, `removeLast` và `reversed()`. Trước đó, lấy phần tử cuối của một `LinkedHashSet` phải duyệt hết.
 
-Map<K,V>  (không extends Collection)
-  ├── HashMap
-  ├── LinkedHashMap
-  ├── SortedMap → NavigableMap → TreeMap
-  ├── Hashtable (legacy, synchronized)
-  └── ConcurrentHashMap (java.util.concurrent)
-```
+Quy tắc khai báo: **biến và tham số dùng interface** (`List<Order> orders = new ArrayList<>()`), để đổi lớp cài đặt không phải sửa code gọi.
 
-> 💡 **Giải thích dễ hiểu — chọn collection theo câu hỏi cần trả lời:**
-> `List` trả lời “phần tử ở vị trí nào và có thứ tự gì?”, `Set` trả lời “đã có phần tử này chưa?”, `Map` trả lời “key này ánh xạ tới giá trị nào?”, còn `Queue/Deque` trả lời “ai được lấy ra tiếp theo?”. Chọn interface theo câu hỏi trước, rồi mới tối ưu implementation và ordering.
+<span id="how-arraylist-internals"></span>
+<span id="cau-truc-ben-trong"></span>
+<span id="growth-strategy"></span>
+<span id="performance"></span>
+<span id="how-linkedlist-internals"></span>
+<span id="cau-truc-doubly-linked-list"></span>
+<span id="performance_1"></span>
 
----
+## 2. `List`: `ArrayList` gần như luôn đúng
 
-## How – ArrayList Internals
+`ArrayList` là một mảng tự tăng 1,5 lần khi đầy. Truy cập theo vị trí tức thì, thêm vào cuối rẻ (tính trung bình). `LinkedList` chỉ thắng ở thêm/xóa giữa danh sách **khi đã đứng sẵn ở đó bằng iterator**; trong mọi trường hợp khác nó chậm hơn: lab J10 đo `get(i)` của `LinkedList` chậm khoảng 1.000 lần. Chi tiết và số đo: [Collections internals §2](collections_internals.md#2-arraylist-va-linkedlist). Cần hàng đợi hai đầu thì dùng `ArrayDeque`, không dùng `LinkedList`.
 
-### Cấu trúc bên trong
-```java
-// Simplified ArrayList internals
-public class ArrayList<E> {
-    private Object[] elementData; // mảng backing
-    private int size;             // số phần tử thực tế (khác capacity!)
+Ba cách tạo list trông giống nhau nhưng hợp đồng khác hẳn. Lab J22:
 
-    private static final int DEFAULT_CAPACITY = 10;
+| Thao tác | `new ArrayList<>(...)` | `Arrays.asList(arr)` | `List.of(...)` |
+|---|---|---|---|
+| `set(0, x)` | được | được, **và mảng gốc đổi theo** | `UnsupportedOperationException` |
+| `add`, `remove` | được | `UnsupportedOperationException` | `UnsupportedOperationException` |
+| Chứa `null` | được | được | `NullPointerException` khi tạo |
+| `contains(null)` | `false` | `false` | **`NullPointerException`** |
 
-    public ArrayList() {
-        elementData = DEFAULTCAPACITY_EMPTY_ELEMENTDATA; // lazy init
-    }
-}
-```
+`Arrays.asList` là một **lớp bọc kích thước cố định** quanh chính mảng truyền vào ([javadoc `Arrays.asList`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Arrays.html)): không thêm bớt được, và ghi vào list là ghi vào mảng. `List.of` ([JEP 269](https://openjdk.org/jeps/269), Java 9) tạo list **không sửa được** và cấm `null`. Javadoc mục "Unmodifiable Lists" ghi rõ điều đó; lab J22 cho thấy thêm rằng ngay cả việc **hỏi** `contains(null)` cũng ném `NullPointerException`.
 
-### Growth Strategy
-```
+!!! warning "Dễ nhầm: `remove(1)` trên `List<Integer>`"
+    `List` có hai method `remove`: `remove(int index)` và `remove(Object o)`. Với `List<Integer>`, `list.remove(1)` chọn bản `int`, tức **xóa phần tử ở vị trí 1**. Lab J22: `[10, 20, 30].remove(1)` cho `[10, 30]`; `remove(Integer.valueOf(1))` tìm giá trị 1, không thấy, list giữ nguyên `[10, 20, 30]`.
 
-Khi add() vượt capacity → grow:
-newCapacity = oldCapacity + (oldCapacity >> 1)
-           = oldCapacity * 1.5
-```
+## 3. View hay bản sao
 
-> 💡 **Giải thích dễ hiểu — ArrayList là dãy ghế có thể kéo dài:**
-> Mảng backing có capacity hữu hạn. Khi hết chỗ, ArrayList cấp mảng lớn hơn rồi copy toàn bộ phần tử; vì vậy một lần grow có thể O(n), nhưng trung bình nhiều lần `add` cuối là O(1) amortized. Nếu biết trước kích thước gần đúng, truyền initial capacity giúp tránh nhiều lần chuyển kho và giảm garbage tạm.
+Nhiều method trả về một **view**: một object không có dữ liệu riêng, mọi thao tác đi thẳng xuống collection gốc. View rẻ (không chép), nhưng nó **thấy** mọi thay đổi của bản gốc. Lab J22 tạo list `[a, b]`, lấy một view và một bản sao, rồi thêm `c` vào list gốc:
 
-```java
-// Ví dụ growth:
-// capacity 10 → add phần tử thứ 11 → capacity 15
-// capacity 15 → add phần tử thứ 16 → capacity 22
-// capacity 22 → add phần tử thứ 23 → capacity 33
-```
+| | Kích thước sau khi gốc thêm `c` (lab J22) | Sửa được qua nó? |
+|---|---|---|
+| `Collections.unmodifiableList(gốc)` | 3 | không (`UnsupportedOperationException`) |
+| `List.copyOf(gốc)` | 2 | không |
 
-**Tại sao cần biết?**
-```java
-// Anti-pattern: thêm 1 triệu phần tử → nhiều lần copy mảng
-List<Integer> list = new ArrayList<>();
-for (int i = 0; i < 1_000_000; i++) list.add(i);
+"Unmodifiable" ở đây chỉ có nghĩa **bạn không sửa được qua view đó**; người giữ list gốc vẫn sửa được, và bạn thấy thay đổi. Muốn trả một list mà người gọi không sửa được **và** bạn cũng không đổi sau lưng họ, trả `List.copyOf(...)`.
 
-// Best practice: khởi tạo với capacity đúng
-List<Integer> list = new ArrayList<>(1_000_000);
-```
+**`subList` là view.** Lab J22: sửa phần tử qua `subList` thì list gốc đổi theo; `subList(1, 3).clear()` xóa đúng đoạn đó khỏi list gốc (cách xóa một khoảng gọn nhất). Nhưng nếu list gốc bị thêm/bớt bằng đường khác, javadoc `List.subList` nói ngữ nghĩa của view trở nên **không xác định**. `ArrayList` tự phát hiện và ném `ConcurrentModificationException` ở lần dùng view tiếp theo (lab J22). Đừng giữ `subList` lâu hơn một vài dòng code.
 
-### Performance
-| Operation | Complexity | Ghi chú |
-|-----------|-----------|---------|
-| `get(index)` | O(1) | Direct array access |
-| `add(e)` (cuối) | O(1) amortized | O(n) khi grow |
-| `add(index, e)` (giữa) | O(n) | Shift elements |
-| `remove(index)` (giữa) | O(n) | Shift elements |
-| `contains(o)` | O(n) | Linear scan |
-| `size()` | O(1) | Field access |
+Các view khác: `map.keySet()`, `map.values()`, `map.entrySet()` (xóa qua chúng là xóa khỏi map), `reversed()` của Java 21 (lab J22: thêm `d` vào `LinkedHashSet` gốc, `reversed().getFirst()` thấy `d` ngay).
 
----
+<span id="how-hashmap-internals-java-8"></span>
+<span id="cau-truc-array-of-buckets"></span>
+<span id="qua-trinh-putkey-value"></span>
+<span id="vi-du-truc-quan"></span>
+<span id="tai-sao-loadfactor-075"></span>
+<span id="equals-va-hashcode-contract"></span>
 
-## How – LinkedList Internals
+## 4. `HashMap` và `HashSet`: nhanh, không có thứ tự
 
-### Cấu trúc: Doubly-Linked List
-```java
-// Node bên trong
-private static class Node<E> {
-    E item;
-    Node<E> next;
-    Node<E> prev;
-    Node(Node<E> prev, E element, Node<E> next) {
-        this.item = element; this.next = next; this.prev = prev;
-    }
-}
+`HashMap` là một mảng các **bucket**. Hash của khóa chọn bucket, `equals` tìm đúng khóa trong bucket. Vì vậy khóa phải có `equals`/`hashCode` đúng hợp đồng và không đổi khi đang làm khóa ([Object methods §3](object_methods.md#3-hashcode-ba-quy-tac-va-quy-tac-quan-trong-nhat)). Map resize khi số phần tử vượt 0,75 × số bucket, và bucket quá dài thì thành cây: [Collections internals §1](collections_internals.md#1-hashmap-tu-ben-trong). `HashSet` chính là một `HashMap` chỉ dùng phần khóa.
 
-// LinkedList chứa
-transient Node<E> first;
-transient Node<E> last;
-transient int size;
-```
+### 4.1 `null`: mỗi loại map một luật
 
-### Performance
-| Operation | Complexity | Ghi chú |
-|-----------|-----------|---------|
-| `get(index)` | O(n) | Traverse từ đầu/cuối |
-| `add(e)` (cuối) | O(1) | Update last pointer |
-| `add(index, e)` (sau khi tìm vị trí) | O(n) + O(1) | Tìm O(n), insert O(1) |
-| `remove(first/last)` | O(1) | Update pointer |
-| `peek()`, `poll()` | O(1) | Queue/Deque operations |
+Lab J22:
 
-> **Lưu ý quan trọng**: LinkedList cache memory hơn ArrayList vì mỗi node có 2 pointer (prev, next) + overhead object header. Trong thực tế, ArrayList thường nhanh hơn cả khi insert/delete giữa vì **cache locality** (dữ liệu liên tiếp trong RAM).
+| Thao tác | Kết quả |
+|---|---|
+| `HashMap.put(null, 1)` | được |
+| `TreeMap.put(null, 1)` | `NullPointerException` (không so sánh được `null`) |
+| `ConcurrentHashMap.put("k", null)` | `NullPointerException` |
+| `Map.of("k", null)` | `NullPointerException` |
 
-> 💡 **Giải thích dễ hiểu — “xóa O(1)” chỉ đúng sau khi đã đứng đúng node:**
-> LinkedList không nhảy thẳng tới index; nó phải đi từ đầu hoặc cuối để tìm node. Vì CPU phải dereference nhiều object rời rạc, cache miss và allocation node thường làm LinkedList chậm hơn ArrayList dù phép nối pointer sau khi tìm được là O(1). Chỉ ưu tiên LinkedList khi thực sự thao tác đầu/cuối hoặc đã có iterator/node phù hợp.
+Với `HashMap`, `get(k)` trả `null` trong **hai** trường hợp khác nhau: khóa không có, hoặc khóa có với giá trị `null`. Lab J22: `get` của khóa có giá trị `null` và `get` của khóa không tồn tại đều ra `null`; `getOrDefault("k", -1)` vẫn trả `null` vì khóa có tồn tại. Phân biệt bằng `containsKey`, hoặc tốt hơn là đừng đặt giá trị `null` vào map. `ConcurrentHashMap` cấm `null` chính vì lý do này: giữa hai lời gọi `get` và `containsKey`, thread khác có thể đã đổi map.
 
----
+### 4.2 Thứ tự duyệt không được cam kết, và `Map.of` chứng minh điều đó
 
-## How – HashMap Internals (Java 8+)
+Javadoc của `Map.of` ghi: "thứ tự duyệt không xác định và có thể thay đổi". Đây không phải câu cảnh báo cho có. Cài đặt trong JDK 21 trộn hash với một **salt ngẫu nhiên tạo lúc JVM khởi động**. Lab J22 chạy cùng chương trình in khóa của `Map.of("a", 1, …, "h", 8)` trong 5 JVM liên tiếp:
 
-### Cấu trúc: Array of Buckets
-```java
-// Simplified
-public class HashMap<K,V> {
-    Node<K,V>[] table;         // mảng bucket
-    int size;                  // số entry
-    int threshold;             // size * loadFactor → khi nào resize
-    float loadFactor;          // default 0.75
-    static final int TREEIFY_THRESHOLD = 8;   // chuyển sang TreeNode khi ≥ 8
-    static final int UNTREEIFY_THRESHOLD = 6; // chuyển ngược lại khi ≤ 6
-}
-```
+| Lần chạy | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Thứ tự khóa | `hgfedcba` | `fghabcde` | `dcbahgfe` | `abcdefgh` | `hgfedcba` |
 
-### Quá trình `put(key, value)`
+Test so sánh JSON xuất ra theo thứ tự, hay code lấy "phần tử đầu tiên" của `Map.of`/`Set.of`, sẽ pass ở máy này và fail ở lần chạy sau. `HashMap` cũng không cam kết thứ tự. Với khóa có hash cố định như `String`, thứ tự của nó thường lặp lại giữa các lần chạy, nhưng đổi khi số phần tử hay dung lượng đổi, và đổi giữa các lần chạy khi khóa dùng `hashCode` mặc định (theo địa chỉ). Cần thứ tự thì nói rõ: `LinkedHashMap` (thứ tự thêm) hoặc `TreeMap` (thứ tự khóa).
 
-```
-1. hash = hash(key)
-   → key.hashCode() XOR (hashCode >>> 16)  [spreading high bits]
+<span id="how-treemap-internals"></span>
+<span id="cau-truc-red-black-tree-self-balancing-bst"></span>
+<span id="how-comparable-vs-comparator"></span>
+<span id="comparable-natural-ordering-implemented-boi-chinh-class"></span>
+<span id="comparator-custom-ordering-tach-roi-khoi-class"></span>
 
-2. index = hash & (table.length - 1)
-   → table.length luôn là power of 2 → & thay cho %
+## 5. `TreeSet` và `TreeMap`: duy nhất theo comparator
 
-3. Nếu bucket[index] trống → tạo Node mới
+`TreeMap` là một cây đỏ-đen: khóa luôn sắp xếp, mọi thao tác O(log n), và có các method "điều hướng" mà `HashMap` không có: `floorKey`, `ceilingKey`, `headMap`, `subMap`, `firstEntry`. Dùng nó cho dữ liệu theo khoảng (bảng giá theo bậc, lịch theo thời gian). Thứ tự lấy từ `compareTo` của khóa (thứ tự tự nhiên) hoặc từ `Comparator` truyền vào constructor.
 
-4. Nếu bucket[index] có collision:
-   - Nếu key.equals() match → update value
-   - Nếu không: thêm vào chain
-
-5. Nếu chain.size() >= 8 và table đủ lớn (thường capacity >= 64)
-   → chuyển từ linked nodes sang TreeNode (Red-Black Tree)
-   → nếu table còn nhỏ, HashMap ưu tiên resize trước
-
-6. Nếu size > threshold (= capacity * 0.75) → resize (double capacity)
-   → rehash tất cả entry
-```
-
-### Ví dụ trực quan
-```
-
-table[0]: null
-table[1]: Node("Alice", 25) → Node("Charlie", 30)  [collision, linked]
-table[2]: null
-table[3]: TreeNode("Dave", ...)                     [treeified, nhiều collision]
-...
-table[15]: Node("Bob", 22)
-```
-
-> 💡 **Giải thích dễ hiểu — hash chọn ngăn, equals xác nhận hồ sơ:**
-> `hashCode()` giúp HashMap chọn bucket nhanh; khi nhiều key rơi cùng bucket, `equals()` mới xác nhận có đúng key cần tìm hay không. Hai object `equals()` với nhau phải có cùng hash, nếu không chúng bị cất ở hai ngăn khác nhau và lookup không gặp được. Mutable key còn nguy hiểm hơn: đổi field dùng trong hash sau `put` có thể làm entry “mất” trong chính map.
-
-### Tại sao loadFactor = 0.75?
-- `loadFactor = 1.0`: ít resize hơn nhưng nhiều collision hơn → chậm
-- `loadFactor = 0.5`: ít collision nhưng tốn memory gấp đôi
-- `0.75`: balance tốt giữa time và space
-
-> 💡 **Giải thích dễ hiểu — load factor là ngưỡng đầy của kho:**
-> Ngưỡng thấp nghĩa nhiều ngăn trống, collision ít nhưng tốn bộ nhớ; ngưỡng cao tiết kiệm mảng hơn nhưng bucket dài và lookup dễ chậm. `0.75` là thỏa hiệp mặc định, không phải con số tối ưu cho mọi workload. Nếu biết số entry lớn, đặt initial capacity hợp lý để tránh nhiều lần resize.
-
-### equals() và hashCode() Contract
-```java
-// NẾU a.equals(b) → a.hashCode() PHẢI == b.hashCode()
-// (ngược lại không bắt buộc)
-
-// Vi phạm → HashMap hoạt động sai!
-class BadKey {
-    int value;
-    @Override
-    public boolean equals(Object o) { return ((BadKey)o).value == value; }
-    // Quên override hashCode! → 2 BadKey bằng nhau vào 2 bucket khác nhau
-}
-
-Map<BadKey, String> map = new HashMap<>();
-map.put(new BadKey(1), "one");
-map.get(new BadKey(1)); // null! không tìm thấy dù equals() trả true
-```
-
----
-
-## How – TreeMap Internals
-
-### Cấu trúc: Red-Black Tree (Self-Balancing BST)
-- Mỗi node là RED hoặc BLACK
-- Root luôn BLACK
-- Không có 2 RED node liên tiếp trên path từ root đến leaf
-- Mọi path từ root đến null có cùng số BLACK node
-
-→ Đảm bảo tree luôn cân bằng: height ≤ 2 log(n+1) → O(log n) cho mọi operation.
-
-> 💡 **Giải thích dễ hiểu — TreeMap trả giá để giữ thứ tự:**
-> HashMap tối ưu tìm theo key không thứ tự; TreeMap duy trì một cây cân bằng để trả lời thêm `floorKey`, `ceilingKey` và range query. Mỗi thao tác O(log n), đổi lại key phải có natural ordering hoặc Comparator nhất quán. Nếu comparator coi hai key khác nhau là “bằng nhau”, map có thể ghi đè giá trị dù `equals()` của key không bằng.
+Điều ít người để ý: **`TreeSet` và `TreeMap` không dùng `equals`**. Hai phần tử là "một" khi `compare` trả 0. Lab J22 tạo `TreeSet` với comparator so độ dài chuỗi:
 
 ```java
-TreeMap<String, Integer> scores = new TreeMap<>();
-scores.put("Charlie", 90);
-scores.put("Alice", 95);
-scores.put("Bob", 88);
-// Tự động sắp xếp theo key: Alice=95, Bob=88, Charlie=90
-
-// NavigableMap operations
-scores.firstKey();                    // "Alice"
-scores.lastKey();                     // "Charlie"
-scores.headMap("Charlie");            // {Alice=95, Bob=88}
-scores.tailMap("Bob");                // {Bob=88, Charlie=90}
-scores.floorKey("Bravo");            // "Bob" (key lớn nhất ≤ "Bravo")
-scores.ceilingKey("Bravo");          // "Charlie" (key nhỏ nhất ≥ "Bravo")
+Set<String> byLength = new TreeSet<>(Comparator.comparingInt(String::length));
+byLength.addAll(List.of("ab", "cd", "efg"));
+byLength.size()          // 2: "cd" cùng độ dài với "ab" nên bị coi là trùng
+byLength.contains("zz")  // true: "zz" chưa từng được thêm vào
 ```
 
----
+Javadoc `TreeSet` gọi điều kiện cần là comparator "nhất quán với `equals`". Comparator chỉ so một phần dữ liệu (chỉ ngày, chỉ tên, chỉ độ dài) sẽ âm thầm làm mất phần tử. Sửa bằng cách thêm tiêu chí phụ cho tới khi hai phần tử khác nhau không bao giờ cho 0: `comparing(Order::date).thenComparing(Order::id)`. Cùng hiện tượng với `BigDecimal`: [Object methods §4.2](object_methods.md#42-nhat-quan-voi-equals).
 
-## How – ConcurrentHashMap (Java 8+)
+<span id="how-concurrenthashmap-java-8"></span>
+<span id="tai-sao-khong-dung-hashmap-trong-multi-thread"></span>
+<span id="concurrenthashmap-cas-synchronized-per-bucket-java-8"></span>
+<span id="so-sanh-thread-safe-maps"></span>
 
-### Tại sao không dùng HashMap trong multi-thread?
+## 6. Nhiều thread: collection thường không an toàn
+
+`ArrayList`, `HashMap`, `HashSet` không được thiết kế cho nhiều thread cùng ghi. Hậu quả không phải lúc nào cũng là exception: ở lab J17, `parallel().forEach(list::add)` vào một `ArrayList` mất 57–66% phần tử mà không báo lỗi ([Stream API §7](streams.md#7-parallel-stream-khi-nao-nhanh-khi-nao-sai)).
+
+Chọn collection cho nhiều thread theo bảng ở [Concurrency §6](concurrency.md#6-collection-cho-nhieu-thread): `ConcurrentHashMap` cho map dùng chung, `CopyOnWriteArrayList` cho list đọc nhiều ghi hiếm, `BlockingQueue` có giới hạn giữa producer và consumer. Một collection an toàn đa luồng vẫn không làm **chuỗi thao tác** của bạn an toàn: lab J9 cho thấy `if (map.get(k) == null) map.put(k, ...)` trên `ConcurrentHashMap` tạo giá trị 3.168–3.861 lần cho 2.000 khóa, còn `computeIfAbsent` đúng 2.000 lần.
+
+<span id="how-fail-fast-vs-concurrent-iterators"></span>
+<span id="fail-fast-arraylist-hashmap"></span>
+<span id="weakly-consistent-snapshot-iterator-concurrenthashmap-copyonwritearraylist"></span>
+
+**Iterator.** Iterator của `ArrayList` và `HashMap` là **fail-fast**: thấy collection bị sửa bằng đường khác thì ném `ConcurrentModificationException`. Đó chỉ là bảo vệ "tốt nhất có thể", không bảo đảm: lab J10 xóa phần tử áp chót trong vòng for-each và vòng lặp **kết thúc êm, bỏ sót phần tử cuối** ([Collections internals §3](collections_internals.md#3-iterator-fail-fast-bao-ve-tot-nhat-co-the)). Xóa trong lúc duyệt thì dùng `removeIf` hoặc `iterator.remove()`. Iterator của `ConcurrentHashMap` là *weakly consistent* (không ném lỗi, có thể thấy hoặc không thấy thay đổi đang xảy ra); của `CopyOnWriteArrayList` là ảnh chụp lúc tạo iterator.
+
+<span id="when-chon-collection-nao"></span>
+<span id="compare-lookup-performance"></span>
+
+## 7. Chọn collection nào
+
+| Nhu cầu | Chọn | Tránh |
+|---|---|---|
+| Danh sách thông thường | `ArrayList` (biết trước kích thước thì truyền vào constructor) | `LinkedList` |
+| Hàng đợi, ngăn xếp | `ArrayDeque` | `Stack`, `LinkedList` |
+| Lấy phần tử ưu tiên cao nhất | `PriorityQueue` | Sắp xếp lại list mỗi lần |
+| Kiểm "đã có chưa" | `HashSet` | `List.contains` trên list lớn (duyệt hết) |
+| Map tra cứu | `HashMap` | `Hashtable` |
+| Giữ thứ tự thêm vào | `LinkedHashMap`, `LinkedHashSet` | Dựa vào thứ tự của `HashMap` |
+| Truy vấn theo khoảng, sắp xếp | `TreeMap`, `TreeSet` (comparator nhất quán với `equals`) | Comparator chỉ so một phần |
+| Khóa là enum | `EnumMap`, `EnumSet` | `HashMap<MyEnum, ...>` |
+| Hằng số, cấu hình, trả ra ngoài | `List.of`, `Map.of`, `List.copyOf` | Trả list nội bộ sửa được |
+| Nhiều thread | [Concurrency §6](concurrency.md#6-collection-cho-nhieu-thread) | `Collections.synchronizedXxx` khi có nhiều thread ghi |
+
+Chi phí tra cứu: `HashMap`/`HashSet` trung bình O(1), `TreeMap` O(log n), `List.contains` O(n). Với vài chục phần tử, khác biệt không đáng kể; với hàng triệu, nó quyết định.
+
+<span id="real-world-usage-production"></span>
+
+## 8. Ba mẫu thực tế
+
+<span id="1-lru-cache-voi-linkedhashmap"></span>
+
+**Cache LRU nhỏ trong một thread.** `LinkedHashMap` với `accessOrder = true` đưa phần tử vừa đọc xuống cuối; override `removeEldestEntry` để bỏ phần tử lâu nhất khi vượt giới hạn:
+
 ```java
-// HashMap.put() không atomic → race condition:
-// Thread A và B cùng resize → infinite loop (Java 7!) hoặc data loss (Java 8)
+Map<String, Price> cache = new LinkedHashMap<>(256, 0.75f, true) {
+    @Override protected boolean removeEldestEntry(Map.Entry<String, Price> e) { return size() > 200; }
+};
 ```
 
-> 💡 **Giải thích dễ hiểu — thread-safe là tính chất của cả thao tác, không chỉ method:**
-> ConcurrentHashMap bảo vệ cấu trúc map và cung cấp các operation nguyên tử như `putIfAbsent`, `computeIfAbsent`, `merge`. Nó không biến một chuỗi nhiều lệnh tùy ý thành transaction toàn cục; nếu invariant trải qua nhiều key, vẫn cần thiết kế atomicity/lock ở cấp nghiệp vụ.
+Không an toàn đa luồng (cả `get` cũng sửa thứ tự). Cache dùng chung giữa các thread thì dùng thư viện cache có sẵn thay vì tự bọc khóa.
 
-### ConcurrentHashMap: CAS + synchronized per-bucket (Java 8)
-```java
-// Java 7: Segment locking (16 segments mặc định)
-// Java 8: Lock từng bucket bằng synchronized + CAS (Compare-And-Swap)
-//         → fine-grained locking, concurrency cao hơn Java 7
+<span id="2-producer-consumer-voi-blockingqueue"></span>
 
-ConcurrentHashMap<String, Integer> map = new ConcurrentHashMap<>();
-map.put("key", 1);
-map.putIfAbsent("key", 2);                          // atomic
-map.computeIfAbsent("key2", k -> k.length());       // atomic
-map.merge("key", 1, Integer::sum);                   // atomic increment!
+**Producer và consumer.** `ArrayBlockingQueue` có giới hạn: producer bị chặn khi hàng đợi đầy, nên tốc độ ghi không vượt tốc độ xử lý mãi được. Hàng đợi không giới hạn chỉ dời lỗi từ "chậm" sang "hết bộ nhớ".
+
+<span id="3-frequency-count-voi-merge"></span>
+
+**Đếm tần suất.** `counts.merge(word, 1, Integer::sum)` thay cho ba dòng `get`/kiểm `null`/`put`. Với stream: `groupingBy(w -> w, counting())`. Nhiều thread cùng đếm: `ConcurrentHashMap` cộng `merge`, hoặc `computeIfAbsent(k, x -> new LongAdder()).increment()`.
+
+<span id="trade-offs"></span>
+
+## 9. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Method sửa đổi là "tùy chọn", có thể ném `UnsupportedOperationException` | Javadoc `Collection` | Một interface cho cả list sửa được, cố định, không sửa được | Lỗi chỉ hiện lúc chạy (lab J22) |
+| `List.of`/`Map.of` cấm `null` | JEP 269, javadoc `List` | Không có câu hỏi "`null` là vắng hay là giá trị" | Cả `contains(null)` cũng ném lỗi (lab J22) |
+| Thứ tự duyệt của `Map.of` ngẫu nhiên theo từng JVM | Javadoc `Map` (không cam kết thứ tự); salt trong `ImmutableCollections.java` jdk-21.0.13+9 | Code dựa vào thứ tự hỏng sớm, ngay trên máy dev | Test không ổn định nếu ai đó lỡ dựa vào thứ tự (lab J22: 4 thứ tự trong 5 lần) |
+| View thay vì bản sao | Javadoc `Collections`, `List.subList` | Không chép dữ liệu | View thấy thay đổi của gốc; `subList` hỏng khi gốc bị sửa (lab J22) |
+| `TreeSet` dùng `compare`, không dùng `equals` | Javadoc `TreeSet` | Một phép so sánh cho cả sắp xếp lẫn duy nhất | Comparator một phần làm mất phần tử (lab J22) |
+| Iterator fail-fast chỉ "tốt nhất có thể" | Javadoc `ArrayList` | Không tốn đồng bộ hóa | Có lúc bỏ sót thay vì báo lỗi (lab J10) |
+| Sequenced collections | JEP 431 | Một API cho đầu, cuối, đảo chiều | Chỉ có từ Java 21 |
+
+## 10. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| `UnsupportedOperationException` khi `add` | List từ `Arrays.asList`, `List.of`, `Stream.toList()`, `Collections.unmodifiableList` | Xem list được tạo ở đâu; bọc `new ArrayList<>(...)` nếu cần sửa |
+| `NullPointerException` từ `contains` hay `get` | Collection từ `List.of`/`Map.of`/`Set.of` | Kiểm nguồn tạo collection |
+| `ConcurrentModificationException` trong một thread | Sửa collection trong for-each, hoặc dùng `subList` sau khi gốc bị sửa | Stack trace chỉ vào dòng duyệt; đổi sang `removeIf` |
+| Phần tử biến mất khỏi `TreeSet`/`TreeMap` | Comparator trả 0 cho hai phần tử khác nhau | Gọi `compare(a, b)` với hai phần tử đó |
+| Test so JSON/thứ tự fail ngẫu nhiên | Dựa vào thứ tự duyệt của `Map.of`, `Set.of`, `HashMap` | Chạy lại vài lần; đổi sang `LinkedHashMap`/`TreeMap` |
+| `list.remove(1)` xóa sai phần tử | Chọn nhầm `remove(int)` | Kiểu phần tử là `Integer` |
+| Ghi từ nhiều thread mất dữ liệu, không lỗi | `ArrayList`/`HashMap` dùng chung | Thay bằng collection đồng thời hoặc gom bằng `collect` |
+| Danh sách trả ra ngoài bị đổi "sau lưng" | Trả view của list nội bộ | Trả `List.copyOf(...)` |
+
+## 11. Tự giải thích theo Feynman
+
+1. `Arrays.asList(arr).set(0, "X")` chạy được mà `add` thì không. Giải thích bằng việc nó thực sự là gì.
+2. Bạn trả ra `Collections.unmodifiableList(internal)` để "bảo vệ" dữ liệu. Lab J22 cho thấy điều gì về sự bảo vệ đó?
+3. Vì sao `Map.of` cố ý cho thứ tự khác nhau giữa các lần chạy, thay vì giữ một thứ tự ổn định cho dễ dùng?
+4. Một `TreeSet<Order>` dùng comparator theo ngày. Bạn thêm 10 đơn trong 3 ngày và thấy size là 3. Vì sao, và sửa thế nào?
+5. `ConcurrentHashMap` an toàn đa luồng, vậy vì sao lab J9 vẫn tạo trùng giá trị?
+
+??? note "Đáp án"
+    1. Nó là lớp bọc kích thước cố định quanh chính mảng `arr`: `set` ghi vào ô của mảng (mảng gốc đổi theo), còn `add`/`remove` đòi đổi kích thước mảng, điều không làm được (lab J22: `UnsupportedOperationException`).
+    2. Người nhận không sửa được qua view đó, nhưng view thấy mọi thay đổi của `internal`: lab J22 thêm phần tử vào list gốc và view từ 2 thành 3 phần tử. Muốn bản không đổi, trả `List.copyOf(internal)` (vẫn là 2).
+    3. Javadoc không cam kết thứ tự. Một thứ tự trông ổn định sẽ khiến code âm thầm dựa vào nó, rồi hỏng khi JDK đổi cài đặt. Salt ngẫu nhiên làm code đó hỏng ngay trên máy dev, khi còn rẻ để sửa (lab J22: 4 thứ tự khác nhau trong 5 lần).
+    4. `TreeSet` coi hai phần tử là một khi `compare` trả 0; mọi đơn cùng ngày cho 0 nên chỉ giữ một đơn mỗi ngày. Sửa: `comparing(Order::date).thenComparing(Order::id)`, để hai đơn khác nhau không bao giờ bằng nhau theo comparator.
+    5. Từng lời gọi `get`, `put` là an toàn, nhưng chuỗi "kiểm rồi ghi" thì không: hai thread cùng thấy `null` và cùng tạo giá trị. `computeIfAbsent` làm cả chuỗi trong một thao tác nguyên tử (lab J9: đúng 2.000 lần).
+
+**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+
+## 12. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-25-r10`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J22
 ```
 
-### So sánh thread-safe Maps
+`CollectionApiLab` in: kết quả từng thao tác trên `Arrays.asList` và `List.of`, view so với bản sao, `subList` trước và sau khi gốc bị sửa, `TreeSet` với comparator độ dài, hai bản `remove`, luật `null` của bốn loại map, và `reversed()`. Runner chạy thêm 5 JVM để in thứ tự khóa của `Map.of`.
 
-| | `HashMap` | `Hashtable` | `Collections.synchronizedMap` | `ConcurrentHashMap` |
-|--|-----------|------------|-------------------------------|---------------------|
-| Thread-safe | Không | Có (method-level lock) | Có (object-level lock) | Có (bucket-level) |
-| Performance | Nhất | Tệ nhất | Tệ | Tốt nhất |
-| Null key/value | Có | Không | Có | Không |
-| Iteration | Fail-fast | Weakly consistent | Fail-fast | Weakly consistent |
+Tự thử thêm (chưa chạy trong lab): chạy phần thứ tự của `Map.of` với `-Xshare:off` và so với mặc định, và in thứ tự của một `HashMap` với cùng các khóa để thấy nó ổn định giữa các lần chạy dù không được cam kết.
 
----
+!!! note "Java 11 khác gì"
+    `List.of`/`Set.of`/`Map.of` (Java 9) và `List.copyOf` (Java 10) đã có trên Java 11, cùng các luật `null` và thứ tự ở trên. Không có: sequenced collections (Java 21), nên trên 11 lấy phần tử cuối bằng `list.get(list.size() - 1)`, đảo chiều bằng cách chép rồi `Collections.reverse`, và không có cách lấy phần tử cuối của `LinkedHashSet` mà không duyệt; `Stream.toList()` (Java 16) cũng không có. Lab J22 chạy trên JDK 21.
 
-## How – Fail-fast vs Concurrent Iterators
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-### Fail-fast (ArrayList, HashMap...)
-```java
-List<String> list = new ArrayList<>(List.of("a", "b", "c"));
-for (String s : list) {
-    if (s.equals("b")) list.remove(s); // ConcurrentModificationException!
-}
+## 13. Học tiếp
 
-// Fix: dùng Iterator.remove()
-Iterator<String> it = list.iterator();
-while (it.hasNext()) {
-    if (it.next().equals("b")) it.remove(); // safe!
-}
-
-// Fix Java 8+: removeIf
-list.removeIf(s -> s.equals("b"));
-```
-
-**Cơ chế**: `modCount` — mỗi structural modification tăng `modCount`. Iterator snapshot `modCount` lúc tạo, mỗi lần `next()` check → không khớp thì throw `ConcurrentModificationException`.
-
-### Weakly consistent / snapshot iterator (ConcurrentHashMap, CopyOnWriteArrayList...)
-```java
-// CopyOnWriteArrayList: mỗi write tạo bản copy mới
-CopyOnWriteArrayList<String> list = new CopyOnWriteArrayList<>(List.of("a", "b", "c"));
-for (String s : list) {
-    list.add("new"); // KHÔNG throw exception – iterator đọc bản copy cũ
-}
-// Phù hợp: đọc nhiều, ghi ít
-```
-
-> 💡 **Giải thích dễ hiểu — hai kiểu iterator đều không phải “đảm bảo thấy mọi thay đổi”:**
-> Fail-fast của ArrayList/HashMap chỉ là cảnh báo best-effort khi phát hiện sửa cấu trúc ngoài iterator; không được dùng nó để đồng bộ. CopyOnWriteArrayList đọc snapshot cũ, còn ConcurrentHashMap iterator weakly consistent: không ném lỗi và có thể thấy một phần thay đổi. Nếu cần snapshot nhất quán, hãy tạo bản sao hoặc đồng bộ theo transaction riêng.
-
----
-
-## How – Comparable vs Comparator
-
-### Comparable – Natural Ordering (implemented bởi chính class)
-```java
-public class Student implements Comparable<Student> {
-    private String name;
-    private double gpa;
-
-    @Override
-    public int compareTo(Student other) {
-        return Double.compare(other.gpa, this.gpa); // sort by GPA descending
-    }
-}
-
-List<Student> students = new ArrayList<>(students);
-Collections.sort(students); // dùng Comparable
-students.sort(null);        // tương đương
-```
-
-> 💡 **Giải thích dễ hiểu — Comparable là “thứ tự hộ chiếu” của class:**
-> Một class chỉ nên có natural ordering rõ ràng, ổn định và thường tương thích với `equals` nếu được dùng trong sorted set/map. Nếu cùng object cần nhiều cách sắp xếp hoặc không có thứ tự tự nhiên, đừng nhồi tất cả vào `compareTo`; dùng Comparator bên ngoài.
-
-### Comparator – Custom Ordering (tách rời khỏi class)
-```java
-// Sắp xếp theo nhiều tiêu chí
-Comparator<Student> byName = Comparator.comparing(Student::getName);
-Comparator<Student> byGpaDesc = Comparator.comparingDouble(Student::getGpa).reversed();
-Comparator<Student> complex = byGpaDesc.thenComparing(byName);
-
-students.sort(complex);
-
-// Hoặc inline
-students.sort(Comparator.comparingDouble(Student::getGpa)
-    .reversed()
-    .thenComparing(Student::getName));
-```
-
-| | `Comparable` | `Comparator` |
-|--|-------------|-------------|
-| Nằm ở | Chính class | Class riêng / lambda |
-| Method | `compareTo()` | `compare()` |
-| Số ordering | 1 (natural) | Nhiều |
-| Thay đổi? | Không (sửa class) | Dễ (tạo mới) |
-| Dùng khi | Class có thứ tự tự nhiên | Cần nhiều cách sort khác nhau |
-
----
-
-## When – Chọn Collection nào?
-
-```
-Cần List (thứ tự, cho phép trùng)?
-  ├── Truy cập index nhiều → ArrayList
-  └── Insert/Delete đầu/giữa nhiều → LinkedList (nhưng cân nhắc kỹ)
-
-Cần Set (không trùng)?
-  ├── Không cần thứ tự, tốc độ cao → HashSet
-  ├── Cần giữ insertion order → LinkedHashSet
-  └── Cần sorted → TreeSet
-
-Cần Map (key-value)?
-  ├── Không cần thứ tự, tốc độ cao → HashMap
-  ├── Cần giữ insertion order → LinkedHashMap (cho LRU cache)
-  ├── Cần sorted key → TreeMap
-  └── Multi-thread → ConcurrentHashMap
-
-Cần Queue?
-  ├── FIFO đơn giản → ArrayDeque (tốt hơn LinkedList)
-  ├── Priority-based → PriorityQueue
-  └── Thread-safe → ArrayBlockingQueue, LinkedBlockingQueue
-```
-
-> 💡 **Giải thích dễ hiểu — đừng chọn LinkedList chỉ vì nó vừa là List vừa là Queue:**
-> Nếu cần queue/deque thuần, ArrayDeque thường có locality tốt và ít overhead node. Nếu cần ưu tiên theo score, dùng PriorityQueue; nếu producer/consumer chạy khác thread, dùng BlockingQueue để có cơ chế chờ và backpressure thay vì tự spin hoặc tự lock.
-
----
-
-## Compare – Lookup Performance
-
-| Collection | contains/get | add | remove |
-|-----------|-------------|-----|--------|
-| ArrayList | O(n) | O(1) amortized | O(n) |
-| LinkedList | O(n) | O(1) | O(n) tìm + O(1) xóa |
-| HashSet/HashMap | O(1) avg | O(1) avg | O(1) avg |
-| TreeSet/TreeMap | O(log n) | O(log n) | O(log n) |
-| PriorityQueue | peek O(1), contains O(n) | O(log n) | poll O(log n) |
-
----
-
-## Trade-offs
-
-| Collection | Ưu | Nhược |
-|-----------|-----|-------|
-| ArrayList | O(1) random access, cache-friendly | Resize cost, insert giữa chậm |
-| LinkedList | Insert đầu/cuối O(1) | Memory overhead, cache-miss |
-| HashMap | O(1) avg | Không có thứ tự, worst O(n) nếu hashCode tệ |
-| TreeMap | Sorted, range query | O(log n) mọi op |
-| ConcurrentHashMap | Thread-safe hiệu suất cao | Không hỗ trợ null |
-| CopyOnWriteArrayList | Thread-safe, iterator an toàn | Ghi chậm (copy toàn bộ) |
-
----
-
-## Real-world Usage (Production)
-
-### 1. LRU Cache với LinkedHashMap
-```java
-public class LRUCache<K, V> extends LinkedHashMap<K, V> {
-    private final int capacity;
-
-    public LRUCache(int capacity) {
-        super(capacity, 0.75f, true); // accessOrder = true!
-        this.capacity = capacity;
-    }
-
-    @Override
-    protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
-        return size() > capacity; // tự động xóa entry cũ nhất khi đầy
-    }
-}
-
-LRUCache<Integer, String> cache = new LRUCache<>(3);
-cache.put(1, "one"); cache.put(2, "two"); cache.put(3, "three");
-cache.get(1);         // access 1 → 1 becomes most recent
-cache.put(4, "four"); // evict 2 (least recently used)
-```
-
-> 💡 **Giải thích dễ hiểu — LRU này là cấu trúc local, chưa phải cache phân tán:**
-> `accessOrder=true` đưa entry vừa đọc về cuối danh sách liên kết; entry đầu là nạn nhân ít dùng nhất. Ví dụ phù hợp một thread hoặc cần bọc lock/đưa vào cache library khi nhiều thread. Production cache còn phải quyết định TTL, giới hạn memory, serialize và chiến lược invalidation.
-
-### 2. Producer-Consumer với BlockingQueue
-```java
-BlockingQueue<Task> queue = new ArrayBlockingQueue<>(100);
-
-// Producer thread
-executor.submit(() -> {
-    while (running) {
-        Task task = fetchTask();
-        queue.put(task); // block nếu queue đầy
-    }
-});
-
-// Consumer threads
-for (int i = 0; i < 4; i++) {
-    executor.submit(() -> {
-        while (running) {
-            Task task = queue.take(); // block nếu queue trống
-            process(task);
-        }
-    });
-}
-```
-
-### 3. Frequency Count với merge()
-```java
-// Đếm tần suất từ
-Map<String, Long> wordFreq = new HashMap<>();
-Arrays.stream(text.split("\\s+"))
-    .forEach(word -> wordFreq.merge(word, 1L, Long::sum));
-// merge(): nếu key chưa có → put value; nếu có → apply remappingFunction
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: **Generics** (deep dive)
->
-> Keyword: Type parameters, bounded wildcards (`? extends T`, `? super T`), PECS, type erasure implications (no `instanceof List<String>`, no `new T()`), generic methods, reifiable vs non-reifiable types, heap pollution, `@SafeVarargs`
+- [Collections internals](collections_internals.md): bucket, resize, cây, `ArrayDeque`, `PriorityQueue` từ bên trong.
+- [Stream API](streams.md): biến đổi và gom collection.
+- [Concurrency](concurrency.md): collection và công cụ cho nhiều thread.

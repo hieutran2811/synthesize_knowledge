@@ -52,7 +52,7 @@ class ParserTests(unittest.TestCase):
 
     def test_every_experiment_is_registered_and_documented(self):
         self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10", "J13", "J14",
-                                                 "J15", "J16", "J17", "J18", "J19"])
+                                                 "J15", "J16", "J17", "J18", "J19", "J20", "J21", "J22", "J23", "J24"])
         doc = lab.__doc__
         for k in lab.EXPERIMENTS:
             self.assertRegex(doc, rf"\n  {k}\s+\S")
@@ -60,8 +60,11 @@ class ParserTests(unittest.TestCase):
     def test_java_sources_exist_for_each_program(self):
         java = ROOT / "docs" / "java" / "labs" / "java"
         for name in ["TreeifyLab", "JmmLab", "GcLab", "JitLab", "VthreadLab", "ExceptionLab", "ClassLoaderLab", "PoolLab", "ContentionLab", "CollectionsLab",
-                     "GenericsLab", "LambdaLab", "StreamLab", "ModernLab"]:
+                     "GenericsLab", "LambdaLab", "StreamLab", "ModernLab", "StringLab", "DedupLab", "ObjectLab", "CollectionApiLab",
+                     "TimeLab", "IoLab"]:
             self.assertTrue((java / f"{name}.java").exists(), name)
+        for name in ["AsyncLab", "CharsetLab"]:          # must compile on JDK 11 too
+            self.assertTrue((lab.JAVA11_DIR / f"{name}.java").exists(), name)
 
 
     def test_compile_fail_fixtures_exist_and_stay_out_of_the_compiled_folder(self):

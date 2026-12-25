@@ -24,6 +24,13 @@ the parsed numbers and `checks` (True = what the docs state was observed).
   J18 records, sealed types, pattern matching: generated members, validation, serialization through the canonical constructor
   J19 compile-time checks: javac errors for non-exhaustive switch, dominated patterns, record fields, invariance,
       effectively final captures, and features missing with --release 11 / 17
+  J20 strings: compact strings, += in a loop, identity, UTF-16 length and NFC/NFD, locale case mapping, split,
+      regex backtracking that JDK 21 does and does not prevent, Pattern reuse, G1 string deduplication
+  J21 equals/hashCode/compareTo contracts: duplicates, lost keys, asymmetry, comparator overflow, BigDecimal, entity ids
+  J22 collection API contracts: fixed-size and immutable lists, views, subList, nulls, Map.of order, sequenced collections
+  J23 java.time: DST gap/overlap, Period vs Duration, YYYY, shared SimpleDateFormat, default zone, historical offsets
+  J24 I/O: buffering, unflushed writers, leaked file handles under a 128-file limit, direct memory limit,
+      deserialization filter; default charset and file-name encoding on JDK 11 vs 21 (java11/CharsetLab.java)
 
 Timings are single-machine wall-clock numbers without JMH: read them as ratios and orders of
 magnitude, not as benchmarks. Counts (bytes allocated, lost updates, bins, pauses) are the
@@ -55,7 +62,8 @@ LIMITS = ["--cpus=2", "--memory=2g"]
 
 def docker(args, timeout=900):
     env = dict(os.environ, MSYS_NO_PATHCONV="1")
-    p = subprocess.run(["docker"] + args, capture_output=True, text=True, timeout=timeout, env=env)
+    # containers print UTF-8; the Windows default code page would garble non-ASCII output
+    p = subprocess.run(["docker"] + args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=env)
     return p.returncode, p.stdout, p.stderr
 
 
@@ -524,8 +532,169 @@ def j19():
             "claim": "javac enforces exhaustiveness, pattern dominance, record shape, generic invariance and effectively-final captures; --release 11/17 lack these features"}
 
 
+def j20():
+    """Strings: compact strings, += in a loop, == vs equals, UTF-16 length and normalization, locale case mapping,
+    split, regex backtracking (JDK 21 memoizes only unbounded greedy group loops), Pattern reuse, G1 dedup."""
+    r = run_java(JDK21, "java -cp /tmp/c StringLab && echo @@nocompact && java -XX:-CompactStrings -cp /tmp/c StringLab | grep '^compact'"
+                        " && echo @@dedup_off && java -XX:+UseG1GC -cp /tmp/c DedupLab"
+                        " && echo @@dedup_on && java -XX:+UseG1GC -XX:+UseStringDeduplication -cp /tmp/c DedupLab")
+    out = r["stdout"]
+    main, rest = (out.split("@@nocompact", 1) + [""])[:2]
+    nocomp, rest = (rest.split("@@dedup_off", 1) + [""])[:2]
+    doff, don = (rest.split("@@dedup_on", 1) + [""])[:2]
+    comp, conc, ident, uni, case, split, bt, pat = (kv_lines(main, k) for k in ("compact", "concat", "identity", "unicode", "case", "split", "backtrack", "pattern"))
+    nc = kv_lines(nocomp, "compact")
+    off, on = (kv_lines(doff, "dedup") or [{}])[0], (kv_lines(don, "dedup") or [{}])[0]
+    one = lambda rows: rows[0] if rows else {}
+    bts = sorted(bt, key=lambda x: x["n"])
+    res = {"run": r, "compact": comp, "compact_disabled": nc, "concat": conc, "identity": ident, "unicode": uni, "case": case, "split": split,
+           "backtrack": bt, "pattern": pat, "dedup_off": off, "dedup_on": on,
+           "checks": {
+               "latin1_string_one_byte_per_char": bool(comp) and all(1000 <= x["latin1_1000_bytes"] < 1100 for x in comp),
+               "one_non_latin1_char_doubles_storage": bool(comp) and all(x["one_vietnamese_char_1000_bytes"] >= 2000 for x in comp),
+               "without_compact_strings_latin1_takes_two_bytes": bool(nc) and all(x["latin1_1000_bytes"] >= 2000 for x in nc),
+               "plus_in_loop_allocates_quadratically": len(conc) == 3 and conc[2]["plus_bytes"] > 10 * conc[0]["plus_bytes"],
+               "builder_allocates_linearly": len(conc) == 3 and conc[2]["builder_bytes"] < 5 * conc[0]["builder_bytes"],
+               "constant_folding_shares_literal": one(ident).get("literal_eq_folded_constant") == "true" and one(ident).get("literal_eq_runtime_concat") == "false",
+               "emoji_length_2_code_points_1": one(uni).get("emoji_length") == 2 and one(uni).get("emoji_code_points") == 1,
+               "nfc_and_nfd_not_equal_until_normalized": one(uni).get("nfc_equals_nfd") == "false" and one(uni).get("equal_after_normalize") == "true",
+               "turkish_uppercase_differs": one(case).get("equals_TITLE") == "false",
+               "split_dot_is_regex_and_drops_trailing": one(split).get("dot_regex_parts") == 0 and one(split).get("trailing_empties_dropped") == 2 and one(split).get("limit_minus_1_keeps") == 4,
+               "classic_nested_plus_is_fast_on_21": bool(bts) and all(x["classic_nested_plus_ms"] < 50 for x in bts),
+               "bounded_group_grows_exponentially": len(bts) == 4 and bts[-1]["bounded_group_ms"] > 8 * max(bts[0]["bounded_group_ms"], 1),
+               "possessive_rewrite_is_fast_and_equivalent": bool(bts) and all(x["possessive_ms"] < 50 and x["same"] == "true" for x in bts),
+               "string_matches_allocates_more_than_precompiled": bool(pat) and all(x["string_matches_bytes"] > 5 * x["precompiled_bytes"] for x in pat),
+               "g1_dedup_shrinks_heap": bool(off) and bool(on) and on.get("heap_used_after_6_gcs_kb", 10**9) < 0.6 * off.get("heap_used_after_6_gcs_kb", 0)},
+           "claim": "String storage, concatenation, identity, Unicode and regex costs as measured on JDK 21"}
+    return res
+
+
+def j21():
+    """equals/hashCode/compareTo contracts: what HashSet, TreeSet and List.contains do when they are broken."""
+    r = run_java(JDK21, "java -cp /tmp/c ObjectLab")
+    out = r["stdout"]
+    g = lambda k: (kv_lines(out, k) or [{}])[0]
+    nh, mk, sy, co, bd, en, cl, ih = (g(k) for k in ("no_hashcode", "mutable_key", "symmetry", "comparator_overflow", "bigdecimal", "entity_id_hash", "clone", "identity_hash"))
+    res = {"run": r, "no_hashcode": nh, "mutable_key": mk, "symmetry": sy, "comparator_overflow": co, "bigdecimal": bd, "entity_id_hash": en, "clone": cl, "identity_hash": ih,
+           "checks": {
+               "equals_without_hashcode_duplicates_in_hashset": nh.get("hashset_size") == 2 and nh.get("contains_new_equal") == "false",
+               "mutated_key_is_lost_but_still_iterated": mk.get("contains_after_change") == "false" and mk.get("remove_after_change") == "false" and mk.get("still_seen_by_iterator") == "true",
+               "subclass_equals_breaks_symmetry": sy.get("p_equals_cp") == "true" and sy.get("cp_equals_p") == "false",
+               "subtraction_comparator_sorts_wrongly": co.get("subtract_sorted") != co.get("compare_sorted") and co.get("compare_sorted") == "[-2147483648,-1,0,1,2147483647]",
+               "bigdecimal_hashset_2_treeset_1": bd.get("hashset_size") == 2 and bd.get("treeset_size") == 1,
+               "id_based_hash_loses_entity_after_save": en.get("contains_after_id_assigned") == "false",
+               "clone_is_shallow": cl.get("same_list_object") == "true",
+               "integer_cache_ends_at_127": ih.get("integer_cache_127") == "true" and ih.get("integer_cache_128") == "false"},
+           "claim": "Broken equals/hashCode/compareTo contracts make collections lose, duplicate or misorder elements without an error"}
+    return res
+
+
+def j22():
+    """Collection API contracts: Arrays.asList, List.of, views vs copies, subList, comparator-defined sets, remove overloads,
+    nulls, Map.of iteration order across 5 JVM runs, sequenced collections (Java 21)."""
+    r = run_java(JDK21, "java -cp /tmp/c CollectionApiLab && for i in 1 2 3 4 5; do java -cp /tmp/c CollectionApiLab order; done")
+    out = r["stdout"]
+    g = lambda k: (kv_lines(out, k) or [{}])[0]
+    keys = ("arrays_aslist", "list_of", "views", "sublist", "treeset_comparator", "remove_overload", "nulls", "get_null_ambiguity", "sequenced")
+    rows = {k: g(k) for k in keys}
+    orders = [x["keys"] for x in kv_lines(out, "mapof_order")]
+    a, lo, v, sl, tc, ro, nu, gn, sq = (rows[k] for k in keys)
+    res = {"run": r, **rows, "mapof_orders": orders,
+           "checks": {
+               "arrays_aslist_fixed_size_writes_through": a.get("set") == "ok" and a.get("array_changed") == "true" and a.get("add") == "UnsupportedOperationException",
+               "list_of_rejects_null_even_in_contains": lo.get("null_element") == "NullPointerException" and lo.get("contains_null") == "NullPointerException",
+               "unmodifiable_is_view_copyOf_is_copy": v.get("unmodifiable_view_size") == 3 and v.get("copyOf_size") == 2,
+               "sublist_invalid_after_parent_change": sl.get("write_through") == "true" and sl.get("use_sub_after_parent_change") == "ConcurrentModificationException",
+               "treeset_uniqueness_follows_comparator": tc.get("size") == 2 and tc.get("contains_zz") == "true",
+               "remove_int_is_index": ro.get("remove_int_1") == "[10, 30]" and ro.get("remove_Integer_1") == "[10, 20, 30]",
+               "null_rules_differ_by_map": nu.get("hashmap_null_key") == "ok" and nu.get("treemap_null_key") == "NullPointerException" and nu.get("chm_null_value") == "NullPointerException",
+               "get_returns_null_for_absent_and_null_value": gn.get("get_present_null") == "null" and gn.get("get_absent") == "null" and gn.get("containsKey_present") == "true",
+               "mapof_order_changes_between_runs": len(orders) == 5 and len(set(orders)) > 1,
+               "reversed_is_live_view": sq.get("reversed_is_view_sees_d") == "true"},
+           "claim": "Collection factories and views have contracts (fixed size, no nulls, live views, unspecified order) that fail at run time"}
+    return res
+
+
+def j23():
+    """java.time: DST gap/overlap, Period vs Duration, week-based year (YYYY), shared SimpleDateFormat, default zone in a container,
+    historical offsets of Asia/Ho_Chi_Minh, Instant.now() precision."""
+    r = run_java(JDK21, "java -cp /tmp/c TimeLab && echo @@tz && TZ=Asia/Ho_Chi_Minh java -cp /tmp/c TimeLab zone-only")
+    out = r["stdout"]
+    main, tzpart = (out.split("@@tz", 1) + [""])[:2]
+    g = lambda k, t=main: (kv_lines(t, k) or [{}])[0]
+    z, d, pd, wy, sf, si, pr = (g(k) for k in ("zone", "dst", "period_vs_duration", "week_year", "shared_formatter", "same_instant", "precision"))
+    ztz = g("zone", tzpart)
+    res = {"run": r, "zone": z, "zone_with_tz_env": ztz, "dst": d, "period_vs_duration": pd, "week_year": wy, "shared_formatter": sf,
+           "same_instant": si, "precision": pr, "legacy_date": g("legacy_date"),
+           "checks": {
+               "container_default_zone_is_utc": z.get("system_default") in ("Etc/UTC", "UTC", "GMT"),
+               "tz_env_sets_default_zone": ztz.get("system_default") == "Asia/Ho_Chi_Minh",
+               "gap_time_moves_forward": d.get("gap_0230_becomes") == "03:30-04:00" and d.get("gap_valid_offsets") == 0,
+               "overlap_picks_earlier_offset": d.get("overlap_0130_default") == "-04:00" and d.get("overlap_later") == "-05:00",
+               "plusDays_keeps_wall_clock_plusHours_does_not": pd.get("plusDays_1") == "2026-03-08T12:00" and pd.get("plusHours_24") == "2026-03-08T13:00",
+               "dst_day_has_23_hours": pd.get("hours_between_noon_and_next_noon") == 23,
+               "month_end_is_clamped": pd.get("jan31_plus_1_month") == "2026-02-28",
+               "YYYY_gives_next_year_in_late_december": str(wy.get("YYYY_US", "")).startswith("2027") and str(wy.get("yyyy", "")).startswith("2026"),
+               "shared_simpledateformat_corrupts": sf.get("simpledateformat_wrong", 0) + sf.get("simpledateformat_threw", 0) > 0,
+               "shared_datetimeformatter_is_safe": sf.get("datetimeformatter_wrong") == 0,
+               "hcm_was_utc_plus_8_in_1970": si.get("hcm_offset_1970") == "+08:00" and si.get("hcm_offset_2026") == "+07:00",
+               "instant_now_has_sub_microsecond_digits": pr.get("with_sub_microsecond_digits", 0) > pr.get("samples", 1) // 2},
+           "claim": "Correct time handling depends on zone rules, Period vs Duration, pattern letters and thread-safe formatters"}
+    return res
+
+
+def j24():
+    """I/O: unbuffered vs buffered byte reads/writes, data left in a BufferedWriter, leaked Files.lines under a 128-file limit,
+    direct buffer limit = -Xmx, deserialization filter; default charset and file-name encoding on JDK 11 vs 21 with LC_ALL=C."""
+    r = run_java(JDK21, "java -cp /tmp/c IoLab && echo @@direct && java -Xmx64m -cp /tmp/c IoLab direct")
+    out = r["stdout"]
+    main, dpart = (out.split("@@direct", 1) + [""])[:2]
+    g = lambda k, t=main: (kv_lines(t, k) or [{}])[0]
+    rd = [x for x in kv_lines(main, "read") if x["round"] > 0]
+    wr = kv_lines(main, "write")
+    un, fl, sfil = g("unflushed"), g("fd_leak"), g("serial_filter")
+    dr = kv_lines(dpart, "direct")
+    mount = f"{JAVA_DIR.as_posix()}:/lab:ro"
+    cmd = ["run", "--rm", *LIMITS, "--ulimit", "nofile=128:128", "-v", mount, "-w", "/lab", JDK21, "sh", "-c",
+           "mkdir -p /tmp/c && javac -nowarn -d /tmp/c IoLab.java && java -cp /tmp/c IoLab fdlimit; java -cp /tmp/c IoLab fdlimit-close"]
+    code, fout, ferr = docker(cmd, 300)
+    fdl = {("close" if x["close"] == "true" else "leak"): x for x in kv_lines(fout, "fd_limit")}
+    m11 = f"{JAVA11_DIR.as_posix()}:/lab11:ro"
+    cs = {}
+    for image, tag in [(JDK21, "21"), (JDK11, "11")]:
+        for loc in ("default", "C"):
+            env = [] if loc == "default" else ["-e", "LANG=C", "-e", "LC_ALL=C"]
+            c = ["run", "--rm", *LIMITS, *env, "-v", m11, "-w", "/lab11", image, "sh", "-c",
+                 # javac without -encoding reads the source in the locale's charset (JDK 11 + LC_ALL=C: US-ASCII); record that, then build with UTF-8
+                 "mkdir -p /tmp/e /tmp/d; javac -d /tmp/e CharsetLab.java >/dev/null 2>&1; echo \"javac|default_encoding_exit=$?\"; "
+                 "javac -encoding UTF-8 -d /tmp/d CharsetLab.java && java -cp /tmp/d CharsetLab"]
+            cc, co, ce = docker(c, 300)
+            cs[f"jdk{tag}_{loc}"] = {"exit": cc, **((kv_lines(co, "javac") or [{}])[0]), **((kv_lines(co, "charset") or [{}])[0]), "stderr": ce[-500:]}
+    res = {"run": r, "read": kv_lines(main, "read"), "write": wr, "unflushed": un, "fd_leak": fl, "serial_filter": sfil, "direct": dr,
+           "fd_limit": {"command": "docker " + " ".join(cmd), "exit": code, "cases": fdl, "stderr": ferr[-500:]}, "charset": cs,
+           "checks": {
+               "unbuffered_single_byte_read_at_least_10x_slower": bool(rd) and all(x["unbuffered_read_byte_ms"] > 10 * max(x["buffered_read_byte_ms"], 1) for x in rd),
+               "unbuffered_single_byte_write_at_least_10x_slower": bool(wr) and all(x["unbuffered_write_byte_ms"] > 10 * max(x["buffered_write_byte_ms"], 1) for x in wr),
+               "same_bytes_read": bool(rd) and all(x["same"] == "true" for x in rd),
+               "buffered_writer_holds_data_until_close": un.get("file_size_before_close") == 0 and un.get("file_size_after_close") == 100,
+               "try_with_resources_adds_no_fds": fl.get("added_with_try_with_resources") == 0,
+               "leaked_lines_hit_128_file_limit": fdl.get("leak", {}).get("completed_calls", 2000) < 2000 and "Too many open files" in str(fdl.get("leak", {}).get("error")),
+               "closed_lines_survive_128_file_limit": fdl.get("close", {}).get("completed_calls") == 2000,
+               "direct_memory_limit_equals_heap_max": any("limit: 67108864" in str(x.get("error", "")) for x in dr),
+               "serial_filter_rejects_unlisted_class": sfil.get("second") == "rejected",
+               "jdk11_javac_without_encoding_fails_in_C_locale": cs.get("jdk11_C", {}).get("default_encoding_exit", 0) != 0,
+               "jdk21_javac_reads_utf8_in_C_locale": cs.get("jdk21_C", {}).get("default_encoding_exit") == 0,
+               "jdk11_C_locale_default_is_ascii": cs.get("jdk11_C", {}).get("default_charset") == "US-ASCII" and cs["jdk11_C"].get("default_round_trip_equals") == "false",
+               "jdk21_default_is_utf8_even_with_C_locale": cs.get("jdk21_C", {}).get("default_charset") == "UTF-8" and cs["jdk21_C"].get("read_back_as_utf8_equals") == "true",
+               "C_locale_breaks_vietnamese_file_names_on_both": all(cs.get(k, {}).get("vietnamese_file_name") == "InvalidPathException" for k in ("jdk11_C", "jdk21_C")),
+               "utf8_locale_works_on_both": all(cs.get(k, {}).get("default_round_trip_equals") == "true" and cs[k].get("vietnamese_file_name") == "created" for k in ("jdk11_default", "jdk21_default"))},
+           "claim": "Buffering, closing and charset choices decide I/O speed, correctness and resource use"}
+    return res
+
+
 EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10, "J13": j13, "J14": j14,
-               "J15": j15, "J16": j16, "J17": j17, "J18": j18, "J19": j19}
+               "J15": j15, "J16": j16, "J17": j17, "J18": j18, "J19": j19,
+               "J20": j20, "J21": j21, "J22": j22, "J23": j23, "J24": j24}
 
 
 def free_gb(path):

@@ -1,0 +1,591 @@
+{
+ "environment": {
+  "date": "2026-12-25T09:52:05+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "eclipse-temurin@sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339"
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J20": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c StringLab && echo @@nocompact && java -XX:-CompactStrings -cp /tmp/c StringLab | grep '^compact' && echo @@dedup_off && java -XX:+UseG1GC -cp /tmp/c DedupLab && echo @@dedup_on && java -XX:+UseG1GC -XX:+UseStringDeduplication -cp /tmp/c DedupLab",
+    "exit": 0,
+    "stdout": "compact|round=0|latin1_1000_bytes=1040|one_vietnamese_char_1000_bytes=3056\ncompact|round=1|latin1_1000_bytes=1040|one_vietnamese_char_1000_bytes=3056\ncompact|round=2|latin1_1000_bytes=1040|one_vietnamese_char_1000_bytes=3056\nconcat|n=10000|plus_ms=11|plus_bytes=50642440|builder_us=567|builder_bytes=47256|same=true\nconcat|n=20000|plus_ms=23|plus_bytes=200880000|builder_us=440|builder_bytes=93968|same=true\nconcat|n=40000|plus_ms=95|plus_bytes=801760000|builder_us=217|builder_bytes=188760|same=true\nidentity|literal_eq_folded_constant=true|literal_eq_runtime_concat=false|equals_runtime=true|literal_eq_intern=true\nunicode|emoji_length=2|emoji_code_points=1|nfc_length=4|nfd_length=6|nfc_equals_nfd=false|equal_after_normalize=true|emoji_substring_0_1_is_lone_surrogate=true\ncase|turkish_upper=TÄ°TLE|equals_TITLE=false|root_upper=TITLE|default_locale=en-US\nsplit|dot_regex_parts=0|quoted_dot_parts=3|trailing_empties_dropped=2|limit_minus_1_keeps=4\nbacktrack|n=20|classic_nested_plus_ms=0|bounded_group_ms=54|possessive_ms=0|same=true|matched=false|classic_matched=false\nbacktrack|n=22|classic_nested_plus_ms=0|bounded_group_ms=269|possessive_ms=0|same=true|matched=false|classic_matched=false\nbacktrack|n=24|classic_nested_plus_ms=0|bounded_group_ms=714|possessive_ms=0|same=true|matched=false|classic_matched=false\nbacktrack|n=26|classic_nested_plus_ms=0|bounded_group_ms=2824|possessive_ms=0|same=true|matched=false|classic_matched=false\npattern|round=0|inputs=200000|string_matches_ms=130|string_matches_bytes=381120648|precompiled_ms=47|precompiled_bytes=41600032|same=true\npattern|round=1|inputs=200000|string_matches_ms=73|string_matches_bytes=380800032|precompiled_ms=43|precompiled_bytes=41600000|same=true\npattern|round=2|inputs=200000|string_matches_ms=69|string_matches_bytes=380800032|precompiled_ms=44|precompiled_bytes=41600000|same=true\n@@nocompact\ncompact|round=0|latin1_1000_bytes=2040|one_vietnamese_char_1000_bytes=2040\ncompact|round=1|latin1_1000_bytes=2040|one_vietnamese_char_1000_bytes=2040\ncompact|round=2|latin1_1000_bytes=2040|one_vietnamese_char_1000_bytes=2040\n@@dedup_off\ndedup|strings=500000|heap_used_first_gc_kb=43398|heap_used_after_6_gcs_kb=43399|still_distinct_objects=true\n@@dedup_on\ndedup|strings=500000|heap_used_first_gc_kb=26453|heap_used_after_6_gcs_kb=16021|still_distinct_objects=true\n",
+    "stderr": ""
+   },
+   "compact": [
+    {
+     "round": 0,
+     "latin1_1000_bytes": 1040,
+     "one_vietnamese_char_1000_bytes": 3056
+    },
+    {
+     "round": 1,
+     "latin1_1000_bytes": 1040,
+     "one_vietnamese_char_1000_bytes": 3056
+    },
+    {
+     "round": 2,
+     "latin1_1000_bytes": 1040,
+     "one_vietnamese_char_1000_bytes": 3056
+    }
+   ],
+   "compact_disabled": [
+    {
+     "round": 0,
+     "latin1_1000_bytes": 2040,
+     "one_vietnamese_char_1000_bytes": 2040
+    },
+    {
+     "round": 1,
+     "latin1_1000_bytes": 2040,
+     "one_vietnamese_char_1000_bytes": 2040
+    },
+    {
+     "round": 2,
+     "latin1_1000_bytes": 2040,
+     "one_vietnamese_char_1000_bytes": 2040
+    }
+   ],
+   "concat": [
+    {
+     "n": 10000,
+     "plus_ms": 11,
+     "plus_bytes": 50642440,
+     "builder_us": 567,
+     "builder_bytes": 47256,
+     "same": "true"
+    },
+    {
+     "n": 20000,
+     "plus_ms": 23,
+     "plus_bytes": 200880000,
+     "builder_us": 440,
+     "builder_bytes": 93968,
+     "same": "true"
+    },
+    {
+     "n": 40000,
+     "plus_ms": 95,
+     "plus_bytes": 801760000,
+     "builder_us": 217,
+     "builder_bytes": 188760,
+     "same": "true"
+    }
+   ],
+   "identity": [
+    {
+     "literal_eq_folded_constant": "true",
+     "literal_eq_runtime_concat": "false",
+     "equals_runtime": "true",
+     "literal_eq_intern": "true"
+    }
+   ],
+   "unicode": [
+    {
+     "emoji_length": 2,
+     "emoji_code_points": 1,
+     "nfc_length": 4,
+     "nfd_length": 6,
+     "nfc_equals_nfd": "false",
+     "equal_after_normalize": "true",
+     "emoji_substring_0_1_is_lone_surrogate": "true"
+    }
+   ],
+   "case": [
+    {
+     "turkish_upper": "TÄ°TLE",
+     "equals_TITLE": "false",
+     "root_upper": "TITLE",
+     "default_locale": "en-US"
+    }
+   ],
+   "split": [
+    {
+     "dot_regex_parts": 0,
+     "quoted_dot_parts": 3,
+     "trailing_empties_dropped": 2,
+     "limit_minus_1_keeps": 4
+    }
+   ],
+   "backtrack": [
+    {
+     "n": 20,
+     "classic_nested_plus_ms": 0,
+     "bounded_group_ms": 54,
+     "possessive_ms": 0,
+     "same": "true",
+     "matched": "false",
+     "classic_matched": "false"
+    },
+    {
+     "n": 22,
+     "classic_nested_plus_ms": 0,
+     "bounded_group_ms": 269,
+     "possessive_ms": 0,
+     "same": "true",
+     "matched": "false",
+     "classic_matched": "false"
+    },
+    {
+     "n": 24,
+     "classic_nested_plus_ms": 0,
+     "bounded_group_ms": 714,
+     "possessive_ms": 0,
+     "same": "true",
+     "matched": "false",
+     "classic_matched": "false"
+    },
+    {
+     "n": 26,
+     "classic_nested_plus_ms": 0,
+     "bounded_group_ms": 2824,
+     "possessive_ms": 0,
+     "same": "true",
+     "matched": "false",
+     "classic_matched": "false"
+    }
+   ],
+   "pattern": [
+    {
+     "round": 0,
+     "inputs": 200000,
+     "string_matches_ms": 130,
+     "string_matches_bytes": 381120648,
+     "precompiled_ms": 47,
+     "precompiled_bytes": 41600032,
+     "same": "true"
+    },
+    {
+     "round": 1,
+     "inputs": 200000,
+     "string_matches_ms": 73,
+     "string_matches_bytes": 380800032,
+     "precompiled_ms": 43,
+     "precompiled_bytes": 41600000,
+     "same": "true"
+    },
+    {
+     "round": 2,
+     "inputs": 200000,
+     "string_matches_ms": 69,
+     "string_matches_bytes": 380800032,
+     "precompiled_ms": 44,
+     "precompiled_bytes": 41600000,
+     "same": "true"
+    }
+   ],
+   "dedup_off": {
+    "strings": 500000,
+    "heap_used_first_gc_kb": 43398,
+    "heap_used_after_6_gcs_kb": 43399,
+    "still_distinct_objects": "true"
+   },
+   "dedup_on": {
+    "strings": 500000,
+    "heap_used_first_gc_kb": 26453,
+    "heap_used_after_6_gcs_kb": 16021,
+    "still_distinct_objects": "true"
+   },
+   "checks": {
+    "latin1_string_one_byte_per_char": true,
+    "one_non_latin1_char_doubles_storage": true,
+    "without_compact_strings_latin1_takes_two_bytes": true,
+    "plus_in_loop_allocates_quadratically": true,
+    "builder_allocates_linearly": true,
+    "constant_folding_shares_literal": true,
+    "emoji_length_2_code_points_1": true,
+    "nfc_and_nfd_not_equal_until_normalized": true,
+    "turkish_uppercase_differs": true,
+    "split_dot_is_regex_and_drops_trailing": true,
+    "classic_nested_plus_is_fast_on_21": true,
+    "bounded_group_grows_exponentially": true,
+    "possessive_rewrite_is_fast_and_equivalent": true,
+    "string_matches_allocates_more_than_precompiled": true,
+    "g1_dedup_shrinks_heap": true
+   },
+   "claim": "String storage, concatenation, identity, Unicode and regex costs as measured on JDK 21"
+  },
+  "J21": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c ObjectLab",
+    "exit": 0,
+    "stdout": "no_hashcode|equal=true|hashset_size=2|contains_new_equal=false\nmutable_key|contains_after_change=false|remove_after_change=false|size=1|still_seen_by_iterator=true\nsymmetry|p_equals_cp=true|cp_equals_p=false|list_of_cp_contains_p=true|list_of_p_contains_cp=false\ncomparator_overflow|subtract_sorted=[0,2147483647,-1,1,-2147483648]|compare_sorted=[-2147483648,-1,0,1,2147483647]|subtract_says_MIN_gt_1=true\nbigdecimal|equals=false|compareTo=0|hashset_size=2|treeset_size=1|equal_after_stripTrailingZeros=true\nentity_id_hash|contains_after_id_assigned=false|size=1\nclone|same_list_object=true|original_sees_change=true\nidentity_hash|default_equals_is_identity=true|integer_cache_127=true|integer_cache_128=false\n",
+    "stderr": ""
+   },
+   "no_hashcode": {
+    "equal": "true",
+    "hashset_size": 2,
+    "contains_new_equal": "false"
+   },
+   "mutable_key": {
+    "contains_after_change": "false",
+    "remove_after_change": "false",
+    "size": 1,
+    "still_seen_by_iterator": "true"
+   },
+   "symmetry": {
+    "p_equals_cp": "true",
+    "cp_equals_p": "false",
+    "list_of_cp_contains_p": "true",
+    "list_of_p_contains_cp": "false"
+   },
+   "comparator_overflow": {
+    "subtract_sorted": "[0,2147483647,-1,1,-2147483648]",
+    "compare_sorted": "[-2147483648,-1,0,1,2147483647]",
+    "subtract_says_MIN_gt_1": "true"
+   },
+   "bigdecimal": {
+    "equals": "false",
+    "compareTo": 0,
+    "hashset_size": 2,
+    "treeset_size": 1,
+    "equal_after_stripTrailingZeros": "true"
+   },
+   "entity_id_hash": {
+    "contains_after_id_assigned": "false",
+    "size": 1
+   },
+   "clone": {
+    "same_list_object": "true",
+    "original_sees_change": "true"
+   },
+   "identity_hash": {
+    "default_equals_is_identity": "true",
+    "integer_cache_127": "true",
+    "integer_cache_128": "false"
+   },
+   "checks": {
+    "equals_without_hashcode_duplicates_in_hashset": true,
+    "mutated_key_is_lost_but_still_iterated": true,
+    "subclass_equals_breaks_symmetry": true,
+    "subtraction_comparator_sorts_wrongly": true,
+    "bigdecimal_hashset_2_treeset_1": true,
+    "id_based_hash_loses_entity_after_save": true,
+    "clone_is_shallow": true,
+    "integer_cache_ends_at_127": true
+   },
+   "claim": "Broken equals/hashCode/compareTo contracts make collections lose, duplicate or misorder elements without an error"
+  },
+  "J22": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c CollectionApiLab && for i in 1 2 3 4 5; do java -cp /tmp/c CollectionApiLab order; done",
+    "exit": 0,
+    "stdout": "arrays_aslist|set=ok|array_changed=true|add=UnsupportedOperationException|remove=UnsupportedOperationException\nlist_of|add=UnsupportedOperationException|set=UnsupportedOperationException|null_element=NullPointerException|contains_null=NullPointerException|arraylist_contains_null=ok\nviews|unmodifiable_view_size=3|copyOf_size=2|view_add=UnsupportedOperationException\nsublist|write_through=true|parent_size_after_sub_clear=3|use_sub_after_parent_change=ConcurrentModificationException\ntreeset_comparator|size=2|contents=ab,efg|contains_zz=true\nremove_overload|remove_int_1=[10, 30]|remove_Integer_1=[10, 20, 30]\nnulls|hashmap_null_key=ok|treemap_null_key=NullPointerException|chm_null_value=NullPointerException|mapof_null_value=NullPointerException\nget_null_ambiguity|get_present_null=null|get_absent=null|containsKey_present=true|getOrDefault_present_null=null\nsequenced|first=a|last=d|reversed_is_view_sees_d=true|list_getLast=3\nmapof_order|keys=hgfedcba\nmapof_order|keys=fghabcde\nmapof_order|keys=dcbahgfe\nmapof_order|keys=abcdefgh\nmapof_order|keys=hgfedcba\n",
+    "stderr": ""
+   },
+   "arrays_aslist": {
+    "set": "ok",
+    "array_changed": "true",
+    "add": "UnsupportedOperationException",
+    "remove": "UnsupportedOperationException"
+   },
+   "list_of": {
+    "add": "UnsupportedOperationException",
+    "set": "UnsupportedOperationException",
+    "null_element": "NullPointerException",
+    "contains_null": "NullPointerException",
+    "arraylist_contains_null": "ok"
+   },
+   "views": {
+    "unmodifiable_view_size": 3,
+    "copyOf_size": 2,
+    "view_add": "UnsupportedOperationException"
+   },
+   "sublist": {
+    "write_through": "true",
+    "parent_size_after_sub_clear": 3,
+    "use_sub_after_parent_change": "ConcurrentModificationException"
+   },
+   "treeset_comparator": {
+    "size": 2,
+    "contents": "ab,efg",
+    "contains_zz": "true"
+   },
+   "remove_overload": {
+    "remove_int_1": "[10, 30]",
+    "remove_Integer_1": "[10, 20, 30]"
+   },
+   "nulls": {
+    "hashmap_null_key": "ok",
+    "treemap_null_key": "NullPointerException",
+    "chm_null_value": "NullPointerException",
+    "mapof_null_value": "NullPointerException"
+   },
+   "get_null_ambiguity": {
+    "get_present_null": "null",
+    "get_absent": "null",
+    "containsKey_present": "true",
+    "getOrDefault_present_null": "null"
+   },
+   "sequenced": {
+    "first": "a",
+    "last": "d",
+    "reversed_is_view_sees_d": "true",
+    "list_getLast": 3
+   },
+   "mapof_orders": [
+    "hgfedcba",
+    "fghabcde",
+    "dcbahgfe",
+    "abcdefgh",
+    "hgfedcba"
+   ],
+   "checks": {
+    "arrays_aslist_fixed_size_writes_through": true,
+    "list_of_rejects_null_even_in_contains": true,
+    "unmodifiable_is_view_copyOf_is_copy": true,
+    "sublist_invalid_after_parent_change": true,
+    "treeset_uniqueness_follows_comparator": true,
+    "remove_int_is_index": true,
+    "null_rules_differ_by_map": true,
+    "get_returns_null_for_absent_and_null_value": true,
+    "mapof_order_changes_between_runs": true,
+    "reversed_is_live_view": true
+   },
+   "claim": "Collection factories and views have contracts (fixed size, no nulls, live views, unspecified order) that fail at run time"
+  },
+  "J23": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c TimeLab && echo @@tz && TZ=Asia/Ho_Chi_Minh java -cp /tmp/c TimeLab zone-only",
+    "exit": 0,
+    "stdout": "zone|system_default=Etc/UTC|tz_env=null|tzdata=2026f|java=21.0.13.1+2-LTS\ndst|gap_0230_becomes=03:30-04:00|overlap_0130_default=-04:00|overlap_later=-05:00|gap_valid_offsets=0|overlap_valid_offsets=2\nperiod_vs_duration|plusDays_1=2026-03-08T12:00|plusHours_24=2026-03-08T13:00|hours_between_noon_and_next_noon=23|jan31_plus_1_month=2026-02-28|feb29_2026=DateTimeException\nweek_year|date=2026-12-28|yyyy=2026-12-28|YYYY_US=2027-12-28|YYYY_vi=2027-12-28|dec31_YYYY_vi=2027-12-31\nshared_formatter|parses_per_formatter=160000|simpledateformat_wrong=72742|simpledateformat_threw=15748|datetimeformatter_wrong=0\nsame_instant|utc_local=9|hcm_local=16|hcm_offset_1970=+08:00|hcm_offset_1976=+07:00|hcm_offset_2026=+07:00|hcm_has_dst_rules_now=false\nprecision|samples=10000|with_sub_microsecond_digits=9991\nlegacy_date|mutable_through_alias=true|epoch_toString=Thu Jan 01 00:00:00 UTC 1970\n@@tz\nzone|system_default=Asia/Ho_Chi_Minh|tz_env=Asia/Ho_Chi_Minh|tzdata=2026f|java=21.0.13.1+2-LTS\n",
+    "stderr": ""
+   },
+   "zone": {
+    "system_default": "Etc/UTC",
+    "tz_env": "null",
+    "tzdata": "2026f",
+    "java": "21.0.13.1+2-LTS"
+   },
+   "zone_with_tz_env": {
+    "system_default": "Asia/Ho_Chi_Minh",
+    "tz_env": "Asia/Ho_Chi_Minh",
+    "tzdata": "2026f",
+    "java": "21.0.13.1+2-LTS"
+   },
+   "dst": {
+    "gap_0230_becomes": "03:30-04:00",
+    "overlap_0130_default": "-04:00",
+    "overlap_later": "-05:00",
+    "gap_valid_offsets": 0,
+    "overlap_valid_offsets": 2
+   },
+   "period_vs_duration": {
+    "plusDays_1": "2026-03-08T12:00",
+    "plusHours_24": "2026-03-08T13:00",
+    "hours_between_noon_and_next_noon": 23,
+    "jan31_plus_1_month": "2026-02-28",
+    "feb29_2026": "DateTimeException"
+   },
+   "week_year": {
+    "date": "2026-12-28",
+    "yyyy": "2026-12-28",
+    "YYYY_US": "2027-12-28",
+    "YYYY_vi": "2027-12-28",
+    "dec31_YYYY_vi": "2027-12-31"
+   },
+   "shared_formatter": {
+    "parses_per_formatter": 160000,
+    "simpledateformat_wrong": 72742,
+    "simpledateformat_threw": 15748,
+    "datetimeformatter_wrong": 0
+   },
+   "same_instant": {
+    "utc_local": 9,
+    "hcm_local": 16,
+    "hcm_offset_1970": "+08:00",
+    "hcm_offset_1976": "+07:00",
+    "hcm_offset_2026": "+07:00",
+    "hcm_has_dst_rules_now": "false"
+   },
+   "precision": {
+    "samples": 10000,
+    "with_sub_microsecond_digits": 9991
+   },
+   "legacy_date": {
+    "mutable_through_alias": "true",
+    "epoch_toString": "Thu Jan 01 00:00:00 UTC 1970"
+   },
+   "checks": {
+    "container_default_zone_is_utc": true,
+    "tz_env_sets_default_zone": true,
+    "gap_time_moves_forward": true,
+    "overlap_picks_earlier_offset": true,
+    "plusDays_keeps_wall_clock_plusHours_does_not": true,
+    "dst_day_has_23_hours": true,
+    "month_end_is_clamped": true,
+    "YYYY_gives_next_year_in_late_december": true,
+    "shared_simpledateformat_corrupts": true,
+    "shared_datetimeformatter_is_safe": true,
+    "hcm_was_utc_plus_8_in_1970": true,
+    "instant_now_has_sub_microsecond_digits": true
+   },
+   "claim": "Correct time handling depends on zone rules, Period vs Duration, pattern letters and thread-safe formatters"
+  },
+  "J24": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c IoLab && echo @@direct && java -Xmx64m -cp /tmp/c IoLab direct",
+    "exit": 0,
+    "stdout": "read|round=0|bytes=4194304|unbuffered_read_byte_ms=758|buffered_read_byte_ms=49|read_8k_array_ms=8|readAllBytes_ms=9|same=true\nread|round=1|bytes=4194304|unbuffered_read_byte_ms=755|buffered_read_byte_ms=44|read_8k_array_ms=1|readAllBytes_ms=3|same=true\nread|round=2|bytes=4194304|unbuffered_read_byte_ms=774|buffered_read_byte_ms=45|read_8k_array_ms=1|readAllBytes_ms=2|same=true\nwrite|round=0|bytes=1000000|unbuffered_write_byte_ms=596|buffered_write_byte_ms=18\nwrite|round=1|bytes=1000000|unbuffered_write_byte_ms=598|buffered_write_byte_ms=12\nunflushed|written_chars=100|file_size_before_close=0|file_size_after_close=100\nfd_leak|calls=500|open_right_after_loop_without_close=26|open_after_gc=0|added_with_try_with_resources=0\nserial_filter|first=Date|second=rejected|message=filter status: REJECTED\n@@direct\ndirect|max_heap_mb=64\ndirect|allocated_mb=64|error=Cannot reserve 16777216 bytes of direct buffer memory (allocated: 67108864, limit: 67108864)\n",
+    "stderr": ""
+   },
+   "read": [
+    {
+     "round": 0,
+     "bytes": 4194304,
+     "unbuffered_read_byte_ms": 758,
+     "buffered_read_byte_ms": 49,
+     "read_8k_array_ms": 8,
+     "readAllBytes_ms": 9,
+     "same": "true"
+    },
+    {
+     "round": 1,
+     "bytes": 4194304,
+     "unbuffered_read_byte_ms": 755,
+     "buffered_read_byte_ms": 44,
+     "read_8k_array_ms": 1,
+     "readAllBytes_ms": 3,
+     "same": "true"
+    },
+    {
+     "round": 2,
+     "bytes": 4194304,
+     "unbuffered_read_byte_ms": 774,
+     "buffered_read_byte_ms": 45,
+     "read_8k_array_ms": 1,
+     "readAllBytes_ms": 2,
+     "same": "true"
+    }
+   ],
+   "write": [
+    {
+     "round": 0,
+     "bytes": 1000000,
+     "unbuffered_write_byte_ms": 596,
+     "buffered_write_byte_ms": 18
+    },
+    {
+     "round": 1,
+     "bytes": 1000000,
+     "unbuffered_write_byte_ms": 598,
+     "buffered_write_byte_ms": 12
+    }
+   ],
+   "unflushed": {
+    "written_chars": 100,
+    "file_size_before_close": 0,
+    "file_size_after_close": 100
+   },
+   "fd_leak": {
+    "calls": 500,
+    "open_right_after_loop_without_close": 26,
+    "open_after_gc": 0,
+    "added_with_try_with_resources": 0
+   },
+   "serial_filter": {
+    "first": "Date",
+    "second": "rejected",
+    "message": "filter status: REJECTED"
+   },
+   "direct": [
+    {
+     "max_heap_mb": 64
+    },
+    {
+     "allocated_mb": 64,
+     "error": "Cannot reserve 16777216 bytes of direct buffer memory (allocated: 67108864, limit: 67108864)"
+    }
+   ],
+   "fd_limit": {
+    "command": "docker run --rm --cpus=2 --memory=2g --ulimit nofile=128:128 -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c IoLab.java && java -cp /tmp/c IoLab fdlimit; java -cp /tmp/c IoLab fdlimit-close",
+    "exit": 0,
+    "cases": {
+     "leak": {
+      "close": "false",
+      "completed_calls": 122,
+      "error": "FileSystemException:<file>: Too many open files"
+     },
+     "close": {
+      "close": "true",
+      "completed_calls": 2000,
+      "error": "none"
+     }
+    },
+    "stderr": ""
+   },
+   "charset": {
+    "jdk21_default": {
+     "exit": 0,
+     "java": 21,
+     "lc_all": "en_US.UTF-8",
+     "lang": "en_US.UTF-8",
+     "default_charset": "UTF-8",
+     "file_encoding": "UTF-8",
+     "sun_jnu_encoding": "UTF-8",
+     "bytes_written": 14,
+     "read_back_as_utf8_equals": "true",
+     "default_round_trip_equals": "true",
+     "vietnamese_file_name": "created",
+     "stderr": ""
+    },
+    "jdk21_C": {
+     "exit": 0,
+     "java": 21,
+     "lc_all": "C",
+     "lang": "C",
+     "default_charset": "UTF-8",
+     "file_encoding": "UTF-8",
+     "sun_jnu_encoding": "ANSI_X3.4-1968",
+     "bytes_written": 14,
+     "read_back_as_utf8_equals": "true",
+     "default_round_trip_equals": "true",
+     "vietnamese_file_name": "InvalidPathException",
+     "stderr": ""
+    },
+    "jdk11_default": {
+     "exit": 0,
+     "java": 11,
+     "lc_all": "en_US.UTF-8",
+     "lang": "en_US.UTF-8",
+     "default_charset": "UTF-8",
+     "file_encoding": "UTF-8",
+     "sun_jnu_encoding": "UTF-8",
+     "bytes_written": 14,
+     "read_back_as_utf8_equals": "true",
+     "default_round_trip_equals": "true",
+     "vietnamese_file_name": "created",
+     "stderr": ""
+    },
+    "jdk11_C": {
+     "exit": 1,
+     "stderr": "aracter (0xE1) for encoding US-ASCII\n            Path p = Paths.get(\"/tmp\", \"Ti???ng.txt\");\n                                          ^\nCharsetLab.java:26: error: unmappable character (0xBA) for encoding US-ASCII\n            Path p = Paths.get(\"/tmp\", \"Ti???ng.txt\");\n                                           ^\nCharsetLab.java:26: error: unmappable character (0xBF) for encoding US-ASCII\n            Path p = Paths.get(\"/tmp\", \"Ti???ng.txt\");\n                                            ^\n9 errors\n"
+    }
+   },
+   "checks": {
+    "unbuffered_single_byte_read_at_least_10x_slower": true,
+    "unbuffered_single_byte_write_at_least_10x_slower": true,
+    "same_bytes_read": true,
+    "buffered_writer_holds_data_until_close": true,
+    "try_with_resources_adds_no_fds": true,
+    "leaked_lines_hit_128_file_limit": true,
+    "closed_lines_survive_128_file_limit": true,
+    "direct_memory_limit_equals_heap_max": true,
+    "serial_filter_rejects_unlisted_class": true,
+    "jdk11_C_locale_default_is_ascii": false,
+    "jdk21_default_is_utf8_even_with_C_locale": true,
+    "C_locale_breaks_vietnamese_file_names_on_both": false,
+    "utf8_locale_works_on_both": true
+   },
+   "claim": "Buffering, closing and charset choices decide I/O speed, correctness and resource use"
+  }
+ }
+}

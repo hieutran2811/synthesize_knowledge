@@ -1,0 +1,177 @@
+{
+ "batch": "T11 Java wave B, batch 2 (strings, object_methods, collections, datetime, io_nio)",
+ "date": "2026-12-25",
+ "lab_run": "artifacts/runs/t11-lab-2026-12-25-r10 (J21-J23; its J20 and J24 are superseded), r13 (J20, after the runner decoded docker output as UTF-8), r12 (J24). r11 kept: J24 javac marker lost to an unquoted '|' in sh",
+ "claims": [
+  {
+   "doc": "core/strings.md",
+   "claim": "A 1,000-char Latin-1 String allocates 1,040 B; with one non-Latin-1 char 3,056 B (a 1,000-byte Latin-1 attempt is discarded, then a 2,000-byte UTF-16 array); -XX:-CompactStrings gives 2,040 B",
+   "evidence": "J20 r13; StringUTF16.compress in jdk-21.0.13+9"
+  },
+  {
+   "doc": "core/strings.md",
+   "claim": "Literal == folded constant expression is true; == runtime concatenation is false; intern() makes it true",
+   "evidence": "J20 r13; JLS 3.10.5, 15.29"
+  },
+  {
+   "doc": "core/strings.md",
+   "claim": "s += c in a loop allocates 50.6 MB / 200.9 MB / 801.8 MB for 10k/20k/40k iterations vs 47/94/189 KB with StringBuilder",
+   "evidence": "J20 r13"
+  },
+  {
+   "doc": "core/strings.md",
+   "claim": "Emoji length 2 / 1 code point; substring(0,1) is a lone surrogate; NFC 'Việt' length 4, NFD 6, not equal until normalized",
+   "evidence": "J20 r13"
+  },
+  {
+   "doc": "core/strings.md",
+   "claim": "toUpperCase with Locale tr gives TİTLE, not equal to TITLE",
+   "evidence": "J20 r13"
+  },
+  {
+   "doc": "core/strings.md",
+   "claim": "split('.') gives 0 parts; split(',') drops trailing empties (2); limit -1 keeps 4",
+   "evidence": "J20 r13"
+  },
+  {
+   "doc": "core/strings.md",
+   "claim": "JDK 21 memoizes failed positions only for unbounded greedy loops of non-deterministic groups without backreferences; (a+)+b 0 ms, (\\w+,?){1,50}$ 53/281/708/2854 ms for n=20..26, possessive 0 ms with the same result",
+   "evidence": "J20 r13; Pattern.java jdk-21.0.13+9 lines 1966-1982, 3265-3297, 5050-5090"
+  },
+  {
+   "doc": "core/strings.md",
+   "claim": "String.matches over 200k inputs allocates 380.8 MB vs 41.6 MB with a precompiled Pattern",
+   "evidence": "J20 r13"
+  },
+  {
+   "doc": "core/strings.md",
+   "claim": "G1 string dedup: 500k equal strings use 43,398 KB without and 16,021 KB with -XX:+UseStringDeduplication after 6 GCs; objects stay distinct",
+   "evidence": "J20 r13; JEP 192"
+  },
+  {
+   "doc": "core/object_methods.md",
+   "claim": "equals without hashCode: HashSet size 2, contains(new equal) false",
+   "evidence": "J21 r10"
+  },
+  {
+   "doc": "core/object_methods.md",
+   "claim": "Mutated key: contains false, remove false, size 1, still seen by iterator",
+   "evidence": "J21 r10"
+  },
+  {
+   "doc": "core/object_methods.md",
+   "claim": "Subclass equals breaks symmetry; List.of(cp).contains(p) true, List.of(p).contains(cp) false",
+   "evidence": "J21 r10"
+  },
+  {
+   "doc": "core/object_methods.md",
+   "claim": "Subtraction comparator sorts {MIN,1,-1,MAX,0} as [0,MAX,-1,1,MIN]",
+   "evidence": "J21 r10"
+  },
+  {
+   "doc": "core/object_methods.md",
+   "claim": "BigDecimal 1.0 vs 1.00: equals false, compareTo 0, HashSet 2, TreeSet 1; Comparable javadoc names BigDecimal 4.0/4.00",
+   "evidence": "J21 r10; javadoc Comparable"
+  },
+  {
+   "doc": "core/object_methods.md",
+   "claim": "Id-based hashCode: entity added with null id, id assigned, contains false (simulation without Hibernate)",
+   "evidence": "J21 r10"
+  },
+  {
+   "doc": "core/object_methods.md",
+   "claim": "Integer.valueOf caches -128..127: 127 == true, 128 == false",
+   "evidence": "J21 r10; javadoc Integer.valueOf; Integer.java IntegerCache.high"
+  },
+  {
+   "doc": "core/collections.md",
+   "claim": "Arrays.asList: set writes through, add/remove throw UOE; List.of: null element and contains(null) throw NPE",
+   "evidence": "J22 r10; javadoc Arrays, List"
+  },
+  {
+   "doc": "core/collections.md",
+   "claim": "unmodifiableList is a live view (size 3), List.copyOf is a copy (size 2)",
+   "evidence": "J22 r10"
+  },
+  {
+   "doc": "core/collections.md",
+   "claim": "subList writes through; ArrayList throws CME on the sublist after a structural change of the parent (javadoc: undefined)",
+   "evidence": "J22 r10; javadoc List.subList"
+  },
+  {
+   "doc": "core/collections.md",
+   "claim": "TreeSet with length comparator: size 2 for ab,cd,efg; contains('zz') true",
+   "evidence": "J22 r10; javadoc TreeSet"
+  },
+  {
+   "doc": "core/collections.md",
+   "claim": "Map.of iteration order across 5 JVMs: hgfedcba, fghabcde, dcbahgfe, abcdefgh, hgfedcba",
+   "evidence": "J22 r10; javadoc Map; ImmutableCollections.java SALT32L"
+  },
+  {
+   "doc": "core/datetime.md",
+   "claim": "Container default zone Etc/UTC; TZ env sets Asia/Ho_Chi_Minh; tzdata 2026f",
+   "evidence": "J23 r10"
+  },
+  {
+   "doc": "core/datetime.md",
+   "claim": "NY 02:30 on 2026-03-08 becomes 03:30-04:00; 01:30 on 2026-11-01 picks -04:00, later offset -05:00",
+   "evidence": "J23 r10; javadoc ZonedDateTime"
+  },
+  {
+   "doc": "core/datetime.md",
+   "claim": "plusDays(1) 12:00 vs plusHours(24) 13:00; 23-hour day; Jan 31 + 1 month = Feb 28; Feb 29 2026 throws",
+   "evidence": "J23 r10"
+  },
+  {
+   "doc": "core/datetime.md",
+   "claim": "YYYY gives 2027 for 2026-12-28 (US and vi-VN) and 2026-12-31",
+   "evidence": "J23 r10; javadoc DateTimeFormatter"
+  },
+  {
+   "doc": "core/datetime.md",
+   "claim": "Shared SimpleDateFormat: 72,742 wrong and 15,748 exceptions of 160,000 parses; DateTimeFormatter 0",
+   "evidence": "J23 r10; javadoc SimpleDateFormat"
+  },
+  {
+   "doc": "core/datetime.md",
+   "claim": "Asia/Ho_Chi_Minh offset +08:00 in 1970, +07:00 in 1976 and 2026; no current DST rules",
+   "evidence": "J23 r10"
+  },
+  {
+   "doc": "core/datetime.md",
+   "claim": "Instant.now() has sub-microsecond digits in 9,991/10,000 samples on Linux JDK 21",
+   "evidence": "J23 r10"
+  },
+  {
+   "doc": "core/io_nio.md",
+   "claim": "4 MB: unbuffered read() 755-761 ms, buffered 44 ms, 8 KB array 1 ms, readAllBytes 1-4 ms; 1 MB write 595-597 vs 11-17 ms",
+   "evidence": "J24 r12"
+  },
+  {
+   "doc": "core/io_nio.md",
+   "claim": "BufferedWriter not closed: file size 0, after close 100",
+   "evidence": "J24 r12"
+  },
+  {
+   "doc": "core/io_nio.md",
+   "claim": "500 unclosed Files.lines: 26 fds open after the loop, 0 after GC; with a 128-file limit the 123rd call fails with Too many open files; try-with-resources completes 2,000",
+   "evidence": "J24 r12"
+  },
+  {
+   "doc": "core/io_nio.md",
+   "claim": "Direct memory limit equals -Xmx: 64 MB allocated, then 'Cannot reserve 16777216 bytes of direct buffer memory (allocated: 67108864, limit: 67108864)'",
+   "evidence": "J24 r12; jdk.internal.misc.VM"
+  },
+  {
+   "doc": "core/io_nio.md",
+   "claim": "ObjectInputFilter 'java.util.Date;!*' rejects StringBuilder: filter status: REJECTED",
+   "evidence": "J24 r12; JEP 290"
+  },
+  {
+   "doc": "core/io_nio.md",
+   "claim": "JDK 11 LC_ALL=C: default US-ASCII, 14 bytes become 10, round trip fails, javac without -encoding fails; JDK 21 LC_ALL=C: UTF-8 content but sun.jnu.encoding ANSI_X3.4-1968 and InvalidPathException for Tiếng.txt (also on 11)",
+   "evidence": "J24 r12; JEP 400"
+  }
+ ]
+}
