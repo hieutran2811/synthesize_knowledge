@@ -1,0 +1,53 @@
+{
+ "environment": {
+  "date": "2026-12-25T02:48:16+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "eclipse-temurin@sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339"
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J7": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -Xlog:class+unload=info:file=/tmp/u.log ClassLoaderLab; echo ---UNLOADLOG---; grep -c Plugin /tmp/u.log; echo ---CDS---; java -Xlog:class+load:file=/tmp/l.log -version 2>/dev/null; grep -c 'source: shared' /tmp/l.log; wc -l < /tmp/l.log",
+    "exit": 0,
+    "stdout": "loaders|app=app|parent=platform|string_loader=null\nstep|loadClass Lazy done (no init line above means not initialized)\ninit|Lazy static initializer ran\nstep|forName Lazy done\ninit|Plugin static initializer ran\nidentity|same_name=true|same_class=false|a_loader=A\ncast|ClassCastException|Cannot cast ClassLoaderLab$Plugin to ClassLoaderLab$Plugin\nunload|unloaded_delta=2|loaded_total=830|loaded_now=828\n---UNLOADLOG---\n2\n---CDS---\n394\n394\n",
+    "stderr": ""
+   },
+   "identity": [
+    {
+     "same_name": "true",
+     "same_class": "false",
+     "a_loader": "A"
+    }
+   ],
+   "unload": [
+    {
+     "unloaded_delta": 2,
+     "loaded_total": 830,
+     "loaded_now": 828
+    }
+   ],
+   "plugin_unload_log_lines": 2,
+   "hello_world_classes": {
+    "shared": 394,
+    "total": 394
+   },
+   "checks": {
+    "loadClass_does_not_initialize": true,
+    "forName_initializes": true,
+    "same_name_two_loaders_two_classes": true,
+    "cast_across_loaders_fails": true,
+    "classes_unloaded_after_loaders_collected": true,
+    "jdk_classes_come_from_cds": true
+   },
+   "claim": "A class is identified by (name, defining loader); loadClass links lazily, forName initializes; classes unload with their loader"
+  }
+ }
+}

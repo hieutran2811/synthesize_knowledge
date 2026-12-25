@@ -1,647 +1,260 @@
 ---
 title: "Java Memory Model (JMM)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: advanced
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JLS SE 21 chương 17 (JMM không đổi từ JSR-133, Java 5); số đo lab J2 trên HotSpot JDK 21 (Temurin 21.0.13, 2 CPU)"
+source_count: 7
 ---
+
 # Java Memory Model (JMM)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Runtime Data Areas](runtime_data_areas.md), [JIT](jit_compiler.md) · Học tiếp: [Concurrency](../core/concurrency.md), [Concurrency nâng cao](../core/concurrency_advanced.md).
 
----
+**Bài này dành cho ai:** người viết code nhiều thread và từng gặp lỗi "chạy trên máy dev thì đúng, lên production thỉnh thoảng sai", hoặc muốn biết chính xác khi nào cần `volatile`, `synchronized`, `Atomic*`.
 
-## What – Java Memory Model là gì?
+**Học xong bạn làm được:**
 
-**Java Memory Model (JMM)** *(mô hình bộ nhớ Java)* định nghĩa **quy tắc** về cách JVM và CPU có thể **sắp xếp lại** (*reorder*) các thao tác đọc/ghi bộ nhớ, và khi nào bảo đảm **visibility** *(luồng này nhìn thấy thay đổi của luồng khác)* giữa các thread *(luồng)*.
+1. Giải thích quan hệ *happens-before* bằng lời của mình, và kể các quy tắc tạo ra nó.
+2. Chỉ ra trong một đoạn code đâu là *data race*, và chọn công cụ sửa: `volatile`, khóa, atomic hay công bố an toàn.
+3. Phân biệt hai lỗi khác nhau: **không thấy** giá trị mới (visibility) và **mất cập nhật** (atomicity).
 
-> 💡 **Giải thích dễ hiểu — JMM là “luật giao thông” giữa các thread:**
-> JMM không mô tả RAM được chia thành những ô vật lý nào. Nó là bản hợp đồng nói rằng: khi thread A ghi dữ liệu, trong điều kiện nào thread B chắc chắn đọc được giá trị mới và các thao tác xuất hiện theo đúng thứ tự. Không có hợp đồng này, mỗi lõi CPU có thể giữ một “bản photocopy” trong cache và hai thread nhìn thấy hai phiên bản khác nhau của cùng biến.
+Đặc tả: [JLS SE 21 chương 17](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html). Mô hình này có từ Java 5 (JSR-133) và không đổi tới Java 21, nên bài áp dụng cho cả Java 11. Số đo lấy từ lab **J2** (`docs/java/labs/java/JmmLab.java`).
 
-**Vấn đề cốt lõi**: CPU hiện đại có nhiều levels of cache (L1/L2/L3). Mỗi core có cache riêng. Write của một thread có thể nằm trong cache và **chưa visible** với thread khác trên core khác.
+<span id="what-java-memory-model-la-gi"></span>
 
-```
-Thread A (Core 1)          Thread B (Core 2)
-  L1 Cache                   L1 Cache
-    x = 1 (only in cache)      read x → sees 0 (stale!)
-       ↕                          ↕
-  L2/L3 Cache (shared)
-       ↕
-  Main Memory (x = 0)
+## 1. Vấn đề: một thread ghi, thread khác có thấy không?
 
-→ CPU cache coherency không đảm bảo immediate visibility across cores!
-→ JMM định nghĩa KHAI BÁO ĐẢM BẢO nào tồn tại
-```
-
----
-
-## How – Happens-Before (HB) Relationship
-
-**Happens-before** là mối quan hệ đảm bảo: nếu action A happens-before action B, thì **tất cả effects của A visible với B**.
-
-> 💡 **Giải thích dễ hiểu — happens-before không chỉ là “xảy ra sớm hơn”:**
-> Đây là quan hệ **bảo đảm quan sát**, không đơn thuần là thứ tự trên đồng hồ. Nếu A *happens-before* B, mọi thay đổi bộ nhớ của A phải được B nhìn thấy. Hãy coi nó như biên nhận chuyển khoản: A có biên nhận trước B thì B được bảo đảm thấy số dư mới; chỉ “bấm nút sớm hơn” nhưng không có biên nhận thì chưa đủ.
-
-### Happens-Before Rules (JSR-133)
-
-```
-1. Program Order Rule:
-   Trong cùng 1 thread, statement trước HB statement sau.
-
-2. Monitor Lock Rule:
-   unlock(m) HB lock(m) tiếp theo trên cùng monitor m
-   → synchronized đảm bảo visibility
-
-3. Volatile Variable Rule:
-   write(v) HB read(v) tiếp theo của volatile variable v
-   → volatile write flush tới memory, volatile read load từ memory
-
-4. Thread Start Rule:
-   Thread.start() HB mọi action trong thread đó
-
-5. Thread Termination Rule:
-   Mọi action trong thread HB Thread.join() trả về
-
-6. Transitivity:
-   Nếu A HB B và B HB C thì A HB C
-
-7. Interruption Rule:
-   Thread.interrupt() HB code phát hiện interruption
-
-8. Finalizer Rule:
-   Constructor completion HB finalize() bắt đầu
-
-9. Object Initialization:
-   Static initializer HB bất kỳ action nào sau class load
-```
-
----
-
-## How – Visibility Problem
+Đoạn code này trông vô hại:
 
 ```java
-// BROKEN: không có synchronization
-public class VisibilityBug {
-    boolean ready = false;   // non-volatile
-    int number = 0;          // non-volatile
+static boolean stop;          // KHÔNG volatile
 
-    // Thread 1 (writer)
-    public void writer() {
-        number = 42;
-        ready = true;
-    }
+// thread A
+while (!stop) { count++; }
 
-    // Thread 2 (reader) – chạy song song với writer
-    public void reader() {
-        while (!ready) { /* spin */ }
-        // KHÔNG ĐẢM BẢO thấy number = 42!
-        // Lý do 1: CPU cache – write của Thread 1 chưa flush về main memory
-        // Lý do 2: Reordering – compiler/CPU có thể reorder: ready=true trước number=42
-        System.out.println(number); // Có thể in 0!
-    }
-}
+// thread B, 500 ms sau
+stop = true;
 ```
 
----
+**Lab J2,** JDK 21, 2 CPU: thread B gán `stop = true`, chờ 3 giây, thread A **vẫn chạy**. Lặp ba lần, cả ba lần đều vậy. Cùng đoạn code chạy với `-Xint` (chỉ thông dịch, không JIT): A dừng ngay. Thêm `volatile` vào `stop`: A dừng ngay.
 
-## How – volatile
+Vì sao? Không có quy tắc nào buộc lần đọc `stop` của A phải thấy lần ghi của B. C2 thấy vòng lặp không tự ghi `stop`, nên được phép **đọc `stop` một lần rồi lặp mãi** ([JIT §3.3](jit_compiler.md)). Đó không phải lỗi của JIT: đặc tả cho phép.
 
-`volatile` đảm bảo 2 điều:
-1. **Visibility**: mọi write flush về main memory ngay lập tức; mọi read load từ main memory
-2. **Ordering**: không reorder write/read của volatile với các operations xung quanh (memory barrier)
+<span id="how-reordering-compiler-cpu"></span>
+<span id="memory-barriers-fences"></span>
+<span id="why-tai-sao-jmm-phuc-tap"></span>
+
+### 1.1 Vì sao ngôn ngữ cho phép điều đó
+
+Để chạy nhanh, cả trình biên dịch lẫn CPU đều sắp xếp lại và cache các thao tác bộ nhớ: giữ giá trị trong thanh ghi, ghi vào store buffer rồi mới đẩy ra bộ nhớ chung, đảo thứ tự hai lệnh không phụ thuộc nhau. Trong **một** thread, kết quả luôn như thể chạy đúng thứ tự (*as-if-serial*). Nhưng thread khác có thể thấy các thao tác đó theo thứ tự khác, hoặc không thấy.
+
+JMM là hợp đồng nói: **chỉ khi có quan hệ happens-before** thì một lần ghi mới chắc chắn được một lần đọc nhìn thấy. Cài đặt bên dưới (memory barrier, fence của CPU) là việc của JVM; người viết Java chỉ cần nghĩ bằng happens-before.
+
+<span id="how-happens-before-hb-relationship"></span>
+<span id="happens-before-rules-jsr-133"></span>
+
+## 2. Happens-before: định nghĩa và các quy tắc
+
+**A happens-before B** nghĩa là: mọi thứ A đã ghi đều được B nhìn thấy, và A được coi như xảy ra trước B. Các quy tắc ([JLS §17.4.5](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.5)):
+
+| Quy tắc | Ví dụ |
+|---|---|
+| **Thứ tự chương trình:** trong một thread, lệnh trước happens-before lệnh sau | `x = 1; y = x;` |
+| **Khóa:** unlock một monitor happens-before mọi lần lock **cùng monitor** đó về sau | Thoát `synchronized (o)` rồi thread khác vào `synchronized (o)` |
+| **volatile:** ghi một biến volatile happens-before mọi lần đọc **cùng biến** đó về sau | `stop = true` (volatile) rồi `while (!stop)` |
+| **Khởi động thread:** `t.start()` happens-before mọi việc trong `t` | Dữ liệu chuẩn bị trước `start()` được thread mới thấy |
+| **Kết thúc thread:** mọi việc trong `t` happens-before `t.join()` trả về ở thread khác | Đọc kết quả sau `join()` |
+| **Bắc cầu:** A hb B và B hb C thì A hb C | Ghi dữ liệu, rồi ghi cờ volatile; bên kia đọc cờ, rồi đọc dữ liệu |
+
+Thư viện `java.util.concurrent` xây trên các quy tắc này và ghi rõ trong javadoc: ví dụ đưa object vào `BlockingQueue` happens-before lấy nó ra ở thread khác ([package `java.util.concurrent`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/package-summary.html)).
+
+**Data race:** hai thread truy cập cùng một biến, ít nhất một bên ghi, và **không có** happens-before giữa chúng. Chương trình có data race có thể thấy giá trị cũ, thấy thứ tự lạ, hay như lab J2, không bao giờ thấy.
+
+Quy tắc bắc cầu là cách dùng thực tế nhất:
 
 ```java
-public class VolatileDemo {
-    volatile boolean ready = false;
-    int number = 0;
+int data;                 // thường
+volatile boolean ready;   // volatile
 
-    // Thread 1 (writer)
-    public void writer() {
-        number = 42;        // write trước
-        ready = true;       // volatile write → memory barrier HERE
-        // Memory barrier đảm bảo: number=42 visible TRƯỚC ready=true
-        // JMM: write ready=true HB read ready=true
-        // Và theo transitivity: write number=42 HB read number
-    }
-
-    // Thread 2 (reader)
-    public void reader() {
-        while (!ready) { /* spin */ }  // volatile read → memory barrier
-        // Tại đây: đảm bảo thấy number = 42
-        System.out.println(number); // LUÔN in 42
-    }
-}
+// thread A                         // thread B
+data = 42;            // (1)        if (ready) {          // (3)
+ready = true;         // (2)            use(data);       // (4) chắc chắn thấy 42
+                                    }
 ```
 
-### volatile KHÔNG đảm bảo atomicity
+(1) hb (2) theo thứ tự chương trình; (2) hb (3) theo quy tắc volatile; (3) hb (4) theo thứ tự chương trình. Bắc cầu: (1) hb (4). Biến `data` không cần volatile.
 
-> 💡 **Giải thích dễ hiểu — thấy mới không có nghĩa là sửa an toàn:**
-> `volatile` giống bảng điểm điện tử: mọi người luôn thấy con số mới nhất. Nhưng phép `counter++` gồm ba việc đọc–cộng–ghi; hai người có thể cùng đọc 0 rồi cùng ghi 1, làm mất một lượt tăng. Muốn một cụm thao tác không bị chen ngang, dùng `AtomicInteger` hoặc khóa `synchronized`.
+<span id="how-visibility-problem"></span>
+<span id="how-volatile"></span>
+<span id="1-safe-flag-voi-volatile"></span>
+<span id="khi-nao-volatile-u"></span>
 
-```java
-volatile int counter = 0;
+## 3. `volatile`: đủ cho cờ, không đủ cho đếm
 
-// Thread 1         Thread 2
-counter++;          counter++;
-// counter++ = READ + INCREMENT + WRITE (3 steps, không atomic!)
+`volatile` cho hai thứ: mọi lần đọc thấy lần ghi gần nhất, và các lần ghi trước nó (trong cùng thread) được nhìn thấy cùng với nó như ví dụ trên. Nó **không** biến một chuỗi thao tác thành nguyên tử.
 
-// Cả 2 thread cùng read 0 → cả 2 write 1 → kết quả 1 thay vì 2
-// Fix: AtomicInteger.incrementAndGet() hoặc synchronized
+<span id="volatile-khong-am-bao-atomicity"></span>
 
-// volatile CHỈ atomic cho:
-// - 64-bit read/write (long/double): JVM đảm bảo atomic nếu volatile
-// - reference read/write: always atomic (32/64 bit pointer)
-```
+**Lab J2,** 4 thread, mỗi thread tăng biến chung 1.000.000 lần (kỳ vọng 4.000.000):
 
-### Khi nào volatile đủ?
+| Cách tăng | Lần 1 | Lần 2 | Lần 3 |
+|---|---|---|---|
+| `counter++` trên `int` thường | 3.988.993 | 3.986.922 | 3.993.112 |
+| Trong method `synchronized` | 4.000.000 | 4.000.000 | 4.000.000 |
+| `AtomicInteger.incrementAndGet()` | 4.000.000 | 4.000.000 | 4.000.000 |
 
-```java
-// volatile ĐỦ khi:
-// - Chỉ 1 thread write, nhiều thread read
-// - Value không phụ thuộc vào previous value (không có read-modify-write)
+`counter++` là ba bước: đọc, cộng, ghi. Hai thread cùng đọc 100, cùng ghi 101: mất một lần tăng. Lab mất khoảng 7.000–13.000 lần mỗi lượt. Đánh dấu `volatile` cũng không cứu được: mỗi bước thấy giá trị mới nhất, nhưng khoảng giữa đọc và ghi vẫn hở.
 
-volatile boolean shutdownRequested = false;
+| Cần | Dùng |
+|---|---|
+| Một cờ do một thread ghi, nhiều thread đọc | `volatile boolean` |
+| Đếm, cộng dồn từ nhiều thread | `AtomicLong`, hoặc `LongAdder` khi rất nhiều thread cùng tăng |
+| Đọc rồi ghi phụ thuộc giá trị cũ, nhiều biến cùng lúc | Khóa (`synchronized`, `ReentrantLock`) |
 
-// Thread pool:
-public void shutdown() {
-    shutdownRequested = true; // single write
-}
+<span id="how-synchronized-monitor-lock"></span>
 
-// Worker threads:
-while (!shutdownRequested) {
-    doWork();
-}
-// OK! Chỉ 1 writer, nhiều readers, không cần previous value
-```
+## 4. `synchronized`: loại trừ lẫn nhau và nhìn thấy
 
----
+Một khối `synchronized (o)` cho hai bảo đảm cùng lúc: chỉ một thread ở trong khối tại một thời điểm, và mọi thứ thread trước làm trong khối được thread sau nhìn thấy khi vào khối (quy tắc khóa ở §2). **Cả hai phía phải khóa cùng một object.** Ghi trong `synchronized` nhưng đọc ở ngoài thì phía đọc không có bảo đảm gì.
 
-## How – synchronized (Monitor Lock)
+<span id="how-safe-publication"></span>
+<span id="5-cach-safe-publication"></span>
+<span id="2-publication-voi-atomicreference"></span>
 
-`synchronized` đảm bảo:
-1. **Mutual exclusion**: chỉ 1 thread trong block tại một thời điểm
-2. **Visibility**: khi thread release lock, tất cả writes **flush về main memory**; khi acquire lock, đọc lại từ main memory
+## 5. Công bố an toàn một object
 
-> 💡 **Giải thích dễ hiểu — một chìa khóa, hai tác dụng:**
-> `synchronized` vừa là **chìa khóa phòng** (mỗi lúc chỉ một thread vào vùng code), vừa là **bàn giao sổ sách** (thread ra phải công bố thay đổi để thread vào sau nhìn thấy). Vì vậy các block muốn phối hợp phải khóa trên **cùng một monitor object**; dùng hai ổ khóa khác nhau thì không tạo ra quan hệ happens-before với nhau.
+"Công bố" là làm cho thread khác lấy được tham chiếu tới một object. Nếu công bố không có happens-before, thread kia có thể thấy tham chiếu **nhưng thấy field còn giá trị mặc định**, vì việc gán field và việc gán tham chiếu có thể bị đảo thứ tự.
 
-```java
-public class Counter {
-    private int value = 0;         // không cần volatile khi có synchronized
+Năm cách công bố an toàn:
 
-    public synchronized void increment() {
-        value++;  // atomic under lock
-        // Khi release lock → value flush về main memory
-    }
+1. Khởi tạo trong khối static (`static final Config CONFIG = load();`): JVM bảo đảm khởi tạo class an toàn với thread.
+2. Lưu vào field `volatile` hoặc `AtomicReference`.
+3. Lưu vào field `final` của một object được công bố đúng (§6).
+4. Lưu vào field được khóa bảo vệ, đọc cũng trong khóa đó.
+5. Đưa qua một collection an toàn với thread (`ConcurrentHashMap`, `BlockingQueue`).
 
-    public synchronized int get() {
-        // Khi acquire lock → read value từ main memory
-        return value;
-    }
-}
+<span id="how-double-checked-locking-dcl"></span>
 
-// Lock semantics:
-// unlock HB (happens-before) lock tiếp theo trên cùng object
-// → visibility đảm bảo giữa các synchronized blocks trên cùng monitor
-```
-
----
-
-## How – Reordering: Compiler + CPU
+### 5.1 Double-checked locking: vì sao cần `volatile`
 
 ```java
-// Source code (program order):
-int a = 1;
-int b = 2;
-int c = a + b;
-
-// Compiler/CPU có thể reorder thành:
-int b = 2;    // swap order (không ảnh hưởng single-thread behavior)
-int a = 1;
-int c = a + b;
-
-// Trong single thread: KHÔNG thành vấn đề (kết quả giống nhau)
-// Trong multi-thread: CÓ THỂ gây bug nếu thread khác thấy intermediate state
-
-// CPU cũng có "store buffer" và "invalid queue":
-// - Store buffer: pending writes chưa commit
-// - Invalid queue: pending cache line invalidations
-// → Gây ra visibility lag giữa threads
-```
-
-### Memory Barriers (Fences)
-
-```java
-// JVM insert memory barriers khi cần:
-// StoreStore barrier: đảm bảo stores trước barrier visible trước stores sau
-// LoadLoad barrier: đảm bảo loads trước thực hiện trước loads sau
-// StoreLoad barrier: đảm bảo store trước visible trước load sau (đắt nhất)
-// LoadStore barrier: đảm bảo load trước xong trước store sau
-
-// volatile write: insert [StoreStore] trước + [StoreLoad] sau
-// volatile read: insert [LoadLoad] sau + [LoadStore] sau
-// synchronized enter: insert [LoadLoad] + [LoadStore] sau acquire
-// synchronized exit: insert [StoreStore] + [StoreLoad] trước release
-
-// Programmatic fence (Java 9+):
-VarHandle.fullFence();   // StoreLoad
-VarHandle.acquireFence(); // LoadLoad + LoadStore
-VarHandle.releaseFence(); // StoreStore + LoadStore
-```
-
----
-
-## How – Safe Publication
-
-**Safe publication**: làm cho object được chia sẻ với thread khác một cách an toàn (không thấy partially-constructed state).
-
-> 💡 **Giải thích dễ hiểu — đừng trưng sản phẩm khi còn đang lắp:**
-> Tạo object và gán reference cho biến chia sẻ có thể bị CPU/JIT quan sát theo thứ tự khác dự kiến. Thread khác có thể thấy “đã có object” nhưng một số field vẫn mang giá trị mặc định. **Safe publication** *(công bố an toàn)* giống tem “đã kiểm định”: chỉ đưa sản phẩm lên kệ qua `volatile`, `synchronized`, static initializer, atomic reference hoặc collection đồng thời sau khi lắp xong hoàn toàn.
-
-```java
-// UNSAFE publication: thread có thể thấy object chưa hoàn toàn khởi tạo
-public class UnsafePublication {
-    public static Object instance;  // non-volatile, non-synchronized
-
-    public void publish() {
-        instance = new Object(); // UNSAFE!
-        // JMM: write đến fields của Object và write đến instance pointer
-        // có thể bị reorder → another thread thấy instance != null
-        // nhưng nội dung object chưa hoàn toàn initialized!
-    }
-}
-```
-
-### 5 Cách Safe Publication
-
-```java
-// 1. Static initializer (thread-safe by JLS)
-public class SafeStatic {
-    public static final Object instance = new Object(); // JVM đảm bảo safe init
-    // static initializer chạy trong synchronized block (class loading lock)
-}
-
-// 2. volatile field
-public class SafeVolatile {
-    private volatile Object instance;
-    public void publish(Object obj) { instance = obj; }
-    public Object read() { return instance; } // always sees complete object
-}
-
-// 3. synchronized setter/getter
-public class SafeSynchronized {
-    private Object instance;
-    public synchronized void publish(Object obj) { instance = obj; }
-    public synchronized Object read() { return instance; }
-}
-
-// 4. AtomicReference
-public class SafeAtomic {
-    private final AtomicReference<Object> ref = new AtomicReference<>();
-    public void publish(Object obj) { ref.set(obj); }
-    public Object read() { return ref.get(); }
-}
-
-// 5. Concurrent collections (thread-safe by design)
-ConcurrentHashMap<String, Object> map = new ConcurrentHashMap<>();
-map.put("key", new Object()); // safe publication via concurrent collection
-// Thread đọc từ map đảm bảo thấy fully initialized object
-```
-
----
-
-## How – Double-Checked Locking (DCL)
-
-Classic Singleton với DCL — **cần `volatile`**:
-
-> 💡 **Giải thích dễ hiểu — vì sao kiểm tra hai lần vẫn cần `volatile`:**
-> Hai lần `if (instance == null)` chỉ giảm số lần phải lấy khóa; chúng không ngăn CPU công bố reference trước khi constructor hoàn tất. `volatile` tạo hàng rào thứ tự, bảo đảm khách khác chỉ nhìn thấy biển “đã mở cửa” sau khi cửa hàng đã bày xong hàng.
-
-```java
-// BROKEN (trước Java 5 / không có volatile)
-public class BrokenSingleton {
-    private static BrokenSingleton instance;
-
-    public static BrokenSingleton getInstance() {
-        if (instance == null) {                  // Check 1
-            synchronized (BrokenSingleton.class) {
-                if (instance == null) {           // Check 2
-                    instance = new BrokenSingleton(); // UNSAFE!
-                    // Constructor = 3 steps:
-                    // 1. Allocate memory
-                    // 2. Initialize fields (write to allocated memory)
-                    // 3. Assign to instance pointer
-                    // CPU có thể reorder: 1 → 3 → 2
-                    // → Thread B thấy instance != null nhưng object chưa init!
-                }
-            }
-        }
-        return instance;
-    }
-}
-
-// CORRECT: volatile prevents reordering
-public class CorrectSingleton {
-    private static volatile CorrectSingleton instance; // volatile!
-
-    public static CorrectSingleton getInstance() {
-        if (instance == null) {                   // Check 1 (no lock)
-            synchronized (CorrectSingleton.class) {
-                if (instance == null) {            // Check 2 (with lock)
-                    instance = new CorrectSingleton();
-                    // volatile write: StoreStore barrier ensures object fully
-                    // initialized before reference is published
-                }
-            }
-        }
-        return instance; // volatile read
-    }
-}
-
-// BEST: Initialization-on-demand Holder (no volatile needed!)
-public class HolderSingleton {
-    private HolderSingleton() {}
-
-    private static class Holder {
-        // JVM: class initialization is synchronized
-        // Holder loaded lazily (only when getInstance() first called)
-        static final HolderSingleton INSTANCE = new HolderSingleton();
-    }
-
-    public static HolderSingleton getInstance() {
-        return Holder.INSTANCE; // safe: class init HB static field read
-    }
-}
-```
-
----
-
-## How – Final Fields
-
-`final` fields có đặc biệt trong JMM: **đảm bảo visibility sau constructor** mà không cần synchronized:
-
-```java
-public class FinalFieldSafety {
-    private final int x;
-    private final List<String> list;
-
-    public FinalFieldSafety(int x) {
-        this.x = x;
-        this.list = new ArrayList<>();
-        list.add("hello");
-        // Constructor exit: JVM insert freeze action (write barrier)
-        // → tất cả final field writes flush và visible TRƯỚC reference published
-    }
-}
-
-// Thread A:
-FinalFieldSafety obj = new FinalFieldSafety(42);
-sharedRef = obj; // publish
-
-// Thread B (sau khi thấy sharedRef != null):
-System.out.println(sharedRef.x);    // GUARANTEED to see 42
-System.out.println(sharedRef.list); // GUARANTEED to see initialized list
-// Và cả nội dung list: list[0] = "hello" → guaranteed!
-
-// LƯU Ý: guarantee chỉ cho final fields và reachable objects qua final fields
-// Non-final fields trong constructor: KHÔNG đảm bảo!
-
-// TRAP: Leaking 'this' trong constructor phá vỡ final guarantee
-public class LeakThis {
-    private final int value;
-    public LeakThis(EventBus bus) {
-        bus.publish(this); // BUG: 'this' escapes TRƯỚC constructor hoàn thành!
-        this.value = 42;   // final field chưa assign!
-        // Thread khác nhận event → thấy value = 0 (default)
-    }
-}
-```
-
----
-
-## How – VarHandle (Java 9+)
-
-`VarHandle` thay thế `Unsafe` cho low-level memory operations với type safety:
-
-```java
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-
-public class VarHandleDemo {
-    private int value = 0;
-
-    // VarHandle cho field "value"
-    private static final VarHandle VALUE_HANDLE;
-    static {
-        try {
-            VALUE_HANDLE = MethodHandles.lookup()
-                .findVarHandle(VarHandleDemo.class, "value", int.class);
-        } catch (ReflectiveOperationException e) {
-            throw new ExceptionInInitializerError(e);
+private static volatile Service instance;     // bỏ volatile là sai
+static Service get() {
+    Service s = instance;
+    if (s == null) {
+        synchronized (Service.class) {
+            s = instance;
+            if (s == null) instance = s = new Service();
         }
     }
-
-    // Plain read/write (like non-volatile)
-    public int getPlain() { return (int) VALUE_HANDLE.get(this); }
-    public void setPlain(int v) { VALUE_HANDLE.set(this, v); }
-
-    // Volatile semantics
-    public int getVolatile() { return (int) VALUE_HANDLE.getVolatile(this); }
-    public void setVolatile(int v) { VALUE_HANDLE.setVolatile(this, v); }
-
-    // Acquire/Release (weaker than volatile, stronger than plain)
-    // Useful for lock-free data structures
-    public int getAcquire() { return (int) VALUE_HANDLE.getAcquire(this); }
-    public void setRelease(int v) { VALUE_HANDLE.setRelease(this, v); }
-
-    // Atomic CAS (Compare-And-Set)
-    public boolean cas(int expected, int update) {
-        return VALUE_HANDLE.compareAndSet(this, expected, update);
-    }
-
-    // Atomic Get-And-Add
-    public int getAndAdd(int delta) {
-        return (int) VALUE_HANDLE.getAndAdd(this, delta);
-    }
-}
-
-// Access modes comparison:
-// plain: no ordering guarantees (fastest)
-// opaque: no reordering, no visibility guarantee
-// acquire/release: one-sided barrier (for custom synchronization)
-// volatile: full barrier (visibility + ordering)
-```
-
----
-
-## Components – Concurrency Primitives và JMM
-
-| Primitive | Visibility | Atomicity | Ordering | Use case |
-|-----------|-----------|-----------|---------|----------|
-| `volatile` | ✅ | ✅ (single read/write) | ✅ | Flag, status, reference publish |
-| `synchronized` | ✅ | ✅ | ✅ | Compound actions, critical section |
-| `AtomicXxx` | ✅ | ✅ | ✅ | CAS-based counter, reference |
-| `final` | ✅ (after constructor) | N/A | ✅ | Immutable object publication |
-| Non-volatile field | ❌ | ❌ (long/double) | ❌ | Single-threaded only |
-
----
-
-## Why – Tại sao JMM phức tạp?
-
-```
-Performance vs Correctness trade-off:
-
-Strict memory model (all reads/writes go to main memory):
-  → 100% visibility, no reordering
-  → Extreme performance cost (cache = useless)
-  → Cache coherency protocol runs for every operation
-
-Relaxed memory model (JMM):
-  → JVM/CPU free to optimize (cache, reorder)
-  → Higher performance
-  → Developer MUST use synchronization primitives correctly
-  → Happens-before = contract between developer and JVM
-
-x86 has stronger memory model (TSO - Total Store Order):
-  → Fewer barriers needed on x86
-  → Same Java code may work on x86 but FAIL on ARM/POWER (weaker memory model)
-  → Write once, run correctly everywhere = use JMM primitives properly
-```
-
----
-
-## Trade-offs
-
-| | volatile | synchronized | AtomicXxx | Lock-free (VarHandle) |
-|--|---------|-------------|-----------|----------------------|
-| Performance | Fast (no mutex) | Slower (OS mutex) | Fast (CAS) | Fastest (custom) |
-| Complexity | Low | Low | Low | High |
-| Compound ops | No | Yes | Yes (getAndSet) | Yes |
-| Fairness | N/A | Optional | Optional | Manual |
-| Blocking | No | Yes | No | No |
-
----
-
-## Real-world Usage (Production)
-
-### 1. Safe Flag với volatile
-
-```java
-@Service
-public class JobScheduler {
-    private volatile boolean running = false;
-
-    public void start() {
-        running = true;
-        executorService.submit(this::runLoop);
-    }
-
-    public void stop() {
-        running = false; // single writer → volatile đủ
-    }
-
-    private void runLoop() {
-        while (running) { // volatile read → sees updates from stop()
-            processNextJob();
-        }
-    }
+    return s;
 }
 ```
 
-### 2. Publication với AtomicReference
+Không có `volatile`, lần đọc `instance` đầu tiên (ngoài khóa) không có happens-before với lần ghi: thread khác có thể thấy `instance != null` nhưng các field bên trong `Service` chưa được gán. Đơn giản hơn: dùng holder class (`static class Holder { static final Service I = new Service(); }`) và để cơ chế khởi tạo class lo phần đồng bộ.
 
-```java
-public class ConfigManager {
-    // Atomic reference để safe publication của mutable config
-    private final AtomicReference<AppConfig> configRef =
-        new AtomicReference<>(AppConfig.defaults());
+<span id="how-final-fields"></span>
 
-    // Called when config file changes
-    public void reload(Path configFile) {
-        AppConfig newConfig = ConfigParser.parse(configFile);
-        configRef.set(newConfig); // atomic set, safe publication
-    }
+## 6. Field `final`
 
-    // Many threads read
-    public String getSetting(String key) {
-        return configRef.get().get(key); // atomic get, always sees full AppConfig
-    }
-}
+JLS có quy tắc riêng cho field `final` ([JLS §17.5](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.5)): nếu constructor không làm lộ `this` ra ngoài, thì mọi thread thấy tham chiếu tới object sẽ thấy field `final` **đã được gán**, kể cả khi tham chiếu được công bố qua data race. Đây là lý do object bất biến (mọi field `final`, như `String` hay record) dùng chung giữa các thread được mà không cần khóa.
+
+**Dễ nhầm:** bảo đảm chỉ áp cho chính field `final`. `final List<String> items` bảo đảm thấy đúng tham chiếu tới list, không bảo đảm thấy các phần tử được thêm vào list sau đó.
+
+<span id="how-varhandle-java-9"></span>
+
+## 7. VarHandle: kiểm soát mịn hơn
+
+`VarHandle` (Java 9+) cho thao tác nguyên tử và các mức thứ tự nhẹ hơn `volatile` trên field hay phần tử mảng: `compareAndSet`, `getAcquire`/`setRelease`, `getOpaque` ([`VarHandle`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/invoke/VarHandle.html)). Đây là công cụ để viết cấu trúc dữ liệu không khóa; mã ứng dụng hầu như không cần, `Atomic*` và `java.util.concurrent` đã bọc sẵn.
+
+<span id="components-concurrency-primitives-va-jmm"></span>
+
+## 8. Bảng tra: công cụ nào cho bảo đảm gì
+
+| Công cụ | Nhìn thấy | Nguyên tử | Loại trừ lẫn nhau |
+|---|---|---|---|
+| Biến thường | Không | Đọc/ghi đơn lẻ (trừ `long`/`double` không volatile) | Không |
+| `volatile` | Có | Đọc/ghi đơn lẻ | Không |
+| `Atomic*` | Có | Thao tác đọc-sửa-ghi của chính nó | Không |
+| `synchronized`, `Lock` | Có (cùng khóa) | Cả khối | Có |
+| Field `final` (constructor không lộ `this`) | Có, cho chính field | — | — |
+
+Ghi chú hàng đầu: [JLS §17.7](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.7) cho phép ghi một `long` hoặc `double` không volatile thành hai nửa 32-bit; HotSpot 64-bit không làm vậy trong thực tế, nhưng đặc tả không bảo đảm.
+
+<span id="trade-offs"></span>
+
+## 9. Vì sao thiết kế như vậy
+
+| Quyết định | Lý do được công bố | Suy luận của tác giả |
+|---|---|---|
+| Không bảo đảm nhìn thấy nếu không có happens-before | JLS 17.4: cho phép trình biên dịch và CPU tối ưu | Code đơn luồng chạy nhanh như ngôn ngữ biên dịch; cái giá dồn lên người viết code đa luồng |
+| Quy tắc nằm ở mức ngôn ngữ, không theo CPU | JLS: mô hình độc lập phần cứng | Code đúng theo JMM chạy đúng trên x86 lẫn ARM; code "may mắn đúng" trên x86 có thể sai trên ARM |
+| Quy tắc riêng cho `final` | JLS 17.5 | Object bất biến dùng chung an toàn mà không cần khóa |
+
+## 10. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân hay gặp | Sửa |
+|---|---|---|
+| Thread không dừng khi đã gán cờ | Cờ không `volatile` (lab J2) | `volatile` hoặc `AtomicBoolean` |
+| Bộ đếm hụt dưới tải | `++` không nguyên tử (lab J2) | `AtomicLong`, `LongAdder` |
+| `NullPointerException` hoặc giá trị 0 lạ trong object vừa tạo | Công bố không an toàn | Một trong năm cách ở §5 |
+| Lỗi chỉ xuất hiện trên máy nhiều nhân, ARM, hay sau JIT | Data race | Tìm biến dùng chung không có happens-before |
+| Thêm log thì lỗi biến mất | Log đi qua khóa và làm chậm, vô tình tạo happens-before | Đừng tin lần chạy "không lỗi" |
+
+<span id="real-world-usage-production"></span>
+<span id="3-custom-readwrite-lock-pattern"></span>
+<span id="4-testing-concurrency-tricky"></span>
+
+## 11. Kiểm thử code đa luồng
+
+Test thông thường rất khó bắt data race: lỗi phụ thuộc thời điểm, số nhân, và việc JIT đã chạy chưa (lab J2 chỉ thấy lỗi khi có JIT). Công cụ của OpenJDK cho việc này là [jcstress](https://openjdk.org/projects/code-tools/jcstress/): chạy một đoạn code trên nhiều thread hàng triệu lần và liệt kê mọi kết quả quan sát được. Trong thực tế: ưu tiên dùng cấu trúc có sẵn của `java.util.concurrent` thay vì tự tổng hợp khóa, giữ dữ liệu dùng chung ở dạng bất biến, và review mọi field được nhiều thread chạm tới.
+
+!!! note "Java 11 khác gì"
+    Không khác: JMM giữ nguyên từ Java 5. Java 21 thêm virtual thread, nhưng chúng tuân cùng các quy tắc happens-before như platform thread.
+
+## 12. Tự giải thích theo Feynman
+
+1. Vì sao vòng `while (!stop)` ở §1 dừng được khi chạy `-Xint` nhưng không dừng khi có JIT? Kết luận gì về việc "test trên máy dev chạy đúng"?
+2. Đánh dấu `counter` là `volatile` có làm bộ đếm 4 thread ra đúng 4.000.000 không?
+3. Trong ví dụ `data`/`ready` ở §2, nếu đảo thứ tự hai lệnh của thread A (ghi `ready` trước, `data` sau) thì B có chắc thấy 42 không?
+4. Vì sao double-checked locking thiếu `volatile` có thể trả về object "chưa khởi tạo xong"?
+5. Một record `Money(long amount, String currency)` được đưa sang thread khác qua một field thường (không volatile). Thread kia có thể thấy `currency == null` không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §3 · câu 3 → §2 · câu 4 → §5.1 · câu 5 → §6.
+
+??? note "Đáp án 1"
+
+    Không có happens-before giữa lần ghi và các lần đọc, nên JVM được phép không cho A thấy giá trị mới. Trình thông dịch đọc lại biến mỗi vòng nên tình cờ thấy; C2 đọc một lần rồi lặp mãi. Kết luận: một lần chạy đúng không chứng minh code đúng. Tính đúng phải lập luận bằng happens-before.
+
+??? note "Đáp án 2"
+
+    **Không.** `volatile` bảo đảm mỗi lần đọc thấy giá trị mới nhất, nhưng `counter++` vẫn là đọc, cộng, ghi rời nhau; hai thread vẫn có thể ghi đè nhau. Dùng `AtomicInteger`/`LongAdder` hoặc khóa (lab J2: cả hai cho đúng 4.000.000).
+
+??? note "Đáp án 3"
+
+    **Không.** Khi đó lần ghi `data` nằm **sau** lần ghi volatile, nên không còn chuỗi happens-before từ lần ghi `data` tới lần đọc của B. B có thể thấy `ready == true` mà `data` vẫn 0. Quy tắc: ghi dữ liệu trước, ghi cờ volatile sau cùng.
+
+??? note "Đáp án 4"
+
+    Lệnh `instance = new Service()` gồm cấp phát, chạy constructor gán field, rồi gán tham chiếu. Không có `volatile`, việc gán tham chiếu có thể được thread khác thấy **trước** các lần gán field. Thread đó đọc `instance` ngoài khóa, thấy khác `null`, và dùng object có field còn giá trị mặc định.
+
+??? note "Đáp án 5"
+
+    **Không**, nếu constructor không làm lộ `this`. Field của record là `final`, và quy tắc field `final` (JLS 17.5) bảo đảm thread nào thấy tham chiếu cũng thấy field đã gán. Nhưng thread kia có thể **không thấy tham chiếu mới** (vẫn thấy object cũ hoặc `null`), vì bản thân field chứa tham chiếu không volatile.
+
+## 13. Thử trên máy của bạn
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<thư-mục-mới> --only J2
 ```
 
-### 3. Custom ReadWrite Lock Pattern
+## 14. Học tiếp
 
-```java
-// StampedLock: optimistic reading (Java 8)
-public class DataCache {
-    private final StampedLock lock = new StampedLock();
-    private volatile Map<String, String> cache = new HashMap<>();
+- [Concurrency](../core/concurrency.md): thread, executor, các công cụ của `java.util.concurrent`.
+- [Concurrency nâng cao](../core/concurrency_advanced.md): khóa, atomic, cấu trúc không khóa.
+- [Virtual threads](../modern/virtual_threads.md): cùng quy tắc, mô hình thread khác.
 
-    public String get(String key) {
-        long stamp = lock.tryOptimisticRead(); // no lock!
-        String value = cache.get(key);
-        if (!lock.validate(stamp)) {           // was there a write?
-            stamp = lock.readLock();           // fall back to read lock
-            try {
-                value = cache.get(key);
-            } finally {
-                lock.unlockRead(stamp);
-            }
-        }
-        return value;
-    }
-
-    public void put(String key, String value) {
-        long stamp = lock.writeLock();
-        try {
-            Map<String, String> newCache = new HashMap<>(cache);
-            newCache.put(key, value);
-            cache = newCache; // volatile write → safe publication
-        } finally {
-            lock.unlockWrite(stamp);
-        }
-    }
-}
-```
-
-### 4. Testing Concurrency (tricky!)
-
-```java
-// ConcurrencyTest: dùng nhiều thread và nhiều iterations
-@Test
-public void testCounterThreadSafety() throws InterruptedException {
-    int threadCount = 100;
-    int incrementsPerThread = 1000;
-    AtomicInteger counter = new AtomicInteger(0);
-
-    CountDownLatch latch = new CountDownLatch(threadCount);
-    ExecutorService exec = Executors.newFixedThreadPool(threadCount);
-
-    for (int i = 0; i < threadCount; i++) {
-        exec.submit(() -> {
-            for (int j = 0; j < incrementsPerThread; j++) {
-                counter.incrementAndGet();
-            }
-            latch.countDown();
-        });
-    }
-
-    latch.await(10, TimeUnit.SECONDS);
-    exec.shutdown();
-
-    assertEquals(threadCount * incrementsPerThread, counter.get());
-}
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: **JVM Runtime Data Areas & Bytecode**
->
-> Keyword: JVM specification runtime areas (Method Area/Metaspace, Heap, Java Stack, PC Register, Native Method Stack), Stack Frame (local variables array, operand stack, constant pool reference), bytecode instructions (iload/istore/invokevirtual/invokeinterface/invokestatic/invokedynamic), constant pool, class file structure (magic number, access flags, field/method descriptors)
+<span id="ghi-chu-chu-e-tiep-theo"></span>

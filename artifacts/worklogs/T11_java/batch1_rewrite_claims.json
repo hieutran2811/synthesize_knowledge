@@ -1,0 +1,157 @@
+{
+ "batch": "T11 Java wave A batch 1 (JVM)",
+ "date": "2026-12-25",
+ "pinned": {
+  "jdk": "Eclipse Temurin 21.0.13.1 (image digest in artifacts/runs/t11-lab-2026-12-25-r1)",
+  "source_tag": "openjdk/jdk21u jdk-21.0.13+9",
+  "java11": "Temurin 11.0.33.1"
+ },
+ "runs": {
+  "r1": "J0-J6 (J0 version line for JDK 11 missing: javac step failed on JDK 11; flags valid)",
+  "r2": "J0, J3 with roomy/tight scenarios",
+  "r3": "J0 without compile step",
+  "r4": "J7"
+ },
+ "claims": [
+  {
+   "doc": "runtime_data_areas",
+   "claim": "Six run-time data areas; stacks/pc per thread, heap/method area shared",
+   "evidence": "JVMS SE 21 §2.5"
+  },
+  {
+   "doc": "runtime_data_areas",
+   "claim": "ThreadStackSize 1024 KB on Linux x64 (JDK 21 and 11)",
+   "evidence": "lab J0 r3"
+  },
+  {
+   "doc": "runtime_data_areas",
+   "claim": "MaxHeapSize = 25% of container limit; InitialHeapSize = 1.5625%",
+   "evidence": "lab J0 r3; gc_globals.hpp jdk-21.0.13+9"
+  },
+  {
+   "doc": "runtime_data_areas",
+   "claim": "MaxMetaspaceSize unlimited; ReservedCodeCacheSize 240 MB; UseCompressedOops true",
+   "evidence": "lab J0 r1"
+  },
+  {
+   "doc": "runtime_data_areas",
+   "claim": "Metaspace replaced PermGen in JDK 8",
+   "evidence": "JEP 122"
+  },
+  {
+   "doc": "runtime_data_areas",
+   "claim": "Record with two ints = 24 bytes per object (EA disabled)",
+   "evidence": "lab J4 r1: 240,000,000 bytes / 10M calls"
+  },
+  {
+   "doc": "runtime_data_areas",
+   "claim": "OmitStackTraceInFastThrow empties NPE stack traces after ~2-3k throws; disabled flag keeps all",
+   "evidence": "lab J6 r1 (first empty at 3072; 142,658 empty of 200,000)"
+  },
+  {
+   "doc": "classloader",
+   "claim": "loadClass does not initialize; Class.forName does",
+   "evidence": "lab J7 r4; Class javadoc"
+  },
+  {
+   "doc": "classloader",
+   "claim": "Same class name in two loaders = two classes; cast fails",
+   "evidence": "lab J7 r4; JVMS §5.3"
+  },
+  {
+   "doc": "classloader",
+   "claim": "Classes unload when their loader is collected (delta 2)",
+   "evidence": "lab J7 r4; JLS §12.7"
+  },
+  {
+   "doc": "classloader",
+   "claim": "java -version loads 394 classes, all from CDS archive",
+   "evidence": "lab J7 r4"
+  },
+  {
+   "doc": "classloader",
+   "claim": "Built-in loaders: bootstrap (null), platform, app",
+   "evidence": "lab J7 r4; ClassLoader javadoc; JEP 261"
+  },
+  {
+   "doc": "jit_compiler",
+   "claim": "Tier levels 0-4 and 0->3->4 path",
+   "evidence": "compilationPolicy.hpp jdk-21.0.13+9; lab J4 PrintCompilation"
+  },
+  {
+   "doc": "jit_compiler",
+   "claim": "Tier3InvocationThreshold 200, Tier4InvocationThreshold 5000, BackEdge 60000/40000",
+   "evidence": "compiler_globals.hpp; lab PrintFlagsFinal"
+  },
+  {
+   "doc": "jit_compiler",
+   "claim": "MaxInlineSize 35, FreqInlineSize 325, MaxInlineLevel 15",
+   "evidence": "lab PrintFlagsFinal JDK 21"
+  },
+  {
+   "doc": "jit_compiler",
+   "claim": "Escape analysis: 0 bytes after warmup vs 240 MB per 10M calls with -XX:-DoEscapeAnalysis",
+   "evidence": "lab J4 r1"
+  },
+  {
+   "doc": "jit_compiler",
+   "claim": "CICompilerCount 2 (1-2 CPU), 3 (4 CPU)",
+   "evidence": "lab J0 r3"
+  },
+  {
+   "doc": "jit_compiler",
+   "claim": "Graal JIT and jaotc removed from OpenJDK in JDK 17",
+   "evidence": "JEP 410"
+  },
+  {
+   "doc": "gc",
+   "claim": "Server-class = >=2 CPUs and >= 2 GB - 256 MB; else Serial",
+   "evidence": "os.cpp, gcConfig.cpp jdk-21.0.13+9; lab J0 r3 (5 cases, JDK 21 and 11)"
+  },
+  {
+   "doc": "gc",
+   "claim": "G1 MaxGCPauseMillis default 200; IHOP 45; adaptive IHOP on; region 1 MB at 512 MB-2 GB",
+   "evidence": "g1Arguments.cpp; lab J0; PrintFlagsFinal"
+  },
+  {
+   "doc": "gc",
+   "claim": "Humongous = at least half a region",
+   "evidence": "HotSpot GC Tuning Guide 21, G1 chapter"
+  },
+  {
+   "doc": "gc",
+   "claim": "ZGenerational false by default on 21; default in 23; non-gen removed in 24",
+   "evidence": "lab PrintFlagsFinal; JEP 439, 474, 490"
+  },
+  {
+   "doc": "gc",
+   "claim": "Shenandoah available in Temurin 21",
+   "evidence": "lab: java -XX:+UseShenandoahGC -version runs"
+  },
+  {
+   "doc": "gc",
+   "claim": "J3 roomy: G1 12.1M ops/s, max pause ~11 ms; ZGC max pause <0.1 ms; tight: STW collectors ~7 of 10 s paused, Full GCs; ZGC 7 ms total",
+   "evidence": "lab J3 r2 (2 runs each)"
+  },
+  {
+   "doc": "gc",
+   "claim": "finalize deprecated for removal",
+   "evidence": "JEP 421"
+  },
+  {
+   "doc": "java_memory_model",
+   "claim": "Non-volatile flag never seen under JIT (3/3), seen under -Xint; volatile seen",
+   "evidence": "lab J2 r1"
+  },
+  {
+   "doc": "java_memory_model",
+   "claim": "int++ from 4 threads loses 6,888-13,078 of 4,000,000; synchronized and AtomicInteger exact",
+   "evidence": "lab J2 r1"
+  },
+  {
+   "doc": "java_memory_model",
+   "claim": "Happens-before rules; final field semantics; non-atomic long/double",
+   "evidence": "JLS SE 21 §17.4.5, §17.5, §17.7"
+  }
+ ]
+}

@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Java lab for the Java topic: measures JVM behaviour the docs talk about, on pinned JDK images.
+
+Each experiment runs in a fresh container (removed when it exits) with fixed CPU and memory
+limits, compiles the programs in labs/java/ with javac, runs them, and records the raw output,
+the parsed numbers and `checks` (True = what the docs state was observed).
+
+  J0  ergonomics: GC, heap and compiler threads chosen for 1-4 CPUs and 1-8 GB (JDK 21 and 11)
+  J1  HashMap: when a colliding bin becomes a tree; lookup cost Comparable vs not
+  J2  memory model: a non-volatile flag that never becomes visible; lost updates on int++
+  J3  GC: one allocation workload under Serial, Parallel, G1 and generational ZGC
+  J4  JIT: tiered compilation of a hot method; escape analysis removing allocations
+  J5  virtual threads: blocking tasks vs a 200-thread pool; pinning by synchronized (JDK 21)
+  J6  exceptions: cost with and without a stack trace; OmitStackTraceInFastThrow
+  J7  class loading: identity per loader, forName vs loadClass initialization, unloading, CDS
+
+Timings are single-machine wall-clock numbers without JMH: read them as ratios and orders of
+magnitude, not as benchmarks. Counts (bytes allocated, lost updates, bins, pauses) are the
+reliable part.
+
+Usage:
+  python docs/java/labs/run_lab.py                       # dry run: print the plan
+  python docs/java/labs/run_lab.py --run --output artifacts/runs/t11-lab-<date>-r1 [--only J1,J3]
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+JAVA_DIR = HERE / "java"
+JDK21 = "eclipse-temurin:21-jdk"
+JDK11 = "eclipse-temurin:11-jdk"
+LIMITS = ["--cpus=2", "--memory=2g"]
+
+
+def docker(args, timeout=900):
+    env = dict(os.environ, MSYS_NO_PATHCONV="1")
+    p = subprocess.run(["docker"] + args, capture_output=True, text=True, timeout=timeout, env=env)
+    return p.returncode, p.stdout, p.stderr
+
+
+def run_java(image, script, limits=None, timeout=900, compile=True):
+    """Compile labs/java into /tmp/c inside a fresh container (JDK 21 syntax), then run `script` (sh).
+    compile=False runs the script alone (J0 also runs on JDK 11, which cannot compile the programs)."""
+    mount = f"{JAVA_DIR.as_posix()}:/lab:ro"
+    prefix = "mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && " if compile else ""
+    cmd = ["run", "--rm", *(limits or LIMITS), "-v", mount, "-w", "/lab", image, "sh", "-c", prefix + script]
+    code, out, err = docker(cmd, timeout)
+    return {"command": "docker " + " ".join(cmd), "exit": code, "stdout": out, "stderr": err[-4000:]}
+
+
+def kv_lines(text, prefix):
+    """'prefix|a=1|b=x' lines -> list of dicts (numbers converted)."""
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith(prefix + "|"):
+            continue
+        row = {}
+        for part in line.split("|")[1:]:
+            if "=" in part:
+                k, v = part.split("=", 1)
+                row[k] = int(v) if re.fullmatch(r"-?\d+", v) else v
+        rows.append(row)
+    return rows
+
+
+def flags(text):
+    out = {}
+    for line in text.splitlines():
+        m = re.match(r"\s*\S+\s+(\w+)\s+:?=\s+(\S+)", line)
+        if m:
+            out[m.group(1)] = m.group(2)
+    return out
+
+
+PAUSE = re.compile(r"\bPause\b.*?(\d+\.\d+)ms\s*$")
+
+
+def pauses(log):
+    """Stop-the-world pause times (ms) from -Xlog:gc,gc+phases output."""
+    vals = []
+    for line in log.splitlines():
+        if "gc,stats" in line:
+            continue
+        m = PAUSE.search(line)
+        if m:
+            vals.append(float(m.group(1)))
+    return vals
+
+
+def pct(vals, p):
+    if not vals:
+        return None
+    s = sorted(vals)
+    return s[min(len(s) - 1, int(round(p / 100 * (len(s) - 1))))]
+
+
+# ---------------------------------------------------------------- experiments
+
+def j0():
+    """Ergonomics. HotSpot picks G1 only on a 'server-class machine' (>= 2 CPUs and >= ~1792 MB);
+    otherwise Serial. MaxHeapSize defaults to MaxRAMPercentage = 25 % of the container limit."""
+    keys = ["UseSerialGC", "UseParallelGC", "UseG1GC", "UseZGC", "MaxHeapSize", "InitialHeapSize", "MaxRAMPercentage",
+            "G1HeapRegionSize", "CICompilerCount", "ParallelGCThreads", "ThreadStackSize", "ReservedCodeCacheSize",
+            "TieredCompilation", "Tier3InvocationThreshold", "Tier4InvocationThreshold", "MaxMetaspaceSize", "DoEscapeAnalysis",
+            "UseCompressedOops", "OmitStackTraceInFastThrow", "MaxTenuringThreshold", "InitiatingHeapOccupancyPercent", "MaxGCPauseMillis"]
+    cases = [("1", "1g"), ("1", "2g"), ("2", "1g"), ("2", "2g"), ("4", "8g")]
+    res = {"cases": {}}
+    for image, tag in [(JDK21, "21"), (JDK11, "11")]:
+        for cpus, mem in cases:
+            r = run_java(image, "java -version 2>&1 | grep -m1 version; echo ---FLAGS---; java -XX:+PrintFlagsFinal -version 2>/dev/null",
+                         limits=[f"--cpus={cpus}", f"--memory={mem}"], timeout=300, compile=False)
+            f = flags(r["stdout"])
+            gc = next((g for g in ["UseSerialGC", "UseParallelGC", "UseG1GC", "UseZGC"] if f.get(g) == "true"), None)
+            res["cases"][f"jdk{tag}_{cpus}cpu_{mem}"] = {"version": r["stdout"].partition("---FLAGS---")[0].strip(),
+                                                         "gc": gc, "flags": {k: f.get(k) for k in keys}, "exit": r["exit"]}
+    c = res["cases"]
+    mb = lambda k: int(c[k]["flags"]["MaxHeapSize"]) / 1048576
+    res["checks"] = {
+        "jdk21_1cpu_picks_serial": c["jdk21_1cpu_1g"]["gc"] == "UseSerialGC" and c["jdk21_1cpu_2g"]["gc"] == "UseSerialGC",
+        "jdk21_2cpu_1g_picks_serial": c["jdk21_2cpu_1g"]["gc"] == "UseSerialGC",
+        "jdk21_2cpu_2g_picks_g1": c["jdk21_2cpu_2g"]["gc"] == "UseG1GC",
+        "jdk11_same_choice": all(c[k.replace("jdk21", "jdk11")]["gc"] == c[k]["gc"] for k in c if k.startswith("jdk21")),
+        "max_heap_is_quarter_of_limit": all(abs(mb(k) - {"1g": 256, "2g": 512, "8g": 2048}[k.split("_")[2]]) < 2 for k in c),
+    }
+    res["claim"] = "HotSpot chooses Serial below server-class (2 CPUs and ~1792 MB) and G1 above; default max heap = 25 % of the memory limit"
+    return res
+
+
+def j1():
+    r = run_java(JDK21, "java --add-opens java.base/java.util=ALL-UNNAMED -cp /tmp/c TreeifyLab")
+    grow, pre, look = kv_lines(r["stdout"], "grow"), kv_lines(r["stdout"], "presized"), kv_lines(r["stdout"], "lookup")
+    first_tree = next((x for x in grow if x["bin"] == "TreeNode"), None)
+    first_tree_pre = next((x for x in pre if x["bin"] == "TreeNode"), None)
+    warm = [x for x in look if x["round"] > 0]
+    res = {"run": r, "grow": grow, "presized": pre, "lookup": look,
+           "checks": {
+               "default_map_resizes_before_treeify": [x["table"] for x in grow if x["size"] in (8, 9, 10)] == [16, 32, 64],
+               "default_map_treeifies_at_size_11_table_64": bool(first_tree) and first_tree["size"] == 11 and first_tree["table"] == 64,
+               "presized_64_treeifies_at_9th_key": bool(first_tree_pre) and first_tree_pre["size"] == 9,
+               "comparable_keys_much_faster": bool(warm) and all(x["not_comparable_us"] > 50 * x["comparable_us"] for x in warm)},
+           "claim": "A bin becomes a tree when it holds more than 8 nodes AND the table has >= 64 slots; otherwise the table resizes"}
+    return res
+
+
+def j2():
+    r = run_java(JDK21, "for i in 1 2 3; do java -cp /tmp/c JmmLab spin; done; java -Xint -cp /tmp/c JmmLab spin; java -cp /tmp/c JmmLab count")
+    lines = r["stdout"].splitlines()
+    spins = kv_lines(r["stdout"], "spin")
+    jit_plain = [s["result"] for s in spins[:6] if s["volatile"] == "false"]
+    jit_vol = [s["result"] for s in spins[:6] if s["volatile"] == "true"]
+    xint = spins[6:8]
+    counts = kv_lines(r["stdout"], "count")
+    res = {"run": r, "spin": spins, "count": counts,
+           "checks": {
+               "plain_flag_never_seen_with_jit": bool(jit_plain) and all(x == "still_running_after_3s" for x in jit_plain),
+               "volatile_flag_seen": bool(jit_vol) and all(x == "stopped" for x in jit_vol),
+               "interpreter_only_sees_plain_flag": bool(xint) and all(x["result"] == "stopped" for x in xint),
+               "plain_int_loses_updates": bool(counts) and all(x["plain"] < x["expected"] for x in counts),
+               "synchronized_and_atomic_exact": bool(counts) and all(x["synchronized"] == x["expected"] == x["atomic"] for x in counts)},
+           "claim": "Without happens-before, a write may never become visible (JIT hoists the read); int++ is not atomic"}
+    return res
+
+
+def j3():
+    """Two heap pressures: roomy (live set ~50k x 1 KB) and tight (~200k x 1 KB) in a 768 MB heap."""
+    gcs = [("serial", "-XX:+UseSerialGC"), ("parallel", "-XX:+UseParallelGC"), ("g1", "-XX:+UseG1GC"), ("zgc_generational", "-XX:+UseZGC -XX:+ZGenerational")]
+    res = {"heap": "-Xms768m -Xmx768m", "limits": LIMITS, "seconds": 10, "runs": {}}
+    for scenario, live in [("roomy", 50_000), ("tight", 200_000)]:
+      for name, flag in gcs:
+        runs = []
+        for rep in range(2):
+            r = run_java(JDK21, f"java -cp /tmp/c {flag} -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 {live} && echo '---GCLOG---' && cat /tmp/gc.log")
+            out, _, log = r["stdout"].partition("---GCLOG---")
+            p = pauses(log)
+            ops = kv_lines(out, "gc")
+            runs.append({"exit": r["exit"], "ops_per_s": ops[0]["ops_per_s"] if ops else None, "pause_count": len(p),
+                         "pause_total_ms": round(sum(p), 3), "pause_p50_ms": pct(p, 50), "pause_p99_ms": pct(p, 99),
+                         "pause_max_ms": max(p) if p else None, "full_gc_lines": log.count("Pause Full"),
+                         "log_tail": log.splitlines()[-5:], "command": r["command"]})
+        res["runs"][f"{scenario}/{name}"] = runs
+    m = {k: max(x["pause_max_ms"] or 0 for x in v) for k, v in res["runs"].items()}
+    res["checks"] = {"zgc_max_pause_below_1ms": all(m[f"{s}/zgc_generational"] < 1.0 for s in ("roomy", "tight")),
+                     "stw_collectors_pause_over_5ms": all(m[f"{s}/{k}"] > 5 for s in ("roomy", "tight") for k in ("serial", "parallel", "g1"))}
+    res["claim"] = "Generational ZGC keeps pauses sub-millisecond; Serial/Parallel/G1 pause for milliseconds; throughput differs"
+    return res
+
+
+def j4():
+    r = run_java(JDK21, "java -cp /tmp/c JitLab; echo '---NOEA---'; java -XX:-DoEscapeAnalysis -cp /tmp/c JitLab; echo '---PC---'; "
+                        "java -XX:+PrintCompilation -cp /tmp/c JitLab | grep -E 'JitLab::hot|JitLab\\$Point::dist' | head -12")
+    ea_part, _, rest = r["stdout"].partition("---NOEA---")
+    noea_part, _, pc = rest.partition("---PC---")
+    ea, noea = kv_lines(ea_part, "ea"), kv_lines(noea_part, "ea")
+    tiers = sorted({int(m) for m in re.findall(r"^\s*\d+\s+\d+\s+[%sbn! ]*\s(\d)\s+JitLab::hot", pc, re.M)})
+    res = {"run": r, "ea_default": ea, "ea_disabled": noea, "print_compilation": pc.strip().splitlines(), "tiers_seen_for_hot": tiers,
+           "checks": {
+               "default_allocates_nothing_after_warmup": len(ea) > 2 and all(x["allocated_bytes"] < 100_000 for x in ea[2:]),
+               "disabled_ea_allocates_per_call": len(noea) > 2 and all(x["allocated_bytes"] > 100_000_000 for x in noea[2:]),
+               "hot_method_reaches_tier_4_via_tier_3": 3 in tiers and 4 in tiers},
+           "claim": "C1 (tier 3) then C2 (tier 4); escape analysis scalar-replaces a non-escaping object"}
+    return res
+
+
+def j5():
+    r = run_java(JDK21, "java -Djdk.virtualThreadScheduler.parallelism=2 -cp /tmp/c VthreadLab; echo '---TRACE---'; "
+                        "java -Djdk.virtualThreadScheduler.parallelism=2 -Djdk.tracePinnedThreads=short -cp /tmp/c VthreadLab 2>&1 | grep -c 'reason:MONITOR\\|<== monitors'")
+    main, _, trace = r["stdout"].partition("---TRACE---")
+    vt = kv_lines(main, "vt")
+    get = lambda ex, kind: next((x["ms"] for x in vt if x.get("executor") == ex and x.get("kind") == kind), None)
+    res = {"run": r, "vt": vt, "pinned_trace_lines": int(trace.strip() or 0),
+           "checks": {
+               "virtual_beats_200_thread_pool": (get("virtual", "plain") or 1e9) * 10 < (get("fixed200", "plain") or 0),
+               "fixed200_close_to_tasks_x_100ms_over_200": 4500 <= (get("fixed200", "plain") or 0) <= 6500,
+               "synchronized_pins_carriers": (get("virtual", "synchronized") or 0) >= 9000,
+               "reentrantlock_does_not_pin": (get("virtual", "lock") or 1e9) < 1000,
+               "pinning_reported_by_trace": int(trace.strip() or 0) > 0},
+           "claim": "JDK 21: blocking inside synchronized pins the carrier; 200 tasks x 100 ms on 2 carriers take ~10 s; ReentrantLock does not pin"}
+    return res
+
+
+def j6():
+    r = run_java(JDK21, "java -cp /tmp/c ExceptionLab; echo '---NOOMIT---'; java -XX:-OmitStackTraceInFastThrow -cp /tmp/c ExceptionLab")
+    a, _, b = r["stdout"].partition("---NOOMIT---")
+    exc = kv_lines(a, "exc")
+    npe, npe_off = kv_lines(a, "npe"), kv_lines(b, "npe")
+    warm = [x for x in exc if x["round"] > 0]
+    ratio = statistics.median([w1["ns_per_throw"] / w2["ns_per_throw"] for w1 in warm for w2 in warm
+                               if w1["round"] == w2["round"] and w1["stack_trace"] == "true" and w2["stack_trace"] == "false"]) if warm else None
+    res = {"run": r, "exceptions": exc, "npe_default": npe, "npe_omit_disabled": npe_off, "stack_trace_cost_ratio": ratio,
+           "checks": {
+               "stack_trace_makes_throw_costlier": bool(ratio) and ratio > 1.5,
+               "fast_throw_drops_stack_traces": bool(npe) and npe[0]["empty_stack"] > 0,
+               "disabling_omit_keeps_all_traces": bool(npe_off) and npe_off[0]["empty_stack"] == 0},
+           "claim": "Filling the stack trace dominates exception cost; HotSpot reuses a preallocated NPE without stack trace once the throw site is hot"}
+    return res
+
+
+def j7():
+    r = run_java(JDK21, "java -cp /tmp/c -Xlog:class+unload=info:file=/tmp/u.log ClassLoaderLab; echo ---UNLOADLOG---; grep -c Plugin /tmp/u.log; "
+                        "echo ---CDS---; java -Xlog:class+load:file=/tmp/l.log -version 2>/dev/null; grep -c 'source: shared' /tmp/l.log; wc -l < /tmp/l.log")
+    main, _, rest = r["stdout"].partition("---UNLOADLOG---")
+    unload_log, _, cds = rest.partition("---CDS---")
+    lines = main.splitlines()
+    idx = {k: next((i for i, l in enumerate(lines) if l.startswith(k)), -1) for k in
+           ["step|loadClass Lazy", "init|Lazy", "step|forName Lazy"]}
+    ident = kv_lines(main, "identity")
+    unl = kv_lines(main, "unload")
+    cds_n = [int(x) for x in cds.split()]
+    res = {"run": r, "identity": ident, "unload": unl, "plugin_unload_log_lines": int(unload_log.strip() or 0),
+           "hello_world_classes": {"shared": cds_n[0] if cds_n else None, "total": cds_n[1] if len(cds_n) > 1 else None},
+           "checks": {
+               "loadClass_does_not_initialize": idx["step|loadClass Lazy"] >= 0 and idx["init|Lazy"] > idx["step|loadClass Lazy"],
+               "forName_initializes": idx["step|loadClass Lazy"] < idx["init|Lazy"] < idx["step|forName Lazy"],
+               "same_name_two_loaders_two_classes": bool(ident) and ident[0]["same_class"] == "false" and ident[0]["same_name"] == "true",
+               "cast_across_loaders_fails": "cast|ClassCastException" in main,
+               "classes_unloaded_after_loaders_collected": bool(unl) and unl[0]["unloaded_delta"] >= 2,
+               "jdk_classes_come_from_cds": len(cds_n) > 1 and cds_n[0] == cds_n[1] > 0},
+           "claim": "A class is identified by (name, defining loader); loadClass links lazily, forName initializes; classes unload with their loader"}
+    return res
+
+
+EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7}
+
+
+def free_gb(path):
+    try:
+        return shutil.disk_usage(path).free / 1e9
+    except OSError:
+        return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--run", action="store_true")
+    ap.add_argument("--output")
+    ap.add_argument("--only", default=",".join(EXPERIMENTS))
+    ap.add_argument("--docker-data", action="append", default=[], help="extra path to check for free space (Docker data disk)")
+    a = ap.parse_args()
+    only = [x.strip() for x in a.only.split(",") if x.strip()]
+    if not a.run:
+        print("Plan (dry run):")
+        for k in only:
+            print(f"  {k}: {EXPERIMENTS[k].__doc__ or EXPERIMENTS[k].__name__}".splitlines()[0])
+        print("Images:", JDK21, JDK11, "| limits:", " ".join(LIMITS))
+        return 0
+    if not a.output:
+        ap.error("--output is required with --run")
+    out = Path(a.output)
+    if out.exists():
+        ap.error(f"{out} exists: use a new run id (never overwrite a run)")
+    low = [p for p in [str(Path.home())] + a.docker_data if (free_gb(p) or 99) < 5]
+    if low:
+        ap.error("less than 5 GB free on: " + ", ".join(low))
+    out.mkdir(parents=True)
+    env = {"date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+           "docker": docker(["version", "--format", "{{.Server.Version}}"])[1].strip(),
+           "images": {img: docker(["image", "inspect", "--format", "{{index .RepoDigests 0}}", img])[1].strip() for img in (JDK21, JDK11)},
+           "host_cpus": os.cpu_count(), "limits": LIMITS}
+    result = {"environment": env, "experiments": {}}
+    for k in only:
+        print(f"running {k} ...", flush=True)
+        try:
+            result["experiments"][k] = EXPERIMENTS[k]()
+        except Exception as e:      # keep the other experiments
+            result["experiments"][k] = {"error": repr(e)}
+        (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    failed = [f"{k}.{c}" for k, v in result["experiments"].items() for c, ok in (v.get("checks") or {}).items() if not ok]
+    errors = [k for k, v in result["experiments"].items() if "error" in v]
+    print("checks failed:", failed or "none", "| errors:", errors or "none")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

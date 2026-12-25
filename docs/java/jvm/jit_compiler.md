@@ -1,453 +1,243 @@
 ---
 title: "JIT Compiler & JVM Performance (Deep Dive)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "HotSpot JDK 21 (Eclipse Temurin 21.0.13, Linux x64, 2 CPU / 2 GB container); ngưỡng và cấp độ theo mã nguồn tag jdk-21.0.13+9; khung \"Java 11 khác gì\""
+source_count: 5
 ---
+
 # JIT Compiler & JVM Performance (Deep Dive)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Runtime Data Areas](runtime_data_areas.md) · Học tiếp: [GC](gc.md), [Performance tuning](../core/performance_tuning.md).
 
----
+**Bài này dành cho ai:** người thấy ứng dụng Java "chậm lúc đầu rồi nhanh dần", hoặc đọc micro-benchmark tự viết ra kết quả vô lý, và muốn hiểu JVM biến bytecode thành mã máy ra sao.
 
-## What – JIT Compiler là gì?
+**Học xong bạn làm được:**
 
-**JIT (Just-In-Time) Compiler** *(trình biên dịch tức thời)* là thành phần của JVM biên dịch **bytecode → native machine code** *(mã máy chạy trực tiếp trên CPU)* ngay trong lúc chương trình chạy, khi phát hiện một đoạn code được gọi nhiều lần (*hot code — code “nóng”*).
+1. Kể các cấp độ biên dịch của HotSpot (0 tới 4) và khi nào một method lên cấp.
+2. Giải thích hai tối ưu có tác động lớn nhất: inlining và escape analysis, kèm số đo.
+3. Tránh ba lỗi kinh điển khi đo hiệu năng Java: không warmup, code bị loại bỏ, đo lẫn lần biên dịch.
 
-> 💡 **Giải thích dễ hiểu — JVM vừa chạy vừa học:**
-> Ban đầu JVM dùng **interpreter** *(trình thông dịch)* để đọc bytecode từng lệnh nên khởi động nhanh nhưng chạy chưa tối ưu. Trong lúc đó JVM ghi lại “đường nào đông xe nhất”. Đoạn code chạy thường xuyên sẽ được JIT xây thành “đường cao tốc” mã máy dành riêng cho CPU hiện tại. Vì vậy ứng dụng Java thường chậm hơn lúc mới bật nhưng nhanh dần sau giai đoạn **warmup** *(làm nóng)*.
+Số đo lấy từ lab **J4** (Temurin 21.0.13, container 2 CPU / 2 GB); ngưỡng lấy từ `-XX:+PrintFlagsFinal` và mã nguồn tag [`jdk-21.0.13+9`](https://github.com/openjdk/jdk21u/tree/jdk-21.0.13+9).
 
-```
-Source (.java)
-    ↓ javac (AOT compile)
-Bytecode (.class)
-    ↓ JVM starts
-Interpreter: chạy bytecode từng dòng (chậm)
-    ↓ JVM phát hiện "hot" method (>= threshold)
-JIT Compiler: compile bytecode → native code (nhanh!)
-    ↓
-Native machine code: chạy trực tiếp trên CPU
-```
+<span id="what-jit-compiler-la-gi"></span>
 
----
+## 1. Vì sao cần JIT
 
-## How – Tiered Compilation (Java 7+)
+JVM bắt đầu bằng cách **thông dịch** bytecode: đọc từng lệnh và làm theo. Đơn giản, khởi động ngay, nhưng chậm. **JIT** (just-in-time compiler) quan sát method nào chạy nhiều, rồi biên dịch riêng những method đó sang mã máy, dựa trên những gì đã thấy lúc chạy (kiểu thật của object, nhánh nào hay đi).
 
-JVM dùng **5 tier** từ chậm→nhanh tùy mức độ "nóng" của code:
+Ý chính: JIT **đánh cược** dựa trên quan sát. Ví dụ chỉ thấy một kiểu cài đặt của interface, nó biên dịch như thể chỉ có kiểu đó. Nếu sau đó giả định sai, mã máy bị bỏ và method quay về thông dịch (deoptimization, §4).
 
-```
-Tier 0: Interpreter (không compile)
-  └── Profiling: đếm invocation, branch stats
+<span id="how-tiered-compilation-java-7"></span>
+<span id="how-thresholds"></span>
 
-Tier 1: C1 – Simple compile (không optimize)
-  └── Khi method được gọi >invocation_threshold lần
+## 2. Năm cấp độ và đường đi thường gặp
 
-Tier 2: C1 – Limited profiling
-  └── Thêm profiling counters trong compiled code
+Mã nguồn HotSpot ([compilationPolicy.hpp](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/hotspot/share/compiler/compilationPolicy.hpp)) định nghĩa:
 
-Tier 3: C1 – Full profiling (default cho hầu hết method)
-  └── Đầy đủ profiling data để C2 optimize
+| Cấp | Ai biên dịch | Đặc điểm |
+|---|---|---|
+| 0 | Interpreter | Thông dịch, có đếm số lần gọi |
+| 1 | C1 | Tối ưu đầy đủ của C1, không thu profile (method tầm thường) |
+| 2 | C1 | Chỉ đếm lời gọi và vòng lặp |
+| 3 | C1 | Thu profile đầy đủ: kiểu thật, nhánh |
+| 4 | C2 | Tối ưu mạnh dựa trên profile |
 
-Tier 4: C2 – Aggressively optimized (ultimate performance)
-  └── Khi profiling data đủ
-  └── Slow compile, fast execute
+Đường thường gặp: **0 → 3 → 4**. Method được gọi quá `Tier3InvocationThreshold = 200` lần (hoặc gọi ít hơn nhưng có vòng lặp nhiều) thì lên cấp 3; quá `Tier4InvocationThreshold = 5000` lần ở cấp 3 thì lên C2. Các giá trị khác (đếm vòng lặp, ngưỡng tối thiểu) xem bằng `-XX:+PrintFlagsFinal` (các cờ `-XX` được mô tả ở [trang man của `java`](https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html)); trong lab đo được `Tier3BackEdgeThreshold = 60000`, `Tier4BackEdgeThreshold = 40000`. Ngưỡng thực tế còn co giãn theo độ bận của hàng đợi biên dịch.
+
+**Lab J4,** `-XX:+PrintCompilation` cho method nóng `JitLab::hot`:
+
+```text
+  81       3       JitLab::hot (17 bytes)                       ← C1, cấp 3
+  84       4       JitLab::hot (17 bytes)                       ← C2, cấp 4
+  81       3       JitLab::hot (17 bytes)   made not entrant    ← bản cấp 3 bị bỏ, từ giờ dùng bản C2
 ```
 
-> 💡 **Giải thích dễ hiểu — tiered compilation là nâng cấp theo nhu cầu:**
-> JVM không bỏ thời gian tối ưu sâu mọi method ngay từ đầu. Nó giống bếp ăn: món ít người gọi được làm nhanh theo cách đơn giản (interpreter/C1); món bán chạy mới được chuẩn hóa dây chuyền kỹ hơn (C2). Cách nhiều tầng này cân bằng giữa **startup nhanh** và **throughput cao sau warmup**.
+Container 2 CPU có `CICompilerCount = 2` thread biên dịch, 4 CPU có 3 (lab J0). Biên dịch chạy ở thread nền, song song với ứng dụng: trên máy ít CPU, giai đoạn warmup tranh CPU với chính ứng dụng.
 
-```java
-// JVM flags
--XX:+TieredCompilation         // ON by default (Java 8+)
--XX:TieredStopAtLevel=1        // chỉ dùng C1 (nhanh startup, kém throughput)
--XX:TieredStopAtLevel=4        // full C2 (mặc định)
--XX:-TieredCompilation         // chỉ dùng C2 (chậm warmup, peak performance)
+<span id="6-on-stack-replacement-osr"></span>
 
-// Xem compilation:
--XX:+PrintCompilation
-// Output:
-// 67   !   4    com.example.HotMethod::compute (42 bytes)
-// ↑    ↑   ↑    ↑
-// id   flag tier method
-// Flag: ! = OSR, % = deoptimized
-```
+**On-stack replacement (OSR):** một method chỉ gọi một lần nhưng có vòng lặp chạy hàng triệu vòng (như `main`) vẫn được biên dịch: JIT thay mã đang chạy **ngay giữa vòng lặp**. Trong `PrintCompilation`, dòng OSR có dấu `%`.
 
----
+<span id="warmup-time"></span>
 
-## How – Thresholds
+**Warmup:** vì vậy vài chục giây đầu sau khi khởi động, ứng dụng chậm hơn hẳn. Lab J4: vòng đo đầu tiên (10 triệu lời gọi) còn cấp phát 450.792 byte vì method chưa lên C2; từ vòng thứ hai trở đi là 0.
 
-```java
-// Khi nào method "nóng"?
--XX:CompileThreshold=10000      // Java 8: số lần gọi trước khi compile (không tiered)
--XX:Tier3InvocationThreshold=200  // C1 compilation
--XX:Tier4InvocationThreshold=5000 // C2 compilation
+<span id="how-jit-optimizations"></span>
+<span id="1-method-inlining-quan-trong-nhat"></span>
 
-// Server vs Client JVM:
-// Client (-client): optimize startup time
-// Server (-server): optimize peak throughput (default 64-bit)
-```
+## 3. Hai tối ưu quan trọng nhất
 
----
+### 3.1 Inlining: chép thân method vào chỗ gọi
 
-## How – JIT Optimizations
+Gọi method tốn chi phí (đẩy frame, nhảy), và quan trọng hơn: nó là bức tường che tầm nhìn của bộ tối ưu. **Inlining** chép thân method được gọi vào chỗ gọi, nhờ đó mọi tối ưu khác thấy được cả hai phía.
 
-### 1. Method Inlining (Quan trọng nhất)
-Thay thế method call bằng body của method → loại bỏ overhead của stack frame:
+Ngưỡng mặc định đo được (lab, JDK 21): method dưới **35 byte** bytecode được inline ngay (`MaxInlineSize`); method nóng được inline tới **325 byte** (`FreqInlineSize`); tối đa **15** tầng lồng nhau (`MaxInlineLevel`).
 
-```java
-// Source code
-public int add(int a, int b) { return a + b; }
-public void compute() {
-    int result = add(x, y); // method call overhead
-}
+<span id="small-methods-de-inline"></span>
+<span id="giu-monomorphic-call-sites"></span>
+<span id="7-devirtualization"></span>
 
-// Sau inlining (compiler thấy trong native code):
-public void compute() {
-    int result = x + y; // không còn method call!
-}
-```
+**Devirtualization:** `list.size()` với `List` là interface. Nếu profile chỉ thấy `ArrayList` ở chỗ gọi này (*monomorphic*), C2 inline thẳng `ArrayList.size()` kèm một phép kiểm tra kiểu rẻ. Hai kiểu (*bimorphic*) vẫn inline được; nhiều hơn (*megamorphic*) thì quay về gọi ảo. Đây là lý do getter nhỏ và setter gần như miễn phí, và lý do một chỗ gọi nhận quá nhiều kiểu khác nhau có thể chậm đi bất ngờ.
 
-```java
-// JVM flags
--XX:+PrintInlining                  // xem inlining decisions
--XX:MaxInlineSize=35                 // max bytecode size để inline (default 35 bytes)
--XX:FreqInlineSize=325               // inline hot method lớn hơn
+<span id="2-escape-analysis"></span>
 
-// Tại sao quan trọng?
-// 1. Loại bỏ stack frame overhead
-// 2. Cho phép optimizations khác (escape analysis, constant folding)
-// 3. Getters/setters thường được inline → truy cập field hiệu quả như trực tiếp
-```
+### 3.2 Escape analysis: object không thoát thì không cần cấp phát
 
-### 2. Escape Analysis
-Phân tích xem object có "thoát ra" khỏi method không:
+Nếu C2 chứng minh một object **không thoát** khỏi method (không được trả về, không gán vào field, không truyền cho code không inline được), nó có thể bỏ việc cấp phát và giữ các field trong thanh ghi (*scalar replacement*).
 
-```java
-// Code gốc
-public Point sum(Point a, Point b) {
-    return new Point(a.x + b.x, a.y + b.y); // Point có escape không?
-}
+**Lab J4:** `hot(i)` tạo `new Point(i, i + 1)` rồi chỉ đọc hai field. Mỗi vòng đo gồm 10 triệu lời gọi:
 
-// Nếu caller dùng:
-void caller() {
-    Point result = sum(p1, p2);
-    System.out.println(result.x + result.y); // result không escape ra ngoài method!
-}
+| Cấu hình | Byte cấp phát mỗi vòng (sau warmup) | Thời gian mỗi vòng |
+|---|---|---|
+| Mặc định (`DoEscapeAnalysis = true`) | **0** | 3–4 ms |
+| `-XX:-DoEscapeAnalysis` | **240.000.000** (24 byte × 10 triệu) | 21–29 ms |
 
-// Sau Escape Analysis:
-// Object Point không cần allocate trên Heap!
-// JIT có thể: Stack Allocation hoặc Scalar Replacement
-void caller() {
-    int x = p1.x + p2.x; // scalar replacement – không tạo Point object!
-    int y = p1.y + p2.y;
-    System.out.println(x + y);
-}
-```
+Object không bao giờ được tạo ra, nên GC không có gì để dọn. Đổi lại, tối ưu này mong manh: chỉ cần object được đưa vào một collection hay một field, nó thoát, và cấp phát quay lại.
 
-```java
--XX:+DoEscapeAnalysis    // ON by default
--XX:+EliminateAllocations // stack/scalar allocation
-```
+<span id="3-loop-optimizations"></span>
+<span id="4-constant-folding-propagation"></span>
+<span id="5-dead-code-elimination"></span>
 
-**Hệ quả**: nhiều short-lived objects thực tế không được allocate trên heap → GC pressure giảm.
+### 3.3 Các tối ưu khác
 
-> 💡 **Giải thích dễ hiểu — inlining mở đường cho escape analysis:**
-> **Inlining** giống thay việc “gọi điện hỏi công thức” bằng cách chép thẳng công thức vào chỗ nấu: bỏ chi phí gọi method và giúp JIT nhìn thấy toàn cảnh. Khi nhìn đủ rộng, **escape analysis** phát hiện một object chỉ là hộp đựng tạm trong nội bộ; JIT có thể tháo hộp ra thành vài biến rời (*scalar replacement*) và không tạo object trên heap. Kết quả là vừa chạy nhanh hơn vừa giảm việc cho GC.
+| Tối ưu | Ý tưởng |
+|---|---|
+| Gộp hằng số (constant folding) | `x * 60 * 60` thành `x * 3600` lúc biên dịch |
+| Loại code chết | Kết quả không ai dùng thì không tính |
+| Tối ưu vòng lặp | Đưa phép tính không đổi ra ngoài vòng, bỏ kiểm tra biên mảng khi chứng minh được |
+| Khóa: loại bỏ, gộp | Lock trên object không thoát thì bỏ; nhiều lock liên tiếp trên cùng object thì gộp |
 
-### 3. Loop Optimizations
+**Dễ nhầm:** "đưa phép tính không đổi ra ngoài vòng" chính là lý do lab J2 thấy một thread đọc biến không `volatile` **không bao giờ** thấy giá trị mới: C2 được phép đọc biến một lần rồi lặp mãi ([Java Memory Model §3](java_memory_model.md)).
 
-**Loop Unrolling**:
-```java
-// Trước:
-for (int i = 0; i < 8; i++) { process(arr[i]); }
+<span id="how-deoptimization"></span>
 
-// Sau unrolling (giảm branch overhead):
-process(arr[0]); process(arr[1]); process(arr[2]); process(arr[3]);
-process(arr[4]); process(arr[5]); process(arr[6]); process(arr[7]);
-```
+## 4. Deoptimization: khi cược sai
 
-**Loop Vectorization (SIMD)**:
-```java
-// JIT có thể dùng CPU SIMD instructions
-for (int i = 0; i < n; i++) { result[i] = a[i] + b[i]; }
-// → xử lý 4-8 phần tử cùng lúc với AVX/SSE instructions
-```
+Mã C2 dựa trên giả định ("chỉ có `ArrayList`", "nhánh này chưa bao giờ đi"). Khi giả định sai, JVM **bỏ** mã đó (`made not entrant` trong log), quay về thông dịch hoặc C1, rồi biên dịch lại với profile mới. Một lần thì không sao; lặp đi lặp lại (nạp class mới làm hỏng giả định, chỗ gọi đổi kiểu theo giai đoạn) thì CPU tốn cho biên dịch. Theo dõi bằng `-XX:+PrintCompilation` hoặc sự kiện `jdk.Deoptimization` của JFR.
 
-**Loop Hoisting**:
-```java
-// Trước:
-for (int i = 0; i < arr.length; i++) { // arr.length trong loop condition
-    process(arr[i]);
-}
-// Sau: JIT biết arr.length không đổi → hoist ra ngoài loop
-int len = arr.length;
-for (int i = 0; i < len; i++) { process(arr[i]); }
-```
+<span id="3-code-cache-exhaustion-warning"></span>
 
-### 4. Constant Folding & Propagation
-```java
-// Source
-final int X = 10, Y = 20;
-int result = X + Y; // compile time: JIT biết X+Y=30
+**Code cache đầy:** mã máy nằm trong code cache, ngoài heap (`ReservedCodeCacheSize` = 240 MB, `SegmentedCodeCache = true`, lab). Khi đầy, JVM ghi cảnh báo *"CodeCache is full. Compiler has been disabled"*, các method mới phải chạy thông dịch, và ứng dụng chậm hẳn. Hiếm gặp, chủ yếu với ứng dụng rất lớn hoặc sinh code liên tục.
 
-// Compiled thành:
-int result = 30; // constant folding
-```
+<span id="when-hieu-jit-e-viet-code-hieu-qua-hon"></span>
+<span id="2-jmh-microbenchmark-ung-cach"></span>
 
-### 5. Dead Code Elimination
-```java
-if (false) { expensiveOperation(); } // JIT loại bỏ hoàn toàn
+## 5. Đo hiệu năng Java cho đúng
 
-// Thực tế hơn:
-boolean DEBUG = false; // effectively constant sau profiling
-if (DEBUG) { log.debug("..."); } // eliminated!
-```
+Ba cái bẫy, đều do JIT:
 
-### 6. On-Stack Replacement (OSR)
-Thay thế đang-chạy method bằng compiled version **tại điểm giữa** (trong vòng lặp):
-```java
-// Long-running loop – JIT không đợi method kết thúc để compile
-for (int i = 0; i < 1_000_000; i++) {
-    // JVM phát hiện loop "hot" → compile → replace ngay tại loop iteration hiện tại
-    heavyWork(i);
-}
-// Ký hiệu: %! trong -XX:+PrintCompilation output
-```
+| Bẫy | Chuyện gì xảy ra | Cách tránh |
+|---|---|---|
+| Không warmup | Đo lúc method còn thông dịch hoặc ở C1 | Chạy vài vòng bỏ đi trước khi đo (lab J4 bỏ vòng đầu) |
+| Code chết | Kết quả không dùng tới, C2 bỏ luôn phép tính, thời gian gần 0 | Dùng kết quả (cộng dồn rồi in ra, như `sum` trong J4); JMH có `Blackhole` |
+| Đo lẫn biên dịch, GC | Một vòng chậm bất thường vì JIT hay GC chen vào | Lặp nhiều vòng, nhìn trung vị; in `-Xlog:gc` và `PrintCompilation` kèm theo |
 
-### 7. Devirtualization
-Biến virtual method call (tốn kém – cần vtable lookup) thành direct call hoặc inline:
-```java
-// Nếu JVM profiling thấy chỉ có 1 concrete type
-interface Animal { void sound(); }
-// Profile: 99% calls là Dog
+Cho benchmark nghiêm túc, dùng **JMH**: nó lo warmup, fork JVM riêng, chống code chết. Các lab trong topic này không dùng JMH, nên con số thời gian của chúng chỉ đọc như tỉ lệ; con số đếm (byte cấp phát, số lần) mới đáng tin.
 
-// JVM generates:
-if (animal instanceof Dog) {
-    ((Dog) animal).sound(); // direct call, có thể inline
-} else {
-    animal.sound();         // fallback vtable
-}
-// → Bimorphic/Monomorphic inline cache
-```
+<span id="how-jvm-profiling-tools"></span>
+<span id="java-flight-recorder-jfr"></span>
+<span id="async-profiler"></span>
+<span id="jvm-diagnostic-flags"></span>
 
----
+## 6. Công cụ nhìn vào JIT và CPU
 
-## How – Deoptimization
+| Công cụ | Dùng khi | Ghi chú |
+|---|---|---|
+| `-XX:+PrintCompilation` | Xem method nào được biên dịch, cấp mấy, có deopt không | Có sẵn, rẻ |
+| **JFR** (`-XX:StartFlightRecording`) | Profile CPU, cấp phát, lock, GC trong production | Có sẵn trong JDK, overhead thấp, mở bằng JDK Mission Control ([JFR API](https://docs.oracle.com/en/java/javase/21/jfapi/)) |
+| async-profiler | Flame graph CPU và cấp phát chính xác, kể cả code native | Công cụ ngoài, cần quyền perf trên Linux |
+| `jcmd <pid> Compiler.codecache` | Tình trạng code cache | |
 
-Khi JIT compile dựa trên assumption sau đó sai → **deoptimize** (quay về interpreter):
+<span id="components-graalvm"></span>
+<span id="compare-interpreter-vs-jit-vs-aot"></span>
 
-> 💡 **Giải thích dễ hiểu — tối ưu suy đoán có đường lui:**
-> Nếu 99% lần gọi đều nhận `Dog`, JIT mạnh dạn tối ưu riêng cho `Dog`. Khi một `Cat` bất ngờ xuất hiện, giả định không còn đúng nên JVM hủy đoạn mã tối ưu, quay về interpreter để thu thập dữ liệu rồi biên dịch lại. Giống mở làn thu phí riêng cho xe máy: rất nhanh khi toàn xe máy, nhưng phải đổi tổ chức khi xe tải tới. Việc đổi lại này gọi là **deoptimization** *(hủy tối ưu)*.
+## 7. Thông dịch, JIT và AOT
 
-```java
-// JIT: chỉ thấy Dog calls → devirtualize tới Dog.sound()
-// Sau đó: Cat object được truyền vào
-// JIT: deoptimize → quay interpreter → re-profile → compile lại với cả 2 type
+| | Thông dịch | JIT (HotSpot) | AOT (GraalVM native image) |
+|---|---|---|---|
+| Khởi động | Nhanh | Nhanh, nhưng chậm trong lúc warmup | Rất nhanh, không warmup |
+| Hiệu năng ổn định | Chậm | Cao nhất, nhờ profile thật | Thường thấp hơn JIT đỉnh, trừ khi có profile |
+| Bộ nhớ | Thấp | Cần thêm code cache, thread biên dịch | Thấp |
+| Hạn chế | — | — | Reflection, proxy, class sinh lúc chạy phải khai báo trước |
 
-// Dấu hiệu: % trong PrintCompilation output
-// Performance: deopt là tốn kém, tránh type instability
-```
+AOT hợp với CLI và serverless (khởi động là chính). Dịch vụ chạy lâu thường được lợi từ JIT. Chi tiết ở [GraalVM native](../modern/graalvm_native.md).
 
----
+## 8. Vì sao thiết kế như vậy
 
-## Components – GraalVM
+| Quyết định | Lý do được công bố | Suy luận của tác giả |
+|---|---|---|
+| Hai trình biên dịch, nhiều cấp | Mã nguồn compilationPolicy: C1 nhanh để có mã máy sớm, cấp 3 thu profile cho C2 | Có cả khởi động nhanh lẫn hiệu năng đỉnh, đổi lại phức tạp và tốn CPU lúc warmup |
+| Tối ưu dựa trên quan sát, có deopt | Mô tả cấp 4: "C2 with full profile guided optimization" | Tối ưu mạnh hơn trình biên dịch tĩnh được, vì biết kiểu thật lúc chạy |
+| Escape analysis | Cờ `DoEscapeAnalysis` bật mặc định | Bù cho việc Java bắt mọi object nằm trên heap |
 
-**GraalVM** = JVM thế hệ tiếp theo, JIT compiler viết bằng Java:
+<span id="trade-offs"></span>
 
-```
-HotSpot JVM:
-  C1 (Java) + C2 (C++) → native code
+## 9. Trade-off
 
-GraalVM JIT:
-  Graal Compiler (Java) thay thế C2 → native code
-  → Tốt hơn cho inlining phức tạp, Partial Escape Analysis
+| Lựa chọn | Được | Mất |
+|---|---|---|
+| Để mặc định (tiered) | Khởi động và hiệu năng đỉnh đều tốt | Warmup tốn CPU |
+| `-XX:TieredStopAtLevel=1` (chỉ C1) | Khởi động nhanh, ít CPU, ít bộ nhớ (hợp tool, test) | Mất hiệu năng đỉnh của C2 |
+| GraalVM native image | Khởi động tức thì, bộ nhớ thấp | Build lâu, hạn chế reflection, hiệu năng đỉnh thường thấp hơn |
+| Gom logic vào method khổng lồ | — | Vượt ngưỡng inline (325 byte), mất tối ưu |
 
-GraalVM Native Image (AOT):
-  Compile Java thành standalone executable
-  → Không cần JVM tại runtime
-  → Startup: ms thay vì giây (tốt cho containers, serverless)
-  → Nhược: không có JIT optimizations tại runtime, reflection bị giới hạn
-```
+<span id="real-world-usage-production"></span>
+<span id="1-jvm-tuning-cho-low-latency"></span>
+
+## 10. Trong production
+
+- **Warmup trước khi nhận tải:** gửi request mẫu trước khi đưa instance vào load balancer, hoặc tăng tải từ từ. Readiness probe báo sẵn sàng ngay khi port mở là để instance lạnh nhận tải đầy đủ.
+- **Đừng đặt CPU limit quá thấp:** 1 CPU nghĩa là thread biên dịch tranh CPU với request trong suốt warmup (lab J0: `CICompilerCount = 2` ngay cả khi chỉ có 1 CPU).
+- **Profile bằng JFR trước khi "tối ưu":** hầu hết method không đáng tối ưu; phần nóng thường ở I/O, khóa và cấp phát.
+
+!!! note "Java 11 khác gì"
+    Cơ chế tiered, C1, C2, các cấp 0–4 giống nhau. Java 11 còn có trình biên dịch thử nghiệm Graal JIT (`-XX:+UseJVMCICompiler`) và AOT thử nghiệm `jaotc`; cả hai đã bị gỡ khỏi OpenJDK từ JDK 17 ([JEP 410](https://openjdk.org/jeps/410)). Với code thông thường, khác biệt hiệu năng giữa C2 của 11 và 21 nhỏ hơn khác biệt do GC và virtual thread.
+
+## 11. Tự giải thích theo Feynman
+
+1. Một API chậm trong 30 giây đầu sau mỗi lần deploy rồi bình thường. Giải thích bằng các cấp biên dịch, và nêu hai cách giảm.
+2. Benchmark tự viết đo một hàm tính toán ra 0,3 ns mỗi lần. Chuyện gì có thể đã xảy ra?
+3. Vì sao lab J4 với `-XX:-DoEscapeAnalysis` cấp phát đúng 240 MB cho 10 triệu lời gọi?
+4. Đồng nghiệp gộp năm method nhỏ thành một method 600 byte "cho đỡ tốn lời gọi". Có nhanh hơn không?
+5. Log có cảnh báo "CodeCache is full. Compiler has been disabled". Hậu quả và hướng xử lý?
+
+**Sai câu nào thì đọc lại:** câu 1 → §2 · câu 2 → §5 · câu 3 → §3.2 · câu 4 → §3.1 · câu 5 → §4.
+
+??? note "Đáp án 1"
+
+    Lúc đầu method chạy thông dịch, rồi lên C1 cấp 3 (thu profile, chậm hơn mã cuối), rồi mới lên C2. Hai cách: warmup bằng request mẫu trước khi nhận tải thật; đảm bảo đủ CPU để thread biên dịch không tranh với request. (Các cách nâng cao hơn: CDS cho ứng dụng để nạp class nhanh, hoặc AOT.)
+
+??? note "Đáp án 2"
+
+    Kết quả hàm không được dùng nên C2 loại bỏ luôn phép tính (code chết), hoặc giá trị đầu vào là hằng số nên phép tính được gộp lúc biên dịch. Dùng kết quả (cộng dồn và in ra), cho đầu vào thay đổi, và tốt nhất dùng JMH với `Blackhole`.
+
+??? note "Đáp án 3"
+
+    Không có escape analysis, mỗi `new Point(x, y)` thực sự cấp phát một object 24 byte (header 12 + hai `int` 8 + đệm 4, xem [Runtime Data Areas §5.2](runtime_data_areas.md)). 10 triệu × 24 = 240.000.000 byte.
+
+??? note "Đáp án 4"
+
+    Thường là **chậm hơn**. Method nhỏ vốn được inline miễn phí (dưới 35 byte luôn inline, method nóng tới 325 byte). Method 600 byte vượt ngưỡng nên không được inline vào chỗ gọi, các tối ưu xuyên method mất đi. Viết method nhỏ, rõ ràng; để JIT gộp.
+
+??? note "Đáp án 5"
+
+    Code cache (240 MB mặc định) đã đầy nên JIT ngừng biên dịch method mới: chúng chạy thông dịch, CPU tăng, độ trễ tăng. Kiểm bằng `jcmd <pid> Compiler.codecache`; nếu ứng dụng thật sự lớn thì tăng `-XX:ReservedCodeCacheSize`, còn nếu code cache đầy dần theo thời gian thì tìm nguồn sinh code liên tục (class động, deopt lặp lại).
+
+## 12. Thử trên máy của bạn
 
 ```bash
-# Compile native image
-native-image -jar myapp.jar myapp
-./myapp  # chạy không cần JVM!
-
-# JVM flags để dùng Graal JIT (trên HotSpot Java 11+)
--XX:+UnlockExperimentalVMOptions -XX:+UseJVMCICompiler
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<thư-mục-mới> --only J4
+java -XX:+PrintCompilation -cp . YourMain | grep YourClass
 ```
 
----
+## 13. Học tiếp
 
-## How – JVM Profiling Tools
+- [GC](gc.md): object không bị escape analysis loại bỏ sẽ được dọn thế nào.
+- [Java Memory Model](java_memory_model.md): vì sao tối ưu của JIT làm thay đổi những gì thread khác nhìn thấy.
+- [Performance tuning](../core/performance_tuning.md): quy trình đo và tối ưu ở mức ứng dụng.
 
-### Java Flight Recorder (JFR)
-```java
-// Profiling với JFR – low overhead (<2%)
--XX:+FlightRecorder -XX:StartFlightRecording=duration=60s,filename=profile.jfr
-
-// Programmatic:
-try (Recording recording = new Recording()) {
-    recording.enable("jdk.CPUSample").withPeriod(Duration.ofMillis(10));
-    recording.enable("jdk.GarbageCollection");
-    recording.start();
-    // do work
-    recording.dump(Path.of("profile.jfr"));
-}
-// Open với: Java Mission Control (JMC)
-```
-
-### Async-Profiler
-```bash
-# CPU profiling, allocation profiling – sinh flame graph
-./profiler.sh -d 30 -o flamegraph -f cpu-flame.html <PID>
-./profiler.sh -e alloc -d 30 -o flamegraph -f alloc-flame.html <PID>
-```
-
-### JVM Diagnostic Flags
-```bash
-# Print JIT compilation
--XX:+PrintCompilation
-
-# Print inlining decisions
--XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining
-
-# Print assembly (native code)
--XX:+UnlockDiagnosticVMOptions -XX:+PrintAssembly
-
-# Disable biased locking (nếu app tạo nhiều thread)
--XX:-UseBiasedLocking
-
-# Enable string dedup (Java 8u20+)
--XX:+UseStringDeduplication
-```
-
----
-
-## When – Hiểu JIT để viết code hiệu quả hơn
-
-### Warmup Time
-```java
-// JVM cần warmup trước khi JIT compile
-// Benchmark: luôn warmup trước khi đo
-@Benchmark // JMH framework
-@Warmup(iterations = 5) // chạy 5 lần để warm up
-@Measurement(iterations = 10)
-public int myBenchmark() {
-    return Integer.parseInt("12345");
-}
-```
-
-### Giữ Monomorphic Call Sites
-```java
-// Tốt cho JIT: luôn dùng cùng 1 concrete type
-void process(List<String> list) { // chỉ ArrayList được truyền vào
-    list.forEach(this::handle);
-}
-
-// Kém hơn cho JIT: nhiều concrete type → megamorphic → khó devirtualize
-void process(Collection<String> col) {
-    col.forEach(this::handle); // ArrayList, LinkedList, TreeSet... → polymorphic
-}
-```
-
-### Small Methods = Dễ Inline
-```java
-// JIT ưu tiên inline method nhỏ (≤35 bytes bytecode)
-// Getter/setter thường được inline
-public int getCount() { return count; } // 3 bytes bytecode → luôn inline
-
-// Method lớn → không inline → overhead mỗi call
-public void doEverything() { /* 200+ bytecode instructions */ } // không inline
-```
-
----
-
-## Compare – Interpreter vs JIT vs AOT
-
-| | Interpreter | JIT | AOT (GraalVM Native) |
-|--|-------------|-----|---------------------|
-| Startup | Nhanh | Chậm (warmup) | Rất nhanh |
-| Peak performance | Thấp | Rất cao | Trung bình-Cao |
-| Memory | Thấp | Cao (JVM + code cache) | Thấp |
-| Profiling-based | Không | Có (adaptive) | Không |
-| Dynamic features | Có | Có | Hạn chế |
-| Use case | Script, startup | Long-running server | Serverless, container |
-
----
-
-## Trade-offs
-
-| JIT | Ưu | Nhược |
-|----|-----|-------|
-| Adaptive optimization | Optimize dựa trên actual runtime behavior | Warmup time |
-| Devirtualization | Loại bỏ overhead vtable | Deoptimization khi assumption sai |
-| Escape Analysis | Giảm GC pressure | Phức tạp, không phải lúc nào cũng kích hoạt |
-| Code cache | Compiled code lưu trong memory | `-XX:ReservedCodeCacheSize` cần đủ lớn |
-
----
-
-## Real-world Usage (Production)
-
-### 1. JVM Tuning cho Low-latency
-```bash
-# Minimize JIT compilation pauses
--XX:+TieredCompilation
--XX:ReservedCodeCacheSize=512m   # đủ space cho compiled code
--XX:InitialCodeCacheSize=256m
-
-# GraalVM JIT cho better peak performance
--XX:+UnlockExperimentalVMOptions -XX:+UseJVMCICompiler
-
-# Disable tiered để reach C4 faster (trade startup for throughput)
--XX:TieredStopAtLevel=4
-```
-
-### 2. JMH Microbenchmark (đúng cách)
-```java
-@State(Scope.Benchmark)
-public class StringBenchmark {
-    private String str = "hello world";
-
-    @Benchmark
-    @BenchmarkMode(Mode.AverageTime)
-    @OutputTimeUnit(TimeUnit.NANOSECONDS)
-    public int stringLength() {
-        return str.length(); // JIT sẽ inline String.length() → field access
-    }
-
-    @Benchmark
-    public String stringUpperCase() {
-        return str.toUpperCase(); // tạo object mới mỗi lần → GC pressure
-    }
-}
-// Chạy: java -jar benchmarks.jar StringBenchmark
-```
-
-### 3. Code Cache Exhaustion Warning
-```bash
-# Nếu thấy: "CodeCache is full. Compiler has been disabled."
-# Fix:
--XX:ReservedCodeCacheSize=256m  # tăng code cache
--XX:+UseCodeCacheFlushing        # enable flushing khi đầy (trade performance)
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Hoàn thành: JVM Internals (ClassLoader + JIT)
->
-> Chủ đề pending trong roadmap:
-> - **Spring Framework**: IoC Container, DI, AOP, Spring Boot auto-configuration
-> - **JDBC & JPA / Hibernate**: N+1 problem, lazy/eager loading, transaction management
-> - **Java Modules (JPMS)**: module-info.java, exports, requires, opens
-> - **Modern Java (16-21)**: Records, Sealed Classes, Pattern Matching, Virtual Threads (Project Loom)
-> - **Reactive Programming**: Project Reactor (Mono, Flux), WebFlux, backpressure
+<span id="ghi-chu-chu-e-tiep-theo"></span>
