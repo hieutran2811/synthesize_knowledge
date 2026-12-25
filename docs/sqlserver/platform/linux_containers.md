@@ -23,8 +23,6 @@ source_count: 3
 
 Bài chịu trách nhiệm I14 và một phần I03, I10 trong [ma trận roadmap](../roadmap.md). Mọi lab của bộ bài SQL Server chạy trên chính container mô tả ở đây (`docs/sqlserver/labs/run_lab.py`).
 
-<span id="sql-server-tren-linux-docker-kubernetes"></span>
-
 ## 1. SQL Server trên Linux hoạt động thế nào
 
 SQL Server trên Linux **không phải bản viết lại**. Cùng một engine với Windows, chạy qua lớp **SQLPAL** (SQL Platform Abstraction Layer) ánh xạ các API Windows mà engine cần xuống system call của Linux.

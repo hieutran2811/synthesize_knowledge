@@ -42,7 +42,7 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(lab.pct([1, 2, 3, 4, 100], 99), 100)
 
     def test_every_experiment_is_registered_and_documented(self):
-        self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10"])
+        self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10", "J13"])
         doc = lab.__doc__
         for k in lab.EXPERIMENTS:
             self.assertRegex(doc, rf"\n  {k}\s+\S")
@@ -51,6 +51,53 @@ class ParserTests(unittest.TestCase):
         java = ROOT / "docs" / "java" / "labs" / "java"
         for name in ["TreeifyLab", "JmmLab", "GcLab", "JitLab", "VthreadLab", "ExceptionLab", "ClassLoaderLab", "PoolLab", "ContentionLab", "CollectionsLab"]:
             self.assertTrue((java / f"{name}.java").exists(), name)
+
+
+db_spec = importlib.util.spec_from_file_location("java_db_lab", ROOT / "docs" / "java" / "labs" / "run_db_lab.py")
+dblab = importlib.util.module_from_spec(db_spec)
+db_spec.loader.exec_module(dblab)
+
+J11_SAMPLE = """insert|round=0|mode=autocommit_row_by_row|rows=10000|ms=6254
+insert|round=0|mode=one_transaction_row_by_row|rows=10000|ms=1127
+insert|round=0|mode=batch_1000|rows=10000|ms=66
+insert|round=0|mode=bulkcopy_batch_1000|rows=10000|ms=129
+pool|size=10|connection_timeout_ms=30000|tasks=100|ok=100|timed_out=0|max_wait_ms=2031|total_ms=2238
+pool|size=10|connection_timeout_ms=500|tasks=100|ok=24|timed_out=76|max_wait_ms=497|total_ms=698
+"""
+J12_SAMPLE = """proxy|field_access_name=null|getter_name=Khach 1|proxy_class_is_subclass=true
+nplus1|variant=lazy_default|orders=100|distinct_customers=100|statements=101
+nplus1|variant=join_fetch|orders=100|distinct_customers=100|statements=1
+nplus1|variant=batch_fetch_size_25|orders=100|distinct_customers=100|statements=5
+param|unicode=true|mapping=plain_String|declared=(@P0 nvarchar(4000))select pp1_0.id
+param|unicode=true|mapping=JdbcTypeCode_VARCHAR|declared=(@P0 nvarchar(4000))select pt1_0.id
+param|unicode=false|mapping=plain_String|declared=(@P0 varchar(8000))select pp1_0.id
+batch|id=identity|round=1|rows=2000|batch_size=50|statements=2000|ms=410
+batch|id=sequence|round=1|rows=2000|batch_size=50|statements=41|ms=37
+roundtrip|unicode=false|nationalized_equal=true|unmarked_nvarchar_equal=false|unmarked_question_marks=3
+"""
+
+
+class DbLabTests(unittest.TestCase):
+    def test_j11_checks_pass_on_measured_output(self):
+        r = dblab.checks_j11(J11_SAMPLE)
+        self.assertTrue(all(r["checks"].values()), r["checks"])
+
+    def test_j11_checks_fail_when_batch_is_not_faster(self):
+        bad = J11_SAMPLE.replace("mode=batch_1000|rows=10000|ms=66", "mode=batch_1000|rows=10000|ms=5000")
+        self.assertFalse(dblab.checks_j11(bad)["checks"]["batch_faster_than_row_by_row_transaction"])
+
+    def test_j12_checks_pass_on_measured_output(self):
+        r = dblab.checks_j12(J12_SAMPLE)
+        self.assertTrue(all(r["checks"].values()), r["checks"])
+
+    def test_j12_detects_jdbctypecode_changing_the_type(self):
+        bad = J12_SAMPLE.replace("mapping=JdbcTypeCode_VARCHAR|declared=(@P0 nvarchar(4000))", "mapping=JdbcTypeCode_VARCHAR|declared=(@P0 varchar(8000))")
+        self.assertFalse(dblab.checks_j12(bad)["checks"]["jdbctypecode_varchar_still_sends_nvarchar"])
+
+    def test_scrub_removes_the_password_everywhere(self):
+        pw = "Lab!abc123"
+        out = dblab.scrub({"a": ["x " + pw, {"b": pw}], "c": 1}, pw)
+        self.assertNotIn(pw, repr(out))
 
 
 if __name__ == "__main__":

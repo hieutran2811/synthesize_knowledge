@@ -23,7 +23,6 @@ source_count: 4
 
 Bài chịu trách nhiệm I07 và một phần I10 trong [ma trận roadmap](../roadmap.md). Số đo lấy từ lab L7 (`docs/sqlserver/labs/run_lab.py`, kết quả ở `artifacts/runs/t02-lab-2026-12-24-r1`) trên **SQL Server 2022 CU28**.
 
-<span id="table-partitioning-quan-ly-bang-rat-lon"></span>
 <span id="1-partitioning-giai-quyet-van-e-van-hanh-khong-phai-van-e-hieu-nang"></span>
 
 ## 1. Partitioning giải quyết bài toán vận hành, không phải bài toán tốc độ
@@ -49,8 +48,6 @@ Bài chịu trách nhiệm I07 và một phần I10 trong [ma trận roadmap](..
 Khoảng 430 lần ít log hơn, và chênh lệch tăng theo số dòng: `DELETE` ghi log cho từng dòng, `TRUNCATE` partition chỉ ghi việc giải phóng page. Đây là lý do chính đáng nhất để chấp nhận độ phức tạp của partitioning.
 
 Vậy khi nào nên partition? Khi có **nhu cầu vận hành theo dải dữ liệu**, điển hình là "giữ 13 tháng, mỗi tháng bỏ tháng cũ nhất". Không có nhu cầu đó thì partitioning chỉ thêm phức tạp.
-
-<span id="2-ba-thanh-phan"></span>
 
 ## 2. Ba thành phần
 
@@ -88,8 +85,6 @@ RANGE RIGHT : giá trị bằng mốc thuộc partition BÊN PHẢI → '2026-02
 
 Với partition theo thời gian, dùng **`RANGE RIGHT` với mốc là đầu kỳ**. `RANGE LEFT` buộc viết mốc kiểu `'2026-01-31 23:59:59.997'`, khó đọc và sai khi đổi độ chính xác của kiểu thời gian.
 
-<span id="22-xem-bo-cuc-hien-tai"></span>
-
 ### 2.2 Xem bố cục hiện tại
 
 ```sql
@@ -102,8 +97,6 @@ LEFT JOIN sys.partition_range_values prv
 WHERE p.object_id = OBJECT_ID('Sales.Orders') AND i.index_id IN (0, 1)
 ORDER BY p.partition_number;
 ```
-
-<span id="3-chon-cot-partition"></span>
 
 ## 3. Chọn cột partition
 
@@ -169,8 +162,6 @@ CREATE INDEX IX_Orders_CustomerID ON Sales.Orders (CustomerID) ON [PRIMARY];
 **Phép tính bằng tay:** bảng 60 partition, index aligned trên `CustomerID`. Query `WHERE CustomerID = 42` không có điều kiện thời gian phải seek 60 lần, mỗi lần 3 page: 180 page thay vì 3–4. Đây là đánh đổi cốt lõi: **muốn SWITCH hay TRUNCATE theo partition thì mọi index phải aligned**, và aligned index kém hơn cho query không lọc theo cột partition.
 
 Cách xử lý thực tế: giữ mọi index aligned; với query không có cột partition, thêm điều kiện thời gian nếu nghiệp vụ cho phép ("đơn hàng 12 tháng gần nhất"); nếu bắt buộc tra toàn thời gian, cân nhắc bảng tổng hợp riêng.
-
-<span id="5-sliding-window-mau-van-hanh-quan-trong-nhat"></span>
 
 ## 5. Sliding window: mẫu vận hành quan trọng nhất
 

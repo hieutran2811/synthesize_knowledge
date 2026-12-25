@@ -23,8 +23,6 @@ source_count: 3
 
 Bài chịu trách nhiệm I11 trong [ma trận roadmap](../roadmap.md). Hành vi ghi "lab L14" đã chạy bằng `docs/sqlserver/labs/run_lab.py` trên **SQL Server 2022 CU28** (kết quả ở `artifacts/runs/t02-lab-2026-12-24-r5`). Nguồn chính: [Back up and restore overview](https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/back-up-and-restore-of-sql-server-databases?view=sql-server-ver16).
 
-<span id="sql-server-backup-recovery"></span>
-
 ## 1. Backup không phải mục tiêu, restore mới là mục tiêu
 
 Câu hỏi đúng không phải "có backup không?" mà là **"lần cuối restore thành công là khi nào, và mất bao lâu?"**. Nhiều tổ chức có job backup xanh suốt nhiều năm rồi phát hiện không restore được: mất certificate TDE, chuỗi log đứt, hoặc chưa ai từng thử.

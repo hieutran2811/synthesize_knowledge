@@ -10,8 +10,6 @@
 <li>Nhận ra ba bẫy làm "có index mà vẫn scan": chuyển kiểu ngầm, filtered index với tham số, hàm bọc cột.</li>
 </ol>
 <p>Bài chịu trách nhiệm I04, I06 trong <a href="#doc-roadmap">ma trận roadmap</a>. Số đo trong bài lấy từ lab <code>docs/sqlserver/labs/run_lab.py</code>, chạy trên <strong>SQL Server 2022 CU28 (16.0.4335.5)</strong>; kết quả gốc ở <code>artifacts/runs/t02-lab-2026-12-24-r1</code> và <code>-r2</code>. Phép đo trên container nhỏ cho số page và số dòng đáng tin; thời gian chạy thì không.</p>
-<p><span id="sql-server-indexing-execution-plans"></span>
-<span id="1-index-giai-quyet-van-e-gi-va-gia-phai-tra"></span></p>
 <h2 id="1-index-giai-quyet-van-e-gi-va-gia-phai-tra">1. Index giải quyết vấn đề gì, và giá phải trả</h2>
 <p>Không có index phù hợp, SQL Server phải đọc mọi page của bảng để tìm vài dòng. Index là một B-tree lưu khóa đã sắp xếp, cho phép:</p>
 <ul>
@@ -98,7 +96,6 @@ OFFSET 0 ROWS FETCH NEXT 50 ROWS ONLY;</code></pre>
     ON Sales.Orders (TenantID, Status, OrderDate DESC)
     INCLUDE (CustomerID, TotalAmount);</code></pre>
 <p>Cú pháp đúng chưa đủ để kết luận index tốt. Phải biết: query chạy bao nhiêu lần mỗi giây, mỗi tenant bao nhiêu đơn, <code>PAID</code> chiếm 1% hay 95%, bảng ghi bao nhiêu dòng mỗi giây, và <code>SET STATISTICS IO</code> trước sau chênh bao nhiêu.</p>
-<p><span id="21-quy-tac-esr"></span></p>
 <h3 id="21-quy-tac-esr">2.1 Quy tắc ESR</h3>
 <p><strong>Equality → Sort → Range</strong> là thứ tự cột nên thử đầu tiên:</p>
 <pre class="highlight"><code class="language-text">Index (TenantID, Status, OrderDate)
@@ -106,7 +103,6 @@ OFFSET 0 ROWS FETCH NEXT 50 ROWS ONLY;</code></pre>
   trong nhánh đó, OrderDate đã sắp sẵn → vừa phục vụ ORDER BY, vừa phục vụ khoảng</code></pre>
 <p>Vì sao Sort đứng trước Range: nếu một cột khoảng đứng trước cột sắp xếp, dữ liệu trong khoảng đó <strong>không còn sắp theo cột sắp xếp</strong>, engine phải thêm Sort. Còn khi cột sắp xếp cũng là cột khoảng (như <code>OrderDate</code> ở đây), một cột phục vụ cả hai.</p>
 <p><strong>Dễ nhầm:</strong> SQL Server đọc index được theo cả hai chiều, nên index <code>(A ASC, B ASC)</code> phục vụ cả <code>ORDER BY A, B</code> lẫn <code>ORDER BY A DESC, B DESC</code>. Nó <strong>không</strong> phục vụ <code>ORDER BY A ASC, B DESC</code> (hai cột ngược hướng nhau). Hướng khai báo chỉ quan trọng trong trường hợp đó; khi ấy index phải khai báo đúng tổ hợp hướng, hoặc đảo ngược toàn bộ.</p>
-<p><span id="3-clustered-index-quyet-inh-thiet-ke-at-nhat"></span></p>
 <h2 id="3-clustered-index-quyet-inh-thiet-ke-at-nhat">3. Clustered index: quyết định thiết kế đắt nhất</h2>
 <p><span id="31-clustered-index-la-chinh-cai-bang"></span></p>
 <h3 id="31-clustered-index-chinh-la-cai-bang">3.1 Clustered index chính là cái bảng</h3>
@@ -152,15 +148,12 @@ OFFSET 0 ROWS FETCH NEXT 50 ROWS ONLY;</code></pre>
 <pre class="highlight"><code class="language-sql">CREATE CLUSTERED INDEX CIX_Events_Tenant_Time ON Telemetry.Events (TenantID, EventTime, EventID);
 ALTER TABLE Telemetry.Events ADD CONSTRAINT PK_Events PRIMARY KEY NONCLUSTERED (EventID);</code></pre>
 <p>Dữ liệu của một tenant trong một khoảng thời gian nằm liền nhau, nên quét theo khoảng đọc rất ít page. Đổi lại, nhiều tenant ghi cùng lúc làm dòng mới rơi vào nhiều điểm trong B-tree, gây page split. Chỉ đáng khi đọc theo khoảng nhiều hơn hẳn ghi.</p>
-<p><span id="34-heap-khi-nao-chap-nhan-uoc"></span></p>
 <h3 id="34-heap-khi-nao-chap-nhan-uoc">3.4 Heap: khi nào chấp nhận được</h3>
 <p>Heap hợp với bảng staging ghi một lần, đọc tuần tự một lần rồi truncate. Với bảng khác, heap sinh <strong>forwarded record</strong> (dòng dài ra phải dời chỗ, để lại con trỏ) và nonclustered index phải tra qua RID.</p>
 <pre class="highlight"><code class="language-sql">SELECT OBJECT_NAME(ps.object_id) AS TableName, ps.forwarded_record_count, ps.record_count, ps.page_count
 FROM sys.dm_db_index_physical_stats(DB_ID(), NULL, 0, NULL, 'DETAILED') ps
 WHERE ps.index_id = 0 AND ps.page_count &gt; 100;</code></pre>
-<p><span id="4-nonclustered-index"></span></p>
 <h2 id="4-nonclustered-index">4. Nonclustered index</h2>
-<p><span id="41-cau-truc-va-key-lookup"></span></p>
 <h3 id="41-cau-truc-va-key-lookup">4.1 Cấu trúc và key lookup</h3>
 <pre class="highlight"><code class="language-text">Nonclustered index (TenantID, Status, OrderDate) INCLUDE (TotalAmount)
 Mục ở tầng lá = [TenantID][Status][OrderDate]  [TotalAmount]  [OrderID ← khóa clustered]
@@ -206,7 +199,6 @@ Query cần cột không có trong index
 </tr>
 </tbody>
 </table>
-<p><span id="42-filtered-index"></span></p>
 <h3 id="42-filtered-index">4.2 Filtered index</h3>
 <pre class="highlight"><code class="language-sql">CREATE NONCLUSTERED INDEX IX_Orders_Pending
     ON Sales.Orders (TenantID) INCLUDE (Status)
@@ -243,11 +235,9 @@ Query cần cột không có trong index
 <p><strong>Dễ nhầm:</strong> ứng dụng Java dùng <code>PreparedStatement</code> luôn gửi tham số. Filtered index viết cho điều kiện literal sẽ <strong>không được dùng</strong> cho câu SQL có tham số từ ứng dụng đó, trừ khi điều kiện lọc được viết cứng trong câu SQL hoặc câu lệnh có <code>OPTION (RECOMPILE)</code> (bảng trên).</p>
 <p>Trường hợp filtered index luôn đáng dùng: <strong>unique nhưng bỏ qua NULL</strong>.</p>
 <pre class="highlight"><code class="language-sql">CREATE UNIQUE NONCLUSTERED INDEX UX_Customers_TaxCode ON Sales.Customers (TaxCode) WHERE TaxCode IS NOT NULL;</code></pre>
-<p><span id="43-covering-index-va-cach-kiem-chung"></span></p>
 <h3 id="43-covering-index-va-cach-kiem-chung">4.3 Covering index và cách kiểm chứng</h3>
 <p>Index <strong>covering</strong> cho một query khi mọi cột query cần đều có trong index (khóa hoặc include). Dấu hiệu trong plan: không còn <code>Key Lookup</code> hay <code>RID Lookup</code>. Kiểm bằng <code>SET STATISTICS IO ON</code> trước và sau khi tạo index, so <code>logical reads</code>.</p>
 <p>Đừng cố covering mọi query. Index covering cho query 40 cột gần như nhân đôi bảng. Ưu tiên query <strong>chạy nhiều nhất</strong> hoặc nằm trên đường đi quan trọng nhất.</p>
-<p><span id="44-missing-index-dmv-goi-y-khong-phai-chi-dan"></span></p>
 <h3 id="44-missing-index-dmv-goi-y-khong-phai-chi-dan">4.4 Missing index DMV: gợi ý, không phải chỉ dẫn</h3>
 <pre class="highlight"><code class="language-sql">SELECT TOP 20 OBJECT_NAME(d.object_id) AS TableName, d.equality_columns, d.inequality_columns, d.included_columns,
        s.user_seeks, s.user_scans,
@@ -283,9 +273,7 @@ ORDER BY Score DESC;</code></pre>
 </tr>
 </tbody>
 </table>
-<p><span id="5-columnstore-index-cho-phan-tich"></span></p>
 <h2 id="5-columnstore-index-cho-phan-tich">5. Columnstore index: cho phân tích</h2>
-<p><span id="51-co-che"></span></p>
 <h3 id="51-co-che">5.1 Cơ chế</h3>
 <pre class="highlight"><code class="language-text">Rowgroup tối đa 1.048.576 dòng
   └── mỗi cột trong rowgroup nén thành một segment, có min/max → bỏ qua segment không liên quan
@@ -298,7 +286,6 @@ Ghi vào clustered columnstore:
 <pre class="highlight"><code class="language-sql">CREATE CLUSTERED COLUMNSTORE INDEX CCI_FactSales ON Warehouse.FactSales;          -- bảng phân tích
 CREATE NONCLUSTERED COLUMNSTORE INDEX NCCI_Orders                                 -- báo cáo trên bảng OLTP
     ON Sales.Orders (OrderDate, TenantID, Status, TotalAmount);</code></pre>
-<p><span id="52-suc-khoe-columnstore"></span></p>
 <h3 id="52-suc-khoe-columnstore">5.2 Sức khỏe columnstore</h3>
 <pre class="highlight"><code class="language-sql">SELECT OBJECT_NAME(rg.object_id) AS TableName, rg.partition_number, rg.state_desc,
        COUNT(*) AS RowGroups, SUM(rg.total_rows) AS TotalRows, SUM(rg.deleted_rows) AS DeletedRows,
@@ -326,7 +313,6 @@ GROUP BY rg.object_id, rg.partition_number, rg.state_desc;</code></pre>
 </tr>
 </tbody>
 </table>
-<p><span id="53-khi-nao-columnstore-la-lua-chon-sai"></span></p>
 <h3 id="53-khi-nao-columnstore-la-lua-chon-sai">5.3 Khi nào columnstore là lựa chọn sai</h3>
 <ul>
 <li>Tra một dòng theo khóa: B-tree rowstore nhanh hơn nhiều.</li>
@@ -334,7 +320,6 @@ GROUP BY rg.object_id, rg.partition_number, rg.state_desc;</code></pre>
 <li>Cập nhật từng dòng tần suất cao: mỗi update là đánh dấu xóa cộng chèn mới.</li>
 </ul>
 <p>Từ SQL Server 2019 (compat 150), <strong>batch mode on rowstore</strong> cho một phần lợi ích của batch mode mà không cần columnstore.</p>
-<p><span id="6-cac-loai-index-chuyen-biet"></span></p>
 <h2 id="6-cac-loai-index-chuyen-biet">6. Các loại index chuyên biệt</h2>
 <table>
 <thead>
@@ -372,9 +357,7 @@ GROUP BY rg.object_id, rg.partition_number, rg.state_desc;</code></pre>
 </tr>
 </tbody>
 </table>
-<p><span id="7-oc-execution-plan"></span></p>
 <h2 id="7-oc-execution-plan">7. Đọc execution plan</h2>
-<p><span id="71-cach-lay-plan"></span></p>
 <h3 id="71-cach-lay-plan">7.1 Cách lấy plan</h3>
 <pre class="highlight"><code class="language-sql">SET SHOWPLAN_XML ON;      -- plan ước lượng, không chạy query (mỗi lệnh SET này phải đứng riêng một batch)
 SET STATISTICS XML ON;    -- plan thực tế, kèm số dòng thật
@@ -383,14 +366,12 @@ SET STATISTICS XML ON;    -- plan thực tế, kèm số dòng thật
 SELECT r.session_id, qp.query_plan
 FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_query_plan(r.plan_handle) qp
 WHERE r.session_id = 62;</code></pre>
-<p><span id="72-ba-cau-hoi-khi-mo-mot-plan"></span></p>
 <h3 id="72-ba-cau-hoi-khi-mo-mot-plan">7.2 Ba câu hỏi khi mở một plan</h3>
 <ol>
 <li><strong>Operator nào làm nhiều việc nhất?</strong> Xem số dòng thực tế và số lần thực thi, đừng tin phần trăm cost (đó là ước lượng; ước lượng sai thì phần trăm cũng sai).</li>
 <li><strong>Ước lượng lệch thực tế ở đâu đầu tiên?</strong> Đi từ phải sang trái; điểm lệch đầu tiên là gốc, các điểm lệch sau thường chỉ là hệ quả.</li>
 <li><strong>Có cảnh báo không?</strong> Tam giác vàng trên operator luôn đáng đọc.</li>
 </ol>
-<p><span id="73-bang-tra-operator"></span></p>
 <h3 id="73-bang-tra-operator">7.3 Bảng tra operator</h3>
 <table>
 <thead>
@@ -523,7 +504,6 @@ WHERE CAST(qp.query_plan AS NVARCHAR(MAX)) LIKE '%CONVERT_IMPLICIT%'
 ORDER BY qs.total_worker_time DESC;</code></pre>
 <p><span id="8-statistics-nen-tang-cua-moi-estimate"></span></p>
 <h2 id="8-thong-ke-nen-cua-moi-uoc-luong">8. Thống kê: nền của mọi ước lượng</h2>
-<p><span id="81-cau-truc"></span></p>
 <h3 id="81-cau-truc">8.1 Cấu trúc</h3>
 <pre class="highlight"><code class="language-sql">DBCC SHOW_STATISTICS('Sales.Orders', 'IX_Orders_Tenant_Status_Date');
 -- STAT_HEADER : số dòng, số dòng lấy mẫu, ngày cập nhật, số bước histogram
@@ -619,7 +599,6 @@ UPDATE STATISTICS Sales.Orders WITH SAMPLE 30 PERCENT, PERSIST_SAMPLE_PERCENT = 
 </ol>
 <p>Không cơ chế nào cho ước lượng đúng. Bài học thực tế: compat mới giảm mức độ của bài toán khóa tăng dần, nhưng với bảng nạp theo lô và query nhạy với số dòng, vẫn nên cập nhật thống kê chủ động sau mỗi đợt nạp. (Một lần chạy cũ ghi 46.015 dòng ở compat 160; lần đó không cố định trạng thái thống kê trước query nên không dùng để so sánh.)</p>
 <p>Bài học chắc chắn từ phép đo: ở compat 130 trở lên, <strong>ngưỡng tự cập nhật thấp hơn nhiều</strong>, nên bài toán khóa tăng dần xuất hiện ít hơn. Bảng càng lớn, khoảng cách càng xa.</p>
-<p><span id="9-bao-tri-index"></span></p>
 <h2 id="9-bao-tri-index">9. Bảo trì index</h2>
 <p><span id="91-fragmentation-va-tai-sao-no-bi-noi-qua"></span></p>
 <h3 id="91-fragmentation-va-vi-sao-bi-noi-qua">9.1 Fragmentation, và vì sao bị nói quá</h3>
@@ -643,7 +622,6 @@ ALTER INDEX IX_Orders_Tenant_Status_Date ON Sales.Orders PAUSE;        -- dừng
 <pre class="highlight"><code class="language-sql">ALTER INDEX ALL ON Sales.Orders REBUILD WITH (
     ONLINE = ON (WAIT_AT_LOW_PRIORITY (MAX_DURATION = 5 MINUTES, ABORT_AFTER_WAIT = SELF)));</code></pre>
 <p><strong>Dễ nhầm:</strong> rebuild online là tính năng của Enterprise (và Developer). Trên Standard, <code>ONLINE = ON</code> báo lỗi.</p>
-<p><span id="92-fillfactor"></span></p>
 <h3 id="92-fillfactor">9.2 FILLFACTOR</h3>
 <p><code>FILLFACTOR</code> chừa chỗ trống trên page lá để chèn sau này không gây page split.</p>
 <ul>
@@ -651,10 +629,8 @@ ALTER INDEX IX_Orders_Tenant_Status_Date ON Sales.Orders PAUSE;        -- dừng
 <li>Index trên cột ngẫu nhiên hoặc bị sửa nhiều: 80–90 là điểm khởi đầu, rồi đo page split.</li>
 </ul>
 <p>Đánh đổi trực tiếp: fillfactor thấp thì ít page split (ghi tốt hơn) nhưng nhiều page hơn (đọc và RAM tệ hơn).</p>
-<p><span id="93-script-bao-tri"></span></p>
 <h3 id="93-script-bao-tri">9.3 Script bảo trì</h3>
 <p>Không cần tự viết. Bộ <code>IndexOptimize</code> của Ola Hallengren là chuẩn thực tế trong cộng đồng; tham số quan trọng nhất cho production là <code>@TimeLimit</code>, để job bảo trì không tràn vào giờ làm việc.</p>
-<p><span id="10-kiem-toan-bo-index-hien-co"></span></p>
 <h2 id="10-kiem-toan-bo-index-hien-co">10. Kiểm toán bộ index hiện có</h2>
 <pre class="highlight"><code class="language-sql">-- Index ít được đọc nhưng vẫn tốn chi phí ghi
 SELECT OBJECT_NAME(i.object_id) AS TableName, i.name AS IndexName,

@@ -246,7 +246,6 @@ Phải liệt kê **mọi nơi** dữ liệu nằm: part, file spill tạm, back
 
 ## 11. Trade-offs & Best Practices
 
-<span id="checklist-production"></span>
 <span id="trade-offs"></span>
 
 ### Checklist production

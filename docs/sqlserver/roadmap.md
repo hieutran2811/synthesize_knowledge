@@ -51,8 +51,6 @@ Mọi bài theo cùng nhịp: điều đúng trước, phép tính tay, "Dễ nh
 
 Tra cứu suốt quá trình: [Glossary](glossary.md).
 
-<span id="loi-i-theo-vai"></span>
-
 ### Lối đi theo vai
 
 | Vai | Thứ tự đề xuất |
@@ -75,7 +73,7 @@ Trạng thái theo bốn mức của learning framework: **Thiếu**, **Một ph
 | ID | Bài chính | Trạng thái | Phép kiểm tra / khoảng trống còn lại |
 |---|---|---|---|
 | I01 bài toán, ranh giới | [Tổng quan](sqlserver_knowledge.md), [2025](modern/sqlserver_2025.md) | Có bài + phép kiểm tra | Feynman và tình huống; chưa có lab so sánh với engine khác |
-| I02 mô hình, kiểu | [T-SQL](fundamentals/tsql_advanced.md), [JDBC](integration/jdbc_java.md), [Glossary](glossary.md) | Có bài + phép kiểm tra | L6, L11 đã chạy; L17 đo kiểu tham số từ Java (mssql-jdbc); Hibernate thật chưa chạy |
+| I02 mô hình, kiểu | [T-SQL](fundamentals/tsql_advanced.md), [JDBC](integration/jdbc_java.md), [Glossary](glossary.md) | Có bài + phép kiểm tra | L6, L11 đã chạy; L17 đo kiểu tham số từ Java (mssql-jdbc); Hibernate chạy thật đo ở lab J12 của topic Java (2026-12-25) |
 | I03 kiến trúc | [Architecture](fundamentals/architecture.md), [Linux](platform/linux_containers.md) | Có bài + phép kiểm tra | Engine đóng mã nguồn: tài liệu Microsoft + DMV; L0–L2 đã chạy |
 | I04 biểu diễn | [Architecture](fundamentals/architecture.md), [Indexing](fundamentals/indexing.md) | Có bài + phép kiểm tra | L1, L3/L3b đã chạy; columnstore chưa có lab |
 | I05 lần theo một yêu cầu | [Tổng quan §3](sqlserver_knowledge.md#3-lan-theo-mot-update-tu-au-toi-cuoi) | Có bài + phép kiểm tra | L12 đo chặng CDC; chưa đo từng chặng commit bằng XEvents |
@@ -167,14 +165,14 @@ Các phần dưới đây có trong bài nhưng **chưa có phép đo**; bài gh
 | Piecemeal restore, page restore, backup S3 | Backup | Cần nhiều filegroup / object storage |
 | Change Event Streaming, gọi mô hình AI/REST, giới hạn tempdb theo workload | Data movement, 2025 | Cần dịch vụ Azure hoặc endpoint thật |
 | Manifest Kubernetes | Linux và container | Chưa có cluster |
-| Hibernate thật (entity, `@Nationalized`, batch, N+1) | JDBC | L17 mới đo các lời gọi JDBC mà Hibernate 6.6 thực hiện (đối chiếu mã nguồn); Hibernate chạy thật sẽ làm trong topic Java |
+| Hibernate thật (entity, `@Nationalized`, batch, N+1) | JDBC | **Đã chạy** 2026-12-25 trong lab J12 của topic Java (`docs/java/labs/run_db_lab.py`, run `t11-dblab-2026-12-25-r3`): xác nhận `@JdbcTypeCode(VARCHAR)` vẫn gửi `nvarchar(4000)`, `@Nationalized` giữ tiếng Việt khi `sendStringParametersAsUnicode=false`, cột không đánh dấu mất ký tự |
 | Change Tracking với version quá hạn | Data movement | Không tái hiện được trong thời gian lab |
 
 ## 6. Hồ sơ nghiệm thu
 
 **2026-12-24:** viết lại toàn bộ 15 bài nội dung, glossary và roadmap theo văn phong đã duyệt ở ClickHouse; 408 anchor cũ được giữ (`artifacts/worklogs/T02_sqlserver/legacy_anchors.json`). Khẳng định và số đo của từng đợt ở `artifacts/worklogs/T02_sqlserver/batch{1,2,3,4}_rewrite_claims.json`. Gate đã chạy: `mkdocs build --strict` (kiểm cả anchor), unit test, kiểm mọi link Microsoft Learn trả 200. `Test-Docs.ps1` chưa chạy được vì máy chưa có PowerShell 7.
 
-**Review độc lập r1 (2026-12-24):** `changes_requested` với 4 finding P1 (DENY/GRANT theo cột, diễn giải L8, thiếu tình huống suy luận và bước Feynman, khẳng định edition/version không nguồn) và 12 P2; báo cáo ở `artifacts/reviews/T02_sqlserver/2026-12-24-r1/review.json`. **Kiểm lại lần 1:** F01–F05, F07–F16 đã sửa, F06 sửa một phần, thêm 2 finding P2 (N01: rebuild `ONLINE` không chữa log đầy; N02: `@JdbcTypeCode(VARCHAR)` không đổi kiểu tham số) và 4 P3; kết luận `changes_requested`. Đã sửa cả và đo N02 bằng lab L17. **Kiểm lại lần 2:** `accepted_docs`; reviewer tự chạy lại L9, L17 và ra đúng số; 5 gợi ý P3 đã sửa. Còn `runtime_pending`: Hibernate chạy thật, Debezium khi offset hết hạn, AG/FCI/log shipping, `Test-Docs.ps1 -Strict` (cần PowerShell 7). Mọi file giữ `review_status: in_review` cho tới khi các phần runtime xong.
+**Review độc lập r1 (2026-12-24):** `changes_requested` với 4 finding P1 (DENY/GRANT theo cột, diễn giải L8, thiếu tình huống suy luận và bước Feynman, khẳng định edition/version không nguồn) và 12 P2; báo cáo ở `artifacts/reviews/T02_sqlserver/2026-12-24-r1/review.json`. **Kiểm lại lần 1:** F01–F05, F07–F16 đã sửa, F06 sửa một phần, thêm 2 finding P2 (N01: rebuild `ONLINE` không chữa log đầy; N02: `@JdbcTypeCode(VARCHAR)` không đổi kiểu tham số) và 4 P3; kết luận `changes_requested`. Đã sửa cả và đo N02 bằng lab L17. **Kiểm lại lần 2:** `accepted_docs`; reviewer tự chạy lại L9, L17 và ra đúng số; 5 gợi ý P3 đã sửa. Còn `runtime_pending`: Debezium khi offset hết hạn, AG/FCI/log shipping, `Test-Docs.ps1 -Strict` (cần PowerShell 7). Mọi file giữ `review_status: in_review` cho tới khi các phần runtime xong.
 
 **Khóa học tương tác (2026-12-25):** `interactive/sqlserver/` gồm 8 chương dạng sơ đồ từng bước, dựng từ chính các bài và số đo lab ở trên; tài liệu trong khóa học được build từ các file Markdown này bằng `interactive/engine/build_docs.py sqlserver`. Cùng đợt này, glossary được bổ sung link tới mục giải thích cho 45 thuật ngữ còn thiếu (trước đó chỉ 52/97 thuật ngữ có link); đây là thay đổi sau lần `accepted_docs` và nằm trong phạm vi review của khóa học. Review độc lập r2 (`artifacts/reviews/T02_sqlserver/2026-12-25-r2/`): `changes_requested` với 1 P1 (chương 8 ghi "số đo bác bỏ" `@JdbcTypeCode` trong khi chưa chạy Hibernate thật), 5 P2 (số tầng B-tree, điều kiện 4 VLF, khôi phục khi không có log backup, một ca L17 đã đo bị ghi là suy ra, một khẳng định chưa có nguồn) và 1 P3 về test. Kiểm lại lần 1: nội dung đã sửa đúng, nhưng bản tài liệu đóng gói trong khóa học chưa được build lại sau lần sửa roadmap cuối (1 test hỏng); kết luận `changes_requested`. Kiểm lại lần 2: `accepted_docs`, không còn finding. Khóa học giữ nguyên các mục `runtime_pending` của topic.
 

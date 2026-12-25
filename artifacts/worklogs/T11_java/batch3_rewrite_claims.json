@@ -1,0 +1,84 @@
+{
+ "batch": "T11 Java wave A batch 3 (performance_tuning, jdbc, jpa_hibernate) + cross-topic fixes",
+ "date": "2026-12-25",
+ "runs": {
+  "t11-dblab-2026-12-25-r1": "build failed (ambiguous Table import); kept",
+  "t11-dblab-2026-12-25-r2": "J11 ok; J12 stopped on NPE from field access on a lazy proxy (became a finding); kept",
+  "t11-dblab-2026-12-25-r3": "J11, J12 all checks pass",
+  "t11-lab-2026-12-25-r6": "J13"
+ },
+ "pinned": {
+  "hibernate": "6.6.59.Final",
+  "hikaricp": "6.3.3",
+  "mssql-jdbc": "12.10.2.jre11",
+  "build_image": "maven:3.9-eclipse-temurin-21 (Java 21.0.12.1)",
+  "sql_image": "mssql/server 2022-CU28-GDR1"
+ },
+ "claims": [
+  {
+   "doc": "jdbc",
+   "claim": "10,000 inserts: autocommit 5,965-6,254 ms; one transaction 1,078-1,127 ms; executeBatch 59-66 ms; bulk copy 50-129 ms",
+   "evidence": "lab J11 dblab r3"
+  },
+  {
+   "doc": "jdbc",
+   "claim": "HikariCP 10 connections, 100 virtual threads x 200 ms: all ok in 2,238 ms (max wait 2,031 ms); connectionTimeout 500 ms: 76 timed out",
+   "evidence": "lab J11 dblab r3"
+  },
+  {
+   "doc": "jdbc",
+   "claim": "Pool sizing starting point (core_count*2)+effective_spindle_count",
+   "evidence": "HikariCP wiki About Pool Sizing"
+  },
+  {
+   "doc": "jdbc",
+   "claim": "Bulk copy for batch insert has conditions",
+   "evidence": "Microsoft Learn: use bulk copy API for batch insert"
+  },
+  {
+   "doc": "jpa_hibernate",
+   "claim": "N+1: lazy 101 statements, join fetch 1, default_batch_fetch_size=25 -> 5",
+   "evidence": "lab J12 dblab r3 (Hibernate statistics)"
+  },
+  {
+   "doc": "jpa_hibernate",
+   "claim": "Field access on a lazy proxy reads null; getter loads",
+   "evidence": "lab J12 dblab r3"
+  },
+  {
+   "doc": "jpa_hibernate",
+   "claim": "IDENTITY disables insert batching: 2,000 statements 410-463 ms vs SEQUENCE 41-42 statements 37-51 ms",
+   "evidence": "Hibernate 6.6 docs Batching.adoc; lab J12 dblab r3"
+  },
+  {
+   "doc": "jpa_hibernate",
+   "claim": "Plain String and @JdbcTypeCode(VARCHAR) both declared (@P0 nvarchar(4000)); unicode=false -> varchar(8000)",
+   "evidence": "lab J12 dblab r3 (plan cache)"
+  },
+  {
+   "doc": "jpa_hibernate",
+   "claim": "unicode=false: @Nationalized keeps 'Nguyễn Thị Hằng', unmarked NVARCHAR loses 3 chars",
+   "evidence": "lab J12 dblab r3"
+  },
+  {
+   "doc": "performance_tuning",
+   "claim": "JFR overhead: no JFR 12.39-12.47M ops/s, default 11.36-12.37M, profile 11.53-11.75M; recording ~4 MB / 8 s; top alloc byte[] (2,325 samples)",
+   "evidence": "lab J13 r6"
+  },
+  {
+   "doc": "performance_tuning",
+   "claim": "JFR free in JDK 11",
+   "evidence": "JEP 328"
+  },
+  {
+   "doc": "sqlserver/jdbc_java + roadmap",
+   "claim": "Real Hibernate now measured; runtime_pending item closed",
+   "evidence": "lab J12 dblab r3"
+  },
+  {
+   "doc": "repo-wide",
+   "claim": "95 legacy <span id> equal to heading ids removed (16 SQL Server + 2 ClickHouse docs); new test_doc_ids guards all docs",
+   "evidence": "scripts/tests/test_doc_ids.py"
+  }
+ ]
+}

@@ -23,8 +23,6 @@ source_count: 5
 
 Bài chịu trách nhiệm I02, I12 (một phần) và I15 (một phần) trong [ma trận roadmap](../roadmap.md). Default của driver lấy từ [JDBC connection properties](https://learn.microsoft.com/en-us/sql/connect/jdbc/setting-the-connection-properties?view=sql-server-ver16). Hành vi phía server (chuyển kiểu ngầm, lock, deadlock) đã đo bằng `docs/sqlserver/labs/run_lab.py`. Kiểu tham số gửi từ Java đo bằng thí nghiệm L17 của cùng runner (`--only L17`): chương trình [`labs/jdbc/ParamTypes.java`](../labs/jdbc/ParamTypes.java) chạy trong container Java 21 dùng chung mạng với container SQL Server. Hibernate chưa chạy thật; các khẳng định về Hibernate dựa trên mã nguồn 6.6.0, có dẫn link.
 
-<span id="sql-server-tu-java-jdbc-spring-boot-jpa"></span>
-
 ## 1. Vì sao cần một chương riêng cho Java
 
 Nhiều sự cố hiệu năng SQL Server của ứng dụng Java **không nằm ở câu SQL**, mà ở tầng driver và ORM. Những lỗi này không nhìn thấy được khi chỉ đọc T-SQL:
@@ -112,7 +110,7 @@ Mức độ nghiêm trọng **phụ thuộc collation**: với SQL collation, m�
 Hai điều số đo này bác bỏ:
 
 - **`setObject(..., Types.VARCHAR)` không đổi được kiểu** khi `sendStringParametersAsUnicode=true`: driver vẫn gửi `nvarchar`.
-- **`@JdbcTypeCode(SqlTypes.VARCHAR)` của Hibernate cũng không đổi được.** Hibernate 6.6 gán kiểu VARCHAR bằng chính `setString` ([`VarcharJdbcType`](https://github.com/hibernate/hibernate-orm/blob/6.6.0/hibernate-core/src/main/java/org/hibernate/type/descriptor/jdbc/VarcharJdbcType.java)), giống hệt ánh xạ `String` mặc định, nên driver vẫn gửi `nvarchar`.
+- **`@JdbcTypeCode(SqlTypes.VARCHAR)` của Hibernate cũng không đổi được.** Hibernate 6.6 gán kiểu VARCHAR bằng chính `setString` ([`VarcharJdbcType`](https://github.com/hibernate/hibernate-orm/blob/6.6.0/hibernate-core/src/main/java/org/hibernate/type/descriptor/jdbc/VarcharJdbcType.java)), giống hệt ánh xạ `String` mặc định, nên driver vẫn gửi `nvarchar`. **Đo bằng Hibernate chạy thật** (lab J12 của topic Java, Hibernate 6.6.59.Final, mssql-jdbc 12.10.2): truy vấn trên field `String` thường và trên field `@JdbcTypeCode(SqlTypes.VARCHAR)` đều đến server với khai báo `(@P0 nvarchar(4000))` ([JPA/Hibernate §7](../../java/data/jpa_hibernate.md)).
 
 Cách duy nhất đo được là **tắt ở mức kết nối**, rồi đánh dấu riêng các cột `NVARCHAR`:
 
@@ -131,7 +129,7 @@ ps.setString(1, code);          // cột VARCHAR
 ps.setNString(2, name);         // cột NVARCHAR
 ```
 
-**Dễ nhầm:** với `sendStringParametersAsUnicode=false`, một cột `NVARCHAR` chưa được đánh dấu sẽ nhận tham số `varchar`, và ký tự ngoài bảng mã của collation bị thay bằng `?`. **Số đo (lab L17):** ghi "Nguyễn Thị Hằng" vào cột `NVARCHAR(50)` (collation bảng mã 1252) bằng `setString` thì đọc lại được "Nguy?n Th? H?ng", INSERT **không báo lỗi**; cùng chuỗi ghi bằng `setNString` thì giữ nguyên. Trước khi tắt, liệt kê mọi cột `NVARCHAR` và đánh dấu đủ; thêm một test ghi rồi đọc lại chuỗi có dấu, như lab L17 làm. `@Nationalized` gọi `setNString` vì Hibernate 6.6 coi SQL Server hỗ trợ các hàm "N" ([`NVarcharJdbcType`](https://github.com/hibernate/hibernate-orm/blob/6.6.0/hibernate-core/src/main/java/org/hibernate/type/descriptor/jdbc/NVarcharJdbcType.java)); lab chưa chạy Hibernate thật, chỉ đo các lời gọi JDBC mà Hibernate thực hiện.
+**Dễ nhầm:** với `sendStringParametersAsUnicode=false`, một cột `NVARCHAR` chưa được đánh dấu sẽ nhận tham số `varchar`, và ký tự ngoài bảng mã của collation bị thay bằng `?`. **Số đo (lab L17):** ghi "Nguyễn Thị Hằng" vào cột `NVARCHAR(50)` (collation bảng mã 1252) bằng `setString` thì đọc lại được "Nguy?n Th? H?ng", INSERT **không báo lỗi**; cùng chuỗi ghi bằng `setNString` thì giữ nguyên. Trước khi tắt, liệt kê mọi cột `NVARCHAR` và đánh dấu đủ; thêm một test ghi rồi đọc lại chuỗi có dấu, như lab L17 làm. `@Nationalized` gọi `setNString` vì Hibernate 6.6 coi SQL Server hỗ trợ các hàm "N" ([`NVarcharJdbcType`](https://github.com/hibernate/hibernate-orm/blob/6.6.0/hibernate-core/src/main/java/org/hibernate/type/descriptor/jdbc/NVarcharJdbcType.java)). Lab J12 của topic Java đo lại bằng Hibernate chạy thật với `sendStringParametersAsUnicode=false`: field `@Nationalized` ghi "Nguyễn Thị Hằng" và đọc lại nguyên vẹn; field ánh xạ cột `NVARCHAR(50)` mà không đánh dấu thì mất 3 ký tự thành `?`, không có lỗi; còn field `String` thường gửi `(@P0 varchar(8000))`.
 
 ### 3.1 Bảng ánh xạ kiểu
 

@@ -228,9 +228,6 @@ Không dùng `DEFAULT now()` làm thời gian commit của nguồn. Đó là th�
 
 ## 10. Trade-offs & Best Practices
 
-<span id="best-practices"></span>
-<span id="trade-offs"></span>
-
 ### Best practices
 
 1. **Batch có hai ngưỡng:** 10.000–100.000 dòng **và** tuổi tối đa khoảng 1 giây (theo yêu cầu freshness).

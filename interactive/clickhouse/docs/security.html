@@ -285,8 +285,7 @@ Keeper ──⑤ Raft (9234)──→ Keeper khác</code></pre>
 </table>
 <p><strong>Secret trong log:</strong> <code>INSERT ... VALUES ('mật khẩu')</code> hay <code>encrypt(data, 'khóa')</code> được ghi <strong>nguyên văn</strong> vào <code>query_log</code>. Dùng <code>query_masking_rules</code> trong config (mẫu có sẵn nhưng bị comment trong <code>config.xml</code> gốc) để thay chuỗi nhạy cảm bằng <code>******</code>. Log là bằng chứng hữu ích, nhưng không phải log bất biến chống sửa. Compliance thật cần đẩy log ra hệ thống riêng. Nguồn: <a href="https://clickhouse.com/docs/reference/system-tables/query_log" target="_blank" rel="noopener">query_log</a>, <a href="https://clickhouse.com/docs/reference/system-tables/session_log" target="_blank" rel="noopener">session_log</a>.</p>
 <h2 id="11-trade-offs-best-practices">11. Trade-offs &amp; Best Practices</h2>
-<p><span id="checklist-production"></span>
-<span id="trade-offs"></span></p>
+<p><span id="trade-offs"></span></p>
 <h3 id="checklist-production">Checklist production</h3>
 <ul>
 <li>[ ] <code>listen_host</code> chỉ mở trên mạng cần thiết; firewall chặn các cổng không dùng.</li>

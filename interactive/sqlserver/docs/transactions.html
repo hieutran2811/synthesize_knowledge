@@ -10,8 +10,6 @@
 <li>Tìm root blocker, đọc deadlock graph, và viết retry chỉ lặp lại những gì lặp được.</li>
 </ol>
 <p>Bài chịu trách nhiệm I08 và một phần I09 (retry, kết quả không rõ sau commit) trong <a href="#doc-roadmap">ma trận roadmap</a>. Default và hành vi lấy từ Microsoft Learn bản <strong>SQL Server 2022 (16.x)</strong>, chủ yếu từ <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16" target="_blank" rel="noopener">Locking and row versioning guide</a> và <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-deadlocks-guide?view=sql-server-ver16" target="_blank" rel="noopener">Deadlocks guide</a>.</p>
-<p><span id="sql-server-transactions-locking-isolation"></span>
-<span id="1-van-e-that-hai-nguoi-ghi-cung-luc"></span></p>
 <h2 id="1-van-e-that-hai-nguoi-ghi-cung-luc">1. Vấn đề thật: hai người ghi cùng lúc</h2>
 <p>Tồn kho sản phẩm 1 là 10. Hai nhân viên bán hàng cùng lúc:</p>
 <pre class="highlight"><code class="language-text">Session A: đọc Stock = 10        Session B: đọc Stock = 10
@@ -50,7 +48,6 @@ Kết quả: 5. Đúng ra phải là 2. Thay đổi của A bị mất.</code></
 </tbody>
 </table>
 <p><strong>Dễ nhầm:</strong> "Consistency" ở đây <strong>không</strong> có nghĩa là số liệu nghiệp vụ đúng. Lost update ở trên thỏa mọi constraint, nên SQL Server coi là hợp lệ. Bảo vệ bất biến nghiệp vụ là việc của bạn (mục 6).</p>
-<p><span id="2-ieu-khien-transaction-trong-t-sql"></span></p>
 <h2 id="2-ieu-khien-transaction-trong-t-sql">2. Điều khiển transaction trong T-SQL</h2>
 <pre class="highlight"><code class="language-sql">-- Autocommit (mặc định): mỗi câu lệnh là một transaction
 UPDATE Sales.Orders SET Status = 'PAID' WHERE OrderID = 1;
@@ -162,7 +159,6 @@ END</code></pre>
          └── Page (IS / IX / S / X)
                └── Row hoặc Key (S / U / X, và key-range)</code></pre>
 <p>Intent lock cho phép engine biết "bên dưới có ai đang lock" mà không phải duyệt từng dòng, nhờ đó lock mức bảng xung đột được phát hiện ngay. Một chuyện khác hay gặp khi deploy là <strong>schema lock</strong>: <code>ALTER TABLE</code> cần Sch-M, không tương thích với Sch-S mà mọi query đang chạy giữ, nên bị một <code>SELECT</code> dài chặn, và khi đã xếp hàng chờ Sch-M thì mọi query mới vào bảng cũng phải chờ sau nó. Deploy schema giữa giờ cao điểm hay vấp đúng chỗ này.</p>
-<p><span id="33-lock-escalation"></span></p>
 <h3 id="33-lock-escalation">3.3 Lock escalation</h3>
 <p>Khi <strong>một câu lệnh</strong> giữ <strong>ít nhất 5.000 lock</strong> trên một bảng hoặc index (hoặc một partition nếu <code>LOCK_ESCALATION = AUTO</code>), engine thử đổi chúng thành một lock trên cả bảng. Nếu bị chặn, nó thử lại mỗi khi câu lệnh lấy thêm 1.250 lock. Áp lực bộ nhớ lock cũng có thể kích hoạt escalation. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16" target="_blank" rel="noopener">Locking guide, lock escalation</a>.</p>
 <p><strong>Số đo (lab L4b, SQL Server 2022 CU28):</strong> một câu <code>UPDATE</code> trên một bảng, đếm lock trong transaction và đếm <code>index_lock_promotion_count</code>.</p>
@@ -202,7 +198,6 @@ END</code></pre>
 ALTER TABLE Sales.Orders SET (LOCK_ESCALATION = AUTO);      -- bảng partition: escalate theo partition
 ALTER TABLE Sales.Orders SET (LOCK_ESCALATION = DISABLE);   -- chỉ khi hiểu rủi ro tốn bộ nhớ lock</code></pre>
 <p>Cách phòng tốt hơn cấu hình: <strong>chia lô</strong>. Xóa 5 triệu dòng thành nhiều lần <code>DELETE TOP (4000)</code>, mỗi lần một transaction ngắn, giữ dưới ngưỡng 5.000 với khoảng an toàn.</p>
-<p><span id="34-quan-sat-lock"></span></p>
 <h3 id="34-quan-sat-lock">3.4 Quan sát lock</h3>
 <pre class="highlight"><code class="language-sql">SELECT tl.request_session_id AS Spid, tl.resource_type,
        CASE WHEN tl.resource_type = 'OBJECT'
@@ -215,9 +210,7 @@ FROM sys.dm_tran_locks tl
 LEFT JOIN sys.dm_os_waiting_tasks wt ON tl.lock_owner_address = wt.resource_address
 WHERE tl.resource_type IN ('OBJECT', 'PAGE', 'KEY', 'RID')
 ORDER BY tl.request_session_id;</code></pre>
-<p><span id="4-isolation-level-bang-quyet-inh-quan-trong-nhat"></span></p>
 <h2 id="4-isolation-level-bang-quyet-inh-quan-trong-nhat">4. Isolation level: bảng quyết định quan trọng nhất</h2>
-<p><span id="41-ba-hien-tuong-can-ngan"></span></p>
 <h3 id="41-ba-hien-tuong-can-ngan">4.1 Ba hiện tượng cần ngăn</h3>
 <table>
 <thead>
@@ -245,7 +238,6 @@ ORDER BY tl.request_session_id;</code></pre>
 </tr>
 </tbody>
 </table>
-<p><span id="42-sau-muc-trong-sql-server"></span></p>
 <h3 id="42-sau-muc-trong-sql-server">4.2 Sáu mức trong SQL Server</h3>
 <table>
 <thead>
@@ -385,7 +377,6 @@ ALTER DATABASE SalesDB SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;</
 <li>RCSI <strong>không</strong> sửa lost update ở mục 1: hai session vẫn đọc 10, vẫn ghi đè nhau.</li>
 <li>Tên isolation ở client vẫn là READ COMMITTED; nhìn code không biết đang chạy RCSI hay không. Kiểm tra <code>is_read_committed_snapshot_on</code> trong <code>sys.databases</code>.</li>
 </ul>
-<p><span id="44-snapshot-va-xung-ot-ghi"></span></p>
 <h3 id="44-snapshot-va-xung-ot-ghi">4.4 SNAPSHOT và xung đột ghi</h3>
 <pre class="highlight"><code class="language-sql">ALTER DATABASE SalesDB SET ALLOW_SNAPSHOT_ISOLATION ON;
 
@@ -426,7 +417,6 @@ COMMIT;</code></pre>
 <p>Điểm thứ hai khiến <code>NOLOCK</code> không chấp nhận được cho số liệu dùng để ra quyết định: kết quả có thể <strong>sai mà không phát hiện được</strong>. Nếu người đọc bị chặn, cân nhắc RCSI, sửa index, hoặc rút ngắn transaction của người ghi.</p>
 <p><span id="5-blocking-chan-oan-va-xu-ly"></span></p>
 <h2 id="5-blocking-tim-root-blocker-roi-moi-sua">5. Blocking: tìm root blocker rồi mới sửa</h2>
-<p><span id="51-tim-chuoi-blocking"></span></p>
 <h3 id="51-tim-chuoi-blocking">5.1 Tìm chuỗi blocking</h3>
 <pre class="highlight"><code class="language-sql">-- Ai đang chặn ai
 SELECT blocked.session_id AS BlockedSpid, blocked.blocking_session_id AS BlockerSpid,
@@ -450,12 +440,10 @@ JOIN sys.dm_exec_sessions s ON st.session_id = s.session_id
 LEFT JOIN sys.dm_tran_database_transactions dt ON at.transaction_id = dt.transaction_id
 WHERE DATEDIFF(SECOND, at.transaction_begin_time, SYSDATETIME()) &gt; 30
 ORDER BY OpenSec DESC;</code></pre>
-<p><span id="52-lock-timeout-thay-vi-cho-vo-han"></span></p>
 <h3 id="52-lock-timeout-thay-vi-cho-vo-han">5.2 Lock timeout thay vì chờ vô hạn</h3>
 <pre class="highlight"><code class="language-sql">SET LOCK_TIMEOUT 5000;   -- mili giây; mặc định -1 = chờ mãi
 -- Hết hạn: lỗi 1222 "Lock request time out period exceeded"</code></pre>
 <p><strong>Dễ nhầm:</strong> lỗi 1222 chỉ hủy <strong>câu lệnh</strong> đang chờ, không tự rollback transaction. Nếu không bật <code>XACT_ABORT</code> và không rollback, transaction vẫn mở và vẫn giữ lock cũ. Ở Java, <code>queryTimeout</code> của JDBC là một cơ chế khác (client hủy câu lệnh); xem <a href="#doc-jdbc-java">JDBC</a>.</p>
-<p><span id="53-hang-oi-trong-bang-readpast"></span></p>
 <h3 id="53-hang-oi-trong-bang-readpast">5.3 Hàng đợi trong bảng: <code>READPAST</code></h3>
 <pre class="highlight"><code class="language-sql">-- Nhiều worker cùng lấy việc, mỗi việc chỉ một worker nhận
 UPDATE TOP (10) q
@@ -541,9 +529,7 @@ IF @@ROWCOUNT = 0 THROW 50021, 'Row was modified by another user', 1;</code></pr
 </tbody>
 </table>
 <p><strong>Dễ nhầm:</strong> bất biến <strong>nhiều dòng</strong> (ví dụ "tổng số dư hai tài khoản không âm") không được bảo vệ chỉ bằng cách khóa từng dòng mình sửa. Hai transaction có thể sửa hai dòng khác nhau, mỗi bên kiểm tra trên ảnh chụp cũ, và cùng thành công (write skew). Cần khóa cả phạm vi liên quan, hoặc dùng SERIALIZABLE, hoặc gom bất biến vào một dòng.</p>
-<p><span id="7-deadlock"></span></p>
 <h2 id="7-deadlock">7. Deadlock</h2>
-<p><span id="71-ban-chat-va-cach-engine-xu-ly"></span></p>
 <h3 id="71-ban-chat-va-cach-engine-xu-ly">7.1 Bản chất và cách engine xử lý</h3>
 <pre class="highlight"><code class="language-text">Session A: giữ X trên Orders(1)  → xin X trên Items(1)
 Session B: giữ X trên Items(1)   → xin X trên Orders(1)
@@ -556,7 +542,6 @@ Session B: giữ X trên Items(1)   → xin X trên Orders(1)
 <li>Vẫn bằng nhau: chọn ngẫu nhiên.</li>
 </ol>
 <p>Victim bị rollback và nhận lỗi <strong>1205</strong>. Hệ quả: một deadlock có thể làm hai session đứng tới khoảng 5 giây trước khi được gỡ.</p>
-<p><span id="72-oc-deadlock-graph"></span></p>
 <h3 id="72-oc-deadlock-graph">7.2 Đọc deadlock graph</h3>
 <pre class="highlight"><code class="language-sql">-- Deadlock gần đây từ phiên Extended Events system_health (bật sẵn)
 SELECT xed.value('@timestamp', 'datetime2') AS DeadlockTime,
@@ -574,7 +559,6 @@ ORDER BY DeadlockTime DESC;</code></pre>
 <li>Thứ tự lấy lock của hai bên: ngược nhau thì sửa thứ tự truy cập.</li>
 </ol>
 <p><strong>Dễ nhầm:</strong> ring buffer chỉ giữ dữ liệu gần đây và mất khi restart. Muốn điều tra deadlock thưa, đọc file <code>.xel</code> của <code>system_health</code> hoặc tạo phiên Extended Events riêng ghi ra file.</p>
-<p><span id="73-phong-ngua-theo-thu-tu-hieu-qua"></span></p>
 <h3 id="73-phong-ngua-theo-thu-tu-hieu-qua">7.3 Phòng ngừa, theo thứ tự hiệu quả</h3>
 <table>
 <thead>
@@ -701,7 +685,6 @@ ORDER BY snap.elapsed_time_seconds DESC;</code></pre>
 </tbody>
 </table>
 <p><strong>Dễ nhầm:</strong> câu "tempdb đầy thì mọi lệnh ghi lỗi" không đúng. Người lãnh hậu quả trước là các <strong>transaction đọc chạy lâu</strong>.</p>
-<p><span id="9-optimized-locking-sql-server-2025"></span></p>
 <h2 id="9-optimized-locking-sql-server-2025">9. Optimized Locking (SQL Server 2025)</h2>
 <p>Mục này chỉ áp dụng cho <strong>SQL Server 2025 (17.x)</strong>. Trên 2025, tính năng mặc định <strong>tắt</strong> và chỉ bật được trên database đã bật ADR. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/performance/optimized-locking?view=sql-server-ver17" target="_blank" rel="noopener">Optimized locking</a>.</p>
 <table>
@@ -730,7 +713,6 @@ ALTER DATABASE SalesDB SET OPTIMIZED_LOCKING = ON;
 SELECT DATABASEPROPERTYEX(DB_NAME(), 'IsOptimizedLockingOn') AS IsOptimizedLockingOn;</code></pre>
 <p>Hệ quả thực tế: <code>UPDATE ... WHERE &lt;điều kiện quét nhiều dòng&gt;</code> trước đây lock mọi dòng phải xét; với LAQ chỉ lock dòng khớp. Số lock giảm, escalation hiếm hơn.</p>
 <p><strong>Dễ nhầm:</strong> không bật RCSI thì chỉ có TID locking, không có LAQ. Code dựa vào hành vi lock cụ thể (ví dụ dùng <code>UPDLOCK</code> để tuần tự hóa) phải kiểm thử lại trước khi bật.</p>
-<p><span id="10-in-memory-oltp-concurrency-khong-co-lock"></span></p>
 <h2 id="10-in-memory-oltp-concurrency-khong-co-lock">10. In-Memory OLTP: concurrency không có lock</h2>
 <p>Bảng memory-optimized dùng row version hoàn toàn, không có S/X lock. Xung đột được phát hiện lúc kiểm tra (validation) hoặc lúc ghi, và ứng dụng phải làm lại:</p>
 <table>

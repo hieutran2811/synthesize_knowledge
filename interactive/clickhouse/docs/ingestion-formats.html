@@ -426,8 +426,6 @@ WHERE name IN ('async_insert', 'wait_for_async_insert', 'insert_deduplicate',
 <p>Đổi biểu thức <code>DEFAULT</code> hay <code>MATERIALIZED</code> <strong>không</strong> tự tính lại dữ liệu cũ. Phải chạy <code>ALTER TABLE ... MATERIALIZE COLUMN</code>, tức một mutation. <code>MATERIALIZED</code> không xuất hiện trong <code>SELECT *</code>. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/create/table" target="_blank" rel="noopener">CREATE TABLE columns</a>.</p>
 <p>Không dùng <code>DEFAULT now()</code> làm thời gian commit của nguồn. Đó là thời gian nạp, không phải thời gian sự kiện. Quy trình đổi schema (expand, migrate, contract) nằm ở <a href="#doc-production">production</a>.</p>
 <h2 id="10-trade-offs-best-practices">10. Trade-offs &amp; Best Practices</h2>
-<p><span id="best-practices"></span>
-<span id="trade-offs"></span></p>
 <h3 id="best-practices">Best practices</h3>
 <ol>
 <li><strong>Batch có hai ngưỡng:</strong> 10.000–100.000 dòng <strong>và</strong> tuổi tối đa khoảng 1 giây (theo yêu cầu freshness).</li>

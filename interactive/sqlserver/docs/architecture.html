@@ -10,8 +10,6 @@
 <li>Phân loại một sự cố "database chậm" bằng wait stats: chờ CPU, chờ đĩa, hay chờ lock.</li>
 </ol>
 <p>Bài chịu trách nhiệm I03, I04, I07 và một phần I05, I10, I11 trong <a href="#doc-roadmap">ma trận roadmap</a>. Default lấy từ Microsoft Learn bản <strong>SQL Server 2022 (16.x)</strong>. Khi một hành vi đổi theo phiên bản, bài ghi rõ phiên bản đó.</p>
-<p><span id="sql-server-architecture-storage-engine"></span>
-<span id="1-van-e-ma-kien-truc-nay-giai-quyet"></span></p>
 <h2 id="1-van-e-ma-kien-truc-nay-giai-quyet">1. Vấn đề mà kiến trúc này giải quyết</h2>
 <p>Một RDBMS phải làm bốn việc cùng lúc:</p>
 <ol>
@@ -139,7 +137,6 @@ FROM sys.dm_os_wait_stats;</code></pre>
 <li><code>SOS_SCHEDULER_YIELD</code> cao thường là query quét nhiều dùng nhiều CPU, không phải "worker không chịu nhường".</li>
 <li>Không có ngưỡng phần trăm signal wait chung cho mọi hệ thống. So với baseline của chính hệ đó.</li>
 </ul>
-<p><span id="3-relational-engine-uong-i-cua-mot-query"></span></p>
 <h2 id="3-relational-engine-uong-i-cua-mot-query">3. Relational Engine: đường đi của một query</h2>
 <p><span id="31-bon-buoc-va-buoc-nao-co-the-bo-qua"></span></p>
 <h3 id="31-bon-buoc-va-buoc-nao-uoc-bo-qua">3.1 Bốn bước, và bước nào được bỏ qua</h3>
@@ -313,9 +310,7 @@ GROUP BY au.type_desc;
 SELECT index_id, index_level, page_count, record_count
 FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('Sales.Orders'), 1, NULL, 'DETAILED');</code></pre>
 <p>Câu thứ hai là cách kiểm phép tính "3–4 page" ở mục 4.1 trên dữ liệu thật: số dòng trả về chính là số tầng của B-tree. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-allocation-units-transact-sql?view=sql-server-ver16" target="_blank" rel="noopener">sys.allocation_units</a>, <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-index-physical-stats-transact-sql?view=sql-server-ver16" target="_blank" rel="noopener">sys.dm_db_index_physical_stats</a>.</p>
-<p><span id="5-buffer-pool-va-bo-nho"></span></p>
 <h2 id="5-buffer-pool-va-bo-nho">5. Buffer pool và bộ nhớ</h2>
-<p><span id="51-buffer-pool-lam-gi"></span></p>
 <h3 id="51-buffer-pool-lam-gi">5.1 Buffer pool làm gì</h3>
 <pre class="highlight"><code class="language-text">Query cần page P
    ├── P có trong buffer pool → đọc RAM (logical read)
@@ -472,7 +467,6 @@ EXEC sp_configure 'max server memory (MB)', 24576; RECONFIGURE;</code></pre>
 </ul>
 <p><span id="7-transaction-log-trai-tim-cua-durability"></span></p>
 <h2 id="7-transaction-log-noi-quyet-inh-o-ben">7. Transaction log: nơi quyết định độ bền</h2>
-<p><span id="71-write-ahead-logging"></span></p>
 <h3 id="71-write-ahead-logging">7.1 Write-Ahead Logging</h3>
 <pre class="highlight"><code class="language-text">Quy tắc WAL: log record của một thay đổi phải xuống đĩa TRƯỚC page dữ liệu tương ứng.
 Fully durable COMMIT: chờ log của transaction xuống đĩa rồi mới trả "OK".
@@ -611,7 +605,6 @@ FROM sys.databases;</code></pre>
 </tbody>
 </table>
 <p>Database mới lấy recovery model của database <code>model</code>. Cạm bẫy hay gặp nhất: database ở FULL nhưng <strong>không có</strong> job <code>BACKUP LOG</code>. Log tăng tới khi hết đĩa, rồi database dừng nhận ghi. Đây là sự cố phòng được hoàn toàn.</p>
-<p><span id="74-accelerated-database-recovery-adr"></span></p>
 <h3 id="74-accelerated-database-recovery-adr">7.4 Accelerated Database Recovery (ADR)</h3>
 <p>ADR (có từ SQL Server 2019, mặc định <strong>tắt</strong> trên SQL Server 2022 cài trên máy) đổi cách rollback và recovery. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/accelerated-database-recovery-concepts?view=sql-server-ver16" target="_blank" rel="noopener">ADR concepts</a>.</p>
 <ul>
@@ -622,7 +615,6 @@ FROM sys.databases;</code></pre>
 </ul>
 <pre class="highlight"><code class="language-sql">ALTER DATABASE SalesDB SET ACCELERATED_DATABASE_RECOVERY = ON;</code></pre>
 <p><strong>Bản 2025:</strong> Optimized Locking của SQL Server 2025 yêu cầu ADR. Xem <a href="#doc-transactions--9-optimized-locking-sql-server-2025">Transactions §9</a>.</p>
-<p><span id="8-tempdb-tai-nguyen-dung-chung-de-thanh-iem-nghen"></span></p>
 <h2 id="8-tempdb-tai-nguyen-dung-chung-de-thanh-iem-nghen">8. tempdb: tài nguyên dùng chung dễ thành điểm nghẽn</h2>
 <p>tempdb được tạo lại mỗi lần instance khởi động và dùng chung cho mọi database:</p>
 <table>
@@ -663,7 +655,6 @@ FROM tempdb.sys.dm_db_session_space_usage su
 JOIN sys.dm_exec_sessions s ON su.session_id = s.session_id
 WHERE su.user_objects_alloc_page_count + su.internal_objects_alloc_page_count &gt; 0
 ORDER BY UserObjMB + InternalMB DESC;</code></pre>
-<p><span id="81-cau-hinh-tempdb"></span></p>
 <h3 id="81-cau-hinh-tempdb">8.1 Cấu hình tempdb</h3>
 <ol>
 <li><strong>Số data file</strong> bằng số CPU logic, tối đa 8 khi bắt đầu; chỉ thêm khi vẫn đo được tranh chấp. Trình cài đặt từ SQL Server 2016 đã đặt sẵn theo cách này.</li>

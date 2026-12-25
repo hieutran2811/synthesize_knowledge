@@ -23,8 +23,6 @@ source_count: 2
 
 Bài chịu trách nhiệm một phần I01 và I14 trong [ma trận roadmap](../roadmap.md). Các câu lệnh trong bài **đã chạy** bằng thí nghiệm L16 của `docs/sqlserver/labs/run_lab.py` trên **SQL Server 2025 CU11 (17.0.5065.9)**; kết quả ở `artifacts/runs/t02-lab-2026-12-24-r6-2025` và `-r8-2025`. Tính năng còn thay đổi giữa các CU; đối chiếu tài liệu của bản đang dùng. Nguồn tổng quan: [What's new in SQL Server 2025](https://learn.microsoft.com/en-us/sql/sql-server/what-s-new-in-sql-server-2025?view=sql-server-ver17).
 
-<span id="sql-server-2025-json-goc-regex-vectorai-optimized-locking"></span>
-
 ## 1. SQL Server 2025 thay đổi những gì
 
 | Hướng | Tính năng | Trạng thái trên CU11 (lab L16) | Đáng dùng ngay? |

@@ -10,7 +10,6 @@
 <li>Chạy runbook 30 phút cho sự cố "database chậm" mà vẫn giữ được bằng chứng.</li>
 </ol>
 <p>Bài chịu trách nhiệm I13 và một phần I10 trong <a href="#doc-roadmap">ma trận roadmap</a>. Tên DMV, cột và hành vi lấy từ Microsoft Learn bản <strong>SQL Server 2022 (16.x)</strong>.</p>
-<p><span id="sql-server-monitoring-troubleshooting"></span></p>
 <h2 id="1-van-e-khong-co-baseline-thi-khong-co-chan-oan">1. Vấn đề: không có baseline thì không có chẩn đoán</h2>
 <p>"Database có chậm không?" không trả lời được nếu không biết bình thường nó thế nào. Nhiều sự cố mất hàng giờ chẩn đoán vì đội vận hành mở DMV đúng lúc sự cố, thấy vài con số, nhưng <strong>không có gì để so</strong>.</p>
 <table>
@@ -40,7 +39,6 @@
 </tbody>
 </table>
 <p>Chỉ có tầng thứ ba thì mọi sự cố đều phải chẩn đoán lại từ đầu, và sự cố đã qua thì không bao giờ tìm ra nguyên nhân.</p>
-<p><span id="2-ban-o-dmv-can-biet"></span></p>
 <h2 id="2-ban-o-dmv-can-biet">2. Bản đồ DMV cần biết</h2>
 <pre class="highlight"><code class="language-text">Ảnh chụp hiện tại
   sys.dm_exec_requests            request đang chạy: wait, blocking, CPU, reads
@@ -65,7 +63,6 @@ Lịch sử bền (còn sau khi restart)
 <li><code>sys.dm_exec_query_stats</code> chỉ có query <strong>còn trong plan cache</strong>. Plan bị đẩy ra là mất số liệu; đó chính là lý do Query Store tồn tại.</li>
 <li>Số liệu là của cả instance; máy nhiều database thì phải lọc theo <code>database_id</code>.</li>
 </ul>
-<p><span id="3-wait-stats-theo-cua-so-thoi-gian"></span></p>
 <h2 id="3-wait-stats-theo-cua-so-thoi-gian">3. Wait stats theo cửa sổ thời gian</h2>
 <p>Wait stats cộng dồn trộn giờ cao điểm với ban đêm. Muốn biết 5 phút vừa qua thì chụp hai lần rồi lấy hiệu:</p>
 <pre class="highlight"><code class="language-sql">IF OBJECT_ID('tempdb..#w1') IS NOT NULL DROP TABLE #w1;
@@ -91,7 +88,6 @@ WHERE w2.wait_time_ms &gt; w1.wait_time_ms
 ORDER BY WaitSec DESC;</code></pre>
 <p>Danh sách loại trừ là các wait "rảnh" của tiến trình nền; chúng luôn cao và không nói gì về tải.</p>
 <p><strong>Phép tính bằng tay: vì sao cần <code>AvgMsPerWait</code>.</strong> 100.000 lần chờ, mỗi lần 0,1 ms, tổng 10 giây: bình thường. 2 lần chờ, mỗi lần 5 giây, cũng tổng 10 giây: sự cố. Tổng như nhau, ý nghĩa ngược nhau.</p>
-<p><span id="31-bang-tra-wait-pho-bien"></span></p>
 <h3 id="31-bang-tra-wait-pho-bien">3.1 Bảng tra wait phổ biến</h3>
 <table>
 <thead>
@@ -163,7 +159,6 @@ ORDER BY WaitSec DESC;</code></pre>
 <p><span id="4-extended-events-thay-the-cho-sql-trace"></span></p>
 <h2 id="4-extended-events-cong-cu-tracing-hien-tai">4. Extended Events: công cụ tracing hiện tại</h2>
 <p>Extended Events (XEvents) là cơ chế tracing của SQL Server hiện nay; SQL Trace và Profiler đã deprecated. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/extended-events/extended-events?view=sql-server-ver16" target="_blank" rel="noopener">Extended Events overview</a>.</p>
-<p><span id="41-cau-truc-mot-session"></span></p>
 <h3 id="41-cau-truc-mot-session">4.1 Cấu trúc một session</h3>
 <pre class="highlight"><code class="language-text">Event      cái gì xảy ra (sql_batch_completed, rpc_completed, xml_deadlock_report…)
 Predicate  điều kiện lọc: QUAN TRỌNG NHẤT, quyết định overhead
@@ -199,7 +194,6 @@ ADD TARGET package0.histogram (SET filtering_event_name = N'sqlserver.error_repo
 WITH (STARTUP_STATE = ON);
 ALTER EVENT SESSION [ErrorHistogram] ON SERVER STATE = START;</code></pre>
 <p>Blocked process report (cần đặt <code>blocked process threshold</code> trước) có ở <a href="#doc-transactions--12-runbook-khi-co-blocking">Transactions §12</a>.</p>
-<p><span id="43-oc-file-xevents-bang-t-sql"></span></p>
 <h3 id="43-oc-file-xevents-bang-t-sql">4.3 Đọc file XEvents bằng T-SQL</h3>
 <pre class="highlight"><code class="language-sql">WITH Raw AS (
     SELECT CAST(event_data AS XML) AS x
@@ -247,7 +241,6 @@ ORDER BY EventTime DESC;</code></pre>
 </tr>
 </tbody>
 </table>
-<p><span id="5-baseline-thu-dmv-vao-bang"></span></p>
 <h2 id="5-baseline-thu-dmv-vao-bang">5. Baseline: thu DMV vào bảng</h2>
 <p>Query Store lo phần query. Phần còn lại (wait, IO theo file, kích thước) cần một job đơn giản:</p>
 <pre class="highlight"><code class="language-sql">CREATE SCHEMA Baseline;
@@ -291,9 +284,7 @@ SELECT wait_type,
        MAX(CASE WHEN D &lt;  CAST(SYSDATETIME() AS DATE) THEN WaitMs END) AS Yesterday
 FROM Delta GROUP BY wait_type ORDER BY Today DESC;</code></pre>
 <p><strong>Dễ nhầm:</strong> nếu instance restart giữa cửa sổ, số cộng dồn tụt về 0 và <code>MAX - MIN</code> sai. Lưu kèm <code>sqlserver_start_time</code> và bỏ cửa sổ có restart.</p>
-<p><span id="6-ieu-tra-tai-thoi-iem-su-co"></span></p>
 <h2 id="6-ieu-tra-tai-thoi-iem-su-co">6. Điều tra tại thời điểm sự cố</h2>
-<p><span id="61-anh-chup-toan-canh"></span></p>
 <h3 id="61-anh-chup-toan-canh">6.1 Ảnh chụp toàn cảnh</h3>
 <pre class="highlight"><code class="language-sql">SELECT r.session_id, s.login_name, s.host_name, s.program_name, r.status, r.command,
        r.wait_type, r.wait_resource, r.wait_time / 1000.0 AS WaitSec, r.blocking_session_id,
@@ -308,7 +299,6 @@ OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) t
 WHERE r.session_id &lt;&gt; @@SPID AND s.is_user_process = 1
 ORDER BY r.cpu_time DESC;</code></pre>
 <p><code>percent_complete</code> chỉ có nghĩa với một số lệnh (BACKUP, RESTORE, DBCC CHECKDB, rollback…), nhưng với đúng những lệnh đó thì nó trả lời được câu "còn bao lâu nữa". Công cụ cộng đồng <code>sp_WhoIsActive</code> gói gọn phần lớn thông tin này.</p>
-<p><span id="62-tien-o-cua-mot-query-ang-chay"></span></p>
 <h3 id="62-tien-o-cua-mot-query-ang-chay">6.2 Tiến độ của một query đang chạy</h3>
 <pre class="highlight"><code class="language-sql">SELECT p.session_id, p.physical_operator_name, p.node_id, p.row_count, p.estimate_row_count,
        CAST(100.0 * p.row_count / NULLIF(p.estimate_row_count, 0) AS DECIMAL(10,2)) AS PctOfEstimate
@@ -316,13 +306,11 @@ FROM sys.dm_exec_query_profiles p
 WHERE p.session_id = 62
 ORDER BY p.node_id;</code></pre>
 <p><code>PctOfEstimate</code> vượt xa 100% là bằng chứng trực tiếp rằng ước lượng số dòng sai, đầu vào cho <a href="#doc-query-optimization">Query optimization</a>. Từ SQL Server 2019, lightweight query profiling bật sẵn nên DMV này có dữ liệu mà không phải bật gì thêm. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/performance/query-profiling-infrastructure?view=sql-server-ver16" target="_blank" rel="noopener">Query profiling infrastructure</a>.</p>
-<p><span id="63-rollback-cho-hay-khong-cho"></span></p>
 <h3 id="63-rollback-cho-hay-khong-cho">6.3 Rollback: chờ hay không chờ</h3>
 <p><code>KILL</code> một transaction lớn làm nó rollback, và rollback không dừng được. Rollback có thể lâu bằng hoặc lâu hơn thời gian đã chạy.</p>
 <pre class="highlight"><code class="language-sql">SELECT session_id, command, percent_complete, estimated_completion_time / 60000.0 AS EstMinLeft
 FROM sys.dm_exec_requests WHERE command IN ('KILLED/ROLLBACK', 'ROLLBACK');</code></pre>
 <p>Với database bật ADR (<a href="#doc-architecture--74-accelerated-database-recovery-adr">Architecture §7.4</a>), rollback gần như tức thì.</p>
-<p><span id="7-kiem-tra-tinh-toan-ven-du-lieu"></span></p>
 <h2 id="7-kiem-tra-tinh-toan-ven-du-lieu">7. Kiểm tra tính toàn vẹn dữ liệu</h2>
 <pre class="highlight"><code class="language-sql">DBCC CHECKDB('SalesDB') WITH NO_INFOMSGS, ALL_ERRORMSGS;           -- đầy đủ
 DBCC CHECKDB('SalesDB') WITH PHYSICAL_ONLY, NO_INFOMSGS;           -- nhanh hơn, cho cửa sổ ngắn
@@ -427,7 +415,6 @@ FROM msdb.dbo.suspect_pages ORDER BY last_update_date DESC;</code></pre>
 </table>
 <p>Ba cảnh báo quan trọng nhất và hay bị quên nhất: <strong>thời gian từ backup gần nhất</strong>, <strong>transaction mở lâu nhất</strong>, và <strong>log_reuse_wait</strong>. Chúng bắt được những sự cố có hậu quả lớn nhất (mất dữ liệu, hết đĩa log) trước khi thành sự cố.</p>
 <p><strong>Dễ nhầm:</strong> ngưỡng độ trễ IO kiểu "data dưới 20 ms, log dưới 5 ms" là quy tắc kinh nghiệm, không phải số Microsoft cam kết. Đĩa NVMe cục bộ và SAN qua mạng có baseline khác nhau cả chục lần; cảnh báo theo độ lệch so với baseline của chính hệ đó.</p>
-<p><span id="9-error-log"></span></p>
 <h2 id="9-error-log">9. Error log</h2>
 <pre class="highlight"><code class="language-sql">EXEC sys.sp_readerrorlog 0, 1, N'Error';         -- log hiện tại, có chữ 'Error'
 EXEC sys.sp_readerrorlog 0, 1, N'Login failed';
@@ -528,7 +515,6 @@ EXEC sys.sp_cycle_errorlog;                       -- mở file log mới, tránh
 </tr>
 </tbody>
 </table>
-<p><span id="11-runbook-database-cham"></span></p>
 <h2 id="11-runbook-database-cham">11. Runbook: "database chậm"</h2>
 <pre class="highlight"><code class="language-text">[0–2 phút] Phân loại
 □ dm_exec_requests / sp_WhoIsActive: có blocking không?

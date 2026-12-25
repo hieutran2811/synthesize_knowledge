@@ -23,8 +23,6 @@ source_count: 3
 
 Bài chịu trách nhiệm I09 và một phần I11 trong [ma trận roadmap](../roadmap.md). Nguồn chính: [Always On availability groups overview](https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/overview-of-always-on-availability-groups-sql-server?view=sql-server-ver16). Bài **chưa có lab** dựng Availability Group; mọi con số thời gian failover là kinh nghiệm thường gặp, phải đo trên hệ của bạn.
 
-<span id="sql-server-high-availability-disaster-recovery"></span>
-
 ## 1. HA và DR trả lời hai câu hỏi khác nhau
 
 | | HA (High Availability) | DR (Disaster Recovery) |

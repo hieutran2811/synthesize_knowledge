@@ -10,7 +10,6 @@
 <li>Viết xử lý lỗi và dynamic SQL an toàn, biết phiên bản nào có hàm nào.</li>
 </ol>
 <p>Bài chịu trách nhiệm I02 và một phần I08 trong <a href="#doc-roadmap">ma trận roadmap</a>. Hành vi ghi "lab L11" đã chạy bằng <code>docs/sqlserver/labs/run_lab.py</code> trên <strong>SQL Server 2022 CU28</strong>; kết quả ở <code>artifacts/runs/t02-lab-2026-12-24-r4</code>.</p>
-<p><span id="t-sql-advanced"></span></p>
 <h2 id="1-t-sql-nghi-theo-tap-hop-khong-theo-vong-lap">1. T-SQL nghĩ theo tập hợp, không theo vòng lặp</h2>
 <p>Một câu lệnh SQL <strong>mô tả kết quả mong muốn</strong>, không mô tả các bước. Optimizer tự chọn cách thực thi. Viết <code>WHILE</code> hay <code>CURSOR</code> để xử lý từng dòng là tự tước quyền đó, và trả thêm chi phí cho mỗi dòng.</p>
 <pre class="highlight"><code class="language-sql">-- Vòng lặp: mỗi dòng một lần tìm, một lần cập nhật, một log record riêng

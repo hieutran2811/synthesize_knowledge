@@ -23,8 +23,6 @@ source_count: 5
 
 Bài chịu trách nhiệm I15 và một phần I07 trong [ma trận roadmap](../roadmap.md). Hành vi ghi "lab L12" đã chạy bằng `docs/sqlserver/labs/run_lab.py` trên **SQL Server 2022 CU28** (kết quả ở `artifacts/runs/t02-lab-2026-12-24-r4`).
 
-<span id="data-movement-cdc-integration"></span>
-
 ## 1. Bốn bài toán khác nhau, thường bị gộp làm một
 
 | Bài toán | Câu hỏi đặc trưng | Công cụ |

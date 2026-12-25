@@ -23,8 +23,6 @@ source_count: 3
 
 Bài chịu trách nhiệm I13 và một phần I10 trong [ma trận roadmap](../roadmap.md). Tên DMV, cột và hành vi lấy từ Microsoft Learn bản **SQL Server 2022 (16.x)**.
 
-<span id="sql-server-monitoring-troubleshooting"></span>
-
 ## 1. Vấn đề: không có baseline thì không có chẩn đoán
 
 "Database có chậm không?" không trả lời được nếu không biết bình thường nó thế nào. Nhiều sự cố mất hàng giờ chẩn đoán vì đội vận hành mở DMV đúng lúc sự cố, thấy vài con số, nhưng **không có gì để so**.
@@ -36,8 +34,6 @@ Bài chịu trách nhiệm I13 và một phần I10 trong [ma trận roadmap](..
 | **Điều tra tại chỗ** | Ngay lúc này đang có gì? | `sys.dm_exec_requests`, `sp_WhoIsActive` |
 
 Chỉ có tầng thứ ba thì mọi sự cố đều phải chẩn đoán lại từ đầu, và sự cố đã qua thì không bao giờ tìm ra nguyên nhân.
-
-<span id="2-ban-o-dmv-can-biet"></span>
 
 ## 2. Bản đồ DMV cần biết
 
@@ -66,8 +62,6 @@ Lịch sử bền (còn sau khi restart)
 - DMV cộng dồn **bị reset khi restart instance**. Mọi con số "từ đầu" phải kèm thời điểm khởi động: `SELECT sqlserver_start_time FROM sys.dm_os_sys_info`.
 - `sys.dm_exec_query_stats` chỉ có query **còn trong plan cache**. Plan bị đẩy ra là mất số liệu; đó chính là lý do Query Store tồn tại.
 - Số liệu là của cả instance; máy nhiều database thì phải lọc theo `database_id`.
-
-<span id="3-wait-stats-theo-cua-so-thoi-gian"></span>
 
 ## 3. Wait stats theo cửa sổ thời gian
 
@@ -101,8 +95,6 @@ Danh sách loại trừ là các wait "rảnh" của tiến trình nền; chúng
 
 **Phép tính bằng tay: vì sao cần `AvgMsPerWait`.** 100.000 lần chờ, mỗi lần 0,1 ms, tổng 10 giây: bình thường. 2 lần chờ, mỗi lần 5 giây, cũng tổng 10 giây: sự cố. Tổng như nhau, ý nghĩa ngược nhau.
 
-<span id="31-bang-tra-wait-pho-bien"></span>
-
 ### 3.1 Bảng tra wait phổ biến
 
 | Wait | Nghĩa | Hướng đi |
@@ -126,8 +118,6 @@ Danh sách loại trừ là các wait "rảnh" của tiến trình nền; chúng
 ## 4. Extended Events: công cụ tracing hiện tại
 
 Extended Events (XEvents) là cơ chế tracing của SQL Server hiện nay; SQL Trace và Profiler đã deprecated. Nguồn: [Extended Events overview](https://learn.microsoft.com/en-us/sql/relational-databases/extended-events/extended-events?view=sql-server-ver16).
-
-<span id="41-cau-truc-mot-session"></span>
 
 ### 4.1 Cấu trúc một session
 
@@ -174,8 +164,6 @@ ALTER EVENT SESSION [ErrorHistogram] ON SERVER STATE = START;
 
 Blocked process report (cần đặt `blocked process threshold` trước) có ở [Transactions §12](../fundamentals/transactions.md#12-runbook-khi-co-blocking).
 
-<span id="43-oc-file-xevents-bang-t-sql"></span>
-
 ### 4.3 Đọc file XEvents bằng T-SQL
 
 ```sql
@@ -203,8 +191,6 @@ ORDER BY EventTime DESC;
 | Đặt `max_file_size` và `max_rollover_files` | Không giới hạn thì có ngày đầy đĩa |
 | Tránh action đắt cho event dày | `sql_text`, `plan_handle` không miễn phí |
 | Tránh event `*_starting` | Nhiều gấp bội event `*_completed` và không có duration |
-
-<span id="5-baseline-thu-dmv-vao-bang"></span>
 
 ## 5. Baseline: thu DMV vào bảng
 
@@ -259,11 +245,7 @@ FROM Delta GROUP BY wait_type ORDER BY Today DESC;
 
 **Dễ nhầm:** nếu instance restart giữa cửa sổ, số cộng dồn tụt về 0 và `MAX - MIN` sai. Lưu kèm `sqlserver_start_time` và bỏ cửa sổ có restart.
 
-<span id="6-ieu-tra-tai-thoi-iem-su-co"></span>
-
 ## 6. Điều tra tại thời điểm sự cố
-
-<span id="61-anh-chup-toan-canh"></span>
 
 ### 6.1 Ảnh chụp toàn cảnh
 
@@ -284,8 +266,6 @@ ORDER BY r.cpu_time DESC;
 
 `percent_complete` chỉ có nghĩa với một số lệnh (BACKUP, RESTORE, DBCC CHECKDB, rollback…), nhưng với đúng những lệnh đó thì nó trả lời được câu "còn bao lâu nữa". Công cụ cộng đồng `sp_WhoIsActive` gói gọn phần lớn thông tin này.
 
-<span id="62-tien-o-cua-mot-query-ang-chay"></span>
-
 ### 6.2 Tiến độ của một query đang chạy
 
 ```sql
@@ -298,8 +278,6 @@ ORDER BY p.node_id;
 
 `PctOfEstimate` vượt xa 100% là bằng chứng trực tiếp rằng ước lượng số dòng sai, đầu vào cho [Query optimization](query_optimization.md). Từ SQL Server 2019, lightweight query profiling bật sẵn nên DMV này có dữ liệu mà không phải bật gì thêm. Nguồn: [Query profiling infrastructure](https://learn.microsoft.com/en-us/sql/relational-databases/performance/query-profiling-infrastructure?view=sql-server-ver16).
 
-<span id="63-rollback-cho-hay-khong-cho"></span>
-
 ### 6.3 Rollback: chờ hay không chờ
 
 `KILL` một transaction lớn làm nó rollback, và rollback không dừng được. Rollback có thể lâu bằng hoặc lâu hơn thời gian đã chạy.
@@ -310,8 +288,6 @@ FROM sys.dm_exec_requests WHERE command IN ('KILLED/ROLLBACK', 'ROLLBACK');
 ```
 
 Với database bật ADR ([Architecture §7.4](../fundamentals/architecture.md#74-accelerated-database-recovery-adr)), rollback gần như tức thì.
-
-<span id="7-kiem-tra-tinh-toan-ven-du-lieu"></span>
 
 ## 7. Kiểm tra tính toàn vẹn dữ liệu
 
@@ -360,8 +336,6 @@ Ba cảnh báo quan trọng nhất và hay bị quên nhất: **thời gian từ
 
 **Dễ nhầm:** ngưỡng độ trễ IO kiểu "data dưới 20 ms, log dưới 5 ms" là quy tắc kinh nghiệm, không phải số Microsoft cam kết. Đĩa NVMe cục bộ và SAN qua mạng có baseline khác nhau cả chục lần; cảnh báo theo độ lệch so với baseline của chính hệ đó.
 
-<span id="9-error-log"></span>
-
 ## 9. Error log
 
 ```sql
@@ -393,8 +367,6 @@ EXEC sys.sp_cycle_errorlog;                       -- mở file log mới, tránh
 | Baseline mỗi 5–15 phút | Đủ để so sánh | Bỏ lỡ đột biến ngắn | Mặc định |
 | CHECKDB đầy đủ trên production | Yên tâm nhất | Tốn IO và CPU | Database nhỏ và vừa |
 | `PHYSICAL_ONLY` + CHECKDB đầy đủ trên bản restore | Ít ảnh hưởng production | Quy trình phức tạp hơn | Database lớn |
-
-<span id="11-runbook-database-cham"></span>
 
 ## 11. Runbook: "database chậm"
 

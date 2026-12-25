@@ -1,0 +1,112 @@
+{
+ "date": "2026-12-25",
+ "images": {
+  "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+  "maven:3.9-eclipse-temurin-21": "maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+ },
+ "experiments": {
+  "J11": {
+   "stdout": "\ninsert|round=0|mode=autocommit_row_by_row|rows=10000|ms=6254\ninsert|round=0|mode=one_transaction_row_by_row|rows=10000|ms=1127\ninsert|round=0|mode=batch_1000|rows=10000|ms=66\ninsert|round=0|mode=bulkcopy_batch_1000|rows=10000|ms=129\ninsert|round=1|mode=autocommit_row_by_row|rows=10000|ms=5965\ninsert|round=1|mode=one_transaction_row_by_row|rows=10000|ms=1078\ninsert|round=1|mode=batch_1000|rows=10000|ms=59\ninsert|round=1|mode=bulkcopy_batch_1000|rows=10000|ms=50\npool|size=10|connection_timeout_ms=30000|tasks=100|ok=100|timed_out=0|max_wait_ms=2031|total_ms=2238\npool|size=10|connection_timeout_ms=500|tasks=100|ok=24|timed_out=76|max_wait_ms=497|total_ms=698\n",
+   "insert": [
+    {
+     "round": 0,
+     "mode": "autocommit_row_by_row",
+     "rows": 10000,
+     "ms": 6254
+    },
+    {
+     "round": 0,
+     "mode": "one_transaction_row_by_row",
+     "rows": 10000,
+     "ms": 1127
+    },
+    {
+     "round": 0,
+     "mode": "batch_1000",
+     "rows": 10000,
+     "ms": 66
+    },
+    {
+     "round": 0,
+     "mode": "bulkcopy_batch_1000",
+     "rows": 10000,
+     "ms": 129
+    },
+    {
+     "round": 1,
+     "mode": "autocommit_row_by_row",
+     "rows": 10000,
+     "ms": 5965
+    },
+    {
+     "round": 1,
+     "mode": "one_transaction_row_by_row",
+     "rows": 10000,
+     "ms": 1078
+    },
+    {
+     "round": 1,
+     "mode": "batch_1000",
+     "rows": 10000,
+     "ms": 59
+    },
+    {
+     "round": 1,
+     "mode": "bulkcopy_batch_1000",
+     "rows": 10000,
+     "ms": 50
+    }
+   ],
+   "pool": [
+    {
+     "size": 10,
+     "connection_timeout_ms": 30000,
+     "tasks": 100,
+     "ok": 100,
+     "timed_out": 0,
+     "max_wait_ms": 2031,
+     "total_ms": 2238
+    },
+    {
+     "size": 10,
+     "connection_timeout_ms": 500,
+     "tasks": 100,
+     "ok": 24,
+     "timed_out": 76,
+     "max_wait_ms": 497,
+     "total_ms": 698
+    }
+   ],
+   "checks": {
+    "all_inserts_complete": true,
+    "batch_faster_than_row_by_row_transaction": true,
+    "one_transaction_faster_than_autocommit": true,
+    "pool_of_10_serializes_100_queries_into_waves": true,
+    "callers_time_out_waiting_for_a_connection": true
+   }
+  },
+  "J12": {
+   "stdout": "\nDec 25, 2026 4:00:04 AM org.hibernate.Version logVersion\nINFO: HHH000412: Hibernate ORM core version 6.6.59.Final\nDec 25, 2026 4:00:04 AM org.hibernate.cache.internal.RegionFactoryInitiator initiateService\nINFO: HHH000026: Second-level cache disabled\nDec 25, 2026 4:00:04 AM org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProviderImpl configure\nWARN: HHH10001002: Using built-in connection pool (not intended for production use)\nDec 25, 2026 4:00:04 AM org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator logConnectionInfo\nINFO: HHH10001005: Database info:\n\tDatabase JDBC URL [jdbc:sqlserver://localhost:1433;databaseName=LabJava;encrypt=true;trustServerCertificate=true]\n\tDatabase driver: com.microsoft.sqlserver.jdbc.SQLServerDriver\n\tDatabase version: 16.0\n\tAutocommit mode: false\n\tIsolation level: undefined/unknown\n\tMinimum pool size: 1\n\tMaximum pool size: 20\nDec 25, 2026 4:00:05 AM org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformInitiator initiateService\nINFO: HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)\nDec 25, 2026 4:00:05 AM org.hibernate.resource.transaction.backend.jdbc.internal.DdlTransactionIsolatorNonJtaImpl getIsolatedConnection\nINFO: HHH10001501: Connection obtained from JdbcConnectionAccess [org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator$ConnectionProviderJdbcConnectionAccess@6ecc02bb] for (non-JTA) DDL execution was not in auto-commit mode; the Connection 'local transaction' will be committed and the Connection will be set into auto-commit mode.\nDec 25, 2026 4:00:05 AM org.hibernate.tool.schema.internal.ExceptionHandlerLoggedImpl handleException\nWARN: GenerationTarget encountered exception accepting command : Error executing DDL \"alter table PurchaseOrder drop constraint if exists FK68gr19aoguvqe1dgy15md8qmw\" via JDBC [Cannot find the object \"PurchaseOrder\" because it does not exist or you do not have permissions.]\norg.hibernate.tool.schema.spi.CommandAcceptanceException: Error executing DDL \"alter table PurchaseOrder drop constraint if exists FK68gr19aoguvqe1dgy15md8qmw\" via JDBC [Cannot find the object \"PurchaseOrder\" because it does not exist or you do not have permissions.]\n\tat org.hibernate.tool.schema.internal.exec.GenerationTargetToDatabase.accept(GenerationTargetToDatabase.java:94)\n\tat org.hibernate.tool.schema.internal.Helper.applySqlString(Helper.java:233)\n\tat org.hibernate.tool.schema.internal.Helper.applySqlStrings(Helper.java:217)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.applyConstraintDropping(SchemaDropperImpl.java:479)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.dropConstraintsTablesSequences(SchemaDropperImpl.java:245)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.dropFromMetadata(SchemaDropperImpl.java:218)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.performDrop(SchemaDropperImpl.java:186)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.doDrop(SchemaDropperImpl.java:156)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.doDrop(SchemaDropperImpl.java:116)\n\tat org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator.performDatabaseAction(SchemaManagementToolCoordinator.java:238)\n\tat org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator.lambda$process$5(SchemaManagementToolCoordinator.java:144)\n\tat java.base/java.util.HashMap.forEach(HashMap.java:1429)\n\tat org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator.process(SchemaManagementToolCoordinator.java:141)\n\tat org.hibernate.boot.internal.SessionFactoryObserverForSchemaExport.sessionFactoryCreated(SessionFactoryObserverForSchemaExport.java:37)\n\tat org.hibernate.internal.SessionFactoryObserverChain.sessionFactoryCreated(SessionFactoryObserverChain.java:35)\n\tat org.hibernate.internal.SessionFactoryImpl.<init>(SessionFactoryImpl.java:324)\n\tat org.hibernate.boot.internal.SessionFactoryBuilderImpl.build(SessionFactoryBuilderImpl.java:463)\n\tat org.hibernate.cfg.Configuration.buildSessionFactory(Configuration.java:980)\n\tat org.hibernate.cfg.Configuration.buildSessionFactory(Configuration.java:999)\n\tat lab.HibernateLab.factory(HibernateLab.java:52)\n\tat lab.HibernateLab.main(HibernateLab.java:81)\nCaused by: com.microsoft.sqlserver.jdbc.SQLServerException: Cannot find the object \"PurchaseOrder\" because it does not exist or you do not have permissions.\n\tat com.microsoft.sqlserver.jdbc.SQLServerException.makeFromDatabaseError(SQLServerException.java:278)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.getNextResult(SQLServerStatement.java:1787)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.doExecuteStatement(SQLServerStatement.java:975)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement$StmtExecCmd.doExecute(SQLServerStatement.java:869)\n\tat com.microsoft.sqlserver.jdbc.TDSCommand.execute(IOBuffer.java:7745)\n\tat com.microsoft.sqlserver.jdbc.SQLServerConnection.executeCommand(SQLServerConnection.java:4706)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.executeCommand(SQLServerStatement.java:321)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.executeStatement(SQLServerStatement.java:253)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.execute(SQLServerStatement.java:842)\n\tat org.hibernate.tool.schema.internal.exec.GenerationTargetToDatabase.accept(GenerationTargetToDatabase.java:80)\n\t... 20 more\n\nDec 25, 2026 4:00:05 AM org.hibernate.resource.transaction.backend.jdbc.internal.DdlTransactionIsolatorNonJtaImpl getIsolatedConnection\nINFO: HHH10001501: Connection obtained from JdbcConnectionAccess [org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator$ConnectionProviderJdbcConnectionAccess@11dcd42c] for (non-JTA) DDL execution was not in auto-commit mode; the Connection 'local transaction' will be committed and the Connection will be set into auto-commit mode.\nDec 25, 2026 4:00:05 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    575381 nanoseconds spent acquiring 1 JDBC connections;\n    390930 nanoseconds spent releasing 1 JDBC connections;\n    23725356 nanoseconds spent preparing 1500 JDBC statements;\n    278159665 nanoseconds spent executing 1500 JDBC statements;\n    0 nanoseconds spent executing 0 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    375534691 nanoseconds spent executing 1 flushes (flushing a total of 1500 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nDec 25, 2026 4:00:05 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    396921 nanoseconds spent acquiring 1 JDBC connections;\n    402705 nanoseconds spent releasing 1 JDBC connections;\n    488912 nanoseconds spent preparing 1 JDBC statements;\n    2750500 nanoseconds spent executing 1 JDBC statements;\n    0 nanoseconds spent executing 0 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    0 nanoseconds spent executing 0 flushes (flushing a total of 0 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nException in thread \"main\" java.lang.NullPointerException: Cannot invoke \"String.length()\" because \"o.customer.name\" is null\n\tat lab.HibernateLab.lambda$nPlusOne$0(HibernateLab.java:64)\n\tat lab.HibernateLab.statements(HibernateLab.java:57)\n\tat lab.HibernateLab.nPlusOne(HibernateLab.java:62)\n\tat lab.HibernateLab.main(HibernateLab.java:89)\n",
+   "nplus1": {},
+   "params": [],
+   "batch": [],
+   "roundtrip": [],
+   "versions": [],
+   "checks": {
+    "lazy_default_is_1_plus_n": false,
+    "join_fetch_is_one_statement": false,
+    "batch_fetch_25_is_1_plus_4": false,
+    "plain_string_sends_nvarchar_by_default": false,
+    "jdbctypecode_varchar_still_sends_nvarchar": false,
+    "unicode_false_plain_string_sends_varchar": false,
+    "nationalized_keeps_vietnamese_with_unicode_false": false,
+    "unmarked_nvarchar_loses_vietnamese_with_unicode_false": false,
+    "sequence_batches_faster_than_identity": false
+   }
+  }
+ },
+ "seconds": 25.4,
+ "build_output": "\n",
+ "exit": 1,
+ "stderr_tail": ""
+}

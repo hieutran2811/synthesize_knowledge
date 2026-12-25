@@ -23,9 +23,6 @@ source_count: 3
 
 Bài chịu trách nhiệm I04, I06 trong [ma trận roadmap](../roadmap.md). Số đo trong bài lấy từ lab `docs/sqlserver/labs/run_lab.py`, chạy trên **SQL Server 2022 CU28 (16.0.4335.5)**; kết quả gốc ở `artifacts/runs/t02-lab-2026-12-24-r1` và `-r2`. Phép đo trên container nhỏ cho số page và số dòng đáng tin; thời gian chạy thì không.
 
-<span id="sql-server-indexing-execution-plans"></span>
-<span id="1-index-giai-quyet-van-e-gi-va-gia-phai-tra"></span>
-
 ## 1. Index giải quyết vấn đề gì, và giá phải trả
 
 Không có index phù hợp, SQL Server phải đọc mọi page của bảng để tìm vài dòng. Index là một B-tree lưu khóa đã sắp xếp, cho phép:
@@ -78,8 +75,6 @@ CREATE NONCLUSTERED INDEX IX_Orders_Tenant_Status_Date
 
 Cú pháp đúng chưa đủ để kết luận index tốt. Phải biết: query chạy bao nhiêu lần mỗi giây, mỗi tenant bao nhiêu đơn, `PAID` chiếm 1% hay 95%, bảng ghi bao nhiêu dòng mỗi giây, và `SET STATISTICS IO` trước sau chênh bao nhiêu.
 
-<span id="21-quy-tac-esr"></span>
-
 ### 2.1 Quy tắc ESR
 
 **Equality → Sort → Range** là thứ tự cột nên thử đầu tiên:
@@ -93,8 +88,6 @@ Index (TenantID, Status, OrderDate)
 Vì sao Sort đứng trước Range: nếu một cột khoảng đứng trước cột sắp xếp, dữ liệu trong khoảng đó **không còn sắp theo cột sắp xếp**, engine phải thêm Sort. Còn khi cột sắp xếp cũng là cột khoảng (như `OrderDate` ở đây), một cột phục vụ cả hai.
 
 **Dễ nhầm:** SQL Server đọc index được theo cả hai chiều, nên index `(A ASC, B ASC)` phục vụ cả `ORDER BY A, B` lẫn `ORDER BY A DESC, B DESC`. Nó **không** phục vụ `ORDER BY A ASC, B DESC` (hai cột ngược hướng nhau). Hướng khai báo chỉ quan trọng trong trường hợp đó; khi ấy index phải khai báo đúng tổ hợp hướng, hoặc đảo ngược toàn bộ.
-
-<span id="3-clustered-index-quyet-inh-thiet-ke-at-nhat"></span>
 
 ## 3. Clustered index: quyết định thiết kế đắt nhất
 
@@ -136,8 +129,6 @@ ALTER TABLE Telemetry.Events ADD CONSTRAINT PK_Events PRIMARY KEY NONCLUSTERED (
 
 Dữ liệu của một tenant trong một khoảng thời gian nằm liền nhau, nên quét theo khoảng đọc rất ít page. Đổi lại, nhiều tenant ghi cùng lúc làm dòng mới rơi vào nhiều điểm trong B-tree, gây page split. Chỉ đáng khi đọc theo khoảng nhiều hơn hẳn ghi.
 
-<span id="34-heap-khi-nao-chap-nhan-uoc"></span>
-
 ### 3.4 Heap: khi nào chấp nhận được
 
 Heap hợp với bảng staging ghi một lần, đọc tuần tự một lần rồi truncate. Với bảng khác, heap sinh **forwarded record** (dòng dài ra phải dời chỗ, để lại con trỏ) và nonclustered index phải tra qua RID.
@@ -148,11 +139,7 @@ FROM sys.dm_db_index_physical_stats(DB_ID(), NULL, 0, NULL, 'DETAILED') ps
 WHERE ps.index_id = 0 AND ps.page_count > 100;
 ```
 
-<span id="4-nonclustered-index"></span>
-
 ## 4. Nonclustered index
-
-<span id="41-cau-truc-va-key-lookup"></span>
 
 ### 4.1 Cấu trúc và key lookup
 
@@ -184,8 +171,6 @@ CREATE NONCLUSTERED INDEX IX_Orders_Tenant_Status_Date
 | Dùng cho sắp xếp | Có | Không |
 | Giới hạn kích thước khóa | 900 byte (clustered), 1.700 byte (nonclustered) | Không tính vào giới hạn |
 
-<span id="42-filtered-index"></span>
-
 ### 4.2 Filtered index
 
 ```sql
@@ -214,15 +199,11 @@ Trường hợp filtered index luôn đáng dùng: **unique nhưng bỏ qua NULL
 CREATE UNIQUE NONCLUSTERED INDEX UX_Customers_TaxCode ON Sales.Customers (TaxCode) WHERE TaxCode IS NOT NULL;
 ```
 
-<span id="43-covering-index-va-cach-kiem-chung"></span>
-
 ### 4.3 Covering index và cách kiểm chứng
 
 Index **covering** cho một query khi mọi cột query cần đều có trong index (khóa hoặc include). Dấu hiệu trong plan: không còn `Key Lookup` hay `RID Lookup`. Kiểm bằng `SET STATISTICS IO ON` trước và sau khi tạo index, so `logical reads`.
 
 Đừng cố covering mọi query. Index covering cho query 40 cột gần như nhân đôi bảng. Ưu tiên query **chạy nhiều nhất** hoặc nằm trên đường đi quan trọng nhất.
-
-<span id="44-missing-index-dmv-goi-y-khong-phai-chi-dan"></span>
 
 ### 4.4 Missing index DMV: gợi ý, không phải chỉ dẫn
 
@@ -244,11 +225,7 @@ ORDER BY Score DESC;
 | Mất khi restart | Số liệu có thể chỉ đại diện vài giờ |
 | Chỉ tính lợi ích đọc | Không tính chi phí ghi |
 
-<span id="5-columnstore-index-cho-phan-tich"></span>
-
 ## 5. Columnstore index: cho phân tích
-
-<span id="51-co-che"></span>
 
 ### 5.1 Cơ chế
 
@@ -270,8 +247,6 @@ CREATE NONCLUSTERED COLUMNSTORE INDEX NCCI_Orders                               
     ON Sales.Orders (OrderDate, TenantID, Status, TotalAmount);
 ```
 
-<span id="52-suc-khoe-columnstore"></span>
-
 ### 5.2 Sức khỏe columnstore
 
 ```sql
@@ -287,8 +262,6 @@ GROUP BY rg.object_id, rg.partition_number, rg.state_desc;
 | `AvgRowsPerGroup` thấp hơn nhiều 1 triệu | Nạp theo lô nhỏ, hoặc thiếu bộ nhớ khi build | Nạp lô ≥ 102.400 dòng; `REORGANIZE WITH (COMPRESS_ALL_ROW_GROUPS = ON)` |
 | `DeletedRows` chiếm tỉ lệ lớn | Nhiều `UPDATE`/`DELETE` (columnstore xóa bằng đánh dấu) | Rebuild partition liên quan |
 
-<span id="53-khi-nao-columnstore-la-lua-chon-sai"></span>
-
 ### 5.3 Khi nào columnstore là lựa chọn sai
 
 - Tra một dòng theo khóa: B-tree rowstore nhanh hơn nhiều.
@@ -296,8 +269,6 @@ GROUP BY rg.object_id, rg.partition_number, rg.state_desc;
 - Cập nhật từng dòng tần suất cao: mỗi update là đánh dấu xóa cộng chèn mới.
 
 Từ SQL Server 2019 (compat 150), **batch mode on rowstore** cho một phần lợi ích của batch mode mà không cần columnstore.
-
-<span id="6-cac-loai-index-chuyen-biet"></span>
 
 ## 6. Các loại index chuyên biệt
 
@@ -309,11 +280,7 @@ Từ SQL Server 2019 (compat 150), **batch mode on rowstore** cho một phần l
 | XML, Spatial | Cột XML, `geometry`/`geography` | Cấu trúc riêng |
 | JSON, vector (2025) | Kiểu `json`, tìm kiếm tương tự | Xem [SQL Server 2025](../modern/sqlserver_2025.md) |
 
-<span id="7-oc-execution-plan"></span>
-
 ## 7. Đọc execution plan
-
-<span id="71-cach-lay-plan"></span>
 
 ### 7.1 Cách lấy plan
 
@@ -327,15 +294,11 @@ FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_query_plan(r.plan_handle) qp
 WHERE r.session_id = 62;
 ```
 
-<span id="72-ba-cau-hoi-khi-mo-mot-plan"></span>
-
 ### 7.2 Ba câu hỏi khi mở một plan
 
 1. **Operator nào làm nhiều việc nhất?** Xem số dòng thực tế và số lần thực thi, đừng tin phần trăm cost (đó là ước lượng; ước lượng sai thì phần trăm cũng sai).
 2. **Ước lượng lệch thực tế ở đâu đầu tiên?** Đi từ phải sang trái; điểm lệch đầu tiên là gốc, các điểm lệch sau thường chỉ là hệ quả.
 3. **Có cảnh báo không?** Tam giác vàng trên operator luôn đáng đọc.
-
-<span id="73-bang-tra-operator"></span>
 
 ### 7.3 Bảng tra operator
 
@@ -396,8 +359,6 @@ ORDER BY qs.total_worker_time DESC;
 
 ## 8. Thống kê: nền của mọi ước lượng
 
-<span id="81-cau-truc"></span>
-
 ### 8.1 Cấu trúc
 
 ```sql
@@ -456,8 +417,6 @@ Không cơ chế nào cho ước lượng đúng. Bài học thực tế: compat
 
 Bài học chắc chắn từ phép đo: ở compat 130 trở lên, **ngưỡng tự cập nhật thấp hơn nhiều**, nên bài toán khóa tăng dần xuất hiện ít hơn. Bảng càng lớn, khoảng cách càng xa.
 
-<span id="9-bao-tri-index"></span>
-
 ## 9. Bảo trì index
 
 <span id="91-fragmentation-va-tai-sao-no-bi-noi-qua"></span>
@@ -495,8 +454,6 @@ ALTER INDEX ALL ON Sales.Orders REBUILD WITH (
 
 **Dễ nhầm:** rebuild online là tính năng của Enterprise (và Developer). Trên Standard, `ONLINE = ON` báo lỗi.
 
-<span id="92-fillfactor"></span>
-
 ### 9.2 FILLFACTOR
 
 `FILLFACTOR` chừa chỗ trống trên page lá để chèn sau này không gây page split.
@@ -506,13 +463,9 @@ ALTER INDEX ALL ON Sales.Orders REBUILD WITH (
 
 Đánh đổi trực tiếp: fillfactor thấp thì ít page split (ghi tốt hơn) nhưng nhiều page hơn (đọc và RAM tệ hơn).
 
-<span id="93-script-bao-tri"></span>
-
 ### 9.3 Script bảo trì
 
 Không cần tự viết. Bộ `IndexOptimize` của Ola Hallengren là chuẩn thực tế trong cộng đồng; tham số quan trọng nhất cho production là `@TimeLimit`, để job bảo trì không tràn vào giờ làm việc.
-
-<span id="10-kiem-toan-bo-index-hien-co"></span>
 
 ## 10. Kiểm toán bộ index hiện có
 

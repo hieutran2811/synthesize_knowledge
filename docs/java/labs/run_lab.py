@@ -16,6 +16,7 @@ the parsed numbers and `checks` (True = what the docs state was observed).
   J8  thread pools: ThreadPoolExecutor grows past core only when the queue refuses; common pool size (4 CPUs)
   J9  contention: AtomicLong vs LongAdder vs synchronized; computeIfAbsent vs get-then-put; deadlock detection (4 CPUs)
   J10 collections: ArrayList growth, HashMap resize points, fail-fast iterators, ArrayList vs LinkedList (4 CPUs)
+  J13 JFR: record a workload, read top allocating classes and hottest methods, overhead of the default profile
 
 Timings are single-machine wall-clock numbers without JMH: read them as ratios and orders of
 magnitude, not as benchmarks. Counts (bytes allocated, lost updates, bins, pauses) are the
@@ -320,7 +321,36 @@ def j10():
     return res
 
 
-EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10}
+def j13():
+    """JFR on the GcLab workload (roomy heap): throughput without JFR, with settings=default and settings=profile;
+    then the top allocation samples and execution samples from the recording."""
+    script = ("for i in 1 2; do java -cp /tmp/c -Xms768m -Xmx768m GcLab 8 50000; done; echo ---DEFAULT---; "
+              "for i in 1 2; do java -cp /tmp/c -Xms768m -Xmx768m -XX:StartFlightRecording=filename=/tmp/d$i.jfr,settings=default GcLab 8 50000 2>/dev/null; done; echo ---PROFILE---; "
+              "for i in 1 2; do java -cp /tmp/c -Xms768m -Xmx768m -XX:StartFlightRecording=filename=/tmp/p$i.jfr,settings=profile GcLab 8 50000 2>/dev/null; done; echo ---ALLOC---; "
+              "jfr print --events jdk.ObjectAllocationSample /tmp/p1.jfr | grep -E 'objectClass' | sed -E 's/ *objectClass = //; s/ \(classLoader.*//' | sort | uniq -c | sort -rn | head -5; "
+              "echo ---EXEC---; jfr print --events jdk.ExecutionSample --stack-depth 1 /tmp/p1.jfr | grep -A1 'stackTrace = \[' | grep -vE 'stackTrace|--' | sed -E 's/ line:.*//; s/^ +//' | sort | uniq -c | sort -rn | head -5; "
+              "echo ---SIZE---; ls -l /tmp/d1.jfr /tmp/p1.jfr | awk '{print $5}'")
+    r = run_java(JDK21, script)
+    o = r["stdout"]
+    base, _, rest = o.partition("---DEFAULT---")
+    dflt, _, rest = rest.partition("---PROFILE---")
+    prof, _, rest = rest.partition("---ALLOC---")
+    alloc, _, rest = rest.partition("---EXEC---")
+    execs, _, size = rest.partition("---SIZE---")
+    ops = lambda t: [x["ops_per_s"] for x in kv_lines(t, "gc")]
+    top = lambda t: [l.strip() for l in t.strip().splitlines() if l.strip()]
+    b, d, p = ops(base), ops(dflt), ops(prof)
+    res = {"run": r, "ops_per_s": {"no_jfr": b, "jfr_default": d, "jfr_profile": p}, "top_allocation_samples": top(alloc),
+           "top_execution_samples": top(execs), "recording_bytes": [int(x) for x in size.split()],
+           "checks": {
+               "recordings_contain_allocation_samples": bool(top(alloc)) and "byte[]" in top(alloc)[0],
+               "recordings_contain_execution_samples": bool(top(execs)) and "GcLab" in " ".join(top(execs)),
+               "default_profile_costs_under_10_percent": bool(b) and bool(d) and min(d) >= 0.9 * max(b)},
+           "claim": "JFR shows where allocation and CPU go; the default settings are cheap enough to leave on"}
+    return res
+
+
+EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10, "J13": j13}
 
 
 def free_gb(path):

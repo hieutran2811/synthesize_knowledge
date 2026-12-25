@@ -10,8 +10,7 @@
 <li>Kiểm tra một query có loại được partition không, và tránh các lệnh SPLIT/MERGE biến thành di chuyển dữ liệu.</li>
 </ol>
 <p>Bài chịu trách nhiệm I07 và một phần I10 trong <a href="#doc-roadmap">ma trận roadmap</a>. Số đo lấy từ lab L7 (<code>docs/sqlserver/labs/run_lab.py</code>, kết quả ở <code>artifacts/runs/t02-lab-2026-12-24-r1</code>) trên <strong>SQL Server 2022 CU28</strong>.</p>
-<p><span id="table-partitioning-quan-ly-bang-rat-lon"></span>
-<span id="1-partitioning-giai-quyet-van-e-van-hanh-khong-phai-van-e-hieu-nang"></span></p>
+<p><span id="1-partitioning-giai-quyet-van-e-van-hanh-khong-phai-van-e-hieu-nang"></span></p>
 <h2 id="1-partitioning-giai-quyet-bai-toan-van-hanh-khong-phai-bai-toan-toc-o">1. Partitioning giải quyết bài toán vận hành, không phải bài toán tốc độ</h2>
 <p><strong>Partition một bảng không tự làm query nhanh hơn.</strong> Một <code>SELECT</code> có index tốt trên bảng 500 triệu dòng không partition thường nhanh bằng, đôi khi nhanh hơn, cùng bảng đã partition.</p>
 <table>
@@ -69,7 +68,6 @@
 </table>
 <p>Khoảng 430 lần ít log hơn, và chênh lệch tăng theo số dòng: <code>DELETE</code> ghi log cho từng dòng, <code>TRUNCATE</code> partition chỉ ghi việc giải phóng page. Đây là lý do chính đáng nhất để chấp nhận độ phức tạp của partitioning.</p>
 <p>Vậy khi nào nên partition? Khi có <strong>nhu cầu vận hành theo dải dữ liệu</strong>, điển hình là "giữ 13 tháng, mỗi tháng bỏ tháng cũ nhất". Không có nhu cầu đó thì partitioning chỉ thêm phức tạp.</p>
-<p><span id="2-ba-thanh-phan"></span></p>
 <h2 id="2-ba-thanh-phan">2. Ba thành phần</h2>
 <pre class="highlight"><code class="language-text">Partition function : chia miền giá trị thành các khoảng bằng các mốc
 Partition scheme   : gán từng khoảng vào một filegroup
@@ -92,7 +90,6 @@ CREATE TABLE Sales.Orders (
 RANGE LEFT  : giá trị bằng mốc thuộc partition BÊN TRÁI → '2026-02-01 00:00' nằm ở tháng 1
 RANGE RIGHT : giá trị bằng mốc thuộc partition BÊN PHẢI → '2026-02-01 00:00' nằm ở tháng 2  ← trực giác</code></pre>
 <p>Với partition theo thời gian, dùng <strong><code>RANGE RIGHT</code> với mốc là đầu kỳ</strong>. <code>RANGE LEFT</code> buộc viết mốc kiểu <code>'2026-01-31 23:59:59.997'</code>, khó đọc và sai khi đổi độ chính xác của kiểu thời gian.</p>
-<p><span id="22-xem-bo-cuc-hien-tai"></span></p>
 <h3 id="22-xem-bo-cuc-hien-tai">2.2 Xem bố cục hiện tại</h3>
 <pre class="highlight"><code class="language-sql">SELECT p.partition_number, prv.value AS LowerBoundary, p.rows, p.data_compression_desc
 FROM sys.partitions p
@@ -102,7 +99,6 @@ LEFT JOIN sys.partition_range_values prv
        ON prv.function_id = ps.function_id AND prv.boundary_id = p.partition_number - 1   -- RANGE RIGHT
 WHERE p.object_id = OBJECT_ID('Sales.Orders') AND i.index_id IN (0, 1)
 ORDER BY p.partition_number;</code></pre>
-<p><span id="3-chon-cot-partition"></span></p>
 <h2 id="3-chon-cot-partition">3. Chọn cột partition</h2>
 <p>Cột partition quyết định mọi thứ và <strong>không đổi được</strong> nếu không dựng lại bảng.</p>
 <table>
@@ -207,7 +203,6 @@ CREATE INDEX IX_Orders_CustomerID ON Sales.Orders (CustomerID) ON [PRIMARY];</co
 </table>
 <p><strong>Phép tính bằng tay:</strong> bảng 60 partition, index aligned trên <code>CustomerID</code>. Query <code>WHERE CustomerID = 42</code> không có điều kiện thời gian phải seek 60 lần, mỗi lần 3 page: 180 page thay vì 3–4. Đây là đánh đổi cốt lõi: <strong>muốn SWITCH hay TRUNCATE theo partition thì mọi index phải aligned</strong>, và aligned index kém hơn cho query không lọc theo cột partition.</p>
 <p>Cách xử lý thực tế: giữ mọi index aligned; với query không có cột partition, thêm điều kiện thời gian nếu nghiệp vụ cho phép ("đơn hàng 12 tháng gần nhất"); nếu bắt buộc tra toàn thời gian, cân nhắc bảng tổng hợp riêng.</p>
-<p><span id="5-sliding-window-mau-van-hanh-quan-trong-nhat"></span></p>
 <h2 id="5-sliding-window-mau-van-hanh-quan-trong-nhat">5. Sliding window: mẫu vận hành quan trọng nhất</h2>
 <p>Mục tiêu: giữ 13 tháng, đầu mỗi tháng thêm partition mới và bỏ tháng cũ nhất.</p>
 <p><span id="52-switch-out-bo-thang-cu-nhat"></span></p>

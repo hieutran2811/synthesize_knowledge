@@ -10,7 +10,6 @@
 <li>Tránh bốn lỗi phổ biến khi đưa SQL Server vào Kubernetes.</li>
 </ol>
 <p>Bài chịu trách nhiệm I14 và một phần I03, I10 trong <a href="#doc-roadmap">ma trận roadmap</a>. Mọi lab của bộ bài SQL Server chạy trên chính container mô tả ở đây (<code>docs/sqlserver/labs/run_lab.py</code>).</p>
-<p><span id="sql-server-tren-linux-docker-kubernetes"></span></p>
 <h2 id="1-sql-server-tren-linux-hoat-ong-the-nao">1. SQL Server trên Linux hoạt động thế nào</h2>
 <p>SQL Server trên Linux <strong>không phải bản viết lại</strong>. Cùng một engine với Windows, chạy qua lớp <strong>SQLPAL</strong> (SQL Platform Abstraction Layer) ánh xạ các API Windows mà engine cần xuống system call của Linux.</p>
 <pre class="highlight"><code class="language-text">SQL Server engine (cùng mã nguồn với Windows)

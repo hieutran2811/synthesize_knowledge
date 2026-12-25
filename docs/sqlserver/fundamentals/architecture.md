@@ -23,9 +23,6 @@ source_count: 18
 
 Bài chịu trách nhiệm I03, I04, I07 và một phần I05, I10, I11 trong [ma trận roadmap](../roadmap.md). Default lấy từ Microsoft Learn bản **SQL Server 2022 (16.x)**. Khi một hành vi đổi theo phiên bản, bài ghi rõ phiên bản đó.
 
-<span id="sql-server-architecture-storage-engine"></span>
-<span id="1-van-e-ma-kien-truc-nay-giai-quyet"></span>
-
 ## 1. Vấn đề mà kiến trúc này giải quyết
 
 Một RDBMS phải làm bốn việc cùng lúc:
@@ -90,8 +87,6 @@ FROM sys.dm_os_wait_stats;
 - `sys.dm_os_wait_stats` **cộng dồn từ lúc khởi động** (hoặc lần reset gần nhất). Muốn biết chuyện gì xảy ra trong 10 phút vừa qua thì chụp hai lần rồi lấy hiệu. Nguồn: [sys.dm_os_wait_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-os-wait-stats-transact-sql?view=sql-server-ver16).
 - `SOS_SCHEDULER_YIELD` cao thường là query quét nhiều dùng nhiều CPU, không phải "worker không chịu nhường".
 - Không có ngưỡng phần trăm signal wait chung cho mọi hệ thống. So với baseline của chính hệ đó.
-
-<span id="3-relational-engine-uong-i-cua-mot-query"></span>
 
 ## 3. Relational Engine: đường đi của một query
 
@@ -220,11 +215,7 @@ FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('Sales.Orders'), 1, NULL,
 
 Câu thứ hai là cách kiểm phép tính "3–4 page" ở mục 4.1 trên dữ liệu thật: số dòng trả về chính là số tầng của B-tree. Nguồn: [sys.allocation_units](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-allocation-units-transact-sql?view=sql-server-ver16), [sys.dm_db_index_physical_stats](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-index-physical-stats-transact-sql?view=sql-server-ver16).
 
-<span id="5-buffer-pool-va-bo-nho"></span>
-
 ## 5. Buffer pool và bộ nhớ
-
-<span id="51-buffer-pool-lam-gi"></span>
 
 ### 5.1 Buffer pool làm gì
 
@@ -329,8 +320,6 @@ Database mới có autogrowth mặc định 64 MB cho cả data và log (lab L2 
 
 ## 7. Transaction log: nơi quyết định độ bền
 
-<span id="71-write-ahead-logging"></span>
-
 ### 7.1 Write-Ahead Logging
 
 ```text
@@ -406,8 +395,6 @@ Sửa tình trạng quá nhiều VLF là việc làm một lần trong cửa s�
 
 Database mới lấy recovery model của database `model`. Cạm bẫy hay gặp nhất: database ở FULL nhưng **không có** job `BACKUP LOG`. Log tăng tới khi hết đĩa, rồi database dừng nhận ghi. Đây là sự cố phòng được hoàn toàn.
 
-<span id="74-accelerated-database-recovery-adr"></span>
-
 ### 7.4 Accelerated Database Recovery (ADR)
 
 ADR (có từ SQL Server 2019, mặc định **tắt** trên SQL Server 2022 cài trên máy) đổi cách rollback và recovery. Nguồn: [ADR concepts](https://learn.microsoft.com/en-us/sql/relational-databases/accelerated-database-recovery-concepts?view=sql-server-ver16).
@@ -422,8 +409,6 @@ ALTER DATABASE SalesDB SET ACCELERATED_DATABASE_RECOVERY = ON;
 ```
 
 **Bản 2025:** Optimized Locking của SQL Server 2025 yêu cầu ADR. Xem [Transactions §9](transactions.md#9-optimized-locking-sql-server-2025).
-
-<span id="8-tempdb-tai-nguyen-dung-chung-de-thanh-iem-nghen"></span>
 
 ## 8. tempdb: tài nguyên dùng chung dễ thành điểm nghẽn
 
@@ -454,8 +439,6 @@ JOIN sys.dm_exec_sessions s ON su.session_id = s.session_id
 WHERE su.user_objects_alloc_page_count + su.internal_objects_alloc_page_count > 0
 ORDER BY UserObjMB + InternalMB DESC;
 ```
-
-<span id="81-cau-hinh-tempdb"></span>
 
 ### 8.1 Cấu hình tempdb
 

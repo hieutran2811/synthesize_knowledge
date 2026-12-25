@@ -23,8 +23,6 @@ source_count: 4
 
 Bài chịu trách nhiệm I02 và một phần I08 trong [ma trận roadmap](../roadmap.md). Hành vi ghi "lab L11" đã chạy bằng `docs/sqlserver/labs/run_lab.py` trên **SQL Server 2022 CU28**; kết quả ở `artifacts/runs/t02-lab-2026-12-24-r4`.
 
-<span id="t-sql-advanced"></span>
-
 ## 1. T-SQL nghĩ theo tập hợp, không theo vòng lặp
 
 Một câu lệnh SQL **mô tả kết quả mong muốn**, không mô tả các bước. Optimizer tự chọn cách thực thi. Viết `WHILE` hay `CURSOR` để xử lý từng dòng là tự tước quyền đó, và trả thêm chi phí cho mỗi dòng.

@@ -29,8 +29,8 @@ const steps = [
   draw: c => T(14, 34, 'Lab L6, Windows collation', {bold: true, size: 14}) +
     wire(c, {call: 'ps.setString(1, code)', call2: 'unicode = true', sent: 'nvarchar(4000)', sentBad: false, col: 'Latin1_General_CI_AS', result: '3 logical reads (vẫn seek)'})},
  {t: 'setObject(Types.VARCHAR) và @JdbcTypeCode không đổi được kiểu',
-  p: 'Lab L17 đo từng cách. Khi <code>sendStringParametersAsUnicode=true</code>: <code>setString</code>, <code>setObject(i, v, Types.VARCHAR)</code> và <code>setNString</code> <b>đều gửi nvarchar(4000)</b>, đều 1.387 reads. Với Hibernate: mã nguồn Hibernate 6.6 gán kiểu VARCHAR bằng chính <code>setString</code>, nên suy ra <code>@JdbcTypeCode(SqlTypes.VARCHAR)</code> cũng không đổi được kiểu.',
-  trap: 'Lời khuyên setObject với Types.VARCHAR bị số đo bác bỏ. Lời khuyên @JdbcTypeCode bị bác bỏ bằng suy luận từ mã nguồn Hibernate cộng số đo setString; lab <b>chưa chạy Hibernate thật</b>.',
+  p: 'Lab L17 đo từng cách. Khi <code>sendStringParametersAsUnicode=true</code>: <code>setString</code>, <code>setObject(i, v, Types.VARCHAR)</code> và <code>setNString</code> <b>đều gửi nvarchar(4000)</b>, đều 1.387 reads. Với Hibernate: chạy thật Hibernate 6.6.59 (lab J12 của topic Java), cả field <code>String</code> thường lẫn field <code>@JdbcTypeCode(SqlTypes.VARCHAR)</code> đều đến server dạng <code>nvarchar(4000)</code>.',
+  trap: 'Lời khuyên setObject với Types.VARCHAR bị số đo bác bỏ. Lời khuyên @JdbcTypeCode cũng bị bác bỏ khi chạy Hibernate thật (lab J12).',
   src: 'JDBC §3',
   draw: c => {
     const rows = [['setString', 'nvarchar(4000)', '1.387'], ['setObject(…, Types.VARCHAR)', 'nvarchar(4000)', '1.387'], ['setNString', 'nvarchar(4000)', '1.387']];
@@ -47,11 +47,11 @@ const steps = [
     wire(c, {call: 'ps.setString(1, code)', call2: 'unicode = false', sent: 'varchar(8000)', col: 'Code VARCHAR(20), có index', result: '3 logical reads (seek)'})},
  {t: 'Bẫy: cột NVARCHAR chưa đánh dấu mất dấu tiếng Việt',
   p: 'Với <code>unicode=false</code>, một cột <b>NVARCHAR</b> mà code vẫn gán bằng <code>setString</code> sẽ nhận tham số <code>varchar</code>; ký tự ngoài bảng mã của collation bị thay bằng <code>?</code>. Lab L17: ghi "Nguyễn Thị Hằng" vào cột <code>NVARCHAR(50)</code> (collation bảng mã 1252), đọc lại được <b>"Nguy?n Th? H?ng"</b>, INSERT <b>không báo lỗi</b>.',
-  trap: 'Cùng chuỗi ghi bằng <code>setNString</code> thì giữ nguyên. Với Hibernate 6, đánh dấu cột NVARCHAR bằng <code>@Nationalized</code>: theo mã nguồn Hibernate 6.6 nó gán bằng <code>setNString</code> (chưa chạy Hibernate thật để đo).',
+  trap: 'Cùng chuỗi ghi bằng <code>setNString</code> thì giữ nguyên. Với Hibernate 6, đánh dấu cột NVARCHAR bằng <code>@Nationalized</code>: lab J12 chạy Hibernate thật với <code>unicode=false</code>, field <code>@Nationalized</code> giữ nguyên chuỗi, field không đánh dấu mất 3 ký tự.',
   src: 'JDBC §3',
   draw: c => T(14, 34, 'Lab L17, unicode = false, cột CustomerName NVARCHAR(50)', {bold: true, size: 14}) +
     wire(c, {call: 'ps.setString(2, name)', call2: '"Nguyễn Thị Hằng"', sent: 'varchar(8000)', sentBad: true, col: 'đọc lại:', result: '"Nguy?n Th? H?ng", không lỗi', bad: true}) +
-    g(c.anim, T(14, 220, 'setNString → nvarchar → "Nguyễn Thị Hằng" giữ nguyên (đo, L17)', {size: 13, bold: true, fill: 'var(--ok)'}) + T(14, 244, '@Nationalized → setNString: theo mã nguồn Hibernate 6.6, chưa đo', {size: 12, fill: 'var(--mute)'}), 0.3)},
+    g(c.anim, T(14, 220, 'setNString → nvarchar → "Nguyễn Thị Hằng" giữ nguyên (đo, L17)', {size: 13, bold: true, fill: 'var(--ok)'}) + T(14, 244, '@Nationalized (Hibernate 6.6) → giữ nguyên; cột NVARCHAR không đánh dấu → mất ký tự (đo, J12)', {size: 12, fill: 'var(--mute)'}), 0.3)},
  {t: 'Quy trình an toàn trước khi tắt',
   p: 'Trước khi đặt <code>sendStringParametersAsUnicode=false</code>: liệt kê <b>mọi cột NVARCHAR</b>, đánh dấu đủ (<code>@Nationalized</code> hoặc <code>setNString</code>), và thêm <b>một test ghi rồi đọc lại chuỗi có dấu</b> như lab L17 làm. Chỉ khi test đó qua mới bật trên production.',
   trap: 'Sót một cột là mất dữ liệu lặng lẽ. Test ghi rồi đọc lại là lưới an toàn bắt được lỗi này trước khi lên production.',
@@ -106,7 +106,7 @@ CH.push({
   </div></section>
   <section class="band"><div class="wrap">
     <h2>Tự kiểm tra</h2>
-    ${[['Đồng nghiệp sửa query chậm bằng cách thêm <code>@JdbcTypeCode(SqlTypes.VARCHAR)</code> lên field Code. Có tác dụng không?', '<b>Không</b>, với cấu hình mặc định. Theo mã nguồn Hibernate 6.6, kiểu VARCHAR vẫn được gán bằng setString, và lab L17 đo được setString gửi nvarchar (lab chưa chạy Hibernate thật). Cách đo được có tác dụng là sendStringParametersAsUnicode=false, kèm @Nationalized cho mọi cột NVARCHAR.', 'Bước 4–5'],
+    ${[['Đồng nghiệp sửa query chậm bằng cách thêm <code>@JdbcTypeCode(SqlTypes.VARCHAR)</code> lên field Code. Có tác dụng không?', '<b>Không</b>, với cấu hình mặc định: chạy Hibernate 6.6.59 thật (lab J12 của topic Java), field <code>@JdbcTypeCode(VARCHAR)</code> vẫn đến server dạng <code>nvarchar(4000)</code>. Cách có tác dụng là sendStringParametersAsUnicode=false, kèm @Nationalized cho mọi cột NVARCHAR.', 'Bước 4–5'],
        ['Sau khi đặt unicode=false, khách báo tên hiển thị thành "Nguy?n". Không có lỗi nào trong log. Vì sao?', 'Cột NVARCHAR đó chưa được đánh dấu: code vẫn gán bằng setString nên server nhận varchar và thay ký tự ngoài bảng mã bằng ?. Đánh dấu @Nationalized hoặc dùng setNString, và sửa dữ liệu đã hỏng.', 'Bước 6'],
        ['Database của bạn dùng Latin1_General_CI_AS. Có cần đổi cấu hình driver không?', 'Không gấp vì hiệu năng: lab L6 vẫn seek (3 reads) với tham số nvarchar trên Windows collation. Quyết định dựa trên collation thật và plan thật.', 'Bước 3']]
       .map(([q, a, s], i) => `<details><summary>${i + 1}. ${q}</summary><p>${a}</p><p class="src">Xem lại: ${CH.refs(s)}</p></details>`).join('')}

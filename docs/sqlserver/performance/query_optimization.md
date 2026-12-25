@@ -23,7 +23,6 @@ source_count: 9
 
 Bài chịu trách nhiệm I06 và một phần I10, I13 trong [ma trận roadmap](../roadmap.md). Điều kiện bật của các tính năng lấy từ Microsoft Learn bản **SQL Server 2022 (16.x)**.
 
-<span id="sql-server-query-optimization"></span>
 <span id="1-tuning-la-quan-ly-plan-khong-phai-viet-lai-sql-cho-ep"></span>
 
 ## 1. Tuning là quản lý plan
@@ -37,8 +36,6 @@ Sau khi index đã hợp lý, phần lớn sự cố hiệu năng còn lại kh�
 | Plan đổi sau khi thống kê hoặc phiên bản đổi | "Hôm qua 2 giây, hôm nay 3 phút, không ai deploy gì" |
 
 Công cụ trung tâm là **Query Store**: nó ghi plan nào chạy khi nào, nhanh hay chậm, và còn giữ sau khi restart.
-
-<span id="2-plan-cache-va-tai-su-dung-plan"></span>
 
 ## 2. Plan cache và tái sử dụng plan
 
@@ -107,8 +104,6 @@ Bảng 10 triệu đơn hàng, có index trên `TenantID`. Tenant 1 có 3 triệ
 
 Chiều thứ hai thường tệ hơn. Plan nào được cache phụ thuộc **ai gọi đầu tiên sau mỗi lần plan bị bỏ**, nên sự cố trông như ngẫu nhiên.
 
-<span id="32-phat-hien"></span>
-
 ### 3.2 Phát hiện
 
 ```sql
@@ -146,8 +141,6 @@ SELECT ... WHERE TenantID = @TenantID OPTION (OPTIMIZE FOR UNKNOWN);
 
 **Dễ nhầm:** mẹo "gán tham số vào biến cục bộ để chống sniffing" có tác dụng, nhưng thực chất là `OPTIMIZE FOR UNKNOWN` viết ngầm. Nếu muốn hành vi đó, viết hint ra để người sau hiểu ý định.
 
-<span id="34-parameter-sensitive-plan-optimization-sql-server-2022"></span>
-
 ### 3.4 Parameter Sensitive Plan optimization (SQL Server 2022)
 
 Ở compat level **160**, engine có thể giữ **nhiều plan cho cùng một câu lệnh có tham số**. Lần biên dịch đầu, nó dùng histogram để tìm các predicate có tham số mà dữ liệu phân bố lệch, xét **tối đa ba predicate**, rồi tạo một *dispatcher plan* chia giá trị tham số thành các dải số dòng; mỗi dải dùng một *query variant* với plan riêng. Nguồn: [PSP optimization](https://learn.microsoft.com/en-us/sql/relational-databases/performance/parameter-sensitive-plan-optimization?view=sql-server-ver16).
@@ -159,11 +152,7 @@ ALTER DATABASE SCOPED CONFIGURATION SET PARAMETER_SENSITIVE_PLAN_OPTIMIZATION = 
 
 **Dễ nhầm:** PSP chỉ xử lý một số hình dạng predicate. Nó giảm số ca phải can thiệp tay, không thay thế mục 3.3.
 
-<span id="4-query-store-hop-en-cua-database"></span>
-
 ## 4. Query Store: hộp đen của database
-
-<span id="41-bat-va-cau-hinh"></span>
 
 ### 4.1 Bật và cấu hình
 
@@ -227,8 +216,6 @@ ORDER BY TotalWaitMs DESC;
 
 **Dễ nhầm:** `avg_duration` là trung bình **trong một khoảng thời gian** của Query Store. Muốn tổng thì nhân với `count_executions` rồi mới cộng, như câu đầu.
 
-<span id="43-force-plan"></span>
-
 ### 4.3 Force plan
 
 ```sql
@@ -241,8 +228,6 @@ FROM sys.query_store_plan p WHERE p.is_forced_plan = 1;
 
 Force plan là **biện pháp tạm có chủ đích**. `force_failure_count` tăng nghĩa là plan không áp được nữa (index bị xóa, schema đổi) và engine đã lặng lẽ bỏ qua, nên cần cảnh báo trên cột này. Ghi lý do và ngày dự kiến gỡ; không thì hai năm sau không ai dám gỡ.
 
-<span id="44-automatic-tuning"></span>
-
 ### 4.4 Automatic tuning
 
 ```sql
@@ -253,8 +238,6 @@ FROM sys.dm_db_tuning_recommendations ORDER BY score DESC;
 ```
 
 `FORCE_LAST_GOOD_PLAN` phát hiện plan đổi làm chậm, tự force lại plan tốt trước đó, và tự gỡ nếu plan được force không còn tốt hơn. Trên SQL Server cài trên máy, tính năng này mặc định tắt. Nguồn: [Automatic tuning](https://learn.microsoft.com/en-us/sql/relational-databases/automatic-tuning/automatic-tuning?view=sql-server-ver16).
-
-<span id="45-query-store-hints-sql-server-2022"></span>
 
 ### 4.5 Query Store hints (SQL Server 2022)
 
@@ -269,8 +252,6 @@ EXEC sys.sp_query_store_clear_hints @query_id = 42;
 Đây là công cụ giá trị nhất cho hệ dùng Hibernate/JPA: không thêm `OPTION (...)` vào SQL do ORM sinh ra được, nhưng vẫn gắn hint từ phía database. Nguồn: [Query Store hints](https://learn.microsoft.com/en-us/sql/relational-databases/performance/query-store-hints?view=sql-server-ver16).
 
 **Dễ nhầm:** hint gắn qua Query Store **ẩn với developer**. Ghi lại ở nơi đội phát triển đọc được, nếu không thì sửa code xong vẫn thấy hành vi lạ.
-
-<span id="5-intelligent-query-processing-iqp"></span>
 
 ## 5. Intelligent Query Processing (IQP)
 
@@ -312,8 +293,6 @@ Cách này tốt hơn lùi cả compat level, vì giữ được các cải ti�
 
 ## 6. Memory grant, spill và song song
 
-<span id="61-memory-grant"></span>
-
 ### 6.1 Memory grant
 
 Hash join, hash aggregate và sort xin bộ nhớ **trước khi chạy**, dựa trên số dòng và độ rộng dòng ước lượng:
@@ -354,8 +333,6 @@ SELECT ... OPTION (MAXDOP 1);                                          -- theo q
 
 **Dễ nhầm:** `CXPACKET`/`CXCONSUMER` gần như luôn là **triệu chứng**: các thread của một plan song song không nhận việc đều nhau, thường vì ước lượng sai hoặc dữ liệu lệch. Đặt `MAXDOP 1` cho cả hệ để "chữa" là đánh mất song song cho mọi query lớn.
 
-<span id="7-in-memory-oltp-cho-uong-i-nong"></span>
-
 ## 7. In-Memory OLTP cho đường đi nóng
 
 ```sql
@@ -378,8 +355,6 @@ CREATE TABLE Session.Cache (
 | Concurrency | Không lock; ứng dụng **phải** làm lại khi gặp 41302/41305/41325/41301 ([Transactions §10](../fundamentals/transactions.md#10-in-memory-oltp-concurrency-khong-co-lock)) |
 
 Thắng rõ ở: session store, cache, counter tần suất rất cao, bảng staging `SCHEMA_ONLY`, bảng có tranh chấp latch nặng. Không phải công cụ "tăng tốc database" nói chung.
-
-<span id="8-anti-pattern-query-va-cach-sua"></span>
 
 ## 8. Anti-pattern query và cách sửa
 

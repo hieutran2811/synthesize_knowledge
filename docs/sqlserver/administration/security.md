@@ -23,8 +23,6 @@ source_count: 4
 
 Bài chịu trách nhiệm I12 trong [ma trận roadmap](../roadmap.md). Hành vi ghi "lab L15" đã chạy bằng `docs/sqlserver/labs/run_lab.py` trên **SQL Server 2022 CU28** (kết quả ở `artifacts/runs/t02-lab-2026-12-24-r5`).
 
-<span id="sql-server-security"></span>
-
 <span id="1-mo-hinh-phong-thu-nhieu-lop"></span>
 
 ## 1. Phòng thủ nhiều lớp: bạn đang phòng ai?
