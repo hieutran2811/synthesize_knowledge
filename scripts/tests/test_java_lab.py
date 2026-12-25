@@ -51,15 +51,30 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(lab.pct([1, 2, 3, 4, 100], 99), 100)
 
     def test_every_experiment_is_registered_and_documented(self):
-        self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10", "J13", "J14"])
+        self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10", "J13", "J14",
+                                                 "J15", "J16", "J17", "J18", "J19"])
         doc = lab.__doc__
         for k in lab.EXPERIMENTS:
             self.assertRegex(doc, rf"\n  {k}\s+\S")
 
     def test_java_sources_exist_for_each_program(self):
         java = ROOT / "docs" / "java" / "labs" / "java"
-        for name in ["TreeifyLab", "JmmLab", "GcLab", "JitLab", "VthreadLab", "ExceptionLab", "ClassLoaderLab", "PoolLab", "ContentionLab", "CollectionsLab"]:
+        for name in ["TreeifyLab", "JmmLab", "GcLab", "JitLab", "VthreadLab", "ExceptionLab", "ClassLoaderLab", "PoolLab", "ContentionLab", "CollectionsLab",
+                     "GenericsLab", "LambdaLab", "StreamLab", "ModernLab"]:
             self.assertTrue((java / f"{name}.java").exists(), name)
+
+
+    def test_compile_fail_fixtures_exist_and_stay_out_of_the_compiled_folder(self):
+        """J19 compiles each fixture alone; one inside labs/java would break the javac step of every experiment."""
+        java = ROOT / "docs" / "java" / "labs" / "java"
+        names = [f for f, _, _ in lab.COMPILE_CASES]
+        self.assertEqual(len(names), len(set(names)))
+        for f, release, expected in lab.COMPILE_CASES:
+            self.assertTrue((lab.COMPILE_FAIL_DIR / f).exists(), f)
+            self.assertFalse((java / f).exists(), f)
+            self.assertIn(release, (None, 11, 17))
+            self.assertTrue(expected)
+        self.assertEqual(sorted(p.name for p in lab.COMPILE_FAIL_DIR.glob("*.java")), sorted(names))
 
 
 db_spec = importlib.util.spec_from_file_location("java_db_lab", ROOT / "docs" / "java" / "labs" / "run_db_lab.py")

@@ -18,6 +18,12 @@ the parsed numbers and `checks` (True = what the docs state was observed).
   J10 collections: ArrayList growth, HashMap resize points, fail-fast iterators, ArrayList vs LinkedList (4 CPUs)
   J13 JFR: record a workload, read top allocating classes and hottest methods, overhead of the default profile
   J14 async defaults: where CompletableFuture.runAsync (no executor) and parallelStream run on 1, 2, 4 CPUs (JDK 21) and 2 CPUs (JDK 11)
+  J15 generics: erasure, heap pollution failing at the read site, bridge methods, covariant arrays
+  J16 lambdas: shared non-capturing instance, allocation of capturing lambdas with and without escape analysis
+  J17 streams: laziness and the sorted() barrier, boxing cost, collector contracts, parallel side effects and speed (4 CPUs)
+  J18 records, sealed types, pattern matching: generated members, validation, serialization through the canonical constructor
+  J19 compile-time checks: javac errors for non-exhaustive switch, dominated patterns, record fields, invariance,
+      effectively final captures, and features missing with --release 11 / 17
 
 Timings are single-machine wall-clock numbers without JMH: read them as ratios and orders of
 magnitude, not as benchmarks. Counts (bytes allocated, lost updates, bins, pauses) are the
@@ -40,6 +46,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 JAVA_DIR = HERE / "java"
+COMPILE_FAIL_DIR = HERE / "compile_fail"   # each file must fail to compile (J19); compiled one by one
 JAVA11_DIR = HERE / "java11"      # programs that must also compile on JDK 11
 JDK21 = "eclipse-temurin:21-jdk"
 JDK11 = "eclipse-temurin:11-jdk"
@@ -397,7 +404,128 @@ def j14():
     return res
 
 
-EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10, "J13": j13, "J14": j14}
+def j15():
+    r = run_java(JDK21, "java -cp /tmp/c GenericsLab")
+    out = r["stdout"]
+    er, pol, br, arr, sig = (kv_lines(out, k) for k in ("erasure", "pollution", "bridge", "array", "signature"))
+    cce = next((x for x in pol if "cce_at_read" in x), {})
+    res = {"run": r, "erasure": er, "pollution": pol, "bridge": br, "array": arr, "signature": sig,
+           "checks": {
+               "list_of_string_and_integer_share_one_class": bool(er) and er[0]["same_class"] == "true",
+               "raw_add_succeeds_then_cast_fails_at_read": any(x.get("size_after_raw_add") == 1 for x in pol) and cce.get("cce_at_read") == "true",
+               "read_as_object_does_not_fail": any(x.get("read_as_object_ok") == "true" for x in pol),
+               "compiler_generates_bridge_method": any(x["param"] == "Object" and x["bridge"] == "true" for x in br),
+               "arrays_check_stores_at_run_time": bool(arr) and arr[0].get("array_store_exception") == "true",
+               "declared_generic_signature_kept": bool(sig) and sig[0]["field_generic_type"] == "java.util.List<java.lang.String>"},
+           "claim": "Type arguments are erased; the compiler inserts casts at use sites, so heap pollution fails where the value is read"}
+    return res
+
+
+def j16():
+    res = {"cases": {}}
+    for tag, opt in [("default", ""), ("no_escape_analysis", "-XX:-DoEscapeAnalysis ")]:
+        r = run_java(JDK21, f"java {opt}-cp /tmp/c LambdaLab")
+        res["cases"][tag] = {"run": r, "identity": kv_lines(r["stdout"], "identity"), "class": kv_lines(r["stdout"], "class"), "alloc": kv_lines(r["stdout"], "alloc")}
+    d, n = res["cases"]["default"], res["cases"]["no_escape_analysis"]
+    warm = lambda c: [x for x in c["alloc"] if x["round"] > 0]
+    res["checks"] = {
+        "noncapturing_lambda_is_one_shared_instance": bool(d["identity"]) and d["identity"][0]["noncapturing_same"] == "true",
+        "capturing_lambda_is_new_per_evaluation": bool(d["identity"]) and d["identity"][0]["capturing_same"] == "false",
+        "lambda_class_is_hidden": bool(d["class"]) and d["class"][0]["hidden"] == "true",
+        "noncapturing_allocates_nothing_after_warmup": bool(warm(d)) and all(x["noncapturing_escaping_bytes"] == 0 for x in warm(d)),
+        "escaping_capturing_lambda_16_bytes_per_call": bool(warm(d)) and all(x["capturing_escaping_bytes"] == 16 * x["calls"] for x in warm(d)),
+        "escape_analysis_removes_local_capturing_lambda": bool(warm(d)) and all(x["capturing_local_bytes"] == 0 for x in warm(d)),
+        "without_escape_analysis_local_lambda_allocates": bool(warm(n)) and all(x["capturing_local_bytes"] >= 16 * x["calls"] for x in warm(n))}
+    res["claim"] = "A non-capturing lambda is a cached singleton; a capturing lambda allocates per evaluation unless escape analysis removes it"
+    return res
+
+
+def j17():
+    r = run_java(JDK21, "java -cp /tmp/c StreamLab", limits=FOUR)
+    out = r["stdout"]
+    lazy, lsort, box, tomap, tol, pse, psp = (kv_lines(out, k) for k in ("lazy", "lazy_sorted", "boxing", "tomap", "tolist", "parallel_side_effect", "parallel_speed"))
+    warm = [x for x in box if x["round"] > 0]
+    small = [x for x in psp if x["size"] == 1000 and x["round"] > 0]
+    big = [x for x in psp if x["size"] == 10_000_000 and x["round"] > 0]
+    res = {"run": r, "lazy": lazy, "lazy_sorted": lsort, "boxing": box, "tomap": tomap, "tolist": tol,
+           "parallel_side_effect": pse, "parallel_speed": psp, "limits": FOUR,
+           "checks": {
+               "findFirst_stops_after_a_few_elements": bool(lazy) and lazy[0]["map_calls"] < 100,
+               "sorted_forces_every_element": bool(lsort) and lsort[0]["map_calls"] == lsort[0]["elements"],
+               "boxed_stream_allocates_tens_of_bytes_per_element": bool(warm) and all(x["boxed_bytes"] >= 16 * x["n"] for x in warm),
+               "primitive_stream_allocates_almost_nothing": bool(warm) and all(x["primitive_bytes"] < 100_000 for x in warm),
+               "same_results": bool(box) and all(x["same"] == "true" for x in box),
+               "toMap_duplicate_key_throws": bool(tomap) and tomap[0].get("illegal_state") == "true",
+               "stream_toList_is_unmodifiable": bool(tol) and tol[0]["stream_toList_mutable"] == "false",
+               "parallel_forEach_add_loses_or_fails": bool(pse) and all(x["foreach_add"] != "size_100000" for x in pse),
+               "parallel_collect_is_exact": bool(pse) and all(x["collect"] == 100000 for x in pse),
+               "parallel_slower_for_1000_elements": bool(small) and all(x["par_us"] > x["seq_us"] for x in small),
+               "parallel_faster_for_10M_elements": bool(big) and all(x["par_us"] * 2 < x["seq_us"] for x in big)},
+           "claim": "Streams are lazy except at barriers like sorted(); boxing allocates per element; side effects in parallel streams lose data"}
+    return res
+
+
+def j18():
+    r = run_java(JDK21, "java -cp /tmp/c ModernLab")
+    out = r["stdout"]
+    rec, arr, ser, sea, sw, pat, ref, nn = (kv_lines(out, k) for k in ("record", "record_array", "record_serial", "sealed", "switch", "pattern", "reflect", "nested_null"))
+    res = {"run": r, "record": rec, "record_array": arr, "record_serial": ser, "sealed": sea, "switch": sw, "pattern_line": [l for l in out.splitlines() if l.startswith("pattern|")], "reflect": ref, "nested_null": nn,
+           "checks": {
+               "generated_equals_hashcode_tostring": any(x.get("equals") == "true" and x.get("same_hash") == "true" for x in rec),
+               "compact_constructor_validates": any(x.get("compact_ctor_rejects") == "true" for x in rec),
+               "array_component_compared_by_reference": any(x.get("equals") == "false" and x.get("arrays_equal") == "true" for x in arr),
+               "array_component_mutable_through_accessor": any(x.get("mutated_through_accessor") == "changed" for x in arr),
+               "deserialization_calls_canonical_constructor": bool(ser) and ser[0]["ctor_calls_write_then_read"] == 2,
+               "sealed_permits_listed": bool(sea) and sea[0]["is_sealed"] == "true",
+               "switch_without_case_null_throws_npe": any(x.get("null_without_case_null") == "NullPointerException" for x in sw),
+               "record_pattern_guard_and_case_null_work": "pattern|diagonal point 3|point 1,2|string of 3|null|other" in out,
+               "record_is_final_and_extends_Record": bool(ref) and ref[0]["is_final"] == "true" and ref[0]["super"] == "Record",
+               "nested_pattern_matches_null_component_only_when_unconditional": bool(nn) and nn[0] == {"box_object": "true", "box_var": "true", "box_string": "false", "sbox_charsequence": "true", "sbox_string": "false"}},
+           "claim": "Records generate accessors/equals/hashCode/toString and deserialize through the canonical constructor; sealed switches are exhaustive"}
+    return res
+
+
+COMPILE_CASES = [   # file, javac --release (None = 21), text javac must print
+    ("SealedMissing.java", None, "does not cover all possible input values"),
+    ("Dominated.java", None, "dominated by a preceding case label"),
+    ("RecordField.java", None, "field declaration must be static"),
+    ("Invariance.java", None, "ArrayList<String> cannot be converted to List<Object>"),
+    ("StrictComparable.java", None, "cannot be applied to given types"),
+    ("EffectivelyFinal.java", None, "must be final or effectively final"),
+    ("RecordOn11.java", 11, "records are not supported in -source 11"),
+    ("ToListOn11.java", 11, "cannot find symbol"),
+    ("SwitchPatternOn17.java", 17, "patterns in switch statements are not supported in -source 17"),
+]
+
+
+def j19():
+    """javac must reject each fixture; SwitchPatternOn17 must compile on 21 (control)."""
+    mount = f"{COMPILE_FAIL_DIR.as_posix()}:/cf:ro"
+    parts = []
+    for f, rel, _ in COMPILE_CASES:
+        flag = f"--release {rel} " if rel else ""
+        parts.append(f"echo '@@{f}|{rel or 21}'; javac {flag}-d /tmp/o {f} 2>&1; echo \"@@exit=$?\"")
+    parts.append("echo '@@control|21'; javac -d /tmp/o SwitchPatternOn17.java 2>&1; echo \"@@exit=$?\"")
+    cmd = ["run", "--rm", *LIMITS, "-v", mount, "-w", "/cf", JDK21, "sh", "-c", "mkdir -p /tmp/o && " + " ; ".join(parts)]
+    code, out, err = docker(cmd, 300)
+    cases, cur = {}, None
+    for line in out.splitlines():
+        if line.startswith("@@exit="):
+            cases[cur]["exit"] = int(line[7:]); continue
+        if line.startswith("@@"):
+            name, rel = line[2:].split("|"); cur = name if name != "control" else "control_SwitchPatternOn17_on_21"
+            cases[cur] = {"release": int(rel), "output": []}; continue
+        if cur:
+            cases[cur]["output"].append(line)
+    checks = {f"{f}_rejected_with_expected_error": cases.get(f, {}).get("exit", 0) != 0 and any(msg in l for l in cases.get(f, {}).get("output", []))
+              for f, _, msg in COMPILE_CASES}
+    checks["switch_pattern_compiles_on_21"] = cases.get("control_SwitchPatternOn17_on_21", {}).get("exit") == 0
+    return {"run": {"command": "docker " + " ".join(cmd[:8]) + " ...", "exit": code, "stderr": err[-2000:]}, "cases": cases, "checks": checks,
+            "claim": "javac enforces exhaustiveness, pattern dominance, record shape, generic invariance and effectively-final captures; --release 11/17 lack these features"}
+
+
+EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10, "J13": j13, "J14": j14,
+               "J15": j15, "J16": j16, "J17": j17, "J18": j18, "J19": j19}
 
 
 def free_gb(path):

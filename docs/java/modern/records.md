@@ -1,428 +1,232 @@
 ---
 title: "Records (Java 16)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JLS SE 21 §8.10; JEP 395 (Java 16); javadoc java.lang.Record và Java Object Serialization Specification SE 21; javac và HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J18, J19; khung \"Java 11 khác gì\""
+source_count: 8
 ---
+
 # Records (Java 16)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Collections internals §1.3](../core/collections_internals.md#13-bucket-thanh-cay) (vì sao `equals`/`hashCode` quan trọng) · Học tiếp: [Sealed classes](sealed_classes.md), [Pattern matching](pattern_matching.md).
 
----
+**Bài này dành cho ai:** người đã viết nhiều class chỉ để chứa dữ liệu (DTO, giá trị, sự kiện) kèm `equals`, `hashCode`, `toString`, và muốn biết record thay được những gì, không thay được những gì.
 
-## What – Record là gì?
+**Học xong bạn làm được:**
 
-**Record** *(lớp biểu diễn dữ liệu cô đọng)* — chính thức từ Java 16, preview ở Java 14–15 — là một loại class đặc biệt được thiết kế làm **immutable data carrier** *(vật mang dữ liệu bất biến)*: ưu tiên mô tả dữ liệu và giá trị của nó thay vì viết nhiều code khuôn mẫu.
+1. Khai báo record với kiểm tra dữ liệu đúng chỗ (compact constructor).
+2. Biết chính xác record sinh ra gì, và vì sao record chứa mảng hay list vẫn không thật sự bất biến.
+3. Quyết định dùng record, class thường hay Lombok cho một kiểu dữ liệu cụ thể, kể cả trường hợp entity JPA.
 
-> 💡 **Giải thích dễ hiểu — record là “phiếu thông tin” có mẫu sẵn:**
-> Với class thường, bạn phải tự in cả bộ mẫu gồm field, constructor, accessor, `equals`, `hashCode` và `toString`. Record chỉ yêu cầu khai báo các ô trên phiếu, ví dụ `Point(int x, int y)`; compiler tự in phần còn lại. Record vẫn là class thật, vẫn có constructor và method, chứ không phải một cấu trúc dữ liệu “nhẹ hơn JVM”.
+Đặc tả: [JLS SE 21 §8.10](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.10), [JEP 395](https://openjdk.org/jeps/395). Số đo lấy từ lab **J18** (`docs/java/labs/java/ModernLab.java`) và **J19**, lần chạy `t11-lab-2026-12-25-r9`.
+
+<span id="what-record-la-gi"></span>
+<span id="how-cu-phap-ay-u"></span>
+<span id="khai-bao-co-ban"></span>
+
+## 1. Một dòng khai báo, năm thứ được sinh ra
 
 ```java
-// Trước Records: ~50 dòng boilerplate
-public final class Point {
-    private final int x;
-    private final int y;
-    public Point(int x, int y) { this.x = x; this.y = y; }
-    public int x() { return x; }
-    public int y() { return y; }
-    @Override public boolean equals(Object o) { ... }
-    @Override public int hashCode() { ... }
-    @Override public String toString() { ... }
-}
-
-// Với Record: 1 dòng
-public record Point(int x, int y) {}
+record Point(int x, int y) {}
 ```
 
-Compiler tự sinh:
-- Constructor chuẩn (canonical constructor)
-- Accessor methods: `x()`, `y()` (không phải `getX()`)
-- `equals()` dựa trên tất cả components
-- `hashCode()` dựa trên tất cả components
-- `toString()`: `Point[x=1, y=2]`
+Danh sách `(int x, int y)` gọi là các **thành phần** (component). Từ đó trình biên dịch sinh ([JLS §8.10](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.10)):
 
-> 💡 **Giải thích dễ hiểu — bất biến “nông”, không phải bất biến tuyệt đối:**
-> Component của record là `final`, nghĩa là reference không thể trỏ sang object khác sau khi khởi tạo. Nhưng object được trỏ tới vẫn có thể mutable. Ví dụ `record Team(List<String> members)` không ngăn caller sửa chính `members`. Với collection, thường nên chuẩn hóa bằng `members = List.copyOf(members)` trong canonical constructor để record thực sự an toàn hơn.
+| Được sinh | Cụ thể |
+|---|---|
+| Field | `private final int x; private final int y;` |
+| Constructor chuẩn (canonical) | `Point(int x, int y)` gán đủ các field |
+| Accessor | `x()` và `y()`, không có tiền tố `get` |
+| `equals` và `hashCode` | Dựa trên **mọi** thành phần |
+| `toString` | `Point[x=1, y=2]` |
 
----
+Ngoài ra record ngầm là `final` và kế thừa `java.lang.Record`. **Lab J18** quan sát:
 
-## How – Cú pháp đầy đủ
-
-### Khai báo cơ bản
-```java
-public record Person(String name, int age) {}
-
-Person p = new Person("Alice", 30);
-p.name();       // "Alice"  – accessor (không phải getName())
-p.age();        // 30
-p.toString();   // Person[name=Alice, age=30]
-
-Person p2 = new Person("Alice", 30);
-p.equals(p2);   // true  – structural equality
-p.hashCode() == p2.hashCode(); // true
+```text
+record|equals=true|same_hash=true|toString=Point[x=1, y=2]
+reflect|components=[int x, int y]|is_final=true|super=Record
 ```
 
-### Canonical Constructor – Validation
+Hai `new Point(1, 2)` bằng nhau và cùng `hashCode`, nên dùng được ngay làm khóa của `HashMap` hay phần tử của `HashSet`, thứ mà class tự viết hay làm sai ([Collections internals §1.3](../core/collections_internals.md#13-bucket-thanh-cay)).
+
+JEP 395 nói rõ mục tiêu: một cấu trúc biểu diễn "một tập giá trị đơn giản" và giúp lập trình viên tập trung mô hình hóa **dữ liệu bất biến** thay vì hành vi mở rộng được. Nó cũng nói rõ điều không phải mục tiêu: "tuyên chiến với code thừa" (boilerplate). Record là một kiểu dữ liệu có ngữ nghĩa, không phải công cụ sinh code.
+
+<span id="canonical-constructor-validation"></span>
+<span id="custom-constructor-non-canonical"></span>
+
+## 2. Kiểm tra dữ liệu: compact constructor
+
+Kiểm tra và chuẩn hóa dữ liệu đặt trong **compact constructor**, dạng constructor chuẩn không ghi danh sách tham số:
+
 ```java
-public record Email(String value) {
-    // Compact canonical constructor (Java 16+) – không cần parameter list
-    public Email {
-        Objects.requireNonNull(value, "Email must not be null");
-        if (!value.matches("^[\\w.+-]+@[\\w-]+\\.[a-z]{2,}$"))
-            throw new IllegalArgumentException("Invalid email: " + value);
-        value = value.toLowerCase().trim(); // normalize trước khi assign
-        // Compiler tự assign: this.value = value;
+record Range(int lo, int hi) {
+    Range {                                   // compact: tham số ngầm là lo, hi
+        if (lo > hi) throw new IllegalArgumentException("lo > hi: " + lo + " > " + hi);
     }
 }
-
-// Explicit canonical constructor (alternative)
-public record Range(int min, int max) {
-    public Range(int min, int max) {
-        if (min > max) throw new IllegalArgumentException("min > max");
-        this.min = min;
-        this.max = max;
+record Email(String value) {
+    Email {
+        value = value.strip().toLowerCase();  // chuẩn hóa: gán lại tham số, field nhận giá trị mới
     }
 }
 ```
 
-> 💡 **Giải thích dễ hiểu — canonical constructor là cổng kiểm soát duy nhất:**
-> Mọi cách tạo record cuối cùng đều phải đi qua constructor có đủ component theo đúng thứ tự. Vì vậy đây là nơi thích hợp để kiểm tra invariant *(điều kiện luôn phải đúng)* và chuẩn hóa dữ liệu. Compact constructor cho phép kiểm tra tham số trước; compiler sẽ tự gán chúng vào field sau khi block kết thúc.
+Lab J18: `new Range(5, 1)` ném `IllegalArgumentException: lo > hi: 5 > 1`. Vì mọi đường tạo record đều đi qua constructor chuẩn, một `Range` sai không bao giờ tồn tại.
 
-### Custom Constructor (Non-canonical)
+Constructor khác (không chuẩn) được phép, nhưng phải gọi sang constructor chuẩn bằng `this(...)`:
+
 ```java
-public record Point(double x, double y) {
-    // Canonical constructor (auto-generated hoặc custom)
-    public Point {
-        if (Double.isNaN(x) || Double.isNaN(y))
-            throw new IllegalArgumentException("NaN not allowed");
-    }
-
-    // Static factory (alternative constructor)
-    public static Point origin() { return new Point(0, 0); }
-    public static Point of(double x, double y) { return new Point(x, y); }
-
-    // Non-canonical constructor PHẢI delegate đến canonical
-    public Point(double angle, double radius, boolean polar) {
-        this(radius * Math.cos(angle), radius * Math.sin(angle)); // delegate!
-    }
+record Range(int lo, int hi) {
+    Range { if (lo > hi) throw new IllegalArgumentException(); }
+    Range(int single) { this(single, single); }       // phải ủy quyền
+    static Range of(int a, int b) { return new Range(Math.min(a, b), Math.max(a, b)); }   // factory tĩnh: thường rõ hơn
 }
 ```
 
-### Custom Methods
+<span id="custom-methods"></span>
+<span id="record-implement-interface"></span>
+<span id="generic-record"></span>
+<span id="how-gioi-han-cua-record"></span>
+
+## 3. Những gì record không cho làm, và bất biến "nông"
+
+Record được có method riêng, method tĩnh, field tĩnh, cài interface, và là generic (`record Pair<A, B>(A first, B second)`). Nhưng:
+
+- **Không có field instance ngoài các thành phần.** Lab J19, javac 21: `private int cache;` trong record báo `error: field declaration must be static`.
+- **Không kế thừa class khác** (đã kế thừa `Record`) và **không bị kế thừa** (ngầm `final`).
+- **Field luôn `final`**: không có setter.
+
+Bất biến của record là **nông**: field không gán lại được, nhưng object mà field trỏ tới thì có thể thay đổi. **Lab J18** với `record Tags(String[] values)`:
+
+```text
+record_array|equals=false|arrays_equal=true          ← hai Tags cùng nội dung mảng nhưng không bằng nhau
+record_array|mutated_through_accessor=changed         ← sửa mảng qua accessor values()[0] = "changed"
+```
+
+Dòng đầu: `equals` sinh sẵn so thành phần kiểu tham chiếu bằng `Objects.equals` ([javadoc `Record.equals`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Record.html)), và `Objects.equals` với mảng là so **địa chỉ**, không so nội dung. Dòng hai: accessor trả về chính mảng bên trong, ai cầm nó cũng sửa được record.
+
+Cách làm đúng với thành phần là collection:
+
 ```java
-public record Money(BigDecimal amount, Currency currency) {
-    public Money {
-        Objects.requireNonNull(amount);
-        Objects.requireNonNull(currency);
-        if (amount.compareTo(BigDecimal.ZERO) < 0)
-            throw new IllegalArgumentException("Negative amount");
-    }
-
-    // Instance methods
-    public Money add(Money other) {
-        assertSameCurrency(other);
-        return new Money(this.amount.add(other.amount), this.currency);
-    }
-
-    public Money multiply(BigDecimal factor) {
-        return new Money(this.amount.multiply(factor), this.currency);
-    }
-
-    public boolean isZero() { return amount.compareTo(BigDecimal.ZERO) == 0; }
-
-    // Static methods
-    public static Money zero(Currency currency) {
-        return new Money(BigDecimal.ZERO, currency);
-    }
-
-    // Private helper
-    private void assertSameCurrency(Money other) {
-        if (!this.currency.equals(other.currency))
-            throw new IllegalArgumentException("Currency mismatch");
-    }
-
-    // Override toString để format đẹp hơn
-    @Override
-    public String toString() {
-        return amount.toPlainString() + " " + currency.getCode();
-    }
+record Order(String id, List<Line> lines) {
+    Order { lines = List.copyOf(lines); }     // bản sao không sửa được; List.equals so nội dung
 }
 ```
 
-### Record implement Interface
-```java
-public interface Shape {
-    double area();
-    double perimeter();
-}
+Với mảng: chép trong constructor và trong accessor (ghi đè `values()` trả `values.clone()`), đồng thời ghi đè `equals`/`hashCode` bằng `Arrays.equals`/`Arrays.hashCode`. Thường đổi sang `List` gọn hơn.
 
-public record Circle(double radius) implements Shape {
-    public Circle {
-        if (radius <= 0) throw new IllegalArgumentException("Radius must be positive");
-    }
-    @Override public double area() { return Math.PI * radius * radius; }
-    @Override public double perimeter() { return 2 * Math.PI * radius; }
-}
+<span id="how-record-va-serialization"></span>
 
-public record Rectangle(double width, double height) implements Shape {
-    @Override public double area() { return width * height; }
-    @Override public double perimeter() { return 2 * (width + height); }
-}
+## 4. Serialization: đi qua constructor chuẩn
+
+Với class thường, giải tuần tự hóa (`ObjectInputStream`) tạo object **không qua constructor**, nên kiểm tra trong constructor bị bỏ qua và dữ liệu giả mạo trong luồng byte có thể tạo object sai. Với record, đặc tả serialization quy định: object được tạo bằng cách **gọi constructor chuẩn** với các giá trị thành phần đọc từ luồng ([Java Object Serialization Specification, §1.13](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/serial-arch.html)).
+
+**Lab J18:** đếm số lần compact constructor của `Range` chạy quanh một lần ghi rồi đọc:
+
+```text
+record_serial|ctor_calls_write_then_read=2|back=Range[lo=1, hi=5]
 ```
 
-### Generic Record
-```java
-public record Pair<A, B>(A first, B second) {
-    public static <A, B> Pair<A, B> of(A first, B second) {
-        return new Pair<>(first, second);
-    }
+Một lần khi tạo `new Range(1, 5)` để ghi, một lần khi đọc lại: giải tuần tự hóa đã chạy kiểm tra `lo <= hi`. Một luồng byte chứa `lo > hi` sẽ bị từ chối bằng chính `IllegalArgumentException` đó. (Lab chưa thử luồng byte giả mạo; kết luận dựa trên đặc tả và số lần constructor chạy.)
 
-    public Pair<B, A> swap() { return new Pair<>(second, first); }
+Đây là một lý do để chọn record cho dữ liệu đi qua serialization, dù chính serialization Java nên tránh khi có lựa chọn khác như JSON ([Serialization](../core/serialization.md)).
 
-    public <C> Pair<A, C> mapSecond(Function<B, C> mapper) {
-        return new Pair<>(first, mapper.apply(second));
-    }
-}
+<span id="how-record-voi-pattern-matching-java-21"></span>
 
-Pair<String, Integer> p = Pair.of("hello", 5);
-Pair<Integer, String> swapped = p.swap(); // (5, "hello")
-```
+## 5. Record và pattern matching
 
----
-
-## How – Giới hạn của Record
-
-> 💡 **Giải thích dễ hiểu — record đổi sự linh hoạt lấy một hợp đồng rõ ràng:**
-> Record tuyên bố “trạng thái của tôi chính là danh sách component trên header”. Vì thế nó không cho thêm instance field ẩn, không cho kế thừa class khác và bản thân luôn `final`. Nếu object cần thay đổi trạng thái qua thời gian, cần proxy kế thừa hoặc có nhiều field nội bộ không thuộc danh tính giá trị, class thường phù hợp hơn.
+Vì record công khai các thành phần, Java 21 cho "mở" nó ngay trong `instanceof` và `switch` (record pattern, [JEP 440](https://openjdk.org/jeps/440)):
 
 ```java
-// 1. KHÔNG thể extends class (implicit extends java.lang.Record)
-public record Bad() extends SomeClass {} // COMPILE ERROR
-
-// 2. KHÔNG thể có instance fields ngoài components
-public record Bad(int x) {
-    private int cache; // COMPILE ERROR – chỉ static fields được phép
-    private static final int STATIC_OK = 0; // OK
-}
-
-// 3. Components luôn final – không thể reassign
-public record Bad(int x) {
-    void mutate() { this.x = 10; } // COMPILE ERROR
-}
-
-// 4. KHÔNG thể abstract
-public abstract record Bad(int x) {} // COMPILE ERROR
-
-// 5. Record ngầm là final – không thể extends record khác
-public record Child(int x) extends Parent {} // COMPILE ERROR (nếu Parent là record)
-
-// 6. KHÔNG thể dùng làm inner class (non-static)
-class Outer {
-    record Inner(int x) {} // OK – record luôn là static ngầm định
-    // non-static inner record: COMPILE ERROR
-}
+if (obj instanceof Point(int x, int y) && x == y) { ... }
 ```
 
----
+Chi tiết ở [Pattern matching §4](pattern_matching.md#4-record-pattern-mo-record-ngay-trong-ieu-kien). Đây là lý do record, sealed interface và pattern matching thường đi cùng nhau ([Sealed classes](sealed_classes.md)).
 
-## How – Record và Serialization
+<span id="why-tai-sao-can-record"></span>
+<span id="when-khi-nao-dung-record"></span>
+<span id="compare-record-vs-class-vs-lombok"></span>
+<span id="trade-offs"></span>
 
-```java
-// Record implement Serializable
-public record UserDto(Long id, String name) implements Serializable {
-    @Serial private static final long serialVersionUID = 1L;
-}
+## 6. Record, class thường hay Lombok
 
-// Record không dùng readObject/writeObject thông thường
-// Deserialization gọi canonical constructor → validation được giữ nguyên!
-// Đây là ưu điểm lớn hơn class thông thường (class thường có thể bypass constructor khi deserialize)
+| | Record | Class thường | Lombok `@Value` / `@Data` |
+|---|---|---|---|
+| Là một phần của ngôn ngữ | Có (Java 16+) | Có | Không, cần annotation processor |
+| Bất biến | Nông, bắt buộc | Tùy bạn | `@Value`: nông; `@Data`: có setter |
+| Kế thừa | Không | Có | Có |
+| Field ngoài thành phần | Không | Có | Có |
+| Giải tuần tự hóa qua constructor | Có (§4) | Không | Không |
+| Dùng được trong record pattern | Có | Không | Không |
+| Accessor | `x()` | Tùy | `getX()` |
+
+**Không dùng record làm entity JPA.** Jakarta Persistence yêu cầu entity có constructor không tham số, không được `final`, và field persistent không được `final` ([Jakarta Persistence 3.1 §2.1](https://jakarta.ee/specifications/persistence/3.1/jakarta-persistence-spec-3.1.html)); record vi phạm cả ba. Record vẫn hợp làm DTO, kết quả truy vấn chỉ đọc (`select new OrderView(...)`, [JPA/Hibernate §4](../data/jpa_hibernate.md#4-n1-van-e-hieu-nang-so-mot)) và giá trị nhúng.
+
+<span id="real-world-usage-production"></span>
+<span id="1-requestresponse-dto"></span>
+<span id="2-domain-value-object"></span>
+<span id="3-event-domain-event-spring-event"></span>
+<span id="4-projection-spring-data-jpa"></span>
+<span id="5-ket-hop-voi-stream"></span>
+
+## 7. Dùng record ở đâu trong code thật
+
+- **DTO của API:** request, response. Jackson từ 2.12 đọc và ghi record qua constructor chuẩn (nên kiểm tra phiên bản thư viện bạn dùng).
+- **Giá trị miền:** `Money(long cents, String currency)`, `Email`, `Range`, với kiểm tra trong compact constructor.
+- **Sự kiện:** `OrderPlaced(String orderId, Instant at)`: bất biến và có `equals` sẵn là đúng thứ sự kiện cần.
+- **Khóa ghép:** `record Key(long tenantId, String code)` làm khóa `HashMap` thay cho chuỗi nối `tenantId + ":" + code`.
+- **Kết quả trung gian trong stream:** `record Total(String customer, long amount)` thay cho `Map.Entry` hay `Object[]`.
+
+## 8. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Hai record "giống nhau" không bằng nhau, `HashSet` chứa trùng | Thành phần là mảng (so địa chỉ) | Lab J18; đổi sang `List` hoặc ghi đè `equals`/`hashCode` |
+| Record "bất biến" bị đổi giá trị | Thành phần là collection hay mảng sửa được | Chép bằng `List.copyOf` trong compact constructor |
+| "field declaration must be static" | Thêm field instance vào record | Chuyển thành thành phần, hoặc dùng class |
+| Hibernate báo lỗi khi dùng record làm entity | Entity cần constructor không tham số, không `final` | Dùng class cho entity, record cho DTO |
+| Thư viện JSON không tạo được record | Thư viện cũ chỉ biết setter | Kiểm tra phiên bản hỗ trợ record |
+
+## 9. Tự giải thích theo Feynman
+
+1. Liệt kê năm thứ trình biên dịch sinh cho `record Point(int x, int y)`.
+2. Trong lab J18, vì sao hai `Tags` cùng nội dung mảng lại không bằng nhau? Sửa thế nào?
+3. Vì sao record an toàn hơn class thường khi giải tuần tự hóa?
+4. Đồng nghiệp muốn đổi entity `Customer` sang record cho gọn. Bạn trả lời gì?
+5. Một phát biểu sai: "record là bất biến, nên chia sẻ giữa các thread thoải mái". Đúng tới đâu?
+
+??? note "Đáp án"
+    1. Hai field `private final`, constructor chuẩn, hai accessor `x()` và `y()`, `equals`/`hashCode` theo mọi thành phần, `toString` dạng `Point[x=1, y=2]`; ngoài ra record ngầm `final` và kế thừa `Record` (lab J18).
+    2. `equals` sinh sẵn dùng `Objects.equals` cho thành phần kiểu tham chiếu, với mảng là so địa chỉ. Đổi thành phần sang `List` (kèm `List.copyOf`), hoặc ghi đè `equals`/`hashCode` bằng `Arrays.equals`/`Arrays.hashCode`.
+    3. Đặc tả serialization quy định record được tạo bằng constructor chuẩn khi đọc, nên kiểm tra trong compact constructor vẫn chạy (lab J18: constructor chạy 2 lần quanh một lần ghi rồi đọc). Class thường được tạo không qua constructor.
+    4. Không được: Jakarta Persistence yêu cầu entity có constructor không tham số, không `final`, field persistent không `final`; record vi phạm cả ba. Giữ entity là class, dùng record cho DTO hoặc kết quả truy vấn chỉ đọc.
+    5. Đúng với các field của record: chúng `final`, nên một record được tạo xong rồi công bố cho thread khác thấy đủ giá trị ([Java Memory Model §6](../jvm/java_memory_model.md#6-field-final)). Nhưng bất biến chỉ nông: nếu thành phần là `ArrayList` hay mảng, các thread vẫn có thể sửa và đọc chung object đó mà không có đồng bộ.
+
+**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+
+## 10. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-25-r9`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J18,J19
 ```
 
----
+- **J18** in `equals`/`toString`, lỗi của compact constructor, hai bất ngờ với thành phần mảng, số lần constructor chạy quanh serialization, và thông tin reflection.
+- **J19** kiểm `RecordField.java` (field instance) và `RecordOn11.java` (biên dịch với `--release 11`).
 
-## How – Record với Pattern Matching (Java 21)
+Tự thử thêm (chưa chạy trong lab): ghi một `Range(1, 5)` ra file, sửa byte của `hi` thành giá trị nhỏ hơn `lo`, rồi đọc lại để thấy `IllegalArgumentException`.
 
-> 💡 **Giải thích dễ hiểu — đóng gói bằng record, mở gói bằng pattern:**
-> Constructor gom nhiều giá trị thành một record; record pattern làm chiều ngược lại, lấy các component ra và đặt tên ngay tại chỗ kiểm tra kiểu. Giống đóng hàng vào hộp có nhãn rồi mở đúng từng ngăn mà không phải gọi `point.x()` và `point.y()` thủ công.
+!!! note "Java 11 khác gì"
+    Java 11 **không có** record: lab J19 biên dịch một record với `--release 11` và javac báo `records are not supported in -source 11`. Record là preview ở Java 14–15 và chính thức từ Java 16 ([JEP 395](https://openjdk.org/jeps/395)). Trên Java 11, viết class `final` với field `final` và tự sinh `equals`/`hashCode`/`toString` (IDE hoặc Lombok `@Value`); không có ngữ nghĩa giải tuần tự hóa qua constructor như §4.
 
-```java
-// Deconstruction pattern (Java 21)
-Object obj = new Point(3, 4);
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-if (obj instanceof Point(int x, int y)) { // deconstruct record!
-    System.out.println("x=" + x + ", y=" + y);
-}
+## 11. Học tiếp
 
-// Switch với record pattern
-String describe(Shape shape) {
-    return switch (shape) {
-        case Circle(double r) when r > 10 -> "Large circle r=" + r;
-        case Circle(double r)              -> "Circle r=" + r;
-        case Rectangle(double w, double h) -> "Rectangle " + w + "x" + h;
-    };
-}
-```
-
----
-
-## Why – Tại sao cần Record?
-
-| Bài toán | Record giải quyết |
-|---------|-----------------|
-| Boilerplate (constructor, equals, hashCode, toString) | Compiler tự sinh |
-| Vô tình mutate DTO | Components là `final` |
-| Anemic domain model với quá nhiều getter/setter | Value Object rõ ràng |
-| Validation bị bypass | Canonical constructor đảm bảo invariant |
-
----
-
-## When – Khi nào dùng Record?
-
-**Nên dùng:**
-- **DTO (Data Transfer Object)**: request/response body
-- **Value Object** trong DDD: `Money`, `Email`, `Address`
-- **Tuple / Pair**: trả về nhiều giá trị từ method
-- **Event**: `OrderCreatedEvent`, `UserRegisteredEvent`
-- **Configuration data**: immutable config object
-- **Query result / Projection**: kết quả JOIN phức tạp
-
-**Không nên dùng:**
-- Entity JPA (cần mutable, no-arg constructor, ID quản lý bởi Hibernate)
-- Class cần extend class khác
-- Class có state mutable theo business logic
-- Class cần nhiều custom behavior phức tạp (dùng class thường)
-
-> 💡 **Giải thích dễ hiểu — DTO tốt, JPA Entity thường không:**
-> DTO giống ảnh chụp dữ liệu tại một thời điểm nên rất hợp với record. JPA Entity lại giống hồ sơ đang được ORM theo dõi: ID và quan hệ có thể được gán muộn, lazy-loading có thể cần proxy, trạng thái thay đổi trong persistence context. Những yêu cầu đó xung đột với tính `final` và constructor đầy đủ của record.
-
----
-
-## Compare – Record vs Class vs Lombok
-
-| | Regular Class | Record | Lombok @Value |
-|--|-------------|--------|--------------|
-| Immutable | Thủ công | Tự động | Tự động |
-| Boilerplate | Nhiều | Không | Không |
-| Extends | Có | Không | Có |
-| Extra fields | Có | Không (chỉ static) | Có |
-| Validation | Constructor | Compact constructor | Constructor |
-| Pattern matching | Không | Có (Java 21) | Không |
-| Serialization | Có thể bypass constructor | Constructor được gọi | Có thể bypass |
-| JDK built-in | Không | Có | Không (cần dependency) |
-
----
-
-## Trade-offs
-
-| Ưu | Nhược |
-|----|-------|
-| Loại bỏ boilerplate | Không thể extend class |
-| Immutable by design | Không có extra instance fields |
-| Validation trong constructor | Accessor là `x()` không phải `getX()` (break JavaBeans convention) |
-| Serialization an toàn | Không dùng được làm JPA Entity |
-| Pattern matching (Java 21) | Chỉ tốt cho "data classes", không phải mọi class |
-
----
-
-## Real-world Usage (Production)
-
-### 1. Request/Response DTO
-```java
-// Spring MVC
-public record CreateUserRequest(
-    @NotBlank String name,
-    @Email String email,
-    @Min(0) @Max(150) int age
-) {}
-
-public record UserResponse(Long id, String name, String email, LocalDateTime createdAt) {
-    public static UserResponse from(User user) {
-        return new UserResponse(user.getId(), user.getName(),
-            user.getEmail(), user.getCreatedAt());
-    }
-}
-
-@PostMapping("/users")
-public ResponseEntity<UserResponse> create(@Valid @RequestBody CreateUserRequest req) {
-    User user = userService.create(req);
-    return ResponseEntity.status(201).body(UserResponse.from(user));
-}
-```
-
-### 2. Domain Value Object
-```java
-public record CustomerId(UUID value) {
-    public CustomerId {
-        Objects.requireNonNull(value);
-    }
-    public static CustomerId generate() { return new CustomerId(UUID.randomUUID()); }
-    public static CustomerId of(String uuidStr) { return new CustomerId(UUID.fromString(uuidStr)); }
-    @Override public String toString() { return value.toString(); }
-}
-
-// Dùng: type-safe, không thể nhầm customerId với orderId
-void processOrder(CustomerId customerId, OrderId orderId) { ... }
-// processOrder(orderId, customerId); // COMPILE ERROR – type-safe!
-```
-
-### 3. Event (Domain Event / Spring Event)
-```java
-public record OrderPlacedEvent(
-    OrderId orderId,
-    CustomerId customerId,
-    List<OrderItem> items,
-    Money totalAmount,
-    Instant occurredAt
-) {
-    public OrderPlacedEvent(OrderId orderId, CustomerId customerId,
-                             List<OrderItem> items, Money totalAmount) {
-        this(orderId, customerId, List.copyOf(items), totalAmount, Instant.now());
-    }
-}
-```
-
-### 4. Projection (Spring Data JPA)
-```java
-// Interface projection
-interface UserSummary {
-    Long getId();
-    String getName();
-}
-
-// Record projection (Spring Data 3.x+)
-public record UserSummary(Long id, String name) {}
-
-@Query("SELECT new com.example.UserSummary(u.id, u.name) FROM User u WHERE u.active = true")
-List<UserSummary> findActiveSummaries();
-```
-
-### 5. Kết hợp với Stream
-```java
-record ProductSales(String productId, String name, BigDecimal revenue) {}
-
-List<ProductSales> topProducts = orders.stream()
-    .flatMap(o -> o.getItems().stream())
-    .collect(Collectors.groupingBy(
-        OrderItem::getProductId,
-        Collectors.reducing(BigDecimal.ZERO, OrderItem::getSubtotal, BigDecimal::add)
-    ))
-    .entrySet().stream()
-    .map(e -> new ProductSales(e.getKey(), productCache.getName(e.getKey()), e.getValue()))
-    .sorted(Comparator.comparing(ProductSales::revenue).reversed())
-    .limit(10)
-    .toList();
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: **Sealed Classes (Java 17)**
->
-> Keyword: `sealed` + `permits`, `non-sealed`, `final` subtype, exhaustive switch, algebraic data types (ADT), sealed interface + record (sum type), pattern matching với sealed hierarchy
+- [Sealed classes](sealed_classes.md): giới hạn tập con của một interface, thường gồm các record.
+- [Pattern matching](pattern_matching.md): mở record ngay trong `switch`.
+- [Java Memory Model §6](../jvm/java_memory_model.md#6-field-final): field `final` và công bố an toàn.

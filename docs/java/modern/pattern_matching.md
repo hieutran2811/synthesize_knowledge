@@ -1,495 +1,284 @@
 ---
 title: "Pattern Matching (Java 16 → 21)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JLS SE 21 §14.11, §14.30, §15.20.2; JEP 361 (Java 14), 394 (16), 440 và 441 (21), 443 (preview 21), 456 (22); javac và HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J18, J19; khung \"Java 11 khác gì\""
+source_count: 13
 ---
+
 # Pattern Matching (Java 16 → 21)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Records](records.md), [Sealed classes](sealed_classes.md) · Học tiếp: [Collections internals](../core/collections_internals.md).
 
----
+**Bài này dành cho ai:** người đã viết chuỗi `if (x instanceof A) { A a = (A) x; ... } else if ...` và muốn biết Java 21 thay nó bằng gì, các luật mà trình biên dịch kiểm, và những chỗ vẫn có thể ném lỗi lúc chạy.
 
-## What – Pattern Matching là gì?
+**Học xong bạn làm được:**
 
-**Pattern Matching** *(so khớp mẫu — vừa kiểm tra "giá trị này có đúng hình dạng X không", vừa lấy luôn dữ liệu bên trong ra)* cho phép kiểm tra cấu trúc của một giá trị và **extract** *(bóc tách — lấy ra)* các thành phần từ nó trong một bước duy nhất — thay thế chuỗi `instanceof + cast + access` *(kiểm tra kiểu + ép kiểu + truy cập)*.
+1. Viết `instanceof` và `switch` có pattern, kể cả mở record và thêm điều kiện `when`.
+2. Hiểu ba luật trình biên dịch kiểm: phạm vi biến pattern, thứ tự nhãn (dominance) và tính đầy đủ.
+3. Xử lý `null` đúng cách, và biết khi nào dùng `switch` thay vì method đa hình.
 
-> 💡 **Giải thích dễ hiểu — Pattern Matching giống việc gì?**
-> Cách cũ giống khi bạn nhận một bưu kiện: (1) sờ nắn đoán "chắc là cái cốc" (`instanceof`), (2) mở hộp lấy ra và khẳng định "đúng là cốc" (`cast` — ép kiểu), (3) rồi mới cầm quai cốc dùng (`access`). Ba động tác rời rạc, dễ quên bước, dễ nhầm.
-> Pattern Matching gộp cả ba thành **một câu**: "nếu đây là cái cốc thì đưa luôn cái quai cho tôi". Ví von như **máy phân loại bưu kiện tự động**: vừa nhận diện món hàng, vừa mở ra lấy đúng thứ cần, trong một nhịp. Ít thao tác tay hơn → ít lỗi hơn.
+Đặc tả: [JLS SE 21 §14.30](https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.30) (pattern), [JEP 441](https://openjdk.org/jeps/441), [JEP 440](https://openjdk.org/jeps/440). Số đo lấy từ lab **J18** (`docs/java/labs/java/ModernLab.java`) và **J19**, lần chạy `t11-lab-2026-12-25-r9`.
 
-Java đã mở rộng dần qua nhiều phiên bản:
+<span id="what-pattern-matching-la-gi"></span>
 
-| Java | Tính năng |
-|------|----------|
-| 14 (preview) | Switch Expression (standard) |
-| 16 | `instanceof` Pattern (standard) |
-| 17 | Sealed Classes (standard) |
-| 21 | Switch Pattern Matching (standard), Record Deconstruction, Guarded Patterns, Null in Switch |
+## 1. Một pattern là "kiểm tra + lấy ra"
 
----
+Code kiểu cũ làm ba việc cho mỗi loại: kiểm kiểu, ép kiểu, đặt tên.
 
-## How – instanceof Pattern (Java 16)
-
-### Trước Java 16
 ```java
-Object obj = "Hello";
-
-// 3 bước: test → cast → use
-if (obj instanceof String) {
-    String s = (String) obj; // explicit cast
-    System.out.println(s.length());
+if (shape instanceof Circle) {
+    Circle c = (Circle) shape;          // ép kiểu lặp lại điều vừa kiểm
+    return Math.PI * c.r() * c.r();
 }
 ```
 
-### Java 16+: Pattern Variable
+Một **pattern** gộp cả ba: "nếu giá trị khớp hình dạng này thì đặt tên cho các phần của nó". Java có hai loại pattern:
+
+- **Type pattern:** `Circle c`: khớp nếu giá trị là `Circle`, rồi gán vào `c`.
+- **Record pattern:** `Point(int x, int y)`: khớp nếu là `Point`, rồi lấy luôn các thành phần ra `x`, `y` (§4).
+
+Pattern dùng được ở hai chỗ: sau `instanceof` (§2) và làm nhãn của `switch` (§3).
+
+<span id="how-instanceof-pattern-java-16"></span>
+<span id="truoc-java-16"></span>
+<span id="java-16-pattern-variable"></span>
+<span id="scope-cua-pattern-variable"></span>
+
+## 2. `instanceof` có pattern (Java 16)
+
 ```java
-// 1 bước: test + bind
-if (obj instanceof String s) {
-    System.out.println(s.length()); // s trong scope của if-block
-}
-
-// Kết hợp với điều kiện
-if (obj instanceof String s && s.length() > 5) {
-    System.out.println("Long string: " + s);
-}
-
-// Negation – s KHÔNG trong scope
-if (!(obj instanceof String s)) {
-    System.out.println("Not a string");
-} else {
-    System.out.println(s.toUpperCase()); // s có scope ở đây
+if (shape instanceof Circle c) {
+    return Math.PI * c.r() * c.r();
 }
 ```
 
-### Scope của Pattern Variable
-
-> 💡 **Giải thích dễ hiểu — "scope flow-sensitive" nghĩa là gì?**
-> **Pattern variable** *(biến mẫu — biến `s` được tạo ngay khi khớp `instanceof String s`)* chỉ "sống" ở những chỗ mà compiler **chắc chắn** phép khớp đã đúng. Đó gọi là **flow-sensitive scope** *(phạm vi phụ thuộc luồng chạy)*.
-> Ví von: `s` giống một **thẻ ra vào tạm** chỉ có hiệu lực khi bạn đã qua cửa kiểm tra "đúng là String". Với `&&` (và): nếu vế trái `instanceof String s` sai thì mạch dừng luôn (short-circuit), không ai đọc `s` nữa nên an toàn — `s` dùng được ở vế phải. Nhưng với `||` (hoặc): vế phải chạy **đúng khi vế trái sai**, tức đúng lúc `s` chưa được cấp thẻ → dùng `s` sẽ vô nghĩa, nên compiler báo lỗi ngay. Nói ngắn: bạn chỉ được cầm món đồ sau khi đã xác nhận nó tồn tại.
+Biến `c` chỉ tồn tại ở những chỗ chắc chắn đã khớp. Luật đó dựa vào luồng điều khiển ([JLS §6.3.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-6.html#jls-6.3.1)), nên các dạng sau đều hợp lệ:
 
 ```java
-// Scope flow-sensitive
-Object o = ...;
-if (o instanceof Integer i && i > 0) {
-    // i trong scope (short-circuit: nếu instanceof false, i không được bind)
-}
-
-if (o instanceof Integer i || i > 0) { // COMPILE ERROR – i có thể không được bind
-}
-
-// Pattern variable che giấu field cùng tên
-class Foo {
-    String name = "field";
-    void test(Object o) {
-        if (o instanceof String name) {
-            System.out.println(name); // pattern variable, không phải this.name!
-        }
-    }
-}
+if (obj instanceof String s && !s.isEmpty()) { ... }   // vế phải của && chỉ chạy khi vế trái đúng
+if (!(obj instanceof String s)) return;
+System.out.println(s.length());                         // tới đây chắc chắn obj là String
 ```
 
----
+Còn `obj instanceof String s || s.isEmpty()` là lỗi biên dịch: vế phải chạy đúng lúc **không** khớp, khi `s` chưa có giá trị.
 
-## How – Switch Expression (Java 14 standard)
+**Dễ nhầm:** `x instanceof Circle c` với `x` là `null` cho `false`, không ném lỗi: `instanceof` không bao giờ khớp `null`.
 
-### Arrow syntax – không fall-through
+<span id="how-switch-expression-java-14-standard"></span>
+<span id="arrow-syntax-khong-fall-through"></span>
+<span id="how-switch-pattern-matching-java-21"></span>
+<span id="type-patterns-trong-switch"></span>
+<span id="guarded-patterns-when-clause"></span>
+<span id="ordering-cua-patterns"></span>
+
+## 3. Pattern trong `switch` (Java 21)
+
+### 3.1 Nền tảng: switch expression (Java 14)
+
+Từ Java 14 ([JEP 361](https://openjdk.org/jeps/361)), `switch` có thể là một **biểu thức** trả về giá trị, với nhãn mũi tên `->` không rơi xuống nhãn sau (không *fall-through*):
+
 ```java
-// Trước: switch statement có fall-through
-int day = 3;
-String name;
-switch (day) {
-    case 1: name = "Mon"; break;
-    case 2: name = "Tue"; break;
-    // quên break → fall-through!
-    default: name = "Other";
-}
-
-// Java 14: switch expression với arrow
-String name = switch (day) {
-    case 1 -> "Mon";
-    case 2 -> "Tue";
-    case 3 -> "Wed";
-    case 4, 5 -> "Thu or Fri"; // multiple labels
-    default -> "Other";
-};
-
-// Với block body → dùng yield
-int result = switch (day) {
-    case 1, 7 -> 0; // weekend
+int days = switch (month) {
+    case FEBRUARY -> 28;
+    case APRIL, JUNE, SEPTEMBER, NOVEMBER -> 30;
     default -> {
-        int workHours = calculateHours(day);
-        yield workHours * 8; // yield thay vì return
+        log.debug("tháng dài");
+        yield 31;                         // khối nhiều lệnh dùng yield để trả giá trị
     }
 };
 ```
 
----
+`switch` dạng cũ với `case X:` vẫn rơi xuống nhãn sau nếu thiếu `break`; nên dùng dạng mũi tên cho code mới.
 
-## How – Switch Pattern Matching (Java 21)
+### 3.2 Nhãn là pattern
 
-### Type Patterns trong Switch
-```java
-sealed interface Shape permits Circle, Rectangle, Triangle {}
-record Circle(double radius) implements Shape {}
-record Rectangle(double w, double h) implements Shape {}
-record Triangle(double base, double height) implements Shape {}
-
-// Switch với type patterns
-double area(Shape shape) {
-    return switch (shape) {
-        case Circle c    -> Math.PI * c.radius() * c.radius();
-        case Rectangle r -> r.w() * r.h();
-        case Triangle t  -> 0.5 * t.base() * t.height();
-        // Không cần default – sealed là exhaustive
-    };
-}
-
-// Switch với non-sealed hierarchy – cần default
-double describe(Object obj) {
-    return switch (obj) {
-        case Integer i -> i * 1.0;
-        case Double d  -> d;
-        case String s  -> Double.parseDouble(s);
-        case null      -> 0.0;   // null handling (Java 21)
-        default        -> throw new IllegalArgumentException("Unsupported: " + obj.getClass());
-    };
-}
-```
-
-### Guarded Patterns (when clause)
-```java
-String classify(Object obj) {
-    return switch (obj) {
-        case Integer i when i < 0   -> "Negative int";
-        case Integer i when i == 0  -> "Zero";
-        case Integer i              -> "Positive int: " + i;
-        case String s when s.isEmpty() -> "Empty string";
-        case String s               -> "String: " + s;
-        case null                   -> "null";
-        default                     -> "Other: " + obj.getClass().getSimpleName();
-    };
-}
-```
-
-### Ordering của Patterns
-
-> 💡 **Giải thích dễ hiểu — vì sao "specific phải đứng trước general"?**
-> switch pattern xét case **từ trên xuống**, gặp case nào khớp trước thì dừng. Nếu bạn đặt case chung chung (`case Circle c` — mọi hình tròn) lên **trước** case cụ thể (`case Circle c when radius > 10`), thì case chung đã "vơ hết" mọi hình tròn, case cụ thể phía dưới **không bao giờ tới lượt** → compiler gọi đây là **dominance** *(sự "che phủ" — case trên nuốt hết case dưới)* và báo lỗi "unreachable".
-> Ví von: như **lưới lọc cá xếp chồng**. Muốn giữ lại cá to riêng thì phải để **lưới mắt to (lọc cá to) ở trên**, lưới mắt nhỏ ở dưới. Nếu đặt lưới mắt nhỏ lên trên, nó hứng hết mọi con cá, lưới to phía dưới thành vô dụng. Quy tắc: điều kiện **hẹp/đặc biệt** luôn xét trước, điều kiện **rộng/mặc định** để sau cùng.
+Java 21 ([JEP 441](https://openjdk.org/jeps/441)) cho `switch` trên **bất kỳ kiểu tham chiếu** nào, với nhãn là pattern và điều kiện `when`:
 
 ```java
-// Patterns được match theo thứ tự TỪ TRÊN XUỐNG
-// Specific phải đứng TRƯỚC general
-switch (shape) {
-    case Circle c when c.radius() > 100 -> "Giant";  // specific first
-    case Circle c when c.radius() > 10  -> "Large";
-    case Circle c                        -> "Small";  // general last
-    case Rectangle r                     -> "Rect";
-}
-
-// COMPILE ERROR: dominance – general trước specific
-switch (shape) {
-    case Circle c        -> "Circle";     // catches all circles
-    case Circle c when c.radius() > 10 -> "Large"; // unreachable! ERROR
-}
-```
-
----
-
-## How – Record Deconstruction Pattern (Java 21)
-
-```java
-record Point(int x, int y) {}
-record Line(Point start, Point end) {}
-
-Object obj = new Point(3, 4);
-
-// Record deconstruction: extract components trực tiếp
-if (obj instanceof Point(int x, int y)) {
-    System.out.println("x=" + x + ", y=" + y); // x, y bound trực tiếp
-}
-
-// Trong switch
-String describe(Object obj) {
-    return switch (obj) {
-        case Point(int x, int y) when x == 0 && y == 0 -> "Origin";
-        case Point(int x, int y) when x == 0           -> "Y-axis, y=" + y;
-        case Point(int x, int y) when y == 0            -> "X-axis, x=" + x;
-        case Point(int x, int y)                        -> "Point(" + x + "," + y + ")";
-        default -> "Unknown";
-    };
-}
-
-// Nested deconstruction
-String describeLine(Object obj) {
-    return switch (obj) {
-        case Line(Point(int x1, int y1), Point(int x2, int y2)) ->
-            "Line from (" + x1 + "," + y1 + ") to (" + x2 + "," + y2 + ")";
-        default -> "Not a line";
-    };
-}
-```
-
-### Deconstruction với var
-```java
-// var để tránh lặp type
-switch (shape) {
-    case Circle(var r)       -> Math.PI * r * r;
-    case Rectangle(var w, var h) -> w * h;
-}
-```
-
----
-
-## How – Null Handling trong Switch (Java 21)
-
-Trước Java 21: switch với null → `NullPointerException`.
-
-```java
-// Trước Java 21:
-String process(String s) {
-    if (s == null) return "null";
-    return switch (s) { // NullPointerException nếu s=null!
-        case "hello" -> "greeting";
+static String describe(Object o) {
+    return switch (o) {
+        case null -> "null";
+        case Point(int x, int y) when x == y -> "diagonal point " + x;
+        case Point(int x, int y) -> "point " + x + "," + y;
+        case String s -> "string of " + s.length();
         default -> "other";
     };
 }
-
-// Java 21: null case trong switch
-String process(String s) {
-    return switch (s) {
-        case null    -> "null";      // handle null tường minh
-        case "hello" -> "greeting";
-        default      -> "other";
-    };
-}
-
-// null + default cùng case
-return switch (s) {
-    case null, "UNKNOWN" -> "missing";
-    default -> s.toUpperCase();
-};
 ```
 
----
+**Lab J18** gọi hàm này với năm giá trị:
 
-## How – Unnamed Pattern `_` (Java 22 preview)
+```text
+pattern|diagonal point 3|point 1,2|string of 3|null|other
+```
+
+`new Point(3, 3)` khớp nhãn có `when x == y`; `new Point(1, 2)` không thỏa `when` nên đi tiếp tới nhãn `Point` thứ hai; `null` vào `case null`; `4.2` rơi vào `default`.
+
+### 3.3 Ba luật trình biên dịch kiểm
+
+**1. Nhãn được thử theo thứ tự viết**, và một nhãn không được bị nhãn đứng trước "che" hoàn toàn (*dominance*). Lab J19:
 
 ```java
-// Khi không cần binding variable, dùng _ (unnamed)
-switch (shape) {
-    case Circle _    -> "It's a circle";
-    case Rectangle _ -> "It's a rectangle";
-}
-
-// Deconstruction: bỏ qua một số components
-switch (point) {
-    case Point(_, int y) when y > 0 -> "Above x-axis"; // x không cần
-    case Point(int x, _) when x > 0 -> "Right of y-axis";
-    default -> "Other";
-}
+case CharSequence cs -> "chars";
+case String s -> "string";          // String luôn là CharSequence: không bao giờ tới được
 ```
 
----
-
-## Components – Pattern Types Tóm tắt
-
-| Pattern | Syntax | Mô tả |
-|---------|--------|-------|
-| Type pattern | `case Integer i` | Test type + bind |
-| Guarded pattern | `case Integer i when i > 0` | Type + điều kiện |
-| Record deconstruction | `case Point(int x, int y)` | Unpack record |
-| Nested deconstruction | `case Line(Point(int x, _), _)` | Unpack nested |
-| Null pattern | `case null` | Handle null |
-| Unnamed pattern | `case Circle _` | Match không bind |
-
----
-
-## Why – Tại sao Pattern Matching quan trọng?
-
-**Trước:**
-```java
-// Verbose, dễ quên cast hoặc null check
-void process(Object obj) {
-    if (obj instanceof String) {
-        String s = (String) obj;
-        if (s.length() > 5) { doSomething(s); }
-    } else if (obj instanceof Integer) {
-        Integer i = (Integer) obj;
-        if (i > 0) { doSomethingElse(i); }
-    } else if (obj == null) { handleNull(); }
-    else { handleOther(); }
-}
+```text
+Dominated.java:6: error: this case label is dominated by a preceding case label
 ```
 
-**Sau:**
-```java
-void process(Object obj) {
-    switch (obj) {
-        case String s when s.length() > 5  -> doSomething(s);
-        case String s                       -> doShort(s);
-        case Integer i when i > 0           -> doSomethingElse(i);
-        case null                           -> handleNull();
-        default                             -> handleOther();
-    }
-}
-```
+Quy tắc thực dụng: nhãn cụ thể trước, nhãn tổng quát sau; nhãn có `when` trước nhãn cùng kiểu không có `when`.
 
-Lợi ích:
-1. **Ít code hơn, ít lỗi hơn** (không quên cast, null check)
-2. **Exhaustiveness** với sealed → compiler check
-3. **Deconstruction** lấy data trực tiếp, không qua getter
-4. **Readable** hơn if-else chain
+**2. `switch` với pattern phải đầy đủ**: mọi giá trị có thể có của biểu thức đều phải khớp một nhãn. Trên `Object` thì cần `default`; trên sealed interface thì đủ nhãn cho mọi lớp con là được ([Sealed classes §4](sealed_classes.md#4-switch-ay-u-trinh-bien-dich-em-ho-ban), lab J19 `SealedMissing.java`).
 
----
+**3. Nhãn có `when` không tính vào tính đầy đủ.** Trình biên dịch không suy luận được nội dung điều kiện, nên `case Point p when p.x() > 0` cộng `case Point p when p.x() <= 0` vẫn chưa đủ: cần một nhãn `Point p` không điều kiện, hoặc `default`.
 
-## When – Khi nào dùng Pattern Matching?
+<span id="how-record-deconstruction-pattern-java-21"></span>
+<span id="deconstruction-voi-var"></span>
 
-| Tình huống | Giải pháp |
-|-----------|----------|
-| Xử lý nhiều kiểu object khác nhau | Switch pattern |
-| Domain model có hierarchy rõ ràng | Sealed + switch |
-| Extract data từ record/object | Deconstruction |
-| Validate + access cùng lúc | Guarded pattern |
-| Thay thế Visitor Pattern | Switch expression |
-| AST traversal | Nested deconstruction |
+## 4. Record pattern: mở record ngay trong điều kiện
 
----
-
-## Compare – Pattern Matching vs Visitor Pattern
+Record công khai các thành phần của nó ([Records §5](records.md#5-record-va-pattern-matching)), nên pattern có thể lấy chúng ra trực tiếp, và lồng nhau được ([JEP 440](https://openjdk.org/jeps/440)):
 
 ```java
-// Visitor Pattern (truyền thống)
-interface ShapeVisitor<T> {
-    T visitCircle(Circle c);
-    T visitRectangle(Rectangle r);
-}
-class AreaCalculator implements ShapeVisitor<Double> {
-    public Double visitCircle(Circle c) { return Math.PI * c.radius() * c.radius(); }
-    public Double visitRectangle(Rectangle r) { return r.w() * r.h(); }
-}
+record Point(int x, int y) {}
+record Line(Point from, Point to) {}
 
-// Pattern Matching (modern)
-double area(Shape shape) {
-    return switch (shape) {
-        case Circle c    -> Math.PI * c.radius() * c.radius();
-        case Rectangle r -> r.w() * r.h();
-    };
+static boolean isVertical(Object o) {
+    return o instanceof Line(Point(var x1, var y1), Point(var x2, var y2)) && x1 == x2;
 }
 ```
 
-| | Visitor Pattern | Pattern Matching |
-|--|----------------|-----------------|
-| Thêm operation | Thêm Visitor class | Thêm method |
-| Thêm subtype | Sửa mọi Visitor | Compiler báo lỗi (sealed) |
-| Code | Nhiều boilerplate | Ngắn gọn |
-| Type safety | Có | Có (+ compiler check) |
-| Nested structure | Phức tạp | Elegant |
+`var` để trình biên dịch tự suy kiểu thành phần. Record pattern gọi **accessor** của record để lấy giá trị, nên nếu bạn ghi đè accessor và nó ném exception, việc khớp pattern ném `MatchException` bọc exception đó (theo JEP 441; lab chưa thử).
 
----
+**Dễ nhầm:** một record pattern không bao giờ khớp `null` (chính record là `null`), nhưng **thành phần** bên trong có thể là `null`, và việc nó có khớp hay không tùy pattern lồng. Lab J18 thử với `record Box(Object o)` và `record SBox(CharSequence c)`, cả hai chứa thành phần `null`:
 
-## Trade-offs
+| Pattern | Khớp? | Vì sao |
+|---|---|---|
+| `Box(Object o)`, `SBox(CharSequence c)` | Có, với `o`/`c` là `null` | Pattern lồng bao trọn kiểu khai báo của thành phần |
+| `Box(var o)` | Có | `var` luôn bao trọn |
+| `Box(String x)`, `SBox(String x)` | **Không** | Pattern lồng thu hẹp kiểu, phải kiểm kiểu, và `null` không qua được kiểm tra đó |
 
-| Ưu | Nhược |
-|----|-------|
-| Ngắn gọn, ít cast | Yêu cầu Java 21+ cho đầy đủ tính năng |
-| Compiler exhaustiveness check | Không quen với OOP thuần túy |
-| Deconstruction tiện lợi | Guard conditions có thể phức tạp |
-| Null safety tường minh | Learning curve nếu migrate codebase cũ |
+Hệ quả: `case Line(Point from, Point to) -> to.x()` có thể nhận `to == null` và ném `NullPointerException` trong thân nhãn, vì `Point to` bao trọn kiểu thành phần `Point`. Nếu thành phần có thể `null`, kiểm nó trong `when` hoặc trong thân.
 
----
+<span id="how-null-handling-trong-switch-java-21"></span>
 
-## Real-world Usage (Production)
+## 5. `null` trong `switch`
 
-### 1. Domain Event Processing
-```java
-sealed interface DomainEvent permits UserRegistered, OrderPlaced, PaymentProcessed {}
-record UserRegistered(String userId, String email) implements DomainEvent {}
-record OrderPlaced(String orderId, String userId, BigDecimal amount) implements DomainEvent {}
-record PaymentProcessed(String paymentId, String orderId, boolean success) implements DomainEvent {}
+`switch` truyền thống ném `NullPointerException` khi giá trị là `null`, và `switch` với pattern giữ hành vi đó trừ khi có `case null`. **Lab J18:** `switch` đầy đủ trên sealed `Shape` nhưng không có `case null`, gọi với `null`:
 
-@EventListener
-void handleEvent(DomainEvent event) {
-    switch (event) {
-        case UserRegistered(var id, var email) -> {
-            emailService.sendWelcome(email);
-            analyticsService.trackRegistration(id);
-        }
-        case OrderPlaced(var orderId, var userId, var amount) when amount.compareTo(BigDecimal.valueOf(1000)) > 0 -> {
-            notificationService.alertHighValueOrder(orderId, amount);
-            orderService.process(orderId);
-        }
-        case OrderPlaced(var orderId, _, _) -> orderService.process(orderId);
-        case PaymentProcessed(_, var orderId, true) -> orderService.confirm(orderId);
-        case PaymentProcessed(var paymentId, var orderId, false) -> {
-            orderService.cancel(orderId, "Payment failed");
-            paymentService.refund(paymentId);
-        }
-    }
-}
+```text
+switch|null_without_case_null=NullPointerException
 ```
 
-### 2. JSON/Config Parsing
-```java
-sealed interface JsonValue permits JsonObject, JsonArray, JsonString, JsonNumber, JsonBool, JsonNull {}
-record JsonObject(Map<String, JsonValue> fields) implements JsonValue {}
-record JsonArray(List<JsonValue> elements) implements JsonValue {}
-record JsonString(String value) implements JsonValue {}
-record JsonNumber(double value) implements JsonValue {}
-record JsonBool(boolean value) implements JsonValue {}
-record JsonNull() implements JsonValue {}
+Có `case null` (như `describe` ở §3.2) thì `null` được xử lý như mọi giá trị khác. Có thể gộp: `case null, default -> "khác"`.
 
-String toJavaString(JsonValue json) {
-    return switch (json) {
-        case JsonString(var s) -> "\"" + s + "\"";
-        case JsonNumber(var n) -> n % 1 == 0 ? String.valueOf((long)n) : String.valueOf(n);
-        case JsonBool(var b)   -> String.valueOf(b);
-        case JsonNull ignored  -> "null";
-        case JsonArray(var els) ->
-            "[" + els.stream().map(this::toJavaString).collect(joining(", ")) + "]";
-        case JsonObject(var fields) ->
-            "{" + fields.entrySet().stream()
-                .map(e -> "\"" + e.getKey() + "\": " + toJavaString(e.getValue()))
-                .collect(joining(", ")) + "}";
-    };
-}
+Lựa chọn đúng tùy ý đồ: nếu `null` không bao giờ hợp lệ ở đó, để `NullPointerException` nổ sớm là đúng; nếu `null` mang nghĩa ("chưa có"), viết `case null` để nghĩa đó hiện rõ trong code.
+
+<span id="how-unnamed-pattern-_-java-22-preview"></span>
+<span id="components-pattern-types-tom-tat"></span>
+
+## 6. Biến không tên `_`
+
+Khi không cần một thành phần, Java 22 cho viết `_` ([JEP 456](https://openjdk.org/jeps/456)): `case Line(Point(var x, _), _) -> x`. Trên **Java 21**, đây là tính năng preview ([JEP 443](https://openjdk.org/jeps/443)), cần `--enable-preview` khi biên dịch và chạy; không nên dùng trong code production chạy trên 21.
+
+Tóm tắt các loại pattern trên Java 21:
+
+| Pattern | Ví dụ | Khớp `null`? |
+|---|---|---|
+| Type pattern | `String s` | Không |
+| Record pattern | `Point(int x, int y)` | Không |
+| Pattern lồng bao trọn kiểu thành phần (`var`, hoặc đúng kiểu khai báo) | `Point(var x, var y)`, `Box(Object o)` | Thành phần: có (lab J18, §4) |
+| Pattern lồng thu hẹp kiểu | `Box(String x)` | Thành phần: không |
+| `case null` | `case null ->` | Chỉ `null` |
+| `default` | `default ->` | Không (trừ khi viết `case null, default`) |
+
+<span id="why-tai-sao-pattern-matching-quan-trong"></span>
+<span id="when-khi-nao-dung-pattern-matching"></span>
+<span id="compare-pattern-matching-vs-visitor-pattern"></span>
+<span id="trade-offs"></span>
+
+## 7. `switch` với pattern hay method đa hình
+
+Pattern matching không thay đa hình. Hai cách tổ chức code ngược chiều nhau:
+
+| | Method đa hình (`shape.area()`) | `switch` với pattern |
+|---|---|---|
+| Code cho một thao tác | Rải trong mỗi lớp | Một chỗ |
+| Thêm loại mới | Viết một lớp, không chạm code cũ | Sửa mọi `switch` (trình biên dịch chỉ chỗ, nếu sealed) |
+| Thêm thao tác mới | Sửa mọi lớp | Viết một method, không chạm lớp nào |
+| Hợp với | Hành vi thuộc về đối tượng, cây kế thừa mở | Dữ liệu đơn giản (record), tập loại đóng (sealed), thao tác nằm ngoài miền (định dạng, ánh xạ, xuất báo cáo) |
+
+Quy tắc thực dụng: nếu thao tác là "bản chất" của đối tượng (hình tính diện tích), để nó là method; nếu thao tác là việc của tầng khác nhìn vào dữ liệu (chuyển sự kiện thành JSON, ánh xạ kết quả sang HTTP status), dùng `switch`.
+
+<span id="real-world-usage-production"></span>
+<span id="1-domain-event-processing"></span>
+<span id="2-jsonconfig-parsing"></span>
+<span id="3-error-handling-pipeline"></span>
+
+Ba chỗ dùng thường gặp: xử lý sự kiện miền (`switch` trên sealed `OrderEvent`), ánh xạ kết quả thành phản hồi HTTP (`case Approved a -> 200; case Declined d -> 402; ...`), và duyệt cây dữ liệu đã parse (JSON, cấu hình) mà các nút là record.
+
+## 8. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Phạm vi biến pattern theo luồng điều khiển | JLS §6.3.1 | Dùng được `!(x instanceof T t)` rồi return sớm | Luật phạm vi khó đoán hơn khối `{}` |
+| `switch` pattern phải đầy đủ | JEP 441 | Không có nhánh bị quên lặng lẽ | Phải viết `default` khi switch trên kiểu mở |
+| Giữ `NullPointerException` khi không có `case null` | JEP 441 | Tương thích với `switch` cũ; `null` không lọt vào `default` | Phải nhớ viết `case null` khi `null` hợp lệ |
+| Kiểm tra dominance | JEP 441 | Nhãn chết là lỗi biên dịch (lab J19) | Thứ tự nhãn trở thành có nghĩa |
+| Record pattern dùng accessor | JEP 440 | Mở được record mà không lộ field | Accessor ném lỗi thì khớp pattern ném `MatchException` |
+
+## 9. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| "this case label is dominated by a preceding case label" | Nhãn tổng quát đứng trước nhãn cụ thể | Lab J19; đảo thứ tự |
+| "the switch expression does not cover all possible input values" | Thiếu nhãn, hoặc chỉ có nhãn kèm `when` | Thêm nhãn không điều kiện hoặc `default` |
+| `NullPointerException` ở dòng `switch` | Không có `case null` | Lab J18 |
+| "cannot find symbol" cho biến pattern ngay sau `\|\|` | Phạm vi biến pattern | Đổi điều kiện, hoặc tách `if` |
+| `MatchException` | Lớp con mới của sealed chưa được biên dịch lại, hoặc accessor ném lỗi | Biên dịch lại; xem `getCause()` |
+| "patterns in switch statements are not supported in -source 17" | Đang biên dịch với `--release` dưới 21 | Lab J19; nâng `--release` |
+
+## 10. Tự giải thích theo Feynman
+
+1. Trong lab J18, vì sao `new Point(1, 2)` không vào nhãn `diagonal point` mà vào nhãn `point`?
+2. Vì sao `case CharSequence cs` đứng trước `case String s` là lỗi biên dịch, còn đảo lại thì được?
+3. `if (!(obj instanceof String s)) return; s.length();` hợp lệ. Giải thích vì sao trình biên dịch cho dùng `s` ở dòng sau.
+4. Bạn có hai nhãn `case Point p when p.x() >= 0` và `case Point p when p.x() < 0`. Về toán thì đã đủ, vì sao javac vẫn báo thiếu?
+5. Một phát biểu sai: "pattern matching thay được hết đa hình". Khi nào method đa hình vẫn tốt hơn?
+
+??? note "Đáp án"
+    1. Nhãn được thử theo thứ tự. Nhãn đầu là `Point(int x, int y) when x == y`: `Point(1, 2)` khớp hình dạng nhưng `when` sai, nên đi tiếp tới nhãn `Point(int x, int y)` không điều kiện.
+    2. Mọi `String` đều là `CharSequence`, nên nhãn `String s` đứng sau không bao giờ tới được: nó bị nhãn trước che hoàn toàn (lab J19: "dominated by a preceding case label"). Đảo lại thì `String` được bắt trước, các `CharSequence` khác rơi xuống nhãn sau.
+    3. Phạm vi biến pattern theo luồng điều khiển: nếu không khớp thì method đã `return`, nên ở dòng sau chắc chắn đã khớp và `s` đã có giá trị.
+    4. Nhãn có `when` không tính vào tính đầy đủ, vì trình biên dịch không suy luận nội dung điều kiện. Thêm một nhãn `case Point p` không điều kiện (hoặc đổi nhãn thứ hai thành không điều kiện).
+    5. Khi thao tác là bản chất của đối tượng và cây kế thừa còn mở: thêm loại mới chỉ cần thêm một lớp, không phải sửa mọi `switch`. `switch` hợp với thao tác nằm ngoài đối tượng trên một tập loại đóng.
+
+**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+
+## 11. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-25-r9`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J18,J19
 ```
 
-### 3. Error Handling Pipeline
-```java
-sealed interface AppError permits NotFoundError, ValidationError, AuthError, SystemError {}
-record NotFoundError(String resource, String id) implements AppError {}
-record ValidationError(Map<String, String> violations) implements AppError {}
-record AuthError(String message) implements AppError {}
-record SystemError(String message, Throwable cause) implements AppError {}
+- **J18** chạy `describe` với năm giá trị, kiểm `NullPointerException` khi thiếu `case null`, và năm phép khớp thành phần `null` ở §4.
+- **J19** biên dịch `Dominated.java` (nhãn bị che) và `SwitchPatternOn17.java` với `--release 17` (bị từ chối) và với 21 (biên dịch được).
 
-ResponseEntity<?> toHttpResponse(AppError error) {
-    return switch (error) {
-        case NotFoundError(var res, var id) ->
-            ResponseEntity.status(404).body(Map.of("error", res + " not found: " + id));
-        case ValidationError(var violations) ->
-            ResponseEntity.status(400).body(Map.of("violations", violations));
-        case AuthError(var msg) ->
-            ResponseEntity.status(401).body(Map.of("error", msg));
-        case SystemError(var msg, _) -> {
-            log.error("System error: {}", msg, error.cause());
-            yield ResponseEntity.status(500).body(Map.of("error", "Internal server error"));
-        }
-    };
-}
-```
+Tự thử thêm (chưa chạy trong lab): viết một record ghi đè accessor để ném exception, khớp nó bằng record pattern và in `getCause()` của `MatchException`.
 
----
+!!! note "Java 11 khác gì"
+    Trên Java 11 không có tính năng nào trong bài: switch expression chính thức từ 14 ([JEP 361](https://openjdk.org/jeps/361)), `instanceof` có pattern từ 16 ([JEP 394](https://openjdk.org/jeps/394)), pattern trong `switch` và record pattern từ 21 ([JEP 441](https://openjdk.org/jeps/441), [JEP 440](https://openjdk.org/jeps/440)). Lab J19 xác nhận mốc 21: cùng một `switch` có pattern bị javac từ chối với `--release 17` và biên dịch được với 21. Trên Java 11, dùng `instanceof` kèm ép kiểu, hoặc mẫu Visitor ([Sealed classes §5](sealed_classes.md#5-thay-cho-mau-visitor)).
 
-## Ghi chú – Chủ đề tiếp theo
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-> Tiếp theo: **Virtual Threads (Java 21 – Project Loom)**
->
-> Keyword: Platform thread vs Virtual thread, carrier thread, continuation, ForkJoinPool scheduler, thread-per-request vs reactive, structured concurrency (`StructuredTaskScope`), pinning (synchronized block trong virtual thread), `Thread.ofVirtual()`, `Executors.newVirtualThreadPerTaskExecutor()`
+## 12. Học tiếp
+
+- [Sealed classes](sealed_classes.md): tập loại đóng làm `switch` đầy đủ.
+- [Records](records.md): kiểu dữ liệu mà record pattern mở ra.

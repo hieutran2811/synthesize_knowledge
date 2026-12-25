@@ -1,0 +1,127 @@
+{
+ "batch": "T11 Java wave B, batch 1 (generics, lambda, streams, records, sealed_classes, pattern_matching)",
+ "date": "2026-12-25",
+ "lab_run": "artifacts/runs/t11-lab-2026-12-25-r9 (J15-J19); r8 is the earlier run before adding nested-null and StrictComparable checks",
+ "claims": [
+  {
+   "doc": "core/generics.md",
+   "claim": "List<String> and List<Integer> share one runtime class; raw add succeeds; read as Object succeeds; read as String throws CCE at the read line (27), not the add line (22)",
+   "evidence": "J15 r9"
+  },
+  {
+   "doc": "core/generics.md",
+   "claim": "javac generates a synthetic bridge compareTo(Object); declared field keeps generic signature",
+   "evidence": "J15 r9"
+  },
+  {
+   "doc": "core/generics.md",
+   "claim": "Generic invariance and LocalDate vs <T extends Comparable<T>> are compile errors",
+   "evidence": "J19 r9 (Invariance.java, StrictComparable.java)"
+  },
+  {
+   "doc": "core/generics.md",
+   "claim": "Raw types are a concession to legacy compatibility; reifiable type definition",
+   "evidence": "JLS SE 21 §4.8, §4.7 (text checked)"
+  },
+  {
+   "doc": "core/lambda.md",
+   "claim": "Non-capturing lambda evaluates to the same instance; capturing to a new one; lambda class is hidden",
+   "evidence": "J16 r9"
+  },
+  {
+   "doc": "core/lambda.md",
+   "claim": "Escaping capturing lambda: 16 bytes per evaluation; local capturing lambda: 0 bytes after warmup, 16 bytes with -XX:-DoEscapeAnalysis; first round ~1.7 MB",
+   "evidence": "J16 r9"
+  },
+  {
+   "doc": "core/lambda.md",
+   "claim": "Identity of a lambda evaluation is unpredictable",
+   "evidence": "JLS §15.27.4 (text checked)"
+  },
+  {
+   "doc": "core/lambda.md",
+   "claim": "java.util.function has 43 interfaces; JEP 371 lists LambdaMetafactory as a hidden-class user; var in lambda params since 11 (JEP 323)",
+   "evidence": "javadoc count; JEP 371, 323 text"
+  },
+  {
+   "doc": "core/streams.md",
+   "claim": "findFirst after map/filter calls map 7 times on 1M elements; with sorted() 1,000,000 times",
+   "evidence": "J17 r9"
+  },
+  {
+   "doc": "core/streams.md",
+   "claim": "Boxed sum of 10M allocates 479,996,832 bytes (~48 B/element), IntStream 240 bytes",
+   "evidence": "J17 r9"
+  },
+  {
+   "doc": "core/streams.md",
+   "claim": "toMap duplicate key IllegalStateException message; Stream.toList unmodifiable; Collectors.toList no guarantees",
+   "evidence": "J17 r9; Collectors and Stream javadoc text"
+  },
+  {
+   "doc": "core/streams.md",
+   "claim": "parallel forEach(list::add) lost 57-66% in 4 of 5 runs and threw AIOOBE once; collect exact",
+   "evidence": "J17 r9"
+  },
+  {
+   "doc": "core/streams.md",
+   "claim": "4 CPUs: 1,000 elements parallel 5-9x slower; 10M about 3.6x faster",
+   "evidence": "J17 r9 (no JMH, ratios only)"
+  },
+  {
+   "doc": "core/streams.md",
+   "claim": "Stream.toList missing with --release 11",
+   "evidence": "J19 r9 (ToListOn11.java)"
+  },
+  {
+   "doc": "modern/records.md",
+   "claim": "generated equals/hashCode/toString; record final, extends Record; compact ctor rejects; array component compared by reference and mutable",
+   "evidence": "J18 r9"
+  },
+  {
+   "doc": "modern/records.md",
+   "claim": "Deserialization invokes the canonical constructor (ctor count 2 around write+read)",
+   "evidence": "J18 r9; Serialization spec §1.13 text"
+  },
+  {
+   "doc": "modern/records.md",
+   "claim": "Records cannot be JPA entities (no-arg ctor, not final, no final persistent fields)",
+   "evidence": "Jakarta Persistence 3.1 §2.1 text"
+  },
+  {
+   "doc": "modern/records.md",
+   "claim": "Jackson supports java.lang.Record from 2.12",
+   "evidence": "Jackson 2.12 release notes"
+  },
+  {
+   "doc": "modern/sealed_classes.md",
+   "claim": "isSealed and permitted subclasses; missing case is a compile error",
+   "evidence": "J18, J19 r9 (SealedMissing.java)"
+  },
+  {
+   "doc": "modern/sealed_classes.md",
+   "claim": "Unmatched value in a pattern switch throws MatchException (separate compilation case not run)",
+   "evidence": "JEP 441 text"
+  },
+  {
+   "doc": "modern/sealed_classes.md",
+   "claim": "permits classes must be in same module, or same package if unnamed module",
+   "evidence": "JLS §8.1.1.2 text"
+  },
+  {
+   "doc": "modern/pattern_matching.md",
+   "claim": "describe() outputs, dominance error, --release 17 rejects switch patterns, compiles on 21",
+   "evidence": "J18, J19 r9"
+  },
+  {
+   "doc": "modern/pattern_matching.md",
+   "claim": "Nested type pattern matches a null component only when unconditional for the component type",
+   "evidence": "J18 r9 (nested_null)"
+  },
+  {
+   "doc": "modern/pattern_matching.md",
+   "claim": "Unnamed _ is preview in 21 (JEP 443), final in 22 (JEP 456); records 16, sealed 17, instanceof pattern 16, switch expressions 14, switch patterns and record patterns 21",
+   "evidence": "JEP pages (release fields checked)"
+  }
+ ]
+}
