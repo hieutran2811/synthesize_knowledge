@@ -1,0 +1,120 @@
+{
+ "batch": "T11 Java wave A batch 2 (concurrency, virtual threads, collections internals, exceptions)",
+ "date": "2026-12-25",
+ "runs": {
+  "r5": "J8, J9, J10 (4 CPUs)",
+  "manual": "helpful NPE check: java -XX:+PrintFlagsFinal and a null deref in temurin 21 and 11 containers (not stored as a run)"
+ },
+ "claims": [
+  {
+   "doc": "virtual_threads",
+   "claim": "10,000 x 100 ms sleeps: 200-thread pool 5,034 ms vs virtual threads 141 ms",
+   "evidence": "lab J5 r1"
+  },
+  {
+   "doc": "virtual_threads",
+   "claim": "Pinning in synchronized: 200 x 100 ms on 2 carriers = 10,009 ms; ReentrantLock 100 ms; tracePinnedThreads reports it",
+   "evidence": "lab J5 r1; JEP 444"
+  },
+  {
+   "doc": "virtual_threads",
+   "claim": "Scheduler parallelism = availableProcessors, maxPoolSize = max(parallelism, 256)",
+   "evidence": "VirtualThread.java jdk-21.0.13+9"
+  },
+  {
+   "doc": "virtual_threads",
+   "claim": "JDK 24 removes most synchronized pinning",
+   "evidence": "JEP 491"
+  },
+  {
+   "doc": "virtual_threads",
+   "claim": "spring.threads.virtual.enabled (Spring Boot 3.2, Java 21+)",
+   "evidence": "Spring Boot 3.2 reference"
+  },
+  {
+   "doc": "virtual_threads",
+   "claim": "Structured concurrency preview in 21; scoped values preview",
+   "evidence": "JEP 453, JEP 446"
+  },
+  {
+   "doc": "concurrency",
+   "claim": "ThreadPoolExecutor 3-step execute; unbounded queue never exceeds core (largest 2, 5,005 ms); bounded queue grows to max and rejects 30; SynchronousQueue rejects 40",
+   "evidence": "ThreadPoolExecutor.java; lab J8 r5"
+  },
+  {
+   "doc": "concurrency",
+   "claim": "commonPool parallelism = CPUs - 1 (min 1): 3 on 4 CPUs",
+   "evidence": "ForkJoinPool.java line ~2767; lab J8 r5"
+  },
+  {
+   "doc": "concurrency",
+   "claim": "get-then-put on CHM creates 3,168-3,861 values for 2,000 keys; computeIfAbsent exactly 2,000",
+   "evidence": "lab J9 r5; ConcurrentHashMap javadoc"
+  },
+  {
+   "doc": "concurrency",
+   "claim": "Monitor deadlock detected by ThreadMXBean (2 threads BLOCKED)",
+   "evidence": "lab J9 r5"
+  },
+  {
+   "doc": "concurrency_advanced",
+   "claim": "LongAdder 184-221 ms vs AtomicLong 519-697 ms (8 threads x 5M, 4 CPUs); synchronized 358-1,662 ms",
+   "evidence": "lab J9 r5"
+  },
+  {
+   "doc": "collections_internals",
+   "claim": "hash spreading h ^ (h>>>16); capacity 16, load factor 0.75; TREEIFY 8, UNTREEIFY 6, MIN_TREEIFY_CAPACITY 64",
+   "evidence": "HashMap.java jdk-21.0.13+9"
+  },
+  {
+   "doc": "collections_internals",
+   "claim": "Resize sequence size13->32, 25->64 ...; presized 267 -> table 512 for 200 entries",
+   "evidence": "lab J10 r5"
+  },
+  {
+   "doc": "collections_internals",
+   "claim": "Treeify at 11th key (default) / 9th key (presized 64); Comparable lookup ~1.3 ms vs ~1,100 ms",
+   "evidence": "lab J1 r1"
+  },
+  {
+   "doc": "collections_internals",
+   "claim": "ArrayList capacities 0,10,15,22,33,49,73,109,163,244; grow by oldCapacity>>1",
+   "evidence": "lab J10 r5; ArrayList.java"
+  },
+  {
+   "doc": "collections_internals",
+   "claim": "LinkedList get(middle) x2000: 94-104 ms vs ArrayList 6-166 us",
+   "evidence": "lab J10 r5"
+  },
+  {
+   "doc": "collections_internals",
+   "claim": "Removing second-to-last in for-each: no CME, last element skipped ([1;2;4])",
+   "evidence": "lab J10 r5; CME javadoc best-effort"
+  },
+  {
+   "doc": "collections_internals",
+   "claim": "List.of disallows null; Set.of/Map.of iteration order unspecified; sequenced collections in 21",
+   "evidence": "List javadoc; JEP 431"
+  },
+  {
+   "doc": "exceptions",
+   "claim": "Checked exception definition",
+   "evidence": "JLS SE 21 §11.1.1"
+  },
+  {
+   "doc": "exceptions",
+   "claim": "return in finally replaces try outcome; try-with-resources closes in reverse order, suppressed exceptions",
+   "evidence": "JLS §14.20.2, §14.20.3; Throwable javadoc"
+  },
+  {
+   "doc": "exceptions",
+   "claim": "Stack trace capture ~2.6x cost at depth 50 (2,263-2,331 ns vs 839-895 ns)",
+   "evidence": "lab J6 r1"
+  },
+  {
+   "doc": "exceptions",
+   "claim": "Helpful NPE on by default on JDK 21 (ShowCodeDetailsInExceptionMessages=true, message names <local1> without -g); JDK 11 plain NPE",
+   "evidence": "manual run 2026-12-25 in temurin 21/11 containers; JEP 358"
+  }
+ ]
+}

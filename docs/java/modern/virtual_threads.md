@@ -1,487 +1,222 @@
 ---
 title: "Virtual Threads – Project Loom (Java 21)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 1
+version_scope: "JDK 21 (Eclipse Temurin 21.0.13, Linux x64, container 2 CPU / 2 GB); JEP 444; hành vi pinning theo JDK 21, đã đổi ở JDK 24 (JEP 491); Spring Boot 3.2+"
+source_count: 6
 ---
+
 # Virtual Threads – Project Loom (Java 21)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Concurrency](../core/concurrency.md), [Runtime Data Areas §2](../jvm/runtime_data_areas.md) · Học tiếp: [Concurrency nâng cao](../core/concurrency_advanced.md), [JDBC](../data/jdbc.md).
 
----
+**Bài này dành cho ai:** người đang chạy dịch vụ "một request một thread" (Spring MVC, JDBC) và cân nhắc bật virtual thread, hoặc đã bật và thấy throughput không tăng như kỳ vọng.
 
-## What – Virtual Threads là gì?
+**Học xong bạn làm được:**
 
-**Virtual Threads** *(luồng ảo)* — chính thức từ Java 21, preview ở Java 19–20 — là **lightweight threads** *(luồng nhẹ)* được JVM lập lịch, thay vì gắn cố định mỗi Java thread với một OS thread *(luồng hệ điều hành)*. Nhờ chi phí thấp, một JVM có thể duy trì số lượng virtual thread rất lớn cho các tác vụ đồng thời thiên về I/O.
+1. Giải thích virtual thread khác platform thread ở đâu, và vì sao nó chỉ giúp code **chờ** (I/O), không giúp code **tính**.
+2. Nhận ra pinning trên JDK 21 và sửa nó.
+3. Quyết định bật virtual thread cho một dịch vụ cụ thể, biết phải đổi gì đi kèm (pool kết nối, `ThreadLocal`, giới hạn đồng thời).
 
-> 💡 **Giải thích dễ hiểu — nhiều khách, ít nhân viên phục vụ:**
-> Platform thread giống mỗi khách phải giữ riêng một nhân viên kể cả lúc đang chờ bếp. Virtual thread giống phiếu yêu cầu của khách: khi một yêu cầu chờ database hoặc mạng, JVM cất trạng thái của nó và để số ít **carrier thread** *(luồng vận chuyển)* phục vụ yêu cầu khác. Virtual thread không làm CPU mạnh hơn; nó chủ yếu tránh lãng phí OS thread trong thời gian chờ I/O.
+Đặc tả: [JEP 444](https://openjdk.org/jeps/444) (chính thức từ JDK 21). Số đo lấy từ lab **J5** (`docs/java/labs/java/VthreadLab.java`, Temurin 21.0.13).
 
-**Bài toán cốt lõi**: Traditional thread model không scale cho IO-bound applications.
+<span id="what-virtual-threads-la-gi"></span>
+<span id="why-tai-sao-virtual-threads-thay-oi-java"></span>
+<span id="van-e-voi-thread-per-request"></span>
 
-```
-Platform Thread (cũ):
-  1 Java thread = 1 OS thread
-  OS thread tốn: ~1MB stack memory + overhead scheduling
-  → Server 8GB RAM ≈ ~8,000 threads tối đa
-  → Thread pool cố định: blocking IO = waste CPU
+## 1. Vấn đề: thread đắt, mà phần lớn thời gian chỉ ngồi chờ
 
-Virtual Thread (mới):
-  1 Virtual Thread ≠ 1 OS thread
-  JVM quản lý scheduling, mount/unmount trên carrier thread
-  → Hàng triệu virtual threads với ít OS threads
-  → Blocking IO = unmount virtual thread, carrier thread free để làm việc khác
-```
+Một request điển hình: nhận HTTP, gọi database 20 ms, gọi một API khác 50 ms, trả kết quả. CPU thật sự làm việc có lẽ 1–2 ms; phần còn lại thread **đứng chờ** I/O.
 
----
+Với platform thread (thread của hệ điều hành), mỗi thread giữ một stack 1 MB không gian địa chỉ ([Runtime Data Areas §2.1](../jvm/runtime_data_areas.md)) và tốn chi phí lập lịch của kernel. Pool thường giới hạn ở vài trăm thread. Khi cả pool đang chờ I/O, request mới phải xếp hàng dù CPU rảnh.
 
-## How – Kiến trúc Virtual Thread
+**Lab J5:** 10.000 tác vụ, mỗi tác vụ `Thread.sleep(100)` (giả lập chờ I/O):
 
-### Platform Thread vs Virtual Thread
+| Cách chạy | Thời gian |
+|---|---|
+| Pool 200 platform thread | **5.034 ms** (10.000 / 200 = 50 lượt × 100 ms) |
+| `Executors.newVirtualThreadPerTaskExecutor()` | **141 ms** |
 
-```
-Platform Thread:
-  Java Thread → OS Thread → CPU Core
-  (1-1 mapping, OS scheduler)
+Với pool 200 thread, thời gian đúng bằng phép tính "số lượt × 100 ms". Với virtual thread, cả 10.000 tác vụ chờ cùng lúc.
 
-Virtual Thread:
-  Virtual Thread → Carrier Thread → OS Thread → CPU Core
-  (M-N mapping, JVM scheduler = ForkJoinPool)
-```
+<span id="giai-phap-cu-reactive-programming"></span>
+<span id="giai-phap-moi-virtual-threads"></span>
 
-> 💡 **Giải thích dễ hiểu — M:N thay cho 1:1:**
-> Nhiều virtual thread (M) được luân phiên chạy trên ít carrier/platform thread hơn (N). Carrier không phải “thread cha” sở hữu virtual thread; nó chỉ là chiếc xe tạm thời chở một virtual thread tới CPU. Sau mỗi lần unmount/remount, cùng một virtual thread có thể tiếp tục trên carrier khác.
+Trước Java 21, cách thoát khỏi giới hạn này là lập trình bất đồng bộ (reactive: WebFlux, `CompletableFuture` chuỗi dài): không giữ thread trong lúc chờ. Hiệu quả, nhưng code khó đọc, stack trace khó theo, và mọi thư viện phải bất đồng bộ. Virtual thread cho cùng lợi ích mà vẫn viết code tuần tự, chặn bình thường.
 
-### Cơ chế Mount/Unmount (Continuation)
+<span id="how-kien-truc-virtual-thread"></span>
+<span id="co-che-mountunmount-continuation"></span>
+<span id="components-virtual-thread-vs-platform-thread"></span>
+<span id="platform-thread-vs-virtual-thread"></span>
 
-```
-Virtual Thread "Alice" đang chạy:
-  1. Mounted on Carrier Thread #1
-  2. Gọi InputStream.read() → blocking IO
+## 2. Cơ chế: mount, unmount, carrier
 
-Khi blocking IO bắt đầu:
-  3. Virtual Thread "Alice" unmounted khỏi Carrier Thread #1
-  4. Continuation (stack state) lưu vào Heap (không phải OS thread stack!)
-  5. Carrier Thread #1 free → mount Virtual Thread "Bob"
+Virtual thread là một object `Thread` do JVM quản lý, không gắn cố định với thread của hệ điều hành. JVM chạy nó trên một số ít **carrier thread** (platform thread trong một `ForkJoinPool` riêng):
 
-Khi IO hoàn thành:
-  6. Virtual Thread "Alice" remount lên bất kỳ carrier thread nào free
-  7. Tiếp tục từ điểm dừng (seamless cho code)
+```text
+virtual thread V1 chạy code → gọi socket.read() (chặn)
+  → JVM chép stack của V1 ra heap, giải phóng carrier          (unmount)
+  → carrier chạy virtual thread khác
+  → dữ liệu về, V1 được đưa lại vào hàng đợi
+  → một carrier bất kỳ chép stack của V1 về và chạy tiếp      (mount)
 ```
 
-**Từ góc nhìn lập trình viên**: hoàn toàn transparent — code blocking thông thường, JVM tự xử lý mounting.
+Default của bộ lập lịch (mã nguồn [VirtualThread.java](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/lang/VirtualThread.java)): số carrier = số CPU khả dụng (`jdk.virtualThreadScheduler.parallelism`), tối đa 256 (`maxPoolSize`).
 
-> 💡 **Giải thích dễ hiểu — continuation là dấu trang có thể mang đi:**
-> Khi gặp thao tác chờ hỗ trợ virtual thread, JVM chụp lại trạng thái thực thi thành **continuation** *(phần việc có thể tạm dừng rồi tiếp tục)*, giống kẹp dấu trang và cất cuốn sách lên kệ. Carrier rảnh để đọc cuốn khác; khi I/O xong, JVM lấy cuốn cũ xuống và đọc tiếp đúng dòng đang dở.
+| | Platform thread | Virtual thread |
+|---|---|---|
+| Ánh xạ | 1 thread Java = 1 thread hệ điều hành | Nhiều virtual thread trên vài carrier |
+| Stack | Cố định, mặc định 1 MB | Trên heap, lớn nhỏ theo độ sâu lời gọi |
+| Tạo một thread | Đắt, nên dùng pool | Rẻ, tạo mới cho mỗi tác vụ, **không pool** |
+| Số lượng hợp lý | Vài trăm tới vài nghìn | Hàng trăm nghìn tới hàng triệu |
+| Hợp với | Code tính toán, code giữ khóa lâu | Code chờ I/O |
 
----
+**Dễ nhầm:** virtual thread **không chạy nhanh hơn**. Một tác vụ tính toán thuần (băm, nén, xử lý ảnh) vẫn cần CPU; 10.000 virtual thread tính toán trên 2 CPU vẫn chỉ chạy 2 việc cùng lúc. Lợi ích chỉ đến khi tác vụ chờ.
 
-## How – Tạo Virtual Thread
+<span id="how-tao-virtual-thread"></span>
+<span id="cach-1-threadofvirtual"></span>
+<span id="cach-2-executorsnewvirtualthreadpertaskexecutor-recommended"></span>
+<span id="cach-3-trong-spring-boot-automatic-tu-spring-61-boot-32"></span>
 
-### Cách 1: Thread.ofVirtual()
-```java
-// Tạo và start
-Thread vt = Thread.ofVirtual()
-    .name("my-virtual-thread")
-    .start(() -> System.out.println("Hello from virtual thread: "
-        + Thread.currentThread().isVirtual())); // true
-
-// Chờ kết thúc
-vt.join();
-
-// Factory
-Thread.Builder.OfVirtual factory = Thread.ofVirtual().name("worker-", 0);
-Thread t1 = factory.start(task1); // worker-0
-Thread t2 = factory.start(task2); // worker-1
-```
-
-### Cách 2: Executors.newVirtualThreadPerTaskExecutor() (Recommended)
-```java
-// Mỗi task chạy trên 1 virtual thread mới (tạo mới rất rẻ)
-try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-    List<Future<String>> futures = new ArrayList<>();
-    for (int i = 0; i < 10_000; i++) {
-        futures.add(executor.submit(() -> fetchFromDatabase(id)));
-    }
-    // 10,000 virtual threads đồng thời – OK!
-    for (Future<String> f : futures) {
-        System.out.println(f.get());
-    }
-} // executor.close() = awaitTermination
-```
-
-> 💡 **Giải thích dễ hiểu — một task, một virtual thread:**
-> Với virtual thread, không cần pool nhỏ để hạn chế số thread như mô hình platform thread. Mỗi task có thể nhận một virtual thread mới; nếu cần bảo vệ database hoặc API khỏi quá tải, hãy giới hạn **tài nguyên đích** bằng connection pool, semaphore hoặc rate limiter, thay vì dùng thread pool như một van tiết lưu gián tiếp.
-
-### Cách 3: Trong Spring Boot (Automatic từ Spring 6.1 / Boot 3.2)
-```java
-// application.properties
-spring.threads.virtual.enabled=true
-// Tomcat tự dùng virtual thread per request
-
-// Hoặc config manual:
-@Bean
-public TomcatProtocolHandlerCustomizer<?> protocolHandlerVirtualThreadExecutorCustomizer() {
-    return protocolHandler ->
-        protocolHandler.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
-}
-```
-
----
-
-## How – Blocking là OK với Virtual Threads
+## 3. Tạo virtual thread
 
 ```java
-// Code này HOÀN TOÀN OK với virtual threads – không block platform thread
-try (ExecutorService exec = Executors.newVirtualThreadPerTaskExecutor()) {
-    IntStream.range(0, 100_000).forEach(i ->
-        exec.submit(() -> {
-            // Tất cả calls blocking IO bên dưới đều được JVM handle
-            String data = jdbcTemplate.queryForObject(sql, String.class);  // DB query
-            String result = restTemplate.getForObject(url, String.class);   // HTTP call
-            Thread.sleep(Duration.ofMillis(100));                            // Sleep
-            Files.readString(Path.of("file.txt"));                          // File IO
-            return data + result;
-        })
-    );
-}
-// 100,000 concurrent tasks với code đơn giản, blocking – JVM handle hiệu quả
+Thread.ofVirtual().name("worker-", 0).start(() -> handle(req));     // một thread
+
+try (ExecutorService ex = Executors.newVirtualThreadPerTaskExecutor()) {   // mỗi tác vụ một thread mới
+    futures = requests.stream().map(r -> ex.submit(() -> call(r))).toList();
+}                                                                   // close() chờ mọi tác vụ xong
 ```
 
----
+Spring Boot 3.2 trở lên: đặt `spring.threads.virtual.enabled=true` để Tomcat, `@Async` và scheduler dùng virtual thread trên Java 21 ([Spring Boot 3.2 reference](https://docs.spring.io/spring-boot/docs/3.2.x/reference/html/features.html)).
 
-## How – Structured Concurrency (Java 21 Preview)
+<span id="how-blocking-la-ok-voi-virtual-threads"></span>
 
-**Structured Concurrency** *(đồng thời có cấu trúc)*: ràng buộc vòng đời của subtask bên trong task cha → dễ chờ, hủy và lan truyền lỗi có kiểm soát.
+## 4. Chặn là bình thường, trừ khi bị ghim
 
-> 💡 **Giải thích dễ hiểu — task con phải về nhà trước khi đóng cửa:**
-> Scope giống một chuyến đi gia đình: cha có thể chia người đi lấy thông tin user, order và wallet cùng lúc, nhưng không ai được lang thang sau khi chuyến đi kết thúc. Khi một nhánh thất bại, policy của scope quyết định hủy các nhánh còn lại; log và stack trace cũng giữ được quan hệ cha–con thay vì tạo các `Future` sống rời rạc.
+Với virtual thread, gọi API chặn (`Thread.sleep`, `socket.read`, `BlockingQueue.take`, JDBC) là đúng cách dùng: JVM unmount virtual thread trong lúc chờ.
 
-```java
-// StructuredTaskScope: tất cả subtask phải hoàn thành trước khi scope đóng
-try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {
-    // Fork 3 concurrent tasks
-    Subtask<User>    userTask    = scope.fork(() -> userService.findById(userId));
-    Subtask<List<Order>> ordersTask = scope.fork(() -> orderService.findByUser(userId));
-    Subtask<Wallet>  walletTask  = scope.fork(() -> walletService.findByUser(userId));
+<span id="how-pinning-van-e-can-biet"></span>
 
-    scope.join()            // chờ tất cả hoàn thành
-         .throwIfFailed();  // nếu bất kỳ task nào fail → throw exception
+### 4.1 Pinning trên JDK 21
 
-    // Lấy kết quả
-    return new Dashboard(
-        userTask.get(),    // guaranteed complete at this point
-        ordersTask.get(),
-        walletTask.get()
-    );
-} // scope.close() = cancel mọi task chưa xong (resource cleanup)
-```
+JEP 444 nêu hai trường hợp virtual thread **không unmount được** khi chặn, gọi là bị *ghim* (pinned) vào carrier:
 
-### ShutdownOnSuccess – Lấy kết quả đầu tiên
-```java
-// Gọi 2 service song song, lấy cái nào trả về trước
-try (var scope = new StructuredTaskScope.ShutdownOnSuccess<String>()) {
-    scope.fork(() -> primaryService.fetchData(id));    // nhanh hơn
-    scope.fork(() -> fallbackService.fetchData(id));   // backup
+1. Đang chạy trong khối hoặc method `synchronized`.
+2. Đang chạy method native hoặc hàm ngoại.
 
-    scope.join();
-    return scope.result(); // kết quả của task đầu tiên hoàn thành
-}
-// Task còn lại tự động bị cancel!
-```
+Khi bị ghim mà chặn, carrier (và thread hệ điều hành bên dưới) đứng chờ theo. Bộ lập lịch **không** tạo thêm carrier để bù cho pinning.
 
----
+**Lab J5,** 2 carrier (`-Djdk.virtualThreadScheduler.parallelism=2`), 200 virtual thread, mỗi thread chặn 100 ms bên trong một khóa riêng của nó (không có tranh chấp, chỉ có pinning):
 
-## How – Pinning: Vấn đề cần biết
+| Chặn bên trong | Thời gian | Giải thích |
+|---|---|---|
+| `synchronized` | **10.009 ms** | 2 carrier bị ghim, chạy lần lượt: 200 / 2 × 100 ms = 10 s |
+| `ReentrantLock` | **100 ms** | Unmount được, cả 200 chờ cùng lúc |
 
-**Pinned virtual thread** = virtual thread bị "ghim" vào carrier thread, không thể unmount khi blocking — làm mất lợi thế.
+Chạy với `-Djdk.tracePinnedThreads=short`, JVM in ra stack của chỗ bị ghim (lab thấy dòng `<== monitors` trỏ đúng method có `synchronized`). JFR có sự kiện `jdk.VirtualThreadPinned` cho production.
 
-**Hành vi phụ thuộc phiên bản JDK:**
-- **JDK 21–23**: blocking bên trong `synchronized` có thể pin virtual thread; native/foreign call cũng có thể pin.
-- **JDK 24+**: [JEP 491](https://openjdk.org/jeps/491) cho phép virtual thread unmount khi đang giữ hoặc chờ monitor `synchronized`, loại bỏ gần như toàn bộ pinning do `synchronized`. Pinning vẫn có thể xảy ra khi chạy native method hoặc foreign function.
+**Cách sửa trên JDK 21:** đổi khối `synchronized` **bao quanh I/O** sang `ReentrantLock`. `synchronized` quanh một phép tính ngắn không chặn thì vô hại. Thư viện viết trước Java 21 có thể dùng `synchronized` quanh I/O bên trong; tìm bằng `-Djdk.tracePinnedThreads` hoặc JFR rồi kiểm tra bản mới của thư viện đó.
 
-> 💡 **Giải thích dễ hiểu — pinning là giữ luôn chiếc xe khi đang chờ:**
-> Bình thường virtual thread xuống khỏi carrier khi phải chờ để carrier chở việc khác. Khi bị pin, nó ngồi nguyên trên xe dù chưa làm gì, khiến cả virtual thread lẫn carrier cùng mắc kẹt. Một lần pin ngắn không đáng ngại; pin thường xuyên và lâu mới làm cạn carrier, giảm khả năng phục vụ đồng thời.
+!!! note "Sau JDK 21"
+    JDK 24 bỏ phần lớn trường hợp pinning do `synchronized` ([JEP 491](https://openjdk.org/jeps/491)). Trên JDK 21 (LTS mà bài này dùng), pinning vẫn như lab J5 đo được.
 
-**Ví dụ tương thích JDK 21–23:**
-```java
-// Trên JDK 21–23, sleep/blocking trong synchronized có thể pin carrier.
-synchronized void badMethod() {
-    Thread.sleep(1000); // virtual thread bị pin, carrier thread bị block!
-}
+<span id="how-threadlocal-voi-virtual-threads"></span>
 
-// Cách tránh trên JDK 21–23: thu hẹp critical section hoặc dùng ReentrantLock.
-private final ReentrantLock lock = new ReentrantLock();
-void goodMethod() {
-    lock.lock();
-    try {
-        Thread.sleep(1000); // OK – virtual thread unmount được khi sleep
-    } finally {
-        lock.unlock();
-    }
-}
+## 5. `ThreadLocal` và virtual thread
 
-// JDK 24+: synchronized ở trên không còn pin do JEP 491.
-// Native/foreign call vẫn cần được đánh giá riêng.
-nativeBlockingCall();
-```
+`ThreadLocal` vẫn chạy đúng: mỗi virtual thread có bản riêng. Nhưng thói quen cũ "dùng `ThreadLocal` để cache object đắt (formatter, buffer) theo thread" mất tác dụng: virtual thread không được pool, nên mỗi tác vụ tạo một bản mới rồi bỏ. Một triệu virtual thread là một triệu bản. Cache dùng chung an toàn với thread, hoặc tạo object trong phạm vi tác vụ. Thay thế dài hạn là *scoped values* (preview trên JDK 21, [JEP 446](https://openjdk.org/jeps/446)).
 
-**Phát hiện pinning trên JDK 21–23:**
+<span id="how-structured-concurrency-java-21-preview"></span>
+<span id="shutdownonsuccess-lay-ket-qua-au-tien"></span>
+
+## 6. Structured concurrency (preview trên JDK 21)
+
+`StructuredTaskScope` ([JEP 453](https://openjdk.org/jeps/453), preview trên JDK 21, cần `--enable-preview`) gom các tác vụ con của một request thành một khối: tác vụ con lỗi thì hủy các tác vụ còn lại, hủy request thì hủy cả nhóm. `ShutdownOnFailure` (một con lỗi là dừng tất cả) và `ShutdownOnSuccess` (lấy kết quả đầu tiên) là hai chính sách có sẵn. API còn đổi qua các bản sau; production trên 21 nên dùng `ExecutorService` thường.
+
+<span id="when-khi-nao-virtual-thread-phu-hop"></span>
+<span id="compare-virtual-threads-vs-reactive"></span>
+<span id="trade-offs"></span>
+
+## 7. Khi nào nên dùng
+
+| Tình huống | Virtual thread | Lý do |
+|---|---|---|
+| Dịch vụ web gọi DB, API khác, mỗi request một luồng xử lý | **Nên** | Phần lớn thời gian là chờ |
+| Tính toán nặng CPU | Không lợi | Vẫn giới hạn bởi số CPU |
+| Code giữ `synchronized` quanh I/O (JDK 21) | Sửa trước | Pinning (lab J5) |
+| Đã có reactive chạy tốt | Không cần đổi | Lợi ích tương tự, chi phí chuyển đổi lớn |
+
+| | Virtual thread | Reactive |
+|---|---|---|
+| Cách viết | Tuần tự, chặn bình thường | Chuỗi toán tử, callback |
+| Stack trace, debug | Như code thường | Khó theo |
+| Backpressure | Tự làm (semaphore, pool giới hạn) | Có sẵn trong mô hình |
+| Thư viện | Dùng được thư viện chặn | Cần thư viện bất đồng bộ |
+
+<span id="real-world-usage-production"></span>
+<span id="1-spring-boot-32-voi-virtual-threads"></span>
+<span id="2-concurrent-api-calls"></span>
+<span id="3-high-throughput-job-processor"></span>
+<span id="4-migration-tu-platform-thread-pool"></span>
+
+## 8. Bật virtual thread cho một dịch vụ thật: những gì phải đổi
+
+Virtual thread gỡ bỏ giới hạn số thread. Giới hạn đó trước đây vô tình bảo vệ các tài nguyên phía sau. Bỏ nó đi thì phải đặt lại giới hạn ở đúng chỗ:
+
+1. **Pool kết nối database.** Pool 200 platform thread trước đây chỉ gửi tối đa 200 truy vấn cùng lúc. Với virtual thread, 10.000 request đồng thời sẽ xếp hàng chờ ở pool kết nối (HikariCP). Đặt `connectionTimeout` hợp lý và theo dõi thời gian chờ kết nối; đừng tăng pool kết nối theo số virtual thread ([JDBC](../data/jdbc.md)).
+2. **Giới hạn đồng thời cho API bên ngoài:** dùng `Semaphore` để không bắn hàng nghìn request cùng lúc vào một dịch vụ khác.
+3. **Tìm pinning:** chạy tải thử với `-Djdk.tracePinnedThreads=short` hoặc bật JFR, sửa các khối `synchronized` quanh I/O.
+4. **Rà `ThreadLocal`** dùng làm cache (§5).
+5. **Đừng pool virtual thread.** `newFixedThreadPool` với virtual thread factory làm mất ý nghĩa; muốn giới hạn thì dùng semaphore.
+
+!!! note "Java 11 khác gì"
+    Java 11 không có virtual thread. Ứng dụng Java 11 muốn nhiều tác vụ chờ đồng thời phải dùng pool platform thread lớn (tốn bộ nhớ, như lab J5: 200 thread mất 5 giây cho việc mà virtual thread làm trong 141 ms) hoặc lập trình bất đồng bộ. Nâng lên 21 là điều kiện để dùng; bản thân code `ExecutorService` hiện có chỉ cần đổi factory.
+
+## 9. Tự giải thích theo Feynman
+
+1. Vì sao lab J5 đo được 5.034 ms với pool 200 thread, và vì sao virtual thread chỉ mất 141 ms?
+2. Một dịch vụ resize ảnh bật virtual thread mà throughput không đổi. Vì sao?
+3. Trên JDK 21, 200 virtual thread chặn 100 ms trong `synchronized`, có 2 carrier. Bao lâu? Đổi sang `ReentrantLock` thì sao?
+4. Bật virtual thread xong, database bắt đầu báo "too many connections" hoặc ứng dụng báo timeout lấy kết nối. Chuyện gì đã xảy ra?
+5. Vì sao không nên tạo `Executors.newFixedThreadPool(100, Thread.ofVirtual().factory())`?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1, §2 · câu 2 → §2 · câu 3 → §4.1 · câu 4 → §8 · câu 5 → §2, §8.
+
+??? note "Đáp án 1"
+
+    Pool 200 thread chạy được 200 tác vụ một lúc; 10.000 tác vụ cần 50 lượt, mỗi lượt 100 ms: khoảng 5.000 ms. Virtual thread unmount khi `sleep`, nên cả 10.000 tác vụ chờ cùng lúc trên vài carrier; tổng thời gian gần bằng một lần chờ 100 ms cộng chi phí tạo và lập lịch.
+
+??? note "Đáp án 2"
+
+    Resize ảnh là việc **tính toán**, không chờ. Số việc chạy cùng lúc vẫn bằng số CPU, dù có bao nhiêu virtual thread. Virtual thread chỉ giúp khi tác vụ dành phần lớn thời gian chờ I/O.
+
+??? note "Đáp án 3"
+
+    Khoảng **10 giây**: virtual thread bị ghim trong `synchronized`, 2 carrier chỉ chạy lần lượt 2 thread một lúc, 200 / 2 × 100 ms (lab J5: 10.009 ms). Với `ReentrantLock`, virtual thread unmount được khi chặn, cả 200 chờ cùng lúc: khoảng **100 ms**.
+
+??? note "Đáp án 4"
+
+    Trước đây pool platform thread giới hạn số request đồng thời, nên số truy vấn đồng thời cũng bị giới hạn. Virtual thread bỏ giới hạn đó: hàng nghìn request cùng xin kết nối. Pool kết nối trở thành điểm nghẽn (timeout) hoặc, nếu ai đó tăng pool lên quá lớn, database quá tải. Giữ pool kết nối theo khả năng của database, đặt timeout và giới hạn đồng thời ở tầng ứng dụng.
+
+??? note "Đáp án 5"
+
+    Virtual thread rẻ, được thiết kế để tạo mới cho mỗi tác vụ. Pool 100 virtual thread lại giới hạn đồng thời ở 100, mất lợi ích chính. Muốn giới hạn tài nguyên phía sau, dùng `Semaphore` quanh đúng lời gọi tài nguyên đó.
+
+## 10. Thử trên máy của bạn
+
 ```bash
--Djdk.tracePinnedThreads=full    # log khi pinning xảy ra
--Djdk.tracePinnedThreads=short   # log tóm tắt
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<thư-mục-mới> --only J5
+java -Djdk.tracePinnedThreads=short -jar app.jar     # in stack của chỗ bị ghim
 ```
 
-> **JDK 24+**: JEP 491 đã loại bỏ system property `jdk.tracePinnedThreads`; đặt cờ này không còn tác dụng.
+## 11. Học tiếp
 
----
+- [Concurrency](../core/concurrency.md): executor, pool và hàng đợi của platform thread.
+- [Concurrency nâng cao](../core/concurrency_advanced.md): `ReentrantLock`, `Semaphore`, `ThreadLocal`.
+- [JDBC](../data/jdbc.md): pool kết nối khi số thread không còn là giới hạn.
 
-## How – ThreadLocal với Virtual Threads
-
-**Vấn đề**: `ThreadLocal` vẫn hoạt động, nhưng với hàng triệu virtual threads → hàng triệu ThreadLocal instances → memory tăng đột biến.
-
-> 💡 **Giải thích dễ hiểu — đồ trong ngăn riêng vẫn nhân theo số luồng:**
-> Virtual thread rẻ không có nghĩa dữ liệu gắn vào từng thread cũng rẻ. Nếu mỗi khách được phát một vali `ThreadLocal` chứa connection hoặc cache lớn, một triệu khách vẫn tạo ra một triệu vali. `ScopedValue` phù hợp với dữ liệu chỉ đọc truyền theo phạm vi lời gọi, như user hiện tại hoặc trace ID, vì vòng đời và quyền thay đổi rõ ràng hơn.
-
-```java
-// Vấn đề: ThreadLocal với nhiều virtual threads
-ThreadLocal<Connection> connectionLocal = new ThreadLocal<>();
-// 1,000,000 virtual threads = 1,000,000 Connection objects trong ThreadLocal!
-
-// Giải pháp: ScopedValue (Java 21 preview) – immutable, scope-based
-ScopedValue<User> CURRENT_USER = ScopedValue.newInstance();
-
-// Set value cho scope
-ScopedValue.where(CURRENT_USER, user).run(() -> {
-    // Trong scope này và tất cả subtask có thể đọc CURRENT_USER
-    processRequest();
-});
-
-// Read
-User user = CURRENT_USER.get();
-// Không thể set lại (immutable) – tránh mutation bugs
-```
-
----
-
-## Components – Virtual Thread vs Platform Thread
-
-| Khía cạnh | Platform Thread | Virtual Thread |
-|----------|----------------|---------------|
-| Mapping | 1 Java = 1 OS thread | M Java = N OS threads |
-| Stack size | ~1MB (OS-managed, fixed) | ~KB ban đầu (JVM-managed, growable) |
-| Tạo mới | Tốn kém (~1ms, ~1MB) | Rất rẻ (~µs, ~100 bytes) |
-| Max concurrent | ~Vài nghìn | Hàng triệu |
-| Blocking IO | Block OS thread | Unmount, carrier thread free |
-| Scheduler | OS scheduler | JVM ForkJoinPool |
-| ThreadLocal | OK | Cẩn thận (nhiều instances) |
-| synchronized | OK | JDK 21–23 có thể pin; JDK 24+ không còn pin do monitor |
-| Debug | Dễ (thread name, stack) | Giống platform (Java 21 cải thiện) |
-
----
-
-## Why – Tại sao Virtual Threads thay đổi Java?
-
-### Vấn đề với Thread-per-request
-```
-Truyền thống:
-  1 request → 1 platform thread (expensive!)
-  Request: [compute 1ms] [DB query 50ms] [HTTP call 100ms] [compute 1ms]
-  Thread bị chiếm 152ms dù chỉ work 2ms
-
-Hệ quả:
-  Thread pool = 200 threads
-  50ms/request average → 200/0.05 = 4,000 req/s max throughput
-  Mọi request đều phải chờ thread free → latency tăng khi tải cao
-```
-
-### Giải pháp cũ: Reactive Programming
-```java
-// Reactive (Project Reactor): non-blocking nhưng phức tạp
-Mono<Response> handle(Request req) {
-    return userRepository.findById(req.userId())     // Mono<User>
-        .flatMap(user -> orderRepository.findByUser(user))  // Mono<List<Order>>
-        .flatMap(orders -> walletRepository.findByUser(...)) // Mono<Wallet>
-        .map(wallet -> new Response(user, orders, wallet))
-        // Stack trace phức tạp, debug khó, callback hell
-}
-```
-
-### Giải pháp mới: Virtual Threads
-```java
-// Virtual Thread: blocking code đơn giản, NHƯNG không block OS thread
-Response handle(Request req) {
-    User user     = userRepository.findById(req.userId());    // blocking OK!
-    List<Order> orders = orderRepository.findByUser(user);    // blocking OK!
-    Wallet wallet = walletRepository.findByUser(user);        // blocking OK!
-    return new Response(user, orders, wallet);
-    // JVM tự unmount khi blocking, carrier thread free
-}
-// Code đơn giản như sync, performance như async!
-```
-
----
-
-## When – Khi nào Virtual Thread phù hợp?
-
-**Phù hợp:**
-- **IO-bound** workloads: web server, database, HTTP calls, file IO
-- **High concurrency**: hàng nghìn/triệu concurrent connections
-- **Thread-per-request** model (Spring MVC, Servlet)
-- Thay thế thread pool với bounded size
-
-**Không phù hợp:**
-- **CPU-bound** tasks: virtual thread không giúp ích (vẫn cần CPU, không unmount khi tính toán)
-  → Dùng platform thread pool với số lượng = CPU cores
-- Trên JDK 21–23: code blocking lâu bên trong `synchronized`
-- Native/foreign call blocking lâu làm virtual thread bị pin
-- Code nặng `ThreadLocal`
-
-> 💡 **Giải thích dễ hiểu — concurrency không tạo thêm parallelism:**
-> Virtual thread giúp rất nhiều công việc **cùng tồn tại** và thay nhau dùng CPU khi phần lớn thời gian là chờ. Nếu mọi task đều tính toán liên tục, chúng vẫn tranh cùng số core vật lý; tạo thêm virtual thread chỉ làm hàng chờ dài hơn. Với CPU-bound workload, pool platform thread xấp xỉ số core thường dễ kiểm soát hơn.
-
-```java
-// CPU-bound: virtual thread không lợi
-try (var exec = Executors.newVirtualThreadPerTaskExecutor()) {
-    // tính toán nặng – virtual thread vẫn chiếm carrier thread
-    // không có benefit so với platform thread pool
-    exec.submit(() -> computeHeavyMath(data));
-}
-
-// CPU-bound đúng cách: fixed platform thread pool = CPU cores
-var cpuPool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
-cpuPool.submit(() -> computeHeavyMath(data));
-```
-
----
-
-## Compare – Virtual Threads vs Reactive
-
-| | Virtual Threads | Reactive (WebFlux) |
-|--|----------------|-------------------|
-| Code style | Blocking (đơn giản) | Non-blocking (phức tạp) |
-| Learning curve | Thấp | Cao |
-| Debug | Dễ (stack trace linear) | Khó (async stack) |
-| IO-bound | Excellent | Excellent |
-| CPU-bound | Không tốt | Không tốt |
-| Backpressure | Không built-in | Có (Reactor) |
-| Streaming data | Không tốt | Rất tốt |
-| Migration | Ít thay đổi code | Rewrite hoàn toàn |
-| Throughput | Tương đương | Tương đương |
-| Memory | Thấp hơn (JVM-managed) | Thấp |
-
-> **Kết luận**: Virtual Threads thay thế Reactive cho hầu hết IO-bound use cases với code đơn giản hơn nhiều. Reactive vẫn tốt hơn cho streaming data và backpressure.
-
----
-
-## Trade-offs
-
-| Ưu | Nhược |
-|----|-------|
-| Code đơn giản như sync | Native/foreign call vẫn có thể pin; JDK 21–23 còn pin trong `synchronized` |
-| Hàng triệu concurrent threads | ThreadLocal cần cẩn thận |
-| Không cần reactive framework | CPU-bound không benefit |
-| Tương thích với code hiện có | Java 21+ |
-| Debug dễ | ScopedValue còn preview |
-
----
-
-## Real-world Usage (Production)
-
-### 1. Spring Boot 3.2+ với Virtual Threads
-```yaml
-# application.yml
-spring:
-  threads:
-    virtual:
-      enabled: true
-```
-
-```java
-// Hoặc config manual
-@Configuration
-public class ThreadConfig {
-    @Bean
-    public AsyncTaskExecutor applicationTaskExecutor() {
-        return new TaskExecutorAdapter(Executors.newVirtualThreadPerTaskExecutor());
-    }
-
-    @Bean
-    public TomcatProtocolHandlerCustomizer<?> protocolHandlerCustomizer() {
-        return handler -> handler.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
-    }
-}
-```
-
-### 2. Concurrent API Calls
-```java
-@Service
-public class DashboardService {
-    public DashboardDto getDashboard(Long userId) throws Exception {
-        try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {
-            var profileTask = scope.fork(() -> profileClient.get(userId));
-            var ordersTask  = scope.fork(() -> orderClient.getRecent(userId));
-            var walletTask  = scope.fork(() -> walletClient.get(userId));
-
-            scope.join().throwIfFailed();
-
-            return new DashboardDto(
-                profileTask.get(),
-                ordersTask.get(),
-                walletTask.get()
-            );
-        }
-    }
-}
-// Ba HTTP calls chạy song song, code linear, không cần CompletableFuture chain!
-```
-
-### 3. High-throughput Job Processor
-```java
-public void processJobs(List<Job> jobs) throws InterruptedException {
-    try (ExecutorService exec = Executors.newVirtualThreadPerTaskExecutor()) {
-        List<Future<Result>> futures = jobs.stream()
-            .map(job -> exec.submit(() -> {
-                // Mỗi job có thể blocking IO
-                Result input = fetchInput(job);      // DB
-                Result result = callApi(job, input); // HTTP
-                saveResult(result);                   // DB
-                return result;
-            }))
-            .toList();
-
-        for (Future<Result> f : futures) {
-            try { handleResult(f.get()); }
-            catch (ExecutionException e) { handleError(e.getCause()); }
-        }
-    }
-    // 10,000 jobs, mỗi job blocking IO → chạy đồng thời mà không tốn 10,000 OS threads
-}
-```
-
-### 4. Migration từ Platform Thread Pool
-```java
-// Trước: fixed thread pool
-ExecutorService executor = Executors.newFixedThreadPool(200);
-
-// Sau: virtual thread (1 dòng thay đổi!)
-ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
-// Tất cả code submit/get/Future vẫn hoạt động nguyên vẹn
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Hoàn thành Modern Java (16–21).
->
-> Tiếp theo: **Spring Framework**
-> Thứ tự: Spring Core (IoC/DI) → Spring AOP → Spring Boot → Spring MVC → Spring Transaction
->
-> Keyword Spring Core: ApplicationContext, BeanFactory, Bean lifecycle (instantiate → populate → aware callbacks → init → use → destroy), Bean scope (singleton/prototype/request/session), DI types (constructor/setter/field), @Autowired resolution order, @Qualifier, @Primary, @Conditional, @Profile, circular dependency
+<span id="ghi-chu-chu-e-tiep-theo"></span>

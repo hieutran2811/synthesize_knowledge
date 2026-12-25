@@ -13,6 +13,9 @@ the parsed numbers and `checks` (True = what the docs state was observed).
   J5  virtual threads: blocking tasks vs a 200-thread pool; pinning by synchronized (JDK 21)
   J6  exceptions: cost with and without a stack trace; OmitStackTraceInFastThrow
   J7  class loading: identity per loader, forName vs loadClass initialization, unloading, CDS
+  J8  thread pools: ThreadPoolExecutor grows past core only when the queue refuses; common pool size (4 CPUs)
+  J9  contention: AtomicLong vs LongAdder vs synchronized; computeIfAbsent vs get-then-put; deadlock detection (4 CPUs)
+  J10 collections: ArrayList growth, HashMap resize points, fail-fast iterators, ArrayList vs LinkedList (4 CPUs)
 
 Timings are single-machine wall-clock numbers without JMH: read them as ratios and orders of
 magnitude, not as benchmarks. Counts (bytes allocated, lost updates, bins, pauses) are the
@@ -267,7 +270,57 @@ def j7():
     return res
 
 
-EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7}
+FOUR = ["--cpus=4", "--memory=2g"]
+
+
+def j8():
+    r = run_java(JDK21, "java -cp /tmp/c PoolLab", limits=FOUR)
+    pools = {x["queue"]: x for x in kv_lines(r["stdout"], "pool")}
+    common = kv_lines(r["stdout"], "common")
+    u, b, sq = pools.get("LinkedBlockingQueue_unbounded", {}), pools.get("ArrayBlockingQueue_10", {}), pools.get("SynchronousQueue", {})
+    res = {"run": r, "pools": pools, "common": common, "limits": FOUR,
+           "checks": {
+               "unbounded_queue_never_exceeds_core": u.get("largest") == 2 and u.get("rejected") == 0,
+               "unbounded_queue_runs_50x200ms_on_2_threads_about_5s": 4500 <= (u.get("ms") or 0) <= 6000,
+               "bounded_queue_grows_to_max_then_rejects": b.get("largest") == 10 and b.get("rejected") == 30,
+               "synchronous_queue_grows_to_max_then_rejects": sq.get("largest") == 10 and sq.get("rejected") == 40,
+               "common_pool_is_cpus_minus_1": bool(common) and common[0]["common_pool_parallelism"] == common[0]["available_processors"] - 1},
+           "claim": "ThreadPoolExecutor adds threads beyond core only when the queue refuses a task; commonPool parallelism = CPUs - 1"}
+    return res
+
+
+def j9():
+    r = run_java(JDK21, "java -cp /tmp/c ContentionLab", limits=FOUR)
+    counters, chm, dl = kv_lines(r["stdout"], "counter"), kv_lines(r["stdout"], "chm"), kv_lines(r["stdout"], "deadlock")
+    res = {"run": r, "counters": counters, "chm": chm, "deadlock": dl, "limits": FOUR,
+           "checks": {
+               "all_counters_exact": bool(counters) and all(x["values_ok"] == "true" for x in counters),
+               "longadder_faster_than_atomiclong_under_contention": bool(counters) and all(x["longadder_ms"] < x["atomiclong_ms"] for x in counters),
+               "computeIfAbsent_creates_once_per_key": bool(chm) and all(x["computeIfAbsent_creations"] == 2000 for x in chm),
+               "get_then_put_creates_duplicates": bool(chm) and all(x["get_then_put_creations"] > 2000 for x in chm),
+               "deadlock_detected": bool(dl) and dl[0]["detected_threads"] == 2},
+           "claim": "LongAdder spreads contention; computeIfAbsent is atomic per key on ConcurrentHashMap, get-then-put is not; ThreadMXBean finds monitor deadlocks"}
+    return res
+
+
+def j10():
+    r = run_java(JDK21, "java --add-opens java.base/java.util=ALL-UNNAMED -cp /tmp/c CollectionsLab", limits=FOUR)
+    out = r["stdout"]
+    al = kv_lines(out, "arraylist"); hm = kv_lines(out, "hashmap"); pre = kv_lines(out, "hashmap_presized")
+    cme = kv_lines(out, "cme"); silent = kv_lines(out, "cme_silent"); lists = kv_lines(out, "list")
+    warm = [x for x in lists if x["round"] > 0]
+    res = {"run": r, "arraylist": al, "hashmap": hm, "hashmap_presized": pre, "cme": cme, "cme_silent": silent, "lists": lists, "limits": FOUR,
+           "checks": {
+               "arraylist_grows_by_half": bool(al) and al[0]["capacities"].startswith("0,10,15,22,33,49"),
+               "hashmap_resizes_after_threshold_075": bool(hm) and hm[0]["resizes"].startswith("size1->table16,size13->table32,size25->table64"),
+               "foreach_remove_throws_cme": bool(cme) and cme[0]["thrown"] == "true",
+               "remove_second_to_last_skips_last_silently": bool(silent) and silent[0]["list"] == "[1;2;4]",
+               "linkedlist_get_middle_much_slower": bool(warm) and all(x["linkedlist_get_middle_x2000_us"] > 100 * max(1, x["arraylist_get_middle_x2000_us"]) for x in warm)},
+           "claim": "ArrayList grows by 1.5x; HashMap doubles when size exceeds capacity x 0.75; iterators are fail-fast only on a best-effort basis"}
+    return res
+
+
+EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10}
 
 
 def free_gb(path):

@@ -1,774 +1,269 @@
 ---
 title: "Collections Internals – Advanced Deep Dive"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 2
+version_scope: "JDK 21 (Eclipse Temurin 21.0.13); hằng số và thuật toán theo mã nguồn tag jdk-21.0.13+9; số đo lab J1, J10; khung \"Java 11 khác gì\""
+source_count: 14
 ---
+
 # Collections Internals – Advanced Deep Dive
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Collections](collections.md) · Học tiếp: [Concurrency](concurrency.md), [Performance tuning](performance_tuning.md).
 
----
+**Bài này dành cho ai:** người dùng `HashMap`, `ArrayList` hằng ngày, muốn biết bên trong chúng làm gì để chọn đúng cấu trúc, khởi tạo đúng kích thước, và hiểu những hiện tượng lạ như `ConcurrentModificationException` hay map chậm hẳn đi.
 
-## How – PriorityQueue Internals (Binary Heap)
+**Học xong bạn làm được:**
 
-`PriorityQueue` dùng **min-heap** (hoặc max-heap với Comparator): phần tử nhỏ nhất luôn ở đỉnh.
+1. Mô tả `HashMap` từ hash tới bucket tới cây đỏ đen, và tính khi nào nó resize.
+2. Giải thích vì sao `ArrayList` gần như luôn thắng `LinkedList`, có số đo.
+3. Chọn đúng cấu trúc cho hàng đợi, ưu tiên, tập enum, cache yếu, và collection bất biến.
 
-### Binary Heap = Array
+Hằng số lấy từ mã nguồn tag [`jdk-21.0.13+9`](https://github.com/openjdk/jdk21u/tree/jdk-21.0.13+9); số đo từ lab **J1** (HashMap treeify) và **J10** (tăng trưởng, resize, iterator, list), Temurin 21.0.13.
 
+<span id="internals"></span>
+
+## 1. `HashMap` từ bên trong
+
+### 1.1 Từ khóa tới bucket
+
+`HashMap` giữ một mảng `table` có độ dài là **lũy thừa của 2**. Đặt `put(k, v)`:
+
+1. Tính `h = k.hashCode()`, rồi **trộn** nửa cao vào nửa thấp: `h ^ (h >>> 16)` ([HashMap.java](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/util/HashMap.java), method `hash`).
+2. Vị trí bucket = `h & (table.length - 1)`, tức lấy các bit thấp. Vì độ dài là lũy thừa của 2, phép AND này thay cho phép chia lấy dư.
+3. Bucket trống thì đặt node vào; có rồi thì so `equals` với từng node trong bucket.
+
+Bước trộn tồn tại vì bước 2 chỉ dùng **bit thấp**: hai `hashCode` khác nhau chỉ ở bit cao sẽ rơi vào cùng bucket nếu không trộn.
+
+### 1.2 Khi nào resize
+
+Hằng số: dung lượng mặc định **16**, hệ số tải **0,75** ([HashMap.java](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/util/HashMap.java)). Khi số phần tử vượt `dung lượng × 0,75`, bảng **gấp đôi** và mọi node được chia lại.
+
+**Lab J10,** thêm 200 khóa `Integer` vào `new HashMap<>()`:
+
+```text
+size1->table16, size13->table32, size25->table64, size49->table128, size97->table256, size193->table512
 ```
-Min-Heap được lưu trong array:
-         1
-       /   \
-      3     2
-     / \   / \
-    7   4  5   6
 
-Index: [_, 1, 3, 2, 7, 4, 5, 6]  (1-indexed cho dễ tính)
-                                    hoặc
-       [1, 3, 2, 7, 4, 5, 6]      (0-indexed trong Java)
+Phần tử thứ 13 vượt ngưỡng 16 × 0,75 = 12 nên bảng lên 32, và cứ thế. Bảng được tạo **lười**: `new HashMap<>()` chưa cấp mảng, lần `put` đầu tiên mới tạo bảng 16.
 
-Parent(i) = (i - 1) / 2
-Left(i)   = 2*i + 1
-Right(i)  = 2*i + 2
+**Khởi tạo đúng kích thước** để tránh resize: cần chứa n phần tử thì dung lượng phải lớn hơn n / 0,75. Với 200 phần tử, bảng 256 chỉ chứa được 192 trước khi resize, nên cần 512; lab J10 tạo `new HashMap<>(267)` và nhận đúng bảng 512, không resize lần nào. Từ JDK 19 có `HashMap.newHashMap(n)` làm sẵn phép tính này ([HashMap javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html)).
+
+**Dễ nhầm:** `new HashMap<>(200)` **không** chứa được 200 phần tử mà không resize: 200 được làm tròn lên 256, và 256 × 0,75 = 192.
+
+### 1.3 Bucket thành cây
+
+Khi nhiều khóa rơi vào một bucket (hash xấu, hoặc bị tấn công bằng khóa cố tình trùng hash), bucket từ danh sách liên kết thành **cây đỏ đen**, đưa tìm kiếm từ O(n) về O(log n). Hằng số: `TREEIFY_THRESHOLD = 8`, `UNTREEIFY_THRESHOLD = 6`, `MIN_TREEIFY_CAPACITY = 64`.
+
+**Lab J1,** mọi khóa có cùng `hashCode`:
+
+| Số khóa trong bucket | Bảng (map mặc định) | Kiểu node |
+|---|---|---|
+| 1–8 | 16 | `Node` (danh sách) |
+| 9 | **32** (resize thay vì thành cây) | `Node` |
+| 10 | **64** (resize lần nữa) | `Node` |
+| 11 | 64 | **`TreeNode`** |
+
+Map khởi tạo sẵn 64 ô thì thành cây ngay ở khóa thứ 9. Quy tắc: bucket thành cây khi **vượt 8 node và bảng có ít nhất 64 ô**; bảng nhỏ hơn thì resize trước, vì trùng bucket ở bảng nhỏ thường là do bảng nhỏ, không phải do hash xấu.
+
+Cây chỉ sắp được hiệu quả khi khóa `Comparable`. **Lab J1,** 20.000 khóa cùng hash, tra 20.000 lần: khóa `Comparable` mất khoảng **1,3 ms**; khóa không `Comparable` (cây phải dò cả hai nhánh) mất khoảng **1.100 ms**, chậm gần 900 lần.
+
+**Dễ nhầm:** `hashCode()` trả về hằng số vẫn "đúng" theo hợp đồng (bằng nhau khi `equals`), nhưng biến map thành một bucket duy nhất. Sửa `equals` mà quên `hashCode` thì tệ hơn: map **không tìm thấy** khóa vừa `put` ([Object methods](object_methods.md)).
+
+### 1.4 Thứ tự duyệt
+
+`HashMap` không giữ thứ tự chèn, và thứ tự có thể đổi sau một lần resize. Cần thứ tự chèn thì dùng `LinkedHashMap`; cần sắp theo khóa thì `TreeMap`.
+
+## 2. `ArrayList` và `LinkedList`
+
+### 2.1 `ArrayList` tăng 1,5 lần
+
+`ArrayList` là một mảng `elementData` cộng một biến `size`. Khi đầy, mảng mới lớn hơn **một nửa** (`oldCapacity >> 1`, [ArrayList.java](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/util/ArrayList.java)). **Lab J10,** thêm 200 phần tử vào `new ArrayList<>()`, dung lượng lần lượt:
+
+```text
+0, 10, 15, 22, 33, 49, 73, 109, 163, 244
 ```
 
-> 💡 **Giải thích dễ hiểu — heap chỉ hứa phần tử tốt nhất nằm ở gốc:**
-> Min-heap bảo đảm node cha không lớn hơn node con, nên phần tử nhỏ nhất luôn ở `heap[0]`; các phần tử còn lại không được sắp xếp hoàn toàn. Vì vậy `peek()` O(1), còn thêm/xóa phải đưa phần tử đi qua nhiều tầng nên O(log n). Nếu cần tìm một phần tử bất kỳ, heap không phù hợp vì `contains()` vẫn phải quét O(n).
+Danh sách mới tạo có dung lượng 0; lần `add` đầu cấp 10 (`DEFAULT_CAPACITY`). Mỗi lần tăng là một lần chép cả mảng, nhưng vì tăng theo cấp số nhân, chi phí trung bình mỗi `add` vẫn là hằng số. Biết trước kích thước thì `new ArrayList<>(n)` bỏ được mọi lần chép.
 
-### offer() – Sift-Up (Swim)
+### 2.2 Vì sao `LinkedList` hầu như không bao giờ đáng dùng
+
+**Lab J10,** 100.000 phần tử, lấy phần tử giữa 2.000 lần:
+
+| | `ArrayList` | `LinkedList` |
+|---|---|---|
+| `get(n/2)` × 2.000 | 6–166 µs | **94.000–104.000 µs** |
+| Duyệt cả danh sách | 415–983 µs | 510–5.030 µs |
+
+`get(i)` của `LinkedList` phải đi từng node từ đầu hoặc cuối gần nhất: O(n). Ngay cả duyệt tuần tự (O(n) cho cả hai) `LinkedList` cũng không nhanh hơn, vì node rải rác trên heap trong khi mảng nằm liền nhau và hợp với cache của CPU. Mỗi node `LinkedList` còn tốn thêm một object với hai con trỏ.
+
+`LinkedList` chỉ có lợi khi chèn, xóa **tại một iterator đang đứng** ở giữa danh sách rất dài; trường hợp hàng đợi hai đầu thì `ArrayDeque` tốt hơn (§4).
+
+<span id="how-collections-utility-class-deep-dive"></span>
+
+## 3. Iterator fail-fast: bảo vệ "tốt nhất có thể"
+
+Iterator của `ArrayList`, `HashMap` đếm số lần collection bị sửa cấu trúc (`modCount`). Phát hiện bị sửa trong lúc duyệt mà không qua iterator thì ném `ConcurrentModificationException`.
+
+**Lab J10:**
 
 ```java
-// Thêm phần tử mới vào PriorityQueue: O(log n)
-// 1. Thêm vào cuối array
-// 2. Sift-up: so sánh với parent, nếu nhỏ hơn → swap, lặp lại
-
-void siftUp(int[] heap, int index) {
-    while (index > 0) {
-        int parent = (index - 1) / 2;
-        if (heap[parent] <= heap[index]) break; // heap property satisfied
-        swap(heap, parent, index);
-        index = parent;
-    }
-}
-
-// Ví dụ: thêm 0 vào [1, 3, 2, 7, 4, 5, 6]
-// [1, 3, 2, 7, 4, 5, 6, 0]  ← thêm vào cuối (index=7)
-// parent(7)=3, heap[3]=7 > 0 → swap: [1, 3, 2, 0, 4, 5, 6, 7]  (index=3)
-// parent(3)=1, heap[1]=3 > 0 → swap: [1, 0, 2, 3, 4, 5, 6, 7]  (index=1)
-// parent(1)=0, heap[0]=1 > 0 → swap: [0, 1, 2, 3, 4, 5, 6, 7]  (index=0)
-// index=0, done
+for (Integer x : list) if (x == 2) list.remove(x);   // [1,2,3,4] → ConcurrentModificationException
+for (Integer x : list) if (x == 3) list.remove(x);   // [1,2,3,4] → không lỗi, kết quả [1,2,4]
 ```
 
-### poll() – Sift-Down (Sink)
+Trường hợp thứ hai **không ném lỗi** và **bỏ qua phần tử 4**: xóa phần tử áp chót làm `size` giảm đúng bằng vị trí con trỏ, vòng lặp tưởng đã hết danh sách. Javadoc nói rõ fail-fast chỉ là "best-effort" và không được dựa vào nó để đúng ([`ConcurrentModificationException`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ConcurrentModificationException.html)).
 
-```java
-// Lấy min (root): O(log n)
-// 1. Lấy root (min element)
-// 2. Di chuyển phần tử cuối lên root
-// 3. Sift-down: so sánh với children nhỏ hơn, nếu lớn hơn → swap
+Cách đúng: `list.removeIf(x -> x == 3)`, hoặc dùng `Iterator.remove()`. `ConcurrentModificationException` cũng **không** phải cơ chế phát hiện lỗi đa luồng: hai thread sửa một `ArrayList` có thể làm hỏng dữ liệu mà không ném gì; dùng collection của `java.util.concurrent` ([Concurrency §6](concurrency.md)).
 
-void siftDown(int[] heap, int index, int size) {
-    while (true) {
-        int smallest = index;
-        int left  = 2 * index + 1;
-        int right = 2 * index + 2;
+<span id="how-arraydeque-internals-circular-buffer"></span>
+<span id="circular-buffer"></span>
+<span id="how-deque-vs-queue-interface-methods"></span>
 
-        if (left < size && heap[left] < heap[smallest])   smallest = left;
-        if (right < size && heap[right] < heap[smallest]) smallest = right;
+## 4. `ArrayDeque`: hàng đợi hai đầu bằng mảng vòng
 
-        if (smallest == index) break; // heap property OK
-        swap(heap, index, smallest);
-        index = smallest;
-    }
-}
+`ArrayDeque` giữ một mảng và hai chỉ số đầu, đuôi chạy vòng quanh mảng (mảng vòng). Thêm, bớt ở cả hai đầu đều O(1) và không tạo object node. Đây là lựa chọn mặc định cho stack (thay `Stack`, vốn đồng bộ hóa không cần thiết) và hàng đợi đơn luồng ([`ArrayDeque`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayDeque.html)). Không chứa được `null`.
+
+| Thao tác | Ném exception khi thất bại | Trả giá trị đặc biệt |
+|---|---|---|
+| Thêm | `add`, `addFirst` | `offer`, `offerFirst` (trả `false`) |
+| Lấy và bỏ | `remove`, `removeFirst` | `poll`, `pollFirst` (trả `null`) |
+| Xem | `element`, `getFirst` | `peek`, `peekFirst` (trả `null`) |
+
+<span id="how-priorityqueue-internals-binary-heap"></span>
+<span id="java-priorityqueue"></span>
+<span id="binary-heap-array"></span>
+<span id="offer-sift-up-swim"></span>
+<span id="poll-sift-down-sink"></span>
+
+## 5. `PriorityQueue`: binary heap trong mảng
+
+`PriorityQueue` là một **binary heap** lưu trong mảng: phần tử ở vị trí i có con ở 2i+1 và 2i+2; cha luôn nhỏ hơn hoặc bằng con, nên phần tử nhỏ nhất ở vị trí 0 ([`PriorityQueue`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/PriorityQueue.html)).
+
+| Thao tác | Cách làm | Chi phí |
+|---|---|---|
+| `offer` | Đặt cuối mảng, đổi chỗ với cha khi nhỏ hơn (sift up) | O(log n) |
+| `poll` | Lấy gốc, đưa phần tử cuối lên gốc, đổi chỗ với con nhỏ hơn (sift down) | O(log n) |
+| `peek` | Đọc vị trí 0 | O(1) |
+| `remove(Object)`, `contains` | Dò tuyến tính | O(n) |
+
+**Dễ nhầm:** duyệt `PriorityQueue` bằng for-each **không** theo thứ tự ưu tiên, chỉ theo thứ tự trong mảng. Muốn theo thứ tự thì `poll` lần lượt.
+
+<span id="1-dijkstras-shortest-path-voi-priorityqueue"></span>
+
+Ứng dụng kinh điển: thuật toán Dijkstra, lấy top-k (giữ heap kích thước k), hàng đợi việc theo hạn chót.
+
+<span id="how-enumset-bit-vector"></span>
+<span id="how-enummap-array-based"></span>
+<span id="2-enummap-cho-state-machine"></span>
+
+## 6. `EnumSet` và `EnumMap`
+
+`EnumSet` lưu tập hợp enum dưới dạng **bit vector**: enum tối đa 64 hằng số dùng một `long`, mỗi bit một hằng số; `contains`, `add` là một phép toán bit ([`EnumSet`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/EnumSet.html)). `EnumMap` là một mảng đánh chỉ số theo `ordinal()` ([`EnumMap`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/EnumMap.html)). Cả hai nhanh và gọn hơn `HashSet`/`HashMap` với khóa enum, và duyệt theo thứ tự khai báo. Hợp cho máy trạng thái: `EnumMap<Status, Set<Status>>` mô tả các chuyển trạng thái hợp lệ.
+
+<span id="how-weakhashmap"></span>
+<span id="3-weakhashmap-cho-metadata-cache"></span>
+<span id="how-identityhashmap"></span>
+
+## 7. `WeakHashMap` và `IdentityHashMap`
+
+| Map | So khóa bằng | Khóa bị dọn khi | Dùng cho |
+|---|---|---|---|
+| `WeakHashMap` | `equals` | Không còn tham chiếu mạnh nào tới khóa ([GC §5](../jvm/gc.md)) | Gắn metadata vào object mà không giữ object sống |
+| `IdentityHashMap` | `==` | — | Thuật toán duyệt đồ thị object (serialization, deep copy) |
+
+`WeakHashMap` **không** phải cache theo giá trị: khóa là `String` literal hay `Integer` nhỏ (luôn có tham chiếu mạnh từ pool/cache) thì không bao giờ bị dọn; và giá trị tham chiếu ngược lại khóa thì khóa không bao giờ chết ([`WeakHashMap`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/WeakHashMap.html)). Cần cache thật thì dùng thư viện cache có giới hạn.
+
+<span id="how-java-9-immutable-collections"></span>
+<span id="4-immutable-collections-cho-configuration"></span>
+
+## 8. Collection bất biến (`List.of`, `Map.of`)
+
+Từ JDK 9, `List.of`, `Set.of`, `Map.of` và từ JDK 10 `List.copyOf` tạo collection **không sửa được** ([`List`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html), mục "Unmodifiable Lists"):
+
+- Gọi `add`, `remove`, `set` ném `UnsupportedOperationException`.
+- **Không chấp nhận `null`** (cả phần tử lẫn khi tra `contains(null)` ở một số cài đặt): dữ liệu từ nguồn ngoài có `null` sẽ lỗi ngay lúc tạo.
+- Thứ tự duyệt của `Set.of`, `Map.of` là không xác định và có thể khác giữa các lần chạy JVM: đừng viết test phụ thuộc vào nó.
+
+`Collections.unmodifiableList(list)` thì khác: chỉ là **khung nhìn** chỉ đọc, list gốc đổi thì khung nhìn đổi theo.
+
+<span id="how-spliterator-parallel-stream-engine"></span>
+
+## 9. Spliterator: thứ quyết định `parallelStream` có chia được không
+
+`parallelStream` chia dữ liệu bằng `Spliterator` của nguồn ([`Spliterator`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Spliterator.html)). `ArrayList` và mảng biết chính xác kích thước, chia đôi bằng chỉ số: chia tốt. `LinkedList` phải đi từng node để chia: chia kém. Đây là một lý do nữa để không đặt `LinkedList` làm nguồn của `parallelStream` ([Concurrency nâng cao §4.1](concurrency_advanced.md)).
+
+<span id="components-collection-selection-guide-expanded"></span>
+<span id="trade-offs"></span>
+
+## 10. Chọn cấu trúc nào
+
+| Cần | Chọn | Tránh |
+|---|---|---|
+| Danh sách theo chỉ số | `ArrayList` | `LinkedList` |
+| Stack, hàng đợi một thread | `ArrayDeque` | `Stack`, `LinkedList` |
+| Hàng đợi ưu tiên | `PriorityQueue` | Sắp lại list sau mỗi lần thêm |
+| Map tra theo khóa | `HashMap` (khởi tạo đúng cỡ khi biết trước) | `Hashtable` |
+| Giữ thứ tự chèn | `LinkedHashMap` | Phụ thuộc thứ tự của `HashMap` |
+| Khóa là enum | `EnumMap`, `EnumSet` | `HashMap<Enum, …>` |
+| Dữ liệu cấu hình, hằng số | `List.of`, `Map.of` | Collection sửa được truyền ra ngoài |
+| Nhiều thread | `ConcurrentHashMap`, hàng đợi blocking ([Concurrency §6](concurrency.md)) | Collection thường kèm khóa tự làm |
+
+<span id="real-world-usage-production"></span>
+
+## 11. Vì sao thiết kế như vậy
+
+| Quyết định | Lý do được công bố | Suy luận của tác giả |
+|---|---|---|
+| Bảng `HashMap` là lũy thừa của 2, trộn hash | Chú thích trong HashMap.java: lấy chỉ số bằng AND, trộn bit cao để bù | Nhanh hơn chia lấy dư; đổi lại phụ thuộc vào chất lượng bit thấp |
+| Treeify chỉ khi bảng ≥ 64 | Chú thích của `MIN_TREEIFY_CAPACITY` | Bảng nhỏ thì resize rẻ hơn và đúng hướng hơn dựng cây |
+| `ArrayList` tăng 1,5 lần | Mã nguồn `grow` | Cân bằng giữa số lần chép và bộ nhớ thừa |
+| Fail-fast chỉ "best-effort" | Javadoc `ConcurrentModificationException` | Kiểm tra chắc chắn sẽ tốn chi phí cho mọi thao tác |
+
+!!! note "Java 11 khác gì"
+    Hằng số và thuật toán của `HashMap`, `ArrayList` giống nhau trên 11 và 21. Java 21 thêm `HashMap.newHashMap(n)` (JDK 19) và *sequenced collections* ([JEP 431](https://openjdk.org/jeps/431)): `getFirst()`, `getLast()`, `reversed()` có chung trên `List`, `Deque`, `LinkedHashMap`, `LinkedHashSet`. Code Java 11 dùng `list.get(list.size() - 1)` để lấy phần tử cuối.
+
+## 12. Tự giải thích theo Feynman
+
+1. `new HashMap<>(1000)` nhận đúng 1.000 phần tử. Có resize không? Dung lượng bảng cuối là bao nhiêu?
+2. Lab J1: vì sao khóa thứ 9 và thứ 10 cùng bucket làm bảng resize thay vì thành cây?
+3. Vì sao `LinkedList` duyệt tuần tự cũng không nhanh hơn `ArrayList`, dù cả hai đều O(n)?
+4. Vòng for-each xóa phần tử áp chót không ném `ConcurrentModificationException`. Vì sao đó vẫn là lỗi?
+5. Dịch vụ nhận JSON có trường `tags` có thể là `null` trong mảng, rồi gọi `List.copyOf(tags)`. Chuyện gì xảy ra?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1.2 · câu 2 → §1.3 · câu 3 → §2.2 · câu 4 → §3 · câu 5 → §8.
+
+??? note "Đáp án 1"
+
+    1.000 được làm tròn lên 1.024; ngưỡng là 1.024 × 0,75 = 768. Phần tử thứ 769 làm bảng lên **2.048**: có một lần resize. Muốn không resize thì yêu cầu dung lượng lớn hơn 1.000 / 0,75 ≈ 1.334 (làm tròn thành 2.048 ngay từ đầu), hoặc dùng `HashMap.newHashMap(1000)`.
+
+??? note "Đáp án 2"
+
+    Bucket thành cây chỉ khi **vượt 8 node và bảng có ít nhất 64 ô**. Bảng lúc đó mới 16 rồi 32, nên `HashMap` resize thay vì dựng cây, vì ở bảng nhỏ, trùng bucket thường do bảng nhỏ. Tới khi bảng đạt 64, khóa thứ 11 làm bucket thành cây.
+
+??? note "Đáp án 3"
+
+    Phần tử `ArrayList` nằm liền nhau trong một mảng, CPU đọc trước được và tận dụng cache. Node `LinkedList` là các object rải rác trên heap, mỗi bước là một lần nhảy con trỏ, thường trượt cache. Cùng O(n) nhưng hằng số khác nhau nhiều (lab J10).
+
+??? note "Đáp án 4"
+
+    Phần tử cuối **bị bỏ qua** mà không có lỗi nào: xóa áp chót làm `size` giảm đúng bằng vị trí của con trỏ, iterator tưởng đã hết (lab J10: `[1,2,3,4]` thành `[1,2,4]`, phần tử 4 không được duyệt). Fail-fast chỉ là best-effort. Dùng `removeIf` hoặc `Iterator.remove()`.
+
+??? note "Đáp án 5"
+
+    `List.copyOf` ném `NullPointerException` vì collection bất biến không chấp nhận `null`. Lọc `null` trước, hoặc quyết định rõ ràng `null` trong dữ liệu đầu vào nghĩa là gì.
+
+## 13. Thử trên máy của bạn
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<thư-mục-mới> --only J1,J10
 ```
 
-### Java PriorityQueue
+## 14. Học tiếp
 
-```java
-// Min-heap (default)
-PriorityQueue<Integer> minHeap = new PriorityQueue<>();
-minHeap.offer(5); minHeap.offer(1); minHeap.offer(3);
-System.out.println(minHeap.peek()); // 1 (min)
-System.out.println(minHeap.poll()); // 1, heap: [3, 5]
+- [Concurrency](concurrency.md): collection cho nhiều thread.
+- [Performance tuning](performance_tuning.md): đo cấp phát và chi phí của cấu trúc dữ liệu bằng JFR.
 
-// Max-heap (với Comparator.reverseOrder)
-PriorityQueue<Integer> maxHeap = new PriorityQueue<>(Comparator.reverseOrder());
-
-// Custom Comparator
-PriorityQueue<Task> taskQueue = new PriorityQueue<>(
-    Comparator.comparingInt(Task::getPriority)
-              .thenComparingLong(Task::getCreatedAt) // ưu tiên task tạo sớm hơn khi cùng priority
-);
-
-// heapify từ Collection: O(n) thay vì O(n log n) khi add từng cái
-PriorityQueue<Integer> pq = new PriorityQueue<>(List.of(5, 3, 1, 4, 2));
-// Constructor dùng Floyd's heapify algorithm: O(n)
-
-// Top-K pattern (K phần tử lớn nhất)
-PriorityQueue<Integer> topK = new PriorityQueue<>(k); // min-heap size k
-for (int num : numbers) {
-    topK.offer(num);
-    if (topK.size() > k) topK.poll(); // loại phần tử nhỏ nhất
-}
-// topK chứa K phần tử lớn nhất
-
-// Performance
-// offer(): O(log n)
-// poll(): O(log n)
-// peek(): O(1)  ← luôn O(1)!
-// contains(): O(n)  ← linear scan (không có index)
-// remove(Object): O(n) để tìm + O(log n) để sift
-```
-
-> 💡 **Giải thích dễ hiểu — PriorityQueue là hàng ưu tiên, không phải hàng đã sort:**
-> Duyệt toàn bộ queue không trả ra dãy tăng dần; chỉ `peek()`/`poll()` mới lấy phần tử có ưu tiên cao nhất. Với comparator nhiều tiêu chí, hãy định nghĩa rõ chiều tăng/giảm và tie-breaker; nếu mọi tiêu chí đều bằng nhau thì PriorityQueue không cam kết FIFO.
-
----
-
-## How – ArrayDeque Internals (Circular Buffer)
-
-`ArrayDeque` là **double-ended queue** dùng **circular array** — nhanh hơn `LinkedList` và `Stack`.
-
-### Circular Buffer
-
-```
-Circular array, head và tail pointer:
-
-Initial (capacity=8):
-array: [_, _, _, _, _, _, _, _]
-        0  1  2  3  4  5  6  7
-head=0, tail=0 (empty)
-
-After addLast(A), addLast(B), addLast(C):
-array: [A, B, C, _, _, _, _, _]
-head=0, tail=3
-
-After addFirst(X):
-array: [A, B, C, _, _, _, _, X]
-                              ↑ head wraps to 7!
-head=7, tail=3
-
-After addFirst(Y):
-array: [A, B, C, _, _, _, Y, X]
-head=6, tail=3
-
-Circular: index = (head - 1 + capacity) & (capacity - 1)
-                                          ↑ bitmask (capacity luôn là power of 2)
-```
-
-> 💡 **Giải thích dễ hiểu — circular buffer tái sử dụng chỗ trống ở hai đầu:**
-> `head` và `tail` chạy vòng quanh mảng thay vì dồn phần tử sau mỗi lần thêm/xóa. Vì phần tử nằm liền nhau trong một mảng, ArrayDeque thường tận dụng CPU cache tốt hơn LinkedList; khi vòng chạm nhau, deque cấp mảng lớn hơn rồi copy dữ liệu.
-
-```java
-// Internals (simplified)
-class ArrayDeque<E> {
-    Object[] elements;
-    int head; // index of head element
-    int tail; // index AFTER tail element
-
-    void addLast(E e) {
-        elements[tail] = e;
-        tail = (tail + 1) & (elements.length - 1); // circular increment
-        if (tail == head) grow(); // full → double capacity
-    }
-
-    void addFirst(E e) {
-        head = (head - 1) & (elements.length - 1); // circular decrement
-        elements[head] = e;
-        if (head == tail) grow();
-    }
-
-    E pollFirst() {
-        E e = (E) elements[head];
-        elements[head] = null; // GC
-        head = (head + 1) & (elements.length - 1);
-        return e;
-    }
-}
-```
-
-```java
-// ArrayDeque vs Stack
-// Java Stack (extends Vector): synchronized, legacy, avoid!
-Stack<Integer> stack = new Stack<>();
-
-// ArrayDeque as stack (preferred)
-Deque<Integer> stack2 = new ArrayDeque<>();
-stack2.push(1);  // = addFirst
-stack2.pop();    // = removeFirst
-stack2.peek();   // = peekFirst
-
-// ArrayDeque as queue
-Deque<Integer> queue = new ArrayDeque<>();
-queue.offer(1);  // = addLast
-queue.poll();    // = removeFirst
-queue.peek();    // = peekFirst
-
-// Performance: ArrayDeque beats LinkedList in most cases
-// Cache-friendly (contiguous memory vs node chasing in LinkedList)
-// No object overhead per element (vs Node in LinkedList)
-// Only exception: insertion in middle (but Deque rarely does that)
-```
-
-> 💡 **Giải thích dễ hiểu — ArrayDeque là lựa chọn mặc định cho stack/queue cục bộ:**
-> Dùng `push/pop` cho LIFO hoặc `offer/poll` cho FIFO trên cùng một cấu trúc. Nó không tự đồng bộ hóa và không nhận `null`; nếu nhiều thread trao đổi dữ liệu, hãy dùng implementation của `BlockingQueue` thay vì tự bọc bằng khóa rời rạc.
-
----
-
-## How – EnumSet (Bit Vector)
-
-`EnumSet` là implementation **cực kỳ hiệu quả** cho Set của enum values — dùng bit manipulation.
-
-```java
-// Cấu trúc: long (64 bit) cho enum ≤ 64 values
-// Mỗi bit position = 1 enum value (theo ordinal)
-// enum Day { MON=0, TUE=1, WED=2, THU=3, FRI=4, SAT=5, SUN=6 }
-
-// EnumSet.of(MON, WED, FRI):
-//   long elements = 0b0010101 = 21
-//   bit 0 = MON, bit 2 = WED, bit 4 = FRI
-
-// add(WED): elements |= (1L << WED.ordinal()) = elements | 4
-// remove(WED): elements &= ~(1L << WED.ordinal())
-// contains(WED): (elements & (1L << WED.ordinal())) != 0
-
-// RegularEnumSet: ≤ 64 values → 1 long
-// JumboEnumSet: > 64 values → long[]
-
-// Performance: O(1) for all basic operations!
-// Iteration: bit scan, O(n) but constant per bit
-
-enum Day { MON, TUE, WED, THU, FRI, SAT, SUN }
-
-// Tạo EnumSet
-EnumSet<Day> weekdays  = EnumSet.of(Day.MON, Day.TUE, Day.WED, Day.THU, Day.FRI);
-EnumSet<Day> weekend   = EnumSet.of(Day.SAT, Day.SUN);
-EnumSet<Day> allDays   = EnumSet.allOf(Day.class);
-EnumSet<Day> noDays    = EnumSet.noneOf(Day.class);
-EnumSet<Day> complement = EnumSet.complementOf(weekdays); // weekend
-EnumSet<Day> copy       = EnumSet.copyOf(weekdays);
-
-// Range
-EnumSet<Day> midweek = EnumSet.range(Day.TUE, Day.THU); // TUE, WED, THU
-
-// Set operations (all O(1) or O(n) based on enum size):
-weekdays.containsAll(EnumSet.of(Day.MON, Day.TUE)); // true, O(1)
-weekdays.retainAll(EnumSet.of(Day.MON, Day.WED));   // intersection in-place
-```
-
-> 💡 **Giải thích dễ hiểu — EnumSet biến mỗi enum thành một bit:**
-> Với tối đa 64 hằng enum, một `long` có thể biểu diễn cả tập hợp; thêm, xóa và kiểm tra chỉ là phép toán bit. Đây là lý do EnumSet vừa nhanh vừa tiết kiệm bộ nhớ, nhưng chỉ dùng được với đúng một kiểu enum và không nhận `null`.
-
----
-
-## How – EnumMap (Array-based)
-
-`EnumMap` dùng **array indexed by enum ordinal** — nhanh và compact hơn `HashMap<Enum, V>`.
-
-```java
-// Internal: Object[] values, indexed by enum.ordinal()
-// values[0] = value for first enum constant
-// O(1) get/put với KHÔNG CÓ hashing, collision, boxing
-
-EnumMap<Day, String> schedule = new EnumMap<>(Day.class);
-schedule.put(Day.MON, "Meeting");
-schedule.put(Day.FRI, "Review");
-
-// Thường nhanh và compact hơn HashMap<Day, String>
-// Memory: array gọn thay vì hash table với entry objects
-
-// Iteration order: enum declaration order (not insertion order)
-schedule.forEach((day, event) -> System.out.println(day + ": " + event));
-// MON: Meeting
-// FRI: Review  (skip TUE, WED, THU: null)
-
-// Dùng khi: key là enum type → luôn prefer EnumMap over HashMap
-```
-
-> 💡 **Giải thích dễ hiểu — EnumMap đổi hash lookup thành index mảng:**
-> Mỗi enum có `ordinal()` ổn định trong phạm vi thứ tự khai báo, nên EnumMap có thể tra vào mảng gần như O(1) mà vẫn duy trì thứ tự khai báo enum. Chỉ nên dùng khi toàn bộ key thuộc cùng một enum type; đừng dùng `ordinal()` làm ID lưu bền vững trong database.
-
----
-
-## How – WeakHashMap
-
-Key là `WeakReference` → key bị GC khi không còn strong reference → entry tự động xóa.
-
-```java
-// Dùng cho: cache không muốn prevent GC của key objects
-WeakHashMap<Widget, WidgetData> cache = new WeakHashMap<>();
-
-Widget button = new Button("OK");
-cache.put(button, new WidgetData());
-
-System.out.println(cache.size()); // 1
-
-button = null; // strong reference mất
-System.gc();   // hint GC (không đảm bảo ngay)
-System.out.println(cache.size()); // có thể 0 (entry đã bị GC!)
-
-// Cơ chế:
-// Key là WeakReference → GC xóa key → đưa WeakReference vào ReferenceQueue
-// WeakHashMap poll ReferenceQueue mỗi lần mutate → xóa stale entries
-
-// KHÔNG THREAD-SAFE! Cần:
-Map<Widget, WidgetData> safeCache = Collections.synchronizedMap(new WeakHashMap<>());
-
-// Use case thực tế:
-// - Listener registry (listener tự remove khi widget bị GC)
-// - Metadata cho objects mà không prevent GC
-// - Canonicalization mapping
-
-// CẢNH BÁO: key phải có strong ref ở đâu đó nếu muốn giữ entry!
-// Dùng String literal → String pool là strong ref → entry không bị xóa
-WeakHashMap<String, Data> map = new WeakHashMap<>();
-map.put("hello", data); // "hello" in pool, never GC'd → entry permanent!
-map.put(new String("hello"), data); // không ở pool → entry có thể bị dọn khi key hết strong ref
-```
-
-> 💡 **Giải thích dễ hiểu — WeakHashMap để cache tự nhường chỗ cho GC:**
-> Entry có thể biến mất bất kỳ lúc nào sau khi key không còn strong reference; `System.gc()` chỉ là lời gợi ý, không phải lệnh dọn ngay. Ngoài ra value không được giữ ngược lại key: nếu value chứa chính key, graph tham chiếu vẫn giữ entry sống và cache không tự giải phóng như mong đợi.
-
----
-
-## How – IdentityHashMap
-
-Dùng `==` (reference equality) thay vì `equals()` để so sánh key.
-
-```java
-// HashMap: key equality = equals() + hashCode()
-// IdentityHashMap: key equality = == (reference identity) + System.identityHashCode()
-
-IdentityHashMap<String, Integer> map = new IdentityHashMap<>();
-String a = new String("hello");
-String b = new String("hello");
-
-map.put(a, 1);
-map.put(b, 2); // KHÁC KEY dù a.equals(b)! Vì a != b (khác reference)
-
-System.out.println(map.size()); // 2!
-System.out.println(map.get(a)); // 1
-System.out.println(map.get(b)); // 2
-
-// Cấu trúc: open-addressing array (không dùng chaining)
-// Performance: nhanh cho reference identity checks
-
-// Use case:
-// 1. Object graph traversal (tránh cycle bằng cách track visited objects)
-Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-void traverse(Object obj) {
-    if (!visited.add(obj)) return; // đã thấy (same reference)
-    // process...
-}
-
-// 2. Serialization framework (track object identity để handle shared refs)
-// 3. Proxy detection (proxy != original dù equals() có thể true)
-```
-
-> 💡 **Giải thích dễ hiểu — IdentityHashMap phân biệt “cùng object” với “cùng giá trị”:**
-> Hai object có cùng nội dung nhưng được tạo bằng `new` vẫn là hai key khác nhau vì `a != b`. Cấu trúc này hữu ích khi duyệt object graph hoặc serialize cần nhận diện alias/cycle, nhưng không phù hợp cho map nghiệp vụ vốn mong đợi semantics của `equals()`.
-
----
-
-## How – Java 9+ Immutable Collections
-
-`List.of()`, `Set.of()`, `Map.of()` — compact, unmodifiable, null-disallowed.
-
-### Internals
-
-```java
-// List.of(1, 2, 3):
-// JDK có thể dùng class chuyên biệt cho collection nhỏ và Object[] cho collection lớn.
-// Tên class/layout bên trong là implementation detail, không phải API để phụ thuộc.
-
-// Compact array layout:
-// [1, 2, 3] stored in minimal Object[]
-// NO null allowed (throws NullPointerException)
-// List.of() giữ đúng thứ tự đối số; Set.of()/Map.of() không cam kết thứ tự duyệt
-
-// Set.of(1, 2, 3):
-// Uses hash table without LinkedList (no chaining)
-// Randomly shuffled internally (iteration order NOT guaranteed!)
-// Duplicates throw IllegalArgumentException
-
-// Map.of(k1, v1, k2, v2, ...):
-// Up to 10 key-value pairs (Map.of() overloads)
-// > 10 pairs: Map.ofEntries(Map.entry(k, v), ...)
-// Randomly shuffled internally
-
-List<String> list  = List.of("a", "b", "c");
-Set<String>  set   = Set.of("x", "y", "z");
-Map<String, Integer> map = Map.of("one", 1, "two", 2);
-Map<String, Integer> map2 = Map.ofEntries(
-    Map.entry("one", 1),
-    Map.entry("two", 2),
-    Map.entry("three", 3)
-);
-
-// Unmodifiable: throws UnsupportedOperationException
-list.add("d"); // throws!
-map.put("four", 4); // throws!
-
-// Copy factory (Java 10+): mutable → immutable
-List<String> mutable = new ArrayList<>(List.of("a", "b"));
-mutable.add("c");
-List<String> immutable = List.copyOf(mutable); // snapshot
-
-// Collections.unmodifiable* vs List.of():
-// unmodifiableList: wrapper around mutable list, mutations visible through original!
-List<String> original = new ArrayList<>(List.of("a", "b"));
-List<String> view = Collections.unmodifiableList(original);
-original.add("c"); // view.get(2) = "c" now! (not truly immutable!)
-
-// List.of(): truly immutable, never changes
-```
-
-> 💡 **Giải thích dễ hiểu — unmodifiable view khác immutable snapshot:**
-> `Collections.unmodifiableList(original)` chỉ khóa các method ghi qua biến `view`; nếu code khác còn giữ `original` và sửa nó, `view` vẫn nhìn thấy thay đổi. `List.copyOf(original)` tạo collection không sửa được (và không nhận `null`), nhưng tính bất biến của collection không làm object bên trong tự bất biến.
-
----
-
-## How – Spliterator (Parallel Stream Engine)
-
-`Spliterator` là iterator hỗ trợ **split** cho parallel processing.
-
-```java
-// Spliterator characteristics (bit flags)
-Spliterator<String> sp = list.spliterator();
-sp.characteristics(); // các bit ORDERED/SIZED... tùy source
-
-// Key characteristics:
-// ORDERED: encounter order defined
-// SIZED: knows exact size (estimateSize() is exact)
-// SUBSIZED: splits also know their size
-// SORTED: elements are sorted
-// DISTINCT: no duplicates
-// IMMUTABLE: source won't change
-// CONCURRENT: can be modified concurrently
-
-// tryAdvance: like Iterator.next() but returns boolean
-sp.tryAdvance(element -> process(element));
-
-// forEachRemaining: process all remaining
-sp.forEachRemaining(element -> process(element));
-
-// trySplit: split into two roughly equal parts (for parallel)
-Spliterator<String> prefix = sp.trySplit(); // prefix gets first half
-// sp now covers second half
-// prefix == null: cannot split further
-
-// Custom Spliterator (for custom data structure)
-class RangeSpliterator implements Spliterator<Integer> {
-    private int current, end;
-
-    RangeSpliterator(int start, int end) {
-        this.current = start; this.end = end;
-    }
-
-    @Override
-    public boolean tryAdvance(Consumer<? super Integer> action) {
-        if (current >= end) return false;
-        action.accept(current++);
-        return true;
-    }
-
-    @Override
-    public Spliterator<Integer> trySplit() {
-        int mid = (current + end) >>> 1;
-        if (mid <= current) return null; // too small to split
-        RangeSpliterator prefix = new RangeSpliterator(current, mid);
-        this.current = mid;
-        return prefix;
-    }
-
-    @Override
-    public long estimateSize() { return end - current; }
-
-    @Override
-    public int characteristics() {
-        return ORDERED | SIZED | SUBSIZED | IMMUTABLE | DISTINCT;
-    }
-}
-
-// Tạo Stream từ Spliterator
-Stream<Integer> stream = StreamSupport.stream(
-    new RangeSpliterator(0, 1_000_000),
-    true // parallel = true
-);
-```
-
-> 💡 **Giải thích dễ hiểu — Spliterator chia việc, không tự làm code nhanh hơn:**
-> `trySplit()` tách phần dữ liệu chưa xử lý thành các đoạn để ForkJoinPool có thể chạy song song. Chỉ bật parallel stream khi dữ liệu đủ lớn, thao tác độc lập và chi phí chia/merge nhỏ; nếu source khó chia hoặc công việc nhẹ, sequential stream thường đơn giản và nhanh hơn.
-
----
-
-## How – Collections Utility Class (Deep Dive)
-
-```java
-List<Integer> list = new ArrayList<>(List.of(3, 1, 4, 1, 5, 9, 2, 6));
-
-// Sort
-Collections.sort(list);                  // [1, 1, 2, 3, 4, 5, 6, 9]
-Collections.sort(list, Comparator.reverseOrder()); // [9, 6, 5, 4, 3, 2, 1, 1]
-
-// Binary search (PHẢI sorted trước!)
-Collections.sort(list);
-int idx = Collections.binarySearch(list, 5); // index của 5 (nếu tồn tại)
-// Returns: index (nếu found) hoặc -(insertion_point) - 1 (nếu not found)
-
-// Shuffle (random permutation)
-Collections.shuffle(list); // in-place random shuffle
-Collections.shuffle(list, new Random(42)); // seeded for reproducibility
-
-// Rotate
-Collections.rotate(list, 3); // shift right by 3 (circular)
-// [1,2,3,4,5] rotate 2 → [4,5,1,2,3]
-
-// Reverse
-Collections.reverse(list); // in-place reverse
-
-// Fill + Copy
-Collections.fill(list, 0);          // fill tất cả với 0
-List<Integer> dest = new ArrayList<>(Collections.nCopies(list.size(), 0));
-Collections.copy(dest, list);        // dest phải đủ lớn!
-
-// Frequency & disjoint
-int freq = Collections.frequency(list, 1); // đếm số lần xuất hiện của 1
-boolean noCommon = Collections.disjoint(list1, list2); // true nếu không có phần tử chung
-
-// Min/Max
-int min = Collections.min(list);
-int max = Collections.max(list);
-int minWithReverseComparator = Collections.max(list, Comparator.reverseOrder()); // min tự nhiên
-
-// Singletons (immutable, cached)
-List<String> single = Collections.singletonList("only");  // size=1, immutable
-Set<String>  singleSet = Collections.singleton("only");
-Map<String, Integer> singleMap = Collections.singletonMap("key", 1);
-
-// nCopies: immutable list with n copies of same element
-List<String> zeros = Collections.nCopies(10, "zero"); // ["zero", "zero", ...]
-
-// Wrappers
-List<String> sync = Collections.synchronizedList(new ArrayList<>());
-// WARNING: iteration STILL needs external synchronization!
-synchronized (sync) {
-    for (String s : sync) { process(s); } // lock for iteration
-}
-
-List<String> unmod = Collections.unmodifiableList(new ArrayList<>(list));
-// View: mutations on original list ARE visible here
-// Prefer List.copyOf() for true immutability
-
-Set<String> checked = Collections.checkedSet(new HashSet<>(), String.class);
-// Type-checked at runtime (for interoperability with legacy raw types)
-checked.add("ok");  // fine
-// Raw type bypass attempt:
-((Set) checked).add(42); // throws ClassCastException at runtime!
-```
-
-> 💡 **Giải thích dễ hiểu — utility method thường sửa trực tiếp collection:**
-> `sort`, `shuffle`, `rotate`, `reverse` và `fill` đều mutate list truyền vào. `binarySearch` chỉ đúng khi list đã được sort theo cùng comparator; còn `new ArrayList<>(capacity)` chỉ đặt sức chứa, chưa tạo phần tử nên không đủ điều kiện cho `Collections.copy`. Với wrapper thread-safe, lock phải bao trọn cả vòng lặp chứ không chỉ lúc lấy iterator.
-
----
-
-## How – Deque vs Queue Interface Methods
-
-```java
-// Queue methods (throw exception on failure):
-queue.add(e);    // throws IllegalStateException if full
-queue.remove();  // throws NoSuchElementException if empty
-queue.element(); // throws NoSuchElementException if empty
-
-// Queue methods (return special value):
-queue.offer(e);  // returns false if full
-queue.poll();    // returns null if empty
-queue.peek();    // returns null if empty
-
-// Deque additional:
-deque.addFirst(e);   deque.offerFirst(e);
-deque.addLast(e);    deque.offerLast(e);
-deque.removeFirst(); deque.pollFirst();
-deque.removeLast();  deque.pollLast();
-deque.getFirst();    deque.peekFirst();
-deque.getLast();     deque.peekLast();
-deque.push(e);       // = addFirst (stack)
-deque.pop();         // = removeFirst (stack)
-
-// ArrayDeque as stack (PREFERRED over Stack class):
-Deque<T> stack = new ArrayDeque<>();
-stack.push(item);  stack.pop();  stack.peek();
-
-// ArrayDeque as queue (PREFERRED over LinkedList):
-Queue<T> queue2 = new ArrayDeque<>();
-queue2.offer(item); queue2.poll(); queue2.peek();
-```
-
-> 💡 **Giải thích dễ hiểu — chọn cặp method theo contract lỗi mong muốn:**
-> `add/remove/element` báo lỗi bằng exception khi queue đầy/rỗng; `offer/poll/peek` trả về giá trị đặc biệt (`false` hoặc `null`). Trong code xử lý bình thường, nhóm thứ hai thường giúp luồng điều khiển rõ hơn; nhưng nếu trạng thái đầy/rỗng là lỗi lập trình, exception giúp phát hiện sớm.
-
----
-
-## Components – Collection Selection Guide (Expanded)
-
-| Need | Options | Prefer |
-|------|---------|--------|
-| Ordered, indexed | ArrayList, LinkedList | ArrayList (cache-friendly) |
-| Stack (LIFO) | ArrayDeque, Stack | ArrayDeque |
-| Queue (FIFO) | ArrayDeque, LinkedList | ArrayDeque |
-| Priority queue | PriorityQueue | PriorityQueue (min-heap) |
-| Deque (both ends) | ArrayDeque, LinkedList | ArrayDeque |
-| Unique elements | HashSet, LinkedHashSet, TreeSet | HashSet (if order N/A) |
-| Sorted unique | TreeSet | TreeSet |
-| Enum set | EnumSet | EnumSet (bit vector!) |
-| Key-value, fast | HashMap | HashMap |
-| Insertion-ordered map | LinkedHashMap | LinkedHashMap |
-| Sorted map | TreeMap | TreeMap |
-| Enum key | EnumMap | EnumMap (array-based!) |
-| Weak key map | WeakHashMap | WeakHashMap |
-| Reference identity | IdentityHashMap | IdentityHashMap |
-| Thread-safe map | ConcurrentHashMap | ConcurrentHashMap |
-| Thread-safe list (read-heavy) | CopyOnWriteArrayList | CopyOnWriteArrayList |
-| Thread-safe queue | ArrayBlockingQueue, LinkedBlockingQueue | ArrayBlockingQueue (bounded) |
-| Immutable collection | List.of(), Set.of(), Map.of() | List/Set/Map.of() (Java 9+) |
-
-> 💡 **Giải thích dễ hiểu — mỗi collection tối ưu một câu hỏi khác nhau:**
-> Hãy xác định trước cần index, thứ tự, uniqueness, priority, lifetime của key hay concurrency. “Nhanh” không chỉ là Big-O: locality, allocation, GC pressure và kích thước dữ liệu thực tế thường quyết định implementation nào tốt hơn trong production.
-
----
-
-## Trade-offs
-
-| Collection | Time | Space | Thread-safe | Null | Order |
-|-----------|------|-------|------------|------|-------|
-| ArrayList | O(1) get | Low | No | Yes | Insertion |
-| ArrayDeque | O(1) ends | Low | No | No | Insertion |
-| PriorityQueue | O(log n) poll/offer | Low | No | No | Priority |
-| EnumSet | O(1) | Minimal (bit) | No | No | Enum declaration |
-| EnumMap | O(1) | Minimal (array) | No | No | Enum declaration |
-| WeakHashMap | O(1) avg | Varies (GC) | No | Key: No | None |
-| List.of() | O(1) get | Compact | N/A | No | Insertion |
-| Set.of() | O(1) contains | Compact | N/A | No | Random! |
-
----
-
-## Real-world Usage (Production)
-
-### 1. Dijkstra's Shortest Path với PriorityQueue
-
-```java
-public Map<Integer, Integer> dijkstra(int source, int[][] graph) {
-    int n = graph.length;
-    int[] dist = new int[n];
-    Arrays.fill(dist, Integer.MAX_VALUE);
-    dist[source] = 0;
-
-    // [distance, node] min-heap
-    PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(a -> a[0]));
-    pq.offer(new int[]{0, source});
-
-    while (!pq.isEmpty()) {
-        int[] curr = pq.poll(); // O(log n)
-        int currDist = curr[0], node = curr[1];
-
-        if (currDist > dist[node]) continue; // stale entry
-
-        for (int[] neighbor : getNeighbors(graph, node)) {
-            int newDist = dist[node] + neighbor[1];
-            if (newDist < dist[neighbor[0]]) {
-                dist[neighbor[0]] = newDist;
-                pq.offer(new int[]{newDist, neighbor[0]}); // O(log n)
-            }
-        }
-    }
-    return toMap(dist);
-}
-```
-
-### 2. EnumMap cho State Machine
-
-```java
-enum OrderStatus { PENDING, CONFIRMED, SHIPPED, DELIVERED, CANCELLED }
-
-// Map mỗi trạng thái → danh sách trạng thái hợp lệ tiếp theo
-private static final Map<OrderStatus, Set<OrderStatus>> TRANSITIONS =
-    new EnumMap<>(OrderStatus.class);
-
-static {
-    TRANSITIONS.put(PENDING,   EnumSet.of(CONFIRMED, CANCELLED));
-    TRANSITIONS.put(CONFIRMED, EnumSet.of(SHIPPED, CANCELLED));
-    TRANSITIONS.put(SHIPPED,   EnumSet.of(DELIVERED));
-    TRANSITIONS.put(DELIVERED, EnumSet.noneOf(OrderStatus.class)); // terminal
-    TRANSITIONS.put(CANCELLED, EnumSet.noneOf(OrderStatus.class)); // terminal
-}
-
-public void transitionTo(OrderStatus next) {
-    Set<OrderStatus> valid = TRANSITIONS.get(this.status); // O(1) EnumMap lookup
-    if (!valid.contains(next)) {                            // O(1) EnumSet contains
-        throw new InvalidTransitionException(this.status, next);
-    }
-    this.status = next;
-}
-```
-
-### 3. WeakHashMap cho Metadata Cache
-
-```java
-// Cache metadata về objects mà không prevent GC
-@Component
-public class ObjectMetadataCache {
-    // Key: object reference (weak) → entry xóa khi object bị GC
-    private final Map<Object, ObjectMetadata> cache =
-        Collections.synchronizedMap(new WeakHashMap<>());
-
-    public ObjectMetadata getOrCompute(Object obj) {
-        return cache.computeIfAbsent(obj, k -> computeMetadata(k));
-    }
-    // Không cần manual cache eviction! GC tự dọn khi object không còn dùng
-}
-```
-
-### 4. Immutable Collections cho Configuration
-
-```java
-@Configuration
-public class AppConfig {
-    // Immutable config map (fail-fast: NullPointerException nếu ai put null)
-    public static final Map<String, String> DEFAULTS = Map.of(
-        "timeout",      "30s",
-        "retry.count",  "3",
-        "retry.delay",  "1s"
-    );
-
-    // Immutable whitelist
-    public static final Set<String> ALLOWED_ORIGINS = Set.of(
-        "https://app.example.com",
-        "https://admin.example.com"
-    );
-
-    // Merge immutable defaults with mutable overrides
-    public Map<String, String> effectiveConfig(Map<String, String> overrides) {
-        Map<String, String> result = new HashMap<>(DEFAULTS);
-        result.putAll(overrides);
-        return Collections.unmodifiableMap(result); // freeze the merged result
-    }
-}
-```
-
----
-
-## Ghi chú – Chủ đề liên quan
-
-> Xem thêm:
-> - **collections.md**: ArrayList/HashMap/ConcurrentHashMap nền tảng
-> - **concurrency.md**: BlockingQueue, ConcurrentHashMap thread-safety
-> - **concurrency_advanced.md**: lock-free, CAS patterns trong collections
-> - **streams.md**: Spliterator được dùng bởi Stream API, parallel streams
+<span id="ghi-chu-chu-e-lien-quan"></span>

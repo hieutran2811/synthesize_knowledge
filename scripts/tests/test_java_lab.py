@@ -42,14 +42,14 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(lab.pct([1, 2, 3, 4, 100], 99), 100)
 
     def test_every_experiment_is_registered_and_documented(self):
-        self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7"])
+        self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10"])
         doc = lab.__doc__
         for k in lab.EXPERIMENTS:
-            self.assertIn(f"  {k}  ", doc)
+            self.assertRegex(doc, rf"\n  {k}\s+\S")
 
     def test_java_sources_exist_for_each_program(self):
         java = ROOT / "docs" / "java" / "labs" / "java"
-        for name in ["TreeifyLab", "JmmLab", "GcLab", "JitLab", "VthreadLab", "ExceptionLab", "ClassLoaderLab"]:
+        for name in ["TreeifyLab", "JmmLab", "GcLab", "JitLab", "VthreadLab", "ExceptionLab", "ClassLoaderLab", "PoolLab", "ContentionLab", "CollectionsLab"]:
             self.assertTrue((java / f"{name}.java").exists(), name)
 
 
