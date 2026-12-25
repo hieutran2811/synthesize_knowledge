@@ -3,7 +3,7 @@ title: "Roadmap – SQL Server Knowledge"
 topic: sqlserver
 level: mixed
 review_status: in_review
-content_updated: 2026-12-24
+content_updated: 2026-12-25
 last_verified: null
 version_scope: "SQL Server 2022 (16.x) self-managed là profile chính; lab ghim mssql/server:2022-CU28-GDR1-ubuntu-22.04 (16.0.4335.5); bài 2025 kiểm trên 2025-CU11-ubuntu-22.04 (17.0.5065.9)"
 source_count: 0
@@ -175,6 +175,8 @@ Các phần dưới đây có trong bài nhưng **chưa có phép đo**; bài gh
 **2026-12-24:** viết lại toàn bộ 15 bài nội dung, glossary và roadmap theo văn phong đã duyệt ở ClickHouse; 408 anchor cũ được giữ (`artifacts/worklogs/T02_sqlserver/legacy_anchors.json`). Khẳng định và số đo của từng đợt ở `artifacts/worklogs/T02_sqlserver/batch{1,2,3,4}_rewrite_claims.json`. Gate đã chạy: `mkdocs build --strict` (kiểm cả anchor), unit test, kiểm mọi link Microsoft Learn trả 200. `Test-Docs.ps1` chưa chạy được vì máy chưa có PowerShell 7.
 
 **Review độc lập r1 (2026-12-24):** `changes_requested` với 4 finding P1 (DENY/GRANT theo cột, diễn giải L8, thiếu tình huống suy luận và bước Feynman, khẳng định edition/version không nguồn) và 12 P2; báo cáo ở `artifacts/reviews/T02_sqlserver/2026-12-24-r1/review.json`. **Kiểm lại lần 1:** F01–F05, F07–F16 đã sửa, F06 sửa một phần, thêm 2 finding P2 (N01: rebuild `ONLINE` không chữa log đầy; N02: `@JdbcTypeCode(VARCHAR)` không đổi kiểu tham số) và 4 P3; kết luận `changes_requested`. Đã sửa cả và đo N02 bằng lab L17. **Kiểm lại lần 2:** `accepted_docs`; reviewer tự chạy lại L9, L17 và ra đúng số; 5 gợi ý P3 đã sửa. Còn `runtime_pending`: Hibernate chạy thật, Debezium khi offset hết hạn, AG/FCI/log shipping, `Test-Docs.ps1 -Strict` (cần PowerShell 7). Mọi file giữ `review_status: in_review` cho tới khi các phần runtime xong.
+
+**Khóa học tương tác (2026-12-25):** `interactive/sqlserver/` gồm 8 chương dạng sơ đồ từng bước, dựng từ chính các bài và số đo lab ở trên; tài liệu trong khóa học được build từ các file Markdown này bằng `interactive/engine/build_docs.py sqlserver`. Cùng đợt này, glossary được bổ sung link tới mục giải thích cho 45 thuật ngữ còn thiếu (trước đó chỉ 52/97 thuật ngữ có link); đây là thay đổi sau lần `accepted_docs` và nằm trong phạm vi review của khóa học. Review độc lập r2 (`artifacts/reviews/T02_sqlserver/2026-12-25-r2/`): `changes_requested` với 1 P1 (chương 8 ghi "số đo bác bỏ" `@JdbcTypeCode` trong khi chưa chạy Hibernate thật), 5 P2 (số tầng B-tree, điều kiện 4 VLF, khôi phục khi không có log backup, một ca L17 đã đo bị ghi là suy ra, một khẳng định chưa có nguồn) và 1 P3 về test. Kiểm lại lần 1: nội dung đã sửa đúng, nhưng bản tài liệu đóng gói trong khóa học chưa được build lại sau lần sửa roadmap cuối (1 test hỏng); kết luận `changes_requested`. Kiểm lại lần 2: `accepted_docs`, không còn finding. Khóa học giữ nguyên các mục `runtime_pending` của topic.
 
 <span id="lien-ket-sang-package-khac"></span>
 

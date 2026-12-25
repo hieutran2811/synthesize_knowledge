@@ -321,7 +321,7 @@ Giữ v2:         FINAL chọn v2 (version cao nhất) → đã xóa → entity 
 <li><strong>Bản cũ đến mà không có sự kiện xóa đi sau</strong> thì entity <strong>sống lại vĩnh viễn</strong>. Các nguồn điển hình: retry lẻ của producer gửi lại một bản cũ; restore một snapshot hay backup cũ hơn thời điểm xóa; replay có lọc (chỉ phát lại một số partition hay khoảng thời gian); topic Kafka dạng compacted đã dọn mất bản ghi xóa; job backfill đọc từ archive cũ.</li>
 </ul>
 <p>Vì vậy, tombstone phải sống lâu hơn <strong>khoảng thời gian dài nhất mà một bản cũ có thể đến một mình</strong>, không chỉ lâu hơn retention của Kafka. Nếu không bảo đảm được, phải có cơ chế chặn khác: fence theo LSN nguồn, hoặc từ chối mọi bản có version nhỏ hơn mốc đã ghi nhận.</p>
-<p>Không trộn một snapshot cũ vào bảng đang chạy chỉ vì gán cho nó số "epoch" lớn hơn. Hãy dựng bảng mới, đối soát tại một mốc cắt, rồi chuyển reader sang. Thứ tự nguồn canonical nằm ở <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/source_order_snapshot.md">pipeline</span>.</p>
+<p>Không trộn một snapshot cũ vào bảng đang chạy chỉ vì gán cho nó số "epoch" lớn hơn. Hãy dựng bảng mới, đối soát tại một mốc cắt, rồi chuyển reader sang. Thứ tự nguồn canonical nằm ở <span class="ext" title="Có trong repository: docs/data_pipeline/source_order_snapshot.md">pipeline</span>.</p>
 <h2 id="7-chon-co-che">7. Chọn cơ chế</h2>
 <table>
 <thead>

@@ -47,7 +47,7 @@
    → HTTP POST tới cổng 8123   (hoặc native TCP 9000)
 ClickHouse: parse format → chuyển kiểu → block → chia partition → sort → part → trả OK</code></pre>
 <p>Mỗi INSERT tạo <strong>ít nhất một part</strong> (<a href="#doc-storage-internals--5-tu-insert-en-part-ma-reader-nhin-thay">storage mục 5</a>). Part nhiều thì merge nhiều, và khi một partition vượt 1.000 part thì INSERT bị làm chậm, vượt 3.000 thì bị từ chối (<code>Too many parts</code>). Thêm một giới hạn hay gặp: một block chạm hơn <code>max_partitions_per_insert_block</code> = <strong>100</strong> partition thì INSERT lỗi. Đây thường là dấu hiệu partition quá vụn, hoặc dữ liệu lịch sử bị trộn vào batch live.</p>
-<p>Theo <a href="https://clickhouse.com/docs/best-practices/selecting-an-insert-strategy" target="_blank" rel="noopener">insert strategy</a>, ClickHouse khuyến nghị mỗi lần insert ít nhất <strong>1.000 dòng</strong>, lý tưởng <strong>10.000–100.000 dòng</strong>. Đường HTTP mô tả ở <a href="https://clickhouse.com/docs/interfaces/http" target="_blank" rel="noopener">HTTP interface</a>. Khi mất response, xem <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/sink_protocol_storage.md">sink protocol</span>.</p>
+<p>Theo <a href="https://clickhouse.com/docs/best-practices/selecting-an-insert-strategy" target="_blank" rel="noopener">insert strategy</a>, ClickHouse khuyến nghị mỗi lần insert ít nhất <strong>1.000 dòng</strong>, lý tưởng <strong>10.000–100.000 dòng</strong>. Đường HTTP mô tả ở <a href="https://clickhouse.com/docs/interfaces/http" target="_blank" rel="noopener">HTTP interface</a>. Khi mất response, xem <span class="ext" title="Có trong repository: docs/data_pipeline/sink_protocol_storage.md">sink protocol</span>.</p>
 <h2 id="2-batch-insert">2. Batch insert</h2>
 <h3 id="21-hai-nguong-so-dong-va-tuoi">2.1 Hai ngưỡng: số dòng và tuổi</h3>
 <p>Batch gửi khi đạt <strong>một trong hai</strong> ngưỡng:</p>
@@ -98,7 +98,7 @@ ClickHouse: parse format → chuyển kiểu → block → chia partition → so
 <h3 id="22-o-tre-cong-don-qua-nhieu-tang">2.2 Độ trễ cộng dồn qua nhiều tầng</h3>
 <p>Pipeline có nhiều buffer nối tiếp thì độ trễ xấu nhất <strong>cộng lại</strong>:</p>
 <pre class="highlight"><code class="language-text">Debezium poll (≤1 s) + Kafka linger + Flink buffer (T=3 s) + async insert (≤0,2 s) + replica fetch</code></pre>
-<p>Bốn tầng, mỗi tầng 3 giây, đã có thể vượt mục tiêu 10 giây từ lúc commit tới lúc query thấy. Đo theo nhóm sự kiện từ lúc commit ở nguồn tới lúc query thấy được (<span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/operations_recovery.md">operations pipeline</span>), không đo riêng từng tầng.</p>
+<p>Bốn tầng, mỗi tầng 3 giây, đã có thể vượt mục tiêu 10 giây từ lúc commit tới lúc query thấy. Đo theo nhóm sự kiện từ lúc commit ở nguồn tới lúc query thấy được (<span class="ext" title="Có trong repository: docs/data_pipeline/operations_recovery.md">operations pipeline</span>), không đo riêng từng tầng.</p>
 <h3 id="23-hop-ong-cua-mot-batch">2.3 Hợp đồng của một batch</h3>
 <p>Một batch sink đúng nghĩa cần nêu rõ:</p>
 <table>
@@ -199,7 +199,7 @@ ClickHouse: parse format → chuyển kiểu → block → chia partition → so
 </tbody>
 </table>
 <p><strong>HTTP và lỗi:</strong> với INSERT, server đọc hết dữ liệu, ghi, rồi mới trả mã. 200 nghĩa là thành công. Lỗi trả mã 4xx/5xx kèm thông báo trong body, nhưng block <strong>đã commit trước đó</strong> trong cùng request vẫn còn (<a href="#doc-write-consistency--32-pham-vi-atomic">write path mục 3.2</a>). Với SELECT trả dữ liệu dạng luồng, lỗi xảy ra <strong>sau khi đã gửi header 200</strong> sẽ chỉ xuất hiện ở cuối body. Client phải đọc hết body, hoặc dùng <code>wait_end_of_query=1</code> để server đệm kết quả trước khi gửi.</p>
-<p>Đường của dự án là <strong>Flink JDBC qua HTTP 8123</strong>. Hợp đồng của Kafka engine không áp dụng cho đường này. Chi tiết nằm ở <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/clickhouse_sink.md">pipeline sink</span>.</p>
+<p>Đường của dự án là <strong>Flink JDBC qua HTTP 8123</strong>. Hợp đồng của Kafka engine không áp dụng cho đường này. Chi tiết nằm ở <span class="ext" title="Có trong repository: docs/data_pipeline/clickhouse_sink.md">pipeline sink</span>.</p>
 <h2 id="5-inputoutput-formats">5. Input/Output Formats</h2>
 <table>
 <thead>

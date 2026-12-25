@@ -1,0 +1,3393 @@
+{
+ "source": "docs/sqlserver/**/*.md",
+ "docs": [
+  {
+   "key": "backup-recovery",
+   "file": "docs/sqlserver/administration/backup_recovery.md",
+   "title": "SQL Server Backup & Recovery",
+   "sections": [
+    {
+     "id": "1-backup-khong-phai-muc-tieu-restore-moi-la-muc-tieu",
+     "level": 2,
+     "num": "1",
+     "text": "1. Backup không phải mục tiêu, restore mới là mục tiêu"
+    },
+    {
+     "id": "2-recovery-model-quyet-inh-nhung-gi-lam-uoc",
+     "level": 2,
+     "num": "2",
+     "text": "2. Recovery model quyết định những gì làm được"
+    },
+    {
+     "id": "21-bulk_logged-dung-ung-cach",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 BULK_LOGGED dùng đúng cách"
+    },
+    {
+     "id": "3-cac-loai-backup",
+     "level": 2,
+     "num": "3",
+     "text": "3. Các loại backup"
+    },
+    {
+     "id": "31-full",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Full"
+    },
+    {
+     "id": "32-differential",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Differential"
+    },
+    {
+     "id": "33-log",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Log"
+    },
+    {
+     "id": "34-tail-log-backup-buoc-hay-bi-quen-nhat",
+     "level": 3,
+     "num": "3.4",
+     "text": "3.4 Tail-log backup: bước hay bị quên nhất"
+    },
+    {
+     "id": "35-file-va-filegroup-backup",
+     "level": 3,
+     "num": "3.5",
+     "text": "3.5 File và filegroup backup"
+    },
+    {
+     "id": "36-backup-toi-object-storage",
+     "level": 3,
+     "num": "3.6",
+     "text": "3.6 Backup tới object storage"
+    },
+    {
+     "id": "4-backup-encryption-va-tde",
+     "level": 2,
+     "num": "4",
+     "text": "4. Backup encryption và TDE"
+    },
+    {
+     "id": "5-restore",
+     "level": 2,
+     "num": "5",
+     "text": "5. Restore"
+    },
+    {
+     "id": "51-chuoi-restore-ay-u",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Chuỗi restore đầy đủ"
+    },
+    {
+     "id": "52-khoi-phuc-toi-thoi-iem-point-in-time",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Khôi phục tới thời điểm (point-in-time)"
+    },
+    {
+     "id": "53-page-level-restore",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Page-level restore"
+    },
+    {
+     "id": "54-piecemeal-restore",
+     "level": 3,
+     "num": "5.4",
+     "text": "5.4 Piecemeal restore"
+    },
+    {
+     "id": "55-o-rto",
+     "level": 3,
+     "num": "5.5",
+     "text": "5.5 Đo RTO"
+    },
+    {
+     "id": "6-xac-minh-backup",
+     "level": 2,
+     "num": "6",
+     "text": "6. Xác minh backup"
+    },
+    {
+     "id": "7-lich-backup-production",
+     "level": 2,
+     "num": "7",
+     "text": "7. Lịch backup production"
+    },
+    {
+     "id": "8-dien-tap-khoi-phuc",
+     "level": 2,
+     "num": "8",
+     "text": "8. Diễn tập khôi phục"
+    },
+    {
+     "id": "9-so-sanh-chien-luoc",
+     "level": 2,
+     "num": "9",
+     "text": "9. So sánh chiến lược"
+    },
+    {
+     "id": "10-trade-off",
+     "level": 2,
+     "num": "10",
+     "text": "10. Trade-off"
+    },
+    {
+     "id": "11-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "12-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "12",
+     "text": "12. Thử trên máy của bạn"
+    },
+    {
+     "id": "13-hoc-tiep",
+     "level": 2,
+     "num": "13",
+     "text": "13. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "ha-dr",
+   "file": "docs/sqlserver/administration/ha_dr.md",
+   "title": "SQL Server High Availability & Disaster Recovery",
+   "sections": [
+    {
+     "id": "1-ha-va-dr-tra-loi-hai-cau-hoi-khac-nhau",
+     "level": 2,
+     "num": "1",
+     "text": "1. HA và DR trả lời hai câu hỏi khác nhau"
+    },
+    {
+     "id": "2-always-on-availability-groups",
+     "level": 2,
+     "num": "2",
+     "text": "2. Always On Availability Groups"
+    },
+    {
+     "id": "21-du-lieu-chay-the-nao",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Dữ liệu chảy thế nào"
+    },
+    {
+     "id": "22-tao-ag",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Tạo AG"
+    },
+    {
+     "id": "23-giam-sat-hai-hang-oi-hai-y-nghia",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 Giám sát: hai hàng đợi, hai ý nghĩa"
+    },
+    {
+     "id": "24-readable-secondary-loi-ich-va-bon-cai-bay",
+     "level": 3,
+     "num": "2.4",
+     "text": "2.4 Readable secondary: lợi ích và bốn cái bẫy"
+    },
+    {
+     "id": "25-failover",
+     "level": 3,
+     "num": "2.5",
+     "text": "2.5 Failover"
+    },
+    {
+     "id": "26-nhung-gi-ag-khong-sao-chep",
+     "level": 3,
+     "num": "2.6",
+     "text": "2.6 Những gì AG không sao chép"
+    },
+    {
+     "id": "27-contained-availability-group-sql-server-2022",
+     "level": 3,
+     "num": "2.7",
+     "text": "2.7 Contained Availability Group (SQL Server 2022)"
+    },
+    {
+     "id": "28-read-scale-ag-va-distributed-ag",
+     "level": 3,
+     "num": "2.8",
+     "text": "2.8 Read-scale AG và Distributed AG"
+    },
+    {
+     "id": "3-failover-cluster-instance-fci",
+     "level": 2,
+     "num": "3",
+     "text": "3. Failover Cluster Instance (FCI)"
+    },
+    {
+     "id": "4-log-shipping",
+     "level": 2,
+     "num": "4",
+     "text": "4. Log Shipping"
+    },
+    {
+     "id": "5-cac-co-che-khac",
+     "level": 2,
+     "num": "5",
+     "text": "5. Các cơ chế khác"
+    },
+    {
+     "id": "6-chon-cong-nghe-theo-yeu-cau",
+     "level": 2,
+     "num": "6",
+     "text": "6. Chọn công nghệ theo yêu cầu"
+    },
+    {
+     "id": "7-always-on-tren-linux-va-trong-kubernetes",
+     "level": 2,
+     "num": "7",
+     "text": "7. Always On trên Linux và trong Kubernetes"
+    },
+    {
+     "id": "8-ung-dung-phai-lam-gi-e-failover-trong-suot",
+     "level": 2,
+     "num": "8",
+     "text": "8. Ứng dụng phải làm gì để failover trong suốt"
+    },
+    {
+     "id": "9-va-loi-voi-ag-gan-nhu-khong-downtime",
+     "level": 2,
+     "num": "9",
+     "text": "9. Vá lỗi với AG gần như không downtime"
+    },
+    {
+     "id": "10-trade-off",
+     "level": 2,
+     "num": "10",
+     "text": "10. Trade-off"
+    },
+    {
+     "id": "11-runbook-failover",
+     "level": 2,
+     "num": "11",
+     "text": "11. Runbook failover"
+    },
+    {
+     "id": "12-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "13-hoc-tiep",
+     "level": 2,
+     "num": "13",
+     "text": "13. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "security",
+   "file": "docs/sqlserver/administration/security.md",
+   "title": "SQL Server Security",
+   "sections": [
+    {
+     "id": "1-phong-thu-nhieu-lop-ban-ang-phong-ai",
+     "level": 2,
+     "num": "1",
+     "text": "1. Phòng thủ nhiều lớp: bạn đang phòng ai?"
+    },
+    {
+     "id": "2-xac-thuc",
+     "level": 2,
+     "num": "2",
+     "text": "2. Xác thực"
+    },
+    {
+     "id": "21-cac-phuong-thuc",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Các phương thức"
+    },
+    {
+     "id": "22-orphaned-user",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Orphaned user"
+    },
+    {
+     "id": "23-cung-hoa-xac-thuc",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 Cứng hóa xác thực"
+    },
+    {
+     "id": "3-phan-quyen",
+     "level": 2,
+     "num": "3",
+     "text": "3. Phân quyền"
+    },
+    {
+     "id": "31-cap-cho-role-khong-cap-cho-user",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Cấp cho role, không cấp cho user"
+    },
+    {
+     "id": "32-deny-thang-grant",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 DENY thắng GRANT"
+    },
+    {
+     "id": "33-ownership-chaining-va-execute-as",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Ownership chaining và EXECUTE AS"
+    },
+    {
+     "id": "34-ra-soat-quyen",
+     "level": 3,
+     "num": "3.4",
+     "text": "3.4 Rà soát quyền"
+    },
+    {
+     "id": "4-tls-cho-kenh-truyen",
+     "level": 2,
+     "num": "4",
+     "text": "4. TLS cho kênh truyền"
+    },
+    {
+     "id": "5-row-level-security-rls",
+     "level": 2,
+     "num": "5",
+     "text": "5. Row-Level Security (RLS)"
+    },
+    {
+     "id": "51-filter-va-block",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 FILTER và BLOCK"
+    },
+    {
+     "id": "52-ba-ieu-lab-cho-thay-ve-rls",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Ba điều lab cho thấy về RLS"
+    },
+    {
+     "id": "6-dynamic-data-masking-ddm",
+     "level": 2,
+     "num": "6",
+     "text": "6. Dynamic Data Masking (DDM)"
+    },
+    {
+     "id": "7-tde-ma-hoa-du-lieu-khi-luu",
+     "level": 2,
+     "num": "7",
+     "text": "7. TDE: mã hóa dữ liệu khi lưu"
+    },
+    {
+     "id": "8-always-encrypted-server-khong-thay-plaintext",
+     "level": 2,
+     "num": "8",
+     "text": "8. Always Encrypted: server không thấy plaintext"
+    },
+    {
+     "id": "9-ledger-sql-server-2022",
+     "level": 2,
+     "num": "9",
+     "text": "9. Ledger (SQL Server 2022)"
+    },
+    {
+     "id": "10-sql-server-audit",
+     "level": 2,
+     "num": "10",
+     "text": "10. SQL Server Audit"
+    },
+    {
+     "id": "11-thu-hep-be-mat-tan-cong",
+     "level": 2,
+     "num": "11",
+     "text": "11. Thu hẹp bề mặt tấn công"
+    },
+    {
+     "id": "12-trade-off",
+     "level": 2,
+     "num": "12",
+     "text": "12. Trade-off"
+    },
+    {
+     "id": "13-checklist",
+     "level": 2,
+     "num": "13",
+     "text": "13. Checklist"
+    },
+    {
+     "id": "14-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "14",
+     "text": "14. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "15-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "15",
+     "text": "15. Thử trên máy của bạn"
+    },
+    {
+     "id": "16-hoc-tiep",
+     "level": 2,
+     "num": "16",
+     "text": "16. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "architecture",
+   "file": "docs/sqlserver/fundamentals/architecture.md",
+   "title": "SQL Server Architecture & Storage Engine",
+   "sections": [
+    {
+     "id": "1-van-e-ma-kien-truc-nay-giai-quyet",
+     "level": 2,
+     "num": "1",
+     "text": "1. Vấn đề mà kiến trúc này giải quyết"
+    },
+    {
+     "id": "2-sqlos-ai-uoc-chay-tren-cpu",
+     "level": 2,
+     "num": "2",
+     "text": "2. SQLOS: ai được chạy trên CPU"
+    },
+    {
+     "id": "3-relational-engine-uong-i-cua-mot-query",
+     "level": 2,
+     "num": "3",
+     "text": "3. Relational Engine: đường đi của một query"
+    },
+    {
+     "id": "31-bon-buoc-va-buoc-nao-uoc-bo-qua",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Bốn bước, và bước nào được bỏ qua"
+    },
+    {
+     "id": "32-optimizer-chon-theo-chi-phi-uoc-luong",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Optimizer chọn theo chi phí ước lượng"
+    },
+    {
+     "id": "4-page-extent-va-allocation",
+     "level": 2,
+     "num": "4",
+     "text": "4. Page, extent và allocation"
+    },
+    {
+     "id": "41-page-8-kib-on-vi-oc-ghi-du-lieu",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Page 8 KiB: đơn vị đọc ghi dữ liệu"
+    },
+    {
+     "id": "42-extent-va-tranh-chap-tren-page-cap-phat",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Extent và tranh chấp trên page cấp phát"
+    },
+    {
+     "id": "43-soi-cau-truc-vat-ly",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 Soi cấu trúc vật lý"
+    },
+    {
+     "id": "5-buffer-pool-va-bo-nho",
+     "level": 2,
+     "num": "5",
+     "text": "5. Buffer pool và bộ nhớ"
+    },
+    {
+     "id": "51-buffer-pool-lam-gi",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Buffer pool làm gì"
+    },
+    {
+     "id": "52-cau-hinh-bo-nho",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Cấu hình bộ nhớ"
+    },
+    {
+     "id": "6-data-file-filegroup-va-autogrowth",
+     "level": 2,
+     "num": "6",
+     "text": "6. Data file, filegroup và autogrowth"
+    },
+    {
+     "id": "61-autogrowth-va-instant-file-initialization",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Autogrowth và Instant File Initialization"
+    },
+    {
+     "id": "7-transaction-log-noi-quyet-inh-o-ben",
+     "level": 2,
+     "num": "7",
+     "text": "7. Transaction log: nơi quyết định độ bền"
+    },
+    {
+     "id": "71-write-ahead-logging",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Write-Ahead Logging"
+    },
+    {
+     "id": "72-vlf-va-ly-do-log-khong-uoc-tai-dung",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 VLF và lý do log không được tái dùng"
+    },
+    {
+     "id": "73-recovery-model-quyet-inh-khi-nao-log-uoc-don",
+     "level": 3,
+     "num": "7.3",
+     "text": "7.3 Recovery model quyết định khi nào log được dọn"
+    },
+    {
+     "id": "74-accelerated-database-recovery-adr",
+     "level": 3,
+     "num": "7.4",
+     "text": "7.4 Accelerated Database Recovery (ADR)"
+    },
+    {
+     "id": "8-tempdb-tai-nguyen-dung-chung-de-thanh-iem-nghen",
+     "level": 2,
+     "num": "8",
+     "text": "8. tempdb: tài nguyên dùng chung dễ thành điểm nghẽn"
+    },
+    {
+     "id": "81-cau-hinh-tempdb",
+     "level": 3,
+     "num": "8.1",
+     "text": "8.1 Cấu hình tempdb"
+    },
+    {
+     "id": "9-row-format-kieu-du-lieu-va-nen",
+     "level": 2,
+     "num": "9",
+     "text": "9. Row format, kiểu dữ liệu và nén"
+    },
+    {
+     "id": "91-mot-dong-nam-tren-page-the-nao",
+     "level": 3,
+     "num": "9.1",
+     "text": "9.1 Một dòng nằm trên page thế nào"
+    },
+    {
+     "id": "92-nen",
+     "level": 3,
+     "num": "9.2",
+     "text": "9.2 Nén"
+    },
+    {
+     "id": "10-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "10",
+     "text": "10. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "11-sap-may-o-tung-chang-thi-sao",
+     "level": 2,
+     "num": "11",
+     "text": "11. Sập máy ở từng chặng thì sao"
+    },
+    {
+     "id": "12-so-voi-engine-khac",
+     "level": 2,
+     "num": "12",
+     "text": "12. So với engine khác"
+    },
+    {
+     "id": "13-trade-off-can-quyet-inh-co-y-thuc",
+     "level": 2,
+     "num": "13",
+     "text": "13. Trade-off cần quyết định có ý thức"
+    },
+    {
+     "id": "14-triage-15-phut-au-khi-database-cham",
+     "level": 2,
+     "num": "14",
+     "text": "14. Triage 15 phút đầu khi \"database chậm\""
+    },
+    {
+     "id": "15-checklist-cau-hinh-instance-moi",
+     "level": 2,
+     "num": "15",
+     "text": "15. Checklist cấu hình instance mới"
+    },
+    {
+     "id": "16-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "16",
+     "text": "16. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "17-thu-tren-may-cua-ban-tuy-chon",
+     "level": 2,
+     "num": "17",
+     "text": "17. Thử trên máy của bạn (tùy chọn)"
+    },
+    {
+     "id": "18-hoc-tiep",
+     "level": 2,
+     "num": "18",
+     "text": "18. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "indexing",
+   "file": "docs/sqlserver/fundamentals/indexing.md",
+   "title": "SQL Server Indexing & Execution Plans",
+   "sections": [
+    {
+     "id": "1-index-giai-quyet-van-e-gi-va-gia-phai-tra",
+     "level": 2,
+     "num": "1",
+     "text": "1. Index giải quyết vấn đề gì, và giá phải trả"
+    },
+    {
+     "id": "2-bat-au-tu-hinh-dang-query-khong-tu-danh-sach-cot",
+     "level": 2,
+     "num": "2",
+     "text": "2. Bắt đầu từ hình dạng query, không từ danh sách cột"
+    },
+    {
+     "id": "21-quy-tac-esr",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Quy tắc ESR"
+    },
+    {
+     "id": "3-clustered-index-quyet-inh-thiet-ke-at-nhat",
+     "level": 2,
+     "num": "3",
+     "text": "3. Clustered index: quyết định thiết kế đắt nhất"
+    },
+    {
+     "id": "31-clustered-index-chinh-la-cai-bang",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Clustered index chính là cái bảng"
+    },
+    {
+     "id": "32-bon-tieu-chi-cho-khoa-clustered",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Bốn tiêu chí cho khóa clustered"
+    },
+    {
+     "id": "33-khi-khoa-clustered-nen-khac-khoa-chinh",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Khi khóa clustered nên khác khóa chính"
+    },
+    {
+     "id": "34-heap-khi-nao-chap-nhan-uoc",
+     "level": 3,
+     "num": "3.4",
+     "text": "3.4 Heap: khi nào chấp nhận được"
+    },
+    {
+     "id": "4-nonclustered-index",
+     "level": 2,
+     "num": "4",
+     "text": "4. Nonclustered index"
+    },
+    {
+     "id": "41-cau-truc-va-key-lookup",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Cấu trúc và key lookup"
+    },
+    {
+     "id": "42-filtered-index",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Filtered index"
+    },
+    {
+     "id": "43-covering-index-va-cach-kiem-chung",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 Covering index và cách kiểm chứng"
+    },
+    {
+     "id": "44-missing-index-dmv-goi-y-khong-phai-chi-dan",
+     "level": 3,
+     "num": "4.4",
+     "text": "4.4 Missing index DMV: gợi ý, không phải chỉ dẫn"
+    },
+    {
+     "id": "5-columnstore-index-cho-phan-tich",
+     "level": 2,
+     "num": "5",
+     "text": "5. Columnstore index: cho phân tích"
+    },
+    {
+     "id": "51-co-che",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Cơ chế"
+    },
+    {
+     "id": "52-suc-khoe-columnstore",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Sức khỏe columnstore"
+    },
+    {
+     "id": "53-khi-nao-columnstore-la-lua-chon-sai",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Khi nào columnstore là lựa chọn sai"
+    },
+    {
+     "id": "6-cac-loai-index-chuyen-biet",
+     "level": 2,
+     "num": "6",
+     "text": "6. Các loại index chuyên biệt"
+    },
+    {
+     "id": "7-oc-execution-plan",
+     "level": 2,
+     "num": "7",
+     "text": "7. Đọc execution plan"
+    },
+    {
+     "id": "71-cach-lay-plan",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Cách lấy plan"
+    },
+    {
+     "id": "72-ba-cau-hoi-khi-mo-mot-plan",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 Ba câu hỏi khi mở một plan"
+    },
+    {
+     "id": "73-bang-tra-operator",
+     "level": 3,
+     "num": "7.3",
+     "text": "7.3 Bảng tra operator"
+    },
+    {
+     "id": "74-canh-bao-trong-plan-va-chuyen-kieu-ngam",
+     "level": 3,
+     "num": "7.4",
+     "text": "7.4 Cảnh báo trong plan, và chuyển kiểu ngầm"
+    },
+    {
+     "id": "8-thong-ke-nen-cua-moi-uoc-luong",
+     "level": 2,
+     "num": "8",
+     "text": "8. Thống kê: nền của mọi ước lượng"
+    },
+    {
+     "id": "81-cau-truc",
+     "level": 3,
+     "num": "8.1",
+     "text": "8.1 Cấu trúc"
+    },
+    {
+     "id": "82-cap-nhat-thong-ke",
+     "level": 3,
+     "num": "8.2",
+     "text": "8.2 Cập nhật thống kê"
+    },
+    {
+     "id": "83-khi-thong-ke-moi-van-cho-uoc-luong-sai",
+     "level": 3,
+     "num": "8.3",
+     "text": "8.3 Khi thống kê mới vẫn cho ước lượng sai"
+    },
+    {
+     "id": "9-bao-tri-index",
+     "level": 2,
+     "num": "9",
+     "text": "9. Bảo trì index"
+    },
+    {
+     "id": "91-fragmentation-va-vi-sao-bi-noi-qua",
+     "level": 3,
+     "num": "9.1",
+     "text": "9.1 Fragmentation, và vì sao bị nói quá"
+    },
+    {
+     "id": "92-fillfactor",
+     "level": 3,
+     "num": "9.2",
+     "text": "9.2 FILLFACTOR"
+    },
+    {
+     "id": "93-script-bao-tri",
+     "level": 3,
+     "num": "9.3",
+     "text": "9.3 Script bảo trì"
+    },
+    {
+     "id": "10-kiem-toan-bo-index-hien-co",
+     "level": 2,
+     "num": "10",
+     "text": "10. Kiểm toán bộ index hiện có"
+    },
+    {
+     "id": "11-trade-off",
+     "level": 2,
+     "num": "11",
+     "text": "11. Trade-off"
+    },
+    {
+     "id": "12-quy-trinh-tuning-mot-query-cham",
+     "level": 2,
+     "num": "12",
+     "text": "12. Quy trình tuning một query chậm"
+    },
+    {
+     "id": "13-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "13",
+     "text": "13. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "14-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "14",
+     "text": "14. Thử trên máy của bạn"
+    },
+    {
+     "id": "15-hoc-tiep",
+     "level": 2,
+     "num": "15",
+     "text": "15. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "transactions",
+   "file": "docs/sqlserver/fundamentals/transactions.md",
+   "title": "SQL Server Transactions, Locking & Isolation",
+   "sections": [
+    {
+     "id": "1-van-e-that-hai-nguoi-ghi-cung-luc",
+     "level": 2,
+     "num": "1",
+     "text": "1. Vấn đề thật: hai người ghi cùng lúc"
+    },
+    {
+     "id": "2-ieu-khien-transaction-trong-t-sql",
+     "level": 2,
+     "num": "2",
+     "text": "2. Điều khiển transaction trong T-SQL"
+    },
+    {
+     "id": "21-begin-tran-long-nhau-khong-tao-transaction-con",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 BEGIN TRAN lồng nhau không tạo transaction con"
+    },
+    {
+     "id": "22-transaction-ngan-va-vi-sao",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Transaction ngắn, và vì sao"
+    },
+    {
+     "id": "3-lock-co-che-mac-inh-cua-sql-server-2022",
+     "level": 2,
+     "num": "3",
+     "text": "3. Lock: cơ chế mặc định của SQL Server 2022"
+    },
+    {
+     "id": "31-cac-mode-lock",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Các mode lock"
+    },
+    {
+     "id": "32-phan-cap-va-intent-lock",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Phân cấp và intent lock"
+    },
+    {
+     "id": "33-lock-escalation",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Lock escalation"
+    },
+    {
+     "id": "34-quan-sat-lock",
+     "level": 3,
+     "num": "3.4",
+     "text": "3.4 Quan sát lock"
+    },
+    {
+     "id": "4-isolation-level-bang-quyet-inh-quan-trong-nhat",
+     "level": 2,
+     "num": "4",
+     "text": "4. Isolation level: bảng quyết định quan trọng nhất"
+    },
+    {
+     "id": "41-ba-hien-tuong-can-ngan",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Ba hiện tượng cần ngăn"
+    },
+    {
+     "id": "42-sau-muc-trong-sql-server",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Sáu mức trong SQL Server"
+    },
+    {
+     "id": "43-rcsi-oc-ban-a-commit-thay-vi-cho-lock",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 RCSI: đọc bản đã commit thay vì chờ lock"
+    },
+    {
+     "id": "44-snapshot-va-xung-ot-ghi",
+     "level": 3,
+     "num": "4.4",
+     "text": "4.4 SNAPSHOT và xung đột ghi"
+    },
+    {
+     "id": "45-nolock-vi-sao-la-anti-pattern",
+     "level": 3,
+     "num": "4.5",
+     "text": "4.5 NOLOCK: vì sao là anti-pattern"
+    },
+    {
+     "id": "5-blocking-tim-root-blocker-roi-moi-sua",
+     "level": 2,
+     "num": "5",
+     "text": "5. Blocking: tìm root blocker rồi mới sửa"
+    },
+    {
+     "id": "51-tim-chuoi-blocking",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Tìm chuỗi blocking"
+    },
+    {
+     "id": "52-lock-timeout-thay-vi-cho-vo-han",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Lock timeout thay vì chờ vô hạn"
+    },
+    {
+     "id": "53-hang-oi-trong-bang-readpast",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Hàng đợi trong bảng: READPAST"
+    },
+    {
+     "id": "6-lost-update-va-cach-bao-ve-bat-bien",
+     "level": 2,
+     "num": "6",
+     "text": "6. Lost update và cách bảo vệ bất biến"
+    },
+    {
+     "id": "61-ba-cach-chua-lost-update",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Ba cách chữa lost update"
+    },
+    {
+     "id": "62-rowversion-optimistic-concurrency",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 ROWVERSION: optimistic concurrency"
+    },
+    {
+     "id": "7-deadlock",
+     "level": 2,
+     "num": "7",
+     "text": "7. Deadlock"
+    },
+    {
+     "id": "71-ban-chat-va-cach-engine-xu-ly",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Bản chất và cách engine xử lý"
+    },
+    {
+     "id": "72-oc-deadlock-graph",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 Đọc deadlock graph"
+    },
+    {
+     "id": "73-phong-ngua-theo-thu-tu-hieu-qua",
+     "level": 3,
+     "num": "7.3",
+     "text": "7.3 Phòng ngừa, theo thứ tự hiệu quả"
+    },
+    {
+     "id": "74-retry-chi-an-toan-khi-ca-on-vi-cong-viec-lap-lai-uoc",
+     "level": 3,
+     "num": "7.4",
+     "text": "7.4 Retry chỉ an toàn khi cả đơn vị công việc lặp lại được"
+    },
+    {
+     "id": "8-version-store-cho-o-va-khi-no-ay",
+     "level": 2,
+     "num": "8",
+     "text": "8. Version store: chỗ ở, và khi nó đầy"
+    },
+    {
+     "id": "9-optimized-locking-sql-server-2025",
+     "level": 2,
+     "num": "9",
+     "text": "9. Optimized Locking (SQL Server 2025)"
+    },
+    {
+     "id": "10-in-memory-oltp-concurrency-khong-co-lock",
+     "level": 2,
+     "num": "10",
+     "text": "10. In-Memory OLTP: concurrency không có lock"
+    },
+    {
+     "id": "11-trade-off",
+     "level": 2,
+     "num": "11",
+     "text": "11. Trade-off"
+    },
+    {
+     "id": "12-runbook-khi-co-blocking",
+     "level": 2,
+     "num": "12",
+     "text": "12. Runbook khi có blocking"
+    },
+    {
+     "id": "13-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "13",
+     "text": "13. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "14-thu-tren-may-cua-ban-tuy-chon",
+     "level": 2,
+     "num": "14",
+     "text": "14. Thử trên máy của bạn (tùy chọn)"
+    },
+    {
+     "id": "15-hoc-tiep",
+     "level": 2,
+     "num": "15",
+     "text": "15. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "tsql-advanced",
+   "file": "docs/sqlserver/fundamentals/tsql_advanced.md",
+   "title": "T-SQL Advanced",
+   "sections": [
+    {
+     "id": "1-t-sql-nghi-theo-tap-hop-khong-theo-vong-lap",
+     "level": 2,
+     "num": "1",
+     "text": "1. T-SQL nghĩ theo tập hợp, không theo vòng lặp"
+    },
+    {
+     "id": "2-cte-cong-cu-oc-hieu-khong-phai-cong-cu-toi-uu",
+     "level": 2,
+     "num": "2",
+     "text": "2. CTE: công cụ đọc hiểu, không phải công cụ tối ưu"
+    },
+    {
+     "id": "21-cte-thuong",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 CTE thường"
+    },
+    {
+     "id": "22-recursive-cte",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Recursive CTE"
+    },
+    {
+     "id": "3-window-function-phan-t-sql-ang-au-tu-nhat",
+     "level": 2,
+     "num": "3",
+     "text": "3. Window function: phần T-SQL đáng đầu tư nhất"
+    },
+    {
+     "id": "31-ba-ho-ham",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Ba họ hàm"
+    },
+    {
+     "id": "32-rows-va-range-cai-bay-pho-bien-nhat",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 ROWS và RANGE: cái bẫy phổ biến nhất"
+    },
+    {
+     "id": "33-window-clause-sql-server-2022",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 WINDOW clause (SQL Server 2022)"
+    },
+    {
+     "id": "34-mau-dung-that-hay-gap",
+     "level": 3,
+     "num": "3.4",
+     "text": "3.4 Mẫu dùng thật hay gặp"
+    },
+    {
+     "id": "35-index-cho-window-function",
+     "level": 3,
+     "num": "3.5",
+     "text": "3.5 Index cho window function"
+    },
+    {
+     "id": "4-apply-cong-cu-bi-dung-it-hon-muc-no-ang",
+     "level": 2,
+     "num": "4",
+     "text": "4. APPLY: công cụ bị dùng ít hơn mức nó đáng"
+    },
+    {
+     "id": "5-merge-va-bai-toan-upsert",
+     "level": 2,
+     "num": "5",
+     "text": "5. MERGE và bài toán upsert"
+    },
+    {
+     "id": "6-output-clause-lay-du-lieu-a-thay-oi-ngay-tai-cho",
+     "level": 2,
+     "num": "6",
+     "text": "6. OUTPUT clause: lấy dữ liệu đã thay đổi ngay tại chỗ"
+    },
+    {
+     "id": "7-xu-ly-loi-va-transaction-ung-cach",
+     "level": 2,
+     "num": "7",
+     "text": "7. Xử lý lỗi và transaction đúng cách"
+    },
+    {
+     "id": "8-dynamic-sql-an-toan",
+     "level": 2,
+     "num": "8",
+     "text": "8. Dynamic SQL an toàn"
+    },
+    {
+     "id": "81-mau-tham-so-tuy-chon-noi-dynamic-sql-thang-ro",
+     "level": 3,
+     "num": "8.1",
+     "text": "8.1 Mẫu \"tham số tùy chọn\": nơi dynamic SQL thắng rõ"
+    },
+    {
+     "id": "9-temporal-table-lich-su-tu-ong",
+     "level": 2,
+     "num": "9",
+     "text": "9. Temporal table: lịch sử tự động"
+    },
+    {
+     "id": "10-json-trong-t-sql",
+     "level": 2,
+     "num": "10",
+     "text": "10. JSON trong T-SQL"
+    },
+    {
+     "id": "101-nen-tang-2016",
+     "level": 3,
+     "num": "10.1",
+     "text": "10.1 Nền tảng (2016+)"
+    },
+    {
+     "id": "102-luu-json-trong-cot-nvarcharmax-hay-kieu-json",
+     "level": 3,
+     "num": "10.2",
+     "text": "10.2 Lưu JSON trong cột: nvarchar(max) hay kiểu json?"
+    },
+    {
+     "id": "11-ham-t-sql-theo-phien-ban",
+     "level": 2,
+     "num": "11",
+     "text": "11. Hàm T-SQL theo phiên bản"
+    },
+    {
+     "id": "12-trade-off",
+     "level": 2,
+     "num": "12",
+     "text": "12. Trade-off"
+    },
+    {
+     "id": "13-anti-pattern-t-sql-va-cach-sua",
+     "level": 2,
+     "num": "13",
+     "text": "13. Anti-pattern T-SQL và cách sửa"
+    },
+    {
+     "id": "14-so-voi-plpgsql-va-plsql",
+     "level": 2,
+     "num": "14",
+     "text": "14. So với PL/pgSQL và PL/SQL"
+    },
+    {
+     "id": "15-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "15",
+     "text": "15. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "16-hoc-tiep",
+     "level": 2,
+     "num": "16",
+     "text": "16. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "glossary",
+   "file": "docs/sqlserver/glossary.md",
+   "title": "SQL Server Glossary",
+   "sections": [
+    {
+     "id": "ma-loi-thuong-gap-va-cach-xu-ly",
+     "level": 2,
+     "num": null,
+     "text": "Mã lỗi thường gặp và cách xử lý"
+    }
+   ]
+  },
+  {
+   "key": "data-movement",
+   "file": "docs/sqlserver/integration/data_movement.md",
+   "title": "Data Movement, CDC & Integration",
+   "sections": [
+    {
+     "id": "1-bon-bai-toan-khac-nhau-thuong-bi-gop-lam-mot",
+     "level": 2,
+     "num": "1",
+     "text": "1. Bốn bài toán khác nhau, thường bị gộp làm một"
+    },
+    {
+     "id": "2-nap-khoi-luong-lon",
+     "level": 2,
+     "num": "2",
+     "text": "2. Nạp khối lượng lớn"
+    },
+    {
+     "id": "21-minimal-logging-ieu-kien-e-nap-nhanh",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Minimal logging: điều kiện để nạp nhanh"
+    },
+    {
+     "id": "22-openrowsetbulk-linh-hoat-hon-bulk-insert",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 OPENROWSET(BULK ...): linh hoạt hơn BULK INSERT"
+    },
+    {
+     "id": "23-bcp-tu-dong-lenh",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 bcp từ dòng lệnh"
+    },
+    {
+     "id": "24-tu-java-bulk-copy",
+     "level": 3,
+     "num": "2.4",
+     "text": "2.4 Từ Java: bulk copy"
+    },
+    {
+     "id": "3-change-tracking-nhe-chi-cho-biet-cai-gi-a-oi",
+     "level": 2,
+     "num": "3",
+     "text": "3. Change Tracking: nhẹ, chỉ cho biết \"cái gì đã đổi\""
+    },
+    {
+     "id": "4-change-data-capture-cdc-oi-the-nao",
+     "level": 2,
+     "num": "4",
+     "text": "4. Change Data Capture (CDC): \"đổi thế nào\""
+    },
+    {
+     "id": "41-oc-thay-oi",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Đọc thay đổi"
+    },
+    {
+     "id": "42-co-che-o-tre-va-ba-su-co-van-hanh",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Cơ chế, độ trễ và ba sự cố vận hành"
+    },
+    {
+     "id": "43-cdc-va-change-tracking",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 CDC và Change Tracking"
+    },
+    {
+     "id": "5-cdc-ra-kafka-debezium",
+     "level": 2,
+     "num": "5",
+     "text": "5. CDC ra Kafka: Debezium"
+    },
+    {
+     "id": "6-change-event-streaming-sql-server-2025",
+     "level": 2,
+     "num": "6",
+     "text": "6. Change Event Streaming (SQL Server 2025)"
+    },
+    {
+     "id": "7-outbox-pattern-khi-can-su-kien-nghiep-vu",
+     "level": 2,
+     "num": "7",
+     "text": "7. Outbox pattern: khi cần sự kiện nghiệp vụ"
+    },
+    {
+     "id": "8-truy-van-du-lieu-o-noi-khac",
+     "level": 2,
+     "num": "8",
+     "text": "8. Truy vấn dữ liệu ở nơi khác"
+    },
+    {
+     "id": "81-linked-server",
+     "level": 3,
+     "num": "8.1",
+     "text": "8.1 Linked server"
+    },
+    {
+     "id": "82-data-virtualization-2022",
+     "level": 3,
+     "num": "8.2",
+     "text": "8.2 Data virtualization (2022)"
+    },
+    {
+     "id": "83-transactional-replication",
+     "level": 3,
+     "num": "8.3",
+     "text": "8.3 Transactional replication"
+    },
+    {
+     "id": "9-trade-off",
+     "level": 2,
+     "num": "9",
+     "text": "9. Trade-off"
+    },
+    {
+     "id": "10-checklist-tich-hop",
+     "level": 2,
+     "num": "10",
+     "text": "10. Checklist tích hợp"
+    },
+    {
+     "id": "11-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "12-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "12",
+     "text": "12. Thử trên máy của bạn"
+    },
+    {
+     "id": "13-hoc-tiep",
+     "level": 2,
+     "num": "13",
+     "text": "13. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "jdbc-java",
+   "file": "docs/sqlserver/integration/jdbc_java.md",
+   "title": "SQL Server từ Java: JDBC, Spring Boot & JPA",
+   "sections": [
+    {
+     "id": "1-vi-sao-can-mot-chuong-rieng-cho-java",
+     "level": 2,
+     "num": "1",
+     "text": "1. Vì sao cần một chương riêng cho Java"
+    },
+    {
+     "id": "2-connection-string",
+     "level": 2,
+     "num": "2",
+     "text": "2. Connection string"
+    },
+    {
+     "id": "21-cau-hinh-cho-production",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Cấu hình cho production"
+    },
+    {
+     "id": "22-nang-driver-len-102-tro-len",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Nâng driver lên 10.2 trở lên"
+    },
+    {
+     "id": "3-kieu-tham-so-co-index-ma-van-scan",
+     "level": 2,
+     "num": "3",
+     "text": "3. Kiểu tham số: \"có index mà vẫn scan\""
+    },
+    {
+     "id": "31-bang-anh-xa-kieu",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Bảng ánh xạ kiểu"
+    },
+    {
+     "id": "4-preparedstatement-va-plan-dung-lai",
+     "level": 2,
+     "num": "4",
+     "text": "4. PreparedStatement và plan dùng lại"
+    },
+    {
+     "id": "41-preparemethod-va-statement-pooling",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 prepareMethod và statement pooling"
+    },
+    {
+     "id": "42-danh-sach-tham-so-in",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Danh sách tham số (IN)"
+    },
+    {
+     "id": "5-oc-ket-qua-va-async_network_io",
+     "level": 2,
+     "num": "5",
+     "text": "5. Đọc kết quả và ASYNC_NETWORK_IO"
+    },
+    {
+     "id": "6-connection-pool-hikaricp",
+     "level": 2,
+     "num": "6",
+     "text": "6. Connection pool (HikariCP)"
+    },
+    {
+     "id": "61-chon-maximum-pool-size",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Chọn maximum-pool-size"
+    },
+    {
+     "id": "62-max-lifetime-va-timeout-cua-tang-mang",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 max-lifetime và timeout của tầng mạng"
+    },
+    {
+     "id": "63-datasource-rieng-cho-oc",
+     "level": 3,
+     "num": "6.3",
+     "text": "6.3 Datasource riêng cho đọc"
+    },
+    {
+     "id": "7-transaction-va-concurrency-tu-java",
+     "level": 2,
+     "num": "7",
+     "text": "7. Transaction và concurrency từ Java"
+    },
+    {
+     "id": "71-isolation-level",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Isolation level"
+    },
+    {
+     "id": "72-optimistic-locking-voi-rowversion",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 Optimistic locking với ROWVERSION"
+    },
+    {
+     "id": "73-retry-cho-deadlock-va-lock-timeout",
+     "level": 3,
+     "num": "7.3",
+     "text": "7.3 Retry cho deadlock và lock timeout"
+    },
+    {
+     "id": "74-ba-tang-timeout",
+     "level": 3,
+     "num": "7.4",
+     "text": "7.4 Ba tầng timeout"
+    },
+    {
+     "id": "8-hibernatejpa-voi-sql-server",
+     "level": 2,
+     "num": "8",
+     "text": "8. Hibernate/JPA với SQL Server"
+    },
+    {
+     "id": "81-cau-hinh",
+     "level": 3,
+     "num": "8.1",
+     "text": "8.1 Cấu hình"
+    },
+    {
+     "id": "82-chien-luoc-sinh-id",
+     "level": 3,
+     "num": "8.2",
+     "text": "8.2 Chiến lược sinh ID"
+    },
+    {
+     "id": "83-n1-query",
+     "level": 3,
+     "num": "8.3",
+     "text": "8.3 N+1 query"
+    },
+    {
+     "id": "84-khi-nao-bo-orm",
+     "level": 3,
+     "num": "8.4",
+     "text": "8.4 Khi nào bỏ ORM"
+    },
+    {
+     "id": "9-goi-stored-procedure",
+     "level": 2,
+     "num": "9",
+     "text": "9. Gọi stored procedure"
+    },
+    {
+     "id": "10-multi-tenant-voi-rls-va-session-context",
+     "level": 2,
+     "num": "10",
+     "text": "10. Multi-tenant với RLS và session context"
+    },
+    {
+     "id": "11-always-encrypted-tu-java",
+     "level": 2,
+     "num": "11",
+     "text": "11. Always Encrypted từ Java"
+    },
+    {
+     "id": "12-quan-sat-tu-hai-phia",
+     "level": 2,
+     "num": "12",
+     "text": "12. Quan sát từ hai phía"
+    },
+    {
+     "id": "13-trade-off",
+     "level": 2,
+     "num": "13",
+     "text": "13. Trade-off"
+    },
+    {
+     "id": "14-checklist",
+     "level": 2,
+     "num": "14",
+     "text": "14. Checklist"
+    },
+    {
+     "id": "15-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "15",
+     "text": "15. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "16-hoc-tiep",
+     "level": 2,
+     "num": "16",
+     "text": "16. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "2025",
+   "file": "docs/sqlserver/modern/sqlserver_2025.md",
+   "title": "SQL Server 2025: JSON gốc, Regex, Vector/AI & Optimized Locking",
+   "sections": [
+    {
+     "id": "1-sql-server-2025-thay-oi-nhung-gi",
+     "level": 2,
+     "num": "1",
+     "text": "1. SQL Server 2025 thay đổi những gì"
+    },
+    {
+     "id": "2-optimized-locking",
+     "level": 2,
+     "num": "2",
+     "text": "2. Optimized Locking"
+    },
+    {
+     "id": "21-van-e-no-giai-quyet",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Vấn đề nó giải quyết"
+    },
+    {
+     "id": "22-hai-co-che",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Hai cơ chế"
+    },
+    {
+     "id": "23-bat",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 Bật"
+    },
+    {
+     "id": "24-can-nhac-truoc-khi-bat-tren-production",
+     "level": 3,
+     "num": "2.4",
+     "text": "2.4 Cân nhắc trước khi bật trên production"
+    },
+    {
+     "id": "3-kieu-json-goc-va-json-index",
+     "level": 2,
+     "num": "3",
+     "text": "3. Kiểu json gốc và JSON index"
+    },
+    {
+     "id": "4-regex-trong-t-sql",
+     "level": 2,
+     "num": "4",
+     "text": "4. Regex trong T-SQL"
+    },
+    {
+     "id": "5-vector-va-ai",
+     "level": 2,
+     "num": "5",
+     "text": "5. Vector và AI"
+    },
+    {
+     "id": "51-kieu-vector-va-vector_distance",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Kiểu vector và VECTOR_DISTANCE"
+    },
+    {
+     "id": "52-vector-index-diskann-ang-preview",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Vector index (DiskANN): đang preview"
+    },
+    {
+     "id": "53-goi-mo-hinh-va-rest-tu-t-sql",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Gọi mô hình và REST từ T-SQL"
+    },
+    {
+     "id": "54-khi-nao-dung-sql-server-lam-vector-store",
+     "level": 3,
+     "num": "5.4",
+     "text": "5.4 Khi nào dùng SQL Server làm vector store"
+    },
+    {
+     "id": "6-change-event-streaming-va-fabric-mirroring",
+     "level": 2,
+     "num": "6",
+     "text": "6. Change Event Streaming và Fabric mirroring"
+    },
+    {
+     "id": "7-cac-bo-sung-khac",
+     "level": 2,
+     "num": "7",
+     "text": "7. Các bổ sung khác"
+    },
+    {
+     "id": "71-optional-parameter-plan-optimization-oppo",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Optional parameter plan optimization (OPPO)"
+    },
+    {
+     "id": "72-gioi-han-tempdb-theo-workload",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 Giới hạn tempdb theo workload"
+    },
+    {
+     "id": "73-so-sanh-nhanh",
+     "level": 3,
+     "num": "7.3",
+     "text": "7.3 So sánh nhanh"
+    },
+    {
+     "id": "8-quy-trinh-nang-cap-len-2025",
+     "level": 2,
+     "num": "8",
+     "text": "8. Quy trình nâng cấp lên 2025"
+    },
+    {
+     "id": "9-trade-off",
+     "level": 2,
+     "num": "9",
+     "text": "9. Trade-off"
+    },
+    {
+     "id": "10-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "10",
+     "text": "10. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "11-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "11",
+     "text": "11. Thử trên máy của bạn"
+    },
+    {
+     "id": "12-hoc-tiep",
+     "level": 2,
+     "num": "12",
+     "text": "12. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "monitoring-troubleshooting",
+   "file": "docs/sqlserver/performance/monitoring_troubleshooting.md",
+   "title": "SQL Server Monitoring & Troubleshooting",
+   "sections": [
+    {
+     "id": "1-van-e-khong-co-baseline-thi-khong-co-chan-oan",
+     "level": 2,
+     "num": "1",
+     "text": "1. Vấn đề: không có baseline thì không có chẩn đoán"
+    },
+    {
+     "id": "2-ban-o-dmv-can-biet",
+     "level": 2,
+     "num": "2",
+     "text": "2. Bản đồ DMV cần biết"
+    },
+    {
+     "id": "3-wait-stats-theo-cua-so-thoi-gian",
+     "level": 2,
+     "num": "3",
+     "text": "3. Wait stats theo cửa sổ thời gian"
+    },
+    {
+     "id": "31-bang-tra-wait-pho-bien",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Bảng tra wait phổ biến"
+    },
+    {
+     "id": "4-extended-events-cong-cu-tracing-hien-tai",
+     "level": 2,
+     "num": "4",
+     "text": "4. Extended Events: công cụ tracing hiện tại"
+    },
+    {
+     "id": "41-cau-truc-mot-session",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Cấu trúc một session"
+    },
+    {
+     "id": "42-cac-session-hay-dung",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Các session hay dùng"
+    },
+    {
+     "id": "43-oc-file-xevents-bang-t-sql",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 Đọc file XEvents bằng T-SQL"
+    },
+    {
+     "id": "44-ung-e-xevents-tu-gay-su-co",
+     "level": 3,
+     "num": "4.4",
+     "text": "4.4 Đừng để XEvents tự gây sự cố"
+    },
+    {
+     "id": "5-baseline-thu-dmv-vao-bang",
+     "level": 2,
+     "num": "5",
+     "text": "5. Baseline: thu DMV vào bảng"
+    },
+    {
+     "id": "6-ieu-tra-tai-thoi-iem-su-co",
+     "level": 2,
+     "num": "6",
+     "text": "6. Điều tra tại thời điểm sự cố"
+    },
+    {
+     "id": "61-anh-chup-toan-canh",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Ảnh chụp toàn cảnh"
+    },
+    {
+     "id": "62-tien-o-cua-mot-query-ang-chay",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 Tiến độ của một query đang chạy"
+    },
+    {
+     "id": "63-rollback-cho-hay-khong-cho",
+     "level": 3,
+     "num": "6.3",
+     "text": "6.3 Rollback: chờ hay không chờ"
+    },
+    {
+     "id": "7-kiem-tra-tinh-toan-ven-du-lieu",
+     "level": 2,
+     "num": "7",
+     "text": "7. Kiểm tra tính toàn vẹn dữ liệu"
+    },
+    {
+     "id": "8-giam-sat-ngoai-instance-prometheus-va-grafana",
+     "level": 2,
+     "num": "8",
+     "text": "8. Giám sát ngoài instance: Prometheus và Grafana"
+    },
+    {
+     "id": "9-error-log",
+     "level": 2,
+     "num": "9",
+     "text": "9. Error log"
+    },
+    {
+     "id": "10-trade-off-cua-monitoring",
+     "level": 2,
+     "num": "10",
+     "text": "10. Trade-off của monitoring"
+    },
+    {
+     "id": "11-runbook-database-cham",
+     "level": 2,
+     "num": "11",
+     "text": "11. Runbook: \"database chậm\""
+    },
+    {
+     "id": "12-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "13-hoc-tiep",
+     "level": 2,
+     "num": "13",
+     "text": "13. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "partitioning",
+   "file": "docs/sqlserver/performance/partitioning.md",
+   "title": "Table Partitioning & Quản lý bảng rất lớn",
+   "sections": [
+    {
+     "id": "1-partitioning-giai-quyet-bai-toan-van-hanh-khong-phai-bai-toan-toc-o",
+     "level": 2,
+     "num": "1",
+     "text": "1. Partitioning giải quyết bài toán vận hành, không phải bài toán tốc độ"
+    },
+    {
+     "id": "2-ba-thanh-phan",
+     "level": 2,
+     "num": "2",
+     "text": "2. Ba thành phần"
+    },
+    {
+     "id": "21-range-left-va-range-right",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 RANGE LEFT và RANGE RIGHT"
+    },
+    {
+     "id": "22-xem-bo-cuc-hien-tai",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Xem bố cục hiện tại"
+    },
+    {
+     "id": "3-chon-cot-partition",
+     "level": 2,
+     "num": "3",
+     "text": "3. Chọn cột partition"
+    },
+    {
+     "id": "4-loai-partition-partition-elimination",
+     "level": 2,
+     "num": "4",
+     "text": "4. Loại partition (partition elimination)"
+    },
+    {
+     "id": "41-index-aligned-va-non-aligned",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Index aligned và non-aligned"
+    },
+    {
+     "id": "5-sliding-window-mau-van-hanh-quan-trong-nhat",
+     "level": 2,
+     "num": "5",
+     "text": "5. Sliding window: mẫu vận hành quan trọng nhất"
+    },
+    {
+     "id": "51-bo-thang-cu-nhat",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Bỏ tháng cũ nhất"
+    },
+    {
+     "id": "52-ieu-kien-e-switch-uoc",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Điều kiện để SWITCH được"
+    },
+    {
+     "id": "53-them-partition-moi-va-switch-vao",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Thêm partition mới và SWITCH vào"
+    },
+    {
+     "id": "54-quy-tac-split-va-merge",
+     "level": 3,
+     "num": "5.4",
+     "text": "5.4 Quy tắc SPLIT và MERGE"
+    },
+    {
+     "id": "55-job-bao-tri",
+     "level": 3,
+     "num": "5.5",
+     "text": "5.5 Job bảo trì"
+    },
+    {
+     "id": "6-nen-theo-partition-va-tach-du-lieu-nong-lanh",
+     "level": 2,
+     "num": "6",
+     "text": "6. Nén theo partition và tách dữ liệu nóng lạnh"
+    },
+    {
+     "id": "7-thong-ke-theo-partition",
+     "level": 2,
+     "num": "7",
+     "text": "7. Thống kê theo partition"
+    },
+    {
+     "id": "8-quan-ly-bang-lon-khong-can-partitioning",
+     "level": 2,
+     "num": "8",
+     "text": "8. Quản lý bảng lớn không cần partitioning"
+    },
+    {
+     "id": "9-trade-off",
+     "level": 2,
+     "num": "9",
+     "text": "9. Trade-off"
+    },
+    {
+     "id": "10-checklist-trien-khai",
+     "level": 2,
+     "num": "10",
+     "text": "10. Checklist triển khai"
+    },
+    {
+     "id": "11-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "12-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "12",
+     "text": "12. Thử trên máy của bạn"
+    },
+    {
+     "id": "13-hoc-tiep",
+     "level": 2,
+     "num": "13",
+     "text": "13. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "query-optimization",
+   "file": "docs/sqlserver/performance/query_optimization.md",
+   "title": "SQL Server Query Optimization",
+   "sections": [
+    {
+     "id": "1-tuning-la-quan-ly-plan",
+     "level": 2,
+     "num": "1",
+     "text": "1. Tuning là quản lý plan"
+    },
+    {
+     "id": "2-plan-cache-va-tai-su-dung-plan",
+     "level": 2,
+     "num": "2",
+     "text": "2. Plan cache và tái sử dụng plan"
+    },
+    {
+     "id": "21-plan-dung-lai-khi-nao",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Plan dùng lại khi nào"
+    },
+    {
+     "id": "22-vi-sao-plan-bi-bien-dich-lai",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Vì sao plan bị biên dịch lại"
+    },
+    {
+     "id": "3-parameter-sniffing",
+     "level": 2,
+     "num": "3",
+     "text": "3. Parameter sniffing"
+    },
+    {
+     "id": "31-co-che-co-so",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Cơ chế, có số"
+    },
+    {
+     "id": "32-phat-hien",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Phát hiện"
+    },
+    {
+     "id": "33-sau-cach-xu-ly",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Sáu cách xử lý"
+    },
+    {
+     "id": "34-parameter-sensitive-plan-optimization-sql-server-2022",
+     "level": 3,
+     "num": "3.4",
+     "text": "3.4 Parameter Sensitive Plan optimization (SQL Server 2022)"
+    },
+    {
+     "id": "4-query-store-hop-en-cua-database",
+     "level": 2,
+     "num": "4",
+     "text": "4. Query Store: hộp đen của database"
+    },
+    {
+     "id": "41-bat-va-cau-hinh",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Bật và cấu hình"
+    },
+    {
+     "id": "42-cac-truy-van-query-store-hay-dung",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Các truy vấn Query Store hay dùng"
+    },
+    {
+     "id": "43-force-plan",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 Force plan"
+    },
+    {
+     "id": "44-automatic-tuning",
+     "level": 3,
+     "num": "4.4",
+     "text": "4.4 Automatic tuning"
+    },
+    {
+     "id": "45-query-store-hints-sql-server-2022",
+     "level": 3,
+     "num": "4.5",
+     "text": "4.5 Query Store hints (SQL Server 2022)"
+    },
+    {
+     "id": "5-intelligent-query-processing-iqp",
+     "level": 2,
+     "num": "5",
+     "text": "5. Intelligent Query Processing (IQP)"
+    },
+    {
+     "id": "6-memory-grant-spill-va-song-song",
+     "level": 2,
+     "num": "6",
+     "text": "6. Memory grant, spill và song song"
+    },
+    {
+     "id": "61-memory-grant",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Memory grant"
+    },
+    {
+     "id": "62-song-song",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 Song song"
+    },
+    {
+     "id": "7-in-memory-oltp-cho-uong-i-nong",
+     "level": 2,
+     "num": "7",
+     "text": "7. In-Memory OLTP cho đường đi nóng"
+    },
+    {
+     "id": "8-anti-pattern-query-va-cach-sua",
+     "level": 2,
+     "num": "8",
+     "text": "8. Anti-pattern query và cách sửa"
+    },
+    {
+     "id": "9-trade-off",
+     "level": 2,
+     "num": "9",
+     "text": "9. Trade-off"
+    },
+    {
+     "id": "10-quy-trinh-tuning-co-ky-luat",
+     "level": 2,
+     "num": "10",
+     "text": "10. Quy trình tuning có kỷ luật"
+    },
+    {
+     "id": "11-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "12-hoc-tiep",
+     "level": 2,
+     "num": "12",
+     "text": "12. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "linux-containers",
+   "file": "docs/sqlserver/platform/linux_containers.md",
+   "title": "SQL Server trên Linux, Docker & Kubernetes",
+   "sections": [
+    {
+     "id": "1-sql-server-tren-linux-hoat-ong-the-nao",
+     "level": 2,
+     "num": "1",
+     "text": "1. SQL Server trên Linux hoạt động thế nào"
+    },
+    {
+     "id": "2-cai-at-va-cau-hinh-tren-linux",
+     "level": 2,
+     "num": "2",
+     "text": "2. Cài đặt và cấu hình trên Linux"
+    },
+    {
+     "id": "22-mssql-conf-cau-hinh-ngoai-t-sql",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 mssql-conf: cấu hình ngoài T-SQL"
+    },
+    {
+     "id": "23-ieu-chinh-he-ieu-hanh",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 Điều chỉnh hệ điều hành"
+    },
+    {
+     "id": "24-instant-file-initialization-tren-linux",
+     "level": 3,
+     "num": "2.4",
+     "text": "2.4 Instant File Initialization trên Linux"
+    },
+    {
+     "id": "3-docker",
+     "level": 2,
+     "num": "3",
+     "text": "3. Docker"
+    },
+    {
+     "id": "31-chay-cho-moi-truong-dev",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Chạy cho môi trường dev"
+    },
+    {
+     "id": "32-docker-compose-cho-dev",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 docker-compose cho dev"
+    },
+    {
+     "id": "34-testcontainers-cho-integration-test-java",
+     "level": 3,
+     "num": "3.4",
+     "text": "3.4 Testcontainers cho integration test Java"
+    },
+    {
+     "id": "4-kubernetes",
+     "level": 2,
+     "num": "4",
+     "text": "4. Kubernetes"
+    },
+    {
+     "id": "41-statefulset-co-ban",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 StatefulSet cơ bản"
+    },
+    {
+     "id": "42-bon-loi-de-mac-nhat",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Bốn lỗi dễ mắc nhất"
+    },
+    {
+     "id": "43-ha-trong-kubernetes",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 HA trong Kubernetes"
+    },
+    {
+     "id": "44-backup-trong-kubernetes",
+     "level": 3,
+     "num": "4.4",
+     "text": "4.4 Backup trong Kubernetes"
+    },
+    {
+     "id": "45-bao-mat-trong-cluster",
+     "level": 3,
+     "num": "4.5",
+     "text": "4.5 Bảo mật trong cluster"
+    },
+    {
+     "id": "5-giam-sat-trong-container",
+     "level": 2,
+     "num": "5",
+     "text": "5. Giám sát trong container"
+    },
+    {
+     "id": "6-azure-arc-enabled-sql-server",
+     "level": 2,
+     "num": "6",
+     "text": "6. Azure Arc-enabled SQL Server"
+    },
+    {
+     "id": "7-so-sanh-cac-cach-chay",
+     "level": 2,
+     "num": "7",
+     "text": "7. So sánh các cách chạy"
+    },
+    {
+     "id": "8-trade-off",
+     "level": 2,
+     "num": "8",
+     "text": "8. Trade-off"
+    },
+    {
+     "id": "9-checklist",
+     "level": 2,
+     "num": "9",
+     "text": "9. Checklist"
+    },
+    {
+     "id": "10-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "10",
+     "text": "10. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "11-hoc-tiep",
+     "level": 2,
+     "num": "11",
+     "text": "11. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "roadmap",
+   "file": "docs/sqlserver/roadmap.md",
+   "title": "Roadmap – SQL Server Knowledge",
+   "sections": [
+    {
+     "id": "1-lo-trinh-nay-danh-cho-ai-va-dan-toi-au",
+     "level": 2,
+     "num": "1",
+     "text": "1. Lộ trình này dành cho ai và dẫn tới đâu"
+    },
+    {
+     "id": "2-uong-hoc",
+     "level": 2,
+     "num": "2",
+     "text": "2. Đường học"
+    },
+    {
+     "id": "loi-i-theo-vai",
+     "level": 3,
+     "num": null,
+     "text": "Lối đi theo vai"
+    },
+    {
+     "id": "3-ma-tran-i01i16",
+     "level": 2,
+     "num": "3",
+     "text": "3. Ma trận I01–I16"
+    },
+    {
+     "id": "4-ban-o-khai-niem-va-phien-ban",
+     "level": 2,
+     "num": "4",
+     "text": "4. Bản đồ khái niệm và phiên bản"
+    },
+    {
+     "id": "phien-ban-va-compat-level",
+     "level": 3,
+     "num": null,
+     "text": "Phiên bản và compat level"
+    },
+    {
+     "id": "5-lab-va-so-o",
+     "level": 2,
+     "num": "5",
+     "text": "5. Lab và số đo"
+    },
+    {
+     "id": "chua-chay",
+     "level": 3,
+     "num": null,
+     "text": "Chưa chạy"
+    },
+    {
+     "id": "6-ho-so-nghiem-thu",
+     "level": 2,
+     "num": "6",
+     "text": "6. Hồ sơ nghiệm thu"
+    },
+    {
+     "id": "lien-ket-sang-chu-e-khac",
+     "level": 3,
+     "num": null,
+     "text": "Liên kết sang chủ đề khác"
+    }
+   ]
+  },
+  {
+   "key": "knowledge",
+   "file": "docs/sqlserver/sqlserver_knowledge.md",
+   "title": "Tổng Hợp Kiến Thức SQL Server",
+   "sections": [
+    {
+     "id": "1-sql-server-giai-bai-toan-gi",
+     "level": 2,
+     "num": "1",
+     "text": "1. SQL Server giải bài toán gì?"
+    },
+    {
+     "id": "2-bon-y-tuong-nen-va-cai-gia-cua-tung-y-tuong",
+     "level": 2,
+     "num": "2",
+     "text": "2. Bốn ý tưởng nền, và cái giá của từng ý tưởng"
+    },
+    {
+     "id": "3-lan-theo-mot-update-tu-au-toi-cuoi",
+     "level": 2,
+     "num": "3",
+     "text": "3. Lần theo một UPDATE từ đầu tới cuối"
+    },
+    {
+     "id": "4-khi-nao-nen-va-khong-nen-chon-sql-server",
+     "level": 2,
+     "num": "4",
+     "text": "4. Khi nào nên và không nên chọn SQL Server"
+    },
+    {
+     "id": "5-ban-o-14-chu-e",
+     "level": 2,
+     "num": "5",
+     "text": "5. Bản đồ 14 chủ đề"
+    },
+    {
+     "id": "6-muoi-ieu-quan-trong-nhat",
+     "level": 2,
+     "num": "6",
+     "text": "6. Mười điều quan trọng nhất"
+    },
+    {
+     "id": "7-bang-tra-su-co-bai-can-oc",
+     "level": 2,
+     "num": "7",
+     "text": "7. Bảng tra sự cố → bài cần đọc"
+    },
+    {
+     "id": "8-checklist-cho-mot-instance-production",
+     "level": 2,
+     "num": "8",
+     "text": "8. Checklist cho một instance production"
+    },
+    {
+     "id": "9-so-sanh-nhanh-voi-engine-khac",
+     "level": 2,
+     "num": "9",
+     "text": "9. So sánh nhanh với engine khác"
+    },
+    {
+     "id": "10-phuong-phap-hoc",
+     "level": 2,
+     "num": "10",
+     "text": "10. Phương pháp học"
+    },
+    {
+     "id": "11-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "12-thu-tren-may-cua-ban-tuy-chon",
+     "level": 2,
+     "num": "12",
+     "text": "12. Thử trên máy của bạn (tùy chọn)"
+    },
+    {
+     "id": "13-hoc-tiep",
+     "level": 2,
+     "num": "13",
+     "text": "13. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "reasoning-cases",
+   "file": "docs/sqlserver/sqlserver_reasoning_cases.md",
+   "title": "SQL Server: tình huống suy luận và ra quyết định",
+   "sections": [
+    {
+     "id": "tinh-huong-a-update-cham-sau-deploy",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống A: UPDATE chậm sau deploy"
+    },
+    {
+     "id": "tinh-huong-b-log-ay-luc-2-gio-sang",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống B: log đầy lúc 2 giờ sáng"
+    },
+    {
+     "id": "tinh-huong-c-bao-cao-o-he-ich-lech-so-voi-sql-server",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống C: báo cáo ở hệ đích lệch số với SQL Server"
+    },
+    {
+     "id": "tu-anh-gia",
+     "level": 2,
+     "num": null,
+     "text": "Tự đánh giá"
+    }
+   ]
+  }
+ ],
+ "glossary": [
+  {
+   "term": "ACID",
+   "aliases": [
+    "ACID"
+   ],
+   "meaning": "Atomicity, Consistency, Isolation, Durability",
+   "note": "\"Consistency\" là ràng buộc kỹ thuật, không bảo đảm số liệu nghiệp vụ đúng",
+   "link": "#doc-transactions--1-van-e-that-hai-nguoi-ghi-cung-luc"
+  },
+  {
+   "term": "ADR (Accelerated Database Recovery)",
+   "aliases": [
+    "ADR"
+   ],
+   "meaning": "Rollback và recovery dùng persistent version store trong database",
+   "note": "Mặc định tắt trên 2022 và 2025; điều kiện của Optimized Locking",
+   "link": "#doc-architecture--74-accelerated-database-recovery-adr"
+  },
+  {
+   "term": "AG (Availability Group)",
+   "aliases": [],
+   "meaning": "Nhóm database được sao chép giữa các replica",
+   "note": "Không sao chép login, job, certificate ở master, trừ contained AG",
+   "link": "#doc-ha-dr--26-nhung-gi-ag-khong-sao-chep"
+  },
+  {
+   "term": "AG listener",
+   "aliases": [
+    "AG listener"
+   ],
+   "meaning": "Tên/IP ảo trỏ tới primary hiện tại",
+   "note": "Ứng dụng kết nối qua listener, multiSubnetFailover=true",
+   "link": "#doc-ha-dr--8-ung-dung-phai-lam-gi-e-failover-trong-suot"
+  },
+  {
+   "term": "Aligned index",
+   "aliases": [
+    "Aligned index"
+   ],
+   "meaning": "Index cùng partition scheme với bảng",
+   "note": "Bắt buộc để SWITCH/TRUNCATE theo partition",
+   "link": "#doc-partitioning--41-aligned-vs-non-aligned-index"
+  },
+  {
+   "term": "Always Encrypted",
+   "aliases": [
+    "Always Encrypted"
+   ],
+   "meaning": "Mã hóa ở client, server chỉ thấy ciphertext",
+   "note": "DBA không đọc được; mất LIKE, khoảng, tổng hợp",
+   "link": "#doc-security--8-always-encrypted-server-khong-thay-plaintext"
+  },
+  {
+   "term": "ASYNC_NETWORK_IO",
+   "aliases": [
+    "ASYNC_NETWORK_IO"
+   ],
+   "meaning": "Wait khi server chờ client lấy kết quả",
+   "note": "Gần như luôn ở phía ứng dụng, không phải mạng chậm",
+   "link": "#doc-jdbc-java--5-oc-ket-qua-va-async_network_io"
+  },
+  {
+   "term": "Autogrowth",
+   "aliases": [
+    "Autogrowth"
+   ],
+   "meaning": "Tự nới file khi hết chỗ",
+   "note": "Theo MB cố định; mặc định 64 MB cho database mới trên 2022",
+   "link": "#doc-architecture--61-autogrowth-va-instant-file-initialization"
+  },
+  {
+   "term": "Batch mode",
+   "aliases": [
+    "Batch mode"
+   ],
+   "meaning": "Xử lý theo lô tới khoảng 900 dòng mỗi lần gọi",
+   "note": "Columnstore; từ 2019 có trên rowstore (compat 150)",
+   "link": "#doc-query-optimization--5-intelligent-query-processing-iqp"
+  },
+  {
+   "term": "B-tree",
+   "aliases": [
+    "B-tree"
+   ],
+   "meaning": "Cấu trúc của index rowstore: gốc, tầng giữa, lá",
+   "note": "Lab: 2 triệu dòng cần 3 tầng, seek đọc 3 page",
+   "link": "#doc-architecture--41-page-8-kib-on-vi-oc-ghi-du-lieu"
+  },
+  {
+   "term": "Buffer pool",
+   "aliases": [
+    "Buffer pool"
+   ],
+   "meaning": "Vùng RAM cache page dữ liệu và index",
+   "note": "Logical read là đọc ở đây",
+   "link": "#doc-architecture--5-buffer-pool-va-bo-nho"
+  },
+  {
+   "term": "BULK_LOGGED",
+   "aliases": [
+    "BULK_LOGGED"
+   ],
+   "meaning": "Recovery model ghi log tối thiểu cho thao tác bulk",
+   "note": "Không khôi phục tới thời điểm bên trong khoảng đó",
+   "link": "#doc-backup-recovery--21-bulk_logged-dung-ung-cach"
+  },
+  {
+   "term": "CDC (Change Data Capture)",
+   "aliases": [
+    "CDC"
+   ],
+   "meaning": "Capture job đọc log, ghi thay đổi trước/sau vào change table",
+   "note": "Cần SQL Agent; độ trễ khoảng 5 giây với default; giữ log kể cả ở SIMPLE",
+   "link": "#doc-data-movement--42-co-che-va-van-hanh"
+  },
+  {
+   "term": "CE (Cardinality estimation)",
+   "aliases": [],
+   "meaning": "Ước lượng số dòng của optimizer",
+   "note": "Lab L8, thống kê cũ + 50.000 dòng ngoài histogram: CE 70 ước lượng 1 dòng, CE 160 ước lượng 15.000; ở compat ≥ 130 ngưỡng tự cập nhật còn thấp hơn nhiều nên thống kê tự lấy mẫu lại (20.141 ở r9, 24.694 ở r11: thay đổi theo lần chạy vì lấy mẫu)",
+   "link": "#doc-indexing--83-statistics-khong-giai-quyet-uoc-gi"
+  },
+  {
+   "term": "CES (Change Event Streaming)",
+   "aliases": [
+    "CES"
+   ],
+   "meaning": "Engine gửi sự kiện thay đổi tới Event Hubs / Fabric",
+   "note": "SQL Server 2025, preview",
+   "link": "#doc-data-movement--6-change-event-streaming-sql-server-2025"
+  },
+  {
+   "term": "Change Tracking",
+   "aliases": [
+    "Change Tracking"
+   ],
+   "meaning": "Ghi khóa chính của dòng đã đổi",
+   "note": "Đồng bộ, rẻ; chỉ trạng thái hiện tại; phải kiểm version còn hợp lệ",
+   "link": "#doc-data-movement--3-change-tracking-nhe-chi-cho-biet-cai-gi-a-oi"
+  },
+  {
+   "term": "Checkpoint",
+   "aliases": [
+    "Checkpoint"
+   ],
+   "meaning": "Ghi page dirty xuống data file",
+   "note": "Không liên quan độ bền của commit; database mới dùng indirect checkpoint, mục tiêu 60 giây (lab)",
+   "link": "#doc-architecture--51-buffer-pool-lam-gi"
+  },
+  {
+   "term": "Clustered index",
+   "aliases": [
+    "Clustered index"
+   ],
+   "meaning": "Index có tầng lá là chính dữ liệu bảng",
+   "note": "Tối đa một; khóa của nó nằm trong mọi nonclustered index",
+   "link": "#doc-indexing--3-clustered-index-quyet-inh-thiet-ke-at-nhat"
+  },
+  {
+   "term": "Columnstore",
+   "aliases": [
+    "Columnstore"
+   ],
+   "meaning": "Lưu theo cột, nén cao",
+   "note": "Rowgroup tối đa 1.048.576 dòng; kém cho tra một dòng",
+   "link": "#doc-indexing--5-columnstore-index-cho-phan-tich"
+  },
+  {
+   "term": "Compatibility level",
+   "aliases": [
+    "Compatibility level"
+   ],
+   "meaning": "Mức tương thích của database",
+   "note": "Nâng là thay đổi hiệu năng; 2022 = 160, 2025 = 170",
+   "link": "#doc-query-optimization--5-intelligent-query-processing-iqp"
+  },
+  {
+   "term": "Contained AG",
+   "aliases": [
+    "Contained AG"
+   ],
+   "meaning": "AG có master/msdb riêng",
+   "note": "2022; login và job đi cùng khi failover",
+   "link": "#doc-ha-dr--27-contained-availability-group-sql-server-2022"
+  },
+  {
+   "term": "Contained database user",
+   "aliases": [
+    "Contained database user"
+   ],
+   "meaning": "User xác thực trong database",
+   "note": "Không thành orphaned khi failover hay restore",
+   "link": "#doc-security--21-cac-phuong-thuc"
+  },
+  {
+   "term": "Covering index",
+   "aliases": [
+    "Covering index"
+   ],
+   "meaning": "Index chứa đủ mọi cột query cần",
+   "note": "Plan không còn Key Lookup",
+   "link": "#doc-indexing--43-covering-index-va-cach-kiem-chung"
+  },
+  {
+   "term": "CXPACKET / CXCONSUMER",
+   "aliases": [
+    "CXPACKET",
+    "CXCONSUMER"
+   ],
+   "meaning": "Wait giữa các thread song song",
+   "note": "Triệu chứng, không phải nguyên nhân",
+   "link": "#doc-query-optimization--62-song-song-hoa"
+  },
+  {
+   "term": "DBCC CHECKDB",
+   "aliases": [
+    "DBCC CHECKDB"
+   ],
+   "meaning": "Kiểm tra toàn vẹn database",
+   "note": "Có lịch và cảnh báo; LastGoodCheckDbTime cho biết lần sạch gần nhất",
+   "link": "#doc-monitoring-troubleshooting--7-kiem-tra-tinh-toan-ven-du-lieu"
+  },
+  {
+   "term": "DDM (Dynamic Data Masking)",
+   "aliases": [
+    "DDM"
+   ],
+   "meaning": "Che giá trị ở tầng trả kết quả",
+   "note": "Không phải bảo mật: lab dò ra giá trị bằng WHERE ... BETWEEN",
+   "link": "#doc-security--6-dynamic-data-masking-ddm"
+  },
+  {
+   "term": "Deadlock",
+   "aliases": [
+    "Deadlock"
+   ],
+   "meaning": "Hai transaction chờ nhau theo vòng",
+   "note": "Dò mỗi 5 giây (xuống tới 100 ms khi dày); victim nhận 1205",
+   "link": "#doc-transactions--7-deadlock"
+  },
+  {
+   "term": "DENY",
+   "aliases": [
+    "DENY"
+   ],
+   "meaning": "Từ chối quyền tường minh",
+   "note": "Thường thắng GRANT; ngoại lệ: sysadmin, và DENY mức bảng không thắng GRANT mức cột",
+   "link": "#doc-security--32-deny-thang-grant"
+  },
+  {
+   "term": "Differential backup",
+   "aliases": [
+    "Differential backup"
+   ],
+   "meaning": "Backup extent đã đổi từ full gần nhất",
+   "note": "Full COPY_ONLY không làm gốc mới (lab)",
+   "link": "#doc-backup-recovery--32-differential"
+  },
+  {
+   "term": "DiskANN / vector index",
+   "aliases": [
+    "DiskANN",
+    "vector index"
+   ],
+   "meaning": "Index xấp xỉ cho cột vector",
+   "note": "2025, preview: cần PREVIEW_FEATURES",
+   "link": "#doc-2025--52-vector-index-diskann-ang-preview"
+  },
+  {
+   "term": "DMV / DMF",
+   "aliases": [
+    "DMV",
+    "DMF"
+   ],
+   "meaning": "Dynamic management view / function",
+   "note": "Số cộng dồn reset khi restart",
+   "link": "#doc-monitoring-troubleshooting--2-ban-o-dmv-can-biet"
+  },
+  {
+   "term": "DOP feedback",
+   "aliases": [
+    "DOP feedback"
+   ],
+   "meaning": "Engine tự giảm DOP khi song song không giúp",
+   "note": "2022, compat 160, phải tự bật",
+   "link": "#doc-query-optimization--5-intelligent-query-processing-iqp"
+  },
+  {
+   "term": "Dynamic partition elimination",
+   "aliases": [
+    "Dynamic partition elimination"
+   ],
+   "meaning": "Loại partition lúc chạy từ giá trị biến/tham số",
+   "note": "Lab: literal, biến, tham số đều chỉ đọc partition cần",
+   "link": "#doc-partitioning--4-partition-elimination"
+  },
+  {
+   "term": "ESR",
+   "aliases": [
+    "ESR"
+   ],
+   "meaning": "Equality → Sort → Range",
+   "note": "Thứ tự cột nên thử đầu tiên cho index",
+   "link": "#doc-indexing--21-quy-tac-esr"
+  },
+  {
+   "term": "Extent",
+   "aliases": [
+    "Extent"
+   ],
+   "meaning": "8 page liên tiếp, 64 KiB",
+   "note": "Từ 2016, database người dùng và tempdb cấp phát uniform extent",
+   "link": "#doc-architecture--42-extent-va-tranh-chap-tren-page-cap-phat"
+  },
+  {
+   "term": "Extended Events",
+   "aliases": [
+    "Extended Events"
+   ],
+   "meaning": "Cơ chế tracing hiện tại",
+   "note": "Predicate hẹp; ALLOW_SINGLE_EVENT_LOSS",
+   "link": "#doc-monitoring-troubleshooting--4-extended-events-cong-cu-tracing-hien-tai"
+  },
+  {
+   "term": "FCI (Failover Cluster Instance)",
+   "aliases": [
+    "FCI"
+   ],
+   "meaning": "Một instance di chuyển giữa các node, storage dùng chung",
+   "note": "Storage là điểm hỏng duy nhất cho dữ liệu",
+   "link": "#doc-ha-dr--3-failover-cluster-instance-fci"
+  },
+  {
+   "term": "Filtered index",
+   "aliases": [
+    "Filtered index"
+   ],
+   "meaning": "Index trên tập con dòng",
+   "note": "Lab: không dùng được khi điều kiện là tham số trong plan được cache (10 so với 8.238 page), dùng lại được với OPTION (RECOMPILE); plan liệt kê nó ở UnmatchedIndexes",
+   "link": "#doc-indexing--42-filtered-index"
+  },
+  {
+   "term": "FILLFACTOR",
+   "aliases": [
+    "FILLFACTOR"
+   ],
+   "meaning": "Phần trăm lấp đầy page lá khi build index",
+   "note": "Thấp: ít page split, nhiều page hơn",
+   "link": "#doc-indexing--92-fillfactor"
+  },
+  {
+   "term": "GAM / SGAM / PFS / IAM",
+   "aliases": [
+    "GAM",
+    "SGAM",
+    "PFS",
+    "IAM"
+   ],
+   "meaning": "Page bản đồ cấp phát",
+   "note": "2022 giảm tranh chấp GAM/SGAM",
+   "link": "#doc-architecture--42-extent-va-tranh-chap-tren-page-cap-phat"
+  },
+  {
+   "term": "HADR_SYNC_COMMIT",
+   "aliases": [
+    "HADR_SYNC_COMMIT"
+   ],
+   "meaning": "Wait ở primary chờ secondary đồng bộ xác nhận",
+   "note": "Tăng vọt: mạng hoặc đĩa log của secondary",
+   "link": "#doc-ha-dr--23-giam-sat-hai-hang-oi-hai-y-nghia"
+  },
+  {
+   "term": "Heap",
+   "aliases": [
+    "Heap"
+   ],
+   "meaning": "Bảng không có clustered index",
+   "note": "Forwarded record; hợp cho staging",
+   "link": "#doc-indexing--34-heap-khi-nao-chap-nhan-uoc"
+  },
+  {
+   "term": "IFI (Instant File Initialization)",
+   "aliases": [
+    "IFI"
+   ],
+   "meaning": "Bỏ zero-out khi grow file",
+   "note": "2022: log grow ≤ 64 MB cũng dùng được; trên Linux tin error log, không tin DMV",
+   "link": "#doc-architecture--61-autogrowth-va-instant-file-initialization"
+  },
+  {
+   "term": "Implicit conversion",
+   "aliases": [
+    "Implicit conversion"
+   ],
+   "meaning": "Engine tự đổi kiểu để so sánh",
+   "note": "NVARCHAR gặp cột VARCHAR: mất seek với SQL collation, vẫn seek với Windows collation (lab)",
+   "link": "#doc-indexing--74-warning-trong-plan-va-cach-xu-ly"
+  },
+  {
+   "term": "In-Memory OLTP",
+   "aliases": [
+    "In-Memory OLTP"
+   ],
+   "meaning": "Bảng memory-optimized, không lock",
+   "note": "Ứng dụng phải làm lại khi gặp 41302/41305/41325/41301",
+   "link": "#doc-transactions--10-in-memory-oltp-concurrency-khong-co-lock"
+  },
+  {
+   "term": "Indirect checkpoint",
+   "aliases": [
+    "Indirect checkpoint"
+   ],
+   "meaning": "Ghi page dirty liên tục theo mục tiêu thời gian recovery",
+   "note": "Mặc định cho database tạo từ 2016",
+   "link": "#doc-architecture--51-buffer-pool-lam-gi"
+  },
+  {
+   "term": "Intent lock (IS/IX/SIX)",
+   "aliases": [
+    "Intent lock"
+   ],
+   "meaning": "Lock ở tầng cao báo có lock bên dưới",
+   "note": "Giúp phát hiện xung đột với lock mức bảng; còn SELECT dài chặn ALTER TABLE là do Sch-S xung đột Sch-M",
+   "link": "#doc-transactions--32-phan-cap-va-intent-lock"
+  },
+  {
+   "term": "IQP",
+   "aliases": [
+    "IQP"
+   ],
+   "meaning": "Nhóm tính năng engine tự sửa lỗi ước lượng",
+   "note": "Điều kiện compat và Query Store khác nhau theo từng tính năng",
+   "link": "#doc-query-optimization--5-intelligent-query-processing-iqp"
+  },
+  {
+   "term": "Key lookup",
+   "aliases": [
+    "Key lookup"
+   ],
+   "meaning": "Quay lại clustered index lấy cột thiếu",
+   "note": "Mỗi dòng 3–4 page; khử bằng INCLUDE",
+   "link": "#doc-indexing--41-cau-truc-va-key-lookup"
+  },
+  {
+   "term": "LAQ (Lock after qualification)",
+   "aliases": [
+    "LAQ"
+   ],
+   "meaning": "Chỉ lock dòng thật sự khớp điều kiện",
+   "note": "Phần của Optimized Locking; cần RCSI",
+   "link": "#doc-transactions--9-optimized-locking-sql-server-2025"
+  },
+  {
+   "term": "Ledger",
+   "aliases": [
+    "Ledger"
+   ],
+   "meaning": "Bảng có bằng chứng mật mã chống sửa lịch sử",
+   "note": "2022; digest phải lưu ngoài",
+   "link": "#doc-security--9-ledger-sql-server-2022"
+  },
+  {
+   "term": "Lock escalation",
+   "aliases": [
+    "Lock escalation"
+   ],
+   "meaning": "Đổi nhiều lock dòng thành lock bảng",
+   "note": "Kiểm mỗi 1.250 lock, cần tối thiểu 5.000; lab: escalate khoảng 6.250 (khớp); ROWLOCK không ngăn",
+   "link": "#doc-transactions--33-lock-escalation"
+  },
+  {
+   "term": "Logical read",
+   "aliases": [
+    "Logical read"
+   ],
+   "meaning": "Đọc một page từ buffer pool",
+   "note": "Thước đo tuning ổn định nhất",
+   "link": "#doc-architecture--51-buffer-pool-lam-gi"
+  },
+  {
+   "term": "Log reuse wait",
+   "aliases": [
+    "Log reuse wait"
+   ],
+   "meaning": "log_reuse_wait_desc: vì sao log chưa được tái dùng",
+   "note": "LOG_BACKUP, ACTIVE_TRANSACTION, AVAILABILITY_REPLICA, REPLICATION (cả CDC)",
+   "link": "#doc-architecture--72-vlf-va-ly-do-log-khong-uoc-tai-dung"
+  },
+  {
+   "term": "Lost update",
+   "aliases": [
+    "Lost update"
+   ],
+   "meaning": "Hai session đọc cùng giá trị rồi ghi đè nhau",
+   "note": "RCSI không chữa; dùng ghi tương đối hoặc ROWVERSION",
+   "link": "#doc-transactions--6-lost-update-va-cach-bao-ve-bat-bien"
+  },
+  {
+   "term": "LSN (Log Sequence Number)",
+   "aliases": [
+    "LSN"
+   ],
+   "meaning": "Vị trí trong transaction log",
+   "note": "Nền của recovery, backup, CDC, AG; không phải đồng hồ chung của pipeline",
+   "link": "#doc-architecture--71-write-ahead-logging"
+  },
+  {
+   "term": "MAXDOP",
+   "aliases": [
+    "MAXDOP"
+   ],
+   "meaning": "Số thread tối đa cho một query",
+   "note": "Trên Linux container mặc định 0 (lab)",
+   "link": "#doc-query-optimization--62-song-song"
+  },
+  {
+   "term": "Memory grant",
+   "aliases": [
+    "Memory grant"
+   ],
+   "meaning": "Bộ nhớ xin trước cho sort/hash",
+   "note": "Tính từ độ dài khai báo của cột",
+   "link": "#doc-query-optimization--61-memory-grant"
+  },
+  {
+   "term": "memorylimitmb",
+   "aliases": [
+    "memorylimitmb"
+   ],
+   "meaning": "Giới hạn bộ nhớ của engine trên Linux",
+   "note": "Mặc định 80% bộ nhớ vật lý; lab: 3.277 MB trong container 4 GB",
+   "link": "#doc-linux-containers--22-mssql-conf-cau-hinh-ngoai-t-sql"
+  },
+  {
+   "term": "MERGE",
+   "aliases": [
+    "MERGE"
+   ],
+   "meaning": "Chèn/sửa/xóa trong một câu lệnh",
+   "note": "Nguồn phải duy nhất; cần HOLDLOCK",
+   "link": "#doc-tsql-advanced--5-merge-va-bai-toan-upsert"
+  },
+  {
+   "term": "Minimal logging",
+   "aliases": [
+    "Minimal logging"
+   ],
+   "meaning": "Ghi log tối thiểu cho nạp bulk",
+   "note": "SIMPLE/BULK_LOGGED + TABLOCK",
+   "link": "#doc-data-movement--21-minimal-logging-ieu-kien-e-nap-nhanh"
+  },
+  {
+   "term": "Optimized Locking",
+   "aliases": [
+    "Optimized Locking"
+   ],
+   "meaning": "TID locking + LAQ",
+   "note": "2025, mặc định tắt, cần ADR (lab: lỗi 12133)",
+   "link": "#doc-transactions--9-optimized-locking-sql-server-2025"
+  },
+  {
+   "term": "Orphaned user",
+   "aliases": [
+    "Orphaned user"
+   ],
+   "meaning": "User trong database không khớp login",
+   "note": "Login nối bằng SID, không bằng tên",
+   "link": "#doc-security--22-orphaned-user"
+  },
+  {
+   "term": "Outbox",
+   "aliases": [
+    "Outbox"
+   ],
+   "meaning": "Ghi sự kiện nghiệp vụ cùng transaction với dữ liệu",
+   "note": "Publisher không được đánh dấu đã gửi trước khi gửi",
+   "link": "#doc-data-movement--7-outbox-pattern-khi-can-su-kien-nghiep-vu"
+  },
+  {
+   "term": "Page",
+   "aliases": [
+    "Page"
+   ],
+   "meaning": "Đơn vị đọc ghi 8 KiB",
+   "note": "Header 96 byte; dòng in-row tối đa 8.060 byte",
+   "link": "#doc-architecture--41-page-8-kib-on-vi-oc-ghi-du-lieu"
+  },
+  {
+   "term": "PAGEIOLATCH / PAGELATCH",
+   "aliases": [
+    "PAGEIOLATCH",
+    "PAGELATCH"
+   ],
+   "meaning": "Chờ đọc page từ đĩa / chờ latch trên page đã ở RAM",
+   "note": "Hai vấn đề khác nhau, cách chữa khác nhau",
+   "link": "#doc-monitoring-troubleshooting--31-bang-tra-wait-pho-bien"
+  },
+  {
+   "term": "Parameter sniffing",
+   "aliases": [
+    "Parameter sniffing"
+   ],
+   "meaning": "Plan biên dịch theo giá trị tham số lần đầu",
+   "note": "Nguồn của \"lúc nhanh lúc chậm\"",
+   "link": "#doc-query-optimization--3-parameter-sniffing-van-e-so-mot"
+  },
+  {
+   "term": "PITR (point-in-time recovery)",
+   "aliases": [
+    "PITR"
+   ],
+   "meaning": "Khôi phục tới một thời điểm",
+   "note": "Cần FULL và chuỗi log liên tục; STOPAT theo giờ server",
+   "link": "#doc-backup-recovery--52-khoi-phuc-toi-thoi-iem-point-in-time"
+  },
+  {
+   "term": "PLE (Page Life Expectancy)",
+   "aliases": [
+    "PLE"
+   ],
+   "meaning": "Số giây page dự kiến còn trong pool",
+   "note": "Xu hướng mới là tín hiệu",
+   "link": "#doc-architecture--52-cau-hinh-bo-nho"
+  },
+  {
+   "term": "Plan cache",
+   "aliases": [
+    "Plan cache"
+   ],
+   "meaning": "Vùng lưu execution plan",
+   "note": "Plan dùng lại khi văn bản và kiểu tham số giống hệt",
+   "link": "#doc-query-optimization--2-plan-cache-va-tai-su-dung-plan"
+  },
+  {
+   "term": "Pseudo-simple",
+   "aliases": [
+    "Pseudo-simple"
+   ],
+   "meaning": "Database FULL chưa có full backup nào",
+   "note": "Log tái dùng như SIMPLE; chưa khôi phục tới thời điểm được (lab)",
+   "link": "#doc-backup-recovery--2-recovery-model-quyet-inh-nhung-gi-co-the-lam"
+  },
+  {
+   "term": "PSP optimization",
+   "aliases": [
+    "PSP optimization"
+   ],
+   "meaning": "Nhiều plan cho một câu lệnh theo dải tham số",
+   "note": "2022, compat 160, tối đa 3 predicate",
+   "link": "#doc-query-optimization--34-parameter-sensitive-plan-optimization-sql-server-2022"
+  },
+  {
+   "term": "PVS (persistent version store)",
+   "aliases": [
+    "PVS"
+   ],
+   "meaning": "Kho phiên bản dòng của ADR trong database",
+   "note": "Database bật ADR thì version của RCSI cũng vào PVS, không vào tempdb",
+   "link": "#doc-architecture--74-accelerated-database-recovery-adr"
+  },
+  {
+   "term": "Query Store",
+   "aliases": [
+    "Query Store"
+   ],
+   "meaning": "Lịch sử plan, runtime, wait theo query",
+   "note": "Bật mặc định cho database mới từ 2022 (READ_WRITE, AUTO, 1.000 MB)",
+   "link": "#doc-query-optimization--41-bat-va-cau-hinh"
+  },
+  {
+   "term": "Query Store hints",
+   "aliases": [
+    "Query Store hints"
+   ],
+   "meaning": "Gắn hint theo query_id",
+   "note": "2022; cho SQL do ORM sinh",
+   "link": "#doc-query-optimization--45-query-store-hints-sql-server-2022"
+  },
+  {
+   "term": "RANGE / ROWS (window frame)",
+   "aliases": [
+    "RANGE",
+    "ROWS"
+   ],
+   "meaning": "Cửa sổ theo giá trị / theo vị trí",
+   "note": "Mặc định RANGE gộp các dòng cùng giá trị (lab)",
+   "link": "#doc-tsql-advanced--32-rows-va-range-cai-bay-pho-bien-nhat"
+  },
+  {
+   "term": "RCSI",
+   "aliases": [
+    "RCSI"
+   ],
+   "meaning": "READ COMMITTED đọc bằng row version",
+   "note": "Người đọc không chờ người ghi (lab 0,19 s so với 2,26 s rồi lỗi); người ghi vẫn khóa nhau",
+   "link": "#doc-transactions--43-rcsi-oc-ban-a-commit-thay-vi-cho-lock"
+  },
+  {
+   "term": "Recovery model",
+   "aliases": [
+    "Recovery model"
+   ],
+   "meaning": "SIMPLE / FULL / BULK_LOGGED",
+   "note": "Database mới lấy theo model",
+   "link": "#doc-architecture--73-recovery-model-quyet-inh-khi-nao-log-uoc-don"
+  },
+  {
+   "term": "RLS (Row-Level Security)",
+   "aliases": [
+    "RLS"
+   ],
+   "meaning": "Lọc và chặn dòng theo ngữ cảnh",
+   "note": "Chỉ FILTER thì chèn chéo tenant được (lab); luôn kèm BLOCK; áp cả sysadmin",
+   "link": "#doc-security--5-row-level-security-rls"
+  },
+  {
+   "term": "ROWVERSION",
+   "aliases": [
+    "ROWVERSION"
+   ],
+   "meaning": "Số nhị phân 8 byte tự tăng khi dòng bị sửa",
+   "note": "Token optimistic concurrency, không phải thời gian",
+   "link": "#doc-transactions--62-rowversion-optimistic-concurrency"
+  },
+  {
+   "term": "RPO / RTO",
+   "aliases": [
+    "RPO",
+    "RTO"
+   ],
+   "meaning": "Lượng dữ liệu / thời gian ngừng tối đa chấp nhận",
+   "note": "RTO phải dựa trên restore đã đo",
+   "link": "#doc-backup-recovery--1-backup-khong-phai-muc-tieu-restore-moi-la-muc-tieu"
+  },
+  {
+   "term": "SARGable",
+   "aliases": [
+    "SARGable"
+   ],
+   "meaning": "Điều kiện dùng được index seek",
+   "note": "Hàm bọc cột làm mất seek",
+   "link": "#doc-query-optimization--8-anti-pattern-query-va-cach-sua"
+  },
+  {
+   "term": "SESSION_CONTEXT",
+   "aliases": [
+    "SESSION_CONTEXT"
+   ],
+   "meaning": "Cặp khóa-giá trị theo session",
+   "note": "@read_only = 1 chống đổi (lỗi 15664); còn nguyên sau REVERT; còn nguyên khi kết nối quay về pool nếu pool không reset kết nối",
+   "link": "#doc-security--5-row-level-security-rls"
+  },
+  {
+   "term": "Signal wait",
+   "aliases": [
+    "Signal wait"
+   ],
+   "meaning": "Thời gian chờ CPU sau khi đã có tài nguyên",
+   "note": "Cao: thiếu CPU",
+   "link": "#doc-monitoring-troubleshooting--3-wait-stats-theo-cua-so-thoi-gian"
+  },
+  {
+   "term": "SQLOS",
+   "aliases": [
+    "SQLOS"
+   ],
+   "meaning": "Lớp lập lịch hợp tác của SQL Server",
+   "note": "RUNNING / SUSPENDED / RUNNABLE",
+   "link": "#doc-architecture--2-sqlos-tang-bi-bo-qua-nhieu-nhat"
+  },
+  {
+   "term": "SQLPAL",
+   "aliases": [
+    "SQLPAL"
+   ],
+   "meaning": "Lớp ánh xạ API Windows sang Linux",
+   "note": "Engine trên Linux là cùng engine",
+   "link": "#doc-linux-containers--1-sql-server-tren-linux-hoat-ong-the-nao"
+  },
+  {
+   "term": "Statistics",
+   "aliases": [
+    "Statistics"
+   ],
+   "meaning": "Phân bố dữ liệu cho ước lượng",
+   "note": "Histogram chỉ cho cột đầu của khóa; ngưỡng tự cập nhật động từ compat 130",
+   "link": "#doc-indexing--8-thong-ke-nen-cua-moi-uoc-luong"
+  },
+  {
+   "term": "Temporal table",
+   "aliases": [
+    "Temporal table"
+   ],
+   "meaning": "Lịch sử phiên bản tự động",
+   "note": "ValidFrom = lúc transaction bắt đầu (lab)",
+   "link": "#doc-tsql-advanced--9-temporal-table-lich-su-tu-ong"
+  },
+  {
+   "term": "TDE",
+   "aliases": [
+    "TDE"
+   ],
+   "meaning": "Mã hóa data, log, backup khi lưu",
+   "note": "Không chặn người có SELECT; mã hóa cả tempdb; mất certificate là mất dữ liệu",
+   "link": "#doc-security--7-tde-ma-hoa-du-lieu-khi-luu"
+  },
+  {
+   "term": "tempdb",
+   "aliases": [
+    "tempdb"
+   ],
+   "meaning": "Vùng tạm dùng chung cả instance",
+   "note": "Đầy vì version store thì transaction đọc lâu nhất bị hy sinh (3966/3967)",
+   "link": "#doc-architecture--8-tempdb-tai-nguyen-dung-chung-de-thanh-iem-nghen"
+  },
+  {
+   "term": "TID locking",
+   "aliases": [
+    "TID locking"
+   ],
+   "meaning": "Lock trên ID transaction thay vì từng dòng",
+   "note": "Phần của Optimized Locking; cần ADR",
+   "link": "#doc-transactions--9-optimized-locking-sql-server-2025"
+  },
+  {
+   "term": "VLF (Virtual Log File)",
+   "aliases": [
+    "VLF"
+   ],
+   "meaning": "Đơn vị chia nhỏ của file log",
+   "note": "Lab trên 2022 CU28: grow 64 MB tạo 4 VLF, khác tài liệu ghi 1",
+   "link": "#doc-architecture--72-vlf-va-ly-do-log-khong-uoc-tai-dung"
+  },
+  {
+   "term": "WAL (write-ahead logging)",
+   "aliases": [
+    "WAL"
+   ],
+   "meaning": "Log xuống đĩa trước page dữ liệu",
+   "note": "\"OK\" bền vững nằm ở log",
+   "link": "#doc-architecture--71-write-ahead-logging"
+  },
+  {
+   "term": "Write skew",
+   "aliases": [
+    "Write skew"
+   ],
+   "meaning": "Hai transaction sửa hai dòng khác nhau, cùng phá một bất biến",
+   "note": "SNAPSHOT không chặn được",
+   "link": "#doc-transactions--62-rowversion-optimistic-concurrency"
+  },
+  {
+   "term": "WRITELOG",
+   "aliases": [
+    "WRITELOG"
+   ],
+   "meaning": "Wait chờ log xuống đĩa khi commit",
+   "note": "Đĩa log chậm hoặc commit quá dày",
+   "link": "#doc-architecture--71-write-ahead-logging"
+  },
+  {
+   "term": "XACT_ABORT",
+   "aliases": [
+    "XACT_ABORT"
+   ],
+   "meaning": "Lỗi runtime hủy cả transaction",
+   "note": "Không bật thì 1222 chỉ hủy câu lệnh, transaction vẫn mở",
+   "link": "#doc-transactions--74-retry-chi-an-toan-khi-ca-on-vi-cong-viec-lap-lai-uoc"
+  },
+  {
+   "term": "XACT_STATE()",
+   "aliases": [
+    "XACT_STATE"
+   ],
+   "meaning": "1 commit được / -1 đã hỏng / 0 không có",
+   "note": "Dùng trong CATCH thay @@TRANCOUNT",
+   "link": "#doc-tsql-advanced--7-xu-ly-loi-va-transaction-ung-cach"
+  }
+ ]
+}

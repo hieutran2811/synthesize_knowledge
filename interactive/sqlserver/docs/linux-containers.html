@@ -1,0 +1,499 @@
+<h1 id="sql-server-tren-linux-docker-kubernetes">SQL Server trên Linux, Docker &amp; Kubernetes</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-architecture">Architecture</a>, <a href="#doc-security">Security</a> · Học tiếp: <a href="#doc-data-movement">Data movement</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> kỹ sư DevOps/backend chạy SQL Server trên Linux, trong Docker cho dev/test/CI, hoặc trong Kubernetes.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Giải thích SQL Server trên Linux giống và khác Windows ở đâu.</li>
+<li>Chạy container SQL Server đúng: volume, bộ nhớ, bí mật, healthcheck.</li>
+<li>Tránh bốn lỗi phổ biến khi đưa SQL Server vào Kubernetes.</li>
+</ol>
+<p>Bài chịu trách nhiệm I14 và một phần I03, I10 trong <a href="#doc-roadmap">ma trận roadmap</a>. Mọi lab của bộ bài SQL Server chạy trên chính container mô tả ở đây (<code>docs/sqlserver/labs/run_lab.py</code>).</p>
+<p><span id="sql-server-tren-linux-docker-kubernetes"></span></p>
+<h2 id="1-sql-server-tren-linux-hoat-ong-the-nao">1. SQL Server trên Linux hoạt động thế nào</h2>
+<p>SQL Server trên Linux <strong>không phải bản viết lại</strong>. Cùng một engine với Windows, chạy qua lớp <strong>SQLPAL</strong> (SQL Platform Abstraction Layer) ánh xạ các API Windows mà engine cần xuống system call của Linux.</p>
+<pre class="highlight"><code class="language-text">SQL Server engine (cùng mã nguồn với Windows)
+  → SQLPAL (ánh xạ Win32/NT API → syscall Linux)
+  → process mssql-server
+  → Linux kernel</code></pre>
+<table>
+<thead>
+<tr>
+<th>Giống Windows</th>
+<th>Khác trên Linux</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Engine, optimizer, T-SQL, DMV, Query Store, IQP</td>
+<td>Cấu hình qua <code>mssql-conf</code> thay vì Configuration Manager</td>
+</tr>
+<tr>
+<td>Backup/restore, Always On AG, TDE</td>
+<td>Cluster dùng <strong>Pacemaker</strong>, không phải WSFC</td>
+</tr>
+<tr>
+<td>SQL Agent</td>
+<td><strong>Tắt mặc định</strong>, phải bật riêng (CDC cần Agent)</td>
+</tr>
+<tr>
+<td></td>
+<td>Windows Authentication cần join AD</td>
+</tr>
+<tr>
+<td></td>
+<td>Không có SSAS, SSRS, FILESTREAM</td>
+</tr>
+</tbody>
+</table>
+<p>Kiến thức SQL Server không phải học lại; chỉ tầng vận hành thay đổi.</p>
+<p><span id="21-cai-at-ubuntu"></span>
+<span id="24-ket-noi-toi-ad-neu-can-windows-authentication"></span></p>
+<h2 id="2-cai-at-va-cau-hinh-tren-linux">2. Cài đặt và cấu hình trên Linux</h2>
+<p><span id="22-mssql-conf-noi-cau-hinh-moi-thu-ngoai-t-sql"></span></p>
+<h3 id="22-mssql-conf-cau-hinh-ngoai-t-sql">2.2 <code>mssql-conf</code>: cấu hình ngoài T-SQL</h3>
+<pre class="highlight"><code class="language-bash">sudo /opt/mssql/bin/mssql-conf set memory.memorylimitmb 24576       # giới hạn bộ nhớ của engine
+sudo /opt/mssql/bin/mssql-conf set filelocation.defaultdatadir /data/mssql
+sudo /opt/mssql/bin/mssql-conf set filelocation.defaultlogdir  /log/mssql
+sudo /opt/mssql/bin/mssql-conf set network.tlscert /etc/ssl/certs/mssql.pem
+sudo /opt/mssql/bin/mssql-conf set network.tlskey  /etc/ssl/private/mssql.key
+sudo /opt/mssql/bin/mssql-conf set network.forceencryption 1
+sudo /opt/mssql/bin/mssql-conf set sqlagent.enabled true
+sudo systemctl restart mssql-server</code></pre>
+<p><strong><code>memory.memorylimitmb</code> mặc định là 80% bộ nhớ vật lý</strong>, để tránh OOM. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/linux/sql-server-linux-configure-mssql-conf?view=sql-server-ver16" target="_blank" rel="noopener">mssql-conf</a>. Trong container, "bộ nhớ vật lý" là giới hạn của container.</p>
+<p><strong>Số đo (lab L0):</strong> container giới hạn 4 GB (<code>--memory 4g</code>), SQL Server báo <code>physical_memory_kb</code> tương ứng <strong>3.277 MB</strong>, tức 80% của 4.096 MB. Trong khi <code>max server memory</code> vẫn là 2.147.483.647 MB (không giới hạn): trên Linux, giới hạn thật nằm ở <code>memorylimitmb</code>.</p>
+<p><span id="23-cung-hoa-os-cho-sql-server"></span></p>
+<h3 id="23-ieu-chinh-he-ieu-hanh">2.3 Điều chỉnh hệ điều hành</h3>
+<pre class="highlight"><code class="language-bash">echo madvise | sudo tee /sys/kernel/mm/transparent_hugepage/enabled   # THP: madvise, không always
+sudo sysctl -w vm.swappiness=1                                          # Microsoft khuyến nghị 1
+# /etc/security/limits.d/99-mssql.conf: nofile và memlock cho user mssql
+# Data volume: XFS hoặc ext4, mount noatime; log trên đĩa nhanh nhất</code></pre>
+<p>Các giá trị kernel nên lấy theo <a href="https://learn.microsoft.com/en-us/sql/linux/sql-server-linux-performance-best-practices?view=sql-server-ver16" target="_blank" rel="noopener">Performance best practices for SQL Server on Linux</a> (ví dụ <code>vm.swappiness = 1</code>). Swappiness đặc biệt quan trọng: OS đẩy buffer pool ra swap thì hiệu năng sụt mạnh, và trong SQL Server chỉ thấy <code>PAGEIOLATCH</code> cao, rất khó đoán ra nguyên nhân ở tầng OS.</p>
+<h3 id="24-instant-file-initialization-tren-linux">2.4 Instant File Initialization trên Linux</h3>
+<p><strong>Dễ nhầm (lab L0, L3):</strong> trên Linux, <code>sys.dm_server_services.instant_file_initialization_enabled</code> trả <code>N</code>, trong khi error log lúc khởi động ghi <code>Database Instant File Initialization: enabled</code>. Trên Linux, tin error log (<code>EXEC sp_readerrorlog 0, 1, N'Instant File Initialization'</code>), không tin cột DMV đó.</p>
+<h2 id="3-docker">3. Docker</h2>
+<p><span id="31-chay-nhanh-cho-moi-truong-dev"></span></p>
+<h3 id="31-chay-cho-moi-truong-dev">3.1 Chạy cho môi trường dev</h3>
+<pre class="highlight"><code class="language-bash">docker run -d --name mssql-dev \
+  --env-file ./mssql.env \
+  -p 127.0.0.1:1433:1433 \
+  -v mssql-data:/var/opt/mssql \
+  --memory 4g --cpus 2 \
+  mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04
+# mssql.env (không commit): ACCEPT_EULA=Y, MSSQL_PID=Developer, MSSQL_SA_PASSWORD=..., MSSQL_AGENT_ENABLED=true</code></pre>
+<table>
+<thead>
+<tr>
+<th>Điểm hay sai</th>
+<th>Hệ quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không có volume</td>
+<td>Mất toàn bộ database khi xóa container</td>
+</tr>
+<tr>
+<td>Không giới hạn bộ nhớ</td>
+<td>Container chiếm RAM của host, hoặc bị OOM-kill</td>
+</tr>
+<tr>
+<td>Mật khẩu viết thẳng trong lệnh</td>
+<td>Nằm trong shell history và <code>docker inspect</code></td>
+</tr>
+<tr>
+<td>Mở cổng ra mọi interface</td>
+<td>Ai trong mạng cũng thử đăng nhập được; dev chỉ cần <code>127.0.0.1</code></td>
+</tr>
+<tr>
+<td>Tag <code>latest</code></td>
+<td>Mỗi lần pull có thể ra phiên bản khác; ghim tag CU</td>
+</tr>
+</tbody>
+</table>
+<p>Biến môi trường chính thức của image (<a href="https://learn.microsoft.com/en-us/sql/linux/sql-server-linux-configure-environment-variables?view=sql-server-ver16" target="_blank" rel="noopener">danh sách</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Biến</th>
+<th>Ý nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACCEPT_EULA</code></td>
+<td>Bắt buộc <code>Y</code></td>
+</tr>
+<tr>
+<td><code>MSSQL_SA_PASSWORD</code></td>
+<td>Mật khẩu <code>sa</code></td>
+</tr>
+<tr>
+<td><code>MSSQL_PID</code></td>
+<td><code>Developer</code>, <code>Express</code>, <code>Standard</code>, <code>Enterprise</code>, hoặc product key</td>
+</tr>
+<tr>
+<td><code>MSSQL_COLLATION</code></td>
+<td>Collation của instance, đặt lúc khởi tạo</td>
+</tr>
+<tr>
+<td><code>MSSQL_MEMORY_LIMIT_MB</code></td>
+<td>Ghi đè <code>memorylimitmb</code></td>
+</tr>
+<tr>
+<td><code>MSSQL_AGENT_ENABLED</code></td>
+<td>Bật SQL Agent</td>
+</tr>
+<tr>
+<td><code>MSSQL_ENABLE_HADR</code></td>
+<td>Bật Always On</td>
+</tr>
+<tr>
+<td><code>MSSQL_TCP_PORT</code></td>
+<td>Đổi cổng</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong> image <strong>không có</strong> biến kiểu <code>MSSQL_SA_PASSWORD_FILE</code> (đọc mật khẩu từ file). Viết biến đó trong compose thì mật khẩu không được đặt. Truyền mật khẩu qua <code>--env-file</code> không commit, qua secret của orchestrator ánh xạ thành biến môi trường, hoặc một entrypoint nhỏ đọc file rồi <code>export MSSQL_SA_PASSWORD</code> trước khi chạy <code>/opt/mssql/bin/sqlservr</code>.</p>
+<p><span id="32-docker-compose-cho-moi-truong-phat-trien"></span></p>
+<h3 id="32-docker-compose-cho-dev">3.2 docker-compose cho dev</h3>
+<pre class="highlight"><code class="language-yaml">services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04
+    env_file: ./mssql.env              # không commit file này
+    ports: ["127.0.0.1:1433:1433"]
+    volumes:
+      - mssql-data:/var/opt/mssql/data
+      - mssql-log:/var/opt/mssql/log
+      - mssql-backup:/var/opt/mssql/backup
+    deploy:
+      resources:
+        limits: { memory: 4G, cpus: "2.0" }
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      retries: 12
+      start_period: 60s
+volumes: { mssql-data: {}, mssql-log: {}, mssql-backup: {} }</code></pre>
+<ul>
+<li>Tách volume data, log, backup ngay từ dev giúp phát hiện sớm giả định sai về đường dẫn.</li>
+<li><code>start_period</code> đủ dài: lần khởi động đầu tạo <code>master</code>, <code>msdb</code>, <code>tempdb</code> mất một lúc; healthcheck quá sớm làm container bị restart liên tục.</li>
+<li><code>-C</code> của <code>sqlcmd</code> (bộ <code>mssql-tools18</code>, có sẵn trong image server) là tin certificate tự sinh: bản 18 mặc định bắt buộc mã hóa.</li>
+</ul>
+<h3 id="34-testcontainers-cho-integration-test-java">3.4 Testcontainers cho integration test Java</h3>
+<pre class="highlight"><code class="language-java">@Container
+static final MSSQLServerContainer&lt;?&gt; MSSQL =
+    new MSSQLServerContainer&lt;&gt;("mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04").acceptLicense();</code></pre>
+<p>Test chạy trên <strong>cùng engine với production</strong> thay vì H2. Nhiều lỗi chỉ hiện trên SQL Server thật: collation, <code>IDENTITY</code>, <code>MERGE</code>, <code>ROWVERSION</code>, chuyển kiểu ngầm (<a href="#doc-jdbc-java">JDBC</a>).</p>
+<p><span id="33-khoi-tao-schema-tu-ong"></span></p>
+<h2 id="4-kubernetes">4. Kubernetes</h2>
+<h3 id="41-statefulset-co-ban">4.1 StatefulSet cơ bản</h3>
+<pre class="highlight"><code class="language-yaml">apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: mssql }
+spec:
+  serviceName: mssql                # headless service: DNS ổn định cho từng pod
+  replicas: 1
+  selector: { matchLabels: { app: mssql } }
+  template:
+    metadata: { labels: { app: mssql } }
+    spec:
+      terminationGracePeriodSeconds: 120
+      securityContext: { fsGroup: 10001 }
+      containers:
+        - name: mssql
+          image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04
+          env:
+            - { name: ACCEPT_EULA, value: "Y" }
+            - { name: MSSQL_PID, value: "Developer" }
+            - name: MSSQL_SA_PASSWORD
+              valueFrom: { secretKeyRef: { name: mssql-secret, key: MSSQL_SA_PASSWORD } }
+          resources:
+            requests: { memory: "8Gi", cpu: "4" }
+            limits:   { memory: "8Gi", cpu: "4" }     # requests == limits → QoS Guaranteed
+          securityContext: { runAsUser: 10001, allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          volumeMounts:
+            - { name: data, mountPath: /var/opt/mssql/data }
+            - { name: log,  mountPath: /var/opt/mssql/log }
+          readinessProbe:
+            exec: { command: ["/bin/sh","-c","/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1'"] }
+            initialDelaySeconds: 45
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: 1433 }
+            initialDelaySeconds: 120
+            periodSeconds: 30
+            failureThreshold: 5
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: ["ReadWriteOnce"], storageClassName: fast-nvme, resources: { requests: { storage: 200Gi } } }
+    - metadata: { name: log }
+      spec: { accessModes: ["ReadWriteOnce"], storageClassName: fast-nvme, resources: { requests: { storage: 50Gi } } }</code></pre>
+<p><span id="42-bon-ieu-de-sai-nhat-khi-chay-tren-k8s"></span></p>
+<h3 id="42-bon-loi-de-mac-nhat">4.2 Bốn lỗi dễ mắc nhất</h3>
+<table>
+<thead>
+<tr>
+<th>Lỗi</th>
+<th>Hệ quả</th>
+<th>Cách đúng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đặt <code>MSSQL_MEMORY_LIMIT_MB</code> sát giới hạn container</td>
+<td>Engine dùng hết hạn mức, kernel OOM-kill pod</td>
+<td>Để mặc định 80%, hoặc đặt thấp hơn giới hạn container một khoảng rõ ràng</td>
+</tr>
+<tr>
+<td><code>livenessProbe</code> quá gấp</td>
+<td>Pod bị restart giữa lúc recovery database dài</td>
+<td><code>initialDelaySeconds</code> lớn; TCP cho liveness, <code>sqlcmd</code> cho readiness</td>
+</tr>
+<tr>
+<td>Storage class chậm cho log</td>
+<td><code>WRITELOG</code> cao, ghi chậm</td>
+<td>Log trên storage độ trễ thấp nhất</td>
+</tr>
+<tr>
+<td>Dùng <code>Deployment</code></td>
+<td>Danh tính pod và volume không ổn định</td>
+<td><code>StatefulSet</code> + <code>volumeClaimTemplates</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Phép tính bằng tay về bộ nhớ:</strong> container giới hạn 8 GiB. Mặc định engine được 80%, tức khoảng 6,5 GiB; phần còn lại cho thread stack, thư viện, các thành phần ngoài engine. Nếu đặt <code>MSSQL_MEMORY_LIMIT_MB=8192</code>, engine tin nó có đủ 8 GiB; khi chạm gần trần, kernel kill cả process thay vì engine tự nhường bộ nhớ.</p>
+<h3 id="43-ha-trong-kubernetes">4.3 HA trong Kubernetes</h3>
+<table>
+<thead>
+<tr>
+<th>Mức</th>
+<th>Cơ chế</th>
+<th>Thời gian phục hồi (kinh nghiệm)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pod tự tái tạo</td>
+<td>StatefulSet + PVC, Kubernetes tạo lại pod</td>
+<td>Vài chục giây tới vài phút: phát hiện node chết, gắn lại volume, khởi động, recovery</td>
+</tr>
+<tr>
+<td>AG <code>CLUSTER_TYPE = NONE</code></td>
+<td>Mỗi pod một replica, failover bằng script</td>
+<td>Giây, nếu tự động hóa tốt</td>
+</tr>
+<tr>
+<td>Operator / AG + Pacemaker</td>
+<td>Failover tự động</td>
+<td>Giây; phức tạp, đánh giá kỹ độ chín của operator</td>
+</tr>
+</tbody>
+</table>
+<p>Bật ADR (<a href="#doc-architecture--74-accelerated-database-recovery-adr">Architecture §7.4</a>) làm phần recovery sau restart ổn định hơn.</p>
+<h3 id="44-backup-trong-kubernetes">4.4 Backup trong Kubernetes</h3>
+<pre class="highlight"><code class="language-yaml">apiVersion: batch/v1
+kind: CronJob
+metadata: { name: mssql-backup-log }
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04   # có sẵn sqlcmd
+              env:
+                - name: SA_PW
+                  valueFrom: { secretKeyRef: { name: mssql-secret, key: MSSQL_SA_PASSWORD } }
+              command: ["/bin/bash","-c"]
+              args:
+                - /opt/mssql-tools18/bin/sqlcmd -S mssql-0.mssql -U sa -P "$SA_PW" -C -b -Q "BACKUP LOG [SalesDB] TO URL = 's3://minio.default.svc:9000/mssql-backup/SalesDB_$(date -u +%Y%m%d_%H%M%S).trn' WITH COMPRESSION, CHECKSUM;"</code></pre>
+<p>Backup tới object storage tương thích S3 (từ 2022) là mô hình tự nhiên trong Kubernetes: không cần volume cho backup, và object storage bật được object lock (<a href="#doc-backup-recovery--36-backup-toi-object-storage">Backup §3.6</a>). Thực tế nên dùng login riêng có quyền backup, không dùng <code>sa</code>.</p>
+<h3 id="45-bao-mat-trong-cluster">4.5 Bảo mật trong cluster</h3>
+<ul>
+<li>NetworkPolicy chỉ cho pod ứng dụng tới cổng 1433 (và 5022 giữa các replica AG).</li>
+<li>Bí mật lấy từ External Secrets Operator hoặc Vault, không viết trong manifest.</li>
+<li>TLS certificate quản lý bằng cert-manager, cấu hình qua <code>mssql-conf</code>.</li>
+<li>Chạy không phải root (image chạy user <code>mssql</code>, UID 10001), bỏ mọi capability.</li>
+</ul>
+<p><span id="5-giam-sat-trong-moi-truong-container"></span></p>
+<h2 id="5-giam-sat-trong-container">5. Giám sát trong container</h2>
+<pre class="highlight"><code class="language-sql">CREATE LOGIN exporter WITH PASSWORD = '&lt;...&gt;';
+GRANT VIEW SERVER STATE TO exporter;
+GRANT VIEW SERVER PERFORMANCE STATE TO exporter;   -- quyền chi tiết mới từ 2022</code></pre>
+<table>
+<thead>
+<tr>
+<th>Metric container</th>
+<th>Vì sao quan trọng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bộ nhớ working set so với giới hạn</td>
+<td>Cảnh báo trước khi bị OOM-kill</td>
+</tr>
+<tr>
+<td>Số lần pod restart</td>
+<td>Restart âm thầm là dấu hiệu probe hoặc bộ nhớ cấu hình sai</td>
+</tr>
+<tr>
+<td>PVC đã dùng</td>
+<td>Volume data hoặc log đầy là database dừng</td>
+</tr>
+<tr>
+<td>Độ trễ đọc ghi của volume</td>
+<td>Storage class có thể chậm hơn nhiều so với kỳ vọng</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-azure-arc-enabled-sql-server">6. Azure Arc-enabled SQL Server</h2>
+<p>Arc cho phép quản lý instance on-premises từ Azure: kiểm kê, đánh giá cấu hình, Defender for SQL, và Entra ID authentication cho instance on-prem (2022). Giá trị chính là <strong>kiểm kê toàn bộ</strong> instance trong tổ chức, thường nhiều hơn số đội DBA nắm được.</p>
+<p><span id="7-compare-cac-cach-chay-sql-server"></span></p>
+<h2 id="7-so-sanh-cac-cach-chay">7. So sánh các cách chạy</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Windows</th>
+<th>Linux VM/bare-metal</th>
+<th>Docker</th>
+<th>Kubernetes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hiệu năng engine</td>
+<td>Chuẩn</td>
+<td>Tương đương</td>
+<td>Tương đương nếu storage tốt</td>
+<td>Phụ thuộc storage class</td>
+</tr>
+<tr>
+<td>Windows Authentication</td>
+<td>Có sẵn</td>
+<td>Cần join AD</td>
+<td>Khó</td>
+<td>Khó</td>
+</tr>
+<tr>
+<td>Always On</td>
+<td>WSFC</td>
+<td>Pacemaker / <code>CLUSTER_TYPE=NONE</code></td>
+<td>Không thực tế</td>
+<td>AG <code>NONE</code> hoặc pod tự tái tạo</td>
+</tr>
+<tr>
+<td>Vá lỗi</td>
+<td>CU</td>
+<td>Package manager</td>
+<td>Đổi tag image</td>
+<td>Rolling image</td>
+</tr>
+<tr>
+<td>Phù hợp</td>
+<td>Hệ enterprise có AD</td>
+<td>Production Linux-first</td>
+<td>Dev, test, CI</td>
+<td>Nội bộ, microservice; production khi đội đủ chín</td>
+</tr>
+</tbody>
+</table>
+<p><span id="8-trade-offs"></span></p>
+<h2 id="8-trade-off">8. Trade-off</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Được</th>
+<th>Mất</th>
+<th>Khi nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux thay Windows</td>
+<td>Chi phí OS, hợp hạ tầng Linux</td>
+<td>Mất SSAS/SSRS; Windows Auth phải cấu hình</td>
+<td>Đội Linux-first, không cần bộ BI</td>
+</tr>
+<tr>
+<td>Container</td>
+<td>Tái lập được, CI dễ</td>
+<td>Thêm một tầng phải hiểu (storage, bộ nhớ, probe)</td>
+<td>Dev/test luôn; production khi đội đủ chín</td>
+</tr>
+<tr>
+<td>StatefulSet tự tái tạo</td>
+<td>Tự phục hồi, khai báo bằng code</td>
+<td>Phục hồi chậm hơn AG</td>
+<td>Chấp nhận được vài phút</td>
+</tr>
+<tr>
+<td><code>requests == limits</code></td>
+<td>QoS Guaranteed, không bị evict</td>
+<td>Giữ tài nguyên kể cả khi rảnh</td>
+<td>Luôn cho pod database</td>
+</tr>
+</tbody>
+</table>
+<p><span id="9-checklist-trien-khai"></span></p>
+<h2 id="9-checklist">9. Checklist</h2>
+<pre class="highlight"><code class="language-text">Linux host
+□ memory.memorylimitmb để mặc định 80% hoặc đặt rõ, chừa RAM cho OS
+□ THP = madvise, vm.swappiness thấp; data/log/backup trên volume riêng
+□ TLS qua mssql-conf; SQL Agent bật nếu cần job hoặc CDC
+
+Container
+□ Tag image ghim theo CU, không dùng latest
+□ Volume riêng cho data / log / backup
+□ Mật khẩu qua env-file không commit hoặc secret; không có biến *_FILE
+□ Cổng chỉ mở cho nơi cần; healthcheck có start_period
+
+Kubernetes
+□ StatefulSet + headless service; requests == limits
+□ liveness TCP, readiness sqlcmd, initialDelay đủ dài
+□ NetworkPolicy cho 1433/5022; CronJob backup ra object storage ngoài cluster</code></pre>
+<h2 id="10-tu-giai-thich-theo-feynman">10. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Container giới hạn 4 GB, <code>max server memory</code> để mặc định (không giới hạn). Vì sao SQL Server không ăn hết 4 GB rồi bị OOM-kill?</li>
+<li>Compose dùng <code>MSSQL_SA_PASSWORD_FILE: /run/secrets/sa</code>. Container chạy nhưng không đăng nhập được. Vì sao?</li>
+<li>Pod SQL Server trên Kubernetes bị restart mỗi lần tải cao, log không có lỗi SQL. Nêu nguyên nhân có thể và cách kiểm.</li>
+<li>Bật CDC trong container dev nhưng change table luôn rỗng. Vì sao?</li>
+<li>DMV báo Instant File Initialization tắt trên Linux. Có nên lo không?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §2.2 · câu 2 → §3.1 · câu 3 → §4.2 · câu 4 → §1 và <a href="#doc-data-movement--4-change-data-capture-cdc-oi-the-nao">Data movement §4</a> · câu 5 → §2.4.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 1, nếu bạn đặt <code>MSSQL_MEMORY_LIMIT_MB</code> bằng đúng giới hạn container, chuyện gì xảy ra khi tải cao?</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Trên Linux, giới hạn thật của engine là <code>memory.memorylimitmb</code>, mặc định <strong>80% bộ nhớ vật lý</strong>, và trong container "bộ nhớ vật lý" là giới hạn của container (lab L0: 3.277 MB trên 4.096 MB). <code>max server memory</code> vẫn áp dụng bên trong giới hạn đó. Phần 20% còn lại dành cho các thành phần ngoài engine.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Image SQL Server <strong>không có</strong> biến <code>MSSQL_SA_PASSWORD_FILE</code>; chỉ có <code>MSSQL_SA_PASSWORD</code> (theo danh sách biến môi trường chính thức). Biến kia bị bỏ qua, nên <code>sa</code> không có mật khẩu bạn nghĩ. Truyền mật khẩu bằng <code>env_file</code> không commit, bằng secret ánh xạ thành <code>MSSQL_SA_PASSWORD</code>, hoặc một entrypoint đọc file rồi export biến trước khi khởi động.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Thường là <strong>OOM-kill</strong>: engine được phép dùng gần bằng giới hạn container (ví dụ đặt <code>MSSQL_MEMORY_LIMIT_MB</code> sát limit), khi tải cao chạm trần thì kernel kill process; SQL Server không kịp ghi lỗi. Kiểm: <code>kubectl describe pod</code> (lý do <code>OOMKilled</code>), metric working set so với limit. Khả năng khác: <code>livenessProbe</code> quá gấp làm pod bị restart lúc engine bận. Sửa: để <code>memorylimitmb</code> mặc định 80% hoặc thấp hơn rõ, và probe liveness bằng TCP với ngưỡng rộng.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>CDC chạy bằng <strong>SQL Server Agent</strong>, và Agent mặc định <strong>tắt</strong> trên Linux/container. Capture job không chạy nên change table không bao giờ có dữ liệu. Bật bằng <code>MSSQL_AGENT_ENABLED=true</code> (lab của bộ bài làm đúng như vậy để chạy CDC).</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Không nhất thiết. Trên Linux, cột <code>instant_file_initialization_enabled</code> của <code>sys.dm_server_services</code> trả <code>N</code> dù IFI đang hoạt động; error log lúc khởi động ghi <code>Database Instant File Initialization: enabled</code> (lab L0, L3). Kiểm bằng <code>sp_readerrorlog</code>.</p>
+</details>
+<p><span id="10-ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="11-hoc-tiep">11. Học tiếp</h2>
+<ul>
+<li><a href="#doc-data-movement">Data movement</a>: CDC cần SQL Agent.</li>
+<li><a href="#doc-jdbc-java">JDBC</a>: kết nối từ ứng dụng trong cùng cluster.</li>
+<li><a href="#doc-ha-dr">HA/DR</a>: AG chi tiết, Pacemaker.</li>
+<li><span class="ext" title="Có trong repository: docs/docker/roadmap.md">Docker</span>, <span class="ext" title="Có trong repository: docs/kubernetes/roadmap.md">Kubernetes</span>.</li>
+</ul>

@@ -1,7 +1,10 @@
-/* Course engine: hash routing, step-through diagrams, document reader, glossary popovers,
-   chapter guidance, state across republish. Documents come from docs/ (built by build_docs.py). */
+/* Course engine shared by every topic: hash routing, step-through diagrams, document reader,
+   glossary popovers, chapter guidance, state across republish.
+   Topic content comes from window.COURSE (the topic's course.js), window.CH (its chapters)
+   and docs/ (built by interactive/engine/build_docs.py from the topic's Markdown). */
 {
 const $ = i => document.getElementById(i);
+const C = window.COURSE;
 const {esc} = L;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const view = $('view');
@@ -22,18 +25,13 @@ function save(){
 }
 
 /* ---------- Document index and reference resolution ---------- */
-const NAMES = [
-  ['Cluster internals', 'cluster-internals'], ['Source walkthrough', 'source-walkthrough'], ['Storage internals', 'storage-internals'],
-  ['Query execution', 'query-execution'], ['Reasoning cases', 'reasoning-cases'], ['Write path', 'write-consistency'],
-  ['Fundamentals', 'fundamentals'], ['Engines', 'engines'], ['Functions', 'functions'], ['Performance', 'performance'],
-  ['Lifecycle', 'lifecycle-internals'], ['SQL/types', 'sql'], ['Ingestion', 'ingestion-formats'], ['Operations', 'operations'],
-  ['Security', 'security'], ['Production', 'production'], ['Số đo', 'measurements'], ['Lab', 'internals-lab'], ['Glossary', 'glossary'],
-];
+const NAMES = C.names;            // [shown name, document key]: names chapters may cite
 const docOf = k => DOCS?.docs.find(d => d.key === k);
 function sectionHref(key, tok){
   const d = docOf(key);
   if (!d) return null;
-  if (key === 'internals-lab' && /^[SC]\d/.test(tok)) return `#doc-${key}--quan-sat-that-ngay-2026-12-10`;
+  const special = C.special?.(key, tok, d);
+  if (special) return special;
   if (key === 'reasoning-cases' && /^[A-D]$/.test(tok)){
     const s = d.sections.find(x => x.text.includes('Tình huống ' + tok));
     return s ? `#doc-${key}--${s.id}` : `#doc-${key}`;
@@ -41,7 +39,9 @@ function sectionHref(key, tok){
   const s = d.sections.find(x => x.num === tok) || d.sections.find(x => x.num && x.num.startsWith(tok + '.'));
   return s ? `#doc-${key}--${s.id}` : `#doc-${key}`;
 }
-/* "Storage internals §5.1, §9 · Số đo E1 · Chương 3" -> links */
+/* "Storage internals §5.1, §9 · Số đo E1 · Chương 3" -> links.
+   Tokens after a document name: §section, a topic's own ids (C.tokens, e.g. E1 for measurements), case letters A-D. */
+const TOKENS = new RegExp(`§\\s?(\\d+(?:\\.\\d+)*)|\\b(${C.tokens || '(?!)'})\\b|\\b([A-D])\\b`, 'g');
 function refs(src){
   return src.split('·').map(piece => {
     piece = piece.trim();
@@ -53,7 +53,7 @@ function refs(src){
     if (!hit || !DOCS) return esc(piece);
     const [name, key] = hit;
     const rest = piece.slice(name.length);
-    const toks = [...rest.matchAll(/§\s?(\d+(?:\.\d+)*)|\b(E\d+b?)\b|\b([SC]\d{2})\b|\b([A-D])\b/g)].map(m => m[1] || m[2] || m[3] || m[4]);
+    const toks = [...rest.matchAll(TOKENS)].map(m => m[1] || m[2] || m[3]);
     if (!toks.length) return `<a href="#doc-${key}">${esc(piece)}</a>`;
     const extra = rest.match(/\(([^)]*)\)/);
     return `<a href="${sectionHref(key, toks[0])}">${esc(name)} ${esc(rest.trim().split(',')[0].replace(/\(.*$/, '').trim())}</a>` +
@@ -103,6 +103,7 @@ function showTip(btn){
   const g = DOCS.glossary[+btn.dataset.g];
   tip.innerHTML = `<p><b>${esc(g.term)}</b></p><p>${esc(g.meaning)}</p>` +
     (g.confuse ? `<p class="muted small">Dễ nhầm với: ${esc(g.confuse)}</p>` : '') +
+    (g.note ? `<p class="muted small">Cần nhớ: ${esc(g.note)}</p>` : '') +
     (g.link ? `<p><a href="${g.link}">Đọc giải thích đầy đủ →</a></p>` : '') + `<button type="button" id="tipx" aria-label="Đóng">Đóng</button>`;
   tip.hidden = false;
   const r = btn.getBoundingClientRect();
@@ -122,24 +123,17 @@ document.addEventListener('click', e => {
 addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
 
 /* ---------- Home ---------- */
-const PATH = [
-  ['Bắt đầu', 'Chương 1–2: dữ liệu nằm trên đĩa thế nào.'],
-  ['Đọc', 'Chương 3: vì sao một query đọc ít hay nhiều.'],
-  ['Ghi', 'Chương 4–5: OK nghĩa là gì, replica và Keeper.'],
-  ['Tính', 'Chương 6–7: RAM của GROUP BY, JOIN, và số liệu mới nhất.'],
-];
+const PATH = C.path;
 function home(){
   current = null;
-  document.title = 'ClickHouse từ đầu';
-  const ORDER = ['roadmap', 'fundamentals', 'storage-internals', 'write-consistency', 'engines', 'query-execution', 'performance',
-    'lifecycle-internals', 'cluster-internals', 'sql', 'functions', 'ingestion-formats', 'operations', 'security', 'production',
-    'measurements', 'reasoning-cases', 'source-walkthrough', 'internals-lab', 'glossary'];
+  document.title = C.title;
+  const ORDER = C.order || [];
   const rank = k => { const i = ORDER.indexOf(k); return i < 0 ? ORDER.length : i; };
   const docs = DOCS ? [...DOCS.docs].sort((a, b) => rank(a.key) - rank(b.key)) : [];
   view.innerHTML = `
   <section class="band hero"><div class="wrap">
-    <h1>ClickHouse từ đầu</h1>
-    <p class="lede">Một khóa học bằng sơ đồ: mỗi ý tưởng là một hình bạn bấm qua từng bước. Khóa học là lối vào có dẫn dắt; khi muốn đi sâu, mỗi bước có link "Đọc thêm" tới đúng mục trong bộ tài liệu đầy đủ ngay trong trang này.</p>
+    <h1>${esc(C.title)}</h1>
+    <p class="lede">${C.lede}</p>
     <div class="grid4">${PATH.map(([a, b], i) => `<div class="card"><p class="stepno">${i + 1}. ${a}</p><p class="small">${b}</p></div>`).join('')}</div>
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap">
@@ -151,9 +145,9 @@ function home(){
   </div></section>
   <section class="band dark"><div class="wrap">
     <h2>Tài liệu đầy đủ</h2>
-    <p class="lede">Dựng từ chính các file Markdown của bộ tài liệu (docs/clickhouse), cùng anchor với site tài liệu. Đọc theo thứ tự lộ trình, hoặc tra khi khóa học trỏ tới.</p>
+    <p class="lede">${C.docsLede}</p>
     <div class="doclist">${docs.length ? docs.map(d => `<a href="#doc-${d.key}">${esc(d.title)}</a>`).join('') : '<p>Đang tải danh sách tài liệu…</p>'}</div>
-    <p class="note">Mốc phiên bản 25.8.1.5101-lts. Tài liệu và khóa học đều đã qua review độc lập. Thư viện xếp theo thứ tự nên đọc, bắt đầu từ lộ trình.</p>
+    <p class="note">${C.docsNote}</p>
   </div></section>`;
   window.scrollTo(0, 0);
 }
@@ -164,10 +158,10 @@ function chapter(c){
   current = c; lastChapter = c.id;
   cur = steps[c.id] ?? 0;
   const i = CH.indexOf(c), prev = CH[i - 1], next = CH[i + 1];
-  document.title = c.title + ' · ClickHouse từ đầu';
+  document.title = c.title + ' · ' + C.title;
   view.innerHTML = `
   <section class="band"><div class="wrap">
-    <p class="crumb"><a href="#home">ClickHouse từ đầu</a> · Chương ${i + 1}</p>
+    <p class="crumb"><a href="#home">${esc(C.title)}</a> · Chương ${i + 1}</p>
     <h1>${esc(c.title)}</h1>
     <p class="lede">${c.lede}</p>
     ${c.need ? `<div class="guide">
@@ -244,7 +238,7 @@ async function reader(key, anchor){
   const back = lastChapter && CH.find(c => c.id === lastChapter);
   view.innerHTML = `
   <section class="band" style="padding-bottom:0"><div class="wrap">
-    <p class="crumb"><a href="#home">ClickHouse từ đầu</a> · Tài liệu${back ? ` · <a href="#${back.id}">← Quay lại chương "${esc(back.title)}" (bước ${(steps[back.id] ?? 0) + 1})</a>` : ''}</p>
+    <p class="crumb"><a href="#home">${esc(C.title)}</a> · Tài liệu${back ? ` · <a href="#${back.id}">← Quay lại chương "${esc(back.title)}" (bước ${(steps[back.id] ?? 0) + 1})</a>` : ''}</p>
   </div></section>
   <section class="band"><div class="wrap reader">
     <nav class="toc" aria-label="Mục lục"><details${matchMedia('(min-width: 861px)').matches ? ' open' : ''}><summary class="stepno">Mục lục (${d.sections.length} mục)</summary>
@@ -269,8 +263,16 @@ async function reader(key, anchor){
   }
 }
 
+/* ---------- Header navigation ---------- */
+function nav(){
+  const n = $('nav'); if (!n) return;
+  const id = location.hash.slice(1);
+  n.innerHTML = CH.map((c, i) => `<a href="#${c.id}"${c.id === id ? ' aria-current="page"' : ''}>${i + 1}. ${esc(c.short)}</a>`).join('');
+}
+
 /* ---------- Router ---------- */
 function route(){
+  nav();
   const id = location.hash.slice(1);
   const m = id.match(/^doc-([a-z0-9-]+?)(?:--(.+))?$/);
   if (m){ reader(m[1], m[2]); save(); return; }

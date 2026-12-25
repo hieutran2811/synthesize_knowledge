@@ -1,0 +1,388 @@
+<h1 id="sql-server-2025-json-goc-regex-vectorai-optimized-locking">SQL Server 2025: JSON gốc, Regex, Vector/AI &amp; Optimized Locking</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-transactions">Transactions</a>, <a href="#doc-tsql-advanced">T-SQL</a>, <a href="#doc-query-optimization">Query optimization</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đang chạy SQL Server 2022 và cân nhắc nâng lên 2025, hoặc bắt đầu dự án mới trên 2025.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Chia các tính năng 2025 thành "đáng dùng ngay", "dùng khi có nhu cầu" và "còn preview".</li>
+<li>Bật Optimized Locking đúng điều kiện, và biết khi nào nó giúp.</li>
+<li>Lập kế hoạch nâng cấp tách hai bước: nâng binary, rồi nâng compat level.</li>
+</ol>
+<p>Bài chịu trách nhiệm một phần I01 và I14 trong <a href="#doc-roadmap">ma trận roadmap</a>. Các câu lệnh trong bài <strong>đã chạy</strong> bằng thí nghiệm L16 của <code>docs/sqlserver/labs/run_lab.py</code> trên <strong>SQL Server 2025 CU11 (17.0.5065.9)</strong>; kết quả ở <code>artifacts/runs/t02-lab-2026-12-24-r6-2025</code> và <code>-r8-2025</code>. Tính năng còn thay đổi giữa các CU; đối chiếu tài liệu của bản đang dùng. Nguồn tổng quan: <a href="https://learn.microsoft.com/en-us/sql/sql-server/what-s-new-in-sql-server-2025?view=sql-server-ver17" target="_blank" rel="noopener">What's new in SQL Server 2025</a>.</p>
+<p><span id="sql-server-2025-json-goc-regex-vectorai-optimized-locking"></span></p>
+<h2 id="1-sql-server-2025-thay-oi-nhung-gi">1. SQL Server 2025 thay đổi những gì</h2>
+<table>
+<thead>
+<tr>
+<th>Hướng</th>
+<th>Tính năng</th>
+<th>Trạng thái trên CU11 (lab L16)</th>
+<th>Đáng dùng ngay?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Concurrency</td>
+<td>Optimized Locking (TID locking + LAQ)</td>
+<td>GA, <strong>mặc định tắt</strong>, cần ADR</td>
+<td>Có, nếu blocking do <code>UPDATE</code> rộng</td>
+</tr>
+<tr>
+<td>T-SQL</td>
+<td><code>REGEXP_*</code>, toán tử <code>\|\|</code></td>
+<td>Chạy được ở compat 170</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Kiểu dữ liệu</td>
+<td><code>json</code> gốc, <code>CREATE JSON INDEX</code></td>
+<td>Chạy được</td>
+<td>Có, cho cột JSON đang bị truy vấn nhiều</td>
+</tr>
+<tr>
+<td>AI</td>
+<td>Kiểu <code>vector</code>, <code>VECTOR_DISTANCE</code></td>
+<td>Chạy được</td>
+<td>Khi có nhu cầu tìm kiếm ngữ nghĩa</td>
+</tr>
+<tr>
+<td>AI</td>
+<td>Vector index (DiskANN)</td>
+<td><strong>Preview</strong>: lỗi 343 nếu chưa bật <code>PREVIEW_FEATURES</code></td>
+<td>Chỉ để thử nghiệm</td>
+</tr>
+<tr>
+<td>Tích hợp</td>
+<td>Change Event Streaming</td>
+<td><strong>Preview</strong>, đích Azure Event Hubs / Fabric</td>
+<td>Thử nghiệm (<a href="#doc-data-movement--6-change-event-streaming-sql-server-2025">Data movement §6</a>)</td>
+</tr>
+<tr>
+<td>IQP</td>
+<td>Optional parameter plan optimization</td>
+<td>Compat 170</td>
+<td>Có, như lưới an toàn</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Default của database mới trên 2025 CU11 (lab L16):</strong> compat <strong>170</strong>, RCSI <strong>tắt</strong>, ADR <strong>tắt</strong>, Query Store <strong>bật</strong>, Optimized Locking <strong>tắt</strong>. Tức là phần lớn tính năng concurrency mới phải tự bật.</p>
+<h2 id="2-optimized-locking">2. Optimized Locking</h2>
+<h3 id="21-van-e-no-giai-quyet">2.1 Vấn đề nó giải quyết</h3>
+<pre class="highlight"><code class="language-sql">UPDATE Sales.Orders SET Status = 'ARCHIVED' WHERE OrderDate &lt; '2025-01-01' AND Status = 'CLOSED';</code></pre>
+<p>Trước 2025, câu này lấy lock trên các dòng phải xét để đánh giá điều kiện và giữ lock X trên mọi dòng đã sửa tới hết transaction. Nhiều lock tốn bộ nhớ, dễ escalate lên cả bảng (<a href="#doc-transactions--33-lock-escalation">Transactions §3.3</a>), và chặn cả những dòng câu lệnh không sửa.</p>
+<h3 id="22-hai-co-che">2.2 Hai cơ chế</h3>
+<table>
+<thead>
+<tr>
+<th>Cơ chế</th>
+<th>Làm gì</th>
+<th>Điều kiện</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TID locking</strong></td>
+<td>Giữ lock trên <strong>ID transaction</strong> thay vì X trên từng dòng tới hết transaction</td>
+<td>ADR</td>
+</tr>
+<tr>
+<td><strong>Lock after qualification (LAQ)</strong></td>
+<td>Đánh giá <code>WHERE</code> trên bản đã commit mới nhất, không lấy lock; chỉ lock dòng khớp</td>
+<td>ADR <strong>và RCSI</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="23-bat">2.3 Bật</h3>
+<p><strong>Số đo (lab L16):</strong></p>
+<pre class="highlight"><code class="language-sql">ALTER DATABASE Lab25 SET OPTIMIZED_LOCKING = ON;
+-- Msg 12133: Optimized Locking cannot be enabled for this database because
+--            Accelerated Database Recovery is not enabled.
+
+ALTER DATABASE Lab25 SET ACCELERATED_DATABASE_RECOVERY = ON;
+ALTER DATABASE Lab25 SET OPTIMIZED_LOCKING = ON;
+SELECT DATABASEPROPERTYEX('Lab25', 'IsOptimizedLockingOn');   -- 1
+ALTER DATABASE Lab25 SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;   -- để có LAQ</code></pre>
+<p>Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/performance/optimized-locking?view=sql-server-ver17" target="_blank" rel="noopener">Optimized locking</a>.</p>
+<p><span id="24-can-can-nhac-gi-truoc-khi-bat-production"></span></p>
+<h3 id="24-can-nhac-truoc-khi-bat-tren-production">2.4 Cân nhắc trước khi bật trên production</h3>
+<table>
+<thead>
+<tr>
+<th>Điểm</th>
+<th>Chi tiết</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cần ADR</td>
+<td>PVS nằm trong database; log nhiều hơn với tải ghi nặng (<a href="#doc-architecture--74-accelerated-database-recovery-adr">Architecture §7.4</a>)</td>
+</tr>
+<tr>
+<td>LAQ cần RCSI</td>
+<td>Không bật RCSI thì chỉ có TID locking</td>
+</tr>
+<tr>
+<td>Ngữ nghĩa lock đổi</td>
+<td>Code dựa vào <code>UPDLOCK</code> để tuần tự hóa, hoặc dựa vào blocking như hàng đợi ngầm, phải thử lại bằng hai session</td>
+</tr>
+<tr>
+<td>Không thay index</td>
+<td><code>UPDATE</code> quét cả bảng vì thiếu index thì sửa index trước</td>
+</tr>
+</tbody>
+</table>
+<p>Thứ tự hợp lý: sửa index và chia lô, bật RCSI (đã thử ngữ nghĩa), rồi mới Optimized Locking.</p>
+<p><span id="31-truoc-va-sau"></span></p>
+<p><span id="32-json-index"></span></p>
+<p><span id="33-nguyen-tac-thiet-ke-khong-oi"></span></p>
+<p><span id="34-tu-java"></span></p>
+<h2 id="3-kieu-json-goc-va-json-index">3. Kiểu <code>json</code> gốc và JSON index</h2>
+<pre class="highlight"><code class="language-sql">CREATE TABLE dbo.E (Id INT IDENTITY PRIMARY KEY, Payload JSON NOT NULL);
+INSERT dbo.E (Payload) VALUES (N'{"tenantId":42,"amount":250}');
+INSERT dbo.E (Payload) VALUES (N'not json');
+-- lab L16: Msg 13609 "JSON text is not properly formatted" – kiểu json tự kiểm tra hợp lệ
+
+CREATE JSON INDEX IX_E_Payload ON dbo.E (Payload) FOR ('$.tenantId');
+-- lab L16: tạo thành công, sys.indexes báo type_desc = JSON</code></pre>
+<table>
+<thead>
+<tr>
+<th>Trên 2022 (<code>nvarchar(max)</code>)</th>
+<th>Trên 2025 (kiểu <code>json</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CHECK (ISJSON(col) = 1)</code> để kiểm hợp lệ</td>
+<td>Kiểu dữ liệu tự từ chối JSON sai</td>
+</tr>
+<tr>
+<td>Mỗi thuộc tính cần lọc: một computed column + một index</td>
+<td>Một JSON index cho các đường dẫn cần lọc</td>
+</tr>
+<tr>
+<td>Đọc thuộc tính phải phân tích lại chuỗi</td>
+<td>Lưu dạng nhị phân đã phân tích</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong> JSON gốc không thay đổi nguyên tắc thiết kế: thuộc tính là trục truy vấn chính, có ràng buộc, tham gia JOIN (khóa, trạng thái, số tiền, thời gian) vẫn nên là <strong>cột thật</strong> (<a href="#doc-tsql-advanced--102-luu-json-trong-cot-nvarcharmax-hay-kieu-json">T-SQL §10.2</a>). Từ Java, cột <code>json</code> đọc ghi như <code>String</code>.</p>
+<p><span id="4-regular-expression-trong-t-sql"></span></p>
+<h2 id="4-regex-trong-t-sql">4. Regex trong T-SQL</h2>
+<pre class="highlight"><code class="language-sql">SELECT CASE WHEN REGEXP_LIKE('ab12', '^[a-z]+[0-9]+$') THEN 1 ELSE 0 END;   -- lab L16: 1
+SELECT REGEXP_REPLACE('09-12 34', '[^0-9]', '');                             -- lab L16: 091234
+SELECT 'a' || 'b';                                                           -- lab L16: ab (trên 2022: lỗi cú pháp)
+
+ALTER TABLE Sales.Customers ADD CONSTRAINT CK_Email
+    CHECK (Email IS NULL OR REGEXP_LIKE(Email, '^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$'));</code></pre>
+<p><strong>Dễ nhầm:</strong> regex trong <code>WHERE</code> <strong>không seek được</strong>, giống mọi hàm bọc cột. <code>WHERE REGEXP_LIKE(Code, '^ABC')</code> quét; lọc theo tiền tố thì dùng <code>LIKE 'ABC%'</code> để giữ seek. Regex dành cho kiểm tra hợp lệ, trích xuất và làm sạch dữ liệu.</p>
+<p><span id="5-vector-embedding-va-ai"></span></p>
+<p><span id="55-khi-nao-dung-sql-server-lam-vector-store-va-khi-nao-khong"></span></p>
+<h2 id="5-vector-va-ai">5. Vector và AI</h2>
+<p><span id="51-kieu-vector"></span></p>
+<h3 id="51-kieu-vector-va-vector_distance">5.1 Kiểu <code>vector</code> và <code>VECTOR_DISTANCE</code></h3>
+<pre class="highlight"><code class="language-sql">CREATE TABLE dbo.V (Id INT PRIMARY KEY, Emb VECTOR(3) NOT NULL);
+INSERT dbo.V VALUES (1, '[1,0,0]'), (2, '[0,1,0]'), (3, '[0.9,0.1,0]');
+DECLARE @q VECTOR(3) = '[1,0,0]';
+SELECT Id, VECTOR_DISTANCE('cosine', Emb, @q) AS d FROM dbo.V ORDER BY d;
+-- lab L16: Id 1 → 0,0000; Id 3 → 0,0061; Id 2 → 1,0000</code></pre>
+<p>Chọn metric (<code>cosine</code>, <code>euclidean</code>, <code>dot</code>) <strong>khớp với model sinh embedding</strong>; sai metric cho thứ hạng vô nghĩa.</p>
+<p><span id="52-similarity-search"></span></p>
+<h3 id="52-vector-index-diskann-ang-preview">5.2 Vector index (DiskANN): đang preview</h3>
+<pre class="highlight"><code class="language-sql">CREATE VECTOR INDEX VIX_V ON dbo.V (Emb) WITH (METRIC = 'cosine', TYPE = 'diskann');
+-- lab L16, CU11 mặc định: Msg 343 "Unknown object type 'VECTOR' used in a CREATE, DROP, or ALTER statement"
+
+ALTER DATABASE SCOPED CONFIGURATION SET PREVIEW_FEATURES = ON;   -- chạy ở batch riêng
+-- rồi CREATE VECTOR INDEX ở batch sau: tạo thành công, type_desc = VECTOR</code></pre>
+<p><strong>Dễ nhầm:</strong> lỗi 343 là lỗi <strong>biên dịch</strong>, nên đặt <code>PREVIEW_FEATURES = ON</code> chung batch với <code>CREATE VECTOR INDEX</code> vẫn lỗi (lab L16, lần chạy r13): cả batch bị từ chối trước khi chạy, và sau đó <code>PREVIEW_FEATURES</code> vẫn là <code>0</code>, chứng tỏ lệnh <code>ALTER</code> đứng đầu batch không hề chạy. Tính năng preview không nên dùng cho production.</p>
+<p>Không có index, mỗi truy vấn so với <strong>mọi</strong> vector: được với vài chục nghìn dòng, không được với hàng triệu. Index ANN đổi độ chính xác lấy tốc độ: kết quả "gần đúng", không bảo đảm đúng top-K.</p>
+<p><span id="53-vector-index-diskann"></span></p>
+<h3 id="53-goi-mo-hinh-va-rest-tu-t-sql">5.3 Gọi mô hình và REST từ T-SQL</h3>
+<p><code>CREATE EXTERNAL MODEL</code>, <code>AI_GENERATE_EMBEDDINGS</code> và <code>sp_invoke_external_rest_endpoint</code> cho phép sinh embedding và gọi HTTP từ trong database. Các câu lệnh này <strong>chưa chạy</strong> trong lab (cần endpoint mô hình thật).</p>
+<p><strong>Dễ nhầm:</strong> gọi HTTP bên trong transaction là mẫu rủi ro: endpoint chậm giữ transaction mở, giữ lock, giữ log (<a href="#doc-transactions--22-transaction-ngan-va-vi-sao">Transactions §2.2</a>). Sinh embedding theo lô nhỏ, ngoài transaction nghiệp vụ, có timeout.</p>
+<p><span id="54-sinh-embedding-ben-trong-database"></span></p>
+<h3 id="54-khi-nao-dung-sql-server-lam-vector-store">5.4 Khi nào dùng SQL Server làm vector store</h3>
+<table>
+<thead>
+<tr>
+<th>Nên</th>
+<th>Không nên</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Embedding gắn chặt với dữ liệu quan hệ đã ở SQL Server</td>
+<td>Hàng trăm triệu vector</td>
+</tr>
+<tr>
+<td>Cần <strong>hybrid</strong>: lọc quyền, tenant, thời gian + xếp theo độ tương đồng trong một truy vấn</td>
+<td>Cần index và quantization chuyên biệt của vector DB</td>
+</tr>
+<tr>
+<td>Muốn ít hệ thống phải vận hành</td>
+<td>Workload vector tách biệt hoàn toàn</td>
+</tr>
+</tbody>
+</table>
+<p><span id="61-change-event-streaming-ces"></span></p>
+<p><span id="62-fabric-mirroring"></span></p>
+<h2 id="6-change-event-streaming-va-fabric-mirroring">6. Change Event Streaming và Fabric mirroring</h2>
+<p><strong>Change Event Streaming</strong> gửi sự kiện thay đổi thẳng tới <strong>Azure Event Hubs hoặc Fabric Eventstream</strong>, đang <strong>preview</strong> (<a href="#doc-data-movement--6-change-event-streaming-sql-server-2025">Data movement §6</a>). <strong>Fabric mirroring</strong> sao dữ liệu sang OneLake cho phân tích, gắn với hệ sinh thái Fabric. Với pipeline CDC → Debezium → Kafka đang chạy tốt, chưa có lý do chuyển.</p>
+<h2 id="7-cac-bo-sung-khac">7. Các bổ sung khác</h2>
+<h3 id="71-optional-parameter-plan-optimization-oppo">7.1 Optional parameter plan optimization (OPPO)</h3>
+<p>Xử lý mẫu "tham số tùy chọn" <code>WHERE (@p IS NULL OR col = @p) AND ...</code> ở compat 170: engine có thể chọn plan theo tập tham số thật sự được truyền, thay vì một plan cho mọi tổ hợp (<a href="#doc-tsql-advanced--81-mau-tham-so-tuy-chon-noi-dynamic-sql-thang-ro">T-SQL §8.1</a>). Lab chưa đo tính năng này. Nó là lưới an toàn cho SQL có sẵn (đặc biệt do ORM sinh), không phải lý do để viết catch-all.</p>
+<p><span id="72-tempdb-space-resource-governance"></span></p>
+<h3 id="72-gioi-han-tempdb-theo-workload">7.2 Giới hạn tempdb theo workload</h3>
+<p>Resource Governor trên 2025 giới hạn được dung lượng tempdb mỗi workload group dùng, chặn một báo cáo tồi làm đầy tempdb của cả instance. Chưa chạy trong lab.</p>
+<p><span id="73-bang-tong-hop-so-sanh-version"></span></p>
+<h3 id="73-so-sanh-nhanh">7.3 So sánh nhanh</h3>
+<table>
+<thead>
+<tr>
+<th>Nhu cầu</th>
+<th>2022 (compat 160)</th>
+<th>2025 (compat 170)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Giảm blocking do <code>UPDATE</code> rộng</td>
+<td>RCSI + index + chia lô</td>
+<td>+ Optimized Locking (cần ADR)</td>
+</tr>
+<tr>
+<td>JSON có index</td>
+<td><code>nvarchar(max)</code> + computed column</td>
+<td>Kiểu <code>json</code> + JSON index</td>
+</tr>
+<tr>
+<td>Regex</td>
+<td>Không (CLR hoặc ứng dụng)</td>
+<td><code>REGEXP_*</code></td>
+</tr>
+<tr>
+<td>Nối chuỗi <code>\|\|</code></td>
+<td>Lỗi cú pháp</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Tìm kiếm ngữ nghĩa</td>
+<td>Vector store riêng</td>
+<td><code>vector</code> (+ DiskANN, preview)</td>
+</tr>
+<tr>
+<td>Đưa thay đổi ra luồng sự kiện</td>
+<td>CDC + Debezium</td>
+<td>+ CES (preview)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-quy-trinh-nang-cap-len-2025">8. Quy trình nâng cấp lên 2025</h2>
+<p>Nâng <strong>binary</strong> và nâng <strong>compat level</strong> là hai việc riêng, nên làm riêng.</p>
+<pre class="highlight"><code class="language-text">Giai đoạn 1: nâng binary, GIỮ compat 160
+□ Kiểm tính năng deprecated/removed đang dùng
+□ Query Store thu baseline ít nhất một chu kỳ nghiệp vụ
+□ Nâng instance, giữ compat 160; so Query Store với baseline
+
+Giai đoạn 2: nâng compat lên 170
+□ Thử trên môi trường dữ liệu và tải giống production
+□ Theo dõi "Regressed Queries"; query chậm đi → force plan tạm hoặc tắt riêng một tính năng IQP
+□ KHÔNG lùi cả compat level (mất mọi cải tiến khác)
+
+Giai đoạn 3: bật tính năng mới từng cái một
+□ RCSI (đã thử ngữ nghĩa) → ADR → Optimized Locking
+□ Kiểu json: chỉ cột thật sự hưởng lợi
+□ Không bật tính năng preview trên production</code></pre>
+<p>Nguyên tắc: <strong>mỗi tính năng mới là một thay đổi riêng, lùi được riêng</strong>.</p>
+<p><span id="9-trade-offs"></span></p>
+<h2 id="9-trade-off">9. Trade-off</h2>
+<table>
+<thead>
+<tr>
+<th>Tính năng</th>
+<th>Được</th>
+<th>Mất / rủi ro</th>
+<th>Khi nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Optimized Locking</td>
+<td>Ít lock, ít escalation</td>
+<td>Cần ADR (PVS, log nhiều hơn); ngữ nghĩa lock đổi</td>
+<td>Sau RCSI và index hợp lý mà vẫn blocking</td>
+</tr>
+<tr>
+<td>Kiểu <code>json</code> + JSON index</td>
+<td>Kiểm hợp lệ, index thuộc tính</td>
+<td>Phải chuyển cột</td>
+<td>Cột JSON bị truy vấn nhiều</td>
+</tr>
+<tr>
+<td><code>REGEXP_*</code></td>
+<td>Kiểm hợp lệ, trích xuất trong SQL</td>
+<td>Không seek được</td>
+<td>Làm sạch, kiểm tra dữ liệu</td>
+</tr>
+<tr>
+<td><code>vector</code> + DiskANN</td>
+<td>Hybrid search một hệ thống</td>
+<td>Index còn preview; ANN là xấp xỉ</td>
+<td>Thử nghiệm, embedding gắn dữ liệu quan hệ</td>
+</tr>
+<tr>
+<td>Gọi mô hình/REST từ T-SQL</td>
+<td>Không cần pipeline riêng</td>
+<td>Gọi HTTP trong transaction</td>
+<td>Lô nhỏ, ngoài transaction, có timeout</td>
+</tr>
+<tr>
+<td>Compat 170</td>
+<td>Có IQP mới</td>
+<td>Một số query có thể chậm đi</td>
+<td>Có Query Store baseline và đường lui</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-tu-giai-thich-theo-feynman">10. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Bạn nâng lên 2025 và chạy <code>SET OPTIMIZED_LOCKING = ON</code> thì lỗi. Vì sao, và thứ tự bật đúng là gì?</li>
+<li>Đã bật Optimized Locking nhưng <code>UPDATE ... WHERE</code> vẫn lock nhiều dòng không khớp. Thiếu điều kiện nào?</li>
+<li>Script triển khai chứa <code>ALTER DATABASE SCOPED CONFIGURATION SET PREVIEW_FEATURES = ON;</code> rồi ngay sau là <code>CREATE VECTOR INDEX</code>, cùng một batch, và lỗi 343. Vì sao?</li>
+<li>Đội muốn chuyển mọi cột <code>nvarchar(max)</code> chứa JSON sang kiểu <code>json</code> "cho hiện đại". Phản biện.</li>
+<li>Vì sao nâng binary và nâng compat level nên là hai đợt riêng?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §2.3 · câu 2 → §2.2 · câu 3 → §5.2 · câu 4 → §3 · câu 5 → §8.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: nếu một job cũ dùng <code>UPDLOCK</code> để chỉ một worker xử lý một dòng tại một thời điểm, bật Optimized Locking có thể đổi hành vi đó không, và bạn kiểm bằng cách nào?</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Optimized Locking yêu cầu <strong>ADR</strong>, mà ADR mặc định tắt (lab L16: lỗi 12133 "Accelerated Database Recovery is not enabled"). Thứ tự: bật ADR, rồi <code>OPTIMIZED_LOCKING = ON</code>, kiểm bằng <code>DATABASEPROPERTYEX(..., 'IsOptimizedLockingOn')</code>. Muốn có LAQ thì bật thêm RCSI (sau khi đã thử ngữ nghĩa đọc bằng hai session).</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Thiếu <strong>RCSI</strong>. Optimized Locking gồm TID locking (chỉ cần ADR) và LAQ (cần thêm RCSI). Không có RCSI thì không có LAQ, nên engine vẫn lock theo cách cũ khi đánh giá điều kiện.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Lỗi 343 là lỗi <strong>biên dịch</strong>: khi biên dịch batch, <code>CREATE VECTOR INDEX</code> chưa được nhận diện vì preview features chưa bật, nên cả batch bị từ chối và lệnh <code>PREVIEW_FEATURES = ON</code> chưa từng chạy (lab L16, r13: giá trị vẫn là <code>0</code> sau batch lỗi). Đặt <code>PREVIEW_FEATURES = ON</code> ở một batch riêng trước (ví dụ ngăn bằng <code>GO</code>). Và đây là tính năng preview, không nên nằm trong script production.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Kiểu <code>json</code> có lợi khi cột JSON <strong>bị truy vấn</strong> theo thuộc tính (index được, kiểm hợp lệ, không phân tích lại chuỗi). Cột chỉ lưu rồi trả nguyên khối thì lợi ích nhỏ, mà chuyển kiểu là thay đổi schema trên bảng lớn, kèm rủi ro dữ liệu cũ không hợp lệ bị từ chối (lab L16: lỗi 13609 với chuỗi sai). Chỉ chuyển các cột thật sự hưởng lợi, sau khi đã kiểm dữ liệu cũ bằng <code>ISJSON</code>.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Mỗi bước có nguồn rủi ro riêng. Nâng binary đổi engine; nâng compat level đổi cardinality estimator và bật các tính năng IQP, nên plan có thể đổi. Làm riêng thì khi có query chậm đi, biết nguyên nhân thuộc bước nào và lùi đúng bước đó. Với Query Store, so được trước và sau từng bước.</p>
+</details>
+<h2 id="11-thu-tren-may-cua-ban">11. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/sqlserver/labs/run_lab.py --run --image mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-22.04 \
+  --output artifacts/runs/&lt;thư-mục-mới&gt; --only L16</code></pre>
+<p><span id="10-ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="12-hoc-tiep">12. Học tiếp</h2>
+<ul>
+<li><a href="#doc-transactions">Transactions</a>: nền của Optimized Locking.</li>
+<li><a href="#doc-query-optimization">Query optimization</a>: IQP, Query Store, nâng compat level.</li>
+<li><a href="#doc-data-movement">Data movement</a>: Change Event Streaming so với CDC + Debezium.</li>
+<li><a href="#doc-tsql-advanced">T-SQL</a>: JSON và hàm trên 2022.</li>
+</ul>

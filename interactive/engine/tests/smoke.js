@@ -1,16 +1,17 @@
-/* Browser-free smoke test for the interactive course.
+/* Browser-free smoke test for an interactive course.
    Needs Node and jsdom (not part of CI):  npm install jsdom@24.1.3  in any folder, then
-   NODE_PATH=<that folder>/node_modules node interactive/clickhouse/tests/smoke.js [course-dir]
+   NODE_PATH=<that folder>/node_modules node interactive/engine/tests/smoke.js interactive/<topic>
    Walks every chapter step, every reference link, every glossary popover and every bundled document. */
 const {JSDOM, VirtualConsole} = require('jsdom');
 const fs = require('fs'), path = require('path');
-const dir = process.argv[2] || path.join(__dirname, '..');
+const dir = path.resolve(process.argv[2] || path.join(__dirname, '..', '..', 'clickhouse'));
+const file = src => src.startsWith('engine/') ? path.join(__dirname, '..', src.slice(7)) : path.join(dir, src);   // engine/ is shared
 const errors = [], warn = [];
 const vc = new VirtualConsole();
 vc.on('jsdomError', e => errors.push('jsdomError: ' + e.message));
 vc.on('error', e => errors.push('console.error: ' + e));
 let html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
-html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) => `<script>${fs.readFileSync(path.join(dir, src), 'utf8')}</script>`).replace(/<link[^>]+fonts[^>]+>/g, '');
+html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) => `<script>${fs.readFileSync(file(src), 'utf8')}</script>`).replace(/<link[^>]+>/g, '');
 const dom = new JSDOM(html, {runScripts: 'dangerously', virtualConsole: vc, url: 'https://example.test/', pretendToBeVisual: true,
   beforeParse(w){
     w.matchMedia = () => ({matches: false, addEventListener(){}}); w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = function(){};
@@ -62,11 +63,13 @@ const go = async h => { w.location.hash = h; w.dispatchEvent(new w.HashChangeEve
       if (as.length < pieces) errors.push(`${c.id}: Xem lại without link: ${src.textContent}`);
       as.forEach(a => { links++; if (!a.dataset.step) checkHref(a.getAttribute('href'), c.id + ' review'); });
     });
+    d.querySelectorAll('a[data-step]').forEach(a => { if (!(+a.dataset.step >= 1 && +a.dataset.step <= c.steps.length)) errors.push(`${c.id}: link to step ${a.dataset.step} of ${c.steps.length}`); });
     const sl = d.querySelector('details .src a[data-step]');
     if (sl) { sl.click(); const want = +sl.dataset.step; if (!d.querySelector(`#dots button[aria-current="true"][data-i="${want - 1}"]`)) errors.push(`${c.id}: step link to ${want} did not move`); }
-    if (reviews && c.id !== 'columns' && !d.querySelector('details .src a')) errors.push(c.id + ': no review links');
+    if (reviews && c !== w.CH[0] && !d.querySelector('details .src a')) errors.push(c.id + ': no review links');
   }
-  if (/fonts\.googleapis|https?:\/\/(?!www\.w3\.org)/.test(fs.readFileSync(path.join(dir, 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, ''))) errors.push('index.html: external resource');
+  for (const f of ['index.html', 'engine/course.css'])
+    if (/fonts\.googleapis|https?:\/\/(?!www\.w3\.org)/.test(fs.readFileSync(file(f), 'utf8').replace(/<!--[\s\S]*?-->/g, ''))) errors.push(f + ': external resource');
   let docLinks = 0;
   for (const doc of idx.docs){
     await go('doc-' + doc.key);
@@ -74,9 +77,10 @@ const go = async h => { w.location.hash = h; w.dispatchEvent(new w.HashChangeEve
     if (!art || art.textContent.startsWith('Đang tải') || art.textContent.startsWith('Không tải')) { errors.push('reader ' + doc.key + ': ' + (art && art.textContent.slice(0, 60))); continue; }
     art.querySelectorAll('a[href^="#"]').forEach(a => { docLinks++; checkHref(a.getAttribute('href'), 'doc ' + doc.key); });
   }
-  await go('doc-storage-internals--53-vi-sao-nhieu-insert-nho-la-co-hai');
-  if (!d.querySelector('.hit')) errors.push('reader: anchor not highlighted');
-  if (!d.querySelector('.crumb a[href="#latest"]')) errors.push('reader: back-to-chapter link missing');
+  await go(w.COURSE.readerCheck);
+  if (!d.querySelector('.hit')) errors.push('reader: anchor not highlighted ' + w.COURSE.readerCheck);
+  const lastCh = w.CH[w.CH.length - 1].id;
+  if (!d.querySelector(`.crumb a[href="#${lastCh}"]`)) errors.push('reader: back-to-chapter link missing');
   console.log(`checked ${links} course links, ${docLinks} in-doc links, ${terms} term buttons`);
   const cw = warn.filter(x => !x.startsWith("doc ")); console.log("course links without section:", cw.length, cw.slice(0, 20).join("\n"));
   console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].join('\n') : 'NO ERRORS');

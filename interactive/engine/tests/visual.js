@@ -1,6 +1,6 @@
-// Visual review: screenshots + automatic layout checks for the course.
-// Usage: serve interactive/clickhouse on 127.0.0.1:8765 (python -m http.server 8765 --bind 127.0.0.1),
-// then NODE_PATH=<dir with playwright-core> node tests/visual.js <outdir> [base]. Uses installed Edge (channel msedge).
+// Visual review: screenshots + automatic layout checks for a course.
+// Usage: python interactive/engine/serve.py <topic> 8765, then
+// NODE_PATH=<dir with playwright-core> node interactive/engine/tests/visual.js <outdir> [base]. Uses installed Edge (channel msedge).
 // Output: screenshots + report.json (horizontal overflow, SVG text outside viewBox or overlapping, text < 8px, console errors).
 const {chromium} = require('playwright-core');
 const fs = require('fs');
@@ -67,8 +67,9 @@ function audit(){
       const ids = await page.evaluate(() => CH.map(c => [c.id, c.steps.length]));
       const shots = [['home', '#home', null]];
       for (const [id, n] of ids){ shots.push([id + '-s1', '#' + id, 0]); shots.push([id + '-s' + n, '#' + id, n - 1]); for (let k = 1; k < n - 1; k++) shots.push([id + '-s' + (k + 1), '#' + id, k]); }
-      shots.push(['doc-fundamentals', '#doc-fundamentals--1-van-de-ma-clickhouse-giai', null]);
-      shots.push(['doc-engines', '#doc-engines', null]);
+      const docs = await page.evaluate(() => COURSE.order.slice(1, 3));
+      shots.push(['doc-reader-anchor', '#' + await page.evaluate(() => COURSE.readerCheck), null]);
+      for (const k of docs) shots.push(['doc-' + k, '#doc-' + k, null]);
       for (const [name, hash, step] of shots){
         await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(250);
         if (step !== null){ await page.click(`#dots button[data-i="${step}"]`); await page.waitForTimeout(700); }
@@ -80,7 +81,7 @@ function audit(){
         if (full || scheme === 'light') await page.screenshot({path: path.join(out, key + '.png'), fullPage: full});
       }
       // glossary popover
-      await page.evaluate(() => { location.hash = '#parts'; }); await page.waitForTimeout(300);
+      await page.evaluate(() => { location.hash = '#' + CH[1].id; }); await page.waitForTimeout(300);
       const term = await page.$('#text .term');
       if (term){ await term.click(); await page.waitForTimeout(200); await page.screenshot({path: path.join(out, `${scheme}-${v.name}-tip.png`)}); report[`${scheme}-${v.name}-tip`] = await page.evaluate(() => { const t = document.getElementById('tip'); if (!t || t.hidden) return ['tip hidden']; const r = t.getBoundingClientRect(); return r.right > innerWidth + 1 || r.left < 0 || r.bottom > innerHeight + 1 ? [`tip off-screen ${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.right)},${Math.round(r.bottom)}`] : []; }); }
       if (errs.length) report[`${scheme}-${v.name}-errors`] = [...new Set(errs)];

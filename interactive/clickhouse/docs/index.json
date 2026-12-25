@@ -1,5 +1,5 @@
 {
- "source": "docs/clickhouse/*.md",
+ "source": "docs/clickhouse/**/*.md",
  "docs": [
   {
    "key": "cluster-internals",

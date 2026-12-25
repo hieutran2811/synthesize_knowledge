@@ -124,7 +124,7 @@ SELECT 0.1 + 0.2;                                          -- 0.3000000000000000
 <pre class="highlight"><code class="language-sql">SELECT toDateTime('2026-12-24 23:30:00', 'UTC') AS t,
        toDate(t)                         AS ngay_utc,      -- 2026-12-24
        toDate(t, 'Asia/Ho_Chi_Minh')     AS ngay_vn;       -- 2026-12-25</code></pre>
-<p>Quy tắc: luôn ghi rõ múi giờ trong kiểu cột (<code>DateTime('UTC')</code>). Timestamp nguồn không có offset thì phải thống nhất quy ước, không đoán theo máy ingest. Với SQL Server, <code>rowversion</code> <strong>không</strong> phải thời gian; <code>datetime2</code>, <code>datetimeoffset</code> và thời điểm commit có nghĩa khác nhau. Xem <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/schema_state_evolution.md">schema pipeline</span>.</p>
+<p>Quy tắc: luôn ghi rõ múi giờ trong kiểu cột (<code>DateTime('UTC')</code>). Timestamp nguồn không có offset thì phải thống nhất quy ước, không đoán theo máy ingest. Với SQL Server, <code>rowversion</code> <strong>không</strong> phải thời gian; <code>datetime2</code>, <code>datetimeoffset</code> và thời điểm commit có nghĩa khác nhau. Xem <span class="ext" title="Có trong repository: docs/data_pipeline/schema_state_evolution.md">schema pipeline</span>.</p>
 <h2 id="2-arrays-mang">2. Arrays – Mảng</h2>
 <pre class="highlight"><code class="language-sql">SELECT order_id, amount, tag
 FROM (SELECT 1 AS order_id, 100 AS amount, ['gift', 'sale'] AS tags)

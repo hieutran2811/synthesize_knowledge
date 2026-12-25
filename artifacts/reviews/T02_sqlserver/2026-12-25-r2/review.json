@@ -1,0 +1,86 @@
+{
+  "review": "T02 r2 (course, engine, glossary links)",
+  "date": "2026-12-25",
+  "reviewer": "independent subagent, fresh context",
+  "verdict": "changes_requested",
+  "hash_check": "25/25 match",
+  "commands": [
+    "unittest 66 OK",
+    "build_docs sqlserver 18 docs/397 sections/97 terms",
+    "mkdocs --strict OK",
+    "smoke sqlserver 145 links no errors",
+    "smoke clickhouse identical to baseline 637d35df"
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "P1",
+      "where": "interactive/sqlserver/chapters/c8-jdbc.js step 4, step 6, self-check 1",
+      "what": "Says lab measurements refute @JdbcTypeCode and that @Nationalized calls setNString; Hibernate was never run (JDBC §3 caveat; runtime_pending). Only JDBC calls were measured."
+    },
+    {
+      "id": "F2",
+      "severity": "P2",
+      "where": "c3-index.js step 2 trap",
+      "what": "'hàng trăm lần mới thêm một tầng' wrong: ~470 fan-out gives ~223k leaf pages in 3 levels, ~24x today (~47M rows)."
+    },
+    {
+      "id": "F3",
+      "severity": "P2",
+      "where": "c2-log.js step 7",
+      "what": "64 MB growth gives 4 VLF only while 64 MB >= 1/8 of log; L3b measured 1 VLF on 1,192 MB log; 1,024 MB row is L3b."
+    },
+    {
+      "id": "F4",
+      "severity": "P2",
+      "where": "c2-log.js simulator, c7-backup.js self-check 1",
+      "what": "FULL + full backup + no log backup is not limited to the last full: if the log file survives, a log/tail-log backup gives PITR."
+    },
+    {
+      "id": "F5",
+      "severity": "P2",
+      "where": "c8-jdbc.js widget",
+      "what": "setString with unicode=true round trip was measured (r14/r15 equal=true) but shown as inferred; sentence about what L17 measured is false."
+    },
+    {
+      "id": "F6",
+      "severity": "P2",
+      "where": "c1-update.js step 7",
+      "what": "'không phải ghi page ngẫu nhiên mỗi lần commit; chỉ ghi log tuần tự' is listed as author reasoning without source in Architecture §10."
+    },
+    {
+      "id": "F7",
+      "severity": "P3",
+      "where": "scripts/tests/test_interactive_courses.py",
+      "what": "§ numbers not validated (sectionHref falls back silently); self-check 'Xem lại' refs not scanned; ClickHouse 7-chapter assertion dropped."
+    }
+  ],
+  "p3_nits": [
+    "c2 caption 'Log 200 MB' (136 MB before first full)",
+    "c4 sniffing numbers are a worked example",
+    "c5 SNAPSHOT setup not mentioned",
+    "c5 escalation 6,000-6,200 not explained",
+    "c6 maxtrans/maxscans wording; threshold meaning not in docs",
+    "c6 PostgreSQL claim not in docs",
+    "c7 'Không mất gì' without incident type",
+    "c7 incident drawn ~09:36 labelled afternoon",
+    "c8 'mọi String nvarchar(4000)'",
+    "c8 'lưới an toàn duy nhất'",
+    "c1 'vài giây cuối'",
+    "c1 plan-per-literal should link QO §2.1",
+    "c2 open transaction claim not in docs",
+    "pedagogy: ch2 forward refs; ch4 compat/CE undefined",
+    "glossary: SESSION_CONTEXT -> Security §5; tempdb -> Architecture §8; Batch mode note backed by QO §5; checkpoint 60 s (lab) not in §5.1",
+    "content_updated dates",
+    "backlog T02 row has 6 cells (pre-existing)",
+    "empty interactive/clickhouse/tests/"
+  ],
+  "refactor_check": "ClickHouse unchanged except normalised external paths and index source string; smoke identical to baseline",
+  "glossary_check": "44/45 new links clearly explain their term; SESSION_CONTEXT weakest",
+  "claims_checked_correct": "about 75 across 8 chapters (see transcript summary)",
+  "not_checked": [
+    "visual.js screenshots",
+    "Microsoft Learn pages",
+    "lab reruns"
+  ]
+}

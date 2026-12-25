@@ -1,0 +1,108 @@
+{
+  "review": "T02 r2: interactive SQL Server course, shared course engine, glossary links",
+  "date": "2026-12-25",
+  "baseline_commit": "637d35dfb6cfbd0f02c469423dba38edfa52aca9",
+  "generated_not_hashed": "interactive/sqlserver/docs/* and interactive/clickhouse/docs/* are build output; test_bundled_docs_match_a_fresh_build proves they equal a fresh build",
+  "files": [
+    {
+      "path": "interactive/engine/build_docs.py",
+      "sha256": "ae7833e2b5271abe0ddc46e07d90c151d4c8164efb017d5231e41574c1d7f9c9"
+    },
+    {
+      "path": "interactive/engine/serve.py",
+      "sha256": "0d6d8adaef6413efe8aaa2119b859541dd1c4363e76e8d07184ceb0c96b1f877"
+    },
+    {
+      "path": "interactive/engine/app.js",
+      "sha256": "827e69762e402d24a00a994056826f5c4a89a6ef03616159d63e3309f366d759"
+    },
+    {
+      "path": "interactive/engine/lib.js",
+      "sha256": "afcf855bcc19bd40a74389fd4730fbc45f81a604b03359d4cd117acdfb566b98"
+    },
+    {
+      "path": "interactive/engine/course.css",
+      "sha256": "94efb96dc7c307419984e3f56095337a91c642f1d59abb30aa0e535a23a24db3"
+    },
+    {
+      "path": "interactive/engine/tests/smoke.js",
+      "sha256": "5f9178d47c653db723c02de32984b27829416b10bb766a7d32a08cfb9d99611d"
+    },
+    {
+      "path": "interactive/engine/tests/visual.js",
+      "sha256": "c3cde6fc55a582d183676e2eb14551b35227dc69fb25646786663136c58312d8"
+    },
+    {
+      "path": "interactive/sqlserver/index.html",
+      "sha256": "0d193d04af86d4a2cf323d80600c0515a26fe1db8924fbbaf3815c4d459747b8"
+    },
+    {
+      "path": "interactive/sqlserver/course.js",
+      "sha256": "b928924d76d9423720386e39d88ff5ad1b78169736cdc6dc3e5765f02d8a2c1b"
+    },
+    {
+      "path": "interactive/sqlserver/course.json",
+      "sha256": "cd0ad82418c633ceb1cfd385a8f3ad47ebdf717449d58ac2b5c98bcee85d271b"
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c1-update.js",
+      "sha256": "69fdb3e5584469840b403f571b168b2688077d35bd406459857704e9b1b88c27"
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c2-log.js",
+      "sha256": "04f6d0db831cdd536ac65dc73c5eeb007ed73b06653265049059644459dc4c31"
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c3-index.js",
+      "sha256": "c0971b31dc842a73629acaad0ebb9363e65915865b2805bc47c9cc2c90675df7"
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c4-stats.js",
+      "sha256": "0518d0c0d866c02cdebd1178ea107432118f0451dc4b8d27cd10e9002502d7de"
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c5-locks.js",
+      "sha256": "5971bccb4a9225fc54c9022598045ce2de7835d3a93e6f2fa956c2b58857cdd8"
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c6-cdc.js",
+      "sha256": "c0e0ce8a397c4a138fd344e8c2bce4cffecf34799d2934210ddc951b1e375531"
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c7-backup.js",
+      "sha256": "db7a95d149bf5b8cd4c112eb01b645a6b5d209a0d84e6d868ab8033c185f8c28"
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c8-jdbc.js",
+      "sha256": "ff175239d9bf67ee12a006280151cbf423c39449d41563d2aca8cf43e8f91497"
+    },
+    {
+      "path": "interactive/clickhouse/index.html",
+      "sha256": "a9ad6bd4253cb20c7d73d9922b652487415d95ac77d0a384e729bd9d224543dd"
+    },
+    {
+      "path": "interactive/clickhouse/course.js",
+      "sha256": "68427d1d3a443ca6c9bfbb034d792f4c80d7ebe5404c976840adc301f4fe36af"
+    },
+    {
+      "path": "interactive/clickhouse/course.json",
+      "sha256": "74bce722587dcc505162b16b57221e42ae17fae4978d8d340292c0a832f4e464"
+    },
+    {
+      "path": "scripts/tests/test_interactive_courses.py",
+      "sha256": "b27a8230c4b4ceec630dffd2f9694a5a0a927c0ea7a0a96916b8e051c352fe9f"
+    },
+    {
+      "path": "docs/sqlserver/glossary.md",
+      "sha256": "1dc04cdeb8e109065f3584d6fd901635cbd53c7cb85a31acc225c7b0f8b1829b"
+    },
+    {
+      "path": "docs/sqlserver/roadmap.md",
+      "sha256": "270f2fe91b7f5f2fb865c0c86e5f1da0f1f5f589636c211717cbda6a459bfda0"
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "b840dbcf4001fb6388cc3eb51b70f28c064b0d1a53034149f776aba64e61d2a9"
+    }
+  ]
+}

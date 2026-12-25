@@ -175,7 +175,7 @@
 </tr>
 </tbody>
 </table>
-<p><strong>Bẫy sổ ghi riêng (dedup ledger):</strong> ghi "đã xử lý batch X" vào một bảng khác, rồi ghi dữ liệu. Hai bước này không atomic. Crash sau khi ghi dữ liệu mà trước khi ghi sổ thì retry tạo trùng. Crash sau khi ghi sổ mà trước khi ghi dữ liệu thì dữ liệu mất. Timeline lỗi chi tiết ở <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/sink_protocol_storage.md">sink protocol</span>.</p>
+<p><strong>Bẫy sổ ghi riêng (dedup ledger):</strong> ghi "đã xử lý batch X" vào một bảng khác, rồi ghi dữ liệu. Hai bước này không atomic. Crash sau khi ghi dữ liệu mà trước khi ghi sổ thì retry tạo trùng. Crash sau khi ghi sổ mà trước khi ghi dữ liệu thì dữ liệu mất. Timeline lỗi chi tiết ở <span class="ext" title="Có trong repository: docs/data_pipeline/sink_protocol_storage.md">sink protocol</span>.</p>
 <h3 id="22-pre-deduplication-in-pipeline">2.2 Pre-deduplication in Pipeline</h3>
 <p>Flink có thể giữ state "LSN lớn nhất đã thấy theo khóa" và bỏ bản cũ hoặc bản trùng trước khi ghi. Nhưng:</p>
 <ul>
@@ -254,7 +254,7 @@ TTL 90 ngày (audit, rebuild)   đọc FINAL                        (refreshable
 </tr>
 </tbody>
 </table>
-<p>Phiên bản và JAR của pipeline chưa được ghim. Manifest và mục tiêu nằm ở <span class="ext" title="Có trong repository: docs/clickhouse/../data_pipeline/roadmap.md">roadmap pipeline</span>.</p>
+<p>Phiên bản và JAR của pipeline chưa được ghim. Manifest và mục tiêu nằm ở <span class="ext" title="Có trong repository: docs/data_pipeline/roadmap.md">roadmap pipeline</span>.</p>
 <h3 id="32-ngan-sach-o-tre-cho-p95-10-giay">3.2 Ngân sách độ trễ cho p95 ≤ 10 giây</h3>
 <p>Độ trễ từ commit tới lúc query thấy là <strong>tổng</strong> các tầng. Lập ngân sách trước, đo sau:</p>
 <table>

@@ -1,0 +1,523 @@
+<h1 id="roadmap-sql-server-knowledge">Roadmap – SQL Server Knowledge</h1>
+<blockquote>
+<p>Tra cứu nhanh: <a href="#doc-glossary">Glossary</a> · Bắt đầu: <a href="#doc-knowledge">Tổng quan</a></p>
+</blockquote>
+<h2 id="1-lo-trinh-nay-danh-cho-ai-va-dan-toi-au">1. Lộ trình này dành cho ai và dẫn tới đâu</h2>
+<p><strong>Dành cho:</strong> người biết lập trình và SQL cơ bản, chưa vận hành SQL Server; đặc biệt lập trình viên Java và kỹ sư dữ liệu làm việc với hệ OLTP và luồng CDC.</p>
+<p><strong>Học xong toàn bộ, bạn làm được:</strong></p>
+<ol>
+<li>Giải thích một <code>UPDATE</code> đi qua page, lock, log và CDC thế nào, và "OK" bảo đảm điều gì.</li>
+<li>Chẩn đoán "database chậm" bằng wait stats, plan và Query Store, sửa đúng một thứ, đo lại.</li>
+<li>Thiết kế index, isolation, partition, backup, HA và quyền truy cập cho một hệ thật, nêu được cái giá của từng lựa chọn.</li>
+<li>Biết những gì phải đo trên chính hệ của mình: bộ bài có nhiều chỗ số đo khác tài liệu chính thức.</li>
+</ol>
+<p>Mọi bài theo cùng nhịp: điều đúng trước, phép tính tay, "Dễ nhầm", bảng trade-off, 5 câu Feynman có đáp án và chỉ dẫn đọc lại. Một phần các khẳng định được đo bằng lab; mục 5 liệt kê rõ phần nào đã đo, phần nào chưa.</p>
+<p><span id="learning-path"></span></p>
+<h2 id="2-uong-hoc">2. Đường học</h2>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Bài</th>
+<th>Tự kiểm: trả lời được thì qua</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><a href="#doc-knowledge">Tổng quan</a></td>
+<td>Commit đã "OK", page chưa xuống đĩa, máy sập: dữ liệu còn không?</td>
+</tr>
+<tr>
+<td>1</td>
+<td><a href="#doc-architecture">Architecture</a></td>
+<td>Seek trên bảng 100 triệu dòng đọc mấy page? <code>PAGEIOLATCH</code> khác <code>PAGELATCH</code> thế nào?</td>
+</tr>
+<tr>
+<td>2</td>
+<td><a href="#doc-transactions">Transactions</a></td>
+<td>RCSI chữa được lost update không? Lỗi 1222 có rollback transaction không?</td>
+</tr>
+<tr>
+<td>3</td>
+<td><a href="#doc-indexing">Indexing</a></td>
+<td>Vì sao filtered index không được dùng khi ứng dụng gửi tham số?</td>
+</tr>
+<tr>
+<td>4</td>
+<td><a href="#doc-tsql-advanced">T-SQL nâng cao</a></td>
+<td>Vì sao lũy kế theo ngày ra cùng một số cho mọi dòng trong ngày?</td>
+</tr>
+<tr>
+<td>5</td>
+<td><a href="#doc-query-optimization">Query optimization</a></td>
+<td>Procedure "lúc nhanh lúc chậm": chuỗi sự kiện nào gây ra?</td>
+</tr>
+<tr>
+<td>6</td>
+<td><a href="#doc-monitoring-troubleshooting">Monitoring</a></td>
+<td>Vì sao số trong <code>dm_os_wait_stats</code> phải lấy hiệu theo cửa sổ?</td>
+</tr>
+<tr>
+<td>7</td>
+<td><a href="#doc-jdbc-java">JDBC</a></td>
+<td>Cùng câu SQL nhanh trong SSMS, chậm từ Java: nêu hai nguyên nhân</td>
+</tr>
+<tr>
+<td>8</td>
+<td><a href="#doc-data-movement">Data movement/CDC</a></td>
+<td>CDC chiếm bao nhiêu trong ngân sách p95 10 giây? Lỗi 313 nghĩa là gì?</td>
+</tr>
+<tr>
+<td>9</td>
+<td><a href="#doc-partitioning">Partitioning</a></td>
+<td>Bỏ một tháng dữ liệu không tốn log thế nào?</td>
+</tr>
+<tr>
+<td>10</td>
+<td><a href="#doc-backup-recovery">Backup</a></td>
+<td>Database FULL mới tạo, chưa full backup: khôi phục tới thời điểm được không?</td>
+</tr>
+<tr>
+<td>11</td>
+<td><a href="#doc-ha-dr">HA/DR</a></td>
+<td>Vì sao AG 3 replica không thay được backup?</td>
+</tr>
+<tr>
+<td>12</td>
+<td><a href="#doc-security">Security</a></td>
+<td>RLS chỉ có FILTER thì hỏng ở đâu? DDM bị dò thế nào?</td>
+</tr>
+<tr>
+<td>13</td>
+<td><a href="#doc-linux-containers">Linux và container</a></td>
+<td>Container 4 GB, engine được bao nhiêu bộ nhớ, vì sao?</td>
+</tr>
+<tr>
+<td>14</td>
+<td><a href="#doc-2025">SQL Server 2025</a></td>
+<td>Bật Optimized Locking cần gì? Vector index đang ở trạng thái nào?</td>
+</tr>
+<tr>
+<td>15</td>
+<td><a href="#doc-reasoning-cases">Tình huống suy luận</a></td>
+<td>Với mỗi tình huống: ba giả thuyết, phép đo phân biệt, quyết định và điều kiện đổi</td>
+</tr>
+</tbody>
+</table>
+<p>Tra cứu suốt quá trình: <a href="#doc-glossary">Glossary</a>.</p>
+<p><span id="loi-i-theo-vai"></span></p>
+<h3 id="loi-i-theo-vai">Lối đi theo vai</h3>
+<table>
+<thead>
+<tr>
+<th>Vai</th>
+<th>Thứ tự đề xuất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Java backend</td>
+<td>0 → 1 → 2 → 3 → 4 → 7 → 5</td>
+</tr>
+<tr>
+<td>DevOps / SRE</td>
+<td>0 → 1 → 13 → 6 → 10 → 11</td>
+</tr>
+<tr>
+<td>Kỹ sư dữ liệu (CDC → Kafka → ClickHouse)</td>
+<td>0 → 1 → 2 → 8 → 9 → 10, rồi <span class="ext" title="Có trong repository: docs/data_pipeline/roadmap.md">pipeline</span></td>
+</tr>
+<tr>
+<td>DBA</td>
+<td>Toàn bộ theo thứ tự</td>
+</tr>
+</tbody>
+</table>
+<p>Với hệ SQL Server 2022 → CDC/Debezium → Kafka → Flink → ClickHouse, đọc tiếp <span class="ext" title="Có trong repository: docs/data_pipeline/roadmap.md">lộ trình pipeline</span> và <span class="ext" title="Có trong repository: docs/data_pipeline/sqlserver_debezium.md">SQL Server → Debezium</span>.</p>
+<p><span id="t02-ma-tran-trien-khai-i01i16"></span></p>
+<h2 id="3-ma-tran-i01i16">3. Ma trận I01–I16</h2>
+<p>Khung chung ở <span class="ext" title="Có trong repository: docs/learning_framework.md">learning framework</span>.</p>
+<p>Trạng thái theo bốn mức của learning framework: <strong>Thiếu</strong>, <strong>Một phần</strong>, <strong>Có bài + phép kiểm tra</strong> (ghi phép kiểm tra đã chạy hay chưa), <strong>Không áp dụng</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Bài chính</th>
+<th>Trạng thái</th>
+<th>Phép kiểm tra / khoảng trống còn lại</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>I01 bài toán, ranh giới</td>
+<td><a href="#doc-knowledge">Tổng quan</a>, <a href="#doc-2025">2025</a></td>
+<td>Có bài + phép kiểm tra</td>
+<td>Feynman và tình huống; chưa có lab so sánh với engine khác</td>
+</tr>
+<tr>
+<td>I02 mô hình, kiểu</td>
+<td><a href="#doc-tsql-advanced">T-SQL</a>, <a href="#doc-jdbc-java">JDBC</a>, <a href="#doc-glossary">Glossary</a></td>
+<td>Có bài + phép kiểm tra</td>
+<td>L6, L11 đã chạy; L17 đo kiểu tham số từ Java (mssql-jdbc); Hibernate thật chưa chạy</td>
+</tr>
+<tr>
+<td>I03 kiến trúc</td>
+<td><a href="#doc-architecture">Architecture</a>, <a href="#doc-linux-containers">Linux</a></td>
+<td>Có bài + phép kiểm tra</td>
+<td>Engine đóng mã nguồn: tài liệu Microsoft + DMV; L0–L2 đã chạy</td>
+</tr>
+<tr>
+<td>I04 biểu diễn</td>
+<td><a href="#doc-architecture">Architecture</a>, <a href="#doc-indexing">Indexing</a></td>
+<td>Có bài + phép kiểm tra</td>
+<td>L1, L3/L3b đã chạy; columnstore chưa có lab</td>
+</tr>
+<tr>
+<td>I05 lần theo một yêu cầu</td>
+<td><a href="#doc-knowledge--3-lan-theo-mot-update-tu-au-toi-cuoi">Tổng quan §3</a></td>
+<td>Có bài + phép kiểm tra</td>
+<td>L12 đo chặng CDC; chưa đo từng chặng commit bằng XEvents</td>
+</tr>
+<tr>
+<td>I06 thuật toán</td>
+<td><a href="#doc-query-optimization">Query optimization</a>, <a href="#doc-indexing">Indexing</a></td>
+<td>Một phần</td>
+<td>L8 đã tách CE với tự cập nhật thống kê (r9); IQP/PSP/Query Store chưa có lab</td>
+</tr>
+<tr>
+<td>I07 vòng đời</td>
+<td><a href="#doc-partitioning">Partitioning</a>, <a href="#doc-data-movement">Data movement</a></td>
+<td>Có bài + phép kiểm tra</td>
+<td>L7, L12, L13 đã chạy; Change Tracking quá hạn chưa tái hiện được</td>
+</tr>
+<tr>
+<td>I08 concurrency</td>
+<td><a href="#doc-transactions">Transactions</a></td>
+<td>Có bài + phép kiểm tra</td>
+<td>L4b, L5, L10 đã chạy</td>
+</tr>
+<tr>
+<td>I09 phân tán</td>
+<td><a href="#doc-ha-dr">HA/DR</a>, <a href="#doc-jdbc-java">JDBC</a></td>
+<td>Một phần</td>
+<td>Chưa có lab AG, FCI, log shipping</td>
+</tr>
+<tr>
+<td>I10 tài nguyên</td>
+<td><a href="#doc-monitoring-troubleshooting">Monitoring</a>, <a href="#doc-linux-containers">Linux</a></td>
+<td>Một phần</td>
+<td>Bộ nhớ container đo (L0); memory grant, MAXDOP chưa có lab</td>
+</tr>
+<tr>
+<td>I11 recovery</td>
+<td><a href="#doc-backup-recovery">Backup</a>, <a href="#doc-architecture--11-sap-may-o-tung-chang-thi-sao">Architecture §11</a></td>
+<td>Có bài + phép kiểm tra</td>
+<td>L14 đã chạy; page/piecemeal restore và crash recovery thật chưa chạy</td>
+</tr>
+<tr>
+<td>I12 bảo mật</td>
+<td><a href="#doc-security">Security</a></td>
+<td>Có bài + phép kiểm tra</td>
+<td>L15 đã chạy; DENY mức bảng với GRANT mức cột đã đo (r10); TDE, Always Encrypted, Ledger, Audit chưa chạy</td>
+</tr>
+<tr>
+<td>I13 quan sát</td>
+<td><a href="#doc-monitoring-troubleshooting">Monitoring</a>, <a href="#doc-reasoning-cases">Tình huống</a></td>
+<td>Một phần</td>
+<td>Có tình huống suy luận; XEvents, baseline, Query Store chưa có lab</td>
+</tr>
+<tr>
+<td>I14 phiên bản</td>
+<td><a href="#doc-linux-containers">Linux</a>, <a href="#doc-2025">2025</a></td>
+<td>Có bài + phép kiểm tra</td>
+<td>Image và build ghim; L16 chạy trên 2025 CU11</td>
+</tr>
+<tr>
+<td>I15 tích hợp</td>
+<td><a href="#doc-data-movement">Data movement</a>, <a href="#doc-reasoning-cases--tinh-huong-c-bao-cao-o-he-ich-lech-so-voi-sql-server">Tình huống C</a></td>
+<td>Có bài + phép kiểm tra</td>
+<td>L12 đã chạy; Debezium chưa chạy trong topic này (<span class="ext" title="Có trong repository: docs/data_pipeline/roadmap.md">pipeline</span>)</td>
+</tr>
+<tr>
+<td>I16 thực nghiệm</td>
+<td>Mục 5</td>
+<td>Có bài + phép kiểm tra</td>
+<td>Engine đóng mã nguồn: thay đọc source bằng lab ghim build</td>
+</tr>
+</tbody>
+</table>
+<p><span id="key-concepts-file"></span>
+<span id="cau-truc-thu-muc"></span>
+<span id="muc-luc"></span>
+<span id="fundamentals"></span>
+<span id="performance"></span>
+<span id="administration"></span>
+<span id="platform"></span>
+<span id="integration"></span>
+<span id="modern"></span></p>
+<h2 id="4-ban-o-khai-niem-va-phien-ban">4. Bản đồ khái niệm và phiên bản</h2>
+<table>
+<thead>
+<tr>
+<th>Khái niệm</th>
+<th>Bài</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Page, B-tree, buffer pool, WAL, VLF, tempdb, ADR, wait stats</td>
+<td><a href="#doc-architecture">Architecture</a></td>
+</tr>
+<tr>
+<td>Lock, isolation, RCSI, escalation, deadlock, retry, version store</td>
+<td><a href="#doc-transactions">Transactions</a></td>
+</tr>
+<tr>
+<td>ESR, clustered key, INCLUDE, filtered index, columnstore, thống kê, plan</td>
+<td><a href="#doc-indexing">Indexing</a></td>
+</tr>
+<tr>
+<td>Set-based, window, APPLY, MERGE, OUTPUT, xử lý lỗi, temporal, JSON</td>
+<td><a href="#doc-tsql-advanced">T-SQL</a></td>
+</tr>
+<tr>
+<td>Parameter sniffing, Query Store, IQP, memory grant, MAXDOP</td>
+<td><a href="#doc-query-optimization">Query optimization</a></td>
+</tr>
+<tr>
+<td>DMV, Extended Events, baseline, CHECKDB, runbook</td>
+<td><a href="#doc-monitoring-troubleshooting">Monitoring</a></td>
+</tr>
+<tr>
+<td>Partition, loại partition, SWITCH, TRUNCATE partition</td>
+<td><a href="#doc-partitioning">Partitioning</a></td>
+</tr>
+<tr>
+<td>RPO/RTO, recovery model, PITR, COPY_ONLY, piecemeal</td>
+<td><a href="#doc-backup-recovery">Backup</a></td>
+</tr>
+<tr>
+<td>AG, hai hàng đợi, readable secondary, FCI, log shipping</td>
+<td><a href="#doc-ha-dr">HA/DR</a></td>
+</tr>
+<tr>
+<td>Quyền, RLS, DDM, TDE, Always Encrypted, Ledger, Audit</td>
+<td><a href="#doc-security">Security</a></td>
+</tr>
+<tr>
+<td>mssql-conf, Docker, Kubernetes, bộ nhớ container</td>
+<td><a href="#doc-linux-containers">Linux và container</a></td>
+</tr>
+<tr>
+<td>Bulk load, Change Tracking, CDC, Debezium, Outbox</td>
+<td><a href="#doc-data-movement">Data movement</a></td>
+</tr>
+<tr>
+<td>Driver, kiểu tham số, pool, retry, Hibernate</td>
+<td><a href="#doc-jdbc-java">JDBC</a></td>
+</tr>
+<tr>
+<td>Optimized Locking, <code>json</code>, regex, vector, nâng compat</td>
+<td><a href="#doc-2025">SQL Server 2025</a></td>
+</tr>
+</tbody>
+</table>
+<p><span id="quick-reference-version-compatibility-level"></span></p>
+<h3 id="phien-ban-va-compat-level">Phiên bản và compat level</h3>
+<table>
+<thead>
+<tr>
+<th>Phiên bản</th>
+<th>Build</th>
+<th>Compat</th>
+<th>Bổ sung đáng chú ý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2017</td>
+<td>14.x</td>
+<td>140</td>
+<td>Linux, adaptive join, memory grant feedback (batch mode)</td>
+</tr>
+<tr>
+<td>2019</td>
+<td>15.x</td>
+<td>150</td>
+<td>ADR, batch mode on rowstore, scalar UDF inlining, UTF-8 collation</td>
+</tr>
+<tr>
+<td>2022</td>
+<td>16.x</td>
+<td>160</td>
+<td>PSP, CE/DOP feedback, Query Store hints, IFI cho log ≤ 64 MB, contained AG, Ledger, backup S3, <code>GENERATE_SERIES</code>/<code>DATETRUNC</code>/<code>WINDOW</code></td>
+</tr>
+<tr>
+<td>2025</td>
+<td>17.x</td>
+<td>170</td>
+<td>Optimized Locking (cần ADR), kiểu <code>json</code> + JSON index, <code>REGEXP_*</code>, <code>\|\|</code>, <code>vector</code>; <strong>preview</strong>: vector index DiskANN, Change Event Streaming</td>
+</tr>
+</tbody>
+</table>
+<p>Bản đang dùng: <code>SELECT SERVERPROPERTY('ProductVersion'), SERVERPROPERTY('ProductUpdateLevel'), SERVERPROPERTY('Edition');</code></p>
+<h2 id="5-lab-va-so-o">5. Lab và số đo</h2>
+<p>Runner: <span class="ext" title="Có trong repository: docs/sqlserver/labs/run_lab.py"><code>labs/run_lab.py</code></span>. Mỗi lần chạy dùng một container mới, không mở cổng, mật khẩu <code>sa</code> ngẫu nhiên chỉ nằm trong môi trường của container; kết quả lưu ở <code>artifacts/runs/t02-lab-2026-12-24-r*</code>. Từ r9, runner ghi lỗi SQL của từng thí nghiệm (<code>sql_errors</code>), từ chối chạy khi ổ còn dưới 10 GB, và xóa container khi xong (trừ khi <code>--keep</code>). r9 chạy lại L3, L8, L15 sau review; r10 chạy lại riêng L15 với case DENY/GRANT đã tách đúng. Sau lần kiểm lại thứ nhất: runner tách lỗi SQL mong đợi khỏi lỗi bất thường (<code>sql_errors_unexpected</code>), ghi <code>checks</code> (True = đúng điều bài viết), gom bộ đọc plan thành hàm có unit test, xóa container cả khi bị ngắt lúc chờ server, và kiểm dung lượng cả ổ chứa Docker (<code>--docker-data</code>). r11 chạy lại L3, L6–L9, L15, L17; r12 chạy lại L9 sau khi sửa bộ dò filtered index: <code>checks</code> của L9 trong r11 (<code>parameter_does_not = false</code>) <strong>sai do lỗi bộ dò</strong> (nó tính cả danh sách <code>UnmatchedIndexes</code>), số đọc của r11 vẫn đúng; lần chạy r12 đầu tiên dùng bộ dò quá chặt, báo sai, đã bị xóa rồi chạy lại cùng tên. Đây là lỗi quy trình đã được reviewer ghi nhận; từ nay lần chạy hỏng được giữ lại với tên riêng (ví dụ <code>r12-invalid</code>), không ghi đè; r13 chạy L16 trên 2025 có thêm ca "chung batch"; r14 và r15 chạy L17 có thêm ca ghi rồi đọc lại chuỗi tiếng Việt (r15 là bản cuối, tên check đã chuẩn hóa).</p>
+<table>
+<thead>
+<tr>
+<th>Nhóm</th>
+<th>Thí nghiệm</th>
+<th>Bài dùng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lưu trữ</td>
+<td>L1 B-tree và seek/scan · L2 default database mới · L3/L3b VLF</td>
+<td>Architecture, Tổng quan</td>
+</tr>
+<tr>
+<td>Concurrency</td>
+<td>L4/L4b lock escalation · L5 RCSI hai session · L10 deadlock</td>
+<td>Transactions</td>
+</tr>
+<tr>
+<td>Plan</td>
+<td>L6 chuyển kiểu theo collation · L8 CE với khóa tăng dần · L9 filtered index</td>
+<td>Indexing, JDBC</td>
+</tr>
+<tr>
+<td>Java</td>
+<td>L17 kiểu tham số chuỗi từ mssql-jdbc 12.10.2 (Java 21), ghi rồi đọc lại chuỗi tiếng Việt vào cột <code>NVARCHAR</code></td>
+<td>JDBC, Tình huống A</td>
+</tr>
+<tr>
+<td>Vòng đời</td>
+<td>L7 loại partition, TRUNCATE partition · L12 CDC · L13 Change Tracking</td>
+<td>Partitioning, Data movement</td>
+</tr>
+<tr>
+<td>T-SQL</td>
+<td>L11 frame, temporal, <code>\|\|</code>, <code>GENERATE_SERIES</code>, <code>NOT IN</code></td>
+<td>T-SQL</td>
+</tr>
+<tr>
+<td>Vận hành</td>
+<td>L14 backup/PITR · L15 RLS/DDM/DENY</td>
+<td>Backup, Security</td>
+</tr>
+<tr>
+<td>2025</td>
+<td>L16 trên image 2025-CU11</td>
+<td>SQL Server 2025</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Số đo khác tài liệu chính thức</strong> (trên 2022 CU28): grow log 64 MB tạo 4 VLF (tài liệu: 1), ghi ở <a href="#doc-architecture--72-vlf-va-ly-do-log-khong-uoc-tai-dung">Architecture §7.2</a>. Điểm escalate quanh 6.250 lock thì <strong>khớp</strong> tài liệu (kiểm mỗi 1.250 lock, tối thiểu 5.000).</p>
+<p><span id="chu-thich-trang-thai"></span></p>
+<h3 id="chua-chay">Chưa chạy</h3>
+<p>Các phần dưới đây có trong bài nhưng <strong>chưa có phép đo</strong>; bài ghi chúng theo tài liệu Microsoft hoặc là kinh nghiệm.</p>
+<table>
+<thead>
+<tr>
+<th>Hạng mục</th>
+<th>Bài</th>
+<th>Lý do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Always On AG, FCI, log shipping, failover</td>
+<td>HA/DR</td>
+<td>Cần nhiều node, certificate, endpoint</td>
+</tr>
+<tr>
+<td>Query Store, PSP, IQP (feedback), force plan, Query Store hints, OPPO</td>
+<td>Query optimization, 2025</td>
+<td>Cần workload lặp và thời gian quan sát</td>
+</tr>
+<tr>
+<td>Extended Events, baseline, runbook</td>
+<td>Monitoring</td>
+<td>Chưa dựng phiên XEvents trong lab</td>
+</tr>
+<tr>
+<td>Memory grant, spill, MAXDOP</td>
+<td>Query optimization</td>
+<td>Chưa có lab tải song song</td>
+</tr>
+<tr>
+<td>Columnstore, batch mode (kể cả plan của L11)</td>
+<td>Indexing, T-SQL</td>
+<td>Chưa chụp plan</td>
+</tr>
+<tr>
+<td>TDE, Always Encrypted, Ledger, Audit</td>
+<td>Security</td>
+<td>Cần certificate, key store và đích audit</td>
+</tr>
+<tr>
+<td>Piecemeal restore, page restore, backup S3</td>
+<td>Backup</td>
+<td>Cần nhiều filegroup / object storage</td>
+</tr>
+<tr>
+<td>Change Event Streaming, gọi mô hình AI/REST, giới hạn tempdb theo workload</td>
+<td>Data movement, 2025</td>
+<td>Cần dịch vụ Azure hoặc endpoint thật</td>
+</tr>
+<tr>
+<td>Manifest Kubernetes</td>
+<td>Linux và container</td>
+<td>Chưa có cluster</td>
+</tr>
+<tr>
+<td>Hibernate thật (entity, <code>@Nationalized</code>, batch, N+1)</td>
+<td>JDBC</td>
+<td>L17 mới đo các lời gọi JDBC mà Hibernate 6.6 thực hiện (đối chiếu mã nguồn); Hibernate chạy thật sẽ làm trong topic Java</td>
+</tr>
+<tr>
+<td>Change Tracking với version quá hạn</td>
+<td>Data movement</td>
+<td>Không tái hiện được trong thời gian lab</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-ho-so-nghiem-thu">6. Hồ sơ nghiệm thu</h2>
+<p><strong>2026-12-24:</strong> viết lại toàn bộ 15 bài nội dung, glossary và roadmap theo văn phong đã duyệt ở ClickHouse; 408 anchor cũ được giữ (<code>artifacts/worklogs/T02_sqlserver/legacy_anchors.json</code>). Khẳng định và số đo của từng đợt ở <code>artifacts/worklogs/T02_sqlserver/batch{1,2,3,4}_rewrite_claims.json</code>. Gate đã chạy: <code>mkdocs build --strict</code> (kiểm cả anchor), unit test, kiểm mọi link Microsoft Learn trả 200. <code>Test-Docs.ps1</code> chưa chạy được vì máy chưa có PowerShell 7.</p>
+<p><strong>Review độc lập r1 (2026-12-24):</strong> <code>changes_requested</code> với 4 finding P1 (DENY/GRANT theo cột, diễn giải L8, thiếu tình huống suy luận và bước Feynman, khẳng định edition/version không nguồn) và 12 P2; báo cáo ở <code>artifacts/reviews/T02_sqlserver/2026-12-24-r1/review.json</code>. <strong>Kiểm lại lần 1:</strong> F01–F05, F07–F16 đã sửa, F06 sửa một phần, thêm 2 finding P2 (N01: rebuild <code>ONLINE</code> không chữa log đầy; N02: <code>@JdbcTypeCode(VARCHAR)</code> không đổi kiểu tham số) và 4 P3; kết luận <code>changes_requested</code>. Đã sửa cả và đo N02 bằng lab L17. <strong>Kiểm lại lần 2:</strong> <code>accepted_docs</code>; reviewer tự chạy lại L9, L17 và ra đúng số; 5 gợi ý P3 đã sửa. Còn <code>runtime_pending</code>: Hibernate chạy thật, Debezium khi offset hết hạn, AG/FCI/log shipping, <code>Test-Docs.ps1 -Strict</code> (cần PowerShell 7). Mọi file giữ <code>review_status: in_review</code> cho tới khi các phần runtime xong.</p>
+<p><strong>Khóa học tương tác (2026-12-25):</strong> <code>interactive/sqlserver/</code> gồm 8 chương dạng sơ đồ từng bước, dựng từ chính các bài và số đo lab ở trên; tài liệu trong khóa học được build từ các file Markdown này bằng <code>interactive/engine/build_docs.py sqlserver</code>. Cùng đợt này, glossary được bổ sung link tới mục giải thích cho 45 thuật ngữ còn thiếu (trước đó chỉ 52/97 thuật ngữ có link); đây là thay đổi sau lần <code>accepted_docs</code> và nằm trong phạm vi review của khóa học. Review độc lập r2 (<code>artifacts/reviews/T02_sqlserver/2026-12-25-r2/</code>): <code>changes_requested</code> với 1 P1 (chương 8 ghi "số đo bác bỏ" <code>@JdbcTypeCode</code> trong khi chưa chạy Hibernate thật), 5 P2 (số tầng B-tree, điều kiện 4 VLF, khôi phục khi không có log backup, một ca L17 đã đo bị ghi là suy ra, một khẳng định chưa có nguồn) và 1 P3 về test. Kiểm lại lần 1: nội dung đã sửa đúng, nhưng bản tài liệu đóng gói trong khóa học chưa được build lại sau lần sửa roadmap cuối (1 test hỏng); kết luận <code>changes_requested</code>. Kiểm lại lần 2: <code>accepted_docs</code>, không còn finding. Khóa học giữ nguyên các mục <code>runtime_pending</code> của topic.</p>
+<p><span id="lien-ket-sang-package-khac"></span></p>
+<h3 id="lien-ket-sang-chu-e-khac">Liên kết sang chủ đề khác</h3>
+<table>
+<thead>
+<tr>
+<th>Chủ đề</th>
+<th>Package</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CDC → Kafka → Flink → ClickHouse</td>
+<td><span class="ext" title="Có trong repository: docs/data_pipeline/roadmap.md">data_pipeline</span>, <span class="ext" title="Có trong repository: docs/kafka/roadmap.md">kafka</span>, <span class="ext" title="Có trong repository: docs/clickhouse/roadmap.md">clickhouse</span></td>
+</tr>
+<tr>
+<td>Spring Boot, JPA, testing</td>
+<td><span class="ext" title="Có trong repository: docs/springboot/roadmap.md">springboot</span></td>
+</tr>
+<tr>
+<td>Dashboard và cảnh báo</td>
+<td><span class="ext" title="Có trong repository: docs/prometheus_grafana/roadmap.md">prometheus_grafana</span></td>
+</tr>
+<tr>
+<td>Container, Kubernetes, Linux</td>
+<td><span class="ext" title="Có trong repository: docs/docker/roadmap.md">docker</span>, <span class="ext" title="Có trong repository: docs/kubernetes/roadmap.md">kubernetes</span>, <span class="ext" title="Có trong repository: docs/linux/roadmap.md">linux</span></td>
+</tr>
+<tr>
+<td>Bảo mật nói chung</td>
+<td><span class="ext" title="Có trong repository: docs/security/roadmap.md">security</span></td>
+</tr>
+</tbody>
+</table>

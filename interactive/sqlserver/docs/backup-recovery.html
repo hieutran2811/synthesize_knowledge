@@ -1,0 +1,392 @@
+<h1 id="sql-server-backup-recovery">SQL Server Backup &amp; Recovery</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-architecture--7-transaction-log-trai-tim-cua-durability">Architecture §7</a> · Học tiếp: <a href="#doc-ha-dr">HA/DR</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người chịu trách nhiệm "mất dữ liệu thì lấy lại được không, trong bao lâu", từ DBA tới trưởng nhóm phát triển.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Từ RPO và RTO của nghiệp vụ, suy ra lịch backup và chuỗi restore.</li>
+<li>Khôi phục một bảng bị xóa nhầm về đúng thời điểm trước sự cố, mà không đè lên database đang chạy.</li>
+<li>Biết vì sao một hệ "backup xanh suốt 3 năm" vẫn có thể không restore được, và kiểm tra trước điều đó.</li>
+</ol>
+<p>Bài chịu trách nhiệm I11 trong <a href="#doc-roadmap">ma trận roadmap</a>. Hành vi ghi "lab L14" đã chạy bằng <code>docs/sqlserver/labs/run_lab.py</code> trên <strong>SQL Server 2022 CU28</strong> (kết quả ở <code>artifacts/runs/t02-lab-2026-12-24-r5</code>). Nguồn chính: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/back-up-and-restore-of-sql-server-databases?view=sql-server-ver16" target="_blank" rel="noopener">Back up and restore overview</a>.</p>
+<p><span id="sql-server-backup-recovery"></span></p>
+<h2 id="1-backup-khong-phai-muc-tieu-restore-moi-la-muc-tieu">1. Backup không phải mục tiêu, restore mới là mục tiêu</h2>
+<p>Câu hỏi đúng không phải "có backup không?" mà là <strong>"lần cuối restore thành công là khi nào, và mất bao lâu?"</strong>. Nhiều tổ chức có job backup xanh suốt nhiều năm rồi phát hiện không restore được: mất certificate TDE, chuỗi log đứt, hoặc chưa ai từng thử.</p>
+<pre class="highlight"><code class="language-text">RPO (Recovery Point Objective): được phép mất tối đa bao nhiêu dữ liệu, tính theo thời gian
+RTO (Recovery Time Objective) : được phép ngừng tối đa bao lâu
+
+Ví dụ RPO 15 phút, RTO 1 giờ
+  → log backup mỗi 15 phút (RPO quyết định tần suất)
+  → cả chuỗi restore phải xong trong 60 phút (RTO quyết định chiến lược) – phải ĐO, không đoán</code></pre>
+<p><strong>Dễ nhầm:</strong> backup nằm trên cùng hệ thống file mà kẻ tấn công chạm được thì không bảo vệ khỏi ransomware. Tối thiểu phải có một bản ở nơi khác và <strong>không ghi đè được</strong> (object lock, WORM).</p>
+<p><span id="2-recovery-model-quyet-inh-nhung-gi-co-the-lam"></span></p>
+<h2 id="2-recovery-model-quyet-inh-nhung-gi-lam-uoc">2. Recovery model quyết định những gì làm được</h2>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Log backup</th>
+<th>Khôi phục tới thời điểm</th>
+<th>Dùng cho</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SIMPLE</strong></td>
+<td>Không</td>
+<td>Không</td>
+<td>Dev/test, kho dữ liệu nạp lại được từ nguồn</td>
+</tr>
+<tr>
+<td><strong>FULL</strong></td>
+<td>Bắt buộc phải có lịch</td>
+<td>Có</td>
+<td>Production</td>
+</tr>
+<tr>
+<td><strong>BULK_LOGGED</strong></td>
+<td>Có</td>
+<td>Không, cho khoảng có thao tác bulk</td>
+<td>Cửa sổ nạp lớn</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Số đo (lab L14): "pseudo-simple".</strong> Database vừa đặt FULL nhưng <strong>chưa có full backup nào</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Thời điểm</th>
+<th><code>log_reuse_wait_desc</code></th>
+<th>Log đã dùng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sau một loạt ghi, trước full backup đầu tiên</td>
+<td><code>NOTHING</code></td>
+<td><strong>0,6%</strong></td>
+</tr>
+<tr>
+<td>Cùng lượng ghi đó, sau full backup đầu tiên</td>
+<td><code>LOG_BACKUP</code></td>
+<td><strong>77%</strong> (của 200 MB)</td>
+</tr>
+</tbody>
+</table>
+<p>Trước full backup đầu tiên, chưa có gì để chuỗi log nối vào, nên log được tái dùng như SIMPLE. Hệ quả hai chiều: database "FULL" mới tạo <strong>chưa có khả năng khôi phục tới thời điểm</strong> cho tới khi có full backup; và ngay sau full backup đầu tiên, nếu chưa có job <code>BACKUP LOG</code> thì log bắt đầu phình.</p>
+<pre class="highlight"><code class="language-sql">-- Database FULL/BULK_LOGGED chưa có log backup trong 1 giờ
+SELECT d.name, d.recovery_model_desc, d.log_reuse_wait_desc, MAX(b.backup_finish_date) AS LastLogBackup
+FROM sys.databases d
+LEFT JOIN msdb.dbo.backupset b ON b.database_name = d.name AND b.type = 'L'
+WHERE d.recovery_model_desc &lt;&gt; 'SIMPLE' AND d.database_id &gt; 4
+GROUP BY d.name, d.recovery_model_desc, d.log_reuse_wait_desc
+HAVING MAX(b.backup_finish_date) IS NULL OR MAX(b.backup_finish_date) &lt; DATEADD(HOUR, -1, SYSDATETIME());</code></pre>
+<h3 id="21-bulk_logged-dung-ung-cach">2.1 BULK_LOGGED dùng đúng cách</h3>
+<pre class="highlight"><code class="language-sql">BACKUP LOG SalesDB TO DISK = '/backup/log/pre_etl.trn';    -- chốt điểm khôi phục trước
+ALTER DATABASE SalesDB SET RECOVERY BULK_LOGGED;
+-- ... nạp lớn, rebuild index lớn ...
+ALTER DATABASE SalesDB SET RECOVERY FULL;
+BACKUP LOG SalesDB TO DISK = '/backup/log/post_etl.trn';   -- chốt lại ngay</code></pre>
+<p>Trong khoảng BULK_LOGGED có thao tác bulk, chỉ khôi phục được tới <strong>đầu hoặc cuối</strong> khoảng đó, không tới một thời điểm bên trong. Hai lệnh <code>BACKUP LOG</code> bọc hai đầu là bắt buộc.</p>
+<h2 id="3-cac-loai-backup">3. Các loại backup</h2>
+<h3 id="31-full">3.1 Full</h3>
+<pre class="highlight"><code class="language-sql">BACKUP DATABASE SalesDB TO DISK = '/backup/full/SalesDB_20260730.bak'
+WITH COMPRESSION, CHECKSUM, STATS = 5, INIT;
+
+-- Chia nhiều file để tăng tốc (mỗi file một luồng ghi)
+BACKUP DATABASE SalesDB
+TO DISK = '/backup1/SalesDB_1.bak', DISK = '/backup2/SalesDB_2.bak', DISK = '/backup3/SalesDB_3.bak'
+WITH COMPRESSION, CHECKSUM;</code></pre>
+<ul>
+<li><code>CHECKSUM</code> kiểm checksum của từng page khi đọc, phát hiện page hỏng ngay lúc backup.</li>
+<li><code>COMPRESSION</code> tiết kiệm dung lượng và thời gian ghi, tốn CPU. Lab L14: full 27,1 MB nén còn 0,9 MB, nhưng dữ liệu của lab là chuỗi lặp nên nén rất tốt; dữ liệu thật thường nén ít hơn nhiều.</li>
+<li>Chia file (striping): <strong>mất một file là mất cả bộ</strong>.</li>
+<li>Database có TDE: từ SQL Server 2019 CU5, khi backup có nén, <code>MAXTRANSFERSIZE</code> <strong>tự tăng lên 128K</strong> để dùng thuật toán nén tối ưu cho TDE; không cần đặt tay như trước (<a href="https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/backup-compression-sql-server?view=sql-server-ver16" target="_blank" rel="noopener">Backup compression</a>).</li>
+</ul>
+<h3 id="32-differential">3.2 Differential</h3>
+<pre class="highlight"><code class="language-sql">BACKUP DATABASE SalesDB TO DISK = '/backup/diff/SalesDB_1200.bak' WITH DIFFERENTIAL, COMPRESSION, CHECKSUM;</code></pre>
+<p>Differential chứa các extent đã đổi <strong>kể từ full backup gần nhất</strong> (đọc bitmap DCM, xem <a href="#doc-architecture--41-page-8-kib-on-vi-oc-ghi-du-lieu">Architecture §4.1</a>):</p>
+<ul>
+<li>Restore chỉ cần <strong>full + differential mới nhất</strong>, không cần differential trung gian.</li>
+<li>Differential phình dần cho tới lần full kế tiếp.</li>
+</ul>
+<p><strong>Số đo (lab L14): <code>COPY_ONLY</code> không làm đứt chuỗi.</strong> Thứ tự: full thường, vài log, full <code>COPY_ONLY</code>, rồi differential. Trong <code>msdb.dbo.backupset</code>, <code>differential_base_lsn</code> của bản differential <strong>bằng <code>first_lsn</code> của bản full thường</strong>, không phải của bản <code>COPY_ONLY</code>. Vì vậy backup tạm trước khi deploy phải luôn dùng <code>COPY_ONLY</code>; một full thường chụp "cho chắc" sẽ đổi gốc của các differential sau đó, và nếu file đó bị xóa thì các differential kia vô dụng.</p>
+<h3 id="33-log">3.3 Log</h3>
+<pre class="highlight"><code class="language-sql">BACKUP LOG SalesDB TO DISK = '/backup/log/SalesDB_1430.trn' WITH COMPRESSION, CHECKSUM;</code></pre>
+<p>Log backup làm hai việc cùng lúc: cho phép khôi phục tới thời điểm <strong>và</strong> cho phép tái dùng phần log đã sao lưu. Tần suất bằng RPO.</p>
+<p><span id="34-tail-log-backup-buoc-bi-bo-quen-nhieu-nhat"></span></p>
+<h3 id="34-tail-log-backup-buoc-hay-bi-quen-nhat">3.4 Tail-log backup: bước hay bị quên nhất</h3>
+<pre class="highlight"><code class="language-sql">-- Database còn truy cập được: chụp phần log chưa sao lưu
+BACKUP LOG SalesDB TO DISK = '/backup/log/SalesDB_tail.trn' WITH NORECOVERY, CHECKSUM;
+-- Data file hỏng nhưng log file còn: vẫn cứu được phần cuối
+BACKUP LOG SalesDB TO DISK = '/backup/log/SalesDB_tail.trn' WITH NO_TRUNCATE, CONTINUE_AFTER_ERROR;</code></pre>
+<p>Bỏ tail-log là mất toàn bộ giao dịch từ log backup gần nhất tới lúc sự cố, một cách không cần thiết.</p>
+<p><span id="35-file-filegroup-backup"></span></p>
+<h3 id="35-file-va-filegroup-backup">3.5 File và filegroup backup</h3>
+<p>Filegroup chỉ đọc chỉ cần backup một lần. Đây là nền của <strong>piecemeal restore</strong> (mục 5.4) cho database rất lớn đã tách filegroup theo vòng đời dữ liệu (<a href="#doc-partitioning">Partitioning</a>).</p>
+<h3 id="36-backup-toi-object-storage">3.6 Backup tới object storage</h3>
+<pre class="highlight"><code class="language-sql">-- S3-compatible (SQL Server 2022): MinIO, Ceph, AWS S3
+CREATE CREDENTIAL [s3://minio.corp.local:9000/mssql-backup]
+    WITH IDENTITY = 'S3 Access Key', SECRET = '&lt;access_key&gt;:&lt;secret_key&gt;';
+BACKUP DATABASE SalesDB TO URL = 's3://minio.corp.local:9000/mssql-backup/SalesDB_full.bak'
+WITH COMPRESSION, CHECKSUM, MAXTRANSFERSIZE = 20971520;</code></pre>
+<p>Backup tới S3-compatible (mới từ 2022) cho phép dùng object storage nội bộ làm đích, và bật object lock ở phía storage để có bản <strong>không ghi đè được</strong>. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/sql-server-backup-to-url-s3-compatible-object-storage?view=sql-server-ver16" target="_blank" rel="noopener">Backup to URL for S3-compatible object storage</a>.</p>
+<p><span id="41-backup-encryption"></span></p>
+<p><span id="42-iem-chet-nguoi-certificate-va-restore"></span></p>
+<h2 id="4-backup-encryption-va-tde">4. Backup encryption và TDE</h2>
+<pre class="highlight"><code class="language-sql">USE master;
+CREATE MASTER KEY ENCRYPTION BY PASSWORD = '&lt;strong&gt;';
+CREATE CERTIFICATE BackupCert WITH SUBJECT = 'Backup encryption';
+-- BẮT BUỘC: backup certificate kèm private key ra nơi khác
+BACKUP CERTIFICATE BackupCert TO FILE = '/secure/BackupCert.cer'
+WITH PRIVATE KEY (FILE = '/secure/BackupCert.pvk', ENCRYPTION BY PASSWORD = '&lt;strong2&gt;');
+BACKUP DATABASE SalesDB TO DISK = '/backup/full/SalesDB_enc.bak'
+WITH COMPRESSION, CHECKSUM, ENCRYPTION (ALGORITHM = AES_256, SERVER CERTIFICATE = BackupCert);</code></pre>
+<p><strong>Dễ nhầm, và đắt nhất:</strong> database bật TDE thì backup cũng được mã hóa. <strong>Không có certificate thì file backup vô dụng.</strong> Xoay certificate rồi xóa bản cũ cũng vậy: backup cũ hơn vẫn cần certificate cũ.</p>
+<pre class="highlight"><code class="language-sql">SELECT name, expiry_date, pvt_key_last_backup_date,
+       CASE WHEN pvt_key_last_backup_date IS NULL THEN 'CHƯA BACKUP' ELSE 'OK' END AS Status
+FROM sys.certificates;</code></pre>
+<h2 id="5-restore">5. Restore</h2>
+<h3 id="51-chuoi-restore-ay-u">5.1 Chuỗi restore đầy đủ</h3>
+<pre class="highlight"><code class="language-sql">BACKUP LOG SalesDB TO DISK = '/backup/log/tail.trn' WITH NORECOVERY;              -- 0. tail-log nếu còn được
+RESTORE DATABASE SalesDB FROM DISK = '/backup/full/SalesDB.bak' WITH NORECOVERY, REPLACE;   -- 1. full
+RESTORE DATABASE SalesDB FROM DISK = '/backup/diff/SalesDB_1200.bak' WITH NORECOVERY;       -- 2. diff mới nhất
+RESTORE LOG SalesDB FROM DISK = '/backup/log/SalesDB_1215.trn' WITH NORECOVERY;             -- 3. log theo thứ tự
+RESTORE LOG SalesDB FROM DISK = '/backup/log/tail.trn' WITH NORECOVERY;
+RESTORE DATABASE SalesDB WITH RECOVERY;                                                    -- 4. mở database</code></pre>
+<p><code>NORECOVERY</code> giữ database ở trạng thái <code>RESTORING</code> để còn áp tiếp; <code>RECOVERY</code> hoàn tất và <strong>không áp thêm được nữa</strong>. Lỡ <code>RECOVERY</code> sớm là phải làm lại từ đầu, nên lúc sự cố hãy sinh script từ <code>msdb.dbo.backupset</code> rồi mới chạy, không gõ tay.</p>
+<p><span id="52-point-in-time-recovery"></span></p>
+<h3 id="52-khoi-phuc-toi-thoi-iem-point-in-time">5.2 Khôi phục tới thời điểm (point-in-time)</h3>
+<p><strong>Số đo (lab L14):</strong> bảng 80.002 dòng; ghi lại thời điểm T; 2 giây sau <code>DROP TABLE</code>; log backup. Restore sang <strong>database mới</strong>: full, log 1, rồi log 2 với <code>STOPAT = T</code>:</p>
+<pre class="highlight"><code class="language-sql">RESTORE DATABASE LabBk_R FROM DISK = '.../LabBk_full.bak' WITH NORECOVERY,
+    MOVE 'LabBk' TO '.../LabBk_R.mdf', MOVE 'LabBk_log' TO '.../LabBk_R_log.ldf';
+RESTORE LOG LabBk_R FROM DISK = '.../LabBk_log1.trn' WITH NORECOVERY;
+RESTORE LOG LabBk_R FROM DISK = '.../LabBk_log2.trn' WITH RECOVERY, STOPAT = '2026-12-24T13:50:29.133';</code></pre>
+<p>Kết quả: bảng có lại đủ <strong>80.002 dòng</strong>; cả chuỗi restore mất <strong>2,96 giây</strong> trên dữ liệu nhỏ của lab (phần áp log xử lý khoảng 19.600 page).</p>
+<p><strong>Restore ra database mới, không đè lên database đang chạy.</strong> Sau đó chép bảng bị xóa sang. Cách này giữ nguyên các giao dịch hợp lệ xảy ra sau sự cố; restore đè lên production sẽ mất chúng.</p>
+<p><strong>Dễ nhầm:</strong> <code>STOPAT</code> dùng <strong>giờ của server</strong>, không phải giờ của máy bạn. Server chạy UTC (container mặc định) mà bạn đưa giờ địa phương thì restore dừng sai chỗ, lệch đúng số giờ múi giờ. Khi cần chính xác tới một transaction, dùng LSN với <code>STOPBEFOREMARK</code>.</p>
+<h3 id="53-page-level-restore">5.3 Page-level restore</h3>
+<pre class="highlight"><code class="language-sql">SELECT DB_NAME(database_id) AS DbName, file_id, page_id, event_type, error_count FROM msdb.dbo.suspect_pages;
+RESTORE DATABASE SalesDB PAGE = '1:23456' FROM DISK = '/backup/full/SalesDB.bak' WITH NORECOVERY;
+-- rồi áp log, chụp tail-log, áp tail-log WITH RECOVERY</code></pre>
+<p>Chỉ vài page hỏng thì restore page nhanh hơn restore cả database hàng TB rất nhiều. Restore page khi database vẫn online là tính năng của Enterprise.</p>
+<h3 id="54-piecemeal-restore">5.4 Piecemeal restore</h3>
+<pre class="highlight"><code class="language-sql">RESTORE DATABASE SalesDB FILEGROUP = 'PRIMARY', FILEGROUP = 'FG_Data'
+FROM DISK = '/backup/full/SalesDB.bak' WITH PARTIAL, NORECOVERY;
+RESTORE LOG SalesDB FROM DISK = '/backup/log/SalesDB_1430.trn' WITH RECOVERY;
+-- Database online với phần nóng; truy vấn chạm FG_Archive lỗi cho tới khi restore tiếp
+RESTORE DATABASE SalesDB FILEGROUP = 'FG_Archive' FROM DISK = '/backup/fg/SalesDB_FGArchive.bak' WITH RECOVERY;</code></pre>
+<p>Đây là cách hiệu quả nhất để cắt RTO của database rất lớn.</p>
+<p><span id="55-uoc-luong-va-theo-doi-rto"></span></p>
+<h3 id="55-o-rto">5.5 Đo RTO</h3>
+<pre class="highlight"><code class="language-sql">SELECT session_id, command, percent_complete, estimated_completion_time / 60000.0 AS EstMinLeft
+FROM sys.dm_exec_requests WHERE command LIKE 'RESTORE%' OR command LIKE 'BACKUP%';</code></pre>
+<p>Restore thường <strong>chậm hơn</strong> backup: data file phải được tạo (zero-out nếu không có IFI), log phải được áp lại. RTO công bố phải dựa trên <strong>thời gian restore đo được</strong> trong diễn tập.</p>
+<h2 id="6-xac-minh-backup">6. Xác minh backup</h2>
+<pre class="highlight"><code class="language-sql">RESTORE VERIFYONLY FROM DISK = '/backup/full/SalesDB.bak' WITH CHECKSUM;   -- lab L14: "The backup set on file 1 is valid."
+RESTORE HEADERONLY  FROM DISK = '/backup/full/SalesDB.bak';
+RESTORE FILELISTONLY FROM DISK = '/backup/full/SalesDB.bak';</code></pre>
+<p><strong>Dễ nhầm:</strong> <code>VERIFYONLY</code> chỉ kiểm <strong>cấu trúc và checksum của file backup</strong>, không kiểm dữ liệu bên trong có toàn vẹn hay chuỗi restore có đủ không.</p>
+<pre class="highlight"><code class="language-text">1. BACKUP ... WITH CHECKSUM          → page hỏng bị phát hiện lúc backup
+2. RESTORE VERIFYONLY WITH CHECKSUM  → file không hỏng trên đường lưu trữ
+3. RESTORE thật sang server thử      → chuỗi backup dùng được
+4. DBCC CHECKDB trên bản restore     → dữ liệu bên trong toàn vẹn
+5. Kiểm tra nghiệp vụ (đếm dòng, so mẫu) → dữ liệu đúng như mong đợi</code></pre>
+<p>Chỉ bước 3–5 trả lời được câu hỏi ở mục 1.</p>
+<p><span id="71-ola-hallengren-chuan-thuc-te"></span></p>
+<p><span id="72-alert-can-co"></span></p>
+<h2 id="7-lich-backup-production">7. Lịch backup production</h2>
+<pre class="highlight"><code class="language-text">Tham chiếu cho RPO 15 phút / RTO 1 giờ:
+  Chủ nhật 23:00   : FULL (nén, checksum)
+  Thứ 2–7  23:00   : DIFF
+  Mỗi 15 phút      : LOG
+  Trước mỗi deploy : FULL COPY_ONLY
+
+Retention: log phải giữ đủ lâu để khôi phục tới bất kỳ điểm nào trong khoảng cam kết;
+           FULL/DIFF/LOG cùng ít nhất một bản ngoài site, không ghi đè được.</code></pre>
+<p>Bộ <code>DatabaseBackup</code> của Ola Hallengren là chuẩn thực tế trong cộng đồng. Tham số dễ sai nhất là thời gian dọn file log: log chỉ giữ 3 ngày thì chỉ khôi phục được trong 3 ngày, bất kể full giữ bao lâu.</p>
+<table>
+<thead>
+<tr>
+<th>Cảnh báo</th>
+<th>Ngưỡng</th>
+<th>Vì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Full backup trễ</td>
+<td>Quá chu kỳ + vài giờ</td>
+<td>Backup không chạy là RPO đã vỡ mà không ai biết</td>
+</tr>
+<tr>
+<td>Log backup trễ</td>
+<td>Quá 2 lần chu kỳ</td>
+<td>Vỡ RPO, và log sắp đầy</td>
+</tr>
+<tr>
+<td>Kích thước backup đổi đột ngột</td>
+<td>±30% so với trung bình</td>
+<td>Dữ liệu bị xóa hàng loạt, hoặc backup không đủ</td>
+</tr>
+<tr>
+<td><code>suspect_pages</code> có dòng mới</td>
+<td>Bất kỳ</td>
+<td>Dữ liệu đang hỏng</td>
+</tr>
+<tr>
+<td>Certificate chưa backup</td>
+<td><code>pvt_key_last_backup_date IS NULL</code></td>
+<td>Backup mã hóa không restore được</td>
+</tr>
+</tbody>
+</table>
+<p><span id="8-dr-drill-phan-khong-the-bo"></span></p>
+<h2 id="8-dien-tap-khoi-phuc">8. Diễn tập khôi phục</h2>
+<pre class="highlight"><code class="language-text">Hàng tháng (tự động được):
+□ Restore full + diff + log mới nhất sang server thử; DBCC CHECKDB
+□ Đếm dòng các bảng chính so với production
+□ ĐO thời gian restore, so với RTO đã cam kết
+Hàng quý (có người):
+□ Giả lập mất primary; restore từ bản ngoài site
+□ Restore trên server CHƯA có certificate TDE (kiểm quy trình khóa)
+□ Đổi kết nối ứng dụng, kiểm tra nghiệp vụ đầu cuối
+Hàng năm:
+□ Diễn tập ransomware: chỉ dùng bản không ghi đè được</code></pre>
+<p><span id="9-compare-chien-luoc-backup"></span></p>
+<h2 id="9-so-sanh-chien-luoc">9. So sánh chiến lược</h2>
+<table>
+<thead>
+<tr>
+<th>Chiến lược</th>
+<th>RPO</th>
+<th>RTO</th>
+<th>Độ phức tạp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chỉ FULL hàng tuần</td>
+<td>Tới 7 ngày</td>
+<td>Giờ</td>
+<td>Rất thấp</td>
+</tr>
+<tr>
+<td>FULL + LOG</td>
+<td>Phút</td>
+<td>Giờ (nhiều log phải áp)</td>
+<td>Thấp</td>
+</tr>
+<tr>
+<td>FULL + DIFF + LOG</td>
+<td>Phút</td>
+<td>Ngắn hơn (ít log hơn)</td>
+<td>Trung bình</td>
+</tr>
+<tr>
+<td>+ Piecemeal</td>
+<td>Phút</td>
+<td>Phút cho phần nóng</td>
+<td>Cao</td>
+</tr>
+<tr>
+<td>Always On + backup</td>
+<td>Giây</td>
+<td>Giây tới phút (failover)</td>
+<td>Cao</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Always On không thay thế backup.</strong> Nó bảo vệ khỏi mất máy, không bảo vệ khỏi <code>DELETE</code> sai hay ransomware, vì những thứ đó được sao sang secondary gần như ngay lập tức (<a href="#doc-ha-dr">HA/DR</a>).</p>
+<p>SQL Server 2022 có snapshot backup bằng T-SQL (<code>ALTER DATABASE ... SET SUSPEND_FOR_SNAPSHOT_BACKUP = ON</code>, rồi <code>BACKUP ... WITH METADATA_ONLY</code>): đóng băng IO trong lúc hạ tầng storage chụp snapshot. Phụ thuộc storage hỗ trợ snapshot nhất quán.</p>
+<p><span id="10-trade-offs"></span></p>
+<h2 id="10-trade-off">10. Trade-off</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Được</th>
+<th>Mất</th>
+<th>Cách chọn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>COMPRESSION</code></td>
+<td>Ít dung lượng, nhanh hơn</td>
+<td>Tốn CPU</td>
+<td>Bật mặc định</td>
+</tr>
+<tr>
+<td><code>CHECKSUM</code></td>
+<td>Phát hiện hỏng sớm</td>
+<td>Chút CPU</td>
+<td>Luôn bật</td>
+</tr>
+<tr>
+<td>Log backup mỗi 5 phút</td>
+<td>RPO 5 phút</td>
+<td>Nhiều file, nhiều bước restore</td>
+<td>Theo RPO nghiệp vụ</td>
+</tr>
+<tr>
+<td>Striping</td>
+<td>Backup nhanh hơn</td>
+<td>Mất một file là mất cả bộ</td>
+<td>Database lớn</td>
+</tr>
+<tr>
+<td>Backup encryption</td>
+<td>Backup bị lấy cũng không đọc được</td>
+<td>Mất khóa là mất dữ liệu</td>
+<td>Bắt buộc khi backup ra ngoài</td>
+</tr>
+<tr>
+<td>Backup trên secondary của AG</td>
+<td>Giảm tải primary</td>
+<td>Full phải là <code>COPY_ONLY</code>; không có differential</td>
+<td>Khi có AG</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-tu-giai-thich-theo-feynman">11. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Database tạo hôm qua, đặt FULL, có job log backup mỗi 15 phút nhưng job full backup đầu tiên chạy vào Chủ nhật. Hôm nay là thứ Tư, ổ đĩa hỏng. Khôi phục được gì?</li>
+<li>Ai đó <code>DROP TABLE</code> lúc 14:32. Viết các bước để lấy lại bảng mà không mất đơn hàng tạo sau 14:32.</li>
+<li>Trước khi deploy, đồng nghiệp chụp một full backup thường (không <code>COPY_ONLY</code>) ra ổ tạm, rồi xóa sau khi deploy xong. Tối đó differential vẫn chạy. Tuần sau cần restore. Chuyện gì xảy ra?</li>
+<li><code>RESTORE VERIFYONLY</code> báo valid mỗi đêm suốt một năm. Đủ để cam kết RTO 1 giờ chưa?</li>
+<li>Database TDE, server bị mất hoàn toàn. Bạn có đủ file <code>.bak</code> và <code>.trn</code>. Còn thiếu gì?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §2 · câu 2 → §5.2 · câu 3 → §3.2 · câu 4 → §6 · câu 5 → §4.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 2, nếu log backup chạy mỗi 1 giờ và sự cố lúc 14:32, bạn cần thêm bước nào để không mất dữ liệu từ 14:00 tới 14:32?</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Gần như <strong>không có gì từ backup</strong>. Chưa có full backup thì database ở chế độ pseudo-simple: log được tái dùng như SIMPLE (lab L14: <code>NOTHING</code>, 0,6% trước full backup đầu), và các log backup (nếu job chạy được) không có full backup nào để nối vào. Bài học: full backup ngay sau khi tạo database hoặc chuyển sang FULL, và cảnh báo khi database FULL chưa từng có full backup.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>(1) Chụp log backup ngay (hoặc chờ job) để có log chứa thời điểm 14:32. (2) Restore full gần nhất <strong>sang database mới</strong> với <code>NORECOVERY</code> và <code>MOVE</code>. (3) Áp differential mới nhất, rồi các log theo thứ tự với <code>NORECOVERY</code>. (4) Log cuối áp với <code>STOPAT</code> ngay trước 14:32 (theo giờ server) và <code>RECOVERY</code>. (5) Chép bảng từ database mới về production. Production giữ nguyên các đơn hàng sau 14:32. Lab L14 làm đúng quy trình này và lấy lại đủ 80.002 dòng.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Full thường trở thành <strong>gốc mới</strong> của các differential (lab L14: <code>differential_base_lsn</code> trỏ tới bản full thường, không phải bản <code>COPY_ONLY</code>). Differential tối đó dựa trên bản full ở ổ tạm đã bị xóa, nên không restore được bằng full Chủ nhật. Chỉ còn cách full Chủ nhật cộng toàn bộ log backup từ đó. Nếu thiếu một log thì mất. Backup tạm luôn phải dùng <code>COPY_ONLY</code>.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Chưa. <code>VERIFYONLY</code> chỉ chứng minh file đọc được và checksum đúng. Nó không chứng minh chuỗi đủ (không thiếu log), certificate có sẵn, dữ liệu bên trong toàn vẹn, hay restore xong trong 1 giờ. Cần restore thật sang server thử, chạy CHECKDB, và <strong>đo thời gian</strong> trên dữ liệu có kích thước như production.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p><strong>Certificate TDE kèm private key</strong> (và mật khẩu của private key), được backup ra nơi khác. Không có nó, server mới không mở được file backup. Nếu certificate đã từng được xoay vòng, cần cả các certificate cũ còn dùng cho backup trong khoảng retention.</p>
+</details>
+<h2 id="12-thu-tren-may-cua-ban">12. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/sqlserver/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only L14</code></pre>
+<h2 id="13-hoc-tiep">13. Học tiếp</h2>
+<p><span id="11-ghi-chu-chu-e-tiep-theo"></span></p>
+<ul>
+<li><a href="#doc-ha-dr">HA/DR</a>: Always On, log shipping; bổ trợ chứ không thay thế backup.</li>
+<li><a href="#doc-security">Security</a>: TDE, quản lý certificate.</li>
+<li><a href="#doc-partitioning">Partitioning</a>: filegroup chỉ đọc, piecemeal restore.</li>
+<li><a href="#doc-monitoring-troubleshooting">Monitoring</a>: cảnh báo backup, <code>suspect_pages</code>, CHECKDB.</li>
+</ul>

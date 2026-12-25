@@ -1,0 +1,1119 @@
+<h1 id="sql-server-architecture-storage-engine">SQL Server Architecture &amp; Storage Engine</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-knowledge">Tổng quan</a> · Học tiếp: <a href="#doc-transactions">Transactions</a>, <a href="#doc-indexing">Indexing</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã đọc <a href="#doc-knowledge">Tổng quan</a>, muốn hiểu dữ liệu nằm trên đĩa và trong RAM thế nào, để chẩn đoán được khi database chậm hoặc log phình.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Vẽ được đường đi của một page từ đĩa vào buffer pool, và từ lúc bị sửa tới lúc được ghi lại.</li>
+<li>Giải thích vì sao một commit bền vững chỉ cần log, và đọc được <code>log_reuse_wait_desc</code> khi log phình.</li>
+<li>Phân loại một sự cố "database chậm" bằng wait stats: chờ CPU, chờ đĩa, hay chờ lock.</li>
+</ol>
+<p>Bài chịu trách nhiệm I03, I04, I07 và một phần I05, I10, I11 trong <a href="#doc-roadmap">ma trận roadmap</a>. Default lấy từ Microsoft Learn bản <strong>SQL Server 2022 (16.x)</strong>. Khi một hành vi đổi theo phiên bản, bài ghi rõ phiên bản đó.</p>
+<p><span id="sql-server-architecture-storage-engine"></span>
+<span id="1-van-e-ma-kien-truc-nay-giai-quyet"></span></p>
+<h2 id="1-van-e-ma-kien-truc-nay-giai-quyet">1. Vấn đề mà kiến trúc này giải quyết</h2>
+<p>Một RDBMS phải làm bốn việc cùng lúc:</p>
+<ol>
+<li>Trả lời nhanh trên dữ liệu lớn hơn RAM nhiều lần.</li>
+<li>Cho hàng nghìn session ghi đồng thời mà không hỏng dữ liệu.</li>
+<li>Không mất transaction đã báo "OK" khi máy sập.</li>
+<li>Khôi phục được về một thời điểm trong quá khứ khi có người xóa nhầm.</li>
+</ol>
+<p>Mỗi thành phần bên dưới tồn tại vì ít nhất một yêu cầu:</p>
+<table>
+<thead>
+<tr>
+<th>Thành phần</th>
+<th>Phục vụ yêu cầu</th>
+<th>Bằng cách</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Page 8 KiB + buffer pool</td>
+<td>1</td>
+<td>Chỉ giữ page hay dùng trong RAM</td>
+</tr>
+<tr>
+<td>Lock manager, row version</td>
+<td>2</td>
+<td>Điều phối ai được đọc, ai được ghi</td>
+</tr>
+<tr>
+<td>Transaction log (WAL) + checkpoint</td>
+<td>3</td>
+<td>Ghi ý định thay đổi trước, ghi page sau</td>
+</tr>
+<tr>
+<td>Log backup, chuỗi LSN</td>
+<td>4</td>
+<td>Giữ đủ lịch sử để phát lại tới một thời điểm</td>
+</tr>
+</tbody>
+</table>
+<p>Khi debug, câu hỏi hữu ích nhất là: <strong>thành phần nào trong chuỗi đang là nút cổ chai?</strong></p>
+<p><span id="2-sqlos-tang-bi-bo-qua-nhieu-nhat"></span></p>
+<h2 id="2-sqlos-ai-uoc-chay-tren-cpu">2. SQLOS: ai được chạy trên CPU</h2>
+<p>SQLOS là lớp trong SQL Server tự lập lịch công việc của mình theo kiểu <strong>hợp tác</strong> (cooperative): một worker chạy tới khi tự nhường chỗ. Hệ điều hành vẫn lập lịch các thread của process như bình thường; SQLOS chỉ quyết định thread nào trong SQL Server được giữ scheduler. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/thread-and-task-architecture-guide?view=sql-server-ver16" target="_blank" rel="noopener">Thread and task architecture</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Khái niệm</th>
+<th>Nghĩa</th>
+<th>Vì sao cần biết</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Scheduler</strong></td>
+<td>Một hàng đợi điều phối, thường ứng với một CPU logic</td>
+<td>MAXDOP và NUMA tính theo scheduler</td>
+</tr>
+<tr>
+<td><strong>Worker</strong></td>
+<td>Thread thực thi công việc</td>
+<td>Hết worker thì request mới chờ wait <code>THREADPOOL</code></td>
+</tr>
+<tr>
+<td><strong>Task</strong></td>
+<td>Một đơn vị công việc của request</td>
+<td>Một query song song có nhiều task</td>
+</tr>
+<tr>
+<td><strong>Yield</strong></td>
+<td>Worker tự nhường scheduler sau một quantum</td>
+<td><code>SOS_SCHEDULER_YIELD</code> nghĩa là đã nhường và đang chờ chạy lại</td>
+</tr>
+</tbody>
+</table>
+<p>Ba trạng thái của một worker giải thích gần hết biểu đồ wait:</p>
+<pre class="highlight"><code class="language-text">RUNNING   → đang chiếm scheduler (dùng CPU)
+SUSPENDED → đang chờ tài nguyên: đọc đĩa, lock, memory grant, mạng
+RUNNABLE  → tài nguyên đã có, đang xếp hàng chờ tới lượt CPU</code></pre>
+<p>Thời gian ở RUNNABLE gọi là <strong>signal wait</strong>. Signal wait cao nghĩa là thiếu CPU. Thời gian ở SUSPENDED là <strong>resource wait</strong>, và tên wait cho biết chờ tài nguyên gì:</p>
+<table>
+<thead>
+<tr>
+<th>Wait</th>
+<th>Đang chờ</th>
+<th>Hướng đi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PAGEIOLATCH_*</code></td>
+<td>Đọc page từ đĩa vào RAM</td>
+<td>Thiếu RAM, đĩa chậm, hoặc query đọc quá nhiều</td>
+</tr>
+<tr>
+<td><code>LCK_M_*</code></td>
+<td>Lock của session khác</td>
+<td><a href="#doc-transactions">Transactions</a></td>
+</tr>
+<tr>
+<td><code>WRITELOG</code></td>
+<td>Ghi log xuống đĩa khi commit</td>
+<td>Mục 7</td>
+</tr>
+<tr>
+<td><code>RESOURCE_SEMAPHORE</code></td>
+<td>Bộ nhớ cho sort/hash (memory grant)</td>
+<td><a href="#doc-query-optimization">Query optimization</a></td>
+</tr>
+<tr>
+<td><code>PAGELATCH_*</code></td>
+<td>Page <strong>đã ở trong RAM</strong> nhưng nhiều thread cùng tranh</td>
+<td>Mục 4.2 và mục 8</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-sql">SELECT
+    SUM(signal_wait_time_ms)                AS SignalWaitMs,   -- chờ CPU
+    SUM(wait_time_ms - signal_wait_time_ms) AS ResourceWaitMs, -- chờ tài nguyên
+    CAST(100.0 * SUM(signal_wait_time_ms) / NULLIF(SUM(wait_time_ms), 0) AS DECIMAL(5,2)) AS SignalPct
+FROM sys.dm_os_wait_stats;</code></pre>
+<p><strong>Dễ nhầm:</strong></p>
+<ul>
+<li><code>sys.dm_os_wait_stats</code> <strong>cộng dồn từ lúc khởi động</strong> (hoặc lần reset gần nhất). Muốn biết chuyện gì xảy ra trong 10 phút vừa qua thì chụp hai lần rồi lấy hiệu. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-objects/sys-dm-os-wait-stats-transact-sql?view=sql-server-ver16" target="_blank" rel="noopener">sys.dm_os_wait_stats</a>.</li>
+<li><code>SOS_SCHEDULER_YIELD</code> cao thường là query quét nhiều dùng nhiều CPU, không phải "worker không chịu nhường".</li>
+<li>Không có ngưỡng phần trăm signal wait chung cho mọi hệ thống. So với baseline của chính hệ đó.</li>
+</ul>
+<p><span id="3-relational-engine-uong-i-cua-mot-query"></span></p>
+<h2 id="3-relational-engine-uong-i-cua-mot-query">3. Relational Engine: đường đi của một query</h2>
+<p><span id="31-bon-buoc-va-buoc-nao-co-the-bo-qua"></span></p>
+<h3 id="31-bon-buoc-va-buoc-nao-uoc-bo-qua">3.1 Bốn bước, và bước nào được bỏ qua</h3>
+<pre class="highlight"><code class="language-text">1. Parse     → kiểm tra cú pháp, tạo cây cú pháp
+2. Algebrize → phân giải tên bảng/cột, kiểm tra quyền, gắn kiểu dữ liệu
+3. Optimize  → sinh nhiều phương án, chọn plan có chi phí ước lượng thấp
+4. Execute   → chạy plan, đọc/ghi qua Storage Engine</code></pre>
+<p>Bước 3 đắt nhất, nên SQL Server cố không làm lại: plan được giữ trong <strong>plan cache</strong>. Lần sau gặp cùng câu query (cùng văn bản, cùng tham số hóa), engine dùng lại plan cũ. Đây vừa là lý do query lặp lại chạy nhanh, vừa là nguồn của lớp sự cố khó nhất: plan tốt cho tham số lần đầu nhưng tệ cho tham số sau (parameter sniffing, xem <a href="#doc-query-optimization">Query optimization</a>).</p>
+<p><span id="32-optimizer-la-cost-based-khong-phai-rule-based"></span></p>
+<h3 id="32-optimizer-chon-theo-chi-phi-uoc-luong">3.2 Optimizer chọn theo chi phí ước lượng</h3>
+<p>Optimizer không tìm plan tốt nhất tuyệt đối. Nó tìm plan <strong>đủ tốt trong thời gian ngắn</strong>, dựa trên:</p>
+<table>
+<thead>
+<tr>
+<th>Đầu vào</th>
+<th>Lấy từ đâu</th>
+<th>Sai khi nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Số dòng ước lượng</td>
+<td>Thống kê (histogram, density)</td>
+<td>Thống kê cũ, dữ liệu lệch, biến cục bộ</td>
+</tr>
+<tr>
+<td>Mô hình chi phí</td>
+<td>Công thức nội bộ về CPU và IO</td>
+<td>Giả định phần cứng chung, không đo máy của bạn</td>
+</tr>
+<tr>
+<td>Index có sẵn</td>
+<td>Metadata</td>
+<td>Thiếu index thì chỉ còn scan</td>
+</tr>
+<tr>
+<td>Compatibility level</td>
+<td>Cấu hình database</td>
+<td>Đổi level là đổi cách ước lượng số dòng</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Estimated cost là đơn vị nội bộ, không phải giây.</strong> Khi tuning, so <strong>số dòng thực tế với số dòng ước lượng</strong> và đọc số đo runtime:</p>
+<pre class="highlight"><code class="language-sql">SET STATISTICS IO, TIME ON;
+SELECT * FROM Sales.Orders WHERE CustomerID = 1;
+-- logical reads  = số page đọc từ buffer pool (ổn định giữa các lần chạy)
+-- physical reads = số page phải đọc từ đĩa (phụ thuộc cache nóng hay lạnh)</code></pre>
+<p><span id="4-storage-engine-page-extent-allocation"></span></p>
+<h2 id="4-page-extent-va-allocation">4. Page, extent và allocation</h2>
+<p><span id="41-page-8kb-la-on-vi-cua-moi-thu"></span>
+<span id="41-data-page-8-kib-va-pham-vi-io"></span></p>
+<h3 id="41-page-8-kib-on-vi-oc-ghi-du-lieu">4.1 Page 8 KiB: đơn vị đọc ghi dữ liệu</h3>
+<p>Data file được chia thành page 8 KiB (8.192 byte). Engine luôn đọc và ghi cả page; một lần IO có thể chở nhiều page liền nhau. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/pages-and-extents-architecture-guide?view=sql-server-ver16" target="_blank" rel="noopener">Pages and extents</a>.</p>
+<pre class="highlight"><code class="language-text">Page 8.192 byte
+├── Header 96 byte     (page id, loại page, LSN lần sửa cuối, chỗ trống…)
+├── Dữ liệu các dòng   (tối đa 8.060 byte cho một dòng in-row)
+└── Slot array ở cuối  (mỗi dòng 2 byte offset, đọc từ cuối lên)</code></pre>
+<p>Một dòng vượt 8.060 byte thì cột độ dài thay đổi bị đẩy ra page riêng (row-overflow). Cột <code>varchar(max)</code>, <code>nvarchar(max)</code>, <code>varbinary(max)</code> lớn nằm ở page LOB.</p>
+<p><strong>Phép tính bằng tay: vì sao seek chỉ đọc 3–4 page.</strong> Clustered index là một B-tree. Page lá chứa dòng dữ liệu; page trung gian chỉ chứa khóa và con trỏ tới page con. Với khóa <code>BIGINT</code>, mỗi mục ở page trung gian khoảng 15 byte (8 byte khóa, 6 byte con trỏ page, 1 byte phần quản lý). Một page trung gian chứa khoảng <strong>500 mục</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Số tầng trung gian</th>
+<th>Số page lá có thể trỏ tới</th>
+<th>Số dòng (150 dòng mỗi page lá)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 (chỉ gốc)</td>
+<td>500</td>
+<td>75.000</td>
+</tr>
+<tr>
+<td>2</td>
+<td>250.000</td>
+<td>37,5 triệu</td>
+</tr>
+<tr>
+<td>3</td>
+<td>125 triệu</td>
+<td>khoảng 19 tỷ</td>
+</tr>
+</tbody>
+</table>
+<p>Bảng 100 triệu dòng cần 2–3 tầng trung gian, nên tìm một <code>OrderID</code> đọc <strong>3–4 page</strong>: gốc, một hai tầng giữa, rồi lá. Quét cả bảng thì đọc khoảng 670.000 page. Đó là khoảng cách giữa seek và scan.</p>
+<p>Các loại page hay xuất hiện trong thông báo lỗi và wait:</p>
+<table>
+<thead>
+<tr>
+<th>Loại</th>
+<th>Chứa gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data</td>
+<td>Dòng của heap, hoặc tầng lá của clustered index</td>
+</tr>
+<tr>
+<td>Index</td>
+<td>Page của B-tree (nonclustered, hoặc tầng trên của clustered)</td>
+</tr>
+<tr>
+<td>LOB / row-overflow</td>
+<td>Dữ liệu lớn và phần tràn của dòng</td>
+</tr>
+<tr>
+<td>PFS</td>
+<td>Mức đầy của từng page trong một dải page</td>
+</tr>
+<tr>
+<td>GAM / SGAM</td>
+<td>Bản đồ extent đã cấp phát</td>
+</tr>
+<tr>
+<td>IAM</td>
+<td>Extent nào thuộc về object nào</td>
+</tr>
+<tr>
+<td>DCM / BCM</td>
+<td>Extent nào đã đổi từ lần full backup gần nhất / từ thao tác bulk</td>
+</tr>
+</tbody>
+</table>
+<p><strong>DCM là cơ chế đằng sau differential backup.</strong> SQL Server không so sánh dữ liệu: nó đọc bitmap "extent nào đã đổi từ lần full backup gần nhất". Vì vậy differential nhanh, nhưng phình dần cho tới lần full backup kế tiếp.</p>
+<p><span id="42-extent-va-tranh-chap-allocation-page"></span></p>
+<h3 id="42-extent-va-tranh-chap-tren-page-cap-phat">4.2 Extent và tranh chấp trên page cấp phát</h3>
+<pre class="highlight"><code class="language-text">Extent = 8 page liên tiếp = 64 KiB
+  Uniform extent: cả 8 page thuộc một object
+  Mixed extent:   chia cho nhiều object nhỏ</code></pre>
+<p>Từ SQL Server 2016, database người dùng và tempdb <strong>cấp phát bằng uniform extent</strong>, trừ 8 page đầu của một chuỗi IAM. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/pages-and-extents-architecture-guide?view=sql-server-ver16" target="_blank" rel="noopener">Pages and extents</a>.</p>
+<p>Cấp phát một page mới phải cập nhật PFS, GAM hoặc SGAM. Khi rất nhiều session cùng tạo và xóa bảng tạm, các page này thành điểm nóng: wait <code>PAGELATCH_UP</code> trên page <code>2:1:1</code> (PFS) hoặc <code>2:1:3</code> (SGAM) của tempdb.</p>
+<p><strong>SQL Server 2022 giảm tranh chấp này:</strong> GAM và SGAM được cập nhật đồng thời (system page latch concurrency enhancements), áp dụng cho mọi database và có lợi nhất cho tempdb. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/databases/tempdb-database?view=sql-server-ver16" target="_blank" rel="noopener">tempdb database</a>.</p>
+<p><strong>Dễ nhầm:</strong> <code>PAGEIOLATCH_*</code> và <code>PAGELATCH_*</code> chỉ khác hai chữ "IO" nhưng là hai vấn đề khác nhau.</p>
+<table>
+<thead>
+<tr>
+<th>Wait</th>
+<th>Page ở đâu</th>
+<th>Cách xử lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PAGEIOLATCH_*</code></td>
+<td>Đang được đọc <strong>từ đĩa</strong></td>
+<td>Thêm RAM, đĩa nhanh hơn, giảm logical reads</td>
+</tr>
+<tr>
+<td><code>PAGELATCH_*</code></td>
+<td><strong>Đã ở RAM</strong>, nhiều thread tranh nhau</td>
+<td>Giảm điểm nóng: thêm file tempdb, đổi thiết kế khóa, bật memory-optimized tempdb metadata</td>
+</tr>
+</tbody>
+</table>
+<p><span id="43-lenh-soi-cau-truc-vat-ly"></span></p>
+<h3 id="43-soi-cau-truc-vat-ly">4.3 Soi cấu trúc vật lý</h3>
+<pre class="highlight"><code class="language-sql">-- Dung lượng theo loại allocation unit (heap và rowstore)
+SELECT au.type_desc,
+       SUM(au.total_pages) * 8 / 1024 AS TotalMB,
+       SUM(au.used_pages)  * 8 / 1024 AS UsedMB
+FROM sys.allocation_units au
+JOIN sys.partitions p
+  ON (au.type IN (1, 3) AND au.container_id = p.hobt_id)     -- IN_ROW, ROW_OVERFLOW
+  OR (au.type = 2       AND au.container_id = p.partition_id) -- LOB
+WHERE p.object_id = OBJECT_ID('Sales.Orders')
+GROUP BY au.type_desc;
+
+-- Số tầng và số page mỗi tầng của index (chế độ DETAILED đọc toàn bộ index, đừng chạy trên bảng lớn giờ cao điểm)
+SELECT index_id, index_level, page_count, record_count
+FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('Sales.Orders'), 1, NULL, 'DETAILED');</code></pre>
+<p>Câu thứ hai là cách kiểm phép tính "3–4 page" ở mục 4.1 trên dữ liệu thật: số dòng trả về chính là số tầng của B-tree. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-allocation-units-transact-sql?view=sql-server-ver16" target="_blank" rel="noopener">sys.allocation_units</a>, <a href="https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-db-index-physical-stats-transact-sql?view=sql-server-ver16" target="_blank" rel="noopener">sys.dm_db_index_physical_stats</a>.</p>
+<p><span id="5-buffer-pool-va-bo-nho"></span></p>
+<h2 id="5-buffer-pool-va-bo-nho">5. Buffer pool và bộ nhớ</h2>
+<p><span id="51-buffer-pool-lam-gi"></span></p>
+<h3 id="51-buffer-pool-lam-gi">5.1 Buffer pool làm gì</h3>
+<pre class="highlight"><code class="language-text">Query cần page P
+   ├── P có trong buffer pool → đọc RAM (logical read)
+   └── P không có            → đọc đĩa vào pool (physical read), rồi đọc RAM
+
+Ghi:
+   UPDATE sửa page trong RAM → page thành "dirty", chưa ghi đĩa
+   Log record của thay đổi phải xuống đĩa TRƯỚC page dirty (WAL)
+   Page dirty được ghi sau, bởi checkpoint hoặc lazy writer</code></pre>
+<table>
+<thead>
+<tr>
+<th>Thành phần</th>
+<th>Vai trò</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Checkpoint</strong></td>
+<td>Định kỳ ghi page dirty xuống data file, để recovery sau sập có ít log phải phát lại</td>
+</tr>
+<tr>
+<td><strong>Lazy writer</strong></td>
+<td>Khi thiếu buffer trống: chọn page ít dùng để bỏ, ghi xuống trước nếu page đó dirty</td>
+</tr>
+<tr>
+<td><strong>Read-ahead</strong></td>
+<td>Đoán trước page sắp cần và đọc sẵn; rất quan trọng với scan lớn</td>
+</tr>
+</tbody>
+</table>
+<p>Database tạo từ SQL Server 2016 trở đi dùng <strong>indirect checkpoint</strong> theo mặc định: engine ghi page dirty liên tục để giữ thời gian recovery quanh mục tiêu <code>TARGET_RECOVERY_TIME</code>, thay vì dồn một đợt ghi lớn. Kiểm tra giá trị thật bằng cột <code>target_recovery_time_in_seconds</code> trong <code>sys.databases</code>. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/logs/database-checkpoints-sql-server?view=sql-server-ver16" target="_blank" rel="noopener">Database checkpoints</a>.</p>
+<p><span id="52-cau-hinh-memory"></span></p>
+<h3 id="52-cau-hinh-bo-nho">5.2 Cấu hình bộ nhớ</h3>
+<p>Mặc định <code>max server memory</code> là <strong>2.147.483.647 MB</strong>, nghĩa là gần như không giới hạn: SQL Server lấy RAM tới khi OS báo thiếu. Microsoft khuyến nghị đặt khoảng <strong>75% RAM còn lại sau các process khác</strong>; từ SQL Server 2019, trình cài trên Windows tự gợi ý một con số. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/server-memory-server-configuration-options?view=sql-server-ver16" target="_blank" rel="noopener">Server memory configuration</a>.</p>
+<pre class="highlight"><code class="language-sql">-- Đang dùng bao nhiêu
+SELECT physical_memory_in_use_kb / 1024 AS MemoryUsedMB,
+       process_physical_memory_low      AS OsSaysMemoryLow
+FROM sys.dm_os_process_memory;
+
+-- Mỗi database đang chiếm bao nhiêu trong buffer pool, bao nhiêu là dirty
+SELECT DB_NAME(database_id) AS DatabaseName,
+       COUNT(*) * 8 / 1024 AS CachedMB,
+       SUM(CASE WHEN is_modified = 1 THEN 1 ELSE 0 END) * 8 / 1024 AS DirtyMB
+FROM sys.dm_os_buffer_descriptors
+GROUP BY database_id
+ORDER BY CachedMB DESC;
+
+-- Đặt giới hạn (ví dụ máy 32 GB, chỉ chạy SQL Server)
+EXEC sp_configure 'show advanced options', 1; RECONFIGURE;
+EXEC sp_configure 'max server memory (MB)', 24576; RECONFIGURE;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Chỉ số</th>
+<th>Ý nghĩa</th>
+<th>Đọc thế nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Page Life Expectancy</td>
+<td>Số giây một page dự kiến còn ở trong pool</td>
+<td>Giá trị tuyệt đối ít nghĩa; <strong>giảm mạnh và kéo dài</strong> mới là tín hiệu</td>
+</tr>
+<tr>
+<td>Memory Grants Pending</td>
+<td>Số query đang chờ bộ nhớ cho sort/hash</td>
+<td>Lớn hơn 0 kéo dài là nghẽn thật</td>
+</tr>
+<tr>
+<td>Buffer cache hit ratio</td>
+<td>Tỉ lệ đọc trúng cache</td>
+<td>Hầu như luôn trên 99%, gần như vô dụng để chẩn đoán</td>
+</tr>
+</tbody>
+</table>
+<p>Ngoài buffer pool, hai vùng nhớ hay gây chuyện:</p>
+<ul>
+<li><strong>Plan cache:</strong> nhiều câu SQL ad-hoc không tham số hóa làm plan cache phình, đẩy page dữ liệu ra khỏi RAM.</li>
+<li><strong>Memory grant:</strong> sort và hash xin bộ nhớ trước khi chạy. Xin quá nhiều thì query khác xếp hàng (<code>RESOURCE_SEMAPHORE</code>); xin quá ít thì tràn xuống tempdb (spill).</li>
+</ul>
+<p><strong>Dễ nhầm:</strong> SQL Server giữ RAM đã lấy và không trả lại ngay khi rảnh. "SQL Server dùng 95% RAM" trên một máy chỉ chạy SQL Server là bình thường. Vấn đề là khi OS hoặc process khác <strong>thiếu</strong> RAM.</p>
+<p><span id="6-data-file-filegroup-va-cach-bo-tri"></span></p>
+<h2 id="6-data-file-filegroup-va-autogrowth">6. Data file, filegroup và autogrowth</h2>
+<table>
+<thead>
+<tr>
+<th>Đuôi file</th>
+<th>Là gì</th>
+<th>Số lượng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.mdf</code></td>
+<td>Primary data file</td>
+<td>Đúng 1</td>
+</tr>
+<tr>
+<td><code>.ndf</code></td>
+<td>Secondary data file</td>
+<td>0 tới n</td>
+</tr>
+<tr>
+<td><code>.ldf</code></td>
+<td>Transaction log</td>
+<td>1 là đủ; thêm file log <strong>không</strong> tăng tốc vì log ghi tuần tự</td>
+</tr>
+</tbody>
+</table>
+<p>Filegroup là nhóm data file, và là đơn vị đặt bảng, index hay partition. Lý do thật để dùng nhiều filegroup, theo giá trị thực tế:</p>
+<ol>
+<li><strong>Piecemeal restore:</strong> khôi phục filegroup quan trọng trước, đưa database online sớm (<a href="#doc-backup-recovery">Backup</a>).</li>
+<li><strong>Tách dữ liệu nóng và lạnh</strong> lên đĩa khác nhau qua partition (<a href="#doc-partitioning">Partitioning</a>).</li>
+<li>Chia IO qua nhiều volume. Lợi ích này nhỏ dần trên NVMe/SAN hiện đại.</li>
+</ol>
+<p><span id="61-autogrowth-cau-hinh-mac-inh-luon-can-sua"></span></p>
+<h3 id="61-autogrowth-va-instant-file-initialization">6.1 Autogrowth và Instant File Initialization</h3>
+<pre class="highlight"><code class="language-sql">ALTER DATABASE SalesDB MODIFY FILE (NAME = 'SalesDB_Data1', FILEGROWTH = 1GB);   -- MB cố định, không %</code></pre>
+<p>Khi file grow, phần mới phải được ghi số 0 (zero-out) trước khi dùng, trừ khi có <strong>Instant File Initialization (IFI)</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>IFI trên SQL Server 2022</th>
+<th>Nguồn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data file</td>
+<td>Có, nếu tài khoản service có quyền <em>Perform volume maintenance tasks</em> trên Windows</td>
+<td><a href="https://learn.microsoft.com/en-us/sql/relational-databases/databases/database-instant-file-initialization?view=sql-server-ver16" target="_blank" rel="noopener">IFI</a></td>
+</tr>
+<tr>
+<td>Log file, mỗi lần grow <strong>≤ 64 MB</strong></td>
+<td><strong>Có</strong>, mọi edition, không cần quyền trên (mới từ 2022)</td>
+<td>như trên</td>
+</tr>
+<tr>
+<td>Log file, mỗi lần grow &gt; 64 MB</td>
+<td>Không: phải zero-out, session chờ trong lúc đó</td>
+<td>như trên</td>
+</tr>
+</tbody>
+</table>
+<p>Database mới có autogrowth mặc định 64 MB cho cả data và log (lab L2 xác nhận trên 2022 CU28).</p>
+<p><strong>Dễ nhầm:</strong></p>
+<ul>
+<li>"Log luôn phải zero-out" đúng tới SQL Server 2019, <strong>sai từ 2022</strong> với bước grow ≤ 64 MB.</li>
+<li>Trên Linux, cột <code>instant_file_initialization_enabled</code> của <code>sys.dm_server_services</code> trả <code>N</code> (lab L0), trong khi error log lúc khởi động ghi <code>Database Instant File Initialization: enabled</code> (lab L3). Trên Linux, tin error log, không tin cột DMV đó.</li>
+<li>Growth theo phần trăm làm mỗi lần grow lớn dần và khó đoán thời điểm; growth quá nhỏ làm grow liên tục.</li>
+</ul>
+<p><span id="7-transaction-log-trai-tim-cua-durability"></span></p>
+<h2 id="7-transaction-log-noi-quyet-inh-o-ben">7. Transaction log: nơi quyết định độ bền</h2>
+<p><span id="71-write-ahead-logging"></span></p>
+<h3 id="71-write-ahead-logging">7.1 Write-Ahead Logging</h3>
+<pre class="highlight"><code class="language-text">Quy tắc WAL: log record của một thay đổi phải xuống đĩa TRƯỚC page dữ liệu tương ứng.
+Fully durable COMMIT: chờ log của transaction xuống đĩa rồi mới trả "OK".
+Delayed durable COMMIT: trả "OK" trước; log được ghi khi buffer đầy hoặc có sự kiện flush.
+
+Mỗi log record có LSN (Log Sequence Number) tăng dần.
+LSN dùng cho: crash recovery, log backup, restore tới thời điểm, CDC, Always On, replication.</code></pre>
+<p>Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-log-architecture-and-management-guide?view=sql-server-ver16" target="_blank" rel="noopener">Transaction log architecture</a>, <a href="https://learn.microsoft.com/en-us/sql/relational-databases/logs/control-transaction-durability?view=sql-server-ver16" target="_blank" rel="noopener">Control transaction durability</a>.</p>
+<p>Hệ quả cho hiệu năng: mỗi commit bền vững chờ một lần ghi log. Nhiều session commit cùng lúc được gom vào chung một lần ghi, nên throughput cao hơn số lần ghi. Khi <code>WRITELOG</code> nổi bật, đo cùng lúc độ trễ ghi của file log (<code>sys.dm_io_virtual_file_stats</code>) và số commit mỗi giây trước khi kết luận "đĩa log chậm". Ứng dụng commit từng dòng một là nguyên nhân hay gặp không kém.</p>
+<p><span id="72-vlf-cau-truc-ben-trong-log"></span></p>
+<h3 id="72-vlf-va-ly-do-log-khong-uoc-tai-dung">7.2 VLF và lý do log không được tái dùng</h3>
+<p>File log không phải một khối liền. Nó chia thành các <strong>Virtual Log File (VLF)</strong>. Log được ghi vòng tròn: VLF nào không còn ai cần thì được tái dùng ("truncate" log, file không nhỏ đi).</p>
+<p>Số VLF tạo ra phụ thuộc kích thước mỗi lần grow. Microsoft Learn ghi: từ SQL Server 2022, mỗi lần grow <strong>≤ 64 MB tạo 1 VLF</strong>; ngoài ra theo quy tắc từ bản 2014 (grow nhỏ hơn 1/8 kích thước log thì 1 VLF; nếu không thì dưới 64 MB 4 VLF, 64 MB tới 1 GB 8 VLF, trên 1 GB 16 VLF). Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-log-architecture-and-management-guide?view=sql-server-ver16" target="_blank" rel="noopener">Transaction log architecture</a>.</p>
+<p><strong>Số đo khác tài liệu (lab L3, L3b, SQL Server 2022 CU28 16.0.4335.5 trên Linux):</strong></p>
+<table>
+<thead>
+<tr>
+<th>Lần grow</th>
+<th>Log trước đó</th>
+<th>VLF mới tạo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>+64 MB (autogrowth, 4 lần liên tiếp)</td>
+<td>8 MB rồi lớn dần</td>
+<td><strong>4 VLF × 16 MB</strong> mỗi lần</td>
+</tr>
+<tr>
+<td>+64 MB (grow tay)</td>
+<td>8 MB</td>
+<td><strong>4 VLF × 16 MB</strong></td>
+</tr>
+<tr>
+<td>+32 MB</td>
+<td>72 MB</td>
+<td>4 VLF × 8 MB</td>
+</tr>
+<tr>
+<td>+64 MB</td>
+<td>104 MB</td>
+<td>4 VLF × 16 MB</td>
+</tr>
+<tr>
+<td>+1.024 MB</td>
+<td>168 MB</td>
+<td>8 VLF × 128 MB</td>
+</tr>
+<tr>
+<td>+64 MB</td>
+<td>1.192 MB (64 MB nhỏ hơn 1/8)</td>
+<td><strong>1 VLF</strong> × 64 MB</td>
+</tr>
+</tbody>
+</table>
+<p>Lần chạy lại r9 cho cùng kết quả (log 4 VLF lúc tạo, 20 VLF sau các lần grow 64 MB), và sau khi có full backup thì <code>log_reuse_wait_desc</code> = <code>LOG_BACKUP</code>, đúng với bảng chẩn đoán bên dưới. Trên build này, grow ≤ 64 MB <strong>không</strong> tạo 1 VLF như tài liệu viết; kết quả khớp quy tắc từ bản 2014 (với 64 MB rơi vào nhóm "4 VLF"). Chưa rõ quy tắc mới áp dụng trong điều kiện nào; khi cần con số chắc chắn, đo trên đúng instance của bạn bằng <code>sys.dm_db_log_info</code>.</p>
+<p>Hàng nghìn VLF làm chậm khởi động database, log backup và recovery. Cách phòng không phụ thuộc vào chi tiết trên: <strong>đặt sẵn kích thước log đủ dùng</strong>, để log hiếm khi phải grow.</p>
+<pre class="highlight"><code class="language-sql">-- Số VLF mỗi database
+SELECT DB_NAME(database_id) AS DbName, COUNT(*) AS VlfCount,
+       SUM(CASE WHEN vlf_active = 1 THEN 1 ELSE 0 END) AS ActiveVlf
+FROM sys.dm_db_log_info(NULL)
+GROUP BY database_id
+ORDER BY VlfCount DESC;
+
+-- Vì sao log chưa được tái dùng
+SELECT name, recovery_model_desc, log_reuse_wait_desc
+FROM sys.databases;</code></pre>
+<p><code>log_reuse_wait_desc</code> là cột chẩn đoán quan trọng nhất khi log phình:</p>
+<table>
+<thead>
+<tr>
+<th>Giá trị</th>
+<th>Nghĩa</th>
+<th>Xử lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LOG_BACKUP</code></td>
+<td>FULL hoặc BULK_LOGGED, chưa có log backup mới</td>
+<td>Chạy <code>BACKUP LOG</code>, lập lịch định kỳ</td>
+</tr>
+<tr>
+<td><code>ACTIVE_TRANSACTION</code></td>
+<td>Có transaction mở rất lâu</td>
+<td>Tìm và xử lý transaction đó (<a href="#doc-transactions--5-blocking-tim-root-blocker-roi-moi-sua">Transactions §5</a>)</td>
+</tr>
+<tr>
+<td><code>AVAILABILITY_REPLICA</code></td>
+<td>Replica của Always On chưa nhận hoặc chưa redo kịp</td>
+<td><a href="#doc-ha-dr">HA/DR</a></td>
+</tr>
+<tr>
+<td><code>REPLICATION</code></td>
+<td>Log reader (replication hoặc CDC) chưa đọc tới</td>
+<td>Kiểm tra agent hoặc capture job của CDC</td>
+</tr>
+<tr>
+<td><code>NOTHING</code></td>
+<td>Log tái dùng được</td>
+<td>Log lớn vì đã từng cần lớn</td>
+</tr>
+</tbody>
+</table>
+<p>Sửa tình trạng quá nhiều VLF là việc làm một lần trong cửa sổ bảo trì: <code>BACKUP LOG</code>, <code>DBCC SHRINKFILE</code> log về nhỏ, rồi grow lại một lần tới kích thước mục tiêu. <strong>Shrink log định kỳ theo lịch là anti-pattern:</strong> nó tạo vòng shrink rồi grow, và sinh thêm VLF.</p>
+<p><span id="73-recovery-model-va-y-nghia-van-hanh"></span></p>
+<h3 id="73-recovery-model-quyet-inh-khi-nao-log-uoc-don">7.3 Recovery model quyết định khi nào log được dọn</h3>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Log backup</th>
+<th>Restore tới một thời điểm</th>
+<th>Log được tái dùng khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SIMPLE</td>
+<td>Không có</td>
+<td>Không</td>
+<td>Sau checkpoint</td>
+</tr>
+<tr>
+<td>FULL</td>
+<td>Bắt buộc phải có lịch</td>
+<td>Có</td>
+<td>Sau log backup</td>
+</tr>
+<tr>
+<td>BULK_LOGGED</td>
+<td>Có</td>
+<td>Không, với khoảng chứa thao tác bulk</td>
+<td>Sau log backup</td>
+</tr>
+</tbody>
+</table>
+<p>Database mới lấy recovery model của database <code>model</code>. Cạm bẫy hay gặp nhất: database ở FULL nhưng <strong>không có</strong> job <code>BACKUP LOG</code>. Log tăng tới khi hết đĩa, rồi database dừng nhận ghi. Đây là sự cố phòng được hoàn toàn.</p>
+<p><span id="74-accelerated-database-recovery-adr"></span></p>
+<h3 id="74-accelerated-database-recovery-adr">7.4 Accelerated Database Recovery (ADR)</h3>
+<p>ADR (có từ SQL Server 2019, mặc định <strong>tắt</strong> trên SQL Server 2022 cài trên máy) đổi cách rollback và recovery. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/accelerated-database-recovery-concepts?view=sql-server-ver16" target="_blank" rel="noopener">ADR concepts</a>.</p>
+<ul>
+<li>Bản cũ của dòng được giữ trong <strong>persistent version store (PVS)</strong> nằm ngay trong database, thay vì phải đọc ngược log để hoàn tác.</li>
+<li>Rollback một transaction lớn gần như tức thì; recovery sau sập có thời gian ổn định.</li>
+<li><strong>Log được tái dùng ngay cả khi có transaction rất dài</strong> (aggressive log truncation), xử lý đúng ca <code>ACTIVE_TRANSACTION</code>.</li>
+<li>Cái giá: PVS chiếm chỗ trong database, và việc ghi PVS cũng sinh log, nên lượng log và log backup có thể tăng rõ với tải ghi nặng.</li>
+</ul>
+<pre class="highlight"><code class="language-sql">ALTER DATABASE SalesDB SET ACCELERATED_DATABASE_RECOVERY = ON;</code></pre>
+<p><strong>Bản 2025:</strong> Optimized Locking của SQL Server 2025 yêu cầu ADR. Xem <a href="#doc-transactions--9-optimized-locking-sql-server-2025">Transactions §9</a>.</p>
+<p><span id="8-tempdb-tai-nguyen-dung-chung-de-thanh-iem-nghen"></span></p>
+<h2 id="8-tempdb-tai-nguyen-dung-chung-de-thanh-iem-nghen">8. tempdb: tài nguyên dùng chung dễ thành điểm nghẽn</h2>
+<p>tempdb được tạo lại mỗi lần instance khởi động và dùng chung cho mọi database:</p>
+<table>
+<thead>
+<tr>
+<th>Ai dùng tempdb</th>
+<th>Ví dụ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Object của người dùng</td>
+<td>Bảng <code>#temp</code>, table variable, table-valued parameter</td>
+</tr>
+<tr>
+<td>Object nội bộ</td>
+<td>Sort và hash tràn ra đĩa, spool, cursor</td>
+</tr>
+<tr>
+<td>Version store</td>
+<td>RCSI, SNAPSHOT, online index rebuild, trigger, MARS</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong> khi database bật ADR, bản cũ của dòng trong database đó (kể cả cho RCSI) đi vào <strong>PVS trong chính database</strong>, không vào tempdb. Theo dõi version store phải nhìn đúng nơi.</p>
+<pre class="highlight"><code class="language-sql">-- tempdb đang bị chiếm bởi loại gì
+SELECT SUM(unallocated_extent_page_count)       * 8 / 1024 AS FreeMB,
+       SUM(user_object_reserved_page_count)     * 8 / 1024 AS UserObjectsMB,
+       SUM(internal_object_reserved_page_count) * 8 / 1024 AS InternalMB,
+       SUM(version_store_reserved_page_count)   * 8 / 1024 AS VersionStoreMB
+FROM tempdb.sys.dm_db_file_space_usage;
+
+-- Session nào đang chiếm nhiều nhất
+SELECT s.session_id, s.login_name, s.program_name,
+       su.user_objects_alloc_page_count     * 8 / 1024 AS UserObjMB,
+       su.internal_objects_alloc_page_count * 8 / 1024 AS InternalMB
+FROM tempdb.sys.dm_db_session_space_usage su
+JOIN sys.dm_exec_sessions s ON su.session_id = s.session_id
+WHERE su.user_objects_alloc_page_count + su.internal_objects_alloc_page_count &gt; 0
+ORDER BY UserObjMB + InternalMB DESC;</code></pre>
+<p><span id="81-cau-hinh-tempdb"></span></p>
+<h3 id="81-cau-hinh-tempdb">8.1 Cấu hình tempdb</h3>
+<ol>
+<li><strong>Số data file</strong> bằng số CPU logic, tối đa 8 khi bắt đầu; chỉ thêm khi vẫn đo được tranh chấp. Trình cài đặt từ SQL Server 2016 đã đặt sẵn theo cách này.</li>
+<li>Các data file <strong>cùng kích thước và cùng bước grow</strong>, vì cơ chế proportional fill chỉ chia đều khi các file bằng nhau.</li>
+<li>Đặt sẵn kích thước đủ lớn để không phải grow giờ cao điểm.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân</th>
+<th>Cách chữa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PAGELATCH_UP</code> trên <code>2:1:1</code>, <code>2:1:3</code></td>
+<td>Tranh chấp PFS/SGAM khi tạo xóa nhiều object tạm</td>
+<td>Thêm hoặc cân lại data file; SQL Server 2022 đã giảm tranh chấp GAM/SGAM</td>
+</tr>
+<tr>
+<td><code>PAGELATCH_*</code> trên page metadata hệ thống</td>
+<td>Tranh chấp metadata của object tạm</td>
+<td><code>ALTER SERVER CONFIGURATION SET MEMORY_OPTIMIZED TEMPDB_METADATA = ON</code> (cần restart)</td>
+</tr>
+<tr>
+<td>tempdb đầy vì version store</td>
+<td>Transaction đọc rất dài dưới RCSI/SNAPSHOT</td>
+<td>Xem <a href="#doc-transactions--8-version-store-cho-o-va-khi-no-ay">Transactions §8</a></td>
+</tr>
+</tbody>
+</table>
+<p><span id="9-row-format-kieu-du-lieu-va-compression"></span></p>
+<h2 id="9-row-format-kieu-du-lieu-va-nen">9. Row format, kiểu dữ liệu và nén</h2>
+<p><span id="91-row-nam-tren-page-nhu-the-nao"></span></p>
+<h3 id="91-mot-dong-nam-tren-page-the-nao">9.1 Một dòng nằm trên page thế nào</h3>
+<pre class="highlight"><code class="language-text">[status 2 byte][độ dài phần cố định][các cột cố định độ dài]
+[số cột][null bitmap][số cột thay đổi độ dài][mảng offset][các cột thay đổi độ dài]</code></pre>
+<p>Hệ quả thực dụng:</p>
+<ul>
+<li>Cột cố định độ dài luôn tốn đủ chỗ, kể cả khi NULL. <code>CHAR(50)</code> chứa <code>'a'</code> vẫn tốn 50 byte.</li>
+<li>Thêm cột hoặc làm dòng dài ra có thể gây <strong>page split</strong>: page đầy, phải chia đôi, sinh thêm IO và log.</li>
+<li><code>NVARCHAR</code> tốn 2 byte mỗi ký tự trong dải thông dụng. Từ SQL Server 2019 có collation UTF-8 cho <code>VARCHAR</code>, tiết kiệm chỗ với dữ liệu chủ yếu là ASCII.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Kiểu</th>
+<th>Kích thước</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INT</code> / <code>BIGINT</code></td>
+<td>4 / 8 byte</td>
+<td>Hợp làm khóa</td>
+</tr>
+<tr>
+<td><code>VARCHAR(n)</code> / <code>NVARCHAR(n)</code></td>
+<td>dữ liệu + 2 byte</td>
+<td>Mặc định hợp lý cho chuỗi</td>
+</tr>
+<tr>
+<td><code>DATETIME2(p)</code></td>
+<td>6–8 byte</td>
+<td>Dùng thay <code>DATETIME</code> cho thiết kế mới</td>
+</tr>
+<tr>
+<td><code>DECIMAL(p,s)</code></td>
+<td>5–17 byte</td>
+<td>Dùng cho tiền; không dùng <code>FLOAT</code></td>
+</tr>
+<tr>
+<td><code>UNIQUEIDENTIFIER</code></td>
+<td>16 byte</td>
+<td>Làm clustered key gây page split, xem <a href="#doc-indexing">Indexing</a></td>
+</tr>
+<tr>
+<td><code>ROWVERSION</code></td>
+<td>8 byte</td>
+<td>Số tăng dần cho optimistic concurrency, không phải thời gian</td>
+</tr>
+</tbody>
+</table>
+<p><span id="92-compression"></span></p>
+<h3 id="92-nen">9.2 Nén</h3>
+<pre class="highlight"><code class="language-sql">EXEC sp_estimate_data_compression_savings 'Sales', 'Orders', NULL, NULL, 'PAGE';   -- ước lượng trước
+ALTER TABLE Sales.Orders REBUILD WITH (DATA_COMPRESSION = PAGE);</code></pre>
+<table>
+<thead>
+<tr>
+<th>Mức</th>
+<th>Làm gì</th>
+<th>Hợp với</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ROW</td>
+<td>Lưu số cố định độ dài theo độ dài thật, bỏ padding</td>
+<td>Bảng OLTP sửa nhiều</td>
+</tr>
+<tr>
+<td>PAGE</td>
+<td>ROW, cộng tiền tố và từ điển trong phạm vi một page</td>
+<td>Bảng lớn, ít sửa, hệ nghẽn IO</td>
+</tr>
+</tbody>
+</table>
+<p>Nén đổi CPU lấy IO và RAM: cùng lượng RAM chứa được nhiều dòng hơn. Trên hệ đã nghẽn CPU, nén có thể làm tệ hơn. Luôn đo <code>logical reads</code> và CPU time trước và sau. Với phân tích, columnstore nén tốt hơn hẳn, xem <a href="#doc-indexing">Indexing</a>.</p>
+<h2 id="10-vi-sao-thiet-ke-nhu-vay">10. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Microsoft công bố</th>
+<th>Suy luận của tác giả (chưa có nguồn công bố)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ghi log trước, page sau</td>
+<td>WAL bảo đảm recovery làm lại được mọi thay đổi đã commit (<a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-log-architecture-and-management-guide?view=sql-server-ver16" target="_blank" rel="noopener">log guide</a>)</td>
+<td>Ghi tuần tự vào log rẻ hơn ghi ngẫu nhiên nhiều page, nên commit nhanh mà vẫn bền</td>
+</tr>
+<tr>
+<td>Lập lịch hợp tác trong SQLOS</td>
+<td>Worker tự nhường theo quantum (<a href="https://learn.microsoft.com/en-us/sql/relational-databases/thread-and-task-architecture-guide?view=sql-server-ver16" target="_blank" rel="noopener">thread guide</a>)</td>
+<td>Ít chuyển ngữ cảnh hơn so với để OS ngắt bất kỳ lúc nào; đổi lại một worker không nhường sẽ làm treo scheduler</td>
+</tr>
+<tr>
+<td>Cache plan</td>
+<td>Tránh tốn chi phí biên dịch lặp lại</td>
+<td>Đánh cược rằng dữ liệu và tham số không đổi nhiều; parameter sniffing là giá của cược đó</td>
+</tr>
+<tr>
+<td>GAM/SGAM cập nhật đồng thời (2022)</td>
+<td>Giảm latch khi cấp phát (<a href="https://learn.microsoft.com/en-us/sql/relational-databases/databases/tempdb-database?view=sql-server-ver16" target="_blank" rel="noopener">tempdb</a>)</td>
+<td>Phản hồi việc nhiều hệ phải "thêm file tempdb" chỉ để né một latch</td>
+</tr>
+<tr>
+<td>ADR dùng PVS trong database</td>
+<td>Rollback và recovery thời gian ổn định (<a href="https://learn.microsoft.com/en-us/sql/relational-databases/accelerated-database-recovery-concepts?view=sql-server-ver16" target="_blank" rel="noopener">ADR</a>)</td>
+<td>Đổi chỗ lưu và lượng log lấy thời gian phục hồi dự đoán được</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-sap-may-o-tung-chang-thi-sao">11. Sập máy ở từng chặng thì sao</h2>
+<table>
+<thead>
+<tr>
+<th>Thời điểm sập</th>
+<th>Sau khi khởi động lại</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đang sửa page trong RAM, chưa commit</td>
+<td>Thay đổi biến mất; nếu page dirty đã lỡ được ghi xuống, recovery hoàn tác (undo) theo log</td>
+</tr>
+<tr>
+<td>Commit fully durable đã trả "OK", page chưa xuống data file</td>
+<td>Recovery làm lại (redo) từ log: thay đổi còn</td>
+</tr>
+<tr>
+<td>Commit delayed durable đã trả "OK", log chưa flush</td>
+<td><strong>Có thể mất</strong> thay đổi đã báo "OK"</td>
+</tr>
+<tr>
+<td>Đang checkpoint dở</td>
+<td>Recovery bắt đầu từ checkpoint hoàn chỉnh gần nhất; không mất gì đã commit</td>
+</tr>
+<tr>
+<td>File log hỏng hoặc mất</td>
+<td>Mất khả năng recovery bình thường; phải restore từ backup. Vì vậy log cần đĩa tin cậy và backup riêng</td>
+</tr>
+</tbody>
+</table>
+<p><span id="10-compare-vi-tri-cua-sql-server-so-voi-engine-khac"></span></p>
+<h2 id="12-so-voi-engine-khac">12. So với engine khác</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>SQL Server</th>
+<th>PostgreSQL</th>
+<th>Oracle</th>
+<th>MySQL (InnoDB)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kích thước page</td>
+<td>8 KiB</td>
+<td>8 KiB</td>
+<td>8 KiB (mặc định)</td>
+<td>16 KiB</td>
+</tr>
+<tr>
+<td>Vùng cache chính</td>
+<td>Buffer pool</td>
+<td>Shared buffers (+ OS cache)</td>
+<td>Buffer cache trong SGA</td>
+<td>Buffer pool</td>
+</tr>
+<tr>
+<td>Log bền vững</td>
+<td>Transaction log <code>.ldf</code></td>
+<td>WAL</td>
+<td>Redo log</td>
+<td>Redo log</td>
+</tr>
+<tr>
+<td>Bản cũ của dòng</td>
+<td>tempdb version store, hoặc PVS (ADR)</td>
+<td>Ngay trong bảng, dọn bằng VACUUM</td>
+<td>UNDO tablespace</td>
+<td>Undo log</td>
+</tr>
+<tr>
+<td>Không gian tạm</td>
+<td>tempdb dùng chung cả instance</td>
+<td>File tạm theo session</td>
+<td>TEMP tablespace</td>
+<td>Thư mục tạm</td>
+</tr>
+<tr>
+<td>Nhóm dung lượng</td>
+<td>Filegroup</td>
+<td>Tablespace</td>
+<td>Tablespace</td>
+<td>Tablespace</td>
+</tr>
+</tbody>
+</table>
+<p><span id="11-trade-offs-can-quyet-inh-co-y-thuc"></span></p>
+<h2 id="13-trade-off-can-quyet-inh-co-y-thuc">13. Trade-off cần quyết định có ý thức</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Được</th>
+<th>Mất</th>
+<th>Cách chọn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max server memory</code> cao</td>
+<td>Ít đọc đĩa</td>
+<td>OS và process khác thiếu RAM</td>
+<td>Chừa cho OS, rồi theo dõi PLE và Memory Grants Pending</td>
+</tr>
+<tr>
+<td>Nhiều data file tempdb</td>
+<td>Giảm tranh chấp cấp phát</td>
+<td>Phải giữ các file bằng nhau</td>
+<td>Bắt đầu bằng số CPU (tối đa 8), thêm khi còn đo được tranh chấp</td>
+</tr>
+<tr>
+<td>Nén PAGE</td>
+<td>Ít IO, cache hiệu quả hơn</td>
+<td>Tốn CPU</td>
+<td>Bảng lớn ít sửa, hệ nghẽn IO</td>
+</tr>
+<tr>
+<td>Nhiều filegroup</td>
+<td>Piecemeal restore, tách dữ liệu nóng lạnh</td>
+<td>Backup và restore phức tạp hơn</td>
+<td>Khi thật sự cần một trong hai</td>
+</tr>
+<tr>
+<td>Bật ADR</td>
+<td>Rollback nhanh, log tái dùng được dù transaction dài</td>
+<td>Tốn chỗ cho PVS, log nhiều hơn</td>
+<td>Có transaction dài, cần recovery ổn định, hoặc cần Optimized Locking (2025)</td>
+</tr>
+<tr>
+<td>BULK_LOGGED khi nạp dữ liệu</td>
+<td>Log nhỏ hơn nhiều</td>
+<td>Mất khả năng restore tới một thời điểm trong khoảng đó</td>
+<td>Chỉ trong cửa sổ nạp, có log backup ngay trước và sau</td>
+</tr>
+<tr>
+<td>Delayed durability</td>
+<td>Commit nhanh hơn, ít tranh log</td>
+<td>Có thể mất commit đã báo "OK"</td>
+<td>Chỉ cho dữ liệu chấp nhận mất (log, telemetry)</td>
+</tr>
+</tbody>
+</table>
+<p><span id="12-real-world-triage-15-phut-au"></span></p>
+<h2 id="14-triage-15-phut-au-khi-database-cham">14. Triage 15 phút đầu khi "database chậm"</h2>
+<pre class="highlight"><code class="language-sql">-- 1. Đang chạy gì, đang chờ gì
+SELECT r.session_id, r.status, r.wait_type, r.wait_time, r.blocking_session_id,
+       r.cpu_time, r.logical_reads, r.command,
+       SUBSTRING(t.text, (r.statement_start_offset / 2) + 1, 200) AS Stmt
+FROM sys.dm_exec_requests r
+CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t
+WHERE r.session_id &lt;&gt; @@SPID
+ORDER BY r.cpu_time DESC;
+
+-- 2. Độ trễ IO theo file (tách data và log)
+SELECT DB_NAME(vfs.database_id) AS DbName, mf.name, mf.type_desc,
+       vfs.num_of_reads, vfs.num_of_writes,
+       vfs.io_stall_read_ms  / NULLIF(vfs.num_of_reads, 0)  AS AvgReadMs,
+       vfs.io_stall_write_ms / NULLIF(vfs.num_of_writes, 0) AS AvgWriteMs
+FROM sys.dm_io_virtual_file_stats(NULL, NULL) vfs
+JOIN sys.master_files mf ON vfs.database_id = mf.database_id AND vfs.file_id = mf.file_id
+ORDER BY vfs.io_stall_read_ms + vfs.io_stall_write_ms DESC;</code></pre>
+<p>Wait stats tích lũy theo cửa sổ (chụp hai lần, lấy hiệu) có script ở <a href="#doc-monitoring-troubleshooting">Monitoring</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Wait nổi bật</th>
+<th>Kết luận sơ bộ</th>
+<th>Đi tiếp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PAGEIOLATCH_SH/EX</code></td>
+<td>Thiếu RAM hoặc đĩa đọc chậm</td>
+<td>Mục 5, và giảm logical reads của query nặng</td>
+</tr>
+<tr>
+<td><code>WRITELOG</code></td>
+<td>Đĩa log chậm, hoặc commit quá dày</td>
+<td>Mục 7.1</td>
+</tr>
+<tr>
+<td><code>LCK_M_*</code></td>
+<td>Blocking</td>
+<td><a href="#doc-transactions--5-blocking-tim-root-blocker-roi-moi-sua">Transactions §5</a></td>
+</tr>
+<tr>
+<td><code>RESOURCE_SEMAPHORE</code></td>
+<td>Tranh memory grant</td>
+<td><a href="#doc-query-optimization">Query optimization</a></td>
+</tr>
+<tr>
+<td><code>CXPACKET</code> / <code>CXCONSUMER</code></td>
+<td>Song song lệch; thường là hệ quả, không phải gốc</td>
+<td>MAXDOP, cost threshold, ước lượng số dòng</td>
+</tr>
+<tr>
+<td><code>SOS_SCHEDULER_YIELD</code></td>
+<td>Áp lực CPU</td>
+<td>Giảm CPU của query nặng nhất</td>
+</tr>
+<tr>
+<td><code>PAGELATCH_UP</code> trên tempdb</td>
+<td>Tranh chấp cấp phát tempdb</td>
+<td>Mục 8</td>
+</tr>
+<tr>
+<td><code>THREADPOOL</code></td>
+<td>Hết worker, thường do blocking lan rộng</td>
+<td>Xử lý blocking trước; đừng tăng max worker threads</td>
+</tr>
+</tbody>
+</table>
+<p><span id="13-checklist-cau-hinh-instance-moi"></span></p>
+<h2 id="15-checklist-cau-hinh-instance-moi">15. Checklist cấu hình instance mới</h2>
+<pre class="highlight"><code class="language-text">Bộ nhớ và CPU
+□ max server memory đặt rõ, chừa phần cho OS
+□ MAXDOP chọn theo số core mỗi NUMA node (trình cài từ 2019 gợi ý sẵn trên Windows)
+□ cost threshold for parallelism xem lại (mặc định 5) dựa trên phép đo
+
+Lưu trữ
+□ Data, log, tempdb tách volume nếu hạ tầng cho phép
+□ IFI cho data file (Windows: quyền Perform volume maintenance tasks)
+□ Autogrowth theo MB cố định; log để bước 64 MB trên 2022
+□ tempdb: nhiều file bằng nhau, đặt sẵn kích thước
+
+Độ bền và phục hồi
+□ Recovery model đúng ý định; FULL thì có job BACKUP LOG
+□ PAGE_VERIFY CHECKSUM; backup WITH CHECKSUM
+□ DBCC CHECKDB có lịch và có cảnh báo
+
+Quan sát
+□ Query Store bật (mặc định cho database mới trên 2022)
+□ Baseline wait stats và độ trễ file thu theo chu kỳ
+□ Cảnh báo: log_reuse_wait khác NOTHING quá lâu, backup trễ, suspect_pages</code></pre>
+<p><span id="15-tu-giang-va-quyet-inh-tu-state"></span></p>
+<h2 id="16-tu-giai-thich-theo-feynman">16. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Bảng 100 triệu dòng, khóa <code>BIGINT</code>. Không chạy query, dự đoán một <code>WHERE OrderID = 42</code> đọc bao nhiêu page, và cách kiểm lại dự đoán đó.</li>
+<li><code>PAGEIOLATCH_SH</code> và <code>PAGELATCH_EX</code> cùng cao. Hai cái này nói về hai vấn đề nào?</li>
+<li>Log 50 GB, <code>log_reuse_wait_desc = LOG_BACKUP</code>. Bạn chạy <code>DBCC SHRINKFILE</code> ngay. Chuyện gì xảy ra?</li>
+<li>Trên SQL Server 2022, đặt log autogrowth 64 MB hay 1 GB tốt hơn? Nêu các cơ chế ảnh hưởng tới lựa chọn.</li>
+<li>Database bật ADR. Một báo cáo chạy 2 giờ dưới SNAPSHOT. tempdb không đổi kích thước, nhưng database phình. Vì sao?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §4.1 · câu 2 → §4.2 · câu 3 → §7.2, §7.3 · câu 4 → §6.1, §7.2 · câu 5 → §7.4, §8.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: đổi khóa clustered từ <code>BIGINT</code> tăng dần sang <code>UNIQUEIDENTIFIER</code> ngẫu nhiên: số tầng ở câu 1 và hiện tượng ở câu 2 thay đổi thế nào?</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Khoảng <strong>3–4 page</strong>: gốc, một hai tầng trung gian, rồi page lá. Mỗi page trung gian chứa khoảng 500 mục với khóa 8 byte, nên 3 tầng trung gian đã trỏ được tới 125 triệu page lá. Kiểm bằng <code>SET STATISTICS IO ON</code> (xem <code>logical reads</code>) hoặc đếm số tầng bằng <code>sys.dm_db_index_physical_stats(..., 'DETAILED')</code>.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p><code>PAGEIOLATCH_SH</code>: chờ page được <strong>đọc từ đĩa</strong> vào RAM, tức thiếu RAM, đĩa chậm, hoặc query đọc quá nhiều. <code>PAGELATCH_EX</code>: page <strong>đã ở RAM</strong> nhưng nhiều thread tranh quyền sửa cùng một page, ví dụ page cấp phát của tempdb, hoặc page cuối của index có khóa tăng dần khi nhiều session chèn cùng lúc. Hai vấn đề này cần hai cách chữa khác nhau.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p><strong>Gần như không nhỏ đi.</strong> Shrink chỉ cắt được phần VLF không còn dùng ở cuối file. Với <code>LOG_BACKUP</code>, phần lớn VLF vẫn đang được giữ cho log backup kế tiếp. Phải chạy <code>BACKUP LOG</code> trước để log được tái dùng, rồi mới shrink nếu thật cần. Và nếu không lập lịch log backup thì log lại phình.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Cơ chế 1 nghiêng về <strong>64 MB</strong>: grow log ≤ 64 MB dùng được Instant File Initialization trên 2022, nên không phải zero-out; bước 1 GB thì phải zero-out 1 GB mỗi lần và session chờ trong lúc đó. Cơ chế 2 là số VLF: tài liệu nói grow ≤ 64 MB tạo 1 VLF, nhưng lab trên 2022 CU28 đo được <strong>4 VLF</strong> mỗi lần grow 64 MB (khi log còn nhỏ). Log grow từ 1 GB tới 50 GB theo bước 64 MB sẽ tạo hàng nghìn VLF. Kết luận thực dụng: <strong>đặt sẵn kích thước log</strong> đủ cho tải cao nhất, để autogrowth chỉ là lưới an toàn; khi đó bước grow 64 MB hợp lý vì không chặn session.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Với ADR, bản cũ của dòng nằm trong <strong>PVS trong chính database</strong>, không vào tempdb. Báo cáo SNAPSHOT 2 giờ cần các bản cũ từ lúc nó bắt đầu, nên cleaner không dọn được PVS. Database phình vì PVS. Cách xử lý: rút ngắn báo cáo, chuyển báo cáo sang replica đọc, hoặc chấp nhận dung lượng PVS đã ước lượng trước.</p>
+</details>
+<h2 id="17-thu-tren-may-cua-ban-tuy-chon">17. Thử trên máy của bạn (tùy chọn)</h2>
+<p>Các thí nghiệm của bài nằm trong <code>docs/sqlserver/labs/run_lab.py</code> và <strong>đã chạy</strong> trên SQL Server 2022 CU28 (16.0.4335.5), image digest ghi trong <code>artifacts/runs/t02-lab-2026-12-24-r1/result.json</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Thí nghiệm</th>
+<th>Kết quả đo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L1: bảng 2 triệu dòng, khóa <code>BIGINT</code></td>
+<td>B-tree 3 tầng: 9.434 page lá, 20 page tầng giữa, 1 page gốc (khoảng 472 mục mỗi page trung gian); seek <strong>3</strong> logical reads, scan <strong>9.534</strong></td>
+</tr>
+<tr>
+<td>L2: database mới</td>
+<td>Autogrowth 64 MB, <code>target_recovery_time_in_seconds = 60</code>, ADR tắt, Query Store READ_WRITE, compat 160</td>
+</tr>
+<tr>
+<td>L3, L3b: VLF</td>
+<td>Bảng ở mục 7.2</td>
+</tr>
+<tr>
+<td>L0, L3: IFI trên Linux</td>
+<td>DMV trả <code>N</code>, error log ghi <code>enabled</code></td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-bash">python docs/sqlserver/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only L1,L2,L3,L3b</code></pre>
+<h2 id="18-hoc-tiep">18. Học tiếp</h2>
+<p><span id="14-ghi-chu-chu-e-tiep-theo"></span></p>
+<ul>
+<li><a href="#doc-transactions">Transactions</a>: lock, isolation, RCSI, deadlock, version store.</li>
+<li><a href="#doc-indexing">Indexing</a>: B-tree, seek và scan, thống kê, đọc plan.</li>
+<li><a href="#doc-monitoring-troubleshooting">Monitoring</a>: DMV, Extended Events, baseline.</li>
+<li><a href="#doc-linux-containers">Linux và container</a>: chạy engine này trên Linux, Docker, Kubernetes.</li>
+</ul>

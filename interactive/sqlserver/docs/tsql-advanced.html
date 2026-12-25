@@ -1,0 +1,703 @@
+<h1 id="t-sql-advanced">T-SQL Advanced</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-architecture">Architecture</a> · Học tiếp: <a href="#doc-indexing">Indexing</a>, <a href="#doc-transactions">Transactions</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> lập trình viên (thường từ Java) viết SQL hằng ngày, muốn viết T-SQL vừa đúng vừa để optimizer làm tốt việc của nó.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Đổi một vòng lặp xử lý từng dòng thành một câu lệnh theo tập hợp, có chia lô khi tập lớn.</li>
+<li>Dùng window function, <code>APPLY</code>, <code>OUTPUT</code> đúng chỗ, và tránh các bẫy về frame, NULL, <code>MERGE</code>.</li>
+<li>Viết xử lý lỗi và dynamic SQL an toàn, biết phiên bản nào có hàm nào.</li>
+</ol>
+<p>Bài chịu trách nhiệm I02 và một phần I08 trong <a href="#doc-roadmap">ma trận roadmap</a>. Hành vi ghi "lab L11" đã chạy bằng <code>docs/sqlserver/labs/run_lab.py</code> trên <strong>SQL Server 2022 CU28</strong>; kết quả ở <code>artifacts/runs/t02-lab-2026-12-24-r4</code>.</p>
+<p><span id="t-sql-advanced"></span></p>
+<h2 id="1-t-sql-nghi-theo-tap-hop-khong-theo-vong-lap">1. T-SQL nghĩ theo tập hợp, không theo vòng lặp</h2>
+<p>Một câu lệnh SQL <strong>mô tả kết quả mong muốn</strong>, không mô tả các bước. Optimizer tự chọn cách thực thi. Viết <code>WHILE</code> hay <code>CURSOR</code> để xử lý từng dòng là tự tước quyền đó, và trả thêm chi phí cho mỗi dòng.</p>
+<pre class="highlight"><code class="language-sql">-- Vòng lặp: mỗi dòng một lần tìm, một lần cập nhật, một log record riêng
+DECLARE @id INT;
+DECLARE c CURSOR FOR SELECT OrderID FROM Sales.Orders WHERE Status = 'NEW';
+OPEN c; FETCH NEXT FROM c INTO @id;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    UPDATE Sales.Orders SET Status = 'PROCESSING' WHERE OrderID = @id;
+    FETCH NEXT FROM c INTO @id;
+END
+CLOSE c; DEALLOCATE c;
+
+-- Tập hợp: một câu lệnh, một plan
+UPDATE Sales.Orders SET Status = 'PROCESSING' WHERE Status = 'NEW';</code></pre>
+<p><strong>Phép tính bằng tay:</strong> 100.000 dòng <code>NEW</code>. Cách vòng lặp chạy 100.000 câu <code>UPDATE</code>, mỗi câu tự tìm lại dòng qua B-tree (3–4 page) và tự là một transaction nếu không có <code>BEGIN TRAN</code> bao ngoài, tức 100.000 lần chờ ghi log. Cách tập hợp đọc dải dòng <code>NEW</code> một lần.</p>
+<p>Cursor không phải luôn sai: nó hợp khi mỗi dòng phải gọi ra ngoài (gửi tin, gọi procedure không làm được theo tập). Nhưng đó phải là quyết định có lý do.</p>
+<p>Khi tập cập nhật rất lớn, vẫn viết theo tập hợp nhưng <strong>chia lô</strong> để không giữ lock lâu và không làm log phình:</p>
+<pre class="highlight"><code class="language-sql">WHILE 1 = 1
+BEGIN
+    UPDATE TOP (4000) Sales.Orders SET Status = 'PROCESSING' WHERE Status = 'NEW';
+    IF @@ROWCOUNT = 0 BREAK;    -- mỗi vòng là một transaction riêng: lock nhả sớm, log tái dùng được
+END</code></pre>
+<p>Lô 4.000 nằm dưới ngưỡng lock escalation (tối thiểu 5.000 lock; lab đo được điểm escalate khoảng 6.250, xem <a href="#doc-transactions--33-lock-escalation">Transactions §3.3</a>). Cần index trên <code>Status</code> để mỗi vòng không quét lại cả bảng.</p>
+<h2 id="2-cte-cong-cu-oc-hieu-khong-phai-cong-cu-toi-uu">2. CTE: công cụ đọc hiểu, không phải công cụ tối ưu</h2>
+<h3 id="21-cte-thuong">2.1 CTE thường</h3>
+<pre class="highlight"><code class="language-sql">WITH CustomerRevenue AS (
+    SELECT c.CustomerID, c.CompanyName, COUNT(o.OrderID) AS OrderCount, SUM(o.TotalAmount) AS TotalRevenue
+    FROM Sales.Customers c
+    LEFT JOIN Sales.Orders o ON c.CustomerID = o.CustomerID
+    GROUP BY c.CustomerID, c.CompanyName)
+SELECT * FROM CustomerRevenue WHERE TotalRevenue &gt; 1000000 ORDER BY TotalRevenue DESC;</code></pre>
+<p><strong>CTE không tạo bảng tạm và không được lưu lại kết quả.</strong> Nó là một cái tên cho biểu thức; optimizer chèn thẳng nó vào plan.</p>
+<ul>
+<li>CTE được tham chiếu 3 lần thì phần thân có thể chạy 3 lần.</li>
+<li>Muốn <strong>tính một lần, dùng nhiều lần</strong>, dùng bảng <code>#temp</code>: nó lưu kết quả thật và có thống kê riêng.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Muốn gì</th>
+<th>Dùng gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chia câu SQL dài cho dễ đọc</td>
+<td>CTE</td>
+</tr>
+<tr>
+<td>Đệ quy trên cây</td>
+<td>Recursive CTE</td>
+</tr>
+<tr>
+<td>Tính một lần, dùng nhiều lần, có thống kê</td>
+<td>Bảng <code>#temp</code></td>
+</tr>
+<tr>
+<td>Tập rất nhỏ trong một phạm vi</td>
+<td>Table variable (biết giới hạn ước lượng của nó)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="22-recursive-cte">2.2 Recursive CTE</h3>
+<pre class="highlight"><code class="language-sql">WITH OrgChart AS (
+    SELECT EmployeeID, FullName, ManagerID, CAST(FullName AS NVARCHAR(MAX)) AS Path, 0 AS Depth
+    FROM HR.Employees WHERE ManagerID IS NULL                       -- anchor: gốc
+    UNION ALL
+    SELECT e.EmployeeID, e.FullName, e.ManagerID, CAST(oc.Path + N' &gt; ' + e.FullName AS NVARCHAR(MAX)), oc.Depth + 1
+    FROM HR.Employees e JOIN OrgChart oc ON e.ManagerID = oc.EmployeeID)   -- phần đệ quy
+SELECT EmployeeID, FullName, Depth, Path FROM OrgChart ORDER BY Path
+OPTION (MAXRECURSION 100);   -- mặc định 100; 0 = không giới hạn, nguy hiểm nếu dữ liệu có vòng</code></pre>
+<table>
+<thead>
+<tr>
+<th>Rủi ro</th>
+<th>Cách phòng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dữ liệu có vòng (A quản lý B, B quản lý A)</td>
+<td>Chạy tới <code>MAXRECURSION</code> rồi lỗi; chặn vòng ở tầng ghi, hoặc mang theo <code>Path</code> để dừng</td>
+</tr>
+<tr>
+<td>Cây rộng và sâu</td>
+<td>Mỗi tầng là một lần nested loop; cây đọc nhiều ghi ít thì cân nhắc <code>hierarchyid</code> hoặc lưu sẵn đường dẫn</td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-window-function-phan-t-sql-ang-au-tu-nhat">3. Window function: phần T-SQL đáng đầu tư nhất</h2>
+<p>Window function tính giá trị trên một "cửa sổ" các dòng liên quan <strong>mà không gộp dòng lại</strong> như <code>GROUP BY</code>. Nó xóa được phần lớn self-join và cursor trong code báo cáo.</p>
+<h3 id="31-ba-ho-ham">3.1 Ba họ hàm</h3>
+<pre class="highlight"><code class="language-sql">-- (a) Xếp hạng
+SELECT OrderID, CustomerID, TotalAmount,
+       ROW_NUMBER() OVER (PARTITION BY CustomerID ORDER BY OrderDate DESC) AS rn,     -- 1,2,3,4
+       RANK()       OVER (PARTITION BY CustomerID ORDER BY TotalAmount DESC) AS rnk,  -- 1,2,2,4
+       DENSE_RANK() OVER (PARTITION BY CustomerID ORDER BY TotalAmount DESC) AS drnk  -- 1,2,2,3
+FROM Sales.Orders;
+
+-- (b) Tổng hợp trên cửa sổ
+SELECT OrderID, CustomerID, OrderDate, TotalAmount,
+       SUM(TotalAmount) OVER (PARTITION BY CustomerID) AS CustomerTotal,
+       SUM(TotalAmount) OVER (PARTITION BY CustomerID ORDER BY OrderDate
+                              ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS RunningTotal
+FROM Sales.Orders;
+
+-- (c) Lấy giá trị dòng khác
+SELECT CustomerID, OrderDate, TotalAmount,
+       LAG(TotalAmount)  OVER (PARTITION BY CustomerID ORDER BY OrderDate) AS PrevAmount,
+       LEAD(TotalAmount) OVER (PARTITION BY CustomerID ORDER BY OrderDate) AS NextAmount
+FROM Sales.Orders;</code></pre>
+<p><span id="32-rows-vs-range-cai-bay-pho-bien-nhat"></span></p>
+<h3 id="32-rows-va-range-cai-bay-pho-bien-nhat">3.2 ROWS và RANGE: cái bẫy phổ biến nhất</h3>
+<p>Viết <code>ORDER BY</code> trong <code>OVER()</code> mà <strong>không</strong> viết frame thì mặc định là <code>RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW</code>. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/t-sql/queries/select-over-clause-transact-sql?view=sql-server-ver16" target="_blank" rel="noopener">OVER clause</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Frame</th>
+<th>"Cửa sổ" tính theo</th>
+<th>Hệ quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ROWS</code></td>
+<td>Vị trí dòng</td>
+<td>Các dòng cùng giá trị <code>ORDER BY</code> vẫn tính riêng từng dòng</td>
+</tr>
+<tr>
+<td><code>RANGE</code></td>
+<td>Giá trị của <code>ORDER BY</code></td>
+<td>Các dòng cùng giá trị gộp thành một nhóm ngang hàng (peer group)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Số đo (lab L11):</strong> 200.000 dòng, mỗi ngày 400 dòng, <code>SUM(Amount) OVER (ORDER BY D)</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Dòng</th>
+<th>Frame mặc định (RANGE)</th>
+<th><code>ROWS UNBOUNDED PRECEDING</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dòng 1 của ngày đầu</td>
+<td><strong>400</strong></td>
+<td>1</td>
+</tr>
+<tr>
+<td>Dòng 2 của ngày đầu</td>
+<td><strong>400</strong></td>
+<td>2</td>
+</tr>
+<tr>
+<td>Dòng 3 của ngày đầu</td>
+<td><strong>400</strong></td>
+<td>3</td>
+</tr>
+</tbody>
+</table>
+<p>Với RANGE, mọi dòng cùng ngày đều thấy tổng của <strong>cả ngày</strong>: một "lũy kế" trông như sai. Trên lab (compat 160, Developer edition), cả hai cách đều <strong>không tạo worktable</strong> (0 logical reads trên Worktable). Tác giả suy luận đó là nhờ batch mode on rowstore, nhưng lab không chụp plan để xác nhận; batch mode on rowstore còn phụ thuộc edition. Lời khuyên cũ "RANGE tạo spool tốn kém trên đĩa" vẫn có thể đúng ở row mode; dù vậy, lý do chắc chắn để viết <code>ROWS</code> là <strong>ngữ nghĩa khác nhau</strong>.</p>
+<p>Quy tắc: <strong>luôn viết frame ra</strong>, và chọn <code>ROWS</code> trừ khi thật sự muốn gộp theo giá trị.</p>
+<p><strong>Dễ nhầm:</strong> <code>LAST_VALUE(x) OVER (ORDER BY d)</code> không có frame trả về giá trị của dòng cuối <strong>trong nhóm ngang hàng của dòng hiện tại</strong>, không phải dòng cuối của cả partition. Muốn dòng cuối của partition thì viết <code>ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING</code>.</p>
+<h3 id="33-window-clause-sql-server-2022">3.3 <code>WINDOW</code> clause (SQL Server 2022)</h3>
+<pre class="highlight"><code class="language-sql">SELECT CustomerID, OrderDate, TotalAmount,
+       SUM(TotalAmount) OVER w AS RunningTotal, AVG(TotalAmount) OVER w AS RunningAvg
+FROM Sales.Orders
+WINDOW w AS (PARTITION BY CustomerID ORDER BY OrderDate ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW);</code></pre>
+<p>Cải thiện về đọc hiểu, không về tốc độ: sửa frame ở một chỗ thay vì nhiều chỗ.</p>
+<h3 id="34-mau-dung-that-hay-gap">3.4 Mẫu dùng thật hay gặp</h3>
+<pre class="highlight"><code class="language-sql">-- (1) Bản ghi mới nhất mỗi nhóm
+WITH Ranked AS (
+    SELECT *, ROW_NUMBER() OVER (PARTITION BY CustomerID ORDER BY OrderDate DESC, OrderID DESC) AS rn
+    FROM Sales.Orders)
+SELECT * FROM Ranked WHERE rn = 1;
+
+-- (2) Khử trùng lặp có kiểm soát: giữ bản cũ nhất
+WITH Dupes AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY Email ORDER BY CreatedAt) AS rn FROM Sales.Customers)
+DELETE FROM Dupes WHERE rn &gt; 1;
+
+-- (3) Gaps and islands: gộp các khoảng trạng thái liền nhau
+WITH Marked AS (
+    SELECT DeviceID, StatusValue, ChangedAt,
+           CASE WHEN LAG(StatusValue) OVER (PARTITION BY DeviceID ORDER BY ChangedAt) = StatusValue THEN 0 ELSE 1 END AS IsNew
+    FROM Telemetry.DeviceStatus),
+Grouped AS (
+    SELECT *, SUM(IsNew) OVER (PARTITION BY DeviceID ORDER BY ChangedAt ROWS UNBOUNDED PRECEDING) AS IslandID FROM Marked)
+SELECT DeviceID, StatusValue, MIN(ChangedAt) AS FromTime, MAX(ChangedAt) AS ToTime
+FROM Grouped GROUP BY DeviceID, StatusValue, IslandID;</code></pre>
+<p><strong>Dễ nhầm</strong> ở mẫu (1): <code>ORDER BY OrderDate DESC</code> mà không có cột phụ (<code>OrderID</code>) thì khi hai đơn cùng thời điểm, "bản mới nhất" được chọn tùy plan và có thể đổi giữa các lần chạy.</p>
+<h3 id="35-index-cho-window-function">3.5 Index cho window function</h3>
+<p><code>PARTITION BY a ORDER BY b</code> cần dữ liệu sắp theo <code>(a, b)</code>. Không có index phù hợp, plan có thêm một <code>Sort</code> (có thể tràn tempdb):</p>
+<pre class="highlight"><code class="language-sql">CREATE INDEX IX_Orders_Customer_Date ON Sales.Orders (CustomerID, OrderDate) INCLUDE (TotalAmount);</code></pre>
+<h2 id="4-apply-cong-cu-bi-dung-it-hon-muc-no-ang">4. APPLY: công cụ bị dùng ít hơn mức nó đáng</h2>
+<p><code>CROSS APPLY</code> / <code>OUTER APPLY</code> cho phép một truy vấn con <strong>tham chiếu cột của bảng bên ngoài</strong>, việc <code>JOIN</code> không làm được.</p>
+<pre class="highlight"><code class="language-sql">-- Top 3 đơn lớn nhất mỗi khách
+SELECT c.CustomerID, o.OrderID, o.TotalAmount
+FROM Sales.Customers c
+CROSS APPLY (SELECT TOP 3 OrderID, TotalAmount FROM Sales.Orders o
+             WHERE o.CustomerID = c.CustomerID ORDER BY o.TotalAmount DESC) o;
+
+-- Giữ cả khách chưa có đơn (như LEFT JOIN)
+SELECT c.CustomerID, last.OrderID, last.OrderDate
+FROM Sales.Customers c
+OUTER APPLY (SELECT TOP 1 OrderID, OrderDate FROM Sales.Orders o
+             WHERE o.CustomerID = c.CustomerID ORDER BY o.OrderDate DESC) last;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Top-N mỗi nhóm</th>
+<th><code>CROSS APPLY TOP (n)</code></th>
+<th><code>ROW_NUMBER() ... WHERE rn &lt;= n</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cơ chế</td>
+<td>Một lần seek cho mỗi nhóm</td>
+<td>Đọc và sắp cả tập rồi lọc</td>
+</tr>
+<tr>
+<td>Thắng khi</td>
+<td>Ít nhóm, mỗi nhóm nhiều dòng, có index <code>(nhóm, cột sắp)</code></td>
+<td>Rất nhiều nhóm, đằng nào cũng phải đọc gần hết</td>
+</tr>
+</tbody>
+</table>
+<p>Không có câu trả lời mặc định; đo <code>logical reads</code> của cả hai trên dữ liệu thật.</p>
+<h2 id="5-merge-va-bai-toan-upsert">5. MERGE và bài toán upsert</h2>
+<pre class="highlight"><code class="language-sql">MERGE INTO Inventory.Stock WITH (HOLDLOCK) AS tgt
+USING (SELECT ProductID, SUM(Quantity) AS Quantity FROM Staging.IncomingStock GROUP BY ProductID) AS src  -- gộp trước
+ON tgt.ProductID = src.ProductID
+WHEN MATCHED AND tgt.Quantity + src.Quantity &lt;= 0 THEN DELETE
+WHEN MATCHED THEN UPDATE SET tgt.Quantity = tgt.Quantity + src.Quantity, tgt.UpdatedAt = SYSUTCDATETIME()
+WHEN NOT MATCHED BY TARGET THEN INSERT (ProductID, Quantity, UpdatedAt) VALUES (src.ProductID, src.Quantity, SYSUTCDATETIME())
+OUTPUT $action, inserted.ProductID, deleted.Quantity AS OldQty, inserted.Quantity AS NewQty;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Điều phải biết</th>
+<th>Vì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Nguồn phải duy nhất theo khóa nối</strong> (<a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/merge-transact-sql?view=sql-server-ver16" target="_blank" rel="noopener">MERGE</a>)</td>
+<td>Một khóa xuất hiện hai lần trong nguồn thì <code>MERGE</code> báo lỗi 8672; gộp hoặc khử trùng trước</td>
+</tr>
+<tr>
+<td><strong><code>WITH (HOLDLOCK)</code> không phải trang trí</strong></td>
+<td>Không có nó, hai session có thể cùng thấy "không khớp" rồi cùng <code>INSERT</code>, gây lỗi trùng khóa</td>
+</tr>
+<tr>
+<td><strong>Upsert một dòng không cần <code>MERGE</code></strong></td>
+<td>Cặp <code>UPDATE</code> rồi <code>INSERT</code> trong một transaction dễ đọc và dễ suy luận hơn</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-sql">BEGIN TRAN;
+    UPDATE Inventory.Stock WITH (UPDLOCK, SERIALIZABLE)
+    SET Quantity = Quantity + @Qty, UpdatedAt = SYSUTCDATETIME()
+    WHERE ProductID = @ProductID;
+    IF @@ROWCOUNT = 0
+        INSERT Inventory.Stock (ProductID, Quantity, UpdatedAt) VALUES (@ProductID, @Qty, SYSUTCDATETIME());
+COMMIT;</code></pre>
+<p><code>UPDLOCK, SERIALIZABLE</code> giữ lock trên <strong>khoảng khóa</strong> (kể cả khi dòng chưa tồn tại), nên hai session không thể cùng rơi vào nhánh <code>INSERT</code>.</p>
+<h2 id="6-output-clause-lay-du-lieu-a-thay-oi-ngay-tai-cho">6. OUTPUT clause: lấy dữ liệu đã thay đổi ngay tại chỗ</h2>
+<pre class="highlight"><code class="language-sql">-- Lấy id vừa sinh cho nhiều dòng (SCOPE_IDENTITY chỉ cho một giá trị)
+DECLARE @Inserted TABLE (OrderID INT, ClientRef NVARCHAR(50));
+INSERT INTO Sales.Orders (CustomerID, OrderDate, TotalAmount, ClientRef)
+OUTPUT inserted.OrderID, inserted.ClientRef INTO @Inserted
+SELECT CustomerID, SYSUTCDATETIME(), TotalAmount, ClientRef FROM Staging.NewOrders;
+
+-- Ghi audit trước/sau trong cùng câu lệnh
+UPDATE Sales.Orders SET Status = 'CANCELLED'
+OUTPUT deleted.OrderID, deleted.Status, inserted.Status, SYSUTCDATETIME(), SUSER_SNAME()
+INTO Audit.OrderStatusChange (OrderID, OldStatus, NewStatus, ChangedAt, ChangedBy)
+WHERE OrderID = @OrderID;</code></pre>
+<p><code>OUTPUT</code> bỏ được một lượt khứ hồi và một cửa sổ race. <strong>Dễ nhầm:</strong> bảng đích của <code>OUTPUT ... INTO</code> không được có trigger đang bật, không được tham gia khóa ngoại, không có CHECK constraint; khi đó ghi vào bảng tạm trước.</p>
+<p><span id="7-error-handling-va-transaction-ung-cach"></span></p>
+<h2 id="7-xu-ly-loi-va-transaction-ung-cach">7. Xử lý lỗi và transaction đúng cách</h2>
+<pre class="highlight"><code class="language-sql">SET XACT_ABORT ON;    -- lỗi runtime: hủy cả transaction, không để trạng thái nửa vời
+SET NOCOUNT ON;
+BEGIN TRY
+    BEGIN TRANSACTION;
+        UPDATE Finance.Accounts SET Balance = Balance - @Amount WHERE AccountID = @From;
+        IF @@ROWCOUNT &lt;&gt; 1 THROW 50010, 'Source account not found', 1;
+        UPDATE Finance.Accounts SET Balance = Balance + @Amount WHERE AccountID = @To;
+        IF @@ROWCOUNT &lt;&gt; 1 THROW 50011, 'Target account not found', 1;
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF XACT_STATE() &lt;&gt; 0 ROLLBACK TRANSACTION;
+    THROW;    -- ném lại nguyên mã lỗi và thông báo gốc
+END CATCH;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Lỗi hay gặp</th>
+<th>Vì sao sai</th>
+<th>Cách đúng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IF @@TRANCOUNT &gt; 0 ROLLBACK</code></td>
+<td>Không phân biệt transaction còn commit được hay đã hỏng</td>
+<td><code>XACT_STATE()</code>: 1 commit được, -1 đã hỏng, 0 không có</td>
+</tr>
+<tr>
+<td>Không bật <code>XACT_ABORT</code></td>
+<td>Một số lỗi (ví dụ lock timeout 1222) chỉ hủy câu lệnh, transaction vẫn mở</td>
+<td><code>SET XACT_ABORT ON</code> đầu procedure</td>
+</tr>
+<tr>
+<td><code>RAISERROR(@msg, ...)</code> để ném lại</td>
+<td>Mất mã lỗi gốc</td>
+<td><code>THROW;</code> không tham số</td>
+</tr>
+<tr>
+<td>Coi <code>BEGIN TRAN</code> lồng nhau là transaction con</td>
+<td>Chỉ tăng <code>@@TRANCOUNT</code>; <code>ROLLBACK</code> ở đâu cũng rollback tất cả</td>
+<td>Một điểm bắt đầu transaction; savepoint khi thật cần</td>
+</tr>
+</tbody>
+</table>
+<p>Savepoint khi cần rollback một phần:</p>
+<pre class="highlight"><code class="language-sql">BEGIN TRAN;
+    INSERT INTO Sales.Orders (...) VALUES (...);
+    SAVE TRANSACTION AfterOrder;
+    BEGIN TRY
+        INSERT INTO Sales.OrderItems (...) VALUES (...);
+    END TRY
+    BEGIN CATCH
+        ROLLBACK TRANSACTION AfterOrder;   -- lùi tới savepoint, transaction vẫn mở
+    END CATCH;
+COMMIT;</code></pre>
+<p><strong>Dễ nhầm:</strong> savepoint không cứu được transaction đã bị đánh dấu hỏng (<code>XACT_STATE() = -1</code>, ví dụ khi bật <code>XACT_ABORT</code>), và không dùng được với distributed transaction.</p>
+<h2 id="8-dynamic-sql-an-toan">8. Dynamic SQL an toàn</h2>
+<pre class="highlight"><code class="language-sql">-- SAI: nối chuỗi từ dữ liệu người dùng → SQL injection
+EXEC('SELECT * FROM Sales.Orders WHERE CustomerID = ' + @Input);
+
+-- ĐÚNG: tham số hóa bằng sp_executesql
+DECLARE @sql NVARCHAR(MAX) = N'SELECT OrderID, TotalAmount FROM Sales.Orders WHERE CustomerID = @CustID AND Status = @Status;';
+EXEC sys.sp_executesql @sql, N'@CustID INT, @Status VARCHAR(20)', @CustID = @CustomerID, @Status = @Status;
+
+-- Tên object là biến → QUOTENAME, không bao giờ nối trần
+SET @sql = N'SELECT COUNT(*) FROM ' + QUOTENAME(@schema) + N'.' + QUOTENAME(@table) + N';';</code></pre>
+<p>Ngoài an toàn, <code>sp_executesql</code> cho <strong>plan dùng lại được</strong> và tham số <strong>có kiểu rõ ràng</strong>. Khai kiểu tham số khớp kiểu cột (<code>VARCHAR</code> cho cột <code>VARCHAR</code>), nếu không có thể mất seek tùy collation (<a href="#doc-indexing--74-warning-trong-plan-va-cach-xu-ly">Indexing §7.4</a>).</p>
+<p><span id="81-mau-optional-parameter-noi-dynamic-sql-thang-ro"></span></p>
+<h3 id="81-mau-tham-so-tuy-chon-noi-dynamic-sql-thang-ro">8.1 Mẫu "tham số tùy chọn": nơi dynamic SQL thắng rõ</h3>
+<pre class="highlight"><code class="language-sql">-- Catch-all: một plan phải phục vụ mọi tổ hợp, thường thành scan
+SELECT * FROM Sales.Orders
+WHERE (@CustomerID IS NULL OR CustomerID = @CustomerID)
+  AND (@Status IS NULL OR Status = @Status)
+  AND (@FromDate IS NULL OR OrderDate &gt;= @FromDate);
+-- Chữa nhanh: OPTION (RECOMPILE)
+
+-- Bền hơn: chỉ sinh điều kiện cần, vẫn tham số hóa
+DECLARE @sql NVARCHAR(MAX) = N'SELECT OrderID, CustomerID, Status, OrderDate, TotalAmount FROM Sales.Orders WHERE 1 = 1';
+IF @CustomerID IS NOT NULL SET @sql += N' AND CustomerID = @CustomerID';
+IF @Status     IS NOT NULL SET @sql += N' AND Status = @Status';
+IF @FromDate   IS NOT NULL SET @sql += N' AND OrderDate &gt;= @FromDate';
+EXEC sys.sp_executesql @sql, N'@CustomerID INT, @Status VARCHAR(20), @FromDate DATE', @CustomerID, @Status, @FromDate;</code></pre>
+<p>Mỗi tổ hợp điều kiện là một văn bản SQL riêng, nên có plan riêng. SQL Server 2025 có optional parameter plan optimization cho đúng dạng này (<a href="#doc-query-optimization--5-intelligent-query-processing-iqp">Query optimization §5</a>).</p>
+<h2 id="9-temporal-table-lich-su-tu-ong">9. Temporal table: lịch sử tự động</h2>
+<pre class="highlight"><code class="language-sql">CREATE TABLE Catalog.Products (
+    ProductID INT NOT NULL PRIMARY KEY, Name NVARCHAR(100) NOT NULL, Price DECIMAL(19,4) NOT NULL,
+    ValidFrom DATETIME2(3) GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
+    ValidTo   DATETIME2(3) GENERATED ALWAYS AS ROW END   HIDDEN NOT NULL,
+    PERIOD FOR SYSTEM_TIME (ValidFrom, ValidTo))
+WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = Catalog.ProductsHistory, HISTORY_RETENTION_PERIOD = 3 YEARS));
+
+SELECT * FROM Catalog.Products FOR SYSTEM_TIME AS OF '2026-03-01T10:00:00';
+SELECT * FROM Catalog.Products FOR SYSTEM_TIME ALL WHERE ProductID = 1 ORDER BY ValidFrom;</code></pre>
+<p><strong>Số đo (lab L11):</strong> trong một transaction, <code>UPDATE</code> dòng 1 sau 2 giây và dòng 2 sau 4 giây. Cả hai dòng có <strong>cùng <code>ValidFrom</code></strong>, bằng đúng thời điểm transaction bắt đầu (lệch 0 ms), không phải thời điểm từng câu <code>UPDATE</code>.</p>
+<p>Hệ quả:</p>
+<ul>
+<li>Thời gian ghi là <strong>UTC lúc transaction bắt đầu</strong> (<a href="https://learn.microsoft.com/en-us/sql/relational-databases/tables/temporal-tables?view=sql-server-ver16" target="_blank" rel="noopener">Temporal tables</a>). Transaction dài 10 phút ghi lịch sử như thể mọi thay đổi xảy ra ở phút đầu.</li>
+<li><code>HIDDEN</code> giúp <code>SELECT *</code> của ứng dụng cũ không thấy thêm cột.</li>
+<li>Temporal table trả lời "dữ liệu trông thế nào lúc đó", <strong>không</strong> trả lời "ai đổi và vì sao". Câu hỏi đó cần audit (<a href="#doc-security">Security</a>).</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Cơ chế</th>
+<th>Trả lời câu hỏi</th>
+<th>Xem thêm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Temporal table</td>
+<td>Trạng thái tại một thời điểm</td>
+<td>Mục này</td>
+</tr>
+<tr>
+<td>Change Tracking</td>
+<td>Dòng nào đổi từ version X (không có giá trị cũ)</td>
+<td><a href="#doc-data-movement--3-change-tracking-nhe-chi-cho-biet-cai-gi-a-oi">Data movement §3</a></td>
+</tr>
+<tr>
+<td>CDC</td>
+<td>Thay đổi nào, giá trị trước và sau, theo thứ tự</td>
+<td><a href="#doc-data-movement--4-change-data-capture-cdc-oi-the-nao">Data movement §4</a></td>
+</tr>
+<tr>
+<td>SQL Server Audit</td>
+<td>Ai làm gì, khi nào</td>
+<td><a href="#doc-security">Security</a></td>
+</tr>
+<tr>
+<td>Ledger table (2022)</td>
+<td>Bằng chứng mật mã rằng lịch sử không bị sửa</td>
+<td><a href="#doc-security">Security</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-json-trong-t-sql">10. JSON trong T-SQL</h2>
+<h3 id="101-nen-tang-2016">10.1 Nền tảng (2016+)</h3>
+<pre class="highlight"><code class="language-sql">DECLARE @json NVARCHAR(MAX) = N'{"orderNo":"SO-1001","customer":{"id":42},"lines":[{"sku":"P-1","qty":2},{"sku":"P-2","qty":5}]}';
+SELECT JSON_VALUE(@json, '$.orderNo') AS OrderNo;            -- giá trị đơn
+SELECT JSON_QUERY(@json, '$.lines') AS LinesJson;            -- object hoặc mảng
+SELECT sku, qty FROM OPENJSON(@json, '$.lines') WITH (sku NVARCHAR(50) '$.sku', qty INT '$.qty');   -- mảng thành bảng
+SELECT o.OrderID AS [order.id], o.TotalAmount AS [order.amount] FROM Sales.Orders o WHERE o.OrderID = @id
+FOR JSON PATH, WITHOUT_ARRAY_WRAPPER;                        -- kết quả thành JSON</code></pre>
+<p><code>JSON_OBJECT</code>, <code>JSON_ARRAY</code>, <code>JSON_PATH_EXISTS</code> có từ SQL Server 2022.</p>
+<h3 id="102-luu-json-trong-cot-nvarcharmax-hay-kieu-json">10.2 Lưu JSON trong cột: <code>nvarchar(max)</code> hay kiểu <code>json</code>?</h3>
+<p>Trên SQL Server 2022, JSON lưu dạng <code>nvarchar(max)</code> kèm <code>CHECK (ISJSON(col) = 1)</code>. Muốn index một thuộc tính thì tạo computed column:</p>
+<pre class="highlight"><code class="language-sql">ALTER TABLE Events.Store ADD UserID AS CAST(JSON_VALUE(Payload, '$.userId') AS INT) PERSISTED;
+CREATE INDEX IX_Events_UserID ON Events.Store (UserID);</code></pre>
+<p>SQL Server 2025 có <strong>kiểu <code>json</code> gốc</strong> và JSON index (<a href="#doc-2025">SQL Server 2025</a>).</p>
+<p>Nguyên tắc không đổi theo phiên bản: <strong>thuộc tính nào hay được lọc, sắp xếp, JOIN thì tách thành cột thật</strong>. JSON hợp cho phần dữ liệu đổi hình dạng liên tục, không hợp làm trục truy vấn chính.</p>
+<p><span id="11-ham-t-sql-hien-ai-theo-version"></span></p>
+<h2 id="11-ham-t-sql-theo-phien-ban">11. Hàm T-SQL theo phiên bản</h2>
+<table>
+<thead>
+<tr>
+<th>Hàm / cú pháp</th>
+<th>Có từ</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>STRING_AGG(x, sep) WITHIN GROUP (ORDER BY ...)</code></td>
+<td>2017</td>
+<td>Gộp chuỗi có thứ tự</td>
+</tr>
+<tr>
+<td><code>STRING_SPLIT(s, sep, 1)</code> (cột <code>ordinal</code>)</td>
+<td>2022</td>
+<td>Tách và giữ thứ tự</td>
+</tr>
+<tr>
+<td><code>GREATEST</code> / <code>LEAST</code></td>
+<td>2022</td>
+<td>Max/min theo hàng</td>
+</tr>
+<tr>
+<td><code>DATETRUNC</code>, <code>DATE_BUCKET</code></td>
+<td>2022</td>
+<td>Cắt hoặc gom thời gian</td>
+</tr>
+<tr>
+<td><code>GENERATE_SERIES</code></td>
+<td>2022</td>
+<td><strong>Cần compat 160</strong> (<a href="https://learn.microsoft.com/en-us/sql/t-sql/functions/generate-series-transact-sql?view=sql-server-ver16" target="_blank" rel="noopener">nguồn</a>): lab L11, compat 150 báo lỗi 208 "Invalid object name"</td>
+</tr>
+<tr>
+<td><code>IS [NOT] DISTINCT FROM</code></td>
+<td>2022</td>
+<td>So sánh an toàn với NULL</td>
+</tr>
+<tr>
+<td><code>WINDOW</code> clause</td>
+<td>2022</td>
+<td>Đặt tên cửa sổ</td>
+</tr>
+<tr>
+<td><code>APPROX_PERCENTILE_CONT/DISC</code></td>
+<td>2022</td>
+<td>Phân vị xấp xỉ</td>
+</tr>
+<tr>
+<td><code>JSON_OBJECT</code> / <code>JSON_ARRAY</code> / <code>JSON_PATH_EXISTS</code></td>
+<td>2022</td>
+<td>Dựng và kiểm tra JSON</td>
+</tr>
+<tr>
+<td><code>REGEXP_LIKE</code>, <code>REGEXP_REPLACE</code>, ...</td>
+<td>2025</td>
+<td>Regex gốc</td>
+</tr>
+<tr>
+<td>Toán tử nối chuỗi <code>\|\|</code></td>
+<td>2025</td>
+<td>Lab L11: trên 2022 là <strong>lỗi cú pháp</strong></td>
+</tr>
+<tr>
+<td>Kiểu <code>json</code>, kiểu <code>vector</code></td>
+<td>2025</td>
+<td>Xem <a href="#doc-2025">SQL Server 2025</a></td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-sql">-- Sinh dải ngày không cần bảng số (compat 160)
+SELECT DATEADD(DAY, value, '2026-01-01') AS D FROM GENERATE_SERIES(0, 30);
+
+-- So sánh an toàn với NULL
+SELECT * FROM Staging.Customers s JOIN Sales.Customers t ON t.CustomerID = s.CustomerID
+WHERE s.Email IS DISTINCT FROM t.Email;   -- khác nhau, kể cả khi một bên NULL</code></pre>
+<p><strong>Dễ nhầm:</strong> <code>DATETRUNC</code> dùng trong <code>SELECT</code> và <code>GROUP BY</code> thì tốt, nhưng <strong>bọc quanh cột trong <code>WHERE</code></strong> vẫn làm mất seek. Lọc thời gian luôn viết dạng khoảng nửa mở: <code>WHERE OrderDate &gt;= @from AND OrderDate &lt; @toExclusive</code>.</p>
+<p><span id="12-trade-offs"></span></p>
+<h2 id="12-trade-off">12. Trade-off</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Được</th>
+<th>Mất</th>
+<th>Khi nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CTE</td>
+<td>Dễ đọc, có đệ quy</td>
+<td>Không lưu kết quả, có thể chạy nhiều lần</td>
+<td>Chia nhỏ query phức tạp</td>
+</tr>
+<tr>
+<td>Bảng <code>#temp</code></td>
+<td>Lưu kết quả thật, có thống kê</td>
+<td>Ghi tempdb, có thể gây biên dịch lại</td>
+<td>Kết quả trung gian lớn, dùng nhiều lần</td>
+</tr>
+<tr>
+<td>Table variable</td>
+<td>Ít biên dịch lại</td>
+<td>Ước lượng kém hơn (2019+ đỡ hơn nhờ deferred compilation)</td>
+<td>Tập rất nhỏ</td>
+</tr>
+<tr>
+<td><code>MERGE</code></td>
+<td>Một câu lệnh, có <code>$action</code></td>
+<td>Nguồn phải duy nhất, cần <code>HOLDLOCK</code></td>
+<td>Nạp lô từ staging đã gộp</td>
+</tr>
+<tr>
+<td><code>UPDATE</code> + <code>INSERT</code></td>
+<td>Đơn giản, dễ suy luận</td>
+<td>Hai câu lệnh</td>
+<td>Upsert một dòng từ ứng dụng</td>
+</tr>
+<tr>
+<td>Dynamic SQL</td>
+<td>Plan đúng cho từng hình dạng</td>
+<td>Khó đọc, nguy cơ injection nếu cẩu thả</td>
+<td>Tham số tùy chọn, tên object động</td>
+</tr>
+<tr>
+<td>Temporal table</td>
+<td>Lịch sử tự động</td>
+<td>Bảng lịch sử phình, thêm chi phí ghi</td>
+<td>Cần xem trạng thái theo thời gian</td>
+</tr>
+<tr>
+<td>JSON trong cột</td>
+<td>Schema linh hoạt</td>
+<td>Truy vấn và index kém hơn cột thật</td>
+<td>Dữ liệu đa dạng, không phải trục truy vấn</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-anti-pattern-t-sql-va-cach-sua">13. Anti-pattern T-SQL và cách sửa</h2>
+<pre class="highlight"><code class="language-sql">-- 1. Hàm bọc cột trong WHERE
+WHERE YEAR(OrderDate) = 2026                                   -- ✗
+WHERE OrderDate &gt;= '2026-01-01' AND OrderDate &lt; '2027-01-01'   -- ✓
+
+-- 2. Lệch kiểu
+WHERE CustomerID = '100'       -- ✗ CustomerID là INT
+WHERE CustomerID = 100         -- ✓
+
+-- 3. NOT IN với truy vấn con có NULL: rỗng mà không báo gì
+WHERE x NOT IN (SELECT y FROM ...)              -- ✗ lab L11: 0 dòng khi danh sách có một NULL
+WHERE NOT EXISTS (SELECT 1 FROM ... WHERE y = x) -- ✓ lab L11: 2 dòng đúng
+
+-- 4. Scalar UDF trong SELECT/WHERE
+--    2019+ có scalar UDF inlining nhưng không cho mọi hàm (xem sys.sql_modules.is_inlineable).
+--    An toàn nhất: viết lại thành inline table-valued function và CROSS APPLY.
+
+-- 5. Multi-statement TVF: hộp đen với ước lượng cố định → dùng inline TVF
+
+-- 6. Chia số nguyên
+SELECT 1/3;                         -- ✗ = 0
+SELECT CAST(a AS DECIMAL(19,4)) / b; -- ✓</code></pre>
+<p>Vì sao <code>NOT IN</code> với NULL trả rỗng: <code>x NOT IN (1, NULL)</code> nghĩa là <code>x &lt;&gt; 1 AND x &lt;&gt; NULL</code>. <code>x &lt;&gt; NULL</code> luôn là UNKNOWN, nên cả biểu thức không bao giờ TRUE.</p>
+<p><span id="14-compare-t-sql-vs-plpgsql-vs-plsql"></span></p>
+<h2 id="14-so-voi-plpgsql-va-plsql">14. So với PL/pgSQL và PL/SQL</h2>
+<table>
+<thead>
+<tr>
+<th>Chủ đề</th>
+<th>T-SQL (2022)</th>
+<th>PL/pgSQL (PostgreSQL)</th>
+<th>PL/SQL (Oracle)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Upsert</td>
+<td><code>MERGE</code>, hoặc <code>UPDATE</code>/<code>INSERT</code></td>
+<td><code>INSERT ... ON CONFLICT</code></td>
+<td><code>MERGE</code></td>
+</tr>
+<tr>
+<td>Xử lý lỗi</td>
+<td><code>TRY/CATCH</code> + <code>THROW</code></td>
+<td><code>EXCEPTION WHEN</code></td>
+<td><code>EXCEPTION WHEN</code></td>
+</tr>
+<tr>
+<td>Bảng tạm</td>
+<td><code>#temp</code>, <code>@table</code></td>
+<td><code>CREATE TEMP TABLE</code></td>
+<td>Global temporary table</td>
+</tr>
+<tr>
+<td>Temporal</td>
+<td>System-versioned table</td>
+<td>Extension hoặc trigger</td>
+<td>Flashback Query</td>
+</tr>
+<tr>
+<td>JSON</td>
+<td><code>JSON_VALUE</code>/<code>OPENJSON</code>; kiểu <code>json</code> từ 2025</td>
+<td><code>json</code>/<code>jsonb</code> gốc</td>
+<td>Kiểu <code>JSON</code></td>
+</tr>
+<tr>
+<td>Nối chuỗi</td>
+<td><code>+</code>, <code>CONCAT</code>; <code>\|\|</code> từ 2025</td>
+<td><code>\|\|</code></td>
+<td><code>\|\|</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm khi chuyển code:</strong> <code>+</code> của T-SQL trả <code>NULL</code> nếu một vế là <code>NULL</code>, còn <code>CONCAT</code> coi <code>NULL</code> là chuỗi rỗng.</p>
+<h2 id="15-tu-giai-thich-theo-feynman">15. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Một job cập nhật 2 triệu dòng bằng cursor mất 40 phút. Viết lại thế nào, và cần gì để mỗi vòng không quét cả bảng?</li>
+<li>Báo cáo "lũy kế doanh thu theo ngày" ra cùng một số cho mọi đơn trong một ngày. Lỗi ở đâu?</li>
+<li>Hai service cùng upsert một <code>ProductID</code> mới bằng <code>MERGE</code> không có <code>HOLDLOCK</code>, thỉnh thoảng lỗi trùng khóa. Giải thích bằng timeline.</li>
+<li>Bạn dùng temporal table để xem "giá lúc 10:00:01", nhưng transaction cập nhật giá bắt đầu lúc 09:59 và commit lúc 10:02. Thấy giá nào, vì sao?</li>
+<li><code>WHERE CustomerID NOT IN (SELECT CustomerID FROM Sales.Orders)</code> trả 0 dòng dù chắc chắn có khách chưa mua. Vì sao, và sửa thế nào?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §1 · câu 2 → §3.2 · câu 3 → §5 · câu 4 → §9 · câu 5 → §13.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 3, nếu hai service upsert hai <code>ProductID</code> khác nhau cùng lúc, <code>HOLDLOCK</code> có làm chúng chặn nhau không, vì sao?</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Viết lại theo tập hợp có chia lô: <code>UPDATE TOP (4000) ... WHERE &lt;điều kiện chưa xử lý&gt;</code> trong vòng <code>WHILE</code>, dừng khi <code>@@ROWCOUNT = 0</code>. Mỗi vòng là một transaction ngắn, dưới ngưỡng lock escalation. Điều kiện chọn dòng phải có index (ví dụ trên <code>Status</code>), và câu <code>UPDATE</code> phải làm dòng <strong>ra khỏi</strong> điều kiện đó; nếu không, mỗi vòng lại quét từ đầu hoặc lặp vô hạn.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Frame mặc định khi có <code>ORDER BY</code> mà không viết frame là <code>RANGE ... CURRENT ROW</code>: mọi dòng có cùng ngày là một nhóm ngang hàng và đều nhận tổng của cả nhóm (lab L11: 400, 400, 400 thay vì 1, 2, 3). Sửa: viết <code>ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW</code>, và thêm cột phụ vào <code>ORDER BY</code> (ví dụ <code>OrderID</code>) để thứ tự trong cùng ngày xác định.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Không có <code>HOLDLOCK</code>, <code>MERGE</code> kiểm tra "khớp hay không" dưới READ COMMITTED: lock đọc được nhả ngay. t1: A kiểm tra, không thấy <code>ProductID</code> → định <code>INSERT</code>. t2: B kiểm tra, cũng không thấy → định <code>INSERT</code>. t3: A chèn thành công. t4: B chèn → lỗi trùng khóa. <code>HOLDLOCK</code> (tương đương SERIALIZABLE cho bảng đó) giữ lock trên khoảng khóa từ lúc kiểm tra tới hết câu lệnh, nên B phải chờ A xong rồi mới thấy dòng đã có.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Thấy <strong>giá mới</strong>. Temporal table ghi <code>ValidFrom</code> bằng <strong>thời điểm transaction bắt đầu</strong> (09:59), không phải lúc commit (lab L11: hai <code>UPDATE</code> cách nhau 2 giây vẫn có cùng <code>ValidFrom</code> bằng lúc bắt đầu transaction). Vì vậy truy vấn <code>AS OF 10:00:01</code> thấy giá mới, dù lúc 10:00:01 transaction chưa commit và không ai khác nhìn thấy giá đó. Transaction dài làm lịch sử "lùi" về điểm bắt đầu.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p><code>Sales.Orders.CustomerID</code> có ít nhất một giá trị NULL. <code>x NOT IN (..., NULL)</code> tương đương <code>... AND x &lt;&gt; NULL</code>, và <code>x &lt;&gt; NULL</code> luôn UNKNOWN, nên không dòng nào thỏa (lab L11: <code>NOT IN</code> 0 dòng, <code>NOT EXISTS</code> 2 dòng). Sửa bằng <code>NOT EXISTS (SELECT 1 FROM Sales.Orders o WHERE o.CustomerID = c.CustomerID)</code>, hoặc lọc <code>WHERE CustomerID IS NOT NULL</code> trong truy vấn con.</p>
+</details>
+<p><span id="15-ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="16-hoc-tiep">16. Học tiếp</h2>
+<ul>
+<li><a href="#doc-indexing">Indexing</a>: index từ hình dạng query, đọc plan.</li>
+<li><a href="#doc-transactions">Transactions</a>: isolation, lock hint, deadlock, retry.</li>
+<li><a href="#doc-query-optimization">Query optimization</a>: parameter sniffing, Query Store.</li>
+<li><a href="#doc-jdbc-java">JDBC</a>: gọi các mẫu này từ Java.</li>
+</ul>

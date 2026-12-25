@@ -1,0 +1,597 @@
+<h1 id="sql-server-monitoring-troubleshooting">SQL Server Monitoring &amp; Troubleshooting</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-architecture">Architecture</a>, <a href="#doc-query-optimization">Query optimization</a> · Học tiếp: <a href="#doc-partitioning">Partitioning</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người vận hành hoặc phát triển cần trả lời "database có chậm không, chậm vì gì" bằng bằng chứng, không bằng cảm giác.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Dựng ba tầng quan sát: baseline định kỳ, sự kiện có mục đích, và điều tra tại chỗ.</li>
+<li>Đo wait stats theo một cửa sổ thời gian, và đọc ra loại nút cổ chai.</li>
+<li>Chạy runbook 30 phút cho sự cố "database chậm" mà vẫn giữ được bằng chứng.</li>
+</ol>
+<p>Bài chịu trách nhiệm I13 và một phần I10 trong <a href="#doc-roadmap">ma trận roadmap</a>. Tên DMV, cột và hành vi lấy từ Microsoft Learn bản <strong>SQL Server 2022 (16.x)</strong>.</p>
+<p><span id="sql-server-monitoring-troubleshooting"></span></p>
+<h2 id="1-van-e-khong-co-baseline-thi-khong-co-chan-oan">1. Vấn đề: không có baseline thì không có chẩn đoán</h2>
+<p>"Database có chậm không?" không trả lời được nếu không biết bình thường nó thế nào. Nhiều sự cố mất hàng giờ chẩn đoán vì đội vận hành mở DMV đúng lúc sự cố, thấy vài con số, nhưng <strong>không có gì để so</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Tầng</th>
+<th>Trả lời</th>
+<th>Công cụ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Baseline định kỳ</strong></td>
+<td>Bình thường là thế nào?</td>
+<td>Job thu DMV vào bảng, Query Store, Prometheus/Grafana</td>
+</tr>
+<tr>
+<td><strong>Sự kiện có mục đích</strong></td>
+<td>Lúc đó đã xảy ra gì?</td>
+<td>Extended Events, blocked process report, deadlock graph</td>
+</tr>
+<tr>
+<td><strong>Điều tra tại chỗ</strong></td>
+<td>Ngay lúc này đang có gì?</td>
+<td><code>sys.dm_exec_requests</code>, <code>sp_WhoIsActive</code></td>
+</tr>
+</tbody>
+</table>
+<p>Chỉ có tầng thứ ba thì mọi sự cố đều phải chẩn đoán lại từ đầu, và sự cố đã qua thì không bao giờ tìm ra nguyên nhân.</p>
+<p><span id="2-ban-o-dmv-can-biet"></span></p>
+<h2 id="2-ban-o-dmv-can-biet">2. Bản đồ DMV cần biết</h2>
+<pre class="highlight"><code class="language-text">Ảnh chụp hiện tại
+  sys.dm_exec_requests            request đang chạy: wait, blocking, CPU, reads
+  sys.dm_exec_sessions            mọi session, kể cả đang sleeping
+  sys.dm_os_waiting_tasks         task đang chờ, kèm resource_description
+  sys.dm_exec_query_memory_grants ai đang giữ / chờ memory grant
+
+Cộng dồn từ lúc khởi động
+  sys.dm_os_wait_stats            wait theo loại
+  sys.dm_exec_query_stats         thống kê theo câu lệnh CÒN trong plan cache
+  sys.dm_io_virtual_file_stats    IO theo file
+  sys.dm_db_index_usage_stats     index được dùng thế nào
+  sys.dm_os_performance_counters  counter nội bộ
+
+Lịch sử bền (còn sau khi restart)
+  sys.query_store_*               plan, runtime, wait theo query
+  msdb.dbo.backupset              lịch sử backup
+  msdb.dbo.suspect_pages          page nghi hỏng</code></pre>
+<p><strong>Dễ nhầm:</strong></p>
+<ul>
+<li>DMV cộng dồn <strong>bị reset khi restart instance</strong>. Mọi con số "từ đầu" phải kèm thời điểm khởi động: <code>SELECT sqlserver_start_time FROM sys.dm_os_sys_info</code>.</li>
+<li><code>sys.dm_exec_query_stats</code> chỉ có query <strong>còn trong plan cache</strong>. Plan bị đẩy ra là mất số liệu; đó chính là lý do Query Store tồn tại.</li>
+<li>Số liệu là của cả instance; máy nhiều database thì phải lọc theo <code>database_id</code>.</li>
+</ul>
+<p><span id="3-wait-stats-theo-cua-so-thoi-gian"></span></p>
+<h2 id="3-wait-stats-theo-cua-so-thoi-gian">3. Wait stats theo cửa sổ thời gian</h2>
+<p>Wait stats cộng dồn trộn giờ cao điểm với ban đêm. Muốn biết 5 phút vừa qua thì chụp hai lần rồi lấy hiệu:</p>
+<pre class="highlight"><code class="language-sql">IF OBJECT_ID('tempdb..#w1') IS NOT NULL DROP TABLE #w1;
+SELECT wait_type, waiting_tasks_count, wait_time_ms, signal_wait_time_ms INTO #w1 FROM sys.dm_os_wait_stats;
+
+WAITFOR DELAY '00:05:00';
+
+SELECT TOP 20 w2.wait_type,
+       w2.waiting_tasks_count - w1.waiting_tasks_count AS Waits,
+       (w2.wait_time_ms - w1.wait_time_ms) / 1000.0 AS WaitSec,
+       (w2.signal_wait_time_ms - w1.signal_wait_time_ms) / 1000.0 AS SignalSec,
+       (w2.wait_time_ms - w1.wait_time_ms) * 1.0
+         / NULLIF(w2.waiting_tasks_count - w1.waiting_tasks_count, 0) AS AvgMsPerWait
+FROM sys.dm_os_wait_stats w2
+JOIN #w1 w1 ON w1.wait_type = w2.wait_type
+WHERE w2.wait_time_ms &gt; w1.wait_time_ms
+  AND w2.wait_type NOT IN ('SLEEP_TASK','LAZYWRITER_SLEEP','LOGMGR_QUEUE','CHECKPOINT_QUEUE','XE_TIMER_EVENT',
+      'XE_DISPATCHER_WAIT','REQUEST_FOR_DEADLOCK_SEARCH','SQLTRACE_INCREMENTAL_FLUSH_SLEEP','BROKER_TASK_STOP',
+      'BROKER_TO_FLUSH','DIRTY_PAGE_POLL','HADR_FILESTREAM_IOMGR_IOCOMPLETION','SP_SERVER_DIAGNOSTICS_SLEEP',
+      'WAITFOR','SLEEP_SYSTEMTASK','DISPATCHER_QUEUE_SEMAPHORE','PARALLEL_REDO_WORKER_WAIT_WORK',
+      'HADR_WORK_QUEUE','FT_IFTS_SCHEDULER_IDLE_WAIT','QDS_PERSIST_TASK_MAIN_LOOP_SLEEP','QDS_ASYNC_QUEUE',
+      'WAIT_XTP_HOST_WAIT')
+ORDER BY WaitSec DESC;</code></pre>
+<p>Danh sách loại trừ là các wait "rảnh" của tiến trình nền; chúng luôn cao và không nói gì về tải.</p>
+<p><strong>Phép tính bằng tay: vì sao cần <code>AvgMsPerWait</code>.</strong> 100.000 lần chờ, mỗi lần 0,1 ms, tổng 10 giây: bình thường. 2 lần chờ, mỗi lần 5 giây, cũng tổng 10 giây: sự cố. Tổng như nhau, ý nghĩa ngược nhau.</p>
+<p><span id="31-bang-tra-wait-pho-bien"></span></p>
+<h3 id="31-bang-tra-wait-pho-bien">3.1 Bảng tra wait phổ biến</h3>
+<table>
+<thead>
+<tr>
+<th>Wait</th>
+<th>Nghĩa</th>
+<th>Hướng đi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PAGEIOLATCH_SH/EX</code></td>
+<td>Chờ đọc page từ đĩa</td>
+<td>Thiếu RAM, đĩa chậm, hoặc query đọc quá nhiều</td>
+</tr>
+<tr>
+<td><code>PAGELATCH_UP/EX</code></td>
+<td>Page đã trong RAM, tranh latch</td>
+<td>Điểm nóng: cấp phát tempdb, chèn vào page cuối</td>
+</tr>
+<tr>
+<td><code>WRITELOG</code></td>
+<td>Chờ log xuống đĩa khi commit</td>
+<td>Đĩa log chậm, hoặc commit quá dày</td>
+</tr>
+<tr>
+<td><code>LCK_M_*</code></td>
+<td>Chờ lock</td>
+<td><a href="#doc-transactions--5-blocking-tim-root-blocker-roi-moi-sua">Transactions §5</a></td>
+</tr>
+<tr>
+<td><code>RESOURCE_SEMAPHORE</code></td>
+<td>Chờ memory grant</td>
+<td><a href="#doc-query-optimization--6-memory-grant-spill-va-song-song-hoa">Query optimization §6</a></td>
+</tr>
+<tr>
+<td><code>RESOURCE_SEMAPHORE_QUERY_COMPILE</code></td>
+<td>Chờ bộ nhớ để biên dịch</td>
+<td>Quá nhiều SQL ad-hoc phải biên dịch</td>
+</tr>
+<tr>
+<td><code>SOS_SCHEDULER_YIELD</code></td>
+<td>Đã nhường CPU, chờ chạy lại</td>
+<td>Áp lực CPU</td>
+</tr>
+<tr>
+<td><code>THREADPOOL</code></td>
+<td>Hết worker</td>
+<td>Thường là hệ quả của blocking lan rộng</td>
+</tr>
+<tr>
+<td><code>CXPACKET</code> / <code>CXCONSUMER</code></td>
+<td>Trao đổi giữa thread song song</td>
+<td>Triệu chứng; xem ước lượng số dòng và MAXDOP</td>
+</tr>
+<tr>
+<td><code>ASYNC_NETWORK_IO</code></td>
+<td>Chờ <strong>client</strong> đọc kết quả</td>
+<td>Gần như luôn ở phía ứng dụng</td>
+</tr>
+<tr>
+<td><code>HADR_SYNC_COMMIT</code></td>
+<td>Chờ secondary đồng bộ xác nhận</td>
+<td><a href="#doc-ha-dr">HA/DR</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong> <code>ASYNC_NETWORK_IO</code> <strong>không</strong> có nghĩa "mạng chậm". Nó có nghĩa SQL Server đã có dữ liệu và đang chờ client lấy đi. Nguyên nhân điển hình: ứng dụng <code>SELECT</code> cả triệu dòng rồi xử lý từng dòng trong vòng lặp Java trước khi đọc dòng tiếp. Chữa ở phía ứng dụng (<a href="#doc-jdbc-java">JDBC</a>).</p>
+<p><span id="4-extended-events-thay-the-cho-sql-trace"></span></p>
+<h2 id="4-extended-events-cong-cu-tracing-hien-tai">4. Extended Events: công cụ tracing hiện tại</h2>
+<p>Extended Events (XEvents) là cơ chế tracing của SQL Server hiện nay; SQL Trace và Profiler đã deprecated. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/extended-events/extended-events?view=sql-server-ver16" target="_blank" rel="noopener">Extended Events overview</a>.</p>
+<p><span id="41-cau-truc-mot-session"></span></p>
+<h3 id="41-cau-truc-mot-session">4.1 Cấu trúc một session</h3>
+<pre class="highlight"><code class="language-text">Event      cái gì xảy ra (sql_batch_completed, rpc_completed, xml_deadlock_report…)
+Predicate  điều kiện lọc: QUAN TRỌNG NHẤT, quyết định overhead
+Action     thông tin kèm theo mỗi event (sql_text, session_id…), có chi phí
+Target     nơi ghi (event_file, ring_buffer, histogram)</code></pre>
+<p><span id="42-cac-session-dung-thuong-xuyen"></span></p>
+<h3 id="42-cac-session-hay-dung">4.2 Các session hay dùng</h3>
+<pre class="highlight"><code class="language-sql">-- (1) Query chậm: chỉ ghi câu lệnh vượt 3 giây
+CREATE EVENT SESSION [SlowQueries] ON SERVER
+ADD EVENT sqlserver.sql_batch_completed (
+    ACTION (sqlserver.sql_text, sqlserver.database_name, sqlserver.client_hostname)
+    WHERE duration &gt; 3000000),           -- micro giây
+ADD EVENT sqlserver.rpc_completed (
+    ACTION (sqlserver.sql_text, sqlserver.database_name)
+    WHERE duration &gt; 3000000)
+ADD TARGET package0.event_file (SET filename = N'slow_queries.xel', max_file_size = 128, max_rollover_files = 5)
+WITH (MAX_MEMORY = 8MB, EVENT_RETENTION_MODE = ALLOW_SINGLE_EVENT_LOSS,
+      MAX_DISPATCH_LATENCY = 30 SECONDS, STARTUP_STATE = ON);
+ALTER EVENT SESSION [SlowQueries] ON SERVER STATE = START;
+
+-- (2) Deadlock ra file (system_health giữ trong ring buffer và file xoay vòng, dễ mất)
+CREATE EVENT SESSION [Deadlocks] ON SERVER
+ADD EVENT sqlserver.xml_deadlock_report
+ADD TARGET package0.event_file (SET filename = N'deadlocks.xel', max_file_size = 32)
+WITH (STARTUP_STATE = ON);
+ALTER EVENT SESSION [Deadlocks] ON SERVER STATE = START;
+
+-- (3) Đếm lỗi theo mã lỗi (histogram: rất nhẹ)
+CREATE EVENT SESSION [ErrorHistogram] ON SERVER
+ADD EVENT sqlserver.error_reported (WHERE severity &gt;= 11)
+ADD TARGET package0.histogram (SET filtering_event_name = N'sqlserver.error_reported',
+                               source = N'error_number', source_type = 0)
+WITH (STARTUP_STATE = ON);
+ALTER EVENT SESSION [ErrorHistogram] ON SERVER STATE = START;</code></pre>
+<p>Blocked process report (cần đặt <code>blocked process threshold</code> trước) có ở <a href="#doc-transactions--12-runbook-khi-co-blocking">Transactions §12</a>.</p>
+<p><span id="43-oc-file-xevents-bang-t-sql"></span></p>
+<h3 id="43-oc-file-xevents-bang-t-sql">4.3 Đọc file XEvents bằng T-SQL</h3>
+<pre class="highlight"><code class="language-sql">WITH Raw AS (
+    SELECT CAST(event_data AS XML) AS x
+    FROM sys.fn_xe_file_target_read_file('slow_queries*.xel', NULL, NULL, NULL))
+SELECT x.value('(event/@timestamp)[1]', 'datetime2') AS EventTime,
+       x.value('(event/data[@name="duration"]/value)[1]', 'bigint') / 1000 AS DurationMs,
+       x.value('(event/data[@name="cpu_time"]/value)[1]', 'bigint') / 1000 AS CpuMs,
+       x.value('(event/data[@name="logical_reads"]/value)[1]', 'bigint') AS LogicalReads,
+       x.value('(event/action[@name="sql_text"]/value)[1]', 'nvarchar(max)') AS SqlText
+FROM Raw
+ORDER BY EventTime DESC;</code></pre>
+<p><span id="44-quy-tac-tranh-tu-gay-su-co-bang-xevents"></span></p>
+<h3 id="44-ung-e-xevents-tu-gay-su-co">4.4 Đừng để XEvents tự gây sự cố</h3>
+<table>
+<thead>
+<tr>
+<th>Quy tắc</th>
+<th>Vì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Luôn có predicate hẹp</td>
+<td>Session không lọc trên hệ tải cao sinh hàng GB mỗi phút và làm chậm chính instance</td>
+</tr>
+<tr>
+<td>Dùng <code>event_file</code> cho dữ liệu cần giữ</td>
+<td>Ring buffer bị ghi đè và khó đọc khi lớn</td>
+</tr>
+<tr>
+<td><code>ALLOW_SINGLE_EVENT_LOSS</code></td>
+<td><code>NO_EVENT_LOSS</code> khiến engine <strong>chờ</strong> khi buffer đầy, có thể làm treo workload</td>
+</tr>
+<tr>
+<td>Đặt <code>max_file_size</code> và <code>max_rollover_files</code></td>
+<td>Không giới hạn thì có ngày đầy đĩa</td>
+</tr>
+<tr>
+<td>Tránh action đắt cho event dày</td>
+<td><code>sql_text</code>, <code>plan_handle</code> không miễn phí</td>
+</tr>
+<tr>
+<td>Tránh event <code>*_starting</code></td>
+<td>Nhiều gấp bội event <code>*_completed</code> và không có duration</td>
+</tr>
+</tbody>
+</table>
+<p><span id="5-baseline-thu-dmv-vao-bang"></span></p>
+<h2 id="5-baseline-thu-dmv-vao-bang">5. Baseline: thu DMV vào bảng</h2>
+<p>Query Store lo phần query. Phần còn lại (wait, IO theo file, kích thước) cần một job đơn giản:</p>
+<pre class="highlight"><code class="language-sql">CREATE SCHEMA Baseline;
+GO
+CREATE TABLE Baseline.WaitStats (
+    CollectedAt DATETIME2(0) NOT NULL, wait_type NVARCHAR(60) NOT NULL,
+    waiting_tasks_count BIGINT NOT NULL, wait_time_ms BIGINT NOT NULL, signal_wait_time_ms BIGINT NOT NULL,
+    CONSTRAINT PK_WaitStats PRIMARY KEY CLUSTERED (CollectedAt, wait_type));
+CREATE TABLE Baseline.FileStats (
+    CollectedAt DATETIME2(0) NOT NULL, database_name SYSNAME NOT NULL, file_name SYSNAME NOT NULL,
+    num_of_reads BIGINT NOT NULL, num_of_writes BIGINT NOT NULL,
+    io_stall_read_ms BIGINT NOT NULL, io_stall_write_ms BIGINT NOT NULL, size_mb BIGINT NOT NULL,
+    CONSTRAINT PK_FileStats PRIMARY KEY CLUSTERED (CollectedAt, database_name, file_name));
+GO
+CREATE OR ALTER PROCEDURE Baseline.usp_Collect
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @now DATETIME2(0) = SYSDATETIME();
+    INSERT Baseline.WaitStats SELECT @now, wait_type, waiting_tasks_count, wait_time_ms, signal_wait_time_ms
+    FROM sys.dm_os_wait_stats WHERE waiting_tasks_count &gt; 0;
+    INSERT Baseline.FileStats
+    SELECT @now, DB_NAME(vfs.database_id), mf.name, vfs.num_of_reads, vfs.num_of_writes,
+           vfs.io_stall_read_ms, vfs.io_stall_write_ms, vfs.size_on_disk_bytes / 1048576
+    FROM sys.dm_io_virtual_file_stats(NULL, NULL) vfs
+    JOIN sys.master_files mf ON vfs.database_id = mf.database_id AND vfs.file_id = mf.file_id;
+    DELETE Baseline.WaitStats WHERE CollectedAt &lt; DATEADD(DAY, -90, @now);
+    DELETE Baseline.FileStats WHERE CollectedAt &lt; DATEADD(DAY, -90, @now);
+END
+GO</code></pre>
+<p>Chạy mỗi 5 phút bằng SQL Agent. Vì các số là cộng dồn, so sánh hai cửa sổ bằng hiệu giữa đầu và cuối mỗi cửa sổ:</p>
+<pre class="highlight"><code class="language-sql">-- Wait trong giờ 9 hôm nay so với giờ 9 hôm qua
+WITH Delta AS (
+    SELECT wait_type, CAST(CollectedAt AS DATE) AS D, MAX(wait_time_ms) - MIN(wait_time_ms) AS WaitMs
+    FROM Baseline.WaitStats
+    WHERE DATEPART(HOUR, CollectedAt) = 9
+      AND CAST(CollectedAt AS DATE) &gt;= DATEADD(DAY, -1, CAST(SYSDATETIME() AS DATE))
+    GROUP BY wait_type, CAST(CollectedAt AS DATE))
+SELECT wait_type,
+       MAX(CASE WHEN D = CAST(SYSDATETIME() AS DATE) THEN WaitMs END) AS Today,
+       MAX(CASE WHEN D &lt;  CAST(SYSDATETIME() AS DATE) THEN WaitMs END) AS Yesterday
+FROM Delta GROUP BY wait_type ORDER BY Today DESC;</code></pre>
+<p><strong>Dễ nhầm:</strong> nếu instance restart giữa cửa sổ, số cộng dồn tụt về 0 và <code>MAX - MIN</code> sai. Lưu kèm <code>sqlserver_start_time</code> và bỏ cửa sổ có restart.</p>
+<p><span id="6-ieu-tra-tai-thoi-iem-su-co"></span></p>
+<h2 id="6-ieu-tra-tai-thoi-iem-su-co">6. Điều tra tại thời điểm sự cố</h2>
+<p><span id="61-anh-chup-toan-canh"></span></p>
+<h3 id="61-anh-chup-toan-canh">6.1 Ảnh chụp toàn cảnh</h3>
+<pre class="highlight"><code class="language-sql">SELECT r.session_id, s.login_name, s.host_name, s.program_name, r.status, r.command,
+       r.wait_type, r.wait_resource, r.wait_time / 1000.0 AS WaitSec, r.blocking_session_id,
+       r.cpu_time, r.logical_reads, r.granted_query_memory * 8 / 1024 AS GrantMB,
+       r.percent_complete, r.open_transaction_count, DB_NAME(r.database_id) AS DbName,
+       SUBSTRING(t.text, (r.statement_start_offset / 2) + 1,
+           CASE r.statement_end_offset WHEN -1 THEN DATALENGTH(t.text)
+                ELSE (r.statement_end_offset - r.statement_start_offset) / 2 + 1 END) AS CurrentStatement
+FROM sys.dm_exec_requests r
+JOIN sys.dm_exec_sessions s ON r.session_id = s.session_id
+OUTER APPLY sys.dm_exec_sql_text(r.sql_handle) t
+WHERE r.session_id &lt;&gt; @@SPID AND s.is_user_process = 1
+ORDER BY r.cpu_time DESC;</code></pre>
+<p><code>percent_complete</code> chỉ có nghĩa với một số lệnh (BACKUP, RESTORE, DBCC CHECKDB, rollback…), nhưng với đúng những lệnh đó thì nó trả lời được câu "còn bao lâu nữa". Công cụ cộng đồng <code>sp_WhoIsActive</code> gói gọn phần lớn thông tin này.</p>
+<p><span id="62-tien-o-cua-mot-query-ang-chay"></span></p>
+<h3 id="62-tien-o-cua-mot-query-ang-chay">6.2 Tiến độ của một query đang chạy</h3>
+<pre class="highlight"><code class="language-sql">SELECT p.session_id, p.physical_operator_name, p.node_id, p.row_count, p.estimate_row_count,
+       CAST(100.0 * p.row_count / NULLIF(p.estimate_row_count, 0) AS DECIMAL(10,2)) AS PctOfEstimate
+FROM sys.dm_exec_query_profiles p
+WHERE p.session_id = 62
+ORDER BY p.node_id;</code></pre>
+<p><code>PctOfEstimate</code> vượt xa 100% là bằng chứng trực tiếp rằng ước lượng số dòng sai, đầu vào cho <a href="#doc-query-optimization">Query optimization</a>. Từ SQL Server 2019, lightweight query profiling bật sẵn nên DMV này có dữ liệu mà không phải bật gì thêm. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/performance/query-profiling-infrastructure?view=sql-server-ver16" target="_blank" rel="noopener">Query profiling infrastructure</a>.</p>
+<p><span id="63-rollback-cho-hay-khong-cho"></span></p>
+<h3 id="63-rollback-cho-hay-khong-cho">6.3 Rollback: chờ hay không chờ</h3>
+<p><code>KILL</code> một transaction lớn làm nó rollback, và rollback không dừng được. Rollback có thể lâu bằng hoặc lâu hơn thời gian đã chạy.</p>
+<pre class="highlight"><code class="language-sql">SELECT session_id, command, percent_complete, estimated_completion_time / 60000.0 AS EstMinLeft
+FROM sys.dm_exec_requests WHERE command IN ('KILLED/ROLLBACK', 'ROLLBACK');</code></pre>
+<p>Với database bật ADR (<a href="#doc-architecture--74-accelerated-database-recovery-adr">Architecture §7.4</a>), rollback gần như tức thì.</p>
+<p><span id="7-kiem-tra-tinh-toan-ven-du-lieu"></span></p>
+<h2 id="7-kiem-tra-tinh-toan-ven-du-lieu">7. Kiểm tra tính toàn vẹn dữ liệu</h2>
+<pre class="highlight"><code class="language-sql">DBCC CHECKDB('SalesDB') WITH NO_INFOMSGS, ALL_ERRORMSGS;           -- đầy đủ
+DBCC CHECKDB('SalesDB') WITH PHYSICAL_ONLY, NO_INFOMSGS;           -- nhanh hơn, cho cửa sổ ngắn
+
+-- Lần CHECKDB thành công gần nhất của từng database
+SELECT name, DATABASEPROPERTYEX(name, 'LastGoodCheckDbTime') AS LastGoodCheckDb
+FROM sys.databases WHERE database_id &gt; 4;
+
+-- Page nghi hỏng (lỗi 823/824/825)
+SELECT DB_NAME(database_id) AS DbName, file_id, page_id, event_type, error_count, last_update_date
+FROM msdb.dbo.suspect_pages ORDER BY last_update_date DESC;</code></pre>
+<p><code>LastGoodCheckDbTime</code> trả <code>1900-01-01</code> nếu chưa từng chạy thành công. Với database trong Availability Group, nó trả lần chạy thành công trên primary. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/t-sql/functions/databasepropertyex-transact-sql?view=sql-server-ver16" target="_blank" rel="noopener">DATABASEPROPERTYEX</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Nguyên tắc</th>
+<th>Lý do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PAGE_VERIFY CHECKSUM</code> trên mọi database</td>
+<td>Không có nó, page hỏng có thể bị đọc mà không ai biết</td>
+</tr>
+<tr>
+<td><code>BACKUP ... WITH CHECKSUM</code></td>
+<td>Phát hiện hỏng lúc backup, không đợi tới lúc restore</td>
+</tr>
+<tr>
+<td>CHECKDB có lịch và <strong>có cảnh báo khi lỗi</strong></td>
+<td>Job chạy mà không ai đọc kết quả thì như không kiểm</td>
+</tr>
+<tr>
+<td>Không dùng <code>REPAIR_ALLOW_DATA_LOSS</code> làm phản xạ đầu</td>
+<td>Nó xóa dữ liệu để database nhất quán; restore từ backup gần như luôn tốt hơn</td>
+</tr>
+</tbody>
+</table>
+<p><span id="8-giam-sat-ngoai-instance-prometheus-grafana"></span></p>
+<h2 id="8-giam-sat-ngoai-instance-prometheus-va-grafana">8. Giám sát ngoài instance: Prometheus và Grafana</h2>
+<p>Với hạ tầng container hoặc Kubernetes, cách phổ biến là một exporter cho Prometheus (ví dụ dự án mã nguồn mở <code>sql_exporter</code>) chạy truy vấn DMV định kỳ, rồi dựng dashboard và cảnh báo ở Grafana (<span class="ext" title="Có trong repository: docs/prometheus_grafana/roadmap.md">Prometheus/Grafana</span>). Tài khoản của exporter chỉ cần quyền <code>VIEW SERVER STATE</code> (cộng <code>VIEW DATABASE STATE</code> cho DMV theo database), không cần sysadmin.</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Nguồn</th>
+<th>Cảnh báo khi (điểm khởi đầu, chỉnh theo baseline)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Batch requests/sec</td>
+<td><code>sys.dm_os_performance_counters</code></td>
+<td>Tăng vọt hoặc tụt về 0</td>
+</tr>
+<tr>
+<td>Memory grants pending</td>
+<td>performance counters</td>
+<td>Lớn hơn 0 kéo dài</td>
+</tr>
+<tr>
+<td>Wait theo loại (hiệu theo cửa sổ)</td>
+<td><code>sys.dm_os_wait_stats</code></td>
+<td>Một loại tăng bất thường</td>
+</tr>
+<tr>
+<td>Độ trễ đọc/ghi theo file</td>
+<td><code>sys.dm_io_virtual_file_stats</code></td>
+<td>Vượt rõ baseline của chính file đó</td>
+</tr>
+<tr>
+<td>Session bị chặn</td>
+<td><code>sys.dm_exec_requests</code></td>
+<td>Lớn hơn 0 quá 30 giây</td>
+</tr>
+<tr>
+<td>Transaction mở lâu nhất</td>
+<td><code>sys.dm_tran_active_transactions</code></td>
+<td>Quá 300 giây</td>
+</tr>
+<tr>
+<td>Log đã dùng</td>
+<td><code>sys.dm_db_log_space_usage</code></td>
+<td>Quá 80%</td>
+</tr>
+<tr>
+<td>Lý do log chưa tái dùng</td>
+<td><code>sys.databases.log_reuse_wait_desc</code></td>
+<td>Khác <code>NOTHING</code> kéo dài</td>
+</tr>
+<tr>
+<td>Thời gian từ backup gần nhất</td>
+<td><code>msdb.dbo.backupset</code></td>
+<td>Vượt RPO</td>
+</tr>
+<tr>
+<td>Hàng đợi gửi/redo của AG</td>
+<td><code>sys.dm_hadr_database_replica_states</code></td>
+<td>Vượt RPO/RTO</td>
+</tr>
+</tbody>
+</table>
+<p>Ba cảnh báo quan trọng nhất và hay bị quên nhất: <strong>thời gian từ backup gần nhất</strong>, <strong>transaction mở lâu nhất</strong>, và <strong>log_reuse_wait</strong>. Chúng bắt được những sự cố có hậu quả lớn nhất (mất dữ liệu, hết đĩa log) trước khi thành sự cố.</p>
+<p><strong>Dễ nhầm:</strong> ngưỡng độ trễ IO kiểu "data dưới 20 ms, log dưới 5 ms" là quy tắc kinh nghiệm, không phải số Microsoft cam kết. Đĩa NVMe cục bộ và SAN qua mạng có baseline khác nhau cả chục lần; cảnh báo theo độ lệch so với baseline của chính hệ đó.</p>
+<p><span id="9-error-log"></span></p>
+<h2 id="9-error-log">9. Error log</h2>
+<pre class="highlight"><code class="language-sql">EXEC sys.sp_readerrorlog 0, 1, N'Error';         -- log hiện tại, có chữ 'Error'
+EXEC sys.sp_readerrorlog 0, 1, N'Login failed';
+EXEC sys.sp_cycle_errorlog;                       -- mở file log mới, tránh một file quá lớn</code></pre>
+<table>
+<thead>
+<tr>
+<th>Thông báo</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>... I/O requests taking longer than 15 seconds ...</code> (lỗi 833)</td>
+<td>Đĩa có vấn đề nghiêm trọng</td>
+</tr>
+<tr>
+<td><code>Error: 823/824</code></td>
+<td>Đọc hoặc kiểm checksum page thất bại: dữ liệu hỏng</td>
+</tr>
+<tr>
+<td><code>Error: 825</code></td>
+<td>Đọc lại thành công sau khi thử lại: vẫn là cảnh báo sớm của đĩa</td>
+</tr>
+<tr>
+<td><code>The transaction log for database ... is full</code></td>
+<td>Database đã hoặc sắp dừng nhận ghi</td>
+</tr>
+<tr>
+<td><code>A significant part of sql server process memory has been paged out</code></td>
+<td>OS đang đẩy bộ nhớ của SQL Server ra đĩa (Windows)</td>
+</tr>
+<tr>
+<td><code>Login failed for user ...</code> dồn dập</td>
+<td>Dò mật khẩu, hoặc ứng dụng cấu hình sai sau deploy</td>
+</tr>
+</tbody>
+</table>
+<p><span id="10-trade-offs-cua-monitoring"></span></p>
+<h2 id="10-trade-off-cua-monitoring">10. Trade-off của monitoring</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Được</th>
+<th>Mất</th>
+<th>Khi nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>XEvents chi tiết, ít lọc</td>
+<td>Thấy mọi thứ</td>
+<td>Overhead lớn, đầy đĩa</td>
+<td>Chỉ trong cửa sổ điều tra ngắn</td>
+</tr>
+<tr>
+<td>XEvents có predicate hẹp</td>
+<td>Overhead thấp, chạy thường trực</td>
+<td>Bỏ sót ca dưới ngưỡng</td>
+<td>Mặc định cho production</td>
+</tr>
+<tr>
+<td>Query Store <code>CAPTURE_MODE = ALL</code></td>
+<td>Không sót query nào</td>
+<td>Tốn chỗ và overhead</td>
+<td>Môi trường thử, điều tra</td>
+</tr>
+<tr>
+<td>Query Store <code>AUTO</code> (mặc định 2022)</td>
+<td>Cân bằng</td>
+<td>Bỏ qua query rất nhẹ</td>
+<td>Production</td>
+</tr>
+<tr>
+<td>Baseline mỗi 1 phút</td>
+<td>Mịn</td>
+<td>Nhiều dữ liệu</td>
+<td>Hệ rất quan trọng</td>
+</tr>
+<tr>
+<td>Baseline mỗi 5–15 phút</td>
+<td>Đủ để so sánh</td>
+<td>Bỏ lỡ đột biến ngắn</td>
+<td>Mặc định</td>
+</tr>
+<tr>
+<td>CHECKDB đầy đủ trên production</td>
+<td>Yên tâm nhất</td>
+<td>Tốn IO và CPU</td>
+<td>Database nhỏ và vừa</td>
+</tr>
+<tr>
+<td><code>PHYSICAL_ONLY</code> + CHECKDB đầy đủ trên bản restore</td>
+<td>Ít ảnh hưởng production</td>
+<td>Quy trình phức tạp hơn</td>
+<td>Database lớn</td>
+</tr>
+</tbody>
+</table>
+<p><span id="11-runbook-database-cham"></span></p>
+<h2 id="11-runbook-database-cham">11. Runbook: "database chậm"</h2>
+<pre class="highlight"><code class="language-text">[0–2 phút] Phân loại
+□ dm_exec_requests / sp_WhoIsActive: có blocking không?
+   → CÓ   : runbook blocking ở Transactions §12
+   → KHÔNG: tiếp
+□ Wait nổi bật trong 1–2 phút gần nhất (hiệu, không phải cộng dồn)?
+   → PAGEIOLATCH / IO_COMPLETION → độ trễ file và query đọc nhiều nhất
+   → SOS_SCHEDULER_YIELD         → query tốn CPU nhất
+   → RESOURCE_SEMAPHORE          → memory grant
+   → WRITELOG                    → đĩa log, hoặc commit quá dày
+   → ASYNC_NETWORK_IO            → phía ứng dụng
+   → THREADPOOL                  → blocking lan rộng: tìm root blocker
+
+[2–10 phút] Khoanh vùng
+□ Chỉ một query/procedure? (Query Store: 1 giờ gần nhất so với cùng giờ hôm qua)
+□ Có thay đổi gần đây? (deploy, index, compat level, patch, cấu hình)
+□ OS: CPU, RAM, độ trễ đĩa?
+□ Job nền đang chạy? (backup, CHECKDB, rebuild index, ETL)
+
+[10–30 phút] Xử lý
+□ Một query đổi plan → force plan tạm (Query optimization §4.3), ghi ngày gỡ
+□ Job nền → hoãn hoặc giới hạn
+□ tempdb đầy → tìm session chiếm (Architecture §8)
+
+[Sau sự cố]
+□ Ghi timeline, bằng chứng, biện pháp, và khi nào gỡ biện pháp tạm
+□ Thiếu cảnh báo nào? Thiếu dữ liệu nào? Bổ sung ngay</code></pre>
+<p>Nguyên tắc xuyên suốt: <strong>thu bằng chứng trước khi can thiệp</strong>. <code>KILL</code> giải quyết sự cố nhưng xóa luôn khả năng biết vì sao; chụp request, plan và wait vào bảng trước.</p>
+<h2 id="12-tu-giai-thich-theo-feynman">12. Tự giải thích theo Feynman</h2>
+<ol>
+<li><code>sys.dm_os_wait_stats</code> cho thấy <code>PAGEIOLATCH_SH</code> chiếm 60% tổng wait. Bạn kết luận "đĩa chậm". Kết luận này thiếu những gì?</li>
+<li>Một wait có tổng 10 giây trong 5 phút. Cần thêm con số nào để biết nghiêm trọng hay không?</li>
+<li><code>ASYNC_NETWORK_IO</code> cao. Đồng nghiệp đề nghị nâng băng thông mạng. Bạn phản biện thế nào?</li>
+<li>Job baseline chạy 5 phút một lần, server restart lúc 9:20. Báo cáo "giờ 9 hôm nay" cho số âm hoặc vô lý. Vì sao, và sửa thế nào?</li>
+<li>Trước khi <code>KILL</code> một session đang chặn 200 session khác, bạn cần lưu những gì, và vì sao <code>KILL</code> có thể không giải phóng ngay?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §3, §3.1 · câu 2 → §3 · câu 3 → §3.1 · câu 4 → §5 · câu 5 → §6.3.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 1, nếu <code>PAGEIOLATCH_SH</code> cao nhưng độ trễ đọc của file bình thường, giả thuyết nào còn lại và đo gì tiếp?</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Thiếu ba thứ. <strong>Cửa sổ thời gian:</strong> số cộng dồn từ lúc khởi động có thể là chuyện của tuần trước; phải lấy hiệu theo cửa sổ sự cố. <strong>Độ trễ thật của file:</strong> so <code>io_stall_read_ms / num_of_reads</code> với baseline; đĩa có thể bình thường còn query thì đọc quá nhiều. <strong>Lượng đọc:</strong> <code>PAGEIOLATCH</code> cao cũng xảy ra khi một query thiếu index quét cả bảng lớn hơn RAM. Lúc đó chữa ở query, không phải ở đĩa.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p><strong>Số lần chờ</strong> (<code>waiting_tasks_count</code>), để ra thời gian trung bình mỗi lần. 100.000 lần × 0,1 ms là bình thường; 2 lần × 5 giây là sự cố. Thêm nữa là so với cùng cửa sổ trong baseline.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p><code>ASYNC_NETWORK_IO</code> nghĩa là SQL Server đã có kết quả và đang chờ <strong>client lấy đi</strong>. Thường do ứng dụng đọc chậm: xử lý từng dòng trước khi đọc dòng tiếp, lấy quá nhiều dòng không cần, hoặc client bị nghẽn CPU. Kiểm tra bằng cách xem ứng dụng nào (<code>program_name</code>), lấy bao nhiêu dòng, và client đang làm gì. Chỉ khi đã loại trừ các khả năng đó mới nghĩ tới mạng.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Số trong DMV là cộng dồn và <strong>reset về 0 khi restart</strong>. Trong giờ 9 có mẫu trước restart (lớn) và mẫu sau restart (nhỏ), nên <code>MAX - MIN</code> lấy nhầm hai đoạn khác nhau. Sửa: lưu <code>sqlserver_start_time</code> cùng mỗi mẫu, chỉ lấy hiệu giữa các mẫu cùng một lần khởi động, và đánh dấu cửa sổ có restart.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Lưu: session đó đang chạy câu gì (<code>most_recent_sql_handle</code>), <code>program_name</code>, <code>host_name</code>, <code>open_transaction_count</code>, thời điểm transaction bắt đầu, lock đang giữ, và danh sách session bị chặn. Sau khi <code>KILL</code> thì những thông tin này mất. <code>KILL</code> không giải phóng ngay vì transaction phải <strong>rollback</strong> mọi thay đổi đã làm, và rollback có thể lâu bằng thời gian đã chạy. Trong lúc rollback, lock vẫn được giữ (trừ khi database bật ADR, khi đó rollback gần như tức thì).</p>
+</details>
+<p><span id="12-ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="13-hoc-tiep">13. Học tiếp</h2>
+<ul>
+<li><a href="#doc-partitioning">Partitioning</a>: quản lý bảng rất lớn, cửa sổ bảo trì.</li>
+<li><a href="#doc-backup-recovery">Backup</a>: cảnh báo backup, kiểm tra backup.</li>
+<li><a href="#doc-ha-dr">HA/DR</a>: giám sát Always On.</li>
+<li><span class="ext" title="Có trong repository: docs/prometheus_grafana/roadmap.md">Prometheus/Grafana</span>: dựng dashboard và cảnh báo.</li>
+</ul>

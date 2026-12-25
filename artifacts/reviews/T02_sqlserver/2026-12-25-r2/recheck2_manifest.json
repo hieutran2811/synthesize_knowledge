@@ -1,0 +1,141 @@
+{
+  "review": "T02 r2 recheck 2",
+  "date": "2026-12-25",
+  "baseline_commit": "637d35dfb6cfbd0f02c469423dba38edfa52aca9",
+  "order": "all edits first, then build_docs clickhouse + sqlserver, then gates; no edits after the gates",
+  "gates": "unittest 70 OK; mkdocs --strict 0 warnings; smoke clickhouse/sqlserver NO ERRORS",
+  "author_responses": {
+    "N1": "Rebuilt both bundles after the last edit; tests green on this state. Process fix: build and gates are now the last step before hashing.",
+    "P3 c8": "Step 6 drawing: \"setNString → … giữ nguyên (đo, L17)\" plus a separate line \"@Nationalized → setNString: theo mã nguồn Hibernate 6.6, chưa đo\".",
+    "P3 F7 gaps": "Python test now scans {src: ...} in need entries (mutation \"Chương 12\" fails). \"Bước N\" range moved to smoke.js, which knows the real step count at runtime (ClickHouse chapter 2 builds its steps in code, so static counting was wrong); mutation \"Bước 17\" in an 8-step chapter fails the smoke test.",
+    "P3 backlog": "\"grow log 64 MB trên log nhỏ tạo 4 VLF\"; course status points to roadmap §6."
+  },
+  "sqlserver_bundle_sha256_concat": "be46c2c9fb6ce9e47b7b27ddba1e041ac32a86420fe6ca60aadf01c43ac8d343",
+  "files": [
+    {
+      "path": "interactive/engine/build_docs.py",
+      "sha256": "ae7833e2b5271abe0ddc46e07d90c151d4c8164efb017d5231e41574c1d7f9c9",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/engine/serve.py",
+      "sha256": "0d6d8adaef6413efe8aaa2119b859541dd1c4363e76e8d07184ceb0c96b1f877",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/engine/app.js",
+      "sha256": "827e69762e402d24a00a994056826f5c4a89a6ef03616159d63e3309f366d759",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/engine/lib.js",
+      "sha256": "afcf855bcc19bd40a74389fd4730fbc45f81a604b03359d4cd117acdfb566b98",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/engine/course.css",
+      "sha256": "94efb96dc7c307419984e3f56095337a91c642f1d59abb30aa0e535a23a24db3",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/engine/tests/smoke.js",
+      "sha256": "fa049d728f326be12e2ff58911d521de32cd76859e5ca625273fcc2797fc6c1c",
+      "changed_since_recheck1": true
+    },
+    {
+      "path": "interactive/engine/tests/visual.js",
+      "sha256": "c3cde6fc55a582d183676e2eb14551b35227dc69fb25646786663136c58312d8",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/sqlserver/index.html",
+      "sha256": "0d193d04af86d4a2cf323d80600c0515a26fe1db8924fbbaf3815c4d459747b8",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/sqlserver/course.js",
+      "sha256": "b928924d76d9423720386e39d88ff5ad1b78169736cdc6dc3e5765f02d8a2c1b",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/sqlserver/course.json",
+      "sha256": "cd0ad82418c633ceb1cfd385a8f3ad47ebdf717449d58ac2b5c98bcee85d271b",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c1-update.js",
+      "sha256": "6085ac498d70430116a4b6cc9bf97519f739cbd064599ff22627ccae1017efdd",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c2-log.js",
+      "sha256": "fee42e3e5567d86d1a3cab6740a81b357d41db0508f88416af10959d68e4f3b8",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c3-index.js",
+      "sha256": "ca60f8f6ccfc79cae7f5cc9fc8c6140c81a271162d0304bd0280b0382d1b4467",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c4-stats.js",
+      "sha256": "02b2ba8f1d624e468ef3b9ec91f0dff7c9903f82908b080d19d42d5326af1732",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c5-locks.js",
+      "sha256": "386d0f5bfead9d5a7913d596e0e64f7fb84dc88e352c4969b2867f056c06f8a0",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c6-cdc.js",
+      "sha256": "c1115920a40878c7242a7a55a9eaf4eb174c94fa12eba5838c167d2a179d25b4",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c7-backup.js",
+      "sha256": "9e05440b0b44a90db5faf6da1c46728cee2ecd2d7ad3b660479b35c0379aa292",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c8-jdbc.js",
+      "sha256": "ef8644ee1663bd45d3fab8baa9ccbcee78118731d5132e996358bada3e24ab4b",
+      "changed_since_recheck1": true
+    },
+    {
+      "path": "interactive/clickhouse/index.html",
+      "sha256": "a9ad6bd4253cb20c7d73d9922b652487415d95ac77d0a384e729bd9d224543dd",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/clickhouse/course.js",
+      "sha256": "68427d1d3a443ca6c9bfbb034d792f4c80d7ebe5404c976840adc301f4fe36af",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "interactive/clickhouse/course.json",
+      "sha256": "74bce722587dcc505162b16b57221e42ae17fae4978d8d340292c0a832f4e464",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "scripts/tests/test_interactive_courses.py",
+      "sha256": "1107d426e34dd2ff8640af39609d529d52e02b7571520123763af8c5be12aa2c",
+      "changed_since_recheck1": true
+    },
+    {
+      "path": "docs/sqlserver/glossary.md",
+      "sha256": "74b1094bb36b734dda330a68fe86ae20cc3c7b4d23604ff07af57f183a2da2ff",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "docs/sqlserver/roadmap.md",
+      "sha256": "0630ac46828dc09044e6e6f7699b60771d0a7b07a25ef1b45f89c7cabdf7dd66",
+      "changed_since_recheck1": false
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "995d13723da797f015e5ea1258e81c6f5585f587ad4e33478736ea76c5c4cf7b",
+      "changed_since_recheck1": true
+    }
+  ]
+}
