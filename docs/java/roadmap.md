@@ -2,232 +2,184 @@
 title: "Roadmap Tổng Hợp Kiến Thức Java"
 topic: java
 level: mixed
-review_status: needs_review
-content_updated: 2026-12-10
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
+version_scope: "JDK 21 LTS (Eclipse Temurin 21.0.13, mã nguồn tag jdk-21.0.13+9) làm chuẩn, đối chiếu Java 11 (Temurin 11.0.33); Hibernate 6.6.59, HikariCP 6.3.3, mssql-jdbc 12.10.2 cho phần dữ liệu"
 source_count: 0
 ---
+
 # Roadmap Tổng Hợp Kiến Thức Java
 
-> Thuật ngữ: [Glossary](glossary.md).
+> Thuật ngữ: [Glossary](glossary.md) · Bắt đầu: [Tổng quan](java_knowledge.md).
 
-> **Trạng thái rà soát 2026-12-10:** dấu ✅ trong mục lục chỉ cho biết đã có nội dung; chưa xác nhận đạt Definition of Done. Ma trận I01–I16 chưa được lập cho chủ đề này; cần rà từng cơ chế, bằng chứng và bài Feynman theo [khung chung](../learning_framework.md). Xem [kết quả audit](../MAINTENANCE_BACKLOG.md#ra-soat-rule-ngay-2026-12-10).
+Trang này có ba phần: **đường học** (đọc theo thứ tự nào, tự kiểm thế nào), **trạng thái từng bài** của topic, và **bằng chứng** (lab, review) ở cuối cho người bảo trì.
 
-## Cấu trúc thư mục
-```
-java/
-├── roadmap.md                      ← file này
-├── glossary.md                     ← bảng thuật ngữ Java dùng chung, sắp xếp A–Z
-├── java_knowledge.md               ← overview tổng quan
-├── oop/                            ← OOP deep dive
-│   ├── encapsulation.md
-│   ├── inheritance.md
-│   ├── polymorphism.md
-│   ├── abstraction.md
-│   ├── solid.md
-│   └── composition.md
-├── core/                           ← Java Core API deep dive
-│   ├── collections.md
-│   ├── generics.md
-│   ├── lambda.md
-│   ├── streams.md
-│   ├── exceptions.md
-│   ├── concurrency.md
-│   ├── io_nio.md
-│   ├── reflection_annotations.md
-│   ├── datetime.md
-│   ├── strings.md
-│   ├── concurrency_advanced.md
-│   ├── collections_internals.md
-│   ├── errors.md
-│   ├── nested_classes.md          ← static/member/local/anonymous, synthetic this$0, memory leak
-│   ├── enums.md                   ← enum internals, strategy enum, EnumSet/EnumMap, singleton
-│   ├── object_methods.md          ← equals/hashCode/Comparable/Comparator/clone contracts
-│   ├── serialization.md           ← Serializable, insecure deserialization (RCE), JEP 290
-│   ├── json_jackson.md            ← ObjectMapper, annotations, custom (de)serializer, polymorphic
-│   ├── bean_validation.md         ← Jakarta Validation, @Valid/@Validated, custom constraint
-│   └── networking_http.md         ← Socket, java.net.http.HttpClient, RestClient/WebClient/Feign
-├── patterns/                       ← Design Patterns deep dive
-│   ├── creational.md
-│   ├── structural.md
-│   ├── behavioral.md
-│   ├── patterns_modern_java.md
-│   ├── patterns_enterprise.md
-│   └── antipatterns.md
-├── jvm/                            ← JVM Internals deep dive
-│   ├── classloader.md
-│   ├── jit_compiler.md
-│   ├── gc.md
-│   ├── java_memory_model.md
-│   └── runtime_data_areas.md
-├── modern/                         ← Modern Java (16-21) deep dive
-│   ├── records.md
-│   ├── sealed_classes.md
-│   ├── pattern_matching.md
-│   ├── virtual_threads.md
-│   └── java_modules.md             ← JPMS, module-info.java, jlink
-├── spring/                         ← Spring Framework deep dive
-│   ├── spring_core.md
-│   ├── spring_aop.md
-│   ├── spring_boot.md
-│   ├── spring_mvc_transaction.md
-│   ├── spring_security.md          ← JWT, OAuth2, method security
-│   ├── spring_cloud.md             ← Config/Eureka/Gateway/OpenFeign/Resilience4j
-│   └── spring_cache_scheduling.md  ← @Cacheable, @Scheduled, @Async, ShedLock
-├── build/                          ← Build tools deep dive
-│   └── build_tools.md              ← Maven (lifecycle/BOM/multi-module) & Gradle (DSL/cache)
-├── core/ (bổ sung)
-│   ├── testing.md                  ← JUnit 5, Mockito, Testcontainers
-│   ├── reactive.md                 ← Project Reactor, WebFlux, R2DBC
-│   └── performance_tuning.md       ← JMH, JFR, async-profiler, HikariCP
-└── data/                           ← Data Access deep dive
-    ├── jdbc.md
-    ├── jpa_hibernate.md
-    └── spring_data_jpa.md
-```
+## 1. Đường học
 
----
+Đường học dưới đây đi qua các bài đã viết lại theo chuẩn hiện tại (nguồn ghim phiên bản, số đo lab, phần tự giải thích). Trả lời được câu tự kiểm thì qua mốc.
 
-## Mục lục nội dung hiện có
+| Mốc | Bài | Tự kiểm: trả lời được thì qua |
+|---|---|---|
+| 0 | [Tổng quan](java_knowledge.md) | Lần theo một request: chặng nào làm 30 giây đầu sau deploy chậm? |
+| 1 | [Runtime Data Areas](jvm/runtime_data_areas.md) | Container 2 GB, không đặt `-Xmx`: heap tối đa bao nhiêu, và vì sao `-Xmx2g` dẫn tới OOMKilled? |
+| 2 | [ClassLoader](jvm/classloader.md) | Vì sao `ClassCastException: X cannot be cast to X` không phải lỗi của JVM? |
+| 3 | [JIT](jvm/jit_compiler.md) | Vì sao micro-benchmark tự viết ra 0,3 ns mỗi lần gọi là không đáng tin? |
+| 4 | [GC](jvm/gc.md) | Pod `limits.cpu: 1` chạy GC nào, và đổi collector có cứu được heap chật không? |
+| 5 | [Java Memory Model](jvm/java_memory_model.md) | Vì sao vòng `while (!stop)` dừng được với `-Xint` mà không dừng khi có JIT? |
+| 6 | [Concurrency](core/concurrency.md) | Pool `core 5, max 50` với hàng đợi không giới hạn có tối đa bao nhiêu thread? |
+| 7 | [Concurrency nâng cao](core/concurrency_advanced.md) | Vì sao `LongAdder` nhanh hơn `AtomicLong`, và khi nào không dùng được nó? |
+| 8 | [Virtual threads](modern/virtual_threads.md) | 200 virtual thread chặn trong `synchronized` trên 2 carrier mất bao lâu, trên JDK 21? |
+| 9 | [Collections internals](core/collections_internals.md) | `new HashMap<>(1000)` nhận 1.000 phần tử: có resize không? |
+| 10 | [Exceptions](core/exceptions.md) | `return` trong `finally` làm gì với exception đang bay? |
+| 11 | [JDBC](data/jdbc.md) | Hai nguyên nhân khiến chèn 10.000 dòng bằng autocommit chậm gấp khoảng 100 lần batch? |
+| 12 | [JPA/Hibernate](data/jpa_hibernate.md) | Vì sao `persist` 10.000 entity với `batch_size=50` vẫn chạy 10.000 câu INSERT? |
+| 13 | [Performance tuning](core/performance_tuning.md) | Dịch vụ chậm: bạn đo gì trước khi đổi GC? |
 
-### Nền tảng Java
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 1 | Java Overview – JVM, JRE, JDK, WORA, compile flow | java_knowledge.md | ✅ |
-| 2 | Data Types & Variables – primitives, autoboxing, Integer cache | java_knowledge.md | ✅ |
-| 3 | Control Flow – if/else, switch expression (Java 14+), loops | java_knowledge.md | ✅ |
-| 4 | Arrays & Strings – String Pool, immutability, StringBuilder | java_knowledge.md | ✅ |
+**Theo vai:**
 
-### OOP – Hướng Đối Tượng
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 5.1 | Encapsulation – access modifiers, immutable object, Records, defensive copy, Tell Don't Ask | oop/encapsulation.md | ✅ |
-| 5.2 | Inheritance – constructor chaining, vtable, dynamic dispatch, equals/hashCode, LSP, Fragile Base Class | oop/inheritance.md | ✅ |
-| 5.3 | Polymorphism – overloading rules, overriding rules, sealed class, pattern matching switch (Java 21) | oop/polymorphism.md | ✅ |
-| 5.4 | Abstraction – abstract class, interface evolution (Java 7/8/9), diamond problem, marker interface, functional interface | oop/abstraction.md | ✅ |
-| 5.5 | SOLID Principles – SRP, OCP, LSP, ISP, DIP | oop/solid.md | ✅ |
-| 5.6 | Composition over Inheritance – delegation, mixin, Strategy, DI as composition | oop/composition.md | ✅ |
+| Vai | Đọc trước | Có thể bỏ qua lúc đầu |
+|---|---|---|
+| Backend developer | Mốc 0, 1, 6, 8, 11, 12, 13 | 2, 7 |
+| Người vận hành, DevOps | Mốc 0, 1, 3, 4, 13 | 9, 10, 12 |
+| Người viết thư viện, hạ tầng | Mốc 1–7, 9 | 11, 12 |
 
-### Java Core API
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 6 | Collections Framework – ArrayList/LinkedList internals, HashMap (bucket, treeify), ConcurrentHashMap, Fail-fast/Fail-safe | core/collections.md | ✅ |
-| 7 | Generics – type params, bounded wildcards, PECS, type erasure, heap pollution, @SafeVarargs | core/generics.md | ✅ |
-| 8 | Lambda & Functional Interface – 4 method reference types, closure, effectively final, composing, currying | core/lambda.md | ✅ |
-| 9 | Stream API – lazy eval, intermediate/terminal ops, Collectors (groupingBy, teeing), Optional, parallel stream | core/streams.md | ✅ |
-| 10 | Exception Handling – hierarchy, checked/unchecked, try-with-resources, suppressed, chaining, anti-patterns | core/exceptions.md | ✅ |
-| 11 | Concurrency & Multithreading – thread lifecycle, synchronized, volatile, atomic, ReentrantLock, CompletableFuture, utilities | core/concurrency.md | ✅ |
-| 12 | I/O & NIO – byte/char streams, ByteBuffer state machine, NIO Selector, NIO.2 Path/Files, WatchService, memory-mapped | core/io_nio.md | ✅ |
-| 13 | Reflection & Annotations – Class/Field/Method API, @Retention/@Target, AnnotationProcessor, Dynamic Proxy, MethodHandle | core/reflection_annotations.md | ✅ |
-| 14 | Date/Time API – Instant/LocalDate/ZonedDateTime/Duration/Period, DateTimeFormatter, Clock, DST pitfalls | core/datetime.md | ✅ |
-| 15 | String Deep Dive – String Pool, immutability, Compact Strings, StringBuilder, regex (Pattern/Matcher), text blocks, Charset | core/strings.md | ✅ |
-| 16 | Concurrency Advanced – Fork/Join (work-stealing), ThreadLocal internals (memory leak), Lock-free/CAS/ABA, Phaser/Exchanger, CompletableFuture advanced, Flow API | core/concurrency_advanced.md | ✅ |
-| 17 | Collections Internals – PriorityQueue (binary heap/sift-up/sift-down), ArrayDeque (circular buffer), EnumSet/EnumMap, WeakHashMap, IdentityHashMap, Spliterator, immutable collections (Java 9+) | core/collections_internals.md | ✅ |
-| 18 | Java Error – Error hierarchy, OOM (heap/metaspace/GC overhead/native thread), StackOverflow, LinkageError, AssertionError, ExceptionInInitializerError, chẩn đoán JVM, tuning production | core/errors.md | ✅ |
+<span id="nen-tang-java"></span>
+<span id="jvm-internals"></span>
+<span id="java-core-api"></span>
+<span id="data-access"></span>
+<span id="modern-java-1621"></span>
 
-### Design Patterns (GoF)
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 13.1 | Creational – Singleton (5 variants), Builder, Factory Method, Abstract Factory, Prototype | patterns/creational.md | ✅ |
-| 13.2 | Structural – Adapter, Bridge, Composite, Decorator, Facade, Flyweight, Proxy (JDK/CGLIB/AOP) | patterns/structural.md | ✅ |
-| 13.3 | Behavioral – Strategy, Observer, Template Method, Command, Chain of Responsibility, State, Visitor, Mediator, Iterator | patterns/behavioral.md | ✅ |
-| 13.4 | Modern Java Patterns – GoF với Lambda/Records/Sealed Classes, Result monad, Event Sourcing với sealed events | patterns/patterns_modern_java.md | ✅ |
-| 13.5 | Enterprise Patterns – Repository, Unit of Work, CQRS, Event Sourcing, Saga, Outbox, Circuit Breaker, Bulkhead | patterns/patterns_enterprise.md | ✅ |
-| 13.6 | Anti-patterns – God Object, Anemic Domain, Primitive Obsession, Service Locator, Singleton overuse, Exception swallowing, N+1 | patterns/antipatterns.md | ✅ |
+## 2. Ma trận kiến thức
 
-### JVM Internals
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 14 | Java Memory Model & GC – overview | java_knowledge.md | ✅ |
-| 14.1 | ClassLoader – hierarchy, parent delegation, custom ClassLoader, class loading phases, isolation | jvm/classloader.md | ✅ |
-| 14.2 | JIT Compiler – tiered compilation, inlining, escape analysis, devirtualization, OSR, GraalVM, profiling | jvm/jit_compiler.md | ✅ |
-| 14.3 | Garbage Collection – heap layout (Eden/Survivor/Old), GC algorithms, Serial/Parallel/G1/ZGC, reference types, memory leaks | jvm/gc.md | ✅ |
-| 14.4 | Java Memory Model (JMM) – happens-before, volatile semantics, synchronized, safe publication, DCL, VarHandle | jvm/java_memory_model.md | ✅ |
-| 14.5 | JVM Runtime Data Areas – Metaspace, heap, stack frames, bytecode instructions, invokedynamic, stack trace reading | jvm/runtime_data_areas.md | ✅ |
+Theo [khung chung](../learning_framework.md), mỗi topic phải trả lời 16 câu hỏi I01–I16. Trạng thái cho phần đã viết lại:
 
-### Modern Java (16–21)
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 17.1 | Records (Java 16) – value objects, compact canonical constructor, limitations, deconstruction pattern | modern/records.md | ✅ |
-| 17.2 | Sealed Classes (Java 17) – ADT/sum types, permits, exhaustive switch, Result<T> monad | modern/sealed_classes.md | ✅ |
-| 17.3 | Pattern Matching – instanceof (Java 16), switch patterns (Java 21), guarded, deconstruction, unnamed `_` | modern/pattern_matching.md | ✅ |
-| 17.4 | Virtual Threads (Java 21) – Project Loom, mount/unmount, StructuredTaskScope, pinning, ScopedValue | modern/virtual_threads.md | ✅ |
-| 17.5 | Java Modules (JPMS) – module-info.java (requires/exports/opens/uses/provides), module types, ServiceLoader SPI, jlink custom JRE, migration từ classpath | modern/java_modules.md | ✅ |
+| Mục | Bài chịu trách nhiệm | Bằng chứng |
+|---|---|---|
+| I01 bài toán và ranh giới | [Tổng quan §5](java_knowledge.md), [Virtual threads §7](modern/virtual_threads.md) | Lab J5 |
+| I02 mô hình và thuật ngữ | [Glossary](glossary.md), [Runtime Data Areas §1](jvm/runtime_data_areas.md) | 89 thuật ngữ có link tới mục giải thích |
+| I03 kiến trúc | [Runtime Data Areas](jvm/runtime_data_areas.md), [ClassLoader §3](jvm/classloader.md) | Lab J7 |
+| I04 cấu trúc dữ liệu | [Collections internals](core/collections_internals.md), [Runtime Data Areas §5.2](jvm/runtime_data_areas.md) | Lab J1, J4, J10 |
+| I05 đường đi của một yêu cầu | [Tổng quan §1](java_knowledge.md), [JDBC](data/jdbc.md) | Lab J11 |
+| I06 thuật toán | [JIT §2–3](jvm/jit_compiler.md), [GC §6.1](jvm/gc.md), [Concurrency §3](core/concurrency.md) | Lab J4, J8; mã nguồn jdk-21.0.13+9 |
+| I07 vòng đời, công việc nền | [GC](jvm/gc.md), [ClassLoader §5](jvm/classloader.md) | Lab J3, J7 |
+| I08 đồng thời và tính đúng | [JMM](jvm/java_memory_model.md), [Concurrency](core/concurrency.md) | Lab J2, J9 |
+| I09 phân tán và giao tiếp | [JDBC §6–7](data/jdbc.md) | Lab J11 (pool, timeout); phân tán thật thuộc topic khác |
+| I10 tài nguyên và hiệu năng | [Performance tuning](core/performance_tuning.md), [GC §4](jvm/gc.md) | Lab J3, J11, J12, J13 |
+| I11 lỗi và khôi phục | [Exceptions](core/exceptions.md), [Runtime Data Areas §8](jvm/runtime_data_areas.md) | Lab J6 |
+| I12 bảo mật và cách ly | [JDBC §3](data/jdbc.md) (SQL injection), [ClassLoader §4](jvm/classloader.md) (cách ly) | Một phần; bảo mật ứng dụng thuộc làn sóng sau và topic Security |
+| I13 quan sát và chẩn đoán | [Performance tuning §2–3](core/performance_tuning.md), [GC §6](jvm/gc.md) | Lab J13 |
+| I14 phiên bản | Khung "Java 11 khác gì" ở mọi bài, [Tổng quan §4](java_knowledge.md) | Lab J0 chạy cả JDK 11 và 21 |
+| I15 tích hợp và đánh đổi | [JPA/Hibernate](data/jpa_hibernate.md), [JDBC §8](data/jdbc.md) | Lab J12 |
+| I16 thực nghiệm và mã nguồn | Mọi bài: mục "Thử trên máy của bạn" | Lab J0–J13; mã nguồn tag jdk-21.0.13+9 |
 
-### Spring Framework
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 15.1 | Spring Core – IoC Container, Bean lifecycle (8 steps), DI types, scopes, @Conditional, @Profile, events | spring/spring_core.md | ✅ |
-| 15.2 | Spring AOP – proxy-based (JDK/CGLIB), 5 advice types, pointcut expressions, self-invocation problem | spring/spring_aop.md | ✅ |
-| 15.3 | Spring Boot – auto-configuration, @ConditionalOn*, starters, @ConfigurationProperties, profiles, Actuator | spring/spring_boot.md | ✅ |
-| 15.4 | Spring MVC – DispatcherServlet lifecycle, request binding, ResponseEntity, @ControllerAdvice | spring/spring_mvc_transaction.md | ✅ |
-| 15.5 | Spring Transaction – 7 propagation types, 4 isolation levels, rollback rules, @TransactionalEventListener, pitfalls | spring/spring_mvc_transaction.md | ✅ |
-| 15.6 | Spring Security – SecurityFilterChain (lambda DSL), JWT (JJWT, OncePerRequestFilter), OAuth2 (Resource Server, Client), method security (@PreAuthorize SpEL), CSRF/CORS, password encoding | spring/spring_security.md | ✅ |
+<span id="cau-truc-thu-muc"></span>
+<span id="muc-luc-noi-dung-hien-co"></span>
+<span id="chu-thich-trang-thai"></span>
+<span id="oop-huong-oi-tuong"></span>
+<span id="design-patterns-gof"></span>
+<span id="spring-framework"></span>
+<span id="advanced-topics-bo-sung"></span>
+<span id="production-infrastructure-bo-sung"></span>
+<span id="bo-sung-2026-06-core-language-data-cloud-build-lap-gap-chuyen-gia"></span>
 
-### Data Access
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 16.1 | JDBC – Connection, PreparedStatement (SQL injection), ResultSet, batch ops, HikariCP pool, JdbcTemplate | data/jdbc.md | ✅ |
-| 16.2 | JPA & Hibernate – Entity lifecycle, persistence context, N+1 fix (JOIN FETCH/@BatchSize/@EntityGraph), JPQL/Criteria/Native, locking | data/jpa_hibernate.md | ✅ |
-| 16.3 | Spring Data JPA – Repository hierarchy, query derivation, @Query, Specification, Pageable, Auditing, projections | data/spring_data_jpa.md | ✅ |
+## 3. Trạng thái từng bài
 
-### Advanced Topics (bổ sung)
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 18.1 | Spring Security – Authentication (JWT/Session), Authorization (@PreAuthorize, method security), CSRF, CORS | spring/spring_security.md | ✅ |
-| 18.2 | Testing – JUnit 5 (@ParameterizedTest/@TestFactory, Extension API), Mockito (mock/spy/ArgumentCaptor/MockedStatic), AssertJ, @WebMvcTest/@DataJpaTest, Testcontainers | core/testing.md | ✅ |
-| 18.3 | Reactive Programming – Project Reactor (Mono/Flux, cold/hot, backpressure), operators (flatMap/switchMap/zip), Schedulers, WebFlux, R2DBC, StepVerifier | core/reactive.md | ✅ |
-| 18.4 | Java Modules (JPMS) – module-info.java, requires/exports/opens, migration from classpath | modern/java_modules.md | ✅ |
-| 18.5 | Performance Tuning & Profiling – JVM flags (ZGC/G1, container-aware), JFR, async-profiler, JMH microbenchmarking, HikariCP, Foreign Memory API | core/performance_tuning.md | ✅ |
+"Đã viết lại" nghĩa là bài theo chuẩn hiện tại; các bài còn lại giữ nội dung cũ (`review_status: needs_review`, chưa ghim phiên bản, chưa có nguồn) cho tới làn sóng của chúng. Thư mục `spring/` sẽ chuyển sang topic Spring Boot, nơi giữ bản chuẩn về Spring.
 
----
+| Bài | Trạng thái |
+|---|---|
+| [Build Tools: Maven & Gradle (Deep Dive)](build/build_tools.md) | Làn sóng C |
+| [Bean Validation / Hibernate Validator (Deep Dive)](core/bean_validation.md) | Làn sóng C |
+| [Collections Framework (Deep Dive)](core/collections.md) | Làn sóng B |
+| [Collections Internals – Advanced Deep Dive](core/collections_internals.md) | Đã viết lại (làn sóng A) |
+| [Concurrency & Multithreading (Deep Dive)](core/concurrency.md) | Đã viết lại (làn sóng A) |
+| [Concurrency nâng cao: ForkJoin, lock-free và các mẫu an toàn](core/concurrency_advanced.md) | Đã viết lại (làn sóng A) |
+| [Date/Time API (java.time)](core/datetime.md) | Làn sóng B |
+| [Enums Deep Dive](core/enums.md) | Làn sóng C |
+| [Java Error – Deep Dive](core/errors.md) | Làn sóng B |
+| [Exception Handling (Deep Dive)](core/exceptions.md) | Đã viết lại (làn sóng A) |
+| [Generics (Deep Dive)](core/generics.md) | Làn sóng B |
+| [gRPC & Protobuf – Java](core/grpc_protobuf.md) | Làn sóng C |
+| [Java I/O & NIO (Deep Dive)](core/io_nio.md) | Làn sóng B |
+| [JSON Processing với Jackson (Deep Dive)](core/json_jackson.md) | Làn sóng C |
+| [Lambda & Functional Interface (Deep Dive)](core/lambda.md) | Làn sóng B |
+| [Logging – Java/Spring](core/logging.md) | Làn sóng B |
+| [Messaging – Spring Kafka & Spring AMQP](core/messaging.md) | Làn sóng C |
+| [Nested & Inner Classes (Deep Dive)](core/nested_classes.md) | Làn sóng C |
+| [Networking & HTTP Client (Deep Dive)](core/networking_http.md) | Làn sóng C |
+| [Object Contract Methods: equals / hashCode / Comparable / clone (Deep Dive)](core/object_methods.md) | Làn sóng B |
+| [Observability – Micrometer, Prometheus, OpenTelemetry](core/observability.md) | Làn sóng C |
+| [Java Performance Tuning & Profiling](core/performance_tuning.md) | Đã viết lại (làn sóng A) |
+| [Reactive Programming – Project Reactor & Spring WebFlux](core/reactive.md) | Làn sóng C |
+| [Reflection & Annotations](core/reflection_annotations.md) | Làn sóng C |
+| [Java Serialization & Insecure Deserialization (Deep Dive)](core/serialization.md) | Làn sóng C |
+| [Stream API (Deep Dive)](core/streams.md) | Làn sóng B |
+| [String – Deep Dive](core/strings.md) | Làn sóng B |
+| [Java Testing – JUnit 5, Mockito, Integration Testing](core/testing.md) | Làn sóng B |
+| [JDBC & Connection Pooling](data/jdbc.md) | Đã viết lại (làn sóng A) |
+| [JPA & Hibernate](data/jpa_hibernate.md) | Đã viết lại (làn sóng A) |
+| [Spring Data JPA](data/spring_data_jpa.md) | Làn sóng B |
+| [Glossary – Bảng thuật ngữ Java](glossary.md) | Đã viết lại (làn sóng A) |
+| [Tổng Hợp Kiến Thức Java](java_knowledge.md) | Đã viết lại (làn sóng A) |
+| [JVM ClassLoader (Deep Dive)](jvm/classloader.md) | Đã viết lại (làn sóng A) |
+| [Garbage Collection (GC) – JVM Memory Management](jvm/gc.md) | Đã viết lại (làn sóng A) |
+| [Java Memory Model (JMM)](jvm/java_memory_model.md) | Đã viết lại (làn sóng A) |
+| [JIT Compiler & JVM Performance (Deep Dive)](jvm/jit_compiler.md) | Đã viết lại (làn sóng A) |
+| [JVM Runtime Data Areas & Bytecode](jvm/runtime_data_areas.md) | Đã viết lại (làn sóng A) |
+| [GraalVM Native Image – Java](modern/graalvm_native.md) | Làn sóng C |
+| [Java Module System (JPMS) – Java 9+](modern/java_modules.md) | Làn sóng C |
+| [Pattern Matching (Java 16 → 21)](modern/pattern_matching.md) | Làn sóng B |
+| [Records (Java 16)](modern/records.md) | Làn sóng B |
+| [Sealed Classes & Interfaces (Java 17)](modern/sealed_classes.md) | Làn sóng B |
+| [Virtual Threads – Project Loom (Java 21)](modern/virtual_threads.md) | Đã viết lại (làn sóng A) |
+| [Abstraction (Trừu Tượng)](oop/abstraction.md) | Làn sóng C |
+| [Composition over Inheritance](oop/composition.md) | Làn sóng C |
+| [Encapsulation (Đóng Gói)](oop/encapsulation.md) | Làn sóng C |
+| [Inheritance (Kế Thừa)](oop/inheritance.md) | Làn sóng C |
+| [Polymorphism (Đa Hình)](oop/polymorphism.md) | Làn sóng C |
+| [SOLID Principles](oop/solid.md) | Làn sóng C |
+| [Anti-patterns trong Java](patterns/antipatterns.md) | Làn sóng C |
+| [Design Patterns – Behavioral (Hành vi)](patterns/behavioral.md) | Làn sóng C |
+| [Design Patterns – Creational (Khởi tạo)](patterns/creational.md) | Làn sóng C |
+| [Enterprise & Architectural Patterns](patterns/patterns_enterprise.md) | Làn sóng C |
+| [Design Patterns với Modern Java (Java 16–21)](patterns/patterns_modern_java.md) | Làn sóng C |
+| [Design Patterns – Structural (Cấu trúc)](patterns/structural.md) | Làn sóng C |
+| [Roadmap Tổng Hợp Kiến Thức Java](roadmap.md) | Đã viết lại (làn sóng A) |
+| [Spring AOP (Aspect-Oriented Programming)](spring/spring_aop.md) | Chuyển sang topic Spring Boot (T12) |
+| [Spring Boot (Auto-configuration, Starters, Actuator)](spring/spring_boot.md) | Chuyển sang topic Spring Boot (T12) |
+| [Spring Cache, Scheduling & Async (Deep Dive)](spring/spring_cache_scheduling.md) | Chuyển sang topic Spring Boot (T12) |
+| [Spring Cloud & Microservices (Deep Dive)](spring/spring_cloud.md) | Chuyển sang topic Spring Boot (T12) |
+| [Spring Core – IoC & Dependency Injection](spring/spring_core.md) | Chuyển sang topic Spring Boot (T12) |
+| [Spring MVC & Spring Transaction](spring/spring_mvc_transaction.md) | Chuyển sang topic Spring Boot (T12) |
+| [Spring Security – Authentication & Authorization](spring/spring_security.md) | Chuyển sang topic Spring Boot (T12) |
 
-### Production & Infrastructure (bổ sung)
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 19.1 | Logging – SLF4J/Logback, structured logging (JSON), MDC, async appender, ELK/Loki | core/logging.md | ✅ |
-| 19.2 | Observability – Micrometer, Prometheus, distributed tracing (OpenTelemetry, Zipkin/Jaeger) | core/observability.md | ✅ |
-| 19.3 | Messaging – Spring Kafka (producer/consumer/transactions/DLT), Spring AMQP, Outbox pattern | core/messaging.md | ✅ |
-| 19.4 | gRPC & Protobuf – code generation, all 4 streaming types, interceptors, deadline/retry | core/grpc_protobuf.md | ✅ |
-| 19.5 | GraalVM Native Image – AOT compilation, reflection config, native hints, Spring Native, PGO | modern/graalvm_native.md | ✅ |
+## 4. Lab và số đo
 
-### Bổ sung 2026-06 – Core Language, Data, Cloud, Build (lấp gap chuyên gia)
+| Runner | Thí nghiệm | Lần chạy | Điểm chính |
+|---|---|---|---|
+| [`run_lab.py`](labs/run_lab.py) | J0 cấu hình tự chọn (JDK 21 và 11) | `t11-lab-2026-12-25-r3` (r1, r2 có J0 trước khi sửa cách ghi phiên bản JDK 11) | Dưới 2 CPU hoặc dưới khoảng 1,8 GB: Serial; heap 25% |
+| | J1 HashMap treeify | r1 | Resize 16→32→64 trước khi thành cây |
+| | J2 JMM | r1 | Cờ không `volatile` không bao giờ được thấy khi có JIT |
+| | J3 bốn GC, heap rộng và chật | r2 (r1 chỉ có kịch bản chật) | ZGC pause dưới 0,25 ms; heap chật khoảng 70% thời gian là pause |
+| | J4 JIT, escape analysis | r1 | 0 byte so với 24 byte mỗi lời gọi |
+| | J5 virtual thread, pinning | r1 | 141 ms so với 5 s; pinning 10 s so với 100 ms |
+| | J6 exception | r1 | Stack trace đắt khoảng 2,6 lần; NPE mất stack trace sau khoảng 3.000 lần |
+| | J7 class loading | r4 | Hai loader, hai class; dỡ class theo loader |
+| | J8–J10 pool, tranh chấp, collections (4 CPU) | r5 | Pool không vượt core; `LongAdder` nhanh khoảng 3 lần; bỏ sót phần tử khi xóa trong for-each |
+| | J13 JFR | r6 | Overhead vài phần trăm |
+| [`run_db_lab.py`](labs/run_db_lab.py) | J11 JDBC, HikariCP + virtual thread | `t11-dblab-2026-12-25-r3` | Batch nhanh khoảng 100 lần autocommit; pool 10 kết nối là giới hạn |
+| | J12 Hibernate thật | r3 (r1 lỗi build, r2 dừng ở NPE của proxy, đều được giữ lại) | N+1 101→1→5; IDENTITY tắt batching; `@JdbcTypeCode` vẫn gửi `nvarchar` |
 
-**Cụm A – Core Language Completeness**
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 20.1 | Nested & Inner Classes – static/member/local/anonymous, synthetic `this$0`, capture & effectively final, Nestmates (JEP 181), memory leak, anonymous vs lambda | core/nested_classes.md | ✅ |
-| 20.2 | Enums Deep Dive – compiler internals (extends Enum), constant-specific body, strategy enum, enum implements interface, EnumSet (bit vector)/EnumMap (array), singleton, ordinal pitfalls | core/enums.md | ✅ |
-| 20.3 | Object Contract Methods – equals (5 quy tắc, getClass vs instanceof), hashCode (3 quy tắc), Comparable vs Comparator, clone/Cloneable vs copy constructor, toString | core/object_methods.md | ✅ |
+Kết quả nằm ở `artifacts/runs/t11-*`; khẳng định và nguồn của từng đợt ở `artifacts/worklogs/T11_java/batch*_rewrite_claims.json`. Số đo thời gian không dùng JMH: đọc như tỉ lệ; số đếm (byte, câu SQL, lần mất cập nhật) là phần đáng tin.
 
-**Cụm B – Serialization, JSON & Validation**
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 20.4 | Java Serialization – serialVersionUID, transient, writeObject/readObject, Externalizable, readResolve, record serialization, **insecure deserialization (RCE, gadget chain, ysoserial), JEP 290 ObjectInputFilter** | core/serialization.md | ✅ |
-| 20.5 | JSON với Jackson – ObjectMapper (thread-safe, reuse), data binding/tree/streaming, annotations, custom (de)serializer, polymorphic typing, **default typing RCE**, so sánh Gson/JSON-B | core/json_jackson.md | ✅ |
-| 20.6 | Bean Validation – Jakarta/Hibernate Validator, NotNull/NotEmpty/NotBlank, @Valid (cascade) vs @Validated (groups), custom ConstraintValidator, cross-field, method validation, i18n | core/bean_validation.md | ✅ |
+**Chưa chạy:** micro-benchmark bằng JMH; kiểm thử đa luồng bằng jcstress; async-profiler; các bài làn sóng B, C.
 
-**Cụm C – HTTP & Spring Cloud**
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 20.7 | Networking & HTTP Client – TCP/UDP Socket, thread-per-connection vs NIO vs virtual threads, java.net.http.HttpClient (HTTP/2, async, WebSocket), so sánh RestTemplate/WebClient/RestClient/Feign, timeout/pool/resilience | core/networking_http.md | ✅ |
-| 20.8 | Spring Cloud & Microservices – Config Server (@RefreshScope), Service Discovery (Eureka), LoadBalancer, OpenFeign, **Resilience4j** (CircuitBreaker 3 trạng thái/Retry/RateLimiter/Bulkhead/TimeLimiter), Gateway, tracing, vs Service Mesh | spring/spring_cloud.md | ✅ |
+## 5. Hồ sơ nghiệm thu
 
-**Cụm D – Spring Features & Build Tools**
-| STT | Chủ đề | File | Trạng thái |
-|-----|--------|------|-----------|
-| 20.9 | Spring Cache + Scheduling + Async – @Cacheable/@CachePut/@CacheEvict, CacheManager (Caffeine/Redis), @Scheduled (cron/fixedRate/fixedDelay), @Async (TaskExecutor), self-invocation, ShedLock, virtual threads | spring/spring_cache_scheduling.md | ✅ |
-| 20.10 | Build Tools – Maven (lifecycle/phase/goal, scopes, mediation nearest-wins, dependencyManagement/BOM, multi-module) & Gradle (DSL, api vs implementation, build cache/daemon/incremental, version catalog), so sánh + bảo mật dependency | build/build_tools.md | ✅ |
-
----
-
-## Chú thích trạng thái
-- ✅ Đã có nội dung; trạng thái kiểm chứng xem `review_status` của từng bài.
-- 🔄 Đang làm
-- ⬜ Chưa làm
-
----
+- **Làn sóng A (16 bài, 2026-12-25):** viết lại theo văn phong đã duyệt ở topic ClickHouse; anchor cũ của cả 16 bài được giữ (`artifacts/worklogs/T11_java/legacy_anchors.json`). Commit theo đợt: JVM, rồi concurrency/collections/exceptions, rồi performance/JDBC/JPA, rồi tổng quan/roadmap/glossary.
+- **Review độc lập:** chưa chạy; sẽ review cả làn sóng A cùng các sửa đổi liên quan ở topic SQL Server (đóng mục "Hibernate chạy thật") và việc gỡ id trùng ở SQL Server, ClickHouse.
+- Mọi bài giữ `review_status: in_review` cho tới khi review độc lập chấp nhận.
 
 <!-- AUTO-GENERATED-DOC-INDEX:START -->
 
