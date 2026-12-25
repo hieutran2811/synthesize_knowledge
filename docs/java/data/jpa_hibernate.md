@@ -21,7 +21,7 @@ source_count: 2
 2. Phát hiện N+1 bằng số câu SQL, và chọn cách sửa: `join fetch`, entity graph, batch fetch, DTO projection.
 3. Biết vì sao batch insert không chạy với id IDENTITY, và kiểu tham số chuỗi Hibernate thực sự gửi lên database.
 
-Số đo lấy từ lab **J12** (`docs/java/labs/run_db_lab.py`): Hibernate **6.6.59.Final** chạy thật với SQL Server 2022 CU28, đếm câu SQL bằng Hibernate statistics và đọc khai báo tham số trong plan cache của SQL Server.
+Số đo lấy từ lab **J12** (`docs/java/labs/run_db_lab.py`): Hibernate **6.6.59.Final** chạy thật trên Java 21.0.12.1 (image `maven:3.9-eclipse-temurin-21`) với SQL Server 2022 CU28, đếm câu SQL bằng Hibernate statistics và đọc khai báo tham số trong plan cache của SQL Server.
 
 <span id="what-jpa-hibernate-la-gi"></span>
 <span id="why-tai-sao-jpahibernate"></span>
@@ -143,11 +143,11 @@ Với `hibernate.jdbc.batch_size`, Hibernate gom các câu INSERT thành batch J
 | `GenerationType.IDENTITY` | 2.000 | 463 / 410 ms |
 | `GenerationType.SEQUENCE`, `allocationSize = 50` | 42 / 41 | **51 / 37 ms** |
 
-Với SEQUENCE, Hibernate lấy trước một khối 50 id (một câu gọi sequence cho mỗi 50 entity), rồi gửi INSERT theo lô: nhanh khoảng 10 lần. Chọn chiến lược id là quyết định thiết kế bảng: bảng ghi nhiều theo lô nên dùng sequence; bảng ít ghi thì IDENTITY tiện hơn. Ghi hàng chục nghìn dòng trở lên thì cân nhắc JDBC batch trực tiếp ([JDBC §5](jdbc.md)).
+Với SEQUENCE, Hibernate lấy trước một khối 50 id (một câu gọi sequence cho mỗi 50 entity), rồi gửi INSERT theo lô: nhanh khoảng 10 lần. Chọn chiến lược id là quyết định thiết kế bảng: bảng ghi nhiều theo lô nên dùng sequence; bảng ít ghi thì IDENTITY tiện hơn. Ghi hàng chục nghìn dòng trở lên thì cân nhắc JDBC batch trực tiếp ([JDBC §5](jdbc.md#5-ghi-hang-loat-bon-cach-bon-toc-o)).
 
 ## 7. Kiểu tham số chuỗi: Hibernate thực sự gửi gì
 
-Mặc định, driver SQL Server gửi chuỗi dạng `nvarchar` (chi tiết và hậu quả ở [SQL Server từ Java §3](../../sqlserver/integration/jdbc_java.md)). **Lab J12** đọc khai báo tham số trong plan cache của SQL Server cho các truy vấn Hibernate:
+Mặc định, driver SQL Server gửi chuỗi dạng `nvarchar` (chi tiết và hậu quả ở [SQL Server từ Java §3](../../sqlserver/integration/jdbc_java.md#3-kieu-tham-so-co-index-ma-van-scan)). **Lab J12** đọc khai báo tham số trong plan cache của SQL Server cho các truy vấn Hibernate:
 
 | Cấu hình | Ánh xạ field | Server nhận |
 |---|---|---|
@@ -174,7 +174,7 @@ Quy trình đúng khi cần tham số `varchar` (cột `VARCHAR` có index, coll
 @Version Long version;     // Hibernate thêm "WHERE version = ?" vào UPDATE và tăng version
 ```
 
-**Lạc quan (`@Version`):** không khóa lúc đọc; lúc ghi, nếu ai đó đã đổi dòng (version khác) thì `UPDATE` ảnh hưởng 0 dòng và Hibernate ném `OptimisticLockException`. Hợp khi xung đột hiếm (sửa hồ sơ khách hàng). Trên SQL Server, cột `ROWVERSION` làm việc này ở phía database ([SQL Server Transactions §6.2](../../sqlserver/fundamentals/transactions.md)).
+**Lạc quan (`@Version`):** không khóa lúc đọc; lúc ghi, nếu ai đó đã đổi dòng (version khác) thì `UPDATE` ảnh hưởng 0 dòng và Hibernate ném `OptimisticLockException`. Hợp khi xung đột hiếm (sửa hồ sơ khách hàng). Trên SQL Server, cột `ROWVERSION` làm việc này ở phía database ([SQL Server Transactions §6.2](../../sqlserver/fundamentals/transactions.md#62-rowversion-optimistic-concurrency)).
 
 **Bi quan (`LockModeType.PESSIMISTIC_WRITE`):** khóa dòng ngay lúc đọc (`SELECT ... FOR UPDATE`, trên SQL Server là hint `UPDLOCK`). Hợp khi xung đột thường xuyên và phải xếp hàng (trừ tồn kho của sản phẩm bán chạy). Giữ transaction ngắn.
 
@@ -227,6 +227,8 @@ Xóa mềm (`@SQLDelete` + `@SQLRestriction` trong Hibernate 6) đổi `DELETE` 
 5. `equals()` của entity viết `return name.equals(((Customer) o).name)`. Có thể sai khi nào?
 
 **Sai câu nào thì đọc lại:** câu 1 → §4 · câu 2 → §6 · câu 3 → §7 · câu 4 → §7 · câu 5 → §4.1.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ??? note "Đáp án 1"
 

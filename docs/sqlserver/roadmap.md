@@ -141,6 +141,7 @@ Runner: [`labs/run_lab.py`](labs/run_lab.py). Mỗi lần chạy dùng một con
 | Concurrency | L4/L4b lock escalation · L5 RCSI hai session · L10 deadlock | Transactions |
 | Plan | L6 chuyển kiểu theo collation · L8 CE với khóa tăng dần · L9 filtered index | Indexing, JDBC |
 | Java | L17 kiểu tham số chuỗi từ mssql-jdbc 12.10.2 (Java 21), ghi rồi đọc lại chuỗi tiếng Việt vào cột `NVARCHAR` | JDBC, Tình huống A |
+| Java (topic Java) | J12 Hibernate 6.6.59 chạy thật trên 2022 CU28 (`docs/java/labs/run_db_lab.py`, run `t11-dblab-2026-12-25-r3`): `@JdbcTypeCode(VARCHAR)` vẫn gửi `nvarchar(4000)`, `@Nationalized` giữ tiếng Việt khi `sendStringParametersAsUnicode=false`, cột không đánh dấu mất ký tự | JDBC |
 | Vòng đời | L7 loại partition, TRUNCATE partition · L12 CDC · L13 Change Tracking | Partitioning, Data movement |
 | T-SQL | L11 frame, temporal, `\|\|`, `GENERATE_SERIES`, `NOT IN` | T-SQL |
 | Vận hành | L14 backup/PITR · L15 RLS/DDM/DENY | Backup, Security |
@@ -165,7 +166,6 @@ Các phần dưới đây có trong bài nhưng **chưa có phép đo**; bài gh
 | Piecemeal restore, page restore, backup S3 | Backup | Cần nhiều filegroup / object storage |
 | Change Event Streaming, gọi mô hình AI/REST, giới hạn tempdb theo workload | Data movement, 2025 | Cần dịch vụ Azure hoặc endpoint thật |
 | Manifest Kubernetes | Linux và container | Chưa có cluster |
-| Hibernate thật (entity, `@Nationalized`, batch, N+1) | JDBC | **Đã chạy** 2026-12-25 trong lab J12 của topic Java (`docs/java/labs/run_db_lab.py`, run `t11-dblab-2026-12-25-r3`): xác nhận `@JdbcTypeCode(VARCHAR)` vẫn gửi `nvarchar(4000)`, `@Nationalized` giữ tiếng Việt khi `sendStringParametersAsUnicode=false`, cột không đánh dấu mất ký tự |
 | Change Tracking với version quá hạn | Data movement | Không tái hiện được trong thời gian lab |
 
 ## 6. Hồ sơ nghiệm thu

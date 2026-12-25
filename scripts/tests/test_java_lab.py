@@ -36,13 +36,22 @@ class ParserTests(unittest.TestCase):
         ])
         self.assertEqual(lab.pauses(log), [9.712, 0.442, 0.010, 82.059])
 
+    def test_stalls_reads_zgc_allocation_stalls_only(self):
+        log = "\n".join([
+            "[0.432s][info][gc          ] Allocation Stall (main) 16.917ms",
+            "[0.490s][info][gc,phases] GC(3) Y: Pause Mark Start 0.010ms",
+            "[6.037s][info][gc,stats    ]       Allocation Stall   1.0 / 2.0 ms",
+        ])
+        self.assertEqual(lab.stalls(log), [16.917])
+        self.assertEqual(lab.pauses(log), [0.010])
+
     def test_pct(self):
         self.assertIsNone(lab.pct([], 50))
         self.assertEqual(lab.pct([3, 1, 2], 50), 2)
         self.assertEqual(lab.pct([1, 2, 3, 4, 100], 99), 100)
 
     def test_every_experiment_is_registered_and_documented(self):
-        self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10", "J13"])
+        self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10", "J13", "J14"])
         doc = lab.__doc__
         for k in lab.EXPERIMENTS:
             self.assertRegex(doc, rf"\n  {k}\s+\S")

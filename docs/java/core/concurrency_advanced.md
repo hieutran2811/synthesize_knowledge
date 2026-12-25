@@ -5,8 +5,8 @@ level: advanced
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "JDK 21 (Eclipse Temurin 21.0.13, container 4 CPU cho số đo); javadoc java.util.concurrent SE 21; khung \"Java 11 khác gì\""
-source_count: 5
+version_scope: "JDK 21 (Eclipse Temurin 21.0.13.1+2, container 4 CPU cho số đo); javadoc java.util.concurrent SE 21; khung \"Java 11 khác gì\""
+source_count: 6
 ---
 
 # Concurrency nâng cao: ForkJoin, lock-free và các mẫu an toàn
@@ -21,7 +21,7 @@ source_count: 5
 2. Chọn giữa `AtomicLong`, `LongAdder` và khóa dựa trên mức tranh chấp, có số đo.
 3. Dùng ForkJoin và `parallelStream` đúng chỗ, và tránh rò bộ nhớ qua `ThreadLocal` trong pool.
 
-Số đo lấy từ lab **J8** và **J9** (Temurin 21.0.13, container 4 CPU).
+Số đo lấy từ lab **J8** và **J9** (Temurin 21.0.13.1+2, container 4 CPU).
 
 <span id="concurrency-advanced-forkjoin-lock-free-patterns"></span>
 <span id="what-advanced-concurrency-giai-quyet-ieu-gi"></span>
@@ -40,17 +40,17 @@ Số đo lấy từ lab **J8** và **J9** (Temurin 21.0.13, container 4 CPU).
 
 ## 2. Compare-and-swap
 
-CAS là một lệnh nguyên tử của CPU: "nếu giá trị hiện tại bằng `expected` thì đặt thành `new`, trả về thành công; nếu không thì không làm gì". `AtomicLong.incrementAndGet()` thực chất là một vòng:
+CAS là một lệnh nguyên tử của CPU: "nếu giá trị hiện tại bằng `expected` thì đặt thành `new`, trả về thành công; nếu không thì không làm gì". Các phép cập nhật tùy ý (`updateAndGet`, `accumulateAndGet`, hay code tự viết bằng `compareAndSet`) dùng CAS trong một vòng thử lại:
 
 ```java
 long cur, next;
 do {
-    cur = value.get();          // đọc
-    next = cur + 1;             // tính
+    cur = value.get();               // đọc
+    next = f(cur);                   // tính
 } while (!value.compareAndSet(cur, next));   // thua (ai đó đã đổi) thì đọc lại, thử lại
 ```
 
-Không thread nào phải chờ khóa, nhưng khi nhiều thread cùng sửa **một ô nhớ**, phần lớn lần CAS thất bại và phải thử lại; mỗi lần thất bại còn làm dòng cache của ô đó chạy qua lại giữa các nhân CPU.
+Riêng phép cộng thì không cần vòng: `AtomicLong.incrementAndGet()` gọi `Unsafe.getAndAddLong`, một method `@IntrinsicCandidate` ([AtomicLong.java](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/util/concurrent/atomic/AtomicLong.java)): JIT thay nó bằng lệnh cộng nguyên tử của CPU: trên x86 (như lab) là một lệnh `lock xadd`, không bao giờ "thất bại"; trên ARM có phần mở rộng LSE cũng là một lệnh, còn ARMv8.0 không có LSE thì là một vòng load-linked/store-conditional có thể thử lại. Dù vậy, khi nhiều thread cùng sửa **một ô nhớ**, mỗi lệnh nguyên tử phải giành quyền sở hữu độc quyền dòng cache (*cache line*: khối bộ nhớ nhỏ, thường 64 byte, mà CPU chép vào cache riêng của mỗi nhân) chứa ô đó. Dòng cache bị chuyền qua lại giữa các nhân, và mỗi lần chuyền chậm hơn nhiều so với cộng vào cache riêng. Đó là cái giá đo được ở §3, chứ không phải số lần thử lại.
 
 <span id="aba-problem-van-e-trang-thai-oi-roi-quay-lai-gia-tri-cu"></span>
 
@@ -58,7 +58,7 @@ Không thread nào phải chờ khóa, nhưng khi nhiều thread cùng sửa **m
 
 <span id="lock-free-stack-implementation"></span>
 
-Viết cấu trúc lock-free đúng là việc của chuyên gia và cần kiểm thử bằng công cụ như jcstress ([JMM §11](../jvm/java_memory_model.md)). Mã ứng dụng nên dùng các lớp có sẵn: `ConcurrentHashMap`, `ConcurrentLinkedQueue`, `Atomic*`, `LongAdder`.
+Viết cấu trúc lock-free đúng là việc của chuyên gia và cần kiểm thử bằng công cụ như jcstress ([JMM §11](../jvm/java_memory_model.md#11-kiem-thu-code-a-luong)). Mã ứng dụng nên dùng các lớp có sẵn: `ConcurrentHashMap`, `ConcurrentLinkedQueue`, `Atomic*`, `LongAdder`.
 
 ## 3. `LongAdder`: chia nhỏ để hết tranh chấp
 
@@ -72,7 +72,7 @@ Viết cấu trúc lock-free đúng là việc của chuyên gia và cần kiể
 | **`LongAdder`** | **221 ms** | **184 ms** | **185 ms** |
 | `synchronized` | 1.662 ms | 1.491 ms | 358 ms |
 
-Cả ba đều cho đúng 40 triệu. `LongAdder` nhanh khoảng 3 lần so với `AtomicLong` ở cả ba lần. Cột `synchronized` dao động mạnh (lần 3 nhanh hơn hẳn): kết quả của khóa phụ thuộc nhiều vào cách lập lịch thread trong lần chạy, nên chỉ đọc nó như "thường chậm nhất và khó đoán". Đây là phép đo không dùng JMH, chỉ đọc như tỉ lệ ([JIT §5](../jvm/jit_compiler.md)).
+Cả ba đều cho đúng 40 triệu. `LongAdder` nhanh khoảng 3 lần so với `AtomicLong` ở cả ba lần. Cột `synchronized` dao động mạnh (lần 3 nhanh hơn hẳn): kết quả của khóa phụ thuộc nhiều vào cách lập lịch thread trong lần chạy, nên chỉ đọc nó như "thường chậm nhất và khó đoán". Đây là phép đo không dùng JMH, chỉ đọc như tỉ lệ ([JIT §5](../jvm/jit_compiler.md#5-o-hieu-nang-java-cho-ung)).
 
 | Dùng | Khi |
 |---|---|
@@ -111,10 +111,18 @@ class Sum extends RecursiveTask<Long> {
 
 ### 4.1 `parallelStream()` chạy trên common pool
 
-`parallelStream()` dùng `ForkJoinPool.commonPool()`, mặc định có **số CPU trừ 1** thread (lab J8: 3 thread trên 4 CPU; 1 thread trên 1–2 CPU). Hệ quả:
+`parallelStream()` dùng `ForkJoinPool.commonPool()` (mặc định số CPU trừ 1 thread, tối thiểu 1) **cộng với chính thread gọi**: thread gọi cũng nhận việc. **Lab J14,** 20 phần tử, mỗi phần tử 200 ms:
 
-- Trên container 1–2 CPU, `parallelStream` gần như không song song.
-- Mọi `parallelStream` và `CompletableFuture.supplyAsync` không truyền executor dùng chung pool này. Một thao tác chặn I/O trong `parallelStream` làm chậm tất cả.
+| Container | Thread tham gia | Thời gian |
+|---|---|---|
+| 1 CPU | 2 (`main` + 1 worker) | 2.002 ms |
+| 2 CPU | 2 (`main` + 1 worker) | 2.002 ms |
+| 4 CPU | 4 (`main` + 3 worker) | 1.001 ms |
+
+Hệ quả:
+
+- Trên container 2 CPU, `parallelStream` chạy 2 luồng song song, tức dùng được cả 2 CPU; trên 1 CPU thì 2 luồng tranh 1 CPU.
+- Từ 3 CPU, `parallelStream` và `CompletableFuture.supplyAsync` không truyền executor dùng chung pool này; một thao tác chặn I/O trong `parallelStream` làm chậm tất cả. (Trên 1–2 CPU, `supplyAsync` không dùng common pool mà tạo một thread mỗi tác vụ, [Concurrency §4](concurrency.md#4-completablefuture-ghep-cac-viec-bat-ong-bo).)
 - `parallelStream` đáng dùng khi dữ liệu lớn, phép tính nặng CPU, không chặn, và nguồn dữ liệu chia đôi dễ (`ArrayList`, mảng; `LinkedList` chia rất kém).
 
 <span id="how-threadlocal-deep-dive"></span>
@@ -134,7 +142,7 @@ try { handle(request); }
 finally { TENANT.remove(); }
 ```
 
-`InheritableThreadLocal` sao giá trị sang thread con **lúc tạo thread**. Với pool, thread được tạo trước khi request đến, nên giá trị "kế thừa" là của request đầu tiên tạo ra thread đó: gần như luôn sai. Truyền ngữ cảnh qua tham số, hoặc bọc tác vụ để đặt và dọn ngữ cảnh. Với virtual thread, xem [Virtual threads §5](../modern/virtual_threads.md).
+`InheritableThreadLocal` sao giá trị sang thread con **lúc tạo thread**. Với pool, thread được tạo trước khi request đến, nên giá trị "kế thừa" là của request đầu tiên tạo ra thread đó: gần như luôn sai. Truyền ngữ cảnh qua tham số, hoặc bọc tác vụ để đặt và dọn ngữ cảnh. Với virtual thread, xem [Virtual threads §5](../modern/virtual_threads.md#5-threadlocal-va-virtual-thread).
 
 <span id="how-thread-safety-patterns"></span>
 <span id="1-immutable-object-safest"></span>
@@ -149,7 +157,7 @@ finally { TENANT.remove(); }
 | **Bất biến** | Object không đổi sau khi tạo, mọi field `final` | `record`, `List.of(...)`, `String` |
 | **Giam trong thread** | Chỉ một thread chạm vào dữ liệu | Biến cục bộ; một consumer duy nhất của hàng đợi |
 | **Bất biến + tham chiếu volatile** | Thay cả object khi cần đổi, công bố bằng `volatile`/`AtomicReference` | Cấu hình được nạp lại: `config.set(newConfig)` |
-| **Công bố an toàn** | Năm cách ở [JMM §5](../jvm/java_memory_model.md) | |
+| **Công bố an toàn** | Năm cách ở [JMM §5](../jvm/java_memory_model.md#5-cong-bo-an-toan-mot-object) | |
 
 Mẫu thứ ba rất hữu ích: người đọc luôn thấy một cấu hình **trọn vẹn** (cũ hoặc mới), không bao giờ thấy nửa này nửa kia, và không cần khóa khi đọc.
 
@@ -164,7 +172,7 @@ Mẫu thứ ba rất hữu ích: người đọc luôn thấy một cấu hình 
 | Xử lý lỗi | `exceptionally`, `handle`, `whenComplete` |
 | Giới hạn thời gian | `orTimeout`, `completeOnTimeout` (từ JDK 9) |
 
-Ba lỗi hay gặp: quên truyền executor (chạy trên common pool, §4.1); gọi `join()` trong callback (chặn thread của pool); và exception bị bọc trong `CompletionException`, nên `catch` sai kiểu không bắt được ([`CompletableFuture`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html)).
+Ba lỗi hay gặp: quên truyền executor (chạy trên common pool từ 3 CPU, hoặc mỗi tác vụ một thread mới trên 1–2 CPU, §4.1); gọi `join()` trong callback (chặn thread của pool); và exception bị bọc trong `CompletionException`, nên `catch` sai kiểu không bắt được ([`CompletableFuture`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html)).
 
 <span id="how-phaser-java-7"></span>
 <span id="how-exchanger"></span>
@@ -185,7 +193,7 @@ Ba lỗi hay gặp: quên truyền executor (chạy trên common pool, §4.1); g
 
 ## 9. Phòng deadlock và giới hạn tài nguyên
 
-- **Thứ tự khóa cố định**, **không gọi code lạ khi giữ khóa**, **`tryLock` với timeout** ([Concurrency §8](concurrency.md)). Lab J9 cho thấy deadlock của `synchronized` được `ThreadMXBean.findDeadlockedThreads()` phát hiện (2 thread); deadlock giữa các `ReentrantLock` cũng được phát hiện qua cùng API (method này bao cả *ownable synchronizers*, [`ThreadMXBean`](https://docs.oracle.com/en/java/javase/21/docs/api/java.management/java/lang/management/ThreadMXBean.html)).
+- **Thứ tự khóa cố định**, **không gọi code lạ khi giữ khóa**, **`tryLock` với timeout** ([Concurrency §8](concurrency.md#8-deadlock-livelock-starvation)). Lab J9 cho thấy deadlock của `synchronized` được `ThreadMXBean.findDeadlockedThreads()` phát hiện (2 thread); deadlock giữa các `ReentrantLock` cũng được phát hiện qua cùng API (method này bao cả *ownable synchronizers*, [`ThreadMXBean`](https://docs.oracle.com/en/java/javase/21/docs/api/java.management/java/lang/management/ThreadMXBean.html)).
 - **Giới hạn số lời gọi đồng thời** tới một tài nguyên bằng `Semaphore`:
 
 ```java
@@ -215,7 +223,7 @@ Response call(Request r) throws InterruptedException {
 | CPU cao, bộ đếm metric là điểm nóng trong profile | `AtomicLong` bị tranh chấp | `LongAdder` (lab J9: nhanh khoảng 3 lần) |
 | Request thấy dữ liệu của tenant khác | `ThreadLocal` không được `remove()` trong pool | Dọn trong `finally` |
 | Heap tăng theo số thread của pool | Giá trị lớn trong `ThreadLocal` | Như trên |
-| `parallelStream` không nhanh hơn trên production | Container 1–2 CPU: common pool 1 thread | Kiểm số CPU; dùng tuần tự |
+| `parallelStream` nhanh hơn ít trên production | Container ít CPU: chỉ thread gọi + (số CPU − 1) worker (lab J14: 2 luồng trên 2 CPU) | Kiểm số CPU; đo trước khi dùng |
 | Mọi việc bất đồng bộ cùng chậm | I/O chặn trên common pool | Executor riêng cho I/O |
 
 !!! note "Java 11 khác gì"
@@ -231,9 +239,11 @@ Response call(Request r) throws InterruptedException {
 
 **Sai câu nào thì đọc lại:** câu 1 → §2, §3 · câu 2 → §3 · câu 3 → §4.1 · câu 4 → §5 · câu 5 → §6.
 
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
 ??? note "Đáp án 1"
 
-    Cả 8 thread CAS vào **cùng một ô nhớ**: phần lớn lần thử thất bại và phải thử lại, dòng cache chạy qua lại giữa các nhân. `LongAdder` cho mỗi thread cộng vào một ô khác nhau, gần như không xung đột (lab J9: 184–221 ms so với 519–697 ms).
+    Cả 8 thread cộng nguyên tử vào **cùng một ô nhớ**: mỗi lệnh phải giành dòng cache chứa ô đó về nhân của mình, nên dòng cache bị chuyền qua lại giữa các nhân (trên x86, `incrementAndGet` là một lệnh `lock xadd`, không có vòng thử lại). `LongAdder` cho mỗi thread cộng vào một ô khác nhau, gần như không xung đột (lab J9: 184–221 ms so với 519–697 ms).
 
 ??? note "Đáp án 2"
 
@@ -241,7 +251,7 @@ Response call(Request r) throws InterruptedException {
 
 ??? note "Đáp án 3"
 
-    Common pool có 1 thread (2 CPU trừ 1), nên các lời gọi chạy gần như tuần tự, cộng thêm chi phí chia việc. Và trong lúc đó, mọi `parallelStream`/`supplyAsync` khác của ứng dụng xếp hàng sau. Dùng executor riêng có kích thước theo giới hạn của API, hoặc virtual thread.
+    Common pool có 1 worker (2 CPU trừ 1) và thread gọi cũng tham gia, nên chỉ 2 lời gọi REST chạy song song (lab J14: 20 tác vụ 200 ms mất khoảng 2 giây). Lời gọi chặn chiếm chỗ của việc tính toán: `parallelStream` dành cho việc CPU, không cho I/O. Dùng executor riêng có kích thước theo giới hạn của API, hoặc virtual thread.
 
 ??? note "Đáp án 4"
 

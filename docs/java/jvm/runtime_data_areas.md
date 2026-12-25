@@ -5,7 +5,7 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "HotSpot JDK 21 (Eclipse Temurin 21.0.13, Linux x64, container); khung \"Java 11 khác gì\" đối chiếu Temurin 11.0.33; đặc tả JVMS SE 21"
+version_scope: "HotSpot JDK 21 (Eclipse Temurin 21.0.13.1+2, Linux x64, container); khung \"Java 11 khác gì\" đối chiếu Temurin 11.0.33.1+1; đặc tả JVMS SE 21"
 source_count: 6
 ---
 
@@ -21,14 +21,14 @@ source_count: 6
 2. Tính được bộ nhớ tối thiểu một tiến trình Java cần trong container: heap cộng phần ngoài heap.
 3. Đọc một đoạn `javap -c` đơn giản và một stack trace, biết mỗi dòng nói gì.
 
-Bài dùng HotSpot của **JDK 21** (Temurin 21.0.13) làm chuẩn; con số mặc định lấy từ lab J0 (`-XX:+PrintFlagsFinal` trong container) và mã nguồn tag [`jdk-21.0.13+9`](https://github.com/openjdk/jdk21u/tree/jdk-21.0.13+9). Chỗ nào Java 11 khác, bài ghi rõ.
+Bài dùng HotSpot của **JDK 21** (Temurin 21.0.13.1+2) làm chuẩn; con số mặc định lấy từ lab J0 (`-XX:+PrintFlagsFinal` trong container) và mã nguồn tag [`jdk-21.0.13+9`](https://github.com/openjdk/jdk21u/tree/jdk-21.0.13+9). Chỗ nào Java 11 khác, bài ghi rõ.
 
 <span id="what-jvm-runtime-data-areas-la-gi"></span>
 <span id="why-hieu-runtime-areas-e-lam-gi"></span>
 
 ## 1. Một chương trình Java chạy trong những vùng nhớ nào
 
-Đặc tả JVM ([JVMS SE 21 §2.5](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html)) định nghĩa sáu vùng dữ liệu lúc chạy. Cách nhớ đơn giản nhất là chia theo câu hỏi "ai được thấy nó":
+Đặc tả JVM ([JVMS SE 21 §2.5](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html#jvms-2.5)) định nghĩa sáu vùng dữ liệu lúc chạy. Cách nhớ đơn giản nhất là chia theo câu hỏi "ai được thấy nó":
 
 | Vùng | Riêng từng thread hay dùng chung | Chứa gì | Hết chỗ thì |
 |---|---|---|---|
@@ -74,7 +74,7 @@ Mỗi thread có một JVM stack riêng. Gọi một method là đẩy một fra
 | Stack toán hạng | Giá trị tạm khi tính toán | đẩy `o`, đẩy `id`, rồi lệnh `putfield` lấy cả hai ra |
 | Tham chiếu tới constant pool | Để giải tên method, field | `process`, `Order.id` |
 
-**pc register** của thread trỏ vào lệnh bytecode đang chạy trong frame trên cùng. Khi thread đang chạy code native, giá trị của nó không xác định ([JVMS §2.5.1](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html)).
+**pc register** của thread trỏ vào lệnh bytecode đang chạy trong frame trên cùng. Khi thread đang chạy code native, giá trị của nó không xác định ([JVMS §2.5.1](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html#jvms-2.5.1)).
 
 <span id="stack-size-stackoverflowerror"></span>
 
@@ -95,7 +95,7 @@ Heap là vùng dùng chung lớn nhất. Mọi `new` (trừ khi JIT loại bỏ 
 
 ### 3.1 Kích thước heap mặc định trong container
 
-JDK 21 đọc giới hạn bộ nhớ của container (cgroup) và tính heap từ đó. **Lab J0**, Temurin 21.0.13, không đặt `-Xmx`:
+JDK 21 đọc giới hạn bộ nhớ của container (cgroup) và tính heap từ đó. **Lab J0**, Temurin 21.0.13.1+2, không đặt `-Xmx`:
 
 | Giới hạn container | Heap tối đa (`MaxHeapSize`) | Heap ban đầu (`InitialHeapSize`) | GC được chọn |
 |---|---|---|---|
@@ -108,9 +108,9 @@ JDK 21 đọc giới hạn bộ nhớ của container (cgroup) và tính heap t�
 Hai quy tắc đọc ra từ bảng, khớp với mã nguồn:
 
 - Heap tối đa = **25%** giới hạn bộ nhớ (`MaxRAMPercentage = 25.0`, [gc_globals.hpp](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/hotspot/share/gc/shared/gc_globals.hpp)); heap ban đầu = 1,5625% (`InitialRAMPercentage`).
-- GC được chọn theo "server-class machine" ([GC §3](gc.md)).
+- GC được chọn theo "server-class machine" ([GC §3](gc.md#3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao)).
 
-Java 11 (Temurin 11.0.33) cho **đúng cùng các con số** ở cả năm cấu hình.
+Java 11 (Temurin 11.0.33.1+1) cho **đúng cùng các con số** ở cả năm cấu hình.
 
 <span id="1-jvm-memory-sizing-cho-container-kubernetes"></span>
 
@@ -141,11 +141,11 @@ Method area giữ thông tin của từng class đã nạp: tên, field, method,
 Trong HotSpot, từ JDK 8 phần này nằm ở **Metaspace**, cấp phát từ bộ nhớ native; trước đó là *PermGen* nằm trong heap và có kích thước cố định ([JEP 122](https://openjdk.org/jeps/122)). Hệ quả thực tế:
 
 - Mặc định Metaspace **không có trần**. Một ứng dụng sinh class liên tục (proxy, script engine, classloader bị rò) làm tiến trình lớn dần cho tới khi container bị giết.
-- Đặt `-XX:MaxMetaspaceSize` biến lỗi đó thành `OutOfMemoryError: Metaspace` có thể chẩn đoán được. Class được dọn khỏi Metaspace chỉ khi **classloader** của nó bị GC thu hồi ([ClassLoader §5](classloader.md)).
+- Đặt `-XX:MaxMetaspaceSize` biến lỗi đó thành `OutOfMemoryError: Metaspace` có thể chẩn đoán được. Class được dọn khỏi Metaspace chỉ khi **classloader** của nó bị GC thu hồi ([ClassLoader §5](classloader.md#5-khi-nao-class-uoc-do-khoi-bo-nho)).
 
 <span id="string-pool-string-interning"></span>
 
-**String pool** (bảng các chuỗi đã `intern()`, gồm mọi literal trong code) nằm trong heap của HotSpot hiện đại. `intern()` thủ công trên dữ liệu người dùng làm bảng này phình; JDK 21 với G1 có tùy chọn `-XX:+UseStringDeduplication` để gộp mảng ký tự trùng nhau mà không đổi ngữ nghĩa của `==`.
+**String pool** (bảng các chuỗi đã `intern()`, gồm mọi literal trong code) nằm trong heap của HotSpot hiện đại. `intern()` thủ công trên dữ liệu người dùng làm bảng này phình; JDK 21 có tùy chọn `-XX:+UseStringDeduplication` để GC gộp mảng ký tự trùng nhau mà không đổi ngữ nghĩa của `==`.
 
 <span id="how-native-method-stack-jni"></span>
 
@@ -213,7 +213,7 @@ Caused by: java.sql.SQLException: ...                            ← exception g
 
 Đọc từ trên xuống: dòng đầu là nơi exception được **tạo**, các dòng dưới là ai đã gọi tới đó. Khối `Caused by:` là exception gốc; nguyên nhân thật thường nằm ở khối `Caused by` cuối cùng.
 
-**Dễ nhầm:** stack trace có thể **rỗng**. HotSpot có tối ưu `OmitStackTraceInFastThrow` (mặc định bật): khi cùng một chỗ ném `NullPointerException` hay `ArithmeticException` rất nhiều lần và đã được JIT biên dịch, JVM ném lại một exception dựng sẵn không có stack trace. Lab J6: 200.000 lần NPE ở cùng một dòng, từ khoảng lần thứ 2.000–3.000 trở đi stack trace rỗng (142.658 lần rỗng); chạy với `-XX:-OmitStackTraceInFastThrow` thì không lần nào rỗng. Log production đầy `NullPointerException` mà không có dòng `at ...` nào là dấu hiệu này: tìm lần xuất hiện **đầu tiên** của lỗi trong log.
+**Dễ nhầm:** stack trace có thể **rỗng**. HotSpot có tối ưu `OmitStackTraceInFastThrow` (mặc định bật): khi cùng một chỗ ném `NullPointerException` hay `ArithmeticException` rất nhiều lần và đã được JIT biên dịch, JVM ném lại một exception dựng sẵn không có stack trace. Lab J6: 200.000 lần NPE ở cùng một dòng, 142.658 lần không có stack trace; lần đầu không có stack trace là lần thứ 3.072 (run r1); sau đó phần lớn (không phải tất cả) lần ném không có stack trace; chạy với `-XX:-OmitStackTraceInFastThrow` thì không lần nào rỗng. Log production đầy `NullPointerException` mà không có dòng `at ...` nào là dấu hiệu này: tìm lần xuất hiện **đầu tiên** của lỗi trong log.
 
 <span id="components-runtime-areas-summary"></span>
 
@@ -260,6 +260,8 @@ Caused by: java.sql.SQLException: ...                            ← exception g
 
 **Sai câu nào thì đọc lại:** câu 1 → §1, §2 · câu 2 → §3.1 · câu 3 → §3.2 · câu 4 → §5.2 · câu 5 → §6.
 
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
 ??? note "Đáp án 1"
 
     Biến `o` nằm trong frame của thread đầu, thread khác **không thấy biến đó**. Nhưng object `Order` nằm trên heap: nếu thread đầu chuyển tham chiếu cho thread khác (đưa vào hàng đợi, field dùng chung) thì thread kia đọc được `o.id`. Thấy giá trị mới hay cũ là chuyện của Java Memory Model ([JMM](java_memory_model.md)).
@@ -278,7 +280,7 @@ Caused by: java.sql.SQLException: ...                            ← exception g
 
 ??? note "Đáp án 5"
 
-    `OmitStackTraceInFastThrow`: sau khi một chỗ ném NPE đã nóng và được JIT biên dịch, JVM ném exception dựng sẵn không có stack trace (lab J6: từ khoảng lần thứ 2.000–3.000). Tìm lần xuất hiện **đầu tiên** của lỗi trong log (lúc đó stack trace còn đầy đủ), hoặc chạy với `-XX:-OmitStackTraceInFastThrow` trong lúc điều tra.
+    `OmitStackTraceInFastThrow`: sau khi một chỗ ném NPE đã nóng và được JIT biên dịch, JVM ném exception dựng sẵn không có stack trace (lab J6: lần đầu ở lần thứ 3.072, sau đó phần lớn các lần ném). Tìm lần xuất hiện **đầu tiên** của lỗi trong log (lúc đó stack trace còn đầy đủ), hoặc chạy với `-XX:-OmitStackTraceInFastThrow` trong lúc điều tra.
 
 ## 11. Thử trên máy của bạn
 

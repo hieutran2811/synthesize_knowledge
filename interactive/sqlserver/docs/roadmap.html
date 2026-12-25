@@ -393,6 +393,11 @@
 <td>JDBC, Tình huống A</td>
 </tr>
 <tr>
+<td>Java (topic Java)</td>
+<td>J12 Hibernate 6.6.59 chạy thật trên 2022 CU28 (<code>docs/java/labs/run_db_lab.py</code>, run <code>t11-dblab-2026-12-25-r3</code>): <code>@JdbcTypeCode(VARCHAR)</code> vẫn gửi <code>nvarchar(4000)</code>, <code>@Nationalized</code> giữ tiếng Việt khi <code>sendStringParametersAsUnicode=false</code>, cột không đánh dấu mất ký tự</td>
+<td>JDBC</td>
+</tr>
+<tr>
 <td>Vòng đời</td>
 <td>L7 loại partition, TRUNCATE partition · L12 CDC · L13 Change Tracking</td>
 <td>Partitioning, Data movement</td>
@@ -471,11 +476,6 @@
 <td>Manifest Kubernetes</td>
 <td>Linux và container</td>
 <td>Chưa có cluster</td>
-</tr>
-<tr>
-<td>Hibernate thật (entity, <code>@Nationalized</code>, batch, N+1)</td>
-<td>JDBC</td>
-<td><strong>Đã chạy</strong> 2026-12-25 trong lab J12 của topic Java (<code>docs/java/labs/run_db_lab.py</code>, run <code>t11-dblab-2026-12-25-r3</code>): xác nhận <code>@JdbcTypeCode(VARCHAR)</code> vẫn gửi <code>nvarchar(4000)</code>, <code>@Nationalized</code> giữ tiếng Việt khi <code>sendStringParametersAsUnicode=false</code>, cột không đánh dấu mất ký tự</td>
 </tr>
 <tr>
 <td>Change Tracking với version quá hạn</td>

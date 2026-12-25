@@ -5,13 +5,13 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "JDK 21 (Eclipse Temurin 21.0.13, Linux x64, container 2 CPU / 2 GB); JEP 444; hành vi pinning theo JDK 21, đã đổi ở JDK 24 (JEP 491); Spring Boot 3.2+"
+version_scope: "JDK 21 (Eclipse Temurin 21.0.13.1+2, Linux x64, container 2 CPU / 2 GB); JEP 444; hành vi pinning theo JDK 21, đã đổi ở JDK 24 (JEP 491); Spring Boot 3.2+"
 source_count: 6
 ---
 
 # Virtual Threads – Project Loom (Java 21)
 
-> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Concurrency](../core/concurrency.md), [Runtime Data Areas §2](../jvm/runtime_data_areas.md) · Học tiếp: [Concurrency nâng cao](../core/concurrency_advanced.md), [JDBC](../data/jdbc.md).
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Concurrency](../core/concurrency.md), [Runtime Data Areas §2](../jvm/runtime_data_areas.md#2-stack-moi-loi-goi-method-la-mot-frame) · Học tiếp: [Concurrency nâng cao](../core/concurrency_advanced.md), [JDBC](../data/jdbc.md).
 
 **Bài này dành cho ai:** người đang chạy dịch vụ "một request một thread" (Spring MVC, JDBC) và cân nhắc bật virtual thread, hoặc đã bật và thấy throughput không tăng như kỳ vọng.
 
@@ -21,7 +21,7 @@ source_count: 6
 2. Nhận ra pinning trên JDK 21 và sửa nó.
 3. Quyết định bật virtual thread cho một dịch vụ cụ thể, biết phải đổi gì đi kèm (pool kết nối, `ThreadLocal`, giới hạn đồng thời).
 
-Đặc tả: [JEP 444](https://openjdk.org/jeps/444) (chính thức từ JDK 21). Số đo lấy từ lab **J5** (`docs/java/labs/java/VthreadLab.java`, Temurin 21.0.13).
+Đặc tả: [JEP 444](https://openjdk.org/jeps/444) (chính thức từ JDK 21). Số đo lấy từ lab **J5** (`docs/java/labs/java/VthreadLab.java`, Temurin 21.0.13.1+2).
 
 <span id="what-virtual-threads-la-gi"></span>
 <span id="why-tai-sao-virtual-threads-thay-oi-java"></span>
@@ -31,7 +31,7 @@ source_count: 6
 
 Một request điển hình: nhận HTTP, gọi database 20 ms, gọi một API khác 50 ms, trả kết quả. CPU thật sự làm việc có lẽ 1–2 ms; phần còn lại thread **đứng chờ** I/O.
 
-Với platform thread (thread của hệ điều hành), mỗi thread giữ một stack 1 MB không gian địa chỉ ([Runtime Data Areas §2.1](../jvm/runtime_data_areas.md)) và tốn chi phí lập lịch của kernel. Pool thường giới hạn ở vài trăm thread. Khi cả pool đang chờ I/O, request mới phải xếp hàng dù CPU rảnh.
+Với platform thread (thread của hệ điều hành), mỗi thread giữ một stack 1 MB không gian địa chỉ ([Runtime Data Areas §2.1](../jvm/runtime_data_areas.md#21-kich-thuoc-stack-va-stackoverflowerror)) và tốn chi phí lập lịch của kernel. Pool thường giới hạn ở vài trăm thread. Khi cả pool đang chờ I/O, request mới phải xếp hàng dù CPU rảnh.
 
 **Lab J5:** 10.000 tác vụ, mỗi tác vụ `Thread.sleep(100)` (giả lập chờ I/O):
 
@@ -185,6 +185,8 @@ Virtual thread gỡ bỏ giới hạn số thread. Giới hạn đó trước đ
 5. Vì sao không nên tạo `Executors.newFixedThreadPool(100, Thread.ofVirtual().factory())`?
 
 **Sai câu nào thì đọc lại:** câu 1 → §1, §2 · câu 2 → §2 · câu 3 → §4.1 · câu 4 → §8 · câu 5 → §2, §8.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ??? note "Đáp án 1"
 

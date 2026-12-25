@@ -5,8 +5,8 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "JDK 21 (Eclipse Temurin 21.0.13, container 2–4 CPU); java.util.concurrent theo javadoc SE 21 và mã nguồn tag jdk-21.0.13+9; khung \"Java 11 khác gì\""
-source_count: 4
+version_scope: "JDK 21 (Eclipse Temurin 21.0.13.1+2, container 2–4 CPU); java.util.concurrent theo javadoc SE 21 và mã nguồn tag jdk-21.0.13+9; khung \"Java 11 khác gì\""
+source_count: 5
 ---
 
 # Concurrency & Multithreading (Deep Dive)
@@ -21,7 +21,7 @@ source_count: 4
 2. Cấu hình `ThreadPoolExecutor` mà không mắc bẫy "max không bao giờ đạt", và chọn chính sách khi pool đầy.
 3. Nhận diện race condition, deadlock và lấy được bằng chứng khi chúng xảy ra.
 
-Số đo lấy từ lab **J2** (mất cập nhật), **J8** (thread pool) và **J9** (tranh chấp, deadlock), Temurin 21.0.13, container 4 CPU cho J8/J9.
+Số đo lấy từ lab **J2** (mất cập nhật), **J8** (thread pool) và **J9** (tranh chấp, deadlock), Temurin 21.0.13.1+2, container 4 CPU cho J8/J9.
 
 <span id="what-concurrency-multithreading-la-gi"></span>
 
@@ -120,7 +120,16 @@ ProductView view = price.thenCombine(stock, ProductView::new)
                         .join();
 ```
 
-**Bẫy mặc định:** không truyền executor thì `supplyAsync` chạy trên `ForkJoinPool.commonPool()`. Lab J8, container 4 CPU: `availableProcessors = 4`, common pool có **3** thread (số CPU trừ 1, [mã nguồn](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/util/concurrent/ForkJoinPool.java)), và tác vụ chạy trên `ForkJoinPool.commonPool-worker-1`. Container 1–2 CPU thì common pool chỉ có 1 thread. Pool này dùng chung cho cả `parallelStream()` của toàn ứng dụng: vài lời gọi HTTP chặn trên đó là đủ làm mọi việc khác xếp hàng. Luôn truyền executor riêng cho việc chờ I/O.
+**Bẫy mặc định:** không truyền executor thì `supplyAsync`/`runAsync` chọn nơi chạy theo số thread của common pool ([`CompletableFuture`](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/util/concurrent/CompletableFuture.java), dòng 430–445): nếu common pool có hơn 1 thread thì chạy trên common pool; nếu không thì **tạo một thread mới cho mỗi tác vụ**. Common pool có số CPU trừ 1 thread, tối thiểu 1 ([mã nguồn ForkJoinPool](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/util/concurrent/ForkJoinPool.java)). **Lab J14,** 20 tác vụ `runAsync` mỗi tác vụ 200 ms:
+
+| Container | Common pool | Tác vụ chạy trên | Thời gian |
+|---|---|---|---|
+| 1 CPU, JDK 21 | 1 thread | **20 thread mới** (`Thread-N`) | 206 ms |
+| 2 CPU, JDK 21 | 1 thread | **20 thread mới** | 205 ms |
+| 2 CPU, JDK 11 | 1 thread | **20 thread mới** | 210 ms |
+| 4 CPU, JDK 21 | 3 thread | 3 worker của common pool | 1.405 ms |
+
+Hai kiểu hỏng khác nhau tùy số CPU. Trên 1–2 CPU, mỗi lời gọi tạo một platform thread mới, không giới hạn: một đợt tải lớn có thể tạo hàng nghìn thread. Trên 3 CPU trở lên, mọi tác vụ chen vào common pool dùng chung với `parallelStream()` của toàn ứng dụng: vài lời gọi HTTP chặn trên đó là đủ làm việc khác xếp hàng. Cả hai trường hợp cùng một cách chữa: luôn truyền executor riêng (có giới hạn, hoặc virtual thread) cho việc chờ I/O.
 
 <span id="how-synchronization"></span>
 <span id="intrinsic-lock-khoa-noi-tai-synchronized"></span>
@@ -129,7 +138,7 @@ ProductView view = price.thenCombine(stock, ProductView::new)
 
 ## 5. Bảo vệ dữ liệu dùng chung
 
-Ba công cụ, ba mức (chi tiết ở [Java Memory Model §3–4](../jvm/java_memory_model.md)):
+Ba công cụ, ba mức (chi tiết ở [Java Memory Model §3–4](../jvm/java_memory_model.md#3-volatile-u-cho-co-khong-u-cho-em)):
 
 | Công cụ | Bảo đảm | Ví dụ |
 |---|---|---|
@@ -157,7 +166,7 @@ Ba công cụ, ba mức (chi tiết ở [Java Memory Model §3–4](../jvm/java_
 | Cú pháp | Gọn, tự nhả khi thoát khối | Phải `unlock()` trong `finally` |
 | Chờ có timeout, ngắt được | Không | `tryLock(timeout)`, `lockInterruptibly()` |
 | Nhiều điều kiện chờ | Một (`wait`/`notify`) | Nhiều `Condition` |
-| Virtual thread trên JDK 21 | Bị ghim nếu chặn bên trong | Không bị ghim ([Virtual threads §4.1](../modern/virtual_threads.md)) |
+| Virtual thread trên JDK 21 | Bị ghim nếu chặn bên trong | Không bị ghim ([Virtual threads §4.1](../modern/virtual_threads.md#41-pinning-tren-jdk-21)) |
 
 Mặc định dùng `synchronized` cho khối ngắn không chặn. Dùng `ReentrantLock` khi cần timeout, khi khối bao quanh I/O trong code chạy trên virtual thread, hoặc khi cần nhiều điều kiện. `ReadWriteLock` và `StampedLock` chỉ đáng khi đo được tranh chấp giữa rất nhiều người đọc ([Concurrency nâng cao](concurrency_advanced.md)).
 
@@ -227,11 +236,12 @@ Phòng ngừa, theo thứ tự hiệu quả:
 | Ứng dụng treo, CPU thấp | Deadlock, hoặc mọi thread chờ một tài nguyên | Thread dump: "Found one Java-level deadlock", hoặc nhiều thread cùng chờ một chỗ |
 | Request chậm dần, heap tăng | Hàng đợi không giới hạn của executor đầy dần (lab J8) | Kích thước hàng đợi, `getQueue().size()` |
 | Pool "max 50" nhưng chỉ có 10 thread | Hàng đợi không giới hạn (lab J8) | `getLargestPoolSize()` |
-| Mọi `parallelStream` và `supplyAsync` cùng chậm | Common pool bị chặn bởi I/O | Thread dump: các `ForkJoinPool.commonPool-worker` đang chờ mạng |
+| Mọi `parallelStream` và `supplyAsync` cùng chậm (từ 3 CPU) | Common pool bị chặn bởi I/O | Thread dump: các `ForkJoinPool.commonPool-worker` đang chờ mạng |
+| Số thread tăng vọt dưới tải trên pod 1–2 CPU | `supplyAsync`/`runAsync` không truyền executor tạo một thread mỗi tác vụ (lab J14) | Thread dump: nhiều thread tên `Thread-N` |
 | Bộ đếm, tổng hụt dưới tải | Race condition (lab J2) | Test tải so với kỳ vọng |
 
 !!! note "Java 11 khác gì"
-    API `java.util.concurrent` gần như giống nhau. Java 21 thêm: virtual thread, `ExecutorService` là `AutoCloseable` (từ JDK 19), `Thread.ofPlatform()`/`Thread.ofVirtual()` để tạo thread có tên gọn hơn, và structured concurrency ở dạng preview. Hành vi của `ThreadPoolExecutor` và common pool (lab J8) giống nhau.
+    API `java.util.concurrent` gần như giống nhau. Java 21 thêm: virtual thread, `ExecutorService` là `AutoCloseable` (từ JDK 19), `Thread.ofPlatform()`/`Thread.ofVirtual()` để tạo thread có tên gọn hơn, và structured concurrency ở dạng preview. Lab J14 chạy cả JDK 11 trên 2 CPU: `CompletableFuture` cũng tạo một thread mỗi tác vụ như JDK 21. (Lab J8 về `ThreadPoolExecutor` chỉ chạy trên JDK 21.)
 
 ## 11. Tự giải thích theo Feynman
 
@@ -243,6 +253,8 @@ Phòng ngừa, theo thứ tự hiệu quả:
 
 **Sai câu nào thì đọc lại:** câu 1 → §3 · câu 2 → §3 · câu 3 → §4 · câu 4 → §5 · câu 5 → §8.
 
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
 ??? note "Đáp án 1"
 
     **5.** Hàng đợi không giới hạn luôn nhận tác vụ, nên bước "hàng đợi từ chối thì tạo thêm thread" không bao giờ xảy ra (lab J8: core 2, max 10, hàng đợi không giới hạn, số thread lớn nhất là 2). Muốn tới 50 thì dùng hàng đợi có giới hạn, hoặc đặt core bằng max.
@@ -253,7 +265,7 @@ Phòng ngừa, theo thứ tự hiệu quả:
 
 ??? note "Đáp án 3"
 
-    Tác vụ chạy trên common pool, với 2 CPU chỉ có **1** thread (số CPU trừ 1, tối thiểu 1). Các lời gọi HTTP chặn xếp hàng nhau, và mọi `parallelStream` của ứng dụng cũng bị chặn theo. Truyền executor riêng cho I/O, hoặc dùng virtual thread.
+    Với 2 CPU, common pool chỉ có 1 thread, nên `CompletableFuture` **không** dùng nó mà tạo **một thread mới cho mỗi tác vụ** (lab J14: 20 tác vụ, 20 thread `Thread-N`, trên cả JDK 11 và 21). Dưới tải, số thread tăng không giới hạn theo số request đang chờ HTTP. Trên máy từ 3 CPU, vấn đề lại khác: tác vụ chen vào common pool dùng chung với `parallelStream`. Truyền executor riêng có giới hạn cho I/O, hoặc dùng virtual thread.
 
 ??? note "Đáp án 4"
 

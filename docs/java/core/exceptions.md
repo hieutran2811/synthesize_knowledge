@@ -5,13 +5,13 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "JLS SE 21 chương 11 và §14.20; javadoc Throwable SE 21; số đo lab J6 trên HotSpot JDK 21 (Temurin 21.0.13); khung \"Java 11 khác gì\""
+version_scope: "JLS SE 21 chương 11 và §14.20; javadoc Throwable SE 21; số đo lab J6 trên HotSpot JDK 21 (Temurin 21.0.13.1+2); khung \"Java 11 khác gì\""
 source_count: 7
 ---
 
 # Exception Handling (Deep Dive)
 
-> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Runtime Data Areas §6](../jvm/runtime_data_areas.md) · Học tiếp: [Errors](errors.md), [Logging](logging.md).
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Runtime Data Areas §6](../jvm/runtime_data_areas.md#6-oc-stack-trace) · Học tiếp: [Errors](errors.md), [Logging](logging.md).
 
 **Bài này dành cho ai:** người viết service Java và muốn exception thực sự giúp được lúc sự cố: biết ném gì, bắt ở đâu, bọc thế nào, và không làm mất nguyên nhân gốc hay tài nguyên.
 
@@ -21,13 +21,13 @@ source_count: 7
 2. Viết `try-with-resources` đúng, đọc được suppressed exception và chuỗi `Caused by`.
 3. Biết exception tốn bao nhiêu và phần nào tốn, để không dùng nó làm luồng điều khiển thông thường.
 
-Đặc tả: [JLS SE 21 chương 11](https://docs.oracle.com/javase/specs/jls/se21/html/jls-11.html). Số đo lấy từ lab **J6** (`docs/java/labs/java/ExceptionLab.java`, Temurin 21.0.13).
+Đặc tả: [JLS SE 21 chương 11](https://docs.oracle.com/javase/specs/jls/se21/html/jls-11.html). Số đo lấy từ lab **J6** (`docs/java/labs/java/ExceptionLab.java`, Temurin 21.0.13.1+2).
 
 <span id="what-exception-handling-la-gi"></span>
 
 ## 1. Exception là gì, và khi nào dùng
 
-Exception là cách một method nói "tôi không làm được việc đã hứa" mà không phải trả mã lỗi qua giá trị trả về. Khi ném, JVM bỏ dần các frame trên stack cho tới khi gặp `catch` phù hợp ([Runtime Data Areas §2](../jvm/runtime_data_areas.md)).
+Exception là cách một method nói "tôi không làm được việc đã hứa" mà không phải trả mã lỗi qua giá trị trả về. Khi ném, JVM bỏ dần các frame trên stack cho tới khi gặp `catch` phù hợp ([Runtime Data Areas §2](../jvm/runtime_data_areas.md#2-stack-moi-loi-goi-method-la-mot-frame)).
 
 Quy tắc dùng: exception cho **tình huống bất thường**, không cho luồng nghiệp vụ dự kiến. "Không tìm thấy khách hàng theo ID người dùng gõ vào" thường là kết quả bình thường (trả `Optional`); "không kết nối được database" là bất thường (exception).
 
@@ -51,7 +51,7 @@ Throwable
 
 ## 3. Checked hay unchecked
 
-Theo [JLS §11.1.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-11.html), *checked exception* là mọi lớp con của `Throwable` trừ `RuntimeException`, `Error` và các lớp con của chúng; compiler buộc method khai báo `throws` hoặc bắt chúng.
+Theo [JLS §11.1.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-11.html#jls-11.1.1), *checked exception* là mọi lớp con của `Throwable` trừ `RuntimeException`, `Error` và các lớp con của chúng; compiler buộc method khai báo `throws` hoặc bắt chúng.
 
 | | Checked | Unchecked |
 |---|---|---|
@@ -76,7 +76,7 @@ int f() {
 }
 ```
 
-- `return` (hoặc `throw`) trong `finally` **thay thế** kết quả của `try`, kể cả exception đang bay ([JLS §14.20.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html)). Không bao giờ `return` trong `finally`.
+- `return` (hoặc `throw`) trong `finally` **thay thế** kết quả của `try`, kể cả exception đang bay ([JLS §14.20.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20.2)). Không bao giờ `return` trong `finally`.
 - Exception ném ra từ `finally` (ví dụ `close()` lỗi) cũng thay thế exception gốc. Đó là lý do có `try-with-resources`.
 
 <span id="how-multi-catch-java-7"></span>
@@ -96,7 +96,7 @@ try (Connection c = ds.getConnection();
 }   // đóng ps rồi mới đóng c, theo thứ tự NGƯỢC với lúc mở
 ```
 
-Theo [JLS §14.20.3](https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html), tài nguyên (mọi `AutoCloseable`) được đóng tự động theo thứ tự ngược lúc khai báo, kể cả khi khối ném exception. Nếu khối ném exception A **và** `close()` ném exception B, thì A được ném ra, còn B được gắn vào A dưới dạng **suppressed**, đọc bằng `A.getSuppressed()` ([`Throwable`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Throwable.html)). Trong stack trace, B hiện ở mục `Suppressed:`.
+Theo [JLS §14.20.3](https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20.3), tài nguyên (mọi `AutoCloseable`) được đóng tự động theo thứ tự ngược lúc khai báo, kể cả khi khối ném exception. Nếu khối ném exception A **và** `close()` ném exception B, thì A được ném ra, còn B được gắn vào A dưới dạng **suppressed**, đọc bằng `A.getSuppressed()` ([`Throwable`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Throwable.html)). Trong stack trace, B hiện ở mục `Suppressed:`.
 
 | | `finally` tự viết | `try-with-resources` |
 |---|---|---|
@@ -116,7 +116,7 @@ catch (SQLException e) {
 }
 ```
 
-Mất tham số `e` là mất stack trace gốc: log chỉ còn "load order 42" mà không biết vì sao. Khi đọc log, nguyên nhân thật thường ở khối `Caused by:` **cuối cùng** ([Runtime Data Areas §6](../jvm/runtime_data_areas.md)).
+Mất tham số `e` là mất stack trace gốc: log chỉ còn "load order 42" mà không biết vì sao. Khi đọc log, nguyên nhân thật thường ở khối `Caused by:` **cuối cùng** ([Runtime Data Areas §6](../jvm/runtime_data_areas.md#6-oc-stack-trace)).
 
 <span id="how-custom-exception-best-practices"></span>
 
@@ -140,7 +140,7 @@ Chụp stack trace làm mỗi lần ném đắt khoảng **2,6 lần** ở độ
 
 Bài học thực tế: vài micro giây mỗi lần là không đáng kể cho lỗi thật, nhưng **đáng kể** khi exception thành luồng điều khiển (parse số bằng cách bắt `NumberFormatException` cho mỗi dòng của file triệu dòng, kiểm tra tồn tại bằng cách bắt exception).
 
-**JVM tự tối ưu một số exception:** khi cùng một chỗ ném `NullPointerException` hay `ArithmeticException` đủ nhiều lần, HotSpot ném exception dựng sẵn **không có stack trace** (`OmitStackTraceInFastThrow`). Lab J6: 142.658 trên 200.000 lần NPE không có stack trace, bắt đầu từ lần thứ 3.072 ([Runtime Data Areas §6](../jvm/runtime_data_areas.md)).
+**JVM tự tối ưu một số exception:** khi cùng một chỗ ném `NullPointerException` hay `ArithmeticException` đủ nhiều lần, HotSpot ném exception dựng sẵn **không có stack trace** (`OmitStackTraceInFastThrow`). Lab J6: 142.658 trên 200.000 lần NPE không có stack trace; lần đầu không có stack trace là lần thứ 3.072 (run r1); sau đó phần lớn (không phải tất cả) lần ném không có stack trace ([Runtime Data Areas §6](../jvm/runtime_data_areas.md#6-oc-stack-trace)).
 
 <span id="how-exception-trong-lambda-stream"></span>
 
@@ -167,7 +167,7 @@ Bài học thực tế: vài micro giây mỗi lần là không đáng kể cho 
 | `return null` thay vì ném | NPE ở chỗ khác, xa nguyên nhân | `Optional` cho "không có", exception cho lỗi |
 | Log rồi ném lại ở mọi tầng | Một lỗi in ra năm lần trong log | Log **một lần**, ở nơi xử lý cuối cùng |
 | `return` trong `finally` | Nuốt exception (§4) | Không bao giờ làm |
-| Bắt `InterruptedException` rồi bỏ qua | Mất yêu cầu dừng thread | Gọi lại `Thread.currentThread().interrupt()` ([Concurrency §2.1](concurrency.md)) |
+| Bắt `InterruptedException` rồi bỏ qua | Mất yêu cầu dừng thread | Gọi lại `Thread.currentThread().interrupt()` ([Concurrency §2.1](concurrency.md#21-vong-oi-cua-thread)) |
 
 <span id="trade-offs"></span>
 
@@ -190,7 +190,7 @@ Bài học thực tế: vài micro giây mỗi lần là không đáng kể cho 
 - **Đọc log đúng cách:** tìm lần xuất hiện **đầu tiên** của một lỗi (stack trace đầy đủ, trước khi `OmitStackTraceInFastThrow` tác động), và đọc khối `Caused by:` cuối cùng.
 
 !!! note "Java 11 khác gì"
-    Cơ chế exception giống nhau. Khác biệt dễ thấy nhất là *helpful NullPointerExceptions* ([JEP 358](https://openjdk.org/jeps/358)). Đo trong container: JDK 21 có `ShowCodeDetailsInExceptionMessages = true` và in `Cannot invoke "String.length()" because "<local1>" is null`; JDK 11 chỉ in `java.lang.NullPointerException`, phải suy từ số dòng. Tên biến hiện thành `<local1>` khi class được biên dịch không kèm bảng tên biến cục bộ (`javac` không có `-g`); build có thông tin debug thì thấy tên thật.
+    Cơ chế exception giống nhau. Khác biệt dễ thấy nhất là *helpful NullPointerExceptions* ([JEP 358](https://openjdk.org/jeps/358)). Lab J0 (run r7) đo trong container: JDK 21 có `ShowCodeDetailsInExceptionMessages = true` và in `Cannot invoke "String.length()" because "<local1>" is null`; JDK 11 chỉ in `java.lang.NullPointerException`, phải suy từ số dòng. Tên biến hiện thành `<local1>` khi class được biên dịch không kèm bảng tên biến cục bộ (`javac` không có `-g`); build có thông tin debug thì thấy tên thật.
 
 ## 13. Tự giải thích theo Feynman
 
@@ -201,6 +201,8 @@ Bài học thực tế: vài micro giây mỗi lần là không đáng kể cho 
 5. Log production có hàng nghìn dòng `java.lang.NullPointerException` không kèm stack trace. Giải thích và cách tìm chỗ lỗi.
 
 **Sai câu nào thì đọc lại:** câu 1 → §4 · câu 2 → §5 · câu 3 → §6 · câu 4 → §8 · câu 5 → §8, §12.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ??? note "Đáp án 1"
 
@@ -220,7 +222,7 @@ Bài học thực tế: vài micro giây mỗi lần là không đáng kể cho 
 
 ??? note "Đáp án 5"
 
-    `OmitStackTraceInFastThrow`: sau khi chỗ ném đã nóng, HotSpot ném NPE dựng sẵn không có stack trace (lab J6: từ lần thứ 3.072). Tìm lần xuất hiện đầu tiên trong log (còn stack trace đầy đủ), hoặc tạm chạy với `-XX:-OmitStackTraceInFastThrow`.
+    `OmitStackTraceInFastThrow`: sau khi chỗ ném đã nóng, HotSpot ném NPE dựng sẵn không có stack trace (lab J6: lần đầu ở lần thứ 3.072, sau đó phần lớn các lần ném). Tìm lần xuất hiện đầu tiên trong log (còn stack trace đầy đủ), hoặc tạm chạy với `-XX:-OmitStackTraceInFastThrow`.
 
 ## 14. Thử trên máy của bạn
 

@@ -5,7 +5,7 @@ level: mixed
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "JDK 21 LTS (Eclipse Temurin 21.0.13) làm chuẩn, đối chiếu Java 11 (Temurin 11.0.33); bản đồ toàn topic Java; số đo từ lab J0–J13 của topic"
+version_scope: "JDK 21 LTS (Eclipse Temurin 21.0.13.1+2) làm chuẩn, đối chiếu Java 11 (Temurin 11.0.33.1+1); bản đồ toàn topic Java; số đo từ lab J0–J14 của topic"
 source_count: 12
 ---
 
@@ -21,7 +21,7 @@ source_count: 12
 2. Kể mười điều quan trọng nhất về JVM và thư viện chuẩn, mỗi điều kèm một số đo.
 3. Biết nâng Java 11 lên 21 được gì và phải kiểm gì.
 
-Topic này lấy **JDK 21 LTS** làm chuẩn, kèm khung "Java 11 khác gì" ở từng bài. Mọi con số trong bài đến từ lab của topic: [`run_lab.py`](labs/run_lab.py) (JVM, J0–J10, J13) và [`run_db_lab.py`](labs/run_db_lab.py) (JDBC và Hibernate trên SQL Server, J11–J12).
+Topic này lấy **JDK 21 LTS** làm chuẩn, kèm khung "Java 11 khác gì" ở từng bài. Mọi con số trong bài đến từ lab của topic: [`run_lab.py`](labs/run_lab.py) (JVM, J0–J10, J13, J14) và [`run_db_lab.py`](labs/run_db_lab.py) (JDBC và Hibernate trên SQL Server, J11–J12).
 
 <span id="1-java-overview"></span>
 <span id="what-java-la-gi"></span>
@@ -36,20 +36,20 @@ Một dịch vụ Spring nhận request "lấy 100 đơn hàng của khách X":
 
 | Chặng | Chuyện gì xảy ra | Đọc ở |
 |---|---|---|
-| 1. Biên dịch | `javac` biến `.java` thành bytecode trong `.class`, đóng gói vào jar | [Runtime Data Areas §5](jvm/runtime_data_areas.md) |
-| 2. Khởi động | JVM đọc giới hạn của container và tự chọn GC, cỡ heap (2 CPU / 2 GB → G1, heap tối đa 512 MB) | [GC §3](jvm/gc.md) |
+| 1. Biên dịch | `javac` biến `.java` thành bytecode trong `.class`, đóng gói vào jar | [Runtime Data Areas §5](jvm/runtime_data_areas.md#5-bytecode-thu-jvm-thuc-su-chay) |
+| 2. Khởi động | JVM đọc giới hạn của container và tự chọn GC, cỡ heap (2 CPU / 2 GB → G1, heap tối đa 512 MB) | [GC §3](jvm/gc.md#3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao) |
 | 3. Nạp class | ClassLoader nạp class khi lần đầu cần; class của JDK đến từ CDS archive | [ClassLoader](jvm/classloader.md) |
-| 4. Chạy | Bytecode được thông dịch, method nóng được C1 rồi C2 biên dịch sang mã máy | [JIT §2](jvm/jit_compiler.md) |
+| 4. Chạy | Bytecode được thông dịch, method nóng được C1 rồi C2 biên dịch sang mã máy | [JIT §2](jvm/jit_compiler.md#2-nam-cap-o-va-uong-i-thuong-gap) |
 | 5. Thread | Tomcat giao request cho một thread (platform, hoặc virtual trên Java 21) | [Virtual threads](modern/virtual_threads.md) |
-| 6. Bộ nhớ | Biến cục bộ nằm trên stack của thread; object nằm trên heap | [Runtime Data Areas §1](jvm/runtime_data_areas.md) |
+| 6. Bộ nhớ | Biến cục bộ nằm trên stack của thread; object nằm trên heap | [Runtime Data Areas §1](jvm/runtime_data_areas.md#1-mot-chuong-trinh-java-chay-trong-nhung-vung-nho-nao) |
 | 7. Database | Mượn kết nối từ HikariCP, Hibernate sinh SQL, driver gửi qua mạng | [JDBC](data/jdbc.md), [JPA](data/jpa_hibernate.md) |
-| 8. Dọn dẹp | Object tạm của request thành rác, GC dọn ở lần dọn young kế tiếp | [GC §2.1](jvm/gc.md) |
+| 8. Dọn dẹp | Object tạm của request thành rác, GC dọn ở lần dọn young kế tiếp | [GC §2.1](jvm/gc.md#21-the-he-vi-sao-chia-heap-lam-hai) |
 
 Hai chặng thường quyết định độ trễ nhất là 7 (database) và 5 (thread chờ I/O); chặng 4 (JIT) quyết định vì sao vài chục giây đầu sau khi khởi động chậm hơn.
 
 ## 2. Bản đồ topic
 
-Topic có 64 bài. Bảng dưới chia theo lớp kiến thức; cột trạng thái cho biết bài đã được viết lại theo chuẩn hiện tại (nguồn ghim phiên bản, số đo, phần tự kiểm tra) hay chưa. Chi tiết theo từng bài ở [Roadmap](roadmap.md).
+Topic có 65 bài. Bảng dưới chia theo lớp kiến thức; cột trạng thái cho biết bài đã được viết lại theo chuẩn hiện tại (nguồn ghim phiên bản, số đo, phần tự kiểm tra) hay chưa. Chi tiết theo từng bài ở [Roadmap](roadmap.md).
 
 | Lớp | Bài chính | Trạng thái |
 |---|---|---|
@@ -62,6 +62,7 @@ Topic có 64 bài. Bảng dưới chia theo lớp kiến thức; cột trạng t
 | | [Spring Data JPA](data/spring_data_jpa.md) | Chưa viết lại |
 | OOP và mẫu thiết kế | [OOP](oop/abstraction.md), [SOLID](oop/solid.md), [Patterns](patterns/creational.md) | Chưa viết lại |
 | Java hiện đại | [Records](modern/records.md), [Sealed classes](modern/sealed_classes.md), [Pattern matching](modern/pattern_matching.md), [Modules](modern/java_modules.md), [GraalVM](modern/graalvm_native.md) | Chưa viết lại |
+| Vận dụng | [Tình huống suy luận](java_reasoning_cases.md) | Mới |
 | Spring Framework | thư mục `spring/` | Sẽ chuyển sang topic Spring Boot |
 
 <span id="1-encapsulation-ong-goi"></span>
@@ -199,15 +200,15 @@ Topic có 64 bài. Bảng dưới chia theo lớp kiến thức; cột trạng t
 
 ## 3. Mười điều quan trọng nhất, mỗi điều một số đo
 
-1. **JVM tự chọn cấu hình theo container, và chọn khá dè dặt.** Heap tối đa mặc định chỉ 25% giới hạn bộ nhớ; dưới 2 CPU hoặc dưới khoảng 1,8 GB thì GC là Serial (lab J0, giống nhau trên Java 11 và 21). → [GC §3](jvm/gc.md)
-2. **Heap không phải toàn bộ bộ nhớ.** Metaspace, code cache (dành sẵn 240 MB), stack 1 MB mỗi thread cũng nằm trong giới hạn container; `-Xmx` bằng giới hạn là đường tới OOMKilled. → [Runtime Data Areas §3.2](jvm/runtime_data_areas.md)
-3. **Thiếu heap thì không collector nào cứu được.** Heap chật: khoảng 7 trên 10 giây là pause với Serial, Parallel, G1; ZGC thế hệ giữ pause dưới 0,25 ms nhưng thông lượng cũng giảm (lab J3). → [GC §4](jvm/gc.md)
-4. **JIT làm cả tối ưu lẫn "phép màu" khó hiểu.** Escape analysis đưa cấp phát về 0 byte (lab J4); cùng cơ chế tối ưu đó làm một thread không bao giờ thấy cờ không `volatile` (lab J2). → [JIT §3](jvm/jit_compiler.md), [JMM §1](jvm/java_memory_model.md)
-5. **Một lần chạy đúng không chứng minh code đa luồng đúng.** `int++` từ 4 thread mất 7.000–13.000 trên 4 triệu lần cộng; `computeIfAbsent` đúng, kiểm-rồi-ghi trên `ConcurrentHashMap` thì sai (lab J2, J9). → [Concurrency §5](core/concurrency.md)
-6. **Thread pool không chạy như tên gọi.** Hàng đợi không giới hạn làm pool không bao giờ vượt `core` thread (lab J8). → [Concurrency §3](core/concurrency.md)
+1. **JVM tự chọn cấu hình theo container, và chọn khá dè dặt.** Heap tối đa mặc định chỉ 25% giới hạn bộ nhớ; dưới 2 CPU hoặc dưới khoảng 1,8 GB thì GC là Serial (lab J0, giống nhau trên Java 11 và 21). → [GC §3](jvm/gc.md#3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao)
+2. **Heap không phải toàn bộ bộ nhớ.** Metaspace, code cache (dành sẵn 240 MB), stack 1 MB mỗi thread cũng nằm trong giới hạn container; `-Xmx` bằng giới hạn là đường tới OOMKilled. → [Runtime Data Areas §3.2](jvm/runtime_data_areas.md#32-heap-khong-phai-toan-bo-bo-nho-cua-tien-trinh)
+3. **Object sống vừa đủ lâu làm khổ mọi collector, kể cả ZGC.** Object sống khoảng 60 ms với tốc độ cấp phát cao: Serial, Parallel, G1 dừng khoảng 7 trên 10 giây; ZGC không có pause dài nhưng thread ứng dụng bị allocation stall khoảng 4,8 giây (lab J3). Heap ở đây vẫn gấp 3,8 lần dữ liệu sống. → [GC §4](jvm/gc.md#4-so-o-mot-tai-bon-collector)
+4. **JIT làm cả tối ưu lẫn "phép màu" khó hiểu.** Escape analysis đưa cấp phát về 0 byte (lab J4); cùng cơ chế tối ưu đó làm một thread không bao giờ thấy cờ không `volatile` (lab J2). → [JIT §3](jvm/jit_compiler.md#3-hai-toi-uu-quan-trong-nhat), [JMM §1](jvm/java_memory_model.md#1-van-e-mot-thread-ghi-thread-khac-co-thay-khong)
+5. **Một lần chạy đúng không chứng minh code đa luồng đúng.** `int++` từ 4 thread mất 7.000–13.000 trên 4 triệu lần cộng; `computeIfAbsent` đúng, kiểm-rồi-ghi trên `ConcurrentHashMap` thì sai (lab J2, J9). → [Concurrency §5](core/concurrency.md#5-bao-ve-du-lieu-dung-chung)
+6. **Thread pool không chạy như tên gọi.** Hàng đợi không giới hạn làm pool không bao giờ vượt `core` thread (lab J8). → [Concurrency §3](core/concurrency.md#3-threadpoolexecutor-pool-khong-chay-nhu-ten-goi)
 7. **Virtual thread giải bài toán chờ, không giải bài toán tính.** 10.000 tác vụ chờ 100 ms: 5 giây trên pool 200 thread, 141 ms trên virtual thread; nhưng `synchronized` quanh I/O trên JDK 21 ghim carrier (10 giây so với 100 ms, lab J5). → [Virtual threads](modern/virtual_threads.md)
-8. **Phần lớn thời gian của dịch vụ nằm ở database.** Chèn 10.000 dòng: khoảng 6 giây bằng autocommit, khoảng 60 ms bằng batch (lab J11); một trang 100 dòng có thể chạy 101 câu SQL (N+1, lab J12). → [JDBC §5](data/jdbc.md), [JPA §4](data/jpa_hibernate.md)
-9. **Annotation không phải lúc nào cũng làm điều bạn nghĩ.** `@JdbcTypeCode(VARCHAR)` vẫn gửi `nvarchar(4000)`; id IDENTITY tắt chèn theo lô của Hibernate (lab J12). → [JPA §6, §7](data/jpa_hibernate.md)
+8. **Phần lớn thời gian của dịch vụ nằm ở database.** Chèn 10.000 dòng: khoảng 7 giây bằng autocommit, khoảng 60 ms bằng batch (lab J11); một trang 100 dòng có thể chạy 101 câu SQL (N+1, lab J12). → [JDBC §5](data/jdbc.md#5-ghi-hang-loat-bon-cach-bon-toc-o), [JPA §4](data/jpa_hibernate.md#4-n1-van-e-hieu-nang-so-mot)
+9. **Annotation không phải lúc nào cũng làm điều bạn nghĩ.** `@JdbcTypeCode(VARCHAR)` vẫn gửi `nvarchar(4000)`; id IDENTITY tắt chèn theo lô của Hibernate (lab J12). → [JPA §6, §7](data/jpa_hibernate.md#7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi)
 10. **Đo trước khi tối ưu, và đo đúng cách.** JFR bật với cấu hình mặc định tốn khoảng vài phần trăm (lab J13); micro-benchmark tự viết bị JIT làm sai lệch, nên tin con số đếm hơn con số thời gian. → [Performance tuning](core/performance_tuning.md)
 
 ## 4. Nâng Java 11 lên 21: được gì, phải kiểm gì
@@ -228,14 +229,14 @@ Không đổi: cách JVM tự chọn GC và heap trong container (lab J0 cho k�
 
 | Hợp | Lý do | Cân nhắc |
 |---|---|---|
-| Dịch vụ chạy lâu, logic nghiệp vụ nhiều, nhiều người cùng làm | JIT cho hiệu năng ổn định cao, hệ sinh thái lớn (Spring, Hibernate, công cụ quan sát như JFR) | Warmup sau mỗi lần khởi động ([JIT §2](jvm/jit_compiler.md)) |
-| Nhiều tác vụ chờ I/O | Virtual thread trên Java 21 | Pinning trên 21, pool kết nối là giới hạn mới ([JDBC §6.2](data/jdbc.md)) |
-| CLI, serverless khởi động lạnh thường xuyên | — | Khởi động và warmup là điểm yếu; cân nhắc GraalVM native image ([JIT §7](jvm/jit_compiler.md)) |
+| Dịch vụ chạy lâu, logic nghiệp vụ nhiều, nhiều người cùng làm | JIT cho hiệu năng ổn định cao, hệ sinh thái lớn (Spring, Hibernate, công cụ quan sát như JFR) | Warmup sau mỗi lần khởi động ([JIT §2](jvm/jit_compiler.md#2-nam-cap-o-va-uong-i-thuong-gap)) |
+| Nhiều tác vụ chờ I/O | Virtual thread trên Java 21 | Pinning trên 21, pool kết nối là giới hạn mới ([JDBC §6.2](data/jdbc.md#62-virtual-thread-pool-ket-noi-thanh-gioi-han-that)) |
+| CLI, serverless khởi động lạnh thường xuyên | — | Khởi động và warmup là điểm yếu; cân nhắc GraalVM native image ([JIT §7](jvm/jit_compiler.md#7-thong-dich-jit-va-aot)) |
 | Môi trường bộ nhớ rất hạn chế | — | JVM cần thêm bộ nhớ ngoài heap; đo bằng Native Memory Tracking |
 
 ## 6. Lộ trình học
 
-Thứ tự khuyên dùng cho phần đã viết lại: Runtime Data Areas → ClassLoader → JIT → GC → Java Memory Model → Concurrency → Concurrency nâng cao → Virtual threads → Collections internals → Exceptions → JDBC → JPA/Hibernate → Performance tuning. Mỗi mốc có câu tự kiểm ở [Roadmap §1](roadmap.md).
+Thứ tự khuyên dùng cho phần đã viết lại: Runtime Data Areas → ClassLoader → JIT → GC → Java Memory Model → Concurrency → Concurrency nâng cao → Virtual threads → Collections internals → Exceptions → JDBC → JPA/Hibernate → Performance tuning → Tình huống suy luận. Mỗi mốc có câu tự kiểm ở [Roadmap §1](roadmap.md#1-uong-hoc).
 
 ## 7. Tự giải thích theo Feynman
 
@@ -245,7 +246,9 @@ Thứ tự khuyên dùng cho phần đã viết lại: Runtime Data Areas → Cl
 4. Bật virtual thread cho dịch vụ gọi database có làm database nhận nhiều truy vấn đồng thời hơn không? Điều gì giới hạn?
 5. Nâng một dịch vụ từ Java 11 lên 21: kể hai thứ phải kiểm và hai thứ được lợi.
 
-**Sai câu nào thì đọc lại:** câu 1 → §1, [JIT §2](jvm/jit_compiler.md) · câu 2 → §3 · câu 3 → [JMM §1](jvm/java_memory_model.md) · câu 4 → [JDBC §6.2](data/jdbc.md) · câu 5 → §4.
+**Sai câu nào thì đọc lại:** câu 1 → §1, [JIT §2](jvm/jit_compiler.md#2-nam-cap-o-va-uong-i-thuong-gap) · câu 2 → §3 · câu 3 → [JMM §1](jvm/java_memory_model.md#1-van-e-mot-thread-ghi-thread-khac-co-thay-khong) · câu 4 → [JDBC §6.2](data/jdbc.md#62-virtual-thread-pool-ket-noi-thanh-gioi-han-that) · câu 5 → §4.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ??? note "Đáp án 1"
 
@@ -253,7 +256,7 @@ Thứ tự khuyên dùng cho phần đã viết lại: Runtime Data Areas → Cl
 
 ??? note "Đáp án 2"
 
-    GC là **Serial** (1 CPU không đạt server-class); heap tối đa **512 MB** (25% của 2 GB); có 2 thread biên dịch JIT tranh 1 CPU với ứng dụng trong lúc warmup. Common pool của `parallelStream`/`supplyAsync` chỉ có 1 thread.
+    GC là **Serial** (1 CPU không đạt server-class); heap tối đa **512 MB** (25% của 2 GB); có 2 thread biên dịch JIT tranh 1 CPU với ứng dụng trong lúc warmup. Common pool chỉ có 1 worker, nên `supplyAsync` không truyền executor sẽ tạo một thread mới cho mỗi tác vụ (lab J14), còn `parallelStream` chạy 2 luồng (thread gọi + 1 worker).
 
 ??? note "Đáp án 3"
 

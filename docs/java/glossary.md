@@ -21,15 +21,16 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 |---|---|---|---|
 | **ABA problem** | Giá trị đổi A→B→A khiến CAS tưởng chưa có gì thay đổi | Vô hại với bộ đếm; nguy hiểm với cấu trúc liên kết tái dùng node | [Concurrency nâng cao §2](core/concurrency_advanced.md#2-compare-and-swap) |
 | **Allocation (cấp phát)** | Lấy chỗ trên heap cho object mới | JIT có thể bỏ hẳn cấp phát nhờ escape analysis (lab J4: 0 byte) | [JIT §3.2](jvm/jit_compiler.md#32-escape-analysis-object-khong-thoat-thi-khong-can-cap-phat) |
+| **Allocation stall (ZGC)** | Thread ứng dụng phải chờ vì ZGC chưa giải phóng kịp chỗ để cấp phát | Không phải pause nhưng request vẫn đứng: lab J3 kịch bản B, khoảng 4,8 s trong 10 s | [GC §4](jvm/gc.md#4-so-o-mot-tai-bon-collector) |
 | **ArrayDeque** | Hàng đợi hai đầu bằng mảng vòng | Lựa chọn mặc định cho stack và queue một thread, thay `Stack`/`LinkedList` | [Collections internals §4](core/collections_internals.md#4-arraydeque-hang-oi-hai-au-bang-mang-vong) |
 | **ArrayList** | Danh sách trên mảng, tăng 1,5 lần khi đầy | `new ArrayList<>()` có dung lượng 0, lần `add` đầu cấp 10 | [Collections internals §2.1](core/collections_internals.md#21-arraylist-tang-15-lan) |
-| **AtomicLong / AtomicInteger** | Biến có thao tác đọc-sửa-ghi nguyên tử bằng CAS | Chậm khoảng 3 lần so với `LongAdder` khi nhiều thread cùng cộng (lab J9) | [Concurrency nâng cao §3](core/concurrency_advanced.md#3-longadder-chia-nho-e-het-tranh-chap) |
+| **AtomicLong / AtomicInteger** | Biến có thao tác đọc-sửa-ghi nguyên tử | `incrementAndGet` là lệnh cộng nguyên tử của CPU (một lệnh trên x86); chậm khoảng 3 lần so với `LongAdder` khi nhiều thread cùng cộng vì tranh dòng cache (lab J9) | [Concurrency nâng cao §3](core/concurrency_advanced.md#3-longadder-chia-nho-e-het-tranh-chap) |
 
 ## B
 
 | Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
 |---|---|---|---|
-| **Batch (JDBC)** | Gửi nhiều câu lệnh trong một lượt bằng `addBatch`/`executeBatch` | 10.000 dòng: khoảng 60 ms so với khoảng 6 s autocommit (lab J11) | [JDBC §5](data/jdbc.md#5-ghi-hang-loat-bon-cach-bon-toc-o) |
+| **Batch (JDBC)** | Gửi nhiều câu lệnh trong một lượt bằng `addBatch`/`executeBatch` | 10.000 dòng: khoảng 60 ms so với khoảng 7 s autocommit (lab J11) | [JDBC §5](data/jdbc.md#5-ghi-hang-loat-bon-cach-bon-toc-o) |
 | **Batch fetch** | Hibernate nạp quan hệ LAZY theo nhóm id | `default_batch_fetch_size=25`: 101 câu SQL thành 5 (lab J12) | [JPA/Hibernate §4](data/jpa_hibernate.md#4-n1-van-e-hieu-nang-so-mot) |
 | **Bootstrap / platform / app class loader** | Ba loader dựng sẵn từ JDK 9 | `String.class.getClassLoader()` là `null` (bootstrap) | [ClassLoader §3](jvm/classloader.md#3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha) |
 | **Bucket (HashMap)** | Ô của mảng `table`, chứa các node cùng vị trí băm | Thành cây khi vượt 8 node và bảng có ít nhất 64 ô | [Collections internals §1.3](core/collections_internals.md#13-bucket-thanh-cay) |
@@ -45,8 +46,8 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 | **CDS (Class Data Sharing)** | Archive dựng sẵn các class JDK, ánh xạ thẳng vào bộ nhớ | `java -version` nạp 394 class, đều từ CDS (lab J7) | [ClassLoader §1](jvm/classloader.md#1-classloader-lam-gi) |
 | **Checked exception** | Exception compiler buộc khai báo hoặc bắt | Mọi lớp con của `Throwable` trừ `RuntimeException`, `Error` | [Exceptions §3](core/exceptions.md#3-checked-hay-unchecked) |
 | **Code cache** | Vùng ngoài heap chứa mã máy JIT đã biên dịch | Mặc định dành sẵn 240 MB; đầy thì JIT ngừng biên dịch | [JIT §4](jvm/jit_compiler.md#4-deoptimization-khi-cuoc-sai) |
-| **Common pool (ForkJoinPool.commonPool)** | Pool dùng chung của `parallelStream` và `supplyAsync` không có executor | Số thread = số CPU − 1, tối thiểu 1 (lab J8) | [Concurrency §4](core/concurrency.md#4-completablefuture-ghep-cac-viec-bat-ong-bo) |
-| **CompletableFuture** | Kết quả bất đồng bộ ghép được (`thenCombine`, `allOf`) | Không truyền executor thì chạy trên common pool | [Concurrency §4](core/concurrency.md#4-completablefuture-ghep-cac-viec-bat-ong-bo) |
+| **Common pool (ForkJoinPool.commonPool)** | Pool dùng chung của `parallelStream` (cùng thread gọi) và của `supplyAsync` khi pool có hơn 1 thread | Số thread = số CPU − 1, tối thiểu 1 (lab J8, J14) | [Concurrency §4](core/concurrency.md#4-completablefuture-ghep-cac-viec-bat-ong-bo) |
+| **CompletableFuture** | Kết quả bất đồng bộ ghép được (`thenCombine`, `allOf`) | Không truyền executor: chạy trên common pool từ 3 CPU, tạo một thread mỗi tác vụ trên 1–2 CPU (lab J14) | [Concurrency §4](core/concurrency.md#4-completablefuture-ghep-cac-viec-bat-ong-bo) |
 | **Compressed oops** | Tham chiếu 32-bit trên JVM 64-bit khi heap dưới 32 GB | Bật mặc định; một tham chiếu tốn 4 byte | [Runtime Data Areas §5.2](jvm/runtime_data_areas.md#52-mot-object-ton-bao-nhieu-byte) |
 | **ConcurrentHashMap** | Map an toàn với thread | Mỗi lời gọi nguyên tử, chuỗi `get` rồi `put` thì không (lab J9) | [Concurrency §5](core/concurrency.md#5-bao-ve-du-lieu-dung-chung) |
 | **ConcurrentModificationException** | Iterator phát hiện collection bị sửa trong lúc duyệt | Chỉ "best-effort": xóa phần tử áp chót không ném lỗi mà bỏ sót phần tử cuối (lab J10) | [Collections internals §3](core/collections_internals.md#3-iterator-fail-fast-bao-ve-tot-nhat-co-the) |
@@ -57,7 +58,7 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 | Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
 |---|---|---|---|
 | **Data race** | Hai thread truy cập cùng biến, ít nhất một ghi, không có happens-before | Kết quả có thể cũ, lạ, hoặc không bao giờ thấy giá trị mới | [JMM §2](jvm/java_memory_model.md#2-happens-before-inh-nghia-va-cac-quy-tac) |
-| **Deadlock** | Các thread giữ khóa và chờ khóa của nhau, không ai thoát được | Thread dump in "Found one Java-level deadlock" (lab J9) | [Concurrency §8](core/concurrency.md#8-deadlock-livelock-starvation) |
+| **Deadlock** | Các thread giữ khóa và chờ khóa của nhau, không ai thoát được | `ThreadMXBean.findDeadlockedThreads` tìm ra (lab J9); thread dump in "Found one Java-level deadlock" | [Concurrency §8](core/concurrency.md#8-deadlock-livelock-starvation) |
 | **Deoptimization** | Bỏ mã JIT khi giả định của nó sai, quay về thông dịch | `made not entrant` trong `PrintCompilation` | [JIT §4](jvm/jit_compiler.md#4-deoptimization-khi-cuoc-sai) |
 | **Dirty checking** | Hibernate tự phát hiện field entity bị sửa và sinh UPDATE lúc flush | Tốn chi phí so sánh theo số entity trong session | [JPA/Hibernate §3](data/jpa_hibernate.md#3-persistence-context-hibernate-nho-gi-trong-mot-session) |
 
@@ -75,7 +76,7 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 | **Final field** | Field `final` được bảo đảm thấy đã gán khi constructor không làm lộ `this` | Bảo đảm chỉ cho chính field, không cho nội dung object nó trỏ tới | [JMM §6](jvm/java_memory_model.md#6-field-final) |
 | **Flush (Hibernate)** | Gửi thay đổi của persistence context thành SQL | `persist` chưa chắc đã có `INSERT` | [JPA/Hibernate §3](data/jpa_hibernate.md#3-persistence-context-hibernate-nho-gi-trong-mot-session) |
 | **ForkJoinPool** | Pool cho việc tính toán chia đôi, có work stealing | Không dành cho việc chặn I/O | [Concurrency nâng cao §4](core/concurrency_advanced.md#4-forkjoin-va-work-stealing) |
-| **Full GC** | Lần dọn dừng toàn bộ cả heap | Xuất hiện khi heap chật (lab J3) | [GC §6](jvm/gc.md#6-oc-gc-log) |
+| **Full GC** | Lần dọn dừng toàn bộ cả heap | Xuất hiện khi Old đầy nhanh, ví dụ object sống vừa đủ lâu bị đẩy lên Old (lab J3 kịch bản B) | [GC §6](jvm/gc.md#6-oc-gc-log) |
 
 ## G
 
@@ -143,7 +144,7 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 
 | Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
 |---|---|---|---|
-| **OmitStackTraceInFastThrow** | Tối ưu của HotSpot: ném exception dựng sẵn không stack trace khi chỗ ném đã nóng | NPE không có stack trace từ khoảng lần thứ 3.000 (lab J6) | [Runtime Data Areas §6](jvm/runtime_data_areas.md#6-oc-stack-trace) |
+| **OmitStackTraceInFastThrow** | Tối ưu của HotSpot: ném exception dựng sẵn không stack trace khi chỗ ném đã nóng | Lab J6: 142.658 trên 200.000 NPE không có stack trace, lần đầu khoảng lần thứ 2.000–3.000 | [Runtime Data Areas §6](jvm/runtime_data_areas.md#6-oc-stack-trace) |
 | **OSR (on-stack replacement)** | Thay mã đang chạy giữa vòng lặp bằng mã JIT | Dấu `%` trong `PrintCompilation` | [JIT §2](jvm/jit_compiler.md#2-nam-cap-o-va-uong-i-thuong-gap) |
 
 ## P
@@ -211,7 +212,7 @@ Chưa có thuật ngữ đã rà soát cho chữ này; xem bảng cuối.
 | Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
 |---|---|---|---|
 | **Young / Old generation** | Hai thế hệ của heap: object mới và object sống lâu | Tuổi tối đa trước khi lên Old: 15 | [GC §2.1](jvm/gc.md#21-the-he-vi-sao-chia-heap-lam-hai) |
-| **ZGC** | GC dọn gần như hoàn toàn song song, pause dưới mili giây | JDK 21: phải thêm `-XX:+ZGenerational` (lab J3: pause tối đa dưới 0,25 ms) | [GC §3](jvm/gc.md#3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao) |
+| **ZGC** | GC dọn gần như hoàn toàn song song, pause dưới mili giây | JDK 21: phải thêm `-XX:+ZGenerational`; pause dưới 0,5 ms nhưng có thể allocation stall (lab J3) | [GC §3](jvm/gc.md#3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao) |
 
 ## Thuật ngữ từ các bài chưa viết lại (chưa rà soát)
 

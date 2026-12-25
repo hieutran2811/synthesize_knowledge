@@ -5,7 +5,7 @@ level: advanced
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "JLS SE 21 chương 17 (JMM không đổi từ JSR-133, Java 5); số đo lab J2 trên HotSpot JDK 21 (Temurin 21.0.13, 2 CPU)"
+version_scope: "JLS SE 21 chương 17 (JMM không đổi từ JSR-133, Java 5); số đo lab J2 trên HotSpot JDK 21 (Temurin 21.0.13.1+2, 2 CPU)"
 source_count: 7
 ---
 
@@ -41,7 +41,7 @@ stop = true;
 
 **Lab J2,** JDK 21, 2 CPU: thread B gán `stop = true`, chờ 3 giây, thread A **vẫn chạy**. Lặp ba lần, cả ba lần đều vậy. Cùng đoạn code chạy với `-Xint` (chỉ thông dịch, không JIT): A dừng ngay. Thêm `volatile` vào `stop`: A dừng ngay.
 
-Vì sao? Không có quy tắc nào buộc lần đọc `stop` của A phải thấy lần ghi của B. C2 thấy vòng lặp không tự ghi `stop`, nên được phép **đọc `stop` một lần rồi lặp mãi** ([JIT §3.3](jit_compiler.md)). Đó không phải lỗi của JIT: đặc tả cho phép.
+Vì sao? Không có quy tắc nào buộc lần đọc `stop` của A phải thấy lần ghi của B. C2 thấy vòng lặp không tự ghi `stop`, nên được phép **đọc `stop` một lần rồi lặp mãi** ([JIT §3.3](jit_compiler.md#33-cac-toi-uu-khac)). Đó không phải lỗi của JIT: đặc tả cho phép.
 
 <span id="how-reordering-compiler-cpu"></span>
 <span id="memory-barriers-fences"></span>
@@ -224,6 +224,8 @@ Test thông thường rất khó bắt data race: lỗi phụ thuộc thời đi
 5. Một record `Money(long amount, String currency)` được đưa sang thread khác qua một field thường (không volatile). Thread kia có thể thấy `currency == null` không?
 
 **Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §3 · câu 3 → §2 · câu 4 → §5.1 · câu 5 → §6.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ??? note "Đáp án 1"
 

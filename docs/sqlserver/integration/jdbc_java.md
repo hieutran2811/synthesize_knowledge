@@ -21,7 +21,7 @@ source_count: 5
 2. Nhận ra và sửa bốn lỗi tầng driver/ORM hay gặp: kiểu tham số, không tham số hóa, đọc kết quả chậm, N+1.
 3. Viết retry và timeout đúng với trạng thái transaction phía SQL Server.
 
-Bài chịu trách nhiệm I02, I12 (một phần) và I15 (một phần) trong [ma trận roadmap](../roadmap.md). Default của driver lấy từ [JDBC connection properties](https://learn.microsoft.com/en-us/sql/connect/jdbc/setting-the-connection-properties?view=sql-server-ver16). Hành vi phía server (chuyển kiểu ngầm, lock, deadlock) đã đo bằng `docs/sqlserver/labs/run_lab.py`. Kiểu tham số gửi từ Java đo bằng thí nghiệm L17 của cùng runner (`--only L17`): chương trình [`labs/jdbc/ParamTypes.java`](../labs/jdbc/ParamTypes.java) chạy trong container Java 21 dùng chung mạng với container SQL Server. Hibernate chưa chạy thật; các khẳng định về Hibernate dựa trên mã nguồn 6.6.0, có dẫn link.
+Bài chịu trách nhiệm I02, I12 (một phần) và I15 (một phần) trong [ma trận roadmap](../roadmap.md). Default của driver lấy từ [JDBC connection properties](https://learn.microsoft.com/en-us/sql/connect/jdbc/setting-the-connection-properties?view=sql-server-ver16). Hành vi phía server (chuyển kiểu ngầm, lock, deadlock) đã đo bằng `docs/sqlserver/labs/run_lab.py`. Kiểu tham số gửi từ Java đo bằng thí nghiệm L17 của cùng runner (`--only L17`): chương trình [`labs/jdbc/ParamTypes.java`](../labs/jdbc/ParamTypes.java) chạy trong container Java 21 dùng chung mạng với container SQL Server. Hibernate chạy thật được đo ở lab J12 của topic Java (`docs/java/labs/run_db_lab.py`, Hibernate 6.6.59.Final, run `t11-dblab-2026-12-25-r3`); phần giải thích cơ chế vẫn dẫn mã nguồn Hibernate 6.6.0.
 
 ## 1. Vì sao cần một chương riêng cho Java
 
@@ -110,7 +110,7 @@ Mức độ nghiêm trọng **phụ thuộc collation**: với SQL collation, m�
 Hai điều số đo này bác bỏ:
 
 - **`setObject(..., Types.VARCHAR)` không đổi được kiểu** khi `sendStringParametersAsUnicode=true`: driver vẫn gửi `nvarchar`.
-- **`@JdbcTypeCode(SqlTypes.VARCHAR)` của Hibernate cũng không đổi được.** Hibernate 6.6 gán kiểu VARCHAR bằng chính `setString` ([`VarcharJdbcType`](https://github.com/hibernate/hibernate-orm/blob/6.6.0/hibernate-core/src/main/java/org/hibernate/type/descriptor/jdbc/VarcharJdbcType.java)), giống hệt ánh xạ `String` mặc định, nên driver vẫn gửi `nvarchar`. **Đo bằng Hibernate chạy thật** (lab J12 của topic Java, Hibernate 6.6.59.Final, mssql-jdbc 12.10.2): truy vấn trên field `String` thường và trên field `@JdbcTypeCode(SqlTypes.VARCHAR)` đều đến server với khai báo `(@P0 nvarchar(4000))` ([JPA/Hibernate §7](../../java/data/jpa_hibernate.md)).
+- **`@JdbcTypeCode(SqlTypes.VARCHAR)` của Hibernate cũng không đổi được.** Hibernate 6.6 gán kiểu VARCHAR bằng chính `setString` ([`VarcharJdbcType`](https://github.com/hibernate/hibernate-orm/blob/6.6.0/hibernate-core/src/main/java/org/hibernate/type/descriptor/jdbc/VarcharJdbcType.java)), giống hệt ánh xạ `String` mặc định, nên driver vẫn gửi `nvarchar`. **Đo bằng Hibernate chạy thật** (lab J12 của topic Java, Hibernate 6.6.59.Final, mssql-jdbc 12.10.2): truy vấn trên field `String` thường và trên field `@JdbcTypeCode(SqlTypes.VARCHAR)` đều đến server với khai báo `(@P0 nvarchar(4000))` ([JPA/Hibernate §7](../../java/data/jpa_hibernate.md#7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi)).
 
 Cách duy nhất đo được là **tắt ở mức kết nối**, rồi đánh dấu riêng các cột `NVARCHAR`:
 

@@ -5,7 +5,7 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "JDK 21 (Eclipse Temurin 21.0.13); hằng số và thuật toán theo mã nguồn tag jdk-21.0.13+9; số đo lab J1, J10; khung \"Java 11 khác gì\""
+version_scope: "JDK 21 (Eclipse Temurin 21.0.13.1+2); hằng số và thuật toán theo mã nguồn tag jdk-21.0.13+9; số đo lab J1, J10; khung \"Java 11 khác gì\""
 source_count: 14
 ---
 
@@ -116,7 +116,7 @@ for (Integer x : list) if (x == 3) list.remove(x);   // [1,2,3,4] → không l�
 
 Trường hợp thứ hai **không ném lỗi** và **bỏ qua phần tử 4**: xóa phần tử áp chót làm `size` giảm đúng bằng vị trí con trỏ, vòng lặp tưởng đã hết danh sách. Javadoc nói rõ fail-fast chỉ là "best-effort" và không được dựa vào nó để đúng ([`ConcurrentModificationException`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ConcurrentModificationException.html)).
 
-Cách đúng: `list.removeIf(x -> x == 3)`, hoặc dùng `Iterator.remove()`. `ConcurrentModificationException` cũng **không** phải cơ chế phát hiện lỗi đa luồng: hai thread sửa một `ArrayList` có thể làm hỏng dữ liệu mà không ném gì; dùng collection của `java.util.concurrent` ([Concurrency §6](concurrency.md)).
+Cách đúng: `list.removeIf(x -> x == 3)`, hoặc dùng `Iterator.remove()`. `ConcurrentModificationException` cũng **không** phải cơ chế phát hiện lỗi đa luồng: hai thread sửa một `ArrayList` có thể làm hỏng dữ liệu mà không ném gì; dùng collection của `java.util.concurrent` ([Concurrency §6](concurrency.md#6-collection-cho-nhieu-thread)).
 
 <span id="how-arraydeque-internals-circular-buffer"></span>
 <span id="circular-buffer"></span>
@@ -171,7 +171,7 @@ Cách đúng: `list.removeIf(x -> x == 3)`, hoặc dùng `Iterator.remove()`. `C
 
 | Map | So khóa bằng | Khóa bị dọn khi | Dùng cho |
 |---|---|---|---|
-| `WeakHashMap` | `equals` | Không còn tham chiếu mạnh nào tới khóa ([GC §5](../jvm/gc.md)) | Gắn metadata vào object mà không giữ object sống |
+| `WeakHashMap` | `equals` | Không còn tham chiếu mạnh nào tới khóa ([GC §5](../jvm/gc.md#5-bon-loai-tham-chieu)) | Gắn metadata vào object mà không giữ object sống |
 | `IdentityHashMap` | `==` | — | Thuật toán duyệt đồ thị object (serialization, deep copy) |
 
 `WeakHashMap` **không** phải cache theo giá trị: khóa là `String` literal hay `Integer` nhỏ (luôn có tham chiếu mạnh từ pool/cache) thì không bao giờ bị dọn; và giá trị tham chiếu ngược lại khóa thì khóa không bao giờ chết ([`WeakHashMap`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/WeakHashMap.html)). Cần cache thật thì dùng thư viện cache có giới hạn.
@@ -193,7 +193,7 @@ Từ JDK 9, `List.of`, `Set.of`, `Map.of` và từ JDK 10 `List.copyOf` tạo co
 
 ## 9. Spliterator: thứ quyết định `parallelStream` có chia được không
 
-`parallelStream` chia dữ liệu bằng `Spliterator` của nguồn ([`Spliterator`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Spliterator.html)). `ArrayList` và mảng biết chính xác kích thước, chia đôi bằng chỉ số: chia tốt. `LinkedList` phải đi từng node để chia: chia kém. Đây là một lý do nữa để không đặt `LinkedList` làm nguồn của `parallelStream` ([Concurrency nâng cao §4.1](concurrency_advanced.md)).
+`parallelStream` chia dữ liệu bằng `Spliterator` của nguồn ([`Spliterator`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Spliterator.html)). `ArrayList` và mảng biết chính xác kích thước, chia đôi bằng chỉ số: chia tốt. `LinkedList` phải đi từng node để chia: chia kém. Đây là một lý do nữa để không đặt `LinkedList` làm nguồn của `parallelStream` ([Concurrency nâng cao §4.1](concurrency_advanced.md#41-parallelstream-chay-tren-common-pool)).
 
 <span id="components-collection-selection-guide-expanded"></span>
 <span id="trade-offs"></span>
@@ -209,7 +209,7 @@ Từ JDK 9, `List.of`, `Set.of`, `Map.of` và từ JDK 10 `List.copyOf` tạo co
 | Giữ thứ tự chèn | `LinkedHashMap` | Phụ thuộc thứ tự của `HashMap` |
 | Khóa là enum | `EnumMap`, `EnumSet` | `HashMap<Enum, …>` |
 | Dữ liệu cấu hình, hằng số | `List.of`, `Map.of` | Collection sửa được truyền ra ngoài |
-| Nhiều thread | `ConcurrentHashMap`, hàng đợi blocking ([Concurrency §6](concurrency.md)) | Collection thường kèm khóa tự làm |
+| Nhiều thread | `ConcurrentHashMap`, hàng đợi blocking ([Concurrency §6](concurrency.md#6-collection-cho-nhieu-thread)) | Collection thường kèm khóa tự làm |
 
 <span id="real-world-usage-production"></span>
 
@@ -234,6 +234,8 @@ Từ JDK 9, `List.of`, `Set.of`, `Map.of` và từ JDK 10 `List.copyOf` tạo co
 5. Dịch vụ nhận JSON có trường `tags` có thể là `null` trong mảng, rồi gọi `List.copyOf(tags)`. Chuyện gì xảy ra?
 
 **Sai câu nào thì đọc lại:** câu 1 → §1.2 · câu 2 → §1.3 · câu 3 → §2.2 · câu 4 → §3 · câu 5 → §8.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ??? note "Đáp án 1"
 

@@ -1,0 +1,929 @@
+{
+ "environment": {
+  "date": "2026-12-25T04:54:23+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "eclipse-temurin@sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339"
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J0": {
+   "cases": {
+    "jdk21_1cpu_1g": {
+     "version": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+     "npe_message": "Exception in thread \"main\" java.lang.NullPointerException: Cannot invoke \"String.length()\" because \"<local1>\" is null",
+     "build": "java.runtime.version = 21.0.13.1+2-LTS\n    java.vm.version = 21.0.13.1+2-LTS",
+     "gc": "UseSerialGC",
+     "flags": {
+      "UseSerialGC": "true",
+      "UseParallelGC": "false",
+      "UseG1GC": "false",
+      "UseZGC": "false",
+      "MaxHeapSize": "268435456",
+      "InitialHeapSize": "16777216",
+      "MaxRAMPercentage": "25.000000",
+      "G1HeapRegionSize": "0",
+      "CICompilerCount": "2",
+      "ParallelGCThreads": "0",
+      "ThreadStackSize": "1024",
+      "ReservedCodeCacheSize": "251658240",
+      "TieredCompilation": "true",
+      "Tier3InvocationThreshold": "200",
+      "Tier4InvocationThreshold": "5000",
+      "MaxMetaspaceSize": "18446744073709551615",
+      "DoEscapeAnalysis": "true",
+      "UseCompressedOops": "true",
+      "OmitStackTraceInFastThrow": "true",
+      "MaxTenuringThreshold": "15",
+      "InitiatingHeapOccupancyPercent": "45",
+      "MaxGCPauseMillis": "18446744073709551614",
+      "ZGenerational": "false",
+      "Tier3BackEdgeThreshold": "60000",
+      "Tier4BackEdgeThreshold": "40000",
+      "MaxInlineSize": "35",
+      "FreqInlineSize": "325",
+      "MaxInlineLevel": "15",
+      "SegmentedCodeCache": "true",
+      "ShowCodeDetailsInExceptionMessages": "true",
+      "G1UseAdaptiveIHOP": "true",
+      "UseShenandoahGC": "false"
+     },
+     "exit": 0
+    },
+    "jdk21_1cpu_2g": {
+     "version": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+     "npe_message": "Exception in thread \"main\" java.lang.NullPointerException: Cannot invoke \"String.length()\" because \"<local1>\" is null",
+     "build": "java.runtime.version = 21.0.13.1+2-LTS\n    java.vm.version = 21.0.13.1+2-LTS",
+     "gc": "UseSerialGC",
+     "flags": {
+      "UseSerialGC": "true",
+      "UseParallelGC": "false",
+      "UseG1GC": "false",
+      "UseZGC": "false",
+      "MaxHeapSize": "536870912",
+      "InitialHeapSize": "33554432",
+      "MaxRAMPercentage": "25.000000",
+      "G1HeapRegionSize": "0",
+      "CICompilerCount": "2",
+      "ParallelGCThreads": "0",
+      "ThreadStackSize": "1024",
+      "ReservedCodeCacheSize": "251658240",
+      "TieredCompilation": "true",
+      "Tier3InvocationThreshold": "200",
+      "Tier4InvocationThreshold": "5000",
+      "MaxMetaspaceSize": "18446744073709551615",
+      "DoEscapeAnalysis": "true",
+      "UseCompressedOops": "true",
+      "OmitStackTraceInFastThrow": "true",
+      "MaxTenuringThreshold": "15",
+      "InitiatingHeapOccupancyPercent": "45",
+      "MaxGCPauseMillis": "18446744073709551614",
+      "ZGenerational": "false",
+      "Tier3BackEdgeThreshold": "60000",
+      "Tier4BackEdgeThreshold": "40000",
+      "MaxInlineSize": "35",
+      "FreqInlineSize": "325",
+      "MaxInlineLevel": "15",
+      "SegmentedCodeCache": "true",
+      "ShowCodeDetailsInExceptionMessages": "true",
+      "G1UseAdaptiveIHOP": "true",
+      "UseShenandoahGC": "false"
+     },
+     "exit": 0
+    },
+    "jdk21_2cpu_1g": {
+     "version": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+     "npe_message": "Exception in thread \"main\" java.lang.NullPointerException: Cannot invoke \"String.length()\" because \"<local1>\" is null",
+     "build": "java.runtime.version = 21.0.13.1+2-LTS\n    java.vm.version = 21.0.13.1+2-LTS",
+     "gc": "UseSerialGC",
+     "flags": {
+      "UseSerialGC": "true",
+      "UseParallelGC": "false",
+      "UseG1GC": "false",
+      "UseZGC": "false",
+      "MaxHeapSize": "268435456",
+      "InitialHeapSize": "16777216",
+      "MaxRAMPercentage": "25.000000",
+      "G1HeapRegionSize": "0",
+      "CICompilerCount": "2",
+      "ParallelGCThreads": "0",
+      "ThreadStackSize": "1024",
+      "ReservedCodeCacheSize": "251658240",
+      "TieredCompilation": "true",
+      "Tier3InvocationThreshold": "200",
+      "Tier4InvocationThreshold": "5000",
+      "MaxMetaspaceSize": "18446744073709551615",
+      "DoEscapeAnalysis": "true",
+      "UseCompressedOops": "true",
+      "OmitStackTraceInFastThrow": "true",
+      "MaxTenuringThreshold": "15",
+      "InitiatingHeapOccupancyPercent": "45",
+      "MaxGCPauseMillis": "18446744073709551614",
+      "ZGenerational": "false",
+      "Tier3BackEdgeThreshold": "60000",
+      "Tier4BackEdgeThreshold": "40000",
+      "MaxInlineSize": "35",
+      "FreqInlineSize": "325",
+      "MaxInlineLevel": "15",
+      "SegmentedCodeCache": "true",
+      "ShowCodeDetailsInExceptionMessages": "true",
+      "G1UseAdaptiveIHOP": "true",
+      "UseShenandoahGC": "false"
+     },
+     "exit": 0
+    },
+    "jdk21_2cpu_2g": {
+     "version": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+     "npe_message": "Exception in thread \"main\" java.lang.NullPointerException: Cannot invoke \"String.length()\" because \"<local1>\" is null",
+     "build": "java.runtime.version = 21.0.13.1+2-LTS\n    java.vm.version = 21.0.13.1+2-LTS",
+     "gc": "UseG1GC",
+     "flags": {
+      "UseSerialGC": "false",
+      "UseParallelGC": "false",
+      "UseG1GC": "true",
+      "UseZGC": "false",
+      "MaxHeapSize": "536870912",
+      "InitialHeapSize": "33554432",
+      "MaxRAMPercentage": "25.000000",
+      "G1HeapRegionSize": "1048576",
+      "CICompilerCount": "2",
+      "ParallelGCThreads": "2",
+      "ThreadStackSize": "1024",
+      "ReservedCodeCacheSize": "251658240",
+      "TieredCompilation": "true",
+      "Tier3InvocationThreshold": "200",
+      "Tier4InvocationThreshold": "5000",
+      "MaxMetaspaceSize": "18446744073709551615",
+      "DoEscapeAnalysis": "true",
+      "UseCompressedOops": "true",
+      "OmitStackTraceInFastThrow": "true",
+      "MaxTenuringThreshold": "15",
+      "InitiatingHeapOccupancyPercent": "45",
+      "MaxGCPauseMillis": "200",
+      "ZGenerational": "false",
+      "Tier3BackEdgeThreshold": "60000",
+      "Tier4BackEdgeThreshold": "40000",
+      "MaxInlineSize": "35",
+      "FreqInlineSize": "325",
+      "MaxInlineLevel": "15",
+      "SegmentedCodeCache": "true",
+      "ShowCodeDetailsInExceptionMessages": "true",
+      "G1UseAdaptiveIHOP": "true",
+      "UseShenandoahGC": "false"
+     },
+     "exit": 0
+    },
+    "jdk21_4cpu_8g": {
+     "version": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+     "npe_message": "Exception in thread \"main\" java.lang.NullPointerException: Cannot invoke \"String.length()\" because \"<local1>\" is null",
+     "build": "java.runtime.version = 21.0.13.1+2-LTS\n    java.vm.version = 21.0.13.1+2-LTS",
+     "gc": "UseG1GC",
+     "flags": {
+      "UseSerialGC": "false",
+      "UseParallelGC": "false",
+      "UseG1GC": "true",
+      "UseZGC": "false",
+      "MaxHeapSize": "2147483648",
+      "InitialHeapSize": "134217728",
+      "MaxRAMPercentage": "25.000000",
+      "G1HeapRegionSize": "1048576",
+      "CICompilerCount": "3",
+      "ParallelGCThreads": "4",
+      "ThreadStackSize": "1024",
+      "ReservedCodeCacheSize": "251658240",
+      "TieredCompilation": "true",
+      "Tier3InvocationThreshold": "200",
+      "Tier4InvocationThreshold": "5000",
+      "MaxMetaspaceSize": "18446744073709551615",
+      "DoEscapeAnalysis": "true",
+      "UseCompressedOops": "true",
+      "OmitStackTraceInFastThrow": "true",
+      "MaxTenuringThreshold": "15",
+      "InitiatingHeapOccupancyPercent": "45",
+      "MaxGCPauseMillis": "200",
+      "ZGenerational": "false",
+      "Tier3BackEdgeThreshold": "60000",
+      "Tier4BackEdgeThreshold": "40000",
+      "MaxInlineSize": "35",
+      "FreqInlineSize": "325",
+      "MaxInlineLevel": "15",
+      "SegmentedCodeCache": "true",
+      "ShowCodeDetailsInExceptionMessages": "true",
+      "G1UseAdaptiveIHOP": "true",
+      "UseShenandoahGC": "false"
+     },
+     "exit": 0
+    },
+    "jdk11_1cpu_1g": {
+     "version": "openjdk version \"11.0.33.1\" 2026-11-17",
+     "npe_message": "Exception in thread \"main\" java.lang.NullPointerException",
+     "build": "java.runtime.version = 11.0.33.1+1\n    java.vm.version = 11.0.33.1+1",
+     "gc": "UseSerialGC",
+     "flags": {
+      "UseSerialGC": "true",
+      "UseParallelGC": "false",
+      "UseG1GC": "false",
+      "UseZGC": null,
+      "MaxHeapSize": "268435456",
+      "InitialHeapSize": "16777216",
+      "MaxRAMPercentage": "25.000000",
+      "G1HeapRegionSize": "0",
+      "CICompilerCount": "2",
+      "ParallelGCThreads": "0",
+      "ThreadStackSize": "1024",
+      "ReservedCodeCacheSize": "251658240",
+      "TieredCompilation": "true",
+      "Tier3InvocationThreshold": "200",
+      "Tier4InvocationThreshold": "5000",
+      "MaxMetaspaceSize": "18446744073709547520",
+      "DoEscapeAnalysis": "true",
+      "UseCompressedOops": "true",
+      "OmitStackTraceInFastThrow": "true",
+      "MaxTenuringThreshold": "15",
+      "InitiatingHeapOccupancyPercent": "45",
+      "MaxGCPauseMillis": "18446744073709551614",
+      "ZGenerational": null,
+      "Tier3BackEdgeThreshold": "60000",
+      "Tier4BackEdgeThreshold": "40000",
+      "MaxInlineSize": "35",
+      "FreqInlineSize": "325",
+      "MaxInlineLevel": "15",
+      "SegmentedCodeCache": "true",
+      "ShowCodeDetailsInExceptionMessages": null,
+      "G1UseAdaptiveIHOP": "true",
+      "UseShenandoahGC": "false"
+     },
+     "exit": 0
+    },
+    "jdk11_1cpu_2g": {
+     "version": "openjdk version \"11.0.33.1\" 2026-11-17",
+     "npe_message": "Exception in thread \"main\" java.lang.NullPointerException",
+     "build": "java.runtime.version = 11.0.33.1+1\n    java.vm.version = 11.0.33.1+1",
+     "gc": "UseSerialGC",
+     "flags": {
+      "UseSerialGC": "true",
+      "UseParallelGC": "false",
+      "UseG1GC": "false",
+      "UseZGC": null,
+      "MaxHeapSize": "536870912",
+      "InitialHeapSize": "33554432",
+      "MaxRAMPercentage": "25.000000",
+      "G1HeapRegionSize": "0",
+      "CICompilerCount": "2",
+      "ParallelGCThreads": "0",
+      "ThreadStackSize": "1024",
+      "ReservedCodeCacheSize": "251658240",
+      "TieredCompilation": "true",
+      "Tier3InvocationThreshold": "200",
+      "Tier4InvocationThreshold": "5000",
+      "MaxMetaspaceSize": "18446744073709547520",
+      "DoEscapeAnalysis": "true",
+      "UseCompressedOops": "true",
+      "OmitStackTraceInFastThrow": "true",
+      "MaxTenuringThreshold": "15",
+      "InitiatingHeapOccupancyPercent": "45",
+      "MaxGCPauseMillis": "18446744073709551614",
+      "ZGenerational": null,
+      "Tier3BackEdgeThreshold": "60000",
+      "Tier4BackEdgeThreshold": "40000",
+      "MaxInlineSize": "35",
+      "FreqInlineSize": "325",
+      "MaxInlineLevel": "15",
+      "SegmentedCodeCache": "true",
+      "ShowCodeDetailsInExceptionMessages": null,
+      "G1UseAdaptiveIHOP": "true",
+      "UseShenandoahGC": "false"
+     },
+     "exit": 0
+    },
+    "jdk11_2cpu_1g": {
+     "version": "openjdk version \"11.0.33.1\" 2026-11-17",
+     "npe_message": "Exception in thread \"main\" java.lang.NullPointerException",
+     "build": "java.runtime.version = 11.0.33.1+1\n    java.vm.version = 11.0.33.1+1",
+     "gc": "UseSerialGC",
+     "flags": {
+      "UseSerialGC": "true",
+      "UseParallelGC": "false",
+      "UseG1GC": "false",
+      "UseZGC": null,
+      "MaxHeapSize": "268435456",
+      "InitialHeapSize": "16777216",
+      "MaxRAMPercentage": "25.000000",
+      "G1HeapRegionSize": "0",
+      "CICompilerCount": "2",
+      "ParallelGCThreads": "0",
+      "ThreadStackSize": "1024",
+      "ReservedCodeCacheSize": "251658240",
+      "TieredCompilation": "true",
+      "Tier3InvocationThreshold": "200",
+      "Tier4InvocationThreshold": "5000",
+      "MaxMetaspaceSize": "18446744073709547520",
+      "DoEscapeAnalysis": "true",
+      "UseCompressedOops": "true",
+      "OmitStackTraceInFastThrow": "true",
+      "MaxTenuringThreshold": "15",
+      "InitiatingHeapOccupancyPercent": "45",
+      "MaxGCPauseMillis": "18446744073709551614",
+      "ZGenerational": null,
+      "Tier3BackEdgeThreshold": "60000",
+      "Tier4BackEdgeThreshold": "40000",
+      "MaxInlineSize": "35",
+      "FreqInlineSize": "325",
+      "MaxInlineLevel": "15",
+      "SegmentedCodeCache": "true",
+      "ShowCodeDetailsInExceptionMessages": null,
+      "G1UseAdaptiveIHOP": "true",
+      "UseShenandoahGC": "false"
+     },
+     "exit": 0
+    },
+    "jdk11_2cpu_2g": {
+     "version": "openjdk version \"11.0.33.1\" 2026-11-17",
+     "npe_message": "Exception in thread \"main\" java.lang.NullPointerException",
+     "build": "java.runtime.version = 11.0.33.1+1\n    java.vm.version = 11.0.33.1+1",
+     "gc": "UseG1GC",
+     "flags": {
+      "UseSerialGC": "false",
+      "UseParallelGC": "false",
+      "UseG1GC": "true",
+      "UseZGC": null,
+      "MaxHeapSize": "536870912",
+      "InitialHeapSize": "33554432",
+      "MaxRAMPercentage": "25.000000",
+      "G1HeapRegionSize": "1048576",
+      "CICompilerCount": "2",
+      "ParallelGCThreads": "2",
+      "ThreadStackSize": "1024",
+      "ReservedCodeCacheSize": "251658240",
+      "TieredCompilation": "true",
+      "Tier3InvocationThreshold": "200",
+      "Tier4InvocationThreshold": "5000",
+      "MaxMetaspaceSize": "18446744073709547520",
+      "DoEscapeAnalysis": "true",
+      "UseCompressedOops": "true",
+      "OmitStackTraceInFastThrow": "true",
+      "MaxTenuringThreshold": "15",
+      "InitiatingHeapOccupancyPercent": "45",
+      "MaxGCPauseMillis": "200",
+      "ZGenerational": null,
+      "Tier3BackEdgeThreshold": "60000",
+      "Tier4BackEdgeThreshold": "40000",
+      "MaxInlineSize": "35",
+      "FreqInlineSize": "325",
+      "MaxInlineLevel": "15",
+      "SegmentedCodeCache": "true",
+      "ShowCodeDetailsInExceptionMessages": null,
+      "G1UseAdaptiveIHOP": "true",
+      "UseShenandoahGC": "false"
+     },
+     "exit": 0
+    },
+    "jdk11_4cpu_8g": {
+     "version": "openjdk version \"11.0.33.1\" 2026-11-17",
+     "npe_message": "Exception in thread \"main\" java.lang.NullPointerException",
+     "build": "java.runtime.version = 11.0.33.1+1\n    java.vm.version = 11.0.33.1+1",
+     "gc": "UseG1GC",
+     "flags": {
+      "UseSerialGC": "false",
+      "UseParallelGC": "false",
+      "UseG1GC": "true",
+      "UseZGC": null,
+      "MaxHeapSize": "2147483648",
+      "InitialHeapSize": "134217728",
+      "MaxRAMPercentage": "25.000000",
+      "G1HeapRegionSize": "1048576",
+      "CICompilerCount": "3",
+      "ParallelGCThreads": "4",
+      "ThreadStackSize": "1024",
+      "ReservedCodeCacheSize": "251658240",
+      "TieredCompilation": "true",
+      "Tier3InvocationThreshold": "200",
+      "Tier4InvocationThreshold": "5000",
+      "MaxMetaspaceSize": "18446744073709547520",
+      "DoEscapeAnalysis": "true",
+      "UseCompressedOops": "true",
+      "OmitStackTraceInFastThrow": "true",
+      "MaxTenuringThreshold": "15",
+      "InitiatingHeapOccupancyPercent": "45",
+      "MaxGCPauseMillis": "200",
+      "ZGenerational": null,
+      "Tier3BackEdgeThreshold": "60000",
+      "Tier4BackEdgeThreshold": "40000",
+      "MaxInlineSize": "35",
+      "FreqInlineSize": "325",
+      "MaxInlineLevel": "15",
+      "SegmentedCodeCache": "true",
+      "ShowCodeDetailsInExceptionMessages": null,
+      "G1UseAdaptiveIHOP": "true",
+      "UseShenandoahGC": "false"
+     },
+     "exit": 0
+    }
+   },
+   "checks": {
+    "jdk21_1cpu_picks_serial": true,
+    "jdk21_2cpu_1g_picks_serial": true,
+    "jdk21_2cpu_2g_picks_g1": true,
+    "jdk11_same_choice": true,
+    "jdk21_helpful_npe_names_the_variable": true,
+    "jdk11_npe_message_is_bare": true,
+    "max_heap_is_quarter_of_limit": true
+   },
+   "claim": "HotSpot chooses Serial below server-class (2 CPUs and ~1792 MB) and G1 above; default max heap = 25 % of the memory limit"
+  },
+  "J3": {
+   "heap": "-Xms768m -Xmx768m",
+   "limits": [
+    "--cpus=2",
+    "--memory=2g"
+   ],
+   "seconds": 10,
+   "runs": {
+    "roomy/serial": [
+     {
+      "exit": 0,
+      "ops_per_s": 8278900,
+      "pause_count": 421,
+      "pause_total_ms": 4085.188,
+      "pause_p50_ms": 8.726,
+      "pause_p99_ms": 26.768,
+      "pause_max_ms": 35.692,
+      "full_gc_lines": 20,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": 50,
+      "log_tail": [
+       "[9.969s][info][gc,phases] GC(418) Phase 3: Adjust pointers 3.426ms",
+       "[9.975s][info][gc,phases] GC(418) Phase 4: Move objects 5.808ms",
+       "[9.975s][info][gc       ] GC(418) Pause Full (Allocation Failure) 730M->50M(742M) 22.840ms",
+       "[9.996s][info][gc       ] GC(419) Pause Young (Allocation Failure) 255M->99M(742M) 7.926ms",
+       "[10.016s][info][gc       ] GC(420) Pause Young (Allocation Failure) 304M->123M(742M) 7.770ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     },
+     {
+      "exit": 0,
+      "ops_per_s": 8691900,
+      "pause_count": 442,
+      "pause_total_ms": 4212.566,
+      "pause_p50_ms": 8.617,
+      "pause_p99_ms": 32.925,
+      "pause_max_ms": 37.327,
+      "full_gc_lines": 21,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": 50,
+      "log_tail": [
+       "[9.975s][info][gc,phases] GC(439) Phase 3: Adjust pointers 3.427ms",
+       "[9.983s][info][gc,phases] GC(439) Phase 4: Move objects 7.495ms",
+       "[9.983s][info][gc       ] GC(439) Pause Full (Allocation Failure) 730M->50M(742M) 37.327ms",
+       "[10.004s][info][gc       ] GC(440) Pause Young (Allocation Failure) 255M->99M(742M) 8.574ms",
+       "[10.024s][info][gc       ] GC(441) Pause Young (Allocation Failure) 304M->123M(742M) 7.908ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     }
+    ],
+    "roomy/parallel": [
+     {
+      "exit": 0,
+      "ops_per_s": 7624400,
+      "pause_count": 477,
+      "pause_total_ms": 3614.748,
+      "pause_p50_ms": 7.296,
+      "pause_p99_ms": 12.462,
+      "pause_max_ms": 21.374,
+      "full_gc_lines": 2,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": 51,
+      "log_tail": [
+       "[9.952s][info][gc       ] GC(472) Pause Young (Allocation Failure) 422M->266M(719M) 6.261ms",
+       "[9.968s][info][gc       ] GC(473) Pause Young (Allocation Failure) 425M->268M(719M) 5.972ms",
+       "[9.983s][info][gc       ] GC(474) Pause Young (Allocation Failure) 427M->270M(719M) 5.908ms",
+       "[9.999s][info][gc       ] GC(475) Pause Young (Allocation Failure) 429M->272M(719M) 6.210ms",
+       "[10.015s][info][gc       ] GC(476) Pause Young (Allocation Failure) 431M->274M(719M) 6.158ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     },
+     {
+      "exit": 0,
+      "ops_per_s": 9604600,
+      "pause_count": 601,
+      "pause_total_ms": 3793.184,
+      "pause_p50_ms": 6.124,
+      "pause_p99_ms": 8.622,
+      "pause_max_ms": 17.46,
+      "full_gc_lines": 2,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": 51,
+      "log_tail": [
+       "[9.948s][info][gc       ] GC(596) Pause Young (Allocation Failure) 694M->538M(719M) 6.204ms",
+       "[9.966s][info][gc       ] GC(597) Pause Young (Allocation Failure) 697M->540M(719M) 7.314ms",
+       "[9.982s][info][gc       ] GC(598) Pause Young (Allocation Failure) 699M->542M(719M) 6.342ms",
+       "[9.998s][info][gc       ] GC(599) Pause Young (Allocation Failure) 701M->544M(718M) 6.318ms",
+       "[10.014s][info][gc       ] GC(600) Pause Young (Allocation Failure) 702M->546M(719M) 6.238ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     }
+    ],
+    "roomy/g1": [
+     {
+      "exit": 0,
+      "ops_per_s": 10850900,
+      "pause_count": 278,
+      "pause_total_ms": 2033.975,
+      "pause_p50_ms": 6.898,
+      "pause_p99_ms": 15.212,
+      "pause_max_ms": 16.981,
+      "full_gc_lines": 0,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": null,
+      "log_tail": [
+       "[10.002s][info][gc,phases] GC(276)   Merge Heap Roots: 0.08ms",
+       "[10.002s][info][gc,phases] GC(276)   Evacuate Collection Set: 8.39ms",
+       "[10.002s][info][gc,phases] GC(276)   Post Evacuate Collection Set: 0.32ms",
+       "[10.002s][info][gc,phases] GC(276)   Other: 0.09ms",
+       "[10.002s][info][gc       ] GC(276) Pause Young (Normal) (G1 Evacuation Pause) 496M->86M(768M) 9.208ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     },
+     {
+      "exit": 0,
+      "ops_per_s": 10629200,
+      "pause_count": 273,
+      "pause_total_ms": 1992.15,
+      "pause_p50_ms": 7.003,
+      "pause_p99_ms": 11.748,
+      "pause_max_ms": 14.067,
+      "full_gc_lines": 0,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": null,
+      "log_tail": [
+       "[10.022s][info][gc,phases] GC(271)   Merge Heap Roots: 0.05ms",
+       "[10.022s][info][gc,phases] GC(271)   Evacuate Collection Set: 6.05ms",
+       "[10.022s][info][gc,phases] GC(271)   Post Evacuate Collection Set: 0.43ms",
+       "[10.022s][info][gc,phases] GC(271)   Other: 0.05ms",
+       "[10.022s][info][gc       ] GC(271) Pause Young (Normal) (G1 Evacuation Pause) 498M->88M(768M) 6.835ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     }
+    ],
+    "roomy/zgc_generational": [
+     {
+      "exit": 0,
+      "ops_per_s": 7953500,
+      "pause_count": 1240,
+      "pause_total_ms": 14.383,
+      "pause_p50_ms": 0.01,
+      "pause_p99_ms": 0.025,
+      "pause_max_ms": 0.422,
+      "full_gc_lines": 0,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": null,
+      "log_tail": [
+       "[10.176s][info][gc,phases] GC(407) y: Concurrent Reset Relocation Set 0.008ms",
+       "[10.177s][info][gc,phases] GC(407) y: Concurrent Select Relocation Set 1.455ms",
+       "[10.178s][info][gc,phases] GC(407) y: Pause Relocate Start 0.004ms",
+       "[10.183s][info][gc,phases] GC(407) y: Young Generation Aborted",
+       "[10.183s][info][gc       ] GC(407) Minor Collection (Allocation Rate) Aborted"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     },
+     {
+      "exit": 0,
+      "ops_per_s": 9958700,
+      "pause_count": 1582,
+      "pause_total_ms": 12.987,
+      "pause_p50_ms": 0.008,
+      "pause_p99_ms": 0.021,
+      "pause_max_ms": 0.086,
+      "full_gc_lines": 0,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": null,
+      "log_tail": [
+       "[10.069s][info][gc       ] GC(521) Minor Collection (Allocation Rate)",
+       "[10.069s][info][gc,phases] GC(521) y: Young Generation",
+       "[10.069s][info][gc,phases] GC(521) y: Pause Mark Start 0.007ms",
+       "[10.074s][info][gc,phases] GC(521) y: Young Generation Aborted",
+       "[10.074s][info][gc       ] GC(521) Minor Collection (Allocation Rate) Aborted"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     }
+    ],
+    "tight/serial": [
+     {
+      "exit": 0,
+      "ops_per_s": 3784800,
+      "pause_count": 243,
+      "pause_total_ms": 6969.539,
+      "pause_p50_ms": 25.568,
+      "pause_p99_ms": 90.647,
+      "pause_max_ms": 106.489,
+      "full_gc_lines": 60,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": 200,
+      "log_tail": [
+       "[9.913s][info][gc,phases] GC(241) Phase 2: Compute new object addresses 13.218ms",
+       "[9.926s][info][gc,phases] GC(241) Phase 3: Adjust pointers 12.824ms",
+       "[9.959s][info][gc,phases] GC(241) Phase 4: Move objects 32.823ms",
+       "[9.959s][info][gc       ] GC(241) Pause Full (Allocation Failure) 660M->200M(742M) 66.782ms",
+       "[10.005s][info][gc       ] GC(242) Pause Young (Allocation Failure) 405M->327M(742M) 28.253ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     },
+     {
+      "exit": 0,
+      "ops_per_s": 3529100,
+      "pause_count": 227,
+      "pause_total_ms": 7002.78,
+      "pause_p50_ms": 27.348,
+      "pause_p99_ms": 83.466,
+      "pause_max_ms": 95.422,
+      "full_gc_lines": 56,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": 200,
+      "log_tail": [
+       "[9.957s][info][gc,phases] GC(225) Phase 2: Compute new object addresses 25.779ms",
+       "[9.967s][info][gc,phases] GC(225) Phase 3: Adjust pointers 10.743ms",
+       "[9.996s][info][gc,phases] GC(225) Phase 4: Move objects 28.349ms",
+       "[9.996s][info][gc       ] GC(225) Pause Full (Allocation Failure) 669M->200M(742M) 78.033ms",
+       "[10.061s][info][gc       ] GC(226) Pause Young (Allocation Failure) 405M->328M(742M) 47.531ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     }
+    ],
+    "tight/parallel": [
+     {
+      "exit": 0,
+      "ops_per_s": 3592600,
+      "pause_count": 368,
+      "pause_total_ms": 7035.996,
+      "pause_p50_ms": 15.662,
+      "pause_p99_ms": 54.529,
+      "pause_max_ms": 66.48,
+      "full_gc_lines": 53,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": 198,
+      "log_tail": [
+       "[9.964s][info][gc,phases] GC(365) Compaction Phase 28.825ms",
+       "[9.967s][info][gc,phases] GC(365) Post Compact 2.802ms",
+       "[9.967s][info][gc       ] GC(365) Pause Full (Ergonomics) 640M->200M(688M) 44.195ms",
+       "[9.989s][info][gc       ] GC(366) Pause Young (Allocation Failure) 297M->278M(688M) 12.094ms",
+       "[10.017s][info][gc       ] GC(367) Pause Young (Allocation Failure) 375M->331M(689M) 17.175ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     },
+     {
+      "exit": 0,
+      "ops_per_s": 3870400,
+      "pause_count": 396,
+      "pause_total_ms": 7045.893,
+      "pause_p50_ms": 14.934,
+      "pause_p99_ms": 43.445,
+      "pause_max_ms": 65.236,
+      "full_gc_lines": 57,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": 198,
+      "log_tail": [
+       "[9.977s][info][gc,phases] GC(393) Compaction Phase 23.332ms",
+       "[9.978s][info][gc,phases] GC(393) Post Compact 1.525ms",
+       "[9.978s][info][gc       ] GC(393) Pause Full (Ergonomics) 640M->200M(688M) 35.691ms",
+       "[9.998s][info][gc       ] GC(394) Pause Young (Allocation Failure) 297M->278M(688M) 10.076ms",
+       "[10.021s][info][gc       ] GC(395) Pause Young (Allocation Failure) 375M->331M(689M) 15.612ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     }
+    ],
+    "tight/g1": [
+     {
+      "exit": 0,
+      "ops_per_s": 3440900,
+      "pause_count": 504,
+      "pause_total_ms": 6888.713,
+      "pause_p50_ms": 10.03,
+      "pause_p99_ms": 54.316,
+      "pause_max_ms": 61.453,
+      "full_gc_lines": 41,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": 199,
+      "log_tail": [
+       "[10.012s][info][gc,phases] GC(503)   Merge Heap Roots: 0.04ms",
+       "[10.012s][info][gc,phases] GC(503)   Evacuate Collection Set: 18.67ms",
+       "[10.012s][info][gc,phases] GC(503)   Post Evacuate Collection Set: 0.22ms",
+       "[10.012s][info][gc,phases] GC(503)   Other: 0.04ms",
+       "[10.012s][info][gc       ] GC(503) Pause Young (Normal) (G1 Evacuation Pause) 508M->434M(768M) 19.208ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     },
+     {
+      "exit": 0,
+      "ops_per_s": 2735200,
+      "pause_count": 408,
+      "pause_total_ms": 6879.265,
+      "pause_p50_ms": 11.807,
+      "pause_p99_ms": 71.493,
+      "pause_max_ms": 155.154,
+      "full_gc_lines": 33,
+      "stall_count": 0,
+      "stall_total_ms": 0,
+      "stall_max_ms": null,
+      "heap_after_full_gc_mb_min": 198,
+      "log_tail": [
+       "[9.960s][info][gc,phases] GC(406) Phase 3: Adjust pointers 18.829ms",
+       "[10.032s][info][gc,phases] GC(406) Phase 4: Compact heap 71.479ms",
+       "[10.039s][info][gc,phases] GC(406) Phase 5: Reset Metadata 7.143ms",
+       "[10.041s][info][gc       ] GC(406) Pause Full (G1 Compaction Pause) 766M->200M(768M) 155.154ms",
+       "[10.041s][info][gc       ] GC(398) Concurrent Mark Cycle 355.147ms"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     }
+    ],
+    "tight/zgc_generational": [
+     {
+      "exit": 0,
+      "ops_per_s": 3113600,
+      "pause_count": 690,
+      "pause_total_ms": 7.038,
+      "pause_p50_ms": 0.009,
+      "pause_p99_ms": 0.021,
+      "pause_max_ms": 0.124,
+      "full_gc_lines": 0,
+      "stall_count": 1164,
+      "stall_total_ms": 4825.235,
+      "stall_max_ms": 65.936,
+      "heap_after_full_gc_mb_min": null,
+      "log_tail": [
+       "[10.090s][info][gc,phases] GC(210) y: Pause Relocate Start 0.007ms",
+       "[10.106s][info][gc,phases] GC(210) y: Young Generation Aborted",
+       "[10.106s][info][gc       ] GC(210) Minor Collection (Allocation Stall) Aborted",
+       "[10.120s][info][gc,phases] GC(209) O: Old Generation Aborted",
+       "[10.120s][info][gc       ] GC(209) Major Collection (Allocation Rate) Aborted"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     },
+     {
+      "exit": 0,
+      "ops_per_s": 2823900,
+      "pause_count": 601,
+      "pause_total_ms": 7.079,
+      "pause_p50_ms": 0.011,
+      "pause_p99_ms": 0.028,
+      "pause_max_ms": 0.032,
+      "full_gc_lines": 0,
+      "stall_count": 1043,
+      "stall_total_ms": 4929.919,
+      "stall_max_ms": 67.872,
+      "heap_after_full_gc_mb_min": null,
+      "log_tail": [
+       "[10.074s][info][gc       ] GC(184) Major Collection (Allocation Rate)",
+       "[10.074s][info][gc,phases] GC(184) Y: Young Generation",
+       "[10.074s][info][gc,phases] GC(184) Y: Pause Mark Start (Major) 0.019ms",
+       "[10.093s][info][gc,phases] GC(184) Y: Young Generation Aborted",
+       "[10.093s][info][gc       ] GC(184) Major Collection (Allocation Rate) Aborted"
+      ],
+      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+     }
+    ]
+   },
+   "checks": {
+    "zgc_safepoint_pauses_below_1ms": true,
+    "zgc_tight_heap_stalls_allocating_threads": true,
+    "zgc_roomy_heap_has_no_allocation_stalls": true,
+    "stw_collectors_pause_over_5ms": true
+   },
+   "claim": "Generational ZGC keeps pauses sub-millisecond; Serial/Parallel/G1 pause for milliseconds; throughput differs"
+  },
+  "J14": {
+   "cases": {
+    "jdk21_1cpu": {
+     "exit": 0,
+     "stdout": "async|cpus=1|common_parallelism=1|tasks=20|distinct_threads=20|all_common_pool_workers=false|ms=206\npstream|cpus=1|tasks=20|distinct_threads=2|includes_main=true|ms=2002\n",
+     "async": [
+      {
+       "cpus": 1,
+       "common_parallelism": 1,
+       "tasks": 20,
+       "distinct_threads": 20,
+       "all_common_pool_workers": "false",
+       "ms": 206
+      }
+     ],
+     "pstream": [
+      {
+       "cpus": 1,
+       "tasks": 20,
+       "distinct_threads": 2,
+       "includes_main": "true",
+       "ms": 2002
+      }
+     ]
+    },
+    "jdk21_2cpu": {
+     "exit": 0,
+     "stdout": "async|cpus=2|common_parallelism=1|tasks=20|distinct_threads=20|all_common_pool_workers=false|ms=205\npstream|cpus=2|tasks=20|distinct_threads=2|includes_main=true|ms=2002\n",
+     "async": [
+      {
+       "cpus": 2,
+       "common_parallelism": 1,
+       "tasks": 20,
+       "distinct_threads": 20,
+       "all_common_pool_workers": "false",
+       "ms": 205
+      }
+     ],
+     "pstream": [
+      {
+       "cpus": 2,
+       "tasks": 20,
+       "distinct_threads": 2,
+       "includes_main": "true",
+       "ms": 2002
+      }
+     ]
+    },
+    "jdk21_4cpu": {
+     "exit": 0,
+     "stdout": "async|cpus=4|common_parallelism=3|tasks=20|distinct_threads=3|all_common_pool_workers=true|ms=1405\npstream|cpus=4|tasks=20|distinct_threads=4|includes_main=true|ms=1001\n",
+     "async": [
+      {
+       "cpus": 4,
+       "common_parallelism": 3,
+       "tasks": 20,
+       "distinct_threads": 3,
+       "all_common_pool_workers": "true",
+       "ms": 1405
+      }
+     ],
+     "pstream": [
+      {
+       "cpus": 4,
+       "tasks": 20,
+       "distinct_threads": 4,
+       "includes_main": "true",
+       "ms": 1001
+      }
+     ]
+    },
+    "jdk11_2cpu": {
+     "exit": 0,
+     "stdout": "async|cpus=2|common_parallelism=1|tasks=20|distinct_threads=20|all_common_pool_workers=false|ms=210\npstream|cpus=2|tasks=20|distinct_threads=2|includes_main=true|ms=2006\n",
+     "async": [
+      {
+       "cpus": 2,
+       "common_parallelism": 1,
+       "tasks": 20,
+       "distinct_threads": 20,
+       "all_common_pool_workers": "false",
+       "ms": 210
+      }
+     ],
+     "pstream": [
+      {
+       "cpus": 2,
+       "tasks": 20,
+       "distinct_threads": 2,
+       "includes_main": "true",
+       "ms": 2006
+      }
+     ]
+    }
+   },
+   "checks": {
+    "one_and_two_cpus_new_thread_per_async_task": true,
+    "four_cpus_async_runs_on_3_common_pool_workers": true,
+    "parallel_stream_uses_caller_plus_workers": true,
+    "parallel_stream_two_way_on_1_and_2_cpus": true
+   },
+   "claim": "On 1-2 CPUs runAsync without an executor starts one thread per task; parallelStream runs on the caller plus the common pool"
+  }
+ }
+}

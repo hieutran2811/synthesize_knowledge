@@ -5,7 +5,7 @@ level: mixed
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "JDK 21 LTS (Eclipse Temurin 21.0.13, mã nguồn tag jdk-21.0.13+9) làm chuẩn, đối chiếu Java 11 (Temurin 11.0.33); Hibernate 6.6.59, HikariCP 6.3.3, mssql-jdbc 12.10.2 cho phần dữ liệu"
+version_scope: "JDK 21 LTS (Eclipse Temurin 21.0.13.1+2, mã nguồn tag jdk-21.0.13+9) làm chuẩn, đối chiếu Java 11 (Temurin 11.0.33.1+1); Hibernate 6.6.59, HikariCP 6.3.3, mssql-jdbc 12.10.2 cho phần dữ liệu"
 source_count: 0
 ---
 
@@ -25,7 +25,7 @@ Trang này có ba phần: **đường học** (đọc theo thứ tự nào, tự
 | 1 | [Runtime Data Areas](jvm/runtime_data_areas.md) | Container 2 GB, không đặt `-Xmx`: heap tối đa bao nhiêu, và vì sao `-Xmx2g` dẫn tới OOMKilled? |
 | 2 | [ClassLoader](jvm/classloader.md) | Vì sao `ClassCastException: X cannot be cast to X` không phải lỗi của JVM? |
 | 3 | [JIT](jvm/jit_compiler.md) | Vì sao micro-benchmark tự viết ra 0,3 ns mỗi lần gọi là không đáng tin? |
-| 4 | [GC](jvm/gc.md) | Pod `limits.cpu: 1` chạy GC nào, và đổi collector có cứu được heap chật không? |
+| 4 | [GC](jvm/gc.md) | Pod `limits.cpu: 1` chạy GC nào, và vì sao ZGC vẫn có độ trễ cao khi object sống vừa đủ lâu? |
 | 5 | [Java Memory Model](jvm/java_memory_model.md) | Vì sao vòng `while (!stop)` dừng được với `-Xint` mà không dừng khi có JIT? |
 | 6 | [Concurrency](core/concurrency.md) | Pool `core 5, max 50` với hàng đợi không giới hạn có tối đa bao nhiêu thread? |
 | 7 | [Concurrency nâng cao](core/concurrency_advanced.md) | Vì sao `LongAdder` nhanh hơn `AtomicLong`, và khi nào không dùng được nó? |
@@ -35,6 +35,7 @@ Trang này có ba phần: **đường học** (đọc theo thứ tự nào, tự
 | 11 | [JDBC](data/jdbc.md) | Hai nguyên nhân khiến chèn 10.000 dòng bằng autocommit chậm gấp khoảng 100 lần batch? |
 | 12 | [JPA/Hibernate](data/jpa_hibernate.md) | Vì sao `persist` 10.000 entity với `batch_size=50` vẫn chạy 10.000 câu INSERT? |
 | 13 | [Performance tuning](core/performance_tuning.md) | Dịch vụ chậm: bạn đo gì trước khi đổi GC? |
+| 14 | [Tình huống suy luận](java_reasoning_cases.md) | Tự giải ba tình huống A–C trước khi mở phần đối chiếu, đạt các tiêu chí tự đánh giá |
 
 **Theo vai:**
 
@@ -56,22 +57,24 @@ Theo [khung chung](../learning_framework.md), mỗi topic phải trả lời 16 
 
 | Mục | Bài chịu trách nhiệm | Bằng chứng |
 |---|---|---|
-| I01 bài toán và ranh giới | [Tổng quan §5](java_knowledge.md), [Virtual threads §7](modern/virtual_threads.md) | Lab J5 |
-| I02 mô hình và thuật ngữ | [Glossary](glossary.md), [Runtime Data Areas §1](jvm/runtime_data_areas.md) | 89 thuật ngữ có link tới mục giải thích |
-| I03 kiến trúc | [Runtime Data Areas](jvm/runtime_data_areas.md), [ClassLoader §3](jvm/classloader.md) | Lab J7 |
-| I04 cấu trúc dữ liệu | [Collections internals](core/collections_internals.md), [Runtime Data Areas §5.2](jvm/runtime_data_areas.md) | Lab J1, J4, J10 |
-| I05 đường đi của một yêu cầu | [Tổng quan §1](java_knowledge.md), [JDBC](data/jdbc.md) | Lab J11 |
-| I06 thuật toán | [JIT §2–3](jvm/jit_compiler.md), [GC §6.1](jvm/gc.md), [Concurrency §3](core/concurrency.md) | Lab J4, J8; mã nguồn jdk-21.0.13+9 |
-| I07 vòng đời, công việc nền | [GC](jvm/gc.md), [ClassLoader §5](jvm/classloader.md) | Lab J3, J7 |
+| I01 bài toán và ranh giới | [Tổng quan §5](java_knowledge.md#5-khi-nao-java-la-lua-chon-tot), [Virtual threads §7](modern/virtual_threads.md#7-khi-nao-nen-dung) | Lab J5 |
+| I02 mô hình và thuật ngữ | [Glossary](glossary.md), [Runtime Data Areas §1](jvm/runtime_data_areas.md#1-mot-chuong-trinh-java-chay-trong-nhung-vung-nho-nao) | 90 thuật ngữ có link tới mục giải thích |
+| I03 kiến trúc | [Runtime Data Areas](jvm/runtime_data_areas.md), [ClassLoader §3](jvm/classloader.md#3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha) | Lab J7 |
+| I04 cấu trúc dữ liệu | [Collections internals](core/collections_internals.md), [Runtime Data Areas §5.2](jvm/runtime_data_areas.md#52-mot-object-ton-bao-nhieu-byte) | Lab J1, J4, J10 |
+| I05 đường đi của một yêu cầu | [Tổng quan §1](java_knowledge.md#1-java-chay-the-nao-lan-theo-mot-request), [JDBC](data/jdbc.md) | Lab J11 |
+| I06 thuật toán | [JIT §2–3](jvm/jit_compiler.md#2-nam-cap-o-va-uong-i-thuong-gap), [GC §6.1](jvm/gc.md#61-g1-hoat-ong-the-nao-o-muc-u-dung), [Concurrency §3](core/concurrency.md#3-threadpoolexecutor-pool-khong-chay-nhu-ten-goi) | Lab J4, J8; mã nguồn jdk-21.0.13+9 |
+| I07 vòng đời, công việc nền | [GC](jvm/gc.md), [ClassLoader §5](jvm/classloader.md#5-khi-nao-class-uoc-do-khoi-bo-nho) | Lab J3, J7 |
 | I08 đồng thời và tính đúng | [JMM](jvm/java_memory_model.md), [Concurrency](core/concurrency.md) | Lab J2, J9 |
-| I09 phân tán và giao tiếp | [JDBC §6–7](data/jdbc.md) | Lab J11 (pool, timeout); phân tán thật thuộc topic khác |
-| I10 tài nguyên và hiệu năng | [Performance tuning](core/performance_tuning.md), [GC §4](jvm/gc.md) | Lab J3, J11, J12, J13 |
-| I11 lỗi và khôi phục | [Exceptions](core/exceptions.md), [Runtime Data Areas §8](jvm/runtime_data_areas.md) | Lab J6 |
-| I12 bảo mật và cách ly | [JDBC §3](data/jdbc.md) (SQL injection), [ClassLoader §4](jvm/classloader.md) (cách ly) | Một phần; bảo mật ứng dụng thuộc làn sóng sau và topic Security |
-| I13 quan sát và chẩn đoán | [Performance tuning §2–3](core/performance_tuning.md), [GC §6](jvm/gc.md) | Lab J13 |
-| I14 phiên bản | Khung "Java 11 khác gì" ở mọi bài, [Tổng quan §4](java_knowledge.md) | Lab J0 chạy cả JDK 11 và 21 |
-| I15 tích hợp và đánh đổi | [JPA/Hibernate](data/jpa_hibernate.md), [JDBC §8](data/jdbc.md) | Lab J12 |
-| I16 thực nghiệm và mã nguồn | Mọi bài: mục "Thử trên máy của bạn" | Lab J0–J13; mã nguồn tag jdk-21.0.13+9 |
+| I09 phân tán và giao tiếp | [JDBC §6–7](data/jdbc.md#6-connection-pool-hikaricp) | Lab J11 (pool, timeout); phân tán thật thuộc topic khác |
+| I10 tài nguyên và hiệu năng | [Performance tuning](core/performance_tuning.md), [GC §4](jvm/gc.md#4-so-o-mot-tai-bon-collector) | Lab J3, J11, J12, J13 |
+| I11 lỗi và khôi phục | [Exceptions](core/exceptions.md), [Runtime Data Areas §8](jvm/runtime_data_areas.md#8-hong-o-vung-nao-thi-thay-gi) | Lab J6 |
+| I12 bảo mật và cách ly | [JDBC §3](data/jdbc.md#3-preparedstatement-an-toan-va-co-plan-dung-lai) (SQL injection), [ClassLoader §4](jvm/classloader.md#4-danh-tinh-cua-class-ten-cong-loader) (cách ly) | Một phần; bảo mật ứng dụng thuộc làn sóng sau và topic Security |
+| I13 quan sát và chẩn đoán | [Performance tuning §2–3](core/performance_tuning.md#2-jfr-hop-en-co-san-trong-jdk), [GC §6](jvm/gc.md#6-oc-gc-log) | Lab J13 |
+| I14 phiên bản | Khung "Java 11 khác gì" ở mọi bài, [Tổng quan §4](java_knowledge.md#4-nang-java-11-len-21-uoc-gi-phai-kiem-gi) | Lab J0 chạy cả JDK 11 và 21 |
+| I15 tích hợp và đánh đổi | [JPA/Hibernate](data/jpa_hibernate.md), [JDBC §8](data/jdbc.md#8-jdbc-thuan-jdbctemplate-hay-orm) | Lab J12 |
+| I16 thực nghiệm và mã nguồn | Mọi bài: mục "Thử trên máy của bạn" | Lab J0–J14; mã nguồn tag jdk-21.0.13+9 |
+
+Phần **vận dụng** (từ triệu chứng tới quyết định có điều kiện, [khung học §9](../learning_framework.md#9-tu-trieu-chung-en-quyet-inh-co-can-cu)) của I06, I08, I10, I13, I15 nằm ở [Tình huống suy luận](java_reasoning_cases.md).
 
 <span id="cau-truc-thu-muc"></span>
 <span id="muc-luc-noi-dung-hien-co"></span>
@@ -146,6 +149,7 @@ Theo [khung chung](../learning_framework.md), mỗi topic phải trả lời 16 
 | [Design Patterns với Modern Java (Java 16–21)](patterns/patterns_modern_java.md) | Làn sóng C |
 | [Design Patterns – Structural (Cấu trúc)](patterns/structural.md) | Làn sóng C |
 | [Roadmap Tổng Hợp Kiến Thức Java](roadmap.md) | Đã viết lại (làn sóng A) |
+| [Java — tình huống suy luận và ra quyết định](java_reasoning_cases.md) | Mới (làn sóng A) |
 | [Spring AOP (Aspect-Oriented Programming)](spring/spring_aop.md) | Chuyển sang topic Spring Boot (T12) |
 | [Spring Boot (Auto-configuration, Starters, Actuator)](spring/spring_boot.md) | Chuyển sang topic Spring Boot (T12) |
 | [Spring Cache, Scheduling & Async (Deep Dive)](spring/spring_cache_scheduling.md) | Chuyển sang topic Spring Boot (T12) |
@@ -158,27 +162,28 @@ Theo [khung chung](../learning_framework.md), mỗi topic phải trả lời 16 
 
 | Runner | Thí nghiệm | Lần chạy | Điểm chính |
 |---|---|---|---|
-| [`run_lab.py`](labs/run_lab.py) | J0 cấu hình tự chọn (JDK 21 và 11) | `t11-lab-2026-12-25-r3` (r1, r2 có J0 trước khi sửa cách ghi phiên bản JDK 11) | Dưới 2 CPU hoặc dưới khoảng 1,8 GB: Serial; heap 25% |
+| [`run_lab.py`](labs/run_lab.py) | J0 cấu hình tự chọn (JDK 21 và 11), cờ JIT/ZGC, helpful NPE, bản build | `t11-lab-2026-12-25-r7` (r3: lần trước khi thêm các cờ; r1, r2 trước khi sửa cách ghi phiên bản JDK 11) | Dưới 2 CPU hoặc dưới khoảng 1,8 GB: Serial; heap 25%; build 21.0.13.1+2 và 11.0.33.1+1 |
 | | J1 HashMap treeify | r1 | Resize 16→32→64 trước khi thành cây |
 | | J2 JMM | r1 | Cờ không `volatile` không bao giờ được thấy khi có JIT |
-| | J3 bốn GC, heap rộng và chật | r2 (r1 chỉ có kịch bản chật) | ZGC pause dưới 0,25 ms; heap chật khoảng 70% thời gian là pause |
+| | J3 bốn GC, hai kịch bản tuổi thọ object, có đếm allocation stall | r7 (r2, r1 trước khi đếm stall) | Kịch bản B: Serial/Parallel/G1 khoảng 70% thời gian là pause; ZGC pause dưới 0,2 ms nhưng khoảng 4,8 s allocation stall |
 | | J4 JIT, escape analysis | r1 | 0 byte so với 24 byte mỗi lời gọi |
 | | J5 virtual thread, pinning | r1 | 141 ms so với 5 s; pinning 10 s so với 100 ms |
 | | J6 exception | r1 | Stack trace đắt khoảng 2,6 lần; NPE mất stack trace sau khoảng 3.000 lần |
 | | J7 class loading | r4 | Hai loader, hai class; dỡ class theo loader |
 | | J8–J10 pool, tranh chấp, collections (4 CPU) | r5 | Pool không vượt core; `LongAdder` nhanh khoảng 3 lần; bỏ sót phần tử khi xóa trong for-each |
 | | J13 JFR | r6 | Overhead vài phần trăm |
+| | J14 `CompletableFuture`, `parallelStream` theo số CPU (JDK 21 và 11) | r7 | 1–2 CPU: `runAsync` một thread mỗi tác vụ; `parallelStream` = thread gọi + worker |
 | [`run_db_lab.py`](labs/run_db_lab.py) | J11 JDBC, HikariCP + virtual thread | `t11-dblab-2026-12-25-r3` | Batch nhanh khoảng 100 lần autocommit; pool 10 kết nối là giới hạn |
 | | J12 Hibernate thật | r3 (r1 lỗi build, r2 dừng ở NPE của proxy, đều được giữ lại) | N+1 101→1→5; IDENTITY tắt batching; `@JdbcTypeCode` vẫn gửi `nvarchar` |
 
-Kết quả nằm ở `artifacts/runs/t11-*`; khẳng định và nguồn của từng đợt ở `artifacts/worklogs/T11_java/batch*_rewrite_claims.json`. Số đo thời gian không dùng JMH: đọc như tỉ lệ; số đếm (byte, câu SQL, lần mất cập nhật) là phần đáng tin.
+Lần chạy r1 và r2 được tạo bằng phiên bản runner cũ hơn (bước `javac` còn bỏ qua lỗi); các lần sau dùng runner hiện tại. Kết quả nằm ở `artifacts/runs/t11-*`; khẳng định và nguồn của từng đợt ở `artifacts/worklogs/T11_java/batch*_rewrite_claims.json`. Số đo thời gian không dùng JMH: đọc như tỉ lệ; số đếm (byte, câu SQL, lần mất cập nhật) là phần đáng tin.
 
 **Chưa chạy:** micro-benchmark bằng JMH; kiểm thử đa luồng bằng jcstress; async-profiler; các bài làn sóng B, C.
 
 ## 5. Hồ sơ nghiệm thu
 
 - **Làn sóng A (16 bài, 2026-12-25):** viết lại theo văn phong đã duyệt ở topic ClickHouse; anchor cũ của cả 16 bài được giữ (`artifacts/worklogs/T11_java/legacy_anchors.json`). Commit theo đợt: JVM, rồi concurrency/collections/exceptions, rồi performance/JDBC/JPA, rồi tổng quan/roadmap/glossary.
-- **Review độc lập:** chưa chạy; sẽ review cả làn sóng A cùng các sửa đổi liên quan ở topic SQL Server (đóng mục "Hibernate chạy thật") và việc gỡ id trùng ở SQL Server, ClickHouse.
+- **Review độc lập r1 (2026-12-25, `artifacts/reviews/T11_java/2026-12-25-r1/`):** `changes_requested` với 3 P1 (ZGC khi heap chật bỏ qua allocation stall; `supplyAsync` trên 1–2 CPU tạo một thread mỗi tác vụ chứ không dùng common pool; thiếu bài tình huống suy luận), 7 P2 và các P3. Đã sửa: lab J3 đếm stall và chạy lại (r7), thêm J14, viết lại các mục liên quan, thêm [bài tình huống](java_reasoning_cases.md). **Kiểm lại lần 1:** `accepted_docs`, cả 10 finding P1/P2 đã sửa đúng, reviewer tự chạy lại J14 ra cùng số; 9 gợi ý P3 còn lại đã sửa trước khi commit. Chưa đạt `accepted` vì còn bằng chứng runtime chưa chạy: JMH, jcstress, async-profiler, và các làn sóng B, C.
 - Mọi bài giữ `review_status: in_review` cho tới khi review độc lập chấp nhận.
 
 <!-- AUTO-GENERATED-DOC-INDEX:START -->
@@ -216,8 +221,9 @@ Kết quả nằm ở `artifacts/runs/t11-*`; khẳng định và nguồn của 
 - [JDBC & Connection Pooling](data/jdbc.md)
 - [JPA & Hibernate](data/jpa_hibernate.md)
 - [Spring Data JPA](data/spring_data_jpa.md)
-- [📖 Glossary – Bảng thuật ngữ Java](glossary.md)
+- [Glossary – Bảng thuật ngữ Java](glossary.md)
 - [Tổng Hợp Kiến Thức Java](java_knowledge.md)
+- [Java: tình huống suy luận và ra quyết định](java_reasoning_cases.md)
 - [JVM ClassLoader (Deep Dive)](jvm/classloader.md)
 - [Garbage Collection (GC) – JVM Memory Management](jvm/gc.md)
 - [Java Memory Model (JMM)](jvm/java_memory_model.md)

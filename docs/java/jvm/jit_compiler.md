@@ -5,7 +5,7 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "HotSpot JDK 21 (Eclipse Temurin 21.0.13, Linux x64, 2 CPU / 2 GB container); ngưỡng và cấp độ theo mã nguồn tag jdk-21.0.13+9; khung \"Java 11 khác gì\""
+version_scope: "HotSpot JDK 21 (Eclipse Temurin 21.0.13.1+2, Linux x64, 2 CPU / 2 GB container); ngưỡng và cấp độ theo mã nguồn tag jdk-21.0.13+9; khung \"Java 11 khác gì\""
 source_count: 5
 ---
 
@@ -21,7 +21,7 @@ source_count: 5
 2. Giải thích hai tối ưu có tác động lớn nhất: inlining và escape analysis, kèm số đo.
 3. Tránh ba lỗi kinh điển khi đo hiệu năng Java: không warmup, code bị loại bỏ, đo lẫn lần biên dịch.
 
-Số đo lấy từ lab **J4** (Temurin 21.0.13, container 2 CPU / 2 GB); ngưỡng lấy từ `-XX:+PrintFlagsFinal` và mã nguồn tag [`jdk-21.0.13+9`](https://github.com/openjdk/jdk21u/tree/jdk-21.0.13+9).
+Số đo lấy từ lab **J4** (Temurin 21.0.13.1+2, container 2 CPU / 2 GB); ngưỡng lấy từ `-XX:+PrintFlagsFinal` và mã nguồn tag [`jdk-21.0.13+9`](https://github.com/openjdk/jdk21u/tree/jdk-21.0.13+9).
 
 <span id="what-jit-compiler-la-gi"></span>
 
@@ -46,7 +46,7 @@ Mã nguồn HotSpot ([compilationPolicy.hpp](https://github.com/openjdk/jdk21u/b
 | 3 | C1 | Thu profile đầy đủ: kiểu thật, nhánh |
 | 4 | C2 | Tối ưu mạnh dựa trên profile |
 
-Đường thường gặp: **0 → 3 → 4**. Method được gọi quá `Tier3InvocationThreshold = 200` lần (hoặc gọi ít hơn nhưng có vòng lặp nhiều) thì lên cấp 3; quá `Tier4InvocationThreshold = 5000` lần ở cấp 3 thì lên C2. Các giá trị khác (đếm vòng lặp, ngưỡng tối thiểu) xem bằng `-XX:+PrintFlagsFinal` (các cờ `-XX` được mô tả ở [trang man của `java`](https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html)); trong lab đo được `Tier3BackEdgeThreshold = 60000`, `Tier4BackEdgeThreshold = 40000`. Ngưỡng thực tế còn co giãn theo độ bận của hàng đợi biên dịch.
+Đường thường gặp: **0 → 3 → 4**. Method được gọi quá `Tier3InvocationThreshold = 200` lần (hoặc gọi ít hơn nhưng có vòng lặp nhiều) thì lên cấp 3; quá `Tier4InvocationThreshold = 5000` lần ở cấp 3 thì lên C2. Các giá trị khác (đếm vòng lặp, ngưỡng tối thiểu) xem bằng `-XX:+PrintFlagsFinal` (các cờ `-XX` được mô tả ở [trang man của `java`](https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html)); lab J0 (run r7) ghi `Tier3BackEdgeThreshold = 60000`, `Tier4BackEdgeThreshold = 40000`. Ngưỡng thực tế còn co giãn theo độ bận của hàng đợi biên dịch.
 
 **Lab J4,** `-XX:+PrintCompilation` cho method nóng `JitLab::hot`:
 
@@ -75,7 +75,7 @@ Container 2 CPU có `CICompilerCount = 2` thread biên dịch, 4 CPU có 3 (lab 
 
 Gọi method tốn chi phí (đẩy frame, nhảy), và quan trọng hơn: nó là bức tường che tầm nhìn của bộ tối ưu. **Inlining** chép thân method được gọi vào chỗ gọi, nhờ đó mọi tối ưu khác thấy được cả hai phía.
 
-Ngưỡng mặc định đo được (lab, JDK 21): method dưới **35 byte** bytecode được inline ngay (`MaxInlineSize`); method nóng được inline tới **325 byte** (`FreqInlineSize`); tối đa **15** tầng lồng nhau (`MaxInlineLevel`).
+Ngưỡng mặc định (lab J0, run r7, JDK 21): method dưới **35 byte** bytecode được inline ngay (`MaxInlineSize`); method nóng được inline tới **325 byte** (`FreqInlineSize`); tối đa **15** tầng lồng nhau (`MaxInlineLevel`).
 
 <span id="small-methods-de-inline"></span>
 <span id="giu-monomorphic-call-sites"></span>
@@ -111,7 +111,7 @@ Object không bao giờ được tạo ra, nên GC không có gì để dọn. �
 | Tối ưu vòng lặp | Đưa phép tính không đổi ra ngoài vòng, bỏ kiểm tra biên mảng khi chứng minh được |
 | Khóa: loại bỏ, gộp | Lock trên object không thoát thì bỏ; nhiều lock liên tiếp trên cùng object thì gộp |
 
-**Dễ nhầm:** "đưa phép tính không đổi ra ngoài vòng" chính là lý do lab J2 thấy một thread đọc biến không `volatile` **không bao giờ** thấy giá trị mới: C2 được phép đọc biến một lần rồi lặp mãi ([Java Memory Model §3](java_memory_model.md)).
+**Dễ nhầm:** "đưa phép tính không đổi ra ngoài vòng" chính là lý do lab J2 thấy một thread đọc biến không `volatile` **không bao giờ** thấy giá trị mới: C2 được phép đọc biến một lần rồi lặp mãi ([Java Memory Model §3](java_memory_model.md#3-volatile-u-cho-co-khong-u-cho-em)).
 
 <span id="how-deoptimization"></span>
 
@@ -207,6 +207,8 @@ AOT hợp với CLI và serverless (khởi động là chính). Dịch vụ ch�
 
 **Sai câu nào thì đọc lại:** câu 1 → §2 · câu 2 → §5 · câu 3 → §3.2 · câu 4 → §3.1 · câu 5 → §4.
 
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
 ??? note "Đáp án 1"
 
     Lúc đầu method chạy thông dịch, rồi lên C1 cấp 3 (thu profile, chậm hơn mã cuối), rồi mới lên C2. Hai cách: warmup bằng request mẫu trước khi nhận tải thật; đảm bảo đủ CPU để thread biên dịch không tranh với request. (Các cách nâng cao hơn: CDS cho ứng dụng để nạp class nhanh, hoặc AOT.)
@@ -217,7 +219,7 @@ AOT hợp với CLI và serverless (khởi động là chính). Dịch vụ ch�
 
 ??? note "Đáp án 3"
 
-    Không có escape analysis, mỗi `new Point(x, y)` thực sự cấp phát một object 24 byte (header 12 + hai `int` 8 + đệm 4, xem [Runtime Data Areas §5.2](runtime_data_areas.md)). 10 triệu × 24 = 240.000.000 byte.
+    Không có escape analysis, mỗi `new Point(x, y)` thực sự cấp phát một object 24 byte (header 12 + hai `int` 8 + đệm 4, xem [Runtime Data Areas §5.2](runtime_data_areas.md#52-mot-object-ton-bao-nhieu-byte)). 10 triệu × 24 = 240.000.000 byte.
 
 ??? note "Đáp án 4"
 

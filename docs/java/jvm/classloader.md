@@ -5,7 +5,7 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "HotSpot JDK 21 (Eclipse Temurin 21.0.13, Linux x64); đặc tả JVMS SE 21 chương 5, JLS SE 21 §12.4; khung \"Java 11 khác gì\""
+version_scope: "HotSpot JDK 21 (Eclipse Temurin 21.0.13.1+2, Linux x64); đặc tả JVMS SE 21 chương 5, JLS SE 21 §12.4; khung \"Java 11 khác gì\""
 source_count: 10
 ---
 
@@ -21,13 +21,13 @@ source_count: 10
 2. Giải thích vì sao hai class cùng tên có thể là hai kiểu khác nhau, và đọc ra nguyên nhân của `ClassCastException: X cannot be cast to X`.
 3. Chẩn đoán Metaspace phình do classloader bị rò.
 
-Số đo trong bài lấy từ lab **J7** (Temurin 21.0.13, `docs/java/labs/java/ClassLoaderLab.java`).
+Số đo trong bài lấy từ lab **J7** (Temurin 21.0.13.1+2, `docs/java/labs/java/ClassLoaderLab.java`).
 
 <span id="what-classloader-la-gi"></span>
 
 ## 1. ClassLoader làm gì
 
-Một file `.class` chỉ là byte trên đĩa (hoặc trong jar). **ClassLoader** là object tìm những byte đó theo tên class, đưa cho JVM để dựng thành một `Class` trong method area ([Runtime Data Areas §4](runtime_data_areas.md)). JVM không nạp mọi class lúc khởi động: class được nạp **khi lần đầu cần tới**.
+Một file `.class` chỉ là byte trên đĩa (hoặc trong jar). **ClassLoader** là object tìm những byte đó theo tên class, đưa cho JVM để dựng thành một `Class` trong method area ([Runtime Data Areas §4](runtime_data_areas.md#4-method-area-metaspace-va-constant-pool)). JVM không nạp mọi class lúc khởi động: class được nạp **khi lần đầu cần tới**.
 
 Lab J7: một chương trình chỉ chạy `java -version` đã nạp **394 class** của JDK. Mọi class đó đến từ *CDS archive* (bản dựng sẵn các class JDK, ánh xạ thẳng vào bộ nhớ thay vì đọc và phân tích lại), nên khởi động nhanh. Ứng dụng có thêm class của riêng nó thì số này lên vài nghìn tới vài chục nghìn. Nguồn: [Class Data Sharing](https://docs.oracle.com/en/java/javase/21/vm/class-data-sharing.html).
 
@@ -48,7 +48,7 @@ Theo [JVMS SE 21 chương 5](https://docs.oracle.com/javase/specs/jvms/se21/html
 | **Link**: resolve | Đổi tham chiếu tượng trưng ("method `foo` của class `Bar`") thành tham chiếu thật; có thể làm muộn, lúc lần đầu dùng | `NoSuchMethodError`, `NoSuchFieldError` |
 | **Initialize** | Chạy static initializer (`static { ... }` và các gán `static` có giá trị), một lần duy nhất | `ExceptionInInitializerError`, rồi `NoClassDefFoundError` ở các lần dùng sau |
 
-**Khi nào initialize?** Ở lần "sử dụng chủ động" đầu tiên ([JLS SE 21 §12.4.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html)): tạo instance, gọi method static, đọc hoặc gán field static không phải hằng số, hoặc khởi tạo class con. Nạp class thôi thì chưa initialize.
+**Khi nào initialize?** Ở lần "sử dụng chủ động" đầu tiên ([JLS SE 21 §12.4.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.4.1)): tạo instance, gọi method static, đọc hoặc gán field static không phải hằng số, hoặc khởi tạo class con. Nạp class thôi thì chưa initialize.
 
 **Lab J7:**
 
@@ -87,7 +87,7 @@ Lab J7 in ra đúng chuỗi này: loader của class ứng dụng tên `app`, ch
 
 ## 4. Danh tính của class: tên cộng loader
 
-Đây là ý quan trọng nhất của bài: JVM nhận diện một class bằng **cặp (tên đầy đủ, loader đã định nghĩa nó)**, không chỉ bằng tên ([JVMS §5.3](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html)).
+Đây là ý quan trọng nhất của bài: JVM nhận diện một class bằng **cặp (tên đầy đủ, loader đã định nghĩa nó)**, không chỉ bằng tên ([JVMS §5.3](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html#jvms-5.3)).
 
 **Lab J7:** hai `URLClassLoader` tên A và B cùng đọc một thư mục, cha là platform loader (nên không ủy quyền được cho `app`), cùng nạp `ClassLoaderLab$Plugin`:
 
@@ -189,9 +189,11 @@ Ghi đè `loadClass` để đảo thứ tự (con trước, cha sau) là kỹ th
 
 **Sai câu nào thì đọc lại:** câu 1 → §2 · câu 2 → §2 · câu 3 → §4 · câu 4 → §5 · câu 5 → §7.
 
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
 ??? note "Đáp án 1"
 
-    `MyConfig.class.getName()`: **không** initialize, chỉ cần class được nạp (lab J7: nạp xong mà static initializer chưa chạy). `MyConfig.VERSION`: cũng **không**, vì đó là hằng số lúc biên dịch: `javac` chép thẳng giá trị `"1.0"` vào class gọi ([JLS §12.4.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html) không coi đọc hằng số là sử dụng chủ động).
+    `MyConfig.class.getName()`: **không** initialize, chỉ cần class được nạp (lab J7: nạp xong mà static initializer chưa chạy). `MyConfig.VERSION`: cũng **không**, vì đó là hằng số lúc biên dịch: `javac` chép thẳng giá trị `"1.0"` vào class gọi ([JLS §12.4.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.4.1) không coi đọc hằng số là sử dụng chủ động).
 
 ??? note "Đáp án 2"
 

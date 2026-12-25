@@ -17,6 +17,7 @@ the parsed numbers and `checks` (True = what the docs state was observed).
   J9  contention: AtomicLong vs LongAdder vs synchronized; computeIfAbsent vs get-then-put; deadlock detection (4 CPUs)
   J10 collections: ArrayList growth, HashMap resize points, fail-fast iterators, ArrayList vs LinkedList (4 CPUs)
   J13 JFR: record a workload, read top allocating classes and hottest methods, overhead of the default profile
+  J14 async defaults: where CompletableFuture.runAsync (no executor) and parallelStream run on 1, 2, 4 CPUs (JDK 21) and 2 CPUs (JDK 11)
 
 Timings are single-machine wall-clock numbers without JMH: read them as ratios and orders of
 magnitude, not as benchmarks. Counts (bytes allocated, lost updates, bins, pauses) are the
@@ -39,6 +40,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 JAVA_DIR = HERE / "java"
+JAVA11_DIR = HERE / "java11"      # programs that must also compile on JDK 11
 JDK21 = "eclipse-temurin:21-jdk"
 JDK11 = "eclipse-temurin:11-jdk"
 LIMITS = ["--cpus=2", "--memory=2g"]
@@ -85,6 +87,8 @@ def flags(text):
 
 
 PAUSE = re.compile(r"\bPause\b.*?(\d+\.\d+)ms\s*$")
+STALL = re.compile(r"\bAllocation Stall\b.*?(\d+\.\d+)ms\s*$")
+FULL_AFTER = re.compile(r"Pause Full.*?->(\d+)M\(")
 
 
 def pauses(log):
@@ -97,6 +101,12 @@ def pauses(log):
         if m:
             vals.append(float(m.group(1)))
     return vals
+
+
+def stalls(log):
+    """ZGC 'Allocation Stall' times (ms): a Java thread blocked because the collector could not free memory fast enough.
+    Not a safepoint pause, but the thread waits all the same."""
+    return [float(m.group(1)) for line in log.splitlines() for m in [STALL.search(line)] if m and "gc,stats" not in line]
 
 
 def pct(vals, p):
@@ -114,16 +124,22 @@ def j0():
     keys = ["UseSerialGC", "UseParallelGC", "UseG1GC", "UseZGC", "MaxHeapSize", "InitialHeapSize", "MaxRAMPercentage",
             "G1HeapRegionSize", "CICompilerCount", "ParallelGCThreads", "ThreadStackSize", "ReservedCodeCacheSize",
             "TieredCompilation", "Tier3InvocationThreshold", "Tier4InvocationThreshold", "MaxMetaspaceSize", "DoEscapeAnalysis",
-            "UseCompressedOops", "OmitStackTraceInFastThrow", "MaxTenuringThreshold", "InitiatingHeapOccupancyPercent", "MaxGCPauseMillis"]
+            "UseCompressedOops", "OmitStackTraceInFastThrow", "MaxTenuringThreshold", "InitiatingHeapOccupancyPercent", "MaxGCPauseMillis",
+            "ZGenerational", "Tier3BackEdgeThreshold", "Tier4BackEdgeThreshold", "MaxInlineSize", "FreqInlineSize", "MaxInlineLevel",
+            "SegmentedCodeCache", "ShowCodeDetailsInExceptionMessages", "G1UseAdaptiveIHOP", "UseShenandoahGC"]
     cases = [("1", "1g"), ("1", "2g"), ("2", "1g"), ("2", "2g"), ("4", "8g")]
     res = {"cases": {}}
     for image, tag in [(JDK21, "21"), (JDK11, "11")]:
         for cpus, mem in cases:
-            r = run_java(image, "java -version 2>&1 | grep -m1 version; echo ---FLAGS---; java -XX:+PrintFlagsFinal -version 2>/dev/null",
+            r = run_java(image, "java -version 2>&1 | grep -m1 version; echo ---FLAGS---; java -XX:+PrintFlagsFinal -version 2>/dev/null; "
+                                "echo ---NPE---; printf 'public class N{public static void main(String[] a){String s=null;s.length();}}' > /tmp/N.java; "
+                                "cd /tmp && javac N.java && java N 2>&1 | head -1; echo ---BUILD---; java -XshowSettings:properties -version 2>&1 | grep -E 'java.runtime.version|java.vm.version'",
                          limits=[f"--cpus={cpus}", f"--memory={mem}"], timeout=300, compile=False)
             f = flags(r["stdout"])
             gc = next((g for g in ["UseSerialGC", "UseParallelGC", "UseG1GC", "UseZGC"] if f.get(g) == "true"), None)
-            res["cases"][f"jdk{tag}_{cpus}cpu_{mem}"] = {"version": r["stdout"].partition("---FLAGS---")[0].strip(),
+            npe = r["stdout"].partition("---NPE---")[2].partition("---BUILD---")[0].strip()
+            build = r["stdout"].partition("---BUILD---")[2].strip()
+            res["cases"][f"jdk{tag}_{cpus}cpu_{mem}"] = {"version": r["stdout"].partition("---FLAGS---")[0].strip(), "npe_message": npe, "build": build,
                                                          "gc": gc, "flags": {k: f.get(k) for k in keys}, "exit": r["exit"]}
     c = res["cases"]
     mb = lambda k: int(c[k]["flags"]["MaxHeapSize"]) / 1048576
@@ -132,6 +148,8 @@ def j0():
         "jdk21_2cpu_1g_picks_serial": c["jdk21_2cpu_1g"]["gc"] == "UseSerialGC",
         "jdk21_2cpu_2g_picks_g1": c["jdk21_2cpu_2g"]["gc"] == "UseG1GC",
         "jdk11_same_choice": all(c[k.replace("jdk21", "jdk11")]["gc"] == c[k]["gc"] for k in c if k.startswith("jdk21")),
+        "jdk21_helpful_npe_names_the_variable": "because" in c["jdk21_2cpu_2g"]["npe_message"],
+        "jdk11_npe_message_is_bare": c["jdk11_2cpu_2g"]["npe_message"].strip() == 'Exception in thread "main" java.lang.NullPointerException',
         "max_heap_is_quarter_of_limit": all(abs(mb(k) - {"1g": 256, "2g": 512, "8g": 2048}[k.split("_")[2]]) < 2 for k in c),
     }
     res["claim"] = "HotSpot chooses Serial below server-class (2 CPUs and ~1792 MB) and G1 above; default max heap = 25 % of the memory limit"
@@ -184,14 +202,21 @@ def j3():
             r = run_java(JDK21, f"java -cp /tmp/c {flag} -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 {live} && echo '---GCLOG---' && cat /tmp/gc.log")
             out, _, log = r["stdout"].partition("---GCLOG---")
             p = pauses(log)
+            st = stalls(log)
+            full_after = [int(x) for x in FULL_AFTER.findall(log)]
             ops = kv_lines(out, "gc")
             runs.append({"exit": r["exit"], "ops_per_s": ops[0]["ops_per_s"] if ops else None, "pause_count": len(p),
                          "pause_total_ms": round(sum(p), 3), "pause_p50_ms": pct(p, 50), "pause_p99_ms": pct(p, 99),
                          "pause_max_ms": max(p) if p else None, "full_gc_lines": log.count("Pause Full"),
+                         "stall_count": len(st), "stall_total_ms": round(sum(st), 3), "stall_max_ms": max(st) if st else None,
+                         "heap_after_full_gc_mb_min": min(full_after) if full_after else None,
                          "log_tail": log.splitlines()[-5:], "command": r["command"]})
         res["runs"][f"{scenario}/{name}"] = runs
     m = {k: max(x["pause_max_ms"] or 0 for x in v) for k, v in res["runs"].items()}
-    res["checks"] = {"zgc_max_pause_below_1ms": all(m[f"{s}/zgc_generational"] < 1.0 for s in ("roomy", "tight")),
+    st = {k: sum(x["stall_count"] for x in v) for k, v in res["runs"].items()}
+    res["checks"] = {"zgc_safepoint_pauses_below_1ms": all(m[f"{s}/zgc_generational"] < 1.0 for s in ("roomy", "tight")),
+                     "zgc_tight_heap_stalls_allocating_threads": st["tight/zgc_generational"] > 0,
+                     "zgc_roomy_heap_has_no_allocation_stalls": st["roomy/zgc_generational"] == 0,
                      "stw_collectors_pause_over_5ms": all(m[f"{s}/{k}"] > 5 for s in ("roomy", "tight") for k in ("serial", "parallel", "g1"))}
     res["claim"] = "Generational ZGC keeps pauses sub-millisecond; Serial/Parallel/G1 pause for milliseconds; throughput differs"
     return res
@@ -350,7 +375,29 @@ def j13():
     return res
 
 
-EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10, "J13": j13}
+def j14():
+    """Async defaults by CPU count. CompletableFuture uses the common pool only when its parallelism > 1;
+    otherwise a new thread per task (ThreadPerTaskExecutor in CompletableFuture.java)."""
+    mount = f"{JAVA11_DIR.as_posix()}:/lab11:ro"
+    res = {"cases": {}}
+    for image, tag, cpus in [(JDK21, "21", 1), (JDK21, "21", 2), (JDK21, "21", 4), (JDK11, "11", 2)]:
+        cmd = ["run", "--rm", f"--cpus={cpus}", "--memory=1g", "-v", mount, "-w", "/lab11", image, "sh", "-c",
+               "mkdir -p /tmp/c && javac -d /tmp/c AsyncLab.java && java -cp /tmp/c AsyncLab"]
+        code, out, err = docker(cmd, 300)
+        res["cases"][f"jdk{tag}_{cpus}cpu"] = {"exit": code, "stdout": out, "async": kv_lines(out, "async"), "pstream": kv_lines(out, "pstream")}
+    a = lambda k: (res["cases"][k]["async"] or [{}])[0]
+    p = lambda k: (res["cases"][k]["pstream"] or [{}])[0]
+    res["checks"] = {
+        "one_and_two_cpus_new_thread_per_async_task": all(a(k).get("distinct_threads") == 20 and a(k).get("all_common_pool_workers") == "false"
+                                                          for k in ("jdk21_1cpu", "jdk21_2cpu", "jdk11_2cpu")),
+        "four_cpus_async_runs_on_3_common_pool_workers": a("jdk21_4cpu").get("distinct_threads") == 3 and a("jdk21_4cpu").get("all_common_pool_workers") == "true",
+        "parallel_stream_uses_caller_plus_workers": all(p(k).get("includes_main") == "true" for k in res["cases"]),
+        "parallel_stream_two_way_on_1_and_2_cpus": all(p(k).get("distinct_threads") == 2 for k in ("jdk21_1cpu", "jdk21_2cpu"))}
+    res["claim"] = "On 1-2 CPUs runAsync without an executor starts one thread per task; parallelStream runs on the caller plus the common pool"
+    return res
+
+
+EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10, "J13": j13, "J14": j14}
 
 
 def free_gb(path):
