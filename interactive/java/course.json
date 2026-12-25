@@ -5,4 +5,5 @@
              "core/collections_internals.md", "core/exceptions.md", "core/performance_tuning.md",
              "data/jdbc.md", "data/jpa_hibernate.md"],
  "glossary_until": "## Thuật ngữ từ các bài chưa viết lại",
- "glossary_bundled_only": true}
+ "glossary_bundled_only": true,
+ "note": "Popovers may show only glossary rows whose section is in a bundled (reviewed) document; rows of reviewed documents keep their reviewed text until a later review accepts a change. The bundled glossary page itself marks the wave B terms as pending review."}

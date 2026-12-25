@@ -13,7 +13,7 @@ source_count: 0
 
 > Đọc cùng: [Tổng quan](java_knowledge.md) · [Roadmap](roadmap.md).
 
-Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các bài đã viết lại: mỗi dòng có nghĩa, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích. Thuật ngữ của các bài chưa viết lại nằm ở [bảng cuối](#thuat-ngu-tu-cac-bai-chua-viet-lai-chua-ra-soat), giữ nguyên từ bản cũ và **chưa được rà soát** theo chuẩn hiện tại.
+Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các bài đã viết lại: mỗi dòng có nghĩa, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích. Thuật ngữ của các bài chưa viết lại nằm ở [bảng cuối](#thuat-ngu-tu-cac-bai-chua-viet-lai-chua-ra-soat), giữ nguyên từ bản cũ và **chưa được rà soát** theo chuẩn hiện tại. Các thuật ngữ trỏ tới bài làn sóng B (chặng 2 của [roadmap](roadmap.md)) đã qua review độc lập r3 (`accepted_docs`).
 
 ## A
 
@@ -24,7 +24,7 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 | **Allocation stall (ZGC)** | Thread ứng dụng phải chờ vì ZGC chưa giải phóng kịp chỗ để cấp phát | Không phải pause nhưng request vẫn đứng: lab J3 kịch bản B, khoảng 4,8 s trong 10 s | [GC §4](jvm/gc.md#4-so-o-mot-tai-bon-collector) |
 | **ArrayDeque** | Hàng đợi hai đầu bằng mảng vòng | Lựa chọn mặc định cho stack và queue một thread, thay `Stack`/`LinkedList` | [Collections internals §4](core/collections_internals.md#4-arraydeque-hang-oi-hai-au-bang-mang-vong) |
 | **ArrayList** | Danh sách trên mảng, tăng 1,5 lần khi đầy | `new ArrayList<>()` có dung lượng 0, lần `add` đầu cấp 10 | [Collections internals §2.1](core/collections_internals.md#21-arraylist-tang-15-lan) |
-| **AsyncAppender (Logback)** | Appender đưa sự kiện log vào hàng đợi để một thread riêng ghi ra | Mặc định hàng đợi 256 chỗ; còn dưới 20% chỗ trống thì bỏ `TRACE`, `DEBUG`, `INFO`; đầy hẳn thì chặn thread gọi. Lab J26 chỉ giữ 414/2.000 dòng INFO | [Logging §6](core/logging.md#6-asyncappender-nhanh-hon-nhung-phai-biet-no-bo-gi) |
+| **AsyncAppender (Logback)** | Appender đưa sự kiện log vào hàng đợi để một thread riêng ghi ra | Còn dưới 20% của 256 chỗ thì bỏ `TRACE`, `DEBUG`, `INFO`, trước cả bước `neverBlock` điều khiển; lab J26 giữ 207–414 trên 2.000 dòng INFO, và Logback không đếm số dòng bỏ | [Logging §6](core/logging.md#6-asyncappender-nhanh-hon-nhung-phai-biet-no-bo-gi) |
 | **AtomicLong / AtomicInteger** | Biến có thao tác đọc-sửa-ghi nguyên tử | `incrementAndGet` là lệnh cộng nguyên tử của CPU (một lệnh trên x86); chậm khoảng 3 lần so với `LongAdder` khi nhiều thread cùng cộng vì tranh dòng cache (lab J9) | [Concurrency nâng cao §3](core/concurrency_advanced.md#3-longadder-chia-nho-e-het-tranh-chap) |
 
 ## B
@@ -34,7 +34,7 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 | **Batch (JDBC)** | Gửi nhiều câu lệnh trong một lượt bằng `addBatch`/`executeBatch` | 10.000 dòng: khoảng 60 ms so với khoảng 7 s autocommit (lab J11) | [JDBC §5](data/jdbc.md#5-ghi-hang-loat-bon-cach-bon-toc-o) |
 | **Batch fetch** | Hibernate nạp quan hệ LAZY theo nhóm id | `default_batch_fetch_size=25`: 101 câu SQL thành 5 (lab J12) | [JPA/Hibernate §4](data/jpa_hibernate.md#4-n1-van-e-hieu-nang-so-mot) |
 | **Bootstrap / platform / app class loader** | Ba loader dựng sẵn từ JDK 9 | `String.class.getClassLoader()` là `null` (bootstrap) | [ClassLoader §3](jvm/classloader.md#3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha) |
-| **Boxing / unboxing** | Chuyển giữa kiểu nguyên thủy và object bọc (`long` ↔ `Long`) | Cộng 10 triệu số qua `Stream<Long>` cấp khoảng 480 MB; `LongStream` chỉ 240 byte (lab J17) | [Stream §5](core/streams.md#5-cai-gia-cua-boxing-va-primitive-stream) |
+| **Boxing / unboxing** | Chuyển giữa kiểu nguyên thủy và object bọc (`long` ↔ `Long`) | Cộng 10 triệu số qua `Stream<Long>` cấp khoảng 480 MB, tức hai object `Long` 24 byte mỗi phần tử; `LongStream` chỉ 240 byte (lab J17) | [Stream §5](core/streams.md#5-cai-gia-cua-boxing-va-primitive-stream) |
 | **Bridge method** | Method do `javac` sinh để class cài interface generic vẫn khớp chữ ký sau erasure | Thấy trong reflection (`isBridge() = true`) và stack trace, nhưng không có trong mã nguồn | [Generics §5](core/generics.md#5-type-erasure-ieu-gi-con-lai-luc-chay) |
 | **Bucket (HashMap)** | Ô của mảng `table`, chứa các node cùng vị trí băm | Thành cây khi vượt 8 node và bảng có ít nhất 64 ô | [Collections internals §1.3](core/collections_internals.md#13-bucket-thanh-cay) |
 | **Buffered stream** | `BufferedInputStream`, `BufferedWriter`…: gom nhiều lần đọc ghi nhỏ thành một lời gọi hệ điều hành | `read()` trần trên file 4 MB chậm khoảng 17 lần; `BufferedWriter` không đóng để lại file 0 byte (lab J24) | [I/O §3](core/io_nio.md#3-vi-sao-can-buffer-moi-lan-oc-tran-la-mot-lan-goi-he-ieu-hanh) |
@@ -74,8 +74,8 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 | **Defensive copy** | Sao chép dữ liệu khả biến khi nhận vào hoặc trả ra để giữ bất biến | Record chỉ bất biến "nông": thành phần mảng vẫn bị sửa từ ngoài nếu không copy (lab J18) | [Records §3](modern/records.md#3-nhung-gi-record-khong-cho-lam-va-bat-bien-nong) |
 | **Deoptimization** | Bỏ mã JIT khi giả định của nó sai, quay về thông dịch | `made not entrant` trong `PrintCompilation` | [JIT §4](jvm/jit_compiler.md#4-deoptimization-khi-cuoc-sai) |
 | **Derived query (Spring Data)** | Truy vấn sinh từ tên method repository, như `findByStatusOrderByIdAsc` | Không nạp quan hệ lazy: 50 đơn hàng rồi đọc khách hàng là 51 câu SQL (lab J28) | [Spring Data JPA §2](data/spring_data_jpa.md#2-truy-van-sinh-tu-ten-method) |
-| **Direct buffer** | `ByteBuffer` cấp phát ngoài heap Java | Giới hạn mặc định bằng `-Xmx` và không nằm trong heap dump; lab J24 báo "Cannot reserve … direct buffer memory" sau 64 MB | [I/O §7.2](core/io_nio.md#72-direct-buffer-nam-ngoai-heap-va-co-gioi-han-rieng) |
-| **Dirty checking** | Hibernate tự phát hiện field entity bị sửa và sinh UPDATE lúc flush | Tốn chi phí so sánh theo số entity trong session; trong transaction `readOnly` thì không ghi (lab J28) | [JPA/Hibernate §3](data/jpa_hibernate.md#3-persistence-context-hibernate-nho-gi-trong-mot-session), [Spring Data JPA §8](data/spring_data_jpa.md#8-dirty-checking-sua-ma-khong-goi-save) |
+| **Direct buffer** | `ByteBuffer` cấp phát ngoài heap Java | Giới hạn mặc định là `Runtime.maxMemory()` (bằng `-Xmx` với G1, thấp hơn một chút với Parallel) và không nằm trong heap dump; lab J24 báo "Cannot reserve … direct buffer memory" sau 64 MB | [I/O §7.2](core/io_nio.md#72-direct-buffer-nam-ngoai-heap-va-co-gioi-han-rieng) |
+| **Dirty checking** | Hibernate tự phát hiện field entity bị sửa và sinh UPDATE lúc flush | Tốn chi phí so sánh theo số entity trong session | [JPA/Hibernate §3](data/jpa_hibernate.md#3-persistence-context-hibernate-nho-gi-trong-mot-session) |
 | **DST gap / overlap** | Giờ không tồn tại (đồng hồ nhảy tới) và giờ xảy ra hai lần (đồng hồ lùi) khi đổi giờ mùa hè | `ZonedDateTime` dời 02:30 ngày 8/3/2026 ở New York thành 03:30 (lab J23); Việt Nam hiện không đổi giờ nhưng độ lệch đã đổi trong lịch sử (+08:00 năm 1970) | [java.time §3](core/datetime.md#3-gio-mua-he-gio-khong-ton-tai-va-gio-co-hai-lan) |
 
 ## E
@@ -99,7 +99,7 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 | **Flush (Hibernate)** | Gửi thay đổi của persistence context thành SQL | `persist` chưa chắc đã có `INSERT` | [JPA/Hibernate §3](data/jpa_hibernate.md#3-persistence-context-hibernate-nho-gi-trong-mot-session) |
 | **ForkJoinPool** | Pool cho việc tính toán chia đôi, có work stealing | Không dành cho việc chặn I/O | [Concurrency nâng cao §4](core/concurrency_advanced.md#4-forkjoin-va-work-stealing) |
 | **Full GC** | Lần dọn dừng toàn bộ cả heap | Xuất hiện khi Old đầy nhanh, ví dụ object sống vừa đủ lâu bị đẩy lên Old (lab J3 kịch bản B) | [GC §6](jvm/gc.md#6-oc-gc-log) |
-| **Functional interface** | Interface có đúng một method trừu tượng; lambda và method reference là giá trị của nó | `@FunctionalInterface` chỉ để trình biên dịch kiểm, không bắt buộc; method `default` và `static` không tính | [Lambda §3](core/lambda.md#3-cac-interface-co-san-trong-javautilfunction) |
+| **Functional interface** | Interface có đúng một method trừu tượng; lambda và method reference là giá trị của nó | `@FunctionalInterface` chỉ để trình biên dịch kiểm; method `default`, `static` và các method public của `Object` khai báo lại (như `equals` của `Comparator`) không tính | [Lambda §3](core/lambda.md#3-cac-interface-co-san-trong-javautilfunction) |
 
 ## G
 
@@ -115,12 +115,12 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 | Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
 |---|---|---|---|
 | **Happens-before** | Quan hệ bảo đảm mọi thứ A ghi được B nhìn thấy | Chỉ được tạo bởi các quy tắc của JLS §17.4.5 | [JMM §2](jvm/java_memory_model.md#2-happens-before-inh-nghia-va-cac-quy-tac) |
-| **Heap** | Vùng nhớ dùng chung chứa mọi object và mảng | Mặc định tối đa 25% giới hạn container (lab J0) | [Runtime Data Areas §3](jvm/runtime_data_areas.md#3-heap-noi-moi-object-song) |
 | **Heap dump** | Ảnh chụp toàn bộ object trên heap | Phân tích bằng Eclipse MAT, dominator tree | [GC §8](jvm/gc.md#8-ro-bo-nho-trong-java) |
+| **Heap** | Vùng nhớ dùng chung chứa mọi object và mảng | Mặc định tối đa 25% giới hạn container (lab J0) | [Runtime Data Areas §3](jvm/runtime_data_areas.md#3-heap-noi-moi-object-song) |
 | **Heap pollution** | Biến kiểu generic trỏ tới object sai kiểu tham số, thường qua raw type hay varargs | `ClassCastException` nổ ở dòng đọc phần tử, xa nơi gây ra (lab J15: dòng 27 thay vì dòng 22) | [Generics §6](core/generics.md#6-heap-pollution-loi-no-xa-noi-gay-ra) |
 | **Hidden class** | Class sinh lúc chạy, không tìm được theo tên, dỡ được khi không còn dùng (JDK 15+, JEP 371) | Lambda dùng nó qua `LambdaMetafactory`; sinh quá nhiều vẫn làm đầy Metaspace (lab J25) | [Lambda §4](core/lambda.md#4-ben-trong-lambda-thanh-object-nhu-the-nao) |
 | **HikariCP** | Pool kết nối JDBC mặc định của Spring Boot | Pool nhỏ thường nhanh hơn pool lớn | [JDBC §6](data/jdbc.md#6-connection-pool-hikaricp) |
-| **Humongous object (G1)** | Object từ nửa region trở lên, cấp phát vào region riêng | Region 1 MB thì mảng 600 KB đã là humongous; lab J25: heap 32 MB chỉ chứa được 15 MB mảng 1 MB | [GC §6.1](jvm/gc.md#61-g1-hoat-ong-the-nao-o-muc-u-dung), [Error §2.1](core/errors.md#21-heap-con-trong-ma-van-oom-object-humongous-cua-g1) |
+| **Humongous object (G1)** | Object từ nửa region trở lên, cấp phát vào region riêng | Region 1 MB thì mảng 600 KB đã là humongous | [GC §6.1](jvm/gc.md#61-g1-hoat-ong-the-nao-o-muc-u-dung) |
 
 ## I
 
@@ -189,7 +189,7 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 | **ObjectInputFilter** | Bộ lọc lớp được phép khi giải tuần tự hóa Java (JEP 290) | Lab J24: mẫu `java.util.Date;!*` từ chối `StringBuilder`. Tốt hơn cả là không giải tuần tự hóa dữ liệu không tin cậy | [I/O §8](core/io_nio.md#8-java-serialization-tien-nhung-nguy-hiem) |
 | **OmitStackTraceInFastThrow** | Tối ưu của HotSpot: ném exception dựng sẵn không stack trace khi chỗ ném đã nóng | Lab J6: 142.658 trên 200.000 NPE không có stack trace, lần đầu khoảng lần thứ 2.000–3.000 | [Runtime Data Areas §6](jvm/runtime_data_areas.md#6-oc-stack-trace) |
 | **Open EntityManager in View (OSIV)** | Spring Boot mặc định giữ `EntityManager` mở suốt request web | N+1 xảy ra lúc serialize JSON, ngoài service, và kết nối database bị giữ lâu hơn | [Spring Data JPA §13](data/spring_data_jpa.md#13-open-entitymanager-in-view) |
-| **Optional** | Kiểu trả về cho giá trị có thể vắng | Theo javadoc, không dùng làm field, tham số hay phần tử collection; `get()` khi vắng ném `NoSuchElementException` | [Stream §6](core/streams.md#6-optional-gia-tri-tra-ve-co-the-vang) |
+| **Optional** | Kiểu trả về cho giá trị có thể vắng | Javadoc nói nó "chủ yếu" dành cho kiểu trả về; làm field hay tham số không bị cấm nhưng là phản mẫu phổ biến; `get()` khi vắng ném `NoSuchElementException` | [Stream §6](core/streams.md#6-optional-gia-tri-tra-ve-co-the-vang) |
 | **OSR (on-stack replacement)** | Thay mã đang chạy giữa vòng lặp bằng mã JIT | Dấu `%` trong `PrintCompilation` | [JIT §2](jvm/jit_compiler.md#2-nam-cap-o-va-uong-i-thuong-gap) |
 | **OutOfMemoryError** | JVM không cấp được bộ nhớ ở một vùng | Thông báo cho biết vùng: `Java heap space`, `Metaspace`, `unable to create native thread`, direct buffer…; lab J25 không tái hiện được `GC overhead limit exceeded` | [Error §2](core/errors.md#2-outofmemoryerror-moi-thong-bao-la-mot-vung-nho-khac-nhau) |
 
@@ -197,9 +197,9 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 
 | Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
 |---|---|---|---|
-| **Page / Slice (Spring Data)** | `Page` chạy thêm câu đếm để biết tổng số trang; `Slice` chỉ lấy dư một dòng để biết có trang sau | Lab J28: `Page` 2 câu SQL, `Slice` 1 câu; trang cuối `Page` 19,7 ms, `Slice` 10,6 ms | [Spring Data JPA §5.1](data/spring_data_jpa.md#51-page-em-slice-thi-khong) |
+| **Page / Slice (Spring Data)** | `Page` thường chạy thêm câu đếm để biết tổng số trang; `Slice` chỉ lấy dư một dòng để biết có trang sau | `Page` bỏ câu đếm khi trang vừa lấy chưa đầy; lab J28 (trang đầy): `Page` 2 câu SQL, `Slice` 1 câu, nhưng trang cuối `Slice` vẫn 10,6 ms vì `OFFSET` | [Spring Data JPA §5.1](data/spring_data_jpa.md#51-page-em-slice-thi-khong) |
 | **Parallel GC** | GC dừng toàn bộ, nhiều thread dọn, ưu tiên thông lượng | Mặc định của Java 8 | [GC §3](jvm/gc.md#3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao) |
-| **Parallel stream** | Stream chia việc cho common pool | Side effect vào `ArrayList` mất 57–66% phần tử không báo lỗi (lab J17); chỉ nhanh khi việc đủ lớn | [Stream §7](core/streams.md#7-parallel-stream-khi-nao-nhanh-khi-nao-sai) |
+| **Parallel stream** | Stream chia việc cho common pool | Side effect vào `ArrayList` mất phần tử mà không báo lỗi (lab J17: 57–66%, tỉ lệ đổi theo lần chạy); chỉ nhanh khi việc đủ lớn | [Stream §7](core/streams.md#7-parallel-stream-khi-nao-nhanh-khi-nao-sai) |
 | **Parent delegation** | Loader hỏi loader cha trước khi tự tìm class | Ứng dụng không thể thay `java.lang.String` | [ClassLoader §3](jvm/classloader.md#3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha) |
 | **Pattern (type pattern, record pattern)** | `instanceof` hay `case` vừa kiểm kiểu vừa lấy giá trị; record pattern mở luôn các thành phần | Type pattern lồng bao trọn kiểu của thành phần thì khớp cả `null` (lab J18) | [Pattern matching §4](modern/pattern_matching.md#4-record-pattern-mo-record-ngay-trong-ieu-kien) |
 | **PECS** | Producer `extends`, consumer `super`: chọn wildcard theo chiều dữ liệu đi | `List<String>` không phải `List<Object>`: generics bất biến, khác mảng | [Generics §4](core/generics.md#4-bat-bien-wildcard-va-quy-tac-pecs) |
@@ -220,7 +220,7 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 | **Raw type** | Dùng kiểu generic không có tham số (`List` thay vì `List<String>`) | Tắt kiểm tra kiểu; nguồn chính của heap pollution | [Generics §6](core/generics.md#6-heap-pollution-loi-no-xa-noi-gay-ra) |
 | **Record** | Class mang dữ liệu: `javac` sinh field `private final`, constructor chuẩn, accessor, `equals`/`hashCode`/`toString` | Thành phần mảng so sánh theo địa chỉ: hai record có mảng cùng nội dung không bằng nhau (lab J18) | [Records §1](modern/records.md#1-mot-dong-khai-bao-nam-thu-uoc-sinh-ra) |
 | **Region (G1)** | Đơn vị chia heap của G1, cùng kích thước | 1 MB với heap 512 MB–2 GB (lab J0) | [GC §6.1](jvm/gc.md#61-g1-hoat-ong-the-nao-o-muc-u-dung) |
-| **Reifiable type** | Kiểu còn đủ thông tin lúc chạy: `String`, `List<?>`, mảng của kiểu reifiable | Không viết được `new T[]` hay `instanceof List<String>` | [Generics §7](core/generics.md#7-kieu-reifiable-va-mau-container-an-toan-kieu) |
+| **Reifiable type** | Kiểu còn đủ thông tin lúc chạy: `String`, `List<?>`, mảng của kiểu reifiable | Không viết được `new T[]`; với `instanceof`, Java 11 chỉ nhận kiểu reifiable, còn từ Java 16 `c instanceof List<String>` được khi `c` đã là `Collection<String>` (vẫn không được với `Object`) | [Generics §7](core/generics.md#7-kieu-reifiable-va-mau-container-an-toan-kieu) |
 
 ## S
 
@@ -235,9 +235,9 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 | **Shenandoah** | GC pause thấp, dọn song song | Có trong bản Temurin 21 | [GC §3](jvm/gc.md#3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao) |
 | **SimpleDateFormat** | Lớp định dạng ngày cũ, giữ trạng thái bên trong | Dùng chung giữa 8 thread: 72.742/160.000 kết quả sai mà không có exception (lab J23); dùng `DateTimeFormatter` | [java.time §5.1](core/datetime.md#51-simpledateformat-khong-uoc-dung-chung-giua-cac-thread) |
 | **SLF4J / Logback** | SLF4J là facade (API) code gọi tới; Logback là implementation ghi log | Không có file cấu hình, Logback log từ mức DEBUG (lab J26) | [Logging §1](core/logging.md#1-facade-va-implementation) |
-| **StackOverflowError** | Stack của thread đầy, thường do đệ quy không dừng | Tăng `-Xss` chỉ che lỗi; là `Error`, không phải exception | [Runtime Data Areas §2.1](jvm/runtime_data_areas.md#21-kich-thuoc-stack-va-stackoverflowerror), [Error §4](core/errors.md#4-stackoverflowerror) |
-| **Strict stubs (Mockito)** | Chế độ mặc định của `MockitoExtension`: stub không dùng tới làm test fail | Stub gọi với tham số khác cũng fail, với `UnnecessaryStubbingException` (lab J27) | [Testing §3.2](core/testing.md#32-stub-va-vi-sao-strict-stubs-lam-test-fail) |
-| **String deduplication (G1)** | GC cho các `String` cùng nội dung dùng chung một mảng `byte[]` | Khác `intern`: vẫn là các object khác nhau, `==` vẫn false; chỉ áp dụng cho chuỗi đã sống qua vài lần GC | [String §3](core/strings.md#3-string-pool-va-intern) |
+| **StackOverflowError** | Stack của thread đầy, thường do đệ quy không dừng | Tăng `-Xss` chỉ che lỗi | [Runtime Data Areas §2.1](jvm/runtime_data_areas.md#21-kich-thuoc-stack-va-stackoverflowerror) |
+| **Strict stubs (Mockito)** | Chế độ mặc định của `MockitoExtension`: stub không dùng tới làm test fail | Code production gọi với tham số khác thì fail ngay với `PotentialStubbingProblem`; gọi ngay trong file test thì chỉ báo `UnnecessaryStubbingException` ở cuối (lab J27, r17) | [Testing §3.2](core/testing.md#32-stub-va-vi-sao-strict-stubs-lam-test-fail) |
+| **String deduplication** | GC cho các `String` cùng nội dung dùng chung một mảng `byte[]` | Khác `intern`: vẫn là các object khác nhau, `==` vẫn false; JDK 11 chỉ có với G1, từ JDK 18 có cả với Serial, Parallel, ZGC | [String §3](core/strings.md#3-string-pool-va-intern) |
 | **String pool / intern** | Bảng chuỗi dùng chung cho literal và `intern()` | `==` giữa hai literal đúng, giữa chuỗi tạo lúc chạy thì sai; so nội dung bằng `equals` | [String §3](core/strings.md#3-string-pool-va-intern) |
 | **Structured logging** | Log mỗi dòng là một object JSON với các trường riêng | Từ Spring Boot 3.4 bật bằng `logging.structured.format.console`, không cần thư viện ngoài | [Logging §5](core/logging.md#5-log-co-cau-truc-json) |
 | **Suppressed exception** | Exception từ `close()` được gắn vào exception chính | Đọc bằng `getSuppressed()` | [Exceptions §5](core/exceptions.md#5-try-with-resources-va-suppressed-exception) |
@@ -248,7 +248,7 @@ Các bảng theo chữ cái chứa thuật ngữ **đã rà soát** cùng các b
 |---|---|---|---|
 | **Terminal / intermediate operation** | Thao tác kết thúc (`collect`, `forEach`) chạy dây chuyền; thao tác trung gian (`map`, `filter`) chỉ khai báo | Stream chỉ dùng một lần: thao tác kết thúc thứ hai ném `IllegalStateException` | [Stream §3](core/streams.md#3-cac-loai-thao-tac) |
 | **Test instance per method (JUnit)** | JUnit tạo một instance mới của lớp test cho mỗi test method | Field không chia sẻ giữa các test; thứ tự chạy mặc định không theo bảng chữ cái (lab J27: `b > c > a`) | [Testing §2.1](core/testing.md#21-moi-test-method-co-mot-instance-rieng) |
-| **Testcontainers** | Thư viện chạy database thật trong Docker cho test | Bản 2.x bỏ tham số generic: `new MSSQLServerContainer("…")`; lab chưa chạy | [Testing §7](core/testing.md#7-testcontainers-database-that-trong-test) |
+| **Testcontainers** | Thư viện chạy database thật trong Docker cho test | Bản 2.x dùng `org.testcontainers.mssqlserver.MSSQLServerContainer` (không generic); lớp cũ trong package `containers` đã deprecated; lab chưa chạy | [Testing §7](core/testing.md#7-testcontainers-database-that-trong-test) |
 | **ThreadLocal** | Giá trị riêng cho mỗi thread | Rò và lẫn dữ liệu giữa request nếu không `remove()` trong pool | [Concurrency nâng cao §5](core/concurrency_advanced.md#5-threadlocal) |
 | **ThreadPoolExecutor** | Pool thread có core, max, hàng đợi | Chỉ vượt core khi hàng đợi từ chối (lab J8) | [Concurrency §3](core/concurrency.md#3-threadpoolexecutor-pool-khong-chay-nhu-ten-goi) |
 | **Tiered compilation** | Biên dịch theo nhiều cấp 0–4 | Ngưỡng cấp 3: 200 lần gọi, cấp 4: 5.000 | [JIT §2](jvm/jit_compiler.md#2-nam-cap-o-va-uong-i-thuong-gap) |
@@ -278,7 +278,7 @@ Chưa có thuật ngữ đã rà soát cho chữ này; xem bảng cuối.
 | Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
 |---|---|---|---|
 | **Warmup** | Thời gian đầu chạy chậm khi method còn thông dịch hoặc ở C1 | Vòng đo đầu của lab J4 còn cấp phát 450 KB | [JIT §2](jvm/jit_compiler.md#2-nam-cap-o-va-uong-i-thuong-gap) |
-| **Week-based year (`YYYY`)** | Năm theo tuần trong `DateTimeFormatter` | `YYYY-MM-dd` in ngày 28/12/2026 thành 2027 (lab J23); năm lịch là `yyyy` hoặc `uuuu` | [java.time §5.2](core/datetime.md#52-yyyy-khong-phai-nam) |
+| **Week-based year (`YYYY`)** | Năm theo tuần trong `DateTimeFormatter`, theo `WeekFields` của locale | `Locale.US` và `vi-VN` in 28/12/2026 thành 2027; `Locale.UK` in 1/1/2027 thành 2026 (lab J23, r17); năm lịch là `yyyy` hoặc `uuuu` | [java.time §5.2](core/datetime.md#52-yyyy-khong-phai-nam) |
 | **Work stealing** | Worker rảnh lấy việc từ hàng đợi của worker khác | Cơ chế của ForkJoinPool | [Concurrency nâng cao §4](core/concurrency_advanced.md#4-forkjoin-va-work-stealing) |
 
 ## Y-Z

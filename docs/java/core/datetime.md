@@ -5,8 +5,8 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "javadoc java.time, ZonedDateTime, DateTimeFormatter, SimpleDateFormat, Clock, ZoneRules SE 21; JEP 150; HotSpot JDK 21 (Temurin 21.0.13.1+2, tzdata 2026f); số đo lab J23 (run r10); khung \"Java 11 khác gì\""
-source_count: 11
+version_scope: "javadoc java.time, ZonedDateTime, DateTimeFormatter, SimpleDateFormat, Clock, ZoneRules SE 21; JEP 150; HotSpot JDK 21 (Temurin 21.0.13.1+2, tzdata 2026f); số đo lab J23 (run r10; r17 thêm `WeekFields` theo ba locale và chạy lại phép thử `SimpleDateFormat`); khung \"Java 11 khác gì\""
+source_count: 12
 ---
 
 # Date/Time API (java.time)
@@ -21,7 +21,7 @@ source_count: 11
 2. Giải thích vì sao "thêm một ngày" khác "thêm 24 giờ", và vì sao `YYYY` in sai năm vào cuối tháng 12.
 3. Tránh các lỗi do múi giờ mặc định của container, do `SimpleDateFormat` dùng chung, và do độ chính xác của đồng hồ.
 
-Đặc tả: [javadoc gói `java.time`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/package-summary.html) ([JEP 150](https://openjdk.org/jeps/150), JSR 310, Java 8). Số đo lấy từ lab **J23** (`docs/java/labs/java/TimeLab.java`), lần chạy `t11-lab-2026-12-25-r10`, JDK có dữ liệu múi giờ (tzdata) bản **2026f**.
+Đặc tả: [javadoc gói `java.time`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/package-summary.html) ([JEP 150](https://openjdk.org/jeps/150), JSR 310, Java 8). Số đo lấy từ lab **J23** (`docs/java/labs/java/TimeLab.java`), lần chạy `t11-lab-2026-12-25-r10` (phần `WeekFields` ở §5.2 lấy từ lần chạy r17), JDK có dữ liệu múi giờ (tzdata) bản **2026f**.
 
 <span id="what-javatime-la-gi"></span>
 <span id="how-instant-machine-time"></span>
@@ -98,7 +98,7 @@ Chọn theo ý nghĩa nghiệp vụ: "hẹn lại cùng giờ ngày mai" là `pl
 
 Lịch còn hai điều đáng nhớ (lab J23):
 
-- `LocalDate.of(2026, 1, 31).plusMonths(1)` cho **2026-02-28**: ngày được kẹp về ngày cuối tháng. Cộng một tháng hai lần từ 31/1 cho 28/3, không phải 31/3.
+- `LocalDate.of(2026, 1, 31).plusMonths(1)` cho **2026-02-28**: ngày được kẹp về ngày cuối tháng. Suy ra từ đó (lab chỉ cộng một lần): cộng một tháng hai lần từ 31/1 cho 28/3, không phải 31/3.
 - `LocalDate.of(2026, 2, 29)` ném `DateTimeException`: năm 2026 không nhuận. `java.time` từ chối ngày không tồn tại ngay lúc tạo.
 
 `ChronoUnit` đếm khoảng cách (`ChronoUnit.DAYS.between(a, b)`); [`TemporalAdjusters`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/temporal/TemporalAdjusters.html) nhảy tới mốc theo lịch (`lastDayOfMonth()`, `next(DayOfWeek.MONDAY)`, `firstInMonth(...)`).
@@ -116,7 +116,7 @@ Javadoc [`SimpleDateFormat`](https://docs.oracle.com/en/java/javase/21/docs/api/
 | `SimpleDateFormat` | 72.742 trên 160.000 | 15.748 |
 | `DateTimeFormatter` | 0 | 0 |
 
-Hơn 45% kết quả sai **mà không có exception**: ngày của thread này lẫn sang thread khác. Code kiểu `private static final SimpleDateFormat FMT = ...` trong một service là lỗi chờ tải cao để lộ ra. `DateTimeFormatter` bất biến và an toàn đa luồng: khai báo một hằng `static final` là đúng.
+Đây là một lần chạy đua giữa các thread, nên con số đổi theo từng lần: lần chạy r17 cho 77.921 kết quả sai và 22.880 exception, một lần chạy lại của reviewer cho 77.383 và 18.137. Điều không đổi là gần một nửa kết quả sai **mà không có exception**: ngày của thread này lẫn sang thread khác. Code kiểu `private static final SimpleDateFormat FMT = ...` trong một service là lỗi chờ tải cao để lộ ra. `DateTimeFormatter` bất biến và an toàn đa luồng: khai báo một hằng `static final` là đúng.
 
 ### 5.2 `YYYY` không phải năm
 
@@ -129,7 +129,15 @@ Trong mẫu của [`DateTimeFormatter`](https://docs.oracle.com/en/java/javase/2
 | `YYYY-MM-dd` (`vi-VN`) | **2027**-12-28 |
 | 31/12/2026 với `YYYY` (`vi-VN`) | **2027**-12-31 |
 
-Tuần chứa 1/1/2027 bắt đầu từ cuối tháng 12/2026, nên những ngày cuối năm được tính vào năm 2027. Lỗi này chỉ hiện vào vài ngày cuối tháng 12 (hoặc đầu tháng 1), đúng lúc chốt sổ cuối năm. Luôn dùng `yyyy` (hoặc `uuuu`), và tương tự `dd` (ngày trong tháng) chứ không phải `DD` (ngày trong năm).
+"Tuần" ở đây theo [`WeekFields.of(locale)`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/temporal/WeekFields.html): ngày nào là đầu tuần, và tuần đầu tiên của năm phải có **tối thiểu bao nhiêu ngày** thuộc năm đó. Lab J23 (lần chạy r17) in `YYYY` của bốn ngày theo ba locale:
+
+| Locale | Đầu tuần | Số ngày tối thiểu | 15/12/2026 | 28/12/2026 | 1/1/2027 | 3/1/2027 |
+|---|---|---|---|---|---|---|
+| `en-US` | Chủ nhật | 1 | 2026 | **2027** | 2027 | 2027 |
+| `vi-VN` | Thứ hai | 1 | 2026 | **2027** | 2027 | 2027 |
+| `en-GB` | Thứ hai | 4 | 2026 | 2026 | **2026** | **2026** |
+
+Với số ngày tối thiểu là 1 (Mỹ, Việt Nam), tuần nào chứa 1/1 cũng là tuần 1 của năm mới, nên những ngày cuối tháng 12 cùng tuần đó in ra năm sau. Với 4 (Anh, và chuẩn ISO 8601), 1/1/2027 rơi vào thứ sáu nên tuần chứa nó chỉ có 3 ngày của năm 2027, chưa đủ 4: cả tuần thuộc tuần 53 của năm 2026, và ngày 1 tới 3/1/2027 in ra **2026**. Lỗi đi theo chiều ngược lại, nhưng vẫn là lỗi. Nó chỉ hiện vào vài ngày cuối tháng 12 hoặc đầu tháng 1, đúng lúc chốt sổ cuối năm. Luôn dùng `yyyy` (hoặc `uuuu`), và tương tự `dd` (ngày trong tháng) chứ không phải `DD` (ngày trong năm).
 
 <span id="how-clock-testability"></span>
 
@@ -144,6 +152,9 @@ Tuần chứa 1/1/2027 bắt đầu từ cuối tháng 12/2026, nên những ng�
 
 Cùng một thời điểm, lab J23 in giờ địa phương 9 theo UTC và 16 theo `Asia/Ho_Chi_Minh`. Máy dev ở Việt Nam chạy +07:00, container production chạy UTC: báo cáo "theo ngày" lệch 7 giờ, đơn hàng tạo lúc 6 giờ sáng bị tính vào **ngày hôm trước**.
 
+!!! warning "Dễ nhầm"
+    "Server đặt ở Việt Nam thì múi giờ mặc định là +07:00." Múi giờ mặc định lấy từ cấu hình hệ điều hành bên trong container, không từ nơi đặt máy: image `eclipse-temurin` mặc định là UTC ở bất cứ đâu (lab J23). Đặt `TZ` cho container sửa được triệu chứng, nhưng code vẫn phụ thuộc vào một thứ nằm ngoài nó; truyền `ZoneId` rõ ràng mới là cách chữa.
+
 Ba quy tắc:
 
 1. **Lưu thời điểm bằng `Instant`** (hoặc cột có độ lệch), không lưu `LocalDateTime.now()`.
@@ -153,6 +164,8 @@ Ba quy tắc:
 ## 7. Độ chính xác: đồng hồ chính xác hơn cột database
 
 Lab J23 gọi `Instant.now()` 10.000 lần trong container Linux: **9.991** lần có phần lẻ dưới micro giây, tức JDK 21 trên Linux trả thời gian tới nano giây. Cột database thì làm tròn: `datetime2(7)` của SQL Server lưu tới 100 ns ([Microsoft Learn](https://learn.microsoft.com/en-us/sql/t-sql/data-types/datetime2-transact-sql)), `timestamp` của PostgreSQL tới 1 micro giây ([tài liệu PostgreSQL](https://www.postgresql.org/docs/current/datatype-datetime.html)).
+
+Độ chính xác nano giây của đồng hồ hệ thống trên Linux có từ JDK 15 (sửa đổi JDK-8242504 trong hệ thống theo dõi lỗi của OpenJDK); trên JDK 11, `Instant.now()` trên Linux chỉ tới micro giây. Lab chưa đo trên JDK 11.
 
 Hệ quả: lưu một `Instant` rồi đọc lại, giá trị **không bằng** giá trị trong bộ nhớ. Test `assertEquals(saved.getCreatedAt(), loaded.getCreatedAt())` fail ngẫu nhiên, và so sánh để phát hiện thay đổi (optimistic locking theo timestamp, dedup theo thời gian) báo sai. Cắt về độ chính xác của cột trước khi lưu: `Instant.now().truncatedTo(ChronoUnit.MICROS)`.
 
@@ -240,15 +253,23 @@ Lịch hẹn tương lai lưu giờ địa phương cộng tên múi giờ, khô
 3. Vì sao `YYYY` in ra 2027 cho ngày 28/12/2026, mà lại in đúng cho ngày 15/12/2026?
 4. Hơn 45% kết quả của `SimpleDateFormat` dùng chung bị sai mà không có exception. Vì sao lỗi này nguy hiểm hơn một exception?
 5. Code chạy đúng trên máy dev nhưng báo cáo "đơn hàng hôm nay" trên server thiếu các đơn từ 0 giờ tới 7 giờ sáng. Giải thích và sửa.
+6. **Dự đoán:** đổi locale của mẫu `YYYY-MM-dd` từ `Locale.US` sang `Locale.UK`. Ngày 28/12/2026 và ngày 1/1/2027 in ra gì? Ghi dự đoán trước khi đọc đáp án.
+7. **Phát biểu sai, hãy bác bỏ:** "Cả server lẫn người dùng đều ở Việt Nam, nên lưu `LocalDateTime.now()` là đủ."
+8. **Đổi một dữ kiện:** chạy phép thử độ chính xác của `Instant.now()` trong lab J23 trên JDK 11 thay vì JDK 21. Còn khoảng 9.991 trên 10.000 mẫu có phần lẻ dưới micro giây không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §4 · câu 3 → §5.2 · câu 4 → §5.1 · câu 5 → §6 · câu 6 → §5.2 · câu 7 → §6 · câu 8 → §7.
 
 ??? note "Đáp án"
     1. Giờ treo tường chỉ có nghĩa khi biết đọc ở đâu: 9 giờ sáng ở Hà Nội và ở London cách nhau 7 tiếng, và cùng một múi giờ còn có độ lệch khác nhau theo thời kỳ (lab J23: +08:00 năm 1970). `Instant` là số giây kể từ một mốc chung, giống nhau ở mọi nơi.
     2. Đêm 7 sang 8/3/2026, New York nhảy từ 2:00 lên 3:00, nên ngày 8/3 chỉ có 23 giờ. `plusDays` giữ giờ treo tường (vẫn là trưa); `plusHours(24)` cộng đúng 24 giờ đồng hồ, tức qua trưa thêm một giờ (lab J23: `Duration.between` là 23 giờ).
-    3. `Y` là năm theo tuần. Tuần chứa 1/1/2027 bắt đầu từ cuối tháng 12/2026, nên các ngày trong tuần đó thuộc năm 2027 theo tuần. Ngày 15/12 nằm ở tuần thuộc hẳn năm 2026 nên hai mẫu cho cùng kết quả (lab J23).
+    3. `Y` là năm theo tuần. Với `Locale.US`, tuần nào chứa 1/1 cũng là tuần 1 của năm mới, và tuần chứa 1/1/2027 bắt đầu từ cuối tháng 12/2026, nên các ngày cuối tháng 12 trong tuần đó thuộc năm 2027 theo tuần. Ngày 15/12 nằm ở tuần thuộc hẳn năm 2026 nên hai mẫu cho cùng kết quả (lab J23, r17: cả ba locale đều in 2026 cho 15/12).
     4. Exception làm request thất bại và hiện lên log, nên được sửa. Kết quả sai mà không lỗi thì được lưu xuống database và đi vào báo cáo, hóa đơn; khi phát hiện thì dữ liệu đã hỏng và khó biết bản ghi nào bị ảnh hưởng (lab J23: 72.742 sai, 15.748 exception).
     5. Server chạy UTC (lab J23: `Etc/UTC`), nên "hôm nay" theo `LocalDate.now()` bắt đầu lúc 7 giờ sáng giờ Việt Nam; các đơn từ 0 giờ tới 7 giờ thuộc "hôm qua" theo UTC. Sửa: tính khoảng `[đầu ngày, đầu ngày sau)` theo `ZoneId.of("Asia/Ho_Chi_Minh")` (lấy từ cấu hình), đổi ra `Instant` rồi mới truy vấn.
+    6. 28/12/2026 in ra 2026-12-28 (đúng, tình cờ), còn 1/1/2027 in ra **2026**-01-01 (lab J23, r17). `Locale.UK` đòi tuần đầu năm có ít nhất 4 ngày; tuần chứa 1/1/2027 chỉ có 3 ngày của năm mới nên thuộc tuần 53 của 2026. Đổi locale không sửa được lỗi, chỉ dời nó sang mấy ngày đầu tháng 1. Sửa đúng là dùng `yyyy` hoặc `uuuu`.
+    7. Sai vì ba lý do. Container mặc định chạy UTC dù đặt ở đâu (lab J23: `Etc/UTC`), nên `LocalDateTime.now()` lệch 7 giờ so với máy dev. `LocalDateTime` không mang múi giờ, nên ngay khi có một người dùng, đối tác hay server ở nơi khác, giá trị đã lưu không đổi ngược được thành thời điểm. Và chính múi giờ Việt Nam đã đổi trong lịch sử (+08:00 năm 1970). Lưu thời điểm bằng `Instant`, đổi sang giờ địa phương bằng một `ZoneId` lấy từ cấu hình.
+    8. Không: trên JDK 11, `Instant.now()` trên Linux chỉ có độ chính xác micro giây (nano giây có từ JDK 15), nên gần như không mẫu nào có phần lẻ dưới micro giây. Hệ quả tốt cho chuyện so sánh sau khi lưu vào cột micro giây, nhưng khi nâng lên JDK 21, các test từng pass có thể bắt đầu fail ngẫu nhiên (§7). Đây là suy luận, lab chưa đo trên JDK 11.
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (locale, múi giờ của container, phiên bản JDK, loại cột) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 14. Thử trên máy của bạn
 
@@ -263,7 +284,7 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 Tự thử thêm (chưa chạy trong lab): lưu `Instant.now()` vào một cột `datetime2(3)` của SQL Server trong lab cơ sở dữ liệu (`run_db_lab.py`), đọc lại và so với giá trị ban đầu.
 
 !!! note "Java 11 khác gì"
-    `java.time` có từ Java 8 và API hầu như không đổi tới 21; mọi kết quả về giờ mùa hè, `Period`/`Duration`, `YYYY`, `SimpleDateFormat` ở trên áp dụng nguyên cho Java 11. Hai điều khác theo bản JDK: **tzdata** đi kèm mỗi bản cập nhật JDK (JDK 11 cũ mang luật múi giờ cũ); và độ chính xác của `Instant.now()` trên Linux có thể khác (chưa đo trên JDK 11 trong lab).
+    `java.time` có từ Java 8 và API hầu như không đổi tới 21; mọi kết quả về giờ mùa hè, `Period`/`Duration`, `YYYY`, `SimpleDateFormat` ở trên áp dụng nguyên cho Java 11. Hai điều khác theo bản JDK: **tzdata** đi kèm mỗi bản cập nhật JDK (JDK 11 cũ mang luật múi giờ cũ); và độ chính xác của `Instant.now()` trên Linux là micro giây trên JDK 11, nano giây từ JDK 15 (JDK-8242504; chưa đo trên JDK 11 trong lab).
 
 <span id="ghi-chu-chu-e-tiep-theo"></span>
 

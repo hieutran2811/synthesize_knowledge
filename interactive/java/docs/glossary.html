@@ -2,7 +2,7 @@
 <blockquote>
 <p>Đọc cùng: <a href="#doc-knowledge">Tổng quan</a> · <a href="#doc-roadmap">Roadmap</a>.</p>
 </blockquote>
-<p>Các bảng theo chữ cái chứa thuật ngữ <strong>đã rà soát</strong> cùng các bài đã viết lại: mỗi dòng có nghĩa, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích. Thuật ngữ của các bài chưa viết lại nằm ở <a href="#doc-glossary--thuat-ngu-tu-cac-bai-chua-viet-lai-chua-ra-soat">bảng cuối</a>, giữ nguyên từ bản cũ và <strong>chưa được rà soát</strong> theo chuẩn hiện tại.</p>
+<p>Các bảng theo chữ cái chứa thuật ngữ <strong>đã rà soát</strong> cùng các bài đã viết lại: mỗi dòng có nghĩa, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích. Thuật ngữ của các bài chưa viết lại nằm ở <a href="#doc-glossary--thuat-ngu-tu-cac-bai-chua-viet-lai-chua-ra-soat">bảng cuối</a>, giữ nguyên từ bản cũ và <strong>chưa được rà soát</strong> theo chuẩn hiện tại. Các thuật ngữ trỏ tới bài làn sóng B (chặng 2 của <a href="#doc-roadmap">roadmap</a>) đã qua review độc lập r3 (<code>accepted_docs</code>).</p>
 <h2 id="a">A</h2>
 <table>
 <thead>
@@ -47,7 +47,7 @@
 <tr>
 <td><strong>AsyncAppender (Logback)</strong></td>
 <td>Appender đưa sự kiện log vào hàng đợi để một thread riêng ghi ra</td>
-<td>Mặc định hàng đợi 256 chỗ; còn dưới 20% chỗ trống thì bỏ <code>TRACE</code>, <code>DEBUG</code>, <code>INFO</code>; đầy hẳn thì chặn thread gọi. Lab J26 chỉ giữ 414/2.000 dòng INFO</td>
+<td>Còn dưới 20% của 256 chỗ thì bỏ <code>TRACE</code>, <code>DEBUG</code>, <code>INFO</code>, trước cả bước <code>neverBlock</code> điều khiển; lab J26 giữ 207–414 trên 2.000 dòng INFO, và Logback không đếm số dòng bỏ</td>
 <td><span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging §6</span></td>
 </tr>
 <tr>
@@ -90,7 +90,7 @@
 <tr>
 <td><strong>Boxing / unboxing</strong></td>
 <td>Chuyển giữa kiểu nguyên thủy và object bọc (<code>long</code> ↔ <code>Long</code>)</td>
-<td>Cộng 10 triệu số qua <code>Stream&lt;Long&gt;</code> cấp khoảng 480 MB; <code>LongStream</code> chỉ 240 byte (lab J17)</td>
+<td>Cộng 10 triệu số qua <code>Stream&lt;Long&gt;</code> cấp khoảng 480 MB, tức hai object <code>Long</code> 24 byte mỗi phần tử; <code>LongStream</code> chỉ 240 byte (lab J17)</td>
 <td><span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream §5</span></td>
 </tr>
 <tr>
@@ -296,14 +296,14 @@
 <tr>
 <td><strong>Direct buffer</strong></td>
 <td><code>ByteBuffer</code> cấp phát ngoài heap Java</td>
-<td>Giới hạn mặc định bằng <code>-Xmx</code> và không nằm trong heap dump; lab J24 báo "Cannot reserve … direct buffer memory" sau 64 MB</td>
+<td>Giới hạn mặc định là <code>Runtime.maxMemory()</code> (bằng <code>-Xmx</code> với G1, thấp hơn một chút với Parallel) và không nằm trong heap dump; lab J24 báo "Cannot reserve … direct buffer memory" sau 64 MB</td>
 <td><span class="ext" title="Có trong repository: docs/java/core/io_nio.md">I/O §7.2</span></td>
 </tr>
 <tr>
 <td><strong>Dirty checking</strong></td>
 <td>Hibernate tự phát hiện field entity bị sửa và sinh UPDATE lúc flush</td>
-<td>Tốn chi phí so sánh theo số entity trong session; trong transaction <code>readOnly</code> thì không ghi (lab J28)</td>
-<td><a href="#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session">JPA/Hibernate §3</a>, <span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §8</span></td>
+<td>Tốn chi phí so sánh theo số entity trong session</td>
+<td><a href="#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session">JPA/Hibernate §3</a></td>
 </tr>
 <tr>
 <td><strong>DST gap / overlap</strong></td>
@@ -412,7 +412,7 @@
 <tr>
 <td><strong>Functional interface</strong></td>
 <td>Interface có đúng một method trừu tượng; lambda và method reference là giá trị của nó</td>
-<td><code>@FunctionalInterface</code> chỉ để trình biên dịch kiểm, không bắt buộc; method <code>default</code> và <code>static</code> không tính</td>
+<td><code>@FunctionalInterface</code> chỉ để trình biên dịch kiểm; method <code>default</code>, <code>static</code> và các method public của <code>Object</code> khai báo lại (như <code>equals</code> của <code>Comparator</code>) không tính</td>
 <td><span class="ext" title="Có trong repository: docs/java/core/lambda.md">Lambda §3</span></td>
 </tr>
 </tbody>
@@ -472,16 +472,16 @@
 <td><a href="#doc-memory-model--2-happens-before-inh-nghia-va-cac-quy-tac">JMM §2</a></td>
 </tr>
 <tr>
-<td><strong>Heap</strong></td>
-<td>Vùng nhớ dùng chung chứa mọi object và mảng</td>
-<td>Mặc định tối đa 25% giới hạn container (lab J0)</td>
-<td><a href="#doc-runtime-data-areas--3-heap-noi-moi-object-song">Runtime Data Areas §3</a></td>
-</tr>
-<tr>
 <td><strong>Heap dump</strong></td>
 <td>Ảnh chụp toàn bộ object trên heap</td>
 <td>Phân tích bằng Eclipse MAT, dominator tree</td>
 <td><a href="#doc-gc--8-ro-bo-nho-trong-java">GC §8</a></td>
+</tr>
+<tr>
+<td><strong>Heap</strong></td>
+<td>Vùng nhớ dùng chung chứa mọi object và mảng</td>
+<td>Mặc định tối đa 25% giới hạn container (lab J0)</td>
+<td><a href="#doc-runtime-data-areas--3-heap-noi-moi-object-song">Runtime Data Areas §3</a></td>
 </tr>
 <tr>
 <td><strong>Heap pollution</strong></td>
@@ -504,8 +504,8 @@
 <tr>
 <td><strong>Humongous object (G1)</strong></td>
 <td>Object từ nửa region trở lên, cấp phát vào region riêng</td>
-<td>Region 1 MB thì mảng 600 KB đã là humongous; lab J25: heap 32 MB chỉ chứa được 15 MB mảng 1 MB</td>
-<td><a href="#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung">GC §6.1</a>, <span class="ext" title="Có trong repository: docs/java/core/errors.md">Error §2.1</span></td>
+<td>Region 1 MB thì mảng 600 KB đã là humongous</td>
+<td><a href="#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung">GC §6.1</a></td>
 </tr>
 </tbody>
 </table>
@@ -799,7 +799,7 @@
 <tr>
 <td><strong>Optional</strong></td>
 <td>Kiểu trả về cho giá trị có thể vắng</td>
-<td>Theo javadoc, không dùng làm field, tham số hay phần tử collection; <code>get()</code> khi vắng ném <code>NoSuchElementException</code></td>
+<td>Javadoc nói nó "chủ yếu" dành cho kiểu trả về; làm field hay tham số không bị cấm nhưng là phản mẫu phổ biến; <code>get()</code> khi vắng ném <code>NoSuchElementException</code></td>
 <td><span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream §6</span></td>
 </tr>
 <tr>
@@ -829,8 +829,8 @@
 <tbody>
 <tr>
 <td><strong>Page / Slice (Spring Data)</strong></td>
-<td><code>Page</code> chạy thêm câu đếm để biết tổng số trang; <code>Slice</code> chỉ lấy dư một dòng để biết có trang sau</td>
-<td>Lab J28: <code>Page</code> 2 câu SQL, <code>Slice</code> 1 câu; trang cuối <code>Page</code> 19,7 ms, <code>Slice</code> 10,6 ms</td>
+<td><code>Page</code> thường chạy thêm câu đếm để biết tổng số trang; <code>Slice</code> chỉ lấy dư một dòng để biết có trang sau</td>
+<td><code>Page</code> bỏ câu đếm khi trang vừa lấy chưa đầy; lab J28 (trang đầy): <code>Page</code> 2 câu SQL, <code>Slice</code> 1 câu, nhưng trang cuối <code>Slice</code> vẫn 10,6 ms vì <code>OFFSET</code></td>
 <td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §5.1</span></td>
 </tr>
 <tr>
@@ -842,7 +842,7 @@
 <tr>
 <td><strong>Parallel stream</strong></td>
 <td>Stream chia việc cho common pool</td>
-<td>Side effect vào <code>ArrayList</code> mất 57–66% phần tử không báo lỗi (lab J17); chỉ nhanh khi việc đủ lớn</td>
+<td>Side effect vào <code>ArrayList</code> mất phần tử mà không báo lỗi (lab J17: 57–66%, tỉ lệ đổi theo lần chạy); chỉ nhanh khi việc đủ lớn</td>
 <td><span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream §7</span></td>
 </tr>
 <tr>
@@ -951,7 +951,7 @@
 <tr>
 <td><strong>Reifiable type</strong></td>
 <td>Kiểu còn đủ thông tin lúc chạy: <code>String</code>, <code>List&lt;?&gt;</code>, mảng của kiểu reifiable</td>
-<td>Không viết được <code>new T[]</code> hay <code>instanceof List&lt;String&gt;</code></td>
+<td>Không viết được <code>new T[]</code>; với <code>instanceof</code>, Java 11 chỉ nhận kiểu reifiable, còn từ Java 16 <code>c instanceof List&lt;String&gt;</code> được khi <code>c</code> đã là <code>Collection&lt;String&gt;</code> (vẫn không được với <code>Object</code>)</td>
 <td><span class="ext" title="Có trong repository: docs/java/core/generics.md">Generics §7</span></td>
 </tr>
 </tbody>
@@ -1024,19 +1024,19 @@
 <tr>
 <td><strong>StackOverflowError</strong></td>
 <td>Stack của thread đầy, thường do đệ quy không dừng</td>
-<td>Tăng <code>-Xss</code> chỉ che lỗi; là <code>Error</code>, không phải exception</td>
-<td><a href="#doc-runtime-data-areas--21-kich-thuoc-stack-va-stackoverflowerror">Runtime Data Areas §2.1</a>, <span class="ext" title="Có trong repository: docs/java/core/errors.md">Error §4</span></td>
+<td>Tăng <code>-Xss</code> chỉ che lỗi</td>
+<td><a href="#doc-runtime-data-areas--21-kich-thuoc-stack-va-stackoverflowerror">Runtime Data Areas §2.1</a></td>
 </tr>
 <tr>
 <td><strong>Strict stubs (Mockito)</strong></td>
 <td>Chế độ mặc định của <code>MockitoExtension</code>: stub không dùng tới làm test fail</td>
-<td>Stub gọi với tham số khác cũng fail, với <code>UnnecessaryStubbingException</code> (lab J27)</td>
+<td>Code production gọi với tham số khác thì fail ngay với <code>PotentialStubbingProblem</code>; gọi ngay trong file test thì chỉ báo <code>UnnecessaryStubbingException</code> ở cuối (lab J27, r17)</td>
 <td><span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing §3.2</span></td>
 </tr>
 <tr>
-<td><strong>String deduplication (G1)</strong></td>
+<td><strong>String deduplication</strong></td>
 <td>GC cho các <code>String</code> cùng nội dung dùng chung một mảng <code>byte[]</code></td>
-<td>Khác <code>intern</code>: vẫn là các object khác nhau, <code>==</code> vẫn false; chỉ áp dụng cho chuỗi đã sống qua vài lần GC</td>
+<td>Khác <code>intern</code>: vẫn là các object khác nhau, <code>==</code> vẫn false; JDK 11 chỉ có với G1, từ JDK 18 có cả với Serial, Parallel, ZGC</td>
 <td><span class="ext" title="Có trong repository: docs/java/core/strings.md">String §3</span></td>
 </tr>
 <tr>
@@ -1085,7 +1085,7 @@
 <tr>
 <td><strong>Testcontainers</strong></td>
 <td>Thư viện chạy database thật trong Docker cho test</td>
-<td>Bản 2.x bỏ tham số generic: <code>new MSSQLServerContainer("…")</code>; lab chưa chạy</td>
+<td>Bản 2.x dùng <code>org.testcontainers.mssqlserver.MSSQLServerContainer</code> (không generic); lớp cũ trong package <code>containers</code> đã deprecated; lab chưa chạy</td>
 <td><span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing §7</span></td>
 </tr>
 <tr>
@@ -1208,8 +1208,8 @@
 </tr>
 <tr>
 <td><strong>Week-based year (<code>YYYY</code>)</strong></td>
-<td>Năm theo tuần trong <code>DateTimeFormatter</code></td>
-<td><code>YYYY-MM-dd</code> in ngày 28/12/2026 thành 2027 (lab J23); năm lịch là <code>yyyy</code> hoặc <code>uuuu</code></td>
+<td>Năm theo tuần trong <code>DateTimeFormatter</code>, theo <code>WeekFields</code> của locale</td>
+<td><code>Locale.US</code> và <code>vi-VN</code> in 28/12/2026 thành 2027; <code>Locale.UK</code> in 1/1/2027 thành 2026 (lab J23, r17); năm lịch là <code>yyyy</code> hoặc <code>uuuu</code></td>
 <td><span class="ext" title="Có trong repository: docs/java/core/datetime.md">java.time §5.2</span></td>
 </tr>
 <tr>

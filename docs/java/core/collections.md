@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
 version_scope: "javadoc List, Map, Set, Arrays, Collections, TreeSet, SequencedCollection SE 21; JEP 269, JEP 431; HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J22 (run r10), J9, J10; khung \"Java 11 khác gì\""
-source_count: 6
+source_count: 7
 ---
 
 # Collections Framework (Deep Dive)
@@ -39,6 +39,9 @@ Collections Framework tách **cái bạn cần** (interface) khỏi **cách làm
 
 Java 21 thêm **sequenced collections** ([JEP 431](https://openjdk.org/jeps/431)): `SequencedCollection` và `SequencedMap` cho mọi collection có thứ tự xác định (`List`, `Deque`, `LinkedHashSet`, `TreeSet`, `LinkedHashMap`...). Chúng có chung `getFirst()`, `getLast()`, `addFirst`, `removeLast` và `reversed()`. Trước đó, lấy phần tử cuối của một `LinkedHashSet` phải duyệt hết.
 
+!!! warning "Dễ nhầm"
+    "`TreeSet` là sequenced, nên `addFirst` đưa phần tử lên đầu." Không: trên `TreeSet` (và mọi `SortedSet`), `addFirst` và `addLast` ném `UnsupportedOperationException`, vì vị trí do comparator quyết định ([JEP 431](https://openjdk.org/jeps/431)). Đọc đầu cuối (`getFirst`, `getLast`, `reversed`) thì được.
+
 Quy tắc khai báo: **biến và tham số dùng interface** (`List<Order> orders = new ArrayList<>()`), để đổi lớp cài đặt không phải sửa code gọi.
 
 <span id="how-arraylist-internals"></span>
@@ -53,7 +56,7 @@ Quy tắc khai báo: **biến và tham số dùng interface** (`List<Order> orde
 
 `ArrayList` là một mảng tự tăng 1,5 lần khi đầy. Truy cập theo vị trí tức thì, thêm vào cuối rẻ (tính trung bình). `LinkedList` chỉ thắng ở thêm/xóa giữa danh sách **khi đã đứng sẵn ở đó bằng iterator**; trong mọi trường hợp khác nó chậm hơn: lab J10 đo `get(i)` của `LinkedList` chậm khoảng 1.000 lần. Chi tiết và số đo: [Collections internals §2](collections_internals.md#2-arraylist-va-linkedlist). Cần hàng đợi hai đầu thì dùng `ArrayDeque`, không dùng `LinkedList`.
 
-Ba cách tạo list trông giống nhau nhưng hợp đồng khác hẳn. Lab J22:
+Ba cách tạo list trông giống nhau nhưng hợp đồng khác hẳn. Lab J22 đo `set` và `add`/`remove` của `Arrays.asList`, cùng hai dòng về `null` của `List.of`; các ô còn lại lấy theo javadoc:
 
 | Thao tác | `new ArrayList<>(...)` | `Arrays.asList(arr)` | `List.of(...)` |
 |---|---|---|---|
@@ -108,7 +111,7 @@ Với `HashMap`, `get(k)` trả `null` trong **hai** trường hợp khác nhau:
 
 ### 4.2 Thứ tự duyệt không được cam kết, và `Map.of` chứng minh điều đó
 
-Javadoc của `Map.of` ghi: "thứ tự duyệt không xác định và có thể thay đổi". Đây không phải câu cảnh báo cho có. Cài đặt trong JDK 21 trộn hash với một **salt ngẫu nhiên tạo lúc JVM khởi động**. Lab J22 chạy cùng chương trình in khóa của `Map.of("a", 1, …, "h", 8)` trong 5 JVM liên tiếp:
+Javadoc của `Map.of` ghi: "thứ tự duyệt không xác định và có thể thay đổi". Đây không phải câu cảnh báo cho có. Cài đặt trong JDK 21 (`ImmutableCollections`, tag jdk-21.0.13+9) đặt phần tử vào bảng theo hash như bình thường, nhưng một **salt ngẫu nhiên chọn lúc JVM khởi động** quyết định iterator bắt đầu từ ô nào và đi theo chiều nào. Vị trí của phần tử trong bảng không đổi; chỉ điểm bắt đầu và chiều duyệt đổi. Năm thứ tự dưới đây vì vậy đều là một vòng `abcdefgh`, chỉ xoay hoặc đảo chiều. Lab J22 chạy cùng chương trình in khóa của `Map.of("a", 1, …, "h", 8)` trong 5 JVM liên tiếp:
 
 | Lần chạy | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
@@ -232,15 +235,23 @@ Không an toàn đa luồng (cả `get` cũng sửa thứ tự). Cache dùng chu
 3. Vì sao `Map.of` cố ý cho thứ tự khác nhau giữa các lần chạy, thay vì giữ một thứ tự ổn định cho dễ dùng?
 4. Một `TreeSet<Order>` dùng comparator theo ngày. Bạn thêm 10 đơn trong 3 ngày và thấy size là 3. Vì sao, và sửa thế nào?
 5. `ConcurrentHashMap` an toàn đa luồng, vậy vì sao lab J9 vẫn tạo trùng giá trị?
+6. **Dự đoán (chưa chạy trong lab):** `new TreeSet<>(String.CASE_INSENSITIVE_ORDER)`, thêm lần lượt `"An"`, `"an"`, `"AN"`. Size là bao nhiêu, và set giữ chuỗi nào? Ghi dự đoán trước khi đọc đáp án.
+7. **Phát biểu sai, hãy bác bỏ:** "Iterator của `ArrayList` là fail-fast, nên hễ list bị sửa trong lúc duyệt là chắc chắn có `ConcurrentModificationException`."
+8. **Đổi một dữ kiện:** thay `Map.of(...)` bằng `new HashMap<>(Map.of(...))` rồi in khóa trong 5 JVM như lab J22. Thứ tự còn đổi giữa các lần chạy không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §3 · câu 2 → §3 · câu 3 → §4.2 · câu 4 → §5 · câu 5 → §6 · câu 6 → §5 · câu 7 → §6 · câu 8 → §4.2.
 
 ??? note "Đáp án"
     1. Nó là lớp bọc kích thước cố định quanh chính mảng `arr`: `set` ghi vào ô của mảng (mảng gốc đổi theo), còn `add`/`remove` đòi đổi kích thước mảng, điều không làm được (lab J22: `UnsupportedOperationException`).
     2. Người nhận không sửa được qua view đó, nhưng view thấy mọi thay đổi của `internal`: lab J22 thêm phần tử vào list gốc và view từ 2 thành 3 phần tử. Muốn bản không đổi, trả `List.copyOf(internal)` (vẫn là 2).
-    3. Javadoc không cam kết thứ tự. Một thứ tự trông ổn định sẽ khiến code âm thầm dựa vào nó, rồi hỏng khi JDK đổi cài đặt. Salt ngẫu nhiên làm code đó hỏng ngay trên máy dev, khi còn rẻ để sửa (lab J22: 4 thứ tự khác nhau trong 5 lần).
+    3. Javadoc không cam kết thứ tự. Một thứ tự trông ổn định sẽ khiến code âm thầm dựa vào nó, rồi hỏng khi JDK đổi cài đặt. Salt ngẫu nhiên (chọn điểm bắt đầu và chiều duyệt) làm code đó hỏng ngay trên máy dev, khi còn rẻ để sửa (lab J22: 4 thứ tự khác nhau trong 5 lần).
     4. `TreeSet` coi hai phần tử là một khi `compare` trả 0; mọi đơn cùng ngày cho 0 nên chỉ giữ một đơn mỗi ngày. Sửa: `comparing(Order::date).thenComparing(Order::id)`, để hai đơn khác nhau không bao giờ bằng nhau theo comparator.
     5. Từng lời gọi `get`, `put` là an toàn, nhưng chuỗi "kiểm rồi ghi" thì không: hai thread cùng thấy `null` và cùng tạo giá trị. `computeIfAbsent` làm cả chuỗi trong một thao tác nguyên tử (lab J9: đúng 2.000 lần).
+    6. Size 1, và set giữ `"An"`. Comparator coi ba chuỗi là bằng nhau, nên `add` thứ hai và thứ ba trả `false` và **không thay** phần tử đã có. Hệ quả thực tế: tập "duy nhất không phân biệt hoa thường" giữ cách viết của lần thêm đầu tiên. (Suy luận từ hợp đồng của `TreeSet` ở §5; lab chưa chạy ca này.)
+    7. Sai: fail-fast chỉ là "cố gắng hết sức", không phải bảo đảm. Lab J10 xóa phần tử áp chót trong vòng for-each, vòng lặp kết thúc êm và bỏ sót phần tử cuối: lần kiểm `hasNext()` thấy kích thước đã khớp vị trí nên dừng trước khi kịp kiểm số lần sửa. Đừng dựa vào exception để phát hiện lỗi này; dùng `removeIf` hoặc `Iterator.remove`.
+    8. Thường là không: `String.hashCode` cố định và `HashMap` không có salt, nên cùng khóa, cùng thứ tự thêm và cùng dung lượng cho cùng thứ tự ở mọi lần chạy trên cùng phiên bản JDK (các khóa chung một bucket được duyệt theo thứ tự đã thêm, nên đổi thứ tự thêm có thể đổi thứ tự duyệt). Nhưng javadoc `HashMap` cũng không cam kết thứ tự, và thứ tự có thể đổi khi thêm khóa, khi bảng resize hay khi đổi phiên bản JDK. Ổn định không có nghĩa là được dựa vào. (Suy luận, lab chưa chạy.)
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (loại collection, comparator, số thread, phiên bản JDK) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 12. Thử trên máy của bạn
 

@@ -81,8 +81,8 @@ Pipeline thứ hai cùng kết quả nhưng chạy `map` cho **mọi** phần t�
 | Loại | Ví dụ | Đặc điểm |
 |---|---|---|
 | Trung gian, **không trạng thái** | `map`, `filter`, `flatMap`, `peek`, `mapToInt` | Xử lý từng phần tử độc lập, đi tiếp ngay |
-| Trung gian, **có trạng thái** | `sorted`, `distinct`, `limit`, `skip` | Phải nhớ phần tử đã thấy; `sorted` gom hết (rào chặn), `distinct` giữ tập đã thấy |
-| Kết thúc, **ngắt sớm** | `findFirst`, `anyMatch`, `allMatch`, `limit` + bất kỳ | Dừng khi đã có câu trả lời; chạy được trên stream vô hạn |
+| Trung gian, **có trạng thái** | `sorted`, `distinct`, `limit`, `skip` | Phải nhớ phần tử đã thấy; `sorted` gom hết (rào chặn), `distinct` giữ tập đã thấy; `limit` còn là thao tác trung gian **ngắt sớm**: nó cho một stream vô hạn kết thúc |
+| Kết thúc, **ngắt sớm** | `findFirst`, `findAny`, `anyMatch`, `allMatch`, `noneMatch` | Dừng khi đã có câu trả lời; chạy được trên stream vô hạn |
 | Kết thúc, **đi hết** | `collect`, `reduce`, `count`, `forEach`, `sum` | Xử lý mọi phần tử |
 
 **`flatMap`** biến mỗi phần tử thành một stream rồi nối các stream đó lại: `orders.stream().flatMap(o -> o.lines().stream())` cho stream mọi dòng của mọi đơn.
@@ -119,7 +119,7 @@ Javadoc ghi rõ hành vi này ([`Collectors`](https://docs.oracle.com/en/java/ja
 
 **2. `Stream.toList()` trả list không sửa được.** Lab J17: `Stream.of("a").toList().add("b")` ném `UnsupportedOperationException`; javadoc của `Stream.toList` nói list trả về là unmodifiable. Còn `Collectors.toList()` trong lab trả về `ArrayList`, nhưng javadoc **không bảo đảm** kiểu hay khả năng sửa của nó. Cần list sửa được thì nói rõ: `Collectors.toCollection(ArrayList::new)`.
 
-**3. `groupingBy` mặc định dùng `HashMap`, không giữ thứ tự.** Cần thứ tự thì `groupingBy(f, TreeMap::new, toList())`.
+**3. `groupingBy` không cam kết kiểu `Map` hay thứ tự** (javadoc không nói; cài đặt hiện tại dùng `HashMap`). Cần thứ tự thì `groupingBy(f, TreeMap::new, toList())`.
 
 <span id="how-primitive-streams"></span>
 
@@ -135,7 +135,7 @@ Javadoc ghi rõ hành vi này ([`Collectors`](https://docs.oracle.com/en/java/ja
 | `IntStream.range(0, n).asLongStream().sum()` | **240** | 1–4 ms |
 | Vòng `for` | 0 | 2–21 ms |
 
-Cả ba cho cùng kết quả. Stream đóng gói tạo khoảng 480 MB rác cho một phép cộng: thời gian chậm hơn khoảng chục lần, và quan trọng hơn trong dịch vụ thật, đó là việc thêm cho GC ([GC §2.1](../jvm/gc.md#21-the-he-vi-sao-chia-heap-lam-hai)). Phép đo không dùng JMH nên chỉ đọc thời gian như tỉ lệ; số byte là phần đáng tin.
+Cả ba cho cùng kết quả. Stream đóng gói tạo khoảng 480 MB rác cho một phép cộng. Con số byte có thể kiểm bằng tay: 479.996.832 / 10.000.000 ≈ 48 byte mỗi phần tử, tức **hai** object `Long` (một từ `x + 1`, một từ `Long::sum`), mỗi object 24 byte: header 12 byte cộng field `long` 8 byte, làm tròn lên bội số của 8. Thời gian chậm hơn từ khoảng mười lần trở lên (12–61 lần trong r9; một lần chạy lại của reviewer cho 43–50 ms so với 1–4 ms), nhưng hai dây chuyền còn khác nhau ở nguồn: `Stream.iterate(...).limit(n)` không biết trước kích thước, `IntStream.range` thì biết, nên phần chênh thời gian không hoàn toàn do boxing. Trong dịch vụ thật, chỗ đáng lo hơn là việc thêm cho GC ([GC §2.1](../jvm/gc.md#21-the-he-vi-sao-chia-heap-lam-hai)). Phép đo không dùng JMH nên chỉ đọc thời gian như tỉ lệ; số byte là phần đáng tin.
 
 Quy tắc: tính toán trên số thì chuyển sang primitive stream càng sớm càng tốt (`mapToInt`, `mapToLong`), và dùng `sum()`, `average()`, `summaryStatistics()` của chúng.
 
@@ -155,7 +155,7 @@ Customer c = repo.findById(id).orElseThrow(() -> new NotFoundException(id));
 **Dễ nhầm:**
 
 - `orElse(x)` **luôn** tính `x`, kể cả khi có giá trị; `orElseGet(() -> x)` chỉ tính khi vắng. `orElse(loadDefaultFromDb())` gọi database mỗi lần.
-- Không dùng `Optional` làm field, tham số method hay phần tử collection: theo javadoc, nó dành cho giá trị trả về.
+- Javadoc nói `Optional` "chủ yếu" dành cho kiểu trả về của method. Dùng nó làm field, tham số hay phần tử collection không bị cấm, nhưng là phản mẫu phổ biến: thêm một object và một tầng kiểm tra mà `null` hoặc overload đã làm được.
 - `optional.get()` khi vắng ném `NoSuchElementException`; dùng `orElseThrow()` để ý đồ rõ ràng.
 
 <span id="how-parallel-streams"></span>
@@ -190,7 +190,7 @@ Javadoc khuyên tránh side effect trong tham số hành vi của stream vì ch�
 | 4 | 42.899 | 100.000 |
 | 5 | 36.664 | 100.000 |
 
-Bốn lần mất khoảng 57–66% phần tử **không báo lỗi gì**; một lần nổ exception từ bên trong `ArrayList`. `ArrayList` không an toàn cho nhiều thread ([Concurrency §6](concurrency.md#6-collection-cho-nhieu-thread)). Cách đúng là để stream tự gom: `.toList()` hoặc `.collect(...)` cho đúng 100.000 ở cả năm lần.
+Bốn lần mất 57–66% phần tử **không báo lỗi gì**; một lần nổ exception từ bên trong `ArrayList`. Tỉ lệ mất thay đổi theo từng lần chạy (một lần chạy lại của reviewer mất 63–74% ở cả năm lần, không có exception), nên điều cần nhớ không phải con số mà là: **có mất, và không báo**. `ArrayList` không an toàn cho nhiều thread ([Concurrency §6](concurrency.md#6-collection-cho-nhieu-thread)). Cách đúng là để stream tự gom: `.toList()` hoặc `.collect(...)` cho đúng 100.000 ở cả năm lần.
 
 <span id="compare-stream-vs-for-each-loop"></span>
 <span id="trade-offs"></span>
@@ -218,11 +218,11 @@ Không có câu trả lời chung: dùng stream khi pipeline đọc rõ hơn vò
 | Lựa chọn | Nguồn | Được gì | Mất gì |
 |---|---|---|---|
 | Thao tác trung gian lười, chạy từng phần tử qua cả dây chuyền | Javadoc gói `java.util.stream` (mục Laziness) | Ngắt sớm, chạy được trên stream vô hạn, không tạo collection trung gian (lab J17: 7 lần `map` thay vì 1 triệu) | Khó gỡ lỗi; `peek` không đáng tin |
-| Stream dùng một lần | Javadoc `Stream` | Nguồn có thể là thứ chỉ đọc được một lần (file, socket) | Không tái dùng được biến stream |
+| Stream dùng một lần | Javadoc `Stream` (quy tắc); lý do ở cột bên là suy luận của bài | Nguồn có thể là thứ chỉ đọc được một lần (file, socket) | Không tái dùng được biến stream |
 | Có bản primitive riêng (`IntStream`...) | Hệ quả của generics không nhận kiểu nguyên thủy | Không boxing (lab J17: 240 byte thay vì 480 MB) | Thêm một loạt API song song |
-| `parallel()` dùng common pool chung | Javadoc `ForkJoinPool.commonPool` | Không phải tự quản lý thread | Mọi parallel stream của ứng dụng tranh một pool |
+| `parallel()` dùng common pool chung | Cài đặt JDK 21 ([Concurrency nâng cao §4.1](concurrency_advanced.md#41-parallelstream-chay-tren-common-pool); lab J14 đếm được thread gọi cộng các worker, theo số CPU); javadoc gói `java.util.stream` không nêu pool nào | Không phải tự quản lý thread | Mọi parallel stream của ứng dụng tranh một pool |
 
-Bốn mẫu dùng thực tế, đều dựa trên những gì ở trên: biến đổi dữ liệu nhập (đọc file theo dòng, lọc, ánh xạ sang DTO), dựng báo cáo bằng `groupingBy` lồng nhau, tính số liệu bằng primitive stream, và xử lý hàng loạt CPU nặng bằng `parallel()` trên một pool riêng (gửi tác vụ vào `ForkJoinPool` của riêng bạn thay vì common pool).
+Bốn mẫu dùng thực tế, đều dựa trên những gì ở trên: biến đổi dữ liệu nhập (đọc file theo dòng, lọc, ánh xạ sang DTO), dựng báo cáo bằng `groupingBy` lồng nhau, tính số liệu bằng primitive stream, và xử lý hàng loạt CPU nặng trên một executor riêng có kích thước rõ ràng (một `ExecutorService`, hay `CompletableFuture` với pool riêng). Mẹo gọi `parallel()` bên trong một tác vụ chạy trên `ForkJoinPool` riêng để stream dùng pool đó chạy được với cài đặt hiện tại, nhưng javadoc không cam kết và lab chưa thử: đừng dựa vào nó cho việc quan trọng.
 
 ## 10. Bảng chẩn đoán
 
@@ -243,15 +243,21 @@ Bốn mẫu dùng thực tế, đều dựa trên những gì ở trên: biến 
 3. Cộng 10 triệu số bằng `Stream<Long>` tốn khoảng 480 MB cấp phát còn `LongStream` tốn 240 byte. Ở đâu ra chừng ấy byte?
 4. Khi nào `parallel()` làm chậm đi? Nêu hai lý do khác nhau.
 5. Một phát biểu sai: "`forEach(list::add)` trong parallel stream chỉ sai thứ tự, còn đủ phần tử". Lab nói gì?
+6. **Dự đoán (chưa chạy trong lab):** đổi chỗ hai bước trong ví dụ của câu 1, thành `IntStream.rangeClosed(1, 1_000_000).map(...).limit(3).sorted().toArray()`. `map` chạy bao nhiêu lần? Ghi dự đoán trước khi đọc đáp án.
+7. **Đổi một dữ kiện:** chạy phép thử `parallel().forEach(list::add)` trong container chỉ có 1 CPU. Còn mất phần tử không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §2 · câu 2 → §2 · câu 3 → §5 · câu 4 → §7.1 · câu 5 → §7.2 · câu 6 → §2, §3 · câu 7 → §7.2.
 
 ??? note "Đáp án"
     1. Không có `sorted`, mỗi phần tử đi qua cả dây chuyền rồi tới phần tử sau; phần tử thứ 7 qua được `filter` và `findFirst` dừng tất cả. `sorted` là rào chặn: phải thấy mọi phần tử mới biết phần tử nhỏ nhất, nên `map` phải chạy cho cả triệu phần tử trước khi `filter` nhận được phần tử đầu tiên.
     2. Thao tác trung gian lười: chúng chỉ xếp việc, không có thao tác kết thúc thì không phần tử nào được kéo qua dây chuyền.
-    3. Mỗi giá trị trong `Stream<Long>` là một object `Long` trên heap, và các bước `iterate` (`x + 1`) và `reduce` (`Long::sum`) mỗi bước tạo thêm object mới; lab đo khoảng 48 byte mỗi phần tử. `LongStream` cộng trực tiếp các số `long`, không tạo object.
+    3. Mỗi giá trị trong `Stream<Long>` là một object `Long` trên heap, và các bước `iterate` (`x + 1`) và `reduce` (`Long::sum`) mỗi bước tạo thêm object mới; lab đo khoảng 48 byte mỗi phần tử, tức hai object `Long` 24 byte. `LongStream` cộng trực tiếp các số `long`, không tạo object.
     4. Khi việc quá nhỏ (lab J17: 1.000 phần tử chậm hơn khoảng 5–9 lần vì chi phí chia và gộp), khi nguồn chia kém (`LinkedList`, `iterate`), hoặc khi common pool đang bận với việc khác của ứng dụng. Trên 1–2 CPU, parallel stream cũng chỉ có 2 luồng (lab J14).
-    5. Sai: lab J17 mất 57–66% phần tử ở bốn trên năm lần mà không báo lỗi, lần còn lại ném `ArrayIndexOutOfBoundsException`. `ArrayList` không an toàn đa luồng; để stream tự gom bằng `toList()`/`collect`.
+    5. Sai: lab J17 mất 57–66% phần tử ở bốn trên năm lần mà không báo lỗi, lần còn lại ném `ArrayIndexOutOfBoundsException` (tỉ lệ đổi theo từng lần chạy). `ArrayList` không an toàn đa luồng; để stream tự gom bằng `toList()`/`collect`.
+    6. Ba lần. `limit(3)` đứng trước `sorted` nên ngắt dây chuyền sau ba phần tử; `sorted` chỉ phải sắp xếp ba phần tử đó. Kết quả cũng khác: đây là ba phần tử **đầu tiên** đã sắp xếp, không phải ba phần tử nhỏ nhất. Vị trí của thao tác có trạng thái quyết định cả chi phí lẫn ý nghĩa. (Suy luận từ cơ chế, lab chưa chạy.)
+    7. Vẫn có thể mất. Lab J14 cho thấy trên 1–2 CPU, parallel stream vẫn chạy hai luồng: thread gọi và một worker của common pool. Hai luồng ghi vào cùng một `ArrayList` là đủ để có tranh chấp; ít CPU chỉ làm hai luồng xen kẽ ít hơn, nên số phần tử mất có thể nhỏ hơn nhưng không bằng 0 được bảo đảm. (Suy luận, lab chưa chạy biến thể này.)
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, vị trí của thao tác có trạng thái, kiểu nguồn) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 12. Thử trên máy của bạn
 

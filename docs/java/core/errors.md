@@ -5,8 +5,8 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "JLS SE 21 §12.4.2, §14.10; javadoc OutOfMemoryError, StackOverflowError, LinkageError SE 21; mã nguồn HotSpot tag jdk-21.0.13+9 (gc_globals.hpp, g1CollectedHeap.cpp, heapRegionBounds.hpp); HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J25 (run r14), J24 (run r12), J6; khung \"Java 11 khác gì\""
-source_count: 10
+version_scope: "JLS SE 21 §12.4.2, §14.10; javadoc OutOfMemoryError, StackOverflowError, LinkageError SE 21; mã nguồn HotSpot tag jdk-21.0.13+9 (gc_globals.hpp, g1CollectedHeap.cpp, heapRegionBounds.hpp); HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J25 (run r14; r17 thêm kích thước vùng G1, phép đối chứng `-Xint`, tác vụ định kỳ), J24 (run r12), J6; khung \"Java 11 khác gì\""
+source_count: 11
 ---
 
 # Java Error – Deep Dive
@@ -70,23 +70,26 @@ Tách `Error` khỏi `Exception` để `catch (Exception e)`, cách bắt lỗi 
 
 <span id="3-gc-overhead-limit-exceeded"></span>
 
-**`GC overhead limit exceeded`.** Thông báo này xuất hiện khi JVM đã dành phần lớn thời gian cho GC mà thu hồi được rất ít. Mã nguồn HotSpot JDK 21.0.13 ([`gc_globals.hpp`](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13%2B9/src/hotspot/share/gc/shared/gc_globals.hpp)) định nghĩa ngưỡng: trên 98% thời gian (`GCTimeLimit`) và dưới 2% heap trống sau full GC (`GCHeapFreeLimit`), lặp lại nhiều lần liên tiếp; cả Parallel GC lẫn G1 trong bản này đều có kiểm tra đó. Lab J25 thử hai kịch bản trên cả hai bộ thu gom, và cả bốn lần đều kết thúc bằng `Java heap space`. Điều kiện kích hoạt hẹp: trong thực tế bạn thường gặp `Java heap space` trước. Nếu gặp `GC overhead limit exceeded`, chẩn đoán y như heap đầy.
+**`GC overhead limit exceeded`.** Thông báo này xuất hiện khi JVM đã dành phần lớn thời gian cho GC mà thu hồi được rất ít. Mã nguồn HotSpot JDK 21.0.13 ([`gc_globals.hpp`](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13%2B9/src/hotspot/share/gc/shared/gc_globals.hpp)) định nghĩa ngưỡng: trên 98% thời gian (`GCTimeLimit`) và dưới 2% heap trống sau full GC (`GCHeapFreeLimit`), lặp lại nhiều lần liên tiếp; Parallel GC có kiểm tra này từ lâu; G1 chỉ có từ bản 21.0.12 (đọc `g1CollectedHeap.cpp` ở ba tag: 21.0.11+10 chưa có, 21.0.12+7 và 21.0.13+9 có), và G1 của JDK 11 không có. Lab J25 chạy một kịch bản (một `HashMap` lớn dần) trên Parallel và trên G1; cả hai lần đều kết thúc bằng `Java heap space` (r14, lặp lại ở r17). Điều kiện kích hoạt hẹp: trong thực tế bạn thường gặp `Java heap space` trước. Nếu gặp `GC overhead limit exceeded`, chẩn đoán y như heap đầy.
 
 ### 2.1 Heap còn trống mà vẫn OOM: object "humongous" của G1
 
-G1 chia heap thành các vùng bằng nhau; với heap nhỏ, mỗi vùng là 1 MB (mã nguồn: `MIN_REGION_SIZE` trong [`heapRegionBounds.hpp`](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13%2B9/src/hotspot/share/gc/g1/heapRegionBounds.hpp); lab in `Heap Region Size: 1M`). Một object từ nửa vùng trở lên là **humongous**: nó được cấp trên trọn một hoặc nhiều vùng liền nhau, và phần dư của vùng cuối bị bỏ trống. Lab J25 lấp đầy heap 32 MB:
+G1 chia heap thành các vùng bằng nhau; với heap nhỏ, mỗi vùng là 1 MB (mã nguồn: `MIN_REGION_SIZE` trong [`heapRegionBounds.hpp`](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13%2B9/src/hotspot/share/gc/g1/heapRegionBounds.hpp); lần chạy r17 bật `-Xlog:gc+init` và in `Heap Region Size: 1M`). Một object từ nửa vùng trở lên là **humongous**: nó được cấp trên trọn một hoặc nhiều vùng liền nhau, và phần dư của vùng cuối bị bỏ trống. Lab J25 lấp đầy heap 32 MB:
 
 | Cấu hình | Dữ liệu chứa được trước khi OOM (lab J25) |
 |---|---|
 | G1, mảng 1 MB (humongous: mỗi mảng chiếm 2 vùng) | 15 MB, **47%** heap |
-| G1, mảng 256 KB | 23 MB |
+| G1, mảng 256 KB (dưới nửa vùng: không humongous) | 23 MB; phần còn lại là chỗ G1 giữ cho young generation và phân mảnh, lab không tách riêng từng phần |
 | Parallel GC, mảng 1 MB | 28 MB |
 
-Một service cấp nhiều buffer cỡ vài trăm KB tới vài MB (đọc file, ảnh, JSON lớn) trên heap nhỏ có thể hết heap khi `jstat` vẫn báo nhiều chỗ trống. Log GC có dòng `Humongous regions`; cách chữa là tránh object lớn sống lâu, hoặc tăng kích thước vùng bằng `-XX:G1HeapRegionSize`.
+Một service cấp nhiều buffer cỡ vài trăm KB tới vài MB (đọc file, ảnh, JSON lớn) trên heap nhỏ có thể hết heap khi `jstat` vẫn báo nhiều chỗ trống. Log GC có dòng `Humongous regions` khi bật `-Xlog:gc+heap` (hoặc `-Xlog:gc*`), không có với `-Xlog:gc` trần; cách chữa là tránh object lớn sống lâu, hoặc tăng kích thước vùng bằng `-XX:G1HeapRegionSize`.
 
 ## 3. Sau một `OutOfMemoryError`, JVM làm gì
 
 `OutOfMemoryError` được ném trong **thread đang cấp phát**. Thread đó chết nếu không ai bắt lỗi; **các thread khác chạy tiếp**. Lab J25 cho một worker lấp đầy heap: worker chết, handler lỗi chưa bắt được gọi một lần, rồi thread `main` cấp thêm 8 MB thành công (rác của worker đã thu hồi được), và JVM vẫn chạy.
+
+!!! warning "Dễ nhầm"
+    "Thread ném `OutOfMemoryError` là thread gây rò rỉ." Không nhất thiết: lỗi ném ở thread **cấp phát tiếp theo** khi heap đã đầy, thường là một thread vô tội tình cờ xin bộ nhớ đúng lúc. Lab J25 cố ý cho worker vừa lấp đầy heap vừa nhận lỗi; đời thực hiếm khi gọn như vậy. Tìm thủ phạm bằng heap dump, không bằng tên thread trong log.
 
 Nghe như tốt, nhưng với một service đó là trạng thái nguy hiểm: thread xử lý hàng đợi hay thread dọn dẹp đã chết, còn health check vẫn trả lời "sống". Hai cờ JVM nên có trong production:
 
@@ -105,11 +108,12 @@ Mỗi lời gọi method chiếm một frame trên stack của thread (mặc đ�
 
 | | Độ sâu đạt được (lab J25) |
 |---|---|
-| Stack mặc định, lần đầu | 21.735 |
-| Cùng thread, lần thứ hai | 59.024 |
-| `-Xss256k`, lần đầu | 2.420 |
+| Stack mặc định, lần đầu | 21.735 (r14); 22.460 và 22.476 (r17, hai lần) |
+| Cùng thread, lần thứ hai | 59.024 (r14); 23.610 (r17, cả hai lần) |
+| Stack mặc định, `-Xint` (chỉ thông dịch), lần đầu và lần hai | 10.731 và 10.731 (r17) |
+| `-Xss256k`, lần đầu và lần hai | 2.420 và 3.950 (r14); 2.501 và 3.950 (r17) |
 
-Lần thứ hai sâu gần gấp ba vì lúc đó method đã được JIT biên dịch, và frame của mã đã biên dịch nhỏ hơn frame của trình thông dịch. Vậy "stack chứa được bao nhiêu tầng" không phải một hằng số: nó phụ thuộc kích thước frame và trạng thái JIT. Lab cũng cho thấy `StackOverflowError` bắt được và thread dùng tiếp được, nhưng đó không phải cách chữa: lỗi gần như luôn là đệ quy không có điểm dừng (hai bean gọi vòng nhau, `toString`/`equals`/`hashCode` của hai entity tham chiếu lẫn nhau, serializer JSON gặp vòng tham chiếu).
+Khi có JIT, lần thứ hai luôn sâu hơn, nhưng mức tăng đổi theo lần chạy: gần gấp ba ở r14, chỉ khoảng 5% ở r17. Với `-Xint`, độ sâu chỉ còn khoảng một nửa và hai lần như nhau. Điều đó cho thấy trạng thái JIT ảnh hưởng độ sâu: frame của mã đã biên dịch nhỏ hơn frame của trình thông dịch. Vì sao mức tăng ở lần hai khác nhau giữa các lần chạy (method được biên dịch lúc nào, ở tầng nào) thì lab chưa tách được. Vậy "stack chứa được bao nhiêu tầng" không phải một hằng số: nó phụ thuộc kích thước frame và trạng thái JIT. Lab cũng cho thấy `StackOverflowError` bắt được và thread dùng tiếp được, nhưng đó không phải cách chữa: lỗi gần như luôn là đệ quy không có điểm dừng (hai bean gọi vòng nhau, `toString`/`equals`/`hashCode` của hai entity tham chiếu lẫn nhau, serializer JSON gặp vòng tham chiếu).
 
 <span id="how-noclassdeffounderror-vs-classnotfoundexception"></span>
 <span id="compare-noclassdeffounderror-vs-classnotfoundexception"></span>
@@ -171,6 +175,8 @@ Lab J25 ném `AssertionError` từ ba cách chạy tác vụ bất đồng bộ,
 | `CompletableFuture.runAsync(...)` | 0 | `CompletableFuture` hoàn thành với lỗi; chỉ hiện nếu có `join()`, `exceptionally`, `whenComplete` |
 
 Một tác vụ nền gửi bằng `submit` mà không ai gọi `get()` sẽ thất bại **im lặng**, kể cả với `OutOfMemoryError`. Với tác vụ "bắn rồi quên", bọc thân tác vụ trong `try/catch (Throwable t)` để ghi log, hoặc gắn `whenComplete` ghi lỗi cho `CompletableFuture`.
+
+**Tác vụ định kỳ còn tệ hơn.** Với `scheduleAtFixedRate` và `scheduleWithFixedDelay` của [`ScheduledExecutorService`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ScheduledExecutorService.html), một lần ném lỗi **hủy mọi lần chạy sau**, và không có gì được ghi ra. Lab J25 (r17) cho một tác vụ chạy mỗi 20 ms ném lỗi ở lần thứ 3: trong 500 ms nó chạy đúng 3 lần rồi dừng hẳn, handler được gọi 0 lần; cùng tác vụ bọc `try/catch (Throwable)` chạy 26 lần. Đổi sang `execute()` không giúp gì ở đây, vì pool lập lịch luôn bọc tác vụ vào một `Future`. Cách chắc chắn: bắt `Throwable` bên trong thân tác vụ định kỳ và ghi log.
 
 <span id="when-khi-nao-uoc-phep-catch-error"></span>
 
@@ -248,7 +254,7 @@ Một tác vụ nền gửi bằng `submit` mà không ai gọi `get()` sẽ th�
 | Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
 |---|---|---|
 | Service vẫn trả health check nhưng một phần chức năng ngừng | Một thread chết vì OOM, JVM chạy tiếp | Tìm `OutOfMemoryError` trong log; thêm `ExitOnOutOfMemoryError` |
-| OOM dù `jstat` báo heap còn trống | Object humongous của G1 | Log GC có `Humongous regions`; kích thước object so với vùng |
+| OOM dù `jstat` báo heap còn trống | Object humongous của G1 | Log `-Xlog:gc+heap` có `Humongous regions`; kích thước object so với vùng |
 | `unable to create native thread` dù RAM còn | Giới hạn `pids`/`ulimit -u`, pool không trần | Đếm thread; kiểm giới hạn của container |
 | Hàng trăm dòng `NoClassDefFoundError: Could not initialize class X` | Khởi tạo tĩnh của X đã thất bại ở lần đầu | Tìm `ExceptionInInitializerError` đầu tiên |
 | `NoSuchMethodError` sau khi nâng cấp một thư viện | Hai phiên bản của một dependency | `mvn dependency:tree -Dverbose` |
@@ -262,19 +268,27 @@ Một tác vụ nền gửi bằng `submit` mà không ai gọi `get()` sẽ th�
 3. Log có 500 dòng `NoClassDefFoundError: Could not initialize class PriceConfig` nhưng file JAR có đủ class. Chuyện gì đã xảy ra, và tìm nguyên nhân ở đâu?
 4. Vì sao `NoSuchMethodError` có thể xuất hiện sau nhiều tuần chạy ổn định, chứ không phải lúc khởi động?
 5. Một tác vụ dọn dẹp gửi bằng `executor.submit(...)` đã ngừng chạy từ tuần trước mà log không có lỗi nào. Giải thích và sửa.
+6. **Dự đoán (chưa chạy trong lab):** chạy lại phần heap của lab J25 với mảng 1 MB, heap 32 MB, nhưng thêm `-XX:G1HeapRegionSize=4m`. Chứa được nhiều hơn hay ít hơn 15 MB? Ghi dự đoán trước khi đọc đáp án.
+7. **Phát biểu sai, hãy bác bỏ:** "Bắt `OutOfMemoryError` rồi cho service chạy tiếp làm hệ thống bền hơn."
+8. **Đổi một dữ kiện:** tác vụ ở câu 5 được gửi bằng `execute()` thay vì `submit()`. Lỗi có còn im lặng không? Và nếu đó là tác vụ định kỳ `scheduleAtFixedRate` thì sao?
+
+**Sai câu nào thì đọc lại:** câu 1 → §3 · câu 2 → §2.1 · câu 3 → §5.2 · câu 4 → §5.3 · câu 5 → §7 · câu 6 → §2.1 · câu 7 → §3, §8 · câu 8 → §7.
 
 ??? note "Đáp án"
     1. `OutOfMemoryError` chỉ ném trong thread đang cấp phát; thread đó chết, rác nó để lại được GC thu hồi, các thread khác chạy tiếp (lab J25). Với service, thread đã chết có thể là thread xử lý hàng đợi hay tác vụ định kỳ, trong khi health check vẫn trả lời "sống". `-XX:+ExitOnOutOfMemoryError` cho tiến trình thoát (mã 3) để được khởi động lại sạch.
     2. G1 với heap nhỏ dùng vùng 1 MB. Mảng 1 MB cộng header lớn hơn một vùng, là object humongous, nên chiếm trọn 2 vùng; gần nửa mỗi cặp vùng bị bỏ trống (lab J25: 15 MB của 32 MB; với mảng 256 KB chứa được 23 MB, Parallel GC chứa 28 MB).
     3. Khởi tạo tĩnh của `PriceConfig` đã ném exception ở lần dùng đầu tiên (`ExceptionInInitializerError`); JVM đánh dấu class ở trạng thái lỗi và mọi lần sau ném `NoClassDefFoundError` (JLS §12.4.2, lab J25). Tìm `ExceptionInInitializerError` đầu tiên trong log, cause của nó là lỗi thật, thường là cấu hình thiếu.
     4. JVM liên kết lời gọi method một cách lười, ở lần đầu dòng đó chạy. Nếu lúc chạy classpath có bản thư viện cũ thiếu method, chỉ đường code gọi method đó mới gãy (lab J25: `hello()` chạy, `hi()` gãy), và đường code hiếm có thể nhiều tuần mới chạy tới.
-    5. `submit` bọc mọi lỗi, kể cả `Error`, vào `Future`; không ai gọi `get()` nên lỗi không bao giờ hiện ra (lab J25: handler được gọi 0 lần). Sửa: bọc thân tác vụ bằng `try/catch (Throwable t)` ghi log, hoặc dùng `execute` để lỗi đi tới handler mặc định; với tác vụ định kỳ, thêm cảnh báo khi lần chạy thành công gần nhất đã quá lâu.
+    5. `submit` bọc mọi lỗi, kể cả `Error`, vào `Future`; không ai gọi `get()` nên lỗi không bao giờ hiện ra (lab J25: handler được gọi 0 lần). Sửa: bọc thân tác vụ bằng `try/catch (Throwable t)` ghi log, hoặc dùng `execute` để lỗi đi tới handler mặc định (chỉ trên pool thường, xem câu 8); với tác vụ định kỳ, thêm cảnh báo khi lần chạy thành công gần nhất đã quá lâu.
+    6. Nhiều hơn. Với vùng 4 MB, ngưỡng humongous là 2 MB, nên mảng 1 MB thành object bình thường và được xếp sát nhau thay vì mỗi mảng chiếm trọn 2 vùng. Kết quả nên gần trường hợp mảng 256 KB (23 MB) hoặc hơn, tùy phần G1 giữ cho young generation. Đây là suy luận từ quy tắc ở §2.1; lab chưa chạy cờ này.
+    7. Sai trong hầu hết trường hợp. OOM có thể ném ở bất kỳ lần cấp phát nào, kể cả giữa chừng một thao tác cập nhật nhiều object, nên trạng thái để lại có thể nửa vời: một khóa chưa nhả, một cấu trúc dữ liệu sửa dở. Thread bắt được lỗi chưa chắc là thread gây ra (§3), nên thủ phạm vẫn giữ bộ nhớ và lỗi lặp lại ở chỗ khác. Cách bền hơn là `-XX:+ExitOnOutOfMemoryError` kèm heap dump, để orchestrator khởi động lại từ trạng thái sạch; chỉ bắt OOM ở chỗ có thể bỏ trọn một việc cô lập (ví dụ từ chối một ảnh quá lớn trước khi cấp phát cho nó).
+    8. Với `execute()` trên một pool thường, lỗi không còn im lặng: thread của pool chết, handler mặc định in stack trace ra `System.err` (lab J25: handler được gọi 1 lần). Với tác vụ định kỳ thì vẫn im lặng: pool lập lịch bọc mọi tác vụ vào `Future`, và một lần lỗi hủy mọi lần chạy sau (lab J25, r17: dừng ở lần thứ 3). Bắt `Throwable` trong thân tác vụ là cách duy nhất chắc chắn.
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (bộ thu gom, kích thước vùng, cách gửi tác vụ, cờ JVM) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 14. Thử trên máy của bạn
 
-Lab đã chạy (lần chạy `t11-lab-2026-12-25-r14`):
+Lab đã chạy (lần chạy `t11-lab-2026-12-25-r14`; lần chạy r17 thêm `-Xlog:gc+init`, phép đối chứng `-Xint` cho `StackOverflowError` và chế độ `scheduled`):
 
 ```bash
 python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J25
@@ -285,7 +299,7 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 Tự thử thêm (chưa chạy trong lab): chạy chế độ `heap 1024` với `-XX:G1HeapRegionSize=4m` để thấy mảng 1 MB hết là humongous và heap chứa được nhiều hơn; và mở file `.hprof` bằng Eclipse MAT.
 
 !!! note "Java 11 khác gì"
-    Các thông báo OOM, `ExitOnOutOfMemoryError` (có từ 8u92), `HeapDumpOnOutOfMemoryError`, quy tắc khởi tạo tĩnh và liên kết lười đều có trên Java 11. Khác biệt đáng kể: chế độ metaspace của lab dùng hidden class (Java 15), trên 11 phải sinh class bằng classloader riêng; việc `NoClassDefFoundError` của lần thứ hai mang `ExceptionInInitializerError` làm cause, và kiểm tra GC overhead của G1, là hành vi của bản JDK 21 đã đo, chưa kiểm trên JDK 11.
+    Các thông báo OOM, `ExitOnOutOfMemoryError` (có từ 8u92), `HeapDumpOnOutOfMemoryError`, quy tắc khởi tạo tĩnh và liên kết lười đều có trên Java 11. Khác biệt đáng kể: chế độ metaspace của lab dùng hidden class (Java 15), trên 11 phải sinh class bằng classloader riêng; việc `NoClassDefFoundError` của lần thứ hai mang `ExceptionInInitializerError` làm cause, là hành vi của bản JDK 21 đã đo, chưa kiểm trên JDK 11. Kiểm tra GC overhead của G1 chỉ có từ 21.0.12 (đọc mã nguồn ở ba tag); G1 của JDK 11 không có, chỉ Parallel GC có.
 
 <span id="ghi-chu-chu-e-tiep-theo"></span>
 

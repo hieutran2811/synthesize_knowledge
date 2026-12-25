@@ -1,15 +1,17 @@
 ---
-title: "Java Testing – JUnit 5, Mockito, Integration Testing"
+title: "Java Testing – JUnit 6, Mockito, Integration Testing"
 topic: java
 level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "JUnit 6.1.3 (Jupiter API, giống JUnit 5 về cách viết), Mockito 5.24.0, AssertJ 3.27.7 (bản Spring Boot 4.2.1 quản lý); JUnit User Guide 6.1.3, javadoc Mockito 5.24.0, Spring Boot và Spring Framework reference (testing); HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J27 (run r16), J28 (dblab r5); khung \"Java 11 khác gì\""
-source_count: 14
+version_scope: "JUnit 6.1.3 (Jupiter API, giống JUnit 5 về cách viết), Mockito 5.24.0, AssertJ 3.27.7 (bản Spring Boot 4.2.1 quản lý); JUnit User Guide 6.1.3, ghi chú phát hành JUnit 6.0.0, javadoc Mockito 5.24.0, Spring Boot và Spring Framework reference (testing); JDK 21 (Temurin 21.0.12.1 trong image build của lab); số đo lab J27 (run r16; strict stubs chạy lại ở r17), J28 (dblab r5); khung \"Java 11 khác gì\""
+source_count: 15
 ---
 
-# Java Testing – JUnit 5, Mockito, Integration Testing
+# Java Testing – JUnit 6, Mockito, Integration Testing
+
+<span id="java-testing-junit-5-mockito-integration-testing"></span>
 
 > Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Object methods](object_methods.md), [Date/Time §6](datetime.md#6-mui-gio-mac-inh-va-vi-sao-khong-nen-phu-thuoc-vao-no) · Học tiếp: [Spring Data JPA](../data/spring_data_jpa.md), [Errors](errors.md).
 
@@ -46,7 +48,7 @@ Hình "kim tự tháp" (nhiều unit, ít đầu-cuối) là gợi ý về **chi
 
 ## 2. JUnit: kiến trúc và vòng đời
 
-JUnit gồm ba phần: **Platform** (nền để chạy test, mà IDE, Maven, Gradle gọi vào), **Jupiter** (API để viết test: `@Test`, `@BeforeEach`...) và các **engine** (Jupiter, hoặc Vintage cho test JUnit 4 cũ). JUnit 6 giữ nguyên API Jupiter của JUnit 5, nên code test viết như nhau; khác biệt chính là JUnit 6 cần Java 17 trở lên.
+JUnit gồm ba phần: **Platform** (nền để chạy test, mà IDE, Maven, Gradle gọi vào), **Jupiter** (API để viết test: `@Test`, `@BeforeEach`...) và các **engine** (Jupiter, hoặc Vintage cho test JUnit 4 cũ). JUnit 6 giữ nguyên API Jupiter của JUnit 5, nên code test viết như nhau. Những thay đổi cần biết khi nâng từ 5 lên 6 ([ghi chú phát hành 6.0.0](https://docs.junit.org/6.0.0/release-notes/)): cần Java 17 trở lên; Platform, Jupiter và Vintage dùng chung một số phiên bản (không còn Platform 1.x đi với Jupiter 5.x); các module dùng chú thích nullability của JSpecify; các API và hành vi đã deprecated ở 5.x bị gỡ, cùng `junit-platform-runner`; và engine **Vintage bị deprecated**: nó chỉ nên dùng tạm trong lúc chuyển test JUnit 4 sang Jupiter.
 
 <span id="12-core-annotations"></span>
 
@@ -102,19 +104,25 @@ Một mock là object giả: mọi method đều có mặt nhưng không làm g�
 | `Optional<String>` | `Optional.empty()` |
 | `Integer` | **0** (không phải `null`) |
 
-Mockito cố ý trả collection rỗng và `Optional.empty()` để code đang test không ném `NullPointerException` vì những thứ test không quan tâm. Mặt trái: một repository giả trả list rỗng làm code "chạy đúng" ở nhánh "không có dữ liệu", và test pass mà không hề kiểm nhánh chính. Kiểm xem test có thật sự đi qua dữ liệu bạn nghĩ không.
+Mockito cố ý trả collection rỗng và `Optional.empty()` để code đang test không ném `NullPointerException` vì những thứ test không quan tâm.
+
+!!! warning "Dễ nhầm"
+    "Quên stub thì mock sẽ ném lỗi, nên mình sẽ biết." Không: method chưa stub lặng lẽ trả giá trị rỗng (bảng trên), test vẫn chạy tiếp và có thể pass. Strict stubs (mục 3.2) chỉ bắt stub **thừa** hoặc gọi **sai tham số**, không bắt stub **thiếu**. Mặt trái: một repository giả trả list rỗng làm code "chạy đúng" ở nhánh "không có dữ liệu", và test pass mà không hề kiểm nhánh chính. Kiểm xem test có thật sự đi qua dữ liệu bạn nghĩ không.
 
 <span id="22-stubbing-when-then"></span>
 
 ### 3.2 Stub, và vì sao strict stubs làm test fail
 
-`when(repo.find(1)).thenReturn(order)` quy định mock trả gì cho đúng lời gọi đó. `MockitoExtension` bật **strict stubs** ([javadoc `Strictness`](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/quality/Strictness.html)): stub nào không được dùng thì test fail. Lab J27:
+`when(repo.find(1)).thenReturn(order)` quy định mock trả gì cho đúng lời gọi đó. `MockitoExtension` bật **strict stubs** ([javadoc `Strictness`](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/quality/Strictness.html)). Lab J27 (lần chạy r17), với `PriceClient` là một lớp "production" ở file riêng gọi `priceOf`:
 
-| Test | Kết quả (lab J27) |
+| Test | Kết quả (lab J27, r17) |
 |---|---|
-| Stub `priceOf("A")` rồi không gọi | fail, `UnnecessaryStubbingException` |
-| Stub `priceOf("A")` rồi gọi `priceOf("B")` | fail, `UnnecessaryStubbingException` (lời gọi `"B"` trả 0) |
-| Stub `priceOf("A")` rồi gọi `priceOf("A")` | pass |
+| Stub `priceOf("A")` rồi không gọi | fail ở cuối test, `UnnecessaryStubbingException` |
+| Stub `"A"`, code production (`PriceClient`, file khác) gọi `priceOf("B")` | fail **ngay tại lời gọi**, `PotentialStubbingProblem` |
+| Stub `"A"`, chính file test gọi `priceOf("B")` | lời gọi trả 0, rồi cuối test fail với `UnnecessaryStubbingException` |
+| Stub `"A"`, code production gọi `priceOf("A")` | pass |
+
+Dòng hai và ba khác nhau chỉ vì **chỗ viết lời gọi**. Mockito bỏ qua kiểm tra lệch tham số khi stub và lời gọi nằm trong cùng một file nguồn, vì cho rằng đó là code test cố ý gọi (lớp `DefaultStubbingLookupListener` của Mockito); khi đó lỗi chỉ lộ ra ở cuối như một stub thừa. Trong test thật, lời gọi đến từ code production, tức dòng hai: test fail ngay, với thông báo chỉ cả dòng stub lẫn dòng gọi. Lần chạy r16 chỉ có dạng gọi trong file test, nên chỉ thấy `UnnecessaryStubbingException`.
 
 Strict stubs bắt hai lỗi thật: stub thừa còn sót lại sau khi code đổi (test không còn kiểm điều nó tưởng là đang kiểm), và code gọi với tham số khác test nghĩ. Đừng tắt nó bằng `lenient()` cho cả lớp; nếu một stub thật sự chỉ dùng ở vài test, đặt nó trong các test đó.
 
@@ -205,7 +213,7 @@ Spring Boot có các **test slice** chỉ dựng phần context cần thiết ([
 | Annotation | Dựng gì | Ghi chú |
 |---|---|---|
 | `@WebMvcTest(OrderController.class)` | Một controller, MVC, `MockMvc` | Service thay bằng `@MockitoBean` |
-| `@DataJpaTest` | Entity, repository, `DataSource` | Mặc định: dùng database nhúng nếu có trên classpath, mỗi test **rollback** khi kết thúc |
+| `@DataJpaTest` | Entity, repository, `DataSource` | Mặc định: dùng database nhúng nếu có trên classpath, mỗi test **rollback** khi kết thúc. Từ Spring Boot 4, nó nằm trong module `spring-boot-data-jpa-test`, package `org.springframework.boot.data.jpa.test.autoconfigure`; dự án Boot 2, 3 import từ `org.springframework.boot.test.autoconfigure.orm.jpa` |
 | `@SpringBootTest` | Cả ứng dụng | Chậm nhất; dùng cho test tích hợp thật |
 
 Hai điều cần biết với `@DataJpaTest`:
@@ -233,6 +241,8 @@ class OrderRepositoryIT {
     static MSSQLServerContainer db = new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04").acceptLicense();
 }
 ```
+
+Với Testcontainers 2.x, lớp trên là `org.testcontainers.mssqlserver.MSSQLServerContainer` trong artifact `org.testcontainers:testcontainers-mssqlserver`, và không còn tham số generic. Lớp cũ `org.testcontainers.containers.MSSQLServerContainer<SELF>` vẫn còn trong bản 2.0.5 nhưng đã bị đánh dấu deprecated (tác giả kiểm bằng `javap` trên jar 2.0.5; lab chưa chạy Testcontainers).
 
 Dùng **đúng image và phiên bản** của production. Khởi động SQL Server mất vài giây tới vài chục giây, nên dùng chung một container cho cả bộ test: một lớp cơ sở có field `static` khởi động một lần (mẫu "singleton container"). Nhiều container (database cộng Kafka) thì khởi động song song. Lab của topic này không chạy Testcontainers (nó cần Docker bên trong container build); nó chạy SQL Server trực tiếp bằng `run_db_lab.py`, cùng ý tưởng: kiểm với database thật.
 
@@ -282,7 +292,8 @@ Dùng **đúng image và phiên bản** của production. Khởi động SQL Ser
 | Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
 |---|---|---|
 | Test pass khi chạy riêng, fail khi chạy cả bộ (hoặc ngược lại) | Trạng thái `static` dùng chung, thứ tự chạy | Chạy với `MethodOrderer$Random` vài lần |
-| `UnnecessaryStubbingException` | Stub không được dùng, hoặc code gọi với tham số khác | Đọc dòng stub trong thông báo; so tham số thật |
+| `UnnecessaryStubbingException` | Stub không được dùng (kể cả khi chính file test gọi với tham số khác) | Đọc dòng stub trong thông báo; so tham số thật |
+| `PotentialStubbingProblem` | Code production gọi mock với tham số khác stub | Thông báo có cả dòng stub và dòng gọi; sửa tham số, hoặc stub đúng giá trị code thật dùng |
 | Test xanh nhưng bug lọt qua | Mock trả rỗng, code đi nhánh "không có dữ liệu"; không assert kết quả | Mutation testing; thêm assert trên kết quả |
 | Cảnh báo `A Java agent has been loaded dynamically` | Mockito tự gắn agent trên JDK 21 | Cấu hình Mockito làm `-javaagent` trong Surefire |
 | Bộ test Spring chạy rất chậm | Nhiều cấu hình context khác nhau, mỗi cái khởi động lại | Đếm số lần context khởi động trong log; gom `@MockitoBean` |
@@ -296,19 +307,27 @@ Dùng **đúng image và phiên bản** của production. Khởi động SQL Ser
 3. Một test dùng mock repository chưa stub `findAll()`, và test vẫn pass. Mock đã trả gì, và test có thể đã bỏ sót điều gì?
 4. Vì sao strict stubs làm test fail khi một stub không được dùng, dù kết quả của test vẫn đúng?
 5. Một repository có truy vấn phân trang chạy đúng trong `@DataJpaTest` với H2 nhưng lỗi trên production SQL Server. Kể hai lý do có thể, và cách để bộ test bắt được lỗi này.
+6. **Dự đoán (chưa chạy trong lab):** trong lab J27, đặt `@MockitoSettings(strictness = Strictness.LENIENT)` cho lớp `StrictStubsTests`. Bốn test cho kết quả gì? Ghi dự đoán trước khi đọc đáp án.
+7. **Phát biểu sai, hãy bác bỏ:** "Coverage 100% nghĩa là bộ test đã đủ tốt."
+8. **Đổi một dữ kiện:** chạy `OrderDependentTests` của lab J27 với `@TestMethodOrder(MethodOrderer.Random.class)` thay vì thứ tự mặc định. Test phụ thuộc thứ tự pass hay fail?
+
+**Sai câu nào thì đọc lại:** câu 1 → §2.1 · câu 2 → §2.2 · câu 3 → §3.1 · câu 4 → §3.2 · câu 5 → §6, §7 · câu 6 → §3.2 · câu 7 → §10 · câu 8 → §2.2.
 
 ??? note "Đáp án"
     1. Field thường của lớp test bắt đầu mới ở mỗi test, nên một test không thể để lại dữ liệu cho test khác qua field (lab J27: `counter` lớn nhất là 1). Field `static` thuộc về lớp, không thuộc instance, nên nó sống qua mọi test của lớp; dữ liệu một test để lại làm test khác pass hay fail tùy thứ tự.
     2. Nếu chạy theo tên, người viết sẽ vô tình dựa vào thứ tự đó (đặt tên `a_`, `b_` để "setup" trước). Thứ tự cố ý không hiển nhiên nhưng tất định thì vẫn chạy lại được khi điều tra, mà không ai có lý do để dựa vào nó. Lab J27: test phụ thuộc thứ tự pass theo tên, fail theo thứ tự ngược.
     3. Mock trả list rỗng (lab J27). Code có thể đã đi nhánh "không có dữ liệu" và trả kết quả rỗng; nếu test không kiểm chính xác kết quả với dữ liệu thật, nhánh chính không hề được kiểm.
-    4. Stub không dùng nghĩa là test không còn kiểm điều người viết nghĩ: hoặc code đã đổi và không gọi phụ thuộc đó nữa, hoặc code gọi với tham số khác (lab J27: gọi `"B"` khi stub `"A"`, lời gọi trả 0). Strict stubs biến sự lệch đó thành một lần fail rõ ràng.
+    4. Stub không dùng nghĩa là test không còn kiểm điều người viết nghĩ: hoặc code đã đổi và không gọi phụ thuộc đó nữa, hoặc code gọi với tham số khác (lab J27, r17: code production gọi `"B"` khi stub `"A"` thì fail ngay tại lời gọi với `PotentialStubbingProblem`). Strict stubs biến sự lệch đó thành một lần fail rõ ràng.
     5. (a) Cú pháp phân trang và câu SQL của dialect H2 khác SQL Server (`OFFSET ... FETCH`, `TOP`), hoặc một hàm chỉ H2 có. (b) Kiểu dữ liệu và cách gửi tham số khác: chuỗi gửi dạng `nvarchar` làm mất index trên cột `varchar` của SQL Server (lab J12, L17). Cách bắt: chạy test repository trên SQL Server thật bằng Testcontainers với image của production.
+    6. Cả bốn pass. Ở chế độ `LENIENT`, Mockito không báo stub thừa và không kiểm lệch tham số: lời gọi `"B"` lặng lẽ trả 0 dù từ code production hay từ file test. Đó là lý do không nên tắt strict stubs cho cả lớp; nếu một stub thật sự chỉ dùng ở vài test, dùng `lenient()` cho riêng stub đó. (Suy luận từ javadoc `Strictness`; lab chưa chạy.)
+    7. Sai. Coverage chỉ đo dòng nào đã **chạy**, không đo dòng nào đã được **kiểm**: một test gọi method mà không có assert nào vẫn đẩy coverage lên 100%. Mutation testing (§10) đo đúng điều đó: sửa nhỏ code và xem có test nào fail không.
+    8. Lúc pass, lúc fail, tùy thứ tự rút ra ở mỗi lần chạy. Đó chính là mục đích: thứ tự ngẫu nhiên làm lộ phụ thuộc thứ tự mà thứ tự mặc định (tất định, `b > c > a` trong lab) có thể che mãi. JUnit ghi lại seed đã dùng, nên lần fail lặp lại được bằng cách đặt đúng seed đó. (Suy luận từ User Guide; lab chỉ chạy thứ tự theo tên, đảo tên và mặc định.)
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (chế độ strictness, chỗ viết lời gọi, thứ tự test, database của test) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 14. Thử trên máy của bạn
 
-Lab đã chạy (lần chạy `t11-lab-2026-12-25-r16`):
+Lab đã chạy (lần chạy `t11-lab-2026-12-25-r16`; strict stubs chạy lại ở r17 với lời gọi từ một lớp production ở file riêng):
 
 ```bash
 python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J27

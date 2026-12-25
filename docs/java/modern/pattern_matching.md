@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
 version_scope: "JLS SE 21 §14.11, §14.30, §15.20.2; JEP 361 (Java 14), 394 (16), 440 và 441 (21), 443 (preview 21), 456 (22); javac và HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J18, J19; khung \"Java 11 khác gì\""
-source_count: 13
+source_count: 15
 ---
 
 # Pattern Matching (Java 16 → 21)
@@ -56,7 +56,7 @@ if (shape instanceof Circle c) {
 }
 ```
 
-Biến `c` chỉ tồn tại ở những chỗ chắc chắn đã khớp. Luật đó dựa vào luồng điều khiển ([JLS §6.3.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-6.html#jls-6.3.1)), nên các dạng sau đều hợp lệ:
+Biến `c` chỉ tồn tại ở những chỗ chắc chắn đã khớp. Luật đó dựa vào luồng điều khiển ([JLS §6.3.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-6.html#jls-6.3.1) cho biểu thức, [§6.3.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-6.html#jls-6.3.2) cho câu lệnh như `if (!(x instanceof String s)) return;`), nên các dạng sau đều hợp lệ:
 
 ```java
 if (obj instanceof String s && !s.isEmpty()) { ... }   // vế phải của && chỉ chạy khi vế trái đúng
@@ -133,9 +133,9 @@ Dominated.java:6: error: this case label is dominated by a preceding case label
 
 Quy tắc thực dụng: nhãn cụ thể trước, nhãn tổng quát sau; nhãn có `when` trước nhãn cùng kiểu không có `when`.
 
-**2. `switch` với pattern phải đầy đủ**: mọi giá trị có thể có của biểu thức đều phải khớp một nhãn. Trên `Object` thì cần `default`; trên sealed interface thì đủ nhãn cho mọi lớp con là được ([Sealed classes §4](sealed_classes.md#4-switch-ay-u-trinh-bien-dich-em-ho-ban), lab J19 `SealedMissing.java`).
+**2. `switch` với pattern phải đầy đủ**: mọi giá trị có thể có của biểu thức đều phải khớp một nhãn. Trên `Object` thì cần `default` hoặc một nhãn bắt mọi giá trị như `case Object o`; trên sealed interface thì đủ nhãn cho mọi lớp con là được ([Sealed classes §4](sealed_classes.md#4-switch-ay-u-trinh-bien-dich-em-ho-ban), lab J19 `SealedMissing.java`).
 
-**3. Nhãn có `when` không tính vào tính đầy đủ.** Trình biên dịch không suy luận được nội dung điều kiện, nên `case Point p when p.x() > 0` cộng `case Point p when p.x() <= 0` vẫn chưa đủ: cần một nhãn `Point p` không điều kiện, hoặc `default`.
+**3. Nhãn có `when` không tính vào tính đầy đủ** (trừ trường hợp vô nghĩa khi điều kiện là hằng `true`). Trình biên dịch không suy luận được nội dung điều kiện, nên `case Point p when p.x() > 0` cộng `case Point p when p.x() <= 0` vẫn chưa đủ: cần một nhãn `Point p` không điều kiện, hoặc `default`.
 
 <span id="how-record-deconstruction-pattern-java-21"></span>
 <span id="deconstruction-voi-var"></span>
@@ -226,7 +226,7 @@ Ba chỗ dùng thường gặp: xử lý sự kiện miền (`switch` trên seal
 
 | Lựa chọn | Nguồn | Được gì | Mất gì |
 |---|---|---|---|
-| Phạm vi biến pattern theo luồng điều khiển | JLS §6.3.1 | Dùng được `!(x instanceof T t)` rồi return sớm | Luật phạm vi khó đoán hơn khối `{}` |
+| Phạm vi biến pattern theo luồng điều khiển | JLS §6.3.1, §6.3.2 | Dùng được `!(x instanceof T t)` rồi return sớm | Luật phạm vi khó đoán hơn khối `{}` |
 | `switch` pattern phải đầy đủ | JEP 441 | Không có nhánh bị quên lặng lẽ | Phải viết `default` khi switch trên kiểu mở |
 | Giữ `NullPointerException` khi không có `case null` | JEP 441 | Tương thích với `switch` cũ; `null` không lọt vào `default` | Phải nhớ viết `case null` khi `null` hợp lệ |
 | Kiểm tra dominance | JEP 441 | Nhãn chết là lỗi biên dịch (lab J19) | Thứ tự nhãn trở thành có nghĩa |
@@ -250,6 +250,10 @@ Ba chỗ dùng thường gặp: xử lý sự kiện miền (`switch` trên seal
 3. `if (!(obj instanceof String s)) return; s.length();` hợp lệ. Giải thích vì sao trình biên dịch cho dùng `s` ở dòng sau.
 4. Bạn có hai nhãn `case Point p when p.x() >= 0` và `case Point p when p.x() < 0`. Về toán thì đã đủ, vì sao javac vẫn báo thiếu?
 5. Một phát biểu sai: "pattern matching thay được hết đa hình". Khi nào method đa hình vẫn tốt hơn?
+6. **Dự đoán:** `switch (obj) { case String s -> "s"; case Object o -> "o"; }` không có `case null`, và `obj` là `null`. Kết quả là `"o"` hay một exception? Ghi dự đoán trước khi đọc đáp án.
+7. **Đổi một dữ kiện:** biên dịch một `switch` có `case String s ->` với `--release 17` thay vì 21. Kết quả ra sao?
+
+**Sai câu nào thì đọc lại:** câu 1 → §3.2 · câu 2 → §3.3 · câu 3 → §2 · câu 4 → §3.3 · câu 5 → §7 · câu 6 → §5 · câu 7 → §3.
 
 ??? note "Đáp án"
     1. Nhãn được thử theo thứ tự. Nhãn đầu là `Point(int x, int y) when x == y`: `Point(1, 2)` khớp hình dạng nhưng `when` sai, nên đi tiếp tới nhãn `Point(int x, int y)` không điều kiện.
@@ -257,8 +261,10 @@ Ba chỗ dùng thường gặp: xử lý sự kiện miền (`switch` trên seal
     3. Phạm vi biến pattern theo luồng điều khiển: nếu không khớp thì method đã `return`, nên ở dòng sau chắc chắn đã khớp và `s` đã có giá trị.
     4. Nhãn có `when` không tính vào tính đầy đủ, vì trình biên dịch không suy luận nội dung điều kiện. Thêm một nhãn `case Point p` không điều kiện (hoặc đổi nhãn thứ hai thành không điều kiện).
     5. Khi thao tác là bản chất của đối tượng và cây kế thừa còn mở: thêm loại mới chỉ cần thêm một lớp, không phải sửa mọi `switch`. `switch` hợp với thao tác nằm ngoài đối tượng trên một tập loại đóng.
+    6. `NullPointerException`. Một `switch` không có `case null` ném NPE khi giá trị là `null`, kể cả khi có nhãn bắt mọi giá trị như `case Object o`: nhãn đó không khớp `null` ([JEP 441](https://openjdk.org/jeps/441)). Lab J18 đo hành vi này trên sealed interface (§5). Muốn xử lý `null` thì thêm `case null` hoặc `case null, default`.
+    7. Lỗi biên dịch, đúng như lab J19 ghi: "patterns in switch statements are not supported in -source 17". Pattern trong `switch` chỉ chính thức từ Java 21; trên 17 nó là tính năng preview.
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (phiên bản Java, thứ tự nhãn, có hay không `when`, giá trị `null`) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 11. Thử trên máy của bạn
 

@@ -65,12 +65,38 @@ class ParserTests(unittest.TestCase):
             self.assertTrue((java / f"{name}.java").exists(), name)
         for rel in ["linkage/v1/Greeter.java", "linkage/v2/Greeter.java", "linkage/app/App.java", "libapp/pom.xml",
                     "libapp/src/main/java/lab/LogLab.java", "libapp/src/main/java/lab/TestLab.java",
+                    "libapp/src/main/java/lab/PriceService.java", "libapp/src/main/java/lab/PriceClient.java",
+                    "libapp/src/main/java/lab/tests/StrictStubsTests.java",
                     "springapp/pom.xml", "springapp/src/main/java/lab/SpringDataLab.java"]:
             self.assertTrue((lab.HERE / rel).exists(), rel)
         self.assertFalse((java / "Greeter.java").exists(), "linkage sources must stay out of labs/java (compiled as one unit)")
         for name in ["AsyncLab", "CharsetLab"]:          # must compile on JDK 11 too
             self.assertTrue((lab.JAVA11_DIR / f"{name}.java").exists(), name)
 
+
+    def _libapp_from_r17(self, j27_stdout=None):
+        import json
+        r = json.loads((ROOT / "artifacts" / "runs" / "t11-lab-2026-12-25-r17" / "result.json").read_text(encoding="utf-8"))["experiments"]
+        parts = {"J26": r["J26"]["stdout"], "J27": j27_stdout if j27_stdout is not None else r["J27"]["stdout"], "J27ERR": r["J27"]["stderr"]}
+        lab._LIBAPP["result"] = {"command": "", "exit": 0, "parts": parts, "stderr": "", "java_version": "", "image": ""}
+
+    def tearDown(self):
+        lab._LIBAPP.clear()
+
+    def test_j26_j27_checks_pass_on_measured_r17_output(self):
+        self._libapp_from_r17()
+        for name, fn in (("J26", lab.j26), ("J27", lab.j27)):
+            failed = [k for k, ok in fn()["checks"].items() if not ok]
+            self.assertEqual(failed, [], name)
+
+    def test_j27_detects_mismatch_reported_only_as_unnecessary_stubbing(self):
+        import json
+        r = json.loads((ROOT / "artifacts" / "runs" / "t11-lab-2026-12-25-r17" / "result.json").read_text(encoding="utf-8"))["experiments"]
+        self._libapp_from_r17(r["J27"]["stdout"].replace("PotentialStubbingProblem", "UnnecessaryStubbingException"))
+        self.assertFalse(lab.j27()["checks"]["other_argument_from_production_code_is_potential_stubbing_problem"])
+
+    def test_results_replace_the_repository_path(self):
+        self.assertEqual(lab.REPO, ROOT)
 
     def test_compile_fail_fixtures_exist_and_stay_out_of_the_compiled_folder(self):
         """J19 compiles each fixture alone; one inside labs/java would break the javac step of every experiment."""

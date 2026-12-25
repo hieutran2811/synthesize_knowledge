@@ -5,8 +5,8 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "JLS SE 21 §8.1.1.2, §9.1.1.4, §14.11.1.1; JEP 409 (Java 17), JEP 441 (Java 21); javac và HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J18, J19; khung \"Java 11 khác gì\""
-source_count: 6
+version_scope: "JLS SE 21 §8.1.1.2, §8.1.6, §9.1.1.4, §9.1.4, §14.11.1.1; JEP 409 (Java 17), JEP 441 (Java 21); javac và HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J18, J19; khung \"Java 11 khác gì\""
+source_count: 8
 ---
 
 # Sealed Classes & Interfaces (Java 17)
@@ -51,7 +51,7 @@ JEP 409 nêu ba mục tiêu: cho tác giả kiểm soát code nào chịu trách
 ## 2. Quy tắc: `permits` và ba lựa chọn cho lớp con
 
 - **`permits`** liệt kê lớp con được phép. Nếu mọi lớp con nằm cùng file với lớp sealed, có thể bỏ `permits`; trình biên dịch tự suy ra.
-- Lớp con phải ở **cùng module** với lớp sealed; nếu chương trình không dùng module (unnamed module, trường hợp phổ biến), thì phải **cùng package** ([JLS §8.1.1.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.1.2)).
+- Lớp con phải ở **cùng module** với lớp sealed; nếu chương trình không dùng module (unnamed module, trường hợp phổ biến), thì phải **cùng package** ([JLS §8.1.6](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.6) cho class, [§9.1.4](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html#jls-9.1.4) cho interface).
 - Mỗi lớp con phải chọn **một trong ba**:
 
 | Lớp con khai báo | Nghĩa | Dùng khi |
@@ -122,7 +122,7 @@ SealedMissing.java:8: error: the switch expression does not cover all possible i
 
 - **`null` vẫn ném lỗi.** Lab J18: `area(null)` ném `NullPointerException`. Đầy đủ theo kiểu không bao gồm `null`; muốn xử lý thì thêm `case null` ([Pattern matching §5](pattern_matching.md#5-null-trong-switch)).
 - **Biên dịch riêng lẻ.** Nếu thư viện chứa `Shape` thêm `Triangle` mà code chứa `switch` không được biên dịch lại, giá trị `Triangle` không khớp nhãn nào và `switch` ném `MatchException` lúc chạy (theo JEP 441; lab chưa thử trường hợp này). Thêm lớp con vào một sealed interface công khai là thay đổi phá vỡ tương thích với người dùng thư viện.
-- **Điều kiện `when`** làm trình biên dịch không tính nhãn đó là phủ hết kiểu ([Pattern matching §3](pattern_matching.md#3-pattern-trong-switch-java-21)): `case Circle c when c.r() > 0` không thay được `case Circle c`.
+- **Điều kiện `when`** làm trình biên dịch không tính nhãn đó là phủ hết kiểu (trừ trường hợp vô nghĩa khi điều kiện là hằng `true`) ([Pattern matching §3](pattern_matching.md#3-pattern-trong-switch-java-21)): `case Circle c when c.r() > 0` không thay được `case Circle c`.
 
 <span id="how-sealed-voi-visitor-pattern-hien-ai-hon"></span>
 
@@ -157,7 +157,7 @@ Trước Java 17, cách để có "xử lý đủ mọi loại" là mẫu Visito
 |---|---|---|---|
 | Danh sách lớp con khai báo ở lớp cha | JEP 409 mục tiêu 1, 2 | Đọc một chỗ là biết mọi lớp con | Lớp cha phải biết lớp con (phụ thuộc hai chiều trong cùng package/module) |
 | Lớp con bắt buộc chọn `final`/`sealed`/`non-sealed` | JLS §8.1.1.2 | Không có lớp con "vô tình mở" làm hỏng kiểm tra đầy đủ | Thêm một từ khóa phải nghĩ |
-| Cùng module hoặc cùng package | JLS §8.1.1.2 | Danh sách đóng được kiểm tra lúc biên dịch | Không tách lớp con ra thư viện khác được |
+| Cùng module hoặc cùng package | JLS §8.1.6, §9.1.4 | Danh sách đóng được kiểm tra lúc biên dịch | Không tách lớp con ra thư viện khác được |
 | Kiểm tra đầy đủ của `switch` | JEP 409 mục tiêu 3, JEP 441 | Thêm loại mới thành lỗi biên dịch (lab J19) | Với biên dịch riêng lẻ, sai lệch chỉ lộ ra lúc chạy (`MatchException`) |
 
 <span id="real-world-usage-production"></span>
@@ -184,6 +184,10 @@ Ba mẫu dùng thực tế: kết quả gọi dịch vụ ngoài (`Success`, `Cl
 3. Khi nào chọn `enum`, khi nào chọn sealed interface với record?
 4. `non-sealed` làm mất gì?
 5. Một phát biểu sai: "switch đầy đủ trên sealed thì không bao giờ ném exception". Chỉ ra hai trường hợp.
+6. **Dự đoán (chưa chạy trong lab):** `Square` là lớp con `non-sealed` của `Shape`, và một đội khác viết `class Cube extends Square`. Một `switch` chỉ có `case Circle c` và `case Square s` có biên dịch được không, và một `Cube` rơi vào nhánh nào? Ghi dự đoán trước khi đọc đáp án.
+7. **Đổi một dữ kiện:** chuyển `Circle` sang một package khác với `Shape`, trong một chương trình không dùng module. Chuyện gì xảy ra?
+
+**Sai câu nào thì đọc lại:** câu 1 → §4 · câu 2 → §4 · câu 3 → §6 · câu 4 → §2 · câu 5 → §4 · câu 6 → §2, §4 · câu 7 → §2.
 
 ??? note "Đáp án"
     1. Trình biên dịch biết đủ danh sách lớp con của sealed interface, nên kiểm được mọi nhánh đã có nhãn. Với interface thường, bất kỳ class nào cũng có thể cài nó, kể cả class viết sau này, nên không thể đủ nếu thiếu `default`.
@@ -191,8 +195,10 @@ Ba mẫu dùng thực tế: kết quả gọi dịch vụ ngoài (`Success`, `Cl
     3. `enum` khi các giá trị không mang dữ liệu riêng; sealed với record khi mỗi loại mang dữ liệu khác nhau.
     4. Nhánh `non-sealed` mở cho ai cũng kế thừa, nên trình biên dịch không còn biết hết các loại trong nhánh đó; `switch` phải có nhãn bắt cả nhánh.
     5. `null` khi không có `case null` (lab J18: `NullPointerException`), và `MatchException` khi có lớp con mới mà code chưa biên dịch lại. Thêm nữa: accessor của record hay điều kiện `when` có thể tự ném exception.
+    6. Biên dịch được, và `Cube` vào nhánh `case Square s`. Nhãn `Square s` khớp mọi object là `Square`, kể cả lớp con của nó, nên nó phủ trọn nhánh `non-sealed` dù trình biên dịch không biết `Cube` tồn tại. Cái mất là độ chi tiết: muốn xử lý `Cube` riêng thì phải tự thêm nhãn `case Cube c` **trước** `case Square s`, và trình biên dịch sẽ không nhắc bạn. (Suy luận từ luật ở §2 và §4; lab chưa chạy.)
+    7. Lỗi biên dịch: ngoài module có tên, lớp con được phép phải cùng package với lớp sealed ([JLS §8.1.6](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.6)). Muốn tách package thì phải đưa cả nhóm vào một module có tên. (Suy luận từ đặc tả; lab J19 chưa có ca này.)
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (thêm lớp con, `non-sealed` hay `final`, có hay không `default`) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 10. Thử trên máy của bạn
 

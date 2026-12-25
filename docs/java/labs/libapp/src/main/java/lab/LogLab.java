@@ -31,6 +31,17 @@ public class LogLab {
         }
     }
 
+    // AsyncAppender does not count what it drops. isDiscardable is asked only when less than discardingThreshold of the queue
+    // is free, so counting its "true" answers counts the events dropped by the threshold (not those lost to a full queue).
+    static final class CountingAsyncAppender extends AsyncAppender {
+        final AtomicInteger discarded = new AtomicInteger();
+        @Override protected boolean isDiscardable(ILoggingEvent e) {
+            boolean d = super.isDiscardable(e);
+            if (d) discarded.incrementAndGet();
+            return d;
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         LoggerContext ctx = (LoggerContext) LoggerFactory.getILoggerFactory();
         Logger root = ctx.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
@@ -82,14 +93,16 @@ public class LogLab {
         System.out.println(sb);
 
         // 3. AsyncAppender in front of a slow appender: 2,000 INFO then 20 WARN as fast as possible.
-        for (String cfg : new String[]{"default", "discardingThreshold0", "neverBlock"}) {
-            Logger l = ctx.getLogger("lab.async." + cfg);
+        // A warm-up pass first (not reported), then two rounds with the configurations in different orders.
+        String[][] plan = {{"warmup"}, {"default", "discardingThreshold0", "neverBlock"}, {"neverBlock", "discardingThreshold0", "default"}};
+        for (int round = 0; round < plan.length; round++) for (String cfg : plan[round]) {
+            Logger l = ctx.getLogger("lab.async." + cfg + "." + round);
             l.setAdditive(false);
             l.setLevel(Level.INFO);
             SlowAppender slow = new SlowAppender();
             slow.setContext(ctx);
             slow.start();
-            AsyncAppender async = new AsyncAppender();
+            CountingAsyncAppender async = new CountingAsyncAppender();
             async.setContext(ctx);
             if (cfg.equals("discardingThreshold0")) async.setDiscardingThreshold(0);
             if (cfg.equals("neverBlock")) async.setNeverBlock(true);
@@ -102,8 +115,11 @@ public class LogLab {
             for (int i = 0; i < 20; i++) l.warn("warn {}", i);
             long callerMs = (System.nanoTime() - t0) / 1_000_000;
             async.stop();                                   // waits for the queue to drain (maxFlushTime)
-            System.out.println("async|config=" + cfg + "|queue_size=" + async.getQueueSize() + "|caller_ms=" + callerMs
-                    + "|info_sent=2000|info_written=" + slow.info.get() + "|warn_sent=20|warn_written=" + slow.warn.get());
+            if (round == 0) continue;
+            int written = slow.info.get() + slow.warn.get();
+            System.out.println("async|round=" + round + "|config=" + cfg + "|queue_size=" + async.getQueueSize() + "|caller_ms=" + callerMs
+                    + "|info_sent=2000|info_written=" + slow.info.get() + "|warn_sent=20|warn_written=" + slow.warn.get()
+                    + "|discarded_by_threshold=" + async.discarded.get() + "|lost_other=" + (2020 - written - async.discarded.get()));
         }
 
         // 4. MDC is per thread.

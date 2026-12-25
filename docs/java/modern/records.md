@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
 version_scope: "JLS SE 21 §8.10; JEP 395 (Java 16); javadoc java.lang.Record và Java Object Serialization Specification SE 21; javac và HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J18, J19; khung \"Java 11 khác gì\""
-source_count: 8
+source_count: 9
 ---
 
 # Records (Java 16)
@@ -69,12 +69,15 @@ record Range(int lo, int hi) {
 }
 record Email(String value) {
     Email {
-        value = value.strip().toLowerCase();  // chuẩn hóa: gán lại tham số, field nhận giá trị mới
+        value = value.strip().toLowerCase(Locale.ROOT);  // chuẩn hóa: gán lại tham số, field nhận giá trị mới
     }
 }
 ```
 
 Lab J18: `new Range(5, 1)` ném `IllegalArgumentException: lo > hi: 5 > 1`. Vì mọi đường tạo record đều đi qua constructor chuẩn, một `Range` sai không bao giờ tồn tại.
+
+!!! warning "Dễ nhầm"
+    "Trong compact constructor, gán `this.value = ...` để chuẩn hóa." Đó là lỗi biên dịch: compact constructor không được gán field ([JLS §8.10.4](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.10.4)); field được gán tự động bằng giá trị của tham số ở cuối constructor. Muốn chuẩn hóa thì gán lại **tham số**, như `Email` ở trên. Và chuẩn hóa chữ thường luôn truyền `Locale.ROOT`, vì `toLowerCase()` không tham số phụ thuộc locale của máy ([String §5.3](../core/strings.md#53-chu-hoa-phu-thuoc-ngon-ngu)).
 
 Constructor khác (không chuẩn) được phép, nhưng phải gọi sang constructor chuẩn bằng `this(...)`:
 
@@ -130,7 +133,7 @@ Với class thường, giải tuần tự hóa (`ObjectInputStream`) tạo objec
 record_serial|ctor_calls_write_then_read=2|back=Range[lo=1, hi=5]
 ```
 
-Một lần khi tạo `new Range(1, 5)` để ghi, một lần khi đọc lại: giải tuần tự hóa đã chạy kiểm tra `lo <= hi`. Một luồng byte chứa `lo > hi` sẽ bị từ chối bằng chính `IllegalArgumentException` đó. (Lab chưa thử luồng byte giả mạo; kết luận dựa trên đặc tả và số lần constructor chạy.)
+Một lần khi tạo `new Range(1, 5)` để ghi, một lần khi đọc lại: giải tuần tự hóa đã chạy kiểm tra `lo <= hi`. Một luồng byte chứa `lo > hi` sẽ bị từ chối: constructor ném `IllegalArgumentException`, và `readObject` bọc nó lại, ném `InvalidObjectException` với nguyên nhân (cause) là exception đó (mã nguồn `ObjectInputStream.readRecord`, tag jdk-21.0.13+9). (Lab chưa thử luồng byte giả mạo; kết luận dựa trên đặc tả và số lần constructor chạy.)
 
 Đây là một lý do để chọn record cho dữ liệu đi qua serialization, dù chính serialization Java nên tránh khi có lựa chọn khác như JSON ([Serialization](../core/serialization.md)).
 
@@ -157,7 +160,7 @@ Chi tiết ở [Pattern matching §4](pattern_matching.md#4-record-pattern-mo-re
 |---|---|---|---|
 | Là một phần của ngôn ngữ | Có (Java 16+) | Có | Không, cần annotation processor |
 | Bất biến | Nông, bắt buộc | Tùy bạn | `@Value`: nông; `@Data`: có setter |
-| Kế thừa | Không | Có | Có |
+| Kế thừa | Không | Có | `@Value`: không (class thành `final`); `@Data`: có |
 | Field ngoài thành phần | Không | Có | Có |
 | Giải tuần tự hóa qua constructor | Có (§4) | Không | Không |
 | Dùng được trong record pattern | Có | Không | Không |
@@ -197,6 +200,10 @@ Chi tiết ở [Pattern matching §4](pattern_matching.md#4-record-pattern-mo-re
 3. Vì sao record an toàn hơn class thường khi giải tuần tự hóa?
 4. Đồng nghiệp muốn đổi entity `Customer` sang record cho gọn. Bạn trả lời gì?
 5. Một phát biểu sai: "record là bất biến, nên chia sẻ giữa các thread thoải mái". Đúng tới đâu?
+6. **Dự đoán:** với `record Money(BigDecimal amount)`, `new Money(new BigDecimal("1.0")).equals(new Money(new BigDecimal("1.00")))` trả gì? Ghi dự đoán trước khi đọc đáp án.
+7. **Đổi một dữ kiện:** đổi thành phần của `Tags` từ `String[]` sang `List<String>`, nhưng compact constructor không sao chép (record giữ đúng list được truyền vào). `equals` giữa hai `Tags` cùng nội dung giờ trả gì, và người ngoài còn sửa được record không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §3 · câu 3 → §4 · câu 4 → §6 · câu 5 → §3 · câu 6 → §1, §3 · câu 7 → §2, §3.
 
 ??? note "Đáp án"
     1. Hai field `private final`, constructor chuẩn, hai accessor `x()` và `y()`, `equals`/`hashCode` theo mọi thành phần, `toString` dạng `Point[x=1, y=2]`; ngoài ra record ngầm `final` và kế thừa `Record` (lab J18).
@@ -204,8 +211,10 @@ Chi tiết ở [Pattern matching §4](pattern_matching.md#4-record-pattern-mo-re
     3. Đặc tả serialization quy định record được tạo bằng constructor chuẩn khi đọc, nên kiểm tra trong compact constructor vẫn chạy (lab J18: constructor chạy 2 lần quanh một lần ghi rồi đọc). Class thường được tạo không qua constructor.
     4. Không được: Jakarta Persistence yêu cầu entity có constructor không tham số, không `final`, field persistent không `final`; record vi phạm cả ba. Giữ entity là class, dùng record cho DTO hoặc kết quả truy vấn chỉ đọc.
     5. Đúng với các field của record: chúng `final`, nên một record được tạo xong rồi công bố cho thread khác thấy đủ giá trị ([Java Memory Model §6](../jvm/java_memory_model.md#6-field-final)). Nhưng bất biến chỉ nông: nếu thành phần là `ArrayList` hay mảng, các thread vẫn có thể sửa và đọc chung object đó mà không có đồng bộ.
+    6. `false`. `equals` của record gọi `equals` của từng thành phần, và `BigDecimal.equals` so cả giá trị lẫn số chữ số thập phân (scale): lab J21 đo `1.0` và `1.00` cho `equals` là `false` dù `compareTo` bằng 0 ([Object methods §4.2](../core/object_methods.md#42-nhat-quan-voi-equals)). Record không "thông minh" hơn thành phần của nó. Muốn so theo giá trị, chuẩn hóa trong compact constructor (`amount = amount.stripTrailingZeros()`) hoặc lưu số nguyên theo đơn vị nhỏ nhất. (Suy luận từ lab J21; chưa chạy với record.)
+    7. `equals` trả `true`, vì `List.equals` so nội dung. Nhưng người ngoài vẫn sửa được: ai còn giữ list gốc gọi `add` là record đổi theo, và `hashCode` của record đổi theo, nên một `Tags` nằm trong `HashSet` có thể "biến mất" ([Object methods §3.2](../core/object_methods.md#32-khoa-bi-oi-sau-khi-a-vao-hashset)). Sửa: `values = List.copyOf(values);` trong compact constructor, vừa sao chép vừa cho list không sửa được.
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (kiểu của thành phần, có hay không sao chép, cách tạo object) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 10. Thử trên máy của bạn
 
@@ -218,7 +227,7 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 - **J18** in `equals`/`toString`, lỗi của compact constructor, hai bất ngờ với thành phần mảng, số lần constructor chạy quanh serialization, và thông tin reflection.
 - **J19** kiểm `RecordField.java` (field instance) và `RecordOn11.java` (biên dịch với `--release 11`).
 
-Tự thử thêm (chưa chạy trong lab): ghi một `Range(1, 5)` ra file, sửa byte của `hi` thành giá trị nhỏ hơn `lo`, rồi đọc lại để thấy `IllegalArgumentException`.
+Tự thử thêm (chưa chạy trong lab): ghi một `Range(1, 5)` ra file, sửa byte của `hi` thành giá trị nhỏ hơn `lo`, rồi đọc lại để thấy `InvalidObjectException` với cause là `IllegalArgumentException`.
 
 !!! note "Java 11 khác gì"
     Java 11 **không có** record: lab J19 biên dịch một record với `--release 11` và javac báo `records are not supported in -source 11`. Record là preview ở Java 14–15 và chính thức từ Java 16 ([JEP 395](https://openjdk.org/jeps/395)). Trên Java 11, viết class `final` với field `final` và tự sinh `equals`/`hashCode`/`toString` (IDE hoặc Lombok `@Value`); không có ngữ nghĩa giải tuần tự hóa qua constructor như §4.

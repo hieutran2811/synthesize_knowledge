@@ -56,6 +56,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
 JAVA_DIR = HERE / "java"
 COMPILE_FAIL_DIR = HERE / "compile_fail"   # each file must fail to compile (J19); compiled one by one
 JAVA11_DIR = HERE / "java11"      # programs that must also compile on JDK 11
@@ -374,8 +375,8 @@ def j13():
     script = ("for i in 1 2; do java -cp /tmp/c -Xms768m -Xmx768m GcLab 8 50000; done; echo ---DEFAULT---; "
               "for i in 1 2; do java -cp /tmp/c -Xms768m -Xmx768m -XX:StartFlightRecording=filename=/tmp/d$i.jfr,settings=default GcLab 8 50000 2>/dev/null; done; echo ---PROFILE---; "
               "for i in 1 2; do java -cp /tmp/c -Xms768m -Xmx768m -XX:StartFlightRecording=filename=/tmp/p$i.jfr,settings=profile GcLab 8 50000 2>/dev/null; done; echo ---ALLOC---; "
-              "jfr print --events jdk.ObjectAllocationSample /tmp/p1.jfr | grep -E 'objectClass' | sed -E 's/ *objectClass = //; s/ \(classLoader.*//' | sort | uniq -c | sort -rn | head -5; "
-              "echo ---EXEC---; jfr print --events jdk.ExecutionSample --stack-depth 1 /tmp/p1.jfr | grep -A1 'stackTrace = \[' | grep -vE 'stackTrace|--' | sed -E 's/ line:.*//; s/^ +//' | sort | uniq -c | sort -rn | head -5; "
+              r"jfr print --events jdk.ObjectAllocationSample /tmp/p1.jfr | grep -E 'objectClass' | sed -E 's/ *objectClass = //; s/ \(classLoader.*//' | sort | uniq -c | sort -rn | head -5; "
+              r"echo ---EXEC---; jfr print --events jdk.ExecutionSample --stack-depth 1 /tmp/p1.jfr | grep -A1 'stackTrace = \[' | grep -vE 'stackTrace|--' | sed -E 's/ line:.*//; s/^ +//' | sort | uniq -c | sort -rn | head -5; "
               "echo ---SIZE---; ls -l /tmp/d1.jfr /tmp/p1.jfr | awk '{print $5}'")
     r = run_java(JDK21, script)
     o = r["stdout"]
@@ -630,9 +631,10 @@ def j23():
     main, tzpart = (out.split("@@tz", 1) + [""])[:2]
     g = lambda k, t=main: (kv_lines(t, k) or [{}])[0]
     z, d, pd, wy, sf, si, pr = (g(k) for k in ("zone", "dst", "period_vs_duration", "week_year", "shared_formatter", "same_instant", "precision"))
+    wf = {x["locale"]: x for x in kv_lines(main, "week_fields")}
     ztz = g("zone", tzpart)
     res = {"run": r, "zone": z, "zone_with_tz_env": ztz, "dst": d, "period_vs_duration": pd, "week_year": wy, "shared_formatter": sf,
-           "same_instant": si, "precision": pr, "legacy_date": g("legacy_date"),
+           "same_instant": si, "precision": pr, "legacy_date": g("legacy_date"), "week_fields": wf,
            "checks": {
                "container_default_zone_is_utc": z.get("system_default") in ("Etc/UTC", "UTC", "GMT"),
                "tz_env_sets_default_zone": ztz.get("system_default") == "Asia/Ho_Chi_Minh",
@@ -642,6 +644,11 @@ def j23():
                "dst_day_has_23_hours": pd.get("hours_between_noon_and_next_noon") == 23,
                "month_end_is_clamped": pd.get("jan31_plus_1_month") == "2026-02-28",
                "YYYY_gives_next_year_in_late_december": str(wy.get("YYYY_US", "")).startswith("2027") and str(wy.get("yyyy", "")).startswith("2026"),
+               "uk_minimal_days_4_us_vi_1": wf.get("en-GB", {}).get("minimal_days") == 4 and wf.get("en-US", {}).get("minimal_days") == 1
+                   and wf.get("vi-VN", {}).get("minimal_days") == 1,
+               "YYYY_errs_the_other_way_under_uk": str(wf.get("en-GB", {}).get("dec28_2026", "")).startswith("2026")
+                   and str(wf.get("en-GB", {}).get("jan01_2027", "")).startswith("2026"),
+               "YYYY_matches_yyyy_mid_december": all(str(x.get("dec15_2026", "")).startswith("2026") for x in wf.values()) and len(wf) == 3,
                "shared_simpledateformat_corrupts": sf.get("simpledateformat_wrong", 0) + sf.get("simpledateformat_threw", 0) > 0,
                "shared_datetimeformatter_is_safe": sf.get("datetimeformatter_wrong") == 0,
                "hcm_was_utc_plus_8_in_1970": si.get("hcm_offset_1970") == "+08:00" and si.get("hcm_offset_2026") == "+07:00",
@@ -673,10 +680,14 @@ def j24():
             env = [] if loc == "default" else ["-e", "LANG=C", "-e", "LC_ALL=C"]
             c = ["run", "--rm", *LIMITS, *env, "-v", m11, "-w", "/lab11", image, "sh", "-c",
                  # javac without -encoding reads the source in the locale's charset (JDK 11 + LC_ALL=C: US-ASCII); record that, then build with UTF-8
-                 "mkdir -p /tmp/e /tmp/d; javac -d /tmp/e CharsetLab.java >/dev/null 2>&1; echo \"javac|default_encoding_exit=$?\"; "
+                 "mkdir -p /tmp/e /tmp/d; javac -d /tmp/e CharsetLab.java >/dev/null 2>/tmp/je; X=$?; "
+                 "E=$(grep -m1 -o 'unmappable character[^|=]*' /tmp/je | tr -d '|='); "
+                 "echo \"javac|default_encoding_exit=$X|first_error=$E\"; "
+                 "V=$(java -version 2>&1 | head -1 | tr -d '|=\\\"'); echo \"jver|version=$V\"; "
                  "javac -encoding UTF-8 -d /tmp/d CharsetLab.java && java -cp /tmp/d CharsetLab"]
             cc, co, ce = docker(c, 300)
-            cs[f"jdk{tag}_{loc}"] = {"exit": cc, **((kv_lines(co, "javac") or [{}])[0]), **((kv_lines(co, "charset") or [{}])[0]), "stderr": ce[-500:]}
+            cs[f"jdk{tag}_{loc}"] = {"exit": cc, **((kv_lines(co, "javac") or [{}])[0]), **((kv_lines(co, "jver") or [{}])[0]),
+                                     **((kv_lines(co, "charset") or [{}])[0]), "stderr": ce[-500:]}
     res = {"run": r, "read": kv_lines(main, "read"), "write": wr, "unflushed": un, "fd_leak": fl, "serial_filter": sfil, "direct": dr,
            "fd_limit": {"command": "docker " + " ".join(cmd), "exit": code, "cases": fdl, "stderr": ferr[-500:]}, "charset": cs,
            "checks": {
@@ -689,7 +700,8 @@ def j24():
                "closed_lines_survive_128_file_limit": fdl.get("close", {}).get("completed_calls") == 2000,
                "direct_memory_limit_equals_heap_max": any("limit: 67108864" in str(x.get("error", "")) for x in dr),
                "serial_filter_rejects_unlisted_class": sfil.get("second") == "rejected",
-               "jdk11_javac_without_encoding_fails_in_C_locale": cs.get("jdk11_C", {}).get("default_encoding_exit", 0) != 0,
+               "jdk11_javac_without_encoding_fails_in_C_locale": cs.get("jdk11_C", {}).get("default_encoding_exit", 0) != 0
+                   and "unmappable character" in str(cs.get("jdk11_C", {}).get("first_error", "")),
                "jdk21_javac_reads_utf8_in_C_locale": cs.get("jdk21_C", {}).get("default_encoding_exit") == 0,
                "jdk11_C_locale_default_is_ascii": cs.get("jdk11_C", {}).get("default_charset") == "US-ASCII" and cs["jdk11_C"].get("default_round_trip_equals") == "false",
                "jdk21_default_is_utf8_even_with_C_locale": cs.get("jdk21_C", {}).get("default_charset") == "UTF-8" and cs["jdk21_C"].get("read_back_as_utf8_equals") == "true",
@@ -714,7 +726,10 @@ def j25():
               "java -Xmx32m -XX:+ExitOnOutOfMemoryError ErrorLab heap 1024 >/dev/null 2>&1; echo \"exit_on_oom|exit=$?\"; "
               "java -Xmx32m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/d.hprof ErrorLab heap 1024 >/dev/null 2>&1; "
               "echo \"heap_dump|bytes=$(stat -c %s /tmp/d.hprof 2>/dev/null || echo 0)\"; "
-              "java ErrorLab init; java ErrorLab executor; java ErrorLab soe | sed 's/^soe|/soe|xss=default|/'; "
+              "java ErrorLab init; java ErrorLab executor; java ErrorLab scheduled; "
+              "java -Xmx32m -Xlog:gc+init ErrorLab heap 1024 | grep -i 'region size' | head -1 | tr -d '|=' | sed 's/^/g1_init|line=/'; "
+              "for i in 1 2; do java ErrorLab soe | sed \"s/^soe|/soe|xss=default|run=$i|/\"; done; "
+              "java -Xint ErrorLab soe | sed 's/^soe|/soe|xss=default_xint|/'; "
               "java -Xss256k ErrorLab soe | sed 's/^soe|/soe|xss=256k|/'")
     r = run_java(JDK21, script)
     out = r["stdout"]
@@ -739,9 +754,10 @@ def j25():
     g = lambda k: (kv_lines(out, k) or [{}])[0]
     thr = (kv_lines(tout, "oom") or [{}])[0]
     soe = {x.get("xss"): x for x in kv_lines(out, "soe") if "depth" in x}
+    sch, g1i = (kv_lines(out, "scheduled") or [{}])[0], (kv_lines(out, "g1_init") or [{}])[0]
     step = lambda tag, st: next((x for x in link.get(tag, []) if x.get("step") == st), {})
     res = {"run": r, "oom": ooms, "survive": g("survive"), "exit_on_oom": g("exit_on_oom"), "heap_dump": g("heap_dump"),
-           "init": g("init"), "executor": g("executor"), "soe": kv_lines(out, "soe"),
+           "init": g("init"), "executor": g("executor"), "scheduled": sch, "g1_init": g1i, "soe": kv_lines(out, "soe"),
            "threads": {"command": "docker " + " ".join(tcmd), "exit": tc, "result": thr, "stderr": terr[-800:]},
            "linkage": {"command": "docker " + " ".join(lcmd), "exit": lc, "cases": link, "stderr": lerr[-800:]},
            "checks": {
@@ -759,6 +775,9 @@ def j25():
                    and "NoClassDefFoundError:Could not initialize class" in g("init").get("second_access", ""),
                "submit_and_runAsync_swallow_errors_execute_does_not": g("executor").get("uncaught_after_submit") == 0
                    and g("executor").get("uncaught_after_execute") == 1 and g("executor").get("uncaught_after_runAsync") == 0,
+               "periodic_task_stops_silently_after_one_throw": sch.get("bare_done") == "true" and sch.get("bare_runs_in_500ms") == 3
+                   and sch.get("uncaught") == 0 and sch.get("guarded_runs_in_500ms", 0) > 10,
+               "g1_region_size_1m_for_32m_heap": "1M" in str(g1i.get("line", "")),
                "smaller_stack_lower_depth": soe.get("256k", {}).get("depth", 10**9) < soe.get("default", {}).get("depth", 0),
                "nosuchmethod_only_when_the_call_runs": step("v1", "hello").get("value") == "hello_from_v1" and "NoSuchMethodError" in step("v1", "hi").get("error", ""),
                "missing_class_is_noclassdeffound_forname_is_cnfe": "NoClassDefFoundError" in step("none", "hello").get("error", "")
@@ -779,7 +798,7 @@ def libapp_output():
     script = ("cp -r /src /tmp/app && cd /tmp/app && "
               "mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; "
               "CP='target/classes:target/dependency/*'; "
-              "echo @@J26; java -cp \"$CP\" lab.LogLab; echo @@J27; java -cp \"$CP\" lab.TestLab 2>/tmp/j27.err; echo @@J27ERR; cat /tmp/j27.err")
+              "echo @@JAVA; java -version 2>&1 | head -1; echo @@J26; java -cp \"$CP\" lab.LogLab; echo @@J27; java -cp \"$CP\" lab.TestLab 2>/tmp/j27.err; echo @@J27ERR; cat /tmp/j27.err")
     cmd = ["run", "--rm", *LIMITS, "-v", f"{M2_VOLUME}:/root/.m2", "-v", mount, BUILD_IMAGE, "sh", "-c", script]
     code, out, err = docker(cmd, 1800)
     parts = {}
@@ -787,6 +806,7 @@ def libapp_output():
         tag, _, body = chunk.partition("\n")
         parts[tag.strip()] = body
     _LIBAPP["result"] = {"command": "docker " + " ".join(cmd), "exit": code, "parts": parts, "stderr": err[-3000:],
+                         "java_version": parts.get("JAVA", "").strip(),
                          "image": docker(["image", "inspect", "--format", "{{index .RepoDigests 0}}", BUILD_IMAGE])[1].strip()}
     return _LIBAPP["result"]
 
@@ -798,10 +818,11 @@ def j26():
     out = lib["parts"].get("J26", "")
     g = lambda k: (kv_lines(out, k) or [{}])[0]
     dd = [x for x in kv_lines(out, "disabled_debug") if x["round"] > 0]
-    asy = {x["config"]: x for x in kv_lines(out, "async")}
+    asy_rows = kv_lines(out, "async")
+    by = lambda cfg: [x for x in asy_rows if x.get("config") == cfg]
     ex, mdc, dc = g("exception_logging"), g("mdc"), g("default_config")
     res = {"build": {k: v for k, v in lib.items() if k != "parts"}, "stdout": out, "default_config": dc, "disabled_debug": kv_lines(out, "disabled_debug"),
-           "exception_logging": ex, "async": asy, "mdc": mdc,
+           "exception_logging": ex, "async": asy_rows, "mdc": mdc,
            "checks": {
                "no_config_means_debug_to_console": dc.get("root_level") == "DEBUG" and dc.get("appenders") == "ConsoleAppender",
                "concat_allocates_even_when_disabled": bool(dd) and all(x["concat_bytes"] > 10 * x["calls"] for x in dd),
@@ -809,11 +830,13 @@ def j26():
                "placeholders_allocate_less_than_concat": bool(dd) and all(x["placeholders_bytes"] < x["concat_bytes"] for x in dd),
                "throwable_last_arg_keeps_stack_trace": ex.get("throwable_last_arg_has_stack_trace") == "true" and ex.get("concatenated_has_stack_trace") == "false"
                    and ex.get("message_only_has_stack_trace") == "false",
-               "default_async_drops_info_keeps_warn": asy.get("default", {}).get("info_written", 2000) < 2000 and asy.get("default", {}).get("warn_written") == 20,
-               "threshold_0_keeps_all_but_blocks_caller": asy.get("discardingThreshold0", {}).get("info_written") == 2000
-                   and asy.get("discardingThreshold0", {}).get("caller_ms", 0) > 5 * max(asy.get("default", {}).get("caller_ms", 1), 1),
-               "never_block_does_not_block_caller_and_drops_info": asy.get("neverBlock", {}).get("caller_ms", 10**9) < 100
-                   and asy.get("neverBlock", {}).get("info_written", 2000) < 2000,
+               "two_rounds_each_config": all(len(by(c)) == 2 for c in ("default", "discardingThreshold0", "neverBlock")),
+               "default_async_drops_info_keeps_warn": all(x["info_written"] < 2000 and x["warn_written"] == 20 for x in by("default")),
+               "drops_are_counted_by_threshold": all(x["discarded_by_threshold"] == 2000 - x["info_written"] and x["lost_other"] == 0
+                   for x in by("default") + by("neverBlock")),
+               "threshold_0_keeps_all_but_blocks_caller": all(x["info_written"] == 2000 and x["discarded_by_threshold"] == 0 for x in by("discardingThreshold0"))
+                   and min(x["caller_ms"] for x in by("discardingThreshold0")) > 5 * max([x["caller_ms"] for x in by("default")] + [1]),
+               "never_block_does_not_block_caller_and_drops_info": all(x["caller_ms"] < 100 and x["info_written"] < 2000 for x in by("neverBlock")),
                "fluent_suppliers_allocate_unlike_guard": bool(dd) and all(x["fluent_supplier_bytes"] > 100_000 and x["guarded_bytes"] < 10_000 for x in dd),
                "mdc_not_in_pool_thread": mdc.get("in_pool_thread") == "null",
                "mdc_leaks_to_next_task_when_not_cleared": mdc.get("leaked_to_next_task") == "alice",
@@ -844,7 +867,9 @@ def j27():
                "default_order_is_repeatable": dflt.get("default_repeatable") == "true",
                "new_instance_per_test_method": life.get("distinct_instances") == life.get("tests") == 3 and life.get("max_counter") == 1,
                "unused_stub_fails": "UnnecessaryStubbingException" in ss.get("unusedStub", ""),
-               "stub_with_other_argument_fails": ss.get("stubCalledWithOtherArgument", "").startswith("FAILED"),
+               "other_argument_from_production_code_is_potential_stubbing_problem": ss.get("otherArgumentCalledFromProductionCode", "") == "FAILED:PotentialStubbingProblem",
+               "other_argument_in_test_file_reported_as_unnecessary_stubbing": ss.get("otherArgumentCalledInTestFile", "") == "FAILED:UnnecessaryStubbingException"
+                   and ss.get("same_file_call_returned") == 0,
                "used_stub_passes": ss.get("stubUsed", "").startswith("SUCCESSFUL"),
                "three_rows_three_executions": par.get("executions") == 3 and par.get("all_successful") == "true",
                "mock_returns_empty_not_null_for_collections": md.get("string") == "null" and md.get("int") == 0 and md.get("list_empty") == "true"
@@ -895,6 +920,7 @@ def main():
     env = {"date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
            "docker": docker(["version", "--format", "{{.Server.Version}}"])[1].strip(),
            "images": {img: docker(["image", "inspect", "--format", "{{index .RepoDigests 0}}", img])[1].strip() for img in (JDK21, JDK11)},
+           "java_version": {img: docker(["run", "--rm", img, "java", "-version"])[2].strip().splitlines()[:3] for img in (JDK21, JDK11, BUILD_IMAGE)},
            "host_cpus": os.cpu_count(), "limits": LIMITS}
     result = {"environment": env, "experiments": {}}
     for k in only:
@@ -903,7 +929,9 @@ def main():
             result["experiments"][k] = EXPERIMENTS[k]()
         except Exception as e:      # keep the other experiments
             result["experiments"][k] = {"error": repr(e)}
-        (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+        # host paths are replaced by "<repo>" so a public repository does not record the local checkout location
+        text = json.dumps(result, ensure_ascii=False, indent=1).replace(REPO.as_posix(), "<repo>").replace(str(REPO), "<repo>")
+        (out / "result.json").write_text(text, encoding="utf-8", newline="\n")
     failed = [f"{k}.{c}" for k, v in result["experiments"].items() for c, ok in (v.get("checks") or {}).items() if not ok]
     errors = [k for k, v in result["experiments"].items() if "error" in v]
     print("checks failed:", failed or "none", "| errors:", errors or "none")

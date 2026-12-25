@@ -5,8 +5,8 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "SLF4J 2.0.20, Logback 1.6.8 (bản Spring Boot 4.2.1 quản lý); tài liệu SLF4J manual, Logback manual (configuration, appenders, MDC), Spring Boot reference (logging); HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J26 (run r16); khung \"Java 11 khác gì\""
-source_count: 7
+version_scope: "SLF4J 2.0.20, Logback 1.6.8 (bản Spring Boot 4.2.1 quản lý); tài liệu SLF4J manual, Logback manual (configuration, appenders, MDC), Spring Boot reference (logging); JDK 21 (Temurin 21.0.12.1 trong image build `maven:3.9-eclipse-temurin-21` của lab); số đo lab J26 (run r16); khung \"Java 11 khác gì\""
+source_count: 8
 ---
 
 # Logging – Java/Spring
@@ -22,7 +22,7 @@ source_count: 7
 3. Cấu hình `AsyncAppender` mà biết chính xác nó bỏ log nào khi quá tải.
 4. Gắn mã request vào mọi dòng log bằng MDC, kể cả khi việc chạy sang thread khác.
 
-Số đo lấy từ lab **J26** (`docs/java/labs/libapp/src/main/java/lab/LogLab.java`, SLF4J 2.0.20 + Logback 1.6.8, đúng bản Spring Boot 4.2.1 dùng), lần chạy `t11-lab-2026-12-25-r16`.
+Số đo lấy từ lab **J26** (`docs/java/labs/libapp/src/main/java/lab/LogLab.java`, SLF4J 2.0.20 + Logback 1.6.8, đúng bản Spring Boot 4.2.1 dùng), lần chạy `t11-lab-2026-12-25-r16`; phần `AsyncAppender` ở §6 lấy từ lần chạy r17 (có vòng khởi động, hai thứ tự cấu hình và bộ đếm sự kiện bị bỏ). Image build của lab chạy Temurin 21.0.12.1.
 
 <span id="1-logging-architecture-overview"></span>
 <span id="what-logging-facade-vs-implementation"></span>
@@ -71,7 +71,7 @@ Ba bài học:
 
 1. **Nối chuỗi thì luôn trả giá**, vì chuỗi được dựng **trước** khi gọi `debug`, tức trước khi logger kịp kiểm mức.
 2. **Placeholder `{}` không miễn phí khi tham số là kiểu nguyên thủy**: `id` (`int`) và `total` (`long`) phải đóng hộp thành `Integer` và `Long` để truyền vào `debug(String, Object, Object)`, mất khoảng 40 byte mỗi lời gọi. Với tham số đã là object (chuỗi, entity), placeholder gần như không tốn gì.
-3. **Lambda của API fluent cũng là object**: mỗi lambda có biến capture tạo một object mới, trừ khi JIT loại bỏ được ([Lambda](lambda.md)). Lab đo được từ 8 tới 32 byte mỗi lời gọi tùy lần chạy.
+3. **Lambda của API fluent cũng là object**: mỗi lambda có biến capture tạo một object mới, trừ khi escape analysis của JIT loại bỏ được ([Lambda §4.1](lambda.md#41-cai-gia-cap-phat-va-escape-analysis)). Con số dao động mạnh: 8 tới 32 byte mỗi lời gọi ở vòng 2 và 3, có vòng chỉ 0,8 MB cho cả triệu lời gọi (r16, vòng đầu) hay 3,7 MB (r17, vòng đầu), tùy JIT bỏ được bao nhiêu cấp phát lúc đó.
 
 Với log ở chỗ nóng (vòng lặp xử lý từng bản ghi, đường đi của mọi request), bọc bằng `isDebugEnabled()`. Ở các chỗ khác, `{}` là đủ và dễ đọc. Đừng bao giờ dùng `String.format` hay nối chuỗi trong câu log.
 
@@ -85,7 +85,7 @@ SLF4J coi tham số **cuối cùng** là exception nếu nó là `Throwable` và
 | `log.error("failed order 42: " + ex)` | không (chỉ có `toString()` của exception) |
 | `log.error("failed order {}: {}", 42, ex.getMessage())` | không |
 
-Hai cách sau ghi lại "có lỗi" nhưng xóa mất "lỗi ở đâu". Quy tắc: exception luôn là tham số cuối, không có placeholder cho nó.
+Hai cách sau ghi lại "có lỗi" nhưng xóa mất "lỗi ở đâu". Quy tắc: exception luôn là tham số cuối. Logback nhận tham số cuối là `Throwable` làm exception kể cả khi bạn có dành một `{}` cho nó, nhưng cách viết rõ nhất vẫn là đặt nó cuối và không kèm `{}`.
 
 <span id="3-logback-configuration"></span>
 <span id="how-logback-springxml-spring-boot"></span>
@@ -109,11 +109,19 @@ Cần nhiều hơn (appender riêng, cấu hình theo profile) thì dùng `logba
 ```xml
 <configuration>
   <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+  <property name="LOG_FILE" value="${LOG_FILE:-logs/app.log}"/>
+  <include resource="org/springframework/boot/logging/logback/file-appender.xml"/>  <!-- định nghĩa appender FILE -->
+  <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+    <queueSize>4096</queueSize>
+    <appender-ref ref="FILE"/>
+  </appender>
   <springProfile name="prod">
     <root level="INFO"><appender-ref ref="ASYNC_FILE"/></root>
   </springProfile>
 </configuration>
 ```
+
+(Cấu hình này chưa chạy trong lab; `file-appender.xml` là file Spring Boot cung cấp sẵn.)
 
 <span id="4-mdc-mapped-diagnostic-context"></span>
 <span id="what-mdc-la-gi"></span>
@@ -142,6 +150,9 @@ Quy tắc:
 - Khi chuyển việc sang thread khác, chép map MDC và đặt lại ở đầu tác vụ, xóa ở cuối. Spring có `TaskDecorator` cho executor để làm việc này một chỗ.
 - Với tracing (Micrometer Tracing, OpenTelemetry), trace id được đưa vào MDC tự động và truyền qua các executor được bọc; nên dùng nó thay vì tự làm.
 
+!!! warning "Dễ nhầm"
+    "Virtual thread nhẹ, tạo từ thread hiện tại, nên nó mang theo MDC." Không: MDC của Logback là dữ liệu riêng của từng thread, và một virtual thread mới bắt đầu với MDC rỗng (lab J26: `null` trong virtual thread, cũng như trong thread của pool). Chỉ cách chép tường minh mới mang giá trị sang (lab J26: `r-1` khi chép).
+
 <span id="5-structured-logging-json"></span>
 <span id="what-structured-logging-la-gi"></span>
 <span id="how-logstash-encoder-spring-boot"></span>
@@ -162,21 +173,25 @@ Ghi JSON ra **stdout** là cách phổ biến trong container: runtime của con
 
 Ghi log đồng bộ nghĩa là thread nghiệp vụ chờ đĩa hay mạng ghi xong. `AsyncAppender` đặt sự kiện log vào một hàng đợi và một thread riêng ghi ra. [Tài liệu Logback](https://logback.qos.ch/manual/appenders-async-sift.html) ghi ba mặc định quan trọng: hàng đợi có **256** chỗ; khi chỉ còn dưới **20%** chỗ trống, nó **bỏ** các sự kiện `TRACE`, `DEBUG` và `INFO`, chỉ giữ `WARN` và `ERROR`; và `neverBlock = false`, tức khi hàng đợi đầy hẳn thì thread gọi **bị chặn**.
 
-Lab J26 đặt `AsyncAppender` trước một appender chậm (1 ms mỗi sự kiện, như đĩa chậm hay endpoint log từ xa), rồi ghi thật nhanh 2.000 dòng `INFO` và 20 dòng `WARN`:
+Lab J26 đặt `AsyncAppender` trước một appender chậm (1 ms mỗi sự kiện, như đĩa chậm hay endpoint log từ xa), rồi ghi thật nhanh 2.000 dòng `INFO` và 20 dòng `WARN`. Lần chạy r17 chạy một vòng khởi động không tính, rồi hai vòng với thứ tự cấu hình đảo nhau, và đếm số sự kiện bị bỏ:
 
-| Cấu hình | Thread gọi mất (lab J26) | `INFO` được ghi | `WARN` được ghi |
-|---|---|---|---|
-| Mặc định | 4 ms | **414 / 2.000** | 20 / 20 |
-| `discardingThreshold = 0` | **1.573 ms** | 2.000 / 2.000 | 20 / 20 |
-| `neverBlock = true` | 0 ms | 207 / 2.000 | 20 / 20 |
+| Cấu hình | Thread gọi mất (lab J26, r17) | `INFO` được ghi | `WARN` được ghi | Bị bỏ do ngưỡng (đếm được) |
+|---|---|---|---|---|
+| Mặc định | 1 ms | **207 và 358** / 2.000 | 20 / 20 | 1.793 và 1.642 |
+| `neverBlock = true` | 0 ms | **317 và 256** / 2.000 | 20 / 20 | 1.683 và 1.744 |
+| `discardingThreshold = 0` | **1.633 và 1.656 ms** | 2.000 / 2.000 | 20 / 20 | 0 |
+
+**Vì sao "mặc định" và `neverBlock` giữ số `INFO` gần như nhau?** [Mã nguồn `AsyncAppenderBase`](https://github.com/qos-ch/logback/blob/v_1.6.8/logback-core/src/main/java/ch/qos/logback/core/AsyncAppenderBase.java) của Logback 1.6.8 làm hai bước theo thứ tự. Bước một: nếu hàng đợi đã dưới ngưỡng chỗ trống và sự kiện "bỏ được" (mức `INFO` trở xuống), bỏ ngay. Bước hai: đưa vào hàng đợi; `neverBlock` chỉ đổi bước này từ `put` (chờ khi đầy) sang `offer` (bỏ khi đầy). Vậy việc bỏ `INFO` xảy ra trước khi `neverBlock` có tác dụng, và bộ đếm của lab cho thấy mọi dòng mất ở cả hai cấu hình đều do ngưỡng, không dòng nào mất vì hàng đợi đầy hẳn. Số `INFO` giữ được phụ thuộc thread nền kịp rút bao nhiêu khỏi hàng đợi trong lúc bùng tải; nó rút cả mẻ một lần (`drainTo`), nên con số nhảy theo thời điểm. Lần chạy r16 (không khởi động trước, thứ tự cố định) cho 414 với mặc định và 207 với `neverBlock`: khác nhau vì thời điểm, không vì cấu hình.
 
 Đây là một đánh đổi, không có cấu hình "đúng" cho mọi trường hợp:
 
-- **Mặc định:** ứng dụng nhanh, nhưng khi bùng tải thì gần 80% log `INFO` biến mất, đúng lúc bạn cần log nhất để điều tra.
-- **Không bỏ (`discardingThreshold = 0`):** đủ log, nhưng thread nghiệp vụ chậm theo tốc độ ghi log (lab: gần 1,6 giây).
-- **`neverBlock = true`:** không bao giờ chặn; khi hàng đợi đầy thì bỏ cả `WARN` và `ERROR` (lab lần này không mất `WARN` vì hàng đợi chưa đầy hẳn lúc chúng tới).
+- **Mặc định:** ứng dụng nhanh, nhưng khi bùng tải thì phần lớn log `INFO` biến mất (lab: 80–90%), đúng lúc bạn cần log nhất để điều tra.
+- **Không bỏ (`discardingThreshold = 0`):** đủ log, nhưng thread nghiệp vụ chậm theo tốc độ ghi log (lab: hơn 1,6 giây).
+- **`neverBlock = true`:** không làm `INFO` được giữ nhiều hơn; nó chỉ quyết định chuyện gì xảy ra khi hàng đợi **đầy hẳn**: không chặn, và bỏ cả `WARN`, `ERROR` (lab lần này không mất `WARN` vì hàng đợi chưa đầy hẳn lúc chúng tới).
 
-Với log nghiệp vụ cần giữ (kiểm toán, giao dịch tiền), đừng dựa vào log văn bản đi qua `AsyncAppender` mặc định: ghi vào database hay hàng đợi tin nhắn có bảo đảm. Theo dõi số sự kiện bị bỏ, và tăng `queueSize` khi bùng tải là bình thường.
+**Logback không đếm số sự kiện bị bỏ.** Lab đếm bằng một lớp con ghi đè `isDiscardable`: method này chỉ được hỏi khi hàng đợi đã dưới ngưỡng, nên số lần nó trả `true` đúng bằng số sự kiện bị bỏ do ngưỡng (sự kiện mất vì `offer` khi đầy hẳn không đi qua đây). Trong production, một lớp con như vậy xuất số đếm thành metric, hoặc theo dõi `getRemainingCapacity()` và cảnh báo khi nó xuống thấp.
+
+Với log nghiệp vụ cần giữ (kiểm toán, giao dịch tiền), đừng dựa vào log văn bản đi qua `AsyncAppender` mặc định: ghi vào database hay hàng đợi tin nhắn có bảo đảm. Theo dõi số sự kiện bị bỏ (bằng cách ở trên), và tăng `queueSize` nếu bùng tải là chuyện bình thường của hệ thống.
 
 <span id="7-log-aggregation-elk-loki"></span>
 <span id="how-elk-stack"></span>
@@ -218,7 +233,7 @@ Với cả hai, log JSON và một khóa tương quan (`requestId`, `traceId`) q
 | Placeholder `{}` thay vì nối chuỗi | SLF4J manual | Không dựng chuỗi khi mức log tắt | Vẫn đóng hộp tham số nguyên thủy (lab J26: 40 MB mỗi triệu lời gọi) |
 | Throwable ở tham số cuối được hiểu là exception | SLF4J manual | Giữ stack trace mà không cần API riêng | Nối exception vào chuỗi thì mất stack trace (lab J26) |
 | Logback không có cấu hình thì ghi `DEBUG` ra console | Logback manual (configuration) | Luôn thấy log khi mới bắt đầu | Thiếu file cấu hình thì production in `DEBUG` (lab J26) |
-| `AsyncAppender` bỏ `INFO` khi gần đầy, chặn khi đầy hẳn | Logback manual (appenders) | Ứng dụng không bị log làm chậm trong lúc bình thường | Mất log khi bùng tải (lab J26: 414/2.000) |
+| `AsyncAppender` bỏ `INFO` khi gần đầy, chặn khi đầy hẳn | Logback manual (appenders) | Ứng dụng không bị log làm chậm trong lúc bình thường | Mất log khi bùng tải (lab J26: còn 207 tới 414 trên 2.000 `INFO` qua các lần đo) |
 | MDC gắn với thread, không tự kế thừa | Logback manual (MDC) | Không rò ngữ cảnh sang thread không liên quan | Phải tự truyền qua executor; sót thì dán nhãn sai (lab J26) |
 
 ## 10. Bảng chẩn đoán
@@ -241,15 +256,23 @@ Với cả hai, log JSON và một khóa tương quan (`requestId`, `traceId`) q
 3. Một đồng nghiệp viết `log.error("Lỗi khi thanh toán: " + e)`. Sự cố xảy ra và log không giúp tìm ra dòng code nào. Giải thích và sửa.
 4. Vì sao log của một người dùng lại mang `userId` của người khác, và vì sao lỗi này chỉ xảy ra khi có thread pool?
 5. Hệ thống bùng tải và đội vận hành không tìm thấy log `INFO` của các đơn hàng bị lỗi trong khoảng thời gian đó. Giải thích bằng cấu hình mặc định của `AsyncAppender`, và nêu cái giá của từng cách sửa.
+6. **Dự đoán (chưa chạy trong lab):** giữ nguyên mọi thứ của lab J26 (2.000 `INFO` rồi 20 `WARN`, appender 1 ms), chỉ tăng `queueSize` từ 256 lên 4.096. Bao nhiêu dòng `INFO` bị bỏ, và thread gọi có bị chặn không? Ghi dự đoán trước khi đọc đáp án.
+7. **Phát biểu sai, hãy bác bỏ:** "Bật `neverBlock = true` để không mất log `INFO` khi bùng tải."
+8. **Đổi một dữ kiện:** chạy lại phép đo `DEBUG` bị tắt, nhưng hai tham số của `log.debug("order {} total {}", a, b)` đã là `String` thay vì `int` và `long`. Còn khoảng 40 MB cấp phát mỗi triệu lời gọi không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §2 · câu 2 → §2 · câu 3 → §2.1 · câu 4 → §4 · câu 5 → §6 · câu 6 → §6 · câu 7 → §6 · câu 8 → §2.
 
 ??? note "Đáp án"
     1. Chuỗi được nối **trước** khi `debug` được gọi; logger chỉ kiểm mức bên trong `debug`, lúc chuỗi đã được dựng (lab J26: 48–72 MB mỗi triệu lời gọi). Câu `if` kiểm mức trước, nên khi tắt thì không có gì được tạo (lab: 0 byte).
     2. `id` là `int`, `total` là `long`; để truyền vào `debug(String, Object, Object)` chúng phải đóng hộp thành `Integer` và `Long` (khoảng 16 + 24 byte). Khi tham số đã là object (chuỗi, entity), không có gì phải tạo thêm.
     3. Nối exception vào chuỗi chỉ giữ `toString()` (loại và thông báo), mất stack trace (lab J26). Sửa: `log.error("Lỗi khi thanh toán orderId={}", orderId, e)`, exception là tham số cuối.
     4. MDC gắn với thread. Thread của pool được dùng lại cho nhiều tác vụ; tác vụ trước đặt `user` mà không xóa thì tác vụ sau trên cùng thread thấy giá trị cũ (lab J26: `alice` sót sang tác vụ kế). Không có pool thì mỗi việc có thread mới, MDC trống. Sửa: xóa MDC trong `finally`, và chép MDC có chủ đích khi chuyển việc sang thread khác.
-    5. Hàng đợi mặc định 256 chỗ; khi còn dưới 20% chỗ trống, `TRACE`/`DEBUG`/`INFO` bị bỏ, chỉ giữ `WARN`/`ERROR` (lab J26: còn 414 trên 2.000 dòng `INFO`). Cách sửa: tăng `queueSize` (tốn bộ nhớ, chỉ hoãn vấn đề); `discardingThreshold = 0` (giữ hết nhưng thread nghiệp vụ bị chặn, lab: 1,6 giây); log quan trọng đi đường có bảo đảm (database, hàng đợi tin nhắn) thay vì log văn bản.
+    5. Hàng đợi mặc định 256 chỗ; khi còn dưới 20% chỗ trống, `TRACE`/`DEBUG`/`INFO` bị bỏ, chỉ giữ `WARN`/`ERROR` (lab J26: còn 207 tới 414 trên 2.000 dòng `INFO` qua các lần đo). Cách sửa: tăng `queueSize` (tốn bộ nhớ, chỉ hoãn vấn đề); `discardingThreshold = 0` (giữ hết nhưng thread nghiệp vụ bị chặn, lab: 1,6 giây); log quan trọng đi đường có bảo đảm (database, hàng đợi tin nhắn) thay vì log văn bản.
+    6. Không dòng nào bị bỏ, và thread gọi không bị chặn. Ngưỡng bỏ là khi chỗ trống còn dưới 20% của 4.096, tức khi hàng đợi chứa hơn khoảng 3.277 sự kiện; cả đợt chỉ có 2.020 sự kiện, nên không bao giờ chạm ngưỡng và cũng không đầy. Cái giá: tới 4.096 sự kiện nằm trong bộ nhớ, và nếu tiến trình chết đột ngột thì chúng mất. Tăng `queueSize` hoãn vấn đề tới đợt bùng lớn hơn, không xóa nó. (Suy luận từ mã nguồn ở §6; lab chưa chạy.)
+    7. Sai. Lab J26 (r17) cho `neverBlock = true` vẫn chỉ giữ 256 tới 317 trên 2.000 dòng `INFO`: việc bỏ `INFO` xảy ra ở bước kiểm ngưỡng, **trước** bước mà `neverBlock` điều khiển. `neverBlock` chỉ có tác dụng khi hàng đợi đầy hẳn, và khi đó nó còn bỏ cả `WARN` và `ERROR`. Muốn giữ đủ `INFO` thì `discardingThreshold = 0` (chấp nhận thread gọi bị chặn) hoặc tăng `queueSize`.
+    8. Gần như không còn. Hai tham số đã là object nên không phải đóng hộp, và `debug(String, Object, Object)` là overload hai tham số nên không cần mảng varargs. Lời gọi bị tắt chỉ còn chi phí kiểm mức. (Suy luận, lab chưa chạy biến thể này.)
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (kích thước hàng đợi, tốc độ appender, kiểu tham số, có pool hay không) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 12. Thử trên máy của bạn
 

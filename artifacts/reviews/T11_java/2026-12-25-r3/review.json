@@ -1,0 +1,905 @@
+{
+ "review": "T11_java wave B r3: 15 rewritten docs (generics, lambda, streams, records, sealed_classes, pattern_matching, strings, object_methods, collections, datetime, io_nio, errors, logging, testing, spring_data_jpa), roadmap stage 2 and glossary terms, labs J15-J28 (run_lab.py, run_db_lab.py, lab programs, Maven projects, tests), runs r8-r16 and dblab r4-r5, worklogs, T11 backlog row, build_docs glossary_bundled_only and the rebuilt Java course bundle",
+ "date": "2026-12-25",
+ "reviewer": "independent reviewer agent, fresh context, not an author of wave B. The 15 docs were read in three batches by three read-only sub-reviewers this reviewer briefed (batch 1: generics…pattern_matching; batch 2: strings…io_nio; batch 3: errors…spring_data_jpa). Every P1, and every P2 that rests on a source line, was re-verified by this reviewer against the doc text, the lab code, result.json or the pinned source before it went into this report. Gates, engine/bundle checks, roadmap, glossary, legacy anchors, safety scan and lab re-runs were done by this reviewer directly.",
+ "verdict": "changes_requested",
+ "verdict_reason": "No P0. There are 5 P1 findings:\n- F1: io_nio presents temp-file + ATOMIC_MOVE as crash-safe with no force/fsync.\n- F2: generics states the pre-Java-16 reifiable rule for instanceof and says generics did not change from 11 to 21.\n- F3: testing gets the Mockito strict-stubs mechanism wrong for argument mismatches (PotentialStubbingProblem is missing).\n- F4: several statements are attributed to lab output the lab never produced.\n- F5: the Feynman sections miss DoD elements (refutation in 9 docs, changed-condition/prediction in all 15) and regress from the accepted wave A template.\nThere are 25 P2 findings, mostly overstated single-run numbers, missing conditions on trade-offs, version gaps in the 'Java 11 khác gì' boxes and weak lab checks.\nAll lab numbers quoted in the docs match the authoritative runs. The reviewer re-ran J16, J17, J22-J27 and J28: counts reproduce exactly, timings within a few percent. Three items did not reproduce:\n- the SOE second-depth jump (F20);\n- the parallel-loss percentage (F9);\n- the SimpleDateFormat counts, which vary as expected.\nGates pass. Engine, bundle and legacy anchors are correct, except that three course popovers now carry wave B lab facts (F30). Once F1-F5 and the P2s that break DoD are fixed and re-checked, accepted_docs is expected. Runtime evidence for wave B is otherwise sufficient for its scope, apart from Testcontainers and Spring slice tests, which the docs mark as not run.",
+ "hash_check": "78/78 files match manifest.json (baseline 5cef492, head 5abfcce = git HEAD). Computed before the review and again at the end: no change. The working tree has only the untracked review folder.",
+ "commands": [
+  {
+   "cmd": ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+   "result": "Ran 98 tests, OK"
+  },
+  {
+   "cmd": ".venv/Scripts/python.exe -m mkdocs build --strict -d <scratch>/site",
+   "result": "exit 0, built in 18.6 s; only the Material team banner, no warnings"
+  },
+  {
+   "cmd": "python interactive/engine/build_docs.py {java,clickhouse,sqlserver} <scratch>/bundles/<topic>; diff -r against interactive/<topic>/docs",
+   "result": "java: 17 docs, 238 sections, 90 glossary terms; clickhouse 20/361/74; sqlserver 18/397/97. All three byte-identical to the committed bundles."
+  },
+  {
+   "cmd": "compare interactive/java/docs/index.json at 5cef492 vs HEAD",
+   "result": "Same 90 terms, no wave B term added. 3 terms have changed 'confuse' text carrying wave B facts (F30). The glossary doc page grew from 346 to 402 table rows."
+  },
+  {
+   "cmd": "legacy anchors: every id in artifacts/worklogs/T11_java/legacy_anchors_waveB.json against the strict build HTML, plus duplicate-id scan",
+   "result": "387/387 resolve, 0 duplicate ids in the 15 pages"
+  },
+  {
+   "cmd": "glossary rows linking into wave B docs: anchor existence plus target heading text",
+   "result": "71 rows, 0 missing anchors, each lands on the section that explains the term"
+  },
+  {
+   "cmd": "python docs/java/labs/run_lab.py --run --output <system temp>/scratchpad/rerun-lab --docker-data D:/ --only J16,J17,J22,J23,J24,J25,J26,J27",
+   "result": "All 97 checks pass. Counts identical to r9/r10/r12/r14/r16. Differences:\n- J17 parallel loss 63-74% (r9: 57-66% + 1 AIOOBE).\n- J23 SimpleDateFormat 77,383/18,137 (r10: 72,742/15,748).\n- J25 SOE second depth 23,610 (r14: 59,024).\n- Async 414/2000/207 identical; discardingThreshold=0 caller 1,645 ms (r16: 1,573).\nOutput is outside the repo; no run directory in artifacts/ was created or changed."
+  },
+  {
+   "cmd": "python docs/java/labs/run_db_lab.py --run --output <system temp>/scratchpad/review3-dblab --docker-data D:/ --only J28",
+   "result": "11/11 checks pass. All statement counts identical to dblab r5. Timings 1,326/10,133/18,573/1,260 µs vs r5's 1,379/10,581/19,695/1,275. Containers removed afterwards. The generated password does not appear in the result."
+  },
+  {
+   "cmd": "curl raw jdk21u g1CollectedHeap.cpp at jdk-21.0.11+10, 21.0.12+7, 21.0.13+9; ImmutableCollections.java at 21.0.13+9",
+   "result": "G1 GC-overhead code: 2 / 16 / 16 matches (F19). MapN.probe has no salt (F11)."
+  },
+  {
+   "cmd": "safety grep over all 78 manifest files (user paths, user names, company names, password/pwd/token patterns, private IPs, .local/.internal hosts, 'Lab!' password prefix)",
+   "result": "No secrets, no company or project names, no private hosts ('.internal' hits are Java package names). Only the absolute D:/MyProject/... path in run command strings (P3)."
+  }
+ ],
+ "findings": [
+  {
+   "id": "F1",
+   "severity": "P1",
+   "file": "docs/java/core/io_nio.md",
+   "location": "§5 'Ghi file an toàn trước sự cố' (line 120); §9 decision table row 'Ghi file quan trọng' (line 202); §10 config reload (line 214)",
+   "claim": "'ghi ra file tạm cùng thư mục, flush/đóng, rồi Files.move(tmp, target, ATOMIC_MOVE, REPLACE_EXISTING). Người đọc luôn thấy file cũ hoặc file mới hoàn chỉnh'",
+   "evidence": "The doc never mentions FileChannel.force / FileDescriptor.sync / fsync (grep: 0 hits). flush/close only hands data to the OS page cache. Files.move javadoc (jdk-21.0.13+9 Files.java ~1350-1359): with ATOMIC_MOVE 'all other options are ignored' and whether an existing target is replaced is implementation specific. The rename is atomic for concurrent readers and a killed process, but after an OS crash or power loss the renamed file can be empty or truncated on some filesystems unless the temp file is forced before the rename (and the directory after it).",
+   "why_it_matters": "The heading promises crash safety for 'file quan trọng'. A reader following the recipe for state or config files can lose both the old and the new content on power loss. Borderline P0: rated P1 because the claim is right for process crash and concurrent readers, which is the common case, and the fix is small.",
+   "suggested_fix": "Split the guarantee in two: 'readers never see a half-written file' (rename) and 'survives power loss' (needs force). Recipe: write the temp file, channel.force(true), close, Files.move(..., ATOMIC_MOVE), then fsync the parent directory on Linux (open it with FileChannel.open(dir, READ) and call force; this is not portable to Windows). Say REPLACE_EXISTING is ignored together with ATOMIC_MOVE. Mark 'chưa chạy trong lab'. Update the §9 table row to match."
+  },
+  {
+   "id": "F2",
+   "severity": "P1",
+   "file": "docs/java/core/generics.md",
+   "location": "§7 (line 209); §5.1 table row (line 166); §8 table (line 237); 'Java 11 khác gì' box (line 288); glossary row 'Reifiable type'",
+   "claim": "'Chỉ kiểu reifiable mới dùng được với instanceof và làm kiểu phần tử của mảng.' and 'Generics không đổi từ Java 11 tới 21.'",
+   "evidence": "JLS SE 21 §15.20.2: the requirement that the instanceof type be reifiable was lifted in Java SE 16 (JEP 394). The type now only has to be checked-cast compatible, so `Collection<String> c; c instanceof List<String>` compiles on 21 and fails on 11. The §5.1 row (`x instanceof List<String>` with x an Object) is still a compile error, but the general rule in §7, the §8 cost cell and the glossary row 'Không viết được ... instanceof List<String>' are stated for every case.",
+   "why_it_matters": "This is a version error in the box written for the team's Java 11 project. A learner on 21 is told something does not compile when it does, and the 11→21 difference is hidden.",
+   "suggested_fix": "§7: the reifiable requirement still applies to array creation. For instanceof, Java 16+ accepts a parameterized type when the cast from the operand's static type is checked, not unchecked. Cite JLS §15.20.2. Java 11 box: on 11, only reifiable types are allowed. Fix the §8 cell and the glossary row the same way."
+  },
+  {
+   "id": "F3",
+   "severity": "P1",
+   "file": "docs/java/core/testing.md",
+   "location": "§3.2 table row 2 (line 116); §12 diagnosis table (line 285); Feynman answer 4 (line 304); glossary row 'Strict stubs (Mockito)'",
+   "claim": "Stubbing priceOf(\"A\") then calling priceOf(\"B\") gives 'fail, UnnecessaryStubbingException (lời gọi \"B\" trả 0)'. Diagnosis: UnnecessaryStubbingException = 'Stub không được dùng, hoặc code gọi với tham số khác'.",
+   "evidence": "Mockito 5.x DefaultStubbingLookupListener.potentialArgMismatches skips a stub whose location is in the same source file as the invocation ('If stubbing and invocation are in the same source file we assume they are in the test code, and we don't flag it as mismatch'). In lab StrictStubsTests the call priceOf(\"B\") sits in the test file itself, so the lab only shows the unused-stub report at the end. When production code (another file) calls with a different argument under STRICT_STUBS, Mockito throws PotentialStubbingProblem at the call. It does not return 0 and does not wait for the end of the test. Also, the J27 check stub_with_other_argument_fails only tests startswith('FAILED'), and the return value 0 is not recorded anywhere in r16.",
+   "why_it_matters": "The diagnosis table sends a learner looking for the wrong exception in the most common real case (argument mismatch in the code under test). This is a wrong mechanism in a table people act on.",
+   "suggested_fix": "Add PotentialStubbingProblem to §3.2, the diagnosis table, answer 4 and the glossary row. Explain the same-file rule. Change the lab so the call goes through a class in another source file, and record the exception type in the output and in the check. Drop 'trả 0' or record it."
+  },
+  {
+   "id": "F4",
+   "severity": "P1",
+   "file": "docs/java/core/errors.md; docs/java/core/datetime.md; docs/java/core/testing.md",
+   "location": "errors.md line 73 (GC overhead) and line 77 (region size); datetime.md Feynman Q3/answer 3 (lines 240, 247); testing.md lines 116, 304",
+   "claim": "errors: 'Lab J25 thử hai kịch bản trên cả hai bộ thu gom, và cả bốn lần đều kết thúc bằng Java heap space' and 'lab in Heap Region Size: 1M'. datetime: answer 3 gives 15/12 as the case where both patterns agree, as measured in lab J23 ('hai mẫu cho cùng kết quả (lab J23)'). testing: 'lời gọi \"B\" trả 0' as a lab J27 result.",
+   "evidence": "run_lab.py j25 (lines 711-712) runs one gc_overhead scenario, once on Parallel and once on G1. r14 has exactly 2 'oom|kind=gc_overhead' rows, the check requires len==2, and errors.md line 283 itself says 'hai lần thử'. 'Heap Region Size' occurs in no result.json and no lab file (grep over artifacts/runs: no hit); J25 has no -Xlog:gc+init. TimeLab formats only 28/12 and 31/12; 15/12 is never run. r16 records no return value for the mismatched call.",
+   "why_it_matters": "Each fact is plausible or true from source, but the provenance is false. These docs set a strict line between measured and reasoned (rule.md, contributing P1: 'gán ... lab đã chạy khi chưa có bằng chứng'). Wrong provenance hides what was actually tested (e.g. the GC-overhead attempt is a single HashMap scenario, which favours 'Java heap space').",
+   "suggested_fix": "errors: 'một kịch bản (HashMap lớn dần), chạy trên Parallel và G1; cả hai lần ...'. Region size: cite heapRegionBounds.hpp only, or add -Xlog:gc+init to the J25 heap runs and quote the line. datetime: drop '(lab J23)' for 15/12 or add 15/12 to TimeLab. testing: see F3."
+  },
+  {
+   "id": "F5",
+   "severity": "P1",
+   "file": "all 15 wave B docs (Feynman section, usually §11-§13)",
+   "location": "Feynman section and 'Sau khi đối chiếu' line",
+   "claim": "rule.md DoD line 94: 'Phần Feynman có dự đoán, phát biểu sai để bác bỏ và biến thể mới'; learning_framework §5: each doc needs at least one prediction question, one false statement to refute and one changed-condition variant, answered after the task.",
+   "evidence": "Counted across the 15 docs:\n- The false-statement item exists only in the 6 batch-1 docs (generics, lambda, streams, records, sealed_classes, pattern_matching, each Q5). It is absent from strings, object_methods, collections, datetime, io_nio, errors, logging, testing and spring_data_jpa.\n- No doc has a changed-condition item. The wave A docs (accepted in r1) end the Feynman block with 'đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả', plus a 'Sai câu nào thì đọc lại: câu 1 → §4 ...' map. Every wave B doc replaced this with 'viết lại ... kèm một ví dụ code nhỏ', and none has the map.\n- Most questions ask the reader to re-explain a number the body has just printed, e.g. strings Q3 is answered by the §4 table. Lab results are shown before any prediction is asked (template §7: 'Nêu dự đoán trước kết quả').\n- A 'Dễ nhầm' note is absent from object_methods, datetime, errors, logging, testing, records and spring_data_jpa.",
+   "why_it_matters": "Each of these is a Definition of Done item. The section trains recall of the lab tables rather than prediction on an unseen variant, which is the competence the framework targets. It is also a regression from the accepted wave A template.",
+   "suggested_fix": "Per doc, add one prediction question on an unmeasured variant and one changed-condition item. Candidates: generics `CharSequence x = s.get(0)` at line 27; streams `limit(3)` before `sorted`; YYYY under Locale.UK; `(a+)+\\1b`; Map.of with -Xshare:off; G1HeapRegionSize=4m; AsyncAppender queueSize 4096; @Version on Product; Pageable with a to-many @EntityGraph. Add a false statement to the 9 docs that lack one. Restore the 'Sai câu nào thì đọc lại' map and the 'đổi một dữ kiện' prompt. Add a 'Dễ nhầm' note to the 7 docs that lack one."
+  },
+  {
+   "id": "F6",
+   "severity": "P2",
+   "file": "docs/java/modern/records.md",
+   "location": "§4 (line 133) and 'Tự thử thêm' (line 221)",
+   "claim": "'Một luồng byte chứa lo > hi sẽ bị từ chối bằng chính IllegalArgumentException đó'; the exercise expects to 'thấy IllegalArgumentException'.",
+   "evidence": "jdk-21.0.13+9 ObjectInputStream.readRecord catches Exception from the canonical constructor and throws `new InvalidObjectException(e.getMessage(), e)`. readObject therefore throws InvalidObjectException, with the IAE as its cause.",
+   "why_it_matters": "`catch (IllegalArgumentException)` around readObject will not catch it. The doc says the forged stream was not run, so it is a mechanism claim without a source.",
+   "suggested_fix": "Say it is rejected with InvalidObjectException whose cause is the IAE, cite ObjectInputStream.readRecord at the pinned tag, and fix the exercise."
+  },
+  {
+   "id": "F7",
+   "severity": "P2",
+   "file": "docs/java/modern/sealed_classes.md",
+   "location": "§2 bullet 2 (line 54); §7 table row 'Cùng module hoặc cùng package' (line 160); version_scope",
+   "claim": "The same-module / same-package rule is cited to JLS §8.1.1.2.",
+   "evidence": "JLS SE 21 §8.1.1.2 covers only sealed/non-sealed/final. The module/package rule for permitted subclasses is in §8.1.6 (classes) and §9.1.4 (interfaces).",
+   "why_it_matters": "Wrong citation for a rule a learner will look up when splitting a hierarchy across packages or modules.",
+   "suggested_fix": "Cite §8.1.6 and §9.1.4 for the module/package rule. Keep §8.1.1.2 for the final/sealed/non-sealed requirement."
+  },
+  {
+   "id": "F8",
+   "severity": "P2",
+   "file": "docs/java/modern/records.md",
+   "location": "§6 decision table, column 'Lombok @Value / @Data', row 'Kế thừa'",
+   "claim": "Inheritance allowed: 'Có'.",
+   "evidence": "Lombok @Value makes the class final by default (Lombok documentation of @Value; not re-fetched in this review). @Data does not.",
+   "why_it_matters": "This is the record vs class vs Lombok decision table, and it is wrong for @Value.",
+   "suggested_fix": "'@Value: không (final); @Data: có'."
+  },
+  {
+   "id": "F9",
+   "severity": "P2",
+   "file": "docs/java/core/streams.md; docs/java/glossary.md",
+   "location": "streams §5 (line 138) and §7 (line 193, answer 5 line 252); glossary rows 'Boxing / unboxing', 'Parallel stream'",
+   "claim": "'thời gian chậm hơn khoảng chục lần' (boxing); 'Bốn lần mất khoảng 57–66% phần tử'.",
+   "evidence": "r9 boxing rounds 1-3: boxed 57/49/61 ms against primitive 4/1/1 ms, i.e. 12-61x. The two pipelines also differ in their source: Stream.iterate(...).limit(n) is sequential and not SIZED, while IntStream/LongStream.range is SIZED, so the time gap is not boxing alone. The byte count is sound: 479,996,832 B / 1e7 = 48 B, i.e. two 24-byte Long objects per element. The doc never shows that arithmetic, while lambda.md teaches '16 B per small object', so a learner gets 32 B. Reviewer re-run of J17: boxed 50/43/43 ms, primitive 4/1/1 ms (same 479,996,832 B). Parallel forEach kept 25,919-36,635 of 100,000 in 5/5 rounds (63-74% lost, no AIOOBE), against 57-66% plus 1 AIOOBE in r9.",
+   "why_it_matters": "Single-run percentages and ratios are presented as properties. The boxing timing is confounded.",
+   "suggested_fix": "Write '≥10× (12–61× in one run)' or compare LongStream.iterate(...).limit(n) with Stream.iterate(...).limit(n) so that only boxing differs. Add the 24 B per Long arithmetic. Say the loss fraction varies from run to run (two runs: 57-66% and 63-74%) and is not a stable number. Update the glossary row."
+  },
+  {
+   "id": "F10",
+   "severity": "P2",
+   "file": "docs/java/core/streams.md",
+   "location": "§9, last paragraph",
+   "claim": "'parallel() trên một pool riêng (gửi tác vụ vào ForkJoinPool của riêng bạn thay vì common pool)'.",
+   "evidence": "Neither the java.util.stream nor the ForkJoinPool javadoc specifies that a parallel stream started inside a task of a custom pool runs in that pool. It is current implementation behaviour (ForkJoinTask.fork uses the current worker's pool). The lab did not test it.",
+   "why_it_matters": "A decision-driving recommendation with no source and no caveat.",
+   "suggested_fix": "Label it as unspecified implementation behaviour, not run in the lab, or recommend an explicit executor (or CompletableFuture with a dedicated pool) instead."
+  },
+  {
+   "id": "F11",
+   "severity": "P2",
+   "file": "docs/java/core/collections.md",
+   "location": "§4.2 (line 111)",
+   "claim": "'Cài đặt trong JDK 21 trộn hash với một salt ngẫu nhiên tạo lúc JVM khởi động'.",
+   "evidence": "jdk-21.0.13+9 ImmutableCollections: MapN.probe (line 1328) uses plain floorMod(pk.hashCode(), table.length>>1). SALT32L (line 84) only picks the iterator's start slot (line 1270), and REVERSE (line 86) picks the direction. r10's five orders and the reviewer re-run's five (hgfedcba, hgfedcba, fedcbahg, ahgfedcb, abcdefgh) are all rotations or reversals of one cyclic order, which fits this.",
+   "why_it_matters": "Wrong mechanism (the hash layout is not salted). The conclusion, that iteration order is not guaranteed, still holds.",
+   "suggested_fix": "'Một salt ngẫu nhiên chọn lúc khởi động quyết định duyệt bắt đầu từ ô nào và theo chiều nào; vị trí phần tử trong bảng không đổi.' Cite the source lines."
+  },
+  {
+   "id": "F12",
+   "severity": "P2",
+   "file": "docs/java/core/datetime.md",
+   "location": "§5.2 (line 132) and Feynman answer 3",
+   "claim": "'Tuần chứa 1/1/2027 bắt đầu từ cuối tháng 12/2026, nên những ngày cuối năm được tính vào năm 2027.'",
+   "evidence": "'Y' uses WeekFields.of(locale), i.e. first day of week and minimal days in the first week. The statement holds for minimal-days=1 locales (the measured US and vi). Under ISO or minimal-days=4 locales (UK, DE, FR), 1 Jan 2027 is a Friday, so 28 Dec 2026 to 3 Jan 2027 is week 53 of 2026: YYYY prints 2026 for 28/12 and also for 1-3 Jan 2027 (error in the other direction). This follows from the definition; not executed.",
+   "why_it_matters": "The direction of the bug depends on locale. A team with a UK or ISO default sees wrong years in early January, not late December.",
+   "suggested_fix": "Explain WeekFields (first day plus minimal days) and give both directions. Optionally add Locale.UK to TimeLab."
+  },
+  {
+   "id": "F13",
+   "severity": "P2",
+   "file": "docs/java/core/datetime.md",
+   "location": "§7 and 'Java 11 khác gì' box",
+   "claim": "Instant.now() precision on JDK 11 'có thể khác (chưa đo …)'.",
+   "evidence": "JDK-8242504 (nanosecond-precision system clock on Linux) has fixVersion 15 and no 11u backport found. On 11, Instant.now() has microsecond precision on Linux.",
+   "why_it_matters": "After an 11→21 upgrade, tests that compare a saved timestamp with one read back from a database (micro- or millisecond columns) start to fail. The truncatedTo advice becomes necessary exactly then.",
+   "suggested_fix": "State this with the JBS link. Keep 'chưa đo trên JDK 11'."
+  },
+  {
+   "id": "F14",
+   "severity": "P2",
+   "file": "docs/java/core/strings.md; docs/java/glossary.md",
+   "location": "§3 (line 89), §10 table (line 234), Java 11 box; glossary row 'String deduplication (G1)'",
+   "claim": "String deduplication is presented as a G1 feature ('String deduplication của G1', 'Xem xét G1 string dedup').",
+   "evidence": "JDK 18 release notes: -XX:+UseStringDeduplication is supported by Serial (JDK-8272609), Parallel (JDK-8267185) and ZGC (JDK-8267186), in addition to G1 and Shenandoah. JEP 192's original scope was G1 only.",
+   "why_it_matters": "Version error. On 21 the option works with every GC; on 11 it is G1 (and Shenandoah) only. This belongs in the Java 11 box.",
+   "suggested_fix": "Reword §3, §10 and the glossary row. Add the 11 vs 21 difference to the box."
+  },
+  {
+   "id": "F15",
+   "severity": "P2",
+   "file": "docs/java/core/strings.md",
+   "location": "§4 table and §7.2 (lines 107-111, 193-200)",
+   "claim": "Regex timings 53/281/708/2854 ms shown as a precise table, plus 'Cứ thêm 2 ký tự … chậm khoảng 4 lần: 40 ký tự là nhiều giờ'.",
+   "evidence": "r13 step ratios are 5.3×, 2.5× and 4.0×. Each value is a single nanoTime shot with no warm-up, and n=20 runs first. The StringBuilder time column (0.6, 0.4, 0.3 ms) falls as n doubles, a clear warm-up artifact shown without comment. 'nhiều giờ' at 40 chars is an unlabelled extrapolation (about 2854 ms × 4^7 ≈ 13 h). internal_article_template forbids generalising one latency run.",
+   "why_it_matters": "The exponential shape is solid; the precision and the extrapolation are not.",
+   "suggested_fix": "Label the timings as single-shot and approximate (r10 gave 54/269/714/2824), and the 40-char figure as an extrapolation. Drop the builder time column or add a warm-up note."
+  },
+  {
+   "id": "F16",
+   "severity": "P2",
+   "file": "docs/java/core/io_nio.md",
+   "location": "§3 (line 71) and diagnosis table (line 241)",
+   "claim": "'chậm hơn đọc theo khối khoảng 40 lần'; symptom 'Đọc file vài MB mất cả giây, CPU thấp'.",
+   "evidence": "44 ms against read_8k_array_ms=1, and that 1 ms is truncated to a whole millisecond (IoLab), so the ratio is anywhere from about 22× to 44×. The file was just written by Files.write inside container /tmp, so the page cache is hot: the timings measure syscall and copy cost, not disk. Unbuffered read() on a cached file is CPU-bound (system time), so 'CPU thấp' is the wrong symptom. Reviewer re-run: 709-751 / 44-48 / 1 ms, so the numbers themselves reproduce.",
+   "why_it_matters": "The diagnosis row would make a learner dismiss the right cause when CPU is high.",
+   "suggested_fix": "'khoảng 20–40× (1 ms là giới hạn độ phân giải)'. State that the cache was warm. Change the symptom to 'CPU hệ thống cao, rất nhiều syscall read (strace -c / perf)'."
+  },
+  {
+   "id": "F17",
+   "severity": "P2",
+   "file": "docs/java/core/io_nio.md; docs/java/core/strings.md",
+   "location": "'Java 11 khác gì' boxes; §6 charset",
+   "claim": "The boxes cover the 11-on-LC_ALL=C failure, but not the upgrade direction.",
+   "evidence": "JEP 400: files that an app on 11 wrote with a non-UTF-8 platform default (e.g. a Windows host with cp1252 or cp1258) are read as UTF-8 after moving to 18+. JEP 400 documents -Dfile.encoding=COMPAT and the native.encoding property as the migration tools. Neither doc mentions them (grep: 0 hits).",
+   "why_it_matters": "The team's real project is on Java 11, so this is the decision it will face when upgrading.",
+   "suggested_fix": "Add two lines on COMPAT and native.encoding, and on auditing new FileReader/FileWriter/Scanner without an explicit charset."
+  },
+  {
+   "id": "F18",
+   "severity": "P2",
+   "file": "docs/java/labs/run_lab.py (J24 charset part); docs/java/core/io_nio.md diagnosis table (line 246)",
+   "location": "check jdk11_javac_without_encoding_fails_in_C_locale",
+   "claim": "The doc names the error ('unmappable character … US-ASCII').",
+   "evidence": "The check only tests exit != 0, and javac stderr is discarded (`>/dev/null 2>&1`). The run never recorded why javac failed. The JDK 11 patch version is not printed either (only java.specification.version=11).",
+   "why_it_matters": "The check is weaker than the claim it supports.",
+   "suggested_fix": "Capture the first javac error line, match 'unmappable character', and print java -version for both images."
+  },
+  {
+   "id": "F19",
+   "severity": "P2",
+   "file": "docs/java/core/errors.md",
+   "location": "line 73 and 'Java 11 khác gì' box",
+   "claim": "'cả Parallel GC lẫn G1 trong bản này đều có kiểm tra đó'.",
+   "evidence": "True for 21.0.13. But in g1CollectedHeap.cpp at jdk-21.0.11+10, 'gc_overhead|GCOverhead|UseGCOverheadLimit' matches 2 times (parameter only); at jdk-21.0.12+7 and 21.0.13+9 it matches 16 times (reviewer fetched all three). So the G1 check arrived in 21.0.12, and JDK 11 G1 does not have it.",
+   "why_it_matters": "A reader on 21.0.11 or older, or on 11, never sees this message with G1, the default collector.",
+   "suggested_fix": "'G1 có kiểm tra này từ 21.0.12; 21.0.11 trở về trước và JDK 11 chỉ Parallel GC có'. Put it in the Java 11 box as verified from source."
+  },
+  {
+   "id": "F20",
+   "severity": "P2",
+   "file": "docs/java/core/errors.md",
+   "location": "§4 StackOverflowError (lines 106-112)",
+   "claim": "Depth 21,735 then 59,024 in the same thread: 'Lần thứ hai sâu gần gấp ba vì lúc đó method đã được JIT biên dịch'.",
+   "evidence": "This comes from one run (r14) with no -Xint control and no PrintCompilation. The same r14 run with -Xss256k goes 2,420 → 3,950 (1.6×), which the doc omits. The reviewer re-run of J25 gave 22,441 → 23,610 (1.05×) with the default stack and 2,800 → 3,950 with -Xss256k. The near-3× jump did not reproduce.",
+   "why_it_matters": "A mechanism is asserted from one run, and it fails replication. The doc's own conclusion ('không phải một hằng số') is right, but the stated cause is unproven.",
+   "suggested_fix": "Say the second depth varied between runs (r14: 59,024; re-run: 23,610) and that JIT is a plausible but untested cause. Or add a -Xint control and a -XX:+PrintCompilation check before claiming it."
+  },
+  {
+   "id": "F21",
+   "severity": "P2",
+   "file": "docs/java/core/logging.md",
+   "location": "§6 table and bullets (lines 166-180); §10 row (line 221); answer 5",
+   "claim": "Default keeps 414/2,000 INFO and neverBlock keeps 207/2,000, presented side by side as an effect of the configuration. 'gần 80% log INFO biến mất'. Advice: 'Theo dõi số sự kiện bị bỏ'.",
+   "evidence": "Logback 1.6.8 AsyncAppenderBase.append runs the discard test (remainingCapacity < queueSize/5 and the event is discardable) before put(). neverBlock only switches put to offer, so INFO handling is the same in both configurations. The worker calls drainTo, so INFO written ≈ ~205 × the number of drain cycles that start during the burst. LogLab runs the configurations in a fixed order (default, discardingThreshold0, neverBlock): the cold first run takes 4 ms (2 cycles, 414 = 2×207) and the warm last run takes 0 ms (1 cycle, 207). The reviewer re-run gave exactly 414 / 2,000 / 207 again, so the numbers are stable for this burst shape, but they measure burst length against drain rate, not the config. AsyncAppenderBase has no dropped-event counter, so the advice has no means to follow it.",
+   "why_it_matters": "A learner concludes that neverBlock drops more INFO and that '~80%' is a property of the default config.",
+   "suggested_fix": "Explain discard-before-put and drainTo batching. Say INFO handling does not depend on neverBlock (neverBlock only matters when the queue is completely full, and then it also drops WARN/ERROR). Randomise the order or add a warm-up. Say Logback does not count drops, and give a way to count them (subclass and override append/isDiscardable, or alert on getRemainingCapacity)."
+  },
+  {
+   "id": "F22",
+   "severity": "P2",
+   "file": "docs/java/data/spring_data_jpa.md",
+   "location": "§5.1 ('chạy hai câu'), §15 ('Page luôn đếm'), glossary row 'Page / Slice'",
+   "claim": "Page always runs a count query.",
+   "evidence": "Spring Data's PageableExecutionUtils.getPage skips the count when the total can be derived from the current page: the first page with fewer rows than the page size, or a partial last page. This is from the javadoc as remembered; the 4.2.1 source was not re-read. The lab used only full pages (25,000 / 20), which is valid for what it measured.",
+   "why_it_matters": "Overgeneralisation in a decision row (Page vs Slice).",
+   "suggested_fix": "'Page chạy câu đếm, trừ khi tổng suy ra được từ trang hiện tại'."
+  },
+  {
+   "id": "F23",
+   "severity": "P2",
+   "file": "docs/java/data/spring_data_jpa.md",
+   "location": "§4 fixes for assigned ids (Persistable / @Version)",
+   "claim": "Persistable.isNew() or @Version is recommended to avoid the SELECT before INSERT.",
+   "evidence": "With isNew()=true (or a null @Version), save() on a fresh object whose key already exists calls persist and fails with a primary-key violation at flush. Without it, merge silently updates the existing row.",
+   "why_it_matters": "The fix changes semantics for imports that re-send existing rows. The trade-off condition is missing.",
+   "suggested_fix": "Add the condition: use it when rows are known to be new, or handle the duplicate-key error explicitly."
+  },
+  {
+   "id": "F24",
+   "severity": "P2",
+   "file": "docs/java/data/spring_data_jpa.md",
+   "location": "§5.2 keyset",
+   "claim": "Keyset 1.3 ms vs Page 19.7 ms on the last page; 'database nhảy thẳng tới đó qua index'.",
+   "evidence": "The speed depends on an index matching (filter, sort key). Here the nonclustered index on status implicitly carries the clustered key id, so it is ordered by (status, id). The doc does not state this requirement and no plan was captured. The timings are a median of 5 after 1 warm-up in one run. Reviewer re-run of J28: 1,326 / 10,133 / 18,573 / 1,260 µs against r5's 1,379 / 10,581 / 19,695 / 1,275 µs, so the shape reproduces.",
+   "why_it_matters": "Without the index condition, a learner will apply keyset pagination on an unindexed sort and see no gain.",
+   "suggested_fix": "State the (filter, sort-key) index requirement and the SQL Server implicit-key detail. Mark the timings as one machine's medians."
+  },
+  {
+   "id": "F25",
+   "severity": "P2",
+   "file": "docs/java/data/spring_data_jpa.md",
+   "location": "§7 and §13 (@EntityGraph recommended for N+1)",
+   "claim": "@EntityGraph turns 51 statements into 1.",
+   "evidence": "For a to-many association combined with Pageable, an entity graph or JOIN FETCH makes Hibernate paginate in memory and log HHH90003004 (or fail if hibernate.query.fail_on_pagination_over_collection_fetch=true). The lab fetched only a to-one association, so it could not hit this. The doc does not mention it.",
+   "why_it_matters": "It is the standard trap when applying the doc's recommendation to a list endpoint.",
+   "suggested_fix": "Add the caveat and the alternatives (fetch ids page first then fetch with graph; @BatchSize / default_batch_fetch_size)."
+  },
+  {
+   "id": "F26",
+   "severity": "P2",
+   "file": "docs/java/data/spring_data_jpa.md",
+   "location": "intro, §14, 'Tự thử thêm' (batch_size exercise)",
+   "claim": "Statement counts are called 'số câu SQL' / 'lần gửi'; the exercise suggests enabling batch_size 'để thấy số lần gửi giảm tiếp'.",
+   "evidence": "SpringDataLab counts Statistics.getPrepareStatementCount: JDBC statement preparations, not executions or round trips, and only Hibernate's. This is correct for the lab (no batching), but with JDBC batching the prepare count does not change when round trips drop, so the suggested exercise cannot be observed with this metric.",
+   "why_it_matters": "The suggested experiment would mislead the learner who runs it.",
+   "suggested_fix": "Define the metric precisely. For batching, suggest a JDBC proxy (datasource-proxy), Hibernate's batch logging, or SQL Server Extended Events."
+  },
+  {
+   "id": "F27",
+   "severity": "P2",
+   "file": "docs/java/core/errors.md",
+   "location": "§7 (thread pool swallows Error) and Feynman Q5/answer",
+   "claim": "Fix offered: use execute() (or inspect the Future) so the handler sees the error.",
+   "evidence": "For ScheduledThreadPoolExecutor, execute() also wraps the task in a future, and scheduleAtFixedRate / scheduleWithFixedDelay suppress all later runs after one throw without logging (ScheduledExecutorService javadoc). Q5's 'tác vụ dọn dẹp … đã ngừng chạy từ tuần trước' reads like a periodic task.",
+   "why_it_matters": "The most common production form of this trap is not covered, and the suggested fix does not help there.",
+   "suggested_fix": "Add the scheduled-executor case: catch Throwable inside the periodic task body and log it."
+  },
+  {
+   "id": "F28",
+   "severity": "P2",
+   "file": "docs/java/core/testing.md",
+   "location": "title and H1 ('JUnit 5'), §2 'khác biệt chính là JUnit 6 cần Java 17', line 49 (Vintage)",
+   "claim": "The title says JUnit 5 while the doc pins JUnit 6.1.3; the only stated difference is the Java 17 baseline.",
+   "evidence": "JUnit 6 also unified Platform/Jupiter version numbers, removed APIs deprecated in 5.x, added JSpecify nullness annotations and deprecated the Vintage engine. Line 49 presents Vintage with no deprecation note. This is from the JUnit 6 release notes as remembered; not re-fetched.",
+   "why_it_matters": "Readers migrating from 5 (the Java 11 project) underestimate the work.",
+   "suggested_fix": "Retitle the page (keep the anchor), list the migration-relevant changes with a link to the 6.0 release notes, and note that Vintage is deprecated."
+  },
+  {
+   "id": "F29",
+   "severity": "P2",
+   "file": "docs/java/roadmap.md",
+   "location": "lab table row J15–J19 '(javac 21 và 11)'; matrix I14 'Lab J0, J19, J24 chạy cả JDK 11 và 21'",
+   "claim": "J19 runs on JDK 11 and 21.",
+   "evidence": "run_lab.py j19 runs every fixture in the eclipse-temurin:21-jdk image, with `javac --release 11/17` (lines 516-541). No JDK 11 image is used. The docs themselves say '--release 11' correctly.",
+   "why_it_matters": "The roadmap misstates the toolchain. --release checks language level and the API signature, not a real JDK 11 runtime.",
+   "suggested_fix": "'javac 21 với --release 11/17' in both places."
+  },
+  {
+   "id": "F30",
+   "severity": "P2",
+   "file": "interactive/java/docs/index.json (built from docs/java/glossary.md)",
+   "location": "glossary popovers 'Dirty checking', 'Humongous object (G1)', 'StackOverflowError'",
+   "claim": "The Java course must still use only facts from the 17 accepted wave A docs; no wave B term may reach its popovers.",
+   "evidence": "glossary_bundled_only works: the term set is unchanged (90 → 90; clickhouse and sqlserver bundles byte-identical). But three wave A rows were edited in glossary.md with wave B facts, and these now show in the course: 'trong transaction readOnly thì không ghi (lab J28)', 'lab J25: heap 32 MB chỉ chứa được 15 MB mảng 1 MB', 'là Error, không phải exception'. J25 and J28 belong to unreviewed docs. The course's bundled glossary.html page also now lists all 68 wave B rows above the 'chưa rà soát' heading, i.e. as reviewed.",
+   "why_it_matters": "This is the same rule r2 enforced as P2 (F2 there): course content beyond the 17 reviewed documents.",
+   "suggested_fix": "Rebuild the course after wave B is accepted, or keep those three 'Dễ nhầm' cells at their wave A text until then. Either way, say in course.json/README which glossary text the course may show."
+  }
+ ],
+ "p3_nits": [
+  "Safety (pre-existing pattern since r1): result.json 'command' strings of r8-r16 contain the absolute host path D:/MyProject/synthesize_knowledge/docs/java/labs/... . Not a secret, but it is a local path in a public repo; run_lab.py could record paths relative to the repo root.",
+  "Runs J15-J22, J24-J27 do not record `java -version`; the pinned Temurin 21.0.13.1+2 is backed only by the image digest (J23 prints java.runtime.version 21.0.13.1+2-LTS). The JDK 11 patch (11.0.33.1+1) is printed by no wave B run.",
+  "glossary.md intro calls the 68 wave B rows 'đã rà soát' and the backlog says '158 thuật ngữ đã rà soát' while the same backlog row says 'chưa review độc lập'. Say 'tác giả đã rà soát, chờ review độc lập' until accepted.",
+  "run_lab.py lines 377-378 (J13, wave A) emit SyntaxWarning: invalid escape sequence '\\(' and '\\[' on every run; use raw strings.",
+  "generics §6 snippet comment says 'dòng 25'; `Object asObject = s.get(0)` is line 24 of GenericsLab.java (22 and 27 are right).",
+  "generics §6 @SafeVarargs: omits that it is allowed only on static, final or private methods and constructors.",
+  "generics §8 'không tốn bộ nhớ cho thông tin kiểu ở mỗi object' is sourced to JLS §4.8, which says nothing about memory; mark it as inference.",
+  "lambda §1 'trước Java 8' anonymous Comparator uses a diamond (`new Comparator<>() {`), which needs Java 9.",
+  "lambda §1 / glossary 'Functional interface': 'đúng một method trừu tượng' should add 'not counting public methods of Object' (Comparator declares abstract equals).",
+  "lambda §6 withRetry: `throw last` with attempts=0 throws NPE.",
+  "lambda §8: JFR jdk.ObjectAllocationSample exists only on JDK 16+; the Java 11 box does not say so.",
+  "streams §3 table lists limit under terminal short-circuit operations; it is a short-circuiting intermediate operation.",
+  "streams §4 'groupingBy mặc định dùng HashMap' is implementation behaviour; the javadoc gives no guarantee on the Map type.",
+  "streams §6 / glossary 'Optional': 'theo javadoc, không dùng làm field, tham số' overstates the javadoc ('primarily intended for use as a method return type').",
+  "streams §9 'Nguồn' column mixes spec facts with the author's rationale (e.g. 'Nguồn có thể là thứ chỉ đọc được một lần' cited to the Stream javadoc; the commonPool javadoc does not say streams use it). Mark inferred cells (framework §8).",
+  "records §2 Email normalises with toLowerCase() without Locale.ROOT, the exact trap strings.md (J20, Locale tr) warns about.",
+  "pattern_matching §3.3 and sealed §4: 'nhãn có when không tính' — JLS 21 §14.11.1 treats a guard that is the constant true as unguarded.",
+  "pattern_matching §2: the scope rule for `if (!(x instanceof String s)) return;` is JLS §6.3.2, not §6.3.1.",
+  "pattern_matching §3.3 'Trên Object thì cần default': `case Object o` also makes the switch exhaustive.",
+  "object_methods §3 / answer 1: 'gần như luôn rơi vào hai bucket khác nhau, và equals không bao giờ được gọi' — HashMap.getNode compares the stored hash before equals, so equals is skipped even when the bucket is the same (about 1 in 16 with 16 buckets).",
+  "object_methods line 169: setScale(2) without a RoundingMode throws ArithmeticException when rounding is needed.",
+  "object_methods Java 11 box: equals/hashCode date from 1.0 (Comparable is 1.2).",
+  "strings §10 table and answer 1: 'một ký tự ngoài Latin-1 làm cả chuỗi gấp đôi, kèm một lần cấp phát bỏ đi' — the discarded Latin-1 array is specific to construction from char[] (StringUTF16.compress), which §1 scopes correctly.",
+  "strings line 234: '43,4 MB → 16,0 MB' are KiB figures labelled MB, while elsewhere MB is decimal.",
+  "collections table lines 58-63 headed 'Lab J22' includes cells J22 never exercised (Arrays.asList with null and contains(null); ArrayList set/add/remove).",
+  "collections line 40: addFirst/addLast on TreeSet/SortedSet throw UnsupportedOperationException (JEP 431); worth a 'Dễ nhầm'.",
+  "datetime: 72,742 wrong / 15,748 exceptions is one race run; the reviewer re-run gave 77,383 / 18,137. Say the counts vary.",
+  "datetime line 101: 'Cộng một tháng hai lần từ 31/1 cho 28/3' is correct but sits among lab J23 bullets; J23 adds one month once.",
+  "io_nio answer 4 / glossary 'Direct buffer': 'giới hạn đúng bằng -Xmx' — the default is Runtime.maxMemory(), which is below -Xmx under Serial/Parallel; equal under G1, the collector this container picks.",
+  "io_nio line 78: 'ulimit … thường 1.024 tới vài chục nghìn' is unsourced; Docker defaults are often much higher.",
+  "errors §3: add a 'Dễ nhầm' that the thread receiving OOM is whoever allocates next, often not the leaker; the lab design (worker is leaker and victim) reinforces the wrong model.",
+  "errors §2.1: 'Humongous regions' lines appear only with -Xlog:gc+heap (or gc*), not plain -Xlog:gc; the 256 KB / 23 MB row (72% filled, not humongous) is not explained.",
+  "logging §2.1: 'không có {} nào dành cho nó' — Logback extracts a trailing Throwable regardless of placeholders.",
+  "logging §3: the logback-spring.xml snippet references ASYNC_FILE, which it never defines; copied as is it fails.",
+  "logging §2: fluent-API allocation varies across rounds and runs (r16 round 0: 0.8 MB; r15 round 2: 6.8 MB); say escape analysis can remove most of it.",
+  "testing §6: in Boot 4, @DataJpaTest lives in module spring-boot-data-jpa-test, package org.springframework.boot.data.jpa.test.autoconfigure; a migration note would help Java 11/Boot 2 readers.",
+  "testing §7 / glossary 'Testcontainers': the 2.x package/module rename (org.testcontainers.mssqlserver) is not mentioned; the non-generic constructor claim was not verified by the reviewer.",
+  "spring_data_jpa §7: 51 = 1 + 50 only because the 50 orders have 50 distinct customers; N is the number of distinct associated entities.",
+  "spring_data_jpa §2 IgnoreCase: on the default case-insensitive SQL Server collation upper() is unnecessary as well as non-sargable.",
+  "spring_data_jpa §18: 'đưa qua stdin' is incomplete — the SQL container also receives the password through a temporary env-file (deleted afterwards), visible in docker inspect while the run lasts.",
+  "roadmap matrix I12 could add io_nio §8 (ObjectInputFilter) now that it exists."
+ ],
+ "engine_check": {
+  "glossary_bundled_only": "Correct. Rows whose link does not resolve into a bundled document are skipped. The key is absent by default, so the clickhouse and sqlserver bundles are unchanged (byte-identical rebuild).",
+  "java_course": "Still 17 docs, the same as the r2-accepted set; course.json changed only by the new key. Popover term set unchanged (90). Three popover texts changed with wave B facts (F30). roadmap.html and glossary.html in the bundle now show stage 2 and the wave B rows, with links to unbundled docs degraded to plain text, as designed in r2."
+ },
+ "safety_check": "No secrets, credentials, real company/project names, private hosts or personal user paths in the 15 docs, roadmap, glossary, labs, worklogs, bundle or runs. run_db_lab.py generates the SA password per run (secrets module) and passes it through a temporary env-file and stdin; the scrub test passes, and neither dblab r4/r5 nor the reviewer's re-run result contains the password or a JDBC URL with it. The only finding is the absolute host path D:/MyProject/synthesize_knowledge inside docker command strings of r8-r16 (pre-existing pattern since r1; P3). docs/java/labs/__pycache__ exists locally but is git-ignored and untracked.",
+ "claims_checked": [
+  {
+   "claim": "List<String> and List<Integer> share one runtime class; raw add ok; CCE at read line 27 not add line 22",
+   "file": "core/generics.md",
+   "source_or_evidence": "r9 J15 erasure|same_class=true, cce_at_read=true|at=main:27; GenericsLab lines 22/27",
+   "result": "ok"
+  },
+  {
+   "claim": "Synthetic bridge compareTo(Object); field keeps generic signature; ArrayStoreException java.lang.Integer",
+   "file": "core/generics.md",
+   "source_or_evidence": "r9 J15",
+   "result": "ok"
+  },
+  {
+   "claim": "Invariance and LocalDate vs <T extends Comparable<T>> are compile errors",
+   "file": "core/generics.md",
+   "source_or_evidence": "r9 J19 Invariance, StrictComparable (incompatible equality constraints ChronoLocalDate,LocalDate)",
+   "result": "ok"
+  },
+  {
+   "claim": "Raw types are a concession to compatibility (JLS §4.8); class bound first in multiple bound (JLS §4.4)",
+   "file": "core/generics.md",
+   "source_or_evidence": "JLS SE 21 §4.8, §4.4",
+   "result": "ok"
+  },
+  {
+   "claim": "Only reifiable types work with instanceof; generics unchanged 11→21",
+   "file": "core/generics.md",
+   "source_or_evidence": "JLS SE 21 §15.20.2 (lifted in SE 16, JEP 394)",
+   "result": "wrong (F2)"
+  },
+  {
+   "claim": "Non-capturing lambda same instance; capturing new instance; hidden class",
+   "file": "core/lambda.md",
+   "source_or_evidence": "r9 J16",
+   "result": "ok"
+  },
+  {
+   "claim": "Escaping capturing lambda 16 B/evaluation; local 0 B after warm-up, 16 B with -XX:-DoEscapeAnalysis; round 0 ~1.7 MB",
+   "file": "core/lambda.md",
+   "source_or_evidence": "r9 J16 rounds 0-3; reviewer re-run identical except round 0 local 1,966,064 B",
+   "result": "ok (reproduced)"
+  },
+  {
+   "claim": "Lambda identity unpredictable (JLS §15.27.4); effectively-final rule (§15.27.2) and javac message",
+   "file": "core/lambda.md",
+   "source_or_evidence": "JLS SE 21; r9 J19 EffectivelyFinal",
+   "result": "ok"
+  },
+  {
+   "claim": "findFirst after map/filter calls map 7 times; with sorted() 1,000,000",
+   "file": "core/streams.md",
+   "source_or_evidence": "r9 J17 lazy/lazy_sorted; reviewer re-run identical",
+   "result": "ok (reproduced)"
+  },
+  {
+   "claim": "Boxed sum of 10M allocates 479,996,832 B; LongStream 240 B",
+   "file": "core/streams.md",
+   "source_or_evidence": "r9 J17 boxing; reviewer re-run identical",
+   "result": "ok (reproduced)"
+  },
+  {
+   "claim": "Boxed stream 'about ten times slower'",
+   "file": "core/streams.md",
+   "source_or_evidence": "r9 57/49/61 vs 4/1/1 ms; source type differs",
+   "result": "overstated/confounded (F9)"
+  },
+  {
+   "claim": "parallel forEach(list::add) loses 57-66% in 4/5 rounds, 1 AIOOBE; collect exact",
+   "file": "core/streams.md",
+   "source_or_evidence": "r9 J17; reviewer re-run lost 63-74% in 5/5, no AIOOBE",
+   "result": "numbers ok for r9; not stable (F9)"
+  },
+  {
+   "claim": "1,000 elements: parallel 5-9x slower; 10M ~3.6x faster on 4 CPUs",
+   "file": "core/streams.md",
+   "source_or_evidence": "r9 J17 parallel_speed (round 0 excluded, disclosed)",
+   "result": "ok (one run)"
+  },
+  {
+   "claim": "toMap duplicate key message; Stream.toList unmodifiable; Stream.toList is Java 16 (--release 11 fails)",
+   "file": "core/streams.md",
+   "source_or_evidence": "r9 J17 tomap/tolist; r9 J19 ToListOn11",
+   "result": "ok"
+  },
+  {
+   "claim": "Custom ForkJoinPool isolates parallel streams",
+   "file": "core/streams.md",
+   "source_or_evidence": "no spec source",
+   "result": "unsupported (F10)"
+  },
+  {
+   "claim": "Record generated members; final; extends Record; array component compared by reference",
+   "file": "modern/records.md",
+   "source_or_evidence": "r9 J18; Record javadoc",
+   "result": "ok"
+  },
+  {
+   "claim": "Deserialization runs canonical ctor (2 calls)",
+   "file": "modern/records.md",
+   "source_or_evidence": "r9 J18 record_serial; Serialization spec §1.13",
+   "result": "ok"
+  },
+  {
+   "claim": "Forged stream rejected with IllegalArgumentException",
+   "file": "modern/records.md",
+   "source_or_evidence": "jdk-21.0.13+9 ObjectInputStream.readRecord wraps in InvalidObjectException",
+   "result": "wrong (F6)"
+  },
+  {
+   "claim": "Lombok @Value allows inheritance",
+   "file": "modern/records.md",
+   "source_or_evidence": "Lombok @Value makes the class final",
+   "result": "wrong (F8)"
+  },
+  {
+   "claim": "Records final in 16 (JEP 395); `--release 11` rejects records",
+   "file": "modern/records.md",
+   "source_or_evidence": "JEP 395; r9 J19 RecordOn11",
+   "result": "ok"
+  },
+  {
+   "claim": "Sealed final in 17; same module/package rule in JLS §8.1.1.2",
+   "file": "modern/sealed_classes.md",
+   "source_or_evidence": "JLS SE 21 §8.1.6/§9.1.4",
+   "result": "version ok; section wrong (F7)"
+  },
+  {
+   "claim": "Missing case → javac error; NPE without case null; isSealed",
+   "file": "modern/sealed_classes.md",
+   "source_or_evidence": "r9 J19 SealedMissing; r9 J18",
+   "result": "ok"
+  },
+  {
+   "claim": "describe() output; dominance error; --release 17 rejects switch patterns, 21 compiles (control)",
+   "file": "modern/pattern_matching.md",
+   "source_or_evidence": "r9 J18/J19",
+   "result": "ok"
+  },
+  {
+   "claim": "Nested type pattern matches null component only when unconditional",
+   "file": "modern/pattern_matching.md",
+   "source_or_evidence": "r9 J18 nested_null; JLS §14.30.2",
+   "result": "ok"
+  },
+  {
+   "claim": "Unnamed `_` preview in 21 (JEP 443), final in 22 (JEP 456)",
+   "file": "modern/pattern_matching.md",
+   "source_or_evidence": "JEP records (from memory; openjdk.org returned 403)",
+   "result": "ok (not re-fetched)"
+  },
+  {
+   "claim": "1,000 Latin-1 chars = 1,040 B; one non-Latin-1 char = 3,056 B; -XX:-CompactStrings = 2,040 B",
+   "file": "core/strings.md",
+   "source_or_evidence": "r13 J20; StringUTF16.compress lines 210-223",
+   "result": "ok (scope: char[] path, P3)"
+  },
+  {
+   "claim": "Constant-folded == true, runtime concat false, intern true",
+   "file": "core/strings.md",
+   "source_or_evidence": "r13 J20; JLS 3.10.5, 15.29",
+   "result": "ok"
+  },
+  {
+   "claim": "s += c allocates 50.6/200.9/801.8 MB vs 47/94/189 KB",
+   "file": "core/strings.md",
+   "source_or_evidence": "r13 J20 concat",
+   "result": "ok"
+  },
+  {
+   "claim": "Emoji length 2; NFC 4 vs NFD 6; tr locale TİTLE; split 0/2/4",
+   "file": "core/strings.md",
+   "source_or_evidence": "r13 J20",
+   "result": "ok"
+  },
+  {
+   "claim": "JDK 21 regex memoization only for unbounded greedy loops without backrefs; cited Pattern.java lines",
+   "file": "core/strings.md",
+   "source_or_evidence": "Pattern.java jdk-21.0.13+9 lines 1970-1981, 3265-3297, 5050-5090",
+   "result": "ok"
+  },
+  {
+   "claim": "(\\w+,?){1,50}$ 53/281/708/2854 ms; '40 chars = hours'",
+   "file": "core/strings.md",
+   "source_or_evidence": "r13 J20 (single shot); extrapolation unlabelled",
+   "result": "numbers ok; overstated (F15)"
+  },
+  {
+   "claim": "matches() 380.8 MB vs precompiled 41.6 MB",
+   "file": "core/strings.md",
+   "source_or_evidence": "r13 J20 pattern rounds 1-2",
+   "result": "ok"
+  },
+  {
+   "claim": "String dedup 43,398 → 16,021 KB; objects stay distinct; G1 feature",
+   "file": "core/strings.md",
+   "source_or_evidence": "r13 J20; JDK 18 release notes",
+   "result": "numbers ok; G1-only framing outdated (F14)"
+  },
+  {
+   "claim": "equals without hashCode: HashSet size 2, contains false; mutated key contains/remove false",
+   "file": "core/object_methods.md",
+   "source_or_evidence": "r10 J21",
+   "result": "ok"
+  },
+  {
+   "claim": "Subtraction comparator overflows; BigDecimal 2.0/2.00 in HashSet 2 vs TreeSet 1; Integer cache 127/128",
+   "file": "core/object_methods.md",
+   "source_or_evidence": "r10 J21; Integer.valueOf javadoc",
+   "result": "ok"
+  },
+  {
+   "claim": "Arrays.asList set ok/add UOE; List.of NPE incl contains(null); subList CME; TreeSet comparator uniqueness",
+   "file": "core/collections.md",
+   "source_or_evidence": "r10 J22",
+   "result": "ok"
+  },
+  {
+   "claim": "Map.of: 4 orders in 5 JVMs",
+   "file": "core/collections.md",
+   "source_or_evidence": "r10 J22; reviewer re-run also 4 distinct orders in 5",
+   "result": "ok (reproduced)"
+  },
+  {
+   "claim": "Map.of salt mixed into the hash",
+   "file": "core/collections.md",
+   "source_or_evidence": "ImmutableCollections.java lines 84-86, 1270, 1328",
+   "result": "wrong mechanism (F11)"
+  },
+  {
+   "claim": "Container default zone Etc/UTC; TZ env works; tzdata 2026f",
+   "file": "core/datetime.md",
+   "source_or_evidence": "r10 J23",
+   "result": "ok"
+  },
+  {
+   "claim": "NY gap 02:30 → 03:30; overlap picks -04:00; plusDays vs plusHours across DST; 31 Jan +1 month = 28 Feb",
+   "file": "core/datetime.md",
+   "source_or_evidence": "r10 J23",
+   "result": "ok"
+  },
+  {
+   "claim": "YYYY gives 2027 for 28/12/2026 (US, vi)",
+   "file": "core/datetime.md",
+   "source_or_evidence": "r10 J23; reviewer re-run identical",
+   "result": "values ok; explanation locale-incomplete (F12)"
+  },
+  {
+   "claim": "15/12 gives same result for both patterns (lab J23)",
+   "file": "core/datetime.md",
+   "source_or_evidence": "TimeLab formats only 28/12 and 31/12",
+   "result": "not measured (F4)"
+  },
+  {
+   "claim": "Shared SimpleDateFormat: 72,742 wrong / 15,748 threw; DateTimeFormatter 0",
+   "file": "core/datetime.md",
+   "source_or_evidence": "r10 J23; reviewer re-run 77,383 / 18,137 / 0",
+   "result": "ok (varies, P3)"
+  },
+  {
+   "claim": "HCM offset +08:00 in 1970, +07:00 now",
+   "file": "core/datetime.md",
+   "source_or_evidence": "r10 J23 same_instant",
+   "result": "ok"
+  },
+  {
+   "claim": "Read 4 MB: unbuffered 755-761 ms, buffered 44 ms, 8 KB array 1 ms; write 595-597 vs 11-17 ms",
+   "file": "core/io_nio.md",
+   "source_or_evidence": "r12 J24; reviewer re-run 709-751 / 44-48 / 1 ms; 584-587 / 11-18 ms",
+   "result": "ok (reproduced); ratio/caveats (F16)"
+  },
+  {
+   "claim": "BufferedWriter not closed leaves 0 B; Files.lines leak fails at call 123 under 128 fds; 26 open after loop, 0 after GC",
+   "file": "core/io_nio.md",
+   "source_or_evidence": "r12 J24; reviewer re-run fd_leak identical",
+   "result": "ok (reproduced)"
+  },
+  {
+   "claim": "Direct memory default = Runtime.maxMemory(); 'Cannot reserve … direct buffer memory'",
+   "file": "core/io_nio.md",
+   "source_or_evidence": "jdk.internal.misc.VM; r12 J24",
+   "result": "ok"
+  },
+  {
+   "claim": "JDK 11 under LC_ALL=C: 'Tiếng Việt' becomes 10 B, javac fails; JDK 21 UTF-8 (JEP 400) but sun.jnu.encoding still ANSI",
+   "file": "core/io_nio.md",
+   "source_or_evidence": "r12 J24 charset; JEP 400",
+   "result": "ok (javac reason not captured, F18)"
+  },
+  {
+   "claim": "Temp file + ATOMIC_MOVE is crash-safe",
+   "file": "core/io_nio.md",
+   "source_or_evidence": "Files.move javadoc; no force/fsync",
+   "result": "overstated guarantee (F1)"
+  },
+  {
+   "claim": "G1 32 MB heap holds 15 MB of 1 MB arrays, 23 MB of 256 KB, Parallel 28 MB",
+   "file": "core/errors.md",
+   "source_or_evidence": "r14 J25; reviewer re-run identical",
+   "result": "ok (reproduced)"
+  },
+  {
+   "claim": "Lab printed 'Heap Region Size: 1M'",
+   "file": "core/errors.md",
+   "source_or_evidence": "no such line in any result.json or lab",
+   "result": "not measured (F4)"
+  },
+  {
+   "claim": "GC overhead attempted in two scenarios × two GCs = four runs",
+   "file": "core/errors.md",
+   "source_or_evidence": "run_lab.py j25 lines 711-712; r14 has 2 rows",
+   "result": "wrong (F4)"
+  },
+  {
+   "claim": "GCTimeLimit 98 / GCHeapFreeLimit 2; G1 has the check in 21.0.13",
+   "file": "core/errors.md",
+   "source_or_evidence": "gc_globals.hpp; g1CollectedHeap.cpp at 21.0.11+10 (2 hits) vs 21.0.12+7/21.0.13+9 (16 hits)",
+   "result": "ok for 21.0.13; missing 'since 21.0.12' (F19)"
+  },
+  {
+   "claim": "Metaspace OOM after 16,180 hidden classes; array-limit message; 181 threads under pids 200",
+   "file": "core/errors.md",
+   "source_or_evidence": "r14 J25; reviewer re-run metaspace 16,180 identical",
+   "result": "ok"
+  },
+  {
+   "claim": "Worker OOM kills only that thread; main allocates 8 MB after; ExitOnOutOfMemoryError exit 3; heap dump 19 MB",
+   "file": "core/errors.md",
+   "source_or_evidence": "r14 J25; reviewer re-run identical",
+   "result": "ok (reproduced)"
+  },
+  {
+   "claim": "Failed static init: EIIE then NoClassDefFoundError 'Could not initialize class'",
+   "file": "core/errors.md",
+   "source_or_evidence": "r14 J25; JLS 12.4.2",
+   "result": "ok"
+  },
+  {
+   "claim": "NoSuchMethodError only when hi() runs; missing class NCDFE; forName CNFE",
+   "file": "core/errors.md",
+   "source_or_evidence": "r14 J25",
+   "result": "ok"
+  },
+  {
+   "claim": "submit/runAsync: 0 handler calls; execute: 1",
+   "file": "core/errors.md",
+   "source_or_evidence": "r14 J25",
+   "result": "ok"
+  },
+  {
+   "claim": "SOE second depth ~3x due to JIT",
+   "file": "core/errors.md",
+   "source_or_evidence": "r14 21,735→59,024; reviewer re-run 22,441→23,610",
+   "result": "not reproduced (F20)"
+  },
+  {
+   "claim": "Logback without config logs DEBUG to console",
+   "file": "core/logging.md",
+   "source_or_evidence": "r16 J26",
+   "result": "ok"
+  },
+  {
+   "claim": "Disabled debug: concat 47.9-71.9 MB, placeholders 40.0 MB, guard 0 per 1M calls; ~40 B = Integer+Long boxing",
+   "file": "core/logging.md",
+   "source_or_evidence": "r16 J26 rounds 1-2; arithmetic",
+   "result": "ok"
+  },
+  {
+   "claim": "AsyncAppender defaults 256 / 20% / neverBlock=false",
+   "file": "core/logging.md",
+   "source_or_evidence": "Logback manual; AsyncAppenderBase 1.6.8",
+   "result": "ok"
+  },
+  {
+   "claim": "AsyncAppender: default 414/2000 INFO, discardingThreshold=0 2000 with 1,573 ms caller, neverBlock 207",
+   "file": "core/logging.md",
+   "source_or_evidence": "r16 J26; reviewer re-run 414 / 2000 (1,645 ms) / 207",
+   "result": "numbers reproduced; interpretation misleading (F21)"
+  },
+  {
+   "claim": "MDC null in pool thread, leak 'alice', copy works",
+   "file": "core/logging.md",
+   "source_or_evidence": "r16 J26",
+   "result": "ok"
+  },
+  {
+   "claim": "JUnit new instance per method (3 instances, max counter 1); default order b>c>a repeatable",
+   "file": "core/testing.md",
+   "source_or_evidence": "r16 J27; reviewer re-run identical",
+   "result": "ok (reproduced)"
+  },
+  {
+   "claim": "Arg mismatch → UnnecessaryStubbingException, call returns 0",
+   "file": "core/testing.md",
+   "source_or_evidence": "Mockito DefaultStubbingLookupListener same-file rule; r16",
+   "result": "wrong in general (F3)"
+  },
+  {
+   "claim": "Mock defaults null/0/false/empty list/Optional.empty; final class mockable; self-attach warning",
+   "file": "core/testing.md",
+   "source_or_evidence": "r16 J27",
+   "result": "ok"
+  },
+  {
+   "claim": "JUnit 6 needs Java 17; Mockito 5 needs Java 11; context cache max 32",
+   "file": "core/testing.md",
+   "source_or_evidence": "JUnit guide; Mockito; Spring TestContext docs",
+   "result": "ok"
+  },
+  {
+   "claim": "saveAll with assigned ids: 200 statements for 100 rows (SELECT then INSERT); Persistable 100",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "dblab r5 J28; reviewer re-run identical",
+   "result": "ok (reproduced)"
+  },
+  {
+   "claim": "Page 2 statements (count_big), Slice 1",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "dblab r5; reviewer re-run identical",
+   "result": "ok for full pages; 'always' overstated (F22)"
+  },
+  {
+   "claim": "Last page: Page 19.7 ms, Slice 10.6 ms, keyset 1.3 ms, same rows",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "dblab r5; reviewer re-run 18.6 / 10.1 / 1.26 ms",
+   "result": "ok (reproduced, one machine)"
+  },
+  {
+   "claim": "N+1: 51 statements vs @EntityGraph 1; projection selects only needed columns",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "dblab r5; reviewer re-run identical",
+   "result": "ok (reproduced)"
+  },
+  {
+   "claim": "deleteAll 101 statements vs deleteAllInBatch 1; @Modifying leaves stale entity unless clearAutomatically",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "dblab r5; reviewer re-run identical",
+   "result": "ok (reproduced)"
+  },
+  {
+   "claim": "Dirty checking writes without save(); readOnly transaction does not",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "dblab r5; reviewer re-run identical",
+   "result": "ok"
+  },
+  {
+   "claim": "Open-in-view on by default for web apps",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "Spring Boot 4.2 reference",
+   "result": "ok"
+  },
+  {
+   "claim": "Roadmap: J19 runs on JDK 11 and 21",
+   "file": "roadmap.md",
+   "source_or_evidence": "run_lab.py j19 uses eclipse-temurin:21-jdk with --release",
+   "result": "wrong (F29)"
+  },
+  {
+   "claim": "Roadmap lab table cites authoritative runs and labels superseded ones (r8, r10 J20/J24, r11, r15, dblab r4)",
+   "file": "roadmap.md",
+   "source_or_evidence": "waveB_batch*_claims.json lab_run; result.json checks",
+   "result": "ok"
+  },
+  {
+   "claim": "Glossary: 71 rows link into wave B docs; every anchor exists and lands on the explaining section",
+   "file": "glossary.md",
+   "source_or_evidence": "built site; heading text checked per row",
+   "result": "ok (row content errors in F2, F3, F9, F14)"
+  },
+  {
+   "claim": "Legacy anchors of the 15 docs still resolve; no duplicate ids",
+   "file": "legacy_anchors_waveB.json",
+   "source_or_evidence": "387 ids checked against mkdocs build",
+   "result": "ok"
+  },
+  {
+   "claim": "Java course still bundles 17 docs and 90 popover terms; clickhouse/sqlserver bundles unchanged",
+   "file": "interactive/*",
+   "source_or_evidence": "build_docs.py rebuild + diff -r",
+   "result": "ok (3 popover texts changed, F30)"
+  }
+ ],
+ "coverage": {
+  "read_fully": [
+   "docs/java/core/{generics,lambda,streams,strings,object_methods,collections,datetime,io_nio,errors,logging,testing}.md, docs/java/modern/{records,sealed_classes,pattern_matching}.md, docs/java/data/spring_data_jpa.md (each with git diff vs 5cef492; by the batch sub-reviewers; P1 locations and quoted lines re-read by this reviewer)",
+   "docs/java/roadmap.md diff (stage 2, role table, matrix, lab table, acceptance record) and the T11 row of docs/MAINTENANCE_BACKLOG.md",
+   "docs/java/glossary.md structure and all 71 rows that link into wave B docs",
+   "docs/java/labs/run_lab.py j15-j27 and main/run_java; run_db_lab.py main and J28 checks; scripts/tests/test_java_lab.py diff",
+   "docs/java/labs/java/{GenericsLab,LambdaLab,StreamLab,ModernLab,StringLab,DedupLab,ObjectLab,CollectionApiLab,TimeLab,IoLab,ErrorLab}.java, java11/CharsetLab.java, compile_fail/*.java (9), linkage/*, libapp (pom, LogLab, TestLab, lab/tests/*), springapp (pom, Entities, Repositories, SpringDataLab, SqlRecorder)",
+   "artifacts/runs/t11-lab-2026-12-25-r9 (J15-J19), r10 (J21-J23), r12 (J24), r13 (J20), r14 (J25), r16 (J26-J27), t11-dblab-2026-12-25-r5 (J28); r8, r11, r15, dblab r4 checked for labelling and for not being cited as authoritative",
+   "artifacts/worklogs/T11_java/waveB_batch{1,2,3}_claims.json, legacy_anchors_waveB.json",
+   "interactive/engine/build_docs.py diff, interactive/java/course.json, interactive/java/docs/index.json (vs 5cef492)"
+  ],
+  "framework_rows": "Per doc: Feynman section with answers behind ??? note (15/15). False statement to refute: 6/15. Changed-condition item: 0/15. 'Dễ nhầm': 8/15. 'Java 11 khác gì': 15/15 (content errors in F2, F13, F14, F17, F19). 'Vì sao thiết kế như vậy' table with sources: 15/15 (inference not always marked, P3). 'Thử trên máy' with run id: 15/15. Roadmap matrix I04, I08, I11, I13, I14, I15, I16 updated for wave B. I12 not updated (P3).",
+  "roadmap_milestones": "Self-check questions 15-29 checked against the linked docs. Each is answerable from the doc. For 28 (Mockito part), the answer the doc gives is incomplete (F3)."
+ },
+ "not_checked": [
+  "JEP pages: openjdk.org returned 403 to the sub-reviewer, so JEP 441/395/371/323/443/456 wording and release fields were taken from memory, not re-read.",
+  "Spring Data JPA 4.2.1 PageableExecutionUtils source (F22 rests on the documented behaviour as remembered). Testcontainers 2.x API. JUnit 6 release notes (F28 as remembered). Lombok @Value docs (F8 as remembered).",
+  "YYYY under ISO/UK locales (F12) and the forged record stream (F6) were reasoned from definition/source, not executed.",
+  "J15, J18, J19, J20, J21 were not re-run by this reviewer (r9/r10/r13 outputs and lab code were read). J20 timings were compared only between r10 and r13.",
+  "Filesystem-specific rename durability (ext4/XFS/Docker Desktop) behind F1: general knowledge, not tested.",
+  "Visual rendering of the rebuilt course bundle in a browser.",
+  "Incoming links from other topics into the 15 docs, beyond the strict mkdocs build (which validates anchors)."
+ ]
+}

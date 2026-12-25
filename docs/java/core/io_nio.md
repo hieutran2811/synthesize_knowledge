@@ -5,8 +5,8 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "javadoc java.io, java.nio, java.nio.file (Files, WatchService, FileChannel, ByteBuffer, MappedByteBuffer, ObjectInputFilter) SE 21; JEP 400, JEP 290, JEP 415; mã nguồn tag jdk-21.0.13+9 (BufferedInputStream, BufferedWriter, jdk.internal.misc.VM); HotSpot JDK 21 (Temurin 21.0.13.1+2) và JDK 11 (Temurin 11); số đo lab J24 (run r12); khung \"Java 11 khác gì\""
-source_count: 9
+version_scope: "javadoc java.io, java.nio, java.nio.file (Files, WatchService, FileChannel, ByteBuffer, MappedByteBuffer, ObjectInputFilter) SE 21; JEP 400, JEP 290, JEP 415; mã nguồn tag jdk-21.0.13+9 (BufferedInputStream, BufferedWriter, jdk.internal.misc.VM); HotSpot JDK 21 (Temurin 21.0.13.1+2) và JDK 11 (Temurin 11); số đo lab J24 (run r12; r17 chạy lại phần charset để ghi lỗi `javac` và phiên bản JDK); khung \"Java 11 khác gì\""
+source_count: 12
 ---
 
 # Java I/O & NIO (Deep Dive)
@@ -22,7 +22,7 @@ source_count: 9
 3. Xử lý charset và tên file tiếng Việt mà không phụ thuộc vào máy chạy.
 4. Hiểu bộ nhớ ngoài heap mà NIO dùng, và vì sao Java serialization nguy hiểm.
 
-Đặc tả: [javadoc `Files`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Files.html), [`ByteBuffer`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/ByteBuffer.html), [`FileChannel`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/FileChannel.html). Số đo lấy từ lab **J24** (`docs/java/labs/java/IoLab.java` và `docs/java/labs/java11/CharsetLab.java`), lần chạy `t11-lab-2026-12-25-r12`, container 2 CPU; phần charset chạy trên cả JDK 21 và JDK 11.
+Đặc tả: [javadoc `Files`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Files.html), [`ByteBuffer`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/ByteBuffer.html), [`FileChannel`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/FileChannel.html). Số đo lấy từ lab **J24** (`docs/java/labs/java/IoLab.java` và `docs/java/labs/java11/CharsetLab.java`), lần chạy `t11-lab-2026-12-25-r12`, container 2 CPU; phần charset chạy trên cả JDK 21 (Temurin 21.0.13.1+2) và JDK 11 (Temurin 11.0.33.1+1), lần chạy r17 ghi thêm dòng lỗi của `javac` và phiên bản từng image.
 
 <span id="what-java-io-la-gi"></span>
 <span id="compare-io-vs-nio-vs-nio2"></span>
@@ -57,7 +57,7 @@ Cầu nối giữa hai họ là `InputStreamReader` và `OutputStreamWriter`, v�
 
 `FileInputStream.read()` không có bộ đệm: **mỗi lần gọi** là một lời gọi xuống hệ điều hành để lấy **một byte**. Một lời gọi hệ thống tốn cỡ trăm nano giây; nhân với vài triệu byte là cả giây. `BufferedInputStream` đọc một khối (mặc định 8.192 byte, theo mã nguồn JDK 21) rồi trả từng byte từ bộ nhớ.
 
-Lab J24 đọc một file 4 MB theo bốn cách (vòng 2 và 3):
+Lab J24 đọc một file 4 MB theo bốn cách (vòng 2 và 3 của r12; lần chạy r17 cho 718–720, 42–43, 1 và 2–3 ms). File vừa được chính lab ghi ra nên nằm sẵn trong page cache của hệ điều hành: các con số đo chi phí lời gọi hệ thống và sao chép, không đo tốc độ đĩa. Thời gian đo theo mili giây nguyên, nên "1 ms" là giới hạn độ phân giải.
 
 | Cách đọc 4 MB | Thời gian (lab J24) |
 |---|---|
@@ -68,14 +68,14 @@ Lab J24 đọc một file 4 MB theo bốn cách (vòng 2 và 3):
 
 Ghi cũng vậy: ghi 1 triệu byte từng byte một mất 595–597 ms không buffer, 11–17 ms qua `BufferedOutputStream`.
 
-Hai bài học. Một: **không bao giờ đọc ghi từng byte trên stream trần**, kể cả `InputStream` từ socket hay từ request HTTP. Hai: kể cả có buffer, xử lý từng byte qua một lời gọi method vẫn chậm hơn đọc theo khối khoảng 40 lần; đọc theo khối khi tự xử lý dữ liệu nhị phân.
+Hai bài học. Một: **không bao giờ đọc ghi từng byte trên stream trần**, kể cả `InputStream` từ socket hay từ request HTTP. Hai: kể cả có buffer, xử lý từng byte qua một lời gọi method vẫn chậm hơn đọc theo khối khoảng 20–40 lần (con số 1 ms chạm giới hạn độ phân giải nên không tính chính xác hơn được); đọc theo khối khi tự xử lý dữ liệu nhị phân.
 
 !!! warning "Dễ nhầm"
     "`BufferedWriter` đã ghi rồi thì file có dữ liệu." Lab J24 ghi 100 ký tự qua `BufferedWriter` chưa đóng: kích thước file vẫn là **0**; sau `close()` mới là 100. Dữ liệu nằm trong bộ đệm của JVM tới khi đầy, `flush()` hoặc `close()`. Tiến trình bị kill trước lúc đó thì mất dữ liệu. `BufferedWriter` của JDK 21 bắt đầu với bộ đệm 8.192 ký tự (512 nếu chạy trên virtual thread, rồi tăng dần), theo mã nguồn.
 
 ## 4. Đóng tài nguyên: try-with-resources, không phải GC
 
-Mỗi file hay socket đang mở giữ một **file descriptor** của hệ điều hành, và mỗi tiến trình chỉ có một số lượng giới hạn (`ulimit -n`; trong container thường 1.024 tới vài chục nghìn). Javadoc của `Files.lines`, `Files.list`, `Files.walk` ghi rõ stream trả về giữ file mở và **phải được đóng**, thường bằng try-with-resources.
+Mỗi file hay socket đang mở giữ một **file descriptor** của hệ điều hành, và mỗi tiến trình chỉ có một số lượng giới hạn (xem bằng `ulimit -n`; giá trị mặc định tùy hệ điều hành, runtime container và cấu hình, nên đừng đoán mà hãy đọc nó trong môi trường chạy thật). Javadoc của `Files.lines`, `Files.list`, `Files.walk` ghi rõ stream trả về giữ file mở và **phải được đóng**, thường bằng try-with-resources.
 
 Lab J24 gọi `Files.lines(path).count()` 500 lần mà không đóng:
 
@@ -117,7 +117,24 @@ try (Stream<String> lines = Files.lines(path)) {
 | Duyệt thư mục | `Files.list`, `Files.walk` trong try-with-resources | Giữ thư mục mở |
 | Thuộc tính | `Files.size`, `getLastModifiedTime`, `readAttributes` | Một lần gọi đọc nhiều thuộc tính |
 
-**Ghi file an toàn trước sự cố:** ghi ra file tạm cùng thư mục, `flush`/đóng, rồi `Files.move(tmp, target, ATOMIC_MOVE, REPLACE_EXISTING)`. Người đọc luôn thấy file cũ hoặc file mới hoàn chỉnh, không bao giờ thấy file ghi dở.
+**Ghi file thay cho file cũ.** Có hai mức bảo đảm khác nhau, và nhiều người tưởng làm được mức thứ nhất là có luôn mức thứ hai.
+
+1. **Người đọc không bao giờ thấy file ghi dở**, kể cả khi tiến trình bị kill giữa chừng: ghi ra file tạm **cùng thư mục**, đóng, rồi `Files.move(tmp, target, ATOMIC_MOVE)`. Đổi tên trong cùng một hệ thống file là nguyên tử. Theo [javadoc `Files.move`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Files.html#move(java.nio.file.Path,java.nio.file.Path,java.nio.file.CopyOption...)), khi có `ATOMIC_MOVE` thì các tùy chọn khác (kể cả `REPLACE_EXISTING`) bị bỏ qua, và việc thay file đích đang có hay ném lỗi tùy hệ điều hành; trên Linux, đổi tên thay thế file đích.
+2. **Dữ liệu còn sau khi mất điện hay hệ điều hành sập:** `flush` và `close` chỉ đưa dữ liệu vào page cache của hệ điều hành, chưa chắc đã xuống đĩa. Phải gọi [`FileChannel.force(true)`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/channels/FileChannel.html#force(boolean)) trên file tạm **trước** khi đổi tên. Trên Linux, sau khi đổi tên còn phải mở thư mục cha bằng `FileChannel.open(dir, READ)` và gọi `force` để mục thư mục mới được ghi xuống; bước này không làm được trên Windows. Không có bước `force`, sau khi mất điện file có thể rỗng hoặc cụt trên một số hệ thống file.
+
+```java
+Path tmp = Files.createTempFile(target.getParent(), "cfg", ".tmp");
+try (FileChannel ch = FileChannel.open(tmp, WRITE)) {
+    ch.write(ByteBuffer.wrap(bytes));
+    ch.force(true);                                    // mức 2: dữ liệu xuống đĩa trước khi đổi tên
+}
+Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE); // mức 1: người đọc thấy file cũ hoặc file mới
+try (FileChannel dir = FileChannel.open(target.getParent(), READ)) {
+    dir.force(true);                                   // mức 2, chỉ trên Linux: ghi mục thư mục
+}
+```
+
+(Chưa chạy trong lab: không giả lập được mất điện trong container.)
 
 <span id="watchservice-file-system-events"></span>
 
@@ -136,7 +153,7 @@ Image `eclipse-temurin` đặt sẵn `LANG=en_US.UTF-8`, nên mọi thứ chạy
 | Đọc lại bằng charset mặc định khớp? | có | **không** | có | có |
 | `sun.jnu.encoding` (charset của tên file) | UTF-8 | ANSI_X3.4-1968 | UTF-8 | **ANSI_X3.4-1968** |
 | Tạo file tên `Tiếng.txt` | được | **`InvalidPathException`** | được | **`InvalidPathException`** |
-| `javac` không có `-encoding` đọc file nguồn có chữ Việt | được | **lỗi biên dịch** | được | được |
+| `javac` không có `-encoding` đọc file nguồn có chữ Việt | được | **lỗi biên dịch** (`unmappable character (0xE1) for encoding US-ASCII`, r17) | được | được |
 
 Ba điều rút ra:
 
@@ -199,7 +216,7 @@ Lời khuyên: **không giải tuần tự hóa dữ liệu không tin cậy b�
 | Đọc file cấu hình nhỏ | `Files.readString(p)` | `FileReader` không charset |
 | Xử lý file lớn từng dòng | `Files.lines` / `newBufferedReader` trong try-with-resources | `readAllLines` (nạp cả file) |
 | Dữ liệu nhị phân tuần tự | `BufferedInputStream`, hoặc `read(byte[])` theo khối | `read()` từng byte trên stream trần |
-| Ghi file quan trọng | File tạm + `Files.move(ATOMIC_MOVE)` | Ghi đè trực tiếp |
+| Ghi file quan trọng | File tạm, `force`, rồi `Files.move(ATOMIC_MOVE)`; trên Linux `force` cả thư mục | Ghi đè trực tiếp; đổi tên mà không `force` rồi tin là "an toàn khi mất điện" |
 | Sao chép file, gửi file qua socket | `Files.copy`, `FileChannel.transferTo` | Vòng đọc ghi tự viết |
 | File lớn truy cập ngẫu nhiên | `FileChannel` + đọc theo vị trí, hoặc `map` | Đọc lại từ đầu |
 | Server mạng nhiều kết nối | Netty, hoặc code chặn trên virtual thread | Một platform thread cho mỗi kết nối |
@@ -211,7 +228,7 @@ Lời khuyên: **không giải tuần tự hóa dữ liệu không tin cậy b�
 
 <span id="1-config-file-watcher-auto-reload"></span>
 
-**Nạp lại cấu hình khi file đổi.** Một tác vụ định kỳ so `Files.getLastModifiedTime`; khi đổi thì đọc file mới, kiểm tra hợp lệ, rồi mới thay cấu hình đang dùng (giữ cấu hình cũ nếu file mới hỏng). `WatchService` dùng được trên ổ cục bộ, nhưng không nên là cơ chế duy nhất (mục 5). Phía ghi file cấu hình nên dùng file tạm cộng `ATOMIC_MOVE` để bên đọc không gặp file ghi dở.
+**Nạp lại cấu hình khi file đổi.** Một tác vụ định kỳ so `Files.getLastModifiedTime`; khi đổi thì đọc file mới, kiểm tra hợp lệ, rồi mới thay cấu hình đang dùng (giữ cấu hình cũ nếu file mới hỏng). `WatchService` dùng được trên ổ cục bộ, nhưng không nên là cơ chế duy nhất (mục 5). Phía ghi file cấu hình nên dùng file tạm cộng `ATOMIC_MOVE` để bên đọc không gặp file ghi dở (mức 1 ở mục 5); thêm `force` nếu file phải còn nguyên sau khi mất điện.
 
 <span id="2-large-csv-processing"></span>
 
@@ -238,12 +255,12 @@ Lời khuyên: **không giải tuần tự hóa dữ liệu không tin cậy b�
 
 | Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
 |---|---|---|
-| Đọc file vài MB mất cả giây, CPU thấp | `read()` từng byte trên stream trần | Profiler thấy nhiều thời gian trong `FileInputStream.read`/native |
+| Đọc file vài MB mất cả giây, CPU hệ thống (system time) cao | `read()` từng byte trên stream trần | `strace -c` hay `perf` thấy rất nhiều lời gọi `read`; profiler thấy thời gian trong `FileInputStream.read`/native |
 | File ghi ra rỗng hoặc thiếu phần cuối | Chưa `close`/`flush` `BufferedWriter` | Kích thước file trước và sau khi đóng |
 | `Too many open files` sau vài giờ hoặc vài ngày | Stream từ `Files.lines`/`list`/`walk` hoặc socket không đóng | `ls /proc/<pid>/fd \| wc -l` tăng dần |
 | Chữ có dấu thành `?` trong file | Charset mặc định không phải UTF-8 (JDK cũ, locale `C`) | In `Charset.defaultCharset()` trên máy đó |
 | `InvalidPathException` với tên file tiếng Việt | Locale không phải UTF-8, kể cả trên JDK 21 | In `sun.jnu.encoding` |
-| Build fail trên CI với "unmappable character" | `javac` đọc nguồn theo locale (JDK 11) | Đặt `-encoding UTF-8` |
+| Build fail trên CI với "unmappable character" | `javac` đọc nguồn theo locale (JDK 11): lab J24 (r17) ghi `unmappable character (0xE1) for encoding US-ASCII` với `LC_ALL=C` | Đặt `-encoding UTF-8` (Maven: `project.build.sourceEncoding`) |
 | `OutOfMemoryError: Cannot reserve ... direct buffer memory` | Direct buffer chạm giới hạn (mặc định bằng heap) | Đặt `-XX:MaxDirectMemorySize` và tìm chỗ giữ buffer |
 | Container bị OOM kill dù heap còn trống | Bộ nhớ ngoài heap (direct, metaspace, thread) | Native Memory Tracking (`-XX:NativeMemoryTracking=summary`) |
 | Không xóa được file trên Windows | File đang được ánh xạ hoặc còn stream mở | Tìm `map(...)` hoặc stream chưa đóng |
@@ -255,15 +272,23 @@ Lời khuyên: **không giải tuần tự hóa dữ liệu không tin cậy b�
 3. JEP 400 đã đổi charset mặc định sang UTF-8. Vì sao lab J24 vẫn không tạo được file `Tiếng.txt` trên JDK 21?
 4. Một service có `-Xmx1g` chạy trong container 1,2 GB và bị kill vì hết bộ nhớ, dù heap chỉ dùng 600 MB. Kể hai nơi bộ nhớ có thể đã đi.
 5. Vì sao giải tuần tự hóa một mảng byte nhận từ request có thể dẫn tới chạy lệnh trên server, dù code chỉ gọi `readObject()`?
+6. **Dự đoán (chưa chạy trong lab):** lab đọc một file đã nằm sẵn trong page cache. Nếu file 4 MB chưa có trong cache và nằm trên một ổ đọc khoảng 100 MB/s, tỉ lệ giữa `read()` trần và `BufferedInputStream` lớn hơn hay nhỏ hơn khoảng 17 lần đo được? Ghi dự đoán trước khi đọc đáp án.
+7. **Phát biểu sai, hãy bác bỏ:** "GC sẽ đóng file giúp mình, nên quên `close()` chỉ làm tốn thêm chút tài nguyên."
+8. **Đổi một dữ kiện:** chạy lại phần direct buffer của lab J24 với `-Xmx64m -XX:+UseParallelGC` thay vì G1. Giới hạn trong thông báo lỗi còn đúng 67.108.864 byte không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §3 · câu 2 → §4 · câu 3 → §6 · câu 4 → §7.2 · câu 5 → §8 · câu 6 → §3 · câu 7 → §4 · câu 8 → §7.2.
 
 ??? note "Đáp án"
     1. Với stream trần, mỗi `read()` là một lời gọi xuống hệ điều hành để lấy một byte. Với `BufferedInputStream`, cứ 8.192 lần `read()` mới có một lần gọi hệ điều hành; các lần còn lại chỉ đọc từ một mảng trong JVM (lab J24: 755–761 ms so với 44 ms).
     2. Con số 26 là do GC tình cờ chạy giữa vòng lặp và Cleaner đóng các channel đã thành rác. Thời điểm GC chạy phụ thuộc lượng rác, không phụ thuộc số file đang mở: với giới hạn 128 file, lab J24 gãy ở lời gọi thứ 123 với `Too many open files`, còn try-with-resources chạy đủ 2.000.
     3. JEP 400 chỉ đổi charset của **nội dung** (`file.encoding`). Tên file mã hóa theo `sun.jnu.encoding`, vẫn lấy từ locale; với `LC_ALL=C` đó là ASCII, nên chữ `ế` trong tên file không mã hóa được (lab J24: `InvalidPathException`).
-    4. Direct buffer (giới hạn mặc định bằng heap, tức tới 1 GB nữa; lab J24 cho thấy giới hạn đúng bằng `-Xmx`), metaspace, stack của các thread, code cache, bộ nhớ của GC. `-Xmx` chỉ giới hạn heap; container giới hạn cả tiến trình.
+    4. Direct buffer (giới hạn mặc định bằng `Runtime.maxMemory()`, tức gần 1 GB nữa; với G1, bộ thu gom mà container của lab J24 chọn, con số này bằng đúng `-Xmx`), metaspace, stack của các thread, code cache, bộ nhớ của GC. `-Xmx` chỉ giới hạn heap; container giới hạn cả tiến trình.
     5. `readObject()` tạo object của mọi lớp được ghi trong dữ liệu và chạy các method đặc biệt của chúng. Kẻ tấn công chọn và sắp xếp các lớp có sẵn trên classpath sao cho chuỗi các method đó làm việc nguy hiểm. Bộ lọc danh sách cho phép (lab J24: lớp không trong danh sách bị `REJECTED`) hoặc không dùng Java serialization là cách chặn.
+    6. Nhỏ hơn. Cả hai cách đều phải lấy 4 MB từ đĩa một lần, khoảng 40 ms ở 100 MB/s (hệ điều hành còn đọc trước theo khối, nên `read()` trần không gây 4 triệu lần truy cập đĩa). Thời gian đó cộng như nhau vào cả hai: khoảng 720 + 40 so với 43 + 40 ms, tức khoảng 9 lần thay vì 17. Đĩa càng chậm, tỉ lệ càng nhỏ; nhưng khoảng 680 ms chênh lệch tuyệt đối vẫn còn nguyên. Đây là suy luận, lab chưa đo.
+    7. Sai ở hai chỗ. Cleaner chỉ chạy khi GC chạy, và GC chạy theo lượng rác chứ không theo số file đang mở: với giới hạn 128 file, lab J24 gãy ở lời gọi thứ 123. Và Cleaner chỉ đóng file descriptor, không `flush` buffer của Java: `BufferedWriter` không đóng để lại file 0 byte (lab J24). Quên `close()` vừa có thể làm sập service, vừa có thể làm mất dữ liệu.
+    8. Không đúng nữa: giới hạn sẽ thấp hơn một chút. Giới hạn mặc định là `Runtime.maxMemory()`; với Parallel GC, con số này không tính một vùng survivor nên nhỏ hơn `-Xmx`, còn với G1 thì bằng `-Xmx`. Đây là suy luận từ mã nguồn, lab chưa chạy biến thể này.
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (giới hạn file, bộ thu gom, locale, loại ổ đĩa) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 14. Thử trên máy của bạn
 
@@ -278,7 +303,11 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 Tự thử thêm (chưa chạy trong lab): đo `FileChannel.transferTo` so với vòng đọc ghi 8 KB khi chép một file vài trăm MB; và chạy `IoLab` với `-XX:NativeMemoryTracking=summary` rồi `jcmd <pid> VM.native_memory` để thấy direct buffer trong báo cáo bộ nhớ ngoài heap.
 
 !!! note "Java 11 khác gì"
-    Khác biệt lớn nhất là charset: trên Java 11, charset mặc định lấy từ locale, nên `FileWriter`, `FileReader`, `new String(bytes)`, `getBytes()` không tham số làm hỏng chữ tiếng Việt khi locale không phải UTF-8 (lab J24: 14 byte thành 10, chữ có dấu thành `?`), và `javac` cũng đọc mã nguồn theo locale. `Files.readString`/`writeString` và `Path.of` có từ Java 11; `InputStream.transferTo` từ Java 9. `BufferedWriter` bắt đầu nhỏ trên virtual thread là hành vi của JDK 21.
+    Khác biệt lớn nhất là charset: trên Java 11, charset mặc định lấy từ locale, nên `FileWriter`, `FileReader`, `new String(bytes)`, `getBytes()` không tham số làm hỏng chữ tiếng Việt khi locale không phải UTF-8 (lab J24: 14 byte thành 10, chữ có dấu thành `?`), và `javac` cũng đọc mã nguồn theo locale.
+
+    **Khi nâng từ 11 lên 18 trở lên** trên máy mà charset mặc định không phải UTF-8 (ví dụ Windows với cp1252 hay cp1258), file mà bản cũ đã ghi bằng charset mặc định sẽ bị bản mới đọc như UTF-8 và hỏng chữ. [JEP 400](https://openjdk.org/jeps/400) đưa ra hai công cụ chuyển đổi: `-Dfile.encoding=COMPAT` để tạm giữ hành vi cũ, và thuộc tính hệ thống `native.encoding` cho biết charset của nền tảng. Trước khi nâng, tìm mọi `new FileReader`, `new FileWriter`, `new Scanner(...)`, `getBytes()` và `new String(bytes)` không truyền charset, rồi ghi charset rõ ràng.
+
+    `Files.readString`/`writeString` và `Path.of` có từ Java 11; `InputStream.transferTo` từ Java 9. `BufferedWriter` bắt đầu nhỏ trên virtual thread là hành vi của JDK 21.
 
 <span id="ghi-chu-chu-e-tiep-theo"></span>
 

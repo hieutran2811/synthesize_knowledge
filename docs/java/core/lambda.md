@@ -30,13 +30,13 @@ source_count: 9
 Lambda là cách viết ngắn cho "một đoạn code được truyền đi như dữ liệu". Thay vì tạo một class chỉ để chứa một method:
 
 ```java
-Comparator<String> byLength = new Comparator<>() {       // trước Java 8: lớp vô danh
+Comparator<String> byLength = new Comparator<String>() { // trước Java 8: lớp vô danh
     @Override public int compare(String a, String b) { return Integer.compare(a.length(), b.length()); }
 };
 Comparator<String> byLength2 = (a, b) -> Integer.compare(a.length(), b.length());   // lambda
 ```
 
-Một lambda luôn có **kiểu đích** là một **functional interface**: interface có đúng **một** method trừu tượng ([JLS §9.8](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html#jls-9.8)). Method `default` và `static` không tính. Thân lambda trở thành phần cài đặt của method trừu tượng đó. Cùng một lambda `x -> x.isEmpty()` có thể là `Predicate<String>` hay `Function<String, Boolean>` tùy chỗ gán.
+Một lambda luôn có **kiểu đích** là một **functional interface**: interface có đúng **một** method trừu tượng ([JLS §9.8](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html#jls-9.8)). Method `default` và `static` không tính, và các method public của `Object` được khai báo lại cũng không tính: `Comparator` khai báo `boolean equals(Object)` trừu tượng mà vẫn là functional interface. Thân lambda trở thành phần cài đặt của method trừu tượng đó. Cùng một lambda `x -> x.isEmpty()` có thể là `Predicate<String>` hay `Function<String, Boolean>` tùy chỗ gán.
 
 `@FunctionalInterface` không bắt buộc. Nó nhờ trình biên dịch báo lỗi nếu ai đó thêm method trừu tượng thứ hai và vô tình phá mọi lambda đang dùng interface.
 
@@ -204,6 +204,7 @@ Ba mẫu thường gặp:
 ```java
 // 1. Truyền hành vi thay vì kế thừa: retry chung cho mọi thao tác
 static <T> T withRetry(int attempts, Supplier<T> action) {
+    if (attempts < 1) throw new IllegalArgumentException("attempts must be >= 1");
     RuntimeException last = null;
     for (int i = 0; i < attempts; i++) {
         try { return action.get(); } catch (RuntimeException e) { last = e; }
@@ -241,7 +242,7 @@ Dòng thứ hai có phần suy luận: lợi ích "không cần file `.class`" l
 | Listener không gỡ được, vẫn nhận sự kiện | Gỡ bằng một lambda mới (danh tính khác) | So `==` giữa lambda đăng ký và lambda gỡ |
 | "local variables referenced from a lambda expression must be final or effectively final" | Biến bị gán lại sau khi khởi tạo | Đưa giá trị vào biến mới trước lambda, hoặc trả về kết quả |
 | `NullPointerException` ngay ở dòng tạo method reference | `obj::method` với `obj` null | Stack trace chỉ vào dòng tạo, không phải dòng gọi |
-| Profiler cấp phát chỉ vào class tên `...$$Lambda...` | Lambda capture được lưu lại trong vòng lặp nóng | JFR `jdk.ObjectAllocationSample`; đưa lambda ra ngoài vòng lặp nếu giá trị capture không đổi |
+| Profiler cấp phát chỉ vào class tên `...$$Lambda...` | Lambda capture được lưu lại trong vòng lặp nóng | JFR `jdk.ObjectAllocationSample` (JDK 16 trở lên); đưa lambda ra ngoài vòng lặp nếu giá trị capture không đổi |
 | `this` trong lambda không phải thứ bạn nghĩ | `this` là object bao quanh | Dùng lớp vô danh nếu cần `this` riêng |
 
 ## 9. Tự giải thích theo Feynman
@@ -251,6 +252,10 @@ Dòng thứ hai có phần suy luận: lợi ích "không cần file `.class`" l
 3. Vì sao Java bắt biến bị capture phải effectively final, trong khi field thì không?
 4. Đồng nghiệp viết `button.removeListener(e -> handle(e))` và thấy listener vẫn chạy. Giải thích và sửa.
 5. Một phát biểu sai: "lambda chỉ là cú pháp ngắn của lớp vô danh". Chỉ ra hai điểm khác nhau có hậu quả thật.
+6. **Dự đoán (chưa chạy trong lab):** một lambda không dùng biến cục bộ nào nhưng đọc một field của object, `() -> this.count`. Đánh giá nó hai lần có ra cùng một object như `() -> "x"` không? Ghi dự đoán trước khi đọc đáp án.
+7. **Đổi một dữ kiện:** chạy trường hợp "có capture, chỉ dùng tại chỗ" của lab J16 với `-Xint` (chỉ thông dịch, không có JIT). Một triệu lần đánh giá cấp phát bao nhiêu byte?
+
+**Sai câu nào thì đọc lại:** câu 1 → §4 · câu 2 → §4.1 · câu 3 → §5 · câu 4 → §4.2 · câu 5 → §4.3 · câu 6 → §4, §5 · câu 7 → §4.1.
 
 ??? note "Đáp án"
     1. Lambda không capture không giữ trạng thái nào, nên JVM tạo một instance rồi dùng lại. Lambda capture phải giữ giá trị `v` riêng, nên mỗi lần đánh giá là một object mới (lab J16: `noncapturing_same=true`, `capturing_same=false`).
@@ -258,8 +263,10 @@ Dòng thứ hai có phần suy luận: lợi ích "không cần file `.class`" l
     3. Lambda chép giá trị biến cục bộ vào object của nó; biến cục bộ nằm trên stack và có thể đã biến mất khi lambda chạy, có khi ở thread khác. Cho phép sửa sẽ khiến người đọc tưởng lambda thấy giá trị mới. Field được truy cập qua `this`, nên lambda luôn đọc giá trị hiện tại của field.
     4. `e -> handle(e)` ở dòng gỡ là một object khác với lambda đã đăng ký, và danh tính của lambda không xác định theo JLS §15.27.4. Giữ tham chiếu: `Consumer<Event> h = this::handle;` dùng cho cả đăng ký lẫn gỡ.
     5. Ví dụ: `this` trong lambda là object bao quanh, trong lớp vô danh là chính nó; lambda không capture được dùng lại, lớp vô danh luôn tạo object mới; lambda không cài được interface nhiều method trừu tượng.
+    6. Không. Đọc field nghĩa là lambda dùng `this`, và `this` là một giá trị bị capture như mọi biến khác: mỗi lần đánh giá phải tạo object mới giữ tham chiếu tới object bao quanh. Chỉ lambda không capture gì, kể cả `this`, mới được dùng lại. Đây là suy luận từ cơ chế ở §4; lab J16 chỉ đo lambda capture một tham số.
+    7. Khoảng 16.000.000 byte, như khi tắt escape analysis. Bỏ cấp phát là việc của C2; với `-Xint` không có C2, nên mỗi lần đánh giá đều tạo object 16 byte. (Suy luận, chưa chạy biến thể này.)
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (có hay không capture, JIT bật hay tắt, object thoát hay không) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 10. Thử trên máy của bạn
 
@@ -275,7 +282,7 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 Tự thử thêm (chưa chạy trong lab): chạy `java -Djdk.invoke.LambdaMetafactory.dumpProxyClassFiles` hoặc `-Xlog:class+load` với một chương trình có vài lambda để thấy các class được sinh lúc chạy.
 
 !!! note "Java 11 khác gì"
-    Cú pháp lambda và `java.util.function` giống nhau. Hidden class có từ JDK 15 ([JEP 371](https://openjdk.org/jeps/371)), và JEP đó nêu `LambdaMetafactory` là một nơi dùng nó; trên JDK 11, class của lambda được sinh bằng cơ chế cũ hơn. Lab J16 chỉ chạy trên JDK 21, nên kết quả "hidden class" và phần đo cấp phát ở §4.1 chưa được kiểm trên 11. `var` cho tham số lambda (`(var x) -> ...`) có từ Java 11 ([JEP 323](https://openjdk.org/jeps/323)).
+    Cú pháp lambda và `java.util.function` giống nhau. Hidden class có từ JDK 15 ([JEP 371](https://openjdk.org/jeps/371)), và JEP đó nêu `LambdaMetafactory` là một nơi dùng nó; trên JDK 11, class của lambda được sinh bằng cơ chế cũ hơn. Lab J16 chỉ chạy trên JDK 21, nên kết quả "hidden class" và phần đo cấp phát ở §4.1 chưa được kiểm trên 11. `var` cho tham số lambda (`(var x) -> ...`) có từ Java 11 ([JEP 323](https://openjdk.org/jeps/323)). JFR trên JDK 11 chưa có sự kiện `jdk.ObjectAllocationSample` (có từ JDK 16); dùng `jdk.ObjectAllocationInNewTLAB` và `jdk.ObjectAllocationOutsideTLAB`.
 
 <span id="ghi-chu-chu-e-tiep-theo"></span>
 

@@ -1,6 +1,6 @@
 // J25: what each kind of Error looks like and what the JVM does after it. One mode per JVM run (the runner
 // picks heap/metaspace/thread limits per mode): heap, gc_overhead, metaspace, array, threads, survive, init,
-// executor, soe.
+// executor, scheduled, soe.
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -10,6 +10,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -101,6 +103,24 @@ public class ErrorLab {
                 System.out.println("executor|uncaught_after_submit=" + afterSubmit + "|uncaught_after_execute=" + (afterExecute - afterSubmit)
                         + "|uncaught_after_runAsync=" + (afterRunAsync - afterExecute) + "|submit_future_done=" + f.isDone()
                         + "|runAsync_completed_exceptionally=" + cf.isCompletedExceptionally() + "|future_get=" + getResult);
+            }
+            case "scheduled" -> {
+                // A periodic task that throws once: later runs are suppressed and nothing is logged (ScheduledExecutorService javadoc).
+                AtomicInteger uncaught = new AtomicInteger(), runs = new AtomicInteger(), guardedRuns = new AtomicInteger();
+                Thread.setDefaultUncaughtExceptionHandler((t, e) -> uncaught.incrementAndGet());
+                ScheduledExecutorService ses = Executors.newScheduledThreadPool(2);
+                ScheduledFuture<?> bare = ses.scheduleAtFixedRate(() -> {
+                    if (runs.incrementAndGet() == 3) throw new AssertionError("third run");
+                }, 0, 20, TimeUnit.MILLISECONDS);
+                ScheduledFuture<?> guarded = ses.scheduleAtFixedRate(() -> {
+                    try { if (guardedRuns.incrementAndGet() == 3) throw new AssertionError("third run"); }
+                    catch (Throwable t) { /* log it here */ }
+                }, 0, 20, TimeUnit.MILLISECONDS);
+                Thread.sleep(500);
+                int bareRuns = runs.get(), guardRuns = guardedRuns.get();
+                ses.shutdownNow();
+                System.out.println("scheduled|bare_runs_in_500ms=" + bareRuns + "|bare_done=" + bare.isDone() + "|guarded_runs_in_500ms=" + guardRuns
+                        + "|guarded_done=" + guarded.isDone() + "|uncaught=" + uncaught.get());
             }
             case "soe" -> {
                 try { recurse(); } catch (StackOverflowError e) { System.out.println("soe|depth=" + depth + "|caught=true"); }

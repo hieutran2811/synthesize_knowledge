@@ -5,8 +5,8 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
-version_scope: "Spring Boot 4.2.1 (Spring Data JPA 4.2.1, Hibernate 7.4.18, mssql-jdbc 13.6.3) trên SQL Server 2022 CU28; Spring Data JPA reference; Spring Boot và Spring Framework reference; số đo lab J28 (dblab r5), J12; khung \"Java 11 khác gì\""
-source_count: 11
+version_scope: "Spring Boot 4.2.1 (Spring Data JPA 4.2.1, Hibernate 7.4.18, mssql-jdbc 13.6.3) trên SQL Server 2022 CU28, chạy trên JDK 21 (Temurin 21.0.12.1 trong image build `maven:3.9-eclipse-temurin-21` của lab); Spring Data JPA reference; Spring Boot và Spring Framework reference; số đo lab J28 (dblab r5), J12; khung \"Java 11 khác gì\""
+source_count: 13
 ---
 
 # Spring Data JPA
@@ -21,7 +21,7 @@ source_count: 11
 2. Chọn đúng cách lưu entity có id tự gán, cách phân trang, cách xóa hàng loạt.
 3. Tránh dữ liệu cũ sau bulk update, và hiểu dirty checking cùng transaction chỉ đọc.
 
-Đặc tả: [Spring Data JPA reference](https://docs.spring.io/spring-data/jpa/reference/). Số đo lấy từ lab **J28** (`docs/java/labs/springapp`, Spring Boot 4.2.1, Hibernate 7.4.18) chạy trên SQL Server 2022 CU28, lần chạy `t11-dblab-2026-12-25-r5`. Số câu SQL lấy từ thống kê của Hibernate (`getPrepareStatementCount`), nội dung câu SQL ghi lại bằng một `StatementInspector`.
+Đặc tả: [Spring Data JPA reference](https://docs.spring.io/spring-data/jpa/reference/). Số đo lấy từ lab **J28** (`docs/java/labs/springapp`, Spring Boot 4.2.1, Hibernate 7.4.18) chạy trên SQL Server 2022 CU28, lần chạy `t11-dblab-2026-12-25-r5`. Số câu SQL lấy từ thống kê của Hibernate (`getPrepareStatementCount`), tức số lần Hibernate **chuẩn bị** một câu lệnh JDBC; nội dung câu SQL ghi lại bằng một `StatementInspector`. Lab không bật JDBC batching, nên mỗi câu được chuẩn bị là một lần gửi tới database; khi bật batching, con số này không giảm dù số lần gửi giảm.
 
 <span id="what-spring-data-jpa-la-gi"></span>
 <span id="why-tai-sao-spring-data-jpa"></span>
@@ -66,7 +66,7 @@ from purchase_order po1_0 where po1_0.status=? order by po1_0.id
 | `GreaterThan`, `LessThanEqual`, `Between`, `In`, `Like`, `StartingWith`, `IsNull` | Toán tử |
 | `OrderByIdAsc` | `order by` |
 | `First20`, `Top20` | Giới hạn số dòng |
-| `IgnoreCase` | So sánh không phân biệt hoa thường (thường bọc cột bằng `upper(...)`, làm mất index) |
+| `IgnoreCase` | So sánh không phân biệt hoa thường (thường bọc cột bằng `upper(...)`, làm mất index; với collation mặc định không phân biệt hoa thường của SQL Server, `upper` còn thừa vì so sánh thường đã không phân biệt) |
 
 Tên dài hơn ba điều kiện là dấu hiệu nên chuyển sang `@Query`.
 
@@ -110,6 +110,11 @@ Câu SQL đầu tiên trong trường hợp id tự gán là `select p1_0.sku,p1
 - Cài `Persistable<ID>` với một cờ `@Transient` đặt thành `false` trong `@PostPersist` và `@PostLoad` (cách lab J28 làm).
 - Với nhập hàng loạt thật lớn, đi thẳng JDBC batch hoặc bulk copy ([JDBC §5](jdbc.md#5-ghi-hang-loat-bon-cach-bon-toc-o)).
 
+Cả `@Version` lẫn `Persistable` đổi hành vi khi khóa **đã có** trong database: `save()` giờ gọi `persist`, và lúc flush database báo vi phạm khóa chính, thay vì `merge` lặng lẽ cập nhật bản ghi cũ. Dùng chúng khi bạn biết chắc dòng là mới (nhập dữ liệu mới), hoặc bắt lỗi trùng khóa một cách tường minh. (Suy luận từ cơ chế ở trên; lab chỉ lưu entity mới.)
+
+!!! warning "Dễ nhầm"
+    "`save()` trả về chính object mình truyền vào, nên bỏ qua giá trị trả về cũng được." Khi `save()` đi đường `merge` (id tự gán, hoặc entity đã tách khỏi session), nó trả về **một object khác**: bản được quản lý. Sửa object cũ sau đó không được dirty checking. [Javadoc `CrudRepository.save`](https://docs.spring.io/spring-data/commons/docs/current/api/org/springframework/data/repository/CrudRepository.html) dặn dùng object được trả về cho các thao tác tiếp theo.
+
 Nhớ thêm rằng id `IDENTITY` tắt batch insert của Hibernate (lab J12, [JPA/Hibernate §6](jpa_hibernate.md#6-chen-hang-loat-qua-orm-identity-tat-batching)): 100 entity là 100 lần gửi riêng.
 
 <span id="how-pagination-sorting"></span>
@@ -120,7 +125,7 @@ Nhớ thêm rằng id `IDENTITY` tắt batch insert của Hibernate (lab J12, [J
 
 ### 5.1 `Page` đếm, `Slice` thì không
 
-Một method trả `Page<T>` chạy **hai** câu: lấy dữ liệu của trang, và **đếm** tổng số dòng để biết tổng số trang. `Slice<T>` chỉ lấy dư một dòng để biết còn trang sau không ([reference](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html)). Lab J28 trên bảng 100.000 đơn hàng:
+Một method trả `Page<T>` thường chạy **hai** câu: lấy dữ liệu của trang, và **đếm** tổng số dòng để biết tổng số trang. Spring Data bỏ câu đếm khi tổng suy ra được từ chính trang vừa lấy: trang đầu có ít dòng hơn kích thước trang, hoặc một trang sau không rỗng nhưng chưa đầy ([`PageableExecutionUtils.getPage`](https://github.com/spring-projects/spring-data-commons/blob/4.2.1/src/main/java/org/springframework/data/support/PageableExecutionUtils.java), Spring Data Commons 4.2.1). Lab chỉ lấy trang đầy (25.000 dòng, trang 20 dòng), nên luôn thấy hai câu. `Slice<T>` chỉ lấy dư một dòng để biết còn trang sau không ([reference](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html)). Lab J28 trên bảng 100.000 đơn hàng:
 
 | Kiểu trả về | Số câu SQL (lab J28) | Câu thứ hai |
 |---|---|---|
@@ -140,7 +145,9 @@ Phân trang bằng `OFFSET` bắt database **đọc rồi bỏ** mọi dòng tr�
 | Trang cuối, `Page` (offset cộng câu đếm) | 19,7 ms |
 | Trang cuối bằng **keyset**: `findTop20ByStatusAndIdGreaterThanOrderByIdAsc(status, lastId)` | **1,3 ms** |
 
-Keyset (còn gọi là phân trang theo con trỏ) nhớ id cuối của trang trước và hỏi "20 dòng tiếp theo có id lớn hơn"; database nhảy thẳng tới đó qua index, nên trang thứ một nghìn nhanh như trang đầu. Lab J28 kiểm hai cách trả về **cùng 20 dòng**. Cái giá: không nhảy được tới "trang 37", chỉ đi tới và lui. Với API trả danh sách lớn, đồng bộ dữ liệu sang hệ khác, hay job đọc cả bảng, keyset là lựa chọn mặc định; số ở đây là bảng 100.000 dòng, và khoảng cách tăng theo độ sâu của offset.
+Keyset (còn gọi là phân trang theo con trỏ) nhớ id cuối của trang trước và hỏi "20 dòng tiếp theo có id lớn hơn"; database nhảy thẳng tới đó qua index, nên trang thứ một nghìn nhanh như trang đầu. Lab J28 kiểm hai cách trả về **cùng 20 dòng**.
+
+Keyset nhanh khi database đi được theo **đúng thứ tự của khóa sắp xếp** và dừng ngay khi đủ 20 dòng. Ở lab, khóa chính clustered trên `id` đã cho thứ tự đó: database tìm tới `id > lastId` rồi đọc tiếp cho tới khi gặp đủ 20 dòng `PAID`, và vì cứ 4 đơn có một đơn `PAID`, nó chỉ đọc khoảng 80 dòng, không phải sắp xếp gì. Một lần chạy lại của reviewer đã bỏ index trên `status`, và keyset vẫn nhanh (1.177 µs so với 1.279 µs ở trang đầu). Index `(status, id)` chỉ quan trọng khi trạng thái được lọc **hiếm**: nếu chỉ 0,1% đơn là `PAID`, đi theo khóa chính phải đọc khoảng 20.000 dòng để gom 20 kết quả, còn index `(status, id)` nhảy thẳng tới đúng nhóm. Điều kiện chung: có một index mà thứ tự khớp khóa sắp xếp, và khi điều kiện lọc chọn lọc mạnh, cột lọc đứng trước khóa sắp xếp trong index đó. Lab không ghi lại plan. Thời gian là trung vị 5 lần trên một máy (một lần chạy lại của reviewer cho 1,3 / 10,1 / 18,6 / 1,3 ms), nên đọc như tỉ lệ.
 
 <span id="how-projections-partial-data-loading"></span>
 <span id="interface-projection-closed"></span>
@@ -175,6 +182,10 @@ Quan hệ `@ManyToOne(fetch = LAZY)` chỉ nạp khi chạm tới. Lab J28 lấy
 | `@EntityGraph(attributePaths = "customer")` trên `@Query` | 1 |
 
 Đây là N+1 ([JPA/Hibernate §4](jpa_hibernate.md#4-n1-van-e-hieu-nang-so-mot)); Spring Data không gây ra nó, nhưng tên method gọn làm người ta quên rằng có quan hệ phía sau. `@EntityGraph` khai báo trên method repository yêu cầu Hibernate nạp kèm quan hệ bằng một `join`. Dấu hiệu nhận biết: số câu SQL tăng theo số dòng trả về.
+
+Con số 51 bằng 1 cộng 50 chỉ vì 50 đơn thuộc 50 khách khác nhau. N là số **khách khác nhau**: khách đã nạp nằm sẵn trong persistence context, nên đơn thứ hai của cùng khách không sinh câu mới.
+
+**`@EntityGraph` với quan hệ một-nhiều cộng `Pageable`.** Join một quan hệ một-nhiều nhân số dòng, nên Hibernate không cắt trang trong SQL được: nó lấy hết rồi cắt trong bộ nhớ, và ghi cảnh báo `HHH90003004` (hoặc ném lỗi nếu bật `hibernate.query.fail_on_pagination_over_collection_fetch`). Lab chỉ nạp quan hệ nhiều-một (`customer`), nên không gặp. Với quan hệ một-nhiều: lấy trang id trước rồi nạp kèm quan hệ theo danh sách id đó, hoặc dùng batch fetch (`@BatchSize`, `hibernate.default_batch_fetch_size`).
 
 ## 8. Dirty checking: sửa mà không gọi `save()`
 
@@ -251,7 +262,7 @@ Code gọi vẫn thấy một repository duy nhất.
 
 ## 13. Open EntityManager in View
 
-Với ứng dụng web, Spring Boot mặc định đăng ký `OpenEntityManagerInViewInterceptor`, giữ `EntityManager` mở suốt request để view và lớp serialize JSON vẫn nạp được quan hệ lazy ([Spring Boot reference, SQL](https://docs.spring.io/spring-boot/reference/data/sql.html)). Tiện, nhưng N+1 xảy ra ngoài service, ngay lúc Jackson duyệt object, và kết nối database bị giữ lâu hơn. Đặt `spring.jpa.open-in-view=false`, nạp đủ dữ liệu trong service (`@EntityGraph`, projection), và trả DTO thay vì entity.
+Với ứng dụng web, Spring Boot mặc định đăng ký `OpenEntityManagerInViewInterceptor`, giữ `EntityManager` mở suốt request để view và lớp serialize JSON vẫn nạp được quan hệ lazy ([Spring Boot reference, SQL](https://docs.spring.io/spring-boot/reference/data/sql.html)). Tiện, nhưng N+1 xảy ra ngoài service, ngay lúc Jackson duyệt object, và kết nối database bị giữ lâu hơn. Đặt `spring.jpa.open-in-view=false`, nạp đủ dữ liệu trong service (`@EntityGraph`, projection; với quan hệ một-nhiều có phân trang, xem cảnh báo ở §7), và trả DTO thay vì entity.
 
 <span id="2-datajpatest-integration-test-voi-in-memory-db"></span>
 
@@ -266,7 +277,7 @@ Với ứng dụng web, Spring Boot mặc định đăng ký `OpenEntityManagerI
 | Lựa chọn | Nguồn | Được gì | Mất gì |
 |---|---|---|---|
 | `save()` đoán mới hay cũ theo version, id hoặc `Persistable` | Spring Data reference (entity persistence) | Một method cho cả thêm và sửa | Id tự gán làm mỗi lần lưu thêm một `SELECT` (lab J28: 200 so với 100) |
-| `Page` luôn đếm | Spring Data reference (query methods) | Có tổng số trang cho giao diện | Một câu đếm cho mỗi trang (lab J28: `count_big`) |
+| `Page` đếm, trừ khi tổng suy ra được từ trang vừa lấy | Spring Data reference (query methods), mã nguồn `PageableExecutionUtils` | Có tổng số trang cho giao diện | Một câu đếm cho mỗi trang (lab J28: `count_big`) |
 | `@Modifying` không tự xóa persistence context | Spring Data reference (query methods) | Không vứt bỏ thay đổi chưa flush của người dùng | Đọc ra dữ liệu cũ (lab J28: `NEW` thay vì `PAID`) |
 | `deleteAll()` nạp rồi xóa từng entity | Spring Data reference | Chạy callback và cascade của JPA | 101 câu cho 100 dòng (lab J28) |
 | Dirty checking tự ghi entity đã sửa | Đặc tả JPA (persistence context) | Không phải gọi `save()` cho entity đang quản lý | Sửa "tạm" cũng bị ghi (lab J28) |
@@ -279,7 +290,8 @@ Với ứng dụng web, Spring Boot mặc định đăng ký `OpenEntityManagerI
 |---|---|---|
 | Nhập dữ liệu bằng `saveAll` chậm gấp đôi dự kiến | Id tự gán, `save()` đi đường `merge` (`SELECT` trước mỗi `INSERT`) | Bật thống kê Hibernate; thấy `select ... where id=?` trước mỗi `INSERT` |
 | Danh sách chậm dần khi lật trang | `OFFSET` sâu, và câu đếm của `Page` | So thời gian trang đầu và trang cuối; chuyển sang keyset |
-| Số câu SQL tăng theo số dòng trả về | N+1 trên quan hệ lazy | Thống kê Hibernate; thêm `@EntityGraph` |
+| Số câu SQL tăng theo số dòng trả về | N+1 trên quan hệ lazy | Thống kê Hibernate; thêm `@EntityGraph` (quan hệ một-nhiều có phân trang: xem §7) |
+| Log có `HHH90003004`, một trang nạp rất nhiều dòng | `@EntityGraph`/`join fetch` quan hệ một-nhiều cùng `Pageable`: phân trang trong bộ nhớ | Lấy trang id trước, hoặc batch fetch |
 | Đọc lại thấy giá trị cũ sau bulk update | Persistence context giữ entity đã lỗi thời | Thêm `clearAutomatically = true`, hoặc đọc trong transaction mới |
 | Dữ liệu bị đổi dù không ai gọi `save()` | Dirty checking trong transaction ghi | Tìm chỗ gọi setter trên entity trong method `@Transactional` |
 | `deleteAll()` hết bộ nhớ hoặc chạy rất lâu | Nạp cả bảng rồi xóa từng dòng | Dùng `deleteAllInBatch()` hoặc `@Modifying` delete |
@@ -293,6 +305,11 @@ Với ứng dụng web, Spring Boot mặc định đăng ký `OpenEntityManagerI
 3. Vì sao lấy trang cuối bằng keyset (1,3 ms) nhanh gần bằng trang đầu, trong khi `OFFSET` tốn 10,6 ms, dù cả hai trả về cùng 20 dòng?
 4. Một service gọi `orderRepo.markExpired()` (một `@Modifying` update), rồi đọc lại một đơn trong cùng transaction và thấy trạng thái cũ. Giải thích và sửa.
 5. Một method `@Transactional` tính báo cáo, trong lúc tính có gọi `customer.setName(name.trim())` để hiển thị cho đẹp. Sau đó dữ liệu khách hàng trong database đổi. Vì sao, và nên viết lại thế nào?
+6. **Dự đoán (chưa chạy trong lab):** thêm `@EntityGraph(attributePaths = "items")` (quan hệ một-nhiều tới các dòng của đơn) cho một method trả `Page<PurchaseOrder>`, rồi lấy trang 20 đơn trên bảng 100.000 đơn. Câu SQL lấy bao nhiêu dòng, và bạn thấy gì trong log? Ghi dự đoán trước khi đọc đáp án.
+7. **Phát biểu sai, hãy bác bỏ:** "`Page` luôn chạy câu đếm, nên đổi sang `Slice` là trang nào cũng nhanh."
+8. **Đổi một dữ kiện:** xóa index trên `status` rồi chạy lại phép đo keyset của lab J28. Keyset còn nhanh gần bằng trang đầu không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §4 · câu 2 → §5.1 · câu 3 → §5.2 · câu 4 → §9.1 · câu 5 → §8 · câu 6 → §7 · câu 7 → §5 · câu 8 → §5.2.
 
 ??? note "Đáp án"
     1. `save()` coi entity là mới khi id là `null` (nếu không có `@Version`). SKU tự đặt không bao giờ `null`, nên `save()` gọi `merge`, và `merge` phải `SELECT` để biết bản ghi đã có chưa rồi mới `INSERT` (lab J28: 200 câu). Id tự tăng là `null` trước khi lưu, nên đi thẳng `persist` (100 câu). Sửa bằng `@Version Long` hoặc `Persistable` (lab J28: 100 câu).
@@ -300,8 +317,11 @@ Với ứng dụng web, Spring Boot mặc định đăng ký `OpenEntityManagerI
     3. `OFFSET 24980` bắt database đọc rồi bỏ 24.980 dòng trước khi trả 20 dòng. Keyset hỏi `id > lastId`, nên database tìm thẳng vị trí đó qua index rồi đọc 20 dòng, y như trang đầu (lab J28: 1,3 ms so với 1,4 ms ở trang đầu).
     4. Bulk update chạy thẳng trên database; entity đã nạp trong persistence context không được cập nhật, nên `findById` trả bản cũ (lab J28: `NEW` thay vì `PAID`). Sửa: `@Modifying(clearAutomatically = true)`, hoặc chạy bulk update ở transaction riêng và không sửa từng entity trong cùng transaction.
     5. Entity đọc trong transaction được quản lý; lúc commit, dirty checking thấy `name` đã đổi và tự sinh `UPDATE` (lab J28: thay đổi được ghi dù không gọi `save()`). Viết lại: tính báo cáo trong `@Transactional(readOnly = true)` (lab J28: không ghi), và định dạng dữ liệu trên một DTO hay projection thay vì trên entity.
+    6. Câu SQL không còn `OFFSET ... FETCH`: nó lấy **mọi** đơn thỏa điều kiện kèm mọi dòng của chúng, rồi Hibernate cắt 20 đơn trong bộ nhớ, và log có cảnh báo `HHH90003004`. Với 100.000 đơn, đó là hàng trăm nghìn dòng cho một trang 20 đơn. Join một-nhiều nhân số dòng, nên `OFFSET` theo dòng không còn khớp với "20 đơn" (§7). (Suy luận từ cơ chế; lab chỉ nạp quan hệ nhiều-một.)
+    7. Sai cả hai vế. `Page` bỏ câu đếm khi tổng suy ra được từ trang vừa lấy (trang chưa đầy). Và `Slice` chỉ bỏ câu đếm, không bỏ được `OFFSET`: lab J28 đo trang cuối bằng `Slice` vẫn mất 10,6 ms so với 1,4 ms ở trang đầu. Trang sâu nhanh là nhờ keyset, không nhờ `Slice`.
+    8. Vẫn nhanh. Một lần chạy lại của reviewer bỏ index trên `status` và đo keyset 1.177 µs so với 1.279 µs ở trang đầu. Lý do: khóa chính clustered trên `id` đã sắp đúng thứ tự `ORDER BY id`, nên database tìm tới `id > lastId` rồi đọc tiếp cho tới khi đủ 20 dòng `PAID`; với 25% số đơn là `PAID`, đó là khoảng 80 dòng. Kết luận sẽ đổi nếu `PAID` hiếm: khi đó đi theo khóa chính phải đọc rất nhiều dòng mới gom đủ 20, và index `(status, id)` mới tạo ra khác biệt (§5.2). Câu hỏi đúng không phải "có index trên cột lọc không" mà là "có index nào cho đi theo thứ tự sắp xếp và dừng sớm không".
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (kiểu id, có hay không index, quan hệ nhiều-một hay một-nhiều, transaction chỉ đọc hay ghi) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 18. Thử trên máy của bạn
 
@@ -311,9 +331,9 @@ Lab đã chạy (lần chạy `t11-dblab-2026-12-25-r5`; r4 trước đó có m�
 python docs/java/labs/run_db_lab.py --run --output artifacts/runs/<run-id> --only J28 --docker-data D:/
 ```
 
-Runner khởi động SQL Server 2022 trong một container và một container Maven chung mạng, build `docs/java/labs/springapp` (Spring Boot 4.2.1), rồi chạy `lab.SpringDataLab`. Mật khẩu SA sinh cho mỗi lần chạy, đưa qua stdin và bị xóa khỏi kết quả. Chương trình in số câu SQL và câu SQL của: ba cách lưu 100 entity, `Page` và `Slice`, bốn cách lấy trang, N+1 và `@EntityGraph`, projection, `deleteAll` và `deleteAllInBatch`, bulk update có và không có `clearAutomatically`, dirty checking với transaction ghi và chỉ đọc.
+Runner khởi động SQL Server 2022 trong một container và một container Maven chung mạng, build `docs/java/labs/springapp` (Spring Boot 4.2.1), rồi chạy `lab.SpringDataLab`. Mật khẩu SA sinh cho mỗi lần chạy và đưa cho chương trình Java qua stdin; container SQL Server nhận nó qua một env-file tạm, xóa ngay sau khi container khởi động, nên trong lúc chạy nó vẫn đọc được bằng `docker inspect` trên máy đó. Kết quả đã xóa mật khẩu. Chương trình in số câu SQL và câu SQL của: ba cách lưu 100 entity, `Page` và `Slice`, bốn cách lấy trang, N+1 và `@EntityGraph`, projection, `deleteAll` và `deleteAllInBatch`, bulk update có và không có `clearAutomatically`, dirty checking với transaction ghi và chỉ đọc.
 
-Tự thử thêm (chưa chạy trong lab): thêm `@Version Long version` vào `Product` và xác nhận `saveAll` còn 100 câu; bật `hibernate.jdbc.batch_size=50` cho entity có id tự gán cộng `Persistable` để thấy số lần gửi giảm tiếp.
+Tự thử thêm (chưa chạy trong lab): thêm `@Version Long version` vào `Product` và xác nhận `saveAll` còn 100 câu; bật `hibernate.jdbc.batch_size=50` cho entity có id tự gán cộng `Persistable`, và đếm số lần gửi bằng một proxy JDBC (datasource-proxy), log batch của Hibernate hay Extended Events của SQL Server (không phải bằng `getPrepareStatementCount`, vì con số đó không đổi khi gộp lô), để thấy số lần gửi giảm tiếp.
 
 !!! note "Java 11 khác gì"
     Spring Boot 3 trở lên cần Java 17, nên dự án Java 11 thường ở Spring Boot 2.7 với Spring Data JPA 2.7, Hibernate 5.6 và namespace `javax.persistence` thay cho `jakarta.persistence`. Cơ chế trong bài (cách `save()` đoán entity mới, `Page` đếm, `@Modifying` không tự xóa persistence context, `deleteAll()` xóa từng entity, dirty checking) đã có từ các bản đó, nhưng số câu và câu SQL ở đây đo trên Spring Boot 4.2.1 và Hibernate 7.4; `ListCrudRepository` chỉ có từ Spring Data 3.0. Lab J28 chạy trên JDK 21.

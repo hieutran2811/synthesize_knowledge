@@ -1,0 +1,780 @@
+{
+ "environment": {
+  "date": "2026-12-25T14:13:50+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "",
+   "eclipse-temurin:11-jdk": ""
+  },
+  "java_version": {
+   "eclipse-temurin:21-jdk": [
+    "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+   ],
+   "eclipse-temurin:11-jdk": [
+    "openjdk version \"11.0.33.1\" 2026-11-17",
+    "OpenJDK Runtime Environment Temurin-11.0.33.1+1 (build 11.0.33.1+1)",
+    "OpenJDK 64-Bit Server VM Temurin-11.0.33.1+1 (build 11.0.33.1+1, mixed mode, sharing)"
+   ],
+   "maven:3.9-eclipse-temurin-21": [
+    "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode, sharing)"
+   ]
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J23": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c TimeLab && echo @@tz && TZ=Asia/Ho_Chi_Minh java -cp /tmp/c TimeLab zone-only",
+    "exit": 0,
+    "stdout": "zone|system_default=Etc/UTC|tz_env=null|tzdata=2026f|java=21.0.13.1+2-LTS\ndst|gap_0230_becomes=03:30-04:00|overlap_0130_default=-04:00|overlap_later=-05:00|gap_valid_offsets=0|overlap_valid_offsets=2\nperiod_vs_duration|plusDays_1=2026-03-08T12:00|plusHours_24=2026-03-08T13:00|hours_between_noon_and_next_noon=23|jan31_plus_1_month=2026-02-28|feb29_2026=DateTimeException\nweek_year|date=2026-12-28|yyyy=2026-12-28|YYYY_US=2027-12-28|YYYY_vi=2027-12-28|dec31_YYYY_vi=2027-12-31\nweek_fields|locale=en-US|first_day=SUNDAY|minimal_days=1|dec15_2026=2026-12-15|dec28_2026=2027-12-28|jan01_2027=2027-01-01|jan03_2027=2027-01-03\nweek_fields|locale=en-GB|first_day=MONDAY|minimal_days=4|dec15_2026=2026-12-15|dec28_2026=2026-12-28|jan01_2027=2026-01-01|jan03_2027=2026-01-03\nweek_fields|locale=vi-VN|first_day=MONDAY|minimal_days=1|dec15_2026=2026-12-15|dec28_2026=2027-12-28|jan01_2027=2027-01-01|jan03_2027=2027-01-03\nshared_formatter|parses_per_formatter=160000|simpledateformat_wrong=77921|simpledateformat_threw=22880|datetimeformatter_wrong=0\nsame_instant|utc_local=14|hcm_local=21|hcm_offset_1970=+08:00|hcm_offset_1976=+07:00|hcm_offset_2026=+07:00|hcm_has_dst_rules_now=false\nprecision|samples=10000|with_sub_microsecond_digits=9986\nlegacy_date|mutable_through_alias=true|epoch_toString=Thu Jan 01 00:00:00 UTC 1970\n@@tz\nzone|system_default=Asia/Ho_Chi_Minh|tz_env=Asia/Ho_Chi_Minh|tzdata=2026f|java=21.0.13.1+2-LTS\n",
+    "stderr": ""
+   },
+   "zone": {
+    "system_default": "Etc/UTC",
+    "tz_env": "null",
+    "tzdata": "2026f",
+    "java": "21.0.13.1+2-LTS"
+   },
+   "zone_with_tz_env": {
+    "system_default": "Asia/Ho_Chi_Minh",
+    "tz_env": "Asia/Ho_Chi_Minh",
+    "tzdata": "2026f",
+    "java": "21.0.13.1+2-LTS"
+   },
+   "dst": {
+    "gap_0230_becomes": "03:30-04:00",
+    "overlap_0130_default": "-04:00",
+    "overlap_later": "-05:00",
+    "gap_valid_offsets": 0,
+    "overlap_valid_offsets": 2
+   },
+   "period_vs_duration": {
+    "plusDays_1": "2026-03-08T12:00",
+    "plusHours_24": "2026-03-08T13:00",
+    "hours_between_noon_and_next_noon": 23,
+    "jan31_plus_1_month": "2026-02-28",
+    "feb29_2026": "DateTimeException"
+   },
+   "week_year": {
+    "date": "2026-12-28",
+    "yyyy": "2026-12-28",
+    "YYYY_US": "2027-12-28",
+    "YYYY_vi": "2027-12-28",
+    "dec31_YYYY_vi": "2027-12-31"
+   },
+   "shared_formatter": {
+    "parses_per_formatter": 160000,
+    "simpledateformat_wrong": 77921,
+    "simpledateformat_threw": 22880,
+    "datetimeformatter_wrong": 0
+   },
+   "same_instant": {
+    "utc_local": 14,
+    "hcm_local": 21,
+    "hcm_offset_1970": "+08:00",
+    "hcm_offset_1976": "+07:00",
+    "hcm_offset_2026": "+07:00",
+    "hcm_has_dst_rules_now": "false"
+   },
+   "precision": {
+    "samples": 10000,
+    "with_sub_microsecond_digits": 9986
+   },
+   "legacy_date": {
+    "mutable_through_alias": "true",
+    "epoch_toString": "Thu Jan 01 00:00:00 UTC 1970"
+   },
+   "week_fields": {
+    "en-US": {
+     "locale": "en-US",
+     "first_day": "SUNDAY",
+     "minimal_days": 1,
+     "dec15_2026": "2026-12-15",
+     "dec28_2026": "2027-12-28",
+     "jan01_2027": "2027-01-01",
+     "jan03_2027": "2027-01-03"
+    },
+    "en-GB": {
+     "locale": "en-GB",
+     "first_day": "MONDAY",
+     "minimal_days": 4,
+     "dec15_2026": "2026-12-15",
+     "dec28_2026": "2026-12-28",
+     "jan01_2027": "2026-01-01",
+     "jan03_2027": "2026-01-03"
+    },
+    "vi-VN": {
+     "locale": "vi-VN",
+     "first_day": "MONDAY",
+     "minimal_days": 1,
+     "dec15_2026": "2026-12-15",
+     "dec28_2026": "2027-12-28",
+     "jan01_2027": "2027-01-01",
+     "jan03_2027": "2027-01-03"
+    }
+   },
+   "checks": {
+    "container_default_zone_is_utc": true,
+    "tz_env_sets_default_zone": true,
+    "gap_time_moves_forward": true,
+    "overlap_picks_earlier_offset": true,
+    "plusDays_keeps_wall_clock_plusHours_does_not": true,
+    "dst_day_has_23_hours": true,
+    "month_end_is_clamped": true,
+    "YYYY_gives_next_year_in_late_december": true,
+    "uk_minimal_days_4_us_vi_1": true,
+    "YYYY_errs_the_other_way_under_uk": true,
+    "YYYY_matches_yyyy_mid_december": true,
+    "shared_simpledateformat_corrupts": true,
+    "shared_datetimeformatter_is_safe": true,
+    "hcm_was_utc_plus_8_in_1970": true,
+    "instant_now_has_sub_microsecond_digits": true
+   },
+   "claim": "Correct time handling depends on zone rules, Period vs Duration, pattern letters and thread-safe formatters"
+  },
+  "J24": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c IoLab && echo @@direct && java -Xmx64m -cp /tmp/c IoLab direct",
+    "exit": 0,
+    "stdout": "read|round=0|bytes=4194304|unbuffered_read_byte_ms=729|buffered_read_byte_ms=49|read_8k_array_ms=9|readAllBytes_ms=9|same=true\nread|round=1|bytes=4194304|unbuffered_read_byte_ms=720|buffered_read_byte_ms=43|read_8k_array_ms=1|readAllBytes_ms=3|same=true\nread|round=2|bytes=4194304|unbuffered_read_byte_ms=718|buffered_read_byte_ms=42|read_8k_array_ms=1|readAllBytes_ms=2|same=true\nwrite|round=0|bytes=1000000|unbuffered_write_byte_ms=565|buffered_write_byte_ms=18\nwrite|round=1|bytes=1000000|unbuffered_write_byte_ms=571|buffered_write_byte_ms=12\nunflushed|written_chars=100|file_size_before_close=0|file_size_after_close=100\nfd_leak|calls=500|open_right_after_loop_without_close=26|open_after_gc=0|added_with_try_with_resources=0\nserial_filter|first=Date|second=rejected|message=filter status: REJECTED\n@@direct\ndirect|max_heap_mb=64\ndirect|allocated_mb=64|error=Cannot reserve 16777216 bytes of direct buffer memory (allocated: 67108864, limit: 67108864)\n",
+    "stderr": ""
+   },
+   "read": [
+    {
+     "round": 0,
+     "bytes": 4194304,
+     "unbuffered_read_byte_ms": 729,
+     "buffered_read_byte_ms": 49,
+     "read_8k_array_ms": 9,
+     "readAllBytes_ms": 9,
+     "same": "true"
+    },
+    {
+     "round": 1,
+     "bytes": 4194304,
+     "unbuffered_read_byte_ms": 720,
+     "buffered_read_byte_ms": 43,
+     "read_8k_array_ms": 1,
+     "readAllBytes_ms": 3,
+     "same": "true"
+    },
+    {
+     "round": 2,
+     "bytes": 4194304,
+     "unbuffered_read_byte_ms": 718,
+     "buffered_read_byte_ms": 42,
+     "read_8k_array_ms": 1,
+     "readAllBytes_ms": 2,
+     "same": "true"
+    }
+   ],
+   "write": [
+    {
+     "round": 0,
+     "bytes": 1000000,
+     "unbuffered_write_byte_ms": 565,
+     "buffered_write_byte_ms": 18
+    },
+    {
+     "round": 1,
+     "bytes": 1000000,
+     "unbuffered_write_byte_ms": 571,
+     "buffered_write_byte_ms": 12
+    }
+   ],
+   "unflushed": {
+    "written_chars": 100,
+    "file_size_before_close": 0,
+    "file_size_after_close": 100
+   },
+   "fd_leak": {
+    "calls": 500,
+    "open_right_after_loop_without_close": 26,
+    "open_after_gc": 0,
+    "added_with_try_with_resources": 0
+   },
+   "serial_filter": {
+    "first": "Date",
+    "second": "rejected",
+    "message": "filter status: REJECTED"
+   },
+   "direct": [
+    {
+     "max_heap_mb": 64
+    },
+    {
+     "allocated_mb": 64,
+     "error": "Cannot reserve 16777216 bytes of direct buffer memory (allocated: 67108864, limit: 67108864)"
+    }
+   ],
+   "fd_limit": {
+    "command": "docker run --rm --cpus=2 --memory=2g --ulimit nofile=128:128 -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c IoLab.java && java -cp /tmp/c IoLab fdlimit; java -cp /tmp/c IoLab fdlimit-close",
+    "exit": 0,
+    "cases": {
+     "leak": {
+      "close": "false",
+      "completed_calls": 122,
+      "error": "FileSystemException:<file>: Too many open files"
+     },
+     "close": {
+      "close": "true",
+      "completed_calls": 2000,
+      "error": "none"
+     }
+    },
+    "stderr": ""
+   },
+   "charset": {
+    "jdk21_default": {
+     "exit": 0,
+     "default_encoding_exit": 0,
+     "first_error": "",
+     "version": "openjdk version 21.0.13.1 2026-11-17 LTS",
+     "java": 21,
+     "lc_all": "en_US.UTF-8",
+     "lang": "en_US.UTF-8",
+     "default_charset": "UTF-8",
+     "file_encoding": "UTF-8",
+     "sun_jnu_encoding": "UTF-8",
+     "bytes_written": 14,
+     "read_back_as_utf8_equals": "true",
+     "default_round_trip_equals": "true",
+     "vietnamese_file_name": "created",
+     "stderr": ""
+    },
+    "jdk21_C": {
+     "exit": 0,
+     "default_encoding_exit": 0,
+     "first_error": "",
+     "version": "openjdk version 21.0.13.1 2026-11-17 LTS",
+     "java": 21,
+     "lc_all": "C",
+     "lang": "C",
+     "default_charset": "UTF-8",
+     "file_encoding": "UTF-8",
+     "sun_jnu_encoding": "ANSI_X3.4-1968",
+     "bytes_written": 14,
+     "read_back_as_utf8_equals": "true",
+     "default_round_trip_equals": "true",
+     "vietnamese_file_name": "InvalidPathException",
+     "stderr": ""
+    },
+    "jdk11_default": {
+     "exit": 0,
+     "default_encoding_exit": 0,
+     "first_error": "",
+     "version": "openjdk version 11.0.33.1 2026-11-17",
+     "java": 11,
+     "lc_all": "en_US.UTF-8",
+     "lang": "en_US.UTF-8",
+     "default_charset": "UTF-8",
+     "file_encoding": "UTF-8",
+     "sun_jnu_encoding": "UTF-8",
+     "bytes_written": 14,
+     "read_back_as_utf8_equals": "true",
+     "default_round_trip_equals": "true",
+     "vietnamese_file_name": "created",
+     "stderr": ""
+    },
+    "jdk11_C": {
+     "exit": 0,
+     "default_encoding_exit": 1,
+     "first_error": "unmappable character (0xE1) for encoding US-ASCII",
+     "version": "openjdk version 11.0.33.1 2026-11-17",
+     "java": 11,
+     "lc_all": "C",
+     "lang": "C",
+     "default_charset": "US-ASCII",
+     "file_encoding": "ANSI_X3.4-1968",
+     "sun_jnu_encoding": "ANSI_X3.4-1968",
+     "bytes_written": 10,
+     "read_back_as_utf8_equals": "false",
+     "default_round_trip_equals": "false",
+     "vietnamese_file_name": "InvalidPathException",
+     "stderr": ""
+    }
+   },
+   "checks": {
+    "unbuffered_single_byte_read_at_least_10x_slower": true,
+    "unbuffered_single_byte_write_at_least_10x_slower": true,
+    "same_bytes_read": true,
+    "buffered_writer_holds_data_until_close": true,
+    "try_with_resources_adds_no_fds": true,
+    "leaked_lines_hit_128_file_limit": true,
+    "closed_lines_survive_128_file_limit": true,
+    "direct_memory_limit_equals_heap_max": true,
+    "serial_filter_rejects_unlisted_class": true,
+    "jdk11_javac_without_encoding_fails_in_C_locale": true,
+    "jdk21_javac_reads_utf8_in_C_locale": true,
+    "jdk11_C_locale_default_is_ascii": true,
+    "jdk21_default_is_utf8_even_with_C_locale": true,
+    "C_locale_breaks_vietnamese_file_names_on_both": true,
+    "utf8_locale_works_on_both": true
+   },
+   "claim": "Buffering, closing and charset choices decide I/O speed, correctness and resource use"
+  },
+  "J25": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && cd /tmp/c && java -Xmx32m ErrorLab heap 1024; java -Xmx32m ErrorLab heap 256; java -XX:+UseParallelGC -Xmx32m ErrorLab heap 1024; java -XX:+UseParallelGC -Xmx64m ErrorLab gc_overhead; java -XX:+UseG1GC -Xmx64m ErrorLab gc_overhead; java -XX:MaxMetaspaceSize=32m ErrorLab metaspace; java -Xmx256m ErrorLab array; java -Xmx64m ErrorLab survive; java -Xmx32m -XX:+ExitOnOutOfMemoryError ErrorLab heap 1024 >/dev/null 2>&1; echo \"exit_on_oom|exit=$?\"; java -Xmx32m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/d.hprof ErrorLab heap 1024 >/dev/null 2>&1; echo \"heap_dump|bytes=$(stat -c %s /tmp/d.hprof 2>/dev/null || echo 0)\"; java ErrorLab init; java ErrorLab executor; java ErrorLab scheduled; java -Xmx32m -Xlog:gc+init ErrorLab heap 1024 | grep -i 'region size' | head -1 | tr -d '|=' | sed 's/^/g1_init|line=/'; for i in 1 2; do java ErrorLab soe | sed \"s/^soe|/soe|xss=default|run=$i|/\"; done; java -Xint ErrorLab soe | sed 's/^soe|/soe|xss=default_xint|/'; java -Xss256k ErrorLab soe | sed 's/^soe|/soe|xss=256k|/'",
+    "exit": 0,
+    "stdout": "oom|kind=heap|chunk_kb=1024|kb_before_error=15360|max_heap_kb=32768|error=OutOfMemoryError:Java heap space\noom|kind=heap|chunk_kb=256|kb_before_error=23552|max_heap_kb=32768|error=OutOfMemoryError:Java heap space\noom|kind=heap|chunk_kb=1024|kb_before_error=28672|max_heap_kb=31744|error=OutOfMemoryError:Java heap space\noom|kind=gc_overhead|entries=552828|error=OutOfMemoryError:Java heap space\noom|kind=gc_overhead|entries=575419|error=OutOfMemoryError:Java heap space\noom|kind=metaspace|classes=16176|error=OutOfMemoryError:Metaspace\noom|kind=array|error=OutOfMemoryError:Requested array size exceeds VM limit\nuncaught|thread=worker|error=OutOfMemoryError:Java heap space\nsurvive|worker_alive=false|uncaught_handler_calls=1|main_allocated_8mb_after=true|jvm_still_running=true\nexit_on_oom|exit=3\nheap_dump|bytes=19187732\ninit|first_access=ExceptionInInitializerError:null/cause:NumberFormatException|second_access=NoClassDefFoundError:Could not initialize class ErrorLab$Bad|second_cause=ExceptionInInitializerError\nexecutor|uncaught_after_submit=0|uncaught_after_execute=1|uncaught_after_runAsync=0|submit_future_done=true|runAsync_completed_exceptionally=true|future_get=ExecutionException/cause:AssertionError\nscheduled|bare_runs_in_500ms=3|bare_done=true|guarded_runs_in_500ms=26|guarded_done=false|uncaught=0\ng1_init|line=[0.001s][info][gc,init] Heap Region Size: 1M\nsoe|xss=default|run=1|depth=22476|caught=true\nsoe|xss=default|run=1|second_depth=23610|thread_usable_after=true\nsoe|xss=default|run=2|depth=22460|caught=true\nsoe|xss=default|run=2|second_depth=23610|thread_usable_after=true\nsoe|xss=default_xint|depth=10731|caught=true\nsoe|xss=default_xint|second_depth=10731|thread_usable_after=true\nsoe|xss=256k|depth=2501|caught=true\nsoe|xss=256k|second_depth=3950|thread_usable_after=true\n",
+    "stderr": ""
+   },
+   "oom": [
+    {
+     "kind": "heap",
+     "chunk_kb": 1024,
+     "kb_before_error": 15360,
+     "max_heap_kb": 32768,
+     "error": "OutOfMemoryError:Java heap space"
+    },
+    {
+     "kind": "heap",
+     "chunk_kb": 256,
+     "kb_before_error": 23552,
+     "max_heap_kb": 32768,
+     "error": "OutOfMemoryError:Java heap space"
+    },
+    {
+     "kind": "heap",
+     "chunk_kb": 1024,
+     "kb_before_error": 28672,
+     "max_heap_kb": 31744,
+     "error": "OutOfMemoryError:Java heap space"
+    },
+    {
+     "kind": "gc_overhead",
+     "entries": 552828,
+     "error": "OutOfMemoryError:Java heap space"
+    },
+    {
+     "kind": "gc_overhead",
+     "entries": 575419,
+     "error": "OutOfMemoryError:Java heap space"
+    },
+    {
+     "kind": "metaspace",
+     "classes": 16176,
+     "error": "OutOfMemoryError:Metaspace"
+    },
+    {
+     "kind": "array",
+     "error": "OutOfMemoryError:Requested array size exceeds VM limit"
+    }
+   ],
+   "survive": {
+    "worker_alive": "false",
+    "uncaught_handler_calls": 1,
+    "main_allocated_8mb_after": "true",
+    "jvm_still_running": "true"
+   },
+   "exit_on_oom": {
+    "exit": 3
+   },
+   "heap_dump": {
+    "bytes": 19187732
+   },
+   "init": {
+    "first_access": "ExceptionInInitializerError:null/cause:NumberFormatException",
+    "second_access": "NoClassDefFoundError:Could not initialize class ErrorLab$Bad",
+    "second_cause": "ExceptionInInitializerError"
+   },
+   "executor": {
+    "uncaught_after_submit": 0,
+    "uncaught_after_execute": 1,
+    "uncaught_after_runAsync": 0,
+    "submit_future_done": "true",
+    "runAsync_completed_exceptionally": "true",
+    "future_get": "ExecutionException/cause:AssertionError"
+   },
+   "scheduled": {
+    "bare_runs_in_500ms": 3,
+    "bare_done": "true",
+    "guarded_runs_in_500ms": 26,
+    "guarded_done": "false",
+    "uncaught": 0
+   },
+   "g1_init": {
+    "line": "[0.001s][info][gc,init] Heap Region Size: 1M"
+   },
+   "soe": [
+    {
+     "xss": "default",
+     "run": 1,
+     "depth": 22476,
+     "caught": "true"
+    },
+    {
+     "xss": "default",
+     "run": 1,
+     "second_depth": 23610,
+     "thread_usable_after": "true"
+    },
+    {
+     "xss": "default",
+     "run": 2,
+     "depth": 22460,
+     "caught": "true"
+    },
+    {
+     "xss": "default",
+     "run": 2,
+     "second_depth": 23610,
+     "thread_usable_after": "true"
+    },
+    {
+     "xss": "default_xint",
+     "depth": 10731,
+     "caught": "true"
+    },
+    {
+     "xss": "default_xint",
+     "second_depth": 10731,
+     "thread_usable_after": "true"
+    },
+    {
+     "xss": "256k",
+     "depth": 2501,
+     "caught": "true"
+    },
+    {
+     "xss": "256k",
+     "second_depth": 3950,
+     "thread_usable_after": "true"
+    }
+   ],
+   "threads": {
+    "command": "docker run --rm --cpus=2 --memory=2g --pids-limit=200 -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c ErrorLab.java && java -cp /tmp/c ErrorLab threads",
+    "exit": 0,
+    "result": {
+     "kind": "threads",
+     "started": 181,
+     "error": "OutOfMemoryError:unable to create native thread: possibly out of memory or process/resource limits reached"
+    },
+    "stderr": ""
+   },
+   "linkage": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/linkage:/link:ro -w /link eclipse-temurin:21-jdk sh -c mkdir -p /tmp/v1 /tmp/v2 /tmp/app && javac -d /tmp/v1 v1/Greeter.java && javac -d /tmp/v2 v2/Greeter.java && javac -cp /tmp/v2 -d /tmp/app app/App.java && echo @@v2 && java -cp /tmp/app:/tmp/v2 App; echo @@v1 && java -cp /tmp/app:/tmp/v1 App; echo @@none && java -cp /tmp/app App",
+    "exit": 0,
+    "cases": {
+     "v2": [
+      {
+       "step": "started"
+      },
+      {
+       "step": "hello",
+       "value": "hello_from_v2"
+      },
+      {
+       "step": "hi",
+       "value": "hi_from_v2"
+      },
+      {
+       "step": "forName",
+       "error": "ClassNotFoundException"
+      }
+     ],
+     "v1": [
+      {
+       "step": "started"
+      },
+      {
+       "step": "hello",
+       "value": "hello_from_v1"
+      },
+      {
+       "step": "hi",
+       "error": "NoSuchMethodError:'java.lang.String_Greeter.hi()'"
+      },
+      {
+       "step": "forName",
+       "error": "ClassNotFoundException"
+      }
+     ],
+     "none": [
+      {
+       "step": "started"
+      },
+      {
+       "step": "hello",
+       "error": "NoClassDefFoundError:Greeter"
+      },
+      {
+       "step": "forName",
+       "error": "ClassNotFoundException"
+      }
+     ]
+    },
+    "stderr": ""
+   },
+   "checks": {
+    "g1_humongous_1mb_chunks_fill_under_60_percent": true,
+    "smaller_chunks_fill_more_of_g1_heap": true,
+    "parallel_gc_fills_over_80_percent_with_1mb_chunks": true,
+    "gc_overhead_attempts_end_in_java_heap_space": true,
+    "metaspace_oom_message": true,
+    "array_limit_message": true,
+    "native_thread_oom_under_pids_limit": true,
+    "jvm_survives_worker_oom": true,
+    "exit_on_oom_exits_with_3": true,
+    "heap_dump_written": true,
+    "failed_static_init_then_noclassdeffound": true,
+    "submit_and_runAsync_swallow_errors_execute_does_not": true,
+    "periodic_task_stops_silently_after_one_throw": true,
+    "g1_region_size_1m_for_32m_heap": true,
+    "smaller_stack_lower_depth": true,
+    "nosuchmethod_only_when_the_call_runs": true,
+    "missing_class_is_noclassdeffound_forname_is_cnfe": true,
+    "v2_runs_cleanly": true
+   },
+   "claim": "Each Error kind has its own message and cause; the JVM keeps running after OOM unless told to exit; linkage errors appear at first use"
+  },
+  "J26": {
+   "build": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/libapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J26; java -cp \"$CP\" lab.LogLab; echo @@J27; java -cp \"$CP\" lab.TestLab 2>/tmp/j27.err; echo @@J27ERR; cat /tmp/j27.err",
+    "exit": 0,
+    "stderr": "",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "image": "maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "default_config|root_level=DEBUG|appenders=ConsoleAppender\ndisabled_debug|round=0|calls=1000000|concat_ms=54|concat_bytes=64190336|placeholders_ms=10|placeholders_bytes=22486128|guarded_ms=8|guarded_bytes=0|fluent_supplier_ms=13|fluent_supplier_bytes=3700496\ndisabled_debug|round=1|calls=1000000|concat_ms=54|concat_bytes=71919992|placeholders_ms=9|placeholders_bytes=39997928|guarded_ms=2|guarded_bytes=0|fluent_supplier_ms=65|fluent_supplier_bytes=32000000\ndisabled_debug|round=2|calls=1000000|concat_ms=40|concat_bytes=70867760|placeholders_ms=14|placeholders_bytes=39997928|guarded_ms=2|guarded_bytes=0|fluent_supplier_ms=63|fluent_supplier_bytes=32000000\nexception_logging|throwable_last_arg_has_stack_trace=true|concatenated_has_stack_trace=false|message_only_has_stack_trace=false\nasync|round=1|config=default|queue_size=256|caller_ms=1|info_sent=2000|info_written=207|warn_sent=20|warn_written=20|discarded_by_threshold=1793|lost_other=0\nasync|round=1|config=discardingThreshold0|queue_size=256|caller_ms=1633|info_sent=2000|info_written=2000|warn_sent=20|warn_written=20|discarded_by_threshold=0|lost_other=0\nasync|round=1|config=neverBlock|queue_size=256|caller_ms=0|info_sent=2000|info_written=317|warn_sent=20|warn_written=20|discarded_by_threshold=1683|lost_other=0\nasync|round=2|config=neverBlock|queue_size=256|caller_ms=0|info_sent=2000|info_written=256|warn_sent=20|warn_written=20|discarded_by_threshold=1744|lost_other=0\nasync|round=2|config=discardingThreshold0|queue_size=256|caller_ms=1656|info_sent=2000|info_written=2000|warn_sent=20|warn_written=20|discarded_by_threshold=0|lost_other=0\nasync|round=2|config=default|queue_size=256|caller_ms=1|info_sent=2000|info_written=358|warn_sent=20|warn_written=20|discarded_by_threshold=1642|lost_other=0\nmdc|caller=r-1|in_pool_thread=null|leaked_to_next_task=alice|in_virtual_thread=null|copied_explicitly=r-1\n",
+   "default_config": {
+    "root_level": "DEBUG",
+    "appenders": "ConsoleAppender"
+   },
+   "disabled_debug": [
+    {
+     "round": 0,
+     "calls": 1000000,
+     "concat_ms": 54,
+     "concat_bytes": 64190336,
+     "placeholders_ms": 10,
+     "placeholders_bytes": 22486128,
+     "guarded_ms": 8,
+     "guarded_bytes": 0,
+     "fluent_supplier_ms": 13,
+     "fluent_supplier_bytes": 3700496
+    },
+    {
+     "round": 1,
+     "calls": 1000000,
+     "concat_ms": 54,
+     "concat_bytes": 71919992,
+     "placeholders_ms": 9,
+     "placeholders_bytes": 39997928,
+     "guarded_ms": 2,
+     "guarded_bytes": 0,
+     "fluent_supplier_ms": 65,
+     "fluent_supplier_bytes": 32000000
+    },
+    {
+     "round": 2,
+     "calls": 1000000,
+     "concat_ms": 40,
+     "concat_bytes": 70867760,
+     "placeholders_ms": 14,
+     "placeholders_bytes": 39997928,
+     "guarded_ms": 2,
+     "guarded_bytes": 0,
+     "fluent_supplier_ms": 63,
+     "fluent_supplier_bytes": 32000000
+    }
+   ],
+   "exception_logging": {
+    "throwable_last_arg_has_stack_trace": "true",
+    "concatenated_has_stack_trace": "false",
+    "message_only_has_stack_trace": "false"
+   },
+   "async": [
+    {
+     "round": 1,
+     "config": "default",
+     "queue_size": 256,
+     "caller_ms": 1,
+     "info_sent": 2000,
+     "info_written": 207,
+     "warn_sent": 20,
+     "warn_written": 20,
+     "discarded_by_threshold": 1793,
+     "lost_other": 0
+    },
+    {
+     "round": 1,
+     "config": "discardingThreshold0",
+     "queue_size": 256,
+     "caller_ms": 1633,
+     "info_sent": 2000,
+     "info_written": 2000,
+     "warn_sent": 20,
+     "warn_written": 20,
+     "discarded_by_threshold": 0,
+     "lost_other": 0
+    },
+    {
+     "round": 1,
+     "config": "neverBlock",
+     "queue_size": 256,
+     "caller_ms": 0,
+     "info_sent": 2000,
+     "info_written": 317,
+     "warn_sent": 20,
+     "warn_written": 20,
+     "discarded_by_threshold": 1683,
+     "lost_other": 0
+    },
+    {
+     "round": 2,
+     "config": "neverBlock",
+     "queue_size": 256,
+     "caller_ms": 0,
+     "info_sent": 2000,
+     "info_written": 256,
+     "warn_sent": 20,
+     "warn_written": 20,
+     "discarded_by_threshold": 1744,
+     "lost_other": 0
+    },
+    {
+     "round": 2,
+     "config": "discardingThreshold0",
+     "queue_size": 256,
+     "caller_ms": 1656,
+     "info_sent": 2000,
+     "info_written": 2000,
+     "warn_sent": 20,
+     "warn_written": 20,
+     "discarded_by_threshold": 0,
+     "lost_other": 0
+    },
+    {
+     "round": 2,
+     "config": "default",
+     "queue_size": 256,
+     "caller_ms": 1,
+     "info_sent": 2000,
+     "info_written": 358,
+     "warn_sent": 20,
+     "warn_written": 20,
+     "discarded_by_threshold": 1642,
+     "lost_other": 0
+    }
+   ],
+   "mdc": {
+    "caller": "r-1",
+    "in_pool_thread": "null",
+    "leaked_to_next_task": "alice",
+    "in_virtual_thread": "null",
+    "copied_explicitly": "r-1"
+   },
+   "checks": {
+    "no_config_means_debug_to_console": true,
+    "concat_allocates_even_when_disabled": true,
+    "guard_allocates_nothing": true,
+    "placeholders_allocate_less_than_concat": true,
+    "throwable_last_arg_keeps_stack_trace": true,
+    "two_rounds_each_config": true,
+    "default_async_drops_info_keeps_warn": true,
+    "drops_are_counted_by_threshold": true,
+    "threshold_0_keeps_all_but_blocks_caller": true,
+    "never_block_does_not_block_caller_and_drops_info": true,
+    "fluent_suppliers_allocate_unlike_guard": true,
+    "mdc_not_in_pool_thread": true,
+    "mdc_leaks_to_next_task_when_not_cleared": true,
+    "mdc_not_inherited_by_virtual_thread": true,
+    "explicit_copy_propagates": true
+   },
+   "claim": "Disabled log statements still cost what their arguments cost; AsyncAppender trades INFO events for latency; MDC is thread-local"
+  },
+  "J27": {
+   "build": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/libapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J26; java -cp \"$CP\" lab.LogLab; echo @@J27; java -cp \"$CP\" lab.TestLab 2>/tmp/j27.err; echo @@J27ERR; cat /tmp/j27.err",
+    "exit": 0,
+    "stderr": "",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "image": "maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "order|method_name_order=a_addsItem>b_seesOneItem>c_independent|a_addsItem=SUCCESSFUL:none|b_seesOneItem=SUCCESSFUL:none|c_independent=SUCCESSFUL:none\norder|reverse_order=c_independent>b_seesOneItem>a_addsItem|c_independent=SUCCESSFUL:none|b_seesOneItem=FAILED:AssertionFailedError|a_addsItem=SUCCESSFUL:none\norder|default_run1=b_seesOneItem>c_independent>a_addsItem|default_run2=b_seesOneItem>c_independent>a_addsItem|default_repeatable=true\nlifecycle|tests=3|distinct_instances=3|max_counter=1\nstrict_stubs|otherArgumentCalledInTestFile=FAILED:UnnecessaryStubbingException|unusedStub=FAILED:UnnecessaryStubbingException|otherArgumentCalledFromProductionCode=FAILED:PotentialStubbingProblem|stubUsed=SUCCESSFUL:none|same_file_call_returned=0\nparameterized|executions=3|all_successful=true\nmock_defaults|string=null|int=0|boolean=false|list_empty=true|optional_empty=true|boxed_integer=0\nmock_final|final_class_stubbed=mocked\nassert_messages|junit_lines=1|assertj_lines=9|assertj_mentions_not_found=true|assertj_mentions_unexpected=true|soft_reports_all_3=true\n",
+   "stderr": "Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3\nWARNING: A Java agent has been loaded dynamically (/tmp/app/target/dependency/byte-buddy-agent-1.17.7.jar)\nWARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning\nWARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information\nWARNING: Dynamic loading of agents will be disallowed by default in a future release\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended\n",
+   "order": [
+    {
+     "method_name_order": "a_addsItem>b_seesOneItem>c_independent",
+     "a_addsItem": "SUCCESSFUL:none",
+     "b_seesOneItem": "SUCCESSFUL:none",
+     "c_independent": "SUCCESSFUL:none"
+    },
+    {
+     "reverse_order": "c_independent>b_seesOneItem>a_addsItem",
+     "c_independent": "SUCCESSFUL:none",
+     "b_seesOneItem": "FAILED:AssertionFailedError",
+     "a_addsItem": "SUCCESSFUL:none"
+    },
+    {
+     "default_run1": "b_seesOneItem>c_independent>a_addsItem",
+     "default_run2": "b_seesOneItem>c_independent>a_addsItem",
+     "default_repeatable": "true"
+    }
+   ],
+   "lifecycle": {
+    "tests": 3,
+    "distinct_instances": 3,
+    "max_counter": 1
+   },
+   "strict_stubs": {
+    "otherArgumentCalledInTestFile": "FAILED:UnnecessaryStubbingException",
+    "unusedStub": "FAILED:UnnecessaryStubbingException",
+    "otherArgumentCalledFromProductionCode": "FAILED:PotentialStubbingProblem",
+    "stubUsed": "SUCCESSFUL:none",
+    "same_file_call_returned": 0
+   },
+   "parameterized": {
+    "executions": 3,
+    "all_successful": "true"
+   },
+   "mock_defaults": {
+    "string": "null",
+    "int": 0,
+    "boolean": "false",
+    "list_empty": "true",
+    "optional_empty": "true",
+    "boxed_integer": 0
+   },
+   "mock_final": {
+    "final_class_stubbed": "mocked"
+   },
+   "assert_messages": {
+    "junit_lines": 1,
+    "assertj_lines": 9,
+    "assertj_mentions_not_found": "true",
+    "assertj_mentions_unexpected": "true",
+    "soft_reports_all_3": "true"
+   },
+   "junit_message": "",
+   "assertj_message": "",
+   "checks": {
+    "order_dependent_test_passes_in_name_order": true,
+    "order_dependent_test_fails_in_reverse_order": true,
+    "default_order_is_repeatable": true,
+    "new_instance_per_test_method": true,
+    "unused_stub_fails": true,
+    "other_argument_from_production_code_is_potential_stubbing_problem": true,
+    "other_argument_in_test_file_reported_as_unnecessary_stubbing": true,
+    "used_stub_passes": true,
+    "three_rows_three_executions": true,
+    "mock_returns_empty_not_null_for_collections": true,
+    "final_class_can_be_mocked": true,
+    "assertj_message_names_missing_and_unexpected": true,
+    "soft_assertions_report_all": true,
+    "mockito_warns_about_self_attach": true
+   },
+   "claim": "Test frameworks behave as documented: order is deterministic but not alphabetical, strict stubs fail unused stubs, mocks return empty values"
+  }
+ }
+}

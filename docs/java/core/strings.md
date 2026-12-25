@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
 version_scope: "JLS SE 21 §3.10.5, §15.18.1, §15.29; javadoc String, Pattern, Normalizer SE 21; mã nguồn tag jdk-21.0.13+9 (String, StringUTF16, Pattern); HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J20 (run r13), J24 (run r12); khung \"Java 11 khác gì\""
-source_count: 10
+source_count: 11
 ---
 
 # String – Deep Dive
@@ -86,7 +86,7 @@ Quy tắc rút ra: **`==` trên chuỗi so địa chỉ, không so nội dung**.
 
 `intern()` đưa một chuỗi vào pool và trả về bản trong pool. Nó hiếm khi đáng dùng trong code ứng dụng: pool là một bảng hash trong JVM, và chuỗi interned sống tới khi không còn ai tham chiếu.
 
-**String deduplication của G1 là một việc khác.** Với `-XX:+UseStringDeduplication` ([JEP 192](https://openjdk.org/jeps/192), từ 8u20; chỉ áp dụng cho chuỗi đã sống qua vài lần GC), bộ thu gom cho các chuỗi cùng nội dung **dùng chung một mảng `byte[]`**, nhưng chúng vẫn là các object `String` khác nhau. Lab J20 giữ 500.000 chuỗi cùng nội dung:
+**String deduplication là một việc khác.** Với `-XX:+UseStringDeduplication` ([JEP 192](https://openjdk.org/jeps/192), đưa vào G1 từ 8u20; từ JDK 18 dùng được cả với Serial, Parallel và ZGC theo [ghi chú phát hành JDK 18](https://www.oracle.com/java/technologies/javase/18-relnote-issues.html); chỉ áp dụng cho chuỗi đã sống qua vài lần GC), bộ thu gom cho các chuỗi cùng nội dung **dùng chung một mảng `byte[]`**, nhưng chúng vẫn là các object `String` khác nhau. Lab J20 giữ 500.000 chuỗi cùng nội dung:
 
 | Cấu hình | Heap đã dùng sau 6 lần GC (lab J20) |
 |---|---|
@@ -110,7 +110,7 @@ Vấn đề là **vòng lặp**. `s += c` ở mỗi vòng tạo một chuỗi m�
 | 20.000 | 20 ms / 200,9 MB | 0,4 ms / 94 KB |
 | 40.000 | 78 ms / 801,8 MB | 0,3 ms / 189 KB |
 
-Gấp đôi số vòng thì `+=` cấp phát gấp bốn; `StringBuilder` chỉ gấp đôi. Với 40.000 ký tự, `+=` đã cấp gần 0,8 GB cho một chuỗi kết quả 40 KB. Trong một service, toàn bộ chỗ đó là việc cho GC.
+Cột thời gian là **một lần đo**, không khởi động JIT trước, nên chỉ đọc như độ lớn: thời gian của `StringBuilder` *giảm* khi số vòng tăng là dấu hiệu JIT đang khởi động, không phải builder nhanh hơn với chuỗi dài. Cột byte cấp phát mới là số đáng tin. Gấp đôi số vòng thì `+=` cấp phát gấp bốn; `StringBuilder` chỉ gấp đôi. Với 40.000 ký tự, `+=` đã cấp gần 0,8 GB cho một chuỗi kết quả 40 KB. Trong một service, toàn bộ chỗ đó là việc cho GC.
 
 **`StringBuilder` hay `StringBuffer`?** `StringBuffer` có từ Java 1.0, mọi method đều `synchronized`. Một builder hầu như luôn là biến cục bộ của một thread, nên khóa đó vô ích. Dùng `StringBuilder`; `StringBuffer` chỉ còn trong API cũ (ví dụ `Matcher.appendReplacement` trước Java 9).
 
@@ -188,7 +188,7 @@ Engine regex của Java thử lần lượt từng cách khớp và **quay lui**
 
 Ví dụ kinh điển `(a+)+b` trên chuỗi toàn `a` **không còn chậm** trên JDK 21: lab J20 đo 0 ms ở mọi độ dài. Mã nguồn `Pattern.java` (tag jdk-21.0.13+9) giải thích vì sao: với vòng lặp **greedy không giới hạn** (`*`, `+`, `{n,}`) của một nhóm không tất định, engine ghi nhớ các vị trí đã thử và thất bại, rồi không thử lại. Tối ưu này **bị tắt** khi regex có backreference (`\1`), và **không áp dụng** cho vòng lặp có giới hạn trên `{n,m}` hay vòng lặp lazy.
 
-Lab J20 dùng một mẫu có giới hạn, `(\w+,?){1,50}$`, trên chuỗi `aaa…a!` (không khớp):
+Lab J20 dùng một mẫu có giới hạn, `(\w+,?){1,50}$`, trên chuỗi `aaa…a!` (không khớp). Mỗi ô là một lần đo, không khởi động trước; lần chạy r10 cho 54, 269, 714 và 2.824 ms ở cột giữa, nên chỉ nên đọc tỉ lệ:
 
 | Độ dài phần `a` | `(a+)+b` | `(\w+,?){1,50}$` | `(\w++,?){1,50}$` |
 |---|---|---|---|
@@ -197,7 +197,7 @@ Lab J20 dùng một mẫu có giới hạn, `(\w+,?){1,50}$`, trên chuỗi `aaa
 | 24 | 0 ms | 708 ms | 0 ms |
 | 26 | 0 ms | 2.854 ms | 0 ms |
 
-Cứ thêm 2 ký tự, mẫu thứ hai chậm khoảng 4 lần: 40 ký tự là nhiều giờ. Mẫu thứ ba chỉ đổi `\w+` thành **lượng từ possessive** `\w++` (ăn hết và không bao giờ nhả lại), nên mỗi nhóm chỉ còn một cách chia; kết quả khớp giống hệt, thời gian 0 ms.
+Cứ thêm 2 ký tự, mẫu thứ hai chậm thêm khoảng 2,5 đến 5 lần. Ngoại suy (chưa đo): với 40 ký tự, khoảng 2.854 ms × 4⁷, tức hơn mười giờ. Mẫu thứ ba chỉ đổi `\w+` thành **lượng từ possessive** `\w++` (ăn hết và không bao giờ nhả lại), nên mỗi nhóm chỉ còn một cách chia; kết quả khớp giống hệt, thời gian 0 ms.
 
 Cách phòng: giới hạn độ dài input **trước** khi chạy regex; tránh nhóm lặp mà bên trong cũng lặp (`(x+)+`, `(\w+\s?)*`); dùng possessive (`++`, `*+`) hoặc nhóm nguyên tử `(?>...)` khi không cần quay lui; kiểm regex trên input dài và không khớp, vì đó mới là trường hợp xấu nhất.
 
@@ -231,7 +231,7 @@ Quy tắc: **luôn truyền charset rõ ràng** (`StandardCharsets.UTF_8`) ở m
 | Nối trong một biểu thức | `+` bình thường | Đổi sang `StringBuilder` cho "nhanh" | JEP 280 |
 | Kiểm regex lặp lại | `static final Pattern` | `String.matches` trong vòng lặp | Lab J20: 380,8 MB so với 41,6 MB |
 | Regex trên input người dùng | Giới hạn độ dài, possessive, kiểm với input dài không khớp | Nhóm lặp lồng nhau có giới hạn `{n,m}` | Lab J20: 2.854 ms ở 26 ký tự |
-| Nhiều chuỗi trùng nội dung sống lâu | Xem xét G1 string dedup | `intern()` thủ công khắp nơi | Lab J20: 43,4 MB xuống 16,0 MB |
+| Nhiều chuỗi trùng nội dung sống lâu | Xem xét string dedup (JDK 11: chỉ G1; JDK 18 trở lên: cả Serial, Parallel, ZGC) | `intern()` thủ công khắp nơi | Lab J20 (G1): 43.398 KB xuống 16.021 KB |
 | So sánh định danh | `equals`, `Locale.ROOT` | `==`, `toUpperCase()` không locale | Lab J20 |
 
 <span id="trade-offs"></span>
@@ -241,7 +241,7 @@ Quy tắc: **luôn truyền charset rõ ràng** (`StandardCharsets.UTF_8`) ở m
 | Lựa chọn | Nguồn | Được gì | Mất gì |
 |---|---|---|---|
 | `String` bất biến | Javadoc `String` | Chia sẻ an toàn, nhớ hash, an toàn khi làm tham số | Mỗi lần "sửa" là một lần cấp phát (lab J20: `+=` bình phương) |
-| Compact strings: 1 byte nếu đủ, 2 byte nếu không | JEP 254 | Chuỗi Latin-1 (định danh, JSON key) tốn nửa bộ nhớ | Thêm nhánh `coder` trong mọi method; một ký tự ngoài Latin-1 làm cả chuỗi gấp đôi, kèm một lần cấp phát bỏ đi (lab J20: 3.056 byte) |
+| Compact strings: 1 byte nếu đủ, 2 byte nếu không | JEP 254 | Chuỗi Latin-1 (định danh, JSON key) tốn nửa bộ nhớ | Thêm nhánh `coder` trong mọi method; một ký tự ngoài Latin-1 làm cả chuỗi gấp đôi; khi dựng từ `char[]` còn kèm một lần cấp phát bỏ đi (lab J20: 3.056 byte) |
 | Literal được interned | JLS §3.10.5 | Các literal giống nhau dùng chung một object | `==` "tình cờ" đúng làm người ta tin nhầm vào nó |
 | `+` qua `invokedynamic` | JEP 280 | Chiến lược nối được chọn lúc chạy, cải tiến được mà không cần biên dịch lại | Không cứu được vòng lặp |
 | Ghi nhớ vị trí trong vòng lặp regex không giới hạn | Mã nguồn `Pattern.java` jdk-21.0.13+9 (suy ra từ code, javadoc không cam kết) | `(a+)+b` không còn bùng nổ | Mẫu `{n,m}`, lazy, có backreference vẫn bùng nổ; không được dựa vào tối ưu này |
@@ -282,6 +282,11 @@ Quy tắc: **luôn truyền charset rõ ràng** (`StandardCharsets.UTF_8`) ở m
 3. Gấp đôi số vòng `s += c` thì số byte cấp phát tăng bao nhiêu lần, và vì sao?
 4. Trên JDK 21, `(a+)+b` chạy 0 ms nhưng `(\w+,?){1,50}$` chạy gần 3 giây với 26 ký tự. Điều gì khác nhau giữa hai mẫu?
 5. Hai tên khách hàng hiển thị giống hệt nhau nhưng `equals` trả `false`. Kể hai nguyên nhân có thể có và cách phân biệt.
+6. **Dự đoán (chưa chạy trong lab):** thêm một backreference vào mẫu kinh điển, thành `(a+)+\1b`, rồi chạy trên chuỗi 26 chữ `a`. Vẫn 0 ms hay vài giây trở lên? Ghi dự đoán trước khi đọc đáp án.
+7. **Phát biểu sai, hãy bác bỏ:** "Gọi `intern()` cho mọi chuỗi đọc từ database vừa tiết kiệm bộ nhớ, vừa cho phép so sánh bằng `==` cho nhanh."
+8. **Đổi một dữ kiện:** chạy `DedupLab` với `-XX:+UseParallelGC -XX:+UseStringDeduplication`, một lần trên JDK 21 và một lần trên JDK 11. Heap sau GC có giảm như với G1 không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §3 · câu 3 → §4 · câu 4 → §7.2 · câu 5 → §5.2 · câu 6 → §7.2 · câu 7 → §3 · câu 8 → §3.
 
 ??? note "Đáp án"
     1. Một ký tự ngoài Latin-1 buộc cả chuỗi lưu theo UTF-16, mỗi ký tự 2 byte (2.000 byte). JDK 21 còn thử nén Latin-1 trước, nên đã cấp một mảng 1.000 byte rồi bỏ đi khi gặp `ệ`. Chuỗi giữ khoảng 2.040 byte, tổng cấp phát 3.056.
@@ -289,8 +294,11 @@ Quy tắc: **luôn truyền charset rõ ràng** (`StandardCharsets.UTF_8`) ở m
     3. Khoảng bốn lần (lab J20: 50,6 MB, 200,9 MB, 801,8 MB). Vòng thứ `i` chép toàn bộ `i` ký tự cũ sang chuỗi mới, nên tổng là 1 + 2 + … + n, tức tỉ lệ với n².
     4. JDK 21 ghi nhớ vị trí đã thất bại cho vòng lặp greedy **không giới hạn** của nhóm, nên `(a+)+` không thử lại. `{1,50}` là vòng lặp **có giới hạn**: tối ưu không áp dụng, và nhóm `\w+,?` có thể chia chuỗi `aaa` theo rất nhiều cách khi dấu phẩy là tùy chọn. Đổi sang `\w++` bỏ sự mập mờ đó.
     5. (a) Một chuỗi dạng NFC, một chuỗi dạng NFD: `length()` khác nhau, chuẩn hóa NFC thì bằng. (b) Khoảng trắng khác loại (khoảng trắng không ngắt dòng U+00A0, khoảng trắng ở cuối): `strip()` hoặc in mã từng ký tự để thấy. Kiểm bằng cách in `codePoints()` của cả hai.
+    6. Vài giây trở lên, và tăng theo hàm mũ. Mã nguồn `Pattern.java` của JDK 21 tắt việc ghi nhớ vị trí thất bại khi regex có backreference, vì kết quả của nhóm giờ phụ thuộc phần đã khớp trước đó. Không còn tối ưu, `(a+)+` lại thử mọi cách chia chuỗi `a`. Đây là suy luận từ mã nguồn; lab chưa chạy mẫu này.
+    7. Sai cả hai vế. `intern()` là một lần tra bảng hash trong JVM cho mỗi chuỗi, và chuỗi interned vẫn chiếm bộ nhớ như cũ tới khi không còn ai tham chiếu; nếu phần lớn giá trị khác nhau thì chỉ tốn thêm. Còn `==` chỉ đúng khi **mọi** đường đi tới chuỗi đều đã intern: một chỗ quên intern (input, phép nối) là sai, như lab J20 cho thấy với `va + "b"`. Muốn bớt chuỗi trùng thì dùng string dedup của GC; muốn so sánh thì dùng `equals`.
+    8. Trên JDK 21: có, gần giống G1, vì từ JDK 18 Parallel GC cũng hỗ trợ dedup. Trên JDK 11: không, vì dedup khi đó chỉ có với G1, nên cờ không có tác dụng với Parallel. Đây là suy luận từ ghi chú phát hành; lab chỉ đo G1 trên JDK 21.
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (phiên bản JDK, bộ thu gom, locale, độ dài input) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 14. Thử trên máy của bạn
 
@@ -305,7 +313,7 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 Tự thử thêm (chưa chạy trong lab): thêm backreference vào `(a+)+b`, ví dụ `(a+)+\1b`, để thấy tối ưu ghi nhớ bị tắt và mẫu kinh điển bùng nổ trở lại.
 
 !!! note "Java 11 khác gì"
-    Compact strings, `invokedynamic` cho `+`, `strip`/`isBlank`/`lines`/`repeat` đều đã có trên Java 11. Khác biệt: text block (Java 15) và `formatted` (Java 15) không có; charset mặc định trên Java 11 theo locale, nên trong container `LC_ALL=C` nó là US-ASCII và chữ có dấu thành `?` (lab J24); ngay cả `javac` của JDK 11 cũng đọc file nguồn bằng US-ASCII trong locale đó và báo lỗi biên dịch với chữ tiếng Việt trong code, nên luôn đặt `-encoding UTF-8` (Maven: `project.build.sourceEncoding`).
+    Compact strings, `invokedynamic` cho `+`, `strip`/`isBlank`/`lines`/`repeat` đều đã có trên Java 11. Khác biệt: text block (Java 15) và `formatted` (Java 15) không có; charset mặc định trên Java 11 theo locale, nên trong container `LC_ALL=C` nó là US-ASCII và chữ có dấu thành `?` (lab J24); ngay cả `javac` của JDK 11 cũng đọc file nguồn bằng US-ASCII trong locale đó và báo lỗi biên dịch với chữ tiếng Việt trong code, nên luôn đặt `-encoding UTF-8` (Maven: `project.build.sourceEncoding`). Khi nâng từ 11 lên 18 trở lên trên máy có charset mặc định khác UTF-8, dữ liệu cũ ghi bằng charset mặc định sẽ bị đọc như UTF-8: xem cách chuyển đổi (`-Dfile.encoding=COMPAT`, `native.encoding`) ở [I/O §6](io_nio.md#6-charset-noi-du-lieu-tieng-viet-hong-am-tham). String dedup trên JDK 11 chỉ có với G1.
 
 <span id="ghi-chu-java-core-bo-sung-hoan-thanh"></span>
 

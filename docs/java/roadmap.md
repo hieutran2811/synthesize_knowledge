@@ -88,9 +88,9 @@ Theo [khung chung](../learning_framework.md), mỗi topic phải trả lời 16 
 | I09 phân tán và giao tiếp | [JDBC §6–7](data/jdbc.md#6-connection-pool-hikaricp) | Lab J11 (pool, timeout); phân tán thật thuộc topic khác |
 | I10 tài nguyên và hiệu năng | [Performance tuning](core/performance_tuning.md), [GC §4](jvm/gc.md#4-so-o-mot-tai-bon-collector) | Lab J3, J11, J12, J13 |
 | I11 lỗi và khôi phục | [Exceptions](core/exceptions.md), [Runtime Data Areas §8](jvm/runtime_data_areas.md#8-hong-o-vung-nao-thi-thay-gi), [Error](core/errors.md) | Lab J6, J25 |
-| I12 bảo mật và cách ly | [JDBC §3](data/jdbc.md#3-preparedstatement-an-toan-va-co-plan-dung-lai) (SQL injection), [ClassLoader §4](jvm/classloader.md#4-danh-tinh-cua-class-ten-cong-loader) (cách ly) | Một phần; bảo mật ứng dụng thuộc làn sóng sau và topic Security |
+| I12 bảo mật và cách ly | [JDBC §3](data/jdbc.md#3-preparedstatement-an-toan-va-co-plan-dung-lai) (SQL injection), [ClassLoader §4](jvm/classloader.md#4-danh-tinh-cua-class-ten-cong-loader) (cách ly), [I/O §8](core/io_nio.md#8-java-serialization-tien-nhung-nguy-hiem) (giải tuần tự hóa, `ObjectInputFilter`) | Một phần; bảo mật ứng dụng thuộc làn sóng sau và topic Security |
 | I13 quan sát và chẩn đoán | [Performance tuning §2–3](core/performance_tuning.md#2-jfr-hop-en-co-san-trong-jdk), [GC §6](jvm/gc.md#6-oc-gc-log), [Logging](core/logging.md) | Lab J13, J26 |
-| I14 phiên bản | Khung "Java 11 khác gì" ở mọi bài, [Tổng quan §4](java_knowledge.md#4-nang-java-11-len-21-uoc-gi-phai-kiem-gi), [I/O §6](core/io_nio.md#6-charset-noi-du-lieu-tieng-viet-hong-am-tham) (charset mặc định) | Lab J0, J19, J24 chạy cả JDK 11 và 21 |
+| I14 phiên bản | Khung "Java 11 khác gì" ở mọi bài, [Tổng quan §4](java_knowledge.md#4-nang-java-11-len-21-uoc-gi-phai-kiem-gi), [I/O §6](core/io_nio.md#6-charset-noi-du-lieu-tieng-viet-hong-am-tham) (charset mặc định) | Lab J0, J14, J24 chạy cả JDK 11 và 21; J19 biên dịch bằng javac 21 với `--release 11` và `--release 17` |
 | I15 tích hợp và đánh đổi | [JPA/Hibernate](data/jpa_hibernate.md), [JDBC §8](data/jdbc.md#8-jdbc-thuan-jdbctemplate-hay-orm), [Spring Data JPA](data/spring_data_jpa.md), [Testing §4](core/testing.md#4-mock-stub-spy-hay-fake) | Lab J12, J27, J28 |
 | I16 thực nghiệm và mã nguồn | Mọi bài: mục "Thử trên máy của bạn" | Lab J0–J28; mã nguồn tag jdk-21.0.13+9 |
 
@@ -114,35 +114,35 @@ Phần **vận dụng** (từ triệu chứng tới quyết định có điều 
 |---|---|
 | [Build Tools: Maven & Gradle (Deep Dive)](build/build_tools.md) | Làn sóng C |
 | [Bean Validation / Hibernate Validator (Deep Dive)](core/bean_validation.md) | Làn sóng C |
-| [Collections Framework (Deep Dive)](core/collections.md) | Đã viết lại (làn sóng B, chờ review) |
+| [Collections Framework (Deep Dive)](core/collections.md) | Đã viết lại (làn sóng B) |
 | [Collections Internals – Advanced Deep Dive](core/collections_internals.md) | Đã viết lại (làn sóng A) |
 | [Concurrency & Multithreading (Deep Dive)](core/concurrency.md) | Đã viết lại (làn sóng A) |
 | [Concurrency nâng cao: ForkJoin, lock-free và các mẫu an toàn](core/concurrency_advanced.md) | Đã viết lại (làn sóng A) |
-| [Date/Time API (java.time)](core/datetime.md) | Đã viết lại (làn sóng B, chờ review) |
+| [Date/Time API (java.time)](core/datetime.md) | Đã viết lại (làn sóng B) |
 | [Enums Deep Dive](core/enums.md) | Làn sóng C |
-| [Java Error – Deep Dive](core/errors.md) | Đã viết lại (làn sóng B, chờ review) |
+| [Java Error – Deep Dive](core/errors.md) | Đã viết lại (làn sóng B) |
 | [Exception Handling (Deep Dive)](core/exceptions.md) | Đã viết lại (làn sóng A) |
-| [Generics (Deep Dive)](core/generics.md) | Đã viết lại (làn sóng B, chờ review) |
+| [Generics (Deep Dive)](core/generics.md) | Đã viết lại (làn sóng B) |
 | [gRPC & Protobuf – Java](core/grpc_protobuf.md) | Làn sóng C |
-| [Java I/O & NIO (Deep Dive)](core/io_nio.md) | Đã viết lại (làn sóng B, chờ review) |
+| [Java I/O & NIO (Deep Dive)](core/io_nio.md) | Đã viết lại (làn sóng B) |
 | [JSON Processing với Jackson (Deep Dive)](core/json_jackson.md) | Làn sóng C |
-| [Lambda & Functional Interface (Deep Dive)](core/lambda.md) | Đã viết lại (làn sóng B, chờ review) |
-| [Logging – Java/Spring](core/logging.md) | Đã viết lại (làn sóng B, chờ review) |
+| [Lambda & Functional Interface (Deep Dive)](core/lambda.md) | Đã viết lại (làn sóng B) |
+| [Logging – Java/Spring](core/logging.md) | Đã viết lại (làn sóng B) |
 | [Messaging – Spring Kafka & Spring AMQP](core/messaging.md) | Làn sóng C |
 | [Nested & Inner Classes (Deep Dive)](core/nested_classes.md) | Làn sóng C |
 | [Networking & HTTP Client (Deep Dive)](core/networking_http.md) | Làn sóng C |
-| [Object Contract Methods: equals / hashCode / Comparable / clone (Deep Dive)](core/object_methods.md) | Đã viết lại (làn sóng B, chờ review) |
+| [Object Contract Methods: equals / hashCode / Comparable / clone (Deep Dive)](core/object_methods.md) | Đã viết lại (làn sóng B) |
 | [Observability – Micrometer, Prometheus, OpenTelemetry](core/observability.md) | Làn sóng C |
 | [Java Performance Tuning & Profiling](core/performance_tuning.md) | Đã viết lại (làn sóng A) |
 | [Reactive Programming – Project Reactor & Spring WebFlux](core/reactive.md) | Làn sóng C |
 | [Reflection & Annotations](core/reflection_annotations.md) | Làn sóng C |
 | [Java Serialization & Insecure Deserialization (Deep Dive)](core/serialization.md) | Làn sóng C |
-| [Stream API (Deep Dive)](core/streams.md) | Đã viết lại (làn sóng B, chờ review) |
-| [String – Deep Dive](core/strings.md) | Đã viết lại (làn sóng B, chờ review) |
-| [Java Testing – JUnit 5, Mockito, Integration Testing](core/testing.md) | Đã viết lại (làn sóng B, chờ review) |
+| [Stream API (Deep Dive)](core/streams.md) | Đã viết lại (làn sóng B) |
+| [String – Deep Dive](core/strings.md) | Đã viết lại (làn sóng B) |
+| [Java Testing – JUnit 6, Mockito, Integration Testing](core/testing.md) | Đã viết lại (làn sóng B) |
 | [JDBC & Connection Pooling](data/jdbc.md) | Đã viết lại (làn sóng A) |
 | [JPA & Hibernate](data/jpa_hibernate.md) | Đã viết lại (làn sóng A) |
-| [Spring Data JPA](data/spring_data_jpa.md) | Đã viết lại (làn sóng B, chờ review) |
+| [Spring Data JPA](data/spring_data_jpa.md) | Đã viết lại (làn sóng B) |
 | [Glossary – Bảng thuật ngữ Java](glossary.md) | Đã viết lại (làn sóng A) |
 | [Tổng Hợp Kiến Thức Java](java_knowledge.md) | Đã viết lại (làn sóng A) |
 | [JVM ClassLoader (Deep Dive)](jvm/classloader.md) | Đã viết lại (làn sóng A) |
@@ -152,9 +152,9 @@ Phần **vận dụng** (từ triệu chứng tới quyết định có điều 
 | [JVM Runtime Data Areas & Bytecode](jvm/runtime_data_areas.md) | Đã viết lại (làn sóng A) |
 | [GraalVM Native Image – Java](modern/graalvm_native.md) | Làn sóng C |
 | [Java Module System (JPMS) – Java 9+](modern/java_modules.md) | Làn sóng C |
-| [Pattern Matching (Java 16 → 21)](modern/pattern_matching.md) | Đã viết lại (làn sóng B, chờ review) |
-| [Records (Java 16)](modern/records.md) | Đã viết lại (làn sóng B, chờ review) |
-| [Sealed Classes & Interfaces (Java 17)](modern/sealed_classes.md) | Đã viết lại (làn sóng B, chờ review) |
+| [Pattern Matching (Java 16 → 21)](modern/pattern_matching.md) | Đã viết lại (làn sóng B) |
+| [Records (Java 16)](modern/records.md) | Đã viết lại (làn sóng B) |
+| [Sealed Classes & Interfaces (Java 17)](modern/sealed_classes.md) | Đã viết lại (làn sóng B) |
 | [Virtual Threads – Project Loom (Java 21)](modern/virtual_threads.md) | Đã viết lại (làn sóng A) |
 | [Abstraction (Trừu Tượng)](oop/abstraction.md) | Làn sóng C |
 | [Composition over Inheritance](oop/composition.md) | Làn sóng C |
@@ -193,15 +193,15 @@ Phần **vận dụng** (từ triệu chứng tới quyết định có điều 
 | | J8–J10 pool, tranh chấp, collections (4 CPU) | r5 | Pool không vượt core; `LongAdder` nhanh khoảng 3 lần; bỏ sót phần tử khi xóa trong for-each |
 | | J13 JFR | r6 | Overhead vài phần trăm |
 | | J14 `CompletableFuture`, `parallelStream` theo số CPU (JDK 21 và 11) | r7 | 1–2 CPU: `runAsync` một thread mỗi tác vụ; `parallelStream` = thread gọi + worker |
-| | J15–J19 generics, lambda, stream, record, sealed/pattern (javac 21 và 11) | r9 (r8: trước khi thêm phép thử `null` lồng và `StrictComparable`) | Heap pollution nổ ở dòng đọc; lambda lưu lại 16 byte mỗi lần; `parallel().forEach(list::add)` mất 57–66% phần tử; 9 file mẫu biên dịch lỗi đúng như bài nói |
+| | J15–J19 generics, lambda, stream, record, sealed/pattern (javac 21; J19 thêm `--release 11` và `--release 17`) | r9 (r8: trước khi thêm phép thử `null` lồng và `StrictComparable`) | Heap pollution nổ ở dòng đọc; lambda lưu lại 16 byte mỗi lần; `parallel().forEach(list::add)` mất 57–66% phần tử; 9 file mẫu biên dịch lỗi đúng như bài nói |
 | | J20 String: compact strings, nối chuỗi, regex, dedup | r13 (J20 của r10 bị thay vì Python đọc sai codepage) | `s += c` 40.000 vòng cấp 801,8 MB so với 189 KB; `(\w+,?){1,50}$` 53→2.854 ms khi n 20→26 |
-| | J21–J23 equals/hashCode, collections API, java.time | r10 | Key bị sửa: `contains`/`remove` false; `Map.of` 4 thứ tự trong 5 JVM; `SimpleDateFormat` dùng chung sai 72.742/160.000; `YYYY` ra 2027 |
-| | J24 I/O, charset (JDK 21 và 11 với `LC_ALL=C`) | r12 (r11: mất dòng `javac` do dấu gạch đứng không có ngoặc kép trong `sh`, được giữ lại) | `read()` trần chậm khoảng 17 lần; `Files.lines` không đóng gãy ở lời gọi 123/128; JDK 11 làm "Tiếng Việt" còn 10 byte |
-| | J25 Error: các loại OOM, OOM trong worker, khởi tạo tĩnh, lỗi liên kết, thread pool nuốt `Error` | r14 | G1 chỉ chứa 15/32 MB mảng 1 MB; JVM sống tiếp sau OOM của worker; `ExitOnOutOfMemoryError` thoát mã 3 |
-| | J26–J27 SLF4J/Logback, JUnit 6, Mockito, AssertJ | r16 (r15: một kiểm tra quá chặt với API fluent, được giữ lại) | Logback không cấu hình log DEBUG; nối chuỗi khi DEBUG tắt 48–72 MB/1 triệu lời gọi; `AsyncAppender` giữ 414/2.000 INFO; thứ tự test mặc định `b > c > a` |
+| | J21–J23 equals/hashCode, collections API, java.time | r10; J23 chạy lại ở r17 (thêm `WeekFields` theo ba locale; `SimpleDateFormat` sai 77.921/160.000 lần này) | Key bị sửa: `contains`/`remove` false; `Map.of` 4 thứ tự trong 5 JVM; `SimpleDateFormat` dùng chung sai 72.742/160.000; `YYYY` ra 2027 |
+| | J24 I/O, charset (JDK 21 và 11 với `LC_ALL=C`) | r12 (r11: mất dòng `javac` do dấu gạch đứng không có ngoặc kép trong `sh`, được giữ lại); r17 chạy lại phần charset để ghi dòng lỗi của `javac` và phiên bản từng image | `read()` trần chậm khoảng 17 lần; `Files.lines` không đóng gãy ở lời gọi 123/128; JDK 11 làm "Tiếng Việt" còn 10 byte |
+| | J25 Error: các loại OOM, OOM trong worker, khởi tạo tĩnh, lỗi liên kết, thread pool nuốt `Error` | r14; r17 thêm dòng `Heap Region Size: 1M`, phép đối chứng `-Xint` cho `StackOverflowError` và tác vụ định kỳ (dừng hẳn sau một lần lỗi) | G1 chỉ chứa 15/32 MB mảng 1 MB; JVM sống tiếp sau OOM của worker; `ExitOnOutOfMemoryError` thoát mã 3 |
+| | J26–J27 SLF4J/Logback, JUnit 6, Mockito, AssertJ (image build chạy Temurin 21.0.12.1) | r16 (r15: một kiểm tra quá chặt với API fluent, được giữ lại); r17 chạy lại `AsyncAppender` (vòng khởi động, hai thứ tự, đếm sự kiện bị bỏ) và strict stubs (lời gọi từ lớp production ở file riêng) | Logback không cấu hình log DEBUG; nối chuỗi khi DEBUG tắt 48–72 MB/1 triệu lời gọi; `AsyncAppender` giữ 207–414/2.000 INFO, mọi dòng mất đều do ngưỡng chứ không do `neverBlock`; code production gọi sai tham số stub ném `PotentialStubbingProblem`; thứ tự test mặc định `b > c > a` |
 | [`run_db_lab.py`](labs/run_db_lab.py) | J11 JDBC, HikariCP + virtual thread | `t11-dblab-2026-12-25-r3` | Batch nhanh khoảng 100 lần autocommit; pool 10 kết nối là giới hạn |
 | | J12 Hibernate thật | r3 (r1 lỗi build, r2 dừng ở NPE của proxy, đều được giữ lại) | N+1 101→1→5; IDENTITY tắt batching; `@JdbcTypeCode` vẫn gửi `nvarchar` |
-| | J28 Spring Data JPA (Spring Boot 4.2.1, Hibernate 7.4.18) | `t11-dblab-2026-12-25-r5` (r4: không nhận ra `count_big`, được giữ lại) | `save()` id tự gán: 200 câu cho 100 dòng; trang cuối `Page` 19,7 ms, `Slice` 10,6 ms, keyset 1,3 ms; `deleteAll` 101 câu; `@Modifying` để entity cũ |
+| | J28 Spring Data JPA (Spring Boot 4.2.1, Hibernate 7.4.18, image build Temurin 21.0.12.1) | `t11-dblab-2026-12-25-r5` (r4: không nhận ra `count_big`, được giữ lại) | `save()` id tự gán: 200 câu cho 100 dòng; trang cuối `Page` 19,7 ms, `Slice` 10,6 ms, keyset 1,3 ms; `deleteAll` 101 câu; `@Modifying` để entity cũ |
 
 Lần chạy r1 và r2 được tạo bằng phiên bản runner cũ hơn (bước `javac` còn bỏ qua lỗi); các lần sau dùng runner hiện tại. Kết quả nằm ở `artifacts/runs/t11-*`; khẳng định và nguồn của từng đợt ở `artifacts/worklogs/T11_java/batch*_rewrite_claims.json` (làn sóng A) và `waveB_batch*_claims.json` (làn sóng B). Số đo thời gian không dùng JMH: đọc như tỉ lệ; số đếm (byte, câu SQL, lần mất cập nhật) là phần đáng tin.
 
@@ -211,7 +211,7 @@ Lần chạy r1 và r2 được tạo bằng phiên bản runner cũ hơn (bư�
 
 - **Làn sóng A (16 bài, 2026-12-25):** viết lại theo văn phong đã duyệt ở topic ClickHouse; anchor cũ của cả 16 bài được giữ (`artifacts/worklogs/T11_java/legacy_anchors.json`). Commit theo đợt: JVM, rồi concurrency/collections/exceptions, rồi performance/JDBC/JPA, rồi tổng quan/roadmap/glossary.
 - **Review độc lập r1 (2026-12-25, `artifacts/reviews/T11_java/2026-12-25-r1/`):** `changes_requested` với 3 P1 (ZGC khi heap chật bỏ qua allocation stall; `supplyAsync` trên 1–2 CPU tạo một thread mỗi tác vụ chứ không dùng common pool; thiếu bài tình huống suy luận), 7 P2 và các P3. Đã sửa: lab J3 đếm stall và chạy lại (r7), thêm J14, viết lại các mục liên quan, thêm [bài tình huống](java_reasoning_cases.md). **Kiểm lại lần 1:** `accepted_docs`, cả 10 finding P1/P2 đã sửa đúng, reviewer tự chạy lại J14 ra cùng số; 9 gợi ý P3 còn lại đã sửa trước khi commit. Chưa đạt `accepted` vì còn bằng chứng runtime chưa chạy: JMH, jcstress, async-profiler, và các làn sóng B, C.
-- **Làn sóng B (15 bài, 2026-12-25):** viết lại theo cùng khuôn trong ba đợt: generics/lambda/stream/record/sealed/pattern matching; strings/object methods/collections/date-time/I/O; errors/logging/testing/Spring Data JPA. Anchor cũ được giữ (`artifacts/worklogs/T11_java/legacy_anchors_waveB.json`); lab J15–J28. **Chưa qua review độc lập.**
+- **Làn sóng B (15 bài, 2026-12-25):** viết lại theo cùng khuôn trong ba đợt: generics/lambda/stream/record/sealed/pattern matching; strings/object methods/collections/date-time/I/O; errors/logging/testing/Spring Data JPA. Anchor cũ được giữ (`artifacts/worklogs/T11_java/legacy_anchors_waveB.json`); lab J15–J28. **Review độc lập r3 (2026-12-25, `artifacts/reviews/T11_java/2026-12-25-r3/`):** `changes_requested` với 5 P1 (ghi file an toàn khi mất điện thiếu `force`; quy tắc `instanceof` với kiểu có tham số đổi từ Java 16; strict stubs khi gọi từ code production là `PotentialStubbingProblem`; bốn khẳng định gán cho lab nhưng lab không tạo ra; phần Feynman thiếu câu dự đoán, phát biểu sai và đổi điều kiện), 25 P2 và 41 gợi ý P3. Đã sửa kèm lần chạy lab r17 (J23–J27). **Kiểm lại lần 1:** `changes_requested` với một P2 mới do chính bản sửa (N1: keyset nhanh nhờ index theo đúng thứ tự sắp xếp, không phải nhờ index trên cột lọc; reviewer chạy lại J28 không có index trên `status` để chứng minh). **Kiểm lại lần 2:** **`accepted_docs`**. Chưa đạt `accepted` vì còn bằng chứng runtime chưa chạy: Testcontainers và test slice của Spring, JMH, jcstress, async-profiler, ca mất điện của công thức ghi file an toàn, và các câu Feynman được ghi là suy luận.
 - Mọi bài giữ `review_status: in_review` cho tới khi review độc lập chấp nhận.
 
 <!-- AUTO-GENERATED-DOC-INDEX:START -->
@@ -245,7 +245,7 @@ Lần chạy r1 và r2 được tạo bằng phiên bản runner cũ hơn (bư�
 - [Java Serialization & Insecure Deserialization (Deep Dive)](core/serialization.md)
 - [Stream API (Deep Dive)](core/streams.md)
 - [String – Deep Dive](core/strings.md)
-- [Java Testing – JUnit 5, Mockito, Integration Testing](core/testing.md)
+- [Java Testing – JUnit 6, Mockito, Integration Testing](core/testing.md)
 - [JDBC & Connection Pooling](data/jdbc.md)
 - [JPA & Hibernate](data/jpa_hibernate.md)
 - [Spring Data JPA](data/spring_data_jpa.md)

@@ -75,7 +75,7 @@ public class TestLab {
         List<Outcome> life = run(LifecycleTests.class, null);
         System.out.println("lifecycle|tests=" + life.size() + "|distinct_instances=" + LifecycleTests.INSTANCES.size() + "|max_counter=" + LifecycleTests.maxCounter);
 
-        System.out.println("strict_stubs" + fmt(run(StrictStubsTests.class, null)));
+        System.out.println("strict_stubs" + fmt(run(StrictStubsTests.class, null)) + "|same_file_call_returned=" + StrictStubsTests.sameFileReturned);
 
         List<Outcome> param = run(ParameterizedSquareTests.class, null);
         System.out.println("parameterized|executions=" + param.size() + "|all_successful=" + param.stream().allMatch(o -> o.status().equals("SUCCESSFUL")));

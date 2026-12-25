@@ -43,6 +43,14 @@ public class TimeLab {
                 + "|YYYY_US=" + dec28.format(DateTimeFormatter.ofPattern("YYYY-MM-dd", Locale.US))
                 + "|YYYY_vi=" + dec28.format(DateTimeFormatter.ofPattern("YYYY-MM-dd", Locale.forLanguageTag("vi-VN")))
                 + "|dec31_YYYY_vi=" + LocalDate.of(2026, 12, 31).format(DateTimeFormatter.ofPattern("YYYY-MM-dd", Locale.forLanguageTag("vi-VN"))));
+        // 'Y' follows WeekFields.of(locale): first day of week and minimal days in the first week.
+        for (Locale loc : new Locale[]{Locale.US, Locale.UK, Locale.forLanguageTag("vi-VN")}) {
+            java.time.temporal.WeekFields wf = java.time.temporal.WeekFields.of(loc);
+            DateTimeFormatter f = DateTimeFormatter.ofPattern("YYYY-MM-dd", loc);
+            System.out.println("week_fields|locale=" + loc.toLanguageTag() + "|first_day=" + wf.getFirstDayOfWeek() + "|minimal_days=" + wf.getMinimalDaysInFirstWeek()
+                    + "|dec15_2026=" + LocalDate.of(2026, 12, 15).format(f) + "|dec28_2026=" + dec28.format(f)
+                    + "|jan01_2027=" + LocalDate.of(2027, 1, 1).format(f) + "|jan03_2027=" + LocalDate.of(2027, 1, 3).format(f));
+        }
 
         // Shared formatter used by 8 threads to parse 8 distinct dates, 20,000 times each.
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");

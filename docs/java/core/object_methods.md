@@ -111,7 +111,7 @@ Javadoc `Object.hashCode` đòi:
 2. **Hai object `equals` nhau phải có cùng `hashCode`.**
 3. Hai object khác nhau **không bắt buộc** có hash khác nhau, nhưng hash khác nhau giúp bảng hash nhanh hơn.
 
-Quy tắc 2 là quy tắc hay bị vi phạm nhất. `HashSet.contains(x)` tính `x.hashCode()` để chọn **bucket**, rồi chỉ gọi `equals` trên các phần tử trong bucket đó ([Collections internals §1.1](collections_internals.md#11-tu-khoa-toi-bucket)). Lớp chỉ override `equals` mà giữ `hashCode` mặc định (dựa trên địa chỉ) thì hai object bằng nhau gần như luôn rơi vào hai bucket khác nhau, và `equals` không bao giờ được gọi. Lab J21: `HashSet` chứa **2** object "bằng nhau", và `contains(new NoHash("A"))` trả `false`.
+Quy tắc 2 là quy tắc hay bị vi phạm nhất. `HashSet.contains(x)` tính `x.hashCode()` để chọn **bucket**, rồi chỉ gọi `equals` trên các phần tử trong bucket đó ([Collections internals §1.1](collections_internals.md#11-tu-khoa-toi-bucket)). Lớp chỉ override `equals` mà giữ `hashCode` mặc định (dựa trên địa chỉ) thì hai object bằng nhau gần như luôn có hash khác nhau. Dù tình cờ rơi cùng một bucket (với 16 bucket, khoảng 1/16 khả năng), `HashMap` so hash đã lưu của phần tử trước khi gọi `equals`, nên `equals` vẫn không được gọi. Lab J21: `HashSet` chứa **2** object "bằng nhau", và `contains(new NoHash("A"))` trả `false`.
 
 <span id="cach-tinh-hashcode-tot"></span>
 
@@ -133,6 +133,9 @@ Lab J21 thêm `MutableKey("A")` vào `HashSet`, rồi đổi field của chính 
 | Duyệt bằng iterator, có gặp `k` không? | Có |
 
 Object vẫn nằm trong bucket tính từ hash **cũ**; mọi lần tra mới dùng hash **mới** và tìm sai chỗ. Nó không xóa được nữa, tức là một rò rỉ bộ nhớ nếu set sống lâu (cache, registry). Quy tắc: field dùng trong `equals`/`hashCode` phải bất biến, hoặc ít nhất không bao giờ đổi khi object đang là khóa.
+
+!!! warning "Dễ nhầm"
+    "Phần tử biến mất vì GC đã dọn nó." Không: set vẫn giữ tham chiếu, nên object vẫn sống và iterator vẫn gặp nó (lab J21). Nó chỉ nằm ở một bucket mà không lần tra nào tìm tới. Vì vậy đây là rò rỉ bộ nhớ, không phải mất dữ liệu, và heap dump sẽ thấy nó.
 
 <span id="how-comparable-vs-comparator"></span>
 
@@ -166,7 +169,7 @@ Javadoc `Comparable` "khuyến nghị mạnh" `compareTo` trả 0 khi và chỉ 
 | `new HashSet<>(List.of(a, b)).size()` | 2 |
 | `new TreeSet<>(List.of(a, b)).size()` | 1 |
 
-`HashSet` dùng `equals`, `TreeSet` dùng `compareTo`, nên cùng dữ liệu cho hai câu trả lời. Với tiền: so sánh bằng `compareTo(...) == 0`, làm khóa map thì chuẩn hóa trước bằng `stripTrailingZeros()` hoặc `setScale(2)` (lab J21: sau `stripTrailingZeros()` thì `equals` trả `true`).
+`HashSet` dùng `equals`, `TreeSet` dùng `compareTo`, nên cùng dữ liệu cho hai câu trả lời. Với tiền: so sánh bằng `compareTo(...) == 0`, làm khóa map thì chuẩn hóa trước bằng `stripTrailingZeros()` hoặc `setScale(2, RoundingMode.HALF_UP)` (`setScale(2)` không truyền `RoundingMode` ném `ArithmeticException` khi phải làm tròn) (lab J21: sau `stripTrailingZeros()` thì `equals` trả `true`).
 
 Cùng hiện tượng xảy ra khi bạn tự đưa comparator chỉ so một phần dữ liệu vào `TreeSet` hay `TreeMap`: hai phần tử khác nhau mà `compare` trả 0 bị coi là một ([Collections §5](collections.md#5-treeset-va-treemap-duy-nhat-theo-comparator)).
 
@@ -277,15 +280,23 @@ Hai entity chưa lưu không bao giờ bằng nhau (trừ khi là cùng object).
 3. Vì sao `(a, b) -> a - b` sắp xếp đúng với hầu hết dữ liệu test nhưng vẫn là lỗi?
 4. Một team dùng `BigDecimal` làm khóa `HashMap` tiền theo mệnh giá. Có thể sai thế nào, và sửa ra sao?
 5. Vì sao entity JPA nên có `hashCode` là hằng số theo class, dù điều đó làm mọi entity rơi chung một bucket?
+6. **Dự đoán (chưa chạy trong lab):** `Money` viết `equals` bằng `getClass() != o.getClass()`. Hibernate trả về một proxy của `Money` (một lớp con sinh lúc chạy) có cùng `amount` và `currency`. `money.equals(proxy)` trả gì? Ghi dự đoán trước khi đọc đáp án.
+7. **Phát biểu sai, hãy bác bỏ:** "Hai object có cùng `hashCode` thì `equals` nhau, nên so `hashCode` là đủ để biết hai object bằng nhau."
+8. **Đổi một dữ kiện:** chạy phần cache `Integer` của lab J21 với `-XX:AutoBoxCacheMax=1000`. `Integer.valueOf(128) == Integer.valueOf(128)` giờ trả gì?
+
+**Sai câu nào thì đọc lại:** câu 1 → §3 · câu 2 → §3.2 · câu 3 → §4.1 · câu 4 → §4.2 · câu 5 → §7.1 · câu 6 → §2.2 · câu 7 → §3 · câu 8 → §8.
 
 ??? note "Đáp án"
-    1. `HashSet` chọn bucket bằng `hashCode()` trước, rồi mới gọi `equals` trên các phần tử cùng bucket. `hashCode` mặc định dựa trên địa chỉ, nên hai object rơi vào hai bucket khác nhau và `equals` không bao giờ được gọi (lab J21: size 2, `contains` trả `false`).
+    1. `HashSet` chọn bucket bằng `hashCode()` trước, rồi mới gọi `equals` trên các phần tử cùng bucket. `hashCode` mặc định dựa trên địa chỉ, nên hai object gần như luôn có hash khác nhau; kể cả khi tình cờ cùng bucket, `HashMap` so hash trước khi gọi `equals`, nên `equals` không được gọi (lab J21: size 2, `contains` trả `false`).
     2. Phần tử nằm ở bucket tính từ hash cũ. `contains`/`remove` tính hash mới và tìm ở bucket khác, nên không thấy. Iterator đi qua mọi bucket nên vẫn gặp nó. Phần tử không xóa được nữa (lab J21).
     3. Hiệu của hai `int` có thể tràn: `Integer.MIN_VALUE - 1` thành số dương, nên comparator trả sai dấu. Chỉ giá trị gần cực trị mới lộ lỗi (lab J21 sắp xếp sai với `MIN_VALUE` và `MAX_VALUE`). Dùng `Integer.compare`.
-    4. `1.0` và `1.00` khác nhau theo `equals`/`hashCode` (khác scale), nên thành hai khóa khác nhau: tổng theo mệnh giá bị tách đôi (lab J21: `HashSet` giữ 2). Chuẩn hóa scale trước khi làm khóa (`setScale(2)` hoặc `stripTrailingZeros()`), hoặc dùng `TreeMap` nếu muốn bằng theo giá trị.
+    4. `1.0` và `1.00` khác nhau theo `equals`/`hashCode` (khác scale), nên thành hai khóa khác nhau: tổng theo mệnh giá bị tách đôi (lab J21: `HashSet` giữ 2). Chuẩn hóa scale trước khi làm khóa (`setScale(2, RoundingMode.HALF_UP)` hoặc `stripTrailingZeros()`), hoặc dùng `TreeMap` nếu muốn bằng theo giá trị.
     5. Id được database cấp lúc lưu, nên hash theo id đổi ngay lúc đó và entity "biến mất" khỏi set (lab J21 mô phỏng: `contains` trả `false`). Hash hằng số không bao giờ đổi; cái giá là mọi entity cùng loại chung bucket, chấp nhận được vì set entity trong một session thường nhỏ. Có khóa tự nhiên bất biến thì so theo khóa đó tốt hơn.
+    6. `false`. Proxy là một lớp con nên `getClass()` khác `Money.class`, và phép so class thất bại trước khi nhìn tới field. Đây là cái giá của cách `getClass()` ghi ở §2.2. Với `instanceof` cộng getter thì proxy được chấp nhận. Lưu ý: Hibernate không tạo được proxy cho class `final`, nên một entity cần nạp lười không được khai báo `final`; lời khuyên "class `final`" ở §2.2 dành cho lớp giá trị, không dành cho entity. (Suy luận từ cơ chế; lab chưa chạy với proxy thật.)
+    7. Sai chiều. Quy tắc chỉ đi một chiều: `equals` nhau thì **phải** cùng hash; cùng hash thì **chưa chắc** `equals`. Va chạm hash là chuyện bình thường: `"Aa".hashCode()` và `"BB".hashCode()` đều bằng 2112. Bảng hash dùng hash để thu hẹp chỗ tìm, rồi vẫn phải gọi `equals` để quyết định.
+    8. `true`. Javadoc `Integer.valueOf` nói giới hạn trên của cache chỉnh được; với `-XX:AutoBoxCacheMax=1000`, các giá trị tới 1000 dùng chung object. Bài học không đổi: code so `Integer` bằng `==` giờ sai ở 1001 thay vì 128, tức lỗi chỉ bị đẩy đi xa hơn. (Suy luận, lab chưa chạy cờ này.)
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (kiểu của khóa, cách viết `equals`, cờ JVM) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 12. Thử trên máy của bạn
 
@@ -300,7 +311,7 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 Tự thử thêm (chưa chạy trong lab): chạy `ObjectLab` với `-XX:AutoBoxCacheMax=1000` để thấy `Integer.valueOf(128) == Integer.valueOf(128)` đổi thành `true`; và chạy phần entity với Hibernate thật trong lab cơ sở dữ liệu (`run_db_lab.py`) thay vì mô phỏng.
 
 !!! note "Java 11 khác gì"
-    Hợp đồng `equals`/`hashCode`/`compareTo` không đổi từ Java 1.2. Khác biệt chỉ ở cú pháp: `o instanceof Money m` (pattern matching, Java 16) trên Java 11 phải viết `if (!(o instanceof Money)) return false; Money m = (Money) o;`; record (Java 16) không có, nên lớp giá trị phải viết tay hoặc dùng Lombok. Lab J21 chạy trên JDK 21.
+    Hợp đồng `equals`/`hashCode` có từ Java 1.0, `Comparable` từ Java 1.2, và không đổi tới nay. Khác biệt chỉ ở cú pháp: `o instanceof Money m` (pattern matching, Java 16) trên Java 11 phải viết `if (!(o instanceof Money)) return false; Money m = (Money) o;`; record (Java 16) không có, nên lớp giá trị phải viết tay hoặc dùng Lombok. Lab J21 chạy trên JDK 21.
 
 <span id="ghi-chu-chu-e-tiep-theo"></span>
 

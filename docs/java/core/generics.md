@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-25
 last_verified: null
 version_scope: "JLS SE 21 §4.5–4.8, §4.12.2, §9.6.4.7; javac và HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J15, J19; khung \"Java 11 khác gì\""
-source_count: 9
+source_count: 11
 ---
 
 # Generics (Deep Dive)
@@ -163,7 +163,7 @@ Dòng cuối quan trọng: erasure xóa tham số kiểu khỏi **object lúc ch
 |---|---|---|
 | `new T()` | Lúc chạy không biết T là gì | Nhận `Supplier<T>` hoặc `Class<T>` |
 | `new T[10]`, `new List<String>[10]` | Mảng cần biết kiểu phần tử lúc chạy | `List<T>`, hoặc `(T[]) new Object[n]` trong code nội bộ có kiểm soát |
-| `x instanceof List<String>` | Không còn String để kiểm | `x instanceof List<?>` |
+| `o instanceof List<String>` với `o` kiểu `Object` | Không còn `String` để kiểm (từ Java 16 vẫn được nếu kiểu tĩnh đã là `Collection<String>`, §7) | `o instanceof List<?>` |
 | Hai overload `f(List<String>)` và `f(List<Integer>)` | Cùng chữ ký sau khi xóa | Đặt tên khác nhau |
 | Field `static T` | Mọi `Box<...>` dùng chung một class | Tham số kiểu ở method static |
 | `List<int>` | Tham số kiểu phải là kiểu tham chiếu | `List<Integer>` (boxing, xem [Runtime Data Areas §5.2](../jvm/runtime_data_areas.md#52-mot-object-ton-bao-nhieu-byte)) hoặc `int[]` |
@@ -182,7 +182,7 @@ Dòng cuối quan trọng: erasure xóa tham số kiểu khỏi **object lúc ch
 List<String> s = new ArrayList<>();
 List raw = s;
 raw.add(42);                 // dòng 22: chỉ có cảnh báo unchecked, chạy bình thường
-Object o = s.get(0);         // dòng 25: không có lệnh ép kiểu nào, chạy bình thường
+Object o = s.get(0);         // dòng 24: không có lệnh ép kiểu nào, chạy bình thường
 String x = s.get(0);         // dòng 27: lệnh ép kiểu do javac chèn vào thất bại
 ```
 
@@ -196,7 +196,7 @@ pollution|cce_at_read=true|at=main:27|msg=class java.lang.Integer cannot be cast
 
 Vì vậy cảnh báo `unchecked` của javac đáng được coi là lỗi: mỗi cảnh báo là một chỗ trình biên dịch nói "từ đây tôi không bảo đảm kiểu nữa".
 
-**Varargs generic.** `static <T> List<T> listOf(T... xs)` tạo một mảng `T[]` lúc gọi, tức một mảng generic, chính thứ §5.1 cấm tạo trực tiếp; javac cảnh báo "possible heap pollution". Nếu method chỉ đọc mảng và không để nó lộ ra ngoài, đánh dấu `@SafeVarargs` để tắt cảnh báo ([JLS §9.6.4.7](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html#jls-9.6.4.7)); `List.of(E...)` của JDK làm vậy.
+**Varargs generic.** `static <T> List<T> listOf(T... xs)` tạo một mảng `T[]` lúc gọi, tức một mảng generic, chính thứ §5.1 cấm tạo trực tiếp; javac cảnh báo "possible heap pollution". Nếu method chỉ đọc mảng và không để nó lộ ra ngoài, đánh dấu `@SafeVarargs` để tắt cảnh báo; annotation này chỉ đặt được trên constructor và method `static`, `final` hoặc `private` (từ Java 9), tức những method không bị ghi đè ([JLS §9.6.4.7](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html#jls-9.6.4.7)); `List.of(E...)` của JDK làm vậy.
 
 **Dễ nhầm:** `@SuppressWarnings("unchecked")` không làm code an toàn hơn, chỉ làm bạn không thấy chỗ mất bảo đảm. Dùng nó trên phạm vi nhỏ nhất (một biến, một method) kèm lời giải thích vì sao ép kiểu đó đúng.
 
@@ -206,7 +206,9 @@ Vì vậy cảnh báo `unchecked` của javac đáng được coi là lỗi: m�
 
 ## 7. Kiểu reifiable và mẫu "container an toàn kiểu"
 
-Kiểu **reifiable** là kiểu còn đầy đủ thông tin lúc chạy: kiểu nguyên thủy, class không generic, raw type, `List<?>`, mảng của các kiểu đó ([JLS §4.7](https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.7)). `List<String>` không reifiable. Chỉ kiểu reifiable mới dùng được với `instanceof` và làm kiểu phần tử của mảng.
+Kiểu **reifiable** là kiểu còn đầy đủ thông tin lúc chạy: kiểu nguyên thủy, class không generic, raw type, `List<?>`, mảng của các kiểu đó ([JLS §4.7](https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.7)). `List<String>` không reifiable. Mảng chỉ tạo được với kiểu phần tử reifiable: `new T[n]` và `new List<String>[n]` đều lỗi biên dịch.
+
+Với `instanceof`, quy tắc đã đổi. Java 11 chỉ chấp nhận kiểu reifiable. Từ Java 16 ([JEP 394](https://openjdk.org/jeps/394), [JLS §15.20.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.20.2)), `instanceof` chấp nhận kiểu có tham số **nếu phép ép từ kiểu tĩnh của toán hạng là an toàn** (không unchecked). `c instanceof List<String>` với `c` kiểu `Collection<String>` biên dịch được, vì nếu `c` là một `List` thì nó chỉ có thể là `List<String>`. `o instanceof List<String>` với `o` kiểu `Object` vẫn lỗi: "Object cannot be safely cast to List<String>". (Tác giả kiểm cả hai bằng `javac` của Temurin 21.0.13 và với `--release 11` khi sửa bài; chưa đưa vào lab J19.)
 
 Khi thật sự cần biết kiểu lúc chạy, truyền nó vào dưới dạng `Class<T>` (gọi là *type token*):
 
@@ -234,7 +236,7 @@ int timeout = settings.get(Integer.class);
 
 | Lựa chọn | Nguồn | Được gì | Mất gì |
 |---|---|---|---|
-| Xóa tham số kiểu thay vì giữ lại lúc chạy | Đặc tả coi raw type là "nhượng bộ để tương thích với code cũ" ([JLS §4.8](https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.8)) | Code Java 5 dùng chung thư viện và class file với code cũ; không tốn bộ nhớ cho thông tin kiểu ở mỗi object | Không `new T()`, không `instanceof List<String>`, có heap pollution |
+| Xóa tham số kiểu thay vì giữ lại lúc chạy | Đặc tả coi raw type là "nhượng bộ để tương thích với code cũ" ([JLS §4.8](https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.8)) | Code Java 5 dùng chung thư viện và class file với code cũ; theo suy luận của bài (đặc tả không nói về bộ nhớ), object không phải mang thông tin kiểu | Không `new T()`, không `instanceof List<String>` trên một `Object`, có heap pollution |
 | Generics bất biến, mảng hiệp biến | Hệ quả của §4.1 | Lỗi kiểu của generics bắt được lúc biên dịch | Phải học wildcard |
 | Chỉ kiểu tham chiếu làm tham số kiểu | Hệ quả của erasure (T thành Object) | Một bản code cho mọi kiểu | `List<Integer>` phải boxing: tốn bộ nhớ và cấp phát ([Stream API §5](streams.md#5-cai-gia-cua-boxing-va-primitive-stream)) |
 
@@ -261,6 +263,10 @@ Trả lời bằng lời của bạn trước khi mở đáp án.
 3. Bạn viết `static double sum(List<Number> xs)`. Đồng nghiệp gọi với `List<Integer>` và không biên dịch được. Sửa chữ ký thế nào, và vì sao?
 4. Sau erasure, làm sao Jackson biết một field `List<Order> orders` chứa `Order`?
 5. Một phát biểu sai: "dùng `@SuppressWarnings("unchecked")` là xong, vì code vẫn chạy". Sai ở đâu?
+6. **Dự đoán:** trong code của lab J15 (list đã bị nhét `42`), thay dòng 27 bằng hai dòng `CharSequence a = s.get(0);` và `Comparable<?> b = s.get(0);`. Dòng nào ném `ClassCastException`? Ghi dự đoán trước khi đọc đáp án.
+7. **Đổi một dữ kiện:** biên dịch `boolean f(Collection<String> c) { return c instanceof List<String>; }` với `--release 11` thay vì Java 21. Kết quả ra sao, và vì sao?
+
+**Sai câu nào thì đọc lại:** câu 1 → §4.1 · câu 2 → §6 · câu 3 → §4.2 · câu 4 → §5 · câu 5 → §6 · câu 6 → §5, §6 · câu 7 → §7.
 
 ??? note "Đáp án"
     1. Generics bất biến để lỗi kiểu bị bắt lúc biên dịch: nếu `List<Integer>` là `List<Number>` thì có thể thêm một `Double` vào list số nguyên. Mảng hiệp biến và trả giá bằng kiểm tra lúc chạy: lab J15 thấy `ArrayStoreException` khi ghi `Integer` vào một `String[]` nhìn qua biến `Object[]`.
@@ -268,8 +274,10 @@ Trả lời bằng lời của bạn trước khi mở đáp án.
     3. `sum(List<? extends Number> xs)`: method chỉ đọc (list là nguồn), nên dùng `extends` theo PECS. Bên trong vẫn gọi được `x.doubleValue()` vì mọi phần tử là `Number`.
     4. Erasure xóa tham số kiểu khỏi object, nhưng khai báo field vẫn giữ chữ ký generic trong class file: lab J15 đọc được `java.util.List<java.lang.String>` từ `getGenericType()`. Jackson đọc chữ ký đó qua reflection.
     5. Code "vẫn chạy" cho tới khi một giá trị sai kiểu bị đọc ở chỗ khác, như lab J15: lỗi nổ xa nơi gây ra và stack trace chỉ sai chỗ. Cảnh báo unchecked là nơi bảo đảm kiểu chấm dứt; tắt nó mà không chứng minh ép kiểu đúng là giấu lỗi.
+    6. Chỉ dòng `CharSequence` ném lỗi. `javac` chèn lệnh ép sang kiểu **đích** của phép gán, không phải sang `String`: `javap` cho thấy `checkcast CharSequence` và `checkcast Comparable`. `Integer` không phải `CharSequence` nên dòng đầu nổ; nhưng `Integer` là `Comparable`, nên dòng thứ hai chạy bình thường và giá trị sai kiểu đi tiếp, có thể nổ ở một nơi còn xa hơn. (Tác giả chạy thử trên Temurin 21.0.13 khi sửa bài; chưa có trong lab J15.)
+    7. Lỗi biên dịch: "reifiable types in instanceof are not supported in -source 11". Java 11 chỉ chấp nhận kiểu reifiable trong `instanceof`; quy tắc "ép an toàn thì được" có từ Java 16 (§7). Khi hạ phiên bản, các `instanceof` kiểu này phải viết lại thành `c instanceof List<?>`.
 
-**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (phiên bản Java, kiểu đích của phép gán, kiểu tĩnh của biến) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 11. Thử trên máy của bạn
 
@@ -285,7 +293,7 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 Tự thử thêm (chưa chạy trong lab): biên dịch `GenericsLab.java` với `javac -Xlint:unchecked` và đếm số cảnh báo; xóa dòng `@SuppressWarnings` để thấy javac chỉ đúng dòng `raw.add(42)`.
 
 !!! note "Java 11 khác gì"
-    Generics không đổi từ Java 11 tới 21. Vài cú pháp dùng trong bài đến muộn hơn Java 5 nhưng đều có trên 11: kim cương với lớp vô danh (Java 9), `var` (Java 10, [JEP 286](https://openjdk.org/jeps/286)), `List.of` (Java 9).
+    Một thay đổi về generics: từ Java 16, `instanceof` chấp nhận kiểu có tham số khi phép ép từ kiểu tĩnh là an toàn (ví dụ `Collection<String>` sang `List<String>`, §7); Java 11 chỉ chấp nhận kiểu reifiable. Phần còn lại của generics không đổi. Vài cú pháp dùng trong bài đến muộn hơn Java 5 nhưng đều có trên 11: kim cương với lớp vô danh (Java 9), `var` (Java 10, [JEP 286](https://openjdk.org/jeps/286)), `List.of` (Java 9).
 
 <span id="ghi-chu-chu-e-tiep-theo"></span>
 
