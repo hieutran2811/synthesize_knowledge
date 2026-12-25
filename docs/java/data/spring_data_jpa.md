@@ -1,660 +1,327 @@
 ---
 title: "Spring Data JPA"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "Spring Boot 4.2.1 (Spring Data JPA 4.2.1, Hibernate 7.4.18, mssql-jdbc 13.6.3) trên SQL Server 2022 CU28; Spring Data JPA reference; Spring Boot và Spring Framework reference; số đo lab J28 (dblab r5), J12; khung \"Java 11 khác gì\""
+source_count: 11
 ---
+
 # Spring Data JPA
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [JPA/Hibernate](jpa_hibernate.md), [JDBC](jdbc.md) · Học tiếp: [Testing](../core/testing.md), [SQL Server: tối ưu truy vấn](../../sqlserver/performance/query_optimization.md).
 
----
+**Bài này dành cho ai:** người viết repository `extends JpaRepository` hằng ngày, và muốn biết mỗi method sinh ra bao nhiêu câu SQL, vì sao một vòng `saveAll` chậm gấp đôi, vì sao trang cuối của danh sách chậm hơn trang đầu, và vì sao dữ liệu đôi khi được ghi xuống dù không ai gọi `save()`.
 
-## What – Spring Data JPA là gì?
+**Học xong bạn làm được:**
 
-**Spring Data JPA** là abstraction layer *(lớp trừu tượng — che bớt chi tiết phức tạp bên dưới)* trên JPA, cung cấp:
-1. **Repository interfaces** *(interface kho dữ liệu)*: CRUD *(Create-Read-Update-Delete — thêm/đọc/sửa/xóa)* operations không cần implement
-2. **Query derivation** *(suy ra truy vấn từ tên hàm)*: tự tạo query từ method name
-3. **@Query**: custom JPQL/native queries *(truy vấn tự viết)*
-4. **Specification** *(mẫu đặc tả điều kiện)*: type-safe dynamic queries *(truy vấn động, an toàn kiểu)*
-5. **Pagination & Sorting** *(phân trang & sắp xếp)*: built-in Pageable support
-6. **Auditing** *(tự động ghi vết tạo/sửa)*: tự động set created/modified timestamps
+1. Đoán số câu SQL của các thao tác repository thường dùng, và kiểm bằng thống kê của Hibernate.
+2. Chọn đúng cách lưu entity có id tự gán, cách phân trang, cách xóa hàng loạt.
+3. Tránh dữ liệu cũ sau bulk update, và hiểu dirty checking cùng transaction chỉ đọc.
 
+Đặc tả: [Spring Data JPA reference](https://docs.spring.io/spring-data/jpa/reference/). Số đo lấy từ lab **J28** (`docs/java/labs/springapp`, Spring Boot 4.2.1, Hibernate 7.4.18) chạy trên SQL Server 2022 CU28, lần chạy `t11-dblab-2026-12-25-r5`. Số câu SQL lấy từ thống kê của Hibernate (`getPrepareStatementCount`), nội dung câu SQL ghi lại bằng một `StatementInspector`.
+
+<span id="what-spring-data-jpa-la-gi"></span>
+<span id="why-tai-sao-spring-data-jpa"></span>
+<span id="how-repository-hierarchy"></span>
+<span id="components-repository-interface-comparison"></span>
+
+## 1. Spring Data JPA là gì
+
+Ba tầng, từ dưới lên ([JPA/Hibernate §1](jpa_hibernate.md#1-jpa-hibernate-spring-data-ai-la-ai)):
+
+- **JDBC:** gửi câu SQL tới database.
+- **JPA (Hibernate):** ánh xạ entity sang bảng, quản lý persistence context, sinh SQL.
+- **Spring Data JPA:** từ một **interface** bạn khai báo, sinh lúc chạy một lớp cài đặt repository gọi vào JPA.
+
+Bạn viết `interface OrderRepo extends JpaRepository<PurchaseOrder, Long>` và có sẵn `save`, `findById`, `findAll`, phân trang, sắp xếp. Cái lợi là bớt code lặp lại; cái giá là SQL bị giấu đi sau tên method, nên phải biết mỗi method thực sự làm gì.
+
+| Interface | Thêm gì |
+|---|---|
+| `Repository` | Chỉ là dấu hiệu, không có method |
+| `CrudRepository`, `ListCrudRepository` | `save`, `findById`, `findAll`, `delete`...; bản `List` trả `List` thay vì `Iterable` |
+| `PagingAndSortingRepository` | `findAll(Pageable)`, `findAll(Sort)` |
+| `JpaRepository` | Các method riêng của JPA: `flush`, `saveAndFlush`, `deleteAllInBatch`, `getReferenceById` |
+
+Chỉ phơi ra những method thật sự cần: một repository `extends Repository<Order, Long>` với vài method tự khai báo khó bị dùng sai hơn một `JpaRepository` có `deleteAll()`.
+
+<span id="how-query-derivation-method-name-queries"></span>
+<span id="query-derivation-keywords-reference"></span>
+
+## 2. Truy vấn sinh từ tên method
+
+Spring Data đọc tên method và sinh truy vấn JPQL ([reference, query methods](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html)). Lab J28 khai báo `findByStatus(String status, Pageable page)`; Hibernate 7 sinh cho SQL Server:
+
+```sql
+select top (?) po1_0.id,po1_0.customer_id,po1_0.status,po1_0.total
+from purchase_order po1_0 where po1_0.status=? order by po1_0.id
 ```
-Developer viết Interface → Spring Data JPA generate Implementation → JPA → DB
-```
 
-> 💡 **Giải thích dễ hiểu:**
-> Với JPA thuần, mỗi kho dữ liệu bạn phải tự viết đủ code thêm/đọc/sửa/xóa — lặp lại nhàm chán cho từng entity. Spring Data JPA lật ngược: bạn chỉ **khai báo một interface** mô tả "tôi muốn có các hàm này", còn phần code chạy thật thì Spring **tự sinh ra lúc khởi động**.
-> Ví von: như đặt hàng ở một **xưởng may theo yêu cầu**. Bạn chỉ đưa bản mô tả ("áo tay dài, cổ tròn, size M" = tên các hàm), xưởng tự cắt may thành sản phẩm hoàn chỉnh. Bạn không cầm kéo, không may mũi nào. Thậm chí chỉ cần **đặt tên hàm đúng quy tắc** như `findByEmail` là Spring hiểu và tự viết câu SQL tương ứng.
+| Từ khóa trong tên | Thành |
+|---|---|
+| `findBy`, `readBy`, `countBy`, `existsBy`, `deleteBy` | Loại truy vấn |
+| `And`, `Or` | Kết hợp điều kiện |
+| `GreaterThan`, `LessThanEqual`, `Between`, `In`, `Like`, `StartingWith`, `IsNull` | Toán tử |
+| `OrderByIdAsc` | `order by` |
+| `First20`, `Top20` | Giới hạn số dòng |
+| `IgnoreCase` | So sánh không phân biệt hoa thường (thường bọc cột bằng `upper(...)`, làm mất index) |
 
----
+Tên dài hơn ba điều kiện là dấu hiệu nên chuyển sang `@Query`.
 
-## How – Repository Hierarchy
+<span id="how-query-custom-queries"></span>
 
-```
-Repository<T, ID> (marker interface)
-  └── CrudRepository<T, ID>
-        ├── save(), saveAll(), findById(), findAll(), delete(), count()
-        └── PagingAndSortingRepository<T, ID>
-              ├── findAll(Sort), findAll(Pageable)
-              └── JpaRepository<T, ID> ← Dùng phổ biến nhất
-                    ├── flush(), saveAndFlush(), deleteAllInBatch()
-                    ├── findAll(Example), findAll(Specification) [với JpaSpecificationExecutor]
-                    └── getReferenceById() (lazy proxy, không load nếu không cần)
-```
+## 3. `@Query`: viết JPQL hoặc SQL
 
 ```java
-// Đơn giản nhất: extend JpaRepository
-public interface UserRepository extends JpaRepository<User, Long> {
-    // Tự có: save, findById, findAll, delete, count, existsById...
-}
+@Query("select o from PurchaseOrder o where o.status = :status and o.total > :min")
+List<PurchaseOrder> bigOrders(@Param("status") String status, @Param("min") long min);
 
-// Thêm Specification support
-public interface OrderRepository
-        extends JpaRepository<Order, Long>,
-                JpaSpecificationExecutor<Order> { // thêm findAll(Specification)
-}
+@Query(value = "select top 10 * from purchase_order with (index(ix_status)) where status = :status", nativeQuery = true)
+List<PurchaseOrder> nativeExample(@Param("status") String status);
 ```
 
----
+JPQL làm việc với entity và field, Hibernate dịch sang SQL của database. `nativeQuery = true` gửi nguyên câu SQL, dùng khi cần tính năng riêng của SQL Server (hint, hàm cửa sổ, `MERGE`) và chấp nhận mất tính độc lập với database. Luôn dùng tham số (`:status`), không ghép chuỗi: cùng lý do với `PreparedStatement` ([JDBC §3](jdbc.md#3-preparedstatement-an-toan-va-co-plan-dung-lai)).
 
-## How – Query Derivation (Method Name Queries)
+<span id="how-optimistic-lock-voi-spring-data-jpa"></span>
 
-Spring Data parse *(phân tích cú pháp)* method name → tạo JPQL tự động:
+## 4. `save()`: `persist` hay `merge`, và vì sao có thể tốn gấp đôi
 
-> 💡 **Giải thích dễ hiểu — tên hàm biến thành câu query:**
-> Spring đọc tên hàm như đọc một câu tiếng Anh có ngữ pháp cố định: `findBy` (tìm theo) + `FirstName` (trường) + `And` (và) + `LastName` (trường) → tự dịch thành `WHERE first_name = ? AND last_name = ?`.
-> Ví von: giống **gọi món bằng cách ghép từ trong thực đơn combo**: "gà + rán + cay + không hành" — nhà bếp cứ theo từng từ khóa mà làm, không cần bạn viết công thức nấu. Bạn chỉ cần thuộc bộ "từ khóa" (`And`, `Or`, `Between`, `LessThan`, `Containing`...) ở bảng bên dưới là ghép được vô số truy vấn mà không viết một dòng SQL nào.
-> Lưu ý mặt trái: tên hàm ghép nhiều điều kiện sẽ dài kinh khủng (`findByStatusAndCreatedAtAfterAndNameContaining...`) — lúc đó nên chuyển sang `@Query` hoặc Specification cho dễ đọc.
+`save()` không biết entity là mới hay đã có. [Tài liệu](https://docs.spring.io/spring-data/jpa/reference/jpa/entity-persistence.html) ghi cách nó đoán:
+
+1. Nếu entity có field `@Version` kiểu wrapper (`Long`, `Integer`): mới khi version là `null`.
+2. Nếu không: mới khi **id là `null`**.
+3. Nếu entity cài `Persistable`: hỏi `isNew()`.
+
+Mới thì gọi `entityManager.persist(...)` (một `INSERT`). Không mới thì gọi `merge(...)`: Hibernate **`SELECT` trước** để xem bản ghi có chưa, rồi mới `INSERT` hay `UPDATE`.
+
+Vấn đề nằm ở entity có **id do ứng dụng tự gán** (mã SKU, UUID sinh trong code, mã đơn của đối tác): id không bao giờ `null`, nên `save()` luôn đi đường `merge`. Lab J28 lưu 100 entity mới bằng `saveAll`:
+
+| Entity | Số câu SQL cho 100 entity mới (lab J28) |
+|---|---|
+| Id tự gán (`String sku`), không `@Version` | **200** (mỗi entity một `SELECT` rồi một `INSERT`) |
+| Cùng entity, cài `Persistable` với `isNew()` đúng | 100 |
+| Id do database sinh (`IDENTITY`) | 100 |
+
+Câu SQL đầu tiên trong trường hợp id tự gán là `select p1_0.sku,p1_0.name from product p1_0 where p1_0.sku=?`. Với nhập dữ liệu hàng loạt, đó là gấp đôi số vòng gọi tới database. Ba cách sửa:
+
+- Thêm `@Version Long version` (vừa để Spring Data nhận ra entity mới, vừa có khóa lạc quan, [JPA/Hibernate §8](jpa_hibernate.md#8-khoa-lac-quan-va-khoa-bi-quan)).
+- Cài `Persistable<ID>` với một cờ `@Transient` đặt thành `false` trong `@PostPersist` và `@PostLoad` (cách lab J28 làm).
+- Với nhập hàng loạt thật lớn, đi thẳng JDBC batch hoặc bulk copy ([JDBC §5](jdbc.md#5-ghi-hang-loat-bon-cach-bon-toc-o)).
+
+Nhớ thêm rằng id `IDENTITY` tắt batch insert của Hibernate (lab J12, [JPA/Hibernate §6](jpa_hibernate.md#6-chen-hang-loat-qua-orm-identity-tat-batching)): 100 entity là 100 lần gửi riêng.
+
+<span id="how-pagination-sorting"></span>
+<span id="real-world-usage-production"></span>
+<span id="1-efficient-pagination-voi-cursor-based-vs-offset"></span>
+
+## 5. Phân trang: `Page`, `Slice` và keyset
+
+### 5.1 `Page` đếm, `Slice` thì không
+
+Một method trả `Page<T>` chạy **hai** câu: lấy dữ liệu của trang, và **đếm** tổng số dòng để biết tổng số trang. `Slice<T>` chỉ lấy dư một dòng để biết còn trang sau không ([reference](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html)). Lab J28 trên bảng 100.000 đơn hàng:
+
+| Kiểu trả về | Số câu SQL (lab J28) | Câu thứ hai |
+|---|---|---|
+| `Page<PurchaseOrder>` | 2 | `select count_big(po1_0.id) from purchase_order po1_0 where po1_0.status=?` |
+| `Slice<PurchaseOrder>` | 1 | không có |
+
+Câu đếm quét mọi dòng thỏa điều kiện, mỗi lần xem một trang. Với bảng lớn và điều kiện lọc rộng, nó thường đắt hơn chính câu lấy dữ liệu. Giao diện "cuộn vô hạn" hay nút "trang sau" không cần tổng số: dùng `Slice`.
+
+### 5.2 Trang càng sâu càng chậm: dùng keyset
+
+Phân trang bằng `OFFSET` bắt database **đọc rồi bỏ** mọi dòng trước trang cần lấy. Lab J28 lấy trang cuối (trang 1.249, offset 24.980) trong 25.000 đơn trạng thái `PAID`, trung vị 5 lần:
+
+| Cách | Thời gian (lab J28) |
+|---|---|
+| Trang đầu, `Slice` | 1,4 ms |
+| Trang cuối, `Slice` (offset 24.980) | 10,6 ms |
+| Trang cuối, `Page` (offset cộng câu đếm) | 19,7 ms |
+| Trang cuối bằng **keyset**: `findTop20ByStatusAndIdGreaterThanOrderByIdAsc(status, lastId)` | **1,3 ms** |
+
+Keyset (còn gọi là phân trang theo con trỏ) nhớ id cuối của trang trước và hỏi "20 dòng tiếp theo có id lớn hơn"; database nhảy thẳng tới đó qua index, nên trang thứ một nghìn nhanh như trang đầu. Lab J28 kiểm hai cách trả về **cùng 20 dòng**. Cái giá: không nhảy được tới "trang 37", chỉ đi tới và lui. Với API trả danh sách lớn, đồng bộ dữ liệu sang hệ khác, hay job đọc cả bảng, keyset là lựa chọn mặc định; số ở đây là bảng 100.000 dòng, và khoảng cách tăng theo độ sâu của offset.
+
+<span id="how-projections-partial-data-loading"></span>
+<span id="interface-projection-closed"></span>
+<span id="dto-projection-recordclass"></span>
+<span id="dynamic-projection"></span>
+
+## 6. Projection: chỉ lấy các cột cần
+
+Trả entity nghĩa là lấy mọi cột và đưa entity vào persistence context (để dirty checking, mục 8). Màn hình danh sách thường chỉ cần vài cột. Lab J28 khai báo một **interface projection đóng** (chỉ có getter của các thuộc tính có thật):
 
 ```java
-public interface UserRepository extends JpaRepository<User, Long> {
-
-    // findBy + field name
-    Optional<User> findByEmail(String email);
-    // → SELECT u FROM User u WHERE u.email = ?1
-
-    List<User> findByStatus(UserStatus status);
-    // → SELECT u FROM User u WHERE u.status = ?1
-
-    // AND / OR
-    List<User> findByFirstNameAndLastName(String firstName, String lastName);
-    // → WHERE u.firstName = ?1 AND u.lastName = ?2
-
-    Optional<User> findByEmailOrPhone(String email, String phone);
-    // → WHERE u.email = ?1 OR u.phone = ?2
-
-    // Comparison operators
-    List<User> findByAgeLessThan(int age);               // age < ?
-    List<User> findByAgeGreaterThanEqual(int age);       // age >= ?
-    List<User> findByAgeBetween(int min, int max);       // age BETWEEN ? AND ?
-    List<User> findByCreatedAtAfter(Instant date);       // created_at > ?
-    List<User> findByCreatedAtBefore(Instant date);      // created_at < ?
-
-    // LIKE / Contains / StartsWith / EndsWith
-    List<User> findByNameLike(String pattern);           // name LIKE ?
-    List<User> findByNameContaining(String substring);   // name LIKE %?%
-    List<User> findByNameStartingWith(String prefix);    // name LIKE ?%
-    List<User> findByNameEndingWith(String suffix);      // name LIKE %?
-    List<User> findByNameContainingIgnoreCase(String s); // UPPER(name) LIKE UPPER(%?%)
-
-    // Null checks
-    List<User> findByDeletedAtIsNull();                  // deleted_at IS NULL
-    List<User> findByDeletedAtIsNotNull();               // deleted_at IS NOT NULL
-
-    // IN
-    List<User> findByStatusIn(Collection<UserStatus> statuses); // status IN (...)
-    List<User> findByIdNotIn(List<Long> ids);
-
-    // Boolean
-    List<User> findByActiveTrue();   // active = true
-    List<User> findByActiveFalse();  // active = false
-
-    // Nested properties (traverse associations)
-    List<User> findByAddressCity(String city);     // JOIN address WHERE city=?
-    List<Order> findByCustomerEmail(String email); // JOIN customer WHERE email=?
-
-    // Limiting results
-    Optional<User> findFirstByOrderByCreatedAtDesc();   // LIMIT 1 + ORDER BY
-    List<User> findTop10ByStatusOrderByCreatedAtDesc(UserStatus status); // LIMIT 10
-
-    // Counting / Existence
-    long countByStatus(UserStatus status);
-    boolean existsByEmail(String email);
-
-    // Delete (must be in @Transactional)
-    @Transactional
-    void deleteByEmail(String email);
-    @Transactional
-    long deleteByStatusAndCreatedAtBefore(UserStatus status, Instant cutoff);
-
-    // Sorting
-    List<User> findByStatus(UserStatus status, Sort sort);
-    // call: repo.findByStatus(status, Sort.by(Sort.Direction.DESC, "createdAt"))
-}
+interface TotalOnly { Long getId(); long getTotal(); }
+List<TotalOnly> findTotalsFirst20ByStatusOrderByIdAsc(String status);
 ```
 
-### Query Derivation Keywords Reference
+Hibernate sinh `select po1_0.id,po1_0.total from purchase_order po1_0 where po1_0.status=? order by po1_0.id`: không có `status`, `customer_id` (lab J28). [Tài liệu](https://docs.spring.io/spring-data/jpa/reference/repositories/projections.html) nói projection đóng cho phép tối ưu truy vấn như vậy; projection **mở** (getter dùng `@Value` với biểu thức) thì không, vì Spring không biết trước cần thuộc tính nào.
 
-| Keyword | SQL equivalent |
-|---------|---------------|
-| `And` | `AND` |
-| `Or` | `OR` |
-| `Is`, `Equals` | `=` |
-| `Between` | `BETWEEN ? AND ?` |
-| `LessThan` | `<` |
-| `GreaterThanEqual` | `>=` |
-| `After` | `>` (dates) |
-| `Before` | `<` (dates) |
-| `IsNull` | `IS NULL` |
-| `IsNotNull` | `IS NOT NULL` |
-| `Like` | `LIKE` |
-| `NotLike` | `NOT LIKE` |
-| `Containing` | `LIKE %?%` |
-| `Not` | `!=` |
-| `In` | `IN (...)` |
-| `NotIn` | `NOT IN (...)` |
-| `True` | `= true` |
-| `False` | `= false` |
-| `IgnoreCase` | `UPPER(x) = UPPER(?)` |
+Các dạng khác:
 
----
+- **DTO là record:** `List<OrderRow> findBy...` với `record OrderRow(Long id, long total)`, hoặc JPQL `select new com.example.OrderRow(o.id, o.total) from ...`.
+- **Projection động:** thêm tham số `Class<T> type` (`<T> List<T> findByStatus(String status, Class<T> type)`), để người gọi chọn entity hay projection.
 
-## How – @Query (Custom Queries)
+Kết quả projection không được quản lý: sửa nó không ghi gì xuống database. Đó thường đúng là điều bạn muốn cho dữ liệu chỉ đọc.
+
+## 7. N+1 trên truy vấn sinh từ tên method
+
+Quan hệ `@ManyToOne(fetch = LAZY)` chỉ nạp khi chạm tới. Lab J28 lấy 50 đơn bằng `findFirst50ByStatusOrderByIdAsc` rồi đọc tên khách hàng của từng đơn:
+
+| Cách | Số câu SQL (lab J28) |
+|---|---|
+| Truy vấn sinh từ tên, quan hệ lazy | **51** (1 câu lấy đơn, 50 câu lấy khách) |
+| `@EntityGraph(attributePaths = "customer")` trên `@Query` | 1 |
+
+Đây là N+1 ([JPA/Hibernate §4](jpa_hibernate.md#4-n1-van-e-hieu-nang-so-mot)); Spring Data không gây ra nó, nhưng tên method gọn làm người ta quên rằng có quan hệ phía sau. `@EntityGraph` khai báo trên method repository yêu cầu Hibernate nạp kèm quan hệ bằng một `join`. Dấu hiệu nhận biết: số câu SQL tăng theo số dòng trả về.
+
+## 8. Dirty checking: sửa mà không gọi `save()`
+
+Trong một transaction, entity đọc từ repository được persistence context **quản lý**: Hibernate nhớ trạng thái lúc đọc, và lúc commit so sánh để tự sinh `UPDATE` cho các field đã đổi. Lab J28:
+
+| Trong transaction | Tên khách hàng trong database sau commit (lab J28) |
+|---|---|
+| Đọc khách hàng, `setName("changed-in-rw")`, **không gọi `save()`** | `changed-in-rw` |
+| Transaction `readOnly = true`, đọc, `setName("changed-in-ro")` | vẫn `changed-in-rw` |
+
+Dòng đầu làm nhiều người bất ngờ: một hàm "chỉ để tính toán" sửa entity cho tiện (định dạng lại tên, gán giá trị tạm) trong một method `@Transactional` sẽ **ghi** thay đổi đó xuống database. `save()` trên một entity đã được quản lý là thừa.
+
+Dòng thứ hai: với transaction chỉ đọc, Spring báo cho Hibernate không flush, nên thay đổi bị bỏ. Javadoc của Spring gọi `readOnly` là "một gợi ý" cho hệ thống transaction bên dưới, không bảo đảm chặn ghi ([`TransactionDefinition`](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/TransactionDefinition.html)); lab J28 xác nhận hành vi với Hibernate 7.4. Đặt `@Transactional(readOnly = true)` cho các service chỉ đọc: vừa tránh ghi nhầm, vừa bỏ được chi phí so sánh lúc commit.
+
+<span id="3-bulk-operations-voi-modifying"></span>
+
+## 9. Thao tác hàng loạt: `@Modifying` và `deleteAll`
+
+### 9.1 Bulk update đi vòng qua persistence context
+
+`@Modifying @Query("update ...")` chạy thẳng một câu `UPDATE` trên database. Entity đã nạp trong persistence context **không** được cập nhật theo. [Tài liệu](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html) nói `EntityManager` có thể chứa entity đã lỗi thời, và Spring không tự xóa nó trừ khi bật `clearAutomatically`. Lab J28, trong một transaction:
+
+| Bước | Trạng thái đọc lại bằng `findById` (lab J28) |
+|---|---|
+| Đọc đơn (status `NEW`), bulk update thành `PAID`, đọc lại | **`NEW`** (bản cũ trong persistence context) |
+| Như trên với `@Modifying(clearAutomatically = true)`, đổi thành `SHIPPED` | `SHIPPED` |
+| Trong database | `SHIPPED` |
+
+Nguy hiểm hơn: nếu code sau đó sửa và lưu entity cũ, nó có thể ghi đè giá trị mà bulk update vừa đặt. Bulk update cũng bỏ qua callback của entity (`@PreUpdate`), cascade và `@Version`. Dùng nó cho thao tác hàng loạt thật sự (đánh dấu hết hạn hàng nghìn bản ghi), với `clearAutomatically = true`, và không trộn với việc sửa từng entity trong cùng transaction.
+
+### 9.2 `deleteAll()` xóa từng dòng
+
+Lab J28 xóa 100 dòng:
+
+| Method | Số câu SQL (lab J28) |
+|---|---|
+| `deleteAll()` | **101** (một `SELECT` lấy mọi entity, rồi một `DELETE` cho mỗi entity) |
+| `deleteAllInBatch()` | 1 |
+
+`deleteAll()` nạp từng entity để chạy callback và cascade của JPA; với bảng lớn, nó nạp cả bảng vào bộ nhớ. `deleteAllInBatch()` là một câu `DELETE` duy nhất, bỏ qua callback và cascade. Chọn theo việc bạn cần callback hay không, và không bao giờ gọi `deleteAll()` trên bảng lớn. Các method `deleteBy...` sinh từ tên cũng nạp entity rồi xóa từng cái, theo cùng lý do.
+
+<span id="how-specification-dynamic-queries"></span>
+
+## 10. Điều kiện động: Specification
+
+Màn hình tìm kiếm với nhiều bộ lọc tùy chọn không viết được bằng một tên method. `JpaSpecificationExecutor` nhận một `Specification<T>`, ghép các điều kiện lúc chạy bằng Criteria API ([reference, Specifications](https://docs.spring.io/spring-data/jpa/reference/jpa/specifications.html)):
 
 ```java
-public interface OrderRepository extends JpaRepository<Order, Long> {
-
-    // JPQL query (entity/field names, not table/column names)
-    @Query("SELECT o FROM Order o WHERE o.status = :status AND o.totalAmount > :minAmount " +
-           "ORDER BY o.createdAt DESC")
-    List<Order> findExpensiveOrders(
-        @Param("status") OrderStatus status,
-        @Param("minAmount") BigDecimal minAmount);
-
-    // JOIN FETCH để tránh N+1
-    @Query("SELECT DISTINCT o FROM Order o " +
-           "LEFT JOIN FETCH o.items i " +
-           "LEFT JOIN FETCH i.product " +
-           "WHERE o.customer.id = :customerId")
-    List<Order> findWithItemsByCustomerId(@Param("customerId") Long customerId);
-
-    // COUNT query tách riêng cho pagination (tránh JOIN trong COUNT)
-    @Query(
-        value = "SELECT o FROM Order o LEFT JOIN FETCH o.items WHERE o.status = :status",
-        countQuery = "SELECT COUNT(o) FROM Order o WHERE o.status = :status"
-    )
-    Page<Order> findByStatusWithItems(@Param("status") OrderStatus status, Pageable pageable);
-
-    // Native SQL (khi cần DB-specific features)
-    @Query(
-        value = "SELECT u.id, u.name, COUNT(o.id) as order_count " +
-                "FROM users u LEFT JOIN orders o ON o.user_id = u.id " +
-                "WHERE u.status = :status " +
-                "GROUP BY u.id, u.name " +
-                "ORDER BY order_count DESC " +
-                "LIMIT :limit",
-        nativeQuery = true
-    )
-    List<Object[]> findTopUsersByOrderCount(
-        @Param("status") String status,
-        @Param("limit") int limit);
-
-    // Modifying query (UPDATE/DELETE)
-    @Modifying
-    @Transactional
-    @Query("UPDATE Order o SET o.status = :newStatus WHERE o.status = :oldStatus AND o.createdAt < :cutoff")
-    int bulkUpdateStatus(
-        @Param("newStatus") OrderStatus newStatus,
-        @Param("oldStatus") OrderStatus oldStatus,
-        @Param("cutoff") Instant cutoff);
-    // Trả về số rows affected
-
-    // Modifying với clearAutomatically (tránh stale cache sau bulk update)
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Transactional
-    @Query("DELETE FROM Order o WHERE o.status = 'CANCELLED' AND o.createdAt < :cutoff")
-    int deleteCancelledOrders(@Param("cutoff") Instant cutoff);
-}
+Specification<PurchaseOrder> spec = Specification.where(hasStatus(status)).and(minTotal(min));
+Page<PurchaseOrder> page = orders.findAll(spec, pageable);
 ```
 
----
+Mỗi bộ lọc là một hàm nhỏ dùng lại được. Vẫn cần kiểm: mỗi tổ hợp bộ lọc là một câu SQL khác, và mỗi câu cần index phù hợp ([SQL Server: indexing](../../sqlserver/fundamentals/indexing.md)). (Lab chưa đo Specification.)
 
-## How – Pagination & Sorting
+<span id="how-auditing"></span>
+
+## 11. Auditing
+
+`@CreatedDate`, `@LastModifiedDate`, `@CreatedBy`, `@LastModifiedBy` trên field, cộng `@EntityListeners(AuditingEntityListener.class)` và `@EnableJpaAuditing`, để Spring Data tự điền thời gian và người tạo, sửa ([reference, Auditing](https://docs.spring.io/spring-data/jpa/reference/auditing.html)). Người tạo lấy từ một `AuditorAware` (thường đọc từ Spring Security). Thời gian lấy từ một `DateTimeProvider`: cấu hình nó dùng `Clock` được tiêm để test được, và lưu `Instant` thay vì `LocalDateTime` ([Date/Time §6](../core/datetime.md#6-mui-gio-mac-inh-va-vi-sao-khong-nen-phu-thuoc-vao-no)). Auditing chạy qua callback của entity, nên bulk update (mục 9.1) **không** cập nhật các field này.
+
+<span id="how-custom-repository-implementation"></span>
+
+## 12. Tự cài một phần repository
+
+Khi một method cần JDBC thuần, bulk copy hay truy vấn quá phức tạp: khai báo một interface "fragment", cài nó trong lớp có hậu tố `Impl`, và cho repository kế thừa cả hai ([reference, custom implementations](https://docs.spring.io/spring-data/jpa/reference/repositories/custom-implementations.html)):
 
 ```java
-// Pageable: interface chứa page number, size, sort
-Pageable pageable = PageRequest.of(
-    page,                         // page index (0-based)
-    size,                         // page size
-    Sort.by("createdAt").descending()  // sort
-        .and(Sort.by("id").ascending()) // tiebreaker
-);
-
-// Page: kết quả kèm metadata
-Page<Order> page = orderRepository.findByStatus(OrderStatus.PENDING, pageable);
-
-// Metadata
-page.getTotalElements();  // tổng số records
-page.getTotalPages();     // tổng số pages
-page.getNumber();         // page hiện tại (0-based)
-page.getSize();           // page size
-page.hasNext();           // còn trang tiếp không
-page.hasPrevious();
-page.getContent();        // List<Order> trên page này
-page.isFirst();
-page.isLast();
-
-// Slice: nhẹ hơn Page (không có COUNT query)
-// Chỉ biết hasNext, không biết totalElements
-Slice<Order> slice = orderRepository.findByCustomerId(customerId, pageable);
-slice.hasNext(); // check còn data không (for infinite scroll)
-
-// REST Controller example
-@GetMapping("/orders")
-public Page<OrderDto> getOrders(
-        @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "20") int size,
-        @RequestParam(defaultValue = "createdAt") String sortBy,
-        @RequestParam(defaultValue = "DESC") Sort.Direction direction) {
-
-    Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy));
-    return orderRepository.findAll(pageable)
-        .map(OrderDto::from); // map entity → DTO
-}
+interface OrderBulkOps { void importOrders(List<OrderRow> rows); }
+class OrderBulkOpsImpl implements OrderBulkOps { /* JdbcTemplate.batchUpdate hoặc bulk copy */ }
+interface OrderRepo extends JpaRepository<PurchaseOrder, Long>, OrderBulkOps { }
 ```
 
----
+Code gọi vẫn thấy một repository duy nhất.
 
-## How – Specification (Dynamic Queries)
+## 13. Open EntityManager in View
 
-**Specification pattern** *(mẫu thiết kế Đặc tả)*: type-safe predicate builder *(bộ dựng điều kiện lọc, kiểm tra kiểu lúc biên dịch)* cho dynamic queries *(truy vấn động — điều kiện chỉ biết lúc chạy)*.
+Với ứng dụng web, Spring Boot mặc định đăng ký `OpenEntityManagerInViewInterceptor`, giữ `EntityManager` mở suốt request để view và lớp serialize JSON vẫn nạp được quan hệ lazy ([Spring Boot reference, SQL](https://docs.spring.io/spring-boot/reference/data/sql.html)). Tiện, nhưng N+1 xảy ra ngoài service, ngay lúc Jackson duyệt object, và kết nối database bị giữ lâu hơn. Đặt `spring.jpa.open-in-view=false`, nạp đủ dữ liệu trong service (`@EntityGraph`, projection), và trả DTO thay vì entity.
 
-> 💡 **Giải thích dễ hiểu — vì sao cần Specification:**
-> Màn hình tìm kiếm thường có nhiều ô lọc mà người dùng điền tùy hứng: có khi chỉ nhập tên, có khi thêm trạng thái, có khi thêm khoảng ngày. Nếu viết trước từng hàm cho mọi tổ hợp thì bùng nổ số lượng. Nối chuỗi SQL bằng tay thì rối và dễ dính SQL injection.
-> Ví von: Specification giống các **mảnh ghép Lego, mỗi mảnh là một điều kiện lọc** (`hasStatus`, `nameLike`, `createdAfter`). Lúc chạy, tùy người dùng điền gì bạn **ghép các mảnh cần thiết lại bằng `.and()`** thành bộ lọc hoàn chỉnh; ô nào bỏ trống thì bỏ mảnh đó ra. Nhờ vậy một hàm `search()` phục vụ được mọi tổ hợp lọc mà vẫn an toàn kiểu và không nối chuỗi thủ công.
+<span id="2-datajpatest-integration-test-voi-in-memory-db"></span>
 
-```java
-// Repository phải extend JpaSpecificationExecutor
-public interface UserRepository extends JpaRepository<User, Long>,
-                                         JpaSpecificationExecutor<User> {}
+## 14. Test repository
 
-// Specification = Predicate builder
-public class UserSpecifications {
+`@DataJpaTest` dựng phần JPA của context, mặc định dùng database nhúng và rollback mỗi test. Rollback có thể che lỗi lúc flush, và database nhúng không phải SQL Server: chi tiết và cách sửa (gọi `flush()`, Testcontainers với image của production) ở [Testing §6–7](../core/testing.md#6-test-voi-spring-slice-va-cache-context). Test nên kiểm cả **số câu SQL** của các method quan trọng: bật `hibernate.generate_statistics` trong test và assert trên `getPrepareStatementCount()`, như lab J28 làm, để N+1 hay `SELECT` thừa của `save()` làm test fail thay vì lọt lên production.
 
-    public static Specification<User> hasStatus(UserStatus status) {
-        return (root, query, cb) ->
-            status == null ? cb.conjunction()  // no-op predicate (1=1)
-                           : cb.equal(root.get("status"), status);
-    }
+<span id="trade-offs"></span>
 
-    public static Specification<User> createdAfter(Instant date) {
-        return (root, query, cb) ->
-            date == null ? cb.conjunction()
-                         : cb.greaterThan(root.get("createdAt"), date);
-    }
+## 15. Vì sao thiết kế như vậy
 
-    public static Specification<User> nameLike(String name) {
-        return (root, query, cb) ->
-            name == null ? cb.conjunction()
-                         : cb.like(cb.lower(root.get("name")), "%" + name.toLowerCase() + "%");
-    }
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| `save()` đoán mới hay cũ theo version, id hoặc `Persistable` | Spring Data reference (entity persistence) | Một method cho cả thêm và sửa | Id tự gán làm mỗi lần lưu thêm một `SELECT` (lab J28: 200 so với 100) |
+| `Page` luôn đếm | Spring Data reference (query methods) | Có tổng số trang cho giao diện | Một câu đếm cho mỗi trang (lab J28: `count_big`) |
+| `@Modifying` không tự xóa persistence context | Spring Data reference (query methods) | Không vứt bỏ thay đổi chưa flush của người dùng | Đọc ra dữ liệu cũ (lab J28: `NEW` thay vì `PAID`) |
+| `deleteAll()` nạp rồi xóa từng entity | Spring Data reference | Chạy callback và cascade của JPA | 101 câu cho 100 dòng (lab J28) |
+| Dirty checking tự ghi entity đã sửa | Đặc tả JPA (persistence context) | Không phải gọi `save()` cho entity đang quản lý | Sửa "tạm" cũng bị ghi (lab J28) |
+| `readOnly` chỉ là gợi ý | Javadoc `TransactionDefinition` | Mỗi hệ transaction tự tối ưu | Hành vi phụ thuộc cài đặt; với Hibernate 7.4 thì không flush (lab J28) |
+| Open EntityManager in View mặc định với web | Spring Boot reference | Lazy loading "cứ chạy" trong view | N+1 ngoài service, kết nối giữ lâu |
 
-    public static Specification<User> hasRole(String role) {
-        return (root, query, cb) -> {
-            // Join để filter qua association
-            Join<User, Role> roles = root.join("roles", JoinType.LEFT);
-            return cb.equal(roles.get("name"), role);
-        };
-    }
-}
+## 16. Bảng chẩn đoán
 
-// Service: compose specifications
-@Service
-public class UserService {
-    public Page<User> search(UserSearchRequest req, Pageable pageable) {
-        Specification<User> spec = Specification
-            .where(UserSpecifications.hasStatus(req.status()))
-            .and(UserSpecifications.createdAfter(req.createdAfter()))
-            .and(UserSpecifications.nameLike(req.name()))
-            .and(req.role() != null ? UserSpecifications.hasRole(req.role()) : null);
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Nhập dữ liệu bằng `saveAll` chậm gấp đôi dự kiến | Id tự gán, `save()` đi đường `merge` (`SELECT` trước mỗi `INSERT`) | Bật thống kê Hibernate; thấy `select ... where id=?` trước mỗi `INSERT` |
+| Danh sách chậm dần khi lật trang | `OFFSET` sâu, và câu đếm của `Page` | So thời gian trang đầu và trang cuối; chuyển sang keyset |
+| Số câu SQL tăng theo số dòng trả về | N+1 trên quan hệ lazy | Thống kê Hibernate; thêm `@EntityGraph` |
+| Đọc lại thấy giá trị cũ sau bulk update | Persistence context giữ entity đã lỗi thời | Thêm `clearAutomatically = true`, hoặc đọc trong transaction mới |
+| Dữ liệu bị đổi dù không ai gọi `save()` | Dirty checking trong transaction ghi | Tìm chỗ gọi setter trên entity trong method `@Transactional` |
+| `deleteAll()` hết bộ nhớ hoặc chạy rất lâu | Nạp cả bảng rồi xóa từng dòng | Dùng `deleteAllInBatch()` hoặc `@Modifying` delete |
+| `LazyInitializationException` khi `open-in-view=false` | Quan hệ lazy đọc ngoài transaction | Nạp trong service bằng `@EntityGraph` hoặc projection |
+| Ngày tạo, sửa không cập nhật | Thay đổi đi qua bulk update, bỏ qua callback auditing | Kiểm câu `@Modifying` liên quan |
 
-        return userRepository.findAll(spec, pageable);
-    }
-}
+## 17. Tự giải thích theo Feynman
+
+1. Vì sao lưu 100 sản phẩm có mã SKU do ứng dụng tự đặt tốn 200 câu SQL, còn 100 khách hàng có id tự tăng chỉ tốn 100?
+2. Khi nào nên trả `Slice` thay vì `Page`, và cái giá là gì?
+3. Vì sao lấy trang cuối bằng keyset (1,3 ms) nhanh gần bằng trang đầu, trong khi `OFFSET` tốn 10,6 ms, dù cả hai trả về cùng 20 dòng?
+4. Một service gọi `orderRepo.markExpired()` (một `@Modifying` update), rồi đọc lại một đơn trong cùng transaction và thấy trạng thái cũ. Giải thích và sửa.
+5. Một method `@Transactional` tính báo cáo, trong lúc tính có gọi `customer.setName(name.trim())` để hiển thị cho đẹp. Sau đó dữ liệu khách hàng trong database đổi. Vì sao, và nên viết lại thế nào?
+
+??? note "Đáp án"
+    1. `save()` coi entity là mới khi id là `null` (nếu không có `@Version`). SKU tự đặt không bao giờ `null`, nên `save()` gọi `merge`, và `merge` phải `SELECT` để biết bản ghi đã có chưa rồi mới `INSERT` (lab J28: 200 câu). Id tự tăng là `null` trước khi lưu, nên đi thẳng `persist` (100 câu). Sửa bằng `@Version Long` hoặc `Persistable` (lab J28: 100 câu).
+    2. Khi giao diện không cần tổng số trang (cuộn vô hạn, nút "trang sau"). `Page` chạy thêm một câu đếm mỗi lần (lab J28: 2 câu so với 1), và câu đếm quét mọi dòng thỏa điều kiện. Cái giá của `Slice`: không biết tổng số dòng và tổng số trang.
+    3. `OFFSET 24980` bắt database đọc rồi bỏ 24.980 dòng trước khi trả 20 dòng. Keyset hỏi `id > lastId`, nên database tìm thẳng vị trí đó qua index rồi đọc 20 dòng, y như trang đầu (lab J28: 1,3 ms so với 1,4 ms ở trang đầu).
+    4. Bulk update chạy thẳng trên database; entity đã nạp trong persistence context không được cập nhật, nên `findById` trả bản cũ (lab J28: `NEW` thay vì `PAID`). Sửa: `@Modifying(clearAutomatically = true)`, hoặc chạy bulk update ở transaction riêng và không sửa từng entity trong cùng transaction.
+    5. Entity đọc trong transaction được quản lý; lúc commit, dirty checking thấy `name` đã đổi và tự sinh `UPDATE` (lab J28: thay đổi được ghi dù không gọi `save()`). Viết lại: tính báo cáo trong `@Transactional(readOnly = true)` (lab J28: không ghi), và định dạng dữ liệu trên một DTO hay projection thay vì trên entity.
+
+**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+
+## 18. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-dblab-2026-12-25-r5`; r4 trước đó có một kiểm tra sai vì bộ dò không nhận ra `count_big`):
+
+```bash
+python docs/java/labs/run_db_lab.py --run --output artifacts/runs/<run-id> --only J28 --docker-data D:/
 ```
 
----
+Runner khởi động SQL Server 2022 trong một container và một container Maven chung mạng, build `docs/java/labs/springapp` (Spring Boot 4.2.1), rồi chạy `lab.SpringDataLab`. Mật khẩu SA sinh cho mỗi lần chạy, đưa qua stdin và bị xóa khỏi kết quả. Chương trình in số câu SQL và câu SQL của: ba cách lưu 100 entity, `Page` và `Slice`, bốn cách lấy trang, N+1 và `@EntityGraph`, projection, `deleteAll` và `deleteAllInBatch`, bulk update có và không có `clearAutomatically`, dirty checking với transaction ghi và chỉ đọc.
 
-## How – Projections (Partial Data Loading)
+Tự thử thêm (chưa chạy trong lab): thêm `@Version Long version` vào `Product` và xác nhận `saveAll` còn 100 câu; bật `hibernate.jdbc.batch_size=50` cho entity có id tự gán cộng `Persistable` để thấy số lần gửi giảm tiếp.
 
-### Interface Projection (closed)
+!!! note "Java 11 khác gì"
+    Spring Boot 3 trở lên cần Java 17, nên dự án Java 11 thường ở Spring Boot 2.7 với Spring Data JPA 2.7, Hibernate 5.6 và namespace `javax.persistence` thay cho `jakarta.persistence`. Cơ chế trong bài (cách `save()` đoán entity mới, `Page` đếm, `@Modifying` không tự xóa persistence context, `deleteAll()` xóa từng entity, dirty checking) đã có từ các bản đó, nhưng số câu và câu SQL ở đây đo trên Spring Boot 4.2.1 và Hibernate 7.4; `ListCrudRepository` chỉ có từ Spring Data 3.0. Lab J28 chạy trên JDK 21.
 
-```java
-// Chỉ load subset của entity columns
-public interface UserSummary {
-    Long getId();
-    String getName();
-    String getEmail();
-    // Không load password, address, orders...
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-    // Computed property (SpEL expression)
-    @Value("#{target.firstName + ' ' + target.lastName}")
-    String getFullName();
-}
+## 19. Học tiếp
 
-// Spring Data tự tạo proxy
-List<UserSummary> findByStatus(UserStatus status);
-// → SELECT id, name, email FROM users WHERE status=?
-// (không SELECT password, address...)
-```
-
-### DTO Projection (record/class)
-
-```java
-// DTO record
-public record UserDto(Long id, String name, String email) {}
-
-// Phải dùng @Query (query derivation không hỗ trợ DTO)
-@Query("SELECT new com.example.dto.UserDto(u.id, u.name, u.email) " +
-       "FROM User u WHERE u.status = :status")
-List<UserDto> findUserDtosByStatus(@Param("status") UserStatus status);
-```
-
-### Dynamic Projection
-
-```java
-// Cùng method, trả về projection type khác nhau
-<T> List<T> findByStatus(UserStatus status, Class<T> type);
-
-// Gọi:
-List<UserSummary> summaries = repo.findByStatus(ACTIVE, UserSummary.class);
-List<User> entities = repo.findByStatus(ACTIVE, User.class);
-List<UserDto> dtos = repo.findByStatus(ACTIVE, UserDto.class);
-```
-
----
-
-## How – Auditing
-
-```java
-// 1. Enable auditing
-@SpringBootApplication
-@EnableJpaAuditing(auditorAwareRef = "auditorProvider")
-public class App {}
-
-// 2. Provide current user
-@Bean
-public AuditorAware<String> auditorProvider() {
-    return () -> Optional.ofNullable(SecurityContextHolder.getContext())
-        .map(SecurityContext::getAuthentication)
-        .filter(Authentication::isAuthenticated)
-        .map(Authentication::getName);
-}
-
-// 3. Base entity (extend để tái sử dụng)
-@MappedSuperclass
-@EntityListeners(AuditingEntityListener.class) // PHẢI có để auditing work
-public abstract class BaseEntity {
-
-    @CreatedDate
-    @Column(nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @LastModifiedDate
-    @Column(nullable = false)
-    private Instant updatedAt;
-
-    @CreatedBy
-    @Column(nullable = false, updatable = false, length = 100)
-    private String createdBy;
-
-    @LastModifiedBy
-    @Column(nullable = false, length = 100)
-    private String updatedBy;
-}
-
-// 4. Entity kế thừa
-@Entity
-@Table(name = "products")
-public class Product extends BaseEntity {
-    @Id @GeneratedValue(strategy = IDENTITY)
-    private Long id;
-    private String name;
-    private BigDecimal price;
-}
-
-// Spring tự động set createdAt, updatedAt, createdBy, updatedBy khi save/update
-```
-
----
-
-## How – Custom Repository Implementation
-
-```java
-// Khi query derivation và @Query không đủ
-// Bước 1: tạo interface custom
-public interface OrderRepositoryCustom {
-    List<Order> findComplexOrders(ComplexSearchCriteria criteria);
-    Map<OrderStatus, Long> countByStatusGrouped();
-}
-
-// Bước 2: implement
-@Repository
-public class OrderRepositoryCustomImpl implements OrderRepositoryCustom {
-    private final EntityManager em;
-
-    @Override
-    public List<Order> findComplexOrders(ComplexSearchCriteria criteria) {
-        // Dùng Criteria API hoặc native SQL tùy ý
-        CriteriaBuilder cb = em.getCriteriaBuilder();
-        CriteriaQuery<Order> query = cb.createQuery(Order.class);
-        // ... complex dynamic query
-        return em.createQuery(query).getResultList();
-    }
-
-    @Override
-    public Map<OrderStatus, Long> countByStatusGrouped() {
-        return em.createQuery(
-                "SELECT o.status, COUNT(o) FROM Order o GROUP BY o.status",
-                Object[].class)
-            .getResultStream()
-            .collect(Collectors.toMap(
-                row -> (OrderStatus) row[0],
-                row -> (Long) row[1]));
-    }
-}
-
-// Bước 3: Repository extend cả hai
-public interface OrderRepository
-        extends JpaRepository<Order, Long>,
-                JpaSpecificationExecutor<Order>,
-                OrderRepositoryCustom { // Spring tự detect và wire Impl
-}
-```
-
----
-
-## How – Optimistic Lock với Spring Data JPA
-
-```java
-@Repository
-public interface ProductRepository extends JpaRepository<Product, Long> {
-
-    // @Lock annotation cho query-level locking
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT p FROM Product p WHERE p.id = :id")
-    Optional<Product> findByIdWithLock(@Param("id") Long id);
-
-    // Optimistic lock via @Version (entity-level, tự động)
-    // Nếu conflict → OptimisticLockingFailureException (Spring wrap)
-}
-
-// Service với retry
-@Service
-public class InventoryService {
-
-    @Retryable(
-        retryFor = OptimisticLockingFailureException.class,
-        maxAttempts = 3,
-        backoff = @Backoff(delay = 100, multiplier = 2)
-    )
-    @Transactional
-    public void reserveStock(Long productId, int quantity) {
-        Product product = productRepository.findById(productId)
-            .orElseThrow(() -> new ProductNotFoundException(productId));
-
-        if (product.getStock() < quantity) {
-            throw new InsufficientStockException();
-        }
-
-        product.setStock(product.getStock() - quantity);
-        productRepository.save(product);
-        // OptimisticLockingFailureException nếu concurrent update
-        // @Retryable sẽ retry tối đa 3 lần
-    }
-}
-```
-
----
-
-## Components – Repository Interface Comparison
-
-| Interface | Kế thừa | Thêm gì |
-|-----------|---------|---------|
-| `Repository` | – | Marker only |
-| `CrudRepository` | Repository | save/findById/findAll/delete/count |
-| `PagingAndSortingRepository` | CrudRepository | findAll(Sort)/findAll(Pageable) |
-| `JpaRepository` | PagingAndSortingRepository | flush/saveAndFlush/deleteAllInBatch/getReferenceById |
-| `JpaSpecificationExecutor` | – | findAll(Spec)/findOne(Spec)/count(Spec) |
-
----
-
-## Why – Tại sao Spring Data JPA?
-
-| Vấn đề thuần JPA | Spring Data JPA giải quyết |
-|-----------------|--------------------------|
-| Viết CRUD boilerplate cho mỗi entity | JpaRepository built-in |
-| Build JPQL string by hand | Query derivation tự generate |
-| Dynamic query phức tạp | Specification pattern |
-| Pagination thủ công (LIMIT/OFFSET) | Pageable/Page tích hợp |
-| Manual auditing (set timestamps) | @CreatedDate/@LastModifiedDate |
-| Transaction management thủ công | @Transactional tích hợp |
-
----
-
-## Trade-offs
-
-| Ưu | Nhược |
-|----|-------|
-| Productivity cực cao | Query derivation dài → khó đọc |
-| Ít code boilerplate | Ẩn SQL → khó debug performance |
-| Pagination built-in | Specification verbose |
-| Auditing tự động | Magic: khó hiểu khi sai |
-| Dễ test với @DataJpaTest | Vẫn cần hiểu JPA để dùng đúng |
-
----
-
-## Real-world Usage (Production)
-
-### 1. Efficient Pagination với Cursor-based (vs Offset)
-
-```java
-// Offset-based: chậm khi page lớn (DB scan toàownId rows)
-// SELECT * FROM orders ORDER BY id LIMIT 20 OFFSET 100000 → scan 100020 rows!
-
-// Cursor-based: nhanh hơn nhiều
-@Query("SELECT o FROM Order o WHERE o.id > :lastId AND o.status = :status " +
-       "ORDER BY o.id ASC")
-List<Order> findNextPage(
-    @Param("lastId") Long lastId,
-    @Param("status") OrderStatus status,
-    Pageable pageable);  // chỉ dùng pageSize từ Pageable, ignore page number
-
-// Client giữ lastId của item cuối cùng
-// → Luôn index scan nhanh, không phụ thuộc page number
-```
-
-### 2. @DataJpaTest – Integration Test với In-memory DB
-
-```java
-@DataJpaTest  // chỉ load JPA components + H2 in-memory DB
-@ActiveProfiles("test")
-class UserRepositoryTest {
-
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private TestEntityManager em; // helper để setup test data
-
-    @Test
-    void findByEmail_returnsUser() {
-        // Given
-        User user = em.persist(new User("Alice", "alice@example.com"));
-        em.flush(); // đảm bảo data vào DB
-
-        // When
-        Optional<User> found = userRepository.findByEmail("alice@example.com");
-
-        // Then
-        assertThat(found).isPresent();
-        assertThat(found.get().getName()).isEqualTo("Alice");
-    }
-
-    @Test
-    void findByStatus_withPagination() {
-        // Setup nhiều users
-        IntStream.range(0, 25).forEach(i ->
-            em.persist(new User("User" + i, "user" + i + "@test.com", UserStatus.ACTIVE)));
-        em.flush();
-
-        // Query first page
-        Page<User> page = userRepository.findByStatus(
-            UserStatus.ACTIVE,
-            PageRequest.of(0, 10, Sort.by("name")));
-
-        assertThat(page.getTotalElements()).isEqualTo(25);
-        assertThat(page.getTotalPages()).isEqualTo(3);
-        assertThat(page.getContent()).hasSize(10);
-    }
-}
-```
-
-### 3. Bulk Operations với @Modifying
-
-```java
-// Tránh: load từng entity rồi delete (N+1 + overhead)
-List<Order> cancelled = repo.findByStatus(CANCELLED);
-cancelled.forEach(repo::delete); // N DELETE queries!
-
-// Nên: bulk delete trong 1 query
-@Modifying
-@Transactional
-@Query("DELETE FROM Order o WHERE o.status = 'CANCELLED' AND o.createdAt < :cutoff")
-int deleteCancelledBefore(@Param("cutoff") Instant cutoff);
-// 1 DELETE query với WHERE clause!
-
-// Với @Modifying(clearAutomatically = true):
-// Spring clear persistence context sau bulk operation
-// Tránh stale data nếu load lại entities trong cùng transaction
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Hoàn thành **Data Access** (JDBC → JPA/Hibernate → Spring Data JPA).
->
-> Tiếp theo (tùy chọn theo roadmap):
-> - **Spring Security**: Authentication (UsernamePasswordAuthenticationFilter, UserDetailsService, JWT), Authorization (@PreAuthorize, method security, role hierarchy), CSRF, CORS
-> - **Testing**: JUnit 5 (@Test/@ParameterizedTest/@TestFactory), Mockito (mock/spy/verify/ArgumentCaptor), @SpringBootTest vs @WebMvcTest vs @DataJpaTest, Testcontainers
-> - **Reactive Programming**: Project Reactor (Mono/Flux), WebFlux, backpressure, Schedulers
-> - **Java Modules (JPMS)**: module-info.java, requires/exports/opens, migration
+- [JPA/Hibernate](jpa_hibernate.md): persistence context, N+1, batching, khóa.
+- [Testing](../core/testing.md): test repository với database thật.
+- [SQL Server: tối ưu truy vấn](../../sqlserver/performance/query_optimization.md): đọc plan của câu SQL mà Hibernate sinh ra.

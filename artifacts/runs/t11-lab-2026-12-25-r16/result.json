@@ -1,0 +1,204 @@
+{
+ "environment": {
+  "date": "2026-12-25T10:30:22+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "eclipse-temurin@sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339"
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J26": {
+   "build": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v D:/MyProject/synthesize_knowledge/docs/java/labs/libapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@J26; java -cp \"$CP\" lab.LogLab; echo @@J27; java -cp \"$CP\" lab.TestLab 2>/tmp/j27.err; echo @@J27ERR; cat /tmp/j27.err",
+    "exit": 0,
+    "stderr": "",
+    "image": "maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "default_config|root_level=DEBUG|appenders=ConsoleAppender\ndisabled_debug|round=0|calls=1000000|concat_ms=57|concat_bytes=61625752|placeholders_ms=9|placeholders_bytes=25828464|guarded_ms=7|guarded_bytes=0|fluent_supplier_ms=6|fluent_supplier_bytes=798480\ndisabled_debug|round=1|calls=1000000|concat_ms=44|concat_bytes=71919992|placeholders_ms=15|placeholders_bytes=39997928|guarded_ms=0|guarded_bytes=0|fluent_supplier_ms=137|fluent_supplier_bytes=32000000\ndisabled_debug|round=2|calls=1000000|concat_ms=14|concat_bytes=47930720|placeholders_ms=54|placeholders_bytes=39997928|guarded_ms=22|guarded_bytes=0|fluent_supplier_ms=36|fluent_supplier_bytes=8384512\nexception_logging|throwable_last_arg_has_stack_trace=true|concatenated_has_stack_trace=false|message_only_has_stack_trace=false\nasync|config=default|queue_size=256|caller_ms=4|info_sent=2000|info_written=414|warn_sent=20|warn_written=20\nasync|config=discardingThreshold0|queue_size=256|caller_ms=1573|info_sent=2000|info_written=2000|warn_sent=20|warn_written=20\nasync|config=neverBlock|queue_size=256|caller_ms=0|info_sent=2000|info_written=207|warn_sent=20|warn_written=20\nmdc|caller=r-1|in_pool_thread=null|leaked_to_next_task=alice|in_virtual_thread=null|copied_explicitly=r-1\n",
+   "default_config": {
+    "root_level": "DEBUG",
+    "appenders": "ConsoleAppender"
+   },
+   "disabled_debug": [
+    {
+     "round": 0,
+     "calls": 1000000,
+     "concat_ms": 57,
+     "concat_bytes": 61625752,
+     "placeholders_ms": 9,
+     "placeholders_bytes": 25828464,
+     "guarded_ms": 7,
+     "guarded_bytes": 0,
+     "fluent_supplier_ms": 6,
+     "fluent_supplier_bytes": 798480
+    },
+    {
+     "round": 1,
+     "calls": 1000000,
+     "concat_ms": 44,
+     "concat_bytes": 71919992,
+     "placeholders_ms": 15,
+     "placeholders_bytes": 39997928,
+     "guarded_ms": 0,
+     "guarded_bytes": 0,
+     "fluent_supplier_ms": 137,
+     "fluent_supplier_bytes": 32000000
+    },
+    {
+     "round": 2,
+     "calls": 1000000,
+     "concat_ms": 14,
+     "concat_bytes": 47930720,
+     "placeholders_ms": 54,
+     "placeholders_bytes": 39997928,
+     "guarded_ms": 22,
+     "guarded_bytes": 0,
+     "fluent_supplier_ms": 36,
+     "fluent_supplier_bytes": 8384512
+    }
+   ],
+   "exception_logging": {
+    "throwable_last_arg_has_stack_trace": "true",
+    "concatenated_has_stack_trace": "false",
+    "message_only_has_stack_trace": "false"
+   },
+   "async": {
+    "default": {
+     "config": "default",
+     "queue_size": 256,
+     "caller_ms": 4,
+     "info_sent": 2000,
+     "info_written": 414,
+     "warn_sent": 20,
+     "warn_written": 20
+    },
+    "discardingThreshold0": {
+     "config": "discardingThreshold0",
+     "queue_size": 256,
+     "caller_ms": 1573,
+     "info_sent": 2000,
+     "info_written": 2000,
+     "warn_sent": 20,
+     "warn_written": 20
+    },
+    "neverBlock": {
+     "config": "neverBlock",
+     "queue_size": 256,
+     "caller_ms": 0,
+     "info_sent": 2000,
+     "info_written": 207,
+     "warn_sent": 20,
+     "warn_written": 20
+    }
+   },
+   "mdc": {
+    "caller": "r-1",
+    "in_pool_thread": "null",
+    "leaked_to_next_task": "alice",
+    "in_virtual_thread": "null",
+    "copied_explicitly": "r-1"
+   },
+   "checks": {
+    "no_config_means_debug_to_console": true,
+    "concat_allocates_even_when_disabled": true,
+    "guard_allocates_nothing": true,
+    "placeholders_allocate_less_than_concat": true,
+    "throwable_last_arg_keeps_stack_trace": true,
+    "default_async_drops_info_keeps_warn": true,
+    "threshold_0_keeps_all_but_blocks_caller": true,
+    "never_block_does_not_block_caller_and_drops_info": true,
+    "fluent_suppliers_allocate_unlike_guard": true,
+    "mdc_not_in_pool_thread": true,
+    "mdc_leaks_to_next_task_when_not_cleared": true,
+    "mdc_not_inherited_by_virtual_thread": true,
+    "explicit_copy_propagates": true
+   },
+   "claim": "Disabled log statements still cost what their arguments cost; AsyncAppender trades INFO events for latency; MDC is thread-local"
+  },
+  "J27": {
+   "build": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v D:/MyProject/synthesize_knowledge/docs/java/labs/libapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@J26; java -cp \"$CP\" lab.LogLab; echo @@J27; java -cp \"$CP\" lab.TestLab 2>/tmp/j27.err; echo @@J27ERR; cat /tmp/j27.err",
+    "exit": 0,
+    "stderr": "",
+    "image": "maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "order|method_name_order=a_addsItem>b_seesOneItem>c_independent|a_addsItem=SUCCESSFUL:none|b_seesOneItem=SUCCESSFUL:none|c_independent=SUCCESSFUL:none\norder|reverse_order=c_independent>b_seesOneItem>a_addsItem|c_independent=SUCCESSFUL:none|b_seesOneItem=FAILED:AssertionFailedError|a_addsItem=SUCCESSFUL:none\norder|default_run1=b_seesOneItem>c_independent>a_addsItem|default_run2=b_seesOneItem>c_independent>a_addsItem|default_repeatable=true\nlifecycle|tests=3|distinct_instances=3|max_counter=1\nstrict_stubs|stubCalledWithOtherArgument=FAILED:UnnecessaryStubbingException|unusedStub=FAILED:UnnecessaryStubbingException|stubUsed=SUCCESSFUL:none\nparameterized|executions=3|all_successful=true\nmock_defaults|string=null|int=0|boolean=false|list_empty=true|optional_empty=true|boxed_integer=0\nmock_final|final_class_stubbed=mocked\nassert_messages|junit_lines=1|assertj_lines=9|assertj_mentions_not_found=true|assertj_mentions_unexpected=true|soft_reports_all_3=true\n",
+   "stderr": "Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3\nWARNING: A Java agent has been loaded dynamically (/tmp/app/target/dependency/byte-buddy-agent-1.17.7.jar)\nWARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning\nWARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information\nWARNING: Dynamic loading of agents will be disallowed by default in a future release\nOpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended\n",
+   "order": [
+    {
+     "method_name_order": "a_addsItem>b_seesOneItem>c_independent",
+     "a_addsItem": "SUCCESSFUL:none",
+     "b_seesOneItem": "SUCCESSFUL:none",
+     "c_independent": "SUCCESSFUL:none"
+    },
+    {
+     "reverse_order": "c_independent>b_seesOneItem>a_addsItem",
+     "c_independent": "SUCCESSFUL:none",
+     "b_seesOneItem": "FAILED:AssertionFailedError",
+     "a_addsItem": "SUCCESSFUL:none"
+    },
+    {
+     "default_run1": "b_seesOneItem>c_independent>a_addsItem",
+     "default_run2": "b_seesOneItem>c_independent>a_addsItem",
+     "default_repeatable": "true"
+    }
+   ],
+   "lifecycle": {
+    "tests": 3,
+    "distinct_instances": 3,
+    "max_counter": 1
+   },
+   "strict_stubs": {
+    "stubCalledWithOtherArgument": "FAILED:UnnecessaryStubbingException",
+    "unusedStub": "FAILED:UnnecessaryStubbingException",
+    "stubUsed": "SUCCESSFUL:none"
+   },
+   "parameterized": {
+    "executions": 3,
+    "all_successful": "true"
+   },
+   "mock_defaults": {
+    "string": "null",
+    "int": 0,
+    "boolean": "false",
+    "list_empty": "true",
+    "optional_empty": "true",
+    "boxed_integer": 0
+   },
+   "mock_final": {
+    "final_class_stubbed": "mocked"
+   },
+   "assert_messages": {
+    "junit_lines": 1,
+    "assertj_lines": 9,
+    "assertj_mentions_not_found": "true",
+    "assertj_mentions_unexpected": "true",
+    "soft_reports_all_3": "true"
+   },
+   "junit_message": "",
+   "assertj_message": "",
+   "checks": {
+    "order_dependent_test_passes_in_name_order": true,
+    "order_dependent_test_fails_in_reverse_order": true,
+    "default_order_is_repeatable": true,
+    "new_instance_per_test_method": true,
+    "unused_stub_fails": true,
+    "stub_with_other_argument_fails": true,
+    "used_stub_passes": true,
+    "three_rows_three_executions": true,
+    "mock_returns_empty_not_null_for_collections": true,
+    "final_class_can_be_mocked": true,
+    "assertj_message_names_missing_and_unexpected": true,
+    "soft_assertions_report_all": true,
+    "mockito_warns_about_self_attach": true
+   },
+   "claim": "Test frameworks behave as documented: order is deterministic but not alphabetical, strict stubs fail unused stubs, mocks return empty values"
+  }
+ }
+}

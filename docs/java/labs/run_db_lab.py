@@ -6,6 +6,9 @@
   J12  Hibernate 6.6: N+1 and its fixes (join fetch, batch fetch); insert batching with IDENTITY vs
        SEQUENCE ids; string parameter types sent for a plain String and @JdbcTypeCode(VARCHAR);
        with sendStringParametersAsUnicode=false, @Nationalized vs an unmarked NVARCHAR column
+  J28  Spring Data JPA (Spring Boot 4.2.1, Hibernate 7.4, docs/java/labs/springapp): statements per save() with assigned vs
+       generated ids and Persistable; Page vs Slice; deep offset vs keyset; N+1 vs @EntityGraph; projection SQL;
+       deleteAll vs deleteAllInBatch; @Modifying and the persistence context; dirty checking and read-only transactions
 
 One SQL Server container (2022 CU28) and one build container (maven:3.9-eclipse-temurin-21) sharing its
 network; both are removed when the run ends, even on Ctrl+C. The SA password is generated per run, given to
@@ -14,7 +17,7 @@ docs/java/labs/dbapp/pom.xml from Maven Central into the docker volume sk-java-l
 
 Usage:
   python docs/java/labs/run_db_lab.py                                   # dry run
-  python docs/java/labs/run_db_lab.py --run --output artifacts/runs/t11-dblab-<date>-r1 [--docker-data D:/]
+  python docs/java/labs/run_db_lab.py --run --output artifacts/runs/t11-dblab-<date>-r1 [--only J28] [--docker-data D:/]
 """
 import argparse
 import json
@@ -31,6 +34,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 APP = HERE / "dbapp"
+SPRING_APP = HERE / "springapp"
 SQL_IMAGE = "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04"
 BUILD_IMAGE = "maven:3.9-eclipse-temurin-21"
 M2_VOLUME = "sk-java-lab-m2"
@@ -100,14 +104,39 @@ def checks_j12(out):
         "sequence_batches_faster_than_identity": bool(ms("sequence")) and bool(ms("identity")) and max(ms("sequence")) < min(ms("identity"))}}
 
 
+def checks_j28(out):
+    g = lambda k: (kv_lines(out, k) or [{}])[0]
+    sv, pv, pd, n1, pj, da, md, dc = (g(k) for k in ("save", "page_vs_slice", "paging_depth", "n_plus_1", "projection", "delete_all", "modifying", "dirty_checking"))
+    sql = lambda tag: [l.split("@@", 2)[2] for l in out.splitlines() if l.startswith(f"@@{tag}@@")]
+    return {"versions": g("versions"), "save": sv, "seed": g("seed"), "page_vs_slice": pv, "sql_page": sql("sql_page"), "sql_slice": sql("sql_slice"),
+            "paging_depth": pd, "n_plus_1": n1, "projection": pj, "sql_projection": sql("sql_projection"), "delete_all": da, "modifying": md,
+            "dirty_checking": dc,
+            "checks": {
+                "assigned_id_save_selects_before_insert": sv.get("assigned_id_statements") == 200 and sv.get("assigned_id_entity_loads", 0) == 0,
+                "persistable_save_inserts_only": sv.get("persistable_statements") == 100,
+                "identity_save_inserts_only": sv.get("identity_statements") == 100,
+                "page_runs_count_query_slice_does_not": pv.get("page_statements") == 2 and pv.get("slice_statements") == 1 and pv.get("page_has_count_query") == "true",
+                "deep_offset_slower_than_keyset": pd.get("last_page_slice_us", 0) > 3 * pd.get("keyset_us", 10**9) and pd.get("same_rows") == "true",
+                "lazy_derived_query_n_plus_1": n1.get("lazy_statements", 0) > 10 and n1.get("entity_graph_statements") == 1,
+                "projection_selects_fewer_columns": pj.get("selects_customer_id") == "false",
+                "deleteAll_one_statement_per_row": da.get("deleteAll_statements", 0) >= 100 and da.get("deleteAllInBatch_statements") == 1,
+                "modifying_leaves_stale_entity_unless_cleared": md.get("seen_after_update_same_tx") == "NEW" and md.get("seen_after_update_clear_automatically") == "SHIPPED"
+                    and md.get("in_database") == "SHIPPED",
+                "dirty_checking_writes_without_save": dc.get("after_rw_tx_without_save") == "changed-in-rw",
+                "readonly_tx_does_not_flush": dc.get("after_readonly_tx") == "changed-in-rw"}}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--output")
     ap.add_argument("--docker-data", action="append", default=[])
+    ap.add_argument("--only", default="J11,J12,J28")
     a = ap.parse_args()
+    only = {x.strip() for x in a.only.split(",") if x.strip()}
     if not a.run:
-        print("Plan (dry run): J11 JDBC inserts and HikariCP + virtual threads; J12 Hibernate N+1, batching, string parameters")
+        print("Plan (dry run): J11 JDBC inserts and HikariCP + virtual threads; J12 Hibernate N+1, batching, string parameters;")
+        print("                J28 Spring Data JPA statement counts, paging, bulk updates, dirty checking | selected:", ",".join(sorted(only)))
         print("Images:", SQL_IMAGE, "|", BUILD_IMAGE, "| Maven cache volume:", M2_VOLUME)
         return 0
     if not a.output:
@@ -140,24 +169,37 @@ def main():
             time.sleep(2)
         for img in (SQL_IMAGE, BUILD_IMAGE):
             result["images"][img] = sh(["docker", "image", "inspect", img, "--format", "{{index .RepoDigests 0}}"]).stdout.strip()
-        script = ("read PW; echo '---BUILD---'; cp -r /src /tmp/app && cd /tmp/app && "
-                  "mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; "
-                  "CP='target/classes:target/dependency/*'; "
-                  "echo '---J11---'; echo \"$PW\" | java -cp \"$CP\" lab.JdbcLab 2>&1; "
-                  "echo '---J12---'; echo \"$PW\" | java -cp \"$CP\" lab.HibernateLab 2>&1")
+        script = "read PW; echo '---BUILD---'; "
+        if only & {"J11", "J12"}:
+            script += ("cp -r /src /tmp/app && cd /tmp/app && "
+                       "mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; "
+                       "CP='target/classes:target/dependency/*'; ")
+            if "J11" in only:
+                script += "echo '---J11---'; echo \"$PW\" | java -cp \"$CP\" lab.JdbcLab 2>&1; "
+            if "J12" in only:
+                script += "echo '---J12---'; echo \"$PW\" | java -cp \"$CP\" lab.HibernateLab 2>&1; "
+        if "J28" in only:
+            script += ("cp -r /spring /tmp/spring && cd /tmp/spring && "
+                       "mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn2.log 2>&1 || { tail -30 /tmp/mvn2.log; exit 4; }; "
+                       "echo '---J28---'; echo \"$PW\" | java -cp 'target/classes:target/dependency/*' lab.SpringDataLab 2>&1; ")
         create = sh(["docker", "create", "-i", "--name", app_c, "--network", f"container:{sql_c}", "--cpus", "2", "--memory", "2g",
-                     "-v", f"{M2_VOLUME}:/root/.m2", "-v", f"{APP.as_posix()}:/src:ro", BUILD_IMAGE, "sh", "-c", script])
+                     "-v", f"{M2_VOLUME}:/root/.m2", "-v", f"{APP.as_posix()}:/src:ro", "-v", f"{SPRING_APP.as_posix()}:/spring:ro",
+                     BUILD_IMAGE, "sh", "-c", script])
         if create.returncode:
             raise RuntimeError(create.stderr)
         t0 = time.time()
         run = sh(["docker", "start", "-ai", app_c], input=pw + "\n", timeout=3600)
         result["seconds"] = round(time.time() - t0, 1)
         text = run.stdout
-        build, _, rest = text.partition("---J11---")
-        result["build_output"] = build.partition("---BUILD---")[2][-4000:]
-        j11, _, j12 = rest.partition("---J12---")
-        result["experiments"]["J11"] = {"stdout": j11, **checks_j11(j11)}
-        result["experiments"]["J12"] = {"stdout": j12, **checks_j12(j12)}
+        sections = re.split(r"^---(BUILD|J11|J12|J28)---$", text, flags=re.M)
+        parts = dict(zip(sections[1::2], sections[2::2]))
+        result["build_output"] = parts.get("BUILD", text)[-4000:]
+        checkers = {"J11": checks_j11, "J12": checks_j12, "J28": checks_j28}
+        for k in sorted(only):
+            if k in parts:
+                result["experiments"][k] = {"stdout": parts[k], **checkers[k](parts[k])}
+            else:
+                result["experiments"][k] = {"error": "no output section (build failed?)"}
         result["exit"] = run.returncode
         result["stderr_tail"] = run.stderr[-3000:]
     finally:

@@ -52,7 +52,7 @@ class ParserTests(unittest.TestCase):
 
     def test_every_experiment_is_registered_and_documented(self):
         self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10", "J13", "J14",
-                                                 "J15", "J16", "J17", "J18", "J19", "J20", "J21", "J22", "J23", "J24"])
+                                                 "J15", "J16", "J17", "J18", "J19", "J20", "J21", "J22", "J23", "J24", "J25", "J26", "J27"])
         doc = lab.__doc__
         for k in lab.EXPERIMENTS:
             self.assertRegex(doc, rf"\n  {k}\s+\S")
@@ -61,8 +61,13 @@ class ParserTests(unittest.TestCase):
         java = ROOT / "docs" / "java" / "labs" / "java"
         for name in ["TreeifyLab", "JmmLab", "GcLab", "JitLab", "VthreadLab", "ExceptionLab", "ClassLoaderLab", "PoolLab", "ContentionLab", "CollectionsLab",
                      "GenericsLab", "LambdaLab", "StreamLab", "ModernLab", "StringLab", "DedupLab", "ObjectLab", "CollectionApiLab",
-                     "TimeLab", "IoLab"]:
+                     "TimeLab", "IoLab", "ErrorLab"]:
             self.assertTrue((java / f"{name}.java").exists(), name)
+        for rel in ["linkage/v1/Greeter.java", "linkage/v2/Greeter.java", "linkage/app/App.java", "libapp/pom.xml",
+                    "libapp/src/main/java/lab/LogLab.java", "libapp/src/main/java/lab/TestLab.java",
+                    "springapp/pom.xml", "springapp/src/main/java/lab/SpringDataLab.java"]:
+            self.assertTrue((lab.HERE / rel).exists(), rel)
+        self.assertFalse((java / "Greeter.java").exists(), "linkage sources must stay out of labs/java (compiled as one unit)")
         for name in ["AsyncLab", "CharsetLab"]:          # must compile on JDK 11 too
             self.assertTrue((lab.JAVA11_DIR / f"{name}.java").exists(), name)
 
@@ -102,6 +107,15 @@ batch|id=identity|round=1|rows=2000|batch_size=50|statements=2000|ms=410
 batch|id=sequence|round=1|rows=2000|batch_size=50|statements=41|ms=37
 roundtrip|unicode=false|nationalized_equal=true|unmarked_nvarchar_equal=false|unmarked_question_marks=3
 """
+J28_SAMPLE = """save|entities=100|assigned_id_statements=200|assigned_id_entity_loads=0|persistable_statements=100|identity_statements=100|assigned_id_first_sql=select p1_0.sku,p1_0.name from product p1_0 where p1_0.sku eq ?
+page_vs_slice|page_statements=2|slice_statements=1|page_has_count_query=true
+paging_depth|first_page_slice_us=1379|last_page_slice_us=10581|last_page_page_us=19695|keyset_us=1275|same_rows=true
+n_plus_1|orders=50|lazy_statements=51|entity_graph_statements=1
+projection|selects_status_column=false|selects_customer_id=false
+delete_all|rows=100|deleteAll_statements=101|deleteAllInBatch_statements=1
+modifying|seen_after_update_same_tx=NEW|seen_after_update_clear_automatically=SHIPPED|in_database=SHIPPED
+dirty_checking|after_rw_tx_without_save=changed-in-rw|after_readonly_tx=changed-in-rw
+"""
 
 
 class DbLabTests(unittest.TestCase):
@@ -120,6 +134,19 @@ class DbLabTests(unittest.TestCase):
     def test_j12_detects_jdbctypecode_changing_the_type(self):
         bad = J12_SAMPLE.replace("mapping=JdbcTypeCode_VARCHAR|declared=(@P0 nvarchar(4000))", "mapping=JdbcTypeCode_VARCHAR|declared=(@P0 varchar(8000))")
         self.assertFalse(dblab.checks_j12(bad)["checks"]["jdbctypecode_varchar_still_sends_nvarchar"])
+
+    def test_j28_checks_pass_on_measured_output(self):
+        r = dblab.checks_j28(J28_SAMPLE)
+        self.assertTrue(all(r["checks"].values()), r["checks"])
+
+    def test_j28_detects_save_without_extra_select(self):
+        bad = J28_SAMPLE.replace("assigned_id_statements=200", "assigned_id_statements=100")
+        self.assertFalse(dblab.checks_j28(bad)["checks"]["assigned_id_save_selects_before_insert"])
+
+    def test_j28_only_option_selects_experiments(self):
+        import inspect
+        src = inspect.getsource(dblab.main)
+        self.assertIn('ap.add_argument("--only", default="J11,J12,J28")', src)
 
     def test_scrub_removes_the_password_everywhere(self):
         pw = "Lab!abc123"

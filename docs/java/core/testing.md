@@ -1,1045 +1,330 @@
 ---
 title: "Java Testing – JUnit 5, Mockito, Integration Testing"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: 2026-12-10
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JUnit 6.1.3 (Jupiter API, giống JUnit 5 về cách viết), Mockito 5.24.0, AssertJ 3.27.7 (bản Spring Boot 4.2.1 quản lý); JUnit User Guide 6.1.3, javadoc Mockito 5.24.0, Spring Boot và Spring Framework reference (testing); HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J27 (run r16), J28 (dblab r5); khung \"Java 11 khác gì\""
+source_count: 14
 ---
+
 # Java Testing – JUnit 5, Mockito, Integration Testing
 
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Object methods](object_methods.md), [Date/Time §6](datetime.md#6-mui-gio-mac-inh-va-vi-sao-khong-nen-phu-thuoc-vao-no) · Học tiếp: [Spring Data JPA](../data/spring_data_jpa.md), [Errors](errors.md).
 
-## Mục lục
-1. [JUnit 5 – Testing Framework](#1-junit-5-testing-framework)
-2. [Mockito – Mocking Framework](#2-mockito-mocking-framework)
-3. [AssertJ – Fluent Assertions](#3-assertj-fluent-assertions)
-4. [Test Doubles – Mock vs Stub vs Spy vs Fake](#4-test-doubles-mock-vs-stub-vs-spy-vs-fake)
-5. [Spring Test Slices](#5-spring-test-slices)
-6. [Testcontainers – Integration Testing](#6-testcontainers-integration-testing)
-7. [Test Strategy & Best Practices](#7-test-strategy-best-practices)
+<span id="muc-luc"></span>
 
----
+**Bài này dành cho ai:** người đã viết test với JUnit và Mockito, và gặp những thứ làm test mất tin cậy: test pass trên máy này fail trên máy kia, test "xanh" mà bug vẫn lọt, bộ test chạy mất nửa tiếng. Bài giải thích các công cụ **thực sự** làm gì, để bạn viết test bắt được lỗi thật.
 
-## 1. JUnit 5 – Testing Framework
+**Học xong bạn làm được:**
 
-**JUnit 5** *(bộ khung viết và chạy test đơn vị phổ biến nhất của Java)* là một **testing framework** *(khung kiểm thử — cung cấp cách khai báo test, chạy chúng và báo kết quả pass/fail)*. Ta viết các phương thức đánh dấu `@Test`, framework tự tìm và chạy chúng, rồi báo test nào đúng, test nào sai.
+1. Giải thích vòng đời và thứ tự chạy test của JUnit, và vì sao test không được chia sẻ trạng thái.
+2. Dùng Mockito đúng: biết mock trả gì khi chưa stub, và vì sao strict stubs làm test fail.
+3. Chọn giữa mock, fake, test slice của Spring và database thật trong container.
+4. Đọc thông báo lỗi của assertion nhanh hơn, và biết coverage nói gì và không nói gì.
 
-### 1.1 Architecture
+Đặc tả: [JUnit User Guide](https://docs.junit.org/current/user-guide/), [javadoc Mockito](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/Mockito.html). Số đo lấy từ lab **J27** (`docs/java/labs/libapp/src/main/java/lab/TestLab.java`, chạy các lớp test qua JUnit Platform Launcher), lần chạy `t11-lab-2026-12-25-r16`.
 
-```
-JUnit 5 = JUnit Platform + JUnit Jupiter + JUnit Vintage
+<span id="7-test-strategy-best-practices"></span>
+<span id="71-test-pyramid"></span>
 
-JUnit Platform:  launcher, TestEngine SPI (pluggable: Spock, Cucumber)
-JUnit Jupiter:   new @Test API (Java 8+), annotations, extensions
-JUnit Vintage:   backward compatibility runner for JUnit 3/4
+## 1. Test để làm gì, và nên có loại test nào
 
-<!-- pom.xml -->
-<dependency>
-  <groupId>org.junit.jupiter</groupId>
-  <artifactId>junit-jupiter</artifactId>       <!-- all-in-one: Jupiter API + Engine -->
-  <scope>test</scope>
-</dependency>
-<!-- Maven Surefire >= 2.22.0 auto-discovers JUnit 5 tests -->
-```
+Một test tốt **fail khi code sai** và **pass khi code đúng**, lần nào chạy cũng vậy. Test chỉ pass (vì không kiểm gì) hay lúc pass lúc fail (vì phụ thuộc thứ tự, thời gian, mạng) còn tệ hơn không có test, vì nó cho cảm giác an toàn giả.
 
-### 1.2 Core Annotations
+| Loại | Kiểm gì | Tốc độ | Số lượng nên có |
+|---|---|---|---|
+| Unit test | Một class hay một hàm, phụ thuộc thay bằng mock/fake | Mili giây | Nhiều nhất |
+| Test tích hợp | Code của bạn cộng một thứ thật: database, HTTP, hàng đợi | Giây | Vừa phải, cho các chỗ nối |
+| Test đầu-cuối | Cả hệ thống như người dùng thấy | Chục giây tới phút | Ít, cho luồng quan trọng nhất |
 
-Các annotation ở đây điều khiển **lifecycle** *(vòng đời — thứ tự chạy: chuẩn bị trước, chạy test, dọn dẹp sau)* của test: `@BeforeAll/@AfterAll` chạy một lần cho cả lớp, `@BeforeEach/@AfterEach` chạy quanh mỗi test. Mỗi test thường theo khuôn mẫu **Arrange-Act-Assert** *(Sắp đặt – Hành động – Khẳng định)*.
+Hình "kim tự tháp" (nhiều unit, ít đầu-cuối) là gợi ý về **chi phí**, không phải luật. Code chủ yếu là gọi database (một repository, một truy vấn báo cáo) thì test tích hợp với database thật bắt được nhiều lỗi hơn hàng chục unit test dùng mock.
 
-```java
-import org.junit.jupiter.api.*;
+<span id="1-junit-5-testing-framework"></span>
+<span id="11-architecture"></span>
 
-class OrderServiceTest {
+## 2. JUnit: kiến trúc và vòng đời
 
-    // ── Lifecycle ────────────────────────────────────────────────────────
-    @BeforeAll     // once per class, must be static (unless @TestInstance(PER_CLASS))
-    static void setupDatabase() { ... }
+JUnit gồm ba phần: **Platform** (nền để chạy test, mà IDE, Maven, Gradle gọi vào), **Jupiter** (API để viết test: `@Test`, `@BeforeEach`...) và các **engine** (Jupiter, hoặc Vintage cho test JUnit 4 cũ). JUnit 6 giữ nguyên API Jupiter của JUnit 5, nên code test viết như nhau; khác biệt chính là JUnit 6 cần Java 17 trở lên.
 
-    @AfterAll
-    static void teardownDatabase() { ... }
+<span id="12-core-annotations"></span>
 
-    @BeforeEach    // before every test method
-    void setUp() { ... }
+### 2.1 Mỗi test method có một instance riêng
 
-    @AfterEach
-    void tearDown() { ... }
+Theo [User Guide](https://docs.junit.org/6.1.3/writing-tests/test-instance-lifecycle.html), JUnit tạo **một instance mới của lớp test cho mỗi test method**, để test chạy độc lập. Lab J27 chạy một lớp có 3 test, mỗi test tăng một field `counter`: có **3** instance khác nhau, và `counter` lớn nhất là **1**. Field thường của lớp test không mang trạng thái từ test này sang test khác. Field `static` thì có, và đó là nguồn của lỗi ở mục 2.2.
 
-    // ── Test Methods ──────────────────────────────────────────────────────
-    @Test
-    @DisplayName("Should create order with valid items")
-    void createOrder_withValidItems_succeeds() {
-        // Arrange – Act – Assert
-        var items = List.of(new OrderItem("SKU-001", 2, BigDecimal.valueOf(29.99)));
-        var order = orderService.create(new CreateOrderRequest(customerId, items));
+| Annotation | Chạy khi nào |
+|---|---|
+| `@BeforeEach` / `@AfterEach` | Trước và sau mỗi test (trên instance mới) |
+| `@BeforeAll` / `@AfterAll` | Một lần cho cả lớp (method `static`, trừ khi dùng `@TestInstance(PER_CLASS)`) |
+| `@DisplayName`, `@Nested`, `@Tag`, `@Disabled`, `@Timeout` | Đặt tên, nhóm, lọc, bỏ qua, giới hạn thời gian |
 
-        assertNotNull(order.id());
-        assertEquals(OrderStatus.PENDING, order.status());
-    }
+### 2.2 Thứ tự chạy: cố định nhưng không theo bảng chữ cái
 
-    @Test
-    @Disabled("Known bug JIRA-123, fix by 2024-Q2")
-    void createOrder_withExpiredVoucher_throwsException() { }
+[User Guide](https://docs.junit.org/6.1.3/writing-tests/test-execution-order.html) nói thứ tự mặc định "tất định nhưng cố ý không hiển nhiên": cùng một bộ test thì chạy cùng thứ tự, nhưng thứ tự đó không phải thứ tự trong file hay thứ tự tên. Lab J27 có lớp `OrderDependentTests`: `a_addsItem` thêm một phần tử vào một list `static`, `b_seesOneItem` kiểm list có đúng 1 phần tử.
 
-    // ── Assertions ────────────────────────────────────────────────────────
-    @Test
-    void assertions_showcase() {
-        // Basic
-        assertEquals(expected, actual, "message on failure");
-        assertNotEquals(unexpected, actual);
-        assertTrue(condition, "should be true");
-        assertFalse(condition);
-        assertNull(value);
-        assertNotNull(value);
+| Thứ tự | Kết quả của `b_seesOneItem` (lab J27) |
+|---|---|
+| Theo tên (`a` rồi `b` rồi `c`) | pass |
+| Ngược tên (`c` rồi `b` rồi `a`) | **fail** |
+| Mặc định, hai lần chạy | `b > c > a` cả hai lần |
 
-        // Exception assertion
-        var ex = assertThrows(IllegalArgumentException.class,
-            () -> orderService.create(null));
-        assertEquals("Request must not be null", ex.getMessage());
+Ở thứ tự mặc định của lab, `b` chạy **đầu tiên**, tức là test này fail ngay. Nhưng chỉ cần đổi tên một method, thêm một test, hay đổi phiên bản JUnit là thứ tự đổi: một test "luôn xanh" có thể đỏ mà code không đổi gì. Quy tắc: test không được phụ thuộc nhau. Để bắt lỗi này, chạy CI với `junit.jupiter.testmethod.order.default=org.junit.jupiter.api.MethodOrderer$Random`.
 
-        // No exception
-        assertDoesNotThrow(() -> orderService.findById(validId));
+<span id="13-parameterized-tests"></span>
 
-        // Grouped (all run even if some fail):
-        assertAll("order properties",
-            () -> assertNotNull(order.id()),
-            () -> assertEquals(customerId, order.customerId()),
-            () -> assertEquals(OrderStatus.PENDING, order.status())
-        );
+### 2.3 Test tham số hóa
 
-        // Timeout
-        assertTimeout(Duration.ofSeconds(2),
-            () -> orderService.processLargeOrder(bigOrder));
-    }
-}
-```
+`@ParameterizedTest` chạy một method với nhiều bộ dữ liệu (`@CsvSource`, `@ValueSource`, `@MethodSource`). Lab J27: một method với 3 dòng `@CsvSource` cho **3** lần chạy riêng trong báo cáo, mỗi dòng pass hay fail độc lập. Dùng cho các giá trị biên (0, âm, rất lớn, `null`, chuỗi rỗng, ngày cuối tháng) thay vì viết một vòng lặp trong một test: vòng lặp dừng ở lần fail đầu tiên và báo cáo chỉ có một dòng.
 
-> 💡 **Giải thích dễ hiểu — Arrange-Act-Assert và các mốc lifecycle:**
-> Một bài test tốt giống một **thí nghiệm khoa học được dàn dựng gọn gàng**, gồm 3 nhịp:
-> - **Arrange** *(sắp đặt)*: bày sẵn "hiện trường" — tạo dữ liệu đầu vào, dựng đối tượng cần test. Giống đầu bếp chuẩn bị nguyên liệu ra khay trước khi nấu.
-> - **Act** *(hành động)*: gọi đúng **một** hành vi cần kiểm tra — như bấm nút bắt đầu nấu.
-> - **Assert** *(khẳng định)*: kiểm tra kết quả có đúng như kỳ vọng không — như nếm món ăn xem đã đạt chưa.
->
-> Còn các mốc lifecycle như thao tác dọn bếp: `@BeforeEach` là "lau bàn sạch trước mỗi lần nấu" (mỗi test khởi đầu từ trạng thái mới tinh), `@AfterEach` là "rửa chén sau khi nấu". `@BeforeAll/@AfterAll` là việc làm một lần đầu ca và cuối ca (bật/tắt lò) — vì tốn kém nên chỉ làm một lần cho cả lớp test.
+<span id="14-extensions-custom-annotations"></span>
 
-### 1.3 Parameterized Tests
+### 2.4 Extension
 
-**Parameterized test** *(test tham số hóa — cùng một logic test nhưng chạy lặp lại với nhiều bộ dữ liệu khác nhau)* giúp tránh phải copy-paste một test nhiều lần chỉ để đổi giá trị đầu vào.
+`@ExtendWith(...)` gắn hành vi vào vòng đời test: `MockitoExtension` tạo mock, `SpringExtension` dựng context Spring. Có thể gộp nhiều annotation thành một annotation riêng (ví dụ `@IntegrationTest` gồm `@SpringBootTest`, `@Tag("integration")` và cấu hình chung), để cả nhóm test dùng chung một cấu hình, và nhờ vậy dùng chung một context đã cache (mục 6).
+
+<span id="2-mockito-mocking-framework"></span>
+<span id="21-setup-basic-mocking"></span>
+
+## 3. Mockito
+
+### 3.1 Mock trả gì khi chưa stub
+
+Một mock là object giả: mọi method đều có mặt nhưng không làm gì, và trả về một giá trị mặc định. Lab J27 gọi các method chưa stub trên một mock:
+
+| Kiểu trả về | Giá trị (lab J27) |
+|---|---|
+| `String` | `null` |
+| `int` | 0 |
+| `boolean` | `false` |
+| `List<String>` | list **rỗng** |
+| `Optional<String>` | `Optional.empty()` |
+| `Integer` | **0** (không phải `null`) |
+
+Mockito cố ý trả collection rỗng và `Optional.empty()` để code đang test không ném `NullPointerException` vì những thứ test không quan tâm. Mặt trái: một repository giả trả list rỗng làm code "chạy đúng" ở nhánh "không có dữ liệu", và test pass mà không hề kiểm nhánh chính. Kiểm xem test có thật sự đi qua dữ liệu bạn nghĩ không.
+
+<span id="22-stubbing-when-then"></span>
+
+### 3.2 Stub, và vì sao strict stubs làm test fail
+
+`when(repo.find(1)).thenReturn(order)` quy định mock trả gì cho đúng lời gọi đó. `MockitoExtension` bật **strict stubs** ([javadoc `Strictness`](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/quality/Strictness.html)): stub nào không được dùng thì test fail. Lab J27:
+
+| Test | Kết quả (lab J27) |
+|---|---|
+| Stub `priceOf("A")` rồi không gọi | fail, `UnnecessaryStubbingException` |
+| Stub `priceOf("A")` rồi gọi `priceOf("B")` | fail, `UnnecessaryStubbingException` (lời gọi `"B"` trả 0) |
+| Stub `priceOf("A")` rồi gọi `priceOf("A")` | pass |
+
+Strict stubs bắt hai lỗi thật: stub thừa còn sót lại sau khi code đổi (test không còn kiểm điều nó tưởng là đang kiểm), và code gọi với tham số khác test nghĩ. Đừng tắt nó bằng `lenient()` cho cả lớp; nếu một stub thật sự chỉ dùng ở vài test, đặt nó trong các test đó.
+
+Stub cho method `void` hay cho spy dùng dạng `doReturn(x).when(mock).method()` / `doThrow(...)`.
+
+<span id="23-verification"></span>
+<span id="24-argumentcaptor-capture-inspect"></span>
+
+### 3.3 Kiểm lời gọi và bắt tham số
+
+`verify(mailer).send(any())` kiểm một lời gọi đã xảy ra; `verify(mailer, never()).send(any())`, `times(2)` kiểm số lần. `ArgumentCaptor` bắt tham số thật để kiểm chi tiết:
 
 ```java
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.*;
-
-class PriceCalculatorTest {
-
-    // ── @ValueSource ──────────────────────────────────────────────────────
-    @ParameterizedTest
-    @ValueSource(ints = {1, 2, 5, 10, 100})
-    void calculateDiscount_withPositiveQuantity_returnsDiscount(int quantity) {
-        assertTrue(calculator.calculateDiscount(quantity) >= 0);
-    }
-
-    // ── @CsvSource ────────────────────────────────────────────────────────
-    @ParameterizedTest(name = "qty={0}, price={1} → total={2}")
-    @CsvSource({
-        "1,  10.00, 10.00",
-        "2,  10.00, 20.00",
-        "10, 10.00, 90.00",   // 10% bulk discount
-    })
-    void calculateTotal(int qty, BigDecimal unitPrice, BigDecimal expected) {
-        assertEquals(expected, calculator.total(qty, unitPrice));
-    }
-
-    // ── @CsvFileSource ────────────────────────────────────────────────────
-    @ParameterizedTest
-    @CsvFileSource(resources = "/test-data/price-cases.csv", numLinesToSkip = 1)
-    void calculateTotalFromFile(int qty, BigDecimal price, BigDecimal expected) {
-        assertEquals(expected, calculator.total(qty, price));
-    }
-
-    // ── @MethodSource ─────────────────────────────────────────────────────
-    @ParameterizedTest
-    @MethodSource("invalidOrderRequests")
-    void createOrder_withInvalidRequest_throwsValidationException(CreateOrderRequest request, String expectedMsg) {
-        var ex = assertThrows(ValidationException.class, () -> service.create(request));
-        assertThat(ex.getMessage()).contains(expectedMsg);
-    }
-
-    private static Stream<Arguments> invalidOrderRequests() {
-        return Stream.of(
-            Arguments.of(new CreateOrderRequest(null, List.of()),   "customerId"),
-            Arguments.of(new CreateOrderRequest(1L, List.of()),     "items"),
-            Arguments.of(new CreateOrderRequest(-1L, List.of(item())), "customerId must be positive")
-        );
-    }
-
-    // ── @EnumSource ───────────────────────────────────────────────────────
-    @ParameterizedTest
-    @EnumSource(value = OrderStatus.class, names = {"CANCELLED", "REFUNDED"})
-    void cannotModify_cancelledOrRefundedOrder(OrderStatus status) {
-        var order = new Order(status);
-        assertThrows(IllegalStateException.class, () -> service.addItem(order, item()));
-    }
-
-    // ── @NullAndEmptySource ───────────────────────────────────────────────
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {"  ", "\t", "\n"})
-    void validate_blankProductName_throwsException(String name) {
-        assertThrows(IllegalArgumentException.class, () -> validator.validateName(name));
-    }
-}
+ArgumentCaptor<Email> captor = ArgumentCaptor.forClass(Email.class);
+verify(mailer).send(captor.capture());
+assertThat(captor.getValue().to()).isEqualTo("a@example.com");
 ```
 
-### 1.4 Extensions & Custom Annotations
+Chỉ `verify` những tương tác là **kết quả** của hành vi (gửi email, ghi sự kiện), không `verify` mọi lời gọi nội bộ: test sẽ gãy mỗi lần bạn đổi cách cài đặt mà hành vi không đổi.
 
-**Extension** *(cơ chế cắm thêm — móc vào các mốc lifecycle của test để thêm hành vi dùng chung, ví dụ đo thời gian, mở/đóng tài nguyên)* là cách JUnit 5 cho phép mở rộng framework mà không sửa chính test.
+<span id="25-spy-partial-mocking"></span>
+<span id="26-mockedstatic-mockedconstruction-mockito-34"></span>
 
-```java
-// ── Extension API ─────────────────────────────────────────────────────────
-public class TimingExtension implements BeforeEachCallback, AfterEachCallback {
-    private static final ExtensionContext.Namespace NS =
-        ExtensionContext.Namespace.create(TimingExtension.class);
+### 3.4 Spy, lớp `final`, method `static`
 
-    @Override
-    public void beforeEach(ExtensionContext ctx) {
-        ctx.getStore(NS).put("startTime", System.currentTimeMillis());
-    }
+**Spy** bọc một object thật: method chưa stub chạy code thật. Cần spy thường là dấu hiệu class làm quá nhiều việc.
 
-    @Override
-    public void afterEach(ExtensionContext ctx) {
-        long elapsed = System.currentTimeMillis() - ctx.getStore(NS).get("startTime", long.class);
-        System.out.printf("[%s] took %dms%n", ctx.getDisplayName(), elapsed);
-    }
-}
+Từ Mockito 5, mock maker mặc định là **inline** (sửa bytecode của chính lớp): mock được lớp `final`, record và (trong khối `try (MockedStatic<...> m = mockStatic(...))`) method `static`. Lab J27 stub thành công một method của lớp `final`.
 
-// ── Custom annotation ─────────────────────────────────────────────────────
-@Target(ElementType.METHOD)
-@Retention(RetentionPolicy.RUNTIME)
-@Test
-@Tag("slow")
-@Timeout(value = 30, unit = TimeUnit.SECONDS)
-public @interface SlowTest { }
-
-// ── Use ───────────────────────────────────────────────────────────────────
-@ExtendWith(TimingExtension.class)
-class IntegrationTest {
-    @SlowTest
-    void processLargeDataset() { ... }
-}
-
-// ── Test Instance Lifecycle ───────────────────────────────────────────────
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)  // one instance per class (not per method)
-class ExpensiveSetupTest {
-    private final List<String> sharedData = new ArrayList<>();
-
-    @BeforeAll  // no need for static when PER_CLASS
-    void setupOnce() {
-        sharedData.addAll(loadExpensiveData());
-    }
-
-    @Test
-    void test1() { /* uses sharedData */ }
-}
-
-// ── Nested Tests for describe/it style ───────────────────────────────────
-class OrderServiceTest {
-    @Nested
-    @DisplayName("when order is pending")
-    class WhenPending {
-        @Test void canBeCancelled() { ... }
-        @Test void canBeConfirmed() { ... }
-
-        @Nested
-        @DisplayName("and payment fails")
-        class AndPaymentFails {
-            @Test void orderIsRevertedToPending() { ... }
-        }
-    }
-
-    @Nested
-    @DisplayName("when order is shipped")
-    class WhenShipped {
-        @Test void cannotBeCancelled() { ... }
-    }
-}
-```
-
----
-
-## 2. Mockito – Mocking Framework
-
-**Mockito** *(thư viện tạo đối tượng giả lập cho Java)* là **mocking framework** *(khung tạo mock — sinh ra các đối tượng giả thay cho phụ thuộc thật khi test)*. Khi test một lớp, ta không muốn nó gọi thật xuống database, mạng, hay dịch vụ ngoài — nên thay các phụ thuộc đó bằng **mock** *(đối tượng giả lập được lập trình sẵn cách phản hồi)*. `@Mock` tạo mock, còn `@InjectMocks` sẽ **tiêm** *(inject — đưa)* các mock đó vào lớp cần test qua constructor/setter/field.
-
-> 💡 **Giải thích dễ hiểu — dependency injection cho test (mock + @InjectMocks):**
-> Hãy tưởng tượng bạn cần thử nghiệm một **đầu bếp mới** (lớp `OrderService`) mà không muốn dùng nguyên liệu thật đắt tiền hay bếp lò thật. Bạn đưa cho anh ta **đồ đạo cụ đóng thế**: một "quả trứng cao su" (mock repository), một "lò giả bằng bìa" (mock payment). Bạn đã dặn trước từng đạo cụ phải "phản ứng" thế nào khi bị chạm vào.
-> `@InjectMocks` chính là người trợ lý **đặt sẵn mấy đạo cụ giả này vào tay đầu bếp** trước buổi thử, thay cho đồ thật. Nhờ vậy bạn quan sát được đầu bếp thao tác đúng quy trình không, mà không tốn nguyên liệu thật và không phụ thuộc vào bếp lò có đang hoạt động hay không. Đây là ý tưởng cốt lõi của **dependency injection** *(tiêm phụ thuộc)* áp dụng cho việc test: dễ dàng tráo phụ thuộc thật bằng phụ thuộc giả.
-
-### 2.1 Setup & Basic Mocking
-
-```java
-// 3 ways to set up mocks:
-// 1. Annotation-based (preferred)
-@ExtendWith(MockitoExtension.class)
-class OrderServiceTest {
-
-    @Mock
-    private OrderRepository orderRepository;
-
-    @Mock
-    private PaymentService paymentService;
-
-    @InjectMocks                // creates OrderService, injects mocks via constructor/setter/field
-    private OrderService orderService;
-
-    // 2. Programmatic
-    OrderRepository repo = Mockito.mock(OrderRepository.class);
-
-    // 3. Static factory with lambda (Java 8+)
-    OrderRepository repo = mock(OrderRepository.class, invocation -> {
-        throw new RuntimeException("Unexpected call: " + invocation.getMethod().getName());
-    });
-}
-```
-
-### 2.2 Stubbing – When / Then
-
-**Stubbing** *(lập trình sẵn phản hồi — dạy mock rằng "khi bị gọi thế này thì trả về thế kia")* dùng cú pháp `when(...).thenReturn(...)`. Đây là cách ta điều khiển **đầu vào gián tiếp** cho lớp đang test.
-
-```java
-@Test
-void findOrder_existingId_returnsOrder() {
-    // Arrange: stub the mock
-    var orderId = 42L;
-    var expectedOrder = new Order(orderId, OrderStatus.PENDING);
-
-    when(orderRepository.findById(orderId))
-        .thenReturn(Optional.of(expectedOrder));
-
-    // Act
-    var result = orderService.findOrder(orderId);
-
-    // Assert
-    assertEquals(expectedOrder, result);
-}
-
-// ── Multiple stubs ────────────────────────────────────────────────────────
-when(orderRepository.findById(anyLong()))
-    .thenReturn(Optional.of(order))          // first call
-    .thenReturn(Optional.empty())            // second call
-    .thenThrow(new DataAccessException("DB down")); // third call
-
-// ── thenAnswer: dynamic response ─────────────────────────────────────────
-when(orderRepository.save(any(Order.class)))
-    .thenAnswer(invocation -> {
-        Order o = invocation.getArgument(0);
-        return o.withId(ThreadLocalRandom.current().nextLong(1, 1000));
-    });
-
-// ── Exception stubbing ────────────────────────────────────────────────────
-when(paymentService.charge(anyLong(), any()))
-    .thenThrow(new PaymentException("Card declined"));
-
-// ── void method stubbing ──────────────────────────────────────────────────
-doThrow(new EmailException("SMTP down"))
-    .when(emailService).sendOrderConfirmation(any());
-
-doNothing().when(emailService).sendOrderConfirmation(any());  // explicitly do nothing
-
-doAnswer(invocation -> {
-    Order o = invocation.getArgument(0);
-    log.info("Email sent for order {}", o.id());
-    return null;
-}).when(emailService).sendOrderConfirmation(any());
-
-// ── Argument Matchers ─────────────────────────────────────────────────────
-when(repo.findByCustomerIdAndStatus(
-    eq(100L),                           // exact value
-    eq(OrderStatus.PENDING)
-)).thenReturn(List.of(order));
-
-when(repo.searchByQuery(
-    argThat(query -> query.keywords().contains("laptop")),  // custom matcher
-    any(Pageable.class)
-)).thenReturn(page);
-```
-
-### 2.3 Verification
-
-**Verification** *(kiểm chứng — sau khi chạy, xác nhận mock ĐÃ được gọi đúng cách: đúng phương thức, đúng số lần, đúng tham số)* dùng `verify(...)`. Trong khi `when` lo phần "dựng cảnh", `verify` lo phần "soi lại xem đã diễn ra đúng kịch bản chưa".
-
-```java
-@Test
-void createOrder_validRequest_savesAndPublishesEvent() {
-    // Act
-    orderService.create(request);
-
-    // Verify interaction count
-    verify(orderRepository, times(1)).save(any(Order.class));
-    verify(eventPublisher, once()).publish(any(OrderCreatedEvent.class));  // once() = times(1)
-    verify(emailService, never()).sendCancellationEmail(any());
-
-    // Verify argument content
-    verify(orderRepository).save(argThat(order ->
-        order.status() == OrderStatus.PENDING &&
-        order.customerId() == request.customerId()
-    ));
-
-    // Ordered verification (interactions must happen in this order)
-    var inOrder = inOrder(orderRepository, eventPublisher);
-    inOrder.verify(orderRepository).save(any());
-    inOrder.verify(eventPublisher).publish(any());
-
-    // No other interactions
-    verifyNoMoreInteractions(orderRepository);
-    verifyNoInteractions(smsService);  // zero interactions total
-}
-```
-
-> 💡 **Giải thích dễ hiểu — `when()` và `verify()` là hai nửa của một vở kịch:**
-> Hãy hình dung mock như một **diễn viên đóng thế** trong buổi diễn tập, và bạn là đạo diễn.
-> - `when(mock.findById(42)).thenReturn(order)` là lúc bạn **đưa kịch bản trước giờ diễn**: "Khi có người hỏi mày đơn hàng số 42, mày phải đáp lại đúng đơn hàng này". Đây là chuẩn bị đầu vào — mock chỉ diễn đúng lời thoại được giao.
-> - `verify(mock).save(...)` là lúc **xem lại băng ghi hình sau buổi diễn**: "Để tao kiểm tra xem diễn viên có thực sự thực hiện đúng cảnh 'lưu đơn hàng' không, có làm đúng một lần không, có đúng nội dung không". Đây là kiểm tra đầu ra — hành vi lớp chính có gọi phụ thuộc đúng như mong đợi.
-> Mẹo nhớ: `when` = *dặn trước*, `verify` = *soi lại sau*. Không phải test nào cũng cần cả hai; test kiểm tra "kết quả trả về" thường chỉ cần `when`, còn test kiểm tra "có gọi đúng dịch vụ phụ không" (ví dụ có gửi email không) thì cần `verify`.
-
-### 2.4 ArgumentCaptor – Capture & Inspect
-
-**ArgumentCaptor** *(bộ bắt tham số — "chụp lại" đúng giá trị đã được truyền vào mock để soi kỹ sau đó)* hữu ích khi tham số truyền vào được tạo bên trong lớp test (ta không cầm sẵn để so sánh trực tiếp).
-
-```java
-@Test
-void createOrder_capturesPublishedEvent() {
-    orderService.create(request);
-
-    // Capture what was passed to eventPublisher
-    var eventCaptor = ArgumentCaptor.forClass(OrderCreatedEvent.class);
-    verify(eventPublisher).publish(eventCaptor.capture());
-
-    var capturedEvent = eventCaptor.getValue();
-    assertEquals(request.customerId(), capturedEvent.customerId());
-    assertNotNull(capturedEvent.orderId());
-    assertTrue(capturedEvent.timestamp().isBefore(Instant.now()));
-}
-
-// Capture multiple invocations
-verify(emailService, times(3)).send(emailCaptor.capture());
-List<Email> emails = emailCaptor.getAllValues();
-assertEquals(3, emails.size());
-```
-
-### 2.5 Spy – Partial Mocking
-
-**Spy** *(gián điệp — bọc quanh một đối tượng THẬT, chỉ can thiệp/ghi đè một vài phương thức, phần còn lại vẫn chạy code thật)* nằm giữa "mock hoàn toàn giả" và "đối tượng thật hoàn toàn". Lưu ý với spy phải dùng `doReturn().when()` chứ không dùng `when(spy.method())` (vì cách sau sẽ gọi vào code thật).
-
-```java
-// Spy: wraps REAL object, intercept only specific methods
-@ExtendWith(MockitoExtension.class)
-class OrderServiceTest {
-
-    @Spy
-    private List<OrderItem> items = new ArrayList<>();  // real ArrayList
-
-    @Spy
-    @InjectMocks
-    private OrderService orderService;  // real service, some methods mocked
-
-    @Test
-    void test() {
-        // Real methods work normally
-        items.add(new OrderItem(...));
-        assertEquals(1, items.size());  // real size()
-
-        // Stub specific methods of spy
-        doReturn(BigDecimal.TEN).when(orderService).calculateDiscount(any());
-        // Don't use when(spy.method()) for spies — calls real method!
-        // Always use doReturn().when() with spies
-    }
-}
-
-// Programmatic spy:
-List<String> spyList = spy(new ArrayList<>());
-spyList.add("hello");                       // real method
-doReturn(100).when(spyList).size();         // stubbed
-```
-
-### 2.6 MockedStatic & MockedConstruction (Mockito 3.4+)
-
-```java
-// Mock static methods
-try (MockedStatic<UUID> mockedUUID = mockStatic(UUID.class)) {
-    var fixedUUID = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
-    mockedUUID.when(UUID::randomUUID).thenReturn(fixedUUID);
-
-    var result = orderService.createOrderWithId();
-    assertEquals(fixedUUID.toString(), result.id());
-}
-
-// Mock constructor (new ClassName())
-try (MockedConstruction<PaymentGateway> mocked = mockConstruction(PaymentGateway.class,
-    (mock, context) -> {
-        when(mock.charge(anyLong())).thenReturn(PaymentResult.SUCCESS);
-    })) {
-    orderService.processPayment(order);  // internally creates new PaymentGateway()
-    // The constructed mock received the charge() call
-}
-```
-
----
-
-## 3. AssertJ – Fluent Assertions
-
-**AssertJ** cung cấp **fluent assertions** *(khẳng định "trôi chảy" — nối nhiều điều kiện kiểm tra thành một chuỗi đọc gần như tiếng Anh: `assertThat(x).isNotNull().isEqualTo(y)`)*. So với **assertion** *(câu khẳng định — điều kiện bắt buộc phải đúng, sai thì test fail)* kiểu `assertEquals(...)` cũ, cách viết chuỗi này dễ đọc và báo lỗi rõ ràng hơn.
-
-```java
-import static org.assertj.core.api.Assertions.*;
-
-// ── Basic ─────────────────────────────────────────────────────────────────
-assertThat(actual)
-    .isNotNull()
-    .isEqualTo(expected)
-    .isInstanceOf(OrderService.class)
-    .isNotSameAs(anotherObject);
-
-// ── String ────────────────────────────────────────────────────────────────
-assertThat(errorMessage)
-    .isNotBlank()
-    .startsWith("Error:")
-    .contains("customerId")
-    .matches("Error: .+ is invalid")
-    .hasSize(20)
-    .doesNotContain("password");
-
-// ── Numbers ───────────────────────────────────────────────────────────────
-assertThat(price)
-    .isPositive()
-    .isGreaterThan(BigDecimal.ZERO)
-    .isLessThanOrEqualTo(new BigDecimal("999.99"))
-    .isCloseTo(new BigDecimal("10.00"), within(new BigDecimal("0.01")));
-
-// ── Collections ───────────────────────────────────────────────────────────
-assertThat(orders)
-    .isNotEmpty()
-    .hasSize(3)
-    .containsExactly(order1, order2, order3)             // exact order
-    .containsExactlyInAnyOrder(order3, order1, order2)   // any order
-    .contains(order1, order2)                             // at least these
-    .doesNotContain(cancelledOrder)
-    .allSatisfy(o -> assertThat(o.status()).isNotNull())
-    .anySatisfy(o -> assertThat(o.total()).isGreaterThan(BigDecimal.valueOf(100)))
-    .filteredOn(o -> o.status() == PENDING).hasSize(2)
-    .extracting(Order::customerId).containsOnly(42L);
-
-// ── Exceptions ────────────────────────────────────────────────────────────
-assertThatThrownBy(() -> service.create(null))
-    .isInstanceOf(IllegalArgumentException.class)
-    .hasMessageContaining("null")
-    .hasCauseInstanceOf(NullPointerException.class);
-
-assertThatExceptionOfType(ValidationException.class)
-    .isThrownBy(() -> validator.validate(badRequest))
-    .withMessage("Validation failed")
-    .satisfies(ex -> assertThat(ex.getErrors()).hasSize(2));
-
-// No exception
-assertThatCode(() -> service.create(validRequest))
-    .doesNotThrowAnyException();
-
-// ── Objects ───────────────────────────────────────────────────────────────
-assertThat(order)
-    .hasFieldOrPropertyWithValue("status", PENDING)
-    .satisfies(o -> {
-        assertThat(o.id()).isNotNull();
-        assertThat(o.createdAt()).isBeforeOrEqualTo(Instant.now());
-    });
-
-// ── SoftAssertions (collect all failures) ────────────────────────────────
-SoftAssertions.assertSoftly(softly -> {
-    softly.assertThat(order.id()).isNotNull();
-    softly.assertThat(order.status()).isEqualTo(PENDING);
-    softly.assertThat(order.total()).isPositive();
-    // All 3 checked, all failures reported
-});
-```
-
----
-
-## 4. Test Doubles – Mock vs Stub vs Spy vs Fake
-
-**Test double** *(đối tượng đóng thế — thuật ngữ chung cho mọi thứ được dùng thay cho phụ thuộc thật khi test)* là tên gọi bao trùm. Dưới nó có 5 "vai diễn" con: dummy, stub, mock, spy, fake — mỗi loại đóng thế theo một mức độ và mục đích khác nhau.
-
-> 💡 **Giải thích dễ hiểu — "test double" và 5 vai đóng thế (ví von đoàn làm phim):**
-> "Double" trong điện ảnh nghĩa là **diễn viên đóng thế** — thay cho diễn viên chính ở những cảnh không tiện dùng người thật. Trong test cũng vậy: ta thay phụ thuộc thật (database, dịch vụ mạng...) bằng "người đóng thế" cho nhanh, rẻ, ổn định. 5 loại đóng thế:
-> - **Dummy** *(vai quần chúng đứng làm nền)*: có mặt cho đủ chỗ nhưng không làm gì — chỉ để lấp một tham số bắt buộc mà test không dùng tới. Như diễn viên quần chúng đứng phía sau.
-> - **Stub** *(diễn viên chỉ thuộc vài câu thoại cố định)*: hỏi gì cũng đáp đúng câu đã được dặn, không hơn. Dùng để **cấp dữ liệu đầu vào** cho lớp đang test (ví dụ "khi hỏi đơn hàng 42 thì trả về đơn hàng này").
-> - **Mock** *(diễn viên đóng thế có người giám sát chấm điểm)*: cũng đáp lời thoại như stub, NHƯNG có người ghi lại "diễn viên đã được gọi mấy lần, làm đúng cảnh chưa" — dùng để **kiểm chứng hành vi** (`verify`). Điểm khác cốt lõi: stub trả lời để phục vụ test, mock còn bị soi lại xem có được gọi đúng không.
-> - **Spy** *(diễn viên thật nhưng gài camera theo dõi)*: dùng chính đối tượng thật, chỉ ghi đè vài chỗ và/hoặc ghi lại nó bị gọi ra sao. Hợp với code cũ khó tách phụ thuộc.
-> - **Fake** *(mô hình thu nhỏ dùng được thật)*: một bản cài đặt đơn giản nhưng CHẠY THẬT, chỉ đi đường tắt — ví dụ một repository lưu trong bộ nhớ (`HashMap`) thay cho database thật. Nhanh mà vẫn có logic thật, hợp cho integration test.
->
-> Cách nhớ nhanh sự khác nhau **stub vs mock**: cùng là "trả lời sẵn", nhưng nếu test của bạn kết thúc bằng câu hỏi *"nó có TRẢ VỀ đúng không?"* → đó là stub; nếu kết thúc bằng *"nó có ĐƯỢC GỌI đúng không?"* → đó là mock.
+Cái giá trên Java 21: để sửa bytecode, Mockito tự gắn một Java agent lúc chạy. Lab J27 ghi lại ở stderr:
 
 ```
-Test Double taxonomy (Martin Fowler):
-
-Dummy:   passed but never used (null, empty object)
-         → fill required parameters
-
-Stub:    returns canned responses, no verification
-         → control indirect inputs to unit under test
-
-Mock:    pre-programmed with expectations, verified after
-         → verify indirect outputs (what methods were called)
-
-Spy:     real object with selective override + optional verification
-         → partial mocking, legacy code
-
-Fake:    working implementation with shortcuts (in-memory DB)
-         → faster integration tests
-
-When to use what:
-  Unit tests: Mock/Stub (control all dependencies)
-  Integration tests: Fake (in-memory repo, embedded DB)
-  Component tests: Spy (test real service, mock external)
+Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. ...
+WARNING: A Java agent has been loaded dynamically (.../byte-buddy-agent-1.17.7.jar)
 ```
 
-```java
-// Dummy
-service.createOrder(request, null /* auditContext — unused */);
+Dòng thứ hai là cảnh báo của JDK 21 về agent nạp động ([JEP 451](https://openjdk.org/jeps/451)); một bản JDK sau sẽ chặn mặc định. Cách sửa theo [javadoc Mockito](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/Mockito.html) mục 0.3: khai báo Mockito làm `-javaagent` trong cấu hình Surefire.
 
-// Stub (via Mockito when-thenReturn)
-when(repo.findById(1L)).thenReturn(Optional.of(expectedOrder));
+<span id="4-test-doubles-mock-vs-stub-vs-spy-vs-fake"></span>
 
-// Fake: in-memory repository implementation
-class InMemoryOrderRepository implements OrderRepository {
-    private final Map<Long, Order> store = new ConcurrentHashMap<>();
-    private final AtomicLong idSeq = new AtomicLong(1);
+## 4. Mock, stub, spy hay fake
 
-    @Override
-    public Order save(Order order) {
-        var id = order.id() != null ? order.id() : idSeq.getAndIncrement();
-        var saved = order.withId(id);
-        store.put(id, saved);
-        return saved;
-    }
+| Loại | Là gì | Dùng khi |
+|---|---|---|
+| **Stub** | Trả dữ liệu dựng sẵn | Cần đầu vào cho code đang test |
+| **Mock** | Stub cộng kiểm lời gọi | Kết quả của hành vi là một lời gọi ra ngoài (gửi email, ghi sự kiện) |
+| **Spy** | Object thật, chặn một vài method | Code cũ khó tách |
+| **Fake** | Cài đặt đơn giản nhưng **chạy thật** (repository trong bộ nhớ, đồng hồ cố định) | Phụ thuộc có logic (lưu rồi đọc lại) mà mock thì phải stub từng bước |
 
-    @Override
-    public Optional<Order> findById(Long id) {
-        return Optional.ofNullable(store.get(id));
-    }
-}
-// Use in test:
-var repo = new InMemoryOrderRepository();
-var service = new OrderService(repo, eventPublisher);
+Lỗi phổ biến là **mock quá tay**: test stub mọi phụ thuộc và verify mọi lời gọi, nên nó chỉ kiểm rằng code gọi các method theo đúng thứ tự đã viết, không kiểm kết quả. Ưu tiên kiểm **kết quả** (giá trị trả về, trạng thái sau), dùng fake cho phụ thuộc có trạng thái, và chỉ mock biên ra ngoài hệ thống. Thời gian là một phụ thuộc: tiêm `Clock` và dùng `Clock.fixed(...)` trong test ([Date/Time §6](datetime.md#6-mui-gio-mac-inh-va-vi-sao-khong-nen-phu-thuoc-vao-no)).
+
+<span id="3-assertj-fluent-assertions"></span>
+
+## 5. AssertJ: thông báo lỗi đáng đọc
+
+Khi test fail, thông báo lỗi là thứ đầu tiên bạn đọc. Lab J27 so cùng một phép so sánh list sai:
+
+`assertEquals(List.of("a", "b", "c"), actual)` của JUnit cho **1** dòng:
+
+```
+expected: <[a, b, c]> but was: <[a, c, d]>
 ```
 
----
+`assertThat(actual).containsExactly("a", "b", "c")` của AssertJ cho **9** dòng, nói thẳng phần thiếu và phần thừa:
 
-## 5. Spring Test Slices
-
-**Test slice** *(lát cắt test — chỉ nạp MỘT tầng của ứng dụng Spring thay vì toàn bộ, để test nhanh và tập trung)*. Ví dụ `@WebMvcTest` chỉ dựng tầng web (controller), `@DataJpaTest` chỉ dựng tầng truy cập dữ liệu. Trong đó **MockMvc** *(công cụ giả lập gửi HTTP request tới controller mà không cần khởi động server thật)* và `@MockBean` *(thay một bean thật trong context Spring bằng một mock Mockito)* giúp cô lập tầng cần test.
-
-> 💡 **Giải thích dễ hiểu — test slice và unit test vs integration test:**
-> Hãy tưởng tượng ứng dụng như một **nhà hàng nhiều bộ phận**: quầy lễ tân (controller/web), bếp (service), kho nguyên liệu (repository/database).
-> - **Unit test** *(kiểm thử đơn vị)* là kiểm tra **một nhân viên đơn lẻ** trong phòng cách âm, mọi người xung quanh đều là diễn viên đóng thế (mock). Rất nhanh, chỉ ra chính xác ai sai — nhưng không đảm bảo cả nhóm phối hợp trơn tru.
-> - **Integration test** *(kiểm thử tích hợp)* là cho **nhiều bộ phận làm việc thật với nhau** (bếp gọi xuống kho thật), để bắt những lỗi chỉ lộ ra khi ráp lại — nhưng chậm hơn và khó khoanh vùng lỗi hơn.
-> - **Test slice** là giải pháp trung dung: thay vì mở cả nhà hàng (`@SpringBootTest` nạp toàn bộ, chậm), ta chỉ **bật đèn đúng một khu** — muốn thử quầy lễ tân thì chỉ dựng khu lễ tân (`@WebMvcTest`), bếp và kho thay bằng đóng thế. Nhờ đó test vừa gần thật vừa vẫn nhanh.
-
-### 5.1 @WebMvcTest – Controller Layer Only
-
-```java
-@WebMvcTest(OrderController.class)  // loads only web layer, no service/repo beans
-class OrderControllerTest {
-
-    @Autowired
-    private MockMvc mockMvc;
-
-    @MockBean   // replaces real bean in context with Mockito mock
-    private OrderService orderService;
-
-    @Autowired
-    private ObjectMapper objectMapper;
-
-    @Test
-    void createOrder_validRequest_returns201() throws Exception {
-        var request = new CreateOrderRequest(1L, List.of(item()));
-        var response = new OrderResponse(42L, PENDING, BigDecimal.TEN);
-
-        when(orderService.create(any())).thenReturn(response);
-
-        mockMvc.perform(
-            post("/api/orders")
-                .contentType(APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request))
-                .header("Authorization", "Bearer test-token")
-            )
-            .andExpect(status().isCreated())
-            .andExpect(header().string("Location", "/api/orders/42"))
-            .andExpect(jsonPath("$.id").value(42))
-            .andExpect(jsonPath("$.status").value("PENDING"))
-            .andExpect(content().contentType(APPLICATION_JSON));
-    }
-
-    @Test
-    void createOrder_invalidRequest_returns400() throws Exception {
-        var badRequest = new CreateOrderRequest(null, List.of()); // missing customerId
-
-        mockMvc.perform(
-            post("/api/orders")
-                .contentType(APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(badRequest))
-            )
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.errors").isArray());
-    }
-
-    @Test
-    void getOrder_notFound_returns404() throws Exception {
-        when(orderService.findOrder(999L))
-            .thenThrow(new OrderNotFoundException(999L));
-
-        mockMvc.perform(get("/api/orders/999"))
-            .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.message").value("Order 999 not found"));
-    }
-}
+```
+Expecting actual:
+  ["a", "c", "d"]
+to contain exactly (and in same order):
+  ["a", "b", "c"]
+but some elements were not found:
+  ["b"]
+and others were not expected:
+  ["d"]
 ```
 
-### 5.2 @DataJpaTest – Repository Layer Only
+Với list hàng trăm phần tử, khác biệt đó là vài giây thay vì vài phút dò bằng mắt. `SoftAssertions` gom nhiều kiểm tra và báo **tất cả** chỗ sai một lần: lab J27 có 3 kiểm tra sai và thông báo nêu đủ "3 failures", thay vì dừng ở cái đầu tiên.
 
-```java
-@DataJpaTest                         // loads only JPA, embedded H2 by default
-@AutoConfigureTestDatabase(replace = Replace.NONE)  // use real DB (Testcontainers)
-@Import(JpaAuditingConfig.class)     // import only what's needed
-class OrderRepositoryTest {
+<span id="5-spring-test-slices"></span>
+<span id="51-webmvctest-controller-layer-only"></span>
+<span id="52-datajpatest-repository-layer-only"></span>
+<span id="53-springboottest-full-integration"></span>
 
-    @Autowired
-    private TestEntityManager em;
+## 6. Test với Spring: slice, và cache context
 
-    @Autowired
-    private OrderRepository orderRepository;
+Spring Boot có các **test slice** chỉ dựng phần context cần thiết ([Spring Boot reference, Testing](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html)):
 
-    @Test
-    @Transactional
-    void findByCustomerIdAndStatus_returnsMatchingOrders() {
-        // Arrange: persist test data
-        var customer1 = em.persist(new Customer(null, "Alice"));
-        var order1 = em.persist(new Order(null, customer1.id(), PENDING, BigDecimal.TEN));
-        var order2 = em.persist(new Order(null, customer1.id(), SHIPPED, BigDecimal.valueOf(50)));
-        em.flush();
+| Annotation | Dựng gì | Ghi chú |
+|---|---|---|
+| `@WebMvcTest(OrderController.class)` | Một controller, MVC, `MockMvc` | Service thay bằng `@MockitoBean` |
+| `@DataJpaTest` | Entity, repository, `DataSource` | Mặc định: dùng database nhúng nếu có trên classpath, mỗi test **rollback** khi kết thúc |
+| `@SpringBootTest` | Cả ứng dụng | Chậm nhất; dùng cho test tích hợp thật |
 
-        // Act
-        var pendingOrders = orderRepository.findByCustomerIdAndStatus(customer1.id(), PENDING);
+Hai điều cần biết với `@DataJpaTest`:
 
-        // Assert
-        assertThat(pendingOrders).hasSize(1);
-        assertThat(pendingOrders.get(0).id()).isEqualTo(order1.id());
-    }
+- **Rollback che lỗi lúc commit.** Hibernate chỉ ghi xuống database khi flush (thường lúc commit). Test rollback có thể không bao giờ flush, nên vi phạm ràng buộc hay câu SQL sai không lộ ra. Gọi `entityManager.flush()` trong test, hoặc kiểm bằng một truy vấn sau đó. Lab J28 cho thấy chính cơ chế này theo chiều ngược lại: sửa entity mà không gọi `save()` vẫn được ghi lúc commit ([Spring Data JPA §8](../data/spring_data_jpa.md#8-dirty-checking-sua-ma-khong-goi-save)).
+- **Database nhúng (H2) không phải SQL Server.** Kiểu dữ liệu, collation, cú pháp phân trang và cách gửi tham số chuỗi đều khác (lab J12 về `nvarchar`, [JPA/Hibernate §7](../data/jpa_hibernate.md#7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi)). Test repository nên chạy với đúng loại database của production (mục 7).
 
-    @Test
-    void findTopRevenueCustomers_returnsCorrectProjection() {
-        // ... setup ...
-        var results = orderRepository.findTopRevenueCustomers(Pageable.ofSize(5));
-        assertThat(results).hasSize(5)
-            .extracting(RevenueProjection::totalRevenue)
-            .isSortedAccordingTo(Comparator.reverseOrder());
-    }
-}
-```
+**Cache context.** Spring [cache và dùng lại](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/caching.html) `ApplicationContext` cho mọi lớp test có **cùng cấu hình**, tối đa 32 context. Mỗi tổ hợp `@MockitoBean`, profile, thuộc tính khác nhau là một khóa cache khác, tức một lần khởi động context mới. Bộ test chậm thường không phải vì test chậm, mà vì mỗi lớp test khai báo một bộ mock hơi khác nhau. Gom cấu hình vào một lớp cơ sở hay annotation chung. (Lab chưa đo thời gian khởi động context.)
 
-### 5.3 @SpringBootTest – Full Integration
+<span id="6-testcontainers-integration-testing"></span>
+<span id="61-database-integration"></span>
+<span id="62-multi-container-tests"></span>
+<span id="63-reusable-base-test-class"></span>
 
-```java
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("test")
-class OrderApiIntegrationTest {
+## 7. Testcontainers: database thật trong test
 
-    @Autowired
-    private TestRestTemplate restTemplate;
-
-    @Autowired
-    private OrderRepository orderRepository;
-
-    @LocalServerPort
-    private int port;
-
-    @BeforeEach
-    void setUp() {
-        orderRepository.deleteAll();
-    }
-
-    @Test
-    void fullOrderFlow_createConfirmShip_success() {
-        // Create
-        var createRequest = new CreateOrderRequest(1L, List.of(item("SKU-001", 2)));
-        var createResponse = restTemplate.postForEntity(
-            "/api/orders", createRequest, OrderResponse.class);
-        assertEquals(HttpStatus.CREATED, createResponse.getStatusCode());
-        var orderId = createResponse.getBody().id();
-
-        // Confirm
-        var confirmResponse = restTemplate.postForEntity(
-            "/api/orders/{id}/confirm", null, OrderResponse.class, orderId);
-        assertEquals(HttpStatus.OK, confirmResponse.getStatusCode());
-        assertEquals(CONFIRMED, confirmResponse.getBody().status());
-
-        // Verify in DB
-        var dbOrder = orderRepository.findById(orderId).orElseThrow();
-        assertEquals(CONFIRMED, dbOrder.status());
-    }
-}
-```
-
----
-
-## 6. Testcontainers – Integration Testing
-
-### 6.1 Database Integration
+[Testcontainers](https://java.testcontainers.org/modules/databases/mssqlserver/) khởi động một container (SQL Server, Kafka, Redis) cho test và dọn nó khi xong. Với Spring Boot, `@ServiceConnection` tự nối `DataSource` vào container ([Spring Boot reference, Testcontainers](https://docs.spring.io/spring-boot/reference/testing/testcontainers.html)):
 
 ```java
 @SpringBootTest
 @Testcontainers
-class OrderRepositoryIntegrationTest {
-
-    @Container
-    static final PostgreSQLContainer<?> postgres =
-        new PostgreSQLContainer<>("postgres:15-alpine")
-            .withDatabaseName("testdb")
-            .withUsername("test")
-            .withPassword("test");
-
-    @DynamicPropertySource
-    static void configureProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-    }
-
-    @Autowired
-    private OrderRepository orderRepository;
-
-    @Test
-    void save_andRetrieve_order() {
-        var order = new Order(null, 1L, PENDING, BigDecimal.TEN);
-        var saved = orderRepository.save(order);
-        var found = orderRepository.findById(saved.id());
-
-        assertThat(found).isPresent()
-            .get()
-            .satisfies(o -> {
-                assertThat(o.customerId()).isEqualTo(1L);
-                assertThat(o.status()).isEqualTo(PENDING);
-            });
-    }
-}
-
-// Spring Boot 3.1+ @ServiceConnection (auto-configures datasource):
-@SpringBootTest
-@Testcontainers
-class ModernTestcontainersTest {
-
+class OrderRepositoryIT {
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer<?> postgres =
-        new PostgreSQLContainer<>("postgres:15");
-
-    // No @DynamicPropertySource needed — @ServiceConnection handles it!
+    static MSSQLServerContainer db = new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04").acceptLicense();
 }
 ```
 
-### 6.2 Multi-container Tests
+Dùng **đúng image và phiên bản** của production. Khởi động SQL Server mất vài giây tới vài chục giây, nên dùng chung một container cho cả bộ test: một lớp cơ sở có field `static` khởi động một lần (mẫu "singleton container"). Nhiều container (database cộng Kafka) thì khởi động song song. Lab của topic này không chạy Testcontainers (nó cần Docker bên trong container build); nó chạy SQL Server trực tiếp bằng `run_db_lab.py`, cùng ý tưởng: kiểm với database thật.
 
-```java
-@SpringBootTest
-@Testcontainers
-class FullStackIntegrationTest {
+<span id="72-test-naming-structure"></span>
 
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15");
+## 8. Đặt tên và cấu trúc một test
 
-    @Container
-    @ServiceConnection
-    static final RedisContainer redis = new RedisContainer("redis:7-alpine");
+- **Tên nói hành vi:** `refundFailsWhenOrderIsAlreadyShipped`, không phải `testRefund2`. Báo cáo fail khi đó tự giải thích.
+- **Ba phần:** chuẩn bị (given), hành động (when), kiểm (then). Một hành vi cho mỗi test.
+- **Dữ liệu tối thiểu:** chỉ những field ảnh hưởng tới hành vi; phần còn lại dựng bằng một builder hay factory dùng chung, để người đọc thấy ngay dữ liệu nào quan trọng.
 
-    @Container
-    static final KafkaContainer kafka =
-        new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.4.0"));
+<span id="73-common-anti-patterns"></span>
 
-    @DynamicPropertySource
-    static void kafkaProps(DynamicPropertyRegistry reg) {
-        reg.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
-    }
+## 9. Những thói quen làm test mất tin cậy
 
-    // Tests use real Postgres + Redis + Kafka
-}
+| Thói quen | Hậu quả | Thay bằng |
+|---|---|---|
+| Chia sẻ trạng thái `static` giữa các test | Pass hay fail tùy thứ tự (lab J27) | Dựng lại trạng thái trong `@BeforeEach` |
+| `Thread.sleep` để chờ việc bất đồng bộ | Chậm, và vẫn fail trên máy CI chậm | Chờ có điều kiện (Awaitility), hoặc gọi đồng bộ trong test |
+| Dùng `LocalDate.now()` trong code nghiệp vụ | Test hỏng vào ngày cuối tháng hay cuối năm | Tiêm `Clock` |
+| Mock mọi thứ, verify mọi lời gọi | Test gãy khi refactor, không kiểm kết quả | Kiểm kết quả; fake cho phụ thuộc có trạng thái |
+| Test repository trên H2 cho database SQL Server | Pass trong test, lỗi trên production | Testcontainers với image của production |
+| `lenient()` cho cả lớp để tắt strict stubs | Stub thừa che lỗi | Đặt stub trong đúng test dùng nó |
+
+<span id="74-test-coverage-mutation-testing"></span>
+
+## 10. Coverage và mutation testing
+
+**Coverage** ([JaCoCo](https://www.eclemma.org/jacoco/)) đo dòng và nhánh nào **đã chạy** trong lúc test. Nó cho biết code nào **chắc chắn chưa** được kiểm, nhưng không cho biết code đã chạy có được **kiểm** hay không: một test gọi hàm mà không assert gì vẫn làm coverage 100%.
+
+**Mutation testing** ([PIT](https://pitest.org/)) sửa code một cách có chủ đích (đổi `>` thành `>=`, xóa một lời gọi, trả `null`) rồi chạy lại test. Bộ test tốt phải fail với mỗi bản sửa ("giết" mutant). Mutant sống sót chỉ ra chỗ có code chạy mà không bị kiểm. Mutation testing chậm, nên chạy cho phần nghiệp vụ quan trọng (tính tiền, phân quyền), không cho toàn bộ dự án. (Lab chưa chạy JaCoCo hay PIT.)
+
+## 11. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Instance mới cho mỗi test method | JUnit User Guide (test instance lifecycle) | Field thường không rò giữa các test (lab J27: 3 instance) | Muốn chia sẻ phải dùng `static` hoặc `PER_CLASS`, và đó là chỗ rò |
+| Thứ tự tất định nhưng không hiển nhiên | JUnit User Guide (test execution order) | Chạy lại được; không ai dựa vào thứ tự trong file | Test phụ thuộc thứ tự vẫn có thể "tình cờ" pass (lab J27) |
+| Mock trả rỗng thay vì `null` | Javadoc Mockito (`RETURNS_DEFAULTS`) | Ít `NullPointerException` vô nghĩa | Test có thể đi nhánh "không có dữ liệu" mà không ai biết (lab J27) |
+| Strict stubs trong `MockitoExtension` | Javadoc Mockito (`Strictness`) | Bắt stub thừa và tham số sai (lab J27) | Test fail vì lý do "không liên quan" lúc đầu khó hiểu |
+| Mock maker inline mặc định | Mockito 5 release notes, javadoc mục 0.3 | Mock được lớp `final`, `static` (lab J27) | Tự gắn agent, JDK 21 cảnh báo (lab J27), JDK sau sẽ chặn |
+| `@DataJpaTest` rollback mỗi test | Spring Boot reference | Test độc lập, không phải dọn dữ liệu | Không flush thì không thấy lỗi lúc commit |
+| Cache context theo cấu hình | Spring Framework reference | Context dựng một lần cho nhiều lớp test | Cấu hình khác nhau một chút là một context mới |
+
+## 12. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Test pass khi chạy riêng, fail khi chạy cả bộ (hoặc ngược lại) | Trạng thái `static` dùng chung, thứ tự chạy | Chạy với `MethodOrderer$Random` vài lần |
+| `UnnecessaryStubbingException` | Stub không được dùng, hoặc code gọi với tham số khác | Đọc dòng stub trong thông báo; so tham số thật |
+| Test xanh nhưng bug lọt qua | Mock trả rỗng, code đi nhánh "không có dữ liệu"; không assert kết quả | Mutation testing; thêm assert trên kết quả |
+| Cảnh báo `A Java agent has been loaded dynamically` | Mockito tự gắn agent trên JDK 21 | Cấu hình Mockito làm `-javaagent` trong Surefire |
+| Bộ test Spring chạy rất chậm | Nhiều cấu hình context khác nhau, mỗi cái khởi động lại | Đếm số lần context khởi động trong log; gom `@MockitoBean` |
+| Repository pass test trên H2, lỗi trên SQL Server | Khác biệt SQL và kiểu dữ liệu | Chạy cùng test với Testcontainers |
+| Test liên quan thời gian fail vào cuối tháng hoặc cuối năm | Gọi `now()` trực tiếp | Tiêm `Clock`, test với `Clock.fixed` |
+
+## 13. Tự giải thích theo Feynman
+
+1. Lab J27 cho thấy 3 test có 3 instance khác nhau của lớp test. Điều đó bảo vệ bạn khỏi lỗi gì, và vì sao field `static` thì không được bảo vệ?
+2. Thứ tự mặc định của lab là `b > c > a`, và nó giống nhau ở hai lần chạy. Vì sao JUnit không chạy theo thứ tự tên cho dễ đoán?
+3. Một test dùng mock repository chưa stub `findAll()`, và test vẫn pass. Mock đã trả gì, và test có thể đã bỏ sót điều gì?
+4. Vì sao strict stubs làm test fail khi một stub không được dùng, dù kết quả của test vẫn đúng?
+5. Một repository có truy vấn phân trang chạy đúng trong `@DataJpaTest` với H2 nhưng lỗi trên production SQL Server. Kể hai lý do có thể, và cách để bộ test bắt được lỗi này.
+
+??? note "Đáp án"
+    1. Field thường của lớp test bắt đầu mới ở mỗi test, nên một test không thể để lại dữ liệu cho test khác qua field (lab J27: `counter` lớn nhất là 1). Field `static` thuộc về lớp, không thuộc instance, nên nó sống qua mọi test của lớp; dữ liệu một test để lại làm test khác pass hay fail tùy thứ tự.
+    2. Nếu chạy theo tên, người viết sẽ vô tình dựa vào thứ tự đó (đặt tên `a_`, `b_` để "setup" trước). Thứ tự cố ý không hiển nhiên nhưng tất định thì vẫn chạy lại được khi điều tra, mà không ai có lý do để dựa vào nó. Lab J27: test phụ thuộc thứ tự pass theo tên, fail theo thứ tự ngược.
+    3. Mock trả list rỗng (lab J27). Code có thể đã đi nhánh "không có dữ liệu" và trả kết quả rỗng; nếu test không kiểm chính xác kết quả với dữ liệu thật, nhánh chính không hề được kiểm.
+    4. Stub không dùng nghĩa là test không còn kiểm điều người viết nghĩ: hoặc code đã đổi và không gọi phụ thuộc đó nữa, hoặc code gọi với tham số khác (lab J27: gọi `"B"` khi stub `"A"`, lời gọi trả 0). Strict stubs biến sự lệch đó thành một lần fail rõ ràng.
+    5. (a) Cú pháp phân trang và câu SQL của dialect H2 khác SQL Server (`OFFSET ... FETCH`, `TOP`), hoặc một hàm chỉ H2 có. (b) Kiểu dữ liệu và cách gửi tham số khác: chuỗi gửi dạng `nvarchar` làm mất index trên cột `varchar` của SQL Server (lab J12, L17). Cách bắt: chạy test repository trên SQL Server thật bằng Testcontainers với image của production.
+
+**Sau khi đối chiếu:** viết lại câu trả lời mà bạn đã sai bằng lời của mình, kèm một ví dụ code nhỏ của riêng bạn.
+
+## 14. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-25-r16`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J27
 ```
 
-### 6.3 Reusable Base Test Class
+Runner build `docs/java/labs/libapp` bằng Maven rồi chạy `lab.TestLab`. Chương trình dùng JUnit Platform Launcher để chạy các lớp trong `lab.tests` (thứ tự theo tên, ngược tên, mặc định hai lần; vòng đời; strict stubs; tham số hóa) và in kết quả từng test; rồi in giá trị mặc định của mock, kết quả mock lớp `final`, và hai thông báo lỗi của JUnit và AssertJ. Stderr của JVM được lưu để thấy cảnh báo agent.
 
-```java
-@SpringBootTest(webEnvironment = RANDOM_PORT)
-@ActiveProfiles("integration-test")
-@Testcontainers
-abstract class AbstractIntegrationTest {
+Tự thử thêm (chưa chạy trong lab): chạy `OrderDependentTests` với `MethodOrderer$Random` vài lần; thêm Mockito làm `-javaagent` và xác nhận cảnh báo biến mất; chạy một `@DataJpaTest` với Testcontainers trên máy có Docker.
 
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer<?> postgres =
-        new PostgreSQLContainer<>("postgres:15-alpine");
+!!! note "Java 11 khác gì"
+    JUnit 6 cần Java 17 ([User Guide](https://docs.junit.org/current/user-guide/)), nên dự án Java 11 dùng JUnit 5.x, với cùng API Jupiter, cùng vòng đời và cùng quy tắc thứ tự. Mockito 5 cần Java 11 (Mockito 4 còn chạy trên Java 8); trên Java 11 không có cảnh báo agent nạp động (JEP 451 là của JDK 21). Spring Boot 2.x dùng `@MockBean` thay cho `@MockitoBean`. Lab J27 chỉ chạy trên JDK 21.
 
-    @Container
-    @ServiceConnection
-    static final RedisContainer redis = new RedisContainer("redis:7-alpine");
+<span id="ghi-chu-keywords-tiep-theo"></span>
 
-    // Container is started ONCE (static) and shared across all subclass tests
-    // JUnit5 lifecycle: @Container on static field = once per class hierarchy
-}
+## 15. Học tiếp
 
-// Concrete test:
-class OrderServiceIntegrationTest extends AbstractIntegrationTest {
-    @Autowired OrderService orderService;
-
-    @Test
-    void test() { /* uses real Postgres + Redis */ }
-}
-```
-
----
-
-## 7. Test Strategy & Best Practices
-
-### 7.1 Test Pyramid
-
-```
-                     ┌────────────┐
-                     │   E2E/UI   │  few, slow, flaky
-                     │   (Selenium│  but high confidence
-                     └─────┬──────┘
-               ┌───────────┴──────────┐
-               │  Integration Tests   │  some, medium speed
-               │  (@SpringBootTest    │  real DB/broker
-               │   Testcontainers)    │
-               └──────────┬───────────┘
-          ┌────────────────┴───────────────┐
-          │         Unit Tests             │  many, fast, isolated
-          │  (@ExtendWith(Mockito), JUnit)  │  all dependencies mocked
-          └────────────────────────────────┘
-
-Rule of thumb: 70% unit / 20% integration / 10% E2E
-```
-
-### 7.2 Test Naming & Structure
-
-```java
-// Naming: method_condition_expectation
-// or: should_doX_when_conditionY
-
-@Test
-void createOrder_withNullRequest_throwsIllegalArgument() { }
-
-@Test
-void getOrderTotal_withBulkDiscount_appliesCorrectPercentage() { }
-
-// Given-When-Then (BDD style) inside each test:
-@Test
-void applyVoucher_validCode_deductsFromTotal() {
-    // Given
-    var order = orderWithTotal(BigDecimal.valueOf(100));
-    var voucher = new Voucher("SAVE10", DiscountType.PERCENT, BigDecimal.TEN);
-
-    // When
-    var discountedOrder = orderService.applyVoucher(order, voucher);
-
-    // Then
-    assertThat(discountedOrder.total()).isEqualByComparingTo("90.00");
-}
-```
-
-### 7.3 Common Anti-patterns
-
-```java
-// ❌ Anti-pattern 1: Testing implementation, not behavior
-verify(userMapper, times(1)).toEntity(any());  // testing HOW, not WHAT
-
-// ✅ Test the outcome:
-assertThat(savedUser.email()).isEqualTo(request.email());
-
-// ❌ Anti-pattern 2: Over-mocking (mock everything including simple objects)
-when(mockUser.getEmail()).thenReturn("test@example.com");  // just create real User
-
-// ✅ Use real objects for simple value objects:
-var user = new User(1L, "test@example.com");
-
-// ❌ Anti-pattern 3: Non-deterministic tests
-var timestamp = System.currentTimeMillis();  // flaky! depends on system time
-
-// ✅ Use fixed clock:
-var clock = Clock.fixed(Instant.parse("2024-01-01T00:00:00Z"), UTC);
-var service = new OrderService(repo, clock);
-
-// ❌ Anti-pattern 4: Large test with too many assertions (hard to debug)
-// ✅ One test = one behavior. Multiple fine-grained tests
-
-// ❌ Anti-pattern 5: Test database state leaking between tests
-// ✅ @Transactional on test or @BeforeEach cleanup
-
-// ❌ Anti-pattern 6: Asserting on toString() or hashCode()
-// ✅ Assert on actual domain fields
-
-// ❌ Anti-pattern 7: Mocking third-party types you don't own
-when(mockHttpResponse.getStatusCode()).thenReturn(200);  // mock HttpResponse
-// ✅ Use WireMock or wrap third-party in your own interface
-```
-
-### 7.4 Test Coverage & Mutation Testing
-
-```xml
-<!-- JaCoCo: line/branch coverage -->
-<plugin>
-  <groupId>org.jacoco</groupId>
-  <artifactId>jacoco-maven-plugin</artifactId>
-  <executions>
-    <execution>
-      <goals><goal>prepare-agent</goal></goals>
-    </execution>
-    <execution>
-      <id>report</id>
-      <phase>test</phase>
-      <goals><goal>report</goal></goals>
-    </execution>
-    <execution>
-      <id>check</id>
-      <goals><goal>check</goal></goals>
-      <configuration>
-        <rules>
-          <rule>
-            <element>PACKAGE</element>
-            <limits>
-              <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>0.80</minimum></limit>
-              <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>0.75</minimum></limit>
-            </limits>
-          </rule>
-        </rules>
-      </configuration>
-    </execution>
-  </executions>
-</plugin>
-
-<!-- PITest: mutation testing (better than coverage) -->
-<plugin>
-  <groupId>org.pitest</groupId>
-  <artifactId>pitest-maven</artifactId>
-  <configuration>
-    <mutationThreshold>75</mutationThreshold>
-    <targetClasses><param>com.example.order.*</param></targetClasses>
-  </configuration>
-</plugin>
-```
-
----
-
-## Ghi chú – Keywords tiếp theo
-
-- **Testing Patterns**: Test Data Builder, Object Mother, Test Fixtures, BDD (Cucumber/Given-When-Then)
-- **Keywords**: JUnit 5 Extension API, Mockito strict stubbing, ArgumentCaptor, @Captor, InOrder verification, MockedStatic, MockedConstruction, AssertJ SoftAssertions, @WebMvcTest MockMvc, @DataJpaTest TestEntityManager, @DataRedisTest, @JsonTest, Testcontainers @ServiceConnection, WireMock (HTTP stubbing), ArchUnit (architecture tests), Mutation testing (PITest), JaCoCo coverage
+- [Spring Data JPA](../data/spring_data_jpa.md): những gì test repository cần kiểm.
+- [Errors](errors.md): `AssertionError` và lỗi bị nuốt trong executor.
+- [Date/Time](datetime.md): `Clock` để test logic thời gian.

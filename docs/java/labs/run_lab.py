@@ -31,6 +31,10 @@ the parsed numbers and `checks` (True = what the docs state was observed).
   J23 java.time: DST gap/overlap, Period vs Duration, YYYY, shared SimpleDateFormat, default zone, historical offsets
   J24 I/O: buffering, unflushed writers, leaked file handles under a 128-file limit, direct memory limit,
       deserialization filter; default charset and file-name encoding on JDK 11 vs 21 (java11/CharsetLab.java)
+  J25 errors: OOM kinds and messages, G1 humongous waste, the JVM after OOM, ExitOnOutOfMemoryError, heap dump,
+      failed static initializers, errors swallowed by executors, StackOverflowError depth, NoSuchMethodError (linkage/)
+  J26 logging (libapp/, Maven): default config, cost of disabled statements, stack traces, AsyncAppender drops, MDC
+  J27 testing (libapp/, Maven): order-dependent tests, test instances, strict stubs, mock defaults, final classes, messages
 
 Timings are single-machine wall-clock numbers without JMH: read them as ratios and orders of
 magnitude, not as benchmarks. Counts (bytes allocated, lost updates, bins, pauses) are the
@@ -58,6 +62,9 @@ JAVA11_DIR = HERE / "java11"      # programs that must also compile on JDK 11
 JDK21 = "eclipse-temurin:21-jdk"
 JDK11 = "eclipse-temurin:11-jdk"
 LIMITS = ["--cpus=2", "--memory=2g"]
+LIBAPP_DIR = HERE / "libapp"       # J26 logging, J27 testing: a Maven project (versions managed by Spring Boot 4.2.1)
+BUILD_IMAGE = "maven:3.9-eclipse-temurin-21"
+M2_VOLUME = "sk-java-lab-m2"       # shared with run_db_lab.py
 
 
 def docker(args, timeout=900):
@@ -692,9 +699,167 @@ def j24():
     return res
 
 
+LINKAGE_DIR = HERE / "linkage"      # J25: Greeter v1/v2 and an App compiled against v2
+
+
+def j25():
+    """Errors: OOM kinds and their messages (heap with humongous vs small chunks, gc_overhead attempt on Parallel and G1,
+    metaspace, array, native threads under a pids limit), the JVM after a worker's OOM, ExitOnOutOfMemoryError,
+    heap dump, ExceptionInInitializerError then NoClassDefFoundError, errors swallowed by submit/runAsync,
+    StackOverflowError depth, NoSuchMethodError from a library version mismatch."""
+    script = ("cd /tmp/c && "
+              "java -Xmx32m ErrorLab heap 1024; java -Xmx32m ErrorLab heap 256; java -XX:+UseParallelGC -Xmx32m ErrorLab heap 1024; "
+              "java -XX:+UseParallelGC -Xmx64m ErrorLab gc_overhead; java -XX:+UseG1GC -Xmx64m ErrorLab gc_overhead; "
+              "java -XX:MaxMetaspaceSize=32m ErrorLab metaspace; java -Xmx256m ErrorLab array; java -Xmx64m ErrorLab survive; "
+              "java -Xmx32m -XX:+ExitOnOutOfMemoryError ErrorLab heap 1024 >/dev/null 2>&1; echo \"exit_on_oom|exit=$?\"; "
+              "java -Xmx32m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/d.hprof ErrorLab heap 1024 >/dev/null 2>&1; "
+              "echo \"heap_dump|bytes=$(stat -c %s /tmp/d.hprof 2>/dev/null || echo 0)\"; "
+              "java ErrorLab init; java ErrorLab executor; java ErrorLab soe | sed 's/^soe|/soe|xss=default|/'; "
+              "java -Xss256k ErrorLab soe | sed 's/^soe|/soe|xss=256k|/'")
+    r = run_java(JDK21, script)
+    out = r["stdout"]
+    mount = f"{JAVA_DIR.as_posix()}:/lab:ro"
+    tcmd = ["run", "--rm", *LIMITS, "--pids-limit=200", "-v", mount, "-w", "/lab", JDK21, "sh", "-c",
+            "mkdir -p /tmp/c && javac -nowarn -d /tmp/c ErrorLab.java && java -cp /tmp/c ErrorLab threads"]
+    tc, tout, terr = docker(tcmd, 300)
+    lmount = f"{LINKAGE_DIR.as_posix()}:/link:ro"
+    lcmd = ["run", "--rm", *LIMITS, "-v", lmount, "-w", "/link", JDK21, "sh", "-c",
+            "mkdir -p /tmp/v1 /tmp/v2 /tmp/app && javac -d /tmp/v1 v1/Greeter.java && javac -d /tmp/v2 v2/Greeter.java && "
+            "javac -cp /tmp/v2 -d /tmp/app app/App.java && "
+            "echo @@v2 && java -cp /tmp/app:/tmp/v2 App; echo @@v1 && java -cp /tmp/app:/tmp/v1 App; echo @@none && java -cp /tmp/app App"]
+    lc, lout, lerr = docker(lcmd, 300)
+    link = {}
+    for part in lout.split("@@")[1:]:
+        tag, _, body = part.partition("\n")
+        link[tag.strip()] = kv_lines(body, "linkage")
+    ooms = kv_lines(out, "oom")
+    heaps = [x for x in ooms if x.get("kind") == "heap"]
+    g1_1m, g1_256k, par_1m = (heaps + [{}, {}, {}])[:3]
+    kind = lambda k: [x for x in ooms if x.get("kind") == k]
+    g = lambda k: (kv_lines(out, k) or [{}])[0]
+    thr = (kv_lines(tout, "oom") or [{}])[0]
+    soe = {x.get("xss"): x for x in kv_lines(out, "soe") if "depth" in x}
+    step = lambda tag, st: next((x for x in link.get(tag, []) if x.get("step") == st), {})
+    res = {"run": r, "oom": ooms, "survive": g("survive"), "exit_on_oom": g("exit_on_oom"), "heap_dump": g("heap_dump"),
+           "init": g("init"), "executor": g("executor"), "soe": kv_lines(out, "soe"),
+           "threads": {"command": "docker " + " ".join(tcmd), "exit": tc, "result": thr, "stderr": terr[-800:]},
+           "linkage": {"command": "docker " + " ".join(lcmd), "exit": lc, "cases": link, "stderr": lerr[-800:]},
+           "checks": {
+               "g1_humongous_1mb_chunks_fill_under_60_percent": g1_1m.get("kb_before_error", 10**9) < 0.6 * g1_1m.get("max_heap_kb", 0),
+               "smaller_chunks_fill_more_of_g1_heap": g1_256k.get("kb_before_error", 0) > g1_1m.get("kb_before_error", 10**9),
+               "parallel_gc_fills_over_80_percent_with_1mb_chunks": par_1m.get("kb_before_error", 0) > 0.8 * par_1m.get("max_heap_kb", 10**9),
+               "gc_overhead_attempts_end_in_java_heap_space": len(kind("gc_overhead")) == 2 and all("Java heap space" in x.get("error", "") for x in kind("gc_overhead")),
+               "metaspace_oom_message": any("Metaspace" in x.get("error", "") for x in kind("metaspace")),
+               "array_limit_message": any("Requested array size exceeds VM limit" in x.get("error", "") for x in kind("array")),
+               "native_thread_oom_under_pids_limit": "unable to create native thread" in thr.get("error", ""),
+               "jvm_survives_worker_oom": g("survive").get("worker_alive") == "false" and g("survive").get("main_allocated_8mb_after") == "true",
+               "exit_on_oom_exits_with_3": g("exit_on_oom").get("exit") == 3,
+               "heap_dump_written": g("heap_dump").get("bytes", 0) > 1_000_000,
+               "failed_static_init_then_noclassdeffound": "ExceptionInInitializerError" in g("init").get("first_access", "")
+                   and "NoClassDefFoundError:Could not initialize class" in g("init").get("second_access", ""),
+               "submit_and_runAsync_swallow_errors_execute_does_not": g("executor").get("uncaught_after_submit") == 0
+                   and g("executor").get("uncaught_after_execute") == 1 and g("executor").get("uncaught_after_runAsync") == 0,
+               "smaller_stack_lower_depth": soe.get("256k", {}).get("depth", 10**9) < soe.get("default", {}).get("depth", 0),
+               "nosuchmethod_only_when_the_call_runs": step("v1", "hello").get("value") == "hello_from_v1" and "NoSuchMethodError" in step("v1", "hi").get("error", ""),
+               "missing_class_is_noclassdeffound_forname_is_cnfe": "NoClassDefFoundError" in step("none", "hello").get("error", "")
+                   and step("none", "forName").get("error") == "ClassNotFoundException",
+               "v2_runs_cleanly": step("v2", "hi").get("value") == "hi_from_v2"},
+           "claim": "Each Error kind has its own message and cause; the JVM keeps running after OOM unless told to exit; linkage errors appear at first use"}
+    return res
+
+
+_LIBAPP = {}
+
+
+def libapp_output():
+    """Build libapp once per runner invocation (Maven, cached dependencies) and run LogLab and TestLab."""
+    if "result" in _LIBAPP:
+        return _LIBAPP["result"]
+    mount = f"{LIBAPP_DIR.as_posix()}:/src:ro"
+    script = ("cp -r /src /tmp/app && cd /tmp/app && "
+              "mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; "
+              "CP='target/classes:target/dependency/*'; "
+              "echo @@J26; java -cp \"$CP\" lab.LogLab; echo @@J27; java -cp \"$CP\" lab.TestLab 2>/tmp/j27.err; echo @@J27ERR; cat /tmp/j27.err")
+    cmd = ["run", "--rm", *LIMITS, "-v", f"{M2_VOLUME}:/root/.m2", "-v", mount, BUILD_IMAGE, "sh", "-c", script]
+    code, out, err = docker(cmd, 1800)
+    parts = {}
+    for chunk in out.split("@@")[1:]:
+        tag, _, body = chunk.partition("\n")
+        parts[tag.strip()] = body
+    _LIBAPP["result"] = {"command": "docker " + " ".join(cmd), "exit": code, "parts": parts, "stderr": err[-3000:],
+                         "image": docker(["image", "inspect", "--format", "{{index .RepoDigests 0}}", BUILD_IMAGE])[1].strip()}
+    return _LIBAPP["result"]
+
+
+def j26():
+    """Logging (SLF4J 2.0.20, Logback 1.6.8): default config without logback.xml, cost of disabled DEBUG statements four ways,
+    which calls keep the stack trace, AsyncAppender dropping INFO in front of a slow appender, MDC across pools and virtual threads."""
+    lib = libapp_output()
+    out = lib["parts"].get("J26", "")
+    g = lambda k: (kv_lines(out, k) or [{}])[0]
+    dd = [x for x in kv_lines(out, "disabled_debug") if x["round"] > 0]
+    asy = {x["config"]: x for x in kv_lines(out, "async")}
+    ex, mdc, dc = g("exception_logging"), g("mdc"), g("default_config")
+    res = {"build": {k: v for k, v in lib.items() if k != "parts"}, "stdout": out, "default_config": dc, "disabled_debug": kv_lines(out, "disabled_debug"),
+           "exception_logging": ex, "async": asy, "mdc": mdc,
+           "checks": {
+               "no_config_means_debug_to_console": dc.get("root_level") == "DEBUG" and dc.get("appenders") == "ConsoleAppender",
+               "concat_allocates_even_when_disabled": bool(dd) and all(x["concat_bytes"] > 10 * x["calls"] for x in dd),
+               "guard_allocates_nothing": bool(dd) and all(x["guarded_bytes"] < 10_000 for x in dd),
+               "placeholders_allocate_less_than_concat": bool(dd) and all(x["placeholders_bytes"] < x["concat_bytes"] for x in dd),
+               "throwable_last_arg_keeps_stack_trace": ex.get("throwable_last_arg_has_stack_trace") == "true" and ex.get("concatenated_has_stack_trace") == "false"
+                   and ex.get("message_only_has_stack_trace") == "false",
+               "default_async_drops_info_keeps_warn": asy.get("default", {}).get("info_written", 2000) < 2000 and asy.get("default", {}).get("warn_written") == 20,
+               "threshold_0_keeps_all_but_blocks_caller": asy.get("discardingThreshold0", {}).get("info_written") == 2000
+                   and asy.get("discardingThreshold0", {}).get("caller_ms", 0) > 5 * max(asy.get("default", {}).get("caller_ms", 1), 1),
+               "never_block_does_not_block_caller_and_drops_info": asy.get("neverBlock", {}).get("caller_ms", 10**9) < 100
+                   and asy.get("neverBlock", {}).get("info_written", 2000) < 2000,
+               "fluent_suppliers_allocate_unlike_guard": bool(dd) and all(x["fluent_supplier_bytes"] > 100_000 and x["guarded_bytes"] < 10_000 for x in dd),
+               "mdc_not_in_pool_thread": mdc.get("in_pool_thread") == "null",
+               "mdc_leaks_to_next_task_when_not_cleared": mdc.get("leaked_to_next_task") == "alice",
+               "mdc_not_inherited_by_virtual_thread": mdc.get("in_virtual_thread") == "null",
+               "explicit_copy_propagates": mdc.get("copied_explicitly") == "r-1"},
+           "claim": "Disabled log statements still cost what their arguments cost; AsyncAppender trades INFO events for latency; MDC is thread-local"}
+    return res
+
+
+def j27():
+    """Testing (JUnit 6.1.3, Mockito 5.24.0, AssertJ 3.27.7) via the JUnit Platform Launcher: order-dependent tests, instance per method,
+    strict stubs, parameterized executions, mock defaults, mocking a final class, failure messages, Mockito's self-attach warning."""
+    lib = libapp_output()
+    out, err = lib["parts"].get("J27", ""), lib["parts"].get("J27ERR", "")
+    orders = kv_lines(out, "order")
+    byname = next((x for x in orders if "method_name_order" in x), {})
+    rev = next((x for x in orders if "reverse_order" in x), {})
+    dflt = next((x for x in orders if "default_run1" in x), {})
+    g = lambda k: (kv_lines(out, k) or [{}])[0]
+    life, ss, par, md, mf, am = (g(k) for k in ("lifecycle", "strict_stubs", "parameterized", "mock_defaults", "mock_final", "assert_messages"))
+    msg = lambda tag: next((l.split("@@", 2)[2] for l in out.splitlines() if l.startswith(f"@@{tag}@@")), "")
+    res = {"build": {k: v for k, v in lib.items() if k != "parts"}, "stdout": out, "stderr": err[-3000:], "order": orders, "lifecycle": life,
+           "strict_stubs": ss, "parameterized": par, "mock_defaults": md, "mock_final": mf, "assert_messages": am,
+           "junit_message": msg("junit_message"), "assertj_message": msg("assertj_message"),
+           "checks": {
+               "order_dependent_test_passes_in_name_order": byname.get("b_seesOneItem", "").startswith("SUCCESSFUL"),
+               "order_dependent_test_fails_in_reverse_order": rev.get("b_seesOneItem", "").startswith("FAILED"),
+               "default_order_is_repeatable": dflt.get("default_repeatable") == "true",
+               "new_instance_per_test_method": life.get("distinct_instances") == life.get("tests") == 3 and life.get("max_counter") == 1,
+               "unused_stub_fails": "UnnecessaryStubbingException" in ss.get("unusedStub", ""),
+               "stub_with_other_argument_fails": ss.get("stubCalledWithOtherArgument", "").startswith("FAILED"),
+               "used_stub_passes": ss.get("stubUsed", "").startswith("SUCCESSFUL"),
+               "three_rows_three_executions": par.get("executions") == 3 and par.get("all_successful") == "true",
+               "mock_returns_empty_not_null_for_collections": md.get("string") == "null" and md.get("int") == 0 and md.get("list_empty") == "true"
+                   and md.get("optional_empty") == "true" and md.get("boxed_integer") == 0,
+               "final_class_can_be_mocked": mf.get("final_class_stubbed") == "mocked",
+               "assertj_message_names_missing_and_unexpected": am.get("assertj_mentions_not_found") == "true" and am.get("assertj_mentions_unexpected") == "true",
+               "soft_assertions_report_all": am.get("soft_reports_all_3") == "true",
+               "mockito_warns_about_self_attach": "self-attach" in err or "loaded dynamically" in err},
+           "claim": "Test frameworks behave as documented: order is deterministic but not alphabetical, strict stubs fail unused stubs, mocks return empty values"}
+    return res
+
+
 EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10, "J13": j13, "J14": j14,
                "J15": j15, "J16": j16, "J17": j17, "J18": j18, "J19": j19,
-               "J20": j20, "J21": j21, "J22": j22, "J23": j23, "J24": j24}
+               "J20": j20, "J21": j21, "J22": j22, "J23": j23, "J24": j24, "J25": j25, "J26": j26, "J27": j27}
 
 
 def free_gb(path):
