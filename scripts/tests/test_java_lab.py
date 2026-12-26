@@ -52,7 +52,8 @@ class ParserTests(unittest.TestCase):
 
     def test_every_experiment_is_registered_and_documented(self):
         self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10", "J13", "J14",
-                                                 "J15", "J16", "J17", "J18", "J19", "J20", "J21", "J22", "J23", "J24", "J25", "J26", "J27"])
+                                                 "J15", "J16", "J17", "J18", "J19", "J20", "J21", "J22", "J23", "J24", "J25", "J26", "J27",
+                                                 "J29", "J30", "J31", "J32", "J33"])
         doc = lab.__doc__
         for k in lab.EXPERIMENTS:
             self.assertRegex(doc, rf"\n  {k}\s+\S")
@@ -61,16 +62,21 @@ class ParserTests(unittest.TestCase):
         java = ROOT / "docs" / "java" / "labs" / "java"
         for name in ["TreeifyLab", "JmmLab", "GcLab", "JitLab", "VthreadLab", "ExceptionLab", "ClassLoaderLab", "PoolLab", "ContentionLab", "CollectionsLab",
                      "GenericsLab", "LambdaLab", "StreamLab", "ModernLab", "StringLab", "DedupLab", "ObjectLab", "CollectionApiLab",
-                     "TimeLab", "IoLab", "ErrorLab"]:
+                     "TimeLab", "IoLab", "ErrorLab", "DispatchLab", "InheritLab", "EncapLab", "EnumLab"]:
             self.assertTrue((java / f"{name}.java").exists(), name)
         for rel in ["linkage/v1/Greeter.java", "linkage/v2/Greeter.java", "linkage/app/App.java", "libapp/pom.xml",
                     "libapp/src/main/java/lab/LogLab.java", "libapp/src/main/java/lab/TestLab.java",
                     "libapp/src/main/java/lab/PriceService.java", "libapp/src/main/java/lab/PriceClient.java",
                     "libapp/src/main/java/lab/tests/StrictStubsTests.java",
-                    "springapp/pom.xml", "springapp/src/main/java/lab/SpringDataLab.java"]:
+                    "springapp/pom.xml", "springapp/src/main/java/lab/SpringDataLab.java",
+                    "enum_evolution/v1/Status.java", "enum_evolution/v2/Status.java", "enum_evolution/app/App.java",
+                    "iface_evolution/v1/Plugin.java", "iface_evolution/v2/Plugin.java", "iface_evolution/impl/OldPlugin.java",
+                    "iface_evolution/app/App.java", "nest/NestAccess.java"]:
             self.assertTrue((lab.HERE / rel).exists(), rel)
         self.assertFalse((java / "Greeter.java").exists(), "linkage sources must stay out of labs/java (compiled as one unit)")
-        for name in ["AsyncLab", "CharsetLab"]:          # must compile on JDK 11 too
+        for name in ["Status", "Plugin", "OldPlugin", "NestAccess", "App"]:   # versioned fixtures compiled separately
+            self.assertFalse((java / f"{name}.java").exists(), name)
+        for name in ["AsyncLab", "CharsetLab", "JdkReflectLab", "InnerLeakLab"]:          # must compile on JDK 11 too
             self.assertTrue((lab.JAVA11_DIR / f"{name}.java").exists(), name)
 
 
@@ -98,11 +104,45 @@ class ParserTests(unittest.TestCase):
     def test_results_replace_the_repository_path(self):
         self.assertEqual(lab.REPO, ROOT)
 
+    def _replay(self, run_id, key, fn, stdout=None):
+        """Re-run an experiment's parsing and checks on the stdout recorded in a run (run_sh/run_java patched)."""
+        import json
+        r = json.loads((ROOT / "artifacts" / "runs" / run_id / "result.json").read_text(encoding="utf-8"))["experiments"][key]
+        rec = dict(r["run"], stdout=stdout if stdout is not None else r["run"]["stdout"])
+        saved = lab.run_sh, lab.run_java
+        lab.run_sh = lambda *a, **k: rec
+        lab.run_java = lambda *a, **k: rec
+        try:
+            return fn()
+        finally:
+            lab.run_sh, lab.run_java = saved
+
+    def test_j29_j30_j32_checks_pass_on_measured_output(self):
+        for run_id, key, fn in [("t11-lab-2026-12-26-r18", "J29", lab.j29), ("t11-lab-2026-12-26-r21", "J30", lab.j30),
+                                ("t11-lab-2026-12-26-r19", "J32", lab.j32)]:
+            res = self._replay(run_id, key, fn)
+            self.assertEqual([c for c, ok in res["checks"].items() if not ok], [], key)
+
+    def test_j32_detects_a_switch_expression_that_does_not_throw(self):
+        import json
+        r = json.loads((ROOT / "artifacts" / "runs" / "t11-lab-2026-12-26-r19" / "result.json").read_text(encoding="utf-8"))["experiments"]["J32"]
+        res = self._replay("t11-lab-2026-12-26-r19", "J32", lab.j32, r["run"]["stdout"].replace("expression_switch=MatchException", "expression_switch=default"))
+        self.assertFalse(res["checks"]["new_constant_throws_MatchException_in_switch_expression_21"])
+
+    def test_j29_detects_megamorphic_site_reported_as_inlined(self):
+        import json
+        r = json.loads((ROOT / "artifacts" / "runs" / "t11-lab-2026-12-26-r18" / "result.json").read_text(encoding="utf-8"))["experiments"]["J29"]
+        res = self._replay("t11-lab-2026-12-26-r18", "J29", lab.j29, r["run"]["stdout"].replace("virtual call", "inline (hot)"))
+        self.assertFalse(res["checks"]["three_or_more_receivers_virtual_call"])
+
     def test_compile_fail_fixtures_exist_and_stay_out_of_the_compiled_folder(self):
         """J19 compiles each fixture alone; one inside labs/java would break the javac step of every experiment."""
         java = ROOT / "docs" / "java" / "labs" / "java"
-        names = [f for f, _, _ in lab.COMPILE_CASES]
+        names = [f for f, _, _ in lab.COMPILE_CASES] + [f for f, _ in lab.COMPILE_CASES_C1]
         self.assertEqual(len(names), len(set(names)))
+        for f, expected in lab.COMPILE_CASES_C1:
+            self.assertTrue((lab.COMPILE_FAIL_DIR / f).exists(), f)
+            self.assertTrue(expected)
         for f, release, expected in lab.COMPILE_CASES:
             self.assertTrue((lab.COMPILE_FAIL_DIR / f).exists(), f)
             self.assertFalse((java / f).exists(), f)

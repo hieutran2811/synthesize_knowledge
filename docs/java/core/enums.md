@@ -1,316 +1,294 @@
 ---
 title: "Enums Deep Dive"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: 2026-06-04
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JLS SE 21 §8.9, §14.11; Java Object Serialization Specification (SE 21) §1.12; JDK 21 API (Enum, EnumSet, EnumMap, MatchException); javac và HotSpot JDK 21 (Temurin 21.0.13.1+2), javac --release 17; số đo lab J32; khung \"Java 11 khác gì\""
+source_count: 8
 ---
+
 # Enums Deep Dive
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Inheritance](../oop/inheritance.md) · Học tiếp: [Sealed classes](../modern/sealed_classes.md), [Collections internals](collections_internals.md).
 
----
+**Bài này dành cho ai:** người dùng `enum Status { NEW, PAID }` hằng ngày, và muốn biết vì sao thêm một hằng vào giữa danh sách có thể làm sai dữ liệu đã lưu, hay vì sao một `switch` cũ ném exception sau khi nâng phiên bản thư viện.
 
-## What – Enum là gì?
+**Học xong bạn làm được:**
 
-**Enum** *(enumeration — kiểu liệt kê)* là một kiểu dữ liệu đặc biệt biểu diễn một **tập hợp hằng số cố định, hữu hạn** (vd: ngày trong tuần, trạng thái đơn hàng). Java 5 (2004) đưa enum thành **first-class type** *(kiểu hạng nhất — được ngôn ngữ hỗ trợ đầy đủ như một class thực thụ)* thay cho `public static final int` constants.
+1. Giải thích một enum được biên dịch thành gì, và vì sao mỗi hằng là một object duy nhất trong JVM.
+2. Lưu enum xuống database và đọc lên an toàn khi danh sách hằng thay đổi.
+3. Chọn `EnumSet`/`EnumMap` thay cho `HashSet`/`HashMap`, và dùng enum cho singleton, máy trạng thái, bảng tra cứu.
 
-Bản chất: mỗi enum là một **class** kế thừa ngầm `java.lang.Enum<E>`, và mỗi hằng số là một **instance singleton** *(thể hiện duy nhất — chỉ tồn tại đúng một bản trong JVM)* `public static final` của class đó.
+Đặc tả: [JLS SE 21 §8.9](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.9) (enum), [Java Object Serialization Specification](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/serial-arch.html) (mục "Serialization of Enum Constants"), javadoc [`Enum`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Enum.html), [`EnumSet`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/EnumSet.html), [`EnumMap`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/EnumMap.html). Số đo lấy từ lab **J32** (`docs/java/labs/java/EnumLab.java` và thư mục `enum_evolution/`), lần chạy `t11-lab-2026-12-26-r19`.
 
-> 💡 **Giải thích dễ hiểu:**
-> Enum giống như một **bộ tem có sẵn, đóng khung**. Thay vì để lập trình viên tùy tiện viết `0, 1, 2` hay chuỗi `"NEW", "new", "New"` (dễ gõ sai, dễ truyền nhầm), enum in sẵn một bộ tem cố định `NEW / PAID / SHIPPED`. Bạn chỉ được chọn trong bộ đó, không tự chế thêm. Mỗi con tem là **duy nhất** (singleton) — cả chương trình chỉ có đúng một `Status.PAID`, nên so sánh chúng nhanh và chắc chắn như đối chiếu chính con tem đó với bản thân nó.
+<span id="what-enum-la-gi"></span>
+
+## 1. Enum là một lớp có số object cố định
+
+Trước Java 5, người ta viết `static final int NEW = 0, PAID = 1`. Hàm `ship(int status)` nhận cả số 42, và in ra log thì chỉ thấy số.
+
+Enum thay bằng một **lớp** mà JVM chỉ tạo đúng các object bạn liệt kê:
 
 ```java
-public enum Day { MON, TUE, WED, THU, FRI, SAT, SUN }
+enum Status { NEW, PAID, SHIPPED, CANCELLED }
 ```
 
----
+`Status` là một kiểu thật: `ship(Status s)` không nhận được giá trị nào ngoài bốn object đó (và `null`). Vì mỗi hằng là **một object duy nhất**, so sánh bằng `==` là đúng và nhanh.
 
-## How – Compiler biến enum thành gì?
+<span id="how-compiler-bien-enum-thanh-gi"></span>
 
-```java
-// Bạn viết:
-public enum Color { RED, GREEN, BLUE }
+## 2. javac biến enum thành gì
 
-// Compiler sinh ra (đại ý):
-public final class Color extends Enum<Color> {
-    public static final Color RED   = new Color("RED", 0);
-    public static final Color GREEN = new Color("GREEN", 1);
-    public static final Color BLUE  = new Color("BLUE", 2);
+**Lab J32** chạy `javap -p` trên lớp đã biên dịch:
 
-    private static final Color[] $VALUES = { RED, GREEN, BLUE };
-
-    private Color(String name, int ordinal) { super(name, ordinal); } // private!
-
-    public static Color[] values() { return $VALUES.clone(); } // clone → bất biến
-    public static Color valueOf(String n) { return Enum.valueOf(Color.class, n); }
+```text
+final class EnumLab$Status extends java.lang.Enum<EnumLab$Status> {
+  public static final EnumLab$Status NEW;
+  public static final EnumLab$Status PAID;
+  public static final EnumLab$Status SHIPPED;
+  public static final EnumLab$Status CANCELLED;
+  private static final EnumLab$Status[] $VALUES;
+  public static EnumLab$Status[] values();
+  public static EnumLab$Status valueOf(java.lang.String);
+  private EnumLab$Status();
+  private static EnumLab$Status[] $values();
+  static {};
 }
 ```
 
-**Hệ quả quan trọng:**
-- Constructor *(hàm khởi tạo)* enum **luôn private** → không thể `new` từ ngoài → số instance cố định.
-- Mỗi constant là **singleton** do JVM khởi tạo khi class load *(nạp class)* (thread-safe by JVM).
-- `final` → không kế thừa được enum.
-- `values()` trả về **bản clone** *(bản sao)* mỗi lần gọi → đừng gọi trong vòng lặp nóng.
+Đọc từng dòng:
 
-> 💡 **Giải thích dễ hiểu — vì sao "không new được"?**
-> Khi bạn viết `enum Color { RED, GREEN, BLUE }`, compiler âm thầm dịch nó thành một class với 3 biến `public static final` đã `new` sẵn, và **khóa constructor lại (private)**. Ví von: enum như một **quán chỉ bán đúng 3 món set menu đã nấu sẵn** — khách không được vào bếp tự chế món mới. Chính vì "bếp bị khóa" nên bạn chắc chắn cả hệ thống chỉ có đúng 3 màu, không ai lén tạo `RED` thứ hai. Đó cũng là lý do `RED == Color.RED` luôn đúng.
+1. Một lớp `final`, kế thừa `java.lang.Enum`. Bạn không tự viết `extends Enum` được; chỉ javac làm.
+2. Mỗi hằng là một field `public static final`. Khối `static {}` tạo bốn object khi lớp được khởi tạo lần đầu, mỗi object mang **tên** (`"PAID"`) và **số thứ tự** (`ordinal`, bắt đầu từ 0 theo thứ tự khai báo).
+3. `$VALUES` giữ mảng tất cả hằng. `values()` trả về một **bản sao** của mảng này (§6).
+4. Constructor là `private`. `javap` in nó không có tham số, nhưng thật ra nó nhận thêm tên và ordinal ở dạng ẩn: lab J32 tìm được nó bằng `getDeclaredConstructor(String.class, int.class)`.
 
----
+Vì khối `static {}` chạy đúng một lần cho mỗi class loader ([Class loader](../jvm/classloader.md)), mỗi hằng là một object duy nhất trong phạm vi đó.
 
-## How – Các method kế thừa từ `Enum`
+<span id="how-cac-method-ke-thua-tu-enum"></span>
 
-| Method | Ý nghĩa |
-|--------|---------|
-| `name()` | Tên hằng số đúng như khai báo (`"RED"`) – **final**, không override được |
-| `ordinal()` | Vị trí (0-based) theo thứ tự khai báo |
-| `valueOf(String)` | Parse từ tên → instance (sai tên → `IllegalArgumentException`) |
-| `values()` | Mảng tất cả constant (do compiler sinh, không phải từ `Enum`) |
-| `compareTo()` | So sánh theo `ordinal` (đã implement `Comparable`) |
-| `getDeclaringClass()` | Trả về Class của enum (khác `getClass()` với constant body) |
-| `equals()`/`hashCode()` | `final`, dựa trên **identity** (so sánh `==` được) |
+## 3. Những gì kế thừa từ `Enum`
 
-```java
-Color c = Color.valueOf("GREEN");
-c.name();        // "GREEN"
-c.ordinal();     // 1
-Color.values();  // [RED, GREEN, BLUE]
-c == Color.GREEN // true – an toàn dùng == với enum
-```
+| Method | Làm gì | Lưu ý (lab J32) |
+|---|---|---|
+| `name()` | Tên đúng như khai báo | Ổn định khi thêm hằng mới; là thứ nên lưu xuống DB |
+| `ordinal()` | Vị trí khai báo, từ 0 | `PAID.ordinal() = 1`; **đổi** khi chèn hằng ở trước (§5) |
+| `compareTo` | So theo ordinal | `NEW.compareTo(PAID) = -1`; `final`, không override được |
+| `equals`, `hashCode` | `equals` là `==`; `hashCode` là identity hash của object | `final`; `hashCode` không phải giá trị ổn định để lưu (§7) |
+| `valueOf(String)` | Tìm hằng theo tên, **phân biệt hoa thường** | `valueOf("paid")` ném `IllegalArgumentException: No enum constant EnumLab.Status.paid` |
+| `values()` | Mảng mọi hằng theo thứ tự khai báo | Mỗi lần gọi một mảng mới (`values_same_array=false`) |
 
-> So sánh enum **luôn dùng `==`** (không null-safe issue, nhanh, compile-time check), không cần `.equals()`.
+<span id="valueof-nem-exception-voi-input-la"></span>
 
----
+**Dễ nhầm:** đọc enum từ request hay file cấu hình bằng `Status.valueOf(input)` sẽ ném exception với mọi giá trị lạ, kể cả chỉ khác hoa thường. Hãy chuẩn hóa đầu vào và bắt lỗi ở ranh giới, hoặc tự viết một hàm tra cứu trả `Optional<Status>`.
 
-## How – Enum với field, constructor, method
+<span id="how-enum-voi-field-constructor-method"></span>
+<span id="how-constant-specific-body-moi-constant-la-anonymous-subclass"></span>
+<span id="how-enum-implements-interface"></span>
 
-Enum không chỉ là hằng số — nó có thể mang **dữ liệu** và **hành vi**:
+## 4. Enum có field, method, và thân riêng cho từng hằng
+
+Enum là lớp, nên có field, constructor và method:
 
 ```java
-public enum Planet {
-    MERCURY(3.303e+23, 2.4397e6),
-    EARTH  (5.976e+24, 6.37814e6),
-    JUPITER(1.9e+27,   7.1492e7);
-
-    private final double mass;     // field nên final (immutable)
-    private final double radius;
-
-    Planet(double mass, double radius) {  // constructor (implicit private)
-        this.mass = mass; this.radius = radius;
-    }
-
-    public double surfaceGravity() {
-        return 6.67300E-11 * mass / (radius * radius);
-    }
-}
-
-double g = Planet.EARTH.surfaceGravity();
-```
-
----
-
-## How – Constant-Specific Body (mỗi constant là anonymous subclass)
-
-Mỗi hằng số có thể **override method** *(ghi đè — định nghĩa lại cách chạy của một method)* riêng → tạo ra **anonymous subclass** *(lớp con vô danh — class con không tên do compiler sinh ngầm)* của enum (liên hệ [[core/nested_classes.md]]). Đây là nền tảng của **Strategy Enum** *(enum kiểu chiến lược — mỗi hằng mang một cách hành xử riêng)*.
-
-> 💡 **Giải thích dễ hiểu — mỗi constant "tự làm việc của mình":**
-> Bình thường các hằng chỉ khác nhau ở **tên/giá trị**. Nhưng ở đây mỗi hằng còn khác nhau ở **hành vi**. Ví von: `Operation` như một **hộp dụng cụ**, mỗi món (`PLUS`, `MINUS`, `TIMES`) biết tự làm phép tính của nó. Khi gọi `PLUS.apply(2,3)`, chính con tem `PLUS` chạy đoạn code cộng riêng của nó — không cần một cái `switch` khổng lồ ở chỗ khác. Lợi thế lớn: **thêm phép toán mới mà quên viết `apply()` sẽ báo lỗi ngay lúc compile**, không thể sót — trong khi `switch` thì bạn dễ quên thêm `case`.
-
-```java
-public enum Operation {
-    PLUS  ("+") { public double apply(double a, double b) { return a + b; } },
-    MINUS ("-") { public double apply(double a, double b) { return a - b; } },
-    TIMES ("*") { public double apply(double a, double b) { return a * b; } },
-    DIVIDE("/") { public double apply(double a, double b) { return a / b; } };
-
-    private final String symbol;
-    Operation(String symbol) { this.symbol = symbol; }
-
-    public abstract double apply(double a, double b);  // mỗi constant phải impl
-}
-
-double r = Operation.PLUS.apply(2, 3); // 5.0
-```
-
-> `Operation.PLUS.getClass()` trả về `Operation$1` (anonymous subclass), còn `getDeclaringClass()` trả về `Operation`. Đây là lý do `getDeclaringClass()` tồn tại.
-
-**So với switch:** Strategy enum buộc mỗi constant tự định nghĩa hành vi → thêm constant mới mà quên impl sẽ **lỗi compile**. Switch thì không, dễ sót case.
-
----
-
-## How – Enum implements Interface
-
-Enum không extends class khác được (đã extends `Enum`), nhưng **implements interface** được → cho phép enum tham gia polymorphism, mở rộng "họ thao tác".
-
-```java
-public interface Operation { double apply(double a, double b); }
-
-public enum BasicOp implements Operation {
-    PLUS { public double apply(double a, double b) { return a + b; } },
-    MINUS{ public double apply(double a, double b) { return a - b; } };
-}
-public enum ExtendedOp implements Operation {
-    EXP { public double apply(double a, double b) { return Math.pow(a, b); } };
-}
-// Cả 2 enum đều là Operation → dùng chung được, "mở rộng" tập thao tác
-```
-
----
-
-## Components – EnumSet & EnumMap (cực kỳ hiệu quả)
-
-### EnumSet – Set của enum, cài đặt bằng bit vector
-
-```java
-EnumSet<Day> weekend = EnumSet.of(Day.SAT, Day.SUN);
-EnumSet<Day> workdays = EnumSet.complementOf(weekend);
-EnumSet<Day> all = EnumSet.allOf(Day.class);
-EnumSet<Day> none = EnumSet.noneOf(Day.class);
-```
-
-> 💡 **Giải thích dễ hiểu — `EnumSet` nhanh nhờ "bảng đèn":**
-> `EnumSet` *(tập hợp các enum)* không dùng cách băm nặng nề như `HashSet`. Nó dùng **bit vector** *(dãy bit — chuỗi các ô 0/1)*. Ví von: hình dung một **bảng công tắc đèn**, mỗi enum là một công tắc. "Có phần tử này trong tập" = bật đèn tương ứng. Với ≤ 64 enum, cả bảng gói gọn trong **một số `long` 64 bit**. Kiểm tra "có chứa SAT không?" chỉ là xem **một bóng đèn sáng hay tắt** — nhanh tức thì (một phép toán bit), thay vì phải băm rồi dò. Hợp nhất, gộp tập cũng chỉ là phép AND/OR trên các bit.
-
-**Internals:** EnumSet không dùng hash *(băm — biến key thành con số để tra nhanh)*. Mỗi enum ánh xạ tới 1 **bit** theo `ordinal` *(số thứ tự khai báo, bắt đầu từ 0)*:
-- `RegularEnumSet`: ≤ 64 constant → 1 biến `long` (bit vector). Mọi thao tác là phép bit → **O(1) cực nhanh**.
-- `JumboEnumSet`: > 64 constant → mảng `long[]`.
-
-```
-EnumSet.of(SAT, SUN) với Day có ordinal SAT=5, SUN=6:
-long elements = 0b1100000  (bit 5 và 6 bật)
-contains(SAT) → (elements & (1L << 5)) != 0
-```
-
-### EnumMap – Map có key là enum, cài đặt bằng mảng
-
-```java
-EnumMap<Day, String> tasks = new EnumMap<>(Day.class);
-tasks.put(Day.MON, "Meeting");
-tasks.put(Day.FRI, "Review");
-```
-
-**Internals:** EnumMap dùng **mảng `Object[]`** index theo `ordinal()` của key → không hash, không collision, **O(1)**, thứ tự = thứ tự khai báo enum. Nhanh và gọn hơn `HashMap` nhiều khi key là enum.
-
-> Liên hệ [[core/collections_internals.md]]. **Quy tắc:** key/element là enum → luôn ưu tiên `EnumMap`/`EnumSet` thay vì `HashMap`/`HashSet`.
-
----
-
-## How – Singleton bằng Enum (Effective Java – Item 3)
-
-Cách **an toàn nhất** để tạo singleton: chống **reflection** *(cơ chế soi/gọi ngược vào code lúc chạy)*, chống **serialization** *(chuyển object thành chuỗi byte để lưu/gửi)* phá vỡ, thread-safe sẵn.
-
-> 💡 **Giải thích dễ hiểu — vì sao enum là singleton "bất khả xâm phạm"?**
-> Một singleton tự viết bằng `private static` vẫn có hai "cửa hậu" phá được tính duy nhất: (1) reflection lách vào gọi constructor để tạo bản thứ hai; (2) deserialization đọc lại từ file tạo ra một object mới. Enum bịt cả hai: JVM **cấm** reflection tạo instance enum, và khi lưu/đọc enum nó chỉ ghi lại **cái tên** rồi ánh xạ về đúng con tem có sẵn. Ví von: các singleton thường như **chìa khóa nhà bạn tự làm** — thợ khéo vẫn đánh trộm được bản sao; còn singleton enum như **con dấu quốc huy** — luật (JVM) cấm sao chép, mọi bản đối chiếu đều quy về đúng một bản gốc.
-
-```java
-public enum DatabaseConnection {
-    INSTANCE;
-
-    private final Connection conn;
-    DatabaseConnection() { this.conn = createConnection(); }
-    public Connection get() { return conn; }
-}
-DatabaseConnection.INSTANCE.get();
-```
-
-> Vì sao tốt hơn `private static` singleton? Enum chống được: (1) reflection gọi constructor (JVM cấm `newInstance` trên enum), (2) deserialization tạo instance mới (enum serialize bằng `name`, deserialize map về constant có sẵn). Xem [[patterns/creational.md]] và [[core/serialization.md]].
-
----
-
-## Compare – Enum vs int/String constants (kiểu cũ)
-
-| | `public static final int` | Enum |
-|--|---------------------------|------|
-| Type-safety | Không (truyền nhầm int bất kỳ) | Có (compiler check) |
-| Namespace | Phải tự prefix (`STATUS_NEW`) | Có sẵn (`Status.NEW`) |
-| In ra tên | In số `0`, vô nghĩa | In `"NEW"` |
-| Dùng trong `switch` | Có | Có (gọn hơn, exhaustive) |
-| Gắn data/method | Không | Có |
-| Tập hợp/Map | Phải tự code | `EnumSet`/`EnumMap` |
-
-```java
-// ❌ int constant pattern (anti-pattern)
-public static final int STATUS_NEW = 0, STATUS_PAID = 1;
-void process(int status) { ... } // gọi process(999) vẫn compile!
-
-// ✅ enum
-void process(Status status) { ... } // chỉ nhận Status hợp lệ
-```
-
----
-
-## Trade-offs & Pitfalls
-
-### ⚠️ KHÔNG bao giờ persist `ordinal()`
-`ordinal` thay đổi khi bạn **thêm/sắp xếp lại** constant → dữ liệu cũ hỏng.
-
-> 💡 **Giải thích dễ hiểu — vì sao đừng lưu số thứ tự?**
-> `ordinal()` là **vị trí chỗ ngồi** của enum trong danh sách khai báo, không phải danh tính của nó. Nếu bạn lưu số 1 vào DB cho `PAID`, rồi mai chèn thêm `DRAFT` lên đầu, mọi enum bị **dịch ghế**: `PAID` giờ là số 2, còn số 1 trong DB cũ bỗng bị đọc thành `DRAFT`. Ví von: như đánh số ghế trong rạp rồi kê thêm một hàng ghế đầu — vé cũ ghi "ghế số 5" giờ dẫn bạn tới nhầm chỗ. Hãy lưu `name()` (`"PAID"`) — cái tên đi theo nó dù xáo trộn thế nào.
-
-```java
-// ❌ Lưu ordinal vào DB
-order.setStatus(status.ordinal());  // PAID=1, mai thêm DRAFT vào đầu → PAID=2, sai hết!
-
-// ✅ Lưu name() hoặc một mã code riêng ổn định
-@Enumerated(EnumType.STRING)  // JPA: lưu "PAID", KHÔNG dùng EnumType.ORDINAL
-private Status status;
-```
-
-### ⚠️ `valueOf` ném exception với input lạ
-```java
-Status.valueOf("paid"); // IllegalArgumentException (phân biệt hoa thường)
-// ✅ Parser an toàn:
-public static Optional<Status> from(String s) {
-    return Arrays.stream(values()).filter(v -> v.name().equalsIgnoreCase(s)).findFirst();
+enum Currency {
+    VND(0), USD(2);
+    private final int decimals;
+    Currency(int decimals) { this.decimals = decimals; }
+    int decimals() { return decimals; }
 }
 ```
 
-### Trade-offs tổng quát
-- (+) Type-safe, đọc dễ, gắn được data/behavior, `EnumSet`/`EnumMap` siêu hiệu quả, singleton chuẩn.
-- (−) Enum được load eager khi class init (mọi constant tạo ngay) – không lazy.
-- (−) Không kế thừa được enum khác (chỉ implement interface để "mở rộng").
-- (−) Thêm constant = thay đổi code (không cấu hình động được) → không hợp cho tập "thường xuyên đổi từ data" (vd: danh mục sản phẩm).
+Mỗi hằng còn có thể có **thân riêng** override method:
 
----
-
-## Real-world Usage
-
-### State Machine với enum
 ```java
-public enum OrderState {
-    NEW      { public OrderState next() { return PAID; } },
-    PAID     { public OrderState next() { return SHIPPED; } },
-    SHIPPED  { public OrderState next() { return DELIVERED; } },
-    DELIVERED{ public OrderState next() { return this; } };  // terminal
-    public abstract OrderState next();
+enum Op {
+    PLUS  { int apply(int a, int b) { return a + b; } },
+    TIMES { int apply(int a, int b) { return a * b; } };
+    abstract int apply(int a, int b);
 }
 ```
 
-### Strategy/lookup table
+Lab J32: `Op.PLUS.getClass()` là `EnumLab$Op$1`, một **lớp con vô danh** của `Op`; `getDeclaringClass()` mới trả về `EnumLab$Op`. Vì vậy khi cần "lớp của enum" (ví dụ để tạo `EnumSet`), dùng `getDeclaringClass()`, không dùng `getClass()`. Theo JLS SE 21 §8.9, enum có thân riêng không còn là `final` mà là **sealed** ngầm định, với các lớp vô danh đó là lớp con được phép.
+
+Enum cài được interface, nên có thể đứng sau một hợp đồng: `enum Op implements IntBinaryOperator`.
+
+<span id="trade-offs-pitfalls"></span>
+<span id="khong-bao-gio-persist-ordinal"></span>
+
+## 5. Khi danh sách hằng thay đổi
+
+Đây là phần gây lỗi dữ liệu thật trong production. **Lab J32** mô phỏng: `App` được biên dịch với `Status` bản 1 (`NEW, PAID, SHIPPED`), rồi chạy với bản 2 (`NEW, PENDING, PAID, SHIPPED, REFUNDED`) mà không biên dịch lại `App`.
+
+| Quan sát | Bản 1 | Bản 2, `App` biên dịch với `--release 21` | Bản 2, `App` biên dịch với `--release 17` |
+|---|---|---|---|
+| `switch` thường trên `PAID` | `paid` | `paid` | `paid` |
+| `PAID.ordinal()` | 1 | **2** | 2 |
+| Giá trị ordinal 1 đã lưu (từ bản 1) giờ đọc ra | `PAID` | **`PENDING`** | `PENDING` |
+| Hằng mới `REFUNDED` vào `switch` thường | (không có) | nhánh `default` | nhánh `default` |
+| Hằng mới vào `switch` biểu thức không có `default` | (không có) | **`MatchException`** | **`IncompatibleClassChangeError`** |
+
+Ba bài học:
+
+1. **Không bao giờ lưu ordinal.** Chèn một hằng vào giữa làm mọi dòng đã lưu với ordinal 1 đổi nghĩa thành `PENDING`, không có lỗi nào được báo. Với JPA, `@Enumerated` mặc định là `ORDINAL`; luôn ghi `@Enumerated(EnumType.STRING)`, hoặc lưu một mã riêng do bạn đặt và đổi bằng `AttributeConverter`.
+2. **`switch` khớp theo tên lúc chạy, không theo ordinal lúc biên dịch.** Khi enum nằm ở file khác, javac sinh một lớp phụ (lab: `App$1.class`, chứa mảng `$SwitchMap$Status`) và điền mảng đó lúc chạy bằng ordinal **hiện tại** của từng hằng. Nhờ vậy sắp xếp lại hằng không làm `switch` sai. (Khi enum nằm trong cùng lớp ngoài cùng với `switch`, javac `switch` thẳng trên `ordinal()` vì hai thứ luôn được biên dịch cùng nhau; lab J32 thấy đúng như vậy trong `EnumLab`.)
+3. **Hằng mới làm `switch` biểu thức "đầy đủ" ném lỗi lúc chạy.** javac chấp nhận `switch` biểu thức không `default` vì nó phủ đủ các hằng **lúc biên dịch**, và tự thêm một nhánh ẩn ném lỗi cho trường hợp còn lại: [`MatchException`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/MatchException.html) từ Java 21, `IncompatibleClassChangeError` trước đó. Lỗi chỉ hiện khi biên dịch lại thì javac báo thiếu nhánh.
+
+!!! warning "Dễ nhầm"
+    "Thêm hằng vào cuối enum thì an toàn." An toàn cho ordinal đã lưu (các ordinal cũ không đổi), nhưng **không** an toàn cho `switch` biểu thức đã biên dịch ở nơi khác: lab J32 ném `MatchException` với hằng `REFUNDED` thêm ở cuối. Enum của một thư viện dùng chung là một hợp đồng: thêm hằng cũng là thay đổi hợp đồng.
+
+<span id="components-enumset-enummap-cuc-ky-hieu-qua"></span>
+<span id="enumset-set-cua-enum-cai-at-bang-bit-vector"></span>
+<span id="enummap-map-co-key-la-enum-cai-at-bang-mang"></span>
+
+## 6. `EnumSet`, `EnumMap` và chi phí của `values()`
+
+Vì mỗi hằng có một ordinal nhỏ và cố định, tập hợp và bảng theo enum có thể dùng **chỉ số** thay vì băm:
+
+- **`EnumSet`** là một dãy bit: bit thứ *i* bật nghĩa là hằng có ordinal *i* nằm trong tập. Javadoc: "represented internally as bit vectors". Lab J32: với enum 4 hằng, lớp cài đặt là `RegularEnumSet` (một `long`); với enum 65 hằng là `JumboEnumSet` (mảng `long`). `contains`, `add`, hợp và giao là phép toán bit.
+- **`EnumMap`** là một mảng giá trị đánh chỉ số theo ordinal. Javadoc: "represented internally as arrays", và duyệt theo thứ tự khai báo hằng. Lab J32 thấy `EnumMap` luôn duyệt `[NEW, PAID, SHIPPED, CANCELLED]`, còn thứ tự của `HashMap` với cùng key thay đổi giữa các lần chạy (§7).
+
+Lab J32 cũng đo thời gian 20 triệu lần `get` trên `EnumMap` và `HashMap`, nhưng các vòng cho kết quả ngược chiều nhau (11–31 ms so với 21–44 ms), nên không rút ra được tỉ lệ tốc độ. Lý do đáng tin để chọn `EnumMap` là **thứ tự cố định**, không cần `hashCode`, và ít bộ nhớ hơn, không phải con số thời gian.
+
+**`values()` tốn một mảng mỗi lần gọi.** Lab J32 đo bộ nhớ cấp phát:
+
+```text
+values_alloc|round=0|escaping_bytes_per_call=32|local_bytes_per_call_x1000=11076
+values_alloc|round=2|escaping_bytes_per_call=32|local_bytes_per_call_x1000=0
+```
+
+Khi mảng kết quả được lưu ra ngoài, mỗi lần gọi cấp 32 byte (mảng 4 tham chiếu). Khi chỉ dùng tại chỗ (`values().length`), JIT xóa được việc cấp phát nhờ escape analysis sau khi chạy nóng (vòng 2: 0 byte). Trong vòng lặp nóng gọi `values()` để tra theo ordinal, hãy lưu mảng một lần vào một field `static final` riêng.
+
+<span id="how-singleton-bang-enum-effective-java-item-3"></span>
+
+## 7. Singleton, serialization và `hashCode`
+
+**Singleton bằng enum** (`enum Registry { INSTANCE; ... }`) chặn được hai cách tạo object thứ hai mà singleton bằng lớp thường không chặn. Lab J32:
+
+```text
+serial|enum_same_instance=true|class_singleton_same_instance=false|readResolve_singleton_same_instance=true
+reflect|new_enum_constant=IllegalArgumentException:Cannot reflectively create enum objects
+```
+
+- **Serialization:** dạng tuần tự hóa của một hằng enum **chỉ là tên**; khi đọc lại, `ObjectInputStream` gọi `Enum.valueOf` để lấy chính object đã có (đặc tả serialization, mục "Serialization of Enum Constants"). Singleton bằng lớp thường đọc lại thành object **mới**, trừ khi bạn viết `readResolve`.
+- **Reflection:** `Constructor.newInstance` từ chối tạo object enum.
+
+**`hashCode` của enum là identity hash**, không dựa vào tên. Lab J32 chạy cùng chương trình ba lần:
+
+```text
+hash|before=0|NEW=705927765|...|hashmap_order=[CANCELLED, PAID, SHIPPED, NEW]
+hash|before=0|NEW=705927765|...|hashmap_order=[CANCELLED, PAID, SHIPPED, NEW]
+hash|before=1000|NEW=486898233|...|hashmap_order=[SHIPPED, CANCELLED, PAID, NEW]
+```
+
+Hai lần chạy giống hệt nhau cho **cùng** giá trị: ở chế độ mặc định (`-XX:hashCode=5`), identity hash của HotSpot được sinh bằng "Marsaglia's xor-shift scheme with thread-specific state" ([`synchronizer.cpp`, JDK 21.0.13](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13%2B9/src/hotspot/share/runtime/synchronizer.cpp)), tức một bộ sinh số giả ngẫu nhiên theo từng thread, nên cùng một chuỗi yêu cầu cho cùng kết quả. Chỉ cần chương trình xin identity hash cho 1.000 object khác trước đó, giá trị đổi và **thứ tự duyệt `HashMap` cũng đổi**. Vì vậy đừng lưu `hashCode` của enum, đừng dựa vào thứ tự của `HashMap<Enum, ...>`, và dùng `EnumMap` khi cần thứ tự ổn định.
+
+<span id="compare-enum-vs-intstring-constants-kieu-cu"></span>
+<span id="trade-offs-tong-quat"></span>
+
+## 8. Enum, hằng `int`/`String`, hay sealed type
+
+| Cần | Chọn | Vì sao |
+|---|---|---|
+| Tập giá trị cố định, mỗi giá trị không mang dữ liệu riêng theo từng object | `enum` | Kiểu an toàn, `switch` đầy đủ, `EnumSet`/`EnumMap` |
+| Mỗi loại mang dữ liệu **khác nhau** (`Card` có số thẻ, `Bank` có tên ngân hàng) | sealed interface + record | Mỗi loại có field riêng ([Sealed classes](../modern/sealed_classes.md)) |
+| Giá trị do bên ngoài quản lý, thay đổi không cần phát hành code (danh mục sản phẩm) | Bảng trong DB | Enum đòi biên dịch lại khi thêm giá trị |
+| Cờ bit gộp nhiều lựa chọn | `EnumSet` | Gọn như `int` cờ bit, nhưng an toàn kiểu |
+
+Hằng `int`/`String` chỉ còn hợp lý ở ranh giới với hệ thống khác (mã trạng thái HTTP, mã lỗi của đối tác), và nên được đổi sang enum ngay khi vào hệ thống.
+
+<span id="real-world-usage"></span>
+<span id="state-machine-voi-enum"></span>
+<span id="strategylookup-table"></span>
+
+## 9. Ba mẫu dùng thực tế
+
+**Máy trạng thái:** mỗi trạng thái biết các trạng thái kế tiếp hợp lệ.
+
 ```java
-public enum HttpMethod {
-    GET(false), POST(true), PUT(true), DELETE(false);
-    private final boolean hasBody;
-    HttpMethod(boolean b) { this.hasBody = b; }
-    public boolean hasBody() { return hasBody; }
+enum OrderState {
+    NEW, PAID, SHIPPED, CANCELLED;
+    private static final Map<OrderState, Set<OrderState>> NEXT = new EnumMap<>(Map.of(
+            NEW, EnumSet.of(PAID, CANCELLED), PAID, EnumSet.of(SHIPPED, CANCELLED),
+            SHIPPED, EnumSet.noneOf(OrderState.class), CANCELLED, EnumSet.noneOf(OrderState.class)));
+    boolean canMoveTo(OrderState next) { return NEXT.get(this).contains(next); }
 }
 ```
 
-- JPA: `@Enumerated(EnumType.STRING)` map enum ↔ cột DB.
-- Jackson: serialize enum ra JSON string (xem [[core/json_jackson.md]]).
-- Spring: `@RequestParam Status status` tự convert String → enum.
+Bảng chuyển trạng thái nằm một chỗ; `EnumMap` và `EnumSet` vừa nhanh vừa giữ thứ tự khai báo.
 
----
+**Bảng tra cứu theo mã bên ngoài:** khi đối tác gửi mã `"01"`, `"02"`, lưu mã đó trong một field của hằng và dựng một `Map<String, PaymentMethod>` tĩnh một lần, thay vì dựa vào `name()` hay `ordinal()`.
 
-## Ghi chú – Chủ đề tiếp theo
+**Strategy:** thân riêng cho từng hằng (§4) hoặc một field kiểu lambda (`PLUS((a, b) -> a + b)`), khi tập chiến lược cố định và nhỏ.
 
-> Liên quan: [[core/nested_classes.md]] (constant body = anonymous subclass), [[core/collections_internals.md]] (EnumSet/EnumMap), [[patterns/creational.md]] (enum singleton), [[core/serialization.md]] (enum serialize bằng name), [[core/object_methods.md]] (enum equals/compareTo final).
->
-> Keyword cho topic kế: **Object methods** – `equals`/`hashCode` contract, `Comparable` vs `Comparator`, `clone`/`Cloneable`, `toString`.
+## 10. Vì sao thiết kế như vậy
 
-*Cập nhật lần cuối: 2026-06-04*
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Mỗi hằng là một object duy nhất, tạo trong `static {}` | JLS §8.9 | `==` đúng; singleton an toàn | Thêm giá trị phải biên dịch và phát hành lại |
+| Serialization chỉ ghi tên | Đặc tả serialization | Đọc lại ra đúng object; đổi field không phá dữ liệu đã ghi | Đổi tên hằng làm dữ liệu cũ không đọc được |
+| `switch` qua `$SwitchMap` điền lúc chạy | javac (lab J32) | Sắp xếp lại hằng không làm `switch` sai | Một lớp phụ và một lần tra mảng |
+| `switch` biểu thức đầy đủ có nhánh ẩn ném lỗi | JLS §15.28, JEP 441 | Không cần `default`; javac nhắc khi biên dịch lại | Code chưa biên dịch lại ném `MatchException` (lab J32) |
+| `hashCode` là identity hash | `Enum.hashCode` (`final`) | Nhanh, không cần tính | Không ổn định giữa các lần chạy khi chương trình khác đi |
+
+## 11. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Dữ liệu cũ hiển thị sai trạng thái sau khi phát hành bản mới | Lưu ordinal và có hằng mới chèn vào giữa | Lab J32; kiểm `@Enumerated`, đổi sang `STRING` và chuyển dữ liệu |
+| `MatchException` (hoặc `IncompatibleClassChangeError`) ở một `switch` không đổi code | Enum có hằng mới, code chứa `switch` chưa biên dịch lại | Lab J32; biên dịch lại, javac chỉ chỗ thiếu nhánh |
+| `IllegalArgumentException: No enum constant ...` | `valueOf` với giá trị lạ hoặc khác hoa thường | Chuẩn hóa đầu vào; bắt lỗi ở ranh giới |
+| `EnumSet.noneOf(x.getClass())` lỗi với một số hằng | Hằng có thân riêng, `getClass()` trả lớp vô danh | Lab J32; dùng `getDeclaringClass()` |
+| Thứ tự duyệt map theo enum khác nhau giữa các môi trường | `HashMap` dùng identity hash của enum | Lab J32; dùng `EnumMap` |
+
+## 12. Tự giải thích theo Feynman
+
+1. Vì sao so sánh hai hằng enum bằng `==` là đúng, còn với `String` thì không nên?
+2. Đọc lại output `javap` ở §2 và kể bốn thứ javac đã thêm vào mà bạn không viết.
+3. Lab J32: sau khi chèn `PENDING` trước `PAID`, vì sao `switch` trên `PAID` vẫn ra `paid` nhưng giá trị ordinal 1 đã lưu đọc ra `PENDING`?
+4. Vì sao `EnumSet` nhanh hơn `HashSet` cho enum, xét theo cách lưu trữ?
+5. Hai cách tạo object thứ hai của một singleton lớp thường mà singleton enum chặn được là gì?
+6. **Dự đoán (chưa chạy trong lab):** đổi tên hằng `PAID` thành `PAID_FULL` trong bản 2 của lab, rồi đọc lại một hằng đã serialize từ bản 1 (chứa tên `"PAID"`). Chuyện gì xảy ra? Còn với cột DB lưu `@Enumerated(STRING)`?
+7. **Phát biểu sai:** "`hashCode` của một hằng enum thay đổi mỗi lần khởi động JVM". Sửa lại bằng kết quả của lab J32.
+8. **Đổi một dữ kiện:** trong lab J32, hằng mới được thêm vào **cuối** enum thay vì giữa. Hàng nào trong bảng ở §5 thay đổi, hàng nào không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1, §2 · câu 2 → §2 · câu 3 → §5 · câu 4 → §6 · câu 5 → §7 · câu 6 → §7, §5 · câu 7 → §7 · câu 8 → §5.
+
+??? note "Đáp án"
+    1. Mỗi hằng chỉ có một object trong JVM (tạo một lần trong khối `static {}`), nên `==` so đúng danh tính và `equals` của `Enum` cũng chính là `==`. Hai `String` cùng nội dung có thể là hai object khác nhau.
+    2. Lớp `final` kế thừa `Enum`; mỗi hằng là field `public static final`; mảng `$VALUES` cùng `values()` và `valueOf(String)`; constructor `private` có hai tham số ẩn (tên, ordinal) và khối `static {}` tạo các object.
+    3. `switch` tra mảng `$SwitchMap$Status` được điền lúc chạy bằng ordinal hiện tại của từng hằng, nên vẫn khớp `PAID` dù ordinal của nó thành 2. Giá trị đã lưu là con số 1, và `values()[1]` giờ là `PENDING` (lab J32).
+    4. `EnumSet` là một dãy bit đánh chỉ số theo ordinal: `contains` là một phép AND bit, không tính `hashCode`, không có bucket, và với tối đa 64 hằng chỉ là một `long` (lab J32: `RegularEnumSet`).
+    5. Serialization (đọc lại thành object mới, trừ khi có `readResolve`) và reflection gọi constructor `private` (lab J32: enum ném `Cannot reflectively create enum objects`).
+    6. Đọc lại thất bại: `ObjectInputStream` gọi `Enum.valueOf` với tên `"PAID"`, không có hằng nào tên đó, nên ném lỗi (thường được bọc thành `InvalidObjectException`). Cột DB lưu `STRING` cũng không ánh xạ được giá trị `"PAID"`. Đổi tên hằng là thay đổi phá dữ liệu, giống chèn hằng với ordinal. (Suy luận từ đặc tả serialization; lab chưa chạy ca đổi tên.)
+    7. Lab J32 cho thấy hai lần chạy giống hệt nhau ra **cùng** giá trị (`NEW=705927765`). Giá trị chỉ đổi khi chương trình xin identity hash cho các object khác trước (1.000 object: `NEW=486898233`). Đúng ra phải nói: identity hash không được bảo đảm ổn định, và đổi khi chương trình (hoặc thư viện) chạy khác đi.
+    8. Ordinal của hằng cũ không đổi, nên hàng "`PAID.ordinal()`" vẫn là 1 và "ordinal 1 đã lưu" vẫn đọc ra `PAID`. Hàng `switch` thường (vào `default`) và `switch` biểu thức (ném `MatchException`) vẫn như cũ, vì đó là do hằng mới, không do vị trí (lab J32 đã đo hằng `REFUNDED` ở cuối).
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (chèn giữa hay thêm cuối, lưu tên hay ordinal, `switch` thường hay biểu thức) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 13. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r19`; lần `r18` có một kiểm tra viết sai về vị trí `$SwitchMap`, được giữ lại làm bằng chứng):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J32
+```
+
+- `EnumLab` in các dòng ở §2–§7; chế độ `hash N` được chạy ba lần.
+- `enum_evolution/` biên dịch `App` với `Status` bản 1, rồi chạy với bản 2, cả với `--release 21` lẫn `--release 17`.
+
+Tự thử thêm (chưa chạy trong lab): đổi tên hằng như câu 6 và đọc lại một hằng đã serialize.
+
+!!! note "Java 11 khác gì"
+    Enum, `EnumSet`, `EnumMap` và cách serialization giống nhau trên Java 11. Khác ở `switch`: `switch` biểu thức (`case X ->`, trả giá trị) có từ Java 14 ([JEP 361](https://openjdk.org/jeps/361)), nên Java 11 chỉ có `switch` lệnh, và hằng mới luôn rơi vào `default` hoặc không vào nhánh nào. Với code biên dịch cho Java 14–20, hằng mới trong `switch` biểu thức ném `IncompatibleClassChangeError`; từ Java 21 là `MatchException` (lab J32, `--release 17` so với 21).
+
+<span id="ghi-chu-chu-e-tiep-theo"></span>
+
+## 14. Học tiếp
+
+- [Sealed classes](../modern/sealed_classes.md): khi mỗi loại mang dữ liệu khác nhau.
+- [Collections internals](collections_internals.md): bucket và băm của `HashMap`, để so với `EnumMap`.
+- [Nested classes](nested_classes.md): lớp vô danh, như thân riêng của từng hằng.
+- [Serialization](serialization.md): vì sao enum là ngoại lệ an toàn trong serialization.

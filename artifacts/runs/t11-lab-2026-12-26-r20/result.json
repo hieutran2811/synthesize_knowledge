@@ -1,0 +1,136 @@
+{
+ "environment": {
+  "date": "2026-12-26T01:24:33+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "java_version": {
+   "eclipse-temurin:21-jdk": [
+    "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+   ],
+   "eclipse-temurin:11-jdk": [
+    "openjdk version \"11.0.33.1\" 2026-11-17",
+    "OpenJDK Runtime Environment Temurin-11.0.33.1+1 (build 11.0.33.1+1)",
+    "OpenJDK 64-Bit Server VM Temurin-11.0.33.1+1 (build 11.0.33.1+1, mixed mode, sharing)"
+   ],
+   "maven:3.9-eclipse-temurin-21": [
+    "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode, sharing)"
+   ]
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J33": {
+   "lab": {
+    "javac11": {
+     "exit": 0,
+     "fields": {
+      "UsesOuter": "[this$0(synthetic)]",
+      "IgnoresOuter": "[this$0(synthetic)]",
+      "SerializableIgnores": "[this$0(synthetic)]",
+      "StaticNested": "[]",
+      "anonymous_ignoring": "[this$0(synthetic)]",
+      "anonymous_capturing": "[val$name(synthetic), this$0(synthetic)]"
+     },
+     "this": {
+      "in_lambda": "InnerLeakLab",
+      "in_anonymous": "InnerLeakLab$3"
+     },
+     "leak": {
+      "uses_outer": "retained",
+      "ignores_outer": "retained",
+      "serializable_ignores_outer": "retained",
+      "static_nested": "collected",
+      "anonymous_ignoring": "retained",
+      "lambda_ignoring": "collected",
+      "lambda_using": "retained"
+     },
+     "classes": [
+      "InnerLeakLab$1.class",
+      "InnerLeakLab$2.class",
+      "InnerLeakLab$3.class",
+      "InnerLeakLab$IgnoresOuter.class",
+      "InnerLeakLab$SerializableIgnores.class",
+      "InnerLeakLab$StaticNested.class",
+      "InnerLeakLab$UsesOuter.class",
+      "InnerLeakLab.class"
+     ],
+     "stderr": ""
+    },
+    "javac21": {
+     "exit": 0,
+     "fields": {
+      "UsesOuter": "[this$0(synthetic)]",
+      "IgnoresOuter": "[]",
+      "SerializableIgnores": "[this$0(synthetic)]",
+      "StaticNested": "[]",
+      "anonymous_ignoring": "[]",
+      "anonymous_capturing": "[val$name(synthetic)]"
+     },
+     "this": {
+      "in_lambda": "InnerLeakLab",
+      "in_anonymous": "InnerLeakLab$3"
+     },
+     "leak": {
+      "uses_outer": "retained",
+      "ignores_outer": "collected",
+      "serializable_ignores_outer": "retained",
+      "static_nested": "collected",
+      "anonymous_ignoring": "collected",
+      "lambda_ignoring": "collected",
+      "lambda_using": "retained"
+     },
+     "classes": [
+      "InnerLeakLab$1.class",
+      "InnerLeakLab$2.class",
+      "InnerLeakLab$3.class",
+      "InnerLeakLab$IgnoresOuter.class",
+      "InnerLeakLab$SerializableIgnores.class",
+      "InnerLeakLab$StaticNested.class",
+      "InnerLeakLab$UsesOuter.class",
+      "InnerLeakLab.class"
+     ],
+     "stderr": ""
+    }
+   },
+   "nest": {
+    "run": {
+     "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/nest:/nest:ro eclipse-temurin:21-jdk sh -c mkdir -p /tmp/n8 /tmp/n21 && cd /nest && javac --release 8 -d /tmp/n8 NestAccess.java 2>/dev/null; javac -d /tmp/n21 NestAccess.java && echo \"access|release8=$(javap -p /tmp/n8/NestAccess.class | grep -cF 'access$')|release21=$(javap -p /tmp/n21/NestAccess.class | grep -cF 'access$')\" && javap -v /tmp/n21/NestAccess.class | grep -A1 '^NestMembers' && java -cp /tmp/n21 NestAccess",
+     "exit": 0,
+     "stdout": "access|release8=1|release21=0\nNestMembers:\n  NestAccess$Inner\nnest|peek=42\n",
+     "stderr": ""
+    },
+    "access_methods": {
+     "release8": 1,
+     "release21": 0
+    }
+   },
+   "checks": {
+    "inner_class_using_outer_has_this0": true,
+    "javac11_adds_unused_this0": true,
+    "javac21_omits_unused_this0": true,
+    "anonymous_capture_is_val_field": true,
+    "using_outer_retains_it_on_both": true,
+    "unused_outer_retained_javac11_collected_javac21": true,
+    "serializable_inner_keeps_unused_this0_on_javac21": true,
+    "static_nested_never_retains": true,
+    "lambda_retains_only_when_using_this": true,
+    "this_in_lambda_is_outer": true,
+    "lambdas_have_no_class_file": true,
+    "release8_has_access_methods_release21_none": true
+   },
+   "claim": "Inner classes hold a hidden reference to the outer object when they use it (javac 11: always); nestmates removed access$ methods"
+  }
+ }
+}

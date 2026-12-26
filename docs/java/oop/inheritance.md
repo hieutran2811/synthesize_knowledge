@@ -1,489 +1,261 @@
 ---
 title: "Inheritance (Kế Thừa)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JLS SE 21 §8.1.4, §8.4.8, §9.4.1, §12.5; JDK 21 API (AbstractCollection, Stack, Properties); javac và HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J29, J30; khung \"Java 11 khác gì\""
+source_count: 12
 ---
+
 # Inheritance (Kế Thừa)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Object methods](../core/object_methods.md) · Học tiếp: [Polymorphism](polymorphism.md), [Composition over Inheritance](composition.md).
 
----
+**Bài này dành cho ai:** người đã viết `class X extends Y` để "dùng lại code", rồi gặp một lỗi kỳ lạ khi lớp cha thay đổi, hoặc khi constructor gọi một method của lớp con.
 
-## What – Inheritance là gì?
+**Học xong bạn làm được:**
 
-**Inheritance** *(kế thừa)* là cơ chế cho phép một class (**subclass/child — lớp con**) tái sử dụng, mở rộng hoặc override *(ghi đè)* hành vi của class khác (**superclass/parent — lớp cha**).
+1. Kể đúng thứ tự các bước khi tạo một object có lớp cha, và tránh được lỗi field `null` trong constructor.
+2. Giải thích vì sao một lớp con có thể hỏng khi lớp cha chỉ đổi **cách cài đặt**, không đổi điều nó hứa.
+3. Quyết định khi nào kế thừa là đúng, khi nào nên dùng composition, và khi nào nên khóa lớp bằng `final`.
 
-> 💡 **Giải thích dễ hiểu — kế thừa là lời cam kết “con dùng được ở chỗ của cha”:**
-> `Dog extends Animal` không chỉ có nghĩa Dog mượn code của Animal. Nó còn cam kết mọi nơi cần `Animal` đều có thể nhận `Dog` mà hành vi vẫn hợp lý. Nếu chỉ muốn dùng lại một tiện ích nhưng không có quan hệ **is-a** thật sự, composition thường an toàn hơn inheritance.
+Đặc tả: [JLS SE 21 §8.1.4](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.4) (lớp cha), [JLS §12.5](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.5) (tạo object), [JLS §8.4.8](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.4.8) (kế thừa method). Số đo lấy từ lab **J29** (`DispatchLab.java`, lần chạy `t11-lab-2026-12-26-r18`) và **J30** (`InheritLab.java` và ba file trong `compile_fail/`, lần chạy `t11-lab-2026-12-26-r21`).
 
-Trong Java:
-```java
-class Dog extends Animal { ... }
-```
-- `Dog` **is-a** `Animal` → quan hệ "là một loại"
-- `Dog` thừa hưởng tất cả **non-private** members của `Animal`
-- Java chỉ hỗ trợ **single class inheritance** (1 class cha duy nhất)
+<span id="what-inheritance-la-gi"></span>
 
----
+## 1. Kế thừa là hai lời hứa cùng lúc
 
-## How – Cơ chế hoạt động
+Khi viết `class Square extends Shape`, bạn nhận hai thứ:
 
-### 1. Constructor Chaining
+1. **Dùng lại code:** `Square` có sẵn mọi field và method không `private` của `Shape`.
+2. **Một lời hứa với người dùng:** ở mọi chỗ cần `Shape`, đưa `Square` vào đều phải chạy đúng (quan hệ "là một").
 
-Khi tạo object subclass, constructor cha **luôn được gọi trước** — tường minh (`super(...)`) hoặc ngầm định (compiler tự thêm `super()`):
+Thứ (1) dễ thấy. Thứ (2) mới là phần khó, và hầu hết lỗi do kế thừa đến từ việc chỉ nghĩ tới (1).
 
-```java
-class Animal {
-    String name;
-    Animal(String name) {
-        this.name = name;
-        System.out.println("Animal created: " + name);
-    }
-}
+Java chỉ cho kế thừa **một** lớp, và mọi lớp cuối cùng đều kế thừa `java.lang.Object`. Một lớp có thể cài nhiều interface (§6).
 
-class Dog extends Animal {
-    String breed;
+<span id="how-co-che-hoat-ong"></span>
+<span id="1-constructor-chaining"></span>
 
-    Dog(String name, String breed) {
-        super(name);          // BẮT BUỘC phải là lệnh đầu tiên nếu gọi tường minh
-        this.breed = breed;
-        System.out.println("Dog created: " + breed);
-    }
-}
+## 2. Một object có lớp cha được tạo ra như thế nào
 
-new Dog("Rex", "Labrador");
-// Output:
-// Animal created: Rex
-// Dog created: Labrador
-```
+Một object `Child` trong heap là **một** khối bộ nhớ chứa header, rồi các field của `Parent`, rồi các field của `Child`. Không có object `Parent` riêng nằm "bên trong".
 
-> Nếu superclass không có no-arg constructor mà subclass không gọi `super(...)` tường minh → **compile error**.
+Khi bạn viết `new Child()`, các bước diễn ra theo thứ tự ([JLS §12.5](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.5)):
 
-> 💡 **Giải thích dễ hiểu — xây móng trước rồi mới xây tầng:**
-> Phần state thuộc superclass phải được khởi tạo trước khi constructor lớp con đụng tới phần mở rộng của nó. Vì vậy `super(...)` luôn là lệnh đầu tiên và chuỗi constructor chạy từ class gốc xuống class cụ thể. Compiler chèn `super()` chỉ khi bạn không viết lời gọi khác; nó không tự đoán tham số cho constructor cha.
+1. JVM cấp phát đủ chỗ cho mọi field (của cả cha và con) và **đặt tất cả về 0/`null`/`false`**.
+2. Constructor của `Child` được gọi. Lệnh đầu tiên của nó luôn là gọi constructor của lớp cha (`super(...)`; nếu bạn không viết, javac tự thêm `super()`).
+3. Constructor của `Parent` chạy: các biểu thức khởi tạo field của `Parent`, rồi thân constructor `Parent`.
+4. Quay lại `Child`: các biểu thức khởi tạo field của `Child` (như `items = new ArrayList<>()`), rồi phần còn lại của thân constructor `Child`.
 
----
+Bước 3 xảy ra **trước** bước 4. Nếu constructor của `Parent` gọi một method mà `Child` override, method đó chạy khi field của `Child` vẫn đang là giá trị 0 của bước 1.
 
-### 2. `super` keyword
+**Lab J29:**
 
 ```java
-class Animal {
-    String name;
-    void describe() { System.out.println("Animal: " + name); }
-}
-
-class Dog extends Animal {
-    String breed;
-
-    @Override
-    void describe() {
-        super.describe();           // gọi method của cha
-        System.out.println("Breed: " + breed);
-    }
+static class Parent { Parent() { init(); } void init() { } }
+static class Child extends Parent {
+    List<String> items = new ArrayList<>();
+    String seenInInit;
+    @Override void init() { seenInInit = "items=" + items; }
 }
 ```
 
-`super` dùng để:
-- Gọi constructor cha: `super(args)` — phải là lệnh đầu tiên
-- Gọi method cha đã bị override: `super.methodName()`
-- Truy cập field cha (khi bị shadow): `super.fieldName`
+```text
+ctor|child_field_seen_in_overridden_init=items=null|after_ctor=items=[]
+```
 
----
+!!! warning "Dễ nhầm"
+    "Field đã khai báo `= new ArrayList<>()` thì không bao giờ `null`." Sai trong đúng một khoảng thời gian: từ lúc constructor lớp cha bắt đầu đến lúc nó kết thúc. Lab J29 đọc được `null` trong khoảng đó. Quy tắc: constructor chỉ gọi method `private`, `final` hoặc `static` của chính nó.
 
-### 3. Method Resolution – Vtable (Virtual Method Table)
+<span id="2-super-keyword"></span>
+<span id="3-method-resolution-vtable-virtual-method-table"></span>
+<span id="4-field-shadowing-vs-method-overriding"></span>
 
-Java dùng **dynamic dispatch** — quyết định gọi method nào tại **runtime** dựa trên **kiểu thực sự** của object (không phải kiểu khai báo):
+## 3. `super`, override và những gì không override được
+
+- `super.m()` gọi **đúng** bản của lớp cha, không tra bảng theo object (javac dùng lệnh `invokespecial`, [JVMS §6.5](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-6.html#jvms-6.5.invokespecial)). Dùng khi lớp con muốn thêm vào hành vi của cha thay vì thay thế.
+- Một lời gọi bình thường `m()` thì được chọn theo lớp thật của object, qua vtable. Cơ chế này và chi phí của nó nằm ở [Polymorphism §3–4](polymorphism.md).
+- Field trùng tên ở lớp con **không** override field của cha mà tạo field thứ hai (lab J29: `field_via_parent_ref=parent`). Method `static` và `private` cũng không override được. Bảng đầy đủ ở [Polymorphism §3.2](polymorphism.md).
+
+<span id="5-covariant-return-type-java-5"></span>
+<span id="6-quy-tac-override"></span>
+
+## 4. Luật override, và các lỗi javac bắt cho bạn
+
+Override hợp lệ khi cùng tên và cùng kiểu tham số, kèm các điều kiện của [JLS §8.4.8.3](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.4.8.3). **Lab J30** cho javac biên dịch ba file sai và ghi lại lỗi:
+
+| File | Lỗi javac 21 in ra | Luật |
+|---|---|---|
+| `WeakerAccess.java` | `attempting to assign weaker access privileges` | Không được thu hẹp quyền truy cập: ai giữ biến kiểu cha vẫn phải gọi được |
+| `OverrideTypo.java` | `method does not override or implement a method from a supertype` | `equals(OverrideTypo)` là overload, không phải override `equals(Object)`; `@Override` biến nhầm lẫn thành lỗi |
+| `DefaultDiamond.java` | `inherits unrelated defaults` | Hai interface cùng cho default method, lớp phải tự chọn (§6) |
+
+Kiểu trả về được phép hẹp hơn (covariant return, từ Java 5). javac thêm một **bridge method** mang kiểu trả về cũ để code biên dịch theo kiểu cha vẫn gọi đúng: lab J29 thấy `Child` có 2 method `copy`, một là bridge trả về `Parent`.
+
+<span id="7-final-trong-inheritance"></span>
+
+## 5. `final`: khóa lại những gì không định cho kế thừa
+
+- `final class` (ví dụ `String`, mọi `record`): không ai kế thừa được.
+- `final` method: lớp con không override được method đó.
+
+`final` chủ yếu là một **quyết định thiết kế**: nó nói "lớp này không được viết để kế thừa", nên người viết không phải giữ những bảo đảm ở §7 cho lớp con. Về hiệu năng, JIT không cần `final` để inline một method chỉ có một bản cài đặt đang nạp: phân tích cây lớp (CHA) đã làm việc đó ([Polymorphism §4](polymorphism.md)).
+
+<span id="10-diamond-problem-tai-sao-java-khong-co-multiple-class-inheritance"></span>
+
+## 6. Không có đa kế thừa lớp, nhưng có default method
+
+Java không cho một lớp kế thừa hai lớp, vì hai lớp cha có thể cùng có field và method trùng tên, và không có cách hiển nhiên để chọn. Interface không có field instance, nên một lớp cài nhiều interface là an toàn. Từ Java 8, interface có **default method** (method có thân), nên câu hỏi "chọn bản nào" quay lại một phần. Luật của Java ([JLS §8.4.8.4](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.4.8.4), [§9.4.1.3](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html#jls-9.4.1.3)):
+
+1. **Lớp thắng interface:** nếu lớp (hoặc lớp cha của nó) có method, default method bị bỏ qua. Lab J30: `class Mixed extends Base implements Greeter`, `Base.hi()` và `Greeter.hi()` cùng có, kết quả `class_method_wins=Base.method`.
+2. **Interface con thắng interface cha:** default ở interface cụ thể hơn được chọn.
+3. **Còn lại mơ hồ thì phải tự chọn:** hai interface không liên quan cùng cho default `hi()` là lỗi biên dịch (lab J30, `DefaultDiamond.java`). Lớp phải override và có thể gọi một bản cụ thể bằng `A.super.hi()`.
+
+Luật 1 có một hệ quả khi nâng phiên bản thư viện: nếu thư viện thêm default method vào interface mà lớp của bạn đã có method cùng chữ ký, bản của bạn vẫn thắng. Chạy đúng, nhưng có thể không phải hành vi thư viện mong.
+
+<span id="11-fragile-base-class-problem"></span>
+
+## 7. Lớp cha mong manh: lớp con phụ thuộc vào cách cài đặt
+
+Bạn muốn đếm số phần tử từng được thêm vào một `HashSet`, nên viết:
 
 ```java
-Animal a = new Dog("Rex", "Lab"); // kiểu khai báo: Animal, kiểu thực: Dog
-a.describe();   // gọi Dog.describe() → dynamic dispatch!
-```
-
-**Cơ chế nội bộ (vtable):**
-- Mỗi class có một bảng ảo (vtable) chứa pointer đến các method
-- `Dog`'s vtable: `describe` → `Dog.describe` (override), `eat` → `Animal.eat` (kế thừa)
-- JVM tra vtable tại runtime để gọi đúng method
-
-> Tất cả instance methods trong Java đều là **virtual** (trừ `private`, `static`, `final`).
-
-> 💡 **Giải thích dễ hiểu — biến giữ “vai”, object quyết định “diễn viên”:**
-> Biến `Animal a` quy định những method caller được phép gọi, còn object `new Dog()` quyết định implementation nào chạy. Vtable giống bảng chỉ dẫn của từng class: cùng ô `describe()`, bảng của `Dog` trỏ tới `Dog.describe`. Nhờ **dynamic dispatch** *(phân phối động)*, caller không cần chuỗi `if (a instanceof Dog)` để chọn hành vi.
-
----
-
-### 4. Field Shadowing vs Method Overriding
-
-```java
-class Parent {
-    String name = "Parent";
-    void greet() { System.out.println("Hello from Parent"); }
-}
-
-class Child extends Parent {
-    String name = "Child"; // SHADOW field, không override!
-
-    @Override
-    void greet() { System.out.println("Hello from Child"); } // Override method
-}
-
-Parent p = new Child();
-System.out.println(p.name);  // "Parent" – field resolved at COMPILE TIME (kiểu khai báo)
-p.greet();                   // "Hello from Child" – method resolved at RUNTIME (kiểu thực)
-```
-
-> **Field không có polymorphism** — luôn dùng theo kiểu khai báo. Đây là lý do không nên dùng public fields.
-
-> 💡 **Giải thích dễ hiểu — method được phát động, field chỉ được tra tên:**
-> Overridden instance method được chọn theo object thực tại runtime. Field shadowing chỉ tạo hai field cùng tên; compiler chọn field dựa trên kiểu khai báo của biến. Vì `Parent p = new Child()` có thể đọc `Parent.name` nhưng gọi `Child.greet()`, shadow field rất dễ gây bất ngờ và thường nên tránh.
-
----
-
-### 5. Covariant Return Type (Java 5+)
-
-Override method được phép trả về **kiểu con** (subtype) của return type cha:
-
-```java
-class Animal {
-    Animal create() { return new Animal(); }
-}
-
-class Dog extends Animal {
-    @Override
-    Dog create() { return new Dog(); } // Dog là subtype của Animal → OK
+class CountingSet<E> extends HashSet<E> {
+    int added;
+    @Override public boolean add(E e) { added++; return super.add(e); }
+    @Override public boolean addAll(Collection<? extends E> c) { added += c.size(); return super.addAll(c); }
 }
 ```
 
----
+**Lab J30**, thêm 3 phần tử bằng `addAll`:
 
-### 6. Quy tắc Override
-
-Method trong subclass override method cha khi:
-- **Cùng tên + cùng parameter types** (signature giống hệt)
-- Return type: **giống hoặc là subtype** (covariant)
-- Access modifier: **không được hẹp hơn** (có thể rộng hơn)
-  - Cha `protected` → Con có thể `protected` hoặc `public`, không thể `private`
-- Exception: chỉ được throw **unchecked** hoặc **checked hẹp hơn/bằng** cha
-  - Cha throws `IOException` → Con có thể throws `FileNotFoundException` (subtype của IOException)
-
-```java
-class Parent {
-    protected Number compute() throws IOException { ... }
-}
-
-class Child extends Parent {
-    @Override
-    public Integer compute() throws FileNotFoundException { ... } // VALID
-    //     ↑ rộng hơn   ↑ subtype       ↑ hẹp hơn (subtype)
-}
+```text
+counting|subclass_added=6|subclass_size=3|composition_added=3|composition_size=3
 ```
 
-> **Luôn dùng `@Override`** — compiler báo lỗi nếu signature sai (tránh bug tưởng đang override mà thật ra là overload).
+Đếm ra 6. `super.addAll` của `HashSet` (kế thừa từ `AbstractCollection`) duyệt từng phần tử và gọi `add`; lời gọi `add` đó được dispatch tới bản override của `CountingSet`, nên mỗi phần tử bị đếm hai lần. Javadoc của [`AbstractCollection.addAll`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/AbstractCollection.html#addAll(java.util.Collection)) mô tả việc gọi `add` này ở phần ghi chú cài đặt (`@implSpec`), không phải lời hứa của interface `Set`.
 
----
+Đây là **fragile base class**: lớp con đúng hay sai phụ thuộc vào việc lớp cha gọi method nào của chính nó (self-use). Lớp cha đổi cách cài đặt mà vẫn giữ nguyên lời hứa cũng đủ làm lớp con hỏng. Bản viết bằng composition (giữ một `HashSet` bên trong, chuyển tiếp lời gọi) đếm đúng 3, vì `HashSet` bên trong gọi `add` của chính nó chứ không gọi bản của lớp bọc. Chi tiết cách viết ở [Composition over Inheritance](composition.md).
 
-### 7. `final` trong Inheritance
+<span id="real-world-usage-production"></span>
+<span id="2-exception-hierarchy"></span>
 
-```java
-// final class: không thể extends
-public final class String { ... } // String trong JDK là final!
+**Chính JDK cũng mắc lỗi này.** Lab J30 dùng hai lớp có từ Java 1.0:
 
-// final method: không thể override
-public class Animal {
-    public final void breathe() { ... } // Dog không thể override breathe()
-}
+```text
+stack|pop_order_after_add_at_0=2,1,99
+properties|get=30|getProperty=null
 ```
 
----
+- `Stack extends Vector`: vì kế thừa `Vector`, `Stack` có cả `add(0, x)` để chèn vào **đáy** ngăn xếp, phá ý nghĩa "vào sau ra trước". Javadoc của [`Stack`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Stack.html) khuyên dùng `Deque` (ví dụ `ArrayDeque`) thay thế.
+- `Properties extends Hashtable<Object,Object>`: `put("timeout", 30)` được chấp nhận vì `Hashtable.put` nhận mọi object, nhưng `getProperty("timeout")` trả `null` vì nó chỉ trả giá trị kiểu `String`. Javadoc của [`Properties`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Properties.html) gọi việc dùng `put` là "strongly discouraged".
 
-### 8. `Object` class – Gốc của mọi class
+Một chỗ kế thừa làm tốt: cây exception. `IOException` là `Exception`, `FileNotFoundException` là `IOException`. Lớp con thật sự "là một" lớp cha, không thêm hay bớt lời hứa nào, và `catch (IOException e)` bắt đúng mọi lớp con ([Errors](../core/errors.md)).
 
-Mọi class trong Java đều ngầm kế thừa `java.lang.Object`. Các method quan trọng cần biết override:
+<span id="8-object-class-goc-cua-moi-class"></span>
+<span id="equals-va-hashcode"></span>
+<span id="tostring"></span>
+<span id="clone-it-dung-nhieu-bay"></span>
+<span id="3-equalshashcode-trong-entity"></span>
 
-#### `equals()` và `hashCode()`
+## 8. Kế thừa từ `Object`: `equals`, `hashCode`, `toString`, `clone`
 
-**Contract bắt buộc**: Nếu `a.equals(b) == true` thì `a.hashCode() == b.hashCode()`.
-Phá vỡ contract → HashMap, HashSet hoạt động sai.
+Mọi lớp nhận năm method từ `Object` mà người ta hay override. Hợp đồng và các lỗi đo được (trùng lặp trong `HashSet`, mất key trong `HashMap`, `equals` không đối xứng khi lớp con thêm field) nằm ở [Object methods](../core/object_methods.md). Điều riêng của kế thừa: một lớp con thêm field vào `equals` gần như không thể giữ được tính đối xứng với lớp cha. Đó là lý do nên dùng `getClass() != o.getClass()` thay vì `instanceof` khi lớp không `final`, hoặc khóa lớp lại.
 
-> 💡 **Giải thích dễ hiểu — `equals` và `hashCode` là địa chỉ cùng một hồ sơ:**
-> `HashMap` dùng `hashCode` để chọn ngăn tủ trước, rồi mới dùng `equals` để tìm đúng hồ sơ trong ngăn. Nếu hai object được coi là bằng nhau nhưng bị gửi vào hai ngăn khác nhau, collection có thể không tìm thấy object đã lưu. Vì vậy override `equals` thì gần như luôn phải override `hashCode` theo cùng các thuộc tính.
+`clone()` dựa vào kế thừa (`Cloneable` không có method nào, `Object.clone` sao chép nông). Copy constructor hoặc static factory dễ đúng hơn.
 
-```java
-public class Point {
-    private final int x, y;
+<span id="9-instanceof-va-casting"></span>
 
-    public Point(int x, int y) { this.x = x; this.y = y; }
+Ép kiểu xuống và `instanceof`: xem [Polymorphism §5](polymorphism.md).
 
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof Point p)) return false; // pattern matching Java 16+
-        return x == p.x && y == p.y;
-    }
+<span id="why-tai-sao-dung-inheritance"></span>
+<span id="when-khi-nao-nen-dung-inheritance"></span>
+<span id="compare-inheritance-vs-composition"></span>
+<span id="trade-offs"></span>
+<span id="1-abstract-template-spring-jpa"></span>
 
-    @Override
-    public int hashCode() {
-        return Objects.hash(x, y); // dùng Objects.hash, không tự tính
-    }
-}
+## 9. Khi nào kế thừa là lựa chọn đúng
+
+| Tình huống | Chọn | Vì sao |
+|---|---|---|
+| Lớp con thật sự "là một" lớp cha, ở mọi chỗ dùng (exception, cây AST) | Kế thừa | Lời hứa (2) ở §1 đúng tự nhiên |
+| Chỉ muốn dùng lại vài method của một lớp có sẵn | Composition | Tránh phụ thuộc vào self-use (§7) |
+| Lớp của thư viện bạn không kiểm soát | Composition | Bạn không biết phiên bản sau gọi method nào của chính nó |
+| Khung xử lý cố định, vài bước thay đổi (Template Method) | Abstract class với method `final` cho khung | Lớp con chỉ điền đúng các bước được mở |
+| Lớp không định cho ai kế thừa | `final` | Không phải giữ bảo đảm cho lớp con không lường trước |
+
+Nếu bạn viết một lớp **cho người khác kế thừa**, hãy ghi rõ method nào gọi method nào của chính nó (như `AbstractCollection` làm với `@implSpec`), và đừng gọi method có thể override từ constructor.
+
+Trong JPA, `@MappedSuperclass` (ví dụ lớp cha chứa `id`, `createdAt`) là kế thừa để dùng lại cấu trúc field. Nó an toàn khi lớp cha không chứa logic mà lớp con có thể phá. Phần `equals`/`hashCode` cho entity xem [Object methods](../core/object_methods.md).
+
+## 10. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Chỉ một lớp cha | JLS §8.1.4 | Không có xung đột field/method giữa nhiều lớp cha | Dùng lại code từ nhiều nguồn phải qua composition hoặc default method |
+| Constructor cha chạy trước khởi tạo field con | JLS §12.5 | Lớp con luôn thấy phần của cha đã sẵn sàng | Method override gọi từ constructor cha thấy field con chưa gán (lab J29) |
+| Lớp thắng default method | JLS §8.4.8.4 | Thêm default vào interface không làm hỏng lớp đã có method | Thư viện không ép được hành vi mới lên lớp đã có method trùng chữ ký |
+| Lớp con thấy toàn bộ method có thể override | JLS §8.4.8 | Mở rộng linh hoạt | Fragile base class (lab J30) |
+
+## 11. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| `NullPointerException` hoặc giá trị 0 trong method lớp con, chỉ khi tạo object | Constructor lớp cha gọi method lớp con override (§2) | Lab J29; đặt breakpoint ở method đó và xem stack có constructor cha |
+| Số đếm, tổng gấp đôi sau khi gọi một method "gộp" (`addAll`, `putAll`) | Lớp cha gọi lại method bạn override (§7) | Lab J30; đọc `@implSpec` của lớp cha; chuyển sang composition |
+| Lớp con chạy khác đi sau khi nâng phiên bản thư viện, dù không đổi code | Lớp cha đổi self-use, hoặc thêm method trùng tên với method của bạn | So mã nguồn hai phiên bản của lớp cha |
+| `inherits unrelated defaults` | Hai interface cùng có default method trùng chữ ký | Override và gọi `A.super.m()` |
+| `Properties.getProperty` trả `null` dù vừa `put` | Giá trị không phải `String` | Lab J30; dùng `setProperty` |
+
+## 12. Tự giải thích theo Feynman
+
+1. Kế thừa cho bạn hai thứ. Thứ nào hay bị quên, và vì sao nó quan trọng hơn?
+2. Kể bốn bước khi chạy `new Child()`, rồi chỉ ra bước nào làm method override gọi từ constructor cha thấy `null`.
+3. Vì sao `CountingSet.addAll` đếm ra 6 khi thêm 3 phần tử, còn bản composition đếm ra 3?
+4. `Stack` kế thừa `Vector`. Lấy một ví dụ code hợp lệ phá ý nghĩa của ngăn xếp.
+5. Lớp cài hai interface cùng có default `hi()`. javac nói gì, và bạn sửa thế nào?
+6. **Dự đoán (chưa chạy trong lab):** đổi `CountingSet` để chỉ override `add` (bỏ override `addAll`). Thêm 3 phần tử bằng `addAll` thì `added` bằng bao nhiêu? Kết quả đó đúng nhờ điều gì, và vì sao vẫn là một lựa chọn rủi ro?
+7. **Phát biểu sai:** "đánh dấu `final` làm method nhanh hơn vì JIT mới inline được". Sửa lại cho đúng.
+8. **Đổi một dữ kiện:** lớp `Base` có `hi()` và lớp `Mixed extends Base implements Greeter`, với `Greeter` có default `hi()`. Phiên bản mới của thư viện xóa `hi()` khỏi `Base`. `new Mixed().hi()` giờ trả gì?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2 · câu 3 → §7 · câu 4 → §7 · câu 5 → §6 · câu 6 → §7 · câu 7 → §5 · câu 8 → §6.
+
+??? note "Đáp án"
+    1. Dùng lại code thì ai cũng thấy; lời hứa "dùng lớp con ở mọi chỗ cần lớp cha đều chạy đúng" hay bị quên. Nó quan trọng hơn vì code gọi (viết theo kiểu cha) tin vào lời hứa đó; lớp con phá lời hứa thì code gọi sai mà không ai sửa code gọi.
+    2. (1) cấp phát và đặt mọi field về 0/`null`; (2) gọi constructor `Child`, lệnh đầu tiên là `super()`; (3) khởi tạo field và chạy thân constructor `Parent`; (4) khởi tạo field `Child` rồi chạy phần còn lại. Method override chạy ở bước 3, trước bước 4, nên thấy `null` (lab J29: `items=null`).
+    3. `HashSet.addAll` (từ `AbstractCollection`) gọi `add` cho từng phần tử; `add` được dispatch tới bản override, cộng thêm 1 mỗi lần, cộng với `c.size()` đã cộng ở `addAll`: 3 + 3 = 6 (lab J30). Bản composition gọi `addAll` của một `HashSet` riêng; `HashSet` đó gọi `add` của chính nó, không gọi bản của lớp bọc.
+    4. `stack.push(1); stack.push(2); stack.add(0, 99);` rồi `pop` ba lần ra `2, 1, 99` (lab J30): phần tử 99 vào sau nhưng ra cuối cùng.
+    5. `inherits unrelated defaults` (lab J30). Override `hi()` trong lớp, trong đó chọn rõ một bản bằng `A.super.hi()` hoặc viết hành vi mới.
+    6. `added = 3`: `addAll` của lớp cha gọi `add` ba lần, mỗi lần được đếm một lần. Kết quả đúng chỉ nhờ `AbstractCollection.addAll` đang gọi `add`; nếu một phiên bản sau tối ưu `addAll` để không gọi `add` nữa, số đếm thành 0 mà code của bạn không đổi gì. (Suy luận từ lab J30 và `@implSpec` của `AbstractCollection`; lab chưa chạy biến thể này.)
+    7. JIT inline được cả method không `final` nếu chỉ có một bản cài đặt đang nạp (CHA) hoặc nếu type profile thấy 1–2 lớp ([Polymorphism §4](polymorphism.md)). `final` là quyết định thiết kế: nó ngăn lớp con, và nhờ đó người viết không phải giữ bảo đảm self-use.
+    8. `"Greeter.default"`: khi lớp và các lớp cha không còn `hi()`, default method của interface được dùng. Code của `Mixed` không đổi nhưng hành vi đổi. (Suy luận từ luật ở §6; lab J30 chỉ chạy ca `Base` có `hi()`.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (lớp cha gọi hay không gọi lại method của chính nó, lớp hay interface có method, có `final` hay không) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 13. Thử trên máy của bạn
+
+Lab đã chạy (J29: lần chạy `t11-lab-2026-12-26-r18`; J30: lần chạy `t11-lab-2026-12-26-r21`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J29,J30
 ```
 
-**Pitfall phổ biến:**
-```java
-Point p1 = new Point(1, 2);
-Point p2 = new Point(1, 2);
+- **J29** in thứ tự khởi tạo (`ctor`) và bridge method (`bridge`).
+- **J30** chạy `InheritLab` (đếm, `Stack`, `Properties`, Rectangle/Square, default method) rồi biên dịch `DefaultDiamond.java`, `WeakerAccess.java`, `OverrideTypo.java` và kiểm thông báo lỗi.
 
-Set<Point> set = new HashSet<>();
-set.add(p1);
-set.contains(p2); // false nếu không override equals/hashCode!
-```
+Tự thử thêm (chưa chạy trong lab): biến thể ở câu 6, và biến thể ở câu 8 (xóa `hi()` khỏi `Base`).
 
-#### `toString()`
-```java
-@Override
-public String toString() {
-    return "Point{x=" + x + ", y=" + y + "}";
-}
-// hoặc dùng Lombok @ToString, record tự sinh
-```
+!!! note "Java 11 khác gì"
+    Các luật kế thừa, thứ tự khởi tạo và default method giống hệt trên Java 11. Khác biệt duy nhất liên quan ở đây: `record` (luôn `final`) có từ Java 16 ([JEP 395](https://openjdk.org/jeps/395)), và `sealed` (chỉ cho một danh sách lớp con) từ Java 17 ([Sealed classes](../modern/sealed_classes.md)). Trên Java 11, cách gần nhất để giới hạn lớp con là constructor package-private.
 
-#### `clone()` – Ít dùng, nhiều bẫy
-`Object.clone()` tạo **shallow copy**. Để deep copy cần override và copy từng mutable field.
-> Thực tế: dùng copy constructor hoặc Builder thay vì `clone()`.
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
----
+## 14. Học tiếp
 
-### 9. Instanceof và Casting
-
-```java
-Animal a = new Dog("Rex", "Lab");
-
-// Upcasting – ngầm định, luôn an toàn
-Animal a = new Dog(); // Dog IS-A Animal
-
-// Downcasting – tường minh, có thể ném ClassCastException
-Dog d = (Dog) a;      // safe vì a thực sự là Dog
-
-// Kiểm tra trước khi cast (cũ)
-if (a instanceof Dog) {
-    Dog d = (Dog) a;
-    d.bark();
-}
-
-// Pattern matching instanceof (Java 16+) – ngắn gọn và an toàn hơn
-if (a instanceof Dog d) { // cast + assign trong 1 bước
-    d.bark();
-}
-```
-
----
-
-### 10. Diamond Problem & Tại sao Java không có Multiple Class Inheritance
-
-```
-        Animal
-       /      \
-    Dog        Cat
-       \      /
-        ??? (DogCat)
-```
-Nếu `Dog.eat()` và `Cat.eat()` khác nhau, `DogCat.eat()` gọi cái nào? → **Ambiguous**.
-
-Java giải quyết bằng cách **chỉ cho phép single class inheritance**. Multiple inheritance đạt được qua **interface** (xem bài Abstraction để biết cách Java 8+ xử lý diamond với `default` methods).
-
-> 💡 **Giải thích dễ hiểu — hai bản hướng dẫn trái nhau:**
-> Nếu một class nhận implementation từ hai class cha và cả hai cùng định nghĩa `eat()`, JVM không biết phải thừa hưởng bản nào. Java tránh mơ hồ này bằng một class cha duy nhất. Interface cho phép nhiều “hợp đồng”; khi hai default method đụng nhau, class triển khai phải tự override để nói rõ lựa chọn.
-
----
-
-### 11. Fragile Base Class Problem
-
-Khi superclass thay đổi implementation → subclass bị phá vỡ dù không thay đổi code:
-
-```java
-class Base {
-    void methodA() { methodB(); } // gọi methodB nội bộ
-
-    void methodB() { System.out.println("B"); }
-}
-
-class Child extends Base {
-    @Override
-    void methodB() { System.out.println("Child B"); super.methodB(); }
-}
-
-new Child().methodA();
-// "Child B" rồi "B" — Child.methodB() bị gọi từ Base.methodA()
-// Nếu Base thay đổi: methodA() không gọi methodB() nữa → Child bị break!
-```
-
-> Đây là một trong những lý do **prefer Composition over Inheritance**.
-
-> 💡 **Giải thích dễ hiểu — subclass phụ thuộc cả những điều cha không hứa:**
-> Child thường vô tình dựa vào thứ tự gọi method hoặc chi tiết implementation `protected` của Base. Base refactor nội bộ nhưng vẫn giữ nguyên public API có thể làm Child đổi hành vi — đó là **Fragile Base Class**. Composition thu hẹp phụ thuộc vào một interface rõ ràng và delegation tường minh, nên thay implementation ít gây hiệu ứng dây chuyền hơn.
-
----
-
-## Why – Tại sao dùng Inheritance?
-
-- **Tái sử dụng code**: method và field không cần viết lại
-- **Polymorphism**: xử lý đa dạng object qua interface chung
-- **Mở rộng**: thêm hành vi mà không sửa class cha
-- **Phân cấp tự nhiên**: `Animal → Dog → Labrador`
-
----
-
-## When – Khi nào NÊN dùng Inheritance?
-
-Dùng khi thỏa mãn **Liskov Substitution Principle (LSP)**:
-> "Nếu S là subtype của T, thì object của T có thể được thay bằng object của S mà không làm thay đổi tính đúng đắn của chương trình."
-
-> 💡 **Giải thích dễ hiểu — subtype phải giữ lời hứa của type cha:**
-> Nếu `Rectangle` cho phép đổi chiều rộng mà không đổi chiều cao, `Square` không thể override setter để âm thầm đổi cả hai rồi vẫn tự nhận là một `Rectangle` thay thế hoàn hảo. LSP kiểm tra hành vi và kỳ vọng, không chỉ kiểm tra câu “Square is a Rectangle” ngoài đời. Kế thừa đúng cần giữ precondition, postcondition và invariant mà API cha đã hứa.
-
-**Test đơn giản**: thay thế `Dog` bằng `Animal` có hợp lý không? Nếu có → inheritance đúng.
-
-```java
-// ĐÚNG: Dog IS-A Animal, thay thế được
-void feedAnimal(Animal a) { a.eat(); }
-feedAnimal(new Dog()); // OK
-
-// SAI: Square IS-A Rectangle trên lý thuyết, nhưng vi phạm LSP
-class Rectangle { void setWidth(int w); void setHeight(int h); }
-class Square extends Rectangle {
-    void setWidth(int w) { super.setWidth(w); super.setHeight(w); } // BREAK expectations!
-}
-```
-
----
-
-## Compare – Inheritance vs Composition
-
-| | Inheritance | Composition |
-|--|-------------|-------------|
-| Quan hệ | "is-a" | "has-a" |
-| Coupling | Chặt (tight) | Lỏng (loose) |
-| Flexibility | Cố định tại compile-time | Thay đổi được tại runtime |
-| Test | Khó mock superclass | Dễ mock dependency |
-| Fragile Base Class | Có nguy cơ | Không |
-| Code reuse | Cao (tự động) | Cao (explicit delegation) |
-| Dùng khi | IS-A thực sự, LSP thỏa mãn | Còn lại |
-
-```java
-// Composition thay vì Inheritance
-class Logger {
-    void log(String msg) { System.out.println(msg); }
-}
-
-class OrderService {
-    private final Logger logger = new Logger(); // HAS-A, không IS-A
-
-    void placeOrder(Order o) {
-        logger.log("Placing order: " + o.getId());
-        // ...
-    }
-}
-```
-
----
-
-## Trade-offs
-
-| Ưu điểm | Nhược điểm |
-|---------|-----------|
-| Tái sử dụng code tự nhiên | Tight coupling với superclass |
-| Polymorphism mạnh | Fragile Base Class Problem |
-| Phân cấp dễ hiểu | Khó thay đổi hierarchy sau khi thiết kế |
-| Override để custom | Deep hierarchy → khó debug |
-
----
-
-## Real-world Usage (Production)
-
-### 1. Abstract Template (Spring / JPA)
-```java
-// Spring Data JPA
-@Entity
-@Inheritance(strategy = InheritanceType.JOINED)
-@DiscriminatorColumn(name = "payment_type")
-public abstract class Payment {
-    @Id @GeneratedValue
-    private Long id;
-    private BigDecimal amount;
-}
-
-@Entity
-@DiscriminatorValue("CARD")
-public class CardPayment extends Payment {
-    private String cardNumber;
-    private String cvv;
-}
-
-@Entity
-@DiscriminatorValue("BANK")
-public class BankTransfer extends Payment {
-    private String accountNumber;
-}
-```
-
-### 2. Exception Hierarchy
-```java
-// Custom exception hierarchy
-public class AppException extends RuntimeException {
-    private final String errorCode;
-    public AppException(String errorCode, String message) {
-        super(message);
-        this.errorCode = errorCode;
-    }
-}
-
-public class ValidationException extends AppException {
-    private final List<String> violations;
-    public ValidationException(List<String> violations) {
-        super("VALIDATION_ERROR", "Validation failed");
-        this.violations = violations;
-    }
-}
-
-public class NotFoundException extends AppException {
-    public NotFoundException(String resource, Long id) {
-        super("NOT_FOUND", resource + " not found with id: " + id);
-    }
-}
-```
-
-### 3. equals/hashCode trong Entity
-```java
-@Entity
-public class User {
-    @Id
-    private Long id;
-
-    // Cho Entity JPA: chỉ so sánh theo ID (business identity)
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof User u)) return false;
-        return id != null && id.equals(u.id);
-    }
-
-    @Override
-    public int hashCode() {
-        return getClass().hashCode(); // không dùng id vì có thể null trước khi persist
-    }
-}
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo đi sâu vào: **Polymorphism** (Đa hình)
->
-> Keyword cần tổng hợp: static dispatch vs dynamic dispatch, method overloading rules (không phải return type), method overriding rules, virtual method, `@Override`, covariant return type, varargs trong overloading, type erasure ảnh hưởng overloading, upcasting/downcasting, ClassCastException, `instanceof` pattern matching (Java 16+), Sealed classes (Java 17)
+- [Polymorphism](polymorphism.md): JVM chọn method override thế nào, và chi phí của việc chọn.
+- [Composition over Inheritance](composition.md): viết lại `CountingSet` bằng composition.
+- [Abstraction](abstraction.md): abstract class hay interface.
+- [SOLID](solid.md): nguyên lý Liskov là cách nói chính xác của lời hứa (2) ở §1.

@@ -35,6 +35,17 @@ the parsed numbers and `checks` (True = what the docs state was observed).
       failed static initializers, errors swallowed by executors, StackOverflowError depth, NoSuchMethodError (linkage/)
   J26 logging (libapp/, Maven): default config, cost of disabled statements, stack traces, AsyncAppender drops, MDC
   J27 testing (libapp/, Maven): order-dependent tests, test instances, strict stubs, mock defaults, final classes, messages
+  J29 dispatch: overload resolution, field shadowing, static hiding, constructor calling an override, bridge methods;
+      cost and C2 inlining of a call site with 1-4 receiver classes (interface and abstract class)
+  J30 inheritance: a counting HashSet subclass vs composition, Stack/Properties, Rectangle/Square, default-method rules,
+      javac errors for unrelated defaults, weaker access and a mistaken @Override; an interface gaining an abstract and a
+      default method while an old implementation is not recompiled (iface_evolution/)
+  J31 encapsulation: leaking getters, views vs copies, kept Date, reflection on private/final/record fields,
+      deep reflection into the JDK on 11 vs 21 (java11/JdkReflectLab.java)
+  J32 enums: generated members, values() allocation, EnumSet/EnumMap, serialization, reflection, identity hash,
+      adding constants without recompiling a switch (enum_evolution/, on 21 and with --release 17)
+  J33 nested classes: hidden this$0/val$ fields and retained outer objects with javac 11 vs 21 (java11/InnerLeakLab.java),
+      access$ methods with --release 8 vs nestmates (nest/)
 
 Timings are single-machine wall-clock numbers without JMH: read them as ratios and orders of
 magnitude, not as benchmarks. Counts (bytes allocated, lost updates, bins, pauses) are the
@@ -882,9 +893,238 @@ def j27():
     return res
 
 
+
+# ---------------------------------------------------------------- wave C, batch 1 (J29-J33)
+
+ENUM_EVOLUTION_DIR = HERE / "enum_evolution"   # J32: Status v1/v2 and an App compiled against v1
+NEST_DIR = HERE / "nest"                       # J33: NestAccess compiled with --release 8 and 21
+IFACE_EVOLUTION_DIR = HERE / "iface_evolution" # J30: Plugin v1/v2, OldPlugin compiled against v1, App against v2
+
+
+def run_sh(image, mounts, script, timeout=900, limits=None):
+    """Run `script` (sh) in a fresh container with several read-only mounts {host_dir: container_dir}."""
+    vols = []
+    for host, inside in mounts.items():
+        vols += ["-v", f"{Path(host).as_posix()}:{inside}:ro"]
+    cmd = ["run", "--rm", *(limits or LIMITS), *vols, image, "sh", "-c", script]
+    code, out, err = docker(cmd, timeout)
+    return {"command": "docker " + " ".join(cmd), "exit": code, "stdout": out, "stderr": err[-4000:]}
+
+
+def j29():
+    """Dispatch: what javac binds statically and what the JVM binds per receiver; ns per call and C2 inlining for 1-4 receiver classes."""
+    script = ("mkdir -p /tmp/c && cd /lab && javac -nowarn -d /tmp/c DispatchLab.java && java -cp /tmp/c DispatchLab && "
+              "for rep in 1 2 3; do for k in 1 2 3 4; do for kind in iface abstract; do java -cp /tmp/c DispatchLab dispatch $k $kind; done; done; done; "
+              "for k in 1 2 3 4; do echo \"@@inline|$k\"; java -XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining -cp /tmp/c DispatchLab dispatch $k iface "
+              "| grep -F '::area' | sed 's/^ *//' | sort -u; done")
+    r = run_sh(JDK21, {JAVA_DIR: "/lab"}, script)
+    out = r["stdout"]
+    g = lambda k: (kv_lines(out, k) or [{}])[0]
+    ov, fl, st, ct, br = g("overload"), g("fields"), g("static"), g("ctor"), g("bridge")
+    rows = kv_lines(out, "dispatch")
+    med = {}
+    for kind in ("iface", "abstract"):
+        for k in (1, 2, 3, 4):
+            vals = [x["ns_per_call_x100"] / 100 for x in rows if x["kind"] == kind and x["types"] == k]
+            med[f"{kind}_{k}"] = statistics.median(vals) if vals else None
+    inline = {}
+    cur = None
+    for line in out.splitlines():
+        if line.startswith("@@inline|"):
+            cur = line.split("|")[1]; inline[cur] = []; continue
+        if cur and "::area" in line:
+            inline[cur].append(line.strip())
+    decide = lambda k: sorted({("virtual call" if "virtual call" in l else "inline" if "inline" in l else "other") for l in inline.get(k, []) if "no static binding" not in l})
+    return {"run": r, "overload": ov, "fields": fl, "static": st, "ctor": ct, "bridge": br, "dispatch_rows": rows, "median_ns_per_call": med,
+            "inline_lines": inline,
+            "checks": {
+                "overload_chosen_by_static_type": ov.get("static_type_object") == "Object",
+                "null_picks_most_specific_overload": ov.get("null_arg") == "String",
+                "widening_beats_boxing_and_boxing_beats_varargs": ov.get("int_to_long_or_Integer") == "long" and ov.get("int_to_Object_or_varargs") == "Object",
+                "fields_are_not_overridden": fl.get("field_via_parent_ref") == "parent" and fl.get("field_via_child_ref") == "child" and fl.get("method_via_parent_ref") == "child",
+                "static_methods_bound_by_static_type": st.get("who_via_parent_ref") == "Parent.who",
+                "private_methods_not_overridden": st.get("private_called_from_parent") == "Parent.secret",
+                "override_called_from_super_constructor_sees_unset_fields": ct.get("child_field_seen_in_overridden_init") == "items=null",
+                "covariant_return_adds_bridge": br.get("copy_methods_in_child") == 2 and br.get("bridge_returns") == "Parent",
+                "one_receiver_inlined": decide("1") == ["inline"],
+                "two_receivers_both_inlined": decide("2") == ["inline"] and len(inline.get("2", [])) >= 2,
+                "three_or_more_receivers_virtual_call": decide("3") == ["virtual call"] and decide("4") == ["virtual call"],
+                "megamorphic_slower_than_monomorphic": all(med.get(f"{t}_3") and med[f"{t}_1"] and med[f"{t}_3"] > 1.5 * med[f"{t}_1"] for t in ("iface", "abstract"))},
+            "claim": "Overloads, fields and static methods are chosen by javac; overrides per receiver at run time; C2 inlines 1-2 receiver classes and makes a virtual call beyond that"}
+
+
+COMPILE_CASES_C1 = [   # J30: file in compile_fail/, text javac 21 must print
+    ("DefaultDiamond.java", "inherits unrelated defaults"),
+    ("WeakerAccess.java", "attempting to assign weaker access privileges"),
+    ("OverrideTypo.java", "method does not override or implement a method from a supertype"),
+]
+
+
+def j30():
+    """Inheritance: subclass coupled to HashSet.addAll's implementation, composition, JDK Stack/Properties, Rectangle/Square, default rules, javac errors."""
+    parts = [f"echo '@@{f}'; javac -d /tmp/o {f} 2>&1; echo \"@@exit=$?\"" for f, _ in COMPILE_CASES_C1]
+    script = ("mkdir -p /tmp/c /tmp/o /tmp/i && cd /ie && javac -d /tmp/i v1/Plugin.java impl/OldPlugin.java && javac -cp /tmp/i -d /tmp/i v2/Plugin.java app/App.java && "
+              "java -cp /tmp/i App; echo @@main; cd /lab && javac -nowarn -d /tmp/c InheritLab.java && java -cp /tmp/c InheritLab && echo @@compile && cd /cf && "
+              + " ; ".join(parts))
+    r = run_sh(JDK21, {JAVA_DIR: "/lab", COMPILE_FAIL_DIR: "/cf", IFACE_EVOLUTION_DIR: "/ie"}, script, 300)
+    evo_text, rest = (r["stdout"].split("@@main", 1) + [""])[:2]
+    evo = {}
+    for x in kv_lines(evo_text, "evolve"):
+        evo.update(x)
+    main, comp = (rest.split("@@compile", 1) + [""])[:2]
+    g = lambda k: (kv_lines(main, k) or [{}])[0]
+    cnt, stk, prp, lsk, dft = g("counting"), g("stack"), g("properties"), g("liskov"), g("defaults")
+    cases, cur = {}, None
+    for line in comp.splitlines():
+        if line.startswith("@@exit="):
+            cases[cur]["exit"] = int(line[7:]); continue
+        if line.startswith("@@"):
+            cur = line[2:]; cases[cur] = {"output": []}; continue
+        if cur:
+            cases[cur]["output"].append(line)
+    checks = {
+        "subclass_double_counts_addAll": cnt.get("subclass_added") == 6 and cnt.get("subclass_size") == 3,
+        "composition_counts_correctly": cnt.get("composition_added") == 3 and cnt.get("composition_size") == 3,
+        "stack_inherits_vector_insert": stk.get("pop_order_after_add_at_0") == "2,1,99",
+        "properties_put_non_string_invisible_to_getProperty": prp.get("get") == 30 and prp.get("getProperty") == "null",
+        "square_breaks_rectangle_expectation": lsk.get("rectangle_area") == 20 and lsk.get("square_area") == 16,
+        "class_method_wins_over_default": dft.get("class_method_wins") == "Base.method",
+        "old_implementation_gets_new_default_method": evo.get("describe") == "old (default describe)",
+        "old_implementation_throws_AbstractMethodError_for_new_abstract_method": evo.get("version") == "AbstractMethodError"}
+    for f, msg in COMPILE_CASES_C1:
+        c = cases.get(f, {})
+        checks[f"{f}_rejected_with_expected_error"] = c.get("exit", 0) != 0 and any(msg in l for l in c.get("output", []))
+    return {"run": r, "interface_evolution": evo, "counting": cnt, "stack": stk, "properties": prp, "liskov": lsk, "defaults": dft, "compile_cases": cases, "checks": checks,
+            "claim": "A subclass depends on its superclass's self-use; composition does not; javac enforces default-method and override rules"}
+
+
+def j31():
+    """Encapsulation: leaking getter, unmodifiable view vs copy, kept Date, reflection on private/final/record fields; deep reflection into the JDK on 11 vs 21."""
+    r = run_java(JDK21, "java -cp /tmp/c EncapLab")
+    out = r["stdout"]
+    g = lambda k: (kv_lines(out, k) or [{}])[0]
+    gt, vw, dt, rp, rf, rr = g("getter"), g("views"), g("date"), g("reflect_private"), g("reflect_final"), g("reflect_record")
+    jdk = {}
+    for image, tag, opts in [(JDK11, "jdk11", ""), (JDK21, "jdk21", ""), (JDK21, "jdk21_add_opens", "--add-opens java.base/java.util=ALL-UNNAMED ")]:
+        x = run_sh(image, {JAVA11_DIR: "/lab11"}, f"mkdir -p /tmp/x && cd /lab11 && javac -d /tmp/x JdkReflectLab.java && java {opts}-cp /tmp/x JdkReflectLab", 300)
+        jdk[tag] = {"exit": x["exit"], **((kv_lines(x["stdout"], "jdk_reflect") or [{}])[0]), "stderr": x["stderr"][-800:]}
+    return {"run": r, "getter": gt, "views": vw, "date": dt, "reflect_private": rp, "reflect_final": rf, "reflect_record": rr, "jdk_reflect": jdk,
+            "checks": {
+                "getter_returning_internal_list_lets_caller_change_object": gt.get("count_after_caller_adds_through_getter") == 2,
+                "unmodifiable_view_shows_later_changes": vw.get("view_size_after_owner_adds") == 3 and vw.get("view_add") == "UnsupportedOperationException",
+                "copyOf_is_snapshot": vw.get("copy_size_after_owner_adds") == 2,
+                "copyOf_of_immutable_list_returns_same_instance": vw.get("copyOf_of_immutable_is_same_instance") == "true",
+                "kept_date_changed_by_caller": dt.get("booking_start_changed_by_caller") == "true",
+                "reflection_opens_own_private_field": rp.get("count_after_reflective_replace") == 3,
+                "constant_final_field_inlined_after_reflective_set": rf.get("constant_field_now") == 99 and rf.get("constant_getter_returns") == 10,
+                "assigned_final_field_changed_by_reflection": rf.get("assigned_getter_returns") == 99,
+                "record_field_not_settable": rr.get("set_record_field") == "IllegalAccessException",
+                "jdk11_deep_reflection_allowed_with_warning": str(jdk.get("jdk11", {}).get("arraylist_elementData", "")).startswith("opened")
+                    and "illegal reflective access" in jdk.get("jdk11", {}).get("stderr", ""),
+                "jdk21_deep_reflection_denied": jdk.get("jdk21", {}).get("arraylist_elementData") == "InaccessibleObjectException",
+                "jdk21_add_opens_allows_it": str(jdk.get("jdk21_add_opens", {}).get("arraylist_elementData", "")).startswith("opened")},
+            "claim": "private stops the compiler, not a leaking getter or reflection; JDK 17+ denies deep reflection into the JDK unless --add-opens"}
+
+
+def j32():
+    """Enums: generated members, values() allocation, EnumSet/EnumMap, serialization, reflection, identity hash; constants added without recompiling a switch."""
+    script = ("mkdir -p /tmp/c && cd /lab && javac -nowarn -d /tmp/c EnumLab.java && java -cp /tmp/c EnumLab && "
+              "java -cp /tmp/c EnumLab hash 0 && java -cp /tmp/c EnumLab hash 0 && java -cp /tmp/c EnumLab hash 1000 && "
+              "echo '@@javap' && javap -p -cp /tmp/c 'EnumLab$Status' && echo '@@classes' && ls /tmp/c | grep '^EnumLab' && "
+              "echo '@@switchmap' && javap -c -p -cp /tmp/c EnumLab | grep -E 'SwitchMap|EnumLab.Status.ordinal'; "
+              "echo '@@evolve21'; mkdir -p /tmp/a /tmp/a17 && cd /ev && javac -d /tmp/a v1/Status.java app/App.java && java -cp /tmp/a App && echo \"appmap|app_classes=$(ls /tmp/a | tr '\\n' ',')|switchmap_refs=$(javap -c -p -cp /tmp/a App | grep -cF 'SwitchMap')\" && echo '@@swap21' && "
+              "javac -d /tmp/a v2/Status.java && java -cp /tmp/a App; echo '@@evolve17'; javac --release 17 -d /tmp/a17 v1/Status.java app/App.java 2>/dev/null && "
+              "javac -d /tmp/a17 v2/Status.java && java -cp /tmp/a17 App")
+    r = run_sh(JDK21, {JAVA_DIR: "/lab", ENUM_EVOLUTION_DIR: "/ev"}, script)
+    out = r["stdout"]
+    sec = lambda a, b: out.split(a, 1)[1].split(b, 1)[0] if a in out and b in out else ""
+    main = out.split("@@javap", 1)[0]
+    g = lambda k, t=main: (kv_lines(t, k) or [{}])[0]
+    bs, vo, bd, es, sr, rf = g("basics"), g("valueof"), g("body"), g("enumset"), g("serial"), g("reflect")
+    va, em, hs = kv_lines(main, "values_alloc"), kv_lines(main, "enummap"), kv_lines(main, "hash")
+    javap = sec("@@javap", "@@classes")
+    switchmap = sec("@@switchmap", "@@evolve21").strip().splitlines()
+    ev_before = sec("@@evolve21", "@@swap21")
+    ev21 = sec("@@swap21", "@@evolve17")
+    ev17 = out.split("@@evolve17", 1)[1] if "@@evolve17" in out else ""
+    e = lambda t, k: (kv_lines(t, k) or [{}])[0]
+    h0 = [x for x in hs if x.get("before") == 0]
+    h1000 = [x for x in hs if x.get("before") == 1000]
+    return {"run": r, "basics": bs, "valueof": vo, "body": bd, "values_alloc": va, "enumset": es, "enummap": em, "serial": sr, "reflect": rf,
+            "hash": hs, "javap_status": javap.strip().splitlines(), "switchmap_lines": switchmap,
+            "evolution": {"v1": [e(ev_before, "evolve"), e(ev_before, "evolve_last"), e(ev_before, "appmap")], "v2_on_21": [e(ev21, "evolve"), e(ev21, "evolve_last")],
+                          "v2_release17": [e(ev17, "evolve"), e(ev17, "evolve_last")]},
+            "checks": {
+                "enum_is_final_subclass_of_Enum": bs.get("is_enum_subclass") == "true" and bs.get("is_final") == "true",
+                "javap_shows_VALUES_values_valueOf": all(x in javap for x in ("$VALUES", "values()", "valueOf(java.lang.String)")),
+                "values_returns_new_array_each_call": bs.get("values_same_array") == "false",
+                "values_allocates_32_bytes_when_escaping": bool(va) and all(x["escaping_bytes_per_call"] == 32 for x in va),
+                "values_allocation_removed_when_local_after_warmup": bool(va) and va[-1]["local_bytes_per_call_x1000"] == 0,
+                "valueOf_is_case_sensitive": str(vo.get("lowercase", "")).startswith("IllegalArgumentException:No enum constant"),
+                "constant_body_is_anonymous_subclass": bd.get("plus_class") == "EnumLab$Op$1" and bd.get("declaring") == "EnumLab$Op",
+                "enumset_switches_to_jumbo_above_64": es.get("small_impl") == "RegularEnumSet" and es.get("big_impl") == "JumboEnumSet",
+                "switch_on_enum_of_same_top_level_class_uses_ordinal_directly": any("Status.ordinal" in l for l in switchmap) and not any("SwitchMap" in l for l in switchmap),
+                "switch_on_enum_from_other_file_uses_switchmap_class": "App$1.class" in str(e(ev_before, "appmap").get("app_classes")) and e(ev_before, "appmap").get("switchmap_refs", 0) >= 1,
+                "enum_deserializes_to_same_instance": sr.get("enum_same_instance") == "true",
+                "plain_singleton_deserializes_to_new_instance": sr.get("class_singleton_same_instance") == "false" and sr.get("readResolve_singleton_same_instance") == "true",
+                "reflection_cannot_create_enum_constant": "Cannot reflectively create enum objects" in str(rf.get("new_enum_constant", "")),
+                "identity_hash_repeats_across_identical_runs": len(h0) == 2 and h0[0]["NEW"] == h0[1]["NEW"],
+                "identity_hash_changes_after_other_hashes": bool(h0) and bool(h1000) and h0[0]["NEW"] != h1000[0]["NEW"],
+                "reordered_enum_keeps_switch_by_name": e(ev21, "evolve").get("paid_via_switch") == "paid",
+                "stored_ordinal_points_to_other_constant_after_insert": e(ev21, "evolve").get("stored_ordinal_1_now_means") == "PENDING",
+                "new_constant_hits_default_in_statement_switch": e(ev21, "evolve_last").get("statement_switch") == "default",
+                "new_constant_throws_MatchException_in_switch_expression_21": e(ev21, "evolve_last").get("expression_switch") == "MatchException",
+                "release17_throws_IncompatibleClassChangeError": e(ev17, "evolve_last").get("expression_switch") == "IncompatibleClassChangeError"},
+            "claim": "An enum is a final class with one instance per constant; ordinals shift when constants are inserted; switches resolve by name at run time"}
+
+
+def j33():
+    """Nested classes: hidden this$0/val$ fields and retained outer objects under javac 11 vs 21; access$ methods (--release 8) vs nestmates."""
+    lab = {}
+    for image, tag, rel in [(JDK11, "javac11", ""), (JDK21, "javac21", ""), (JDK21, "javac21_release11", "--release 11 ")]:
+        x = run_sh(image, {JAVA11_DIR: "/lab11"}, f"mkdir -p /tmp/x && cd /lab11 && javac {rel}-d /tmp/x InnerLeakLab.java && java -Xmx256m -cp /tmp/x InnerLeakLab && "
+                   "echo '@@classes' && ls /tmp/x | tr '\\n' ' '", 300)
+        o = x["stdout"]
+        lab[tag] = {"exit": x["exit"], "fields": (kv_lines(o, "fields") or [{}])[0], "this": (kv_lines(o, "this") or [{}])[0],
+                    "leak": (kv_lines(o, "leak") or [{}])[0], "classes": o.split("@@classes", 1)[1].split() if "@@classes" in o else [], "stderr": x["stderr"][-500:]}
+    n = run_sh(JDK21, {NEST_DIR: "/nest"}, "mkdir -p /tmp/n8 /tmp/n21 && cd /nest && javac --release 8 -d /tmp/n8 NestAccess.java 2>/dev/null; javac -d /tmp/n21 NestAccess.java && "
+               "echo \"access|release8=$(javap -p /tmp/n8/NestAccess.class | grep -cF 'access$')|release21=$(javap -p /tmp/n21/NestAccess.class | grep -cF 'access$')\" && "
+               "javap -v /tmp/n21/NestAccess.class | grep -A1 '^NestMembers' && java -cp /tmp/n21 NestAccess", 300)
+    acc = (kv_lines(n["stdout"], "access") or [{}])[0]
+    f11, f21 = lab["javac11"]["fields"], lab["javac21"]["fields"]
+    l11, l21 = lab["javac11"]["leak"], lab["javac21"]["leak"]
+    lambdas_have_no_class_file = all(not any("$$Lambda" in c or "lambda" in c.lower() for c in lab[t]["classes"]) for t in lab)
+    return {"lab": lab, "nest": {"run": n, "access_methods": acc},
+            "checks": {
+                "inner_class_using_outer_has_this0": "this$0" in str(f11.get("UsesOuter")) and "this$0" in str(f21.get("UsesOuter")),
+                "javac11_adds_unused_this0": "this$0" in str(f11.get("IgnoresOuter")) and "this$0" in str(f11.get("anonymous_ignoring")),
+                "javac21_omits_unused_this0": f21.get("IgnoresOuter") == "[]" and f21.get("anonymous_ignoring") == "[]",
+                "anonymous_capture_is_val_field": "val$name" in str(f21.get("anonymous_capturing")) and "val$name" in str(f11.get("anonymous_capturing")),
+                "using_outer_retains_it_on_both": l11.get("uses_outer") == "retained" and l21.get("uses_outer") == "retained",
+                "unused_outer_retained_javac11_collected_javac21": l11.get("ignores_outer") == "retained" and l21.get("ignores_outer") == "collected"
+                    and l11.get("anonymous_ignoring") == "retained" and l21.get("anonymous_ignoring") == "collected",
+                "serializable_inner_keeps_unused_this0_on_javac21": "this$0" in str(f21.get("SerializableIgnores")) and l21.get("serializable_ignores_outer") == "retained",
+                # r22 showed the omission depends on the target release, not on the javac version
+                "javac21_release11_keeps_unused_this0": "this$0" in str(lab["javac21_release11"]["fields"].get("IgnoresOuter"))
+                    and lab["javac21_release11"]["leak"].get("ignores_outer") == "retained",
+                "static_nested_never_retains": l11.get("static_nested") == "collected" and l21.get("static_nested") == "collected",
+                "lambda_retains_only_when_using_this": all(lab[t]["leak"].get("lambda_ignoring") == "collected" and lab[t]["leak"].get("lambda_using") == "retained" for t in lab),
+                "this_in_lambda_is_outer": all(lab[t]["this"].get("in_lambda") == "InnerLeakLab" for t in lab),
+                "lambdas_have_no_class_file": lambdas_have_no_class_file,
+                "release8_has_access_methods_release21_none": acc.get("release8", 0) >= 1 and acc.get("release21") == 0},
+            "claim": "Inner classes hold a hidden reference to the outer object when they use it (javac 11: always); nestmates removed access$ methods"}
+
 EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10, "J13": j13, "J14": j14,
                "J15": j15, "J16": j16, "J17": j17, "J18": j18, "J19": j19,
-               "J20": j20, "J21": j21, "J22": j22, "J23": j23, "J24": j24, "J25": j25, "J26": j26, "J27": j27}
+               "J20": j20, "J21": j21, "J22": j22, "J23": j23, "J24": j24, "J25": j25, "J26": j26, "J27": j27,
+               "J29": j29, "J30": j30, "J31": j31, "J32": j32, "J33": j33}
+
+
+def image_digests(images):
+    """repo:tag -> digest. `docker image inspect <tag>` fails on this Docker Desktop image store, `docker images --digests` does not."""
+    listing = docker(["images", "--digests", "--format", "{{.Repository}}:{{.Tag}} {{.Digest}}"])[1]
+    found = dict(line.split(" ", 1) for line in listing.splitlines() if " " in line)
+    return {img: found.get(img, "").strip() for img in images}
 
 
 def free_gb(path):
@@ -919,7 +1159,7 @@ def main():
     out.mkdir(parents=True)
     env = {"date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
            "docker": docker(["version", "--format", "{{.Server.Version}}"])[1].strip(),
-           "images": {img: docker(["image", "inspect", "--format", "{{index .RepoDigests 0}}", img])[1].strip() for img in (JDK21, JDK11)},
+           "images": image_digests((JDK21, JDK11, BUILD_IMAGE)),
            "java_version": {img: docker(["run", "--rm", img, "java", "-version"])[2].strip().splitlines()[:3] for img in (JDK21, JDK11, BUILD_IMAGE)},
            "host_cpus": os.cpu_count(), "limits": LIMITS}
     result = {"environment": env, "experiments": {}}

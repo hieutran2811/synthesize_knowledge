@@ -1,0 +1,133 @@
+{
+ "batch": "T11 Java wave C, batch 1 (oop/abstraction, composition, encapsulation, inheritance, polymorphism, solid; core/enums, nested_classes)",
+ "date": "2026-12-26",
+ "lab_run": "artifacts/runs/t11-lab-2026-12-26-r18 (J29, J31; J30/J32/J33 superseded), r19 (J32; r18 check on $SwitchMap wrong), r20 (J33 with serializable case), r21 (J30 with iface_evolution), r22 (J33; release-11 check wrong, kept), r23 (J33)",
+ "versions": "eclipse-temurin:21-jdk 21.0.13.1+2, eclipse-temurin:11-jdk 11.0.33.1+1; image digests recorded in each result.json",
+ "claims": [
+  {
+   "doc": "oop/polymorphism.md",
+   "claim": "Overloads chosen by javac from static types: f(Object o=\"x\") -> Object, f(null) -> String, g(1) long over Integer, h(1) Object over varargs",
+   "evidence": "J29 r18; JLS 15.12.2"
+  },
+  {
+   "doc": "oop/polymorphism.md",
+   "claim": "Fields, static and private methods are not dispatched per receiver (parent field, Parent.who, Parent.secret)",
+   "evidence": "J29 r18"
+  },
+  {
+   "doc": "oop/polymorphism.md",
+   "claim": "C2 inlines 1 receiver (CHA/profile), 2 receivers (bimorphic), makes a virtual call from 3; median ns/call iface 0.66/0.81/1.62/1.63, abstract 0.60/0.72/1.51/1.50",
+   "evidence": "J29 r18 (-XX:+PrintInlining, 3 runs each)"
+  },
+  {
+   "doc": "oop/polymorphism.md",
+   "claim": "TypeProfileWidth=2 and TypeProfileMajorReceiverPercent=90 on JDK 21 and 11",
+   "evidence": "-XX:+PrintFlagsFinal on eclipse-temurin:21-jdk and 11-jdk, 2026-12-26"
+  },
+  {
+   "doc": "oop/inheritance.md",
+   "claim": "Override called from a superclass constructor sees subclass fields unset (items=null), [] afterwards",
+   "evidence": "J29 r18; JLS 12.5"
+  },
+  {
+   "doc": "oop/inheritance.md",
+   "claim": "Covariant return adds a bridge method returning the parent type",
+   "evidence": "J29 r18"
+  },
+  {
+   "doc": "oop/inheritance.md",
+   "claim": "javac rejects unrelated defaults, weaker access, @Override on an overload with the quoted messages",
+   "evidence": "J30 r21"
+  },
+  {
+   "doc": "oop/inheritance.md",
+   "claim": "CountingSet extends HashSet counts 6 for addAll of 3; composition counts 3; Stack add(0,99) pops 2,1,99; Properties put(Integer) -> getProperty null; class method wins over default",
+   "evidence": "J30 r21; AbstractCollection.addAll @implSpec; Stack and Properties javadoc"
+  },
+  {
+   "doc": "oop/abstraction.md",
+   "claim": "An implementation compiled against interface v1 gets a new default method and throws AbstractMethodError for a new abstract method",
+   "evidence": "J30 r21 (iface_evolution/); JLS 13.5.4, 13.5.7"
+  },
+  {
+   "doc": "oop/abstraction.md",
+   "claim": "Spring Boot configures CGLib proxies by default; JDK proxies only with spring.aop.proxy-target-class=false",
+   "evidence": "docs.spring.io/spring-boot/reference/features/aop.html"
+  },
+  {
+   "doc": "oop/encapsulation.md",
+   "claim": "Leaking getter lets caller change the object; unmodifiableList view shows later changes, List.copyOf snapshot does not and returns the same instance for an immutable list; kept Date changes",
+   "evidence": "J31 r18"
+  },
+  {
+   "doc": "oop/encapsulation.md",
+   "claim": "Reflection: own private field replaced; assigned final changed; constant final field changed but getter returns inlined 10; record field -> IllegalAccessException",
+   "evidence": "J31 r18; Field.set javadoc (record/hidden class rule)"
+  },
+  {
+   "doc": "oop/encapsulation.md",
+   "claim": "Deep reflection into ArrayList.elementData: JDK 11 allowed with illegal-access warning, JDK 21 InaccessibleObjectException, JDK 21 with --add-opens allowed",
+   "evidence": "J31 r18; JEP 396, JEP 403"
+  },
+  {
+   "doc": "oop/composition.md",
+   "claim": "Buffered vs unbuffered 4 MB single-byte read 44 vs 755-761 ms",
+   "evidence": "J24 (as recorded in core/io_nio.md)"
+  },
+  {
+   "doc": "oop/solid.md",
+   "claim": "Rectangle/Square resize gives 20 vs 16; Collection optional operations; Liskov-Wing definition",
+   "evidence": "J30 r21; Collection javadoc; LiskovWing94.pdf"
+  },
+  {
+   "doc": "core/enums.md",
+   "claim": "javap shows final class extends Enum, public static final constants, $VALUES, values(), valueOf(String), private constructor printed without its two hidden parameters",
+   "evidence": "J32 r19"
+  },
+  {
+   "doc": "core/enums.md",
+   "claim": "values() allocates 32 B per call when the array escapes, 0 after warm-up when local (escape analysis)",
+   "evidence": "J32 r19"
+  },
+  {
+   "doc": "core/enums.md",
+   "claim": "Switch on an enum of the same top-level class uses ordinal() directly; enum from another file uses App$1 $SwitchMap",
+   "evidence": "J32 r19 (r18 kept: check assumed a SwitchMap class in both cases)"
+  },
+  {
+   "doc": "core/enums.md",
+   "claim": "Status v2 (PENDING inserted, REFUNDED appended) without recompiling App: switch by name still paid, ordinal 1 now PENDING, new constant -> default in statement switch, MatchException (21) / IncompatibleClassChangeError (--release 17) in switch expression",
+   "evidence": "J32 r19 (enum_evolution/)"
+  },
+  {
+   "doc": "core/enums.md",
+   "claim": "RegularEnumSet for 4 constants, JumboEnumSet for 65; EnumMap iterates in declaration order; EnumMap vs HashMap timing inconclusive",
+   "evidence": "J32 r19; EnumSet and EnumMap javadoc"
+  },
+  {
+   "doc": "core/enums.md",
+   "claim": "Enum deserializes to the same instance, plain singleton to a new one unless readResolve; reflection cannot create enum constants",
+   "evidence": "J32 r19; serialization spec 'Serialization of Enum Constants'"
+  },
+  {
+   "doc": "core/enums.md",
+   "claim": "Identity hash of enum constants identical across two identical runs (705927765), different after 1000 other identity hashes (486898233); HashMap order changes accordingly",
+   "evidence": "J32 r19; synchronizer.cpp jdk-21.0.13+9 (hashCode=5, Marsaglia xor-shift, thread-specific state)"
+  },
+  {
+   "doc": "core/nested_classes.md",
+   "claim": "javac 11 adds this$0 to every inner/anonymous class in an instance context; javac 21 omits it when unused, except for a Serializable inner class without serialVersionUID; javac 21 --release 11 keeps it",
+   "evidence": "J33 r23 (r22 kept: check assumed --release 11 omits it); JDK-8271623, JDK-8277965"
+  },
+  {
+   "doc": "core/nested_classes.md",
+   "claim": "Retention of a 64 MB outer object follows the this$0 field; static nested and non-capturing lambdas never retain it; lambdas using fields do",
+   "evidence": "J33 r23"
+  },
+  {
+   "doc": "core/nested_classes.md",
+   "claim": "--release 8 generates one access$ method; javac 21 none and a NestMembers attribute",
+   "evidence": "J33 r23; JEP 181"
+  }
+ ]
+}

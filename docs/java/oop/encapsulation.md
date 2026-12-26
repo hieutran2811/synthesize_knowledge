@@ -1,337 +1,243 @@
 ---
 title: "Encapsulation (Đóng Gói)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JLS SE 21 §6.6, §17.5; JDK 21 API (Collections, List.copyOf, Field.set); JEP 396, JEP 403; javac và HotSpot JDK 21 (Temurin 21.0.13.1+2) và JDK 11 (Temurin 11.0.33.1+1); số đo lab J31; khung \"Java 11 khác gì\""
+source_count: 8
 ---
+
 # Encapsulation (Đóng Gói)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Abstraction](abstraction.md) · Học tiếp: [Records](../modern/records.md), [Composition over Inheritance](composition.md).
 
----
+**Bài này dành cho ai:** người viết `private` cho mọi field kèm getter và setter cho từng field, và muốn biết như vậy đã "đóng gói" chưa.
 
-## What – Encapsulation là gì?
+**Học xong bạn làm được:**
 
-**Encapsulation** *(đóng gói)* là tính chất gói **dữ liệu (state — trạng thái)** và **hành vi (behavior)** vào cùng một đơn vị (class), đồng thời **kiểm soát quyền truy cập** từ bên ngoài.
+1. Phân biệt điều `private` bảo vệ (code khác không gọi tên field được) với điều nó không bảo vệ (getter làm lộ object bên trong, reflection).
+2. Viết một lớp giữ được ràng buộc dữ liệu của nó, kể cả khi người gọi giữ tham chiếu tới list hay `Date` đã truyền vào.
+3. Chọn mức truy cập (`private`, package-private, `protected`, `public`) để phần cài đặt đổi được mà không ai bị ảnh hưởng.
 
-Hai khái niệm thường bị nhầm lẫn nhưng không đồng nhất:
-- **Information Hiding**: ẩn chi tiết nội bộ — cái *mục tiêu*
-- **Encapsulation**: cơ chế gói state + behavior — cái *phương tiện*
+Đặc tả: [JLS SE 21 §6.6](https://docs.oracle.com/javase/specs/jls/se21/html/jls-6.html#jls-6.6) (kiểm soát truy cập), [JLS §17.5](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.5) (field `final`). Số đo lấy từ lab **J31** (`docs/java/labs/java/EncapLab.java` và `java11/JdkReflectLab.java`), lần chạy `t11-lab-2026-12-26-r18`.
 
-> Encapsulation là phương tiện để đạt Information Hiding, nhưng setter/getter nếu dùng bừa bãi không phải encapsulation thực sự.
+<span id="what-encapsulation-la-gi"></span>
 
-> 💡 **Giải thích dễ hiểu — đưa nút điều khiển ra ngoài, giấu dây điện bên trong:**
-> Một chiếc máy giặt cho bạn các nút “bắt đầu”, “chọn chế độ”, nhưng không bắt bạn tự cấp điện cho motor hay điều khiển van nước. Class tốt cũng vậy: public method thể hiện việc caller được phép yêu cầu, còn field và quy trình nội bộ được giấu đi. Chỉ đổi field thành `private` rồi tạo setter cho mọi thứ giống khóa tủ nhưng để chìa ngay trên cửa — hình thức có đóng gói, nhưng invariant vẫn dễ bị phá.
+## 1. Đóng gói là giữ lời hứa về dữ liệu
 
----
+Máy ATM không cho bạn mở ngăn tiền. Bạn chỉ có nút "Rút", và nút đó kiểm số dư trước khi trả tiền. Nhờ vậy ngân hàng luôn giữ được một điều: **số dư không bao giờ âm**.
 
-## How – Access Modifiers
+Một lớp được đóng gói tốt cũng vậy. Nó có những **ràng buộc** (invariant) phải luôn đúng, ví dụ:
 
-Java có 4 mức kiểm soát truy cập:
+- `Order`: tổng tiền bằng tổng các dòng; không thêm dòng sau khi đã thanh toán.
+- `DateRange`: ngày bắt đầu không sau ngày kết thúc.
 
-| Modifier | Cùng class | Cùng package | Subclass (package khác) | Ngoài package |
-|----------|:----------:|:------------:|:-----------------------:|:-------------:|
-| `private` | ✅ | ❌ | ❌ | ❌ |
-| *(default/package-private)* | ✅ | ✅ | ❌ | ❌ |
-| `protected` | ✅ | ✅ | ✅ | ❌ |
-| `public` | ✅ | ✅ | ✅ | ✅ |
+Đóng gói là sắp xếp để **chỉ code của chính lớp đó** thay đổi được trạng thái, nên chỉ một chỗ phải kiểm ràng buộc. `private` là công cụ, ràng buộc mới là mục đích.
 
-> Không có keyword `package-private` — bỏ modifier = package-private.
+<span id="how-access-modifiers"></span>
+<span id="quy-tac-thuc-te"></span>
+<span id="cap-5-package-private-nhu-cong-cu-thiet-ke"></span>
 
-> 💡 **Giải thích dễ hiểu — access modifier là các vòng cửa:**
-> `private` là phòng riêng chỉ chính class vào được; package-private là khu nội bộ cho cùng package; `protected` mở thêm cửa cho subclass; `public` là quầy giao dịch ai cũng thấy. Nên bắt đầu từ cửa hẹp nhất rồi chỉ mở rộng khi có nhu cầu thật, vì API đã public thường khó thu hẹp mà không làm hỏng code đang sử dụng.
+## 2. Bốn mức truy cập
 
-### Quy tắc thực tế
-- **Field**: luôn `private`
-- **Method nội bộ**: `private`
-- **Method dành cho subclass override**: `protected`
-- **API public**: `public`
-- **Utility class nội bộ package**: không modifier (package-private)
+| Mức | Ai truy cập được ([JLS §6.6](https://docs.oracle.com/javase/specs/jls/se21/html/jls-6.html#jls-6.6)) | Dùng cho |
+|---|---|---|
+| `private` | Chỉ trong lớp (và các lớp lồng cùng lớp ngoài cùng) | Mọi field; method phụ trợ |
+| *(không ghi gì)*: package-private | Mọi lớp cùng package | Lớp và method cài đặt mà chỉ package này dùng |
+| `protected` | Cùng package **và** lớp con ở package khác | Bước mà lớp con được phép thay (Template Method) |
+| `public` | Mọi nơi (trong module, nếu package được `exports`) | Hợp đồng bạn cam kết giữ |
 
----
+Hai điều hay bị nhầm:
 
-## How – Các cấp độ Encapsulation
+- `protected` **rộng hơn** package-private, không hẹp hơn: nó gồm cả package lẫn lớp con.
+- Package-private là công cụ thiết kế tốt nhất bị bỏ quên. Một package `payment` có thể chỉ để `PaymentService` là `public`, còn `BankClient`, `FeeCalculator` là package-private: đổi tên hay xóa chúng không ảnh hưởng ai ngoài package.
 
-### Cấp 1: Che giấu field bằng `private`
-```java
-// Sai – field public, ai cũng thay đổi được
-public class BankAccount {
-    public double balance; // NGUY HIỂM!
-}
+Từ Java 9, module thêm một tầng: lớp `public` trong package **không** được `exports` vẫn không truy cập được từ module khác ([Java modules](../modern/java_modules.md)).
 
-// Đúng – kiểm soát qua method
-public class BankAccount {
-    private double balance;
+<span id="how-cac-cap-o-encapsulation"></span>
+<span id="cap-1-che-giau-field-bang-private"></span>
+<span id="cap-2-tranh-tra-ve-reference-cua-mutable-object"></span>
+<span id="4-pitfall-datecollection-leak"></span>
 
-    public void deposit(double amount) {
-        if (amount <= 0) throw new IllegalArgumentException("Amount must be positive");
-        this.balance += amount;
-    }
+## 3. `private` chỉ chặn trình biên dịch
 
-    public void withdraw(double amount) {
-        if (amount > balance) throw new InsufficientFundsException(amount);
-        this.balance -= amount;
-    }
-
-    public double getBalance() { return balance; }
-}
-```
-→ Logic kiểm tra tập trung tại 1 chỗ, không bị bypass.
-
-> 💡 **Giải thích dễ hiểu — bảo vệ quy tắc, không chỉ bảo vệ dữ liệu:**
-> Mục tiêu của `private balance` không phải giấu con số vì bí mật, mà là bảo đảm mọi thay đổi đều đi qua `deposit` hoặc `withdraw`. Hai method này là nhân viên giao dịch kiểm tra số tiền hợp lệ; cho caller sửa thẳng `balance` giống cho khách tự vào két và bỏ qua mọi quy tắc nghiệp vụ.
-
----
-
-### Cấp 2: Tránh trả về reference của mutable object
-
-Đây là lỗi encapsulation phổ biến nhất dù field đã `private`:
+`private` nghĩa là code bên ngoài không viết được `order.lines`. Nó **không** ngăn người khác có tham chiếu tới chính object `lines`. **Lab J31**:
 
 ```java
-// Sai – trả về reference của list nội bộ
-public class Order {
-    private List<Item> items = new ArrayList<>();
-
-    public List<Item> getItems() {
-        return items; // caller có thể items.clear(), items.add(...)!
-    }
-}
-
-// Đúng – trả về defensive copy (hoặc unmodifiable view)
-public List<Item> getItems() {
-    return Collections.unmodifiableList(items); // read-only view
-    // hoặc: return new ArrayList<>(items); // defensive copy
+class Order {
+    private final List<String> lines = new ArrayList<>();
+    List<String> leakyLines() { return lines; }                          // trả chính list bên trong
+    List<String> viewLines() { return Collections.unmodifiableList(lines); }
+    List<String> copyLines() { return List.copyOf(lines); }
 }
 ```
 
-> 💡 **Giải thích dễ hiểu — cửa sổ quan sát khác ảnh chụp:**
-> `unmodifiableList(items)` là **cửa sổ chỉ đọc**: caller không sửa qua cửa sổ được, nhưng nếu class sửa list gốc thì caller vẫn thấy thay đổi. `new ArrayList<>(items)` hoặc `List.copyOf(items)` là **ảnh chụp tại thời điểm trả về**, tách cấu trúc collection khỏi bản gốc. Tuy nhiên nếu từng `Item` vẫn mutable thì đây mới là copy nông; caller vẫn có thể sửa nội dung của chính item.
+```text
+getter|count_after_caller_adds_through_getter=2
+views|view_size_after_owner_adds=3|copy_size_after_owner_adds=2|view_add=UnsupportedOperationException|copyOf_of_immutable_is_same_instance=true
+date|booking_start_changed_by_caller=true
+```
 
----
+- `leakyLines().add(...)` thêm được dòng **vượt qua mọi kiểm tra** của `Order`: số dòng thành 2. Field `private final` không giúp gì, vì `final` chỉ khóa **biến**, không khóa object mà biến trỏ tới.
+- `Collections.unmodifiableList` là một **cửa sổ chỉ đọc** nhìn vào list gốc: người gọi không `add` được (`UnsupportedOperationException`), nhưng khi `Order` thêm dòng thì cửa sổ thấy ngay (3 phần tử).
+- `List.copyOf` là **bản chụp**: giữ nguyên 2 phần tử. Nếu list truyền vào đã là list bất biến (`List.of`), `copyOf` trả lại **chính object đó**, không tốn bản sao ([`List.copyOf`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html#copyOf(java.util.Collection))).
+- Một `Date` truyền vào constructor rồi giữ nguyên: người gọi đổi `Date` của họ thì `Booking` đổi theo.
 
-### Cấp 3: Immutable Object (Bất biến hoàn toàn)
+Quy tắc **sao chép phòng thủ**: sao chép object có thể thay đổi **khi nhận vào** (constructor, setter) và **khi trả ra** (getter), hoặc dùng kiểu bất biến ngay từ đầu (`LocalDate` thay cho `Date`, `List.copyOf`).
 
-Immutable object là đỉnh cao của encapsulation — state không thể thay đổi sau khi tạo.
+| Trả ra | Người gọi sửa được? | Thấy thay đổi sau này của chủ? | Chi phí |
+|---|---|---|---|
+| Chính field | Có | Có | Không |
+| `unmodifiableList` | Không | Có | Một object bọc nhỏ |
+| `List.copyOf` | Không | Không | Sao chép (trừ khi nguồn đã bất biến) |
 
-> 💡 **Giải thích dễ hiểu — thay vì sửa hóa đơn, hãy phát hành hóa đơn mới:**
-> Với immutable object, thao tác `money.add(other)` không sửa tờ `Money` cũ mà trả về một tờ mới. Vì không ai có thể thay đổi object sau lưng người khác, việc chia sẻ giữa nhiều thread, cache hoặc dùng làm key trong `HashMap` trở nên an toàn và dễ suy luận hơn. Đổi lại, chương trình tạo thêm object mới và phải phòng thủ với các component mutable.
+!!! warning "Dễ nhầm"
+    "`private final List` là bất biến." Không: `final` chỉ cấm gán lại biến; nội dung list vẫn thay đổi được bởi bất kỳ ai có tham chiếu tới nó (lab J31). Muốn bất biến thì nội dung cũng phải bất biến (`List.copyOf`) và không được trả ra chính list có thể sửa.
 
-**Cách tạo immutable class:**
-1. Declare class `final` (tránh subclass phá vỡ tính bất biến)
-2. Tất cả fields `private final`
-3. Không có setter
-4. Constructor khởi tạo đầy đủ
-5. Với mutable fields: **defensive copy** khi nhận vào và trả ra
+<span id="cap-3-immutable-object-bat-bien-hoan-toan"></span>
+<span id="cap-4-records-java-16-immutable-value-object-ngan-gon"></span>
+
+## 4. Bất biến: đóng gói mạnh nhất
+
+Một object **bất biến** không đổi trạng thái sau khi tạo xong, nên ràng buộc chỉ cần kiểm **một lần**, trong constructor. Công thức:
+
+1. Mọi field `private final`.
+2. Không có method thay đổi trạng thái; "thay đổi" là trả về object mới (`money.plus(other)`).
+3. Lớp `final` (để lớp con không thêm trạng thái thay đổi được).
+4. Sao chép phòng thủ mọi thành phần có thể thay đổi, khi nhận vào và khi trả ra.
+
+Thêm một lợi ích ít người biết: field `final` có bảo đảm riêng trong mô hình bộ nhớ. Một thread khác thấy object **sau khi** constructor kết thúc thì chắc chắn thấy giá trị đúng của các field `final`, kể cả khi object được chia sẻ không qua đồng bộ ([JLS §17.5](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.5), xem [Java memory model](../jvm/java_memory_model.md)). Object bất biến vì thế chia sẻ an toàn giữa các thread.
+
+`record` (Java 16) viết sẵn bước 1–3: field `private final`, lớp `final`, accessor, `equals`/`hashCode`/`toString` ([Records](../modern/records.md)). Bước 4 vẫn là việc của bạn: một record chứa mảng hay `ArrayList` vẫn bị sửa qua accessor (lab J18).
+
+## 5. Reflection mở được `private`, và giới hạn của nó
+
+Reflection cho phép đọc và ghi field `private` lúc chạy. **Lab J31**:
+
+```text
+reflect_private|count_after_reflective_replace=3
+reflect_final|constant_field_now=99|constant_getter_returns=10|assigned_getter_returns=99
+reflect_record|set_record_field=IllegalAccessException
+```
+
+- Field `private` của lớp **của bạn** (chạy từ class path) mở được bằng `setAccessible(true)`: lab thay cả list bên trong.
+- Field `private final` gán trong constructor cũng đổi được (`assigned_getter_returns=99`). `final` không phải hàng rào bảo mật.
+- Nhưng field `private final int constant = 10` là một **hằng biên dịch**: javac chép số 10 thẳng vào getter. Reflection đổi được field thành 99, getter vẫn trả 10. Hai chỗ đọc cùng một field cho hai kết quả khác nhau.
+- Field của **record** không đổi được kể cả với `setAccessible(true)`: [`Field.set`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Field.html#set(java.lang.Object,java.lang.Object)) chỉ cho ghi field `final` khi lớp khai báo không phải hidden class và **không phải record**.
+
+**Field của chính JDK** thì khác giữa các phiên bản. Lab J31 thử mở `ArrayList.elementData`:
+
+| JVM | Kết quả |
+|---|---|
+| JDK 11 | Mở được (`opened_capacity_17`), in cảnh báo `WARNING: An illegal reflective access operation has occurred` |
+| JDK 21 | `InaccessibleObjectException` |
+| JDK 21 với `--add-opens java.base/java.util=ALL-UNNAMED` | Mở được |
+
+JDK 16 đổi mặc định sang từ chối ([JEP 396](https://openjdk.org/jeps/396)), JDK 17 bỏ luôn tùy chọn nới lỏng ([JEP 403](https://openjdk.org/jeps/403)). Thư viện cũ (một số bản Lombok, mock framework, serializer) dựa vào việc này sẽ hỏng khi nâng lên Java 17+; cách sửa đúng là nâng thư viện, `--add-opens` chỉ là giải pháp tạm.
+
+<span id="why-tai-sao-can-encapsulation"></span>
+<span id="when-khi-nao-can-ap-dung-chat-hon"></span>
+<span id="compare-gettersetter-vs-tell-dont-ask"></span>
+
+## 6. Getter và setter cho mọi field không phải là đóng gói
+
+Một lớp có `getX()`/`setX()` cho mọi field chỉ khác một lớp `public` field ở chỗ dài hơn: ai cũng đặt được bất kỳ giá trị nào, nên ràng buộc không có chỗ nào giữ.
+
+Cách ngược lại gọi là **"tell, don't ask"**: thay vì hỏi dữ liệu rồi tự quyết định, hãy **bảo object làm việc**, để object tự kiểm ràng buộc.
 
 ```java
-public final class Money {
-    private final BigDecimal amount;
-    private final Currency currency;
+// Hỏi rồi tự làm: ràng buộc nằm rải ở người gọi
+if (account.getBalance() >= amount) account.setBalance(account.getBalance() - amount);
 
-    public Money(BigDecimal amount, Currency currency) {
-        // defensive copy với BigDecimal là immutable nên không cần
-        // nhưng nếu field là Date/List thì phải copy
-        this.amount = Objects.requireNonNull(amount, "amount must not be null");
-        this.currency = Objects.requireNonNull(currency);
-    }
-
-    public BigDecimal getAmount() { return amount; }
-    public Currency getCurrency() { return currency; }
-
-    // Mọi "thay đổi" tạo object mới
-    public Money add(Money other) {
-        if (!this.currency.equals(other.currency))
-            throw new IllegalArgumentException("Currency mismatch");
-        return new Money(this.amount.add(other.amount), this.currency);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof Money m)) return false;
-        return amount.compareTo(m.amount) == 0 && currency.equals(m.currency);
-    }
-
-    @Override
-    public int hashCode() { return Objects.hash(amount, currency); }
-
-    @Override
-    public String toString() { return amount + " " + currency; }
-}
+// Bảo object làm: ràng buộc nằm một chỗ
+account.withdraw(amount);   // tự kiểm số dư, tự ném lỗi nếu không đủ
 ```
 
----
+Khi nào getter/setter vẫn hợp lý: lớp chỉ chở dữ liệu qua ranh giới (DTO cho JSON, entity cho JPA), nơi framework cần đọc và ghi từng field. Với những lớp đó, giữ logic nghiệp vụ ở chỗ khác hoặc dùng record cho DTO.
 
-### Cấp 4: Records (Java 16+) — Immutable Value Object ngắn gọn
+<span id="compare-encapsulation-trong-java-vs-ngon-ngu-khac"></span>
 
-```java
-// Thay thế toàn bộ boilerplate bằng
-public record Money(BigDecimal amount, Currency currency) {
-    // Compact canonical constructor để validate
-    public Money {
-        Objects.requireNonNull(amount);
-        Objects.requireNonNull(currency);
-        if (amount.compareTo(BigDecimal.ZERO) < 0)
-            throw new IllegalArgumentException("Negative amount");
-    }
+So với ngôn ngữ khác: Python không có `private` thật (quy ước dấu `_`); C# và Kotlin có property (getter/setter viết gọn) và Kotlin có `internal` (tương tự module). Ý tưởng giống nhau ở mọi nơi: đóng gói là việc **thiết kế** ai được thay đổi gì, không phải từ khóa.
 
-    public Money add(Money other) {
-        return new Money(this.amount.add(other.amount), this.currency);
-    }
-}
-// Record tự sinh: constructor, getters (amount(), currency()), equals, hashCode, toString
+<span id="trade-offs"></span>
+
+## 7. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Kiểm soát truy cập lúc biên dịch | JLS §6.6 | Không tốn gì lúc chạy | Không chặn được tham chiếu bị lộ hay reflection (lab J31) |
+| `final` khóa biến, không khóa object | JLS §4.12.4 | Đơn giản, áp dụng cho mọi kiểu | `private final List` vẫn bị sửa nội dung |
+| Field `final` có bảo đảm khởi tạo giữa các thread | JLS §17.5 | Object bất biến chia sẻ an toàn | Ghi đè `final` bằng reflection làm mất bảo đảm đó |
+| JDK chặn reflection vào nội bộ (JDK 16–17) | JEP 396, JEP 403 | JDK tự do đổi phần cài đặt; an toàn hơn | Thư viện cũ dựa vào nội bộ JDK hỏng khi nâng cấp |
+
+<span id="real-world-usage-production"></span>
+<span id="1-lombok-giam-boilerplate"></span>
+<span id="2-ddd-value-object"></span>
+<span id="3-spring-encapsulation-o-tang-service"></span>
+
+Ví dụ thực tế:
+
+- **Lombok:** `@Data` sinh getter cho mọi field, setter cho mọi field không `final`, và `equals`/`hashCode` trên mọi field, tức là đúng mô hình "mọi field mở" ở §6. `@Value` sinh lớp bất biến (field `private final`, lớp `final`). Với Java 16+, record làm được việc của `@Value` mà không cần thư viện.
+- **Value object (DDD):** `Money(BigDecimal amount, Currency currency)` là record bất biến; mọi phép tính trả `Money` mới và kiểm cùng loại tiền.
+- **Tầng service trong Spring:** inject qua constructor vào field `private final`; lớp cài đặt nội bộ để package-private; chỉ interface hoặc lớp dùng chung là `public`.
+
+## 8. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Dữ liệu của object đổi mà không có method nào của nó được gọi | Getter trả chính list/map/`Date` bên trong, hoặc constructor giữ object người gọi truyền vào | Lab J31; tìm `return this.field` với kiểu có thể thay đổi |
+| `UnsupportedOperationException` khi thêm vào list lấy từ getter | Getter trả `unmodifiableList`/`List.copyOf` (đúng thiết kế) | Gọi method nghiệp vụ của chủ thay vì sửa list |
+| List "chỉ đọc" vẫn thay đổi khi duyệt | Đó là view (`unmodifiableList`), chủ vẫn đang sửa list gốc | Lab J31; dùng `List.copyOf` nếu cần bản chụp |
+| `InaccessibleObjectException` sau khi nâng lên Java 17+ | Thư viện dùng reflection vào nội bộ JDK | Lab J31; nâng thư viện; tạm thời `--add-opens` đúng package |
+| Đổi field `final` bằng reflection nhưng code vẫn thấy giá trị cũ | Field là hằng biên dịch, javac đã chép giá trị vào chỗ dùng | Lab J31 (`constant_getter_returns=10`) |
+
+## 9. Tự giải thích theo Feynman
+
+1. Dùng ví dụ ATM, giải thích vì sao mục đích của đóng gói là ràng buộc, còn `private` chỉ là công cụ.
+2. `protected` và package-private, cái nào rộng hơn? Cho một ví dụ truy cập được bằng `protected` mà không được bằng package-private.
+3. Lab J31: `leakyLines().add(...)` làm số dòng thành 2 dù field là `private final`. Giải thích từng từ khóa đã không ngăn được điều gì.
+4. Khác nhau giữa `unmodifiableList` và `List.copyOf` khi chủ object thêm phần tử sau đó?
+5. Vì sao object bất biến chia sẻ an toàn giữa các thread mà không cần khóa?
+6. **Dự đoán (chưa chạy trong lab):** một record `Team(String name, List<String> members)` được tạo bằng `new Team("A", list)` với `list` là `ArrayList`. Người gọi `list.add("x")` sau đó. `team.members().size()` thay đổi không? Nếu compact constructor gán `members = List.copyOf(members)` thì sao?
+7. **Phát biểu sai:** "field `final` không thể thay đổi, kể cả bằng reflection". Sửa lại bằng ba kết quả của lab J31.
+8. **Đổi một dữ kiện:** chạy chương trình mở `ArrayList.elementData` của lab J31 trên Java 11, rồi trên Java 21. Kết quả khác nhau thế nào, và vì sao?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2 · câu 3 → §3 · câu 4 → §3 · câu 5 → §4 · câu 6 → §3, §4 · câu 7 → §5 · câu 8 → §5.
+
+??? note "Đáp án"
+    1. ATM giữ một ràng buộc (số dư không âm) bằng cách chỉ cho bạn một nút "Rút" có kiểm tra. `private` giống việc khóa ngăn tiền: nó là cách để mọi thay đổi phải qua nút đó. Nếu lớp vẫn để lộ đường khác (getter trả object bên trong), khóa ngăn tiền không còn ý nghĩa.
+    2. `protected` rộng hơn: gồm cả package lẫn lớp con ở package khác. Ví dụ: lớp `com.app.web.MyController extends com.lib.BaseController` gọi được method `protected` của `BaseController`, nhưng không gọi được method package-private của nó.
+    3. `private` chỉ cấm code ngoài viết `order.lines`; getter đã trả ra chính object. `final` chỉ cấm gán lại biến `lines`, không cấm `add` vào list mà nó trỏ tới (lab J31: `count_after_caller_adds_through_getter=2`).
+    4. View `unmodifiableList` thấy phần tử mới (lab J31: 3); bản chụp `List.copyOf` thì không (vẫn 2). Cả hai đều chặn người gọi `add`.
+    5. Trạng thái không đổi sau constructor, nên không có ghi đồng thời để tranh chấp; và JLS §17.5 bảo đảm thread khác thấy đúng giá trị field `final` sau khi constructor kết thúc.
+    6. Không có compact constructor: kích thước tăng, vì record giữ chính `ArrayList` người gọi truyền vào. Có `List.copyOf`: không đổi, vì record giữ bản chụp bất biến. (Suy luận từ lab J18, J31; lab chưa chạy đúng ví dụ này.)
+    7. Field `final` gán trong constructor đổi được (`assigned_getter_returns=99`); field là hằng biên dịch đổi được về mặt field nhưng code dùng nó vẫn thấy giá trị cũ (`constant_getter_returns=10`); field của record thì không đổi được (`IllegalAccessException`).
+    8. Java 11: mở được, kèm cảnh báo "illegal reflective access". Java 21: `InaccessibleObjectException`. JDK 16 đổi mặc định sang từ chối (JEP 396), JDK 17 bỏ tùy chọn nới lỏng (JEP 403); chỉ `--add-opens` mở lại được (lab J31).
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (trả field, view hay bản chụp; field hằng hay gán trong constructor; lớp thường hay record) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 10. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r18`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J31
 ```
 
----
+- `EncapLab` chạy trên JDK 21: getter, view, bản chụp, `Date`, reflection vào field `private`, `final` và record.
+- `java11/JdkReflectLab.java` được biên dịch và chạy trên JDK 11, JDK 21, và JDK 21 với `--add-opens`.
 
-### Cấp 5: Package-Private như công cụ thiết kế
+Tự thử thêm (chưa chạy trong lab): ví dụ record `Team` ở câu 6, có và không có `List.copyOf` trong compact constructor.
 
-```
-com.example.payment
-├── PaymentService.java       (public – API ra ngoài)
-├── PaymentValidator.java     (package-private – nội bộ module)
-├── PaymentRepository.java    (package-private – nội bộ module)
-└── model/
-    └── Payment.java          (public – shared model)
-```
-→ `PaymentValidator` không thể bị code ngoài package gọi trực tiếp — module boundary rõ ràng.
+!!! note "Java 11 khác gì"
+    `List.copyOf` có từ Java 10, nên dùng được trên Java 11. `record` cần Java 16. Khác biệt lớn nhất đo được: trên Java 11, reflection vào nội bộ JDK vẫn chạy (chỉ in cảnh báo), trên Java 17+ thì bị chặn (lab J31). Code chạy tốt trên Java 11 có thể hỏng ở điểm này khi nâng lên 21.
 
----
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-## Why – Tại sao cần Encapsulation?
+## 11. Học tiếp
 
-1. **Bảo vệ tính nhất quán (invariant)**: `balance` không bao giờ âm nếu kiểm soát qua method
-2. **Giảm coupling**: caller không phụ thuộc vào cấu trúc nội bộ → thay đổi internal không phá vỡ external
-3. **Dễ maintain**: logic nghiệp vụ tập trung, không rải rác
-4. **Thread safety**: immutable object tự nhiên thread-safe
-5. **Hỗ trợ caching/lazy init**: `getExpensiveValue()` có thể cache kết quả mà không ai biết
-
----
-
-## When – Khi nào cần áp dụng chặt hơn?
-
-| Tình huống | Mức độ encapsulation |
-|-----------|---------------------|
-| Domain model (DDD Entity, Value Object) | Chặt nhất – không bao giờ expose mutable state |
-| DTO (Data Transfer Object) | Lỏng hơn – có thể dùng public fields hoặc record |
-| Internal implementation class | Package-private |
-| Utility/Helper class | Static methods, constructor private |
-| Configuration object | Có thể dùng Builder + immutable |
-
----
-
-## Compare – Getter/Setter vs Tell, Don't Ask
-
-**Anti-pattern: Anemic Domain Model**
-```java
-// Caller lấy data ra, tự xử lý → logic nằm ngoài object
-double balance = account.getBalance();
-if (balance >= amount) {
-    account.setBalance(balance - amount);
-}
-```
-
-**Đúng: Tell, Don't Ask**
-```java
-// Object tự biết cách làm
-account.withdraw(amount); // object tự kiểm tra và xử lý
-```
-
-> 💡 **Giải thích dễ hiểu — giao việc, đừng lấy ruột máy ra tự sửa:**
-> “Ask” là lấy state ra ngoài, tự quyết định rồi ghi ngược vào; business rule vì thế bị rải ở nhiều caller. “Tell” là yêu cầu object thực hiện một hành vi có ý nghĩa như `withdraw`, để object tự bảo vệ invariant. Getter vẫn hợp lý cho dữ liệu cần đọc; điều cần tránh là dùng getter/setter để caller điều khiển toàn bộ vòng đời nội bộ.
-
----
-
-## Compare – Encapsulation trong Java vs Ngôn ngữ khác
-
-| | Java | Kotlin | Python | C++ |
-|--|------|--------|--------|-----|
-| Cơ chế | Access modifiers | Access modifiers | Convention (`_`, `__`) | Access specifiers |
-| Default | Package-private | `public` | Public | Private (class) |
-| Property | Getter/Setter method | `var`/`val` properties | `@property` decorator | Không built-in |
-| Immutable | `final` + discipline | `val` (compiler enforced) | Convention | `const` |
-
----
-
-## Trade-offs
-
-| Ưu điểm | Nhược điểm |
-|---------|-----------|
-| Bảo vệ invariant | Boilerplate getter/setter (giảm nhờ Lombok, Records) |
-| Loose coupling | Defensive copy tốn bộ nhớ |
-| Thread-safe (immutable) | Immutable object tạo nhiều garbage → GC pressure |
-| Dễ thay đổi internal | Over-encapsulation gây khó test nếu không có dependency injection |
-
----
-
-## Real-world Usage (Production)
-
-### 1. Lombok giảm boilerplate
-```java
-@Getter
-@Setter  // chỉ dùng khi thực sự cần mutability
-@Builder
-@EqualsAndHashCode
-@ToString
-public class UserProfile {
-    private final Long id;
-    private String displayName;
-    private String email;
-}
-```
-
-### 2. DDD Value Object
-```java
-// Email là Value Object – immutable, tự validate
-public record Email(String value) {
-    public Email {
-        if (!value.matches("^[\\w.-]+@[\\w.-]+\\.[a-z]{2,}$"))
-            throw new IllegalArgumentException("Invalid email: " + value);
-        value = value.toLowerCase(); // normalize
-    }
-}
-```
-
-### 3. Spring – encapsulation ở tầng Service
-```java
-@Service
-public class OrderService {
-    private final OrderRepository repo; // không ai ngoài service được gọi repo trực tiếp
-
-    // Chỉ expose use-case methods
-    public OrderDto placeOrder(PlaceOrderCommand cmd) { ... }
-    public void cancelOrder(Long orderId) { ... }
-
-    // Method nội bộ
-    private void validateStock(Order order) { ... }
-}
-```
-
-### 4. Pitfall: Date/Collection leak
-```java
-// Nguy hiểm – Date là mutable!
-public class Event {
-    private Date startTime;
-    public Date getStartTime() { return startTime; } // caller có thể sửa!
-}
-
-// Fix: trả về copy, hoặc dùng Instant (immutable)
-public class Event {
-    private Instant startTime; // Instant là immutable
-    public Instant getStartTime() { return startTime; } // safe
-}
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo đi sâu vào: **Inheritance** (Kế thừa)
->
-> Keyword cần tổng hợp: `extends`, `super`, constructor chaining, method resolution order, vtable, `final` class/method, covariant return type, `Object` class (equals/hashCode/toString), Diamond Problem, Fragile Base Class, `instanceof` + pattern matching (Java 16+)
+- [Records](../modern/records.md): lớp bất biến viết gọn, và phần sao chép phòng thủ vẫn là việc của bạn.
+- [Composition over Inheritance](composition.md): giữ object bên trong và chỉ mở đúng các thao tác cần.
+- [Java modules](../modern/java_modules.md): đóng gói ở cấp package và module.
