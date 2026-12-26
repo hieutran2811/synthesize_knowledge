@@ -1,637 +1,257 @@
 ---
 title: "Design Patterns – Structural (Cấu trúc)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JDK 21 (Temurin 21.0.13.1) và JDK 11 (Temurin 11.0.33.1); Spring Framework 7.1 (AOP proxy); số đo lab J47, J34, J22, J30; khung \"Java 11 khác gì\""
+source_count: 8
 ---
+
 # Design Patterns – Structural (Cấu trúc)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Composition](../oop/composition.md), [Reflection](../core/reflection_annotations.md) · Học tiếp: [Behavioral](behavioral.md), [Enterprise patterns](patterns_enterprise.md).
 
----
+**Bài này dành cho ai:** người dùng Spring hằng ngày (mọi `@Transactional`, `@Cacheable` đều là proxy), người bọc thư viện bên ngoài, và người muốn hiểu vì sao "gọi method trong cùng lớp thì annotation không chạy".
 
-## What – Structural Patterns là gì?
+**Học xong bạn làm được:**
 
-**Structural Patterns** giải quyết cách **kết hợp class và object** thành cấu trúc lớn hơn trong khi vẫn giữ cấu trúc linh hoạt và hiệu quả.
+1. Giải thích proxy chặn lời gọi thế nào, và vì sao lời gọi qua `this` không bị chặn.
+2. Phân biệt adapter, decorator, proxy và facade theo **ý định**, dù code của chúng trông giống nhau.
+3. Biết khi nào flyweight tiết kiệm bộ nhớ thật, bằng số đo.
 
-> 💡 **Giải thích dễ hiểu — pattern cấu trúc là cách lắp các khối Lego:**
-> Creational pattern quan tâm tạo từng mảnh như thế nào; structural pattern quan tâm nối các mảnh đã có ra sao. Có pattern đổi đầu nối (Adapter), tách hai trục thay đổi (Bridge), dựng cây (Composite), bọc thêm năng lực (Decorator/Proxy), mở một quầy giao dịch đơn giản (Facade) hoặc chia sẻ phần dùng chung (Flyweight).
+Nguồn: [Javadoc `Proxy`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Proxy.html), [Spring: AOP proxying](https://docs.spring.io/spring-framework/reference/core/aop/proxying.html), [Spring: `@Transactional`](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html), [Javadoc `Integer`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Integer.html). Số đo lấy từ lab **J47** (`docs/java/labs/java/StructuralLab.java`), lần chạy `t11-lab-2026-12-26-r30`, trên cả JDK 21 và JDK 11.
 
-**7 Structural Patterns (GoF):**
-1. Adapter – chuyển đổi interface
-2. Bridge – tách abstraction khỏi implementation
-3. Composite – cây đối tượng
-4. Decorator – thêm hành vi động
-5. Facade – interface đơn giản hóa
-6. Flyweight – chia sẻ state
-7. Proxy – kiểm soát truy cập
+<span id="what-structural-patterns-la-gi"></span>
 
----
+## 1. Một ý tưởng chung: bọc một object bằng object khác
 
-## 1. Adapter
+Phần lớn pattern cấu trúc có cùng hình dạng: một object **giữ tham chiếu** tới object khác và chuyển lời gọi sang nó. Chúng khác nhau ở **lý do bọc**:
 
-### What
-Chuyển đổi interface của một class thành interface khác mà client mong đợi — giống adapter phích cắm điện.
+| Pattern | Bọc để làm gì | Interface bên ngoài so với bên trong |
+|---|---|---|
+| Adapter | Cho hai interface không khớp nói chuyện được | **Khác** |
+| Decorator | Thêm hành vi, có thể chồng nhiều lớp | Giống |
+| Proxy | Kiểm soát truy cập: giao dịch, cache, bảo mật, nạp lười | Giống |
+| Facade | Che một hệ phức tạp sau một API gọn | Mới, đơn giản hơn |
+| Bridge | Tách "cái gì" khỏi "làm bằng cách nào" để hai phía đổi độc lập | Hai hệ interface |
+| Composite | Đối xử một nhóm như một phần tử | Giống |
+| Flyweight | Dùng chung object bất biến để tiết kiệm bộ nhớ | Giống |
 
-> 💡 **Giải thích dễ hiểu — Adapter dịch ngôn ngữ, không viết lại thiết bị:**
-> Client nói theo contract `PaymentGateway`, còn hệ thống cũ chỉ hiểu `processVisa`. Adapter nhận request mới, chuyển sang tham số cũ rồi đổi kết quả về model mới. Hai phía không cần biết nhau đã khác chuẩn; giống đầu chuyển ổ điện đổi hình phích cắm nhưng không thay đổi chiếc máy bên trong.
+Đọc code thì hỏi "lớp bọc này **muốn** gì", không hỏi "nó trông thế nào", vì decorator và proxy có thể giống nhau từng dòng.
 
-### How
+<span id="7-proxy"></span>
+<span id="what_6"></span>
+<span id="how-static-proxy"></span>
+<span id="how-jdk-dynamic-proxy-runtime"></span>
 
-```java
-// Existing class – interface cũ, không thể sửa
-public class LegacyPaymentSystem {
-    public boolean processVisa(String cardNumber, double amount, String currency) {
-        System.out.println("Processing via legacy system: " + cardNumber);
-        return true;
-    }
-}
+## 2. Proxy: chỉ thấy những gì đi qua nó
 
-// Target interface – interface mới mà client muốn dùng
-public interface PaymentGateway {
-    PaymentResult pay(PaymentRequest request);
-}
+JDK tạo proxy lúc chạy bằng `java.lang.reflect.Proxy`: bạn đưa một danh sách **interface** và một `InvocationHandler`, JDK sinh một lớp cài đặt các interface đó và chuyển mọi lời gọi sang handler ([Javadoc `Proxy`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Proxy.html)).
 
-// Adapter – wraps legacy, implements new interface
-public class LegacyPaymentAdapter implements PaymentGateway {
-    private final LegacyPaymentSystem legacy;
-
-    public LegacyPaymentAdapter(LegacyPaymentSystem legacy) {
-        this.legacy = legacy;
-    }
-
-    @Override
-    public PaymentResult pay(PaymentRequest request) {
-        // Convert new request → old parameters
-        boolean success = legacy.processVisa(
-            request.getCardNumber(),
-            request.getAmount().doubleValue(),
-            request.getCurrency().getCode()
-        );
-        return success ? PaymentResult.success() : PaymentResult.failure("Legacy system error");
-    }
-}
-
-// Client dùng qua interface mới, không biết về LegacyPaymentSystem
-PaymentGateway gateway = new LegacyPaymentAdapter(new LegacyPaymentSystem());
-gateway.pay(new PaymentRequest(...));
-```
-
-### Object Adapter vs Class Adapter
-- **Object Adapter** (trên): dùng composition → linh hoạt hơn (Java thường dùng cái này)
-- **Class Adapter**: `extends Adaptee` + `implements Target`. Java làm được khi Target là interface, nhưng adapter phải dùng mất một vị trí kế thừa class và bị coupling chặt với Adaptee.
-
-### Real-world
-- `Arrays.asList()` – Array → List
-- `Collections.list(Enumeration)` – Enumeration → List
-- `InputStreamReader` – InputStream → Reader (byte → char)
-- Spring `HandlerAdapter` – nhiều loại handler → unified interface
-
----
-
-## 2. Bridge
-
-### What
-Tách **abstraction** (high-level control) khỏi **implementation** (low-level work) để chúng có thể thay đổi độc lập nhau.
-
-**Bài toán**: Nếu dùng inheritance cho cả 2 chiều → explosion of subclasses *(bùng nổ số lượng lớp con)*.
-
-```
-Không có Bridge:
-Shape (abstract)
-  ├── CircleRedColor
-  ├── CircleBlueColor
-  ├── SquareRedColor
-  └── SquareBlueColor  → thêm 1 shape + 1 color = 4 class mới!
-
-Với Bridge: chỉ cần (shapes + renderers) loại class, rồi ghép thành các tổ hợp lúc runtime
-  Shape → Color (bridge)
-  ├── Circle ──────┤├── Red
-  └── Square       └── Blue
-```
-
-> 💡 **Giải thích dễ hiểu — Bridge tách hai nút xoay độc lập:**
-> Nếu tạo class cho từng cặp Shape × Renderer, 3 shape và 3 renderer cần tới 9 biến thể. Bridge giữ hai hierarchy riêng nên chỉ cần 3 + 3 loại, sau đó composition tạo 9 tổ hợp khi chạy. Giống thân máy ảnh và ống kính dùng ngàm chung: mỗi bên phát triển độc lập mà vẫn ghép được với nhau.
-
-### How
+Lab J47 tạo proxy cho `OrderService` với hai method; bản cài đặt có `place()` gọi `audit()` qua `this`:
 
 ```java
-// Implementation interface (chiều thứ nhất)
-public interface Renderer {
-    void renderCircle(double radius);
-    void renderSquare(double side);
+class OrderServiceImpl implements OrderService {
+    public void place() { audit(); }   // gọi qua this, không qua proxy
+    public void audit() { }
 }
-
-public class VectorRenderer implements Renderer {
-    public void renderCircle(double r)  { System.out.println("SVG circle r=" + r); }
-    public void renderSquare(double s)  { System.out.println("SVG square s=" + s); }
-}
-
-public class RasterRenderer implements Renderer {
-    public void renderCircle(double r)  { System.out.println("Pixel circle r=" + r); }
-    public void renderSquare(double s)  { System.out.println("Pixel square s=" + s); }
-}
-
-// Abstraction (chiều thứ hai) – chứa bridge đến Implementation
-public abstract class Shape {
-    protected final Renderer renderer; // BRIDGE
-
-    protected Shape(Renderer renderer) { this.renderer = renderer; }
-
-    public abstract void draw();
-    public abstract void resize(double factor);
-}
-
-public class Circle extends Shape {
-    private double radius;
-    public Circle(Renderer renderer, double radius) {
-        super(renderer);
-        this.radius = radius;
-    }
-    @Override public void draw()  { renderer.renderCircle(radius); }
-    @Override public void resize(double f) { radius *= f; }
-}
-
-public class Square extends Shape {
-    private double side;
-    public Square(Renderer renderer, double side) {
-        super(renderer);
-        this.side = side;
-    }
-    @Override public void draw()  { renderer.renderSquare(side); }
-    @Override public void resize(double f) { side *= f; }
-}
-
-// Dùng: tự do kết hợp
-Shape c1 = new Circle(new VectorRenderer(), 5);
-Shape c2 = new Circle(new RasterRenderer(), 5);
-Shape s1 = new Square(new VectorRenderer(), 10);
-c1.draw(); // SVG circle
-c2.draw(); // Pixel circle
 ```
 
-### Real-world
-- JDBC: `Connection`, `Statement`, `ResultSet` = abstraction; Driver = implementation
-- Java AWT: `Component` (abstraction) → `Peer` (platform-specific implementation)
-- Spring: `DataAccessException` hierarchy bridge over different DB exceptions
+| Lời gọi từ bên ngoài | Handler thấy |
+|---|---|
+| `proxy.place()` | Chỉ `place`. Lời gọi `audit()` bên trong **không** đi qua proxy |
+| `proxy.audit()` | `audit` |
+| `proxy instanceof OrderServiceImpl` | `false`: proxy chỉ là một `OrderService` |
+| `Proxy.newProxyInstance(..., OrderServiceImpl.class, ...)` | `IllegalArgumentException: ... is not an interface` |
 
----
+JDK 11 và JDK 21 cho kết quả giống hệt.
 
-## 3. Composite
+<span id="how-cglib-proxy-subclass-based"></span>
 
-### What
-Tổ chức object thành **cây phân cấp** (tree structure) để client xử lý object đơn lẻ và composition giống nhau.
-
-**Ví dụ**: File system (File và Folder đều có `size()`, `delete()`)
-
-> 💡 **Giải thích dễ hiểu — lá và cành dùng chung một câu hỏi:**
-> File là leaf *(nút lá)*, Directory là composite *(nút chứa con)*, nhưng cả hai đều trả lời được `getSize()` và `delete()`. Directory thực hiện bằng cách hỏi đệ quy từng child. Nhờ interface đồng nhất, caller không cần biết đang cầm một file hay cả cây thư mục; đổi lại cần cẩn thận chu kỳ, độ sâu cây và thao tác chỉ hợp với composite như `add()`.
-
-### How
+**Spring dùng chính cơ chế này.** `@Transactional`, `@Cacheable`, `@Async`, `@PreAuthorize` hoạt động nhờ một proxy đặt trước bean. Spring tạo proxy bằng JDK proxy khi bean cài interface, hoặc bằng lớp con sinh lúc chạy (CGLIB) để proxy được cả lớp không có interface; Spring Boot mặc định dùng lớp con ([AOP proxying](https://docs.spring.io/spring-framework/reference/core/aop/proxying.html), [Abstraction](../oop/abstraction.md)). Cả hai kiểu có chung hệ quả mà tài liệu Spring nhấn mạnh: **lời gọi trong cùng object (self-invocation) không đi qua proxy**.
 
 ```java
-// Component interface – chung cho cả leaf và composite
-public interface FileSystemItem {
-    String getName();
-    long getSize();
-    void delete();
-    void print(String indent);
+@Service
+class InvoiceService {
+    public void importAll(List<Row> rows) { rows.forEach(this::importOne); }  // this.importOne: không qua proxy
+    @Transactional(propagation = REQUIRES_NEW)
+    public void importOne(Row r) { ... }    // annotation không có tác dụng với lời gọi ở trên
 }
-
-// Leaf
-public class File implements FileSystemItem {
-    private final String name;
-    private final long size;
-
-    public File(String name, long size) { this.name = name; this.size = size; }
-
-    @Override public String getName() { return name; }
-    @Override public long getSize()   { return size; }
-    @Override public void delete()    { System.out.println("Deleting file: " + name); }
-    @Override public void print(String indent) {
-        System.out.println(indent + "📄 " + name + " (" + size + " bytes)");
-    }
-}
-
-// Composite
-public class Directory implements FileSystemItem {
-    private final String name;
-    private final List<FileSystemItem> children = new ArrayList<>();
-
-    public Directory(String name) { this.name = name; }
-
-    public void add(FileSystemItem item) { children.add(item); }
-    public void remove(FileSystemItem item) { children.remove(item); }
-
-    @Override public String getName() { return name; }
-
-    @Override
-    public long getSize() {
-        return children.stream().mapToLong(FileSystemItem::getSize).sum(); // recursive
-    }
-
-    @Override
-    public void delete() {
-        children.forEach(FileSystemItem::delete); // recursive
-        System.out.println("Deleting directory: " + name);
-    }
-
-    @Override
-    public void print(String indent) {
-        System.out.println(indent + "📁 " + name + "/");
-        children.forEach(child -> child.print(indent + "  "));
-    }
-}
-
-// Dùng
-Directory root = new Directory("project");
-Directory src = new Directory("src");
-src.add(new File("Main.java", 1024));
-src.add(new File("Utils.java", 512));
-root.add(src);
-root.add(new File("pom.xml", 256));
-root.print("");
-System.out.println("Total: " + root.getSize()); // 1792 bytes
 ```
 
-### Real-world
-- Java AWT/Swing: `Component` → `Container` → `Panel`, `Window`...
-- Spring Security: `FilterChain` (Composite of Filters)
-- JSON/XML: `JsonNode` (object, array, value đều là `JsonNode`)
-- HTML DOM: Element có thể chứa Element khác
+Chữa bằng cách tách `importOne` sang bean khác, hoặc gọi qua bean được inject chính nó. Thêm một hệ quả của proxy dạng lớp con: method `final` hay `private` không ghi đè được, nên cũng không bị chặn ([`@Transactional`](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html)).
 
----
+!!! warning "Dễ nhầm"
+    "`@Transactional` trên một method `public` thì luôn có giao dịch". Lab J47 cho thấy proxy chỉ thấy lời gọi **đi qua nó**. Gọi method đó từ một method khác trong cùng lớp, annotation bị bỏ qua mà không có cảnh báo nào. Lỗi này chỉ lộ khi dữ liệu không được rollback.
 
-## 4. Decorator
+<span id="how-virtual-proxy-lazy-initialization"></span>
+<span id="real-world_6"></span>
 
-### What
-Gắn thêm hành vi **động** vào object mà không ảnh hưởng các object khác cùng class — thay thế subclassing bằng wrapping.
+**Proxy nạp lười.** Hibernate thay quan hệ `LAZY` bằng một proxy lớp con; dữ liệu chỉ được nạp khi gọi method. Proxy chặn **lời gọi method**, không chặn **truy cập field**: đọc thẳng field của proxy ra `null` ([JPA & Hibernate §4.1](../data/jpa_hibernate.md)). Chi phí gọi qua `Method.invoke` của JDK proxy đo ở [Reflection](../core/reflection_annotations.md).
 
-> 💡 **Giải thích dễ hiểu — mặc nhiều lớp áo theo thứ tự:**
-> Mỗi decorator giữ cùng interface và bọc một component khác: áo giữ nhiệt, áo mưa rồi áo phản quang. Có thể thêm/bớt từng lớp lúc runtime mà không tạo subclass cho mọi tổ hợp. Thứ tự rất quan trọng: trim rồi escape có thể cho kết quả khác escape rồi trim, nên pipeline decorator phải thể hiện thứ tự rõ ràng.
+<span id="4-decorator"></span>
+<span id="what_3"></span>
+<span id="how_3"></span>
+<span id="java-io-la-vi-du-decorator-ien-hinh"></span>
 
-### How
+## 3. Decorator: chồng hành vi, thứ tự quan trọng
+
+Decorator cài **cùng interface** với object nó bọc và thêm việc trước hoặc sau lời gọi. Vì interface giống nhau, decorator chồng được nhiều lớp. `java.io` là ví dụ kinh điển:
 
 ```java
-// Component interface
-public interface TextProcessor {
-    String process(String text);
-}
-
-// Concrete Component
-public class PlainTextProcessor implements TextProcessor {
-    @Override
-    public String process(String text) { return text; }
-}
-
-// Base Decorator
-public abstract class TextDecorator implements TextProcessor {
-    protected final TextProcessor wrapped;
-    protected TextDecorator(TextProcessor wrapped) { this.wrapped = wrapped; }
-
-    @Override
-    public String process(String text) { return wrapped.process(text); } // delegate + extend
-}
-
-// Concrete Decorators
-public class TrimDecorator extends TextDecorator {
-    public TrimDecorator(TextProcessor w) { super(w); }
-    @Override public String process(String text) { return super.process(text).trim(); }
-}
-
-public class UpperCaseDecorator extends TextDecorator {
-    public UpperCaseDecorator(TextProcessor w) { super(w); }
-    @Override public String process(String text) { return super.process(text).toUpperCase(); }
-}
-
-public class HtmlEscapeDecorator extends TextDecorator {
-    public HtmlEscapeDecorator(TextProcessor w) { super(w); }
-    @Override public String process(String text) {
-        return super.process(text)
-            .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    }
-}
-
-// Kết hợp động tại runtime
-TextProcessor processor = new HtmlEscapeDecorator(
-    new UpperCaseDecorator(
-        new TrimDecorator(
-            new PlainTextProcessor()
-        )
-    )
-);
-
-String result = processor.process("  <Hello World>  ");
-// trim → "<Hello World>" → UPPER → "<HELLO WORLD>" → escape → "&lt;HELLO WORLD&gt;"
+Reader r = new BufferedReader(                 // thêm bộ đệm và readLine()
+               new InputStreamReader(          // adapter: byte → ký tự
+                   new GZIPInputStream(        // giải nén
+                       Files.newInputStream(p)),
+                   StandardCharsets.UTF_8));
 ```
 
-### Java I/O là ví dụ Decorator điển hình
-```java
-InputStream is = new GZIPInputStream(      // Decorator: decompress
-    new BufferedInputStream(               // Decorator: buffering
-        new FileInputStream("data.gz")     // Component: read bytes
-    )
-);
+<span id="lambda-based-decorator-modern-approach"></span>
+<span id="real-world_3"></span>
+
+Với interface hàm, decorator là phép **ghép hàm**. Lab J47 ghép ba bước `trim`, `upper`, `tag` (thêm dấu ngoặc vuông) trên chuỗi `"  vat "`:
+
+| Cách ghép | Kết quả |
+|---|---|
+| `trim.andThen(upper).andThen(tag)` | `[VAT]` |
+| `tag.andThen(trim)` | `[  vat ]`: `trim` chạy sau khi đã thêm ngoặc, nên không còn khoảng trắng ở hai đầu để cắt |
+| `tag.compose(trim)` | `[vat]`: `compose` chạy **tham số trước** |
+
+Thứ tự là một phần của hành vi. Bộ lọc "ghi log rồi mới kiểm quyền" khác "kiểm quyền rồi mới ghi log" (request bị từ chối có được ghi log không?). Trong Spring, thứ tự của các proxy chồng lên nhau (giao dịch, cache, bảo mật) được đặt bằng `@Order` hoặc thuộc tính `order` của từng tính năng.
+
+<span id="1-adapter"></span>
+<span id="what"></span>
+<span id="how"></span>
+<span id="object-adapter-vs-class-adapter"></span>
+<span id="real-world"></span>
+
+## 4. Adapter: nối hai interface không khớp
+
+Adapter đổi interface của một object sang interface mà code của bạn mong đợi. Ví dụ trong JDK:
+
+- `InputStreamReader` đổi `InputStream` (byte) thành `Reader` (ký tự), theo một charset.
+- `Arrays.asList(array)` đổi mảng thành `List`. Đó là **view** trên mảng: `set` sửa luôn mảng, còn `add` ném `UnsupportedOperationException` vì mảng không đổi kích thước được ([Collections](../core/collections.md), lab J22).
+
+Adapter dạng **object** (giữ tham chiếu, như hai ví dụ trên) là cách dùng bình thường trong Java. Adapter dạng **lớp** (kế thừa lớp cần chuyển đổi) bị giới hạn vì Java chỉ có đơn kế thừa, và dính vào chi tiết lớp cha ([Composition](../oop/composition.md), lab J30).
+
+Trong ứng dụng, adapter là chỗ đặt ranh giới với hệ thống bên ngoài: một `InvoiceGateway` của bạn, cài đặt bằng một adapter gọi SDK của nhà cung cấp. Đổi nhà cung cấp thì chỉ viết adapter mới.
+
+<span id="5-facade"></span>
+<span id="what_4"></span>
+<span id="how_4"></span>
+<span id="real-world_4"></span>
+
+## 5. Facade và bridge
+
+**Facade** đưa một API gọn trước một hệ thống nhiều bước. `JdbcTemplate` của Spring là facade trên JDBC: một lời gọi `query(sql, mapper, args)` thay cho chuỗi mở kết nối, chuẩn bị câu lệnh, gán tham số, đọc `ResultSet`, đóng tài nguyên, đổi `SQLException`. Facade không cấm dùng API bên dưới; nó chỉ làm đường thường đi trở nên ngắn.
+
+<span id="2-bridge"></span>
+<span id="what_1"></span>
+<span id="how_1"></span>
+<span id="real-world_1"></span>
+
+**Bridge** tách một khái niệm thành hai hệ phân cấp đổi độc lập: **API** mà code dùng, và **cài đặt** cắm vào bên dưới. Hai ví dụ có sẵn:
+
+- **SLF4J:** code gọi API `org.slf4j.Logger`; cài đặt (Logback, Log4j 2) cắm vào lúc chạy ([Logging](../core/logging.md)).
+- **JDBC:** code gọi `java.sql.*`; driver của từng database là cài đặt ([JDBC](../data/jdbc.md)).
+
+Bridge cho phép thay cài đặt mà không đụng vào hàng nghìn chỗ gọi API.
+
+<span id="3-composite"></span>
+<span id="what_2"></span>
+<span id="how_2"></span>
+<span id="real-world_2"></span>
+
+## 6. Composite và flyweight
+
+**Composite** cho một nhóm phần tử cùng interface với một phần tử, để code duyệt cây mà không cần biết nút nào là lá. Ví dụ: một hóa đơn gồm dòng hàng và nhóm dòng hàng, cả hai đều có `total()`; nhóm thì cộng `total()` của các phần tử con. Cây quá sâu mà duyệt đệ quy thì có thể gặp `StackOverflowError` ([Errors](../core/errors.md)).
+
+<span id="6-flyweight"></span>
+<span id="what_5"></span>
+<span id="how_5"></span>
+<span id="real-world_5"></span>
+
+**Flyweight** dùng chung các object **bất biến** thay vì tạo bản mới mỗi lần. `Integer.valueOf` là flyweight có sẵn: [Javadoc](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Integer.html) cam kết cache −128..127. Lab J47 gán 1 triệu `Integer` vào một mảng (để escape analysis không loại được phép boxing) và đo số byte thread đã cấp phát:
+
+| Giá trị | Byte cấp phát cho 1 triệu lần boxing (JDK 21 / 11) |
+|---|---|
+| `i % 100` (trong cache) | **792** / 816: gần như không cấp phát gì |
+| `1000 + i % 100` (ngoài cache, chỉ 100 giá trị khác nhau) | **16.000.792** / 16.000.816: 16 byte mỗi object |
+
+Ngoài cache, 1 triệu lần boxing tạo 1 triệu object dù chỉ có 100 giá trị khác nhau. Một flyweight tự viết (một `Map<Integer, Integer>` hay mảng 100 phần tử) sẽ đưa con số đó về gần 0. Flyweight chỉ an toàn khi object **bất biến**, vì mọi chỗ dùng chung cùng một instance. Và đừng so sánh flyweight bằng `==` trừ khi chính bạn kiểm soát cache ([Creational §4](creational.md)).
+
+<span id="compare-structural-patterns"></span>
+<span id="trade-offs-tong-hop"></span>
+
+## 7. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| JDK proxy chỉ cho interface | Javadoc `Proxy` | Không phụ thuộc thư viện sinh bytecode | Lớp không có interface không proxy được (lab J47) |
+| Proxy đứng ngoài object | Mô hình proxy | Thêm giao dịch, cache mà không sửa lớp | Self-invocation bỏ qua proxy (lab J47) |
+| Proxy dạng lớp con (Spring Boot mặc định) | Spring AOP | Proxy được lớp không có interface | Method `final`/`private` không bị chặn |
+| Decorator cùng interface | Mô hình decorator | Chồng được nhiều lớp, thứ tự tùy ý | Thứ tự sai cho kết quả khác mà vẫn biên dịch (lab J47) |
+| Cache `Integer` −128..127 | Javadoc `Integer` | 1 triệu lần boxing số nhỏ gần như không cấp phát (lab J47) | Số ngoài khoảng tốn 16 byte mỗi lần; `==` hành xử khác nhau |
+
+<span id="ghi-chu-chu-e-tiep-theo"></span>
+
+## 8. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| `@Transactional`, `@Cacheable`, `@Async` không có tác dụng | Gọi qua `this` trong cùng bean | Lab J47; đặt breakpoint và xem stack có lớp proxy không; tách bean |
+| Annotation trên method `private` hoặc `final` không chạy | Proxy dạng lớp con không ghi đè được | Đọc khai báo method |
+| `ClassCastException: $Proxy... cannot be cast to ...Impl` | JDK proxy chỉ cài interface | Lab J47 (`is_impl=false`); inject theo interface |
+| Field của entity đọc ra `null` dù database có dữ liệu | Đọc field trên proxy Hibernate | [JPA & Hibernate §4.1](../data/jpa_hibernate.md); gọi getter |
+| `UnsupportedOperationException` khi `add` vào list từ `Arrays.asList` | Adapter là view kích thước cố định | Lab J22; `new ArrayList<>(Arrays.asList(...))` |
+| Bộ lọc hay decorator cho kết quả lạ | Thứ tự ghép sai | Lab J47; viết test cho thứ tự |
+| Nhiều object `Integer`/`Long` giống nhau chiếm heap | Boxing ngoài vùng cache | Lab J47; dùng kiểu nguyên thủy hoặc flyweight |
+
+## 9. Tự giải thích theo Feynman
+
+1. Adapter, decorator, proxy đều "bọc một object". Chúng khác nhau ở đâu?
+2. Vì sao `proxy.place()` trong lab J47 không làm handler thấy `audit`?
+3. Một method `@Transactional(propagation = REQUIRES_NEW)` được gọi trong vòng lặp ở một method khác cùng lớp. Bao nhiêu giao dịch mới được mở?
+4. `tag.andThen(trim)` và `tag.compose(trim)` khác nhau thế nào? Dùng kết quả lab J47 để trả lời.
+5. Vì sao 1 triệu lần boxing `1000 + i % 100` tốn khoảng 16 MB còn `i % 100` gần như không tốn gì?
+6. **Dự đoán (chưa chạy trong lab):** trong lab J47, thay `this.audit()` trong `place()` bằng một field `self` được gán chính là proxy sau khi tạo, rồi gọi `self.audit()`. Handler thấy gì sau `proxy.place()`?
+7. **Phát biểu sai:** "Spring luôn dùng JDK proxy, nên chỉ cần lớp có interface là mọi annotation đều chạy". Sửa lại.
+8. **Đổi một dữ kiện:** chạy phần flyweight của lab J47 với `Long.valueOf` thay `Integer.valueOf`, cùng các giá trị. Byte cấp phát có đổi không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2 · câu 3 → §2 · câu 4 → §3 · câu 5 → §6 · câu 6 → §2 · câu 7 → §2 · câu 8 → §6.
+
+??? note "Đáp án"
+    1. Adapter đổi interface (bên ngoài khác bên trong). Decorator giữ nguyên interface và thêm hành vi, chồng được nhiều lớp. Proxy giữ nguyên interface để kiểm soát truy cập (giao dịch, cache, quyền, nạp lười). Khác nhau ở ý định, code có thể giống nhau.
+    2. Handler chỉ nhận những lời gọi đi qua đối tượng proxy. Bên trong `place()`, `audit()` là `this.audit()`, và `this` là object thật chứ không phải proxy (lab J47: handler chỉ thấy `place`).
+    3. Không có giao dịch mới nào cho từng lần gọi: lời gọi qua `this` không đi qua proxy giao dịch, nên `REQUIRES_NEW` bị bỏ qua và mọi lần chạy trong giao dịch của method ngoài (nếu có). Cơ chế đo ở lab J47 với JDK proxy; Spring mô tả đúng hệ quả này trong tài liệu AOP proxying. (Lab chưa chạy với Spring thật.)
+    4. `andThen` chạy hàm hiện tại trước rồi mới tới tham số: thêm ngoặc trước, `trim` không còn khoảng trắng ở hai đầu để cắt, kết quả `[  vat ]`. `compose` chạy tham số trước: `trim` rồi mới thêm ngoặc, kết quả `[vat]` (lab J47).
+    5. `Integer.valueOf` trả object có sẵn trong cache cho −128..127, nên `i % 100` không tạo object mới (792 byte cho cả vòng lặp). `1000 + ...` nằm ngoài cache: mỗi lần tạo một object 16 byte, 1 triệu lần là 16.000.000 byte (lab J47).
+    6. Handler thấy `place` rồi `audit`, vì `self.audit()` đi qua proxy. Đây là cách "tự inject chính mình" mà Spring cũng dùng được. (Suy luận từ cơ chế đã đo; lab chưa chạy biến thể này.)
+    7. Spring dùng JDK proxy khi bean có interface **và** cấu hình không ép dùng lớp con; Spring Boot mặc định dùng lớp con (CGLIB) cho cả lớp có interface. Dù kiểu nào, self-invocation vẫn không qua proxy, và với lớp con thì method `final`/`private` không bị chặn.
+    8. Không đổi về bản chất: `Long.valueOf` cũng cache −128..127 theo Javadoc `Long`, nên `i % 100` gần như không cấp phát; `1000 + ...` tạo object mới, và một `Long` trên HotSpot 64-bit với compressed oops cũng chiếm 16 byte. (Suy luận từ Javadoc `Long` và kích thước object; lab J47 chỉ chạy `Integer`.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện (gọi qua `this` hay qua proxy, `andThen` hay `compose`, trong hay ngoài vùng cache) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 10. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r30`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J47
 ```
 
-### Lambda-based Decorator (modern approach)
-```java
-// Functional approach – không cần class hierarchy
-Function<String, String> trim = String::trim;
-Function<String, String> upper = String::toUpperCase;
-Function<String, String> addPrefix = s -> "[PROCESSED] " + s;
+`StructuralLab` được giữ ở cú pháp Java 11 để chạy trên cả hai JDK. Số byte cấp phát đọc bằng `com.sun.management.ThreadMXBean.getThreadAllocatedBytes` cho thread hiện tại, lấy ở vòng đo thứ ba sau khi JIT đã biên dịch vòng lặp.
 
-// Compose decorators
-Function<String, String> pipeline = trim.andThen(upper).andThen(addPrefix);
-pipeline.apply("  hello  "); // "[PROCESSED] HELLO"
-```
+Tự thử thêm (chưa chạy trong lab): câu 6 và câu 8; một bean Spring thật có `@Transactional(REQUIRES_NEW)` gọi qua `this`, đếm giao dịch bằng log của transaction manager.
 
-### Real-world
-- Java I/O: `BufferedInputStream`, `GZIPInputStream`, `DataInputStream`
-- Spring: `HttpServletRequestWrapper`, Spring Security Filter Chain
-- Caffeine Cache: `LoadingCache.wrap()`, `AsyncCache`
+!!! note "Java 11 khác gì"
+    Lab J47 chạy trên cả JDK 11 và JDK 21 với kết quả như nhau: JDK proxy, self-invocation, cache của `Integer` và ghép hàm không đổi giữa hai bản. Khác biệt nằm ở Spring: dự án Java 11 thường ở Spring Boot 2.x, cũng mặc định dùng proxy lớp con, nên hệ quả ở §2 áp dụng y hệt.
 
----
+## 11. Học tiếp
 
-## 5. Facade
-
-### What
-Cung cấp **interface đơn giản** cho một hệ thống con (subsystem) phức tạp — giấu complexity.
-
-> 💡 **Giải thích dễ hiểu — Facade là quầy lễ tân:**
-> Khách chỉ yêu cầu `convert(video, "mp4")`; lễ tân tự phối hợp decoder, codec và audio mixer. Facade giảm kiến thức mà phần lớn client phải mang, nhưng không nhất thiết cấm client nâng cao đi thẳng tới subsystem. Nếu facade ôm cả business logic và mọi use case, nó có thể phình thành God Object.
-
-### How
-
-```java
-// Subsystems phức tạp
-class VideoDecoder { VideoFile decode(String filename) { ... } }
-class AudioMixer { AudioData mix(VideoFile video) { ... } }
-class BitrateReader { VideoFile read(String filename, CodecFactory factory) { ... } }
-class CodecFactory {
-    Codec extract(VideoFile video) { ... }
-    Codec find(String format) { ... }
-}
-
-// Facade – đơn giản hóa
-public class VideoConverter {
-    private final VideoDecoder decoder = new VideoDecoder();
-    private final AudioMixer mixer = new AudioMixer();
-    private final BitrateReader reader = new BitrateReader();
-    private final CodecFactory codecFactory = new CodecFactory();
-
-    // Một method thay vì 4 subsystem calls
-    public File convert(String filename, String format) {
-        VideoFile file = decoder.decode(filename);
-        Codec sourceCodec = codecFactory.extract(file);
-        Codec destCodec = codecFactory.find(format);
-        VideoFile buffer = reader.read(filename, sourceCodec);
-        VideoFile intermediateResult = reader.read(buffer, destCodec);
-        AudioData audio = mixer.mix(intermediateResult);
-        return new FileWriter().writeFile(intermediateResult, audio, format);
-    }
-}
-
-// Client chỉ cần biết 1 class
-File mp4 = new VideoConverter().convert("video.avi", "mp4");
-```
-
-### Real-world
-- `SLF4J` – facade over Log4j, Logback, JUL
-- Spring `JdbcTemplate` – facade over JDBC
-- Spring `RestTemplate` / `WebClient` – facade over HTTP
-- Hibernate `Session` – facade over SQL, transaction, connection
-
----
-
-## 6. Flyweight
-
-### What
-Chia sẻ **intrinsic state** (không đổi, chia sẻ được) giữa nhiều objects thay vì lưu riêng → tiết kiệm memory khi có cực nhiều objects tương tự.
-
-> 💡 **Giải thích dễ hiểu — dùng chung con dấu, truyền vị trí lúc đóng:**
-> Hình dạng chữ “A” và font là intrinsic state nên hàng nghìn ký tự có thể dùng chung một `CharGlyph`. Tọa độ và màu của từng lần xuất hiện là extrinsic state, được truyền vào `draw`. Flyweight chỉ đáng dùng khi số object rất lớn và phần chia sẻ đủ đáng kể; cache sai key hoặc đưa state theo context vào flyweight sẽ gây dữ liệu lẫn nhau.
-
-```
-Object state:
-  Intrinsic: không phụ thuộc context, có thể share
-  Extrinsic: phụ thuộc context, không share
-```
-
-### How
-
-```java
-// Flyweight: chỉ chứa intrinsic state
-public final class CharGlyph {
-    private final char character; // intrinsic – shared
-    private final Font font;      // intrinsic – shared
-
-    CharGlyph(char c, Font f) { this.character = c; this.font = f; }
-
-    // Extrinsic state (x, y) được truyền vào khi draw
-    public void draw(int x, int y, Color color) {
-        System.out.printf("Draw '%c' at (%d,%d) color=%s font=%s%n",
-            character, x, y, color, font);
-    }
-}
-
-// Flyweight Factory – cache và reuse
-public class CharGlyphFactory {
-    private static final Map<String, CharGlyph> cache = new HashMap<>();
-
-    public static CharGlyph getGlyph(char c, Font font) {
-        String key = c + font.getName();
-        return cache.computeIfAbsent(key, k -> new CharGlyph(c, font));
-    }
-}
-
-// Document: lưu extrinsic state riêng
-public class TextEditor {
-    record GlyphPosition(CharGlyph glyph, int x, int y, Color color) {}
-    private final List<GlyphPosition> positions = new ArrayList<>();
-
-    public void addChar(char c, Font font, int x, int y, Color color) {
-        CharGlyph glyph = CharGlyphFactory.getGlyph(c, font); // shared!
-        positions.add(new GlyphPosition(glyph, x, y, color));
-    }
-    // 1 triệu ký tự 'a' → chỉ 1 CharGlyph object, không phải 1 triệu!
-}
-```
-
-### Real-world
-- Java `Integer.valueOf(-128 to 127)` – Integer cache pool
-- `String.intern()` – String pool
-- Java `Boolean.TRUE` / `Boolean.FALSE` – không tạo mới
-- Font/Glyph rendering trong các editor
-- Entity objects được cache trong JPA
-
----
-
-## 7. Proxy
-
-### What
-Cung cấp **placeholder** kiểm soát truy cập tới object thực — thêm behavior trước/sau mà không sửa object gốc.
-
-> 💡 **Giải thích dễ hiểu — Proxy là người gác cửa mang cùng bảng tên:**
-> Client tưởng mình gọi `UserService`, nhưng proxy đứng trước service thật để kiểm tra quyền, mở transaction, cache hoặc lazy-load rồi mới chuyển tiếp. Decorator cũng bọc cùng interface, nhưng mục đích chính là **thêm năng lực có thể xếp lớp**; Proxy chủ yếu **kiểm soát cách tiếp cận subject**, đôi khi proxy còn được framework tạo hoàn toàn tự động.
-
-**Các loại Proxy:**
-- **Virtual Proxy**: lazy initialization
-- **Protection Proxy**: access control
-- **Remote Proxy**: local interface cho remote object
-- **Caching Proxy**: cache kết quả
-- **Logging Proxy**: ghi log
-
-### How – Static Proxy
-
-```java
-public interface UserService {
-    User findById(Long id);
-    User save(User user);
-}
-
-// Real subject
-public class UserServiceImpl implements UserService {
-    public User findById(Long id) { return repo.findById(id); }
-    public User save(User user) { return repo.save(user); }
-}
-
-// Logging Proxy
-public class LoggingUserServiceProxy implements UserService {
-    private final UserService delegate;
-    private final Logger log = LoggerFactory.getLogger(getClass());
-
-    public LoggingUserServiceProxy(UserService delegate) { this.delegate = delegate; }
-
-    @Override
-    public User findById(Long id) {
-        log.info("Finding user by id: {}", id);
-        long start = System.currentTimeMillis();
-        User result = delegate.findById(id);
-        log.info("Found user in {}ms", System.currentTimeMillis() - start);
-        return result;
-    }
-
-    @Override
-    public User save(User user) {
-        log.info("Saving user: {}", user.getEmail());
-        User saved = delegate.save(user);
-        log.info("Saved user with id: {}", saved.getId());
-        return saved;
-    }
-}
-```
-
-### How – JDK Dynamic Proxy (Runtime)
-
-```java
-UserService realService = new UserServiceImpl(repo);
-
-// Dynamic proxy tạo tại runtime
-UserService proxy = (UserService) Proxy.newProxyInstance(
-    UserService.class.getClassLoader(),
-    new Class[]{UserService.class},
-    (proxyObj, method, args) -> {
-        System.out.println("Before: " + method.getName());
-        Object result = method.invoke(realService, args);
-        System.out.println("After: " + method.getName());
-        return result;
-    }
-);
-
-proxy.findById(1L);
-// Before: findById
-// [actual findById]
-// After: findById
-```
-
-### How – CGLIB Proxy (Subclass-based)
-
-JDK Proxy chỉ hoạt động qua **interface**. CGLIB tạo subclass nên proxy được class thường, nhưng không thể override class/method `final` hoặc method `private`:
-```java
-// Spring AOP dùng cả hai:
-// - Spring Framework core: thường dùng JDK proxy khi target có interface,
-//   CGLIB khi không có interface hoặc proxy-target-class=true.
-// - Spring Boot auto-configuration mặc định bật class-based (CGLIB) proxy;
-//   đặt spring.aop.proxy-target-class=false để ưu tiên JDK proxy.
-@Aspect
-@Component
-public class LoggingAspect {
-    @Around("@annotation(Loggable)")
-    public Object log(ProceedingJoinPoint pjp) throws Throwable {
-        log.info("Calling: {}", pjp.getSignature());
-        Object result = pjp.proceed(); // call real method
-        log.info("Returned: {}", result);
-        return result;
-    }
-}
-```
-
-> 💡 **Giải thích dễ hiểu — loại proxy quyết định “mặt ngoài” client nhìn thấy:**
-> JDK proxy tạo object triển khai các interface nên caller phải đi qua contract interface. CGLIB tạo subclass runtime nên có thể giữ type class cụ thể, nhưng chịu giới hạn của inheritance. Dù dùng loại nào, lời gọi nội bộ `this.otherMethod()` không đi qua object proxy bên ngoài, vì vậy các advice như `@Transactional` có thể không chạy trong trường hợp self-invocation.
-
-### How – Virtual Proxy (Lazy Initialization)
-```java
-public class ExpensiveImageProxy implements Image {
-    private final String filename;
-    private Image realImage; // null cho đến khi cần
-
-    public ExpensiveImageProxy(String filename) { this.filename = filename; }
-
-    @Override
-    public void display() {
-        if (realImage == null) {
-            realImage = new RealImage(filename); // load từ disk – chỉ khi cần!
-        }
-        realImage.display();
-    }
-}
-```
-
-### Real-world
-- Spring AOP: `@Transactional`, `@Cacheable`, `@Async` → tất cả là Proxy
-- Hibernate Lazy Loading: `getAddress()` trả về proxy, load DB khi access
-- Spring Security: method security proxy
-- `java.lang.reflect.Proxy` trong nhiều framework
-
----
-
-## Compare – Structural Patterns
-
-| Pattern | Giải quyết | Cơ chế chính |
-|---------|-----------|-------------|
-| Adapter | Interface incompatible | Wrapping + translation |
-| Bridge | Explosion of subclasses | Composition (abstraction + impl) |
-| Composite | Tree structure | Uniform interface cho leaf + composite |
-| Decorator | Add behavior dynamically | Wrapping (same interface) |
-| Facade | Complex subsystem | Simplified interface |
-| Flyweight | Memory (many similar objects) | Shared intrinsic state |
-| Proxy | Access control, AOP | Wrapping + intercept |
-
----
-
-## Trade-offs tổng hợp
-
-| Pattern | Ưu | Nhược |
-|---------|-----|-------|
-| Adapter | Reuse legacy code | Thêm complexity nếu quá nhiều adapter |
-| Bridge | Flexible 2D extension | Tăng complexity ban đầu |
-| Composite | Uniform tree ops | Khó restrict kiểu component |
-| Decorator | Dynamic, stackable | Nhiều object nhỏ, debug khó |
-| Facade | Đơn giản hóa | Có thể trở thành God Object |
-| Flyweight | Tiết kiệm memory | Phức tạp state management |
-| Proxy | Transparent AOP | Reflection overhead |
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: **Design Patterns – Behavioral** (Strategy, Observer, Template Method, Command, Chain of Responsibility, Iterator, State, Visitor, Mediator)
->
-> Keyword: Strategy (algorithm family), Observer (event system, push vs pull model), Template Method (skeleton + hooks), Command (request as object, undo/redo), Chain of Responsibility (handler chain), State (FSM), Visitor (double dispatch), Mediator (loose coupling between objects)
+- [Behavioral](behavioral.md): observer, strategy và các pattern về hành vi.
+- [Enterprise patterns](patterns_enterprise.md): circuit breaker và bulkhead cũng là proxy quanh lời gọi ra ngoài.
+- [Reflection](../core/reflection_annotations.md): chi phí của dynamic proxy.
+- [Creational](creational.md): static factory và cache.

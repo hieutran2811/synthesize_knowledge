@@ -1,872 +1,275 @@
 ---
 title: "Design Patterns – Behavioral (Hành vi)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JDK 21 (Temurin 21.0.13.1), JEP 441 (pattern matching cho switch), JEP 409 (sealed); Spring Framework 7.1 (application events); số đo lab J48, J49, J29, J10; khung \"Java 11 khác gì\""
+source_count: 9
 ---
+
 # Design Patterns – Behavioral (Hành vi)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Polymorphism](../oop/polymorphism.md), [Lambda](../core/lambda.md), [Sealed classes](../modern/sealed_classes.md) · Học tiếp: [Patterns với Java hiện đại](patterns_modern_java.md), [Enterprise patterns](patterns_enterprise.md).
 
----
+**Bài này dành cho ai:** người viết logic nghiệp vụ có nhiều nhánh (tính phí, trạng thái đơn hàng, quy tắc duyệt), người dùng sự kiện trong Spring, và người cần chọn giữa visitor và `switch` trên sealed type.
 
-## What – Behavioral Patterns là gì?
+**Học xong bạn làm được:**
 
-**Behavioral Patterns** *(nhóm mẫu hành vi)* tập trung vào **giao tiếp và phân công trách nhiệm** giữa các object *(đối tượng)* — "ai làm gì và ai nói chuyện với ai".
+1. Chọn đúng pattern cho bài toán "nhiều cách làm cùng một việc", "báo cho nhiều bên khi có chuyện", "trạng thái đổi theo quy tắc".
+2. Tránh hai lỗi của observer: listener không bao giờ được giải phóng, và một listener lỗi làm hỏng cả luồng.
+3. Giải thích vì sao sự kiện Spring mặc định chạy **đồng bộ** và hệ quả với giao dịch.
 
-> 💡 **Giải thích dễ hiểu:**
-> Nếu ví một chương trình như một **công ty**, thì Behavioral Patterns là "quy trình làm việc và cách các phòng ban trao đổi công văn". Chúng không quan tâm object trông như thế nào (đó là việc của Structural Patterns), mà quan tâm object **phối hợp và ra quyết định** ra sao: ai gọi ai, việc được chuyền tay thế nào, ai được thông báo khi có thay đổi. Học nhóm này giống như học "sơ đồ tổ chức và luồng công việc" của một doanh nghiệp.
+Nguồn: [JEP 441](https://openjdk.org/jeps/441), [JEP 409](https://openjdk.org/jeps/409), [Javadoc `SwitchBootstraps`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/runtime/SwitchBootstraps.html), [Spring: application events](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html), [Javadoc `Flow`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/Flow.html). Số đo lấy từ lab **J48** (`docs/java/labs/java/BehavioralLab.java`) và **J49** (`docs/java/labs/c3app/src/main/java/lab/PatternsLab.java`, Spring Framework 7.1), lần chạy `t11-lab-2026-12-26-r30`.
 
-**9 Behavioral Patterns (GoF):**
-1. Strategy – hoán đổi algorithm
-2. Observer – sự kiện/thông báo
-3. Template Method – skeleton algorithm
-4. Command – request thành object
-5. Chain of Responsibility – chuỗi handler
-6. State – FSM (máy trạng thái)
-7. Visitor – thêm operation không sửa class
-8. Mediator – trung gian giảm coupling
-9. Iterator – duyệt collection
+<span id="what-behavioral-patterns-la-gi"></span>
 
----
+## 1. Nhóm hành vi giải bài toán gì
 
-## 1. Strategy
+Pattern cấu trúc trả lời "object nào chứa object nào". Pattern hành vi trả lời "**ai làm việc gì, và ai được báo**". Bảng dưới gom chúng theo câu hỏi thường gặp trong code nghiệp vụ:
 
-### What
-Định nghĩa họ algorithm *(thuật toán)*, đóng gói từng cái, và cho phép hoán đổi nhau. Client *(bên gọi/sử dụng)* chọn algorithm tại runtime *(lúc chương trình đang chạy)* mà không thay đổi code sử dụng.
+| Câu hỏi trong code | Pattern | Dạng hiện đại trong Java |
+|---|---|---|
+| Có nhiều cách làm cùng một việc, chọn lúc chạy | Strategy | Lambda, `Map<Key, Strategy>`, bean theo tên |
+| Khi có chuyện, báo cho nhiều bên không biết nhau | Observer | Sự kiện Spring, message broker |
+| Khung xử lý cố định, vài bước thay đổi | Template method | Callback (`JdbcTemplate`), default method |
+| Gói một yêu cầu để xếp hàng, ghi lại, hoàn tác | Command | Record + `Runnable`, message |
+| Nhiều bên lần lượt xử lý hoặc từ chối | Chain of responsibility | Filter chain của servlet, Spring Security |
+| Hành vi đổi theo trạng thái | State | Enum hoặc sealed type + `switch` |
+| Thêm thao tác mới trên một cây kiểu cố định | Visitor | `switch` trên sealed type |
+| Nhiều object nói chuyện qua một trung gian | Mediator | Event bus, `ApplicationEventPublisher` |
+| Duyệt một tập không lộ cấu trúc bên trong | Iterator | `Iterable`, stream |
 
-> 💡 **Giải thích dễ hiểu:**
-> Strategy giống như việc bạn **chọn phương tiện đi lại** cho cùng một quãng đường: đi bộ, xe máy, hay taxi. Đích đến (nhu cầu) không đổi, chỉ "cách đi" (thuật toán) là thay được. Bạn đóng gói mỗi cách đi thành một "chiến thuật" riêng, rồi lúc cần chỉ việc rút ra dùng — hôm nay kẹt xe thì đổi từ taxi sang xe máy mà không phải thiết kế lại cả chuyến đi. Trong code, "đổi phương tiện" chính là `setStrategy(...)`.
+<span id="1-strategy"></span>
+<span id="what"></span>
+<span id="how"></span>
+<span id="real-world"></span>
 
-### How
+## 2. Strategy: một interface, nhiều cách làm
 
-```java
-// Strategy interface
-@FunctionalInterface
-public interface SortStrategy<T> {
-    void sort(List<T> data);
-}
-
-// Concrete strategies
-public class BubbleSortStrategy<T extends Comparable<T>> implements SortStrategy<T> {
-    @Override
-    public void sort(List<T> data) {
-        int n = data.size();
-        for (int i = 0; i < n - 1; i++)
-            for (int j = 0; j < n - i - 1; j++)
-                if (data.get(j).compareTo(data.get(j+1)) > 0)
-                    Collections.swap(data, j, j+1);
-    }
-}
-
-public class QuickSortStrategy<T extends Comparable<T>> implements SortStrategy<T> {
-    @Override
-    public void sort(List<T> data) {
-        Collections.sort(data); // simplified
-    }
-}
-
-// Context
-public class DataSorter<T> {
-    private SortStrategy<T> strategy;
-
-    public DataSorter(SortStrategy<T> strategy) { this.strategy = strategy; }
-
-    // Swap strategy tại runtime
-    public void setStrategy(SortStrategy<T> strategy) { this.strategy = strategy; }
-
-    public void sort(List<T> data) { strategy.sort(data); }
-}
-
-// Dùng
-DataSorter<Integer> sorter = new DataSorter<>(new BubbleSortStrategy<>());
-sorter.sort(smallData); // bubble sort
-
-sorter.setStrategy(new QuickSortStrategy<>());
-sorter.sort(largeData); // quick sort
-
-// Với lambda (vì @FunctionalInterface):
-sorter.setStrategy(list -> list.sort(Comparator.reverseOrder()));
-```
-
-### Real-world
-- `Comparator` – Strategy cho sorting
-- Spring Security: `AuthenticationStrategy`, `AccessDecisionStrategy`
-- Spring MVC: `HandlerMapping` (nhiều strategy chọn handler)
-- Payment processing: `PaymentStrategy` (thẻ, PayPal, crypto)
-
----
-
-## 2. Observer
-
-### What
-Định nghĩa quan hệ **1-nhiều** giữa objects: khi Subject *(đối tượng bị quan sát — nguồn phát sự kiện)* thay đổi state *(trạng thái)*, tất cả Observer *(người quan sát — bên đăng ký nhận tin)* được thông báo và tự động cập nhật.
-
-> 💡 **Giải thích dễ hiểu:**
-> Observer chính là cơ chế **đăng ký nhận thông báo** như khi bạn bấm "Subscribe" một kênh YouTube. Kênh (Subject) không cần biết ai là người theo dõi; hễ có video mới, tất cả người đã đăng ký (Observer) đều nhận chuông báo. Bạn có thể đăng ký hoặc hủy bất cứ lúc nào mà kênh chẳng phải sửa gì. Trong ví dụ dưới, một `Order` khi đổi trạng thái sẽ tự động "báo chuông" cho email, kho hàng và bộ phận phân tích cùng lúc.
-
-### How
+Strategy đặt mỗi cách làm sau một interface chung, để chỗ gọi chọn cách làm lúc chạy mà không có chuỗi `if/else` dài:
 
 ```java
-// Observer interface
-public interface OrderObserver {
-    void onOrderCreated(Order order);
-    void onOrderShipped(Order order);
-    void onOrderCancelled(Order order);
-}
+interface FeePolicy { BigDecimal fee(Invoice inv); }
 
-// Subject (Observable)
-public class Order {
-    private final Long id;
-    private OrderStatus status;
-    private final List<OrderObserver> observers = new CopyOnWriteArrayList<>();
-
-    public void addObserver(OrderObserver observer) { observers.add(observer); }
-    public void removeObserver(OrderObserver observer) { observers.remove(observer); }
-
-    public void confirm() {
-        this.status = OrderStatus.CONFIRMED;
-        notifyCreated();
-    }
-
-    public void ship(String trackingNumber) {
-        this.status = OrderStatus.SHIPPED;
-        notifyShipped();
-    }
-
-    private void notifyCreated() {
-        observers.forEach(o -> o.onOrderCreated(this));
-    }
-    private void notifyShipped() {
-        observers.forEach(o -> o.onOrderShipped(this));
-    }
-}
-
-// Concrete Observers
-public class EmailNotificationObserver implements OrderObserver {
-    @Override
-    public void onOrderCreated(Order order) { emailService.sendConfirmation(order); }
-    @Override
-    public void onOrderShipped(Order order) { emailService.sendShippingUpdate(order); }
-    @Override
-    public void onOrderCancelled(Order order) { emailService.sendCancellation(order); }
-}
-
-public class InventoryObserver implements OrderObserver {
-    @Override
-    public void onOrderCreated(Order order) { inventory.reserve(order.getItems()); }
-    @Override
-    public void onOrderShipped(Order order) { inventory.deduct(order.getItems()); }
-    @Override
-    public void onOrderCancelled(Order order) { inventory.release(order.getItems()); }
-}
-
-// Dùng
-Order order = new Order(id, items);
-order.addObserver(new EmailNotificationObserver());
-order.addObserver(new InventoryObserver());
-order.addObserver(new AnalyticsObserver());
-order.confirm(); // triggers all observers
-```
-
-### Push vs Pull Model
-
-**Push**: Subject đẩy data vào Observer (ví dụ trên)
-- Ưu: Observer không cần biết Subject
-- Nhược: Subject biết Observer cần gì
-
-**Pull**: Subject chỉ notify, Observer tự lấy data
-```java
-interface Observer { void update(Observable source); }
-class ConcreteObserver implements Observer {
-    public void update(Observable source) {
-        Order order = (Order) source; // phải cast
-        process(order.getStatus()); // tự pull data
-    }
-}
-```
-
-### Modern: Spring ApplicationEvent
-```java
-// Spring Event (built-in Observer)
-public record OrderCreatedEvent(Order order) {}
+@Component("domestic") class DomesticFee implements FeePolicy { ... }
+@Component("export")   class ExportFee   implements FeePolicy { ... }
 
 @Service
-public class OrderService {
-    private final ApplicationEventPublisher publisher;
-
-    public Order createOrder(CreateOrderRequest req) {
-        Order order = orderRepo.save(Order.create(req));
-        publisher.publishEvent(new OrderCreatedEvent(order)); // notify
-        return order;
-    }
-}
-
-@EventListener
-@Async // xử lý bất đồng bộ
-public void handleOrderCreated(OrderCreatedEvent event) {
-    emailService.sendConfirmation(event.order());
-}
-
-@EventListener
-@TransactionalEventListener(phase = AFTER_COMMIT)
-public void updateInventory(OrderCreatedEvent event) {
-    inventoryService.reserve(event.order());
+class Billing {
+    private final Map<String, FeePolicy> policies;      // Spring inject mọi bean FeePolicy theo tên bean
+    Billing(Map<String, FeePolicy> policies) { this.policies = policies; }
+    BigDecimal fee(Invoice inv) { return policies.get(inv.kind()).fee(inv); }
 }
 ```
 
----
+Interface chỉ có một method là một interface hàm, nên strategy đơn giản viết được bằng lambda ([Patterns với Java hiện đại §1](patterns_modern_java.md)). Chi phí gọi qua interface phụ thuộc số lớp cài đặt mà chỗ gọi gặp: từ 3 lớp trở lên, JIT không còn inline được ([Polymorphism](../oop/polymorphism.md), lab J29). Khác biệt này chỉ đáng kể trong vòng lặp nóng hàng chục triệu lần.
 
-## 3. Template Method
+<span id="2-observer"></span>
+<span id="what_1"></span>
+<span id="how_1"></span>
+<span id="push-vs-pull-model"></span>
 
-### What
-Định nghĩa **skeleton của một algorithm** *(bộ khung các bước)* trong superclass *(lớp cha)*, để subclass *(lớp con)* override *(ghi đè — viết lại)* các bước cụ thể mà không thay đổi cấu trúc tổng thể.
+## 3. Observer: ai giữ ai
 
-> 💡 **Giải thích dễ hiểu:**
-> Template Method giống như một **công thức nấu ăn có sẵn khung**: "1. sơ chế nguyên liệu → 2. nấu → 3. trình bày → 4. dọn ra". Thứ tự các bước là cố định (khung do lớp cha giữ), nhưng "nấu món gì" thì mỗi đầu bếp (lớp con) tự điền: người làm phở, người làm bún. Nhờ vậy quy trình chung được đảm bảo không ai làm sai thứ tự, còn chi tiết từng bước thì linh hoạt. `postProcess()` là một **hook** *(móc tùy chọn)* — như bước "trang trí thêm nếu thích", ai không cần thì bỏ qua.
+Observer cho một nguồn sự kiện giữ **danh sách listener** và gọi từng cái khi có sự kiện. Nguồn không cần biết listener là ai. Có hai kiểu truyền dữ liệu: **push** (sự kiện mang sẵn dữ liệu) và **pull** (sự kiện chỉ báo "có thay đổi", listener tự đọc lại). Push dễ dùng; pull tránh gửi dữ liệu cũ khi listener xử lý chậm.
 
-### How
+Cái giá ẩn của observer là **danh sách listener giữ tham chiếu mạnh tới listener**. Lab J48 cho 50 màn hình (mỗi cái giữ 256 KB) đăng ký `screen::onEvent` vào một bus:
+
+| Thời điểm | Số màn hình còn sống sau GC |
+|---|---|
+| Ứng dụng bỏ hết tham chiếu tới màn hình | **50**: bus vẫn giữ chúng qua method reference |
+| Đã gọi hủy đăng ký, nhưng vẫn giữ danh sách các "handle hủy" (lambda) | **50**: mỗi handle bắt giữ listener của nó |
+| Hủy đăng ký và bỏ luôn các handle | 0 |
+
+Rò bộ nhớ kiểu này hay gặp ở cache, bus nội bộ, listener đăng ký vào singleton.
+
+Dùng `WeakReference` để bus không giữ listener là cách sửa nghe hợp lý nhưng sai theo kiểu khác. Lab J48: 50 màn hình **vẫn được ứng dụng giữ**, nhưng bus chỉ giữ yếu method reference `screen::onEvent`. Method reference là một object riêng, không ai giữ mạnh, nên bị GC thu: trước khi gọi GC chủ động chỉ còn 39/50 listener nhận được sự kiện, sau GC còn **0**. Cách đúng là hủy đăng ký tường minh: listener trả về một handle, gọi nó khi đối tượng hết vòng đời (`close()`, `@PreDestroy`).
+
+**Một listener lỗi.** Lab J48 với vòng lặp đơn giản `for (l : listeners) l.accept(e)` và ba listener A, B (ném lỗi), C: chạy được **A, B**; C không bao giờ chạy, và publisher nhận exception. Muốn các listener độc lập thì bọc từng lời gọi trong `try/catch`, hoặc gửi bất đồng bộ.
+
+<span id="modern-spring-applicationevent"></span>
+
+**Sự kiện Spring chạy đồng bộ.** Lab J49 với `ApplicationContext.publishEvent` và ba `@EventListener` (`@Order` 1, 2, 3; listener thứ hai ném lỗi):
+
+| Quan sát | Kết quả |
+|---|---|
+| Listener chạy trên thread nào | `main`: cùng thread với publisher |
+| Listener chạy | `audit`, `email`; `stock` (thứ ba) **không chạy** |
+| Publisher nhận gì | `IllegalStateException` của listener thứ hai |
+
+Mặc định multicaster của Spring gọi lần lượt từng listener trên thread của publisher ([Spring: application events](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html)). Hệ quả thực tế:
+
+- Listener chậm làm chậm request đã publish sự kiện.
+- Listener lỗi làm hỏng request, và nếu publisher nằm trong giao dịch thì giao dịch đó rollback.
+- Listener chạy **trước** khi giao dịch của publisher commit. Gửi email "đặt hàng thành công" trong một `@EventListener` có thể gửi cho một đơn hàng rồi bị rollback. Dùng `@TransactionalEventListener` (mặc định chạy sau commit) cho việc chỉ nên xảy ra khi dữ liệu đã chắc chắn, và `@Async` nếu không muốn chặn publisher.
+
+!!! warning "Dễ nhầm"
+    "Sự kiện là bất đồng bộ nên publisher không bị ảnh hưởng". Với Spring mặc định thì ngược lại: lab J49 cho thấy listener chạy trên cùng thread, exception của listener về thẳng tới publisher, và listener sau nó không chạy. Sự kiện trong một JVM chỉ là một lời gọi method gián tiếp; muốn tách rời thật thì cần `@Async` hoặc message broker ([Messaging](../core/messaging.md)).
+
+<span id="3-template-method"></span>
+<span id="what_2"></span>
+<span id="how_2"></span>
+<span id="real-world_1"></span>
+
+## 4. Template method và callback
+
+Template method đặt khung thuật toán trong lớp cha (`final`), và để vài bước cho lớp con ghi đè. Rủi ro lớn nhất là lớp cha gọi method có thể ghi đè **từ constructor**: lớp con chạy trước khi field của nó được khởi tạo ([Inheritance](../oop/inheritance.md), lab J29).
+
+Spring chuộng biến thể **callback**: khung là một lớp có sẵn, phần thay đổi truyền vào dưới dạng interface hàm. `JdbcTemplate.query(sql, rowMapper)` lo mở kết nối, chạy câu lệnh, đóng tài nguyên; bạn chỉ đưa `RowMapper`. Cách này là strategy chứ không phải kế thừa, nên tránh được các vấn đề của lớp cha giòn ([Composition](../oop/composition.md)).
+
+<span id="4-command"></span>
+<span id="what_3"></span>
+<span id="how_3"></span>
+<span id="real-world_2"></span>
+
+## 5. Command: gói một yêu cầu thành dữ liệu
+
+Command biến "hãy làm X với tham số Y" thành một object. Khi yêu cầu là dữ liệu, bạn làm được những việc không làm được với một lời gọi method: **xếp hàng** (executor nhận `Runnable`), **ghi lại** (audit log), **gửi đi** (message), **làm lại** (retry), **hoàn tác** (nếu command biết cách đảo).
+
+Trong Java hiện đại, command thường là một record (dữ liệu) cộng một handler (hành vi), và sealed interface liệt kê đủ các loại command ([Patterns với Java hiện đại §2](patterns_modern_java.md)). Khi command đi qua mạng, nó trở thành message, kèm các vấn đề mất và lặp ở [Messaging](../core/messaging.md): handler phải idempotent.
+
+<span id="5-chain-of-responsibility"></span>
+<span id="what_4"></span>
+<span id="how_4"></span>
+<span id="real-world_3"></span>
+
+## 6. Chain of responsibility
+
+Một chuỗi handler, mỗi handler hoặc xử lý rồi chuyển tiếp, hoặc dừng chuỗi. Ví dụ thật: filter chain của servlet, filter chain của Spring Security (xác thực, CSRF, phân quyền), interceptor của gRPC ([gRPC & Protobuf §8](../core/grpc_protobuf.md)).
+
+Hai điều quyết định chuỗi đúng hay sai: **thứ tự** (kiểm quyền trước hay sau ghi log, như ở [Structural §3](structural.md)), và **ai dừng chuỗi** (một filter quên gọi `chain.doFilter` là request biến mất, không có lỗi nào).
+
+<span id="6-state"></span>
+<span id="what_5"></span>
+<span id="how_5"></span>
+<span id="real-world_4"></span>
+
+## 7. State: trạng thái quyết định hành vi
+
+Khi hành vi của một đơn hàng phụ thuộc trạng thái (nháp, đã gửi, đã thanh toán, đã hủy), chuỗi `if (status == ...)` rải khắp code làm bảng chuyển trạng thái không nằm ở đâu cả. Pattern state gom quy tắc chuyển trạng thái về một chỗ:
 
 ```java
-public abstract class ReportGenerator {
-
-    // Template method – FINAL: không cho override structure
-    public final Report generate(ReportRequest request) {
-        validateRequest(request);          // concrete – dùng chung
-        List<Object> data = fetchData(request);  // abstract
-        List<Object> processed = processData(data); // abstract
-        Report report = formatReport(processed);     // abstract
-        postProcess(report);               // hook – optional override
-        return report;
-    }
-
-    // Concrete step – chung cho tất cả
-    private void validateRequest(ReportRequest request) {
-        Objects.requireNonNull(request.getStartDate());
-        Objects.requireNonNull(request.getEndDate());
-    }
-
-    // Abstract steps – subclass phải implement
-    protected abstract List<Object> fetchData(ReportRequest request);
-    protected abstract List<Object> processData(List<Object> rawData);
-    protected abstract Report formatReport(List<Object> data);
-
-    // Hook – subclass có thể override nếu cần, mặc định không làm gì
-    protected void postProcess(Report report) { }
-}
-
-// Concrete implementations
-public class SalesReportGenerator extends ReportGenerator {
-    @Override
-    protected List<Object> fetchData(ReportRequest req) {
-        return salesRepo.findByDateRange(req.getStartDate(), req.getEndDate());
-    }
-    @Override
-    protected List<Object> processData(List<Object> data) {
-        return aggregateByProduct(data);
-    }
-    @Override
-    protected Report formatReport(List<Object> data) {
-        return new SalesReport(data);
-    }
-    @Override
-    protected void postProcess(Report report) {
-        cacheService.cache("sales-report", report); // override hook
-    }
-}
-
-public class InventoryReportGenerator extends ReportGenerator {
-    @Override
-    protected List<Object> fetchData(ReportRequest req) {
-        return inventoryRepo.findLowStock();
-    }
-    @Override
-    protected List<Object> processData(List<Object> data) {
-        return sortByStockLevel(data);
-    }
-    @Override
-    protected Report formatReport(List<Object> data) {
-        return new InventoryReport(data);
-    }
-    // postProcess không override – dùng mặc định (no-op)
+enum OrderStatus {
+    DRAFT     { OrderStatus submit() { return SUBMITTED; } },
+    SUBMITTED { OrderStatus pay()    { return PAID; }   OrderStatus cancel() { return CANCELLED; } },
+    PAID, CANCELLED;
+    OrderStatus submit() { throw new IllegalStateException(this + " cannot submit"); }
+    OrderStatus pay()    { throw new IllegalStateException(this + " cannot pay"); }
+    OrderStatus cancel() { throw new IllegalStateException(this + " cannot cancel"); }
 }
 ```
 
-### Real-world
-- Spring `JdbcTemplate`: execute (template) → callback (concrete step)
-- `AbstractList`, `AbstractMap`: implements common ops, delegate primitives
-- `HttpServlet.service()` → `doGet()`, `doPost()`, `doPut()`
-- JUnit: test lifecycle (`@BeforeEach`, test, `@AfterEach`)
+Enum hợp khi trạng thái không mang dữ liệu riêng. Khi mỗi trạng thái mang dữ liệu khác nhau (`Paid(Instant at, String txId)`), dùng sealed interface + record ([Patterns với Java hiện đại §5](patterns_modern_java.md)). Lưu trạng thái xuống database bằng **tên**, không bằng thứ tự (ordinal): chèn hằng mới vào giữa enum làm thứ tự cũ đọc ra sai ([Enums](../core/enums.md)).
 
----
+<span id="7-visitor"></span>
+<span id="what_6"></span>
+<span id="how_6"></span>
+<span id="real-world_5"></span>
 
-## 4. Command
+## 8. Visitor hay `switch` trên sealed type
 
-### What
-Đóng gói một **request** *(yêu cầu/lệnh)* thành object — cho phép parameterize *(truyền vào như tham số)* methods với requests, queue/log requests *(xếp hàng / ghi nhật ký các lệnh)*, và hỗ trợ undo *(hoàn tác)*.
+Visitor cho phép thêm thao tác mới (tính thuế, xuất XML) trên một cây kiểu cố định mà không sửa từng lớp, bằng "double dispatch": mỗi lớp có `accept(visitor)` gọi lại `visitor.visit(this)`. Code dài, và thêm một kiểu mới buộc sửa mọi visitor.
 
-> 💡 **Giải thích dễ hiểu:**
-> Command biến một hành động thành **tờ phiếu gọi món** ghi ra giấy, thay vì hét thẳng vào bếp. Khi bạn viết yêu cầu ("thêm chữ Hello ở vị trí 0") ra một object, tờ phiếu đó có thể: xếp vào hàng chờ, lưu lại làm lịch sử, gửi đi nơi khác, và quan trọng nhất — **hoàn tác** được (mỗi phiếu biết cách "làm ngược lại" chính nó). Đó là lý do mọi phần mềm có nút Undo/Redo (Word, Photoshop) đều dùng pattern này: mỗi thao tác là một phiếu nằm trong chồng phiếu, muốn undo thì lật phiếu trên cùng ra làm ngược.
+Từ JDK 21, `switch` có pattern trên sealed interface làm cùng việc ngắn hơn, và trình biên dịch **kiểm đủ các trường hợp** ([JEP 441](https://openjdk.org/jeps/441), [JEP 409](https://openjdk.org/jeps/409)): thêm một kiểu vào `permits` là mọi `switch` thiếu nhánh không biên dịch được ([Pattern matching](../modern/pattern_matching.md), lab J19).
 
-### How
+Bên dưới, javac biên dịch `switch` pattern thành một lệnh `invokedynamic` tới `SwitchBootstraps.typeSwitch` (lab J48: `javap` thấy lệnh này), tức là việc chọn nhánh được quyết định lúc chạy ([Javadoc `SwitchBootstraps`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/runtime/SwitchBootstraps.html)). Lab J48 so `switch` trên 8 record với gọi method ảo, nanosecond cho mỗi phần tử:
 
-```java
-// Command interface
-public interface Command {
-    void execute();
-    void undo();
-}
+| Dữ liệu | `switch` | Gọi method ảo |
+|---|---|---|
+| Toàn bộ là kiểu ở nhánh đầu | 0,32 | 1,32 |
+| Toàn bộ là kiểu ở nhánh cuối | 1,14 | 1,15 |
+| Trộn ngẫu nhiên 8 kiểu | 7,49 | 11,65 |
 
-// Receiver
-public class TextEditor {
-    private StringBuilder text = new StringBuilder();
-    private int cursorPos = 0;
+Ba điều đọc được, với lưu ý đây là đo đồng hồ một lần, không phải JMH: nhánh càng về sau càng tốn hơn khi dữ liệu chỉ có một kiểu (0,32 so với 1,14); khi dữ liệu trộn nhiều kiểu thì cả hai đều chậm hẳn (dự đoán nhánh sai, chỗ gọi đa hình) và `switch` không chậm hơn method ảo. Trong code nghiệp vụ, chọn theo **độ rõ và kiểm tra lúc biên dịch**, không theo vài nanosecond.
 
-    public void insertText(String str, int pos) {
-        text.insert(pos, str);
-        cursorPos = pos + str.length();
-    }
-    public void deleteText(int pos, int length) {
-        text.delete(pos, pos + length);
-        cursorPos = pos;
-    }
-    public String getText() { return text.toString(); }
-}
+<span id="8-mediator"></span>
+<span id="what_7"></span>
+<span id="how_7"></span>
+<span id="real-world_6"></span>
 
-// Concrete Commands
-public class InsertCommand implements Command {
-    private final TextEditor editor;
-    private final String text;
-    private final int position;
+## 9. Mediator và iterator
 
-    public InsertCommand(TextEditor editor, String text, int position) {
-        this.editor = editor; this.text = text; this.position = position;
-    }
-    @Override public void execute() { editor.insertText(text, position); }
-    @Override public void undo()    { editor.deleteText(position, text.length()); }
-}
+**Mediator** cho nhiều object nói chuyện qua một trung gian thay vì gọi thẳng nhau. `ApplicationEventPublisher` của Spring là một mediator: module đặt hàng publish `OrderPlaced`, module kho và module email lắng nghe, ba module không phụ thuộc nhau lúc biên dịch. Cái giá: luồng điều khiển khó lần theo hơn (ai xử lý sự kiện này?), và mọi hệ quả của §3 về đồng bộ và giao dịch.
 
-// Invoker với Undo/Redo stack
-public class CommandHistory {
-    private final Deque<Command> history = new ArrayDeque<>();
-    private final Deque<Command> redoStack = new ArrayDeque<>();
+<span id="9-iterator"></span>
+<span id="what_8"></span>
+<span id="how_8"></span>
 
-    public void execute(Command cmd) {
-        cmd.execute();
-        history.push(cmd);
-        redoStack.clear(); // clear redo khi có action mới
-    }
+**Iterator** cho duyệt một tập mà không lộ cấu trúc bên trong. Iterator của các collection trong `java.util` là **fail-fast**: sửa collection trong lúc duyệt bằng cách khác `iterator.remove()` thường ném `ConcurrentModificationException`, nhưng không được bảo đảm. Có trường hợp vòng lặp kết thúc lặng lẽ và bỏ sót phần tử ([Collections internals](../core/collections_internals.md), lab J10).
 
-    public void undo() {
-        if (!history.isEmpty()) {
-            Command cmd = history.pop();
-            cmd.undo();
-            redoStack.push(cmd);
-        }
-    }
+<span id="compare-behavioral-patterns"></span>
+<span id="real-world-production-summary"></span>
 
-    public void redo() {
-        if (!redoStack.isEmpty()) {
-            Command cmd = redoStack.pop();
-            cmd.execute();
-            history.push(cmd);
-        }
-    }
-}
+## 10. Vì sao thiết kế như vậy
 
-// Dùng
-TextEditor editor = new TextEditor();
-CommandHistory history = new CommandHistory();
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Danh sách listener giữ tham chiếu mạnh | Mô hình observer | Listener không biến mất bất ngờ | Quên hủy đăng ký là rò bộ nhớ (lab J48: 50/50) |
+| Listener giữ yếu | `WeakReference` | Không rò | Lambda và method reference bị thu ngay (lab J48: còn 0) |
+| Sự kiện Spring đồng bộ | Tài liệu Spring | Thứ tự rõ, cùng giao dịch, dễ debug | Listener chậm hay lỗi làm hỏng publisher (lab J49) |
+| `switch` pattern qua `typeSwitch` | JEP 441, `SwitchBootstraps` | Kiểm đủ nhánh lúc biên dịch, code ngắn | Nhánh sau tốn hơn nhánh trước khi dữ liệu chỉ một kiểu (lab J48) |
+| Callback thay cho kế thừa | Spring `JdbcTemplate` | Không dính vào chi tiết lớp cha | Thêm một interface hàm cho mỗi điểm mở rộng |
 
-history.execute(new InsertCommand(editor, "Hello", 0));
-history.execute(new InsertCommand(editor, " World", 5));
-System.out.println(editor.getText()); // "Hello World"
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-history.undo();
-System.out.println(editor.getText()); // "Hello"
+## 11. Bảng chẩn đoán
 
-history.redo();
-System.out.println(editor.getText()); // "Hello World"
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Heap tăng dần, heap dump thấy listener cũ | Listener không hủy đăng ký, hoặc handle hủy bị giữ | Lab J48; tìm đường từ GC root tới listener |
+| Listener thỉnh thoảng không nhận sự kiện | Bus giữ yếu lambda hay method reference | Lab J48; hủy đăng ký tường minh |
+| Một listener lỗi làm hỏng request | Sự kiện Spring đồng bộ | Lab J49; `try/catch` trong listener, `@Async`, hoặc `@TransactionalEventListener` |
+| Email gửi cho đơn hàng đã rollback | `@EventListener` chạy trước commit | Lab J49 (cùng thread); dùng `@TransactionalEventListener` |
+| Request chậm khi có listener nặng | Listener chạy trên thread của publisher | Lab J49; thread dump |
+| Thêm kiểu mới mà quên xử lý ở một chỗ | Visitor hay `if/instanceof` không kiểm đủ | Chuyển sang `switch` trên sealed type (lab J19) |
+| Trạng thái đọc từ DB bị lệch sau khi thêm hằng enum | Lưu enum bằng thứ tự | [Enums](../core/enums.md); lưu bằng tên |
+| `ConcurrentModificationException` hoặc bỏ sót phần tử | Sửa collection trong lúc duyệt | Lab J10; `removeIf` hoặc `iterator.remove()` |
+
+## 12. Tự giải thích theo Feynman
+
+1. Strategy và state đều là "một interface, nhiều cài đặt". Khác nhau ở chỗ ai chọn cài đặt và khi nào?
+2. Vì sao 50 màn hình trong lab J48 vẫn sống sau khi ứng dụng bỏ hết tham chiếu tới chúng?
+3. Vì sao chuyển bus sang `WeakReference` làm listener biến mất dù màn hình vẫn còn?
+4. Sự kiện Spring mặc định chạy trên thread nào? Hệ quả với giao dịch của publisher là gì?
+5. Khi nào `switch` trên sealed type tốt hơn visitor? Lý do chính có phải là tốc độ không?
+6. **Dự đoán (chưa chạy trong lab):** trong lab J49, thêm `@Async` cho listener thứ hai và bật `@EnableAsync`. Thứ tự chạy, thread và exception publisher nhận thay đổi thế nào?
+7. **Phát biểu sai:** "Iterator của `ArrayList` luôn ném `ConcurrentModificationException` khi collection bị sửa trong lúc duyệt". Sửa lại.
+8. **Đổi một dữ kiện:** trong lab J48, chuyển kiểu `S7` lên làm nhánh đầu tiên của `switch`. Dòng "toàn bộ là kiểu ở nhánh cuối" (vẫn dùng dữ liệu `S7`) thay đổi thế nào?
+
+**Sai câu nào thì đọc lại:** câu 1 → §2, §7 · câu 2 → §3 · câu 3 → §3 · câu 4 → §3 · câu 5 → §8 · câu 6 → §3 · câu 7 → §9 · câu 8 → §8.
+
+??? note "Đáp án"
+    1. Strategy: chỗ gọi (hoặc cấu hình) chọn cài đặt từ bên ngoài, thường một lần cho mỗi lời gọi. State: object tự đổi cài đặt của chính nó khi trạng thái chuyển, theo quy tắc chuyển trạng thái nằm bên trong.
+    2. Bus giữ method reference `screen::onEvent`, và method reference giữ tham chiếu tới màn hình. Còn đường từ bus tới màn hình thì GC không thu được (lab J48: 50/50 sống). Kể cả các handle hủy, nếu còn bị giữ, cũng giữ listener.
+    3. `screen::onEvent` tạo một object mới mà chỉ bus giữ, và giữ yếu. Màn hình được ứng dụng giữ, nhưng object method reference thì không ai giữ mạnh, nên GC thu nó (lab J48: 39/50 nhận được trước khi gọi GC, 0 sau GC).
+    4. Trên thread của publisher (lab J49: `main`). Listener chạy bên trong giao dịch của publisher, trước khi commit; exception của listener về tới publisher và có thể làm giao dịch rollback; listener chậm làm request chậm.
+    5. Khi tập kiểu cố định (sealed) và thường thêm thao tác mới: `switch` ngắn hơn và trình biên dịch kiểm đủ nhánh. Lý do chính là độ rõ và kiểm tra lúc biên dịch; lab J48 cho thấy khác biệt tốc độ chỉ vài nanosecond và không nhất quán theo một hướng.
+    6. Listener thứ hai chạy trên thread của executor bất đồng bộ; publisher không nhận exception của nó nữa (exception đi tới `AsyncUncaughtExceptionHandler`, mặc định chỉ ghi log), và listener thứ ba vẫn chạy trên thread của publisher. Thứ tự giữa listener hai và ba không còn bảo đảm. (Suy luận từ tài liệu Spring về `@Async`; lab J49 chỉ chạy cấu hình mặc định.)
+    7. Fail-fast chỉ là cố gắng, không phải cam kết: có trường hợp vòng lặp kết thúc mà không ném gì và bỏ sót phần tử, ví dụ xóa phần tử áp chót (lab J10). Đừng dựa vào exception để phát hiện lỗi; dùng `removeIf` hoặc `iterator.remove()`.
+    8. Dòng đó sẽ nhanh gần như dòng "nhánh đầu" (khoảng 0,3 ns thay vì 1,1 ns), vì kiểu được kiểm đầu tiên giờ chính là kiểu của dữ liệu. (Suy luận từ việc chi phí tăng theo vị trí nhánh ở lab J48; lab chưa chạy biến thể này.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện (tham chiếu mạnh hay yếu, đồng bộ hay `@Async`, vị trí nhánh) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 13. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r30`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J48,J49
 ```
 
-### Real-world
-- Java `Runnable` – command pattern đơn giản
-- Spring `@Transactional` – execute command trong transaction, rollback = undo
-- CQRS (Command Query Responsibility Segregation)
-- Job queues: `RabbitMQ`, `Kafka` message = Command
-- Database migrations (Flyway, Liquibase): migration = Command
+`BehavioralLab` đếm màn hình còn sống bằng `WeakReference` sau ba lần `System.gc()`, và đo `switch` so với method ảo bằng đồng hồ trong vòng thứ sáu sau khi JIT đã khởi động; runner chạy thêm `javap` để thấy lệnh `typeSwitch`. `PatternsLab` dựng một `AnnotationConfigApplicationContext` thật của Spring Framework 7.1 với ba `@EventListener`.
 
----
+Tự thử thêm (chưa chạy trong lab): câu 6 và câu 8; `@TransactionalEventListener` với một giao dịch thật bị rollback.
 
-## 5. Chain of Responsibility
+!!! note "Java 11 khác gì"
+    Strategy, observer, command, chain, iterator và sự kiện Spring giống nhau trên Java 11. Khác biệt nằm ở §7–§8: sealed interface (JDK 17) và `switch` có pattern (JDK 21) không có trên Java 11, nên visitor hoặc chuỗi `instanceof` vẫn là cách chính, và trình biên dịch không kiểm đủ nhánh cho bạn. Record để làm command hay trạng thái mang dữ liệu cần JDK 16.
 
-### What
-Tạo chuỗi handlers *(bộ xử lý)*. Request được truyền dọc chuỗi cho đến khi một handler xử lý nó — hoặc tất cả đều xử lý.
+## 14. Học tiếp
 
-> 💡 **Giải thích dễ hiểu:**
-> Chain of Responsibility giống chuỗi **các cửa kiểm tra an ninh ở sân bay**: cửa soát vé → cửa kiểm tra hộ chiếu → cửa soi hành lý → cửa an ninh. Hành khách (request) đi lần lượt qua từng cửa; cửa nào thấy vấn đề thì chặn lại (ném exception), còn không thì "mời qua cửa tiếp theo" (`passToNext`). Mỗi cửa chỉ lo đúng phần việc của mình và không cần biết chi tiết các cửa khác. Muốn thêm/bớt một khâu kiểm tra, chỉ việc chèn thêm cửa vào hàng — đó chính là cách các Filter/Interceptor trong web hoạt động.
-
-### How
-
-```java
-// Handler interface
-public abstract class RequestHandler {
-    protected RequestHandler next;
-
-    public RequestHandler setNext(RequestHandler handler) {
-        this.next = handler;
-        return handler; // fluent chaining
-    }
-
-    public abstract void handle(HttpRequest request);
-
-    protected void passToNext(HttpRequest request) {
-        if (next != null) next.handle(request);
-    }
-}
-
-// Concrete handlers
-public class AuthenticationHandler extends RequestHandler {
-    @Override
-    public void handle(HttpRequest request) {
-        String token = request.getHeader("Authorization");
-        if (token == null || !tokenService.isValid(token)) {
-            throw new UnauthorizedException("Invalid token");
-        }
-        request.setUser(tokenService.extractUser(token));
-        passToNext(request); // authenticated → next handler
-    }
-}
-
-public class AuthorizationHandler extends RequestHandler {
-    @Override
-    public void handle(HttpRequest request) {
-        if (!request.getUser().hasRole(request.getRequiredRole())) {
-            throw new ForbiddenException("Insufficient permissions");
-        }
-        passToNext(request);
-    }
-}
-
-public class RateLimitHandler extends RequestHandler {
-    @Override
-    public void handle(HttpRequest request) {
-        String userId = request.getUser().getId();
-        if (rateLimiter.isExceeded(userId)) {
-            throw new TooManyRequestsException("Rate limit exceeded");
-        }
-        rateLimiter.increment(userId);
-        passToNext(request);
-    }
-}
-
-public class LoggingHandler extends RequestHandler {
-    @Override
-    public void handle(HttpRequest request) {
-        log.info("Request: {} {}", request.getMethod(), request.getPath());
-        passToNext(request);
-        log.info("Response: {}", request.getResponseStatus());
-    }
-}
-
-// Setup chain
-RequestHandler chain = new AuthenticationHandler();
-chain.setNext(new AuthorizationHandler())
-     .setNext(new RateLimitHandler())
-     .setNext(new LoggingHandler());
-
-chain.handle(request);
-```
-
-### Real-world
-- Java Servlet `FilterChain` – `doFilter()` truyền request qua chain
-- Spring Security Filter Chain
-- Spring MVC Interceptors
-- Logging framework: Logger → Handler → Appender
-
----
-
-## 6. State
-
-### What
-Cho phép object thay đổi **hành vi** khi **state** thay đổi — giống như object thay đổi class.
-
-**Giải quyết**: Thay thế if/switch khổng lồ kiểm tra state bằng State objects.
-
-> 💡 **Giải thích dễ hiểu:**
-> State giống **đèn giao thông**: cùng một cái đèn, nhưng khi đang xanh thì phản ứng khác lúc đang đỏ. Thay vì viết một mớ `if (màu == đỏ) ... else if (màu == xanh) ...` rải khắp nơi, ta cho mỗi trạng thái (đỏ/vàng/xanh) tự biết "khi hết giờ thì chuyển sang màu nào". Đối tượng chính (`Order`) chỉ việc "ủy thác" cho trạng thái hiện tại xử lý. Ở đơn hàng: lúc PENDING thì cho phép confirm, nhưng cùng lệnh confirm khi đã CONFIRMED lại báo lỗi — hành vi thay đổi theo trạng thái, đúng như đèn giao thông đổi ý nghĩa theo màu. Đây thực chất là một **FSM** *(Finite State Machine — máy trạng thái hữu hạn)*.
-
-### How
-
-```java
-// State interface
-public interface OrderState {
-    void confirm(Order order);
-    void ship(Order order);
-    void deliver(Order order);
-    void cancel(Order order);
-    String getStateName();
-}
-
-// Concrete States
-public class PendingState implements OrderState {
-    @Override public void confirm(Order order) {
-        order.setState(new ConfirmedState());
-        order.notifyObservers("Order confirmed");
-    }
-    @Override public void ship(Order order) {
-        throw new IllegalStateException("Cannot ship pending order");
-    }
-    @Override public void deliver(Order order) {
-        throw new IllegalStateException("Cannot deliver pending order");
-    }
-    @Override public void cancel(Order order) {
-        order.setState(new CancelledState());
-    }
-    @Override public String getStateName() { return "PENDING"; }
-}
-
-public class ConfirmedState implements OrderState {
-    @Override public void confirm(Order order) {
-        throw new IllegalStateException("Order already confirmed");
-    }
-    @Override public void ship(Order order) {
-        order.setState(new ShippedState());
-        order.notifyObservers("Order shipped");
-    }
-    @Override public void deliver(Order order) {
-        throw new IllegalStateException("Cannot deliver unshipped order");
-    }
-    @Override public void cancel(Order order) {
-        order.setState(new CancelledState());
-        order.refund();
-    }
-    @Override public String getStateName() { return "CONFIRMED"; }
-}
-
-// Context
-public class Order {
-    private OrderState state = new PendingState(); // initial state
-    private Long id;
-
-    public void setState(OrderState state) { this.state = state; }
-
-    // Delegate tất cả actions cho state
-    public void confirm() { state.confirm(this); }
-    public void ship()    { state.ship(this); }
-    public void deliver() { state.deliver(this); }
-    public void cancel()  { state.cancel(this); }
-
-    public String getStatus() { return state.getStateName(); }
-}
-
-// Dùng
-Order order = new Order(id, items);
-System.out.println(order.getStatus()); // PENDING
-order.confirm();
-System.out.println(order.getStatus()); // CONFIRMED
-order.ship();
-System.out.println(order.getStatus()); // SHIPPED
-// order.confirm(); // throws IllegalStateException
-```
-
-### Real-world
-- Spring `AbstractStateMachine` (Spring State Machine)
-- Thread states (NEW, RUNNABLE, BLOCKED, TERMINATED)
-- HTTP Connection: Connecting → Connected → Disconnected
-- Circuit Breaker (Resilience4j): CLOSED → OPEN → HALF_OPEN
-
----
-
-## 7. Visitor
-
-### What
-Tách **operation** *(thao tác/phép tính)* khỏi **object structure** *(cấu trúc đối tượng)*. Thêm operation mới mà không sửa class của element *(phần tử)*.
-
-**Double dispatch** *(điều phối kép)*: method được gọi phụ thuộc cả element type lẫn visitor type.
-
-> 💡 **Giải thích dễ hiểu:**
-> Visitor giống một **đoàn thanh tra đi thăm từng phòng ban**. Các phòng ban (Number, Addition, Multiplication) giữ nguyên; mỗi khi cần một loại "kiểm tra" mới — kế toán, an toàn cháy nổ, vệ sinh — bạn chỉ cần cử một đoàn thanh tra (Visitor) mới đến, chứ không phải cải tạo lại các phòng. Nhờ đó, thêm phép tính mới (đánh giá, in ra, tối ưu...) chỉ là viết thêm một Visitor, không đụng vào các class Expression.
->
-> **Double dispatch** ở đây nghĩa là: kết quả cuối cùng phụ thuộc **hai yếu tố** — đang thăm phòng nào (loại element) và đoàn thanh tra làm nghề gì (loại visitor). Object gọi `accept(visitor)`, rồi bên trong nó gọi ngược lại `visitor.visitXxx(this)` — hai lần "bắt tay" mới xác định đúng việc cần làm.
-
-### How
-
-```java
-// Element interface
-public interface Expression {
-    <T> T accept(ExpressionVisitor<T> visitor);
-}
-
-// Concrete Elements
-public record NumberLiteral(double value) implements Expression {
-    public <T> T accept(ExpressionVisitor<T> visitor) {
-        return visitor.visitNumber(this);
-    }
-}
-public record Addition(Expression left, Expression right) implements Expression {
-    public <T> T accept(ExpressionVisitor<T> visitor) {
-        return visitor.visitAddition(this);
-    }
-}
-public record Multiplication(Expression left, Expression right) implements Expression {
-    public <T> T accept(ExpressionVisitor<T> visitor) {
-        return visitor.visitMultiplication(this);
-    }
-}
-
-// Visitor interface – 1 method cho mỗi element type
-public interface ExpressionVisitor<T> {
-    T visitNumber(NumberLiteral number);
-    T visitAddition(Addition add);
-    T visitMultiplication(Multiplication mul);
-}
-
-// Concrete Visitors – thêm operation mà không sửa Expression classes
-public class EvaluateVisitor implements ExpressionVisitor<Double> {
-    @Override public Double visitNumber(NumberLiteral n) { return n.value(); }
-    @Override public Double visitAddition(Addition a) {
-        return a.left().accept(this) + a.right().accept(this);
-    }
-    @Override public Double visitMultiplication(Multiplication m) {
-        return m.left().accept(this) * m.right().accept(this);
-    }
-}
-
-public class PrintVisitor implements ExpressionVisitor<String> {
-    @Override public String visitNumber(NumberLiteral n) { return String.valueOf(n.value()); }
-    @Override public String visitAddition(Addition a) {
-        return "(" + a.left().accept(this) + " + " + a.right().accept(this) + ")";
-    }
-    @Override public String visitMultiplication(Multiplication m) {
-        return "(" + m.left().accept(this) + " * " + m.right().accept(this) + ")";
-    }
-}
-
-// (2 + 3) * 4
-Expression expr = new Multiplication(
-    new Addition(new NumberLiteral(2), new NumberLiteral(3)),
-    new NumberLiteral(4)
-);
-
-System.out.println(expr.accept(new PrintVisitor()));    // ((2.0 + 3.0) * 4.0)
-System.out.println(expr.accept(new EvaluateVisitor())); // 20.0
-// Thêm operation mới: chỉ tạo Visitor mới, không sửa Expression!
-```
-
-### Real-world
-- Java Compiler AST traversal
-- Jackson: `JsonNode.accept(JsonNodeVisitor)`
-- Spring: `BeanDefinitionVisitor`
-- IDE refactoring tools
-
----
-
-## 8. Mediator
-
-### What
-Giảm dependencies *(sự phụ thuộc)* hỗn loạn giữa nhiều objects bằng cách buộc chúng giao tiếp **qua mediator** *(bên trung gian điều phối)* thay vì trực tiếp.
-
-> 💡 **Giải thích dễ hiểu:**
-> Mediator giống **đài kiểm soát không lưu (ATC) ở sân bay**. Nếu để các máy bay tự liên lạc chằng chịt với nhau thì rối loạn và dễ va chạm (mesh — ai cũng nối với ai). Thay vào đó, mọi máy bay chỉ nói chuyện với đài ATC (hub — một đầu mối), và đài điều phối lại. Nhờ vậy số "đường dây" giảm mạnh và mỗi máy bay không cần biết những máy bay khác. Trong phòng chat dưới đây, người dùng không gửi tin trực tiếp cho nhau mà đưa qua `ChatRoom` để nó phát lại — đổi luật chat chỉ cần sửa mỗi ChatRoom.
-
-```
-Không có Mediator: A ↔ B ↔ C ↔ D (mesh, n*(n-1)/2 connections)
-Với Mediator:      A → M ← B (hub, n connections)
-                       ↕
-                   C → M ← D
-```
-
-### How
-
-```java
-// Mediator interface
-public interface ChatMediator {
-    void sendMessage(String message, User sender);
-    void addUser(User user);
-}
-
-// Participant
-public abstract class User {
-    protected final ChatMediator mediator;
-    protected final String name;
-
-    public User(ChatMediator mediator, String name) {
-        this.mediator = mediator;
-        this.name = name;
-    }
-
-    public abstract void send(String message);
-    public abstract void receive(String message, String from);
-}
-
-// Concrete Mediator
-public class ChatRoom implements ChatMediator {
-    private final List<User> users = new ArrayList<>();
-
-    @Override
-    public void addUser(User user) { users.add(user); }
-
-    @Override
-    public void sendMessage(String message, User sender) {
-        users.stream()
-            .filter(u -> u != sender) // broadcast trừ sender
-            .forEach(u -> u.receive(message, sender.name));
-    }
-}
-
-// Concrete Participant
-public class ChatUser extends User {
-    public ChatUser(ChatMediator mediator, String name) { super(mediator, name); }
-
-    @Override
-    public void send(String message) {
-        System.out.println(name + " sends: " + message);
-        mediator.sendMessage(message, this); // thông qua mediator
-    }
-
-    @Override
-    public void receive(String message, String from) {
-        System.out.println(name + " received from " + from + ": " + message);
-    }
-}
-
-// Dùng
-ChatMediator room = new ChatRoom();
-User alice = new ChatUser(room, "Alice");
-User bob = new ChatUser(room, "Bob");
-User charlie = new ChatUser(room, "Charlie");
-room.addUser(alice); room.addUser(bob); room.addUser(charlie);
-
-alice.send("Hello everyone!");
-// Bob received from Alice: Hello everyone!
-// Charlie received from Alice: Hello everyone!
-```
-
-### Real-world
-- Spring `ApplicationEventPublisher` – mediator giữa components
-- MVC Controller – mediator giữa Model và View
-- Air Traffic Control – tất cả máy bay liên lạc qua ATC
-- Chat server, Message Broker (RabbitMQ, Kafka)
-
----
-
-## 9. Iterator
-
-### What
-Cung cấp cách **duyệt qua** các phần tử của collection *(tập hợp)* mà không expose *(để lộ)* cấu trúc nội bộ.
-
-> 💡 **Giải thích dễ hiểu:**
-> Iterator giống chiếc **điều khiển TV**: bạn bấm nút "kênh kế tiếp" để xem lần lượt từng kênh mà **không cần biết** TV lưu danh sách kênh trong bộ nhớ kiểu gì. Vòng lặp `for (x : collection)` chính là bạn liên tục hỏi Iterator "còn phần tử không?" (`hasNext`) và "cho tôi phần tử tiếp theo" (`next`). Nhờ vậy, dù bên trong là mảng, danh sách liên kết hay cây, cách bạn duyệt vẫn giống hệt nhau — bộ sưu tập giữ kín "ruột" của nó.
-
-### How
-
-```java
-// Java built-in Iterator
-public interface Iterator<T> {
-    boolean hasNext();
-    T next();
-    default void remove() { throw new UnsupportedOperationException(); }
-}
-
-// Custom Iterable
-public class NumberRange implements Iterable<Integer> {
-    private final int start, end, step;
-
-    public NumberRange(int start, int end, int step) {
-        this.start = start; this.end = end; this.step = step;
-    }
-
-    @Override
-    public Iterator<Integer> iterator() {
-        return new Iterator<>() {
-            private int current = start;
-
-            @Override
-            public boolean hasNext() { return current <= end; }
-
-            @Override
-            public Integer next() {
-                if (!hasNext()) throw new NoSuchElementException();
-                int val = current;
-                current += step;
-                return val;
-            }
-        };
-    }
-}
-
-// Dùng
-for (int n : new NumberRange(0, 10, 2)) {
-    System.out.print(n + " "); // 0 2 4 6 8 10
-}
-
-// Modern: Stream thay thế nhiều Iterator use case
-IntStream.iterate(0, n -> n <= 10, n -> n + 2).forEach(System.out::println);
-```
-
----
-
-## Compare – Behavioral Patterns
-
-| Pattern | Giải quyết | Keyword |
-|---------|-----------|---------|
-| Strategy | Hoán đổi algorithm | "Chọn algorithm tại runtime" |
-| Observer | Thông báo thay đổi | "1 → nhiều, sự kiện" |
-| Template Method | Skeleton + hooks | "Subclass điền bước cụ thể" |
-| Command | Request = object | "Queue, undo, log request" |
-| Chain of Responsibility | Pipeline handler | "Handler chain, filter" |
-| State | Behavior theo state | "FSM, trạng thái" |
-| Visitor | Thêm operation | "Double dispatch, AST" |
-| Mediator | Giảm coupling | "Hub, broadcast" |
-| Iterator | Duyệt collection | "Encapsulate traversal" |
-
----
-
-## Real-world Production Summary
-
-```java
-// Strategy: Spring Validator
-@Component
-public class OrderValidator implements Validator {
-    @Override public boolean supports(Class<?> clazz) { return Order.class.isAssignableFrom(clazz); }
-    @Override public void validate(Object target, Errors errors) {
-        Order order = (Order) target;
-        if (order.getItems().isEmpty()) errors.reject("items", "Order must have items");
-    }
-}
-
-// Observer: Spring Event
-publisher.publishEvent(new OrderShippedEvent(order));
-
-// Template Method: Spring Batch ItemProcessor
-public abstract class BaseItemProcessor<I, O> implements ItemProcessor<I, O> {
-    @Override public final O process(I item) {
-        validate(item); O result = doProcess(item); postProcess(result); return result;
-    }
-    protected abstract void validate(I item);
-    protected abstract O doProcess(I item);
-    protected void postProcess(O result) {} // hook
-}
-
-// Chain of Responsibility: Spring Security Filter
-http.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
-
-// State: Resilience4j Circuit Breaker
-CircuitBreaker cb = CircuitBreaker.ofDefaults("payment");
-// States: CLOSED → OPEN → HALF_OPEN → CLOSED
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: **JVM Internals – ClassLoader** & **JIT Compiler**
->
-> Keyword: Bootstrap/Platform/Application ClassLoader, parent delegation model, class loading phases (Loading, Linking: verify+prepare+resolve, Initialization), ClassLoader isolation, OSGi, hot reload, custom ClassLoader. JIT: interpreted vs compiled, tiered compilation (C1/C2), JVM flags, inlining, escape analysis, loop unrolling, GraalVM
+- [Patterns với Java hiện đại](patterns_modern_java.md): lambda, record, sealed type thay đổi strategy, command, visitor, state.
+- [Enterprise patterns](patterns_enterprise.md): saga, outbox và circuit breaker.
+- [Messaging](../core/messaging.md): khi observer và command phải đi qua mạng.
+- [Anti-patterns](antipatterns.md): các lỗi lặp lại quanh những pattern này.

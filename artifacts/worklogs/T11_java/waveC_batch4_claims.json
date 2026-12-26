@@ -1,0 +1,73 @@
+{
+ "batch": "T11 Java wave C, batch 4 (creational, structural, behavioral, patterns_enterprise, patterns_modern_java, antipatterns)",
+ "date": "2026-12-26",
+ "lab_run": "artifacts/runs/t11-lab-2026-12-26-r30 (J46-J50); patterns_modern_java has no lab of its own and cites J16, J18, J19, J46-J48",
+ "versions": "Temurin 21.0.13.1+2 and 11.0.33.1+1; maven:3.9-eclipse-temurin-21 (Temurin 21.0.12.1); Spring Framework from the Spring Boot 4.2.1 BOM; Resilience4j 2.4.0",
+ "lab_fixes": [
+  "J48 trial: 'alive_after_unsubscribe' stayed 50 because the kept unsubscribe lambdas capture each listener; kept as its own measured case and added a case after dropping the handles",
+  "J49 trial: state transition strings contain spaces; switched to StateTransition.name()",
+  "patterns_modern_java: snippet with two pattern bindings in one case label did not compile on Java 21; split into two cases"
+ ],
+ "claims": [
+  {
+   "doc": "patterns/creational.md",
+   "claim": "Holder initializes on first get only (log: Holder.touch, then Inner.<clinit>, Holder()); reflection creates a second holder, a constructor guard blocks it, enum throws IllegalArgumentException 'Cannot reflectively create enum objects'; serialization gives a new holder, readResolve and enum return the same instance",
+   "evidence": "J46 r30; JLS 8.9, 12.4; serialization spec; Constructor Javadoc"
+  },
+  {
+   "doc": "patterns/creational.md",
+   "claim": "clone() shares the items list (original becomes [a, b]); copy constructor does not; Integer 127 same, 128 not; List.of(), Collections.emptyList(), Optional.empty() same instance but value-based (do not rely on ==)",
+   "evidence": "J46 r30; Integer Javadoc; value-based classes doc"
+  },
+  {
+   "doc": "patterns/structural.md",
+   "claim": "JDK proxy: place() calling this.audit() is intercepted as 'place' only; proxy is not an instance of the impl; proxying a class throws IllegalArgumentException 'is not an interface'; same on JDK 21 and 11",
+   "evidence": "J47 r30; Proxy Javadoc; Spring AOP proxying docs (self-invocation)"
+  },
+  {
+   "doc": "patterns/structural.md",
+   "claim": "1,000,000 Integer.valueOf in the cache range allocate 792 bytes (816 on 11), outside the cache 16,000,792 bytes; andThen/compose order changes the result ([VAT] vs [  vat ] vs [vat])",
+   "evidence": "J47 r30"
+  },
+  {
+   "doc": "patterns/behavioral.md",
+   "claim": "50 screens stay alive via strong listeners; still 50 while unsubscribe handles are kept, 0 after dropping them; weak listeners: 39/50 delivered before forced GC, 0 after; a throwing listener in a loop stops later ones and reaches the publisher",
+   "evidence": "J48 r30"
+  },
+  {
+   "doc": "patterns/behavioral.md",
+   "claim": "Pattern switch compiles to invokedynamic typeSwitch; ns/element: switch first 0.32, last 1.14, mixed 7.49; virtual 1.32/1.15/11.65 (single wall-clock run, not JMH)",
+   "evidence": "J48 r30; SwitchBootstraps Javadoc; JEP 441"
+  },
+  {
+   "doc": "patterns/behavioral.md",
+   "claim": "Spring @EventListener runs on the publisher thread (main); listener 2 throws, listener 3 does not run, publisher gets IllegalStateException",
+   "evidence": "J49 r30; Spring context-introduction (events synchronous by default)"
+  },
+  {
+   "doc": "patterns/patterns_enterprise.md",
+   "claim": "Resilience4j 2.4.0 CircuitBreaker defaults 50%, COUNT_BASED window 100, minimumNumberOfCalls 100, 60 s open, 10 half-open calls, slow-call threshold 60 s; stays CLOSED after 10 failures, opens at call 100, then rejects; small window shows CLOSED_TO_OPEN, OPEN_TO_HALF_OPEN, HALF_OPEN_TO_CLOSED",
+   "evidence": "J49 r30; CircuitBreakerConfig v2.4.0 source"
+  },
+  {
+   "doc": "patterns/patterns_enterprise.md",
+   "claim": "Retry defaults 3 attempts, 500 ms, retries every exception (IllegalArgumentException retried 3 times, 1,001 ms); Bulkhead 25 concurrent, 0 ms wait (25 accepted, 5 rejected of 30); TimeLimiter 1 s; Resilience4j 2 requires Java 17",
+   "evidence": "J49 r30; RetryConfig/BulkheadConfig/TimeLimiterConfig v2.4.0 sources; Resilience4j getting-started"
+  },
+  {
+   "doc": "patterns/antipatterns.md",
+   "claim": "4 threads x 1M increments: lock on new Object 3,070,875; on a reassigned Integer field 2,697,490; synchronized method on 4 instances 3,114,051; one static final lock 4,000,000",
+   "evidence": "J50 r30; JLS 17.1; value-based classes doc"
+  },
+  {
+   "doc": "patterns/antipatterns.md",
+   "claim": "Exception swallowed into null resurfaces as NullPointerException with cause=null and message 'Cannot invoke \"String.length()\" because \"<local9>\" is null' (no -g)",
+   "evidence": "J50 r30"
+  },
+  {
+   "doc": "patterns/patterns_modern_java.md",
+   "claim": "Java 21 rejects 'case Pending x, Refunded x' (illegal attempt to redefine an existing match binding); all other snippets compile with javac 21",
+   "evidence": "javac 21.0.13 on the doc snippets (scratch compile, not a recorded run)"
+  }
+ ]
+}

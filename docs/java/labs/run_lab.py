@@ -70,6 +70,15 @@ the parsed numbers and `checks` (True = what the docs state was observed).
       context across executors, traceparent, parent-based sampling
   J45 Reactor 3.9.1 (c3app/): laziness, retry resubscribing, threads, block(), blocking on parallel, flatMap order and
       concurrency, requests and overflow, errors, virtual time; 10,000 waits reactive vs virtual threads vs a pool
+  J46 creational patterns (java/CreationalLab.java): holder laziness, singleton vs reflection and serialization (holder,
+      guarded, enum), clone() sharing state, instances cached by static factories
+  J47 structural patterns on JDK 21 and 11 (java/StructuralLab.java): JDK proxy self-invocation, proxying a class,
+      Integer cache as a flyweight in allocated bytes, order of composed decorators
+  J48 behavioral patterns (java/BehavioralLab.java): observer leaks and lost weak listeners, a throwing listener, sealed
+      pattern switch (typeSwitch) vs a virtual call by case position
+  J49 Spring events and Resilience4j 2.4.0 (c3app/PatternsLab.java): synchronous listeners and exceptions; circuit
+      breaker, retry, bulkhead and time limiter defaults
+  J50 anti-patterns (java/AntiLab.java): locking on a new object, a boxed field or `this`; an exception swallowed into null
 
 Timings are single-machine wall-clock numbers without JMH: read them as ratios and orders of
 magnitude, not as benchmarks. Counts (bytes allocated, lost updates, bins, pauses) are the
@@ -1467,7 +1476,8 @@ def c3app_output():
     if "result" in _C3APP:
         return _C3APP["result"]
     script = C3_BUILD + ("echo @@J42; java -cp \"$CP\" lab.GrpcLab 2>/tmp/j42.err; echo @@J42ERR; grep -E 'SEVERE|IllegalStateException' /tmp/j42.err | head -4; "
-                         "echo @@J44; java -Xmx1g -cp \"$CP\" lab.ObsLab; echo @@J45; java -cp \"$CP\" lab.ReactiveLab")
+                         "echo @@J44; java -Xmx1g -cp \"$CP\" lab.ObsLab; echo @@J45; java -cp \"$CP\" lab.ReactiveLab; "
+                         "echo @@J49; java -Dorg.slf4j.simpleLogger.defaultLogLevel=warn -cp \"$CP\" lab.PatternsLab 2>/dev/null")
     cmd = ["run", "--rm", "--cpus=4", "--memory=4g", "-v", f"{M2_VOLUME}:/root/.m2", "-v", f"{C3APP_DIR.as_posix()}:/src:ro", BUILD_IMAGE, "sh", "-c", script]
     code, out, err = docker(cmd, 2400)
     parts = sections(out)
@@ -1643,12 +1653,101 @@ def j45():
             "claim": "Reactor does nothing until subscribe, retry re-runs the source, blocking on parallel threads stalls everything, and an error ends a Flux"}
 
 
+def j46():
+    """Creational patterns: holder laziness, singletons under reflection and serialization, clone sharing, cached instances."""
+    r = run_java(JDK21, "java -cp /tmp/c CreationalLab")
+    out = r["stdout"]
+    hl, rf, se, pr, sf = (first(out, k) for k in ("holder_lazy", "singleton_reflection", "singleton_serialization", "prototype", "static_factory"))
+    return {"run": r, "stdout": out,
+            "checks": {
+                "holder_created_on_first_get_only": hl.get("log_after_touch") == "Holder.touch" and hl.get("log_after_get") == "Holder.touch,Inner.<clinit>,Holder()",
+                "reflection_creates_second_holder": rf.get("holder") == "created_second_instance",
+                "constructor_guard_blocks_reflection": rf.get("guarded") == "blocked_by_constructor:IllegalStateException",
+                "enum_cannot_be_created_reflectively": str(rf.get("enum", "")).startswith("IllegalArgumentException:Cannot_reflectively_create_enum_objects"),
+                "serialization_breaks_holder_not_readResolve_or_enum": se.get("holder_same") == "false" and se.get("guarded_readResolve_same") == "true"
+                                                                        and se.get("enum_same") == "true",
+                "clone_shares_mutable_list": pr.get("clone_shares_list") == "true" and pr.get("original_after_clone_edit") == "[a,b]" and pr.get("copy_shares_list") == "false",
+                "static_factories_return_cached_instances": sf.get("integer_127_same") == "true" and sf.get("integer_128_same") == "false"
+                                                           and sf.get("list_of_empty_same") == "true" and sf.get("new_arraylist_same") == "false"},
+            "claim": "only an enum singleton survives both reflection and serialization without extra code; clone() copies references"}
+
+
+def j47():
+    """Structural patterns on JDK 21 and 11: proxy self-invocation, class proxies, Integer cache, decorator order."""
+    r21 = run_java(JDK21, "java -cp /tmp/c StructuralLab")
+    r11 = run_sh(JDK11, {JAVA_DIR: "/lab"}, "mkdir -p /tmp/c && javac -nowarn -d /tmp/c /lab/StructuralLab.java && java -cp /tmp/c StructuralLab")
+    def view(out):
+        px, pc, fw, do = (first(out, k) for k in ("proxy", "proxy_of_class", "flyweight", "decorator_order"))
+        return {"proxy": px, "proxy_of_class": pc, "flyweight": fw, "decorator_order": do,
+                "ok": px.get("intercepted_after_place") == "place" and px.get("intercepted_after_audit") == "place,audit" and px.get("is_impl") == "false"
+                      and "is_not_an_interface" in out and fw.get("cached_range_bytes", 10**9) < 10_000 and fw.get("outside_cache_bytes", 0) >= 15_000_000
+                      and "trim_then_upper_then_tag='[VAT]'" in out and "tag_then_trim='[  vat ]'" in out}
+    a, b = view(r21["stdout"]), view(r11["stdout"])
+    return {"jdk21": r21, "jdk11": r11, "view21": a, "view11": b,
+            "checks": {"jdk21_as_documented": a["ok"], "jdk11_same": b["ok"],
+                       "self_invocation_not_intercepted": a["proxy"].get("intercepted_after_place") == "place"},
+            "claim": "a proxy only sees calls that go through it; JDK proxies need interfaces; Integer.valueOf caches -128..127"}
+
+
+def j48():
+    """Behavioral patterns: observer leaks, weak listeners, a throwing listener, pattern switch vs virtual call."""
+    r = run_java(JDK21, "java -cp /tmp/c BehavioralLab; echo @@javap; javap -c -p -cp /tmp/c BehavioralLab | grep -c 'typeSwitch'")
+    out = r["stdout"]
+    ol, wl, lf, dp = (first(out, k) for k in ("observer_leak", "weak_listeners", "listener_failure", "dispatch"))
+    javap = out.split("@@javap", 1)[1].strip() if "@@javap" in out else ""
+    return {"run": r, "stdout": out, "rows": {"observer_leak": ol, "weak_listeners": wl, "listener_failure": lf, "dispatch": dp},
+            "checks": {
+                "strong_listeners_keep_screens_alive": ol.get("alive_after_dropping_refs") == 50,
+                "kept_unsubscribe_handles_still_leak": ol.get("alive_after_unsubscribe_handles_kept") == 50 and ol.get("alive_after_handles_dropped") == 0,
+                "weak_method_references_are_collected": wl.get("delivered_after_gc") == 0 and wl.get("screens_still_referenced") == 50,
+                "throwing_listener_stops_the_rest": lf.get("ran") == "A,B" and lf.get("publisher_saw") == "IllegalStateException",
+                "pattern_switch_uses_typeSwitch_indy": javap.isdigit() and int(javap) >= 1,
+                "later_case_costs_more_than_first_when_monomorphic": dp.get("switch_last_ns", 0) > dp.get("switch_first_ns", 99)},
+            "claim": "a listener list keeps listeners alive; weakly held lambdas vanish; a sealed switch tests cases in order"}
+
+
+def j49():
+    """Spring application events and Resilience4j 2.4.0 defaults."""
+    d = c3app_output()
+    out = d["parts"].get("J49", "")
+    ev, cd, ca, cs, rt, bh = (first(out, k) for k in ("spring_events", "cb_defaults", "cb_default_all_failing", "cb_small_window", "retry_defaults", "bulkhead_defaults"))
+    return {"build": {k: v for k, v in d.items() if k != "parts"}, "stdout": out,
+            "checks": {
+                "spring_listeners_run_on_publisher_thread": ev.get("publisher_thread") == "main" and str(ev.get("ran", "")).startswith("audit@main"),
+                "listener_exception_reaches_publisher_and_stops_later": ev.get("ran") == "audit@main,email" and ev.get("publisher_saw") == "IllegalStateException",
+                "cb_defaults_50pct_100_calls": cd.get("failure_rate_threshold") == 50.0 and cd.get("minimum_calls") == 100 and cd.get("sliding_window") == 100,
+                "cb_stays_closed_after_10_failures": ca.get("state_after_10_failures") == "CLOSED" and ca.get("calls_until_open") == 100 and ca.get("next_call") == "rejected",
+                "cb_small_window_open_half_open_closed": cs.get("states") == "CLOSED_TO_OPEN,OPEN_TO_HALF_OPEN,HALF_OPEN_TO_CLOSED" and cs.get("call_while_open") == "rejected",
+                "retry_3_attempts_any_exception_500ms": rt.get("max_attempts") == 3 and rt.get("attempts_for_IllegalArgumentException") == 3
+                                                        and 900 <= rt.get("elapsed_ms", 0) < 1600,
+                "bulkhead_25_no_wait": bh.get("max_concurrent") == 25 and bh.get("max_wait_ms") == 0 and bh.get("accepted") == 25 and bh.get("rejected") == 5,
+                "timelimiter_default_1s": rt.get("timelimiter_default_timeout_ms") == 1000},
+            "claim": "Spring events are synchronous by default; Resilience4j needs 100 calls before a breaker can open and retries every exception"}
+
+
+def j50():
+    """Anti-patterns: locking on the wrong object; an exception swallowed into null."""
+    r = run_java(JDK21, "java -cp /tmp/c AntiLab", limits=["--cpus=4", "--memory=2g"])
+    out = r["stdout"]
+    wl = first(out, "wrong_lock")
+    sw = next((l for l in out.splitlines() if l.startswith("swallowed ")), "")
+    return {"run": r, "stdout": out,
+            "checks": {
+                "new_object_lock_loses_updates": 0 < wl.get("new_object_each_time", 0) < wl.get("expected", 0),
+                "boxed_field_lock_loses_updates": 0 < wl.get("boxed_integer_field", 0) < wl.get("expected", 0),
+                "per_instance_synchronized_loses_updates": 0 < wl.get("synchronized_method_per_instance", 0) < wl.get("expected", 0),
+                "one_shared_lock_is_exact": wl.get("one_shared_lock") == wl.get("expected") == 4_000_000,
+                "swallowed_exception_leaves_npe_without_cause": "NullPointerException cause=null" in sw},
+            "claim": "synchronized protects nothing unless every thread locks the same object; swallowing turns an I/O error into a cause-less NPE"}
+
+
 EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10, "J13": j13, "J14": j14,
                "J15": j15, "J16": j16, "J17": j17, "J18": j18, "J19": j19,
                "J20": j20, "J21": j21, "J22": j22, "J23": j23, "J24": j24, "J25": j25, "J26": j26, "J27": j27,
                "J29": j29, "J30": j30, "J31": j31, "J32": j32, "J33": j33,
                "J34": j34, "J35": j35, "J36": j36, "J37": j37, "J38": j38, "J39": j39, "J40": j40,
-               "J41": j41, "J42": j42, "J43": j43, "J44": j44, "J45": j45}
+               "J41": j41, "J42": j42, "J43": j43, "J44": j44, "J45": j45,
+               "J46": j46, "J47": j47, "J48": j48, "J49": j49, "J50": j50}
 
 
 def image_digests(images):

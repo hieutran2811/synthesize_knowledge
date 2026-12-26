@@ -1,581 +1,253 @@
 ---
 title: "Design Patterns – Creational (Khởi tạo)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 1
+version_scope: "JDK 21 (Temurin 21.0.13.1), JLS SE 21, Java Object Serialization Specification 21; Spring Framework 7.1 (scope bean); số đo lab J46, J35, J9; khung \"Java 11 khác gì\""
+source_count: 14
 ---
+
 # Design Patterns – Creational (Khởi tạo)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Encapsulation](../oop/encapsulation.md), [Serialization](../core/serialization.md) · Học tiếp: [Structural](structural.md), [Patterns với Java hiện đại](patterns_modern_java.md).
 
----
+**Bài này dành cho ai:** người phải quyết định "tạo object này thế nào" trong code thật: một instance hay nhiều, constructor hay builder, `new` hay factory; và người đọc code cũ đầy singleton tự viết.
 
-## What – Creational Patterns là gì?
+**Học xong bạn làm được:**
 
-**Creational Patterns** *(nhóm mẫu khởi tạo)* giải quyết bài toán **tạo object** *(đối tượng)* một cách linh hoạt và phù hợp:
-- Ẩn logic khởi tạo khỏi client code
-- Tăng flexibility: quyết định object nào được tạo tại runtime
-- Tái sử dụng object đã có thay vì luôn tạo mới
+1. Chọn đúng cách tạo một singleton và biết cách nào bị reflection hay serialization phá.
+2. Phân biệt builder, static factory, factory method và abstract factory theo vấn đề mỗi cái giải.
+3. Giải thích vì sao `clone()` thường sai và dùng gì thay thế.
 
-**5 Creational Patterns (GoF):**
-1. Singleton
-2. Builder
-3. Factory Method
-4. Abstract Factory
-5. Prototype
+Nguồn: [JLS §8.9 (enum)](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.9), [Java Object Serialization: đọc object](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/input.html) (`readResolve`), [Javadoc `Constructor`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Constructor.html), [`Integer`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Integer.html), [value-based classes](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/doc-files/ValueBased.html), [`Object.clone`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html), [Spring: bean scopes](https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html). Số đo lấy từ lab **J46** (`docs/java/labs/java/CreationalLab.java`), lần chạy `t11-lab-2026-12-26-r30`.
 
----
+<span id="what-creational-patterns-la-gi"></span>
 
-## 1. Singleton
+## 1. Vì sao cần pattern cho việc tạo object
 
-### What
-Đảm bảo class chỉ có **1 instance duy nhất** *(một thể hiện/bản thể duy nhất)* trong suốt vòng đời application *(ứng dụng)* và cung cấp global access point *(điểm truy cập chung toàn cục)*.
+`new Order(...)` buộc chặt ba quyết định vào chỗ gọi: **lớp cụ thể nào**, **bao nhiêu instance**, và **truyền tham số theo thứ tự nào**. Nhóm creational gỡ từng quyết định ra:
 
-> 💡 **Giải thích dễ hiểu:**
-> Singleton giống **vị giám đốc duy nhất** của một công ty: cả công ty chỉ có một người ở vị trí đó, và ai cần cũng tìm đến đúng người ấy — không thể tự dựng ra "giám đốc thứ hai". Trong code, ta khóa constructor lại (không cho ai `new` tùy tiện) và chỉ mở một cửa duy nhất `getInstance()` để lấy đúng bản thể đã có. Hữu ích cho những thứ vốn chỉ nên tồn tại một bản: cấu hình toàn app, connection pool, logger.
->
-> Lưu ý cái giá phải trả: giống việc mọi thứ phụ thuộc vào một sếp duy nhất, Singleton tạo ra "trạng thái chung toàn cục" khiến việc test và thay thế trở nên khó — nên Java hiện đại thường để framework như Spring quản lý "sếp" này thay vì tự code.
+| Pattern | Gỡ quyết định nào | Một câu |
+|---|---|---|
+| Singleton | Bao nhiêu instance | Cả ứng dụng dùng chung một object |
+| Builder | Truyền tham số thế nào | Đặt từng tham số theo tên, kiểm tra một lần khi `build()` |
+| Static factory | Lớp nào, có tạo mới không | Method `of(...)` thay constructor, được phép trả object có sẵn |
+| Factory method / Abstract factory | Lớp nào | Lớp con hay một đối tượng factory chọn lớp cụ thể |
+| Prototype | Tạo từ đâu | Sao chép một object mẫu |
 
-### How – Các cách implement
+Trong ứng dụng Spring, container đã làm phần lớn việc này: mỗi bean mặc định là một singleton trong context, và container quyết định lớp cụ thể qua cấu hình. Pattern vẫn cần cho phần code không phải bean (value object, thư viện, cấu hình tĩnh) và để đọc hiểu code cũ.
 
-#### Cách 1: Eager Initialization
-```java
-public class Singleton {
-    // Tạo ngay khi class được load
-    private static final Singleton INSTANCE = new Singleton();
-    private Singleton() { }
-    public static Singleton getInstance() { return INSTANCE; }
-}
-// Thread-safe (class loading là thread-safe), nhưng tạo dù không dùng
-```
+<span id="1-singleton"></span>
+<span id="what"></span>
+<span id="how-cac-cach-implement"></span>
 
-#### Cách 2: Double-Checked Locking (DCL)
-```java
-public class Singleton {
-    private static volatile Singleton instance; // PHẢI volatile!
+## 2. Singleton: năm cách viết, hai cách phá
 
-    private Singleton() { }
+| Cách | Khởi tạo khi nào | An toàn nhiều thread | Reflection tạo bản thứ hai? | Deserialize tạo bản thứ hai? |
+|---|---|---|---|---|
+| Field `static final` tạo sẵn | Khi lớp được khởi tạo | Có (JVM khóa quá trình khởi tạo lớp) | Có | Có, nếu `Serializable` |
+| Double-checked locking | Lần gọi đầu | Chỉ khi field là `volatile` | Có | Có |
+| Holder (lớp lồng `static`) | Lần gọi `get()` đầu | Có | **Có** (lab J46) | **Có** (lab J46) |
+| Holder + chặn trong constructor + `readResolve` | Lần gọi đầu | Có | Bị chặn (lab J46) | Không (lab J46) |
+| `enum` một phần tử | Khi enum được khởi tạo | Có | **Không thể** (lab J46) | **Không** (lab J46) |
 
-    public static Singleton getInstance() {
-        if (instance == null) {                   // check 1: avoid locking if created
-            synchronized (Singleton.class) {
-                if (instance == null) {           // check 2: avoid race
-                    instance = new Singleton();
-                }
-            }
-        }
-        return instance;
-    }
-}
-// Tại sao volatile? Prevent partial initialization visibility:
-// new Singleton() = 3 bước: allocate memory, init fields, assign reference
-// Không có volatile: JIT có thể reorder → assign trước init → other thread thấy instance != null nhưng chưa init
-```
+<span id="cach-1-eager-initialization"></span>
+<span id="cach-3-initialization-on-demand-holder-best-practice"></span>
 
-> 💡 **Giải thích dễ hiểu — vì sao BẮT BUỘC `volatile`:**
-> Lệnh `new Singleton()` thực ra gồm 3 bước: (1) xin bộ nhớ, (2) chạy khởi tạo các field, (3) gán địa chỉ cho biến `instance`. Trình biên dịch/CPU được phép **đảo thứ tự** (reordering) để chạy nhanh hơn, ví dụ làm bước (3) trước bước (2). Khi đó một luồng khác nhìn vào thấy `instance != null` (đã gán) nên tưởng "xong rồi", lấy về dùng — nhưng thực chất object còn **chưa khởi tạo xong** → lỗi khó lường.
-> Ví von: như treo biển "Cửa hàng đã mở" (gán reference) trước khi bày hàng lên kệ (init fields) — khách vào thấy biển mở liền lao vào nhưng kệ trống trơn. Từ khóa `volatile` chính là quy định "chỉ được treo biển mở SAU khi bày hàng xong", chặn việc đảo thứ tự này.
-
-#### Cách 3: Initialization-on-Demand Holder (Best Practice)
-```java
-public class Singleton {
-    private Singleton() { }
-
-    // Inner class chỉ được load khi getInstance() được gọi lần đầu
-    // Class loading là thread-safe by JVM guarantee
-    private static class Holder {
-        private static final Singleton INSTANCE = new Singleton();
-    }
-
-    public static Singleton getInstance() {
-        return Holder.INSTANCE; // lazy, thread-safe, no sync overhead
-    }
-}
-```
-
-#### Cách 4: Enum Singleton (Effective Java – Joshua Bloch)
-```java
-public enum Singleton {
-    INSTANCE;
-
-    private final SomeService service = new SomeService();
-
-    public void doWork() { service.perform(); }
-}
-
-// Dùng:
-Singleton.INSTANCE.doWork();
-
-// Ưu điểm:
-// - Thread-safe by JVM
-// - Serialization-safe (không tạo new instance khi deserialize)
-// - Reflection-proof (không thể tạo instance qua reflection)
-```
-
-#### Cách 5: Spring Singleton Bean (Thực tế nhất)
-```java
-@Service // Spring quản lý, default scope = singleton per ApplicationContext
-public class UserService {
-    // Spring inject dependencies, không cần static Singleton pattern
-}
-```
-
-### Why
-- Configuration objects (1 instance config toàn app)
-- Connection pools (không tạo mới pool mỗi lần)
-- Logging (1 logger per category)
-
-### When – Khi nào KHÔNG nên dùng Singleton
-- Khi cần test (Singleton tạo global state → khó mock)
-- Khi có nhiều ClassLoader (mỗi ClassLoader có instance riêng)
-- Khi muốn multiple instance sau này (design inflexible)
-
-### Trade-offs
-| Ưu | Nhược |
-|-----|-------|
-| 1 instance duy nhất | Global state → khó test |
-| Lazy initialization (Holder) | Concurrency phức tạp nếu implement sai |
-| Control global access | Vi phạm SRP (manage lifetime + provide service) |
-
----
-
-## 2. Builder
-
-### What
-Tách việc **xây dựng** object phức tạp ra khỏi **representation** *(cách biểu diễn/hình hài cuối cùng)* của nó, cho phép cùng 1 quá trình xây dựng tạo ra các representation khác nhau.
-
-> 💡 **Giải thích dễ hiểu:**
-> Builder giống lúc bạn **đặt một chiếc pizza theo yêu cầu**: "cỡ lớn, thêm phô mai, thêm nấm, sốt BBQ". Bạn không đưa cho đầu bếp một dãy true/false khó hiểu, mà gọi từng lựa chọn một cách rõ ràng, thứ tự tùy ý, món nào không nói thì lấy mặc định. Đến khi nói "xong, làm đi" (`build()`) thì chiếc pizza mới thực sự được tạo ra — và một khi ra lò thì không đổi được nữa (immutable). Nhờ vậy code vừa **dễ đọc** (mỗi tùy chọn có tên), vừa tránh được kiểu constructor dài dằng dặc đầy tham số mà không rõ cái nào là cái nào.
-
-**Bài toán**: Telescoping Constructor *(hàm khởi tạo "kính viễn vọng" — nối dài dần tham số)* — constructor với nhiều optional parameter *(tham số tùy chọn)*:
-```java
-// Anti-pattern: Telescoping Constructor
-public Pizza(String size, boolean cheese, boolean pepperoni, boolean mushrooms,
-             boolean onions, boolean peppers) { ... }
-
-new Pizza("LARGE", true, false, true, false, true); // Khó đọc! Tham số nào là gì?
-```
-
-### How – Builder Pattern
+**Holder hoạt động thế nào.** JVM chỉ khởi tạo một lớp khi lớp đó được dùng thật sự lần đầu, và việc khởi tạo được JVM khóa ([JLS §12.4](https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.4)). Lab J46 ghi thứ tự sự kiện: gọi một method static khác của lớp ngoài chỉ in `Holder.touch`; lần gọi `get()` đầu tiên mới in `Inner.<clinit>` rồi `Holder()`. Không cần `synchronized` hay `volatile`.
 
 ```java
-public class Pizza {
-    private final String size;          // required
-    private final boolean cheese;
-    private final boolean pepperoni;
-    private final boolean mushrooms;
-    private final boolean onions;
-    private final String sauce;
-
-    private Pizza(Builder builder) {    // private constructor
-        this.size = builder.size;
-        this.cheese = builder.cheese;
-        this.pepperoni = builder.pepperoni;
-        this.mushrooms = builder.mushrooms;
-        this.onions = builder.onions;
-        this.sauce = builder.sauce;
-    }
-
-    // Getters only (immutable)
-    public String getSize() { return size; }
-
-    public static class Builder {
-        // Required
-        private final String size;
-
-        // Optional – default values
-        private boolean cheese = false;
-        private boolean pepperoni = false;
-        private boolean mushrooms = false;
-        private boolean onions = false;
-        private String sauce = "tomato";
-
-        public Builder(String size) {
-            this.size = Objects.requireNonNull(size);
-        }
-
-        public Builder cheese(boolean val)    { this.cheese = val; return this; }
-        public Builder pepperoni(boolean val) { this.pepperoni = val; return this; }
-        public Builder mushrooms(boolean val) { this.mushrooms = val; return this; }
-        public Builder onions(boolean val)    { this.onions = val; return this; }
-        public Builder sauce(String val)      { this.sauce = val; return this; }
-
-        public Pizza build() {
-            validate(); // validate trước khi build
-            return new Pizza(this);
-        }
-
-        private void validate() {
-            if (pepperoni && !sauce.equals("tomato"))
-                throw new IllegalStateException("Pepperoni requires tomato sauce");
-        }
-    }
+final class Config {
+    private Config() { }
+    private static class Holder { static final Config INSTANCE = new Config(); } // tạo khi get() chạy lần đầu
+    static Config get() { return Holder.INSTANCE; }
 }
-
-// Dùng – readable, flexible
-Pizza pizza = new Pizza.Builder("LARGE")
-    .cheese(true)
-    .mushrooms(true)
-    .sauce("bbq")
-    .build();
 ```
 
-### How – Lombok @Builder (Production shortcut)
-```java
-@Builder
-@Getter
-public class CreateOrderRequest {
-    @NonNull private String customerId;
-    @NonNull private List<OrderItem> items;
-    @Builder.Default private Currency currency = Currency.USD;
-    @Builder.Default private boolean sendConfirmation = true;
-}
+<span id="cach-2-double-checked-locking-dcl"></span>
 
-// Dùng:
-CreateOrderRequest request = CreateOrderRequest.builder()
-    .customerId("customer-123")
-    .items(items)
-    .currency(Currency.EUR)
-    .build();
-```
+**Double-checked locking** kiểm tra `instance == null` hai lần, lần hai trong `synchronized`. Thiếu `volatile` thì một thread khác có thể thấy tham chiếu tới object trước khi constructor ghi xong các field của nó: mô hình bộ nhớ không cấm việc sắp xếp lại đó ([JMM](../jvm/java_memory_model.md)). Holder cho cùng kết quả mà không có rủi ro này; hiếm khi có lý do để tự viết DCL.
 
-### How – Builder cho HTTP Request
-```java
-// Java 11 HttpClient dùng Builder pattern
-HttpClient client = HttpClient.newBuilder()
-    .version(HttpClient.Version.HTTP_2)
-    .connectTimeout(Duration.ofSeconds(10))
-    .followRedirects(HttpClient.Redirect.NORMAL)
-    .build();
+<span id="cach-4-enum-singleton-effective-java-joshua-bloch"></span>
 
-HttpRequest request = HttpRequest.newBuilder()
-    .uri(URI.create("https://api.example.com/users"))
-    .header("Authorization", "Bearer " + token)
-    .timeout(Duration.ofSeconds(30))
-    .GET()
-    .build();
-```
+**Hai cách phá, đo ở lab J46:**
 
-### Trade-offs
-| Ưu | Nhược |
-|-----|-------|
-| Readable, self-documenting | Nhiều code (Lombok giải quyết) |
-| Immutable object | Copy trạng thái từ Builder sang object |
-| Validation tập trung | Không phù hợp object đơn giản |
-| Flexible optional params | |
+| Tấn công | Holder thường | Holder có chặn | `enum` |
+|---|---|---|---|
+| `getDeclaredConstructor()` + `setAccessible(true)` + `newInstance()` | Tạo được **bản thứ hai** | Constructor ném `IllegalStateException` | `IllegalArgumentException: Cannot reflectively create enum objects` |
+| Ghi ra byte rồi đọc lại (Java serialization) | Object **mới**, khác bản gốc | `readResolve()` trả lại bản gốc | Cùng một object |
 
----
+Enum được bảo vệ ở hai tầng do ngôn ngữ đặt ra: [JLS §8.9](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.9) cấm tạo instance enum bằng reflection (Javadoc của `Constructor.newInstance` ghi rõ ngoại lệ này), và serialization ghi enum bằng **tên** rồi đọc lại bằng `valueOf` ([đặc tả serialization](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/input.html)). Lớp thường phải tự viết `readResolve()` và tự chặn trong constructor.
 
-## 3. Factory Method
+<span id="cach-5-spring-singleton-bean-thuc-te-nhat"></span>
 
-### What
-Định nghĩa interface để tạo object, nhưng để **subclass** *(lớp con)* quyết định class nào được instantiate *(tạo ra thể hiện)*.
+**Trong Spring.** Bean mặc định có scope `singleton`: một instance **cho mỗi container**, không phải cho cả JVM ([bean scopes](https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html)). Hai context (hai test, hai module) là hai instance. Đó thường là điều bạn muốn: test thay được bean, còn singleton tự viết thì không.
 
-> 💡 **Giải thích dễ hiểu:**
-> Factory Method giống một **xưởng sản xuất tổng có nhiều phân xưởng**. Xưởng tổng (lớp cha) định ra quy trình chung: "chạy máy → tạo sản phẩm → đóng gói", nhưng **để mỗi phân xưởng con tự quyết định sản xuất ra món gì cụ thể** (phân xưởng A ra ghế, B ra bàn). Người đặt hàng chỉ làm việc với "xưởng" và nhận về "sản phẩm", không cần biết trong đó đang lắp ráp loại cụ thể nào. Trong ví dụ dưới, `Application` biết mình cần một `Logger` nhưng để `ConsoleApp` hay `ServerApp` quyết định đó là loại logger nào.
+<span id="why"></span>
+<span id="when-khi-nao-khong-nen-dung-singleton"></span>
+<span id="trade-offs"></span>
 
-```
-Creator (abstract)          Product (interface)
-  + factoryMethod(): Product    ← implement
-  + operation()
-        |
-  ConcreteCreator         ConcreteProduct
-  + factoryMethod()     implements Product
-```
+!!! warning "Dễ nhầm"
+    "Singleton là cách tốt để chia sẻ trạng thái". Singleton giữ trạng thái **toàn cục**: mọi chỗ trong ứng dụng đọc và sửa được, test này để lại dữ liệu cho test sau, và không thay được bằng bản giả. Dùng singleton cho thứ **không có trạng thái thay đổi** (cấu hình đọc một lần, bộ đệm thuần túy), còn lại để container quản lý và truyền vào qua constructor ([Anti-patterns §5](antipatterns.md)).
 
-### How
+<span id="2-builder"></span>
+<span id="what_1"></span>
+<span id="how-builder-pattern"></span>
+
+## 3. Builder: đặt tham số theo tên
+
+Một constructor `new Invoice("C01", "VND", 3, true, null, false)` không cho người đọc biết `true` là gì, và đổi chỗ hai tham số cùng kiểu thì vẫn biên dịch. Builder đặt từng tham số theo tên và kiểm tra **một lần** khi `build()`:
 
 ```java
-// Product interface
-public interface Logger {
-    void log(String message);
-}
-
-// Concrete Products
-public class ConsoleLogger implements Logger {
-    public void log(String message) { System.out.println("[CONSOLE] " + message); }
-}
-public class FileLogger implements Logger {
-    private final Path logFile;
-    FileLogger(Path file) { this.logFile = file; }
-    public void log(String message) { Files.writeString(logFile, message + "\n", APPEND); }
-}
-public class JsonLogger implements Logger {
-    public void log(String message) { System.out.println("{\"msg\":\"" + message + "\"}"); }
-}
-
-// Creator abstract class với Factory Method
-public abstract class Application {
-    private Logger logger;
-
-    // Template method dùng factory method
-    public final void run() {
-        this.logger = createLogger(); // factory method
-        logger.log("Application started");
-        execute();
-        logger.log("Application stopped");
-    }
-
-    // Factory Method – subclass override
-    protected abstract Logger createLogger();
-    protected abstract void execute();
-}
-
-// Concrete Creators
-public class ConsoleApp extends Application {
-    @Override
-    protected Logger createLogger() { return new ConsoleLogger(); }
-    @Override
-    protected void execute() { System.out.println("Running console app"); }
-}
-
-public class ServerApp extends Application {
-    @Override
-    protected Logger createLogger() { return new FileLogger(Path.of("/var/log/app.log")); }
-    @Override
-    protected void execute() { startHttpServer(); }
-}
+Invoice inv = Invoice.builder()
+        .customerId("C01").currency("VND").lines(3).vatIncluded(true)
+        .build();                      // kiểm các ràng buộc giữa các field ở đây, rồi tạo object bất biến
 ```
 
-### How – Static Factory Method (Effective Java pattern)
+Lợi ích thật nằm ở chỗ object tạo ra **bất biến** và **luôn hợp lệ**: không có giai đoạn "mới set một nửa" mà thread khác nhìn thấy được.
 
-Không nhất thiết phải dùng class hierarchy. Static factory method là biến thể phổ biến hơn:
+<span id="how-lombok-builder-production-shortcut"></span>
+<span id="how-builder-cho-http-request"></span>
+<span id="trade-offs_1"></span>
 
-```java
-public class Connection {
-    private final String url;
-    private final ConnectionType type;
+- **Lombok `@Builder`** sinh builder lúc biên dịch. Nó không tự kiểm tra ràng buộc nào; muốn kiểm thì viết constructor hoặc dùng Bean Validation ([Bean Validation](../core/bean_validation.md)).
+- **Record** (JDK 16+) thay được builder khi số field ít và mọi field đều bắt buộc; compact constructor là chỗ kiểm tra ([Records](../modern/records.md), [Patterns với Java hiện đại §4](patterns_modern_java.md)).
+- **JDK dùng builder** ở những API nhiều tham số tùy chọn: `HttpClient.newBuilder()`, `HttpRequest.newBuilder()` ([Networking & HTTP §4](../core/networking_http.md)).
 
-    // Static factory methods – có tên mô tả
-    public static Connection ofDatabase(String url) {
-        return new Connection(url, ConnectionType.DATABASE);
-    }
-    public static Connection ofCache(String url) {
-        return new Connection(url, ConnectionType.CACHE);
-    }
-    public static Connection ofMessageQueue(String url) {
-        return new Connection(url, ConnectionType.MQ);
-    }
+Builder có giá: thêm một lớp, thêm một object mỗi lần tạo, và lỗi "quên gọi `.currency(...)`" chỉ lộ lúc chạy, không lúc biên dịch.
 
-    // Private constructor
-    private Connection(String url, ConnectionType type) {
-        this.url = url;
-        this.type = type;
-    }
-}
+<span id="3-factory-method"></span>
+<span id="what_2"></span>
+<span id="how"></span>
+<span id="how-static-factory-method-effective-java-pattern"></span>
 
-// Dùng: tên method tự document
-Connection db = Connection.ofDatabase("jdbc:postgresql://localhost/mydb");
-Connection cache = Connection.ofCache("redis://localhost:6379");
+## 4. Static factory và factory method
 
-// JDK examples:
-List.of(1, 2, 3)
-Optional.of("value")
-Optional.empty()
-Collections.unmodifiableList(list)
+**Static factory** là một method static trả object, thay cho constructor: `List.of(...)`, `Integer.valueOf(...)`, `Optional.empty()`, `Duration.ofSeconds(...)`. So với constructor, nó có tên (nói được ý định) và **không bắt buộc tạo object mới**. Lab J46 đo:
+
+| Biểu thức | Cùng một object? |
+|---|---|
+| `Integer` 127 và 127 (autoboxing gọi `Integer.valueOf`) | **Có** |
+| `Integer` 128 và 128 | **Không** |
+| `List.of()` và `List.of()` | Có |
+| `Collections.emptyList()` hai lần | Có |
+| `Optional.empty()` hai lần | Có |
+| `new ArrayList<>()` hai lần | Không (constructor luôn tạo mới) |
+
+[Javadoc `Integer.valueOf`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Integer.html) cam kết cache các giá trị từ −128 tới 127. Vì vậy `a == b` giữa hai `Integer` cho kết quả **đúng với số nhỏ và sai với số lớn**: lỗi chỉ lộ khi mã đơn hàng vượt 127. Với `List.of()`, `Optional`... việc trùng object chỉ là cách cài đặt hiện tại: các lớp này là **value-based**, đặc tả cấm dựa vào `==` hay đồng bộ trên chúng ([value-based classes](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/doc-files/ValueBased.html)). So sánh bằng `equals`.
+
+**Factory method** là phiên bản dùng kế thừa: lớp cha khai báo `protected abstract Parser createParser()`, lớp con quyết định lớp cụ thể. Ngày nay hay gặp dưới dạng một interface hàm truyền vào (`Supplier<Parser>`) hơn là lớp con.
+
+<span id="4-abstract-factory"></span>
+<span id="what_3"></span>
+<span id="how_1"></span>
+<span id="real-world-jdbc-drivermanager"></span>
+
+## 5. Abstract factory: một họ object đi cùng nhau
+
+Abstract factory tạo **nhiều loại object có liên quan**, bảo đảm chúng cùng một "họ". JDBC là ví dụ thật: `Connection` là một factory cho `Statement`, `PreparedStatement`, `Blob`... Code chỉ biết interface; driver SQL Server hay PostgreSQL cung cấp cả họ lớp cài đặt. `DriverManager.getConnection(url)` chọn driver theo URL nhờ `ServiceLoader`, nên code không có `new SQLServerConnection(...)` nào ([JDBC](../data/jdbc.md)).
+
+Trong ứng dụng Spring, nhu cầu "đổi cả họ cài đặt theo môi trường" thường được giải bằng cấu hình bean và `@Profile`, không cần tự viết lớp factory.
+
+<span id="5-prototype"></span>
+<span id="what_4"></span>
+<span id="how_2"></span>
+<span id="shallow-vs-deep-clone"></span>
+
+## 6. Prototype và vì sao `clone()` thường sai
+
+Prototype tạo object mới bằng cách sao chép một object mẫu. Java có sẵn `Object.clone()`, nhưng nó **sao chép nông**: field tham chiếu được chép tham chiếu, không chép object được trỏ tới ([Javadoc `Object.clone`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html)). Lab J46:
+
+| Cách sao chép | Hai object dùng chung list `items`? | Thêm `"b"` vào bản sao thì bản gốc thành |
+|---|---|---|
+| `super.clone()` | **Có** | `[a, b]`: bản gốc bị sửa theo |
+| Constructor sao chép `new Order(other)` với `new ArrayList<>(other.items)` | Không | Giữ nguyên `[a]` |
+
+`Cloneable` còn có những điểm khó chịu khác: interface không khai báo method `clone()`, `clone()` bỏ qua constructor (nên bỏ qua kiểm tra trong constructor), và không làm việc được với field `final` cần chép sâu. Thay bằng **constructor sao chép** hoặc **static factory sao chép** (`Order.copyOf(other)`); với record thì tạo record mới từ các thành phần.
+
+<span id="compare-creational-patterns"></span>
+<span id="real-world-usage-summary"></span>
+
+## 7. Chọn pattern nào
+
+| Tình huống | Chọn | Ghi chú |
+|---|---|---|
+| Một service, repository dùng chung | Bean Spring (scope singleton) | Không tự viết singleton |
+| Một object toàn JVM, không phải bean | `enum` một phần tử hoặc holder | Enum nếu có `Serializable` hay sợ reflection |
+| Object bất biến, ít field, đều bắt buộc | Record hoặc constructor | Kiểm tra trong compact constructor |
+| Nhiều tham số tùy chọn | Builder | Kiểm tra ràng buộc ở `build()` |
+| Muốn tên rõ nghĩa hoặc trả object có sẵn | Static factory (`of`, `from`, `valueOf`) | Không so sánh kết quả bằng `==` |
+| Đổi cả họ cài đặt | Interface + cấu hình bean | Abstract factory tự viết hiếm khi cần |
+| Sao chép | Constructor sao chép | Tránh `clone()` |
+
+## 8. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| JVM khóa việc khởi tạo lớp | JLS §12.4 | Holder an toàn mà không cần khóa | Lỗi trong khởi tạo static làm lớp dùng không được nữa ([Errors](../core/errors.md)) |
+| Enum không tạo được bằng reflection | JLS §8.9 | Singleton enum không bị nhân bản | Enum không có lớp con, không khởi tạo lười theo từng phần |
+| Serialization tạo object không qua constructor | Đặc tả serialization | Đọc được object mà không cần constructor không tham số | Phá singleton nếu thiếu `readResolve` (lab J46) |
+| `Integer.valueOf` cache −128..127 | Javadoc `Integer` | Đỡ cấp phát cho số nhỏ ([Structural §6](structural.md)) | `==` đúng với số nhỏ, sai với số lớn (lab J46) |
+| `clone()` sao chép nông | Javadoc `Object.clone` | Nhanh, không cần biết cấu trúc lớp | Bản sao và bản gốc dùng chung trạng thái (lab J46) |
+
+<span id="ghi-chu-chu-e-tiep-theo"></span>
+
+## 9. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Hai instance của một "singleton" | Reflection (framework, thư viện test) hoặc deserialize | Lab J46; chuyển sang `enum` hoặc thêm chặn + `readResolve` |
+| So sánh mã đơn hàng đúng với số nhỏ, sai với số lớn | `==` giữa hai `Integer` | Lab J46 (127 có, 128 không); dùng `equals` |
+| Sửa bản sao làm bản gốc đổi theo | `clone()` sao chép nông | Lab J46; dùng constructor sao chép |
+| Test chạy riêng thì đúng, chạy chung thì sai | Singleton giữ trạng thái giữa các test | Chạy test đổi thứ tự; chuyển sang bean |
+| `NullPointerException` ngẫu nhiên khi đọc singleton tự viết | DCL thiếu `volatile` | Đọc code; thay bằng holder |
+| Object "nửa vời", thiếu field bắt buộc | Setter thay cho builder hay constructor | Chuyển sang builder có kiểm tra ở `build()` |
+
+## 10. Tự giải thích theo Feynman
+
+1. Vì sao holder không cần `synchronized` mà vẫn an toàn nhiều thread? Dùng thứ tự log của lab J46 để giải thích "lười".
+2. Kể hai cách tạo bản thứ hai của một singleton holder thường. `enum` chặn từng cách bằng cơ chế nào?
+3. Builder giải vấn đề gì mà constructor không giải được? Cái giá của nó là gì?
+4. Vì sao `Integer a = 128, b = 128; a == b` là `false` còn với 127 lại là `true`?
+5. `clone()` sai ở đâu, và bạn thay bằng gì?
+6. **Dự đoán (chưa chạy trong lab):** chạy JVM với `-XX:AutoBoxCacheMax=1000` rồi so `Integer` 128 với 128 bằng `==`. Kết quả gì, và vì sao vẫn không nên dựa vào nó?
+7. **Phát biểu sai:** "Bean Spring scope singleton là một instance duy nhất trong JVM". Sửa lại.
+8. **Đổi một dữ kiện:** trong lab J46, lớp `Guarded` bỏ method `readResolve()` nhưng vẫn giữ kiểm tra trong constructor. Đọc lại object đã serialize thì có ném `IllegalStateException` không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §2 · câu 2 → §2 · câu 3 → §3 · câu 4 → §4 · câu 5 → §6 · câu 6 → §4 · câu 7 → §2 · câu 8 → §2, §6.
+
+??? note "Đáp án"
+    1. JVM chỉ khởi tạo lớp `Holder` khi `get()` đọc `Holder.INSTANCE` lần đầu, và tự khóa quá trình khởi tạo lớp (JLS §12.4). Lab J46: gọi method khác của lớp ngoài chỉ in `Holder.touch`; lần `get()` đầu mới in `Inner.<clinit>` và `Holder()`.
+    2. Reflection (`setAccessible` rồi `newInstance`) và deserialize (lab J46: cả hai đều tạo object mới). Enum: JLS §8.9 cấm tạo bằng reflection (`IllegalArgumentException: Cannot reflectively create enum objects`), và serialization đọc enum bằng tên nên trả về đúng hằng có sẵn.
+    3. Đặt tham số theo tên thay vì theo vị trí, cho phép tham số tùy chọn, và kiểm tra ràng buộc một lần rồi tạo object bất biến. Giá: thêm một lớp, thêm cấp phát, và lỗi quên đặt field bắt buộc chỉ lộ lúc chạy.
+    4. Autoboxing gọi `Integer.valueOf`, vốn trả object có sẵn trong cache cho −128..127 (Javadoc). 127 lấy cùng object; 128 tạo hai object khác nhau (lab J46). `==` so sánh tham chiếu.
+    5. `clone()` chép nông nên bản sao dùng chung các object con (lab J46: list `items` dùng chung, bản gốc thành `[a, b]`), lại bỏ qua constructor. Thay bằng constructor sao chép hoặc static factory sao chép.
+    6. `==` giữa hai 128 thành `true`, vì cache được nới tới 1000. Javadoc chỉ cam kết −128..127, cờ này là của HotSpot, và code chạy ở môi trường khác cấu hình sẽ sai trở lại. (Suy luận từ Javadoc `Integer` và tên cờ; lab J46 chỉ chạy cấu hình mặc định.)
+    7. Một instance cho mỗi container (`ApplicationContext`). Hai context, ví dụ hai cấu hình test, là hai instance; còn một singleton `static` thì một cho mỗi class loader.
+    8. Không ném. Deserialize không gọi constructor của lớp `Serializable`, nên kiểm tra trong constructor không chạy; kết quả là một object thứ hai, giống holder thường ở lab J46. (Suy luận từ cách serialization dựng object không qua constructor, đã đo ở [Serialization](../core/serialization.md); lab chưa chạy biến thể này.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện (holder hay enum, `==` hay `equals`, `clone()` hay constructor sao chép) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 11. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r30`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J46
 ```
 
----
+`CreationalLab` ghi log từ constructor và khối khởi tạo static để thấy thứ tự khởi tạo, thử tạo bản thứ hai bằng reflection và bằng serialization cho ba loại singleton, rồi so tham chiếu của các object trả về từ static factory.
 
-## 4. Abstract Factory
+Tự thử thêm (chưa chạy trong lab): câu 6 và câu 8.
 
-### What
-Cung cấp interface để tạo **họ (family) các object liên quan** mà không cần specify concrete class *(chỉ đích danh lớp cụ thể)*.
+!!! note "Java 11 khác gì"
+    Mọi cơ chế ở bài này (khởi tạo lớp, enum, serialization, cache của `Integer.valueOf`, `clone()`) giống nhau trên Java 11; lab J46 chạy trên JDK 21. Khác biệt duy nhất đáng kể: record không có trên Java 11 (cần JDK 16), nên dòng "record thay builder" ở §3 và §7 không áp dụng; dự án Java 11 thường dùng Lombok `@Value` + `@Builder` hoặc constructor.
 
-**Khác Factory Method**: Factory Method tạo 1 product, Abstract Factory tạo họ products liên quan.
+## 12. Học tiếp
 
-> 💡 **Giải thích dễ hiểu:**
-> Nếu Factory Method là "xưởng làm ra một món", thì Abstract Factory là **cửa hàng bán nguyên bộ nội thất đồng bộ theo tông màu**. Bạn chọn "bộ tông sáng" hay "bộ tông tối", rồi mọi món lấy ra — ghế, bàn, tủ (Button, Checkbox, TextField) — đều **cùng một phong cách**, không lo món sáng lẫn món tối. Điểm cốt lõi là đảm bảo **tính nhất quán của cả một họ sản phẩm**: đổi từ giao diện Light sang Dark chỉ cần đổi "cửa hàng" (factory), tất cả thành phần tự động đồng bộ theme.
-
-### How
-
-```java
-// Products
-public interface Button { void render(); void onClick(); }
-public interface Checkbox { void render(); boolean isChecked(); }
-public interface TextField { void render(); String getValue(); }
-
-// Abstract Factory
-public interface UIFactory {
-    Button createButton();
-    Checkbox createCheckbox();
-    TextField createTextField();
-}
-
-// Concrete Factories (themes)
-public class LightThemeFactory implements UIFactory {
-    public Button createButton()     { return new LightButton(); }
-    public Checkbox createCheckbox() { return new LightCheckbox(); }
-    public TextField createTextField(){ return new LightTextField(); }
-}
-
-public class DarkThemeFactory implements UIFactory {
-    public Button createButton()     { return new DarkButton(); }
-    public Checkbox createCheckbox() { return new DarkCheckbox(); }
-    public TextField createTextField(){ return new DarkTextField(); }
-}
-
-// Client – không biết concrete class, chỉ biết factory
-public class FormRenderer {
-    private final UIFactory factory;
-
-    public FormRenderer(UIFactory factory) { this.factory = factory; }
-
-    public void renderLoginForm() {
-        Button submit = factory.createButton();
-        TextField username = factory.createTextField();
-        TextField password = factory.createTextField();
-        // Tất cả components đều cùng theme – consistency!
-        submit.render(); username.render(); password.render();
-    }
-}
-
-// Tạo đúng factory theo config
-UIFactory factory = userPreference.isDarkMode()
-    ? new DarkThemeFactory()
-    : new LightThemeFactory();
-new FormRenderer(factory).renderLoginForm();
-```
-
-### Real-world: JDBC DriverManager
-```java
-// DriverManager.getConnection() là Abstract Factory:
-// Trả về Connection, Statement, ResultSet phù hợp với driver (MySQL, PostgreSQL...)
-Connection conn = DriverManager.getConnection(url, user, password);
-// Dù url là MySQL hay PostgreSQL, code của bạn không thay đổi
-```
-
----
-
-## 5. Prototype
-
-### What
-Tạo object mới bằng cách **clone** từ một prototype (object mẫu) thay vì tạo từ đầu.
-
-**Khi nào dùng**: khởi tạo object tốn kém (database query, heavy computation) → clone nhanh hơn.
-
-### How
-
-```java
-public interface Prototype<T> {
-    T clone();
-}
-
-public class ExpensiveConfig implements Prototype<ExpensiveConfig>, Cloneable {
-    private Map<String, String> settings = new HashMap<>();
-    private List<Rule> rules = new ArrayList<>();
-
-    // Giả sử constructor load từ database
-    public ExpensiveConfig(DataSource ds) {
-        // expensive initialization...
-        loadFromDatabase(ds);
-    }
-
-    // Private constructor cho clone
-    private ExpensiveConfig(ExpensiveConfig source) {
-        this.settings = new HashMap<>(source.settings); // deep copy
-        this.rules = source.rules.stream()
-            .map(Rule::copy)                            // deep copy
-            .collect(Collectors.toList());
-    }
-
-    @Override
-    public ExpensiveConfig clone() {
-        return new ExpensiveConfig(this); // deep copy
-    }
-}
-
-// Cache prototype
-ExpensiveConfig prototype = new ExpensiveConfig(dataSource); // 1 lần load
-
-// Clone cho mỗi request (nhanh hơn nhiều)
-ExpensiveConfig config1 = prototype.clone();
-config1.set("feature.x", "enabled");  // chỉ thay đổi clone
-
-ExpensiveConfig config2 = prototype.clone();
-// config2 vẫn là bản gốc
-```
-
-### Shallow vs Deep Clone
-```java
-// Object.clone() – SHALLOW copy
-// Primitive fields: copied by value
-// Reference fields: copied by reference (SAME object!)
-
-class Order implements Cloneable {
-    int id;                       // primitive → safe
-    List<Item> items;             // reference → SHARED!
-
-    @Override
-    protected Order clone() throws CloneNotSupportedException {
-        Order clone = (Order) super.clone();
-        // Shallow: clone.items == this.items (nguy hiểm!)
-
-        // Deep copy:
-        clone.items = new ArrayList<>(this.items);
-        // Nếu Item cũng mutable → phải deep copy Item nữa
-        return clone;
-    }
-}
-```
-
----
-
-## Compare – Creational Patterns
-
-| Pattern | Bài toán giải quyết | Khi dùng |
-|---------|-------------------|---------|
-| Singleton | 1 instance | Config, Pool, Logger |
-| Builder | Object phức tạp, optional params | DTO, Config object |
-| Factory Method | Subclass chọn class cụ thể | Framework, Plugin |
-| Abstract Factory | Họ objects liên quan | UI Themes, Cross-platform |
-| Prototype | Clone object tốn kém | Cache, Object Pool |
-
----
-
-## Real-world Usage Summary
-
-```java
-// Singleton: Spring @Bean singleton
-@Configuration
-public class AppConfig {
-    @Bean // singleton by default
-    public ObjectMapper objectMapper() {
-        return new ObjectMapper()
-            .configure(FAIL_ON_UNKNOWN_PROPERTIES, false);
-    }
-}
-
-// Builder: RequestBuilder, ResponseBuilder
-return ResponseEntity.status(HttpStatus.CREATED)
-    .header("Location", "/users/" + user.getId())
-    .body(UserDto.from(user));
-
-// Factory Method: JPA Repository
-public interface UserRepository extends JpaRepository<User, Long> { }
-// Spring Data tự tạo implementation
-
-// Abstract Factory: DataSource (HikariCP, DBCP2...)
-@Bean
-public DataSource dataSource(DataSourceProperties properties) {
-    return properties.initializeDataSourceBuilder().build();
-    // Trả về HikariDataSource hoặc implementation khác tùy config
-}
-
-// Prototype: MapStruct mapping (clone-like)
-User userCopy = modelMapper.map(userDto, User.class);
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: **Design Patterns – Structural** (Adapter, Bridge, Composite, Decorator, Facade, Flyweight, Proxy)
->
-> Keyword: Adapter (object adapter vs class adapter), Bridge (abstraction + implementation), Composite (tree structure), Decorator (dynamic wrapping), Facade (simplify subsystem), Flyweight (shared intrinsic state), Proxy (virtual proxy, protection proxy, JDK dynamic proxy, CGLIB)
+- [Structural](structural.md): proxy, decorator và flyweight.
+- [Patterns với Java hiện đại](patterns_modern_java.md): record, sealed type và lambda thay đổi các pattern cũ thế nào.
+- [Anti-patterns](antipatterns.md): khi singleton và service locator gây hại.
+- [Serialization](../core/serialization.md): vì sao deserialize tạo object mà không qua constructor.

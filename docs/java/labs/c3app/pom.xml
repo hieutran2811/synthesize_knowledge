@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- J42-J45: gRPC/Protobuf, Kafka/RabbitMQ, Micrometer/OpenTelemetry, Reactor.
+<!-- J42-J45, J49: gRPC/Protobuf, Kafka/RabbitMQ, Micrometer/OpenTelemetry, Reactor, Spring events and Resilience4j.
      Every library version comes from the Spring Boot 4.2.1 BOM so the lab matches what a Boot 4.2 app gets. -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -12,6 +12,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <protobuf.version>4.36.2</protobuf.version>
     <grpc.version>1.84.1</grpc.version>
+    <resilience4j.version>2.4.0</resilience4j.version>
   </properties>
   <dependencyManagement>
     <dependencies>
@@ -39,6 +40,12 @@
     <dependency><groupId>io.micrometer</groupId><artifactId>micrometer-registry-prometheus</artifactId></dependency>
     <dependency><groupId>io.opentelemetry</groupId><artifactId>opentelemetry-sdk</artifactId></dependency>
     <dependency><groupId>io.opentelemetry</groupId><artifactId>opentelemetry-sdk-testing</artifactId></dependency>
+    <!-- J49: Spring events (spring-context from the Boot BOM) and Resilience4j (not managed by Boot) -->
+    <dependency><groupId>org.springframework</groupId><artifactId>spring-context</artifactId></dependency>
+    <dependency><groupId>io.github.resilience4j</groupId><artifactId>resilience4j-circuitbreaker</artifactId><version>${resilience4j.version}</version></dependency>
+    <dependency><groupId>io.github.resilience4j</groupId><artifactId>resilience4j-retry</artifactId><version>${resilience4j.version}</version></dependency>
+    <dependency><groupId>io.github.resilience4j</groupId><artifactId>resilience4j-bulkhead</artifactId><version>${resilience4j.version}</version></dependency>
+    <dependency><groupId>io.github.resilience4j</groupId><artifactId>resilience4j-timelimiter</artifactId><version>${resilience4j.version}</version></dependency>
     <!-- J45 -->
     <dependency><groupId>io.projectreactor</groupId><artifactId>reactor-core</artifactId></dependency>
     <dependency><groupId>io.projectreactor</groupId><artifactId>reactor-test</artifactId></dependency>

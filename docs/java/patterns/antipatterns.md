@@ -1,758 +1,281 @@
 ---
 title: "Anti-patterns trong Java"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JDK 21 (Temurin 21.0.13.1); Spring Framework và Spring Data JPA theo Spring Boot 4.2.1; số đo lab J50, J9, J12, J20, J21, J25, J31, J46, J49; khung \"Java 11 khác gì\""
+source_count: 10
 ---
+
 # Anti-patterns trong Java
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Creational](creational.md), [Behavioral](behavioral.md), [Concurrency](../core/concurrency.md) · Học tiếp: [Enterprise patterns](patterns_enterprise.md), [Performance tuning](../core/performance_tuning.md).
 
-## Tại sao học anti-patterns?
+**Bài này dành cho ai:** người review code, người tiếp quản một codebase cũ và cần biết chỗ nào đáng sửa trước, và người muốn giải thích cho đồng đội "vì sao cách này có hại" bằng con số thay vì bằng cảm giác.
 
-Anti-patterns là những giải pháp thoạt nhìn có vẻ hợp lý nhưng thực tế gây ra vấn đề: khó maintain, performance kém, bugs tiềm ẩn, hoặc security vulnerabilities. Nhận biết chúng giúp code review và refactoring hiệu quả hơn.
+**Học xong bạn làm được:**
 
-> 💡 **Giải thích dễ hiểu — anti-pattern là thói quen có hóa đơn trả chậm:**
-> Một lựa chọn chỉ là anti-pattern khi bối cảnh khiến hậu quả lặp lại và lớn hơn lợi ích, không phải vì hình dạng code trông “xấu”. Global singleton immutable có thể ổn; cache không giới hạn và mutable mới nguy hiểm. Hãy tìm coupling, state khó kiểm soát, lỗi bị che và chi phí thay đổi trước khi gắn nhãn rồi refactor.
+1. Nhận ra 13 anti-pattern hay gặp qua dấu hiệu cụ thể trong code.
+2. Nói được thiệt hại của mỗi cái, phần lớn kèm số đo lab.
+3. Chọn cách sửa đúng mức, không thay một anti-pattern bằng một cái khác.
 
----
+Nguồn: [Fowler: Anemic Domain Model](https://martinfowler.com/bliki/AnemicDomainModel.html), [Fowler: Inversion of Control và Service Locator](https://martinfowler.com/articles/injection.html), [Javadoc `Object`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html), [JLS §17.1 (synchronization)](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.1), [value-based classes](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/doc-files/ValueBased.html). Số đo mới lấy từ lab **J50** (`docs/java/labs/java/AntiLab.java`), lần chạy `t11-lab-2026-12-26-r30`; các số khác dẫn từ lab của từng bài liên quan.
 
-## 1. God Object (God Class)
+<span id="tai-sao-hoc-anti-patterns"></span>
 
-### What
-Một class biết quá nhiều, làm quá nhiều — vi phạm SRP nghiêm trọng.
+## 1. Anti-pattern là gì và đọc bài này thế nào
 
-> 💡 **Giải thích dễ hiểu — God Object là tổng đài nhận mọi cuộc gọi:**
-> Dấu hiệu chính không phải đúng 500 dòng mà là nhiều actor và nhiều lý do thay đổi hội tụ vào một class. Sửa báo cáo có thể làm payment test hỏng, deploy inventory phải kéo theo user logic. Tách theo capability/cohesion và giữ một application service điều phối use case thường tốt hơn chia cơ học mỗi method thành một class.
+Anti-pattern là một cách làm **trông hợp lý, hay được lặp lại, nhưng gây hại nhiều hơn lợi**. Nó nguy hiểm chính vì trông hợp lý: code biên dịch, test đơn giản qua, hậu quả chỉ lộ khi tải tăng, dữ liệu lớn, hay nhiều người cùng sửa.
 
-### Dấu hiệu
-```java
-// ❌ God Object — 500+ lines, 30+ methods
-class OrderManager {
-    // User management
-    User createUser(String email, String password) { ... }
-    void sendWelcomeEmail(User u) { ... }
+Mỗi mục dưới đây có ba phần: **dấu hiệu** (thấy gì trong code), **thiệt hại** (kèm số đo nếu có), **cách sửa**. Bảng tổng hợp ở §14 xếp chúng theo mức thiệt hại, để biết sửa cái nào trước.
 
-    // Order processing
-    Order createOrder(User u, List<Item> items) { ... }
-    BigDecimal calculateTotal(Order o) { ... }
-    void applyDiscount(Order o, String code) { ... }
+<span id="1-god-object-god-class"></span>
+<span id="what"></span>
+<span id="dau-hieu"></span>
+<span id="refactor"></span>
 
-    // Payment
-    boolean processPayment(Order o, CreditCard card) { ... }
-    void refund(String orderId) { ... }
-    void generateInvoice(Order o) { ... }
+## 2. God object: một lớp biết và làm mọi thứ
 
-    // Inventory
-    boolean checkStock(String productId, int qty) { ... }
-    void reserveStock(String productId, int qty) { ... }
-    void releaseStock(String productId, int qty) { ... }
+**Dấu hiệu.** `OrderService` dài vài nghìn dòng, inject hơn chục dependency, có method cho đặt hàng, thanh toán, gửi email, xuất báo cáo. Mọi tính năng mới đều "tiện thì thêm vào đây".
 
-    // Shipping
-    void arrangeShipping(Order o, Address addr) { ... }
-    String generateTrackingCode() { ... }
-    void notifyShipped(Order o) { ... }
+**Thiệt hại.** Mỗi thay đổi đụng vào một lớp mà ai cũng sửa, nên xung đột merge và lỗi lan nhiều. Test phải dựng hơn chục mock. Lớp càng lớn càng khó tách vì mọi method dùng chung vài field.
 
-    // Reporting
-    List<Order> getOrdersByDateRange(LocalDate from, LocalDate to) { ... }
-    Map<String, BigDecimal> getRevenueByCategory() { ... }
-    // ... 20 more methods
-}
+**Sửa.** Tách theo **lý do thay đổi** (nguyên tắc trách nhiệm đơn nhất, [SOLID](../oop/solid.md)): `OrderPlacement`, `PaymentService`, `OrderNotifier`. Dấu hiệu đã tách đúng: mỗi lớp mới chỉ cần một phần nhỏ dependency cũ.
+
+<span id="2-anemic-domain-model"></span>
+<span id="what_1"></span>
+<span id="dau-hieu_1"></span>
+<span id="refactor-rich-domain-model"></span>
+
+## 3. Anemic domain model: entity chỉ có getter, setter
+
+**Dấu hiệu.** `Order` chỉ có field và getter/setter; mọi quy tắc ("không hủy đơn đã giao", "tổng = cộng các dòng") nằm rải trong nhiều service ([Fowler: Anemic Domain Model](https://martinfowler.com/bliki/AnemicDomainModel.html)).
+
+**Thiệt hại.** Quy tắc bị chép ở nhiều chỗ và lệch nhau. Không gì ngăn code gọi `order.setStatus(CANCELLED)` cho một đơn đã giao.
+
+**Sửa.** Đưa quy tắc về object sở hữu dữ liệu: `order.cancel()` tự kiểm trạng thái và ném lỗi nếu không hợp lệ ([Behavioral §7](behavioral.md)); bỏ setter cho field có quy tắc. Không phải lớp nào cũng cần "giàu": DTO và projection chỉ chở dữ liệu thì anemic là đúng.
+
+<span id="3-primitive-obsession"></span>
+<span id="what_2"></span>
+<span id="dau-hieu_2"></span>
+<span id="refactor-value-objects"></span>
+
+## 4. Primitive obsession: mọi thứ là `String`, `long`, `double`
+
+**Dấu hiệu.** `void transfer(String from, String to, double amount, String currency)`; mã khách hàng, mã hóa đơn, email đều là `String`.
+
+**Thiệt hại.** Đổi chỗ `from` và `to` vẫn biên dịch. `double` không biểu diễn chính xác `0.1`, nên tiền tính sai dần. `BigDecimal` thì có bẫy riêng: `4.0` và `4.00` bằng nhau theo `compareTo` nhưng khác nhau theo `equals`, nên `HashSet` giữ 2 phần tử còn `TreeSet` giữ 1 (lab J21, [Object methods](../core/object_methods.md)).
+
+**Sửa.** Value object bằng record: `record CustomerId(String value)`, `record Money(BigDecimal amount, String currency)` có kiểm tra trong compact constructor và quy ước scale cố định ([Patterns với Java hiện đại §5](patterns_modern_java.md)). Trình biên dịch sẽ bắt lỗi đổi chỗ tham số.
+
+<span id="4-service-locator"></span>
+<span id="what_3"></span>
+<span id="dau-hieu_3"></span>
+<span id="refactor-constructor-injection"></span>
+
+## 5. Service locator và singleton tự viết
+
+**Dấu hiệu.** `ServiceLocator.get(PaymentGateway.class)`, `ApplicationContextHolder.getBean(...)`, hoặc `PaymentGateway.getInstance()` rải trong code nghiệp vụ.
+
+**Thiệt hại.** Dependency bị giấu: nhìn constructor không biết lớp cần gì, test phải dựng cả locator. Singleton tự viết giữ trạng thái toàn cục mà test này để lại cho test sau. Còn nữa, singleton không phải enum có thể bị nhân bản bằng reflection hoặc deserialize (lab J46: holder thường tạo được bản thứ hai theo cả hai cách) ([Creational §2](creational.md)). [Fowler](https://martinfowler.com/articles/injection.html) so sánh service locator với dependency injection và chỉ ra đúng điểm này: với locator, mọi lớp phụ thuộc vào locator.
+
+<span id="5-singleton-overuse"></span>
+<span id="what_4"></span>
+<span id="dau-hieu_4"></span>
+<span id="problems"></span>
+<span id="refactor_1"></span>
+
+**Sửa.** Constructor injection: mọi dependency hiện trên chữ ký constructor, field `final`, test truyền bản giả trực tiếp. Để container quản lý vòng đời; bean mặc định đã là singleton theo container.
+
+<span id="6-magic-numbers-magic-strings"></span>
+<span id="dau-hieu_5"></span>
+<span id="refactor_2"></span>
+
+## 6. Magic number và magic string
+
+**Dấu hiệu.** `if (status == 3)`, `if (type.equals("VAT10"))`, `Thread.sleep(30000)` không giải thích.
+
+**Thiệt hại.** Người đọc không biết `3` nghĩa là gì; đổi ý nghĩa phải tìm mọi chỗ dùng. Gõ sai `"VAT1O"` (chữ O thay số 0) vẫn biên dịch.
+
+**Sửa.** Enum cho tập giá trị cố định ([Enums](../core/enums.md)): lưu xuống DB bằng tên chứ không bằng thứ tự. Hằng có tên cho số có ý nghĩa (`MAX_RETRY`, `Duration.ofSeconds(30)`), và cấu hình bên ngoài cho số cần đổi theo môi trường.
+
+<span id="7-exception-swallowing"></span>
+<span id="dau-hieu_6"></span>
+<span id="refactor_3"></span>
+
+## 7. Nuốt exception
+
+**Dấu hiệu.** `catch (Exception e) { }`, `catch (Exception e) { return null; }`, `catch (Exception e) { log.error("lỗi"); }` không kèm `e`.
+
+**Thiệt hại, đo ở lab J50.** Một method đọc tên khách hàng gặp lỗi kết nối DB, bắt `Exception` rồi trả `null`. Lỗi lộ ra ở chỗ khác:
+
+```text
+NullPointerException cause=null
+message=Cannot invoke "String.length()" because "<local9>" is null
 ```
 
-### Refactor
-```java
-// ✅ Separate services — SRP
-@Service class UserService { User create(String email, String password); }
-@Service class EmailService { void sendWelcome(User u); }
-@Service class OrderService { Order create(User u, List<Item> items); }
-@Service class PricingService { BigDecimal calculateTotal(Order o); void applyDiscount(Order o, String code); }
-@Service class PaymentService { Payment process(Order o, PaymentMethod m); void refund(String paymentId); }
-@Service class InventoryService { boolean checkAndReserve(String productId, int qty); }
-@Service class ShippingService { Shipment arrange(Order o, Address addr); }
-@Service class ReportingService { List<Order> byDateRange(LocalDate from, LocalDate to); }
+Exception cuối cùng là `NullPointerException` ở **bên gọi**, với `cause` = `null`: lỗi gốc "connection reset by db" đã mất hẳn. Ai debug sẽ đi tìm lỗi null thay vì lỗi kết nối. (Thông báo NPE chi tiết ghi `<local9>` thay vì tên biến vì lab biên dịch không có `-g`; xem [Exceptions](../core/exceptions.md).)
+
+Có những chỗ nuốt exception mà không cần ai viết `catch` rỗng: `executor.submit(...)` giữ mọi lỗi trong `Future`, nên không ai gọi `get()` thì lỗi không bao giờ hiện ra (lab J25: handler được gọi 0 lần, [Errors](../core/errors.md)); `DefaultErrorHandler` của Spring Kafka bỏ qua message sau 10 lần thử (lab J43, [Messaging §4](../core/messaging.md)).
+
+**Sửa.** Chỉ bắt exception khi làm được gì với nó. Bọc lại thì giữ cause: `throw new CustomerLookupException(id, e)`. Ghi log thì truyền `e` làm tham số cuối để có stack trace ([Logging](../core/logging.md)). Không chuyển exception thành `null`; nếu "không có" là kết quả hợp lệ, trả `Optional`.
+
+<span id="8-null-overuse-null-as-sentinel"></span>
+<span id="dau-hieu_7"></span>
+<span id="refactor_4"></span>
+
+## 8. Lạm dụng `null`
+
+**Dấu hiệu.** Method trả `null` cho "không tìm thấy", "lỗi" và "chưa nạp" cùng lúc; collection trả `null` thay vì rỗng; tham số `null` mang nghĩa đặc biệt.
+
+**Thiệt hại.** Bên gọi không biết `null` nghĩa là gì, và một lần quên kiểm là một NPE (như lab J50 ở §7).
+
+**Sửa.** Trả collection rỗng (`List.of()`). Dùng `Optional` cho **giá trị trả về** có thể vắng, không dùng cho field hay tham số. Trạng thái có nhiều dạng thì mô tả bằng sealed type thay vì field có thể `null` ([Patterns với Java hiện đại §6](patterns_modern_java.md)).
+
+<span id="9-premature-optimization-anti-patterns"></span>
+<span id="over-caching"></span>
+<span id="premature-multi-threading"></span>
+
+## 9. Tối ưu sớm
+
+**Dấu hiệu.** Cache tự viết bằng `HashMap` "cho nhanh"; tách thread pool riêng cho việc chỉ mất vài mili giây; viết code khó đọc để tránh một lời gọi method.
+
+**Thiệt hại.** Cache không giới hạn kích thước là rò bộ nhớ có tên khác; cache không có thời hạn trả dữ liệu cũ. Thread pool thêm vào làm tăng chuyển ngữ cảnh và làm mất context của log và trace ([Observability §7](../core/observability.md)). Thường không có số đo nào chứng minh chỗ đó là nút thắt.
+
+**Sửa.** Đo trước (JFR, profiler, metric) rồi tối ưu đúng chỗ ([Performance tuning](../core/performance_tuning.md)). Cần cache thì dùng thư viện có giới hạn kích thước và thời hạn (Caffeine) thay vì `HashMap` tự viết.
+
+<span id="10-leaky-abstractions"></span>
+<span id="returning-internal-collections-defensive-copy-missing"></span>
+<span id="refactor_5"></span>
+
+## 10. Lộ trạng thái bên trong
+
+**Dấu hiệu.** Getter trả thẳng `List`, `Map`, `Date` hay mảng là field `private` của object.
+
+**Thiệt hại.** Bên ngoài sửa được trạng thái mà không qua quy tắc nào. Lab J31: gọi `add` trên list do getter trả về làm số dòng của object thành 2, dù field là `private final` ([Encapsulation](../oop/encapsulation.md)). `private` chỉ ngăn truy cập **tên** field, không ngăn sửa **object** mà field trỏ tới; `final` chỉ ngăn gán lại field.
+
+**Sửa.** Trả bản sao bất biến (`List.copyOf(lines)`) hoặc view chỉ đọc; nhận vào thì chép phòng thủ. Dùng kiểu bất biến (`LocalDate` thay `Date`, record với thành phần bất biến).
+
+<span id="11-string-building-anti-patterns"></span>
+<span id="string-concatenation-in-loop"></span>
+
+## 11. Nối chuỗi trong vòng lặp
+
+**Dấu hiệu.** `s += line;` trong vòng lặp chạy nhiều lần.
+
+**Thiệt hại.** Mỗi vòng tạo một chuỗi mới và chép toàn bộ chuỗi cũ sang, nên tổng số byte chép tăng theo bình phương số vòng. Lab J20: 40.000 vòng `s += c` mất 78 ms và cấp phát **801,8 MB**; `StringBuilder` mất 0,3 ms và 189 KB ([Strings](../core/strings.md)). Nối chuỗi trong **một** biểu thức (`a + b + c`) thì không sao: javac tự tối ưu.
+
+**Sửa.** `StringBuilder`, `String.join`, `Collectors.joining`.
+
+<span id="12-concurrent-anti-patterns"></span>
+<span id="non-atomic-check-then-act"></span>
+
+## 12. Lỗi đồng thời: kiểm rồi làm, và khóa sai đối tượng
+
+**Kiểm rồi làm không nguyên tử.** `if (!map.containsKey(k)) map.put(k, create())` trên `ConcurrentHashMap`: từng lời gọi an toàn, nhưng khoảng giữa hai lời gọi thì không. Lab J9: 3.168–3.861 lần tạo cho 2.000 khóa, so với đúng 2.000 lần khi dùng `computeIfAbsent` ([Concurrency](../core/concurrency.md)).
+
+<span id="synchronized-on-wrong-object"></span>
+
+**Khóa sai đối tượng.** `synchronized` chỉ bảo vệ khi **mọi** thread khóa **cùng một** object ([JLS §17.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.1)). Lab J50, 4 thread mỗi thread tăng biến đếm 1 triệu lần (kết quả đúng: 4.000.000):
+
+| Khóa trên | Kết quả |
+|---|---|
+| `new Object()` tạo mới mỗi lần | **3.070.875** |
+| Một field `Integer` rồi `boxed++` trong khối khóa | **2.697.490** |
+| Method `synchronized` của 4 instance `Worker` khác nhau (mỗi thread một instance), cùng tăng một biến `static` | **3.114.051** |
+| Một `static final Object LOCK` dùng chung | **4.000.000** |
+
+Dòng thứ hai bất ngờ nhất: `boxed++` tạo một `Integer` **mới** và gán lại field, nên mỗi lần tăng, thread sau khóa trên một object khác thread trước. Đặc tả còn cấm đồng bộ trên các lớp value-based như `Integer` ([value-based classes](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/doc-files/ValueBased.html)). Dòng thứ ba là lỗi kinh điển: `synchronized` trên method instance khóa `this`, nên bốn instance là bốn khóa riêng cho một biến dùng chung.
+
+!!! warning "Dễ nhầm"
+    "Đã có `synchronized` thì an toàn". Lab J50 cho thấy ba cách viết có `synchronized` vẫn mất từ 22% tới 33% số lần tăng. Câu hỏi đúng không phải "có khóa không", mà là "mọi thread có khóa **cùng một object** khi chạm vào **cùng dữ liệu** không". Khóa nên là một field `private final` không bao giờ gán lại; hoặc dùng `AtomicLong`, `LongAdder` ([Concurrency nâng cao](../core/concurrency_advanced.md)).
+
+<span id="13-jpa-anti-patterns"></span>
+<span id="lazyinitializationexception-in-wrong-context"></span>
+<span id="n1-in-loop"></span>
+
+## 13. Anti-pattern với JPA
+
+**N+1.** Nạp danh sách đơn hàng rồi đọc khách hàng của từng đơn trong vòng lặp. Lab J12: 100 đơn thuộc 100 khách hàng sinh **101** câu SQL; `join fetch` còn 1 câu, batch fetch 25 còn 5 câu ([JPA & Hibernate §4](../data/jpa_hibernate.md)).
+
+**Sửa `LazyInitializationException` sai chỗ.** Lỗi này báo quan hệ LAZY được đọc khi session đã đóng. Hai cách "sửa" hay gặp đều tạo vấn đề lớn hơn: đổi quan hệ thành `EAGER` (mọi truy vấn đều nạp quan hệ, kể cả khi không cần, và N+1 chuyển sang chỗ khác), hoặc dựa vào Open EntityManager in View (Spring Boot bật mặc định cho ứng dụng web), làm truy vấn lười chạy cả lúc render view, ngoài service, và giữ kết nối DB suốt request ([Spring Data JPA](../data/spring_data_jpa.md)). Sửa đúng là nạp đủ dữ liệu **trong** service (`join fetch`, entity graph, projection DTO), và cân nhắc tắt `spring.jpa.open-in-view`.
+
+**Gọi `save()` cho entity đang được quản lý**, và `deleteAll()` cho bảng lớn (lab J28: 101 câu SQL cho 100 dòng): xem [Spring Data JPA](../data/spring_data_jpa.md) và [Enterprise patterns §3](patterns_enterprise.md).
+
+<span id="tong-hop-anti-patterns"></span>
+
+## 14. Tổng hợp: sửa cái nào trước
+
+| Anti-pattern | Thiệt hại khi xảy ra | Số đo | Ưu tiên |
+|---|---|---|---|
+| Khóa sai đối tượng, kiểm rồi làm | Dữ liệu sai, khó tái hiện | Lab J50: mất 22–33%; lab J9: tạo trùng | Cao |
+| Nuốt exception | Lỗi gốc biến mất, debug sai hướng | Lab J50: NPE không có cause; lab J25: 0 lần báo lỗi | Cao |
+| N+1, EAGER, Open EntityManager in View | Chậm theo lượng dữ liệu, cạn kết nối | Lab J12: 101 câu | Cao với màn hình nhiều dữ liệu |
+| Lộ trạng thái bên trong | Quy tắc bị vượt qua | Lab J31 | Trung bình |
+| Primitive obsession (tiền bằng `double`) | Tính tiền sai | Lab J21 (`BigDecimal` scale) | Cao với tiền |
+| Nối chuỗi trong vòng lặp | Chậm, cấp phát lớn | Lab J20: 801,8 MB | Thấp tới trung bình |
+| Singleton tự viết, service locator | Khó test, trạng thái rò giữa test | Lab J46 | Trung bình |
+| God object, anemic model, magic number | Chi phí bảo trì tăng dần | Không đo được bằng lab | Sửa dần khi chạm vào |
+| Tối ưu sớm | Code phức tạp không vì lý do gì | Không đo được bằng lab | Không thêm mới |
+
+## 15. Vì sao những cách này cứ lặp lại
+
+| Cách làm | Vì sao trông hợp lý | Vì sao có hại |
+|---|---|---|
+| `catch` rồi trả `null` | Chương trình "không chết" | Lỗi chuyển thành NPE ở chỗ khác, mất cause (lab J50) |
+| `synchronized` trên method | Một từ khóa, trông an toàn | Khóa `this`, không bảo vệ dữ liệu dùng chung giữa các instance (lab J50) |
+| Khóa trên field đang đổi | "Khóa đúng biến mình sửa" | Mỗi lần gán lại là một khóa khác (lab J50) |
+| `EAGER` để hết `LazyInitializationException` | Lỗi biến mất ngay | Nạp thừa mọi nơi, N+1 chuyển chỗ |
+| Getter trả field | Ngắn, IDE sinh sẵn | Bên ngoài sửa trạng thái (lab J31) |
+| `s += x` trong vòng lặp | Đọc dễ | Chi phí tăng theo bình phương (lab J20) |
+
+<span id="ghi-chu"></span>
+
+## 16. Tự giải thích theo Feynman
+
+1. Anti-pattern khác lỗi thông thường ở đâu? Vì sao nó khó bị phát hiện?
+2. Trong lab J50, vì sao `synchronized (boxed) { boxed++; }` mất nhiều lần tăng nhất?
+3. Vì sao bốn instance `Worker` có method `synchronized` vẫn mất số lần tăng?
+4. Một method bắt `Exception` rồi trả `null`. Người debug thấy lỗi gì, ở đâu, và thiếu thông tin gì? Dùng kết quả lab J50.
+5. Vì sao đổi quan hệ sang `EAGER` không phải cách sửa đúng cho `LazyInitializationException`?
+6. **Dự đoán (chưa chạy trong lab):** chạy lại dòng "một `static final Object LOCK`" của lab J50, nhưng thay bằng `AtomicInteger.incrementAndGet()` không khóa. Kết quả và thời gian thay đổi thế nào?
+7. **Phát biểu sai:** "Field `private final List<Line> lines` thì không ai sửa được danh sách dòng". Sửa lại bằng số đo.
+8. **Đổi một dữ kiện:** trong lab J50, field `boxed` đổi thành `static final AtomicInteger`, và khối khóa thành `synchronized (boxed) { boxed.incrementAndGet(); }`. Kết quả còn mất lần tăng không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §12 · câu 3 → §12 · câu 4 → §7 · câu 5 → §13 · câu 6 → §12 · câu 7 → §10 · câu 8 → §12.
+
+??? note "Đáp án"
+    1. Lỗi thông thường thì sai ngay, còn anti-pattern trông hợp lý, biên dịch được và qua test đơn giản. Hậu quả chỉ lộ khi tải tăng, dữ liệu lớn hay nhiều người cùng sửa, nên thường bị lặp lại.
+    2. `boxed++` tạo một `Integer` mới rồi gán lại field. Thread đang chờ khóa object cũ, khi vào được thì field đã trỏ tới object khác, và thread khác có thể đang khóa object mới. Hai thread ở trong khối khóa cùng lúc (lab J50: 2.697.490 trên 4.000.000).
+    3. `synchronized` trên method instance khóa `this`. Bốn instance là bốn khóa riêng, nên bốn thread không chặn nhau khi cùng tăng biến `static` (lab J50: 3.114.051).
+    4. Người debug thấy `NullPointerException` ở bên gọi, tại dòng dùng kết quả, với `cause` = `null`. Thiếu hoàn toàn lỗi gốc (mất kết nối DB) và stack trace của nó (lab J50).
+    5. `EAGER` làm mọi truy vấn nạp quan hệ, kể cả khi không cần, nên tốn thêm truy vấn hay join ở khắp nơi, và N+1 chỉ chuyển chỗ. Lỗi thật là nạp dữ liệu ngoài phạm vi session; sửa bằng cách nạp đủ trong service (`join fetch`, entity graph, projection).
+    6. Kết quả vẫn đúng 4.000.000, vì `incrementAndGet` nguyên tử. Thời gian thường nhanh hơn khối `synchronized` khi tranh chấp vừa phải, và khi nhiều thread cùng tăng thì `LongAdder` còn nhanh hơn. (Suy luận từ lab J9 trong [Concurrency nâng cao](../core/concurrency_advanced.md), vốn đo `AtomicLong`, `LongAdder` và `synchronized`; lab J50 chưa chạy biến thể này.)
+    7. `private` chỉ ngăn truy cập tên field, `final` chỉ ngăn gán lại field. Getter trả thẳng list thì bên ngoài vẫn sửa được object list. Lab J31: `add` qua getter làm số dòng thành 2. Trả `List.copyOf(lines)`.
+    8. Không mất. Field `final` không bao giờ trỏ tới object khác, nên mọi thread khóa cùng một object; `incrementAndGet` lại nguyên tử sẵn, nên khối khóa thậm chí là thừa. (Suy luận từ cơ chế ở §12; lab chưa chạy biến thể này.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện (khóa trên object nào, field có `final` không, trả `null` hay ném lại) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 17. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r30`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J50
 ```
 
----
+`AntiLab` chạy 4 thread, mỗi thread tăng biến đếm 1 triệu lần với từng cách khóa, trong container 4 CPU. Số lần mất thay đổi theo từng lần chạy, nên chỉ đọc theo hướng: ba cách khóa sai ra ít hơn 4.000.000, khóa dùng chung ra đúng 4.000.000.
 
-## 2. Anemic Domain Model
+Tự thử thêm (chưa chạy trong lab): câu 6 và câu 8; biên dịch `AntiLab` với `-g` để thông báo NPE hiện tên biến thay vì `<local9>`.
 
-### What
-Domain objects chỉ có getters/setters — không có behavior. Business logic nằm hết ở Service layer.
+!!! note "Java 11 khác gì"
+    Mọi anti-pattern ở đây tồn tại y hệt trên Java 11, và các cơ chế (khóa, boxing, nuốt exception, N+1) không đổi. Hai khác biệt nhỏ: thông báo NPE chi tiết (như dòng `Cannot invoke "String.length()"...` ở §7, [JEP 358](https://openjdk.org/jeps/358)) không có trên JDK 11, vốn chỉ in `java.lang.NullPointerException` ([Exceptions](../core/exceptions.md), lab J0); record cho value object ở §4 cần Java 16, nên trên Java 11 dùng lớp `final` bất biến.
 
-> 💡 **Giải thích dễ hiểu — dữ liệu là hồ sơ, behavior là người giữ quy tắc:**
-> Nếu mọi service đều tự kiểm tra trạng thái rồi gọi setter, invariant dễ bị lặp và bỏ sót. Rich domain đặt `pay()`/`cancel()` cạnh state mà chúng bảo vệ. Tuy nhiên với CRUD/reporting đơn giản, DTO hoặc entity ít behavior không mặc định là sai; đừng nhồi orchestration, I/O hay logic tích hợp vào entity chỉ để tránh nhãn “anemic”.
+## 18. Học tiếp
 
-### Dấu hiệu
-```java
-// ❌ Anemic — chỉ là data container
-@Entity
-class Order {
-    private String id;
-    private String status;  // "PENDING", "PAID", "CANCELLED"
-    private BigDecimal total;
-    private List<OrderItem> items;
-
-    // Just getters and setters — no behavior
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
-    // ...
-}
-
-// Business logic bị "leak" vào service
-@Service
-class OrderService {
-    void pay(String orderId, String paymentId) {
-        Order order = repo.findById(orderId).orElseThrow();
-
-        // ❌ Domain logic in service layer
-        if (!"PENDING".equals(order.getStatus())) {
-            throw new IllegalStateException("Can only pay pending orders");
-        }
-        if (order.getTotal().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalStateException("Order total must be positive");
-        }
-        order.setStatus("PAID");
-        order.setPaymentId(paymentId);
-        order.setPaidAt(Instant.now());
-        repo.save(order);
-    }
-
-    void cancel(String orderId) {
-        Order order = repo.findById(orderId).orElseThrow();
-        // Same logic duplicated across services!
-        if ("CANCELLED".equals(order.getStatus()) || "SHIPPED".equals(order.getStatus())) {
-            throw new IllegalStateException("Cannot cancel");
-        }
-        order.setStatus("CANCELLED");
-        repo.save(order);
-    }
-}
-```
-
-### Refactor — Rich Domain Model
-```java
-// ✅ Rich domain model — behavior in entity
-@Entity
-class Order {
-    private String id;
-    private OrderStatus status;  // enum, not String
-    private BigDecimal total;
-
-    // Business rules LIVE in the domain object
-    void pay(String paymentId) {
-        if (status != OrderStatus.PENDING)
-            throw new IllegalStateException("Can only pay PENDING orders, current: " + status);
-        this.status = OrderStatus.PAID;
-        this.paymentId = paymentId;
-        this.paidAt = Instant.now();
-    }
-
-    void cancel(String reason) {
-        if (status == OrderStatus.SHIPPED || status == OrderStatus.DELIVERED)
-            throw new IllegalStateException("Cannot cancel " + status + " order");
-        if (status == OrderStatus.CANCELLED)
-            throw new IllegalStateException("Already cancelled");
-        this.status = OrderStatus.CANCELLED;
-        this.cancelReason = reason;
-    }
-
-    boolean isPaid() { return status == OrderStatus.PAID; }
-    boolean canBeCancelled() { return status == OrderStatus.PENDING || status == OrderStatus.PAID; }
-}
-
-// Service chỉ orchestrate — không chứa business logic
-@Service
-class OrderService {
-    void pay(String orderId, String paymentId) {
-        Order order = repo.findById(orderId).orElseThrow();
-        order.pay(paymentId);  // business logic in domain
-        repo.save(order);
-    }
-}
-```
-
----
-
-## 3. Primitive Obsession
-
-### What
-Dùng primitives (String, int, long) cho các domain concepts có ý nghĩa riêng.
-
-> 💡 **Giải thích dễ hiểu — cùng là String nhưng không cùng đơn vị:**
-> Email, AccountId và Currency đều có thể lưu bằng chuỗi, nhưng quy tắc và ý nghĩa khác nhau. Value Object đóng gói validation/normalization và để compiler chặn việc đảo `fromAccountId` với `toAccountId` nếu chúng là type khác nhau. Không cần bọc mọi `String`; chỉ tạo type khi khái niệm có invariant, hành vi hoặc nguy cơ nhầm đáng kể.
-
-### Dấu hiệu
-```java
-// ❌ Primitive Obsession
-class User {
-    String email;          // any string?
-    String phoneNumber;    // format validated where?
-    String countryCode;    // ISO 3166? which format?
-    int age;               // negative? 200?
-    String currency;       // USD? EUR? validated?
-}
-
-void transfer(String fromAccountId, String toAccountId, BigDecimal amount, String currency) {
-    // Which string is which? Easy to swap by accident
-    bankService.transfer(toAccountId, fromAccountId, amount, currency); // BUG — swapped!
-}
-```
-
-### Refactor — Value Objects
-```java
-// ✅ Value Objects — records (Java 16+)
-record Email(String value) {
-    Email {
-        Objects.requireNonNull(value);
-        if (!value.matches("^[\\w.+-]+@[\\w-]+\\.[\\w.]+$"))
-            throw new IllegalArgumentException("Invalid email: " + value);
-        value = value.toLowerCase().strip();  // normalize
-    }
-    @Override public String toString() { return value; }
-}
-
-record PhoneNumber(String countryCode, String number) {
-    PhoneNumber {
-        if (!countryCode.matches("\\+\\d{1,3}")) throw new IllegalArgumentException("Invalid country code");
-        if (!number.matches("\\d{7,15}")) throw new IllegalArgumentException("Invalid phone number");
-    }
-    String toE164() { return countryCode + number; }
-}
-
-record Money(BigDecimal amount, Currency currency) {
-    Money {
-        Objects.requireNonNull(amount);
-        Objects.requireNonNull(currency);
-        if (amount.scale() > currency.getDefaultFractionDigits())
-            throw new IllegalArgumentException("Too many decimal places for " + currency);
-    }
-    Money add(Money other) {
-        if (!currency.equals(other.currency)) throw new IllegalArgumentException("Currency mismatch");
-        return new Money(amount.add(other.amount), currency);
-    }
-    boolean isNegative() { return amount.compareTo(BigDecimal.ZERO) < 0; }
-}
-
-record AccountId(String value) {
-    AccountId {
-        if (!value.matches("ACC-[A-Z0-9]{8}")) throw new IllegalArgumentException("Invalid account ID");
-    }
-}
-
-// Now method signature is self-documenting and type-safe
-void transfer(AccountId from, AccountId to, Money amount) {
-    // transfer(to, from, amount) — compiler catches swap!
-}
-```
-
----
-
-## 4. Service Locator
-
-### What
-Dùng global registry để "pull" dependencies thay vì nhận qua constructor (DI).
-
-> 💡 **Giải thích dễ hiểu — Service Locator giấu danh sách nguyên liệu trong lúc nấu:**
-> Nhìn constructor không biết class cần repository hay gateway nào; thiếu đăng ký chỉ nổ ở runtime và test phải dựng global registry đúng thứ tự. Constructor injection đưa danh sách dependency lên “nhãn hộp”, giúp object luôn được tạo ở trạng thái hợp lệ. Locator vẫn có chỗ ở composition root/framework internals, nhưng không nên rò vào business code.
-
-### Dấu hiệu
-```java
-// ❌ Service Locator — hidden dependencies
-class OrderService {
-    void placeOrder(PlaceOrderCmd cmd) {
-        // Dependencies hidden, not declared in constructor
-        UserRepository userRepo = ServiceLocator.get(UserRepository.class);
-        InventoryService inventory = ServiceLocator.get(InventoryService.class);
-        PaymentGateway payment = ServiceLocator.get(PaymentGateway.class);
-
-        // Hard to test — must configure ServiceLocator in tests
-        // Hard to see what this class needs at a glance
-        // Runtime error if service not registered (not compile-time)
-    }
-}
-```
-
-### Refactor — Constructor Injection
-```java
-// ✅ Explicit Dependencies via Constructor Injection
-@Service
-class OrderService {
-    private final UserRepository userRepo;
-    private final InventoryService inventory;
-    private final PaymentGateway payment;
-
-    // Dependencies visible, testable, immutable
-    OrderService(UserRepository userRepo, InventoryService inventory, PaymentGateway payment) {
-        this.userRepo = Objects.requireNonNull(userRepo);
-        this.inventory = Objects.requireNonNull(inventory);
-        this.payment = Objects.requireNonNull(payment);
-    }
-
-    // In tests — just pass mocks
-}
-
-// Test
-@Test
-void placeOrder_deductsInventory() {
-    UserRepository mockRepo = mock(UserRepository.class);
-    InventoryService mockInventory = mock(InventoryService.class);
-    PaymentGateway mockPayment = mock(PaymentGateway.class);
-
-    OrderService service = new OrderService(mockRepo, mockInventory, mockPayment);
-    // test...
-}
-```
-
----
-
-## 5. Singleton Overuse
-
-### What
-Mọi service/util đều là Singleton → global mutable state, hidden coupling, thread-safety issues.
-
-> 💡 **Giải thích dễ hiểu — một instance không đồng nghĩa an toàn cho nhiều người:**
-> Spring singleton được inject giải quyết khả năng nhìn thấy dependency và hỗ trợ test tốt hơn `getInstance()`, nhưng mọi request vẫn dùng chung đúng object đó. Nếu bean giữ mutable request state trong field, race condition vẫn xảy ra. Singleton service nên stateless hoặc bảo vệ state bằng cấu trúc concurrent/lock và có lifecycle dọn tài nguyên rõ ràng.
-
-### Dấu hiệu
-```java
-// ❌ Singleton với mutable state
-class UserCache {
-    private static UserCache instance;
-    private Map<String, User> cache = new HashMap<>();  // NOT thread-safe!
-
-    public static UserCache getInstance() {
-        if (instance == null) instance = new UserCache();  // race condition!
-        return instance;
-    }
-
-    public void put(String id, User user) { cache.put(id, user); }
-    public User get(String id) { return cache.get(id); }
-}
-
-// ❌ Usage — hidden global state
-class OrderService {
-    void process(Order o) {
-        User user = UserCache.getInstance().get(o.getUserId()); // hidden dependency
-    }
-}
-```
-
-### Problems
-- **Thread safety**: `HashMap` không thread-safe → data race, mất update hoặc trạng thái không nhất quán
-- **Test isolation**: Global state leaks between tests
-- **Hidden coupling**: Class doesn't declare its dependency
-- **Memory leaks**: Never cleared if cached objects hold resources
-
-### Refactor
-```java
-// ✅ Spring-managed bean (Singleton scope by default, but injectable)
-@Service
-class UserCacheService {
-    private final Cache<String, User> cache = Caffeine.newBuilder()
-        .maximumSize(10_000)
-        .expireAfterWrite(Duration.ofMinutes(10))
-        .build();
-
-    public Optional<User> get(String id) { return Optional.ofNullable(cache.getIfPresent(id)); }
-    public void put(String id, User user) { cache.put(id, user); }
-    public void evict(String id) { cache.invalidate(id); }
-}
-
-// ✅ Explicit dependency
-@Service
-class OrderService {
-    private final UserCacheService userCache;
-    OrderService(UserCacheService userCache) { this.userCache = userCache; }
-}
-
-// ✅ In tests — inject mock
-@Test void process_usesCache() {
-    UserCacheService mockCache = mock(UserCacheService.class);
-    when(mockCache.get("u1")).thenReturn(Optional.of(testUser));
-    new OrderService(mockCache).process(testOrder);
-}
-```
-
----
-
-## 6. Magic Numbers & Magic Strings
-
-### Dấu hiệu
-```java
-// ❌ Magic numbers — what does 86400, 3, "ACTIVE" mean?
-if (Duration.between(createdAt, now).getSeconds() > 86400) { ... }
-if (retryCount >= 3) { ... }
-if ("ACTIVE".equals(user.getStatus())) { ... }
-if (user.getRole() == 2) { ... }  // 2 = ADMIN? MANAGER?
-
-// ❌ Magic string query
-String query = "SELECT * FROM users WHERE status = 'ACT' AND role_id = 4";
-```
-
-### Refactor
-```java
-// ✅ Named constants
-private static final Duration SESSION_EXPIRY = Duration.ofDays(1);
-private static final int MAX_RETRY_ATTEMPTS = 3;
-
-// ✅ Enums
-enum UserStatus { ACTIVE, INACTIVE, BANNED }
-enum UserRole { USER, MANAGER, ADMIN }
-
-if (Duration.between(createdAt, now).compareTo(SESSION_EXPIRY) > 0) { ... }
-if (retryCount >= MAX_RETRY_ATTEMPTS) { ... }
-if (user.getStatus() == UserStatus.ACTIVE) { ... }  // type-safe, autocomplete
-if (user.getRole() == UserRole.ADMIN) { ... }
-```
-
----
-
-## 7. Exception Swallowing
-
-### Dấu hiệu
-```java
-// ❌ Swallowing — silent failure
-try {
-    processPayment(order);
-} catch (Exception e) {
-    // say nothing, do nothing
-}
-
-// ❌ Meaningless catch-all
-try {
-    riskOperation();
-} catch (Exception e) {
-    return null;  // caller has no idea something went wrong
-}
-
-// ❌ Log and ignore
-try {
-    sendEmail(user);
-} catch (EmailException e) {
-    log.error("Email failed");  // no stack trace, no rethrow
-}
-```
-
-### Refactor
-```java
-// ✅ Handle specifically or rethrow
-try {
-    processPayment(order);
-} catch (InsufficientFundsException e) {
-    // Expected — handle gracefully
-    notifyUser(order.getUserId(), "Payment failed: insufficient funds");
-    order.markFailed("INSUFFICIENT_FUNDS");
-} catch (PaymentGatewayException e) {
-    // Unexpected — rethrow with context
-    throw new OrderProcessingException("Payment gateway error for order " + order.getId(), e);
-}
-
-// ✅ Log with full context
-try {
-    sendEmail(user);
-} catch (EmailException e) {
-    log.error("Failed to send email to user {} ({}): {}", user.getId(), user.getEmail(), e.getMessage(), e);
-    // Decide: rethrow? schedule retry? mark as failed?
-    emailRetryQueue.add(new EmailTask(user, EmailType.WELCOME));
-}
-```
-
-> 💡 **Giải thích dễ hiểu — catch phải đưa ra một quyết định:**
-> Sau khi bắt exception, code cần phục hồi, chuyển thành lỗi có nghĩa hơn, retry/compensate hoặc ghi nhận rồi kết thúc có chủ đích. Catch rỗng hay `return null` xóa tín hiệu thất bại; “log rồi throw” ở nhiều tầng lại tạo log trùng. Thường nên log một lần tại boundary có đủ context và luôn giữ exception gốc làm `cause`.
-
----
-
-## 8. Null Overuse (Null as Sentinel)
-
-> 💡 **Giải thích dễ hiểu — một giá trị `null` đang phải đóng quá nhiều vai:**
-> `null` có thể nghĩa không tìm thấy, chưa tải, không áp dụng hoặc lỗi — caller phải đoán. `Optional` phù hợp cho kết quả có thể vắng mặt; sealed result phù hợp khi có nhiều outcome mang dữ liệu khác nhau. Không nên dùng `Optional` cho mọi field/parameter hoặc che lỗi lập trình đáng lẽ phải fail fast.
-
-### Dấu hiệu
-```java
-// ❌ null as "not found", "optional", "error", "default"
-User findUser(String id) {
-    // returns null if not found
-    return db.queryForObject("SELECT * FROM users WHERE id = ?", ..., id);
-}
-
-// Caller must remember to null-check (and often forgets)
-User user = findUser(id);
-String name = user.getName(); // NullPointerException!
-
-// ❌ null as boolean flag
-String getDiscountCode(Order o) {
-    return o.isPremium() ? "PREMIUM20" : null;  // null = no discount?
-}
-```
-
-### Refactor
-```java
-// ✅ Optional for "may not exist"
-Optional<User> findUser(String id) {
-    return Optional.ofNullable(db.queryForObject("...", ..., id));
-}
-
-// Caller must explicitly handle both cases
-findUser(id)
-    .map(User::getName)
-    .ifPresentOrElse(
-        name -> display(name),
-        () -> display("Guest")
-    );
-
-// Or throw with clear semantics
-User user = findUser(id)
-    .orElseThrow(() -> new UserNotFoundException("User not found: " + id));
-
-// ✅ Sealed types for result
-sealed interface FindResult<T> permits FindResult.Found, FindResult.NotFound {}
-record Found<T>(T value) implements FindResult<T> {}
-record NotFound<T>(String reason) implements FindResult<T> {}
-
-FindResult<User> result = userRepo.find(id);
-switch (result) {
-    case Found(User u) -> display(u);
-    case NotFound(String r) -> log.warn("Not found: {}", r);
-}
-```
-
----
-
-## 9. Premature Optimization Anti-patterns
-
-> 💡 **Giải thích dễ hiểu — tối ưu trước khi đo giống mở thêm quầy ở nơi chưa có hàng chờ:**
-> Cache, thread và distributed read model đều thêm invalidation, đồng bộ và vận hành. Hãy đo profile/latency/load trước, xác định bottleneck rồi tối ưu với tiêu chí kiểm chứng. Với Java 21+, virtual thread per task hợp cho I/O-bound concurrency, nhưng vẫn phải giới hạn database connection, API rate và queue; tạo platform thread không giới hạn như ví dụ dưới vẫn nguy hiểm.
-
-### Over-caching
-```java
-// ❌ Cache everything — cache invalidation is the hard problem
-@Cacheable("users")  // cached forever? cleared when?
-User findUser(String id) { ... }
-
-@CacheEvict("users") // but what if other things also modify users?
-void updateUser(User u) { ... }
-
-// ✅ Cache only hot, read-heavy, stable data
-// ✅ Set explicit TTL
-// ✅ Measure before caching — profile first
-```
-
-### Premature Multi-threading
-```java
-// ❌ Thread per request — exhausts memory
-void handleRequest(Request req) {
-    new Thread(() -> process(req)).start();  // unbounded threads!
-}
-
-// ✅ Thread pool with bounded queue
-ExecutorService pool = new ThreadPoolExecutor(
-    4, 16, 60, SECONDS,
-    new LinkedBlockingQueue<>(1000),  // bounded
-    new ThreadPoolExecutor.CallerRunsPolicy()  // backpressure
-);
-```
-
----
-
-## 10. Leaky Abstractions
-
-> 💡 **Giải thích dễ hiểu — abstraction bị rò khi caller phải biết hoặc sửa ruột máy:**
-> Trả collection nội bộ khiến caller phá invariant; ném thẳng exception SQL từ domain API cũng làm chi tiết storage rò lên trên. Không abstraction nào che được mọi thứ, nhưng contract nên bảo vệ phần state và quyết định mà nó hứa quản lý. Unmodifiable view chỉ chặn sửa qua view, còn defensive copy tạo snapshot cấu trúc độc lập.
-
-### Returning Internal Collections (defensive copy missing)
-```java
-// ❌ Expose internal mutable collection
-class Order {
-    private List<OrderItem> items = new ArrayList<>();
-    public List<OrderItem> getItems() { return items; }  // caller can mutate!
-}
-
-Order o = new Order();
-o.getItems().clear();  // corrupted order!
-o.getItems().add(maliciousItem);
-```
-
-### Refactor
-```java
-class Order {
-    private final List<OrderItem> items = new ArrayList<>();
-
-    // Option 1: unmodifiable view
-    public List<OrderItem> getItems() { return Collections.unmodifiableList(items); }
-
-    // Option 2: defensive copy
-    public List<OrderItem> getItems() { return new ArrayList<>(items); }
-
-    // Option 3: expose only meaningful operations
-    public void addItem(OrderItem item) { ... }
-    public void removeItem(String itemId) { ... }
-    public int itemCount() { return items.size(); }
-    public BigDecimal total() { return items.stream().map(OrderItem::price).reduce(BigDecimal.ZERO, BigDecimal::add); }
-}
-```
-
----
-
-## 11. String Building Anti-patterns
-
-### String Concatenation in Loop
-```java
-// ❌ O(n²) — creates new String object every iteration
-String result = "";
-for (String s : largeList) {
-    result += s + ", ";  // new String every time!
-}
-
-// ✅ StringBuilder
-StringBuilder sb = new StringBuilder(largeList.size() * 20); // capacity hint
-for (String s : largeList) {
-    sb.append(s).append(", ");
-}
-String result = sb.toString();
-
-// ✅ Or Stream
-String result = String.join(", ", largeList);
-// Or
-String result = largeList.stream().collect(Collectors.joining(", "));
-```
-
----
-
-## 12. Concurrent Anti-patterns
-
-> 💡 **Giải thích dễ hiểu — thread-safe từng lệnh chưa chắc thread-safe cả câu:**
-> `containsKey` và `put` có thể đều an toàn riêng lẻ nhưng khoảng giữa chúng vẫn cho thread khác chen vào. Cần operation nguyên tử như `computeIfAbsent` hoặc cùng một lock bao toàn bộ invariant. Lock cũng chỉ phối hợp khi mọi participant dùng **cùng object khóa**; hai lock khác nhau không bảo vệ cùng state.
-
-### Non-atomic Check-then-Act
-```java
-// ❌ Race condition — check and act are NOT atomic
-if (!map.containsKey(key)) {      // Thread A checks → true
-    map.put(key, createValue());   // Thread B also checks → true, both put!
-}
-
-// ✅ Atomic operation
-map.computeIfAbsent(key, k -> createValue());  // atomic in ConcurrentHashMap
-
-// ❌ Non-atomic compound operation
-long current = counter.get();
-counter.set(current + 1);  // race between get and set!
-
-// ✅ Atomic update
-counter.incrementAndGet();
-counter.getAndAdd(delta);
-counter.updateAndGet(n -> n + delta);
-```
-
-### Synchronized on Wrong Object
-```java
-// ❌ Synchronizing on local/non-shared object
-void addItem(Item item) {
-    String key = item.getType();
-    synchronized (key) {  // String interning may share, but not guaranteed!
-        items.add(item);   // different callers may sync on different String instances
-    }
-}
-
-// ❌ Synchronizing on 'this' when multiple instances exist
-class Counter {
-    private int count;
-    synchronized void increment() { count++; }  // ok if single instance, dangerous if confused
-}
-
-// ✅ Explicit lock object or AtomicInteger
-class BetterCounter {
-    private final AtomicInteger count = new AtomicInteger();
-    void increment() { count.incrementAndGet(); }
-
-    // Or if complex logic:
-    private final Object lock = new Object();
-    void complexOperation() { synchronized (lock) { /* ... */ } }
-}
-```
-
----
-
-## 13. JPA Anti-patterns
-
-> 💡 **Giải thích dễ hiểu — ORM không xóa ranh giới transaction hay số câu SQL:**
-> Lazy proxy cần persistence context còn mở; đưa entity ra ngoài transaction rồi chạm collection có thể lỗi. N+1 lại âm thầm chạy được nhưng phát một query cha cộng N query con. Hãy thiết kế query/fetch plan theo dữ liệu use case cần, map DTO trong boundary và đo SQL thay vì chữa mọi nơi bằng `EAGER`.
-
-### LazyInitializationException in wrong context
-```java
-// ❌ Load entity, close session, access lazy collection
-@Transactional
-Order findOrder(String id) {
-    return orderRepo.findById(id).orElseThrow();
-}
-
-// Later, OUTSIDE transaction:
-Order order = orderService.findOrder(id);
-int count = order.getItems().size();  // LazyInitializationException!
-
-// ✅ Load what you need in the transaction
-@Transactional
-OrderDTO findOrder(String id) {
-    Order order = orderRepo.findByIdWithItems(id);  // JOIN FETCH
-    return OrderMapper.toDTO(order);  // convert before leaving transaction
-}
-```
-
-### N+1 in loop
-```java
-// ❌ N+1 — 1 query for list + N queries for each item's lazy collection
-List<Order> orders = orderRepo.findAll();  // 1 query
-for (Order o : orders) {
-    int count = o.getItems().size();  // N queries!
-}
-
-// ✅ JOIN FETCH
-List<Order> orders = em.createQuery(
-    "SELECT DISTINCT o FROM Order o JOIN FETCH o.items", Order.class).getResultList();
-```
-
----
-
-## Tổng hợp Anti-patterns
-
-| Anti-pattern | Vấn đề | Refactor |
-|-------------|--------|----------|
-| God Object | Quá nhiều trách nhiệm | Tách thành services nhỏ |
-| Anemic Domain | Logic không ở domain | Đưa behavior vào entities |
-| Primitive Obsession | String/int cho domain concepts | Value Objects (Records) |
-| Service Locator | Hidden dependencies | Constructor Injection |
-| Singleton Overuse | Global mutable state | Spring-managed beans |
-| Magic Numbers | Khó đọc, không rõ nghĩa | Constants, Enums |
-| Exception Swallowing | Silent failures | Handle or rethrow with context |
-| Null Overuse | NullPointerException | Optional, Sealed types |
-| Leaky Abstraction | Mutable internal state exposed | Defensive copy, unmodifiable |
-| String Concat in Loop | O(n²) performance | StringBuilder, String.join |
-| Non-atomic Check-then-Act | Race conditions | computeIfAbsent, AtomicXxx |
-| N+1 Query | Performance degradation | JOIN FETCH, @BatchSize |
-
----
-
-## Ghi chú
-
-**Nhận biết code smell sớm:**
-- Method > 20 lines → có thể tách
-- Class > 200 lines → có thể tách
-- > 3 tham số method → xem xét Parameter Object / Builder
-- `null` return → dùng `Optional`
-- `instanceof` chain → dùng polymorphism hoặc sealed + switch
-- `static` mutable field → global state smell
-
-> 💡 **Giải thích dễ hiểu — các con số là đèn cảnh báo, không phải luật phạt:**
-> Method 25 dòng có một flow mạch lạc có thể tốt hơn năm method vụn; ba primitive rõ nghĩa có thể tốt hơn Builder. Dùng ngưỡng để dừng lại hỏi về cohesion, tên gọi, testability và tần suất thay đổi, rồi refactor dựa trên bằng chứng. Mục tiêu là giảm rủi ro thay đổi, không tối ưu điểm số “clean code”.
-
-**Refactoring approach:**
-1. Viết test coverage trước khi refactor
-2. Refactor nhỏ từng bước, không bigbang rewrite
-3. Measure performance trước và sau optimization
-4. Code review — anti-patterns thường dễ nhận ra khi có người khác nhìn vào
+- [Enterprise patterns](patterns_enterprise.md): circuit breaker, retry và bulkhead đặt đúng mặc định.
+- [Concurrency](../core/concurrency.md) và [Concurrency nâng cao](../core/concurrency_advanced.md): khóa, atomic và collection đồng thời.
+- [JPA & Hibernate](../data/jpa_hibernate.md): N+1 và proxy nạp lười.
+- [Performance tuning](../core/performance_tuning.md): đo trước khi tối ưu.
