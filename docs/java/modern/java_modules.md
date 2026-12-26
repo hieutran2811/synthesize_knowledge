@@ -1,463 +1,234 @@
 ---
 title: "Java Module System (JPMS) – Java 9+"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: 2026-12-10
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JLS SE 21 §7.7; JEP 200, JEP 261, JEP 282, JEP 403; javac, java, jdeps, jlink JDK 21 (Temurin 21.0.13.1+2); số đo lab J38, J31; khung \"Java 11 khác gì\""
+source_count: 9
 ---
+
 # Java Module System (JPMS) – Java 9+
 
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Encapsulation](../oop/encapsulation.md), [Class loader](../jvm/classloader.md) · Học tiếp: [GraalVM native image](graalvm_native.md), [Build tools](../build/build_tools.md).
 
-## Mục lục
-1. [What & Why – Module System](#1-what-why-module-system)
-2. [module-info.java – Cú pháp](#2-module-infojava-cu-phap)
-3. [Module Types](#3-module-types)
-4. [Services – Loose Coupling](#4-services-loose-coupling)
-5. [Migration từ Classpath](#5-migration-tu-classpath)
-6. [jlink – Custom JRE](#6-jlink-custom-jre)
-7. [Trade-offs & Khi nào dùng](#7-trade-offs-khi-nao-dung)
+**Bài này dành cho ai:** người chưa bao giờ viết `module-info.java`, nhưng gặp `InaccessibleObjectException` khi nâng Java, hoặc muốn làm image Docker nhỏ hơn mà chưa biết bắt đầu từ đâu.
 
----
+**Học xong bạn làm được:**
 
-## 1. What & Why – Module System
+1. Giải thích module giải quyết vấn đề gì của class path, bằng các lỗi đo được trong lab.
+2. Đọc và viết một `module-info.java` với `requires`, `exports`, `opens`, `uses`, `provides`.
+3. Quyết định có nên chuyển ứng dụng sang module không, và dùng `jdeps` + `jlink` để có runtime nhỏ ngay cả khi không chuyển.
 
-### 1.1 Vấn đề trước Java 9
+Đặc tả: [JLS SE 21 §7.7](https://docs.oracle.com/javase/specs/jls/se21/html/jls-7.html#jls-7.7) (khai báo module), [JEP 261](https://openjdk.org/jeps/261) (hệ thống module), [JEP 200](https://openjdk.org/jeps/200) (JDK chia module), [JEP 282](https://openjdk.org/jeps/282) (`jlink`); công cụ [`jdeps`](https://docs.oracle.com/en/java/javase/21/docs/specs/man/jdeps.html), [`jlink`](https://docs.oracle.com/en/java/javase/21/docs/specs/man/jlink.html). Số đo lấy từ lab **J38** (`docs/java/labs/modules/`), lần chạy `t11-lab-2026-12-26-r24`.
 
-> 💡 **Giải thích dễ hiểu — "Module" là gì và vì sao cần nó?**
-> **Module** *(mô-đun — một khối code có tên, đóng gói kèm khai báo rõ nó cần gì và cho ai dùng gì)* nâng cấp cách Java tổ chức code. Trước đây mọi thư viện bị ném chung vào **classpath** *(đường dẫn chứa tất cả class — như một cái sọt to)*, ai cũng với tay vào lấy được mọi thứ, kể cả đồ nội bộ không nên đụng.
-> Ví von: hãy hình dung một **tòa chung cư**. Trước Java 9, tòa nhà không có tường ngăn phòng — ai cũng đi lại khắp nơi, lấy đồ của bất kỳ ai (kể cả phòng kỹ thuật, phòng điện). Module system dựng lại **tường và cửa có khóa**: mỗi căn hộ (module) tự quyết định **cửa nào mở ra ngoài** (`exports`) và **mình cần dùng dịch vụ của căn hộ nào** (`requires`). Đồ đạc bên trong không mở cửa thì người ngoài không đụng được → an toàn, rõ ràng hơn.
+<span id="muc-luc"></span>
+<span id="1-what-why-module-system"></span>
+<span id="11-van-e-truoc-java-9"></span>
 
-```
-Classpath Hell (trước Java 9):
-  - JAR hell: nhiều phiên bản cùng class trên classpath → ClassCastException
-  - No encapsulation at package level: bất kỳ ai cũng dùng được internal APIs
-    (e.g., sun.misc.Unsafe, com.sun.* packages)
-  - Monolithic JDK: phải ship toàn bộ JDK dù app chỉ dùng 10%
-  - Startup time: load toàn bộ classpath
-  - No explicit dependencies: không biết module A cần module B
+## 1. Ba vấn đề của class path
 
-JPMS giải quyết:
-  ✅ Strong encapsulation: chỉ export packages explicitly
-  ✅ Reliable configuration: khai báo dependencies, lỗi lúc startup (không phải runtime)
-  ✅ Scalable platform: jlink tạo custom JRE chỉ với modules cần thiết
-  ✅ Improved security: internal APIs không thể access từ outside
-```
+Trước Java 9, JVM chỉ có một **class path**: một danh sách jar phẳng. Khi cần một lớp, JVM tìm từ jar đầu tới jar cuối và lấy lớp đầu tiên tìm thấy. Ba vấn đề sinh ra từ đó:
 
-### 1.2 Cấu trúc Module
+1. **Thiếu phụ thuộc chỉ lộ ra lúc chạy.** Quên một jar thì ứng dụng vẫn khởi động, rồi ném `NoClassDefFoundError` khi chạy tới đoạn code cần lớp đó.
+2. **Hai jar chứa cùng một package không ai báo.** JVM lấy lớp của jar đứng trước; jar kia bị che. Gọi là **split package**.
+3. **`public` là public với cả thế giới.** Một lớp `public` trong package "nội bộ" (như `sun.misc.Unsafe` của JDK) vẫn dùng được từ mọi nơi, nên thư viện phụ thuộc vào nội bộ của nhau và của JDK.
 
-```
-Module = named unit containing packages + resources + module-info.class
+Module (Java 9, [JEP 261](https://openjdk.org/jeps/261)) biến ba vấn đề đó thành **lỗi lúc biên dịch hoặc lúc khởi động**. JDK cũng tự chia thành khoảng 70 module ([JEP 200](https://openjdk.org/jeps/200)); lab J38 đếm 69 file trong thư mục `jmods` của JDK 21.
 
-my-app/
-├── src/
-│   └── com.example.myapp/           ← module directory (= module name)
-│       ├── module-info.java         ← module descriptor
-│       └── com/example/myapp/
-│           ├── Main.java
-│           ├── service/
-│           │   ├── OrderService.java  ← exported
-│           │   └── OrderRepository.java  ← exported
-│           └── internal/
-│               └── OrderCache.java    ← NOT exported (hidden)
-└── pom.xml / build.gradle
-```
+<span id="12-cau-truc-module"></span>
+<span id="2-module-infojava-cu-phap"></span>
+<span id="21-directives"></span>
+<span id="22-module-directives-summary"></span>
 
----
+## 2. `module-info.java`: một module khai báo gì
 
-## 2. module-info.java – Cú pháp
-
-### 2.1 Directives
+Một module là một nhóm package có tên, kèm file `module-info.java` ở gốc mã nguồn:
 
 ```java
-// src/module-info.java
-module com.example.orderservice {
+module lab.api {
+    exports lab.api;                 // chỉ package này dùng được từ module khác
+}
 
-    // ── requires: declare dependencies ───────────────────────────────────
-    requires java.base;          // implicit (always required)
-    requires java.sql;           // JDK module
-    requires java.logging;
-    requires java.net.http;      // HttpClient (Java 11)
-    requires com.fasterxml.jackson.databind;  // third-party
-    requires com.example.common; // internal module
+module lab.impl {
+    requires lab.api;                // cần module lab.api
+    provides lab.api.Greeter with lab.impl.HelloGreeter;   // cung cấp một service
+}
 
-    // requires transitive: re-export dependency (consumers see it too)
-    requires transitive com.example.model;  // anyone requiring us also gets model
-
-    // requires static: compile-time only, optional at runtime
-    requires static lombok;     // annotation processor, not needed at runtime
-
-    // ── exports: make packages accessible ────────────────────────────────
-    exports com.example.orderservice.api;       // accessible to anyone
-    exports com.example.orderservice.model;
-
-    // exports ... to: qualified export (only to specific modules)
-    exports com.example.orderservice.internal
-        to com.example.orderservice.test,       // only test module
-           com.example.orderfrontend;
-
-    // ── opens: reflection access (needed for frameworks) ─────────────────
-    // Note: exports allows compile-time + runtime API use
-    //       opens allows deep reflection (getDeclaredFields, setAccessible)
-
-    opens com.example.orderservice.model
-        to com.fasterxml.jackson.databind;  // Jackson needs reflection to serialize
-
-    opens com.example.orderservice.config
-        to spring.core, spring.beans;       // Spring DI needs reflection
-
-    // opens without qualifier: open to everyone (legacy migration)
-    opens com.example.orderservice.dto;
-
-    // ── uses: declare service interface usage (ServiceLoader) ────────────
-    uses com.example.orderservice.spi.PaymentProvider;
-
-    // ── provides ... with: declare service implementation ─────────────────
-    provides com.example.orderservice.spi.PaymentProvider
-        with com.example.orderservice.payment.StripePaymentProvider,
-             com.example.orderservice.payment.VNPayProvider;
+module lab.app {
+    requires lab.api;
+    uses lab.api.Greeter;            // dùng service, không cần biết ai cung cấp
 }
 ```
 
-> 💡 **Giải thích dễ hiểu — `exports` khác `opens` ở chỗ nào? (điểm hay nhầm nhất)**
-> Hai từ khóa này đều "mở cửa", nhưng mở ở hai mức khác nhau:
-> - **`exports`** *(xuất khẩu — cho phép dùng API công khai lúc biên dịch và lúc chạy)*: cho người khác **gọi các method/class public** của package. Như cho khách vào **phòng khách** đã dọn dẹp sẵn: họ dùng được những gì bạn bày ra, đúng phép lịch sự.
-> - **`opens`** *(mở toang — cho phép reflection soi cả ruột)*: cho phép **reflection** *(soi sâu — đọc cả field private, gọi `setAccessible`)* thọc vào cả những chỗ private. Như đưa khách **chìa khóa vào tận phòng ngủ, mở cả ngăn kéo**. Framework như Jackson (đọc field để serialize) hay Spring (tiêm dependency vào field private) cần mức này.
-> Vì sao tách ra? Vì bạn thường muốn cho dùng API (exports) nhưng **không** muốn ai cũng lục ruột object của mình (opens). Reflection mạnh nhưng nguy hiểm, nên Java bắt khai báo riêng và thường giới hạn `opens ... to <framework cụ thể>`.
->
-> **`requires transitive`** *(phụ-thuộc lan-truyền)* cũng đáng nhớ: khi module A `requires transitive` module B, thì bất kỳ ai dùng A sẽ **tự động thấy** B luôn mà không cần khai báo lại. Ví von: bạn mượn cái máy in (A), và A đi kèm sẵn giấy + mực (B) — người mượn máy in của bạn dùng luôn được giấy mực, khỏi phải đi xin riêng.
+| Chỉ thị | Nghĩa |
+|---|---|
+| `requires M` | Module này đọc được module M |
+| `requires transitive M` | Ai đọc module này cũng đọc được M (dùng khi API của bạn trả kiểu của M) |
+| `requires static M` | Cần M lúc biên dịch, không bắt buộc lúc chạy (annotation, tính năng tùy chọn) |
+| `exports P` | Lớp `public` trong package P dùng được từ module khác, lúc biên dịch và lúc chạy |
+| `exports P to M` | Chỉ module M được dùng |
+| `opens P` | Cho phép **reflection sâu** (kể cả `private`) vào package P lúc chạy, không mở cho biên dịch |
+| `uses S` / `provides S with I` | Khai báo dùng và cung cấp service, tìm bằng `ServiceLoader` |
 
-### 2.2 Module Directives Summary
+`exports` và `opens` tách nhau có chủ ý: Hibernate hay Jackson cần đọc field `private` của entity/DTO (cần `opens`), nhưng code khác không cần biên dịch dựa vào package đó (không cần `exports`).
 
-```
-requires <module>              depend on module, module not visible to our consumers
-requires transitive <module>   depend on module, also re-export to our consumers
-requires static <module>       compile-time dependency only (annotation processors)
-exports <package>              allow any module to use our package
-exports <package> to <module>  restrict use to specific module(s)
-opens <package>                allow deep reflection from any module
-opens <package> to <module>    allow deep reflection from specific module(s)
-uses <interface>               declare we use this service (ServiceLoader)
-provides <interface> with <class>  declare our implementation of service
+## 3. Module trong lab: ba vấn đề thành lỗi sớm
+
+**Lab J38** dựng ba module như §2 và vài trường hợp sai cố ý:
+
+```text
+module|greeting=hello An|reflect_internal=IllegalAccessException|app_module=lab.app|modules_in_layer=48
 ```
 
----
+| Thử | Kết quả |
+|---|---|
+| `lab.app` tìm `Greeter` qua `ServiceLoader` | `hello An`: tìm thấy bản cài của `lab.impl`, dù `lab.app` không `requires lab.impl` |
+| Reflection vào `lab.api.internal.Secret` (package không `exports`, không `opens`) | `IllegalAccessException` |
+| Biên dịch module `lab.peek` dùng `lab.api.internal.Secret` | `error: package lab.api.internal is not visible` |
+| Biên dịch module `lab.both` `requires` hai module cùng chứa package `lab.shared` | `error: module lab.both reads package lab.shared from both lab.dup1 and lab.dup2` |
+| Chạy một chương trình với cả hai module đó trên module path | `java.lang.LayerInstantiationException: Package lab.shared in both module lab.dup2 and module lab.dup1` |
 
-## 3. Module Types
+So với class path: package nội bộ dùng được, split package không ai báo, thiếu jar chỉ lộ khi chạy tới. Với module, mỗi thứ là một lỗi rõ ràng **trước khi** code nghiệp vụ chạy.
 
-> 💡 **Giải thích dễ hiểu — 3 "hạng công dân" của module:**
-> Khi chuyển code cũ sang thế giới module, không phải mọi JAR đều có "giấy tờ" (`module-info.java`). Java phân 3 loại như 3 tình trạng cư trú:
-> - **Named Module** *(module có tên chính thức)*: có đầy đủ `module-info.java` — công dân chính thức, khai báo rõ cần gì/cho gì, được đóng gói kín (encapsulated).
-> - **Automatic Module** *(module tự-động)*: một JAR cũ chưa có giấy tờ nhưng được đặt lên `--module-path` → Java **tạm cấp cho một cái tên** (suy từ tên file hoặc manifest). Như **thẻ tạm trú**: được coi là module, nhưng "mở toang mọi cửa" (export hết) vì chưa ai khai báo giới hạn.
-> - **Unnamed Module** *(module vô danh)*: JAR cũ nằm trên **classpath** truyền thống — như **người chưa đăng ký hộ khẩu**, gom chung một rọ, thấy được mọi module có tên nhưng module có tên thì (cố ý) không được phép `requires` nó.
-> Đây chính là 3 chặng của **con đường di cư dần dần** (migration path) ghi ở cuối đoạn: bắt đầu ở classpath → dời lên module-path → cuối cùng cấp "giấy tờ" đầy đủ.
+<span id="4-services-loose-coupling"></span>
 
-```java
-// ── 1. Named Module: has module-info.java ─────────────────────────────────
-// Strongly encapsulated, explicit dependencies
-// Created when you add module-info.java
+**Service là cách tách phụ thuộc:** `lab.app` chỉ biết interface `Greeter` trong `lab.api`. Thêm một module cung cấp `Greeter` mới vào module path là đủ để `ServiceLoader` tìm thấy, không phải sửa hay biên dịch lại `lab.app`.
 
-// ── 2. Unnamed Module: JARs on classpath (no module-info) ────────────────
-// Old JARs, legacy code
-// Can access all other unnamed modules
-// Named modules CANNOT require unnamed modules (by design)
-// But unnamed module can read all named modules
+<span id="3-module-types"></span>
 
-// ── 3. Automatic Module: named module from JAR without module-info ────────
-// JAR placed on --module-path (not classpath)
-// Module name derived from JAR filename: jackson-databind-2.15.0.jar → jackson.databind
-//   or from Manifest: Automatic-Module-Name: com.fasterxml.jackson.databind
-// exports ALL its packages (no encapsulation)
-// requires ALL other modules
+## 4. Ba loại module
 
-// ── Migration path ────────────────────────────────────────────────────────
-// Step 1: Keep old JARs on classpath (unnamed modules)
-// Step 2: Move to --module-path (automatic modules)
-// Step 3: Add module-info.java (named modules)
+| Loại | Từ đâu | Đọc được | Mở cho |
+|---|---|---|---|
+| Module có tên | Jar có `module-info.class`, đặt trên module path | Chỉ những gì `requires` | Chỉ những gì `exports`/`opens` |
+| Module tự động (automatic) | Jar **không** có `module-info`, đặt trên module path; tên lấy từ `Automatic-Module-Name` trong manifest hoặc tên file | Mọi module | Mọi package |
+| Module không tên (unnamed) | Mọi thứ trên class path | Mọi module | Mọi package; nhưng module có tên không `requires` được nó |
+
+Module tự động là cây cầu để chuyển dần: thư viện chưa có `module-info` vẫn được module của bạn `requires` theo tên. Một thư viện chưa chia module nên ít nhất khai báo `Automatic-Module-Name` để tên không phụ thuộc vào tên file jar.
+
+!!! warning "Dễ nhầm"
+    "Ứng dụng của tôi không có `module-info.java`, nên module không ảnh hưởng gì." Có ảnh hưởng: code của bạn nằm trong module không tên, nhưng **JDK** là các module có tên và chỉ mở những gì nó `exports`. Đó là lý do reflection vào nội bộ JDK bị chặn từ JDK 17 kể cả với ứng dụng class path (lab J31: `InaccessibleObjectException`, [JEP 403](https://openjdk.org/jeps/403)).
+
+<span id="5-migration-tu-classpath"></span>
+<span id="51-bottom-up-migration-strategy"></span>
+<span id="52-common-issues-fixes"></span>
+<span id="53-maven-gradle-setup"></span>
+
+## 5. Chuyển ứng dụng sang module
+
+Phần lớn ứng dụng Spring Boot hiện nay **vẫn chạy trên class path**, và điều đó hoàn toàn ổn. Nếu muốn chuyển:
+
+- **Từ dưới lên:** chuyển các module lá (không phụ thuộc module nội bộ khác) trước, đặt thư viện chưa chia module trên module path như module tự động.
+- **Lỗi thường gặp:**
+  - Framework cần reflection: thêm `opens` cho package entity, DTO, cấu hình (hoặc `opens ... to` đúng module của framework).
+  - Split package giữa các thư viện cũ (nhiều jar cùng chứa `javax.annotation`, chẳng hạn): phải loại bớt jar, vì module path không cho phép.
+  - Thư viện dùng nội bộ JDK: `--add-opens`/`--add-exports` tạm thời, rồi nâng thư viện.
+- **Maven/Gradle:** đặt `module-info.java` ở `src/main/java`; plugin compiler tự đưa phụ thuộc lên module path khi thấy file này. Test thường chạy với `--patch-module` hoặc trên class path; cấu hình phần này hay là nơi tốn công nhất.
+
+<span id="6-jlink-custom-jre"></span>
+
+## 6. `jdeps` và `jlink`: runtime nhỏ, kể cả khi không dùng module
+
+`jlink` ghép một runtime **chỉ gồm các module cần dùng**. **Lab J38**:
+
+```text
+sizes|app_image_mb=53|base_image_mb=53|jdk_mb=295|image_modules=4
 ```
 
----
+- Image cho ứng dụng 3 module: 53 MB, chứa đúng 4 module (`java.base` và ba module của lab), chạy được ngay (`/tmp/img/bin/java -m lab.app/lab.app.Main` in `hello An`).
+- JDK đầy đủ: 295 MB. Image chỉ có `java.base`: 53 MB.
 
-## 4. Services – Loose Coupling
+Ứng dụng class path cũng dùng được `jlink`: chạy `jdeps --print-module-deps` trên các jar để biết cần module nào của JDK, rồi đưa danh sách đó cho `jlink --add-modules`. Lab J38 chạy `jdeps` trên một lớp dùng `java.sql.Timestamp` và `java.net.http.HttpClient`, kết quả `java.base,java.net.http,java.sql`. Cách này cho image Docker nhỏ mà không phải viết `module-info` nào. Giới hạn cần biết: `jlink` chỉ ghép module có tên, không ghép module tự động (chưa đo trong lab), và runtime thiếu một module mà thư viện cần (qua reflection) chỉ lộ ra lúc chạy, nên phải chạy test trên image đã ghép.
 
-> 💡 **Giải thích dễ hiểu — Service/`ServiceLoader` (SPI) là gì?**
-> **SPI (Service Provider Interface)** *(giao diện nhà-cung-cấp-dịch-vụ)* + **`ServiceLoader`** *(bộ nạp dịch vụ lúc chạy)* cho phép module tiêu dùng chỉ cần biết **một interface** (ví dụ `PaymentProvider`), còn ai cài đặt cụ thể thì tính sau — thậm chí thêm bớt mà **không đụng vào code người tiêu dùng**.
-> Ví von: như **ổ cắm điện tiêu chuẩn** trên tường. Bức tường (consumer) chỉ định nghĩa "hình dạng ổ cắm" (interface). Bạn muốn cắm quạt, sạc điện thoại hay đèn (Stripe, VNPay...) đều được, miễn phích cắm đúng chuẩn. Muốn đổi thiết bị chỉ việc rút cái này cắm cái kia (`provides ... with`), tường không cần sửa gì. `ServiceLoader` chính là người đi **rà xem hiện có những thiết bị nào đang cắm vào** để đưa ra danh sách dùng.
+<span id="7-trade-offs-khi-nao-dung"></span>
+<span id="71-trade-offs"></span>
+<span id="72-khi-nao-dung"></span>
 
-```java
-// Provider interface (in com.example.payment module):
-module com.example.payment {
-    exports com.example.payment.spi;  // export the SPI
-}
+## 7. Khi nào nên dùng module
 
-// SPI interface:
-package com.example.payment.spi;
-public interface PaymentProvider {
-    String name();
-    PaymentResult charge(long amount, String currency, PaymentDetails details);
-}
+| Tình huống | Nên | Vì sao |
+|---|---|---|
+| Viết thư viện dùng chung | Có `module-info`, hoặc ít nhất `Automatic-Module-Name` | Người dùng chọn được module path; ranh giới API rõ |
+| Ứng dụng lớn, nhiều đội, cần chặn phụ thuộc vào nội bộ của nhau | Module, hoặc công cụ kiểm kiến trúc | `exports` là ranh giới trình biên dịch kiểm |
+| Ứng dụng Spring Boot thông thường | Ở lại class path | Ít ma sát với framework dùng reflection; lợi ích nhỏ |
+| Cần image container nhỏ | `jdeps` + `jlink`, không cần chuyển module | Lab J38: 53 so với 295 MB |
+| Native image | Không cần module | GraalVM tự phân tích phần được dùng ([GraalVM](graalvm_native.md)) |
 
-// ── Stripe implementation (separate module) ───────────────────────────────
-module com.example.payment.stripe {
-    requires com.example.payment;
-    requires stripe.java;
-    provides com.example.payment.spi.PaymentProvider
-        with com.example.payment.stripe.StripePaymentProvider;
-    // Does NOT export implementation package! (encapsulated)
-}
+## 8. Vì sao thiết kế như vậy
 
-// ── Consumer module ───────────────────────────────────────────────────────
-module com.example.orderservice {
-    requires com.example.payment;
-    uses com.example.payment.spi.PaymentProvider;  // declares usage
-}
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Phụ thuộc khai báo, kiểm lúc biên dịch và khởi động | JEP 261 | Thiếu module, split package lộ ra sớm (lab J38) | Phải khai báo và giữ đúng `module-info` |
+| `exports` khác `opens` | JLS §7.7 | Cho framework reflection mà không mở cho biên dịch | Hai khái niệm để học; quên `opens` thì framework lỗi lúc chạy |
+| Class path vẫn được hỗ trợ (module không tên) | JEP 261 | Ứng dụng cũ chạy không đổi | Không có ranh giới giữa các jar của chính bạn |
+| JDK chia module, chặn nội bộ | JEP 200, JEP 403 | JDK đổi phần cài đặt tự do; `jlink` ghép được runtime nhỏ | Thư viện cũ dùng nội bộ JDK hỏng khi nâng lên 17+ |
 
-// ── Runtime discovery with ServiceLoader ─────────────────────────────────
-public class PaymentService {
-    private final List<PaymentProvider> providers;
+<span id="73-useful-commands"></span>
 
-    public PaymentService() {
-        this.providers = ServiceLoader.load(PaymentProvider.class)
-            .stream()
-            .map(ServiceLoader.Provider::get)
-            .toList();
-    }
+## 9. Lệnh hữu ích và bảng chẩn đoán
 
-    public PaymentResult charge(String providerName, long amount, ...) {
-        return providers.stream()
-            .filter(p -> p.name().equals(providerName))
-            .findFirst()
-            .orElseThrow(() -> new UnsupportedProviderException(providerName))
-            .charge(amount, currency, details);
-    }
-}
+| Lệnh | Làm gì |
+|---|---|
+| `java --list-modules` | Liệt kê module của runtime hiện tại (lab: image `jlink` có 4) |
+| `java --describe-module java.sql` | Xem một module `requires`/`exports` gì |
+| `java --show-module-resolution -m ...` | In quá trình giải phụ thuộc lúc khởi động |
+| `jdeps --print-module-deps app.jar` | Module JDK mà jar cần (lab: `java.base,java.net.http,java.sql`) |
+| `jlink --add-modules ... --output img --strip-debug --no-header-files --no-man-pages` | Ghép runtime nhỏ |
 
-// Deploy different implementations without changing consumer:
-// java --module-path mods/payment:mods/payment.stripe:mods/orderservice
-//      -m com.example.orderservice/com.example.orderservice.Main
-```
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| `package X is not visible` | Module chứa X không `exports` X | Lab J38; thêm `exports` hoặc dùng API công khai |
+| `module M reads package P from both A and B` / `LayerInstantiationException: Package P in both module ...` | Split package | Lab J38; loại một jar hoặc gộp package |
+| `IllegalAccessException`/`InaccessibleObjectException` khi framework reflection | Thiếu `opens` (hoặc nội bộ JDK) | Lab J38, J31; `opens P` hoặc `--add-opens` |
+| `ServiceLoader` không tìm thấy bản cài | Module cung cấp thiếu `provides`, hoặc không nằm trên module path | Lab J38; `--show-module-resolution` |
+| Ứng dụng chạy trên image `jlink` bị `ClassNotFoundException` | Thiếu module JDK mà thư viện dùng qua reflection | So danh sách `jdeps` với danh sách `--add-modules`; chạy test trên image |
 
----
+## 10. Tự giải thích theo Feynman
 
-## 5. Migration từ Classpath
+1. Kể ba vấn đề của class path, và với mỗi vấn đề, lab J38 cho thấy module biến nó thành lỗi gì.
+2. `exports` và `opens` khác nhau thế nào? Vì sao Hibernate cần `opens` mà không cần `exports`?
+3. Vì sao `lab.app` tìm được bản cài `Greeter` của `lab.impl` dù không `requires lab.impl`?
+4. Một ứng dụng không có `module-info` vẫn bị ảnh hưởng bởi module ở đâu?
+5. Làm sao có runtime nhỏ cho một ứng dụng class path mà không chuyển sang module?
+6. **Dự đoán (chưa chạy trong lab):** đổi `module lab.api` thành `exports lab.api; opens lab.api.internal;` rồi chạy lại `lab.app`. Dòng `reflect_internal` ra gì? Còn việc biên dịch `lab.peek` thì sao?
+7. **Phát biểu sai:** "module làm ứng dụng chạy nhanh hơn". Sửa lại: lab J38 đo được lợi ích nào, và lợi ích đó không phải tốc độ.
+8. **Đổi một dữ kiện:** hai jar cùng chứa package `lab.shared` được đặt trên **class path** thay vì module path. Chuyện gì xảy ra khi chạy?
 
-### 5.1 Bottom-up Migration Strategy
+**Sai câu nào thì đọc lại:** câu 1 → §1, §3 · câu 2 → §2 · câu 3 → §3 · câu 4 → §4 · câu 5 → §6 · câu 6 → §2, §3 · câu 7 → §6, §7 · câu 8 → §1.
 
-```
-Step 1: Run on classpath first (unnamed module)
-  java -cp app.jar:lib/* com.example.Main
+??? note "Đáp án"
+    1. Package nội bộ dùng được từ ngoài → `package lab.api.internal is not visible` khi biên dịch và `IllegalAccessException` khi reflection; split package không ai báo → lỗi biên dịch "reads package lab.shared from both" và `LayerInstantiationException` khi chạy; thiếu phụ thuộc lộ khi chạy tới → module thiếu `requires` bị báo khi biên dịch hoặc khởi động.
+    2. `exports` mở package cho biên dịch và truy cập `public` lúc chạy; `opens` chỉ mở cho reflection sâu lúc chạy (kể cả `private`). Hibernate đọc/ghi field `private` của entity bằng reflection, không cần biên dịch dựa vào package đó.
+    3. `lab.app` khai báo `uses lab.api.Greeter`; `lab.impl` khai báo `provides lab.api.Greeter with ...`. Lúc chạy, `ServiceLoader` tìm mọi module trên module path có `provides` cho interface đó (lab J38: `hello An`).
+    4. JDK là các module có tên và chỉ mở những gì nó `exports`. Code class path nằm trong module không tên nên vẫn bị chặn khi reflection vào nội bộ JDK (lab J31, JEP 403).
+    5. `jdeps --print-module-deps` trên các jar, rồi `jlink --add-modules <danh sách>` để ghép runtime chỉ có các module JDK cần dùng (lab J38: `jdeps` cho `java.base,java.net.http,java.sql`; image 53 MB so với JDK 295 MB).
+    6. `reflect_internal` thành `loaded, newInstance=...` (tạo được object): `opens` cho phép reflection sâu. Biên dịch `lab.peek` vẫn lỗi `is not visible`, vì `opens` không mở cho biên dịch. (Suy luận từ JLS §7.7; lab chưa chạy biến thể này.)
+    7. Lab J38 đo kích thước: image `jlink` 53 MB so với 295 MB, chỉ 4 module. Lợi ích chính là lỗi sớm hơn, ranh giới rõ hơn và runtime nhỏ hơn; lab không đo tốc độ chạy, và module không phải cơ chế tăng tốc.
+    8. Không có lỗi nào: JVM lấy lớp của jar đứng trước trên class path, jar kia bị che. Nếu hai jar có lớp cùng tên khác nội dung, hành vi phụ thuộc vào thứ tự jar. (Suy luận từ cơ chế class path ở §1; lab J38 chỉ chạy ca module path.)
 
-Step 2: Identify dependencies
-  jdeps --list-deps app.jar
-  jdeps --check com.example.app --module-path lib/ app.jar
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (`exports` hay `opens`, module path hay class path, module có tên hay tự động) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
-Step 3: Add module-info.java to your code (others stay on classpath as unnamed)
-  module com.example.app {
-      requires java.sql;
-      requires java.logging;
-      // Third-party still on classpath (unnamed module, accessible implicitly)
-  }
+## 11. Thử trên máy của bạn
 
-Step 4: Move third-party JARs to module-path (automatic modules)
-  java --module-path lib/ --class-path app.jar com.example.Main
-
-Step 5: Full migration — all modules named
-```
-
-### 5.2 Common Issues & Fixes
-
-```java
-// ── Issue 1: InaccessibleObjectException (reflection) ────────────────────
-// java.lang.reflect.InaccessibleObjectException:
-//   Unable to make field private java.lang.String accessible:
-//   module java.base does not "opens java.lang" to com.example.app
-
-// Fix: opens directive in module-info:
-opens com.example.mypackage to com.fasterxml.jackson.databind;
-
-// Or at command line (for gradual migration):
-// --add-opens java.base/java.lang=com.example.app
-
-// ── Issue 2: Cannot access class in unnamed module ────────────────────────
-// Named modules cannot require unnamed modules
-// Fix: use automatic modules or keep both on classpath
-
-// ── Issue 3: Split packages ───────────────────────────────────────────────
-// Same package in two modules → NOT allowed in module system
-// Fix: consolidate packages or use multi-release JARs
-
-// ── Issue 4: reflection on internal JDK classes ───────────────────────────
-// sun.misc.Unsafe, com.sun.*, jdk.internal.*
-// Fix: use public APIs, or add JVM arg:
-// --add-opens jdk.internal.misc/jdk.internal.misc=ALL-UNNAMED
-
-// ── Issue 5: Spring Framework with modules ────────────────────────────────
-// Spring needs opens for dependency injection (reflection on private fields)
-module com.example.app {
-    requires spring.context;
-    requires spring.beans;
-    requires spring.web;
-    opens com.example.app.controller to spring.web;
-    opens com.example.app.service    to spring.beans, spring.context;
-    opens com.example.app.config     to spring.context;
-}
-```
-
-### 5.3 Maven / Gradle Setup
-
-```xml
-<!-- Maven: add module-info.java to src/main/java -->
-<plugin>
-  <groupId>org.apache.maven.plugins</groupId>
-  <artifactId>maven-compiler-plugin</artifactId>
-  <configuration>
-    <release>21</release>
-    <!-- Maven handles module-info.java automatically -->
-  </configuration>
-</plugin>
-
-<!-- Test module access (surefire): -->
-<plugin>
-  <artifactId>maven-surefire-plugin</artifactId>
-  <configuration>
-    <argLine>
-      --add-opens com.example.app/com.example.app.service=ALL-UNNAMED
-    </argLine>
-  </configuration>
-</plugin>
-```
-
-```kotlin
-// build.gradle.kts
-tasks.withType<JavaCompile> {
-    options.jvmArgs = listOf(
-        "--add-opens=java.base/java.lang=ALL-UNNAMED"  // for testing
-    )
-}
-```
-
----
-
-## 6. jlink – Custom JRE
-
-> 💡 **Giải thích dễ hiểu — `jlink` đóng gói JRE "may đo":**
-> **`jlink`** *(công cụ ghép link tạo JRE riêng)* tạo ra một **custom JRE** *(bộ chạy Java thu gọn, chỉ chứa đúng module app cần)*. JDK đầy đủ ~300MB vì mang theo mọi thư viện phòng khi cần; nhưng app của bạn thường chỉ dùng vài module.
-> Ví von: như **may một bộ vest vừa in người** thay vì mua bộ đồ đại trà rộng thùng thình. `jlink` đo xem app dùng đúng những module nào (nhờ `jdeps`) rồi cắt may một JRE chỉ gồm bấy nhiêu → còn ~50-80MB, khởi động nhanh hơn, image Docker nhẹ hơn. Điều kiện: mọi dependency phải "đã module hóa" thì thợ mới đo được.
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r24`):
 
 ```bash
-# Create minimal JRE containing only modules your app needs:
-
-# Step 1: Find required modules
-jdeps --print-module-deps --ignore-missing-deps app.jar
-# Output: java.base,java.sql,java.logging
-
-# Step 2: Build custom JRE
-jlink \
-  --module-path $JAVA_HOME/jmods:mods/ \
-  --add-modules com.example.app,java.sql,java.logging \
-  --output custom-jre/ \
-  --compress 2 \                    # compression level 0-2
-  --no-header-files \               # remove header files
-  --no-man-pages \                  # remove man pages
-  --strip-debug                     # remove debug info
-
-# Step 3: Run with custom JRE
-custom-jre/bin/java -m com.example.app/com.example.Main
-
-# Size comparison:
-# Full JDK:    ~300MB
-# Custom JRE:  ~50-80MB (for typical app)
-
-# Dockerfile with jlink:
-FROM eclipse-temurin:21-jdk AS builder
-WORKDIR /app
-COPY . .
-RUN mvn package -DskipTests
-RUN jlink --module-path $JAVA_HOME/jmods:target/mods \
-    --add-modules $(jdeps --print-module-deps target/app.jar) \
-    --output /custom-jre
-
-FROM debian:slim
-COPY --from=builder /custom-jre /jre
-COPY --from=builder /app/target/app.jar /app.jar
-ENTRYPOINT ["/jre/bin/java", "-m", "com.example.app/com.example.Main"]
-# Result: ~150MB total Docker image vs ~400MB with full JDK
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J38
 ```
 
----
+Thư mục `modules/`: `src/` (ba module chạy được), `fail/lab.peek` (dùng package không `exports`), `dup/` (split package), `plain/Uses.java` (cho `jdeps`). Lab biên dịch, chạy, rồi ghép image bằng `jlink` và đo kích thước.
 
-## 7. Trade-offs & Khi nào dùng
+Tự thử thêm (chưa chạy trong lab): câu 6 và câu 8.
 
-### 7.1 Trade-offs
+!!! note "Java 11 khác gì"
+    Module, `jdeps` và `jlink` đều có từ Java 9, nên Java 11 làm được mọi thứ trong bài. Khác biệt đo được nằm ở mức độ chặn nội bộ JDK: Java 11 vẫn cho reflection vào nội bộ JDK từ class path (chỉ in cảnh báo), Java 17+ thì chặn (lab J31). Ứng dụng chạy ổn trên Java 11 có thể cần thêm `--add-opens` hoặc nâng thư viện khi lên 21.
 
-| Aspect | Pros | Cons |
-|--------|------|------|
-| Strong encapsulation | Internal APIs hidden, better API design | More boilerplate (opens, exports) |
-| Reliable config | Fail-fast at startup | Complex migration from classpath |
-| jlink | Smaller deployments, faster startup | All dependencies must be modular |
-| ServiceLoader | Loose coupling, plugin architecture | No IoC, manual discovery |
-| Security | Prevent reflection attacks | Breaks many frameworks/libraries |
+<span id="ghi-chu-keywords"></span>
 
-### 7.2 Khi nào dùng?
+## 12. Học tiếp
 
-```
-✅ Dùng JPMS khi:
-   - Library/framework development (expose public API clearly)
-   - Plugin architecture (ServiceLoader pattern)
-   - Deployment size matters (jlink custom JRE)
-   - Long-lived project with strict API boundaries
-   - Microservice với custom JRE in Docker
-
-⚠️ Cân nhắc khi:
-   - Application code (added complexity may not be worth it)
-   - Using Spring Boot (many opens needed, complex setup)
-   - Team not familiar with module system
-
-❌ Tránh dùng khi:
-   - Legacy project with many old JARs (migration painful)
-   - Using many libraries that aren't modular yet
-   - Tight deadline
-
-Reality check (2024):
-   - Most Spring Boot apps run on classpath (unnamed module)
-   - JPMS most useful for library/SDK development
-   - Java 21 Virtual Threads more impactful for most apps
-   - GraalVM native image also achieves small deployments without modules
-```
-
-### 7.3 Useful Commands
-
-```bash
-# List JDK modules:
-java --list-modules
-
-# Show module info:
-java --describe-module java.sql
-
-# Show module dependencies of a JAR:
-jdeps --module-deps --ignore-missing-deps my.jar
-
-# Show split packages between two JARs:
-jdeps --check module1.jar module2.jar
-
-# Open package at runtime (bypass encapsulation):
-java --add-opens java.base/java.lang=ALL-UNNAMED -jar app.jar
-
-# Export package at runtime:
-java --add-exports java.base/sun.nio.ch=ALL-UNNAMED -jar app.jar
-
-# Add module from path:
-java --module-path mods/ --add-modules com.example.lib -jar app.jar
-
-# Run modular app:
-java --module-path mods/ -m com.example.app/com.example.Main
-```
-
----
-
-## Ghi chú – Keywords
-
-- **Keywords**: JPMS (Java Platform Module System), module-info.java, requires transitive, qualified exports, opens for reflection, ServiceLoader SPI, jlink custom JRE, jdeps dependency analysis, --add-opens, --add-exports, --add-modules, split packages, unnamed module, automatic module, Automatic-Module-Name manifest attribute, multi-release JAR, ModuleLayer, ModuleFinder, StackWalker (module-aware)
+- [Encapsulation](../oop/encapsulation.md): `private`, reflection và giới hạn của chúng.
+- [GraalVM native image](graalvm_native.md): một cách khác để có runtime nhỏ và khởi động nhanh.
+- [Build tools](../build/build_tools.md): phụ thuộc giữa các jar ở cấp build.

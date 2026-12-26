@@ -46,6 +46,19 @@ the parsed numbers and `checks` (True = what the docs state was observed).
       adding constants without recompiling a switch (enum_evolution/, on 21 and with --release 17)
   J33 nested classes: hidden this$0/val$ fields and retained outer objects with javac 11 vs 21 (java11/InnerLeakLab.java),
       access$ methods with --release 8 vs nestmates (nest/)
+  J34 reflection: annotation retention, parameter names with/without -parameters, generic signatures and type tokens,
+      dynamic proxies, cost of Method.invoke vs MethodHandle vs a direct call
+  J35 serialization: transient/static fields, constructors skipped, a forged stream breaking an invariant, readObject checks,
+      serialVersionUID when a field is added (serial_evolution/), size vs JSON
+  J36 Jackson 2.21.9 vs 3.1.9 (dataapp/, Maven): unknown properties, nulls, java.time, numbers, polymorphic ids,
+      read constraints, cost of a new mapper per call
+  J37 Bean Validation 3.1 / Hibernate Validator 9.1.6 (dataapp/): NotNull/NotEmpty/NotBlank, nulls, cascading, groups,
+      class-level and method constraints, user input in a message template, locales, cost
+  J38 modules (modules/): exports, services, reflection into a non-exported package, split packages, jdeps, jlink size
+  J39 GraalVM native image (native/, ghcr.io/graalvm/native-image-community:21): the default build (fallback image) and
+      --no-fallback builds with and without reflect-config.json; build time and size, startup and peak RSS vs the JVM
+  J40 Maven dependency mediation (mediation/): nearest wins, NoSuchMethodError, dependencyManagement vs a direct version,
+      the dependencyConvergence rule
 
 Timings are single-machine wall-clock numbers without JMH: read them as ratios and orders of
 magnitude, not as benchmarks. Counts (bytes allocated, lost updates, bins, pauses) are the
@@ -818,7 +831,7 @@ def libapp_output():
         parts[tag.strip()] = body
     _LIBAPP["result"] = {"command": "docker " + " ".join(cmd), "exit": code, "parts": parts, "stderr": err[-3000:],
                          "java_version": parts.get("JAVA", "").strip(),
-                         "image": docker(["image", "inspect", "--format", "{{index .RepoDigests 0}}", BUILD_IMAGE])[1].strip()}
+                         "image": image_digests((BUILD_IMAGE,)).get(BUILD_IMAGE, "")}
     return _LIBAPP["result"]
 
 
@@ -1114,10 +1127,254 @@ def j33():
                 "release8_has_access_methods_release21_none": acc.get("release8", 0) >= 1 and acc.get("release21") == 0},
             "claim": "Inner classes hold a hidden reference to the outer object when they use it (javac 11: always); nestmates removed access$ methods"}
 
+
+# ---------------------------------------------------------------- wave C, batch 2 (J34-J40)
+
+SERIAL_EVOLUTION_DIR = HERE / "serial_evolution"   # J35: Account v1/v2 with and without serialVersionUID
+DATAAPP_DIR = HERE / "dataapp"                     # J36, J37: Maven project (Jackson 2 and 3, Hibernate Validator)
+MODULES_DIR = HERE / "modules"                     # J38
+NATIVE_DIR = HERE / "native"                       # J39
+MEDIATION_DIR = HERE / "mediation"                 # J40
+GRAAL_IMAGE = "ghcr.io/graalvm/native-image-community:21"
+_DATAAPP = {}
+
+
+def j34():
+    """Reflection: retention, -parameters, generic signatures, proxies, Method.invoke vs MethodHandle vs direct call."""
+    r = run_java(JDK21, "mkdir -p /tmp/p && javac -nowarn -parameters -d /tmp/p ReflectLab.java && java -cp /tmp/c ReflectLab && echo @@params && java -cp /tmp/p ReflectLab | grep '^params|'")
+    out = r["stdout"]
+    main, withp = (out.split("@@params", 1) + [""])[:2]
+    g = lambda k, t=main: (kv_lines(t, k) or [{}])[0]
+    ret, par, gen, prx = g("retention"), g("params"), g("generic"), g("proxy")
+    par2 = g("params", withp)
+    cost = kv_lines(main, "cost")
+    last = cost[-1] if cost else {}
+    return {"run": r, "retention": ret, "params_without": par, "params_with": par2, "generic": gen, "proxy": prx, "cost": cost,
+            "checks": {
+                "only_runtime_retention_visible": ret.get("visible_annotations") == 1 and ret.get("has_runtime") == "true",
+                "parameter_names_need_dash_parameters": par.get("first") == "arg0" and par2.get("first") == "left",
+                "field_keeps_generic_signature_object_does_not": gen.get("field_generic_type") == "java.util.List<java.lang.String>"
+                    and gen.get("runtime_class") == "java.util.ArrayList" and gen.get("type_token") == "java.util.List<java.lang.String>",
+                "proxy_routes_object_methods_to_handler": prx.get("greet") == "hi An" and prx.get("toString") == "proxy" and prx.get("handler_calls") == 2,
+                "proxy_only_for_interfaces": "is not an interface" in str(prx.get("class_proxy")),
+                "method_invoke_slower_than_direct": bool(last) and last["method_invoke_ns_x100"] > 3 * max(last["direct_ns_x100"], 1),
+                "static_final_method_handle_close_to_direct": bool(last) and last["method_handle_ns_x100"] <= 2 * max(last["direct_ns_x100"], 1),
+                "lookup_per_call_slowest": bool(last) and last["lookup_each_call_ns_x100"] > 2 * last["method_invoke_ns_x100"]},
+            "claim": "Reflection sees RUNTIME annotations and generic declarations, not erased object types; Method.invoke costs more than a cached MethodHandle"}
+
+
+def j35():
+    """Serialization: skipped constructors, forged streams, readObject checks, serialVersionUID evolution, size vs JSON."""
+    r = run_java(JDK21, "java -cp /tmp/c SerialLab")
+    out = r["stdout"]
+    g = lambda k: (kv_lines(out, k) or [{}])[0]
+    fl, ct, fg, fc, sz = g("fields"), g("ctor"), g("forged"), g("forged_checked"), g("size")
+    evo_script = ("cd /se && for pair in 'v1 v2' 'v1uid v2uid'; do set -- $pair; rm -rf /tmp/w /tmp/r; mkdir -p /tmp/w /tmp/r; "
+                  "echo \"@@$1\"; javac -d /tmp/w $1/Account.java io/Write.java && java -cp /tmp/w Write /tmp/a.ser && "
+                  "javac -d /tmp/r $2/Account.java io/Read.java && java -cp /tmp/r Read /tmp/a.ser; done")
+    e = run_sh(JDK21, {SERIAL_EVOLUTION_DIR: "/se"}, evo_script, 300)
+    parts = {}
+    for chunk in e["stdout"].split("@@")[1:]:
+        tag, _, body = chunk.partition("\n")
+        parts[tag.strip()] = {"write": (kv_lines(body, "write") or [{}])[0], "read": (kv_lines(body, "read") or [{}])[0]}
+    no_uid, uid = parts.get("v1", {}), parts.get("v1uid", {})
+    return {"run": r, "fields": fl, "ctor": ct, "forged": fg, "forged_checked": fc, "size": sz, "evolution": {"run": e, "cases": parts},
+            "checks": {
+                "transient_reset_static_not_written": fl.get("transient_after") == "null" and fl.get("static_after") == "changed after write",
+                "serializable_constructor_skipped_first_non_serializable_runs": ct.get("range_ctor_calls_during_read") == 0 and ct.get("base_ctor_calls_during_read") == 1,
+                "forged_stream_breaks_invariant": fg.get("lo") == 100 and fg.get("invariant_holds") == "false",
+                "readObject_check_rejects_forged_stream": str(fc.get("result", "")).startswith("InvalidObjectException"),
+                "added_field_without_uid_breaks_reading": no_uid.get("read", {}).get("result") == "InvalidClassException",
+                "added_field_with_uid_reads_with_default": uid.get("read", {}).get("result") == "ok" and uid["read"].get("currency") == "null",
+                "serialized_form_larger_than_json_and_names_classes": sz.get("java_serialization_bytes", 0) > sz.get("json_bytes", 10**9)
+                    and sz.get("stream_mentions_class_names") == "true"},
+            "claim": "Deserialization is a hidden constructor that skips validation; serialVersionUID decides whether a changed class can read old streams"}
+
+
+def dataapp_output():
+    """Build dataapp once per runner invocation and run JsonLab and ValidationLab."""
+    if "result" in _DATAAPP:
+        return _DATAAPP["result"]
+    mount = f"{DATAAPP_DIR.as_posix()}:/src:ro"
+    script = ("cp -r /src /tmp/app && cd /tmp/app && "
+              "mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; "
+              "CP='target/classes:target/dependency/*'; "
+              "echo @@JAVA; java -version 2>&1 | head -1; echo @@J36; java -cp \"$CP\" lab.JsonLab; echo @@J37; java -cp \"$CP\" lab.ValidationLab 2>/tmp/j37.err; "
+              "echo @@J37ERR; cat /tmp/j37.err")
+    cmd = ["run", "--rm", *LIMITS, "-v", f"{M2_VOLUME}:/root/.m2", "-v", mount, BUILD_IMAGE, "sh", "-c", script]
+    code, out, err = docker(cmd, 1800)
+    parts = {}
+    for chunk in out.split("@@")[1:]:
+        tag, _, body = chunk.partition("\n")
+        parts[tag.strip()] = body
+    _DATAAPP["result"] = {"command": "docker " + " ".join(cmd), "exit": code, "parts": parts, "stderr": err[-3000:],
+                          "java_version": parts.get("JAVA", "").strip(), "image": image_digests((BUILD_IMAGE,)).get(BUILD_IMAGE, "")}
+    return _DATAAPP["result"]
+
+
+def j36():
+    """Jackson 2.21.9 vs 3.1.9 with default settings on the same inputs."""
+    d = dataapp_output()
+    out = d["parts"].get("J36", "")
+    g = lambda k: (kv_lines(out, k) or [{}])[0]
+    keys = ["unknown_property", "record_roundtrip", "missing_primitive", "null_primitive", "java_time_plain", "java_time_module", "float_into_object",
+            "bigdecimal_scale", "big_long", "poly_known", "poly_unknown", "poly_written", "number_1001_digits", "nesting_1001", "nesting_501"]
+    rows = {k: g(k) for k in keys}
+    lim, reuse = g("limits"), kv_lines(out, "mapper_reuse")
+    last = reuse[-1] if reuse else {}
+    return {"build": {k: v for k, v in d.items() if k != "parts"}, "stdout": out, "rows": rows, "limits": lim, "mapper_reuse": reuse,
+            "checks": {
+                "j2_fails_on_unknown_property_j3_ignores": rows["unknown_property"].get("j2") == "UnrecognizedPropertyException" and str(rows["unknown_property"].get("j3", "")).startswith("Item["),
+                "j2_null_into_primitive_is_zero_j3_fails": rows["null_primitive"].get("j2") == 0 and rows["null_primitive"].get("j3") == "MismatchedInputException",
+                "missing_primitive_is_zero_on_both": rows["missing_primitive"].get("j2") == 0 and rows["missing_primitive"].get("j3") == 0,
+                "j2_needs_module_for_java_time": rows["java_time_plain"].get("j2") == "InvalidDefinitionException",
+                "j2_module_writes_arrays_and_numbers_j3_iso": "[2026,12,26]" in str(rows["java_time_module"].get("j2")) and "\"2026-12-26\"" in str(rows["java_time_module"].get("j3")),
+                "untyped_floats_become_double": rows["float_into_object"].get("j2") == "Double" and rows["float_into_object"].get("j3") == "Double",
+                "bigdecimal_keeps_scale": rows["bigdecimal_scale"].get("j2") == '{"amount":1.10}' and rows["bigdecimal_scale"].get("j3") == '{"amount":1.10}',
+                "unknown_type_id_rejected": rows["poly_unknown"].get("j2") == "InvalidTypeIdException" and rows["poly_unknown"].get("j3") == "InvalidTypeIdException",
+                "number_length_limit_1000": lim.get("j2_number") == 1000 and lim.get("j3_number") == 1000 and rows["number_1001_digits"].get("j2") == "StreamConstraintsException",
+                "j3_lower_depth_higher_string_limit": lim.get("j2_depth") == 1000 and lim.get("j3_depth") == 500 and lim.get("j2_string") == 20000000 and lim.get("j3_string") == 100000000,
+                "depth_501_ok_on_j2_rejected_on_j3": rows["nesting_501"].get("j2") == 1 and rows["nesting_501"].get("j3") == "StreamConstraintsException",
+                "new_mapper_per_call_at_least_10x_slower": bool(last) and last["j2_new_each_us_x10"] > 10 * max(last["j2_shared_us_x10"], 1)
+                    and last["j3_new_each_us_x10"] > 10 * max(last["j3_shared_us_x10"], 1)},
+            "claim": "Jackson 3 changed defaults (unknown properties, null primitives, java.time, limits); mappers must be shared"}
+
+
+def j37():
+    """Bean Validation: what is checked, what is silently not, groups, cascading, method validation, messages, cost."""
+    d = dataapp_output()
+    out = d["parts"].get("J37", "")
+    g = lambda k: (kv_lines(out, k) or [{}])[0]
+    text = {x["input"]: x.get("violations", "") for x in kv_lines(out, "text")}
+    cost, opt, cas, grp, cls, meth, echo = g("cost"), g("optional"), g("cascade"), g("groups"), g("class_level"), g("method"), g("echo")
+    loc = {x["tag"]: x["message"] for x in kv_lines(out, "locale")}
+    return {"build": {k: v for k, v in d.items() if k != "parts"}, "stdout": out, "stderr": d["parts"].get("J37ERR", "")[-1500:], "text": text, "cost": cost,
+            "optional": opt, "cascade": cas, "groups": grp, "class_level": cls, "method": meth, "echo": echo, "locale": loc,
+            "checks": {
+                "notnull_notempty_notblank_table": text.get("null") == "notBlank,notEmpty,notNull" and text.get("empty") == "notBlank,notEmpty"
+                    and text.get("spaces") == "notBlank" and text.get("text") == "",
+                "null_passes_size_and_email": opt.get("null_size_and_email_violations") == 0,
+                "no_cascade_without_valid": "plainCustomer" not in str(cas.get("default_group")) and "validCustomer.name" in str(cas.get("default_group")),
+                "container_elements_validated": "lines[1].qty" in str(cas.get("default_group")) and "tags[1]" in str(cas.get("default_group")),
+                "group_constraint_only_in_its_group": "id" not in str(cas.get("default_group")).split(",") and grp.get("on_create") == "id",
+                "class_level_constraint": cls.get("count") == 1,
+                "method_parameter_validated": meth.get("violations") == 1,
+                "user_input_in_template_not_evaluated": echo.get("expression") == "rejected: ${1+1}",
+                "no_vietnamese_bundle_falls_back_to_english": loc.get("vi") == loc.get("en") == "must not be blank" and loc.get("fr") != loc.get("en"),
+                "factory_costs_more_than_validate": cost.get("factory_ms", 0) > 10 and cost.get("later_validate_us", 10**6) < 1000},
+            "claim": "Constraints ignore null except @NotNull family; nothing cascades without @Valid; build the factory once"}
+
+
+def j38():
+    """Modules: exports, services, reflection into a non-exported package, split packages, jdeps, jlink size."""
+    script = ("cd /m && javac -d /tmp/mods --module-source-path src --module lab.api,lab.impl,lab.app && java -p /tmp/mods -m lab.app/lab.app.Main; "
+              "echo @@peek; javac -d /tmp/pk -p /tmp/mods --module-source-path fail --module lab.peek 2>&1 | grep -m1 error; "
+              "echo @@dup; javac -nowarn -d /tmp/dm --module-source-path dup --module lab.dup1,lab.dup2 >/dev/null 2>&1; "
+              "javac -d /tmp/db -p /tmp/dm --module-source-path dup --module lab.both 2>&1 | grep -m1 error; "
+              "mkdir -p /tmp/u && javac -d /tmp/u plain/Uses.java && echo @@duprun && java -p /tmp/dm --add-modules lab.dup1,lab.dup2 -cp /tmp/u Uses 2>&1 | head -3; "
+              "echo @@jdeps; jdeps --print-module-deps /tmp/u; "
+              "echo @@jlink; jlink -p /tmp/mods --add-modules lab.app,lab.impl --output /tmp/img --strip-debug --no-header-files --no-man-pages && "
+              "jlink --add-modules java.base --output /tmp/base --strip-debug --no-header-files --no-man-pages && "
+              "echo \"sizes|app_image_mb=$(du -sm /tmp/img | cut -f1)|base_image_mb=$(du -sm /tmp/base | cut -f1)|jdk_mb=$(du -sm $JAVA_HOME | cut -f1)|image_modules=$(/tmp/img/bin/java --list-modules | wc -l)\" && "
+              "echo @@imgrun && /tmp/img/bin/java -m lab.app/lab.app.Main")
+    r = run_sh(JDK21, {MODULES_DIR: "/m"}, script, 600)
+    out = r["stdout"]
+    sec = lambda a, b=None: (out.split(a, 1)[1].split(b, 1)[0] if b and b in out.split(a, 1)[-1] else out.split(a, 1)[-1]) if a in out else ""
+    main = out.split("@@peek", 1)[0]
+    mod = (kv_lines(main, "module") or [{}])[0]
+    peek, dup, duprun, jd = sec("@@peek", "@@dup").strip(), sec("@@dup", "@@duprun").strip(), sec("@@duprun", "@@jdeps").strip(), sec("@@jdeps", "@@jlink").strip()
+    sizes = (kv_lines(sec("@@jlink", "@@imgrun"), "sizes") or [{}])[0]
+    img = (kv_lines(sec("@@imgrun"), "module") or [{}])[0]
+    return {"run": r, "module": mod, "peek_error": peek, "split_package_javac": dup, "split_package_runtime": duprun, "jdeps": jd, "sizes": sizes, "image_run": img,
+            "checks": {
+                "service_found_without_compile_time_dependency": mod.get("greeting") == "hello An",
+                "reflection_into_non_exported_package_denied": mod.get("reflect_internal") == "IllegalAccessException",
+                "javac_rejects_non_exported_package": "is not visible" in peek,
+                "javac_rejects_split_package": "reads package lab.shared from both" in dup,
+                "runtime_rejects_split_package": "lab.shared" in duprun and ("both" in duprun or "Error" in duprun),
+                "jdeps_lists_needed_modules": jd == "java.base,java.net.http,java.sql",
+                "jlink_image_much_smaller_than_jdk": sizes.get("app_image_mb", 10**6) * 3 < sizes.get("jdk_mb", 0),
+                "jlink_image_runs_with_four_modules": img.get("greeting") == "hello An" and sizes.get("image_modules") == 4},
+            "claim": "Modules turn package visibility and missing/duplicate packages into compile/start-up errors; jlink ships only needed modules"}
+
+
+def j39():
+    """GraalVM native image vs JVM: default build (fallback), --no-fallback with and without reflection config; startup, RSS, size, reflection."""
+    script = ("mkdir -p /tmp/n && cd /tmp/n && cp /nl/NativeLab.java . && javac -d . NativeLab.java && "
+              "echo \"@@jvm\"; for i in 1 2 3 4 5; do s=$(date +%s%N); java -cp . NativeLab hello >/tmp/o; e=$(date +%s%N); echo \"t|ms=$(( (e-s)/1000000 ))\"; done; cat /tmp/o; "
+              "java -cp . NativeLab reflect 'NativeLab$Target'; "
+              "echo \"@@build\"; "
+              "s=$(date +%s); native-image -cp . NativeLab dflt >/tmp/b0.log 2>&1; echo \"build_default|exit=$?|seconds=$(( $(date +%s)-s ))|size_kb=$(du -k dflt | cut -f1)\"; "
+              "grep -m1 -i 'fallback' /tmp/b0.log | tr -d '|=' | sed 's/^/build_default_note|text=/'; "
+              "s=$(date +%s); native-image --no-fallback -cp . NativeLab plain >/tmp/b1.log 2>&1; echo \"build_plain|exit=$?|seconds=$(( $(date +%s)-s ))|size_kb=$(du -k plain | cut -f1)\"; "
+              "grep -m1 -o 'Peak RSS: [0-9.]*GB' /tmp/b1.log | sed 's/Peak RSS: /build_plain_rss|gb=/; s/GB//'; "
+              "s=$(date +%s); native-image --no-fallback -cp .:/nl/config NativeLab withcfg >/tmp/b2.log 2>&1; echo \"build_cfg|exit=$?|seconds=$(( $(date +%s)-s ))|size_kb=$(du -k withcfg | cut -f1)\"; "
+              "echo \"@@default\"; ./dflt hello; "
+              "echo \"@@native\"; for i in 1 2 3 4 5; do s=$(date +%s%N); ./plain hello >/tmp/o; e=$(date +%s%N); echo \"t|ms=$(( (e-s)/1000000 ))\"; done; cat /tmp/o; "
+              "./plain reflect 'NativeLab$Target'; echo \"@@cfg\"; ./withcfg reflect 'NativeLab$Target'")
+    vols = ["-v", f"{NATIVE_DIR.as_posix()}:/nl:ro"]
+    cmd = ["run", "--rm", "--cpus=4", "--memory=6g", *vols, "--entrypoint", "sh", GRAAL_IMAGE, "-c", script]
+    code, out, err = docker(cmd, 3600)
+    sec = lambda a, b=None: (out.split(a, 1)[1].split(b, 1)[0] if b else out.split(a, 1)[1]) if a in out else ""
+    jvm, build, dflt, nat, cfg = sec("@@jvm", "@@build"), sec("@@build", "@@default"), sec("@@default", "@@native"), sec("@@native", "@@cfg"), sec("@@cfg")
+    times = lambda t: [x["ms"] for x in kv_lines(t, "t")]
+    rows = lambda t, mode: [x for x in kv_lines(t, "native") if x.get("mode") == mode]
+    first = lambda t, k: (kv_lines(t, k) or [{}])[0]
+    jvm_hello, nat_hello, dflt_hello = (rows(jvm, "hello") or [{}])[0], (rows(nat, "hello") or [{}])[0], (rows(dflt, "hello") or [{}])[0]
+    jvm_ref, nat_ref, cfg_ref = (rows(jvm, "reflect") or [{}])[0], (rows(nat, "reflect") or [{}])[0], (rows(cfg, "reflect") or [{}])[0]
+    b0, b1, b2 = first(build, "build_default"), first(build, "build_plain"), first(build, "build_cfg")
+    jt, nt = times(jvm), times(nat)
+    med = lambda v: statistics.median(v) if v else None
+    return {"run": {"command": "docker " + " ".join(cmd), "exit": code, "stdout": out, "stderr": err[-3000:]}, "image": image_digests((GRAAL_IMAGE,)),
+            "jvm_ms": jt, "native_ms": nt, "jvm_median_ms": med(jt), "native_median_ms": med(nt), "jvm": jvm_hello, "native": nat_hello, "default_build_run": dflt_hello,
+            "build_default": b0, "build_default_note": first(build, "build_default_note"), "build_no_fallback": b1, "build_peak_rss_gb": first(build, "build_plain_rss"),
+            "build_with_config": b2, "reflect": {"jvm": jvm_ref, "native": nat_ref, "native_with_config": cfg_ref},
+            "checks": {
+                "builds_succeed": b0.get("exit") == 0 and b1.get("exit") == 0 and b2.get("exit") == 0,
+                "default_build_falls_back_to_a_jvm": dflt_hello.get("vm") == "OpenJDK 64-Bit Server VM",
+                "no_fallback_build_is_substrate_vm": nat_hello.get("vm") == "Substrate VM" and cfg_ref.get("vm") == "Substrate VM",
+                "native_starts_at_least_5x_faster": bool(jt) and bool(nt) and med(nt) * 5 <= med(jt),
+                "native_peak_rss_at_most_half": nat_hello.get("peak_rss_kb", 10**9) * 2 <= jvm_hello.get("peak_rss_kb", 0),
+                "jvm_reflection_by_runtime_name_works": jvm_ref.get("reflect") == "created_Target",
+                "native_reflection_without_config_fails": nat_ref.get("reflect") == "ClassNotFoundException",
+                "native_reflection_with_config_works": cfg_ref.get("reflect") == "created_Target"},
+            "claim": "A native image starts faster with less memory, but classes reached only by run-time reflection need metadata; without --no-fallback the build may silently need a JVM"}
+
+
+def j40():
+    """Maven mediation: nearest declaration wins, NoSuchMethodError at run time, dependencyManagement vs a direct version, convergence rule."""
+    script = ("cp -r /src /tmp/med && for d in util-1.0 util-2.0 lib-a; do (cd /tmp/med/$d && mvn -q -B install -DskipTests >/tmp/i.log 2>&1 || tail -20 /tmp/i.log); done; "
+              "cd /tmp/med/app; echo @@tree; mvn -B dependency:tree -Dverbose 2>&1 | grep -E 'lab.mediation:(util|lib-a)'; "
+              "echo @@default; mvn -q -B clean package dependency:copy-dependencies -DoutputDirectory=target/dep >/tmp/p.log 2>&1 || tail -20 /tmp/p.log; "
+              "java -cp 'target/classes:target/dep/*' lab.app.App; "
+              "echo @@pinned; mvn -q -B -Ppinned clean package dependency:copy-dependencies -DoutputDirectory=target/dep >/tmp/p.log 2>&1 || tail -20 /tmp/p.log; "
+              "java -cp 'target/classes:target/dep/*' lab.app.App; "
+              "echo @@upgrade; mvn -q -B -Pupgrade clean package dependency:copy-dependencies -DoutputDirectory=target/dep >/tmp/p.log 2>&1 || tail -20 /tmp/p.log; "
+              "java -cp 'target/classes:target/dep/*' lab.app.App; "
+              "echo @@enforce; mvn -B -Penforce validate 2>&1 | grep -E 'Dependency convergence error|BUILD (SUCCESS|FAILURE)' | head -3")
+    cmd = ["run", "--rm", *LIMITS, "-v", f"{M2_VOLUME}:/root/.m2", "-v", f"{MEDIATION_DIR.as_posix()}:/src:ro", BUILD_IMAGE, "sh", "-c", script]
+    code, out, err = docker(cmd, 1800)
+    sec = lambda a, b=None: (out.split(a, 1)[1].split(b, 1)[0] if b else out.split(a, 1)[1]) if a in out else ""
+    tree = sec("@@tree", "@@default").strip()
+    row = lambda t: (kv_lines(t, "mediation") or [{}])[0]
+    default, pinned, upgrade = row(sec("@@default", "@@pinned")), row(sec("@@pinned", "@@upgrade")), row(sec("@@upgrade", "@@enforce"))
+    enforce = sec("@@enforce").strip()
+    return {"run": {"command": "docker " + " ".join(cmd), "exit": code, "stdout": out, "stderr": err[-2000:]}, "tree": tree.splitlines(),
+            "default": default, "pinned": pinned, "upgrade": upgrade, "enforce": enforce.splitlines(),
+            "checks": {
+                "tree_shows_omitted_for_conflict": "omitted for conflict with 1.0" in tree,
+                "nearest_wins_util_1_0": default.get("util_on_classpath") == "util-1.0.jar",
+                "older_util_causes_NoSuchMethodError": str(default.get("result", "")).startswith("NoSuchMethodError"),
+                "dependencyManagement_does_not_override_direct_version": pinned.get("util_on_classpath") == "util-1.0.jar",
+                "upgrading_direct_declaration_fixes_it": upgrade.get("util_on_classpath") == "util-2.0.jar" and upgrade.get("result") == "Hello An",
+                "convergence_rule_fails_build": "Dependency convergence error" in enforce and "BUILD FAILURE" in enforce},
+            "claim": "Maven keeps the nearest version silently; the conflict surfaces as NoSuchMethodError unless an enforcer rule fails the build"}
+
 EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10, "J13": j13, "J14": j14,
                "J15": j15, "J16": j16, "J17": j17, "J18": j18, "J19": j19,
                "J20": j20, "J21": j21, "J22": j22, "J23": j23, "J24": j24, "J25": j25, "J26": j26, "J27": j27,
-               "J29": j29, "J30": j30, "J31": j31, "J32": j32, "J33": j33}
+               "J29": j29, "J30": j30, "J31": j31, "J32": j32, "J33": j33,
+               "J34": j34, "J35": j35, "J36": j36, "J37": j37, "J38": j38, "J39": j39, "J40": j40}
 
 
 def image_digests(images):
@@ -1159,7 +1416,7 @@ def main():
     out.mkdir(parents=True)
     env = {"date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
            "docker": docker(["version", "--format", "{{.Server.Version}}"])[1].strip(),
-           "images": image_digests((JDK21, JDK11, BUILD_IMAGE)),
+           "images": image_digests((JDK21, JDK11, BUILD_IMAGE, GRAAL_IMAGE)),
            "java_version": {img: docker(["run", "--rm", img, "java", "-version"])[2].strip().splitlines()[:3] for img in (JDK21, JDK11, BUILD_IMAGE)},
            "host_cpus": os.cpu_count(), "limits": LIMITS}
     result = {"environment": env, "experiments": {}}

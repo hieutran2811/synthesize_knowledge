@@ -1,702 +1,224 @@
 ---
 title: "Reflection & Annotations"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JLS SE 21 §9.6.4.2; JDK 21 API (java.lang.reflect, java.lang.invoke, Proxy); JEP 118, JEP 416; javac 21 -parameters; HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J34, J31; khung \"Java 11 khác gì\""
+source_count: 8
 ---
+
 # Reflection & Annotations
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Generics](generics.md), [Encapsulation](../oop/encapsulation.md) · Học tiếp: [Jackson](json_jackson.md), [Bean Validation](bean_validation.md).
 
----
+**Bài này dành cho ai:** người dùng Spring, Jackson, Hibernate mỗi ngày, thấy các annotation "tự chạy", và muốn biết framework đọc chúng ra sao, tốn bao nhiêu, và vì sao đôi khi chúng "không có tác dụng".
 
-## What – Reflection là gì?
+**Học xong bạn làm được:**
 
-**Reflection** *(khả năng chương trình tự "soi gương" và thao tác cấu trúc của chính nó lúc chạy)* là khả năng của Java cho phép chương trình **kiểm tra và thao tác cấu trúc của chính nó** tại **runtime** *(lúc chương trình đang chạy)*: đọc **class metadata** *(thông tin mô tả về class — tên, field, method, annotation...)*, gọi **method** *(phương thức)*, truy cập **field** *(thuộc tính/biến thành viên)* — mà không cần biết **type** *(kiểu dữ liệu)* tại **compile time** *(lúc biên dịch, trước khi chạy)*.
+1. Giải thích reflection đọc được gì từ một lớp đã biên dịch (và không đọc được gì), dựa trên file `.class`.
+2. Biết vì sao một annotation không được framework thấy, và vì sao tên tham số đôi khi là `arg0`.
+3. Chọn giữa gọi trực tiếp, `Method.invoke` và `MethodHandle` khi viết code chạy nhiều lần.
 
-> 💡 **Giải thích dễ hiểu:**
-> Bình thường khi viết code, bạn phải biết trước class tên gì, có method nào, gọi kiểu gì — giống như bạn phải học thuộc menu nhà hàng trước khi gọi món. **Reflection** giống như bạn đưa cho chương trình một tấm gương và bảo: "hãy tự nhìn mình đi, xem mình có những gì rồi tự quyết định làm gì". Chương trình có thể tự khám phá: "à, class này tên là UserService, có method findById nhận vào một Long" — rồi tự gọi method đó, dù lúc viết code ta chưa hề biết class ấy tồn tại.
->
-> Ví von khác: như một **thợ khóa vạn năng**. Thợ mộc bình thường chỉ mở được cửa mình đã lắp (biết trước). Thợ khóa vạn năng (reflection) đứng trước bất kỳ cánh cửa lạ nào cũng dò được cấu tạo ổ khóa rồi mở — không cần biết trước đó là cửa gì.
+Đặc tả: [JLS SE 21 §9.6.4.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html#jls-9.6.4.2) (`@Retention`), javadoc [`java.lang.reflect.Proxy`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/reflect/Proxy.html), [`MethodHandle`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/invoke/MethodHandle.html), [JEP 416](https://openjdk.org/jeps/416) (reflection được viết lại trên method handle, JDK 18). Số đo lấy từ lab **J34** (`docs/java/labs/java/ReflectLab.java`), lần chạy `t11-lab-2026-12-26-r24`.
 
-```java
-// Compile-time (static): biết type trước
-UserService service = new UserService();
-service.findById(1L);
+<span id="what-reflection-la-gi"></span>
+<span id="components-reflection-api-overview"></span>
 
-// Runtime (reflection): type biết sau khi chạy
-Class<?> clazz = Class.forName("com.example.UserService");
-Object service = clazz.getDeclaredConstructor().newInstance();
-Method method = clazz.getMethod("findById", Long.class);
-Object result = method.invoke(service, 1L);
+## 1. Reflection là đọc bản mô tả lớp lúc chạy
+
+Khi javac biên dịch một lớp, file `.class` không chỉ chứa bytecode. Nó còn chứa một **bản mô tả**: tên lớp, lớp cha, danh sách field và method với kiểu của chúng, các annotation được giữ lại, chữ ký generic. JVM nạp bản mô tả đó thành một object `Class<?>`.
+
+Reflection là API để đọc bản mô tả đó (và hành động theo nó) lúc chạy:
+
+| Bạn có | Lấy bằng | Làm được |
+|---|---|---|
+| Lớp | `obj.getClass()`, `Foo.class`, `Class.forName("...")` | Hỏi tên, lớp cha, interface, modifier |
+| Field | `getDeclaredField("name")` | Đọc, ghi giá trị trên một object |
+| Method | `getMethod("add", int.class, int.class)` | Gọi trên một object (`invoke`) |
+| Constructor | `getDeclaredConstructor(...)` | Tạo object (`newInstance`) |
+
+Hình dung một kho hàng có **phiếu nhập kho** cho mỗi kiện hàng. Code bình thường mở thẳng kiện hàng mà nó biết trước. Reflection là đọc phiếu nhập kho của một kiện **chưa biết trước**, rồi mở nó theo những gì phiếu ghi. Đó là lý do framework dùng reflection: Jackson không biết trước lớp `Order` của bạn, nhưng đọc được nó có những field nào.
+
+<span id="how-class-object"></span>
+<span id="how-fields"></span>
+<span id="how-methods"></span>
+<span id="how-constructors"></span>
+
+## 2. Reflection chỉ thấy những gì còn trong file `.class`
+
+Đây là chìa khóa để hiểu mọi giới hạn. **Lab J34**:
+
+```text
+retention|visible_annotations=1|has_runtime=true
+params|first=arg0|named_present=false             (biên dịch không có -parameters)
+params|first=left|named_present=true              (biên dịch có -parameters)
+generic|field_generic_type=java.util.List<java.lang.String>|runtime_class=java.util.ArrayList|type_token=java.util.List<java.lang.String>
 ```
 
----
+Ba điều rút ra:
 
-## How – Class Object
+1. **Annotation chỉ thấy được nếu là `RUNTIME`.** Method `add` gắn ba annotation, với `@Retention` lần lượt là `SOURCE`, `CLASS`, `RUNTIME`. Reflection chỉ thấy 1. `SOURCE` bị javac bỏ đi; `CLASS` được ghi vào file nhưng JVM không đưa ra cho reflection ([JLS §9.6.4.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html#jls-9.6.4.2)). Một annotation tự viết mà quên `@Retention(RUNTIME)` thì framework không bao giờ thấy nó.
+2. **Tên tham số chỉ có khi biên dịch với `-parameters`.** Không có cờ đó, reflection thấy `arg0`. Từ Java 8, javac ghi được tên tham số vào file ([JEP 118](https://openjdk.org/jeps/118)), nhưng mặc định không ghi. Spring dùng tên tham số để ánh xạ `@PathVariable`, `@RequestParam` không ghi tên; Spring Boot cấu hình sẵn `-parameters` qua plugin Maven/Gradle của nó, còn build tự cấu hình thì phải tự thêm.
+3. **Kiểu generic của khai báo còn, của object thì không.** Field `List<String> names` vẫn mang chữ ký `java.util.List<java.lang.String>` trong file, nên reflection đọc được. Nhưng object thật chỉ là `java.util.ArrayList`: phần `<String>` đã bị xóa khi biên dịch ([Generics](generics.md)).
 
-**`java.lang.Class<T>`** là **entry point** *(điểm khởi đầu — cửa vào)* của mọi reflection operation. Với mỗi class bạn nạp vào JVM, JVM giữ đúng **một** object `Class` mô tả toàn bộ thông tin về class đó (tên, field, method, constructor, annotation...).
+<span id="how-generic-types-type-tokens"></span>
 
-> 💡 **Giải thích dễ hiểu — Class object là "tấm bản thiết kế":**
-> Đừng nhầm object kiểu `Class` với object bình thường. Nếu `new Person()` là một **ngôi nhà** đã xây, thì object `Class` (`Person.class`) là **bản thiết kế** của ngôi nhà đó — nó không phải nhà, mà là tờ giấy mô tả nhà có mấy phòng, mỗi phòng tên gì, kích thước ra sao. Từ tấm bản thiết kế này, reflection đọc ra mọi chi tiết, thậm chí "xây" ra nhà mới (`newInstance()`). Cả triệu ngôi nhà `Person` cùng dùng chung đúng một bản thiết kế — nên JVM chỉ giữ một object `Class` duy nhất cho mỗi class.
->
-> Đây cũng là lý do gọi là **metadata** *(dữ liệu mô tả dữ liệu)*: `Class` không chứa dữ liệu thật (tên "Alice", tuổi 25), mà chứa dữ liệu về cấu trúc ("có field tên `name` kiểu String").
+Mẹo "super type token" khai thác điểm 3: `new TypeRef<List<String>>() {}` tạo một **lớp con vô danh** mà lớp cha của nó được khai báo với `List<String>`. Chữ ký đó nằm trong file của lớp con, nên đọc lại được (lab: `type_token=java.util.List<java.lang.String>`). Jackson (`TypeReference`) và Spring (`ParameterizedTypeReference`) dùng đúng cách này để biết bạn muốn đọc JSON thành `List<Order>` chứ không phải `List` trơn.
 
-```java
-// 3 cách lấy Class object
+<span id="how-annotations"></span>
+<span id="inh-nghia-annotation"></span>
+<span id="oc-annotation-tai-runtime"></span>
+<span id="annotation-processing-compile-time"></span>
 
-// 1. .class literal (compile-time, most efficient)
-Class<String> strClass = String.class;
-Class<int[]>  arrClass = int[].class;
-Class<Void>   voidClass = void.class;
+## 3. Annotation tự nó không làm gì
 
-// 2. getClass() trên instance (runtime type)
-Object obj = "hello";
-Class<?> clazz = obj.getClass(); // String.class (không phải Object.class!)
+Annotation chỉ là **dữ liệu gắn vào khai báo**. `@Transactional` không tự mở transaction; có một đoạn code khác đọc nó rồi làm việc đó. Có hai thời điểm để đọc:
 
-// 3. Class.forName() (tên đầy đủ, ClassLoader)
-Class<?> c1 = Class.forName("java.util.ArrayList");
-// Overload với ClassLoader control:
-Class<?> c2 = Class.forName("com.example.Plugin", true, pluginClassLoader);
+| Khi nào | Ai đọc | Ví dụ | Cần retention |
+|---|---|---|---|
+| Lúc biên dịch | Annotation processor chạy trong javac | Lombok, MapStruct, Hibernate Validator annotation processor, Spring AOT | `SOURCE` là đủ |
+| Lúc chạy | Framework dùng reflection | Spring (`@Autowired`, `@Transactional`), Jackson, JPA, Bean Validation | `RUNTIME` |
 
-// Class metadata
-System.out.println(clazz.getName());          // "java.lang.String"
-System.out.println(clazz.getSimpleName());    // "String"
-System.out.println(clazz.getPackageName());   // "java.lang"
-System.out.println(clazz.getSuperclass());    // class java.lang.Object
-System.out.println(Arrays.toString(clazz.getInterfaces())); // [Serializable, Comparable, CharSequence]
-System.out.println(clazz.isInterface());      // false
-System.out.println(clazz.isEnum());           // false
-System.out.println(clazz.isRecord());         // false (Java 16+)
-System.out.println(clazz.isArray());          // false
-System.out.println(Modifier.isPublic(clazz.getModifiers())); // true
+Đọc lúc biên dịch không tốn gì lúc chạy và lỗi lộ ra sớm, nhưng chỉ sinh được code mới, không sửa được code đã có (Lombok là ngoại lệ, dùng API nội bộ của javac). Đọc lúc chạy linh hoạt hơn nhưng tốn thời gian khởi động và không được trình biên dịch kiểm.
+
+**Dễ nhầm:** "annotation không có tác dụng" thường không phải lỗi framework mà là annotation được đặt ở chỗ framework không đọc: `@Transactional` trên method `private` hoặc được gọi từ chính lớp đó (proxy không chặn được, §4), `@Valid` thiếu ở field lồng nhau ([Bean Validation](bean_validation.md)), hoặc annotation tự viết thiếu `@Retention(RUNTIME)`.
+
+<span id="how-dynamic-proxy"></span>
+
+## 4. Dynamic proxy: object giả đứng trước object thật
+
+`java.lang.reflect.Proxy` tạo **lúc chạy** một lớp mới cài một danh sách interface, và chuyển **mọi** lời gọi tới một `InvocationHandler` do bạn viết. **Lab J34**:
+
+```text
+proxy|greet=hi An|toString=proxy|handler_calls=2|proxy_class=$Proxy2|class_proxy=IllegalArgumentException:java.util.ArrayList is not an interface
 ```
 
----
+- Cả `greet` lẫn `toString` (method của `Object`) đều đi qua handler: 2 lần gọi. `equals` và `hashCode` cũng vậy, nên một handler viết vội có thể làm `proxy.equals(proxy)` trả `false`.
+- Proxy JDK **chỉ** cài được interface. Muốn proxy một lớp, framework sinh lớp con bằng thư viện bytecode (CGLib, ByteBuddy); Spring Boot mặc định làm vậy ([Abstraction §6](../oop/abstraction.md)).
 
-## How – Fields
+Đây là cơ chế phía sau `@Transactional`, `@Cacheable`, repository của Spring Data, mock của Mockito: một object đứng trước object thật, chặn lời gọi, làm thêm việc rồi chuyển tiếp. Hệ quả quan trọng: lời gọi **từ bên trong** object thật (`this.save()`) không đi qua proxy, nên annotation trên method đó bị bỏ qua.
 
-> 💡 **Giải thích dễ hiểu — `setAccessible(true)` là "chìa khóa vạn năng":**
-> Bình thường một field khai báo `private` bị "khóa" — code bên ngoài không đọc/ghi được, đó là nguyên tắc **encapsulation** *(đóng gói — che giấu chi tiết nội bộ)*. Dòng `field.setAccessible(true)` giống như bảo bảo vệ: "cho tôi mượn chìa khóa vạn năng, mở hết mọi cửa phòng riêng". Sau lệnh đó, reflection sờ được cả field `private`, `protected` — bất chấp mọi rào chắn của trình biên dịch.
->
-> Đây là con dao hai lưỡi: framework (Spring, Jackson, Hibernate) cần nó để tự động gán giá trị vào field private của object bạn; nhưng nó cũng **phá vỡ đóng gói** — nếu lạm dụng trong code nghiệp vụ thì mất hết ý nghĩa của `private`.
+<span id="how-methodhandles-reflection-alternative"></span>
 
-```java
-// getDeclaredFields() vs getFields():
-// getDeclaredFields(): tất cả fields của CLASS NÀY (kể cả private), không kế thừa
-// getFields(): tất cả public fields (kể cả kế thừa)
+## 5. Reflection tốn bao nhiêu
 
-class Person {
-    public String name;
-    private int age;
-    protected String email;
-}
+**Lab J34** gọi cùng một method `add(int, int)` 20 triệu lần theo bốn cách (vòng thứ 3, sau khi JIT đã chạy nóng; ns mỗi lời gọi):
 
-Class<Person> clazz = Person.class;
+| Cách gọi | ns/lời gọi | Ghi chú |
+|---|---|---|
+| Gọi trực tiếp `target.add(i, 1)` | 0,22 | JIT inline |
+| `MethodHandle` lưu trong field `static final`, `invokeExact` | 0,22 | JIT coi như hằng, inline được như gọi trực tiếp |
+| `Method.invoke` với `Method` đã lưu sẵn | 4,8 | Đóng gói đối số vào `Object[]`, boxing `int`, kiểm quyền truy cập |
+| `getMethod(...)` rồi `invoke` **mỗi lần gọi** | 24 | Thêm chi phí tìm method theo tên và tạo object `Method` mới |
 
-// Tất cả fields trong class (kể cả private)
-Field[] allFields = clazz.getDeclaredFields();
+(Các vòng đầu cho số lớn hơn vì JIT chưa biên dịch xong; vòng 1 của lời gọi trực tiếp là 1,65 ns. Đây là số đo không dùng JMH: tin vào thứ tự độ lớn.)
 
-// Truy cập từng field
-Field ageField = clazz.getDeclaredField("age");
-ageField.setAccessible(true); // bypass private access!
+Từ JDK 18, `Method.invoke` được cài đặt lại trên `MethodHandle` ([JEP 416](https://openjdk.org/jeps/416)), nhưng vẫn chậm hơn một method handle lưu ở `static final`, vì JIT không biết trước `Method` nào sẽ được gọi. Hai quy tắc thực dụng:
 
-Person person = new Person();
-ageField.set(person, 25);               // set value
-int age = (int) ageField.get(person);  // get value → 25
+1. **Đừng tìm method trong vòng lặp.** Tìm một lần, lưu `Method`/`Field` (hoặc `MethodHandle`) lại. Đây là chênh lệch lớn nhất (24 so với 4,8 ns), và là cách các framework làm: Jackson và Spring tìm và lưu mô tả của mỗi lớp một lần.
+2. **Code tự viết cần gọi động trong vòng lặp nóng:** dùng `MethodHandle` lưu ở `static final`. Còn lại, chi phí vài ns của `invoke` không đáng lo so với một truy vấn database.
 
-// Field metadata
-System.out.println(ageField.getName());          // "age"
-System.out.println(ageField.getType());          // int
-System.out.println(ageField.getGenericType());   // int (nếu là List<String> → thấy generic)
-System.out.println(Modifier.isPrivate(ageField.getModifiers())); // true
+<span id="how-setaccessible-va-module-system"></span>
 
-// Traverse cả hierarchy (kể cả superclass fields)
-public static List<Field> getAllFields(Class<?> clazz) {
-    List<Field> fields = new ArrayList<>();
-    Class<?> current = clazz;
-    while (current != null && current != Object.class) {
-        fields.addAll(Arrays.asList(current.getDeclaredFields()));
-        current = current.getSuperclass();
-    }
-    return fields;
-}
+## 6. `setAccessible` và module
+
+`setAccessible(true)` cho phép reflection vượt qua `private`. Với lớp của bạn chạy từ class path, nó luôn được phép; với nội bộ của JDK, từ JDK 17 thì bị chặn (lab J31: `InaccessibleObjectException`, xem [Encapsulation §5](../oop/encapsulation.md)). Với module tự viết, một package phải được `opens` thì framework mới đọc được field `private` trong đó ([Java modules](../modern/java_modules.md)). Đây là lý do khi chuyển ứng dụng sang module, các thư viện dùng reflection (Hibernate, Jackson) cần `opens` cho package entity/DTO.
+
+<span id="why-tai-sao-reflection-quan-trong"></span>
+<span id="when-khi-nao-dung-reflection"></span>
+<span id="trade-offs"></span>
+
+## 7. Khi nào nên và không nên dùng reflection
+
+| Tình huống | Nên | Vì sao |
+|---|---|---|
+| Viết thư viện làm việc với lớp **chưa biết trước** (mapper, validator, DI) | Reflection, có cache | Không có cách nào khác lúc chạy |
+| Code nghiệp vụ gọi một method biết trước | Gọi trực tiếp | Trình biên dịch kiểm kiểu, IDE tìm được chỗ dùng, nhanh nhất |
+| Chọn hành vi theo tên lấy từ cấu hình | `Map<String, Handler>` đăng ký sẵn | Không cần reflection; lỗi tên sai lộ ra ngay lúc khởi động |
+| Sinh code lặp lại cho mỗi lớp (mapper DTO) | Annotation processor (MapStruct) | Chi phí bằng 0 lúc chạy, lỗi lúc biên dịch |
+| Native image (GraalVM) | Hạn chế reflection theo tên động | Cần khai báo trước, nếu không lớp bị loại khỏi image ([GraalVM](../modern/graalvm_native.md)) |
+
+Cái giá của reflection, ngoài thời gian chạy: mất kiểm tra của trình biên dịch (đổi tên method thì code reflection gãy lúc chạy), IDE không tìm thấy chỗ dùng, và khó với native image.
+
+<span id="real-world-usage-production"></span>
+<span id="1-generic-object-mapper-nhu-jackson-on-gian"></span>
+<span id="2-custom-validator-framework"></span>
+<span id="3-methodhandle-cache-high-performance"></span>
+
+Ba mẫu dùng thực tế:
+
+- **Mapper chung (kiểu Jackson thu nhỏ):** duyệt `getDeclaredFields()` một lần cho mỗi lớp, lưu danh sách field vào một `ClassValue` hoặc `ConcurrentHashMap<Class<?>, ...>`, rồi dùng lại cho mọi object của lớp đó.
+- **Validator tự viết:** đọc annotation `RUNTIME` trên field, kiểm giá trị. Bean Validation đã làm việc này đầy đủ; chỉ tự viết khi có lý do rõ.
+- **Cache `MethodHandle`:** một bộ điều phối gọi handler theo tên lệnh, tìm `MethodHandle` một lần lúc khởi động, lưu trong map bất biến.
+
+## 8. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Ba mức retention | JLS §9.6.4.2 | Annotation chỉ dùng lúc biên dịch không làm nặng file và lúc chạy | Quên `RUNTIME` thì framework không thấy (lab J34) |
+| Tên tham số không ghi mặc định | JEP 118 | File nhỏ hơn, không lộ tên nội bộ | Framework thấy `arg0` nếu build thiếu `-parameters` |
+| Generic xóa ở object, giữ ở khai báo | JLS §4.6, lab J34 | Tương thích với code trước Java 5 | Phải dùng type token để giữ kiểu đầy đủ |
+| Proxy JDK chỉ cho interface | `Proxy` javadoc | Cơ chế đơn giản, không sinh lớp con | Proxy lớp cần thư viện ngoài |
+| `Method.invoke` trên method handle | JEP 416 (JDK 18) | Một cơ chế chung, dễ bảo trì | Vẫn chậm hơn `MethodHandle` hằng (lab J34) |
+
+## 9. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Annotation tự viết "không có tác dụng" | Thiếu `@Retention(RUNTIME)` | Lab J34; `method.getAnnotations()` trả rỗng |
+| Spring báo không xác định được tên tham số, hoặc thấy `arg0` | Biên dịch thiếu `-parameters` | Lab J34; kiểm cấu hình compiler plugin |
+| `@Transactional`/`@Cacheable` không chạy | Gọi qua `this` (không qua proxy), hoặc method `private` | Đặt breakpoint, xem stack có lớp proxy không |
+| Đọc JSON ra `List` các `LinkedHashMap` thay vì `List<Order>` | Truyền `List.class`, mất kiểu generic | Dùng `TypeReference<List<Order>>` (type token, §2) |
+| CPU cao ở `Class.getMethod`/`getDeclaredFields` trong profiler | Tìm method/field mỗi lần gọi | Lab J34 (24 ns so với 4,8 ns); cache lại |
+| `InaccessibleObjectException` | Reflection vào package không mở (JDK hoặc module) | [Encapsulation §5](../oop/encapsulation.md); `--add-opens` hoặc `opens` |
+
+## 10. Tự giải thích theo Feynman
+
+1. Dùng ví dụ phiếu nhập kho, giải thích reflection là gì và vì sao Jackson cần nó.
+2. Một method có ba annotation với retention `SOURCE`, `CLASS`, `RUNTIME`. Reflection thấy mấy cái, và vì sao?
+3. Vì sao reflection đọc được `List<String>` của một **field** nhưng không đọc được của một **object** `ArrayList`?
+4. Dynamic proxy chuyển những lời gọi nào tới handler? Vì sao `@Transactional` không chạy khi method được gọi qua `this`?
+5. Xếp bốn cách gọi ở §5 theo chi phí, và nói cách nào là lỗi phổ biến nhất trong code thật.
+6. **Dự đoán (chưa chạy trong lab):** đổi `MethodHandle` ở lab J34 từ field `static final` sang một biến local tạo lại bằng `lookup().findVirtual` **trong** vòng lặp. Thời gian mỗi lời gọi gần với dòng nào ở bảng §5?
+7. **Phát biểu sai:** "từ JDK 18 reflection dùng method handle, nên `Method.invoke` nhanh bằng gọi trực tiếp". Sửa lại bằng số đo của lab J34.
+8. **Đổi một dữ kiện:** ứng dụng Spring của bạn chuyển từ build bằng plugin Spring Boot sang một cấu hình `maven-compiler-plugin` tự viết. Chuyện gì có thể hỏng ở các controller dùng `@PathVariable Long id` (không ghi tên trong annotation)?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2 · câu 3 → §2 · câu 4 → §4 · câu 5 → §5 · câu 6 → §5 · câu 7 → §5 · câu 8 → §2.
+
+??? note "Đáp án"
+    1. File `.class` chứa bản mô tả lớp (như phiếu nhập kho ghi kiện hàng có gì). Reflection đọc bản mô tả đó lúc chạy. Jackson không biết trước lớp `Order` của bạn, nên đọc bản mô tả để biết có những field/accessor nào rồi ghi hoặc đọc JSON theo đó.
+    2. Một: chỉ `RUNTIME`. `SOURCE` bị javac bỏ; `CLASS` được ghi vào file nhưng JVM không đưa cho reflection (lab J34: `visible_annotations=1`).
+    3. Chữ ký generic của khai báo field được ghi vào file `.class`; còn object chỉ mang lớp thật `ArrayList`, phần `<String>` bị xóa khi biên dịch (lab J34).
+    4. Mọi lời gọi trên interface, kể cả `toString`, `equals`, `hashCode` (lab J34: `handler_calls=2` cho `greet` và `toString`). Gọi qua `this` là gọi thẳng object thật, không đi qua object proxy đứng trước, nên không có ai mở transaction.
+    5. Trực tiếp ≈ `MethodHandle` hằng (0,22 ns) < `Method.invoke` đã cache (4,8 ns) < tìm method mỗi lần (24 ns). Lỗi phổ biến nhất là tìm method/field mỗi lần gọi.
+    6. Gần dòng "tìm method mỗi lần" hoặc chậm hơn: `findVirtual` phải tìm method, kiểm quyền và tạo object handle mới mỗi lần, và JIT không coi handle đó là hằng nên không inline. (Suy luận từ lab J34; lab chưa chạy biến thể này.)
+    7. Lab J34 đo `Method.invoke` khoảng 4,8 ns so với 0,22 ns của gọi trực tiếp, tức chậm hơn khoảng 20 lần. JEP 416 thống nhất cơ chế, không xóa chi phí đóng gói đối số và kiểm tra; chỉ `MethodHandle` hằng mới gần bằng gọi trực tiếp.
+    8. Nếu cấu hình mới thiếu `-parameters`, tên tham số trong file thành `arg0`, và Spring không còn biết `id` ứng với biến đường dẫn nào: request lỗi lúc chạy dù code không đổi. Sửa bằng thêm `-parameters` hoặc ghi tên rõ `@PathVariable("id")`. (Suy luận từ lab J34; lab chưa chạy Spring MVC.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (retention, có hay không `-parameters`, interface hay lớp cho proxy, cache hay không cache) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 11. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r24`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J34
 ```
 
----
+`ReflectLab` được biên dịch hai lần (có và không có `-parameters`); lần chạy in retention, tên tham số, chữ ký generic, proxy, rồi đo bốn cách gọi trong ba vòng.
 
-## How – Methods
+Tự thử thêm (chưa chạy trong lab): biến thể ở câu 6.
 
-> 💡 **Giải thích dễ hiểu — `getDeclaredMethod` + `invoke`: gọi tên rồi bấm nút:**
-> Gọi method qua reflection gồm 2 bước. Bước 1, `getMethod("add", int.class, int.class)` — bạn **tra danh bạ** tìm đúng method tên `add` nhận vào 2 số `int`. Phải nêu cả tên lẫn kiểu tham số vì có thể có nhiều method trùng tên khác tham số (**overload** — nạp chồng). Kết quả là một object `Method`, giống như bạn có được **cây điều khiển từ xa** trỏ đúng vào method đó.
-> Bước 2, `method.invoke(calc, 3, 4)` — bạn **bấm nút** để chạy method, truyền vào object đích (`calc`) và các đối số. Java sẽ thực thi `calc.add(3, 4)` giúp bạn.
->
-> Ví von: `getMethod` như tra số điện thoại của một người trong danh bạ; `invoke` như bấm gọi. Với **static method** *(method của class, không thuộc object nào)*, không cần object đích nên truyền `null` vào chỗ đó — như gọi tổng đài chung, không gọi riêng ai.
->
-> Lưu ý cái bẫy: nếu method bên trong ném lỗi, `invoke` không ném thẳng lỗi đó mà bọc lại trong `InvocationTargetException` *(ngoại lệ "lỗi phát sinh từ method được gọi")*. Muốn thấy lỗi thật phải bóc lớp vỏ ra bằng `e.getCause()` — giống bưu kiện lỗi được gói trong một lớp giấy báo "hàng bên trong có vấn đề".
+!!! note "Java 11 khác gì"
+    API reflection, `-parameters`, type token và proxy giống nhau trên Java 11. Hai khác biệt: trên Java 11, `Method.invoke` dùng cơ chế cũ (sinh bytecode "accessor" sau vài lần gọi) chứ chưa dựa trên method handle như từ JDK 18 ([JEP 416](https://openjdk.org/jeps/416)); và reflection vào nội bộ JDK vẫn chạy được kèm cảnh báo (lab J31). Lab J34 chỉ đo trên JDK 21.
 
-```java
-// getMethods(): public methods (kể cả inherited)
-// getDeclaredMethods(): tất cả methods của class này (không inherited)
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-class Calculator {
-    public int add(int a, int b) { return a + b; }
-    private int multiply(int a, int b) { return a * b; }
-    public static double pi() { return 3.14159; }
-}
+## 12. Học tiếp
 
-Class<Calculator> clazz = Calculator.class;
-
-// Lookup by name + parameter types
-Method addMethod = clazz.getMethod("add", int.class, int.class);
-
-// Invoke method
-Calculator calc = new Calculator();
-int result = (int) addMethod.invoke(calc, 3, 4); // → 7
-
-// Private method
-Method multiplyMethod = clazz.getDeclaredMethod("multiply", int.class, int.class);
-multiplyMethod.setAccessible(true);
-int product = (int) multiplyMethod.invoke(calc, 3, 4); // → 12
-
-// Static method (first arg = null)
-Method piMethod = clazz.getMethod("pi");
-double pi = (double) piMethod.invoke(null); // → 3.14159
-
-// Method metadata
-System.out.println(addMethod.getName());                    // "add"
-System.out.println(addMethod.getReturnType());              // int
-System.out.println(Arrays.toString(addMethod.getParameterTypes())); // [int, int]
-System.out.println(Arrays.toString(addMethod.getExceptionTypes())); // []
-System.out.println(addMethod.getAnnotation(Override.class));        // null
-
-// invoke throws InvocationTargetException wrapping the actual exception
-try {
-    method.invoke(target, args);
-} catch (InvocationTargetException e) {
-    Throwable realCause = e.getCause(); // actual exception from method
-    throw realCause;
-}
-```
-
----
-
-## How – Constructors
-
-```java
-class Product {
-    private final String name;
-    private final BigDecimal price;
-
-    public Product(String name, BigDecimal price) {
-        this.name = name;
-        this.price = price;
-    }
-
-    private Product() { this.name = "default"; this.price = BigDecimal.ZERO; }
-}
-
-Class<Product> clazz = Product.class;
-
-// Public constructor
-Constructor<Product> ctor = clazz.getConstructor(String.class, BigDecimal.class);
-Product p = ctor.newInstance("Widget", new BigDecimal("9.99"));
-
-// Private constructor (e.g., Singleton bypass)
-Constructor<Product> privateCtor = clazz.getDeclaredConstructor();
-privateCtor.setAccessible(true);
-Product p2 = privateCtor.newInstance(); // default product
-
-// Simple no-arg: getDeclaredConstructor().newInstance()
-// vs clazz.newInstance() (deprecated Java 9+, uses public no-arg only)
-```
-
----
-
-## How – Generic Types (Type Tokens)
-
-**Type erasure** *(xóa kiểu — trình biên dịch bỏ thông tin generic sau khi biên dịch)* xóa generic info tại runtime, nhưng có thể recover *(khôi phục)* từ **bytecode** *(mã trung gian JVM đọc)*:
-
-> 💡 **Giải thích dễ hiểu — type erasure:**
-> Khi bạn viết `List<String>`, phần `<String>` chỉ tồn tại để trình biên dịch **kiểm tra giúp bạn** lúc viết code. Biên dịch xong, Java "xóa dấu vết" — trong bytecode chỉ còn `List` trơn, không còn biết là list của String hay Integer. Giống như bạn dán nhãn "hộp đựng táo" lên thùng carton lúc đóng gói cho khỏi nhầm, nhưng khi giao hàng người ta bóc nhãn đi, chỉ còn cái thùng. Đó là lý do tại runtime thường không biết generic là gì — trừ vài chỗ đặc biệt (như superclass, field) trình biên dịch có lưu lại "biên lai" trong bytecode để reflection dò ngược.
-
-```java
-class Repository<T> {
-    private List<T> data = new ArrayList<>();
-}
-
-// Superclass generic type:
-class UserRepository extends Repository<User> {}
-
-// Lấy T = User tại runtime:
-Type superType = UserRepository.class.getGenericSuperclass();
-ParameterizedType paramType = (ParameterizedType) superType;
-Type[] typeArgs = paramType.getActualTypeArguments();
-Class<?> entityType = (Class<?>) typeArgs[0]; // User.class ✓
-
-// Field generic type:
-class Container {
-    List<String> items;
-}
-Field field = Container.class.getDeclaredField("items");
-ParameterizedType fieldType = (ParameterizedType) field.getGenericType();
-Class<?> elementType = (Class<?>) fieldType.getActualTypeArguments()[0]; // String.class
-
-// Method parameter generic type:
-class Service {
-    public void process(Map<String, List<Integer>> data) {}
-}
-Method m = Service.class.getMethod("process", Map.class);
-Type paramType2 = m.getGenericParameterTypes()[0];
-// → java.util.Map<java.lang.String, java.util.List<java.lang.Integer>>
-
-// Jackson TypeReference pattern:
-// TypeReference<List<User>>() {} → anonymous subclass → preserves generic info
-```
-
----
-
-## How – Annotations
-
-**Annotation** *(chú thích — nhãn metadata gắn kèm vào code)* là metadata gắn vào class/method/field, được đọc tại compile time hoặc runtime.
-
-> 💡 **Giải thích dễ hiểu — annotation là "tờ giấy nhắn dán lên code":**
-> Annotation như những **mảnh giấy nhớ (sticky note)** bạn dán lên code: `@Override`, `@Deprecated`, `@Entity`... Bản thân mảnh giấy không làm gì cả — nó chỉ **ghi chú** để một ai đó (trình biên dịch, framework, hay chính bạn qua reflection) đọc rồi hành xử theo. Ví dụ dán `@Test` lên một method là nhắn với JUnit: "đây là một test, hãy chạy nó". Dán `@Column(name="email")` lên field là nhắn với Hibernate: "field này ánh xạ tới cột `email` trong DB".
->
-> Điểm mấu chốt: annotation **không tự thực thi**. Phải có "người đọc giấy nhắn" — thường là code dùng reflection quét qua và xử lý. Không có ai đọc thì annotation vô nghĩa như tờ giấy dán mà không ai ngó tới.
-
-### Định nghĩa Annotation
-
-```java
-// @interface = annotation type definition
-@Target({ElementType.METHOD, ElementType.TYPE})     // áp dụng ở đâu
-@Retention(RetentionPolicy.RUNTIME)                  // giữ đến runtime
-@Documented                                           // xuất hiện trong Javadoc
-@Inherited                                            // subclass kế thừa nếu đặt trên class
-public @interface Cacheable {
-    String value() default "";           // tên cache
-    int ttlSeconds() default 300;        // default 5 phút
-    boolean condition() default true;
-    String[] keyGenerators() default {}; // array
-}
-
-// Meta-annotations:
-// @Target: ElementType.TYPE/METHOD/FIELD/PARAMETER/CONSTRUCTOR/LOCAL_VARIABLE/ANNOTATION_TYPE/PACKAGE/MODULE
-// @Retention:
-//   SOURCE  → chỉ source code (bị javac bỏ): @Override, @SuppressWarnings
-//   CLASS   → trong .class file nhưng không load vào JVM: Lombok, APT
-//   RUNTIME → load vào JVM, đọc được bằng reflection: Spring, JPA, Jackson
-```
-
-> 💡 **Giải thích dễ hiểu — `@Retention`: giấy nhắn "sống" được bao lâu?**
-> **Retention policy** *(chính sách lưu giữ — quyết định annotation tồn tại tới giai đoạn nào)* trả lời câu hỏi: mảnh giấy nhắn này tồn tại tới đâu trong vòng đời của code? Có 3 mức, ví như 3 loại mực viết:
-> - **SOURCE** *(chỉ có trong mã nguồn)*: viết bằng **bút chì** — trình biên dịch đọc xong là **tẩy sạch**, không vào file `.class`. Dùng cho những ghi chú chỉ có ý nghĩa lúc biên dịch, như `@Override` (nhắc trình biên dịch kiểm tra), `@SuppressWarnings`.
-> - **CLASS** *(có trong file .class nhưng không nạp vào JVM)*: viết bằng **bút mực thường** — còn lưu trên file `.class` nhưng khi JVM nạp class vào bộ nhớ thì bỏ qua, không đọc được lúc chạy. Dùng cho công cụ xử lý bytecode.
-> - **RUNTIME** *(sống tới lúc chạy)*: viết bằng **bút không phai** — theo class vào tận JVM, và reflection **đọc được lúc chạy**. Đây là mức Spring, JPA, Jackson dùng, vì các framework này quét annotation ngay khi chương trình đang chạy.
->
-> Ghi nhớ: annotation muốn được reflection đọc lúc chạy thì **bắt buộc** phải khai `@Retention(RetentionPolicy.RUNTIME)`. Quên khai (mặc định là CLASS) là lỗi kinh điển khiến "annotation của tôi không thấy tác dụng gì".
-
-### Đọc Annotation tại runtime
-
-```java
-// Đọc từ class
-Cacheable classAnnotation = MyService.class.getAnnotation(Cacheable.class);
-if (classAnnotation != null) {
-    System.out.println(classAnnotation.ttlSeconds()); // 300
-}
-
-// Đọc từ method
-Method method = MyService.class.getMethod("findUser", Long.class);
-Cacheable methodAnnotation = method.getAnnotation(Cacheable.class);
-
-// Đọc tất cả annotations
-Annotation[] annotations = method.getDeclaredAnnotations();
-
-// Đọc từ parameter
-Parameter[] params = method.getParameters();
-for (Parameter param : params) {
-    RequestParam rp = param.getAnnotation(RequestParam.class);
-    if (rp != null) {
-        System.out.println(rp.value()); // param name
-    }
-}
-
-// Đọc từ field
-Field field = User.class.getDeclaredField("email");
-Column column = field.getAnnotation(Column.class);
-if (column != null) {
-    System.out.println(column.name()); // "email_address"
-    System.out.println(column.nullable()); // false
-}
-
-// isAnnotationPresent() - quick check
-boolean hasTransactional = method.isAnnotationPresent(Transactional.class);
-
-// getAnnotationsByType() - repeatable annotations
-Scheduled[] schedules = method.getAnnotationsByType(Scheduled.class);
-```
-
-### Annotation Processing (Compile-time)
-
-> 💡 **Giải thích dễ hiểu — Annotation Processing: "robot sinh code" lúc biên dịch:**
-> **Annotation processing** *(xử lý annotation lúc biên dịch — quét annotation rồi tự sinh ra code mới)* khác hẳn việc đọc annotation bằng reflection. Reflection đọc annotation **lúc chạy**; còn annotation processing chạy **ngay trong lúc biên dịch**, trước khi có chương trình để chạy.
-> Ví von: như một **dây chuyền sản xuất có robot phụ**. Bạn đưa vào bản vẽ (class dán annotation `@Data`), robot (annotation processor) đọc bản vẽ rồi **tự chế thêm linh kiện** (sinh ra file `.java` mới chứa getter/setter/equals...). Tất cả xảy ra trước khi sản phẩm xuất xưởng. Lombok, MapStruct, Dagger hoạt động kiểu này — nên chúng **không tốn chi phí runtime**, vì code đã được sinh sẵn lúc biên dịch, chạy nhanh như code viết tay.
-
-```java
-// Custom Annotation Processor (chạy tại compile time, không runtime)
-@SupportedAnnotationTypes("com.example.AutoBuilder")
-@SupportedSourceVersion(SourceVersion.RELEASE_17)
-public class AutoBuilderProcessor extends AbstractProcessor {
-
-    @Override
-    public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
-        for (TypeElement annotation : annotations) {
-            for (Element element : roundEnv.getElementsAnnotatedWith(annotation)) {
-                // element = class được annotate với @AutoBuilder
-                TypeElement classElement = (TypeElement) element;
-                generateBuilderClass(classElement); // tạo Builder.java source file
-            }
-        }
-        return true;
-    }
-
-    private void generateBuilderClass(TypeElement clazz) {
-        // Dùng processingEnv.getFiler().createSourceFile() để tạo .java file
-        // Lombok, MapStruct, Dagger dùng approach này
-    }
-}
-
-// Đăng ký:
-// META-INF/services/javax.annotation.processing.Processor
-// com.example.AutoBuilderProcessor
-```
-
----
-
-## How – Dynamic Proxy
-
-`java.lang.reflect.Proxy` tạo **proxy** *(đối tượng ủy nhiệm — đứng thay mặt object thật, chặn mọi lời gọi để xử lý thêm)* implementation của interface tại runtime:
-
-> 💡 **Giải thích dễ hiểu — Dynamic Proxy là "người trợ lý đứng cửa":**
-> Hình dung bạn muốn gọi giám đốc (object thật), nhưng mọi cuộc gọi đều phải qua **thư ký** trước. Thư ký ghi sổ ("có cuộc gọi lúc 9h"), rồi mới chuyển máy cho giám đốc, xong lại ghi ("đã xong sau 45µs"). **Dynamic proxy** chính là người thư ký sinh ra tự động lúc chạy: nó **implement cùng interface** với object thật nên bên ngoài tưởng đang gọi thẳng, nhưng thực chất mọi lời gọi đều bị `InvocationHandler` *(bộ xử lý — nơi bạn nhét logic chặn giữa)* chặn lại để thêm việc (log, đo thời gian, mở transaction...). Đây là nền tảng của Spring AOP: `@Transactional` hoạt động được là nhờ proxy tự động mở/đóng transaction quanh method của bạn.
-
-```java
-// 1. Interface
-public interface UserService {
-    User findById(Long id);
-    void save(User user);
-}
-
-// 2. InvocationHandler: xử lý mọi method call
-public class LoggingInvocationHandler implements InvocationHandler {
-    private final Object target;
-    private final Logger log = LoggerFactory.getLogger(getClass());
-
-    public LoggingInvocationHandler(Object target) { this.target = target; }
-
-    @Override
-    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-        log.info("Calling: {}({})", method.getName(), Arrays.toString(args));
-        long start = System.nanoTime();
-        try {
-            Object result = method.invoke(target, args); // gọi method thực
-            log.info("Done in {}µs", (System.nanoTime() - start) / 1000);
-            return result;
-        } catch (InvocationTargetException e) {
-            log.error("Failed: {}", e.getCause().getMessage());
-            throw e.getCause(); // unwrap
-        }
-    }
-}
-
-// 3. Tạo proxy
-UserService realService = new UserServiceImpl();
-UserService proxy = (UserService) Proxy.newProxyInstance(
-    UserService.class.getClassLoader(),
-    new Class<?>[]{ UserService.class },  // interfaces to implement
-    new LoggingInvocationHandler(realService)
-);
-
-proxy.findById(1L);
-// → log: Calling: findById([1])
-// → calls realService.findById(1L)
-// → log: Done in 45µs
-
-// Spring AOP: dùng JDK Proxy (nếu bean implement interface)
-// hoặc CGLIB (nếu không có interface, subclass bean)
-```
-
----
-
-## How – setAccessible và Module System
-
-```java
-// Java 8: setAccessible(true) bypass mọi access control
-field.setAccessible(true); // thường works
-
-// Java 9+ Modules: strict encapsulation
-// Nếu class trong module không mở → setAccessible() ném InaccessibleObjectException!
-
-// JVM flags (temporary bypass trong migration):
---add-opens java.base/java.lang=ALL-UNNAMED   // mở java.lang cho unnamed module
---add-opens java.base/java.util=ALL-UNNAMED
-
-// module-info.java cách đúng:
-module my.library {
-    exports com.example.api;
-    opens com.example.model to jackson.databind; // chỉ mở cho Jackson reflection
-}
-
-// MethodHandles.privateLookupIn() – module-aware alternative to setAccessible:
-MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(TargetClass.class,
-    MethodHandles.lookup());
-VarHandle fieldHandle = lookup.findVarHandle(TargetClass.class, "privateField", String.class);
-```
-
----
-
-## How – MethodHandles (Reflection Alternative)
-
-`MethodHandle` là typed reference tới method/field — **nhanh hơn reflection** (**JIT** *(Just-In-Time compiler — trình biên dịch nóng, dịch bytecode thành mã máy lúc chạy)* có thể **inline** *(nhúng thẳng lời gọi vào nơi gọi, bỏ chi phí gọi hàm)*):
-
-> 💡 **Giải thích dễ hiểu — vì sao reflection chậm, và MethodHandle nhanh hơn:**
-> Gọi method trực tiếp (`calc.add(3,4)`) giống như bạn tự tay bật công tắc đèn — tức thì. Gọi qua reflection giống như mỗi lần muốn bật đèn lại phải: tra danh bạ tìm số công tắc, kiểm tra bạn có quyền chạm vào không, rồi mới nhờ người khác bật hộ. Những bước "tra cứu + kiểm tra quyền + gọi gián tiếp" lặp lại mỗi lần gọi chính là **overhead** *(chi phí phụ trội)* khiến reflection chậm hơn.
-> **MethodHandle** giải quyết bằng cách làm phần tra cứu/kiểm tra **một lần duy nhất** lúc tạo handle, sau đó giữ lại "đường dây nóng" trỏ thẳng method. Sau vài lần chạy (**warmup** — khởi động nóng), JIT nhìn ra đây thực chất là lời gọi cố định và **inline** nó — nhanh gần như gọi trực tiếp. Đó là lý do code hiệu năng cao nên **cache** *(lưu lại tái dùng)* MethodHandle thay vì tra reflection lặp đi lặp lại.
->
-> Thực tế: đừng lo reflection "chậm" trong đa số trường hợp — nó chỉ đáng bận tâm ở **hot path** *(đoạn code chạy cực nhiều lần, điểm nóng hiệu năng)*. Với vài lần gọi lúc khởi động (như Spring quét bean), chi phí này không đáng kể.
-
-```java
-import java.lang.invoke.*;
-
-// MethodHandle cho method
-MethodHandles.Lookup lookup = MethodHandles.lookup();
-MethodHandle mh = lookup.findVirtual(String.class, "toUpperCase",
-    MethodType.methodType(String.class));
-String result = (String) mh.invoke("hello"); // "HELLO"
-
-// MethodHandle cho static method
-MethodHandle parseInt = lookup.findStatic(Integer.class, "parseInt",
-    MethodType.methodType(int.class, String.class));
-int n = (int) parseInt.invoke("42"); // 42
-
-// MethodHandle cho field (getter/setter)
-MethodHandle getter = lookup.findGetter(User.class, "name", String.class);
-MethodHandle setter = lookup.findSetter(User.class, "name", String.class);
-
-User user = new User();
-setter.invoke(user, "Alice");
-String name = (String) getter.invoke(user); // "Alice"
-
-// invokeExact vs invoke:
-// invokeExact: type must match EXACTLY → no boxing, fastest
-// invoke: auto-boxing/widening allowed → more flexible
-
-// MethodHandle là immutable, thread-safe, cacheable
-// JIT treat như direct method call (sau warmup) → zero overhead
-```
-
----
-
-## Components – Reflection API Overview
-
-| Class | Mô tả |
-|-------|-------|
-| `Class<T>` | Represents a class/interface/array/primitive |
-| `Field` | Class field (instance or static) |
-| `Method` | Class method |
-| `Constructor<T>` | Class constructor |
-| `Parameter` | Method/constructor parameter |
-| `Annotation` | Marker interface for all annotation types |
-| `AnnotatedElement` | Interface: Class/Method/Field/Parameter implement |
-| `Modifier` | Utility for decoding access flags |
-| `Proxy` | Creates dynamic proxy implementations |
-| `InvocationHandler` | Handler for proxy method calls |
-| `MethodHandle` | Fast typed reference to method |
-| `VarHandle` | Fast typed reference to field |
-| `MethodHandles.Lookup` | Factory for MethodHandle/VarHandle |
-
----
-
-## Why – Tại sao Reflection quan trọng?
-
-```
-Framework magic dựa trên reflection:
-
-Spring DI:        @Autowired → scan classpath → find @Component → instantiate → inject
-Spring MVC:       @RequestMapping → find methods → map URL → invoke with bound params
-Spring AOP:       @Transactional → create proxy → intercept method calls
-JPA/Hibernate:    @Entity → read @Column → map fields ↔ DB columns
-Jackson:          @JsonProperty → serialize/deserialize field ↔ JSON key
-JUnit 5:          @Test → find methods → invoke → collect results
-Lombok (APT):     @Data → generate equals/hashCode/getters at compile time (not runtime!)
-```
-
----
-
-## When – Khi nào dùng Reflection?
-
-**Nên dùng:**
-- Framework/library code (Spring, Hibernate, Jackson)
-- Testing (mock frameworks, test utilities)
-- Configuration-driven behavior (plugin systems)
-- Generic utilities (object mapping, deep copy)
-
-**Không nên dùng:**
-- Business logic thông thường (dùng interface/polymorphism)
-- Performance-critical hot paths (overhead vs MethodHandle)
-- Khi strong typing khả thi
-- Khi module system ngăn access
-
----
-
-## Trade-offs
-
-| Ưu | Nhược |
-|----|-------|
-| Runtime flexibility | Chậm hơn direct call (nhưng JIT optimize sau warmup) |
-| Framework magic | Bypasses compile-time type safety |
-| Dynamic plugin loading | Verbose code |
-| Configuration-driven | setAccessible() breaks encapsulation |
-| Generic utilities | Module system restrictions (Java 9+) |
-
----
-
-## Real-world Usage (Production)
-
-### 1. Generic Object Mapper (như Jackson đơn giản)
-
-```java
-public class SimpleObjectMapper {
-
-    public Map<String, Object> toMap(Object obj) throws IllegalAccessException {
-        Map<String, Object> map = new LinkedHashMap<>();
-        Class<?> clazz = obj.getClass();
-
-        for (Field field : getAllFields(clazz)) {
-            field.setAccessible(true);
-            String key = getFieldName(field); // check @JsonProperty
-            Object value = field.get(obj);
-            map.put(key, value);
-        }
-        return map;
-    }
-
-    private String getFieldName(Field field) {
-        JsonProperty ann = field.getAnnotation(JsonProperty.class);
-        return (ann != null && !ann.value().isEmpty()) ? ann.value() : field.getName();
-    }
-
-    public <T> T fromMap(Map<String, Object> map, Class<T> type) throws Exception {
-        T instance = type.getDeclaredConstructor().newInstance();
-        for (Field field : getAllFields(type)) {
-            field.setAccessible(true);
-            String key = getFieldName(field);
-            if (map.containsKey(key)) {
-                field.set(instance, convertType(map.get(key), field.getType()));
-            }
-        }
-        return instance;
-    }
-}
-```
-
-### 2. Custom Validator Framework
-
-```java
-// Annotation
-@Target(ElementType.FIELD)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface NotBlank {
-    String message() default "must not be blank";
-}
-
-@Target(ElementType.FIELD)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface Range {
-    int min() default 0;
-    int max() default Integer.MAX_VALUE;
-    String message() default "out of range";
-}
-
-// Validator
-public class BeanValidator {
-    public List<String> validate(Object obj) throws IllegalAccessException {
-        List<String> errors = new ArrayList<>();
-        for (Field field : getAllFields(obj.getClass())) {
-            field.setAccessible(true);
-            Object value = field.get(obj);
-
-            NotBlank notBlank = field.getAnnotation(NotBlank.class);
-            if (notBlank != null) {
-                if (value == null || value.toString().isBlank()) {
-                    errors.add(field.getName() + ": " + notBlank.message());
-                }
-            }
-
-            Range range = field.getAnnotation(Range.class);
-            if (range != null && value instanceof Number n) {
-                int v = n.intValue();
-                if (v < range.min() || v > range.max()) {
-                    errors.add(field.getName() + ": " + range.message());
-                }
-            }
-        }
-        return errors;
-    }
-}
-
-// Dùng
-public class CreateUserRequest {
-    @NotBlank
-    private String name;
-    @NotBlank(message = "email is required")
-    private String email;
-    @Range(min = 18, max = 120, message = "age must be 18-120")
-    private int age;
-}
-
-List<String> errors = validator.validate(request);
-```
-
-### 3. MethodHandle Cache (High Performance)
-
-```java
-// Cache MethodHandle để tái dùng (tránh overhead mỗi lần lookup)
-public class FieldAccessor {
-    private final Map<String, MethodHandle> getterCache = new ConcurrentHashMap<>();
-    private final Map<String, MethodHandle> setterCache = new ConcurrentHashMap<>();
-
-    public Object get(Object obj, String fieldName) throws Throwable {
-        MethodHandle getter = getterCache.computeIfAbsent(
-            obj.getClass().getName() + "." + fieldName,
-            key -> buildGetter(obj.getClass(), fieldName)
-        );
-        return getter.invoke(obj);
-    }
-
-    private MethodHandle buildGetter(Class<?> clazz, String fieldName) {
-        try {
-            MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(clazz, MethodHandles.lookup());
-            Field field = clazz.getDeclaredField(fieldName);
-            return lookup.unreflectGetter(field);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-    }
-}
-// MethodHandle sau warmup: JIT inline → tốc độ gần như direct field access
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: **Date/Time API (java.time)**
->
-> Keyword: LocalDate/LocalTime/LocalDateTime (no timezone), ZonedDateTime/OffsetDateTime (timezone-aware), Instant (machine time/epoch), Duration (time-based), Period (date-based), DateTimeFormatter (thread-safe, pattern), ChronoUnit, Clock (testable), migration từ java.util.Date/Calendar, daylight saving time pitfalls
+- [Jackson](json_jackson.md): một thư viện dựa hoàn toàn vào reflection và type token.
+- [Bean Validation](bean_validation.md): đọc annotation `RUNTIME` để kiểm dữ liệu.
+- [GraalVM native image](../modern/graalvm_native.md): vì sao reflection phải khai báo trước.
+- [Java modules](../modern/java_modules.md): `opens` cho reflection.

@@ -53,7 +53,7 @@ class ParserTests(unittest.TestCase):
     def test_every_experiment_is_registered_and_documented(self):
         self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10", "J13", "J14",
                                                  "J15", "J16", "J17", "J18", "J19", "J20", "J21", "J22", "J23", "J24", "J25", "J26", "J27",
-                                                 "J29", "J30", "J31", "J32", "J33"])
+                                                 "J29", "J30", "J31", "J32", "J33", "J34", "J35", "J36", "J37", "J38", "J39", "J40"])
         doc = lab.__doc__
         for k in lab.EXPERIMENTS:
             self.assertRegex(doc, rf"\n  {k}\s+\S")
@@ -62,7 +62,7 @@ class ParserTests(unittest.TestCase):
         java = ROOT / "docs" / "java" / "labs" / "java"
         for name in ["TreeifyLab", "JmmLab", "GcLab", "JitLab", "VthreadLab", "ExceptionLab", "ClassLoaderLab", "PoolLab", "ContentionLab", "CollectionsLab",
                      "GenericsLab", "LambdaLab", "StreamLab", "ModernLab", "StringLab", "DedupLab", "ObjectLab", "CollectionApiLab",
-                     "TimeLab", "IoLab", "ErrorLab", "DispatchLab", "InheritLab", "EncapLab", "EnumLab"]:
+                     "TimeLab", "IoLab", "ErrorLab", "DispatchLab", "InheritLab", "EncapLab", "EnumLab", "ReflectLab", "SerialLab"]:
             self.assertTrue((java / f"{name}.java").exists(), name)
         for rel in ["linkage/v1/Greeter.java", "linkage/v2/Greeter.java", "linkage/app/App.java", "libapp/pom.xml",
                     "libapp/src/main/java/lab/LogLab.java", "libapp/src/main/java/lab/TestLab.java",
@@ -71,10 +71,17 @@ class ParserTests(unittest.TestCase):
                     "springapp/pom.xml", "springapp/src/main/java/lab/SpringDataLab.java",
                     "enum_evolution/v1/Status.java", "enum_evolution/v2/Status.java", "enum_evolution/app/App.java",
                     "iface_evolution/v1/Plugin.java", "iface_evolution/v2/Plugin.java", "iface_evolution/impl/OldPlugin.java",
-                    "iface_evolution/app/App.java", "nest/NestAccess.java"]:
+                    "iface_evolution/app/App.java", "nest/NestAccess.java",
+                    "serial_evolution/v1/Account.java", "serial_evolution/v2/Account.java", "serial_evolution/v1uid/Account.java",
+                    "serial_evolution/v2uid/Account.java", "serial_evolution/io/Write.java", "serial_evolution/io/Read.java",
+                    "dataapp/pom.xml", "dataapp/src/main/java/lab/JsonLab.java", "dataapp/src/main/java/lab/ValidationLab.java",
+                    "modules/src/lab.api/module-info.java", "modules/src/lab.impl/module-info.java", "modules/src/lab.app/module-info.java",
+                    "modules/src/lab.app/lab/app/Main.java", "modules/fail/lab.peek/module-info.java", "modules/dup/lab.both/module-info.java",
+                    "modules/plain/Uses.java", "native/NativeLab.java", "native/config/META-INF/native-image/lab/native/reflect-config.json",
+                    "mediation/app/pom.xml", "mediation/lib-a/pom.xml", "mediation/util-1.0/pom.xml", "mediation/util-2.0/pom.xml"]:
             self.assertTrue((lab.HERE / rel).exists(), rel)
         self.assertFalse((java / "Greeter.java").exists(), "linkage sources must stay out of labs/java (compiled as one unit)")
-        for name in ["Status", "Plugin", "OldPlugin", "NestAccess", "App"]:   # versioned fixtures compiled separately
+        for name in ["Status", "Plugin", "OldPlugin", "NestAccess", "App", "Account", "NativeLab"]:   # fixtures compiled separately
             self.assertFalse((java / f"{name}.java").exists(), name)
         for name in ["AsyncLab", "CharsetLab", "JdkReflectLab", "InnerLeakLab"]:          # must compile on JDK 11 too
             self.assertTrue((lab.JAVA11_DIR / f"{name}.java").exists(), name)
@@ -122,6 +129,35 @@ class ParserTests(unittest.TestCase):
                                 ("t11-lab-2026-12-26-r19", "J32", lab.j32)]:
             res = self._replay(run_id, key, fn)
             self.assertEqual([c for c, ok in res["checks"].items() if not ok], [], key)
+
+    def test_j34_j38_checks_pass_on_measured_output(self):
+        for key, fn in [("J34", lab.j34), ("J38", lab.j38)]:
+            res = self._replay("t11-lab-2026-12-26-r24", key, fn)
+            self.assertEqual([c for c, ok in res["checks"].items() if not ok], [], key)
+
+    def _dataapp_from_r24(self, j36=None, j37=None):
+        import json
+        e = json.loads((ROOT / "artifacts" / "runs" / "t11-lab-2026-12-26-r24" / "result.json").read_text(encoding="utf-8"))["experiments"]
+        lab._DATAAPP["result"] = {"command": "", "exit": 0, "stderr": "", "java_version": "", "image": "",
+                                  "parts": {"J36": j36 if j36 is not None else e["J36"]["stdout"], "J37": j37 if j37 is not None else e["J37"]["stdout"], "J37ERR": ""}}
+        return e
+
+    def test_j36_j37_checks_pass_on_measured_output(self):
+        try:
+            self._dataapp_from_r24()
+            for key, fn in [("J36", lab.j36), ("J37", lab.j37)]:
+                self.assertEqual([c for c, ok in fn()["checks"].items() if not ok], [], key)
+        finally:
+            lab._DATAAPP.clear()
+
+    def test_j36_detects_jackson3_failing_on_unknown_property(self):
+        try:
+            e = self._dataapp_from_r24()
+            lab._DATAAPP["result"]["parts"]["J36"] = e["J36"]["stdout"].replace("unknown_property|j2=UnrecognizedPropertyException|j3=Item[id:1, name:a]",
+                                                                                "unknown_property|j2=UnrecognizedPropertyException|j3=UnrecognizedPropertyException")
+            self.assertFalse(lab.j36()["checks"]["j2_fails_on_unknown_property_j3_ignores"])
+        finally:
+            lab._DATAAPP.clear()
 
     def test_j32_detects_a_switch_expression_that_does_not_throw(self):
         import json

@@ -1,492 +1,229 @@
 ---
 title: "GraalVM Native Image – Java"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "GraalVM CE 21.0.2+13.1 (native-image 21.0.2, Substrate VM serial GC) trong image ghcr.io/graalvm/native-image-community:21; tài liệu GraalVM bản mới nhất; Spring Boot 4.2 (native image); số đo lab J39 (JVM của cùng image); khung \"Java 11 khác gì\""
+source_count: 7
 ---
+
 # GraalVM Native Image – Java
 
-> Phương pháp: What – How (đặc điểm) – How (hoạt động) – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [JIT compiler](../jvm/jit_compiler.md), [Reflection](../core/reflection_annotations.md) · Học tiếp: [Java modules](java_modules.md), [Performance tuning](../core/performance_tuning.md).
 
----
+**Bài này dành cho ai:** người nghe "native image khởi động trong mili giây" và muốn biết đổi lại phải trả gì, trước khi đề xuất dùng nó cho một service thật.
 
-## 1. GraalVM & Native Image Overview
+**Học xong bạn làm được:**
 
-### What – GraalVM Native Image là gì?
-**GraalVM Native Image** là công nghệ **AOT (Ahead-of-Time) compilation** *(biên dịch trước — dịch sẵn ra mã máy tại thời điểm build, thay vì để tới lúc chạy mới dịch)*: biên dịch Java **bytecode** *(mã trung gian mà JVM hiểu)* thành **native executable** *(file chạy trực tiếp trên hệ điều hành, như .exe)* tại **build time** *(lúc đóng gói chương trình)*, không cần JVM lúc **runtime** *(lúc chạy)*. Kết quả là binary chạy ngay lập tức, tiêu tốn ít RAM hơn nhiều so với JVM.
+1. Giải thích native image khác JVM ở đâu: biên dịch trước toàn bộ, "thế giới đóng", không còn JIT.
+2. Đo và đọc đúng kết quả của một bản build, kể cả nhận ra một bản build **không thật sự native**.
+3. Quyết định khi nào native image đáng dùng, và khai báo metadata cho reflection để nó chạy đúng.
 
-> 💡 **Giải thích dễ hiểu — AOT khác gì với JVM/JIT thông thường?**
-> Java truyền thống hoạt động như một **nhà hàng nấu theo yêu cầu**: khách gọi món (code chạy) thì đầu bếp (JIT — *Just-In-Time compiler, bộ biên dịch tại-thời-điểm-chạy*) mới bắt đầu nấu, và món nào gọi nhiều lần thì đầu bếp mới "thuộc bài" nấu nhanh dần (warmup). Ưu điểm: nấu tối ưu theo khẩu vị thực tế; nhược điểm: vài phút đầu chậm, lại cần cả gian bếp to (JVM) đi kèm.
-> **AOT (Native Image)** giống **suất ăn đóng hộp làm sẵn**: toàn bộ được nấu và đóng gói từ trước (build time). Khách chỉ việc mở hộp ăn ngay (startup ~10ms), không cần mang theo gian bếp. Đổi lại: món đã cố định, không tự tối ưu theo khẩu vị lúc ăn, và khâu đóng gói (build) lâu hơn.
+Tài liệu: [GraalVM Native Image](https://www.graalvm.org/latest/reference-manual/native-image/), [Reachability metadata](https://www.graalvm.org/latest/reference-manual/native-image/metadata/), [Tracing agent](https://www.graalvm.org/latest/reference-manual/native-image/metadata/AutomaticMetadataCollection/), [Tùy chọn build](https://www.graalvm.org/latest/reference-manual/native-image/overview/Options/), [Spring Boot: native image](https://docs.spring.io/spring-boot/reference/packaging/native-image/index.html). Số đo lấy từ lab **J39** (`docs/java/labs/native/`), lần chạy `t11-lab-2026-12-26-r26`, image `ghcr.io/graalvm/native-image-community:21` (GraalVM CE 21.0.2), container 4 CPU, 6 GB.
 
-### How – Kiến trúc
+<span id="1-graalvm-native-image-overview"></span>
+<span id="what-graalvm-native-image-la-gi"></span>
+<span id="how-kien-truc"></span>
 
-```
-Traditional JVM flow:
-  Java source → javac → bytecode (.class) → JVM loads → JIT compiles → native code
-  Runtime: JVM startup ~500ms-2s, JIT warmup ~minutes
+## 1. Biên dịch trước toàn bộ, trong một "thế giới đóng"
 
-Native Image flow:
-  Java source → javac → bytecode → native-image (GraalVM) → native binary
-  Build time: 2-10 minutes (static analysis + AOT compilation)
-  Runtime: startup ~10-100ms, no JVM needed
-```
+Trên JVM thường, chương trình khởi động bằng cách nạp lớp, chạy bằng trình thông dịch, rồi JIT biên dịch dần những đoạn chạy nhiều ([JIT compiler](../jvm/jit_compiler.md)). Native image làm mọi thứ đó **lúc build**:
 
-```
-native-image analysis phases:
-  1. Points-to analysis   – determine what code is reachable
-  2. Heap snapshotting    – capture initialized objects
-  3. AOT compilation      – compile reachable code to machine code
-  4. Image linking        – produce self-contained executable
-```
+1. **Phân tích những gì dùng được tới.** Bắt đầu từ `main`, công cụ `native-image` lần theo mọi lời gọi có thể xảy ra, trên code của bạn, thư viện và JDK. Lớp và method không bao giờ được gọi tới thì bị bỏ.
+2. **Khởi tạo một phần lúc build.** Một số lớp chạy khối `static {}` ngay lúc build; kết quả được chụp lại thành "heap ảnh" nằm sẵn trong file.
+3. **Biên dịch ra mã máy.** Mọi thứ còn lại được biên dịch trước (AOT) thành một file chạy được, kèm một runtime nhỏ (Substrate VM) lo GC và thread.
 
-> 💡 **Giải thích dễ hiểu — native-image "phân tích" cái gì?**
-> Trước khi đóng gói, native-image làm bước **points-to analysis** *(phân tích khả-năng-tới-được — dò xem những đoạn code nào thực sự có thể được gọi tới)*. Ví von như **soạn hành lý cho chuyến bay giá rẻ**: bạn không mang cả tủ quần áo, mà chỉ nhét đúng những món chắc chắn dùng. native-image cũng chỉ đóng gói code "chắc chắn chạy tới", vứt phần còn lại → file nhỏ, khởi động nhanh.
-> Chính vì "chỉ đóng gói cái nhìn thấy trước" mà nó gọi là **closed-world assumption** *(giả định thế-giới-đóng — mọi thứ phải biết trước tại build time)*. Đây là gốc rễ mọi rắc rối với reflection sẽ nói ở phần sau: nếu tới lúc chạy code mới bất ngờ gọi một class mà lúc soạn hành lý không thấy → class đó không có trong vali → lỗi.
+Giả định cốt lõi là **thế giới đóng**: mọi lớp sẽ dùng lúc chạy phải được biết lúc build. Không nạp lớp mới lúc chạy, không có JIT. Hình dung chuẩn bị sẵn cơm hộp cho chuyến đi: mở ra ăn được ngay, nhưng chỉ có đúng những món đã đóng hộp từ trước.
 
-### Why – Khi nào cần Native Image?
-- **Serverless/FaaS** *(chạy hàm không cần quản lý server, như AWS Lambda)*: **cold start** *(lần khởi động nguội — server vừa được dựng lên phải chạy từ đầu)* < 100ms thay vì 2-5s với JVM
-- **CLI tools** *(công cụ dòng lệnh)*: graalvm native-image tạo single binary (như `go build`)
-- **Containers**: image size giảm từ 400MB → 50MB (no JDK)
-- **Memory-constrained**: Kubernetes pods với 128MB limit
+## 2. Số đo: được gì
 
-> 💡 **Giải thích dễ hiểu — vì sao "cold start" là chuyện sống còn với serverless?**
-> Serverless tính tiền theo từng lần chạy và tự tắt khi rảnh. Mỗi khi có request tới mà chưa có instance nào sẵn, hệ thống phải "dựng nhà từ móng" — đó là cold start. Với JVM, dựng nhà mất 2-5 giây (bật JVM, load class, JIT warmup) → khách chờ lâu, tốn tiền. Native Image đã là "nhà lắp ghép sẵn", cắm điện là ở được ngay (~100ms). Ví von: JVM như phải **nổ máy xe diesel chờ nóng máy** mỗi lần đi; native image như **xe điện đạp ga là chạy**.
+**Lab J39** chạy cùng một chương trình (in tên VM và RAM đỉnh rồi thoát) trên JVM và dưới dạng native image:
 
----
+| | JVM (GraalVM 21.0.2, `java -cp`) | Native image (`--no-fallback`) |
+|---|---|---|
+| Thời gian từ lúc chạy tới lúc thoát, 5 lần | 41–46 ms | 1–5 ms |
+| RAM đỉnh của tiến trình (`VmHWM`) | 41.160 KB | 8.864 KB |
+| Tên VM in ra | `OpenJDK 64-Bit Server VM` | `Substrate VM` |
+| Kích thước file | (cần cả JDK) | 13.548 KB |
 
-## 2. Setup & Build
+Và phía build:
 
-### How – Installation
+| Bản build | Thời gian | RAM đỉnh của công cụ build |
+|---|---|---|
+| `--no-fallback`, không metadata | 24 giây | 1,16 GB |
+| `--no-fallback`, có `reflect-config.json` | 21 giây | (không ghi) |
 
-```bash
-# Option 1: SDKMAN (recommended)
-sdk install java 21.0.2-graal
-sdk use java 21.0.2-graal
+Với chương trình "hello world", native image khởi động nhanh hơn khoảng 10–40 lần và dùng ít RAM hơn khoảng 4–5 lần. Đổi lại, build tốn hàng chục giây và hơn 1 GB RAM **cho một lớp**; ứng dụng Spring Boot thật tốn vài phút và vài GB. Lab đo thời gian bằng `date` quanh cả tiến trình, nên con số JVM gồm cả việc khởi động JVM; đó đúng là thứ một serverless function hay một lệnh CLI phải trả.
 
-# Verify
-java -version    # → GraalVM CE 21.0.2
-native-image --version
+<span id="3-reflection-dynamic-features"></span>
+<span id="what-van-e-voi-aot"></span>
 
-# Option 2: Docker build (không cần install local)
-docker run --rm -v "$(pwd)":/app -w /app \
-  ghcr.io/graalvm/native-image-community:21 \
-  native-image -jar target/app.jar
-```
+## 3. Reflection trong thế giới đóng
 
-### How – Maven/Gradle Config
+Phân tích ở §1 nhìn thấy lời gọi trực tiếp. Nó **không** biết lớp nào sẽ được tìm bằng một chuỗi chỉ có lúc chạy. **Lab J39** chạy `Class.forName(args[1])` với tên lớp truyền từ dòng lệnh:
 
-```xml
-<!-- pom.xml – Native Maven Plugin -->
-<plugin>
-    <groupId>org.graalvm.buildtools</groupId>
-    <artifactId>native-maven-plugin</artifactId>
-    <version>0.10.1</version>
-    <extensions>true</extensions>
-    <configuration>
-        <imageName>order-service</imageName>
-        <mainClass>com.example.OrderApplication</mainClass>
-        <buildArgs>
-            <!-- reduce image size by excluding debug info -->
-            <buildArg>-O2</buildArg>
-            <!-- static linking for scratch container -->
-            <buildArg>--static</buildArg>
-            <buildArg>--libc=musl</buildArg>
-            <!-- quick build for dev (no optimization) -->
-            <!-- <buildArg>-Ob</buildArg> -->
-        </buildArgs>
-        <metadataRepository>
-            <enabled>true</enabled>   <!-- GraalVM metadata repo for popular libs -->
-        </metadataRepository>
-    </configuration>
-</plugin>
-```
+| Chạy trên | Kết quả |
+|---|---|
+| JVM | `created_Target` |
+| Native image, không metadata | `ClassNotFoundException` |
+| Native image, có `reflect-config.json` liệt kê `NativeLab$Target` | `created_Target` |
 
-```bash
-# Build native image
-./mvnw -Pnative native:compile
+Lớp `Target` có trong mã nguồn, nhưng vì không ai gọi nó trực tiếp, phân tích đã bỏ nó khỏi image. Cùng loại vấn đề xảy ra với: dynamic proxy, đọc resource (`getResource`), Java serialization, JNI, và mọi thư viện dựa trên reflection (Jackson, Hibernate, Spring). Những thứ đó cần **metadata** khai báo trước.
 
-# Build + run tests as native
-./mvnw -Pnative test
+<span id="how-reflection-configuration"></span>
 
-# Spring Boot: build OCI native image
-./mvnw -Pnative spring-boot:build-image
-# → Docker image: order-service:latest (~80MB vs ~400MB JVM)
-```
-
----
-
-## 3. Reflection & Dynamic Features
-
-### What – Vấn đề với AOT
-
-Native Image dùng **closed-world assumption** *(giả định thế-giới-đóng)*: chỉ include code **reachable** *(có thể tới được — có đường gọi tới từ điểm khởi đầu)* tại build time. **Reflection** *(cơ chế cho phép code tự soi và gọi class/method qua tên chuỗi lúc chạy)*, **dynamic proxies** *(đối tượng đại diện được tạo động lúc chạy)*, **serialization** *(chuyển object thành chuỗi byte để lưu/truyền)*, và **resource loading** *(nạp file tài nguyên như .yml, .sql)* phá vỡ assumption này.
-
-> 💡 **Giải thích dễ hiểu — vì sao reflection "phá" native image?**
-> Nhớ lại ví von "soạn hành lý": native-image chỉ nhét vào vali những gì nó **nhìn thấy được gọi trực tiếp trong code**. Nhưng reflection gọi class bằng **chuỗi tên** như `Class.forName("com.example.Order")`. Với công cụ soạn hành lý, `"com.example.Order"` chỉ là một chuỗi ký tự vô nghĩa — nó không đoán được đây là tên một class cần mang theo. Kết quả: tới lúc chạy code đòi class đó nhưng vali không có → lỗi.
-> Ví von: như dặn người khác "lấy giúp tôi *cái hộp màu đỏ ở tầng 3*" (chuỗi mô tả) thay vì đưa thẳng cái hộp. Nếu người soạn đồ không được xem trước danh sách mô tả này, họ sẽ bỏ sót. Giải pháp (các file config bên dưới) chính là **đưa trước bản danh sách** những "hộp gọi bằng tên" để native-image biết đường mà mang theo.
-
-```java
-// Các feature cần config thêm:
-Class.forName("com.example.OrderService")       // reflection
-Method.invoke(...)                               // reflection
-Proxy.newProxyInstance(...)                      // dynamic proxy
-objectMapper.readValue(json, Order.class)        // Jackson reflection
-@Transactional, @Cacheable (Spring AOP proxies)  // CGLIB proxy
-getClass().getResourceAsStream("/config.yml")    // resource access
-```
-
-### How – Reflection Configuration
+Khai báo metadata: đặt file JSON trong `META-INF/native-image/<groupId>/<artifactId>/` trên classpath. Lab dùng định dạng `reflect-config.json` của GraalVM 21:
 
 ```json
-// src/main/resources/META-INF/native-image/reflect-config.json
-[
-  {
-    "name": "com.example.order.Order",
-    "allDeclaredFields": true,
-    "allDeclaredMethods": true,
-    "allDeclaredConstructors": true
-  },
-  {
-    "name": "com.example.order.OrderStatus",
-    "allDeclaredFields": true,
-    "allDeclaredMethods": true
-  },
-  {
-    "name": "com.example.order.CreateOrderRequest",
-    "allPublicConstructors": true,
-    "allPublicFields": true,
-    "allPublicMethods": true
-  }
-]
+[ { "name": "NativeLab$Target", "methods": [ { "name": "<init>", "parameterTypes": [] } ] } ]
 ```
 
-```json
-// resource-config.json
-{
-  "resources": {
-    "includes": [
-      {"pattern": "application.yaml"},
-      {"pattern": "db/migration/.*\\.sql"},
-      {"pattern": "static/.*"}
-    ]
-  },
-  "bundles": [
-    {"name": "messages"}
-  ]
-}
+Tài liệu bản mới nhất của GraalVM dùng một file chung `reachability-metadata.json` và vẫn đọc các định dạng cũ ([Reachability metadata](https://www.graalvm.org/latest/reference-manual/native-image/metadata/)). Khi `Class.forName` nhận một **chuỗi hằng** trong code, phân tích tự nhận ra và không cần file.
+
+<span id="4-tracing-agent-auto-generate-config"></span>
+<span id="how-java-agent-tu-ong-detect-reflection-calls"></span>
+
+**Tự thu metadata:** chạy ứng dụng trên JVM với tracing agent (`java -agentlib:native-image-agent=config-output-dir=...`). Agent ghi lại mọi lệnh reflection, proxy, resource thực sự xảy ra. Giới hạn: agent chỉ thấy những đường code đã chạy trong lần đó, nên phải chạy đủ các tình huống (thường là cả bộ test). Với thư viện phổ biến, metadata đã có sẵn trong GraalVM Reachability Metadata Repository mà plugin Maven/Gradle tự tải.
+
+## 4. Cái bẫy: bản build "native" nhưng vẫn cần JVM
+
+Lần chạy đầu của lab (r25) cho kết quả lạ: bản build không có tùy chọn gì khởi động chậm như JVM, và reflection theo tên lúc chạy vẫn chạy. Lần r26 đo rõ:
+
+```text
+build_default_note|text=Generating fallback image...
+native|mode=hello|...|vm=OpenJDK 64-Bit Server VM|peak_rss_kb=56220     (bản build mặc định)
+native|mode=hello|...|vm=Substrate VM|peak_rss_kb=8864                  (bản --no-fallback)
 ```
 
-```json
-// proxy-config.json
-[
-  {
-    "interfaces": [
-      "com.example.order.OrderRepository",
-      "org.springframework.data.jpa.repository.JpaRepository"
-    ]
-  }
-]
-```
+Với GraalVM 21.0.2, khi phân tích gặp tính năng động mà nó không giải được (ở đây là `Class.forName` với tên lúc chạy), `native-image` mặc định tạo một **fallback image**: một file chạy được nhưng thực chất khởi động một JVM bên trong. Build vẫn "thành công" (35 giây, 13.716 KB), và không có lỗi nào ngoài một dòng log.
 
-### How – Native Hints (Spring AOT)
+!!! warning "Dễ nhầm"
+    "Build `native-image` thành công nghĩa là đã có native image." Với GraalVM 21, không chắc: lab J39 cho thấy bản build mặc định là fallback, in `vm=OpenJDK 64-Bit Server VM` và dùng 56 MB RAM. Luôn build với `--no-fallback` (lỗi thì báo lỗi thay vì lặng lẽ cần JVM), và kiểm tên VM hoặc thời gian khởi động của file kết quả. Tài liệu tùy chọn bản mới nhất không còn mô tả fallback; lab chỉ đo bản 21.0.2.
 
-```java
-// Spring 6+ / Spring Boot 3+ dùng AOT processing tự động
-// Nhưng có thể thêm hints thủ công:
+<span id="5-spring-boot-native"></span>
+<span id="how-spring-aot-processing"></span>
+<span id="how-native-hints-spring-aot"></span>
+<span id="how-native-specific-limitations"></span>
 
-@Configuration
-@ImportRuntimeHints(OrderApplication.OrderHints.class)
-public class OrderApplication {
+## 5. Spring Boot với native image
 
-    static class OrderHints implements RuntimeHintsRegistrar {
-        @Override
-        public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
-            // Register reflection
-            hints.reflection().registerType(Order.class,
-                MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
-                MemberCategory.INVOKE_PUBLIC_METHODS,
-                MemberCategory.DECLARED_FIELDS);
+Spring dựa nhiều vào reflection và quyết định cấu hình lúc chạy, nên Spring Boot thêm một bước **AOT processing** lúc build ([Spring Boot: native image](https://docs.spring.io/spring-boot/reference/packaging/native-image/index.html)):
 
-            // Register resources
-            hints.resources().registerPattern("data/*.json");
+- Chạy phần khởi tạo của Spring lúc build để biết **bean nào tồn tại**, rồi sinh code Java tạo đúng các bean đó (thay cho việc quét classpath và đọc annotation lúc chạy).
+- Sinh metadata (reflection, proxy, resource) cho những gì Spring cần, qua API `RuntimeHints`; thư viện và code của bạn bổ sung hint của riêng mình.
 
-            // Register serialization
-            hints.serialization().registerType(OrderEvent.class);
+Hệ quả cần biết trước:
 
-            // Register proxies
-            hints.proxies().registerJdkProxy(OrderRepository.class);
-        }
-    }
-}
-```
+- **Cấu hình bị "đóng băng" lúc build:** điều kiện như `@ConditionalOnProperty`, `@Profile` được quyết định khi build, không phải khi chạy. Đổi profile lúc chạy không làm xuất hiện bean mới.
+- Không nạp thêm lớp lúc chạy; thư viện chưa có metadata có thể lỗi ở những đường code ít chạy.
+- Mỗi lần build chậm hơn nhiều so với build jar; thường chỉ build native ở pipeline phát hành, còn phát triển hằng ngày vẫn chạy trên JVM.
 
-```java
-// Annotation-based hints
-@RegisterReflectionForBinding({Order.class, OrderItem.class, OrderEvent.class})
-@RegisterReflection(
-    targets = {PaymentService.class},
-    memberCategories = {MemberCategory.INVOKE_DECLARED_METHODS}
-)
-@SpringBootApplication
-public class OrderApplication {
-    public static void main(String[] args) {
-        SpringApplication.run(OrderApplication.class, args);
-    }
-}
-```
+<span id="2-setup-build"></span>
+<span id="how-installation"></span>
+<span id="how-mavengradle-config"></span>
+<span id="6-dockerfile-native-image-containers"></span>
 
----
+## 6. Build và đóng gói
 
-## 4. Tracing Agent – Auto-generate Config
+- Cài: một bản GraalVM có `native-image` (lab dùng image Docker chính thức), hoặc build trong container để máy dev không cần cài.
+- Maven/Gradle: plugin `native-maven-plugin`/`org.graalvm.buildtools.native`; với Spring Boot, `mvn -Pnative native:compile` hoặc `./gradlew nativeCompile`.
+- Docker: build nhiều tầng: tầng 1 dùng image GraalVM để build (cần CPU và RAM, lab: 1,16 GB cho một lớp), tầng 2 chỉ chép file chạy vào một image nền nhỏ. Native image build cho Linux chạy trên Linux; muốn image cho kiến trúc khác (ARM) thì build trên kiến trúc đó.
+- **Phiên bản:** image `native-image-community:21` mà lab dùng là GraalVM CE **21.0.2** (01/2024), cũ hơn nhiều so với các bản vá JDK 21 hiện tại (lab Temurin dùng 21.0.13). Bản Community cho JDK 21 không theo kịp các bản vá JDK; kiểm phiên bản trước khi chọn.
 
-### How – Java Agent tự động detect reflection calls
+<span id="7-performance-characteristics"></span>
+<span id="how-startup-memory-comparison"></span>
+<span id="how-memory-footprint-breakdown"></span>
 
-> 💡 **Giải thích dễ hiểu — Tracing Agent làm gì?**
-> Viết tay các file config reflection rất mệt và dễ sót. **Tracing agent** *(bộ theo dõi khi chạy)* giải quyết bằng cách: bạn chạy app ở chế độ JVM bình thường, nó **đứng bên cạnh ghi lại** mọi lần code dùng reflection/proxy/resource, rồi tự xuất ra các file config.
-> Ví von: như **quay video một đầu bếp làm việc cả ngày** để ghi lại chính xác những nguyên liệu và dụng cụ họ thực sự lấy ra dùng — kể cả những thứ lấy bất chợt (reflection). Sau đó bạn dùng cuốn "nhật ký" này làm danh sách đóng gói cho native image. Lưu ý: video chỉ ghi được những gì **thực sự xảy ra khi chạy** — nên phải chạy qua đủ mọi tình huống (test suite) thì danh sách mới đầy đủ; đường code nào không được chạy tới trong lúc quay sẽ bị bỏ sót.
+## 7. Không có JIT: hiệu năng khi chạy lâu
+
+Native image khởi động nhanh vì đã biên dịch trước, nhưng cũng vì thế mà **không có JIT** tối ưu theo dữ liệu chạy thật (inline theo type profile, [Polymorphism §4](../oop/polymorphism.md)). Với service chạy lâu và tải cao, thông lượng đỉnh của native image có thể thấp hơn JVM đã chạy nóng; Oracle GraalVM có tối ưu theo profile (PGO) để bù một phần. Thêm nữa, Substrate VM bản Community dùng **Serial GC** (dòng `Substrate VM ... serial gc` khi in phiên bản), không có G1 hay ZGC: heap lớn và nhiều thread sẽ có pause dài hơn. Lab J39 chỉ đo chương trình ngắn, **chưa** đo thông lượng hay GC khi chạy lâu.
+
+Nguồn tiết kiệm RAM: không có trình biên dịch JIT, không có metadata của lớp không dùng, không có bytecode, và heap ảnh khởi tạo sẵn.
+
+<span id="why-khi-nao-can-native-image"></span>
+<span id="8-compare-trade-offs"></span>
+<span id="compare-graalvm-native-vs-jvm-vs-jlink"></span>
+<span id="compare-quarkus-vs-spring-native-vs-micronaut"></span>
+<span id="trade-offs"></span>
+
+## 8. Khi nào nên dùng
+
+| Tình huống | Chọn | Vì sao |
+|---|---|---|
+| Serverless, scale-to-zero, lệnh CLI chạy ngắn | Native image | Khởi động mili giây, RAM nhỏ (lab J39) |
+| Nhiều instance nhỏ, chi phí tính theo RAM | Native image (sau khi đo thông lượng) | RAM đỉnh nhỏ hơn vài lần |
+| Service chạy lâu, tải cao, cần thông lượng đỉnh | JVM | JIT tối ưu theo dữ liệu thật; GC hiện đại |
+| Chỉ muốn image container nhỏ hơn | JVM + `jlink` | 53 MB so với 295 MB, không đổi cách chạy ([Java modules §6](java_modules.md)) |
+| Dùng nhiều thư viện dựa trên reflection chưa có metadata | JVM | Chi phí khai báo metadata và rủi ro lỗi lúc chạy cao |
+
+Framework thiết kế cho AOT từ đầu (Quarkus, Micronaut) làm phần lớn việc lúc build nên thường ít ma sát với native image hơn; Spring Boot đạt được qua bước AOT ở §5. Lab không so sánh các framework.
+
+## 9. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Thế giới đóng, phân tích lúc build | Tài liệu Native Image | Bỏ được code không dùng; khởi động không cần nạp lớp (lab: 1–5 ms) | Reflection theo tên lúc chạy cần metadata (lab: `ClassNotFoundException`) |
+| Biên dịch trước, không JIT | Tài liệu Native Image | RAM nhỏ (lab: 8,9 so với 41 MB) | Không tối ưu theo profile lúc chạy |
+| Fallback image khi không giải được tính năng động (GraalVM 21) | Lab J39 | Build không thất bại | Kết quả vẫn cần JVM mà không báo rõ |
+| Spring AOT quyết định bean lúc build | Spring Boot | Khởi động không quét classpath | Cấu hình đóng băng lúc build |
+
+## 10. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| File "native" khởi động chậm như JVM | Fallback image | Lab J39; log build có "Generating fallback image"; build lại với `--no-fallback` |
+| `ClassNotFoundException`/`NoSuchMethodException` chỉ khi chạy native | Thiếu metadata reflection | Lab J39; tracing agent hoặc thêm vào `reflect-config.json`/`reachability-metadata.json` |
+| Resource (file cấu hình, template) không tìm thấy khi chạy native | Thiếu metadata resource | Thêm khai báo resource |
+| Bean có điều kiện không xuất hiện khi chạy native | Điều kiện được quyết định lúc build (Spring AOT) | Build với đúng profile/thuộc tính |
+| Build bị kill hoặc rất chậm | Thiếu RAM/CPU cho công cụ build | Lab J39: 1,16 GB cho một lớp; tăng giới hạn container |
+| Pause GC dài dưới tải | Serial GC của Substrate VM bản Community | In phiên bản (`serial gc`); đo và so với JVM |
+
+## 11. Tự giải thích theo Feynman
+
+1. Dùng ví dụ cơm hộp, giải thích "thế giới đóng" và vì sao nó làm khởi động nhanh.
+2. Lab J39: vì sao `Class.forName(args[1])` chạy trên JVM mà native image ném `ClassNotFoundException`?
+3. Fallback image là gì? Làm sao biết một bản build có phải fallback không?
+4. Kể ba hệ quả của việc Spring Boot quyết định bean lúc build.
+5. Vì sao native image có thể chậm hơn JVM với một service chạy lâu, dù khởi động nhanh hơn?
+6. **Dự đoán (chưa chạy trong lab):** đổi code thành `Class.forName("NativeLab$Target")` (chuỗi hằng) và build `--no-fallback` không có file metadata. Chạy native thì ra gì?
+7. **Phát biểu sai:** "native image luôn tốt hơn JVM vì nhanh hơn và nhẹ hơn". Sửa lại bằng số đo và giới hạn của lab J39.
+8. **Đổi một dữ kiện:** chạy tracing agent với một bộ test chỉ đi qua 70% đường code. Bản native build từ metadata đó có rủi ro gì?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §3 · câu 3 → §4 · câu 4 → §5 · câu 5 → §7 · câu 6 → §3 · câu 7 → §2, §7, §8 · câu 8 → §3.
+
+??? note "Đáp án"
+    1. Mọi món (lớp, method) được chuẩn bị và đóng hộp lúc build; lúc chạy chỉ mở ra dùng, không phải nấu (nạp lớp, thông dịch, JIT). Đổi lại, chỉ có những món đã đóng hộp: không thêm lớp mới lúc chạy.
+    2. Phân tích lúc build không biết chuỗi `args[1]` sẽ là gì, nên không giữ lớp `Target` (không ai gọi nó trực tiếp). JVM thì nạp lớp từ classpath lúc chạy (lab J39).
+    3. Một file chạy được nhưng bên trong khởi động JVM, được tạo khi phân tích không giải được tính năng động. Nhận biết: log build "Generating fallback image", tên VM in ra là `OpenJDK 64-Bit Server VM`, khởi động chậm như JVM (lab J39: 56 MB RAM). Phòng tránh: `--no-fallback`.
+    4. Điều kiện (`@ConditionalOnProperty`, `@Profile`) bị đóng băng lúc build; không nạp lớp mới lúc chạy; build chậm hơn nhiều nên thường chỉ build native khi phát hành.
+    5. Không có JIT tối ưu theo dữ liệu thật (inline theo type profile), và bản Community dùng Serial GC. JVM chạy nóng có thể cho thông lượng cao hơn. (Cơ chế từ tài liệu; lab J39 chưa đo thông lượng.)
+    6. `created_Target`: khi tên lớp là chuỗi hằng, phân tích nhận ra lời gọi và tự giữ lớp đó. (Theo tài liệu metadata; lab chưa chạy biến thể này.)
+    7. Lab J39: nhanh hơn khoảng 10–40 lần khi khởi động (1–5 ms so với 41–46 ms) và RAM đỉnh nhỏ hơn khoảng 4–5 lần cho một chương trình ngắn. Nhưng build tốn 21–35 giây và 1,16 GB RAM cho một lớp, reflection cần metadata, bản build mặc định có thể là fallback, và lab chưa đo thông lượng hay GC khi chạy lâu. "Tốt hơn" phụ thuộc vào việc khởi động hay thông lượng quan trọng hơn.
+    8. 30% đường code chưa chạy có thể dùng reflection/resource chưa được ghi lại; bản native sẽ lỗi `ClassNotFoundException` hoặc thiếu resource đúng ở những đường đó, thường là đường xử lý lỗi hay tính năng ít dùng, và chỉ lộ ra trên production.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (chuỗi hằng hay chuỗi lúc chạy, có hay không `--no-fallback`, có hay không metadata) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 12. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r26`; lần `r25` có thiết kế đo sai, vì bản build mặc định là fallback, và được giữ lại làm bằng chứng):
 
 ```bash
-# Chạy app với tracing agent để generate config tự động
-java -agentlib:native-image-agent=config-output-dir=src/main/resources/META-INF/native-image \
-     -jar target/app.jar
-
-# Chạy test suite để cover tất cả code paths
-./run-integration-tests.sh
-
-# Config tự động generated:
-# META-INF/native-image/
-#   reflect-config.json
-#   proxy-config.json
-#   resource-config.json
-#   serialization-config.json
-#   jni-config.json
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J39
 ```
 
-```bash
-# Merge với existing config
-java -agentlib:native-image-agent=config-merge-dir=src/main/resources/META-INF/native-image \
-     -jar target/app.jar
-```
+Lab tải image `ghcr.io/graalvm/native-image-community:21` (1,41 GB), build ba bản (mặc định, `--no-fallback`, `--no-fallback` với `native/config/`), rồi so thời gian khởi động, RAM đỉnh và reflection với JVM của cùng image. Cần ít nhất 4 CPU và 6 GB RAM cho container.
 
----
+Tự thử thêm (chưa chạy trong lab): câu 6, và tracing agent trên chương trình của lab.
 
-## 5. Spring Boot Native
+!!! note "Java 11 khác gì"
+    GraalVM từng có bản cho Java 11 (dòng GraalVM 21.x, 22.x), nay đã hết hỗ trợ. Spring Boot 3 trở lên (native image chính thức) cần Java 17, nên với dự án Java 11 thì native image thực tế đi kèm việc nâng cả Java lẫn Spring. Cách giảm thời gian khởi động không đổi cách chạy trên JVM là CDS ([Class loader](../jvm/classloader.md)).
 
-### How – Spring AOT Processing
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-```xml
-<!-- pom.xml – Spring Boot Native -->
-<parent>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.2.0</version>
-</parent>
+## 13. Học tiếp
 
-<dependencies>
-    <dependency>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-web</artifactId>
-    </dependency>
-    <dependency>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-data-jpa</artifactId>
-    </dependency>
-</dependencies>
-
-<build>
-    <plugins>
-        <plugin>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-maven-plugin</artifactId>
-            <configuration>
-                <image>
-                    <name>order-service:native</name>
-                    <builder>paketobuildpacks/builder-jammy-tiny</builder>
-                    <env>
-                        <BP_NATIVE_IMAGE>true</BP_NATIVE_IMAGE>
-                        <BP_NATIVE_IMAGE_BUILD_ARGUMENTS>-O2</BP_NATIVE_IMAGE_BUILD_ARGUMENTS>
-                    </env>
-                </image>
-            </configuration>
-        </plugin>
-        <plugin>
-            <groupId>org.graalvm.buildtools</groupId>
-            <artifactId>native-maven-plugin</artifactId>
-        </plugin>
-    </plugins>
-</build>
-```
-
-```yaml
-# application.yaml – Native-specific config
-spring:
-  aot:
-    enabled: true    # Spring AOT processing (auto with native profile)
-  datasource:
-    url: jdbc:postgresql://db:5432/orders
-    # Hibernate with native: dùng ddl-auto=none + Flyway/Liquibase
-  jpa:
-    hibernate:
-      ddl-auto: none   # Schema migration không thể dùng auto-create với native
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
-```
-
-### How – Native-specific Limitations
-
-```java
-// 1. CGLIB proxies hạn chế → dùng interface-based proxy
-// BAD: @Transactional trên class không có interface
-@Service
-public class OrderService {  // CGLIB proxy cần reflect config
-    @Transactional
-    public Order create(...) { ... }
-}
-
-// GOOD: implement interface
-@Service
-public class OrderServiceImpl implements OrderService {
-    @Transactional
-    public Order create(...) { ... }
-}
-
-// 2. Dynamic class loading không hoạt động
-// BAD:
-Class<?> clazz = Class.forName("com.example." + className);  // className runtime-dynamic
-
-// GOOD: switch/map với known types
-Map<String, Class<?>> registry = Map.of(
-    "Order", Order.class,
-    "Payment", Payment.class
-);
-
-// 3. Runtime bytecode generation (Mockito, some AOP) không hoạt động
-// → Dùng Mockito 5+ với native support, hoặc @MockitoSettings
-```
-
----
-
-## 6. Dockerfile – Native Image Containers
-
-```dockerfile
-# Multi-stage: build với GraalVM, run với distroless/scratch
-FROM ghcr.io/graalvm/native-image-community:21 AS builder
-WORKDIR /app
-COPY . .
-RUN ./mvnw -Pnative -DskipTests native:compile
-
-# Distroless base (no shell, minimal attack surface)
-FROM gcr.io/distroless/base-debian12
-COPY --from=builder /app/target/order-service /order-service
-EXPOSE 8080
-ENTRYPOINT ["/order-service"]
-```
-
-```dockerfile
-# Với musl libc → scratch container (smallest possible)
-FROM ghcr.io/graalvm/native-image-community:21 AS builder
-RUN microdnf install -y musl-toolchain
-WORKDIR /app
-COPY . .
-RUN ./mvnw -Pnative -DskipTests native:compile \
-    -Dquarkus.native.additional-build-args="--static --libc=musl"
-
-FROM scratch
-COPY --from=builder /app/target/order-service /order-service
-EXPOSE 8080
-ENTRYPOINT ["/order-service"]
-# Final image: ~20-30MB (vs 400MB JVM image)
-```
-
----
-
-## 7. Performance Characteristics
-
-### How – Startup & Memory Comparison
-
-```
-Benchmark: Spring Boot Order Service (REST + JPA + Kafka)
-
-                     JVM (OpenJDK 21)    Native Image
-Startup time:        2.3s                0.08s   (29x faster)
-RSS memory (idle):   280MB               45MB    (6x less)
-RSS memory (load):   450MB               180MB   (2.5x less)
-Throughput (req/s):  12,000              9,500   (JVM wins after warmup)
-P99 latency (warm):  8ms                 12ms    (JVM JIT wins)
-Image size:          350MB (JDK+app)     78MB    (native binary)
-Build time:          45s                 4m30s
-
-→ Native wins: startup, memory, image size
-→ JVM wins: peak throughput, latency after warmup, build iteration speed
-```
-
-> 💡 **Giải thích dễ hiểu — vì sao JVM lại thắng về "throughput sau warmup"?**
-> **Throughput** *(thông lượng — số request xử lý được mỗi giây khi đã chạy ổn định)* của JVM cao hơn native vì JIT là "đầu bếp học việc": chạy càng lâu nó càng quan sát dữ liệu thật và **tối ưu lại code nóng** (những đoạn gọi nhiều) một cách cực kỳ khôn ngoan — inline hàm, bỏ nhánh không dùng, dựa trên hành vi runtime. Native image nấu sẵn từ build time nên không có "kinh nghiệm runtime" đó.
-> Vậy nên chọn công cụ theo tính chất chương trình: dịch vụ **chạy ngắn / bật-tắt liên tục** (serverless, CLI) → native thắng nhờ khởi động nhanh; dịch vụ **chạy dài, tải cao liên tục** (server backend chính) → JVM thắng nhờ càng chạy càng nhanh. Ví von: native là **vận động viên chạy 100m** (bung sức ngay), JVM là **vận động viên marathon** (khởi động chậm nhưng về sau đều và mạnh).
-
-### How – Memory Footprint Breakdown
-
-```
-JVM process:
-  JVM overhead:    ~100MB (code cache, metaspace, JIT compiler)
-  Heap:            configurable, default up to 25% RAM
-  GC overhead:     stop-the-world pauses
-
-Native process:
-  No JVM:          0MB
-  No metaspace:    0MB
-  No JIT cache:    0MB
-  Heap:            smaller (pre-initialized objects in image heap)
-  GC:              Serial GC by default (G1/Epsilon available with flag)
-```
-
----
-
-## 8. Compare & Trade-offs
-
-### Compare – GraalVM Native vs JVM vs jlink
-
-| | JVM | jlink (custom JRE) | GraalVM Native |
-|--|-----|-------------------|----------------|
-| Startup | 500ms-3s | 300ms-2s | 10-100ms |
-| Memory | High | Medium | Low |
-| Peak throughput | Excellent (JIT) | Excellent (JIT) | Good (no JIT) |
-| Image size | ~350MB | ~80-150MB | ~20-80MB |
-| Build time | Fast | Medium | Slow (2-10min) |
-| Reflection | Full | Full | Limited (config needed) |
-| Debugging | Easy | Easy | Hard (no JVM tools) |
-| Profiling | JFR, async-profiler | JFR | perf, Valgrind |
-| Khi dùng | Long-running, high-load | Moderate | Serverless, CLI, low memory |
-
-### Compare – Quarkus vs Spring Native vs Micronaut
-
-| | Spring Boot Native | Quarkus Native | Micronaut Native |
-|--|-------------------|---------------|-----------------|
-| Maturity | Good (Spring 6+) | Excellent | Good |
-| AOT support | Spring AOT | Full native-first | Full native-first |
-| Reflection | Still needed | Minimal | Minimal (compile-time DI) |
-| Dev mode | JVM fallback | Dev mode hot reload | JVM fallback |
-| Ecosystem | Largest | Medium | Medium |
-| Khi dùng | Existing Spring apps | Greenfield native-first | Greenfield |
-
-### Trade-offs
-
-- **Build time**: 4-10 phút mỗi build → slow iteration; dùng JVM mode cho dev, native chỉ cho CI/CD
-- **Reflection limitation**: libraries dùng reflection nhiều (Hibernate, Jackson, Spring AOP) cần explicit config; tracing agent giúp nhưng không cover 100%
-- **No JIT**: throughput thấp hơn JVM sau warmup 5-15%; acceptable cho stateless microservices
-- **Debugging**: không có JFR, JVM heap dump, jstack; dùng `-H:+DashboardAll` và perf tools thay thế
-- **GC options**: Serial GC default → pauses; G1 experimental; Epsilon (no GC) cho serverless
-- **Profile-Guided Optimization (PGO)**: native-image hỗ trợ PGO để recover throughput, nhưng thêm complexity
-
----
-
-### Ghi chú – Chủ đề tiếp theo
-> **Docker Production**: Compose health checks, blue-green deployment với Traefik, secrets management
+- [Java modules](java_modules.md): `jlink` cho image nhỏ mà vẫn chạy trên JVM.
+- [JIT compiler](../jvm/jit_compiler.md): những gì native image từ bỏ.
+- [Reflection](../core/reflection_annotations.md): vì sao reflection cần khai báo trước.
