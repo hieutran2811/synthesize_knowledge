@@ -178,6 +178,148 @@
 </tr>
 </tbody>
 </table>
+<p><strong>Chặng 3: hướng đối tượng, nền tảng, tích hợp và design pattern (làn sóng C, chờ review độc lập).</strong> Mốc 30–35 nên đọc trước 50–55; mốc 45–49 nên đọc sau mốc 11–13 và 26–27.</p>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Bài</th>
+<th>Tự kiểm: trả lời được thì qua</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>30</td>
+<td><span class="ext" title="Có trong repository: docs/java/oop/polymorphism.md">Polymorphism</span></td>
+<td>Vì sao một chỗ gọi interface gặp 3 lớp cài đặt chậm hơn chỗ gặp 2 lớp, và khi nào điều đó đáng quan tâm?</td>
+</tr>
+<tr>
+<td>31</td>
+<td><span class="ext" title="Có trong repository: docs/java/oop/inheritance.md">Inheritance</span></td>
+<td>Vì sao lớp con của <code>HashSet</code> đếm <code>addAll</code> 3 phần tử thành 6?</td>
+</tr>
+<tr>
+<td>32</td>
+<td><span class="ext" title="Có trong repository: docs/java/oop/abstraction.md">Abstraction</span></td>
+<td>Thêm một method abstract vào interface đã phát hành: lớp cài đặt cũ chưa biên dịch lại gặp lỗi gì, vào lúc nào?</td>
+</tr>
+<tr>
+<td>33</td>
+<td><span class="ext" title="Có trong repository: docs/java/oop/encapsulation.md">Encapsulation</span></td>
+<td>Field <code>private final List</code> vẫn bị sửa từ ngoài bằng cách nào, và JDK 21 khác JDK 11 ở reflection sâu vào JDK ra sao?</td>
+</tr>
+<tr>
+<td>34</td>
+<td><span class="ext" title="Có trong repository: docs/java/oop/composition.md">Composition</span></td>
+<td>Lớp bọc tránh được những rủi ro nào của kế thừa, và nó có giới hạn gì?</td>
+</tr>
+<tr>
+<td>35</td>
+<td><span class="ext" title="Có trong repository: docs/java/oop/solid.md">SOLID</span></td>
+<td>Vì sao <code>List.of</code> vi phạm Liskov có chủ ý, và kiểm Liskov bằng test thế nào?</td>
+</tr>
+<tr>
+<td>36</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/enums.md">Enums</span></td>
+<td>Chèn một hằng enum vào giữa danh sách: dữ liệu lưu bằng ordinal và <code>switch</code> đã biên dịch gặp chuyện gì?</td>
+</tr>
+<tr>
+<td>37</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/nested_classes.md">Nested classes</span></td>
+<td>Khi nào lớp lồng vẫn giữ object bao ngoài dù không dùng nó, kể cả với javac 21?</td>
+</tr>
+<tr>
+<td>38</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/reflection_annotations.md">Reflection &amp; Annotations</span></td>
+<td><code>Method.invoke</code> so với <code>MethodHandle</code> trong field <code>static final</code> tốn bao nhiêu, và vì sao reflection thấy <code>arg0</code>?</td>
+</tr>
+<tr>
+<td>39</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/serialization.md">Serialization</span></td>
+<td>Vì sao sửa 4 byte của dữ liệu đã serialize tạo được object vi phạm kiểm tra trong constructor?</td>
+</tr>
+<tr>
+<td>40</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/json_jackson.md">Jackson</span></td>
+<td>Nâng lên Spring Boot 4 (Jackson 3): ba mặc định nào đổi, và cái nào không báo lỗi?</td>
+</tr>
+<tr>
+<td>41</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/bean_validation.md">Bean Validation</span></td>
+<td>Vì sao <code>@Size</code> và <code>@Email</code> cho qua <code>null</code>, và object lồng thiếu <code>@Valid</code> thì sao?</td>
+</tr>
+<tr>
+<td>42</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/java_modules.md">Modules</span></td>
+<td>Split package trên class path và module path khác nhau thế nào; <code>jlink</code> nhỏ được bao nhiêu?</td>
+</tr>
+<tr>
+<td>43</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/graalvm_native.md">GraalVM native image</span></td>
+<td>Vì sao bản build GraalVM mặc định có thể vẫn cần JVM, và native image thật được gì?</td>
+</tr>
+<tr>
+<td>44</td>
+<td><span class="ext" title="Có trong repository: docs/java/build/build_tools.md">Build tools</span></td>
+<td>Vì sao <code>dependencyManagement</code> không sửa được xung đột phiên bản viết thẳng trong POM, và lỗi lộ ra lúc nào?</td>
+</tr>
+<tr>
+<td>45</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/networking_http.md">Networking &amp; HTTP</span></td>
+<td><code>HttpClient</code> mặc định thiếu những timeout nào, và 50 request đồng thời tới một host mở bao nhiêu kết nối?</td>
+</tr>
+<tr>
+<td>46</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/grpc_protobuf.md">gRPC &amp; Protobuf</span></td>
+<td>Dùng lại số field với kiểu khác thì chuyện gì xảy ra, và server có dừng khi client hết deadline không?</td>
+</tr>
+<tr>
+<td>47</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/messaging.md">Messaging</span></td>
+<td>Auto-commit làm mất message khi nào, và Spring Kafka, Spring AMQP mặc định xử lý message lỗi thế nào?</td>
+</tr>
+<tr>
+<td>48</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/observability.md">Observability</span></td>
+<td>Vì sao không được lấy trung bình p95 của các instance, và vì sao trace đứt khi đi qua executor?</td>
+</tr>
+<tr>
+<td>49</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/reactive.md">Reactive</span></td>
+<td>Vì sao <code>retry()</code> có thể trừ tiền ba lần, và chặn trên <code>Schedulers.parallel()</code> làm gì với cả ứng dụng?</td>
+</tr>
+<tr>
+<td>50</td>
+<td><span class="ext" title="Có trong repository: docs/java/patterns/creational.md">Creational</span></td>
+<td>Cách tạo singleton nào chống được cả reflection lẫn serialization mà không cần thêm code?</td>
+</tr>
+<tr>
+<td>51</td>
+<td><span class="ext" title="Có trong repository: docs/java/patterns/structural.md">Structural</span></td>
+<td>Vì sao <code>@Transactional</code> bị bỏ qua khi method được gọi qua <code>this</code>?</td>
+</tr>
+<tr>
+<td>52</td>
+<td><span class="ext" title="Có trong repository: docs/java/patterns/behavioral.md">Behavioral</span></td>
+<td>Sự kiện Spring chạy trên thread nào, và một listener lỗi ảnh hưởng gì tới publisher?</td>
+</tr>
+<tr>
+<td>53</td>
+<td><span class="ext" title="Có trong repository: docs/java/patterns/patterns_enterprise.md">Enterprise patterns</span></td>
+<td>Circuit breaker Resilience4j mặc định cần bao nhiêu lời gọi mới mở, và retry mặc định thử lại exception nào?</td>
+</tr>
+<tr>
+<td>54</td>
+<td><span class="ext" title="Có trong repository: docs/java/patterns/patterns_modern_java.md">Patterns với Java hiện đại</span></td>
+<td>Sealed type + <code>switch</code> bảo vệ bạn tới đâu khi thêm kiểu mới, và khi nào gặp <code>MatchException</code>?</td>
+</tr>
+<tr>
+<td>55</td>
+<td><span class="ext" title="Có trong repository: docs/java/patterns/antipatterns.md">Anti-patterns</span></td>
+<td>Ba cách viết có <code>synchronized</code> mà vẫn mất lần cộng là gì?</td>
+</tr>
+</tbody>
+</table>
 <p><strong>Theo vai:</strong></p>
 <table>
 <thead>
@@ -190,18 +332,18 @@
 <tbody>
 <tr>
 <td>Backend developer</td>
-<td>Mốc 0, 1, 6, 8, 11, 12, 13, rồi 17, 22, 24, 26–29</td>
-<td>2, 7, 19</td>
+<td>Mốc 0, 1, 6, 8, 11, 12, 13, rồi 17, 22, 24, 26–29, rồi 40, 41, 45–53</td>
+<td>2, 7, 19, 37, 42</td>
 </tr>
 <tr>
 <td>Người vận hành, DevOps</td>
-<td>Mốc 0, 1, 3, 4, 13, rồi 24–27</td>
-<td>9, 10, 12, 15–20</td>
+<td>Mốc 0, 1, 3, 4, 13, rồi 24–27, rồi 42–45, 47, 48</td>
+<td>9, 10, 12, 15–20, 30–35</td>
 </tr>
 <tr>
 <td>Người viết thư viện, hạ tầng</td>
-<td>Mốc 1–7, 9, rồi 15–23</td>
-<td>11, 12, 29</td>
+<td>Mốc 1–7, 9, rồi 15–23, rồi 30–44, 54</td>
+<td>11, 12, 29, 53</td>
 </tr>
 </tbody>
 </table>
@@ -224,17 +366,17 @@
 <tr>
 <td>I01 bài toán và ranh giới</td>
 <td><a href="#doc-knowledge--5-khi-nao-java-la-lua-chon-tot">Tổng quan §5</a>, <a href="#doc-virtual-threads--7-khi-nao-nen-dung">Virtual threads §7</a></td>
-<td>Lab J5</td>
+<td>Lab J5; quyết định có điều kiện ở <span class="ext" title="Có trong repository: docs/java/core/reactive.md">Reactive §9</span> (lab J45), <span class="ext" title="Có trong repository: docs/java/patterns/patterns_enterprise.md">Enterprise patterns §1</span></td>
 </tr>
 <tr>
 <td>I02 mô hình và thuật ngữ</td>
 <td><a href="#doc-glossary">Glossary</a>, <a href="#doc-runtime-data-areas--1-mot-chuong-trinh-java-chay-trong-nhung-vung-nho-nao">Runtime Data Areas §1</a></td>
-<td>158 thuật ngữ có link tới mục giải thích</td>
+<td>262 thuật ngữ có link tới mục giải thích (104 thuật ngữ làn sóng C chờ review)</td>
 </tr>
 <tr>
 <td>I03 kiến trúc</td>
-<td><a href="#doc-runtime-data-areas">Runtime Data Areas</a>, <a href="#doc-classloader--3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha">ClassLoader §3</a></td>
-<td>Lab J7</td>
+<td><a href="#doc-runtime-data-areas">Runtime Data Areas</a>, <a href="#doc-classloader--3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha">ClassLoader §3</a>, <span class="ext" title="Có trong repository: docs/java/modern/java_modules.md">Modules</span>, <span class="ext" title="Có trong repository: docs/java/modern/graalvm_native.md">GraalVM</span></td>
+<td>Lab J7, J38, J39</td>
 </tr>
 <tr>
 <td>I04 cấu trúc dữ liệu</td>
@@ -243,63 +385,63 @@
 </tr>
 <tr>
 <td>I05 đường đi của một yêu cầu</td>
-<td><a href="#doc-knowledge--1-java-chay-the-nao-lan-theo-mot-request">Tổng quan §1</a>, <a href="#doc-jdbc">JDBC</a></td>
-<td>Lab J11</td>
+<td><a href="#doc-knowledge--1-java-chay-the-nao-lan-theo-mot-request">Tổng quan §1</a>, <a href="#doc-jdbc">JDBC</a>, <span class="ext" title="Có trong repository: docs/java/core/networking_http.md">HTTP</span>, <span class="ext" title="Có trong repository: docs/java/core/grpc_protobuf.md">gRPC</span></td>
+<td>Lab J11, J41, J42</td>
 </tr>
 <tr>
 <td>I06 thuật toán</td>
 <td><a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2–3</a>, <a href="#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung">GC §6.1</a>, <a href="#doc-concurrency--3-threadpoolexecutor-pool-khong-chay-nhu-ten-goi">Concurrency §3</a></td>
-<td>Lab J4, J8; mã nguồn jdk-21.0.13+9</td>
+<td>Lab J4, J8, J29, J45; mã nguồn jdk-21.0.13+9, Reactor 3.9.1, Resilience4j 2.4.0</td>
 </tr>
 <tr>
 <td>I07 vòng đời, công việc nền</td>
-<td><a href="#doc-gc">GC</a>, <a href="#doc-classloader--5-khi-nao-class-uoc-do-khoi-bo-nho">ClassLoader §5</a></td>
-<td>Lab J3, J7</td>
+<td><a href="#doc-gc">GC</a>, <a href="#doc-classloader--5-khi-nao-class-uoc-do-khoi-bo-nho">ClassLoader §5</a>, <span class="ext" title="Có trong repository: docs/java/core/messaging.md">Messaging</span> (commit, rebalance)</td>
+<td>Lab J3, J7, J43</td>
 </tr>
 <tr>
 <td>I08 đồng thời và tính đúng</td>
 <td><a href="#doc-memory-model">JMM</a>, <a href="#doc-concurrency">Concurrency</a>, <span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream §7</span>, <span class="ext" title="Có trong repository: docs/java/core/datetime.md">java.time §5</span> (<code>SimpleDateFormat</code> dùng chung)</td>
-<td>Lab J2, J9, J17, J23</td>
+<td>Lab J2, J9, J17, J23, J45, J50; <span class="ext" title="Có trong repository: docs/java/patterns/antipatterns.md">Anti-patterns</span></td>
 </tr>
 <tr>
 <td>I09 phân tán và giao tiếp</td>
-<td><a href="#doc-jdbc--6-connection-pool-hikaricp">JDBC §6–7</a></td>
-<td>Lab J11 (pool, timeout); phân tán thật thuộc topic khác</td>
+<td><a href="#doc-jdbc--6-connection-pool-hikaricp">JDBC §6–7</a>, <span class="ext" title="Có trong repository: docs/java/core/networking_http.md">HTTP</span>, <span class="ext" title="Có trong repository: docs/java/core/grpc_protobuf.md">gRPC</span>, <span class="ext" title="Có trong repository: docs/java/core/messaging.md">Messaging</span>, <span class="ext" title="Có trong repository: docs/java/patterns/patterns_enterprise.md">Enterprise patterns</span></td>
+<td>Lab J11, J41, J42, J43 (Kafka và RabbitMQ thật), J49</td>
 </tr>
 <tr>
 <td>I10 tài nguyên và hiệu năng</td>
 <td><a href="#doc-performance-tuning">Performance tuning</a>, <a href="#doc-gc--4-so-o-mot-tai-bon-collector">GC §4</a></td>
-<td>Lab J3, J11, J12, J13</td>
+<td>Lab J3, J11, J12, J13, J39, J44</td>
 </tr>
 <tr>
 <td>I11 lỗi và khôi phục</td>
 <td><a href="#doc-exceptions">Exceptions</a>, <a href="#doc-runtime-data-areas--8-hong-o-vung-nao-thi-thay-gi">Runtime Data Areas §8</a>, <span class="ext" title="Có trong repository: docs/java/core/errors.md">Error</span></td>
-<td>Lab J6, J25</td>
+<td>Lab J6, J25, J43 (dead letter), J49 (circuit breaker, retry, bulkhead), J50</td>
 </tr>
 <tr>
 <td>I12 bảo mật và cách ly</td>
 <td><a href="#doc-jdbc--3-preparedstatement-an-toan-va-co-plan-dung-lai">JDBC §3</a> (SQL injection), <a href="#doc-classloader--4-danh-tinh-cua-class-ten-cong-loader">ClassLoader §4</a> (cách ly), <span class="ext" title="Có trong repository: docs/java/core/io_nio.md">I/O §8</span> (giải tuần tự hóa, <code>ObjectInputFilter</code>)</td>
-<td>Một phần; bảo mật ứng dụng thuộc làn sóng sau và topic Security</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/serialization.md">Serialization</span>, <span class="ext" title="Có trong repository: docs/java/core/json_jackson.md">Jackson</span>, <span class="ext" title="Có trong repository: docs/java/core/bean_validation.md">Bean Validation</span>, <span class="ext" title="Có trong repository: docs/java/modern/java_modules.md">Modules</span>; lab J35–J38. Bảo mật ứng dụng rộng hơn thuộc topic Security</td>
 </tr>
 <tr>
 <td>I13 quan sát và chẩn đoán</td>
 <td><a href="#doc-performance-tuning--2-jfr-hop-en-co-san-trong-jdk">Performance tuning §2–3</a>, <a href="#doc-gc--6-oc-gc-log">GC §6</a>, <span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging</span></td>
-<td>Lab J13, J26</td>
+<td>Lab J13, J26, J44; <span class="ext" title="Có trong repository: docs/java/core/observability.md">Observability</span></td>
 </tr>
 <tr>
 <td>I14 phiên bản</td>
 <td>Khung "Java 11 khác gì" ở mọi bài, <a href="#doc-knowledge--4-nang-java-11-len-21-uoc-gi-phai-kiem-gi">Tổng quan §4</a>, <span class="ext" title="Có trong repository: docs/java/core/io_nio.md">I/O §6</span> (charset mặc định)</td>
-<td>Lab J0, J14, J24 chạy cả JDK 11 và 21; J19 biên dịch bằng javac 21 với <code>--release 11</code> và <code>--release 17</code></td>
+<td>Lab J0, J14, J24 chạy cả JDK 11 và 21; J19 biên dịch bằng javac 21 với <code>--release 11</code> và <code>--release 17</code>; J31, J33, J41, J47 chạy cả hai JDK; mặc định đổi theo phiên bản thư viện: Jackson 3 (J36), tên DLT từ Spring Kafka 3.3 (J43)</td>
 </tr>
 <tr>
 <td>I15 tích hợp và đánh đổi</td>
 <td><a href="#doc-jpa-hibernate">JPA/Hibernate</a>, <a href="#doc-jdbc--8-jdbc-thuan-jdbctemplate-hay-orm">JDBC §8</a>, <span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span>, <span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing §4</span></td>
-<td>Lab J12, J27, J28</td>
+<td>Lab J12, J27, J28, J40; <span class="ext" title="Có trong repository: docs/java/build/build_tools.md">Build tools</span>, <span class="ext" title="Có trong repository: docs/java/core/messaging.md">Messaging</span>, các bài design pattern</td>
 </tr>
 <tr>
 <td>I16 thực nghiệm và mã nguồn</td>
 <td>Mọi bài: mục "Thử trên máy của bạn"</td>
-<td>Lab J0–J28; mã nguồn tag jdk-21.0.13+9</td>
+<td>Lab J0–J50; mã nguồn tag jdk-21.0.13+9 và tag của từng thư viện đã ghim</td>
 </tr>
 </tbody>
 </table>
@@ -325,11 +467,11 @@
 <tbody>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/build/build_tools.md">Build Tools: Maven &amp; Gradle (Deep Dive)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/bean_validation.md">Bean Validation / Hibernate Validator (Deep Dive)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/collections.md">Collections Framework (Deep Dive)</span></td>
@@ -353,7 +495,7 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/enums.md">Enums Deep Dive</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/errors.md">Java Error – Deep Dive</span></td>
@@ -369,7 +511,7 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/grpc_protobuf.md">gRPC &amp; Protobuf – Java</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/io_nio.md">Java I/O &amp; NIO (Deep Dive)</span></td>
@@ -377,7 +519,7 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/json_jackson.md">JSON Processing với Jackson (Deep Dive)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/lambda.md">Lambda &amp; Functional Interface (Deep Dive)</span></td>
@@ -389,15 +531,15 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/messaging.md">Messaging – Spring Kafka &amp; Spring AMQP</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/nested_classes.md">Nested &amp; Inner Classes (Deep Dive)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/networking_http.md">Networking &amp; HTTP Client (Deep Dive)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/object_methods.md">Object Contract Methods: equals / hashCode / Comparable / clone (Deep Dive)</span></td>
@@ -405,7 +547,7 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/observability.md">Observability – Micrometer, Prometheus, OpenTelemetry</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><a href="#doc-performance-tuning">Java Performance Tuning &amp; Profiling</a></td>
@@ -413,15 +555,15 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/reactive.md">Reactive Programming – Project Reactor &amp; Spring WebFlux</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/reflection_annotations.md">Reflection &amp; Annotations</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/serialization.md">Java Serialization &amp; Insecure Deserialization (Deep Dive)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/core/streams.md">Stream API (Deep Dive)</span></td>
@@ -477,11 +619,11 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/modern/graalvm_native.md">GraalVM Native Image – Java</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/modern/java_modules.md">Java Module System (JPMS) – Java 9+</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/modern/pattern_matching.md">Pattern Matching (Java 16 → 21)</span></td>
@@ -501,51 +643,51 @@
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/oop/abstraction.md">Abstraction (Trừu Tượng)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/oop/composition.md">Composition over Inheritance</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/oop/encapsulation.md">Encapsulation (Đóng Gói)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/oop/inheritance.md">Inheritance (Kế Thừa)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/oop/polymorphism.md">Polymorphism (Đa Hình)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/oop/solid.md">SOLID Principles</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/patterns/antipatterns.md">Anti-patterns trong Java</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/patterns/behavioral.md">Design Patterns – Behavioral (Hành vi)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/patterns/creational.md">Design Patterns – Creational (Khởi tạo)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/patterns/patterns_enterprise.md">Enterprise &amp; Architectural Patterns</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/patterns/patterns_modern_java.md">Design Patterns với Modern Java (Java 16–21)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><span class="ext" title="Có trong repository: docs/java/patterns/structural.md">Design Patterns – Structural (Cấu trúc)</span></td>
-<td>Làn sóng C</td>
+<td>Đã viết lại (làn sóng C, chờ review)</td>
 </tr>
 <tr>
 <td><a href="#doc-roadmap">Roadmap Tổng Hợp Kiến Thức Java</a></td>
@@ -699,6 +841,30 @@
 <td>Logback không cấu hình log DEBUG; nối chuỗi khi DEBUG tắt 48–72 MB/1 triệu lời gọi; <code>AsyncAppender</code> giữ 207–414/2.000 INFO, mọi dòng mất đều do ngưỡng chứ không do <code>neverBlock</code>; code production gọi sai tham số stub ném <code>PotentialStubbingProblem</code>; thứ tự test mặc định <code>b &gt; c &gt; a</code></td>
 </tr>
 <tr>
+<td></td>
+<td>J29–J33 OOP, enum, lớp lồng (J31, J33 chạy cả JDK 21 và 11)</td>
+<td>r18–r23 (r18 J32 và r22 J33 giữ lại: kiểm tra viết theo dự đoán sai)</td>
+<td>Chỗ gọi gặp từ 3 lớp không còn inline (1,6 so với 0,66 ns); lớp con <code>HashSet</code> đếm 6 thay vì 3; <code>AbstractMethodError</code> khi interface thêm method abstract; chèn hằng enum làm dữ liệu ordinal sai và <code>switch</code> ném <code>MatchException</code>; javac 21 vẫn giữ <code>this$0</code> khi <code>--release 11</code></td>
+</tr>
+<tr>
+<td></td>
+<td>J34–J40 reflection, serialization, Jackson 2 và 3, Bean Validation, module, GraalVM native image, Maven</td>
+<td>r24, r26 (r25: thiết kế đầu của J39 đo nhầm bản fallback, giữ lại)</td>
+<td><code>Method.invoke</code> 4,8 ns so với <code>MethodHandle</code> 0,22 ns; sửa 4 byte phá invariant; Jackson 3 bỏ qua field lạ và từ chối <code>null</code> cho primitive; <code>jlink</code> 53 MB so với 295 MB; GraalVM mặc định tạo bản fallback; <code>dependencyManagement</code> không ghi đè phiên bản viết thẳng</td>
+</tr>
+<tr>
+<td></td>
+<td>J41–J45 <code>HttpClient</code> (JDK 21 và 11), gRPC/Protobuf, Kafka và RabbitMQ thật trong mạng Docker riêng, Micrometer/OpenTelemetry, Reactor</td>
+<td>r27 (J41, J42, J44, J45; J43 của r27 dừng vì lỗi chương trình lab, giữ lại), r28 và r29 (J43)</td>
+<td><code>HttpClient</code> không có timeout, không giới hạn kết nối theo host; Nagle của server thử nghiệm thêm khoảng 50 ms mỗi request; dùng lại số field Protobuf mất dữ liệu im lặng; auto-commit mất 7/10; Spring AMQP requeue 18.805 lần trong 3 giây; trung bình p95 491 so với 1.006 ms; 10.000 lần chờ: reactive 241 ms, virtual thread 128 ms, pool 5.033 ms</td>
+</tr>
+<tr>
+<td></td>
+<td>J46–J50 design pattern và anti-pattern (J47 cả JDK 21 và 11; J49 Spring events và Resilience4j 2.4.0)</td>
+<td>r30</td>
+<td>Chỉ singleton enum chống được reflection và serialization; self-invocation không qua proxy; listener Spring chạy đồng bộ; circuit breaker mặc định cần 100 lời gọi; khóa sai đối tượng mất 22–33%</td>
+</tr>
+<tr>
 <td><span class="ext" title="Có trong repository: docs/java/labs/run_db_lab.py"><code>run_db_lab.py</code></span></td>
 <td>J11 JDBC, HikariCP + virtual thread</td>
 <td><code>t11-dblab-2026-12-25-r3</code></td>
@@ -718,12 +884,13 @@
 </tr>
 </tbody>
 </table>
-<p>Lần chạy r1 và r2 được tạo bằng phiên bản runner cũ hơn (bước <code>javac</code> còn bỏ qua lỗi); các lần sau dùng runner hiện tại. Kết quả nằm ở <code>artifacts/runs/t11-*</code>; khẳng định và nguồn của từng đợt ở <code>artifacts/worklogs/T11_java/batch*_rewrite_claims.json</code> (làn sóng A) và <code>waveB_batch*_claims.json</code> (làn sóng B). Số đo thời gian không dùng JMH: đọc như tỉ lệ; số đếm (byte, câu SQL, lần mất cập nhật) là phần đáng tin.</p>
-<p><strong>Chưa chạy:</strong> micro-benchmark bằng JMH; kiểm thử đa luồng bằng jcstress; async-profiler; Testcontainers và test slice của Spring (bài Testing chỉ dẫn tài liệu); các bài làn sóng C.</p>
+<p>Lần chạy r1 và r2 được tạo bằng phiên bản runner cũ hơn (bước <code>javac</code> còn bỏ qua lỗi); các lần sau dùng runner hiện tại. Kết quả nằm ở <code>artifacts/runs/t11-*</code>; khẳng định và nguồn của từng đợt ở <code>artifacts/worklogs/T11_java/batch*_rewrite_claims.json</code> (làn sóng A), <code>waveB_batch*_claims.json</code> (làn sóng B) và <code>waveC_batch*_claims.json</code> (làn sóng C). Số đo thời gian không dùng JMH: đọc như tỉ lệ; số đếm (byte, câu SQL, lần mất cập nhật) là phần đáng tin.</p>
+<p><strong>Chưa chạy:</strong> micro-benchmark bằng JMH; kiểm thử đa luồng bằng jcstress; async-profiler; Testcontainers và test slice của Spring (bài Testing chỉ dẫn tài liệu); self-invocation với <code>@Transactional</code> trong Spring thật (lab J47 dùng JDK proxy); gRPC sau load balancer với nhiều backend; Kafka exactly-once từ đầu tới cuối; Resilience4j theo thời gian thực với lưu lượng thấp.</p>
 <h2 id="5-ho-so-nghiem-thu">5. Hồ sơ nghiệm thu</h2>
 <ul>
 <li><strong>Làn sóng A (16 bài, 2026-12-25):</strong> viết lại theo văn phong đã duyệt ở topic ClickHouse; anchor cũ của cả 16 bài được giữ (<code>artifacts/worklogs/T11_java/legacy_anchors.json</code>). Commit theo đợt: JVM, rồi concurrency/collections/exceptions, rồi performance/JDBC/JPA, rồi tổng quan/roadmap/glossary.</li>
 <li><strong>Review độc lập r1 (2026-12-25, <code>artifacts/reviews/T11_java/2026-12-25-r1/</code>):</strong> <code>changes_requested</code> với 3 P1 (ZGC khi heap chật bỏ qua allocation stall; <code>supplyAsync</code> trên 1–2 CPU tạo một thread mỗi tác vụ chứ không dùng common pool; thiếu bài tình huống suy luận), 7 P2 và các P3. Đã sửa: lab J3 đếm stall và chạy lại (r7), thêm J14, viết lại các mục liên quan, thêm <a href="#doc-reasoning-cases">bài tình huống</a>. <strong>Kiểm lại lần 1:</strong> <code>accepted_docs</code>, cả 10 finding P1/P2 đã sửa đúng, reviewer tự chạy lại J14 ra cùng số; 9 gợi ý P3 còn lại đã sửa trước khi commit. Chưa đạt <code>accepted</code> vì còn bằng chứng runtime chưa chạy: JMH, jcstress, async-profiler, và các làn sóng B, C.</li>
 <li><strong>Làn sóng B (15 bài, 2026-12-25):</strong> viết lại theo cùng khuôn trong ba đợt: generics/lambda/stream/record/sealed/pattern matching; strings/object methods/collections/date-time/I/O; errors/logging/testing/Spring Data JPA. Anchor cũ được giữ (<code>artifacts/worklogs/T11_java/legacy_anchors_waveB.json</code>); lab J15–J28. <strong>Review độc lập r3 (2026-12-25, <code>artifacts/reviews/T11_java/2026-12-25-r3/</code>):</strong> <code>changes_requested</code> với 5 P1 (ghi file an toàn khi mất điện thiếu <code>force</code>; quy tắc <code>instanceof</code> với kiểu có tham số đổi từ Java 16; strict stubs khi gọi từ code production là <code>PotentialStubbingProblem</code>; bốn khẳng định gán cho lab nhưng lab không tạo ra; phần Feynman thiếu câu dự đoán, phát biểu sai và đổi điều kiện), 25 P2 và 41 gợi ý P3. Đã sửa kèm lần chạy lab r17 (J23–J27). <strong>Kiểm lại lần 1:</strong> <code>changes_requested</code> với một P2 mới do chính bản sửa (N1: keyset nhanh nhờ index theo đúng thứ tự sắp xếp, không phải nhờ index trên cột lọc; reviewer chạy lại J28 không có index trên <code>status</code> để chứng minh). <strong>Kiểm lại lần 2:</strong> <strong><code>accepted_docs</code></strong>. Chưa đạt <code>accepted</code> vì còn bằng chứng runtime chưa chạy: Testcontainers và test slice của Spring, JMH, jcstress, async-profiler, ca mất điện của công thức ghi file an toàn, và các câu Feynman được ghi là suy luận.</li>
+<li><strong>Làn sóng C (26 bài, 2026-12-26):</strong> viết lại trong bốn đợt: OOP, enum, lớp lồng (<code>e173498</code>); reflection, serialization, Jackson, Bean Validation, module, GraalVM, build tool (<code>70a09ef</code>); HTTP, gRPC, messaging, observability, reactive (<code>796ba7b</code>); design pattern và anti-pattern (<code>f5ce0f4</code>). Anchor cũ được giữ (<code>artifacts/worklogs/T11_java/legacy_anchors_waveC.json</code>, 697 id); lab J29–J50; khẳng định và nguồn ở <code>waveC_batch*_claims.json</code>. <strong>Chưa qua review độc lập.</strong></li>
 <li>Mọi bài giữ <code>review_status: in_review</code> cho tới khi review độc lập chấp nhận.</li>
 </ul>

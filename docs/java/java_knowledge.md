@@ -3,7 +3,7 @@ title: "Tổng Hợp Kiến Thức Java"
 topic: java
 level: mixed
 review_status: in_review
-content_updated: 2026-12-25
+content_updated: 2026-12-26
 last_verified: null
 version_scope: "JDK 21 LTS (Eclipse Temurin 21.0.13.1+2) làm chuẩn, đối chiếu Java 11 (Temurin 11.0.33.1+1); bản đồ toàn topic Java; số đo từ lab J0–J14 của topic"
 source_count: 12
@@ -53,16 +53,19 @@ Topic có 65 bài. Bảng dưới chia theo lớp kiến thức; cột trạng t
 
 | Lớp | Bài chính | Trạng thái |
 |---|---|---|
-| JVM bên trong | [Runtime Data Areas](jvm/runtime_data_areas.md), [ClassLoader](jvm/classloader.md), [JIT](jvm/jit_compiler.md), [GC](jvm/gc.md), [Java Memory Model](jvm/java_memory_model.md) | Đã viết lại |
-| Đồng thời | [Concurrency](core/concurrency.md), [Concurrency nâng cao](core/concurrency_advanced.md), [Virtual threads](modern/virtual_threads.md) | Đã viết lại |
-| Thư viện lõi | [Collections internals](core/collections_internals.md), [Exceptions](core/exceptions.md) | Đã viết lại |
-| | [Collections](core/collections.md), [Strings](core/strings.md), [Generics](core/generics.md), [Lambda](core/lambda.md), [Streams](core/streams.md), [IO/NIO](core/io_nio.md), [Date/time](core/datetime.md)… | Chưa viết lại |
-| Hiệu năng | [Performance tuning](core/performance_tuning.md) | Đã viết lại |
-| Truy cập dữ liệu | [JDBC](data/jdbc.md), [JPA/Hibernate](data/jpa_hibernate.md) | Đã viết lại |
-| | [Spring Data JPA](data/spring_data_jpa.md) | Chưa viết lại |
-| OOP và mẫu thiết kế | [OOP](oop/abstraction.md), [SOLID](oop/solid.md), [Patterns](patterns/creational.md) | Chưa viết lại |
-| Java hiện đại | [Records](modern/records.md), [Sealed classes](modern/sealed_classes.md), [Pattern matching](modern/pattern_matching.md), [Modules](modern/java_modules.md), [GraalVM](modern/graalvm_native.md) | Chưa viết lại |
-| Vận dụng | [Tình huống suy luận](java_reasoning_cases.md) | Mới |
+| JVM bên trong | [Runtime Data Areas](jvm/runtime_data_areas.md), [ClassLoader](jvm/classloader.md), [JIT](jvm/jit_compiler.md), [GC](jvm/gc.md), [Java Memory Model](jvm/java_memory_model.md) | Đã viết lại, đã review (làn sóng A) |
+| Đồng thời | [Concurrency](core/concurrency.md), [Concurrency nâng cao](core/concurrency_advanced.md), [Virtual threads](modern/virtual_threads.md) | Đã viết lại, đã review (làn sóng A) |
+| Thư viện lõi | [Collections internals](core/collections_internals.md), [Exceptions](core/exceptions.md) | Đã viết lại, đã review (làn sóng A) |
+| | [Collections](core/collections.md), [Strings](core/strings.md), [equals/hashCode](core/object_methods.md), [Generics](core/generics.md), [Lambda](core/lambda.md), [Streams](core/streams.md), [IO/NIO](core/io_nio.md), [Date/time](core/datetime.md), [Error](core/errors.md), [Logging](core/logging.md), [Testing](core/testing.md) | Đã viết lại, đã review (làn sóng B) |
+| | [Enums](core/enums.md), [Nested classes](core/nested_classes.md), [Reflection](core/reflection_annotations.md), [Serialization](core/serialization.md), [Jackson](core/json_jackson.md), [Bean Validation](core/bean_validation.md) | Đã viết lại, chờ review (làn sóng C) |
+| Hiệu năng | [Performance tuning](core/performance_tuning.md) | Đã viết lại, đã review (làn sóng A) |
+| Truy cập dữ liệu | [JDBC](data/jdbc.md), [JPA/Hibernate](data/jpa_hibernate.md) | Đã viết lại, đã review (làn sóng A) |
+| | [Spring Data JPA](data/spring_data_jpa.md) | Đã viết lại, đã review (làn sóng B) |
+| Tích hợp và vận hành | [HTTP client](core/networking_http.md), [gRPC](core/grpc_protobuf.md), [Messaging](core/messaging.md), [Observability](core/observability.md), [Reactive](core/reactive.md) | Đã viết lại, chờ review (làn sóng C) |
+| OOP và mẫu thiết kế | [OOP](oop/abstraction.md) (6 bài), [SOLID](oop/solid.md), [Patterns](patterns/creational.md) (6 bài), [Anti-patterns](patterns/antipatterns.md) | Đã viết lại, chờ review (làn sóng C) |
+| Java hiện đại | [Records](modern/records.md), [Sealed classes](modern/sealed_classes.md), [Pattern matching](modern/pattern_matching.md) | Đã viết lại, đã review (làn sóng B) |
+| | [Modules](modern/java_modules.md), [GraalVM](modern/graalvm_native.md), [Build tools](build/build_tools.md) | Đã viết lại, chờ review (làn sóng C) |
+| Vận dụng | [Tình huống suy luận](java_reasoning_cases.md) | Mới, đã review (làn sóng A) |
 | Spring Framework | thư mục `spring/` | Sẽ chuyển sang topic Spring Boot |
 
 <span id="1-encapsulation-ong-goi"></span>
@@ -231,12 +234,12 @@ Không đổi: cách JVM tự chọn GC và heap trong container (lab J0 cho k�
 |---|---|---|
 | Dịch vụ chạy lâu, logic nghiệp vụ nhiều, nhiều người cùng làm | JIT cho hiệu năng ổn định cao, hệ sinh thái lớn (Spring, Hibernate, công cụ quan sát như JFR) | Warmup sau mỗi lần khởi động ([JIT §2](jvm/jit_compiler.md#2-nam-cap-o-va-uong-i-thuong-gap)) |
 | Nhiều tác vụ chờ I/O | Virtual thread trên Java 21 | Pinning trên 21, pool kết nối là giới hạn mới ([JDBC §6.2](data/jdbc.md#62-virtual-thread-pool-ket-noi-thanh-gioi-han-that)) |
-| CLI, serverless khởi động lạnh thường xuyên | — | Khởi động và warmup là điểm yếu; cân nhắc GraalVM native image ([JIT §7](jvm/jit_compiler.md#7-thong-dich-jit-va-aot)) |
+| CLI, serverless khởi động lạnh thường xuyên | — | Khởi động và warmup là điểm yếu; cân nhắc GraalVM native image: khởi động 1–5 ms so với 41–46 ms, nhưng phải build với `--no-fallback` và khai báo reflection (lab J39, [GraalVM](modern/graalvm_native.md), [JIT §7](jvm/jit_compiler.md#7-thong-dich-jit-va-aot)) |
 | Môi trường bộ nhớ rất hạn chế | — | JVM cần thêm bộ nhớ ngoài heap; đo bằng Native Memory Tracking |
 
 ## 6. Lộ trình học
 
-Thứ tự khuyên dùng cho phần đã viết lại: Runtime Data Areas → ClassLoader → JIT → GC → Java Memory Model → Concurrency → Concurrency nâng cao → Virtual threads → Collections internals → Exceptions → JDBC → JPA/Hibernate → Performance tuning → Tình huống suy luận. Mỗi mốc có câu tự kiểm ở [Roadmap §1](roadmap.md#1-uong-hoc).
+Thứ tự khuyên dùng cho phần đã viết lại: Runtime Data Areas → ClassLoader → JIT → GC → Java Memory Model → Concurrency → Concurrency nâng cao → Virtual threads → Collections internals → Exceptions → JDBC → JPA/Hibernate → Performance tuning → Tình huống suy luận. Sau đó là chặng 2 (thư viện lõi và Java hiện đại, làn sóng B) và chặng 3 (OOP, nền tảng, tích hợp, design pattern, làn sóng C). Mỗi mốc có câu tự kiểm ở [Roadmap §1](roadmap.md#1-uong-hoc).
 
 ## 7. Tự giải thích theo Feynman
 
