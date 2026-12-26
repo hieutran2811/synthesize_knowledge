@@ -1,0 +1,71 @@
+{
+ "review": "T11_java wave C r4 recheck 2",
+ "reviewer": "independent subagent (same agent as r4 and recheck 1)",
+ "date": "2026-12-26",
+ "manifest_check": {
+  "manifest": "artifacts/reviews/T11_java/2026-12-26-r4/recheck2_manifest.json",
+  "files": 4,
+  "sha256_mismatches": 0,
+  "other_files": "All 35 other files of recheck1_manifest still match their recheck-1 hashes; git status shows no other change."
+ },
+ "commands_run": [
+  "python: sha256 of the 4 recheck2 files and of the remaining recheck1 files",
+  "git diff HEAD -- the four changed docs",
+  "curl: BufferedInputStream.java at jdk-21.0.13+9 (read1, lines 337-345) and its GitHub link (200)",
+  ".venv/Scripts/python.exe -I -m unittest discover -s scripts/tests -p \"test_*.py\"",
+  ".venv/Scripts/python.exe -m mkdocs build --strict -d <scratch>/r4rev/site_rc2",
+  "python -I: legacy anchors (697 ids) and duplicate ids on the new build; structure/source_count script on the four docs"
+ ],
+ "tests": "Ran 120 tests: OK",
+ "build": "mkdocs build --strict: exit 0, no WARNING lines",
+ "responses_verified": [
+  {
+   "id": "N1",
+   "status": "fixed",
+   "evidence": "composition item 8 is now read(byte[8192]) through BufferedInputStream versus the bare read(byte[8192]) that J24 measured (1 ms); answer 'ngang' is correct: BufferedInputStream.read1 at jdk-21.0.13+9 lines 339-345 reads straight into the caller's array when len >= buffer size and markpos == -1 ('do not bother to copy the bytes into the local buffer'). J24's three cases (755-761 ms, 44 ms, 1 ms) are quoted as in io_nio §3; labelled inference, and the statement that J24 did not run this variant is now true."
+  },
+  {
+   "id": "N2",
+   "status": "fixed",
+   "evidence": "antipatterns §7 explains <local9> (r30) became <local3> (r31) after main was restructured, consistent with r31 J50 stdout."
+  },
+  {
+   "id": "N3",
+   "status": "fixed",
+   "evidence": "encapsulation item 8 is now an unmeasured variant (subclass of ArrayList, no --add-opens). Answer 'InaccessibleObjectException' is correct: setAccessible checks the declaring class's package (java.util in java.base, not opened); provenance correctly cites J31 r18 for the measured no-flag and --add-opens cases; labelled inference."
+  },
+  {
+   "id": "N4",
+   "status": "fixed",
+   "evidence": "json_jackson: sentence before the Boot table attributes the left column to lab J36 and the right column to the Spring Boot 3.5/4 docs and Boot 4.2.1 JacksonAutoConfiguration, matching the reviewer's reading of customize()."
+  }
+ ],
+ "findings": [],
+ "claims_checked": 5,
+ "claims_note": "BufferedInputStream large-read bypass (source), J24 three values (io_nio §3), J31 r18 jdk21 and jdk21_add_opens results, r31 J50 <local3>, Boot 4.2.1 JacksonAutoConfiguration attribution.",
+ "checks_summary": {
+  "anchors": "697/697 wave C legacy ids present, 0 duplicate ids",
+  "structure": "composition (source_count 6), encapsulation, antipatterns, json_jackson: all template elements present, source_count correct",
+  "course": "no interactive file changed since recheck 1; index.json still identical to 6eda632"
+ },
+ "feynman_check": {
+  "oop/composition.md": {
+   "item8": "new unmeasured variant; reviewer solution (about equal, direct read into caller array) matches"
+  },
+  "oop/encapsulation.md": {
+   "item8": "new unmeasured variant; reviewer solution (still InaccessibleObjectException) matches"
+  }
+ },
+ "open_items": "No P0, P1, P2 or P3 finding remains open across F1-F24 and N1-N4 (F18 is now fully addressed by the N1/N3 replacements).",
+ "runtime_pending": [
+  "JMH, jcstress, async-profiler (carried over)",
+  "Testcontainers and Spring slice tests (wave B)",
+  "Spring Boot @Transactional self-invocation in a real context (J47 uses JDK proxies)",
+  "gRPC behind an L4 load balancer with several backends",
+  "Kafka exactly-once end to end",
+  "Resilience4j with real low traffic over time",
+  "Feynman variants labelled as inference"
+ ],
+ "verdict": "accepted_docs",
+ "verdict_reason": "N1-N4 are fixed and verified against the JDK 21 BufferedInputStream source, the J24/J31/J50 recorded runs and Boot 4.2.1 JacksonAutoConfiguration. All r4 findings were already verified fixed in recheck 1. Gates pass (hashes, 120 tests, strict build, 697 anchors without duplicates, course popovers unchanged). Verdict is accepted_docs, not accepted: the runtime items listed in runtime_pending, which the roadmap marks as not run, are still outstanding."
+}

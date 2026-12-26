@@ -35,7 +35,7 @@ Trước Java 9, JVM chỉ có một **class path**: một danh sách jar phẳn
 2. **Hai jar chứa cùng một package không ai báo.** JVM lấy lớp của jar đứng trước; jar kia bị che. Gọi là **split package**.
 3. **`public` là public với cả thế giới.** Một lớp `public` trong package "nội bộ" (như `sun.misc.Unsafe` của JDK) vẫn dùng được từ mọi nơi, nên thư viện phụ thuộc vào nội bộ của nhau và của JDK.
 
-Module (Java 9, [JEP 261](https://openjdk.org/jeps/261)) biến ba vấn đề đó thành **lỗi lúc biên dịch hoặc lúc khởi động**. JDK cũng tự chia thành khoảng 70 module ([JEP 200](https://openjdk.org/jeps/200)); lab J38 đếm 69 file trong thư mục `jmods` của JDK 21.
+Module (Java 9, [JEP 261](https://openjdk.org/jeps/261)) biến ba vấn đề đó thành **lỗi lúc biên dịch hoặc lúc khởi động**. JDK cũng tự chia thành khoảng 70 module ([JEP 200](https://openjdk.org/jeps/200)); lab J38 đếm 69 file trong thư mục `jmods` của JDK 21 (lần chạy `r31`).
 
 <span id="12-cau-truc-module"></span>
 <span id="2-module-infojava-cu-phap"></span>

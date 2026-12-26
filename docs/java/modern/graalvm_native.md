@@ -213,7 +213,7 @@ Lab đã chạy (lần chạy `t11-lab-2026-12-26-r26`; lần `r25` có thiết 
 python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J39
 ```
 
-Lab tải image `ghcr.io/graalvm/native-image-community:21` (1,41 GB), build ba bản (mặc định, `--no-fallback`, `--no-fallback` với `native/config/`), rồi so thời gian khởi động, RAM đỉnh và reflection với JVM của cùng image. Cần ít nhất 4 CPU và 6 GB RAM cho container.
+Lab tải image `ghcr.io/graalvm/native-image-community:21` (khoảng 1,41 GB theo `docker images` trên máy chạy lab; không phải số đo của runner), build ba bản (mặc định, `--no-fallback`, `--no-fallback` với `native/config/`), rồi so thời gian khởi động, RAM đỉnh và reflection với JVM của cùng image. Cần ít nhất 4 CPU và 6 GB RAM cho container.
 
 Tự thử thêm (chưa chạy trong lab): câu 6, và tracing agent trên chương trình của lab.
 

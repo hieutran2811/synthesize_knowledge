@@ -179,6 +179,7 @@ Bridge cho phép thay cài đặt mà không đụng vào hàng nghìn chỗ g�
 |---|---|
 | `i % 100` (trong cache) | **792** / 816: gần như không cấp phát gì |
 | `1000 + i % 100` (ngoài cache, chỉ 100 giá trị khác nhau) | **16.000.792** / 16.000.816: 16 byte mỗi object |
+| Cùng hai dãy với `Long.valueOf` (lần chạy `r31`) | Trong cache **792** / 816; ngoài cache **24.000.792** / 24.000.816: 24 byte mỗi `Long` (header 12 byte + 8 byte giá trị, làm tròn lên bội số 8) |
 
 Ngoài cache, 1 triệu lần boxing tạo 1 triệu object dù chỉ có 100 giá trị khác nhau. Một flyweight tự viết (một `Map<Integer, Integer>` hay mảng 100 phần tử) sẽ đưa con số đó về gần 0. Flyweight chỉ an toàn khi object **bất biến**, vì mọi chỗ dùng chung cùng một instance. Và đừng so sánh flyweight bằng `==` trừ khi chính bạn kiểm soát cache ([Creational §4](creational.md)).
 
@@ -218,7 +219,7 @@ Ngoài cache, 1 triệu lần boxing tạo 1 triệu object dù chỉ có 100 gi
 5. Vì sao 1 triệu lần boxing `1000 + i % 100` tốn khoảng 16 MB còn `i % 100` gần như không tốn gì?
 6. **Dự đoán (chưa chạy trong lab):** trong lab J47, thay `this.audit()` trong `place()` bằng một field `self` được gán chính là proxy sau khi tạo, rồi gọi `self.audit()`. Handler thấy gì sau `proxy.place()`?
 7. **Phát biểu sai:** "Spring luôn dùng JDK proxy, nên chỉ cần lớp có interface là mọi annotation đều chạy". Sửa lại.
-8. **Đổi một dữ kiện:** chạy phần flyweight của lab J47 với `Long.valueOf` thay `Integer.valueOf`, cùng các giá trị. Byte cấp phát có đổi không?
+8. **Đổi một dữ kiện:** chạy lại phần flyweight của lab J47 với cờ `-XX:AutoBoxCacheMax=2000`. Dòng `Integer` ngoài cache và dòng `Long` ngoài cache đổi thế nào?
 
 **Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2 · câu 3 → §2 · câu 4 → §3 · câu 5 → §6 · câu 6 → §2 · câu 7 → §2 · câu 8 → §6.
 
@@ -230,7 +231,7 @@ Ngoài cache, 1 triệu lần boxing tạo 1 triệu object dù chỉ có 100 gi
     5. `Integer.valueOf` trả object có sẵn trong cache cho −128..127, nên `i % 100` không tạo object mới (792 byte cho cả vòng lặp). `1000 + ...` nằm ngoài cache: mỗi lần tạo một object 16 byte, 1 triệu lần là 16.000.000 byte (lab J47).
     6. Handler thấy `place` rồi `audit`, vì `self.audit()` đi qua proxy. Đây là cách "tự inject chính mình" mà Spring cũng dùng được. (Suy luận từ cơ chế đã đo; lab chưa chạy biến thể này.)
     7. Spring dùng JDK proxy khi bean có interface **và** cấu hình không ép dùng lớp con; Spring Boot mặc định dùng lớp con (CGLIB) cho cả lớp có interface. Dù kiểu nào, self-invocation vẫn không qua proxy, và với lớp con thì method `final`/`private` không bị chặn.
-    8. Không đổi về bản chất: `Long.valueOf` cũng cache −128..127 theo Javadoc `Long`, nên `i % 100` gần như không cấp phát; `1000 + ...` tạo object mới, và một `Long` trên HotSpot 64-bit với compressed oops cũng chiếm 16 byte. (Suy luận từ Javadoc `Long` và kích thước object; lab J47 chỉ chạy `Integer`.)
+    8. Dòng `Integer` ngoài cache về gần 0 byte, vì cờ này nới cache của `Integer` tới 2000, nên 1000..1099 đã nằm trong cache. Dòng `Long` không đổi (khoảng 24 MB): cờ chỉ áp cho `Integer`, còn cache của `Long` cố định −128..127. (Suy luận từ mã nguồn `Integer.IntegerCache` và `Long.LongCache`; lab J47 chỉ chạy cấu hình mặc định.)
 
 **Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện (gọi qua `this` hay qua proxy, `andThen` hay `compose`, trong hay ngoài vùng cache) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 

@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-26
 last_verified: null
 version_scope: "JLS SE 21 §9.6.4.2; JDK 21 API (java.lang.reflect, java.lang.invoke, Proxy); JEP 118, JEP 416; javac 21 -parameters; HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J34, J31; khung \"Java 11 khác gì\""
-source_count: 8
+source_count: 10
 ---
 
 # Reflection & Annotations
@@ -60,7 +60,7 @@ generic|field_generic_type=java.util.List<java.lang.String>|runtime_class=java.u
 Ba điều rút ra:
 
 1. **Annotation chỉ thấy được nếu là `RUNTIME`.** Method `add` gắn ba annotation, với `@Retention` lần lượt là `SOURCE`, `CLASS`, `RUNTIME`. Reflection chỉ thấy 1. `SOURCE` bị javac bỏ đi; `CLASS` được ghi vào file nhưng JVM không đưa ra cho reflection ([JLS §9.6.4.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html#jls-9.6.4.2)). Một annotation tự viết mà quên `@Retention(RUNTIME)` thì framework không bao giờ thấy nó.
-2. **Tên tham số chỉ có khi biên dịch với `-parameters`.** Không có cờ đó, reflection thấy `arg0`. Từ Java 8, javac ghi được tên tham số vào file ([JEP 118](https://openjdk.org/jeps/118)), nhưng mặc định không ghi. Spring dùng tên tham số để ánh xạ `@PathVariable`, `@RequestParam` không ghi tên; Spring Boot cấu hình sẵn `-parameters` qua plugin Maven/Gradle của nó, còn build tự cấu hình thì phải tự thêm.
+2. **Tên tham số chỉ có khi biên dịch với `-parameters`.** Không có cờ đó, reflection thấy `arg0`. Từ Java 8, javac ghi được tên tham số vào file ([JEP 118](https://openjdk.org/jeps/118)), nhưng mặc định không ghi. Spring dùng tên tham số để ánh xạ `@PathVariable`, `@RequestParam` không ghi tên. Với Maven, `-parameters` đến từ POM cha `spring-boot-starter-parent` ([Spring Boot Maven plugin: using](https://docs.spring.io/spring-boot/maven-plugin/using.html)), không phải từ `spring-boot-maven-plugin`: project chỉ import BOM `spring-boot-dependencies` mà không dùng POM cha thì phải tự thêm; plugin Gradle của Spring Boot thì tự cấu hình. Từ Spring Framework 6.1, Spring không còn đọc tên tham số từ thông tin debug trong bytecode nữa ([Spring Framework 6.1 release notes](https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-6.1-Release-Notes)), nên thiếu `-parameters` là lỗi lúc chạy; Spring 5.x và 6.0 vẫn đọc được từ thông tin debug.
 3. **Kiểu generic của khai báo còn, của object thì không.** Field `List<String> names` vẫn mang chữ ký `java.util.List<java.lang.String>` trong file, nên reflection đọc được. Nhưng object thật chỉ là `java.util.ArrayList`: phần `<String>` đã bị xóa khi biên dịch ([Generics](generics.md)).
 
 <span id="how-generic-types-type-tokens"></span>
@@ -78,7 +78,8 @@ Annotation chỉ là **dữ liệu gắn vào khai báo**. `@Transactional` khô
 
 | Khi nào | Ai đọc | Ví dụ | Cần retention |
 |---|---|---|---|
-| Lúc biên dịch | Annotation processor chạy trong javac | Lombok, MapStruct, Hibernate Validator annotation processor, Spring AOT | `SOURCE` là đủ |
+| Lúc biên dịch | Annotation processor chạy trong javac | Lombok, MapStruct, Hibernate Validator annotation processor | `SOURCE` là đủ |
+| Bước build riêng | Plugin build khởi động application context lúc build và sinh code | Spring AOT (`process-aot`) | Cần `RUNTIME`, vì nó đọc annotation bằng reflection |
 | Lúc chạy | Framework dùng reflection | Spring (`@Autowired`, `@Transactional`), Jackson, JPA, Bean Validation | `RUNTIME` |
 
 Đọc lúc biên dịch không tốn gì lúc chạy và lỗi lộ ra sớm, nhưng chỉ sinh được code mới, không sửa được code đã có (Lombok là ngoại lệ, dùng API nội bộ của javac). Đọc lúc chạy linh hoạt hơn nhưng tốn thời gian khởi động và không được trình biên dịch kiểm.
@@ -168,7 +169,7 @@ Ba mẫu dùng thực tế:
 | Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
 |---|---|---|
 | Annotation tự viết "không có tác dụng" | Thiếu `@Retention(RUNTIME)` | Lab J34; `method.getAnnotations()` trả rỗng |
-| Spring báo không xác định được tên tham số, hoặc thấy `arg0` | Biên dịch thiếu `-parameters` | Lab J34; kiểm cấu hình compiler plugin |
+| Spring báo không xác định được tên tham số, hoặc thấy `arg0` | Biên dịch thiếu `-parameters` (Spring 6.1+ không còn đọc tên từ thông tin debug) | Lab J34; kiểm POM cha hoặc cấu hình compiler plugin |
 | `@Transactional`/`@Cacheable` không chạy | Gọi qua `this` (không qua proxy), hoặc method `private` | Đặt breakpoint, xem stack có lớp proxy không |
 | Đọc JSON ra `List` các `LinkedHashMap` thay vì `List<Order>` | Truyền `List.class`, mất kiểu generic | Dùng `TypeReference<List<Order>>` (type token, §2) |
 | CPU cao ở `Class.getMethod`/`getDeclaredFields` trong profiler | Tìm method/field mỗi lần gọi | Lab J34 (24 ns so với 4,8 ns); cache lại |
@@ -183,7 +184,7 @@ Ba mẫu dùng thực tế:
 5. Xếp bốn cách gọi ở §5 theo chi phí, và nói cách nào là lỗi phổ biến nhất trong code thật.
 6. **Dự đoán (chưa chạy trong lab):** đổi `MethodHandle` ở lab J34 từ field `static final` sang một biến local tạo lại bằng `lookup().findVirtual` **trong** vòng lặp. Thời gian mỗi lời gọi gần với dòng nào ở bảng §5?
 7. **Phát biểu sai:** "từ JDK 18 reflection dùng method handle, nên `Method.invoke` nhanh bằng gọi trực tiếp". Sửa lại bằng số đo của lab J34.
-8. **Đổi một dữ kiện:** ứng dụng Spring của bạn chuyển từ build bằng plugin Spring Boot sang một cấu hình `maven-compiler-plugin` tự viết. Chuyện gì có thể hỏng ở các controller dùng `@PathVariable Long id` (không ghi tên trong annotation)?
+8. **Đổi một dữ kiện:** ứng dụng Spring Boot 3.2 (Spring Framework 6.1) của bạn bỏ POM cha `spring-boot-starter-parent`, chỉ import BOM và tự viết cấu hình `maven-compiler-plugin`. Chuyện gì có thể hỏng ở các controller dùng `@PathVariable Long id` (không ghi tên trong annotation)?
 
 **Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2 · câu 3 → §2 · câu 4 → §4 · câu 5 → §5 · câu 6 → §5 · câu 7 → §5 · câu 8 → §2.
 
@@ -195,7 +196,7 @@ Ba mẫu dùng thực tế:
     5. Trực tiếp ≈ `MethodHandle` hằng (0,22 ns) < `Method.invoke` đã cache (4,8 ns) < tìm method mỗi lần (24 ns). Lỗi phổ biến nhất là tìm method/field mỗi lần gọi.
     6. Gần dòng "tìm method mỗi lần" hoặc chậm hơn: `findVirtual` phải tìm method, kiểm quyền và tạo object handle mới mỗi lần, và JIT không coi handle đó là hằng nên không inline. (Suy luận từ lab J34; lab chưa chạy biến thể này.)
     7. Lab J34 đo `Method.invoke` khoảng 4,8 ns so với 0,22 ns của gọi trực tiếp, tức chậm hơn khoảng 20 lần. JEP 416 thống nhất cơ chế, không xóa chi phí đóng gói đối số và kiểm tra; chỉ `MethodHandle` hằng mới gần bằng gọi trực tiếp.
-    8. Nếu cấu hình mới thiếu `-parameters`, tên tham số trong file thành `arg0`, và Spring không còn biết `id` ứng với biến đường dẫn nào: request lỗi lúc chạy dù code không đổi. Sửa bằng thêm `-parameters` hoặc ghi tên rõ `@PathVariable("id")`. (Suy luận từ lab J34; lab chưa chạy Spring MVC.)
+    8. `-parameters` đến từ POM cha, nên cấu hình mới thiếu nó; tên tham số trong file thành `arg0`, và Spring 6.1+ không còn đọc tên từ thông tin debug, nên không biết `id` ứng với biến đường dẫn nào: request lỗi lúc chạy dù code không đổi. Trên Spring 5.x/6.0 (Spring Boot 2.x, 3.0, 3.1) lỗi này không xảy ra vì Spring còn đọc thông tin debug mà Maven mặc định biên dịch kèm. Sửa bằng thêm `-parameters` hoặc ghi tên rõ `@PathVariable("id")`. (Suy luận từ lab J34 và release notes của Spring Framework 6.1; lab chưa chạy Spring MVC.)
 
 **Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (retention, có hay không `-parameters`, interface hay lớp cho proxy, cache hay không cache) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
@@ -212,7 +213,7 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 Tự thử thêm (chưa chạy trong lab): biến thể ở câu 6.
 
 !!! note "Java 11 khác gì"
-    API reflection, `-parameters`, type token và proxy giống nhau trên Java 11. Hai khác biệt: trên Java 11, `Method.invoke` dùng cơ chế cũ (sinh bytecode "accessor" sau vài lần gọi) chứ chưa dựa trên method handle như từ JDK 18 ([JEP 416](https://openjdk.org/jeps/416)); và reflection vào nội bộ JDK vẫn chạy được kèm cảnh báo (lab J31). Lab J34 chỉ đo trên JDK 21.
+    API reflection, `-parameters`, type token và proxy giống nhau trên Java 11. Hai khác biệt: trên Java 11, `Method.invoke` dùng cơ chế cũ (sinh bytecode "accessor" sau vài lần gọi) chứ chưa dựa trên method handle như từ JDK 18 ([JEP 416](https://openjdk.org/jeps/416)); và reflection vào nội bộ JDK vẫn chạy được kèm cảnh báo (lab J31). Dự án Java 11 thường ở Spring 5.x, vốn còn đọc tên tham số từ thông tin debug, nên thiếu `-parameters` chưa gây lỗi; nâng lên Spring Framework 6.1 (Spring Boot 3.2) là lúc lỗi này lộ ra. Lab J34 chỉ đo trên JDK 21.
 
 <span id="ghi-chu-chu-e-tiep-theo"></span>
 

@@ -5,8 +5,8 @@ level: intermediate
 review_status: in_review
 content_updated: 2026-12-26
 last_verified: null
-version_scope: "Jackson 2.21.9 (com.fasterxml.jackson) và 3.1.9 (tools.jackson), annotations 2.21, các bản Spring Boot 4.2.1 quản lý; JSTEP-2 (thay đổi mặc định của Jackson 3); JDK 21 (Temurin 21.0.12.1 trong image Maven); số đo lab J36, J34; khung \"Java 11 khác gì\""
-source_count: 10
+version_scope: "Jackson 2.21.9 (com.fasterxml.jackson) và 3.1.9 (tools.jackson), annotations 2.21, các bản Spring Boot 4.2.1 quản lý; JSTEP-2 (thay đổi mặc định của Jackson 3); Spring Boot 3.5 và 4 (cấu hình mapper tự động); JDK 21 (Temurin 21.0.12.1 trong image Maven); số đo lab J36, J34; khung \"Java 11 khác gì\""
+source_count: 12
 ---
 
 # JSON Processing với Jackson (Deep Dive)
@@ -21,7 +21,7 @@ source_count: 10
 2. Liệt kê các mặc định khác nhau giữa Jackson 2 và Jackson 3, kèm hậu quả cụ thể, trước khi nâng cấp.
 3. Đọc JSON không tin cậy an toàn: giới hạn tài nguyên, kiểu đa hình theo tên logic, số tiền không mất chính xác.
 
-Nguồn: [Jackson 3.0 release notes](https://github.com/FasterXML/jackson/wiki/Jackson-Release-3.0), [JSTEP-2](https://github.com/FasterXML/jackson-future-ideas/wiki/JSTEP-2) (danh sách mặc định đổi ở 3.0 và lý do), [Deserialization Features](https://github.com/FasterXML/jackson-databind/wiki/Deserialization-Features), [`StreamReadConstraints` 2.21](https://github.com/FasterXML/jackson-core/blob/2.21/src/main/java/com/fasterxml/jackson/core/StreamReadConstraints.java), [Spring Boot: JSON](https://docs.spring.io/spring-boot/reference/features/json.html). Số đo lấy từ lab **J36** (`docs/java/labs/dataapp/src/main/java/lab/JsonLab.java`), lần chạy `t11-lab-2026-12-26-r24`: cùng một input chạy qua Jackson 2.21.9 và 3.1.9 với cấu hình mặc định.
+Nguồn: [Jackson 3.0 release notes](https://github.com/FasterXML/jackson/wiki/Jackson-Release-3.0), [JSTEP-2](https://github.com/FasterXML/jackson-future-ideas/wiki/JSTEP-2) (danh sách mặc định đổi ở 3.0 và lý do), [Deserialization Features](https://github.com/FasterXML/jackson-databind/wiki/Deserialization-Features), [`StreamReadConstraints` 2.21](https://github.com/FasterXML/jackson-core/blob/2.21/src/main/java/com/fasterxml/jackson/core/StreamReadConstraints.java), [Spring Boot: JSON](https://docs.spring.io/spring-boot/reference/features/json.html). Số đo lấy từ lab **J36** (`docs/java/labs/dataapp/src/main/java/lab/JsonLab.java`), lần chạy `t11-lab-2026-12-26-r24` (các dòng enum, thứ tự property, token thừa và mapper dựng theo Spring Boot 3: lần chạy `r32`; lần `r31` giữ lại vì kiểm tra enum in nhầm `toString`): cùng một input chạy qua Jackson 2.21.9 và 3.1.9 với cấu hình mặc định.
 
 <span id="what-jackson-la-gi"></span>
 <span id="components-3-module-loi"></span>
@@ -77,18 +77,34 @@ Chậm hơn khoảng 30–60 lần. `ObjectMapper` an toàn khi nhiều thread d
 | Ghi `LocalDate`, `Instant` không cấu hình gì | `InvalidDefinitionException` (cần module `jsr310`) | `{"day":"2026-12-26","at":"2026-12-26T01:02:03Z"}` |
 | Ghi `LocalDate`, `Instant` với module `jsr310` | `{"day":[2026,12,26],"at":1798246923.000000000}` | (như trên) |
 
-Ba thay đổi này khớp với danh sách trong [JSTEP-2](https://github.com/FasterXML/jackson-future-ideas/wiki/JSTEP-2): `FAIL_ON_UNKNOWN_PROPERTIES` thành `false` ("JSON producers and consumers often evolve independently"), `FAIL_ON_NULL_FOR_PRIMITIVES` thành `true`, `WRITE_DATES_AS_TIMESTAMPS` thành `false` (ghi ngày giờ dạng chuỗi ISO-8601).
+Lab J36 (lần chạy `t11-lab-2026-12-26-r32`) đo thêm ba thay đổi ít người để ý:
 
-Hậu quả khi nâng từ 2 lên 3:
+| Input | Jackson 2.21.9 | Jackson 3.1.9 |
+|---|---|---|
+| Ghi enum `PAID` có `toString()` trả `"paid-status"` | `"PAID"` (theo tên) | `"paid-status"` (theo `toString`) |
+| Đọc `"PAID"` vào enum đó | `PAID` | `InvalidFormatException` |
+| Ghi class có field khai báo `zeta` rồi `alpha` | `{"zeta":1,"alpha":2}` | `{"alpha":2,"zeta":1}` (sắp theo chữ cái) |
+| Đọc `{"id":1,"name":"a"} {"id":2}` (thừa token phía sau) | Đọc object đầu, bỏ phần sau | `MismatchedInputException` |
 
-- **API nhận JSON bỗng chấp nhận field gõ sai** (`"quantiy": 5` bị bỏ qua, `quantity` giữ giá trị mặc định) thay vì trả lỗi 400. Nếu bạn dựa vào việc từ chối field lạ để bắt lỗi của bên gọi, phải bật lại.
-- **Request gửi `null` cho field số nguyên thủy bị từ chối** thay vì âm thầm thành 0. Đây là thay đổi an toàn hơn, nhưng làm hỏng client cũ đang gửi `null`.
-- **Định dạng ngày giờ trong response đổi** từ mảng/số sang chuỗi ISO. Client (frontend, hệ thống khác) parse theo định dạng cũ sẽ hỏng.
+Các thay đổi này khớp với danh sách trong [JSTEP-2](https://github.com/FasterXML/jackson-future-ideas/wiki/JSTEP-2): `FAIL_ON_UNKNOWN_PROPERTIES` thành `false` ("JSON producers and consumers often evolve independently"), `FAIL_ON_NULL_FOR_PRIMITIVES` thành `true`, `WRITE_DATES_AS_TIMESTAMPS` thành `false` (ghi ngày giờ dạng chuỗi ISO-8601), cùng `READ_ENUMS_USING_TO_STRING`/`WRITE_ENUMS_USING_TO_STRING`, `SORT_PROPERTIES_ALPHABETICALLY` và `FAIL_ON_TRAILING_TOKENS` thành `true`.
 
-Lưu ý: framework có thể đặt cấu hình khác mặc định của thư viện. Cách chắc chắn là in giá trị thật của mapper mà ứng dụng dùng (ví dụ `mapper.isEnabled(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)`), không đoán.
+**Bảng trên là mapper "trần"** (`new ObjectMapper()`, `JsonMapper.builder().build()`). Hậu quả khi nâng cấp phụ thuộc mapper nào ứng dụng thật sự dùng:
+
+Cột trái theo lab J36; cột phải theo tài liệu Spring Boot 3.5 và 4 (mã nguồn `JacksonAutoConfiguration` của Boot 4.2.1 giữ mặc định của Jackson 3 trừ khi bật `use-jackson2-defaults`), không phải số đo của lab.
+
+| Đổi gì khi lên Jackson 3 | Code tự tạo mapper trần | Mapper Spring Boot tự cấu hình (Boot 3 → Boot 4) |
+|---|---|---|
+| Field lạ bị bỏ qua | **Đổi**: lỗi gõ sai của bên gọi không còn bị bắt | Không đổi: Boot 3 đã tắt `FAIL_ON_UNKNOWN_PROPERTIES` ([Spring Boot 3.5](https://docs.spring.io/spring-boot/3.5/how-to/spring-mvc.html)) |
+| Ngày giờ ghi chuỗi ISO | **Đổi**: client parse mảng/số cũ sẽ hỏng | Không đổi: Boot 3 đã tắt `WRITE_DATES_AS_TIMESTAMPS` và đăng ký module `jsr310` |
+| `null` cho kiểu nguyên thủy | **Đổi**, có báo lỗi (`MismatchedInputException`) | **Đổi**, có báo lỗi |
+| Enum ghi và đọc theo `toString` | **Đổi, không báo gì** khi ghi; đọc tên cũ thì lỗi | **Đổi**, như cột trái |
+| Property sắp theo chữ cái | **Đổi, không báo gì** | **Đổi, không báo gì** |
+| Thừa token phía sau | **Đổi**, có báo lỗi | **Đổi**, có báo lỗi |
+
+Lab J36 dựng thêm một mapper Jackson 2 theo đúng mô tả của tài liệu Boot 3.5 (tắt hai tính năng trên, đăng ký `JavaTimeModule`): nó đọc được JSON có field lạ và ghi ngày `"2026-12-26"`, giống Jackson 3; còn `null` cho `int` vẫn thành 0 (lần chạy r32). Spring Boot 4 có thuộc tính `spring.jackson.use-jackson2-defaults=true` để dùng các mặc định "gần nhất có thể" với những gì Boot đã dùng cho Jackson 2 ([Spring Boot: Jackson](https://docs.spring.io/spring-boot/how-to/spring-mvc.html)). Mapper ứng dụng dùng có thể đã bị cấu hình thêm ở chỗ khác; cách chắc chắn là in giá trị thật (`mapper.isEnabled(...)`), không đoán.
 
 !!! warning "Dễ nhầm"
-    "Nâng Spring Boot lên 4 chỉ là đổi phiên bản, JSON vẫn như cũ." Không: Spring Boot 4 mặc định dùng Jackson 3, và ít nhất ba mặc định ở bảng trên đổi hướng. Hai trong số đó (field lạ, định dạng ngày) **không báo lỗi gì**: ứng dụng chạy, nhưng dữ liệu vào và ra khác đi. Viết test so khớp JSON của các API quan trọng trước khi nâng.
+    "Nâng Spring Boot lên 4 thì field lạ bắt đầu bị bỏ qua và ngày giờ đổi định dạng." Với mapper Boot tự cấu hình, hai điều đó **đã đúng từ Boot 3**. Thứ đổi thật khi lên Boot 4 là enum theo `toString` và thứ tự property: cả hai **không báo lỗi gì**, ứng dụng chạy nhưng JSON ra khác đi (lab J36, r32). Còn code tự `new ObjectMapper()` thì đổi theo mọi dòng của bảng đầu. Viết test so khớp JSON của các API quan trọng trên cả hai bản trước khi nâng.
 
 <span id="how-cac-annotation-cot-loi"></span>
 <span id="object-bat-bien-record"></span>
@@ -175,7 +191,7 @@ Không có giới hạn mặc định cho cả tài liệu: hãy giới hạn k�
 
 Ví dụ thực tế:
 
-- **Nâng Spring Boot 3 lên 4:** viết test so khớp JSON vào/ra của các endpoint chính chạy trên cả hai bản; quyết định rõ cho ba mặc định ở §4 (giữ hành vi cũ hay theo mặc định mới) thay vì để chúng đổi âm thầm.
+- **Nâng Spring Boot 3 lên 4:** viết test so khớp JSON vào/ra của các endpoint chính chạy trên cả hai bản; quyết định rõ cho các mặc định đổi ở bảng thứ hai của §4 (enum, thứ tự property, `null` cho kiểu nguyên thủy, token thừa), hoặc bật `spring.jackson.use-jackson2-defaults` trong giai đoạn chuyển; tìm cả những chỗ code tự tạo mapper trần.
 - **Tích hợp với đối tác gửi thêm field mới:** mặc định của Jackson 3 (bỏ qua field lạ) giúp không gãy khi đối tác thêm field; nhưng hãy log hoặc đếm field lạ nếu cần phát hiện thay đổi hợp đồng.
 - **Tiền và ID:** `BigDecimal` cho tiền, chuỗi cho ID 64 bit gửi tới JavaScript.
 
@@ -194,10 +210,11 @@ Ví dụ thực tế:
 | Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
 |---|---|---|
 | `UnrecognizedPropertyException` | Jackson 2 với field lạ (mặc định) | Lab J36; `@JsonIgnoreProperties(ignoreUnknown = true)` hoặc cấu hình mapper |
-| Sau khi nâng cấp, field gõ sai không còn bị báo lỗi | Jackson 3 bỏ qua field lạ | Lab J36; bật lại `FAIL_ON_UNKNOWN_PROPERTIES` nếu cần |
+| Sau khi nâng cấp, field gõ sai không còn bị báo lỗi | Jackson 3 bỏ qua field lạ (với mapper trần; mapper Boot đã bỏ qua từ Boot 3) | Lab J36; bật lại `FAIL_ON_UNKNOWN_PROPERTIES` nếu cần |
+| Sau khi lên Spring Boot 4, enum trong JSON đổi giá trị hoặc thứ tự field đổi | Jackson 3 dùng `toString` cho enum và sắp property theo chữ cái | Lab J36 (r32); `spring.jackson.use-jackson2-defaults` hoặc cấu hình lại hai tính năng |
 | `MismatchedInputException` khi field `int` nhận `null` | Jackson 3, `FAIL_ON_NULL_FOR_PRIMITIVES = true` | Lab J36; dùng `Integer` hoặc sửa client |
 | `InvalidDefinitionException: Java 8 date/time type ... not supported` | Jackson 2 thiếu module `jsr310` | Lab J36; đăng ký `JavaTimeModule` |
-| Frontend đọc sai ngày giờ sau nâng cấp | Định dạng đổi từ số/mảng sang ISO | Lab J36; so response trước và sau |
+| Frontend đọc sai ngày giờ sau nâng cấp | Mapper trần đổi từ số/mảng sang ISO | Lab J36; so response trước và sau |
 | `StreamConstraintsException` | Số, chuỗi hoặc độ sâu vượt giới hạn | Lab J36; kiểm dữ liệu, chỉ nới giới hạn khi chắc chắn |
 | CPU cao trong `ObjectMapper.<init>` hoặc tạo serializer | Tạo mapper mỗi lần gọi | Lab J36; dùng chung một mapper |
 | Đọc JSON ra `LinkedHashMap` thay vì đối tượng | Truyền `List.class`, mất kiểu generic | `TypeReference<List<Order>>` ([Reflection §2](reflection_annotations.md)) |
@@ -221,7 +238,7 @@ Ví dụ thực tế:
     3. Field lạ: 2 báo lỗi, 3 bỏ qua (lỗi gõ sai không bị bắt). `null` cho primitive: 2 cho 0, 3 báo lỗi (client cũ gửi `null` bị hỏng). Ngày giờ: 2 với module ghi số/mảng, 3 ghi chuỗi ISO (client parse định dạng cũ bị hỏng). Tất cả đo ở lab J36.
     4. Số thực vào kiểu không rõ thành `Double` (lab J36), một số nhị phân gần đúng: `0.1` không biểu diễn chính xác được. Đọc vào `BigDecimal` để giữ đúng giá trị.
     5. `Id.NAME` chỉ chấp nhận các tên trong danh sách bạn khai báo (lab J36: `"wire"` bị từ chối). `Id.CLASS` để JSON mang tên lớp Java, nên dữ liệu đầu vào chọn lớp được tạo, mở đường cho gadget như Java serialization.
-    6. Spring Boot 4 / Jackson 3: field `nmae` bị bỏ qua, API nhận `Item[id=1, name=a]` mà không báo gì. Mapper mặc định của Jackson 2: `UnrecognizedPropertyException`, tức lỗi 400 nếu framework không đổi cấu hình. (Dựa trên lab J36 với input tương tự; lab chưa chạy qua Spring MVC, và framework có thể đặt khác mặc định thư viện.)
+    6. Spring Boot 4 / Jackson 3: field `nmae` bị bỏ qua, API nhận `Item[id=1, name=a]` mà không báo gì. Spring Boot 3: **cũng bỏ qua**, vì mapper Boot tự cấu hình đã tắt `FAIL_ON_UNKNOWN_PROPERTIES`. Chỉ mapper trần của Jackson 2 mới ném `UnrecognizedPropertyException`. (Suy luận từ lab J36, r24 và r32: mapper trần và mapper dựng theo tài liệu Boot 3.5; lab chưa chạy qua Spring MVC.)
     7. Jackson 3 chặt hơn ở độ sâu lồng nhau (500 so với 1.000) nhưng **lỏng hơn** ở độ dài chuỗi (100 triệu so với 20 triệu ký tự); giới hạn số giống nhau (1.000), và cả hai không giới hạn kích thước tài liệu (lab J36).
     8. Với `Integer`, `null` là giá trị hợp lệ: Jackson 3 đọc được và `qty = null`, không ném lỗi. `FAIL_ON_NULL_FOR_PRIMITIVES` chỉ áp cho kiểu nguyên thủy. (Suy luận từ tên và mô tả của tính năng trong JSTEP-2; lab chưa chạy biến thể này.)
 
@@ -229,7 +246,7 @@ Ví dụ thực tế:
 
 ## 13. Thử trên máy của bạn
 
-Lab đã chạy (lần chạy `t11-lab-2026-12-26-r24`):
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r24`, phần mở rộng ở `r32`):
 
 ```bash
 python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J36

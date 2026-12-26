@@ -121,28 +121,30 @@ class ParserTests(unittest.TestCase):
         import json
         r = json.loads((ROOT / "artifacts" / "runs" / run_id / "result.json").read_text(encoding="utf-8"))["experiments"][key]
         rec = dict(r["run"], stdout=stdout if stdout is not None else r["run"]["stdout"])
-        saved = lab.run_sh, lab.run_java
+        saved = lab.run_sh, lab.run_java, lab.type_profile_flags
         lab.run_sh = lambda *a, **k: rec
         lab.run_java = lambda *a, **k: rec
+        lab.type_profile_flags = lambda: r.get("type_profile_flags", {})
         try:
             return fn()
         finally:
-            lab.run_sh, lab.run_java = saved
+            lab.run_sh, lab.run_java, lab.type_profile_flags = saved
 
     def test_j29_j30_j32_checks_pass_on_measured_output(self):
-        for run_id, key, fn in [("t11-lab-2026-12-26-r18", "J29", lab.j29), ("t11-lab-2026-12-26-r21", "J30", lab.j30),
+        for run_id, key, fn in [("t11-lab-2026-12-26-r31", "J29", lab.j29), ("t11-lab-2026-12-26-r21", "J30", lab.j30),
                                 ("t11-lab-2026-12-26-r19", "J32", lab.j32)]:
             res = self._replay(run_id, key, fn)
             self.assertEqual([c for c, ok in res["checks"].items() if not ok], [], key)
 
     def test_j34_j38_checks_pass_on_measured_output(self):
-        for key, fn in [("J34", lab.j34), ("J38", lab.j38)]:
-            res = self._replay("t11-lab-2026-12-26-r24", key, fn)
+        for run_id, key, fn in [("t11-lab-2026-12-26-r24", "J34", lab.j34), ("t11-lab-2026-12-26-r31", "J38", lab.j38)]:
+            res = self._replay(run_id, key, fn)
             self.assertEqual([c for c, ok in res["checks"].items() if not ok], [], key)
 
     def _dataapp_from_r24(self, j36=None, j37=None):
         import json
         e = json.loads((ROOT / "artifacts" / "runs" / "t11-lab-2026-12-26-r24" / "result.json").read_text(encoding="utf-8"))["experiments"]
+        e["J36"] = json.loads((ROOT / "artifacts" / "runs" / "t11-lab-2026-12-26-r32" / "result.json").read_text(encoding="utf-8"))["experiments"]["J36"]
         lab._DATAAPP["result"] = {"command": "", "exit": 0, "stderr": "", "java_version": "", "image": "",
                                   "parts": {"J36": j36 if j36 is not None else e["J36"]["stdout"], "J37": j37 if j37 is not None else e["J37"]["stdout"], "J37ERR": ""}}
         return e
@@ -173,7 +175,7 @@ class ParserTests(unittest.TestCase):
         return json.loads((ROOT / "artifacts" / "runs" / run_id / "result.json").read_text(encoding="utf-8"))["experiments"]
 
     def _j41(self, jdk21_stdout=None):
-        e = self._r("t11-lab-2026-12-26-r27")["J41"]
+        e = self._r("t11-lab-2026-12-26-r31")["J41"]
         r21 = dict(e["jdk21"], stdout=jdk21_stdout if jdk21_stdout is not None else e["jdk21"]["stdout"])
         saved = lab.run_sh, lab.run_java
         lab.run_java = lambda *a, **k: r21
@@ -187,7 +189,7 @@ class ParserTests(unittest.TestCase):
         self.assertEqual([c for c, ok in self._j41()["checks"].items() if not ok], [])
 
     def test_j41_detects_a_per_host_connection_cap(self):
-        out = self._r("t11-lab-2026-12-26-r27")["J41"]["jdk21"]["stdout"].replace("concurrent_50 connections=50", "concurrent_50 connections=6", 1)
+        out = self._r("t11-lab-2026-12-26-r31")["J41"]["jdk21"]["stdout"].replace("concurrent_50 connections=50", "concurrent_50 connections=6", 1)
         self.assertFalse(self._j41(out)["checks"]["jdk21_defaults_as_documented"])
 
     def _c3app_from_r27(self, **override):
@@ -254,11 +256,11 @@ class ParserTests(unittest.TestCase):
             lab.run_sh, lab.run_java = saved
 
     def test_j46_j48_j50_checks_pass_on_measured_output(self):
-        for key, fn in [("J46", lab.j46), ("J48", lab.j48), ("J50", lab.j50)]:
-            self.assertEqual([c for c, ok in self._replay_run("t11-lab-2026-12-26-r30", key, fn)["checks"].items() if not ok], [], key)
+        for run_id, key, fn in [("t11-lab-2026-12-26-r30", "J46", lab.j46), ("t11-lab-2026-12-26-r30", "J48", lab.j48), ("t11-lab-2026-12-26-r31", "J50", lab.j50)]:
+            self.assertEqual([c for c, ok in self._replay_run(run_id, key, fn)["checks"].items() if not ok], [], key)
 
     def test_j47_checks_pass_on_measured_output_for_both_jdks(self):
-        e = self._r("t11-lab-2026-12-26-r30")["J47"]
+        e = self._r("t11-lab-2026-12-26-r31")["J47"]
         saved = lab.run_sh, lab.run_java
         lab.run_java = lambda *a, **k: e["jdk21"]
         lab.run_sh = lambda *a, **k: e["jdk11"]
@@ -278,8 +280,8 @@ class ParserTests(unittest.TestCase):
             lab._C3APP.clear()
 
     def test_j50_detects_a_wrong_lock_that_happens_to_be_exact(self):
-        out = self._r("t11-lab-2026-12-26-r30")["J50"]["stdout"].replace("boxed_integer_field=2697490", "boxed_integer_field=4000000")
-        self.assertFalse(self._replay_run("t11-lab-2026-12-26-r30", "J50", lab.j50, out)["checks"]["boxed_field_lock_loses_updates"])
+        out = self._r("t11-lab-2026-12-26-r31")["J50"]["stdout"].replace("boxed_integer_field=2678910", "boxed_integer_field=4000000")
+        self.assertFalse(self._replay_run("t11-lab-2026-12-26-r31", "J50", lab.j50, out)["checks"]["boxed_field_lock_loses_updates"])
 
     def test_j32_detects_a_switch_expression_that_does_not_throw(self):
         import json
@@ -289,8 +291,8 @@ class ParserTests(unittest.TestCase):
 
     def test_j29_detects_megamorphic_site_reported_as_inlined(self):
         import json
-        r = json.loads((ROOT / "artifacts" / "runs" / "t11-lab-2026-12-26-r18" / "result.json").read_text(encoding="utf-8"))["experiments"]["J29"]
-        res = self._replay("t11-lab-2026-12-26-r18", "J29", lab.j29, r["run"]["stdout"].replace("virtual call", "inline (hot)"))
+        r = json.loads((ROOT / "artifacts" / "runs" / "t11-lab-2026-12-26-r31" / "result.json").read_text(encoding="utf-8"))["experiments"]["J29"]
+        res = self._replay("t11-lab-2026-12-26-r31", "J29", lab.j29, r["run"]["stdout"].replace("virtual call", "inline (hot)"))
         self.assertFalse(res["checks"]["three_or_more_receivers_virtual_call"])
 
     def test_compile_fail_fixtures_exist_and_stay_out_of_the_compiled_folder(self):

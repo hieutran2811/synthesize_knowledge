@@ -33,6 +33,7 @@ public class AntiLab {
 
     public static void main(String[] args) throws Exception {
         int expected = 4_000_000;
+        for (int round = 1; round <= 3; round++) {
         int newObject = race(() -> { synchronized (new Object()) { counter++; } });
         int boxedLock;
         {
@@ -51,8 +52,9 @@ public class AntiLab {
         for (Thread t : ts) t.join();
         int perInstance = counter;
         int shared = race(() -> { synchronized (LOCK) { counter++; } });
-        System.out.println("wrong_lock expected=" + expected + " new_object_each_time=" + newObject + " boxed_integer_field=" + boxedLock
+        System.out.println("wrong_lock round=" + round + " expected=" + expected + " new_object_each_time=" + newObject + " boxed_integer_field=" + boxedLock
                 + " synchronized_method_per_instance=" + perInstance + " one_shared_lock=" + shared);
+        }
 
         String outcome;
         try {

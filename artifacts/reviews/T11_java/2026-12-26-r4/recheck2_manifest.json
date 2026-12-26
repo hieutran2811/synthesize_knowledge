@@ -1,0 +1,28 @@
+{
+  "review": "T11_java wave C r4 recheck 2",
+  "note": "Changes since recheck1_manifest: fixes for N1-N4 only; all other files unchanged since recheck 1.",
+  "responses": {
+    "N1": "composition item 8 replaced: read(byte[8192]) through BufferedInputStream vs bare (J24: 1 ms); answer: about the same, because BufferedInputStream.read1 reads directly into the caller's array when len >= buffer size and no mark (JDK 21 source cited); labelled inference; quotes J24's three measured cases correctly.",
+    "N2": "antipatterns §7 explains <local9> (r30) became <local3> in r31 after main was restructured.",
+    "N3": "encapsulation item 8 replaced: subclass MyList extends ArrayList, setAccessible on ArrayList.elementData without --add-opens on Java 21; answer: still InaccessibleObjectException (rule follows the declaring class); cites J31 r18 for the measured --add-opens and no-flag cases.",
+    "N4": "json_jackson §4: sentence before the Boot table states the left column is lab J36, the right column is Spring Boot 3.5/4 documentation and Boot 4.2.1 JacksonAutoConfiguration, not lab data."
+  },
+  "files": [
+    {
+      "path": "docs/java/oop/composition.md",
+      "sha256": "6f325a893a4950ae89a413057ad969308f25d104bbba3476649aefb076daa6f3"
+    },
+    {
+      "path": "docs/java/oop/encapsulation.md",
+      "sha256": "475a42fce5b3a30a6a98ff07540a6a827029b9052288d1d77cbd56929a8d3f00"
+    },
+    {
+      "path": "docs/java/patterns/antipatterns.md",
+      "sha256": "caf99010b5f8f9bbbd168f74602740460337ca0e9bf66f529d79fbbf2fe7bb3b"
+    },
+    {
+      "path": "docs/java/core/json_jackson.md",
+      "sha256": "e2d169e59d72f4c55e8da098bec723c20a7dfd9a879d5f6c59df2538fce478f5"
+    }
+  ]
+}

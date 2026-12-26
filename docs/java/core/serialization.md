@@ -81,7 +81,7 @@ Mỗi lớp serializable có một số phiên bản 64 bit, `serialVersionUID`.
 
 Thêm một field là đủ để số tự tính thay đổi, và mọi dữ liệu cũ (session lưu trên đĩa, cache, hàng đợi) không đọc được nữa. Javadoc của `Serializable` "strongly recommended" khai báo số này, vì cách tính mặc định "highly sensitive to class details that may vary depending on compiler implementations".
 
-Khai báo `serialVersionUID` cố định không làm mọi thay đổi trở nên an toàn. Thêm field thì được (giá trị mặc định); nhưng đổi kiểu một field, đổi lớp cha, hay xóa `Serializable` khỏi một lớp trong đồ thị vẫn làm hỏng việc đọc ([đặc tả, mục 5.6](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/version.html)).
+Khai báo `serialVersionUID` cố định không làm mọi thay đổi trở nên an toàn. Thêm field thì được (giá trị mặc định), thêm một lớp vào cây kế thừa cũng được; nhưng đổi kiểu một field, chuyển một lớp lên hay xuống trong cây kế thừa, hay xóa `Serializable` khỏi một lớp trong đồ thị vẫn làm hỏng việc đọc ([đặc tả, mục 5.6](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/version.html)).
 
 <span id="how-tuy-bien-qua-trinh-serialization"></span>
 <span id="writeobject-readobject-hook-tuy-bien"></span>
@@ -201,7 +201,7 @@ Ví dụ thực tế: cấu hình Spring Session hoặc cache Redis dùng bộ c
     4. Khi thiếu khai báo, JVM tính `serialVersionUID` từ hình dạng lớp (gồm danh sách field). Thêm field làm số thay đổi, nên số trong byte cũ khác số của lớp mới: `InvalidClassException` (lab J35).
     5. Một chuỗi các lớp có sẵn trên classpath mà khi được tạo và dựng lại (qua `readObject`, `hashCode`, `equals`) gọi nhau thành một hành động nguy hiểm. Kẻ tấn công chỉ gửi byte chọn và sắp xếp các lớp đó; code chạy là code có sẵn.
     6. Đọc thất bại với `InvalidClassException` báo kiểu field không khớp, dù `serialVersionUID` giống nhau: đặc tả coi đổi kiểu field nguyên thủy là thay đổi không tương thích. (Suy luận từ đặc tả, mục 5.6; lab chưa chạy biến thể này.)
-    7. `serialVersionUID` chỉ cho phép thử đọc; thay đổi phải nằm trong danh sách "tương thích" của đặc tả. Lab J35: thêm field thì được (giá trị mặc định `null`). Đổi kiểu field, đổi lớp cha, bỏ `Serializable` vẫn không tương thích.
+    7. `serialVersionUID` chỉ cho phép thử đọc; thay đổi phải nằm trong danh sách "tương thích" của đặc tả. Lab J35: thêm field thì được (giá trị mặc định `null`). Đổi kiểu field, chuyển lớp lên hay xuống trong cây kế thừa, bỏ `Serializable` vẫn không tương thích; thêm lớp vào cây kế thừa thì đặc tả xếp vào loại tương thích.
     8. Byte sửa bị từ chối: record được đọc qua constructor chuẩn, nên compact constructor chạy và ném `IllegalArgumentException` (thường được bọc thành `InvalidObjectException`). Lab J18 đã đo việc constructor chuẩn được gọi khi đọc record; lab chưa chạy thí nghiệm sửa byte trên record.
 
 **Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (lớp thường hay record, có hay không `readObject`, có hay không `serialVersionUID`, loại thay đổi của lớp) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.

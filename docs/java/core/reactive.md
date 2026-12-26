@@ -110,7 +110,7 @@ Reactor không tự tạo thread. Mặc định, mọi bước chạy trên thre
 | Scheduler | Số thread mặc định (lab J45, 4 CPU) | Dùng cho |
 |---|---|---|
 | `Schedulers.parallel()` | **4** = số CPU | Việc tính toán ngắn, **không bao giờ chặn** |
-| `Schedulers.boundedElastic()` | **40** = 10 × số CPU (hàng đợi tối đa 100.000 việc) | Bọc code chặn bắt buộc phải gọi (JDBC, SDK cũ) |
+| `Schedulers.boundedElastic()` | **40** = 10 × số CPU (mỗi thread xếp hàng tối đa 100.000 việc) | Bọc code chặn bắt buộc phải gọi (JDBC, SDK cũ) |
 | `Schedulers.single()` | 1 | Việc cần tuần tự |
 
 (Mặc định đọc từ [`Schedulers` 3.9.1](https://github.com/reactor/reactor-core/blob/v3.9.1/reactor-core/src/main/java/reactor/core/scheduler/Schedulers.java), khớp số đo.)

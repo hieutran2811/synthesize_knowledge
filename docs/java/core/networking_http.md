@@ -21,7 +21,7 @@ source_count: 18
 2. Giải thích `HttpClient` giữ kết nối như thế nào, vì sao phải dùng chung một client, và vì sao mặc định không có giới hạn số kết nối.
 3. Cấu hình một client đủ an toàn cho production: connect timeout, request timeout, redirect, retry có điều kiện.
 
-Nguồn: [Javadoc `HttpClient` (21)](https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/http/HttpClient.html), [module `java.net.http`](https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/module-summary.html) (các thuộc tính `jdk.httpclient.*`), [JEP 321](https://openjdk.org/jeps/321), mã nguồn [`ConnectionPool` (21)](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13%2B9/src/java.net.http/share/classes/jdk/internal/net/http/ConnectionPool.java) và [`HttpClientImpl` (21)](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13%2B9/src/java.net.http/share/classes/jdk/internal/net/http/HttpClientImpl.java). Số đo lấy từ lab **J41** (`docs/java/labs/java/HttpLab.java`), lần chạy `t11-lab-2026-12-26-r27`: client và một server `com.sun.net.httpserver` chạy cùng container (4 CPU), trên JDK 21 và JDK 11.
+Nguồn: [Javadoc `HttpClient` (21)](https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/http/HttpClient.html), [module `java.net.http`](https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/module-summary.html) (các thuộc tính `jdk.httpclient.*`), [JEP 321](https://openjdk.org/jeps/321), mã nguồn [`ConnectionPool` (21)](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13%2B9/src/java.net.http/share/classes/jdk/internal/net/http/ConnectionPool.java) và [`HttpClientImpl` (21)](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13%2B9/src/java.net.http/share/classes/jdk/internal/net/http/HttpClientImpl.java). Số đo lấy từ lab **J41** (`docs/java/labs/java/HttpLab.java`), lần chạy `t11-lab-2026-12-26-r27` (ca request timeout khi kết nối bị treo: lần chạy `r31`): client và một server `com.sun.net.httpserver` chạy cùng container (4 CPU), trên JDK 21 và JDK 11.
 
 <span id="what-java-networking-la-gi"></span>
 
@@ -32,7 +32,7 @@ Khi code gọi `client.send(request, ...)`, có tới sáu việc xảy ra, và 
 | Chặng | Việc gì xảy ra | Treo khi nào | Cái gì chặn được |
 |---|---|---|---|
 | 1. Tìm địa chỉ | DNS đổi tên host thành IP | DNS chậm hoặc không trả lời | Không có timeout riêng trong `HttpClient` |
-| 2. Kết nối TCP | Gửi SYN, chờ SYN-ACK | Server quá tải, firewall nuốt gói | `connectTimeout` (mặc định: không có) |
+| 2. Kết nối TCP | Gửi SYN, chờ SYN-ACK | Server quá tải, firewall nuốt gói | `connectTimeout` (mặc định: không có); request timeout cũng tính cả chặng này khi phải mở kết nối mới |
 | 3. Bắt tay TLS | Trao đổi khóa, kiểm chứng chỉ | Server chậm | Nằm trong request timeout |
 | 4. Gửi request | Ghi header và body | Ít khi treo | Nằm trong request timeout |
 | 5. Chờ response | Server xử lý, gửi status và header | Server chậm, treo | `HttpRequest.timeout` (mặc định: không có) |
@@ -89,13 +89,13 @@ Lab J41 đếm số cổng nguồn khác nhau mà server thấy, tức số kế
 
 | Cách gọi | Kết nối mở (JDK 21 / 11) | Thời gian |
 |---|---|---|
-| Một client dùng chung, 20 request tuần tự | **1** / 1 | 89 ms / 94 ms |
-| Tạo client mới cho mỗi request, 20 request | **20** / 20 | 111 ms / 111 ms |
+| Một client dùng chung, 20 request tuần tự | **1** / 1 | 89 ms / 94 ms (một lần chạy; r31: 70 / 112 ms) |
+| Tạo client mới cho mỗi request, 20 request | **20** / 20 | 111 ms / 111 ms (r31: 83 / 121 ms) |
 | Một client dùng chung, **50 request đồng thời** tới cùng host | **50** / 50 | Server thấy 50 request cùng lúc |
 
 Ba điều rút ra:
 
-- **Dùng chung một client** cho cả ứng dụng. Client mới thì kết nối mới, nghĩa là lặp lại chặng 1–3. Trên loopback, bắt tay TCP gần như miễn phí nên chênh lệch chỉ là 89 so với 111 ms. Qua mạng thật có TLS, mỗi kết nối mới tốn thêm vài vòng đi về: khoảng chênh sẽ lớn hơn nhiều (suy luận, lab không đo qua mạng thật).
+- **Dùng chung một client** cho cả ứng dụng. Client mới thì kết nối mới, nghĩa là lặp lại chặng 1–3. Trên loopback, bắt tay TCP gần như miễn phí nên chênh lệch thời gian chỉ ở mức nhiễu đo; số kết nối mới là phần đáng tin. Qua mạng thật có TLS, mỗi kết nối mới tốn thêm vài vòng đi về: khoảng chênh sẽ lớn hơn nhiều (suy luận, lab không đo qua mạng thật).
 - **Không có giới hạn theo host.** 50 request đồng thời mở 50 kết nối. Nếu đích là một dịch vụ nhỏ, một đợt tăng tải phía bạn thành một đợt tăng kết nối phía họ. Muốn giới hạn thì tự làm, ví dụ bằng `Semaphore` quanh lời gọi.
 - **HTTP/2 qua TLS khác:** nhiều request đi chung một kết nối (multiplexing), nên bảng trên chỉ đúng với HTTP/1.1.
 
@@ -116,7 +116,7 @@ static final HttpClient CLIENT = HttpClient.newBuilder()
         .build();
 
 HttpRequest req = HttpRequest.newBuilder(URI.create("https://api.example.com/invoices/42"))
-        .timeout(Duration.ofSeconds(5))                     // chặng 3–5
+        .timeout(Duration.ofSeconds(5))                     // từ lúc gửi tới khi có status + header, kể cả kết nối mới (chặng 2–5)
         .header("Accept", "application/json")
         .build();
 
@@ -143,6 +143,7 @@ WebSocket dùng `CLIENT.newWebSocketBuilder().buildAsync(uri, listener)`. Kết 
 |---|---|---|
 | Server trả lời sau 3 giây | Thread gọi chờ đủ **3.001 ms** (server quyết định bạn chờ bao lâu) | `.timeout(500 ms)` → `HttpTimeoutException` sau **501 ms** |
 | Server không nhận kết nối (hàng đợi `accept` đầy) | Sau 4 giây quan sát vẫn **đang chờ** | `.connectTimeout(1 s)` → `HttpConnectTimeoutException` sau **1.001 ms** |
+| Cùng server, chỉ đặt request timeout | | `.timeout(1 s)` trên request → cũng `HttpConnectTimeoutException`, sau **1.000 ms** (r31; JDK 11: 1.002 ms) |
 | `HttpURLConnection` cũ | `getConnectTimeout() = 0`, `getReadTimeout() = 0`: 0 nghĩa là chờ mãi | Phải gọi `setConnectTimeout` / `setReadTimeout` |
 
 JDK 11 cho kết quả giống hệt. Ở ca kết nối, Linux tự gửi lại SYN theo cấu hình hệ điều hành, nên "chờ mãi" thực tế là chờ tới khi kernel bỏ cuộc, thường cỡ hơn một phút. Đó là thời gian cho các lần gửi lại mặc định của Linux; lab chỉ quan sát 4 giây đầu.
@@ -214,7 +215,7 @@ Nguyên nhân nằm ở server, không ở client. Hai cơ chế cũ của TCP g
 - **Nagle** ([RFC 896](https://www.rfc-editor.org/rfc/rfc896)): khi bên gửi còn dữ liệu chưa được xác nhận, gói nhỏ tiếp theo phải chờ ACK rồi mới gửi.
 - **Delayed ACK** ([RFC 1122 §4.2.3.2](https://www.rfc-editor.org/rfc/rfc1122#section-4.2.3.2)): bên nhận không ACK ngay mà chờ một chút, để gộp ACK vào dữ liệu nó sắp gửi.
 
-Server ghi response thành nhiều lần nhỏ. Lần ghi sau bị Nagle giữ lại để chờ ACK, còn client thì đang trì hoãn ACK: hai bên chờ nhau cho tới khi timer delayed ACK hết, cỡ 40 ms. Server thử nghiệm của JDK để Nagle bật theo mặc định; bật thuộc tính `sun.net.httpserver.nodelay=true` ([module `jdk.httpserver`](https://docs.oracle.com/en/java/javase/21/docs/api/jdk.httpserver/module-summary.html)) thì mỗi request còn **1 ms**, và dùng chung client trở lại nhanh hơn (89 so với 111 ms). Lab giữ cả hai lần đo.
+Server ghi response thành nhiều lần nhỏ. Lần ghi sau bị Nagle giữ lại để chờ ACK, còn client thì đang trì hoãn ACK: hai bên chờ nhau cho tới khi timer delayed ACK hết, cỡ 40 ms. Server thử nghiệm của JDK để Nagle bật theo mặc định; bật thuộc tính `sun.net.httpserver.nodelay=true` ([module `jdk.httpserver`](https://docs.oracle.com/en/java/javase/21/docs/api/jdk.httpserver/module-summary.html)) thì mỗi request còn **1 ms**, và dùng chung client không còn chậm hơn (89 so với 111 ms ở lần chạy đó; khác biệt cỡ này là nhiễu). Lab giữ cả hai lần đo.
 
 Bài học không phải "tránh keep-alive", mà là: khi một con số đi ngược với lý thuyết, đo từng request và tìm cơ chế trước khi kết luận. Server production (Tomcat, Netty, Jetty) mặc định bật `TCP_NODELAY`; còn server tự viết trên socket thì phải tự bật bằng `socket.setTcpNoDelay(true)`.
 
@@ -267,19 +268,19 @@ Bài học không phải "tránh keep-alive", mà là: khi một con số đi ng
 5. Vì sao keep-alive lại có thể chậm hơn mở kết nối mới trong lần đo đầu của lab J41?
 6. **Dự đoán (chưa chạy trong lab):** đích là một server HTTPS ở xa, mỗi vòng đi về 30 ms. Ước lượng chênh lệch thời gian giữa "một client dùng chung" và "client mới cho mỗi request" cho 20 request tuần tự.
 7. **Phát biểu sai:** "Đặt `.timeout(Duration.ofSeconds(5))` là request không bao giờ chạy quá 5 giây". Sửa lại.
-8. **Đổi một dữ kiện:** chạy lab J41 trên JDK 11 thay vì 21. Bảng §3 và §5 đổi gì, và thuộc tính nào trong mã nguồn khác nhau?
+8. **Đổi một dữ kiện:** chạy phần "50 request đồng thời" của lab J41 với `-Djdk.httpclient.connectionPoolSize=5`. Mở bao nhiêu kết nối, và sau khi 50 request xong thì pool giữ lại bao nhiêu?
 
-**Sai câu nào thì đọc lại:** câu 1 → §1, §5 · câu 2 → §3 · câu 3 → §3 · câu 4 → §3 · câu 5 → §10 · câu 6 → §1, §3 · câu 7 → §5 · câu 8 → §3, §5.
+**Sai câu nào thì đọc lại:** câu 1 → §1, §5 · câu 2 → §3 · câu 3 → §3 · câu 4 → §3 · câu 5 → §10 · câu 6 → §1, §3 · câu 7 → §5 · câu 8 → §3.
 
 ??? note "Đáp án"
-    1. DNS, kết nối TCP, bắt tay TLS, gửi request, chờ response (status + header), đọc body. `connectTimeout` chặn chặng 2. `HttpRequest.timeout` chặn từ lúc bắt đầu request tới khi có status và header (chặng 3–5 cho một kết nối mới), không chặn chặng 6 (§5, đọc từ mã nguồn).
+    1. DNS, kết nối TCP, bắt tay TLS, gửi request, chờ response (status + header), đọc body. `connectTimeout` chỉ chặn chặng 2. `HttpRequest.timeout` chặn từ lúc gửi tới khi có status và header, gồm cả kết nối và TLS nếu phải mở kết nối mới (lab J41, r31: chỉ đặt `.timeout(1 s)` vẫn dừng sau 1.000 ms với `HttpConnectTimeoutException`), nhưng không chặn chặng 6 (§5, đọc từ mã nguồn).
     2. Mỗi client có pool riêng. Dùng chung thì request sau lấy lại kết nối đã mở, bỏ qua DNS, bắt tay TCP và TLS. Lab J41: 1 kết nối so với 20 kết nối cho 20 request.
     3. 50 kết nối (lab J41, cả JDK 21 và 11), vì pool không giới hạn số kết nối đang dùng. Dịch vụ nhỏ có giới hạn kết nối hoặc thread; một đợt tăng tải phía bạn có thể làm nó từ chối kết nối của mọi khách hàng khác.
     4. Đích là `http` thường. Client gửi header `Upgrade: h2c` để hỏi nâng cấp (lab J41: 20/20 request), server thử nghiệm không hỗ trợ nên trả lời bằng HTTP/1.1. HTTP/2 qua TLS thì thỏa thuận bằng ALPN.
     5. Server thử nghiệm để Nagle bật. Server ghi response thành nhiều lần nhỏ; lần ghi sau chờ ACK, còn client trì hoãn ACK, nên mỗi request mất 43–50 ms. Bật `sun.net.httpserver.nodelay=true` thì còn 1 ms (lab J41).
     6. Client mới mỗi lần: mỗi request thêm khoảng 1 vòng đi về cho TCP và 1–2 vòng cho TLS 1.3/1.2, tức khoảng 60–90 ms × 20 = 1,2–1,8 giây chênh lệch, chưa kể CPU cho bắt tay. Dùng chung client thì chỉ trả chi phí này một lần. (Suy luận từ số vòng đi về của bắt tay; lab J41 chạy trên loopback nên không đo được.)
     7. Timeout chỉ tính tới lúc nhận status và header. Body đến chậm sau đó không bị cắt (§5, đọc từ `MultiExchange`); thời gian DNS cũng không có timeout riêng. Muốn chặn tổng thời gian thì bọc `sendAsync(...).orTimeout(...)`.
-    8. Các số trong bảng giống nhau (lab J41: 1/20/50 kết nối, 3.008 ms chờ khi không có timeout, `HttpTimeoutException` sau 503 ms). Khác ở thời gian giữ kết nối nhàn rỗi: 1.200 giây trên JDK 11 so với 30 giây trên JDK 21 (mã nguồn), và `HttpClient` trên JDK 11 không có `close()` (lab J41: `AutoCloseable` = false).
+    8. Vẫn mở 50 kết nối: `jdk.httpclient.connectionPoolSize` chỉ giới hạn số kết nối **nhàn rỗi** pool giữ lại, không giới hạn số kết nối đang dùng (`ConnectionPool`: kiểm tra `MAX_POOL_SIZE` chỉ nằm ở đường trả kết nối về pool). Sau khi 50 request xong, pool giữ tối đa 5 kết nối và đóng phần còn lại. Muốn giới hạn số kết nối đồng thời thì tự dùng `Semaphore`. (Suy luận từ mã nguồn `ConnectionPool` 21; lab J41 chưa chạy với thuộc tính này.)
 
 **Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện (HTTP/1.1 hay HTTP/2, có timeout hay không, JDK 11 hay 21) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 

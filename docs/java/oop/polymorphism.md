@@ -144,7 +144,7 @@ Ba bước của vtable rẻ, nhưng cái đắt hơn là **mất cơ hội inli
 
 HotSpot giải quyết bằng cách **quan sát** trước khi biên dịch:
 
-1. Khi chạy ở trình thông dịch và C1, JVM ghi lại tại mỗi chỗ gọi các lớp receiver đã gặp (**type profile**). Mặc định nó nhớ tối đa 2 lớp (`TypeProfileWidth = 2`, đọc bằng `-XX:+PrintFlagsFinal` trên JDK 21 và 11).
+1. Khi chạy ở trình thông dịch và C1, JVM ghi lại tại mỗi chỗ gọi các lớp receiver đã gặp (**type profile**). Mặc định nó nhớ tối đa 2 lớp (`TypeProfileWidth = 2`; lab J29 đọc bằng `-XX:+PrintFlagsFinal` trên JDK 21 và 11 ở lần chạy `r31`).
 2. C2 dựa vào profile để chọn:
    - **1 lớp (monomorphic):** inline thân method, kèm một phép kiểm "lớp có đúng là `Square` không"; nếu sai thì quay lại trình thông dịch (deoptimize).
    - **2 lớp (bimorphic):** inline cả hai, kèm hai phép kiểm.
@@ -275,7 +275,7 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 Tự thử thêm (chưa chạy trong lab): sửa `dispatch` để 95% phần tử là `Sq` và 5% chia đều cho ba lớp còn lại, rồi kiểm dự đoán ở câu 6.
 
 !!! note "Java 11 khác gì"
-    Cơ chế overload, override, vtable/itable và type profile giống nhau trên Java 11 (lab đọc `TypeProfileWidth = 2`, `TypeProfileMajorReceiverPercent = 90` trên cả hai bản). Khác ở cú pháp: pattern trong `instanceof` cần Java 16 ([JEP 394](https://openjdk.org/jeps/394)) và `switch` với pattern cần Java 21 ([JEP 441](https://openjdk.org/jeps/441)); trên Java 11 phải viết `if (s instanceof Circle) { Circle c = (Circle) s; ... }`.
+    Cơ chế overload, override, vtable/itable và type profile giống nhau trên Java 11 (lab J29, lần chạy `r31`, đọc `TypeProfileWidth = 2`, `TypeProfileMajorReceiverPercent = 90` trên cả hai bản). Khác ở cú pháp: pattern trong `instanceof` cần Java 16 ([JEP 394](https://openjdk.org/jeps/394)) và `switch` với pattern cần Java 21 ([JEP 441](https://openjdk.org/jeps/441)); trên Java 11 phải viết `if (s instanceof Circle) { Circle c = (Circle) s; ... }`.
 
 <span id="ghi-chu-chu-e-tiep-theo"></span>
 

@@ -22,10 +22,19 @@ public class JsonLab {
     public record Card(String last4) implements Payment { }
     public record Bank(String name) implements Payment { }
 
+    public enum Status { PAID; @Override public String toString() { return "paid-status"; } }
+    public static class Ordered { public int zeta = 1; public int alpha = 2; }
+
     static final com.fasterxml.jackson.databind.ObjectMapper J2 = new com.fasterxml.jackson.databind.ObjectMapper();
     static final com.fasterxml.jackson.databind.ObjectMapper J2_TIME = new com.fasterxml.jackson.databind.ObjectMapper()
             .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
     static final tools.jackson.databind.json.JsonMapper J3 = tools.jackson.databind.json.JsonMapper.builder().build();
+    // A Jackson 2 mapper set up the way Spring Boot 3.5 auto-configures it (Boot how-to "Customize the Jackson ObjectMapper":
+    // FAIL_ON_UNKNOWN_PROPERTIES and WRITE_DATES_AS_TIMESTAMPS disabled, JavaTimeModule registered).
+    static final com.fasterxml.jackson.databind.ObjectMapper J2_BOOT3 = new com.fasterxml.jackson.databind.ObjectMapper()
+            .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule())
+            .disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     interface Call { Object run() throws Exception; }
 
@@ -55,6 +64,16 @@ public class JsonLab {
         both("poly_unknown", () -> J2.readValue("{\"type\":\"wire\",\"name\":\"x\"}", Payment.class),
                 () -> J3.readValue("{\"type\":\"wire\",\"name\":\"x\"}", Payment.class));
         both("poly_written", () -> J2.writeValueAsString(new Card("1111")), () -> J3.writeValueAsString(new Card("1111")));
+        both("enum_write", () -> J2.writeValueAsString(Status.PAID), () -> J3.writeValueAsString(Status.PAID));
+        // print name(), not toString(): Status.toString() is "paid-status"
+        both("enum_read_name", () -> J2.readValue("\"PAID\"", Status.class).name(), () -> J3.readValue("\"PAID\"", Status.class).name());
+        both("property_order", () -> J2.writeValueAsString(new Ordered()), () -> J3.writeValueAsString(new Ordered()));
+        both("trailing_tokens", () -> J2.readValue("{\"id\":1,\"name\":\"a\"} {\"id\":2}", Item.class),
+                () -> J3.readValue("{\"id\":1,\"name\":\"a\"} {\"id\":2}", Item.class));
+        both("boot3_like_unknown_property", () -> J2_BOOT3.readValue("{\"id\":1,\"name\":\"a\",\"extra\":2}", Item.class),
+                () -> J3.readValue("{\"id\":1,\"name\":\"a\",\"extra\":2}", Item.class));
+        both("boot3_like_dates", () -> J2_BOOT3.writeValueAsString(ev), () -> J3.writeValueAsString(ev));
+        both("boot3_like_null_primitive", () -> J2_BOOT3.readValue("{\"qty\":null}", Qty.class).qty, () -> J3.readValue("{\"qty\":null}", Qty.class).qty);
 
         var c2 = com.fasterxml.jackson.core.StreamReadConstraints.defaults();
         var c3 = tools.jackson.core.StreamReadConstraints.defaults();

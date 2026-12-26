@@ -202,7 +202,7 @@ Ví dụ thực tế:
 5. Vì sao object bất biến chia sẻ an toàn giữa các thread mà không cần khóa?
 6. **Dự đoán (chưa chạy trong lab):** một record `Team(String name, List<String> members)` được tạo bằng `new Team("A", list)` với `list` là `ArrayList`. Người gọi `list.add("x")` sau đó. `team.members().size()` thay đổi không? Nếu compact constructor gán `members = List.copyOf(members)` thì sao?
 7. **Phát biểu sai:** "field `final` không thể thay đổi, kể cả bằng reflection". Sửa lại bằng ba kết quả của lab J31.
-8. **Đổi một dữ kiện:** chạy chương trình mở `ArrayList.elementData` của lab J31 trên Java 11, rồi trên Java 21. Kết quả khác nhau thế nào, và vì sao?
+8. **Đổi một dữ kiện:** trên Java 21, không có `--add-opens`, ứng dụng định nghĩa `class MyList extends ArrayList<String>` rồi gọi `MyList.class.getSuperclass().getDeclaredField("elementData").setAccessible(true)`. Kế thừa từ `ArrayList` có giúp mở được field đó không?
 
 **Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2 · câu 3 → §3 · câu 4 → §3 · câu 5 → §4 · câu 6 → §3, §4 · câu 7 → §5 · câu 8 → §5.
 
@@ -214,7 +214,7 @@ Ví dụ thực tế:
     5. Trạng thái không đổi sau constructor, nên không có ghi đồng thời để tranh chấp; và JLS §17.5 bảo đảm thread khác thấy đúng giá trị field `final` sau khi constructor kết thúc.
     6. Không có compact constructor: kích thước tăng, vì record giữ chính `ArrayList` người gọi truyền vào. Có `List.copyOf`: không đổi, vì record giữ bản chụp bất biến. (Suy luận từ lab J18, J31; lab chưa chạy đúng ví dụ này.)
     7. Field `final` gán trong constructor đổi được (`assigned_getter_returns=99`); field là hằng biên dịch đổi được về mặt field nhưng code dùng nó vẫn thấy giá trị cũ (`constant_getter_returns=10`); field của record thì không đổi được (`IllegalAccessException`).
-    8. Java 11: mở được, kèm cảnh báo "illegal reflective access". Java 21: `InaccessibleObjectException`. JDK 16 đổi mặc định sang từ chối (JEP 396), JDK 17 bỏ tùy chọn nới lỏng (JEP 403); chỉ `--add-opens` mở lại được (lab J31).
+    8. Không: vẫn `InaccessibleObjectException`. Quy tắc đóng gói mạnh xét lớp **khai báo** field (`java.util.ArrayList`, nằm trong module `java.base` không mở package `java.util`), không xét lớp con do ai viết. Muốn mở thì vẫn phải `--add-opens java.base/java.util=ALL-UNNAMED`; lab J31 (r18) đo đúng cờ đó mở được field trên Java 21, và không có cờ thì ném `InaccessibleObjectException`. (Suy luận từ JEP 403 và Javadoc `AccessibleObject.setAccessible`; lab chưa chạy biến thể lớp con.)
 
 **Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (trả field, view hay bản chụp; field hằng hay gán trong constructor; lớp thường hay record) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 

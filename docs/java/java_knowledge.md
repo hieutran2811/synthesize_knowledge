@@ -57,14 +57,14 @@ Topic có 65 bài. Bảng dưới chia theo lớp kiến thức; cột trạng t
 | Đồng thời | [Concurrency](core/concurrency.md), [Concurrency nâng cao](core/concurrency_advanced.md), [Virtual threads](modern/virtual_threads.md) | Đã viết lại, đã review (làn sóng A) |
 | Thư viện lõi | [Collections internals](core/collections_internals.md), [Exceptions](core/exceptions.md) | Đã viết lại, đã review (làn sóng A) |
 | | [Collections](core/collections.md), [Strings](core/strings.md), [equals/hashCode](core/object_methods.md), [Generics](core/generics.md), [Lambda](core/lambda.md), [Streams](core/streams.md), [IO/NIO](core/io_nio.md), [Date/time](core/datetime.md), [Error](core/errors.md), [Logging](core/logging.md), [Testing](core/testing.md) | Đã viết lại, đã review (làn sóng B) |
-| | [Enums](core/enums.md), [Nested classes](core/nested_classes.md), [Reflection](core/reflection_annotations.md), [Serialization](core/serialization.md), [Jackson](core/json_jackson.md), [Bean Validation](core/bean_validation.md) | Đã viết lại, chờ review (làn sóng C) |
+| | [Enums](core/enums.md), [Nested classes](core/nested_classes.md), [Reflection](core/reflection_annotations.md), [Serialization](core/serialization.md), [Jackson](core/json_jackson.md), [Bean Validation](core/bean_validation.md) | Đã viết lại, đã review (làn sóng C) |
 | Hiệu năng | [Performance tuning](core/performance_tuning.md) | Đã viết lại, đã review (làn sóng A) |
 | Truy cập dữ liệu | [JDBC](data/jdbc.md), [JPA/Hibernate](data/jpa_hibernate.md) | Đã viết lại, đã review (làn sóng A) |
 | | [Spring Data JPA](data/spring_data_jpa.md) | Đã viết lại, đã review (làn sóng B) |
-| Tích hợp và vận hành | [HTTP client](core/networking_http.md), [gRPC](core/grpc_protobuf.md), [Messaging](core/messaging.md), [Observability](core/observability.md), [Reactive](core/reactive.md) | Đã viết lại, chờ review (làn sóng C) |
-| OOP và mẫu thiết kế | [OOP](oop/abstraction.md) (6 bài), [SOLID](oop/solid.md), [Patterns](patterns/creational.md) (6 bài), [Anti-patterns](patterns/antipatterns.md) | Đã viết lại, chờ review (làn sóng C) |
+| Tích hợp và vận hành | [HTTP client](core/networking_http.md), [gRPC](core/grpc_protobuf.md), [Messaging](core/messaging.md), [Observability](core/observability.md), [Reactive](core/reactive.md) | Đã viết lại, đã review (làn sóng C) |
+| OOP và mẫu thiết kế | [OOP](oop/abstraction.md) (6 bài), [SOLID](oop/solid.md), [Patterns](patterns/creational.md) (6 bài), [Anti-patterns](patterns/antipatterns.md) | Đã viết lại, đã review (làn sóng C) |
 | Java hiện đại | [Records](modern/records.md), [Sealed classes](modern/sealed_classes.md), [Pattern matching](modern/pattern_matching.md) | Đã viết lại, đã review (làn sóng B) |
-| | [Modules](modern/java_modules.md), [GraalVM](modern/graalvm_native.md), [Build tools](build/build_tools.md) | Đã viết lại, chờ review (làn sóng C) |
+| | [Modules](modern/java_modules.md), [GraalVM](modern/graalvm_native.md), [Build tools](build/build_tools.md) | Đã viết lại, đã review (làn sóng C) |
 | Vận dụng | [Tình huống suy luận](java_reasoning_cases.md) | Mới, đã review (làn sóng A) |
 | Spring Framework | thư mục `spring/` | Sẽ chuyển sang topic Spring Boot |
 

@@ -202,13 +202,13 @@ Ví dụ thực tế:
 **Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2, §4 · câu 3 → §3 · câu 4 → §3.1 · câu 5 → §6 · câu 6 → §3.1 · câu 7 → §6 · câu 8 → §5.
 
 ??? note "Đáp án"
-    1. Vô lăng hứa "xoay trái thì rẽ trái" ở mọi xe. Người lái (người gọi) chỉ dựa vào lời hứa đó; nhà sản xuất (người cài đặt) đổi động cơ thoải mái miễn giữ lời hứa. Trong code, lời hứa là chữ ký method và mô tả hành vi của interface.
-    2. Field instance, constructor, method `protected`/không `public` dùng riêng cho lớp con. Interface thì một lớp cài được nhiều cái, kể cả lớp đã có lớp cha; và functional interface cho lambda đứng thay.
-    3. Để thêm method vào interface đã có hàng nghìn lớp cài mà không bắt họ sửa. `Collection.stream()` và `removeIf` thêm ở Java 8 là default method; nếu là abstract thì mọi lớp `Collection` ngoài JDK phải cài thêm.
+    1. Vô lăng hứa "xoay trái thì rẽ trái" ở mọi xe. Người lái (người gọi) chỉ dựa vào lời hứa đó; nhà sản xuất (người cài đặt) đổi động cơ thoải mái miễn giữ lời hứa. Trong code, lời hứa là chữ ký method và mô tả hành vi của interface. (Phép so sánh minh họa, không đo.)
+    2. Field instance, constructor, method `protected`/không `public` dùng riêng cho lớp con. Interface thì một lớp cài được nhiều cái, kể cả lớp đã có lớp cha; và functional interface cho lambda đứng thay. (Tóm tắt §2–§4, không đo.)
+    3. Để thêm method vào interface đã có hàng nghìn lớp cài mà không bắt họ sửa. `Collection.stream()` và `removeIf` thêm ở Java 8 là default method; nếu là abstract thì mọi lớp `Collection` ngoài JDK phải cài thêm. (Đọc từ Javadoc `Collection`; lab J30 đo riêng ca thêm method abstract và default.)
     4. `describe()` chạy, dùng phần thân trong interface (`old (default describe)`); `version()` ném `AbstractMethodError` (lab J30). JLS §13.5.4 coi việc thêm method abstract là tương thích lúc liên kết, nên JVM chỉ phát hiện thiếu khi thật sự gọi.
-    5. "Để mock trong test" (Mockito 5 mock được cả lớp `final`) và "Spring cần interface để tạo proxy" (Spring Boot mặc định dùng proxy CGLib).
+    5. "Để mock trong test" (Mockito 5 mock được cả lớp `final`) và "Spring cần interface để tạo proxy" (Spring Boot mặc định dùng proxy CGLib). (Theo tài liệu Mockito 5 và Spring Boot; lab J27 đo việc mock lớp `final`.)
     6. Ra `"unknown"`: lớp cũ không có `version()`, nên default được dùng. Nếu `OldPlugin` đã có `version()` trả `"1.0"` thì ra `"1.0"`: method của lớp thắng default method ([Inheritance §6](inheritance.md), lab J30 `class_method_wins`). (Suy luận từ lab J30 và luật của JLS; lab chưa chạy hai biến thể này.)
-    7. "Thêm interface khi có từ hai cài đặt, khi đó là ranh giới giữa các module/đội, hoặc khi cần thay cài đặt mà không biên dịch lại người gọi. Nếu không, viết lớp cụ thể; tách interface sau khi cần."
+    7. "Thêm interface khi có từ hai cài đặt, khi đó là ranh giới giữa các module/đội, hoặc khi cần thay cài đặt mà không biên dịch lại người gọi. Nếu không, viết lớp cụ thể; tách interface sau khi cần." (Lập luận từ §6, không đo.)
     8. Gần như bằng gọi trực tiếp: khi chỉ một lớp cài được nạp, JIT inline nhờ phân tích cây lớp hoặc type profile một lớp (lab J29: khoảng 0,6 ns mỗi lời gọi, dòng 1 lớp). Chi phí chỉ tăng nếu sau này có thêm lớp cài khác được dùng ở cùng chỗ gọi.
 
 **Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (method abstract hay default, lớp cũ có hay không có method trùng tên, một hay nhiều cài đặt) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.

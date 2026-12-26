@@ -1,0 +1,184 @@
+{
+  "review": "T11_java wave C r4 final",
+  "verdict": "accepted_docs (recheck 2, 2026-12-26)",
+  "changed_after_acceptance": [
+    "docs/java/roadmap.md",
+    "docs/java/glossary.md",
+    "docs/java/java_knowledge.md",
+    "docs/MAINTENANCE_BACKLOG.md",
+    "interactive/java/docs/glossary.html",
+    "interactive/java/docs/knowledge.html",
+    "interactive/java/docs/roadmap.html"
+  ],
+  "change_note": "Only status lines changed after acceptance (wave C marked reviewed / accepted_docs, review r4 recorded in roadmap §5 and the backlog row); the Java course bundle rebuilt from them; index.json unchanged.",
+  "files": [
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r31/result.json",
+      "sha256": "185e70ba89331b3c129267b8e2c8684102d41dd70a33308ee041bdace56102ed"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r32/result.json",
+      "sha256": "1dfc1e8b77a3b375c0353f3c455a7e50c1b34093b9fccb2fb790809eb171088f"
+    },
+    {
+      "path": "artifacts/worklogs/T11_java/legacy_anchors_waveC.json",
+      "sha256": "ba8106823cfbbad43120a6de8e2a7dccfe709b587411c680c10e68c119ea9a10"
+    },
+    {
+      "path": "artifacts/worklogs/T11_java/waveC_batch1_claims.json",
+      "sha256": "accfffb0474d363df22e0df758f9a75b39116ee1d9a22fc1e64698bf96821df9"
+    },
+    {
+      "path": "artifacts/worklogs/T11_java/waveC_batch2_claims.json",
+      "sha256": "c4c8f4a94e1efad6107db1fc994852fad036ffae8282dfceb2206ed4061e182f"
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "9aaf64ed69b8200506b8fd63bb033da7c591c1a64c5b4bfb7a915e95d0148804"
+    },
+    {
+      "path": "docs/java/build/build_tools.md",
+      "sha256": "5e9fa392db2819cc172fd56c1a411e981d7e722052ed23e7ae9d2862b8963c1f"
+    },
+    {
+      "path": "docs/java/core/bean_validation.md",
+      "sha256": "0f3aac65ac7d77c4c03e0b8da2fcb1e73de9597aced2de97bc0e5084af9cfae7"
+    },
+    {
+      "path": "docs/java/core/grpc_protobuf.md",
+      "sha256": "43d974e756228a413cf216d9e6d7dd6e0ac9a2383ad2d87d45a56350f5ba405a"
+    },
+    {
+      "path": "docs/java/core/json_jackson.md",
+      "sha256": "e2d169e59d72f4c55e8da098bec723c20a7dfd9a879d5f6c59df2538fce478f5"
+    },
+    {
+      "path": "docs/java/core/messaging.md",
+      "sha256": "0f1db04cee690dede2f1946853b150a2346c27c916a2f29d8ac84e0b09cec803"
+    },
+    {
+      "path": "docs/java/core/nested_classes.md",
+      "sha256": "ab23cdfebfba66c26d4ab86707c00fade08286bc1b5e6926cd113f61bf2bc30a"
+    },
+    {
+      "path": "docs/java/core/networking_http.md",
+      "sha256": "16a00d1b12c6412f45601ebf08d1810ea8f309868dcd6168fe99379de917e890"
+    },
+    {
+      "path": "docs/java/core/observability.md",
+      "sha256": "f05406b46a7144c2c050045f704d25196090ff65f0be7057d035bc0057f0a70f"
+    },
+    {
+      "path": "docs/java/core/reactive.md",
+      "sha256": "a36b81e0e333363f59fa2fdd10ff998b7fdfbdde451996702176f7e9fc1c98ad"
+    },
+    {
+      "path": "docs/java/core/reflection_annotations.md",
+      "sha256": "31a7802d68ff35d9286705b1fa301eabf2efd819c078efa8876817a916380631"
+    },
+    {
+      "path": "docs/java/core/serialization.md",
+      "sha256": "3cac378d2671308dffce9a2e522632f78b358bd249993194d82cb4fd688ee211"
+    },
+    {
+      "path": "docs/java/glossary.md",
+      "sha256": "068e87991c548b60d8ec450f9c5862e2e9ba884b42ca38b875f8060c47b30a40"
+    },
+    {
+      "path": "docs/java/java_knowledge.md",
+      "sha256": "cdc8b9bd3f81f202b0cdb46ad3a72735ba55287f3f9dd26226b34add04a24b61"
+    },
+    {
+      "path": "docs/java/labs/dataapp/src/main/java/lab/JsonLab.java",
+      "sha256": "9c2feb171e77a03daea9a80e029a2890dc7065ead1ae834bf539f968dfc0bb23"
+    },
+    {
+      "path": "docs/java/labs/java/AntiLab.java",
+      "sha256": "57b5089f729dd515cf684236cf94a3f56e25ec448751fe53466b59a5d28fdaf5"
+    },
+    {
+      "path": "docs/java/labs/java/HttpLab.java",
+      "sha256": "60239df7f1ec8a890555f80f6ad09c12a1e8be8766b9661babdc3bc15c60f356"
+    },
+    {
+      "path": "docs/java/labs/java/StructuralLab.java",
+      "sha256": "949f39f6ea47ba0bd8eb1407caa01f60ebd6b208b737070ff8a859faa6e0f3d8"
+    },
+    {
+      "path": "docs/java/labs/java11/InnerLeakLab.java",
+      "sha256": "c043fde8f74e30b9eb72882ccd8d7127dc5713568d6d0b39b46f7a733d55cb36"
+    },
+    {
+      "path": "docs/java/labs/run_lab.py",
+      "sha256": "38b6724ec76fc43aa084c4fb1d8efe6710515867a0e9da280aadc3deb70c85af"
+    },
+    {
+      "path": "docs/java/modern/graalvm_native.md",
+      "sha256": "7ad8d7fc393d9059a1de695b4288b749146e3fbff5f66b90d9e62f62ba3006bd"
+    },
+    {
+      "path": "docs/java/modern/java_modules.md",
+      "sha256": "3370f02abe2d005a1c430d1fa644b8a146c7d55102106d543fd4e4abe4ba07f3"
+    },
+    {
+      "path": "docs/java/oop/abstraction.md",
+      "sha256": "0c334bd00e2eb7c6a13d2150137b30b79018cc1ff8dd8b6ba265c62121a91456"
+    },
+    {
+      "path": "docs/java/oop/composition.md",
+      "sha256": "6f325a893a4950ae89a413057ad969308f25d104bbba3476649aefb076daa6f3"
+    },
+    {
+      "path": "docs/java/oop/encapsulation.md",
+      "sha256": "475a42fce5b3a30a6a98ff07540a6a827029b9052288d1d77cbd56929a8d3f00"
+    },
+    {
+      "path": "docs/java/oop/polymorphism.md",
+      "sha256": "04f5b9038339d48fd10ffb4f27ea93844391f9043a8d52023941239c224befba"
+    },
+    {
+      "path": "docs/java/oop/solid.md",
+      "sha256": "c6b808cd2082dd635acf95f2af45ece8f7db6627fc8611d7df0ae368b5c5d274"
+    },
+    {
+      "path": "docs/java/patterns/antipatterns.md",
+      "sha256": "caf99010b5f8f9bbbd168f74602740460337ca0e9bf66f529d79fbbf2fe7bb3b"
+    },
+    {
+      "path": "docs/java/patterns/behavioral.md",
+      "sha256": "88f587fa692bdfeb1266078a1880590a2ad5c9a5aee25c58fa3f5a9b9cfe5277"
+    },
+    {
+      "path": "docs/java/patterns/patterns_enterprise.md",
+      "sha256": "32ddae1d64a7f720b8c55da05f2208a7c697697534b93e25659ea5d9df518f6f"
+    },
+    {
+      "path": "docs/java/patterns/patterns_modern_java.md",
+      "sha256": "1a06353d15cd50d765838ff132adf008776e1b0d74dacc4fe12d81ec8e6fe368"
+    },
+    {
+      "path": "docs/java/patterns/structural.md",
+      "sha256": "1543e6044c0e51321b5ec6b577630d6f6629aa08999cd9802844ef4c2892c62b"
+    },
+    {
+      "path": "docs/java/roadmap.md",
+      "sha256": "38f54ce63da41e485494e4711eae74cc7884ab89eeea94347a9096efbec2d640"
+    },
+    {
+      "path": "interactive/java/docs/glossary.html",
+      "sha256": "8439ff3a1fceb036019781b061dab3f97490ae98e7711312901907c8ccbd46bb"
+    },
+    {
+      "path": "interactive/java/docs/knowledge.html",
+      "sha256": "8d44a0e61cbbf7c6b5f85b69f2da884bbfc9fbcfd8c79787422f5614f7362259"
+    },
+    {
+      "path": "interactive/java/docs/roadmap.html",
+      "sha256": "8c0669c4b69546af76aa41c1d9ab1cf3a54907233e825b559a1f215b5e71a0b3"
+    },
+    {
+      "path": "scripts/tests/test_java_lab.py",
+      "sha256": "f95ead32c23b2b2e5ba1e98fd1a52584d731c2b7d9905ca1ce349ba4233f4322"
+    }
+  ]
+}

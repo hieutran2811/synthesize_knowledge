@@ -116,7 +116,7 @@ NullPointerException cause=null
 message=Cannot invoke "String.length()" because "<local9>" is null
 ```
 
-Exception cuối cùng là `NullPointerException` ở **bên gọi**, với `cause` = `null`: lỗi gốc "connection reset by db" đã mất hẳn. Ai debug sẽ đi tìm lỗi null thay vì lỗi kết nối. (Thông báo NPE chi tiết ghi `<local9>` thay vì tên biến vì lab biên dịch không có `-g`; xem [Exceptions](../core/exceptions.md).)
+Exception cuối cùng là `NullPointerException` ở **bên gọi**, với `cause` = `null`: lỗi gốc "connection reset by db" đã mất hẳn. Ai debug sẽ đi tìm lỗi null thay vì lỗi kết nối. (Thông báo NPE chi tiết ghi `<local9>` thay vì tên biến vì lab biên dịch không có `-g`, nên JVM chỉ biết số thứ tự của biến cục bộ; ở lần chạy r31, sau khi `main` được viết lại với ba vòng đo, cùng biến đó thành `<local3>`. Xem [Exceptions](../core/exceptions.md).)
 
 Có những chỗ nuốt exception mà không cần ai viết `catch` rỗng: `executor.submit(...)` giữ mọi lỗi trong `Future`, nên không ai gọi `get()` thì lỗi không bao giờ hiện ra (lab J25: handler được gọi 0 lần, [Errors](../core/errors.md)); `DefaultErrorHandler` của Spring Kafka bỏ qua message sau 10 lần thử (lab J43, [Messaging §4](../core/messaging.md)).
 
@@ -182,7 +182,7 @@ Có những chỗ nuốt exception mà không cần ai viết `catch` rỗng: `e
 
 | Khóa trên | Kết quả |
 |---|---|
-| `new Object()` tạo mới mỗi lần | **3.070.875** |
+| `new Object()` tạo mới mỗi lần | **3.070.875** (r31, ba vòng: 1,5–3,9 triệu) |
 | Một field `Integer` rồi `boxed++` trong khối khóa | **2.697.490** |
 | Method `synchronized` của 4 instance `Worker` khác nhau (mỗi thread một instance), cùng tăng một biến `static` | **3.114.051** |
 | Một `static final Object LOCK` dùng chung | **4.000.000** |
@@ -190,7 +190,7 @@ Có những chỗ nuốt exception mà không cần ai viết `catch` rỗng: `e
 Dòng thứ hai bất ngờ nhất: `boxed++` tạo một `Integer` **mới** và gán lại field, nên mỗi lần tăng, thread sau khóa trên một object khác thread trước. Đặc tả còn cấm đồng bộ trên các lớp value-based như `Integer` ([value-based classes](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/doc-files/ValueBased.html)). Dòng thứ ba là lỗi kinh điển: `synchronized` trên method instance khóa `this`, nên bốn instance là bốn khóa riêng cho một biến dùng chung.
 
 !!! warning "Dễ nhầm"
-    "Đã có `synchronized` thì an toàn". Lab J50 cho thấy ba cách viết có `synchronized` vẫn mất từ 22% tới 33% số lần tăng. Câu hỏi đúng không phải "có khóa không", mà là "mọi thread có khóa **cùng một object** khi chạm vào **cùng dữ liệu** không". Khóa nên là một field `private final` không bao giờ gán lại; hoặc dùng `AtomicLong`, `LongAdder` ([Concurrency nâng cao](../core/concurrency_advanced.md)).
+    "Đã có `synchronized` thì an toàn". Lab J50 cho thấy ba cách viết có `synchronized` vẫn mất lần tăng ở mọi vòng đo; số mất đổi rất nhiều giữa các lần chạy (r31, ba vòng: khóa trên `new Object()` mất từ 2% tới 62%, trên field `Integer` khoảng 33–34%, method `synchronized` của nhiều instance 25–38%). Câu hỏi đúng không phải "có khóa không", mà là "mọi thread có khóa **cùng một object** khi chạm vào **cùng dữ liệu** không". Khóa nên là một field `private final` không bao giờ gán lại; hoặc dùng `AtomicLong`, `LongAdder` ([Concurrency nâng cao](../core/concurrency_advanced.md)).
 
 <span id="13-jpa-anti-patterns"></span>
 <span id="lazyinitializationexception-in-wrong-context"></span>
@@ -210,7 +210,7 @@ Dòng thứ hai bất ngờ nhất: `boxed++` tạo một `Integer` **mới** v�
 
 | Anti-pattern | Thiệt hại khi xảy ra | Số đo | Ưu tiên |
 |---|---|---|---|
-| Khóa sai đối tượng, kiểm rồi làm | Dữ liệu sai, khó tái hiện | Lab J50: mất 22–33%; lab J9: tạo trùng | Cao |
+| Khóa sai đối tượng, kiểm rồi làm | Dữ liệu sai, khó tái hiện | Lab J50: mất 2–62% tùy cách khóa và lần chạy; lab J9: tạo trùng | Cao |
 | Nuốt exception | Lỗi gốc biến mất, debug sai hướng | Lab J50: NPE không có cause; lab J25: 0 lần báo lỗi | Cao |
 | N+1, EAGER, Open EntityManager in View | Chậm theo lượng dữ liệu, cạn kết nối | Lab J12: 101 câu | Cao với màn hình nhiều dữ liệu |
 | Lộ trạng thái bên trong | Quy tắc bị vượt qua | Lab J31 | Trung bình |
@@ -220,7 +220,21 @@ Dòng thứ hai bất ngờ nhất: `boxed++` tạo một `Integer` **mới** v�
 | God object, anemic model, magic number | Chi phí bảo trì tăng dần | Không đo được bằng lab | Sửa dần khi chạm vào |
 | Tối ưu sớm | Code phức tạp không vì lý do gì | Không đo được bằng lab | Không thêm mới |
 
-## 15. Vì sao những cách này cứ lặp lại
+### 14.1 Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Số đếm, tổng tiền lệch nhẹ lúc tải cao, không tái hiện được ở máy dev | Khóa sai đối tượng, kiểm rồi làm | Lab J50, J9; tìm `synchronized` trên field không `final`, trên `this`, hay chuỗi `get` rồi `put` |
+| `NullPointerException` ở chỗ dùng kết quả, không có cause | Exception bị nuốt thành `null` | Lab J50; tìm `catch` trả `null` hoặc rỗng |
+| Lỗi của tác vụ nền không bao giờ hiện trong log | `submit` giữ lỗi trong `Future` | Lab J25 |
+| Màn hình danh sách chậm dần theo số dòng | N+1 | Lab J12; đếm câu SQL mỗi request |
+| `LazyInitializationException`, hoặc kết nối DB bị giữ suốt request | Nạp dữ liệu ngoài service; Open EntityManager in View | [Spring Data JPA](../data/spring_data_jpa.md) |
+| Quy tắc nghiệp vụ bị vượt qua dù field là `private` | Getter trả collection khả biến | Lab J31 |
+| Cấp phát lớn ở đoạn dựng chuỗi | `+=` trong vòng lặp | Lab J20; JFR allocation profiling |
+| Test chạy riêng thì đúng, chạy chung thì sai | Singleton hay field `static` giữ trạng thái giữa các test | Chạy test với thứ tự khác ([Testing](../core/testing.md)) |
+| Tiền lệch vài đồng, hay `HashSet` và `TreeSet` cho số phần tử khác nhau | `double` cho tiền; `BigDecimal` khác scale | Lab J21 |
+
+## 15. Vì sao thiết kế như vậy: những cách này cứ lặp lại vì đâu
 
 | Cách làm | Vì sao trông hợp lý | Vì sao có hại |
 |---|---|---|
@@ -266,7 +280,7 @@ Lab đã chạy (lần chạy `t11-lab-2026-12-26-r30`):
 python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J50
 ```
 
-`AntiLab` chạy 4 thread, mỗi thread tăng biến đếm 1 triệu lần với từng cách khóa, trong container 4 CPU. Số lần mất thay đổi theo từng lần chạy, nên chỉ đọc theo hướng: ba cách khóa sai ra ít hơn 4.000.000, khóa dùng chung ra đúng 4.000.000.
+`AntiLab` chạy 4 thread, mỗi thread tăng biến đếm 1 triệu lần với từng cách khóa, trong container 4 CPU. Lần chạy `r31` chạy ba vòng liên tiếp để thấy độ dao động: khóa trên `new Object()` cho 3.925.206, 1.514.781 và 1.541.037; trên field `Integer` 2.678.910, 2.671.431 và 2.635.339; method `synchronized` của bốn instance 2.766.424, 2.985.853 và 2.486.695; khóa dùng chung luôn đúng 4.000.000. Vì vậy chỉ đọc theo hướng: ba cách khóa sai luôn ra ít hơn 4.000.000, khóa dùng chung luôn đúng.
 
 Tự thử thêm (chưa chạy trong lab): câu 6 và câu 8; biên dịch `AntiLab` với `-g` để thông báo NPE hiện tên biến thay vì `<local9>`.
 

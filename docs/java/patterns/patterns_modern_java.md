@@ -108,7 +108,7 @@ BigDecimal amount(Tax t, BigDecimal base) {
 
 Thêm `record Environmental(...)` vào `permits`, mọi `switch` không có nhánh cho nó **không biên dịch được** ([Pattern matching](../modern/pattern_matching.md), lab J19). Visitor cũng cho tính chất này qua interface, nhưng với nhiều code hơn.
 
-Bên dưới, `switch` có pattern được biên dịch thành `invokedynamic` tới `SwitchBootstraps.typeSwitch` (lab J48 thấy lệnh này bằng `javap`). Lab J48 đo nhánh càng về sau càng tốn hơn khi dữ liệu chỉ có một kiểu (0,32 so với 1,14 ns), và với dữ liệu trộn thì `switch` không chậm hơn method ảo (7,49 so với 11,65 ns) ([Behavioral §8](behavioral.md)).
+Bên dưới, `switch` có pattern được biên dịch thành `invokedynamic` tới `SwitchBootstraps.typeSwitch` (lab J48 thấy lệnh này bằng `javap`). Lab J48 đo nhánh càng về sau càng tốn hơn khi dữ liệu chỉ có một kiểu (0,32 so với 1,14 ns), và với dữ liệu trộn thì `switch` không chậm hơn method ảo (7,49 so với 11,65 ns; cột method ảo của J48 không phải phép đo sạch, xem Behavioral §8) ([Behavioral §8](behavioral.md)).
 
 !!! warning "Dễ nhầm"
     "Sealed type + `switch` luôn an toàn khi thêm kiểu mới". Kiểm tra đủ nhánh xảy ra **lúc biên dịch**. Nếu thư viện chứa sealed interface được nâng cấp mà code gọi **không biên dịch lại**, kiểu mới tới một `switch` cũ lúc chạy sẽ gây `MatchException` trên Java 21 ([Enums](../core/enums.md) đo hiện tượng tương tự với enum, lab J32). Kiểm tra biên dịch chỉ bảo vệ những gì được biên dịch cùng nhau.

@@ -182,7 +182,7 @@ Bên dưới, javac biên dịch `switch` pattern thành một lệnh `invokedyn
 | Toàn bộ là kiểu ở nhánh cuối | 1,14 | 1,15 |
 | Trộn ngẫu nhiên 8 kiểu | 7,49 | 11,65 |
 
-Ba điều đọc được, với lưu ý đây là đo đồng hồ một lần, không phải JMH: nhánh càng về sau càng tốn hơn khi dữ liệu chỉ có một kiểu (0,32 so với 1,14); khi dữ liệu trộn nhiều kiểu thì cả hai đều chậm hẳn (dự đoán nhánh sai, chỗ gọi đa hình) và `switch` không chậm hơn method ảo. Trong code nghiệp vụ, chọn theo **độ rõ và kiểm tra lúc biên dịch**, không theo vài nanosecond.
+Ba điều đọc được, với lưu ý đây là đo đồng hồ một lần, không phải JMH: nhánh càng về sau càng tốn hơn khi dữ liệu chỉ có một kiểu (0,32 so với 1,14); khi dữ liệu trộn nhiều kiểu thì cả hai đều chậm hẳn (dự đoán nhánh sai, chỗ gọi đa hình) và `switch` không chậm hơn method ảo. Cột "gọi method ảo" không phải phép đo sạch cho lời gọi một lớp: sáu ca chạy lần lượt qua cùng một method đo trong cùng JVM, nên profile của JIT từ ca trước ảnh hưởng ca sau, và 1,32 ns ở đây cao hơn hẳn 0,6–0,8 ns mà lab J29 đo cho lời gọi đã inline (J29 chạy mỗi ca một JVM riêng). Trong code nghiệp vụ, chọn theo **độ rõ và kiểm tra lúc biên dịch**, không theo vài nanosecond.
 
 <span id="8-mediator"></span>
 <span id="what_7"></span>

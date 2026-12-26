@@ -1,0 +1,1338 @@
+{
+ "review": "T11_java wave C r4",
+ "reviewer": "independent subagent",
+ "date": "2026-12-26",
+ "scope": "26 wave C docs, wave C parts of roadmap/glossary/java_knowledge/backlog, labs J29-J50 (run_lab.py, lab programs, fixtures, Maven projects), tests, runs r18-r30, rebuilt Java course pages",
+ "manifest_check": {
+  "manifest": "artifacts/reviews/T11_java/2026-12-26-r4/manifest.json",
+  "files": 119,
+  "sha256_mismatches": 0,
+  "missing": 0,
+  "head": "7353687a8c901f87ac16147676960efb820220fb (matches manifest head_commit)",
+  "working_tree": "clean except the untracked review directory",
+  "note": "Every file was hashed from the working tree with sha256 and compared; all 119 match."
+ },
+ "commands_run": [
+  "python: sha256 of every manifest path vs manifest.json",
+  ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+  ".venv/Scripts/python.exe -m mkdocs build --strict -d <scratch>/site",
+  "python -I: front matter, source_count (http(s) occurrences after front matter), template elements, Feynman items and answer labels for the 26 docs",
+  "python -I: HTTP status of all 195 unique URLs in the 26 docs (bugs.openjdk.org re-fetched without a browser user-agent: 200)",
+  "python -I: legacy_anchors_waveC.json (26 files, 697 ids) against the built site; duplicate id scan",
+  "python -I: interactive/java/docs/index.json vs git show 6eda632 (docs, source, glossary)",
+  "git diff 6eda632 7353687 -- roadmap.md glossary.md java_knowledge.md MAINTENANCE_BACKLOG.md scripts/tests/test_java_lab.py interactive/",
+  "python: dump of every experiment in artifacts/runs/t11-lab-2026-12-26-r18..r30/result.json (checks, stdout) and comparison with the numbers in the docs",
+  "curl: JDK sources at jdk-21.0.13+9 (MultiExchange, HttpClientImpl, ConnectionPool, synchronizer.cpp, globals.hpp, c2_globals.hpp, javac Target.java, Lower.java) and jdk-11.0.29+7 ConnectionPool",
+  "curl: JLS SE 21 ch. 8 and 13, serialization spec (class/version/input/serial-arch), javadoc (Serializable, Properties, Field, Long, RestTemplate 7.1.1, jdk.httpserver module summary)",
+  "curl: Spring Kafka DeadLetterPublishingRecoverer at v3.2.10, v3.3.0, v4.2.1; SeekUtils v4.2.1; Spring Kafka error-handling reference",
+  "curl: Spring AMQP AbstractMessageListenerContainer v4.2.1; Resilience4j RetryConfig/CircuitBreakerConfig/BulkheadConfig v2.4.0; Reactor Schedulers/Operators v3.9.1; Reactor Netty LoopResources v1.4.1; gRPC GrpcUtil and README v1.84.1; HV ExpressionLanguageFeatureLevel 9.1.6.Final; Micrometer, OTel, Reactor READMEs",
+  "curl: JSTEP-2, Jackson 2.10 release notes, Spring Boot reference (json, aop, tracing, how-to spring-mvc current and 3.5), Maven dependency mechanism, Gradle graph resolution, Resilience4j getting started",
+  "curl: bugs.openjdk.org REST API for JDK-8271623 and JDK-8277965",
+  "docker (alpine, read-only volume mount, image removed afterwards): managed versions from spring-boot-dependencies-4.2.1.pom in sk-java-lab-m2",
+  "docker eclipse-temurin:21-jdk: compiled and ran reviewer snippets (patterns_modern_java sec. 2-10, behavioral sec. 7 enum, enums sec. 9 state machine, creational holder, inheritance/composition sets, abstraction HttpCall, networking HttpClient builder); Snip6 (default + new permitted subtype); LongBox (Integer vs Long boxing bytes); Inner (this$0 with/without serialVersionUID on javac 21, --release 17, --release 11); AutoBox with -XX:AutoBoxCacheMax=1000",
+  "docker maven:3.9-eclipse-temurin-21 offline with a copy of sk-java-lab-m2: compiled gRPC interceptor/channel, OTel span, Spring Kafka DefaultErrorHandler bean and Reactor StepVerifier snippets against the c3app dependency set; ran the Reactor snippet",
+  ".venv/Scripts/python.exe -I docs/java/labs/run_lab.py --run --output <scratch>/r4rev/r-review1 --only J41,J47,J48,J50 --docker-data D:/  (all checks pass)"
+ ],
+ "tests": "Ran 120 tests in 9.8 s: OK",
+ "build": "mkdocs build --strict: exit 0 (only the informational Material for MkDocs banner)",
+ "lab_rerun": {
+  "output": "<scratch>/r4rev/r-review1/result.json (outside the repository)",
+  "J41": "reproduced: 1/20/50 connections, 3001 ms wait, HttpTimeoutException after 500 ms, HttpConnectTimeoutException after 1001 ms, Nagle first6 54,58,48,59,50,50 ms; JDK 11 identical defaults. Time column is noise: JDK 21 shared 83 ms vs per-request 94 ms, JDK 11 shared 95 ms vs per-request 85 ms",
+  "J47": "reproduced exactly (792 / 16,000,792 bytes; proxy and decorator rows)",
+  "J48": "reproduced: 50/50 leak, 39 -> 0 weak listeners, A,B ran; dispatch switch 0.25/1.12/7.16 ns, virtual 1.29/1.31/11.36 ns",
+  "J50": "direction reproduced, magnitudes not: new Object() lost 3.0% (doc: 23%), boxed field 33.7%, per-instance synchronized 31.0%; shared lock exact 4,000,000; NPE cause=null"
+ },
+ "course_bundle": {
+  "docs_bundled": "17, unchanged from 6eda632 (index.json 'docs' and 'source' equal)",
+  "glossary_popovers": "index.json 'glossary' equal to 6eda632 (90 entries)",
+  "rebuilt_pages": "glossary.html, knowledge.html, roadmap.html changed; links to non-bundled wave C docs render as plain text; test_bundled_docs_match_a_fresh_build passes",
+  "result": "ok"
+ },
+ "anchors_check": {
+  "files": 26,
+  "ids": 697,
+  "missing_in_built_site": 0,
+  "duplicate_ids": 0,
+  "note": "sha256 recorded for 13 of the 26 baseline files does not match the 6eda632 blob (LF or CRLF); see F21"
+ },
+ "links_check": {
+  "unique_urls": 195,
+  "non_200": [
+   "https://api.example.com and https://api.example.com/invoices/42 (placeholders inside code samples in networking_http.md; counted in source_count, acceptable)"
+  ],
+  "bugs.openjdk.org": "JDK-8271623 and JDK-8277965 return 200 without a browser user-agent (403 with one)"
+ },
+ "structure_check": {
+  "front_matter": "all 26: review_status in_review, content_updated 2026-12-26, version_scope present, source_count equals the http(s) count of the body",
+  "who_and_outcomes_lines": "all 26",
+  "java11_box_and_hoc_tiep_and_thu_tren_may": "all 26",
+  "glossary_link_near_top": "all 26",
+  "missing": [
+   "composition.md: no 'Vì sao thiết kế như vậy' table",
+   "solid.md: no 'Vì sao thiết kế như vậy' table",
+   "antipatterns.md: no diagnosis table and no design-rationale table (sections 14/15 are substitutes)",
+   "patterns_enterprise.md: no 'Dễ nhầm' warning"
+  ]
+ },
+ "claims_checked": 112,
+ "claims_sample": [
+  {
+   "file": "docs/java/oop/polymorphism.md",
+   "claim": "f(o)->Object, f(null)->String, g(1)->long, h(1)->Object",
+   "source": "r18 J29 overload row",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/polymorphism.md",
+   "claim": "ns/call iface 0.66/0.81/1.62/1.63, abstract 0.60/0.72/1.51/1.50 (median of 3 JVMs)",
+   "source": "r18 J29 median_ns_per_call",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/polymorphism.md",
+   "claim": "C2: 1-2 receivers inlined, 3-4 'virtual call'",
+   "source": "r18 J29 inline_lines",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/polymorphism.md",
+   "claim": "Interface 7-9% slower than abstract class at 3-4 classes",
+   "source": "1.62/1.51=+7.3%, 1.63/1.50=+8.7% (r18)",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/polymorphism.md",
+   "claim": "TypeProfileWidth=2, TypeProfileMajorReceiverPercent=90",
+   "source": "globals.hpp:1366, c2_globals.hpp:597 at jdk-21.0.13+9",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/polymorphism.md",
+   "claim": "'lab đọc TypeProfileWidth = 2, TypeProfileMajorReceiverPercent = 90 trên cả hai bản' (JDK 21 and 11)",
+   "source": "no field in r18-r30 result.json, no PrintFlagsFinal in run_lab.py",
+   "result": "unsupported"
+  },
+  {
+   "file": "docs/java/oop/inheritance.md",
+   "claim": "CountingSet counts 6 for addAll of 3; composition 3",
+   "source": "r21 J30 counting",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/inheritance.md",
+   "claim": "Stack add(0,99) pops 2,1,99; Properties getProperty null after put(Integer)",
+   "source": "r21 J30 stack/properties",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/inheritance.md",
+   "claim": "Properties javadoc calls put 'strongly discouraged'",
+   "source": "Properties javadoc 21",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/inheritance.md",
+   "claim": "javac messages 'inherits unrelated defaults', 'attempting to assign weaker access privileges', 'method does not override or implement'",
+   "source": "r21 J30 compile_cases",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/inheritance.md",
+   "claim": "Override called from super constructor sees items=null; [] afterwards; bridge copy returns Parent",
+   "source": "r18 J29 ctor/bridge",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/abstraction.md",
+   "claim": "JLS §13.5.4 (Interface Members) and §13.5.7 (Interface Method Declarations) cover adding abstract/default methods",
+   "source": "JLS SE 21 ch.13 headings",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/abstraction.md",
+   "claim": "Old plugin: default describe() works, version() throws AbstractMethodError",
+   "source": "r21 J30 interface_evolution",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/abstraction.md",
+   "claim": "Spring Boot defaults to CGLib proxies; spring.aop.proxy-target-class=false for JDK proxies",
+   "source": "Spring Boot reference aop.html",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/encapsulation.md",
+   "claim": "unmodifiableList view sees 3, List.copyOf stays 2, copyOf of immutable list returns same instance",
+   "source": "r18 J31 views",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/encapsulation.md",
+   "claim": "Compile-time constant final field: field 99, getter 10; record field: IllegalAccessException",
+   "source": "r18 J31 reflect_final/reflect_record",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/encapsulation.md",
+   "claim": "Field.set refuses final fields of hidden or record classes",
+   "source": "Field javadoc 21",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/encapsulation.md",
+   "claim": "ArrayList.elementData: JDK 11 opens with warning, JDK 21 InaccessibleObjectException, --add-opens opens",
+   "source": "r18 J31 jdk_reflect",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/composition.md",
+   "claim": "Byte-by-byte read of 4 MB: 755-761 ms raw vs 44 ms buffered (J24)",
+   "source": "docs/java/core/io_nio.md (accepted wave B, r17)",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/oop/solid.md",
+   "claim": "resize(): rectangle 20, square 16",
+   "source": "r21 J30 liskov",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/enums.md",
+   "claim": "javap of EnumLab$Status (final, $VALUES, values, valueOf, private ctor, $values)",
+   "source": "r19 J32 javap_status",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/enums.md",
+   "claim": "Inserted constant: PAID ordinal 1->2, stored ordinal 1 reads PENDING; REFUNDED: default in statement switch, MatchException (release 21) / IncompatibleClassChangeError (release 17)",
+   "source": "r19 J32 evolution",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/enums.md",
+   "claim": "Enum with constant bodies is implicitly sealed (JLS §8.9)",
+   "source": "JLS SE 21 §8.9",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/enums.md",
+   "claim": "hashCode=5 is 'Marsaglia's xor-shift scheme with thread-specific state'",
+   "source": "synchronizer.cpp at jdk-21.0.13+9",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/enums.md",
+   "claim": "values() allocates 32 bytes when escaping, 0 when local after warm-up",
+   "source": "r19 J32 values_alloc",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/enums.md",
+   "claim": "RegularEnumSet for 4 constants, JumboEnumSet for 65",
+   "source": "r19 J32 enumset",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/enums.md",
+   "claim": "Renamed constant read from stream -> exception wrapped as InvalidObjectException (inference)",
+   "source": "ObjectInputStream.readEnum behaviour (source reading)",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/nested_classes.md",
+   "claim": "javac 11 keeps unused this$0; javac 21 drops it; Serializable inner keeps it; javac 21 --release 11 keeps it",
+   "source": "r23 J33 lab",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/nested_classes.md",
+   "claim": "JDK-8271623 and JDK-8277965 fixed in 18",
+   "source": "bugs.openjdk.org REST API",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/nested_classes.md",
+   "claim": "'Lab chưa đo ngưỡng chính xác'; answer 6 (serialVersionUID) uncertain",
+   "source": "javac Target.optimizeOuterThis(): target >= JDK1_18; Lower.shouldEmitOuterThis keeps this$0 for any serializable class; reviewer javac 21 run: SerialWithUid keeps this$0, --release 17 keeps it for a plain inner class",
+   "result": "ok",
+   "note": "hedged; now resolvable, see F12"
+  },
+  {
+   "file": "docs/java/core/nested_classes.md",
+   "claim": "--release 8: 1 access$ method; default: 0 plus NestMembers",
+   "source": "r23 J33 nest",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/reflection_annotations.md",
+   "claim": "Only RUNTIME annotation visible (1 of 3); arg0 without -parameters, left with it",
+   "source": "r24 J34",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/reflection_annotations.md",
+   "claim": "Round 3: direct 0.22, MethodHandle 0.22, Method.invoke 4.8, lookup each call 24 ns",
+   "source": "r24 J34 cost round 2 (22/483/22/2404 x100)",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/reflection_annotations.md",
+   "claim": "Spring Boot configures -parameters via its Maven/Gradle plugin",
+   "source": "spring-boot-starter-parent configures maven-compiler-plugin <parameters>; spring-boot-maven-plugin does not",
+   "result": "wrong",
+   "note": "imprecise; see F7"
+  },
+  {
+   "file": "docs/java/core/serialization.md",
+   "claim": "Range constructor 0 calls, first non-serializable superclass constructor 1 call; forged lo=100; readObject check rejects",
+   "source": "r24 J35",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/serialization.md",
+   "claim": "No serialVersionUID: InvalidClassException with 2499488923309753672 vs -5449989612384644210; with 1L reads currency=null",
+   "source": "r24 J35 evolution",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/serialization.md",
+   "claim": "Spec §4.6 computes the default UID; §5.6 lists incompatible changes",
+   "source": "serialization spec class.html 4.6 'Stream Unique Identifiers', version.html 5.6",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/serialization.md",
+   "claim": "Serializable javadoc: 'strongly recommended', 'highly sensitive to class details that may vary depending on compiler implementations'",
+   "source": "Serializable javadoc 21",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/serialization.md",
+   "claim": "Serialization spec says serializing inner classes 'is strongly discouraged'",
+   "source": "serial-arch.html",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/json_jackson.md",
+   "claim": "Jackson 2.21.9 vs 3.1.9 default table (unknown property, null primitive, missing primitive, java.time with/without module)",
+   "source": "r24 J36 rows",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/json_jackson.md",
+   "claim": "Limits 1000/20M/1000/-1 (2.21.9) vs 1000/100M/500/-1 (3.1.9); 501-deep accepted by 2, rejected by 3",
+   "source": "r24 J36 limits and rows",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/json_jackson.md",
+   "claim": "JSTEP-2: FAIL_ON_UNKNOWN_PROPERTIES false ('JSON producers and consumers often evolve independently'), FAIL_ON_NULL_FOR_PRIMITIVES true, WRITE_DATES_AS_TIMESTAMPS false",
+   "source": "JSTEP-2 wiki",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/json_jackson.md",
+   "claim": "Jackson 2.10: block-list approach 'has proven insufficient'",
+   "source": "Jackson-Release-2.10 wiki",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/json_jackson.md",
+   "claim": "Upgrading Spring Boot 3 -> 4 silently flips unknown-field handling and date format",
+   "source": "Spring Boot 3.5 how-to: Boot's ObjectMapper already disables FAIL_ON_UNKNOWN_PROPERTIES and WRITE_DATES_AS_TIMESTAMPS",
+   "result": "wrong",
+   "note": "see F1"
+  },
+  {
+   "file": "docs/java/core/json_jackson.md",
+   "claim": "Spring Boot 4.2.1 manages Jackson 2.21.9 and 3.1.9, defaults to Jackson 3",
+   "source": "spring-boot-dependencies-4.2.1.pom; Spring Boot json.html",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/json_jackson.md",
+   "claim": "Shared mapper 0.2/0.6 µs vs new mapper 11.4/18.1 µs (round 3)",
+   "source": "r24 J36 mapper_reuse round 2",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/bean_validation.md",
+   "claim": "NotNull/NotEmpty/NotBlank table; null passes @Size and @Email",
+   "source": "r24 J37 text/optional",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/bean_validation.md",
+   "claim": "Custom violations default EL level NONE, standard messages BEAN_PROPERTIES, since HV 6.2",
+   "source": "ExpressionLanguageFeatureLevel.java at 9.1.6.Final (@since 6.2)",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/bean_validation.md",
+   "claim": "factory 128 ms, first validate 60 ms, later 7 µs; ${1+1} not evaluated; vi falls back to English",
+   "source": "r24 J37",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/networking_http.md",
+   "claim": "keep-alive 30 s on JDK 21, 1200 s on JDK 11; connectionPoolSize 0 = unbounded",
+   "source": "HttpClientImpl.java:115-116 (21), ConnectionPool.java:53-54 (11), ConnectionPool.java:55-56 (21)",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/networking_http.md",
+   "claim": "Request timer cancelled once status and headers arrive (body not covered)",
+   "source": "MultiExchange.java:451,469 at jdk-21.0.13+9",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/networking_http.md",
+   "claim": "Request timeout covers stages 3-5; stage 2 only by connectTimeout",
+   "source": "MultiExchange.java:417-419 registers the timer before exch.responseAsync() (connection setup)",
+   "result": "wrong",
+   "note": "imprecise; see F5"
+  },
+  {
+   "file": "docs/java/core/networking_http.md",
+   "claim": "1/20/50 connections; 3001 ms without timeout; HttpTimeoutException after 501 ms; HttpConnectTimeoutException after 1001 ms; JDK 11 same",
+   "source": "r27 J41 jdk21_nodelay/jdk11_nodelay; reviewer rerun",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/networking_http.md",
+   "claim": "Nagle run: 1007 ms shared vs 87 ms per-request; 43-50 ms per kept-alive request; nodelay 1 ms",
+   "source": "r27 J41 jdk21_nagle",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/networking_http.md",
+   "claim": "RestTemplate @Deprecated(forRemoval=true) since Spring Framework 7.1",
+   "source": "RestTemplate javadoc 7.1.1",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/networking_http.md",
+   "claim": "sun.net.httpserver.nodelay default false",
+   "source": "jdk.httpserver module summary 21",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/grpc_protobuf.md",
+   "claim": "OrderV2 hand-computed 16 bytes; id-only message 9 bytes protobuf vs 25 JSON",
+   "source": "r27 J42 unknown_fields/json_mapping",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/grpc_protobuf.md",
+   "claim": "Default max inbound message 4 MiB (GrpcUtil.DEFAULT_MAX_MESSAGE_SIZE)",
+   "source": "GrpcUtil.java v1.84.1",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/grpc_protobuf.md",
+   "claim": "No deadline waits 2002 ms; 300 ms deadline fails after 303 ms; backend sees 999 ms left",
+   "source": "r27 J42 deadline rows",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/grpc_protobuf.md",
+   "claim": "gRPC Java 1.84 supports Java 8+",
+   "source": "grpc-java README v1.84.1",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/grpc_protobuf.md",
+   "claim": "Spring Boot 4.2.1 manages Spring gRPC 1.1.2",
+   "source": "spring-boot-dependencies-4.2.1.pom",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/grpc_protobuf.md",
+   "claim": "'UNAVAILABLE thường an toàn vì yêu cầu chưa được xử lý' (safe to retry)",
+   "source": "gRPC status codes guide: not always safe to retry non-idempotent operations",
+   "result": "wrong",
+   "note": "overstated; see F6"
+  },
+  {
+   "file": "docs/java/core/messaging.md",
+   "claim": "Producer defaults acks=-1, idempotence true, linger 5, batch 16384, in-flight 5, delivery timeout 120000; consumer defaults",
+   "source": "r29 J43 stdout",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/messaging.md",
+   "claim": "Spring Kafka 3.2.10 DLT '.DLT', 3.3.0 and 4.2.1 '-dlt'",
+   "source": "DeadLetterPublishingRecoverer.java at v3.2.10 line 78, v3.3.0 line 79, v4.2.1 line 65",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/messaging.md",
+   "claim": "DefaultErrorHandler default FixedBackOff(0, 9) = 10 attempts",
+   "source": "SeekUtils.java v4.2.1 lines 46-52",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/messaging.md",
+   "claim": "Rabbit prefetch 250, AUTO ack; poison 18,805 deliveries in 3 s (r28 18,342); unacked 3 redelivered flagged",
+   "source": "AbstractMessageListenerContainer v4.2.1; r28/r29 J43",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/messaging.md",
+   "claim": "Auto-commit + close() loses 7/10; manual commit at 5 redelivers 5; read_uncommitted reads 8 vs 3",
+   "source": "r29 J43; MqLab code reviewed",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/messaging.md",
+   "claim": "Answer 6: total back-off (9 s) must stay under max.poll.interval.ms or the consumer is fenced",
+   "source": "Spring Kafka reference 'Back Off Handlers' (ContainerPausingBackOffHandler is for single delays longer than max.poll.interval.ms); DefaultErrorHandler seeks and redelivers on the next poll",
+   "result": "wrong",
+   "note": "see F3"
+  },
+  {
+   "file": "docs/java/core/messaging.md",
+   "claim": "Kafka 4.0 brokers/tools need Java 17, clients stay on Java 11 (KIP-1013)",
+   "source": "KIP-1013",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/observability.md",
+   "claim": "Prometheus names _count/_sum/_max and _total",
+   "source": "r27 J44 prometheus_names",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/observability.md",
+   "claim": "100,000 userId tags -> 100,000 meters, 63 MB, 3,309 KB scrape; capped 100 meters",
+   "source": "r27 J44 cardinality",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/observability.md",
+   "claim": "p95 A 10.0, B 973.1, average 491.5, combined 1006.1, bucket upper 1073.7 ms, 60 buckets",
+   "source": "r27 J44 percentiles",
+   "result": "ok",
+   "note": "1006.1 is Micrometer's estimate; exact p95 is 1000 ms, see F10"
+  },
+  {
+   "file": "docs/java/core/observability.md",
+   "claim": "Spring Boot samples 10% by default",
+   "source": "Spring Boot tracing.html",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/observability.md",
+   "claim": "Ratio sampler 0.1: 979 roots, 1958 spans, 0 of 9,021 unsampled children kept; default sampler ParentBased{root:AlwaysOn}",
+   "source": "r27 J44 sampling/otel_default_sampler",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/observability.md",
+   "claim": "Micrometer and OTel SDK run on Java 8+",
+   "source": "README v1.18.1 ('Java 8 or later with a few exceptions'), opentelemetry-java README v1.68.0",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/reactive.md",
+   "claim": "parallel 4 (=CPUs), boundedElastic 40, flatMap concurrency 256",
+   "source": "r27 J45 reactor_defaults; Schedulers v3.9.1; Queues.SMALL_BUFFER_SIZE",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/reactive.md",
+   "claim": "boundedElastic 'hàng đợi tối đa 100.000 việc'",
+   "source": "Schedulers.java v3.9.1 line 103: 'a bound of 100 000 tasks per backing thread'",
+   "result": "wrong",
+   "note": "imprecise; see F11"
+  },
+  {
+   "file": "docs/java/core/reactive.md",
+   "claim": "publishOn requests 256 then 192; limitRate(10) 10 then 8 (prefetch - (prefetch >> 2))",
+   "source": "r27 J45 requests; Operators.unboundedOrLimit line 1511-1512",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/reactive.md",
+   "claim": "Reactor Netty worker count max(CPUs, 4)",
+   "source": "LoopResources.java v1.4.1 line 41-43",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/reactive.md",
+   "claim": "10,000 waits: reactive 241 ms, virtual threads 128 ms, pool 200 5,033 ms",
+   "source": "r27 J45 concurrency",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/reactive.md",
+   "claim": "Mono.just(1).block() allowed on parallel; Mono.delay(10ms).block() rejected",
+   "source": "r27 J45 block_in_parallel; ReactiveLab lines 61-67",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/modern/java_modules.md",
+   "claim": "javac/runtime errors for non-exported package and split package; jlink 53 MB, 4 modules vs JDK 295 MB; jdeps java.base,java.net.http,java.sql",
+   "source": "r24 J38",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/modern/java_modules.md",
+   "claim": "'lab J38 đếm 69 file trong thư mục jmods của JDK 21'",
+   "source": "r24 J38 has no jmods count; run_lab.py j38 does not list jmods",
+   "result": "unsupported"
+  },
+  {
+   "file": "docs/java/modern/graalvm_native.md",
+   "claim": "JVM 41-46 ms vs native 1-5 ms; RSS 41,160 vs 8,864 KB; default build prints 'Generating fallback image...' and runs on OpenJDK VM (56,220 KB); ClassNotFoundException without metadata",
+   "source": "r26 J39; r25 kept",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/build/build_tools.md",
+   "claim": "util 1.0 nearest wins; dependencyManagement 2.0 does not override direct 1.0; upgrade fixes; enforcer fails",
+   "source": "r24 J40",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/build/build_tools.md",
+   "claim": "Maven: dependency management 'takes precedence over dependency mediation for transitive dependencies'",
+   "source": "Maven dependency mechanism guide",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/build/build_tools.md",
+   "claim": "Gradle 'selects the highest version'",
+   "source": "Gradle graph resolution guide",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/build/build_tools.md",
+   "claim": "Repo labs take Jackson and Hibernate Validator versions from the Spring Boot 4.2.1 BOM",
+   "source": "dataapp/pom.xml pins jackson-databind 2.21.9/3.1.9 and hibernate-validator 9.1.6.Final explicitly",
+   "result": "wrong",
+   "note": "minor; see F20"
+  },
+  {
+   "file": "docs/java/patterns/creational.md",
+   "claim": "Holder lazy log; holder copied by reflection and serialization; guard + readResolve and enum resist",
+   "source": "r30 J46",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/creational.md",
+   "claim": "Answer 6: -XX:AutoBoxCacheMax=1000 makes 128==128 true",
+   "source": "reviewer run on Temurin 21.0.13.1: true with flag, false without",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/structural.md",
+   "claim": "Flyweight: 792 / 16,000,792 bytes (JDK 21), 816 / 16,000,816 (JDK 11)",
+   "source": "r30 J47; reviewer rerun",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/structural.md",
+   "claim": "Answer 8: Long out of cache also 16 bytes per object, bytes essentially unchanged",
+   "source": "reviewer run: 1M Long.valueOf(1000+i%100) = 24,000,000 bytes vs 16,000,000 for Integer",
+   "result": "wrong",
+   "note": "see F4"
+  },
+  {
+   "file": "docs/java/patterns/structural.md",
+   "claim": "Long.valueOf caches -128..127",
+   "source": "Long javadoc 21 ('will always cache values in the range -128 to 127')",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/behavioral.md",
+   "claim": "Observer leak 50/50; weak listeners 39 then 0; throwing listener stops C",
+   "source": "r30 J48; reviewer rerun",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/behavioral.md",
+   "claim": "Spring events run on publisher thread; listener 3 not run; publisher gets IllegalStateException",
+   "source": "r30 J49; Spring reference context-introduction ('by default, event listeners receive events synchronously')",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/behavioral.md",
+   "claim": "switch 0.32/1.14/7.49 vs virtual 1.32/1.15/11.65 ns",
+   "source": "r30 J48 dispatch; reviewer rerun 0.25/1.12/7.16 vs 1.29/1.31/11.36",
+   "result": "ok",
+   "note": "numbers; interpretation see F14"
+  },
+  {
+   "file": "docs/java/patterns/patterns_enterprise.md",
+   "claim": "Resilience4j CB defaults 50%, COUNT_BASED 100, minimum 100, 60 s open, 10 half-open, 60 s slow",
+   "source": "CircuitBreakerConfig v2.4.0; r30 J49 cb_defaults",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/patterns_enterprise.md",
+   "claim": "Retry 3 attempts, 500 ms, retries every exception (DEFAULT_RECORD_FAILURE_PREDICATE = true); 1,001 ms",
+   "source": "RetryConfig v2.4.0 lines 39-43; r30 J49",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/patterns_enterprise.md",
+   "claim": "Bulkhead 25 concurrent, 0 wait: 25 accepted, 5 rejected; TimeLimiter 1 s",
+   "source": "BulkheadConfig v2.4.0; r30 J49",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/patterns_enterprise.md",
+   "claim": "Resilience4j 2 requires Java 17",
+   "source": "Resilience4j getting-started page",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/antipatterns.md",
+   "claim": "Wrong locks lose 22-33% (3,070,875 / 2,697,490 / 3,114,051 of 4,000,000)",
+   "source": "r30 J50",
+   "result": "ok",
+   "note": "single run; reviewer rerun 3.0% / 33.7% / 31.0%, see F15"
+  },
+  {
+   "file": "docs/java/patterns/antipatterns.md",
+   "claim": "NPE cause=null, message with <local9> (no -g)",
+   "source": "r30 J50 swallowed",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/antipatterns.md",
+   "claim": "J20 801.8 MB / 189 KB; J9 3,168-3,861 creations; J12 101 statements",
+   "source": "wave B/A docs (strings.md, concurrency.md, jpa_hibernate.md)",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/patterns_modern_java.md",
+   "claim": "All Java snippets (command, visitor, Money, state, Result, strategy map, decorator) compile on JDK 21",
+   "source": "reviewer javac 21 (Snip1.java) and run",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/patterns_modern_java.md",
+   "claim": "Answer 6: adding default makes the new permitted type compile silently into default",
+   "source": "reviewer javac 21 (Snip6.java: 'compiled; env=0')",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/patterns/patterns_modern_java.md",
+   "claim": "Java 21 does not allow 'case Pending x, Refunded x'",
+   "source": "JLS 21 / JEP 441 (unnamed patterns only from Java 22)",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/grpc_protobuf.md",
+   "claim": "AuthInterceptor and channel snippet compile against grpc-java 1.84.1",
+   "source": "reviewer offline Maven build with c3app dependencies",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/observability.md",
+   "claim": "Span snippet compiles against OTel 1.68.0",
+   "source": "reviewer offline Maven build",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/messaging.md",
+   "claim": "DefaultErrorHandler bean snippet compiles against Spring Kafka 4.2.1",
+   "source": "reviewer offline Maven build (ValidationException stubbed)",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/core/reactive.md",
+   "claim": "StepVerifier virtual-time snippet compiles and passes on Reactor 3.9.1",
+   "source": "reviewer offline Maven build and run",
+   "result": "ok"
+  },
+  {
+   "file": "docs/java/glossary.md",
+   "claim": "Row 'Jackson 3': 'hai thay đổi đầu không báo gì' (unknown field and null primitive)",
+   "source": "r24 J36 null_primitive j3=MismatchedInputException",
+   "result": "wrong",
+   "note": "see F1"
+  },
+  {
+   "file": "docs/java/roadmap.md",
+   "claim": "Lab table rows J29-J50 numbers (1.6 vs 0.66 ns, 6 vs 3, 53 vs 295 MB, 7/10, 18,805, 491 vs 1,006 ms, 241/128/5,033 ms, 22-33%)",
+   "source": "r18-r30 result.json",
+   "result": "ok"
+  }
+ ],
+ "findings": [
+  {
+   "id": "F1",
+   "severity": "P1",
+   "file": "docs/java/core/json_jackson.md; docs/java/roadmap.md; docs/java/glossary.md",
+   "location": "json_jackson §4 'Hậu quả khi nâng từ 2 lên 3' (lines 82-86) and 'Dễ nhầm' box (line 91); §9 real-world bullet 'Nâng Spring Boot 3 lên 4' (line 178); Feynman Q6/answer 6 (lines 212, 224); roadmap mốc 40 self-check; glossary row 'Jackson 3'",
+   "claim": "'Nâng Spring Boot lên 4 ... Spring Boot 4 mặc định dùng Jackson 3, và ít nhất ba mặc định ở bảng trên đổi hướng. Hai trong số đó (field lạ, định dạng ngày) không báo lỗi gì' and 'API nhận JSON bỗng chấp nhận field gõ sai ... Định dạng ngày giờ trong response đổi từ mảng/số sang chuỗi ISO'. Answer 6 for 'Spring Boot 3 (Jackson 2)': 'UnrecognizedPropertyException, tức lỗi 400 nếu framework không đổi cấu hình'. Glossary 'Jackson 3': 'Field lạ bị bỏ qua, null cho kiểu nguyên thủy báo lỗi, ngày giờ ghi ISO: hai thay đổi đầu không báo gì'.",
+   "evidence": "Lab J36 (r24) is valid for plain library mappers, but the text transfers it to a Spring Boot upgrade. Spring Boot 3.5 how-to 'Customize the Jackson ObjectMapper': the auto-configured mapper 'has the following customized properties: MapperFeature.DEFAULT_VIEW_INCLUSION is disabled, DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES is disabled, SerializationFeature.WRITE_DATES_AS_TIMESTAMPS is disabled, SerializationFeature.WRITE_DURATIONS_AS_TIMESTAMPS is disabled' (and JavaTimeModule is registered). So a Boot 3 app already ignores unknown fields and writes ISO dates; neither flips on the 3 -> 4 upgrade. Current Boot how-to: 'set spring.jackson.use-jackson2-defaults to true' to get 'defaults that are as close as possible to those that Spring Boot used for Jackson 2' (not mentioned). JSTEP-2 lists 3.0 changes that do reach Boot users and are silent, none of them in the doc: READ_ENUMS_USING_TO_STRING / WRITE_ENUMS_USING_TO_STRING -> true ('enums whose toString() differs from name() will change their JSON representation'), SORT_PROPERTIES_ALPHABETICALLY -> true, FAIL_ON_TRAILING_TOKENS -> true, DETECT_PARAMETER_NAMES -> true. The glossary row is also internally wrong: r24 J36 row null_primitive j3=MismatchedInputException, i.e. the second change does report an error (the doc body says the silent pair is unknown field + dates).",
+   "why_it_matters": "A reader planning the Boot 3 -> 4 migration (the stated audience of the doc) is told to test and decide on two changes that do not happen for Boot's mapper, and is not warned about the enum-toString and property-order changes that do silently alter API output. Wrong version statement a reader will act on.",
+   "suggested_fix": "Separate 'plain Jackson mapper (new ObjectMapper / JsonMapper.builder())' from 'Spring Boot auto-configured mapper'. For Boot 3 -> 4 list what actually changes (FAIL_ON_NULL_FOR_PRIMITIVES, enum toString on read/write, alphabetical property order, trailing tokens, parameter-name detection) and mention spring.jackson.use-jackson2-defaults. Rewrite the Dễ nhầm box, §9 bullet, answer 6 ('Boot 3: field ignored as well, because Boot disables FAIL_ON_UNKNOWN_PROPERTIES; plain Jackson 2 mapper: UnrecognizedPropertyException'), roadmap mốc 40 and the glossary row ('the unknown-field and date changes are silent; the null-primitive change raises MismatchedInputException'). Optionally extend J36 with an enum whose toString differs from name()."
+  },
+  {
+   "id": "F2",
+   "severity": "P1",
+   "file": "docs/java/oop/polymorphism.md; docs/java/modern/java_modules.md",
+   "location": "polymorphism §4 item 1 (line 147) and 'Java 11 khác gì' box (line 278); java_modules §1 (line 38); minor: graalvm_native §12 (line 216)",
+   "claim": "polymorphism: 'TypeProfileWidth = 2, đọc bằng -XX:+PrintFlagsFinal trên JDK 21 và 11' and 'lab đọc TypeProfileWidth = 2, TypeProfileMajorReceiverPercent = 90 trên cả hai bản'. java_modules: 'lab J38 đếm 69 file trong thư mục jmods của JDK 21'. graalvm: 'Lab tải image ... (1,41 GB)'.",
+   "evidence": "No recorded run contains these values: grep of artifacts/runs/t11-lab-2026-12-26-r18..r30/result.json and docs/java/labs/run_lab.py finds no 'TypeProfile', no 'jmods' and no image size. r24 J38 fields are module, peek_error, split_package_*, jdeps, sizes, image_run only. The worklogs cite '-XX:+PrintFlagsFinal on eclipse-temurin:21-jdk and 11-jdk, 2026-12-26' (waveC_batch1_claims.json) and 'J38 r24' for '69 jmods in JDK 21' (waveC_batch2_claims.json), i.e. an unrecorded trial and a wrong citation. The two flag values are right (globals.hpp:1366 TypeProfileWidth 2, c2_globals.hpp:597 TypeProfileMajorReceiverPercent 90 at jdk-21.0.13+9); the jmods count was not verified.",
+   "why_it_matters": "Same class as r3 F4: a statement presented as lab output that the recorded runs never produced. contributing.md lists 'gán ... lab đã chạy khi chưa có bằng chứng' as P1. The Java 11 box uses it as the evidence that type profiling is identical on 11.",
+   "suggested_fix": "Either add the measurements to the runner (java -XX:+PrintFlagsFinal -version | grep -E 'TypeProfileWidth|TypeProfileMajorReceiverPercent' on both images in J29; ls $JAVA_HOME/jmods | wc -l in J38) and record a new run, or relabel them as source reading (cite globals.hpp/c2_globals.hpp at the pinned tags) and drop the jmods count or cite JEP 200's module list. Mark the image size as an operational note, not a lab result."
+  },
+  {
+   "id": "F3",
+   "severity": "P2",
+   "file": "docs/java/core/messaging.md",
+   "location": "§4 second bullet after the DLT warning (line 129); Feynman answer 6 (line 267)",
+   "claim": "Answer 6: 'Mỗi lần thử chờ 1 giây; 9 lần chờ là 9 giây, vượt max.poll.interval.ms = 5000 ... consumer bị đá khỏi group giữa chừng ... Tổng thời gian chờ của mọi lần thử phải nằm dưới max.poll.interval.ms'.",
+   "evidence": "Spring Kafka reference, 'Back Off Handlers': 'The default handler simply suspends the thread until the back off time passes ... The framework also provides the ContainerPausingBackOffHandler which pauses the listener container until the back off time passes ... This is useful when the delays are longer than the max.poll.interval.ms consumer property.' DefaultErrorHandler (seek mode, the default) sleeps one back-off interval, seeks the failed record and returns; the next attempt comes from a new poll(). The gap between polls is one interval (1 s) plus processing, not the 9 s total. With FixedBackOff(1000, 9) and max.poll.interval.ms = 5000 the expected outcome is no rebalance, 10 deliveries of 'poison' about 1 s apart, then the record is logged and skipped and 'b' is processed. The answer key is wrong and states a wrong rule; the §4 bullet ('thời gian chờ đó tính vào max.poll.interval.ms') is only true per interval.",
+   "why_it_matters": "Answer key for the prediction item teaches a wrong limit; readers would cap retries unnecessarily or misdiagnose rebalances. Precedent: r3 N1 (wrong condition in an answer key) was P2.",
+   "suggested_fix": "Rewrite answer 6 with the per-delivery mechanism and label it inference; state the rule as 'each single back-off interval plus the processing of the remaining records must stay below max.poll.interval.ms; for longer delays use ContainerPausingBackOffHandler or @RetryableTopic'. Optionally add the variant to MqLab."
+  },
+  {
+   "id": "F4",
+   "severity": "P2",
+   "file": "docs/java/patterns/structural.md",
+   "location": "Feynman answer 8 (line 233)",
+   "claim": "'Không đổi về bản chất ... 1000 + ... tạo object mới, và một Long trên HotSpot 64-bit với compressed oops cũng chiếm 16 byte.'",
+   "evidence": "A Long is 12-byte header + 8-byte value = 20, padded to 24 bytes. Reviewer run on eclipse-temurin:21-jdk 21.0.13.1 (same ThreadMXBean method as StructuralLab, 1M stores into an Object[]): int_cached=0, int_out=16,000,000, long_cached=0, long_out=24,000,000 bytes, three rounds identical. The Long.valueOf cache part of the answer is correct (javadoc: 'will always cache values in the range -128 to 127').",
+   "why_it_matters": "The answer key gives a wrong number for the changed-condition item and teaches a wrong object size.",
+   "suggested_fix": "Answer: in-cache values still allocate nothing; out of cache the bytes rise to about 24,000,000 (24 bytes per Long). Label as inference or add a Long row to J47."
+  },
+  {
+   "id": "F5",
+   "severity": "P2",
+   "file": "docs/java/core/networking_http.md; docs/java/glossary.md",
+   "location": "§1 table rows 2-3 (lines 35-36), §4 code comment '.timeout(...) // chặng 3–5' (line 119), Feynman answer 1 (line 275), glossary row 'Connect timeout / request timeout'",
+   "claim": "Stage 2 (TCP connect) is blocked only by connectTimeout; HttpRequest.timeout covers stages 3-5.",
+   "evidence": "MultiExchange.responseAsyncImpl at jdk-21.0.13+9, lines 417-419: 'if (currentreq.timeout().isPresent()) { responseTimerEvent = ResponseTimerEvent.of(this); client.registerTimer(responseTimerEvent); }' runs before 'exch.responseAsync()', which obtains/establishes the connection; the timer is cancelled at lines 451/469 after headers. A request timeout therefore also bounds connection setup (and TLS) when a new connection is needed. connectTimeout bounds only the connect step and gives HttpConnectTimeoutException.",
+   "why_it_matters": "The timeout table is the doc's self-declared key section; a reader concludes a request with only .timeout(5s) can hang forever on a blackholed host, which is not what the source does. Low risk, wrong mechanism.",
+   "suggested_fix": "State that the request timeout runs from send() until status and headers, including connect and TLS for a new connection; connectTimeout additionally limits the connect step alone. Optional lab variant: blackhole host with only .timeout(1s)."
+  },
+  {
+   "id": "F6",
+   "severity": "P2",
+   "file": "docs/java/core/grpc_protobuf.md",
+   "location": "§6 Retry paragraph (line 164)",
+   "claim": "'UNAVAILABLE thường an toàn vì yêu cầu chưa được xử lý; DEADLINE_EXCEEDED thì không'.",
+   "evidence": "gRPC status codes guide for UNAVAILABLE: a transient condition 'which can be corrected by retrying with a backoff. Note that it is not always safe to retry non-idempotent operations.' UNAVAILABLE is also returned when a connection drops after the server ran the handler.",
+   "why_it_matters": "Retry configuration is decision-driving; the sentence invites retrying non-idempotent RPCs (payments) on UNAVAILABLE.",
+   "suggested_fix": "Say UNAVAILABLE usually means the call was not processed, but not always; retry only idempotent methods or methods carrying an idempotency key, and link to Networking §9."
+  },
+  {
+   "id": "F7",
+   "severity": "P2",
+   "file": "docs/java/core/reflection_annotations.md",
+   "location": "§2 point 2 (line 63), diagnosis row 'Spring báo không xác định được tên tham số' (line 171), Feynman Q8/answer 8 (lines 186, 198), 'Java 11 khác gì' box (line 215)",
+   "claim": "'Spring Boot cấu hình sẵn -parameters qua plugin Maven/Gradle của nó'; answer 8: switching from the Spring Boot plugin to a hand-written maven-compiler-plugin breaks @PathVariable Long id.",
+   "evidence": "In Maven, -parameters comes from spring-boot-starter-parent (pluginManagement of maven-compiler-plugin with <parameters>true</parameters>), not from spring-boot-maven-plugin; a project that imports the spring-boot-dependencies BOM without the parent has no -parameters even with the Boot plugin (the Gradle plugin does configure it). Spring Framework 6.1 removed LocalVariableTableParameterNameDiscoverer; on Spring 5.x/6.0 (Spring Boot 2.x/3.0-3.1, the Java 11 world) names were still read from debug info, which Maven compiles in by default, so the failure in answer 8 only happens on Spring 6.1+.",
+   "why_it_matters": "Readers using the BOM-import setup are told they are covered; Java 11 readers on Boot 2.x are told about a failure they will not see until they upgrade to Boot 3.2+, which is where it matters.",
+   "suggested_fix": "Name the parent POM (Maven) and the Gradle plugin as the source of -parameters; add the Spring 6.1 change (link the release note) to answer 8, the diagnosis row and the Java 11 box."
+  },
+  {
+   "id": "F8",
+   "severity": "P2",
+   "file": "docs/java/oop/composition.md; docs/java/oop/solid.md; docs/java/patterns/antipatterns.md; docs/java/patterns/patterns_enterprise.md",
+   "location": "whole docs (template sections)",
+   "claim": "Template elements required by the review brief / internal_article_template: 'Vì sao thiết kế như vậy' table, diagnosis table, at least one 'Dễ nhầm' warning.",
+   "evidence": "Scripted check: composition.md and solid.md have no 'Vì sao thiết kế như vậy' section (composition §8 'Chọn cái nào' and solid §7 'Áp dụng tới mức nào' compare options but do not give the constraint -> choice -> cost-shift reasoning); antipatterns.md has neither a diagnosis table nor a design-rationale table (§14 summary and §15 'Vì sao những cách này cứ lặp lại' are partial substitutes); patterns_enterprise.md has no 'Dễ nhầm' warning (the 100-call breaker or 'retry every exception' default are obvious candidates). All other 22 docs have every element.",
+   "why_it_matters": "Structural DoD consistency across the topic; the missing design-rationale tables are where the 'alternative and when it wins' reasoning of rule.md DoD is expected.",
+   "suggested_fix": "Add a 'Vì sao thiết kế như vậy' table to composition and solid, a diagnosis table to antipatterns (or rename §14 with a symptom column), and a 'Dễ nhầm' box to patterns_enterprise."
+  },
+  {
+   "id": "F9",
+   "severity": "P3",
+   "file": "docs/java/glossary.md",
+   "location": "rows 'GAV / artifact', 'Reproducible build', 'Marker interface'",
+   "claim": "Traps: 'Đổi groupId (relocation) là hai artifact khác nhau'; 'timestamp trong JAR làm mất tính này'; 'Cloneable không khai báo clone()'.",
+   "evidence": "The linked sections (Build tools §2, Build tools §8, Abstraction §3.2) do not explain these traps; Cloneable is explained in Creational §6. The other 101 new rows checked: meaning, trap and link agree with the linked section (except 'Jackson 3', see F1).",
+   "why_it_matters": "Glossary rule: each row links to the section that explains it.",
+   "suggested_fix": "Point 'Marker interface' to Creational §6 or add a sentence in Abstraction §3.2; add the relocation and timestamp sentences to Build tools or drop them from the rows."
+  },
+  {
+   "id": "F10",
+   "severity": "P3",
+   "file": "docs/java/core/observability.md; docs/java/labs/run_lab.py",
+   "location": "§4 table row 'p95 thật của cả 1.100 request' (line 102), answers 4 and 7; j44 check summed_buckets_recover_p95",
+   "claim": "'p95 thật của cả 1.100 request: 1.006,1 ms'.",
+   "evidence": "ObsLab computes true_combined_p95_ms with Micrometer's client-side percentile on a third timer (tall); every slow request is exactly 1,000 ms, so the exact p95 is 1,000 ms and 1,006.1 is an estimate (the doc flags B's 973.1 as approximate but not this one). The check 'summed_buckets_p95_upper_ms >= 0.9 * true' has no upper bound, so a 10 s bucket would also pass.",
+   "why_it_matters": "Minor precision; check is weaker than the claim 'bucket error = bucket width'.",
+   "suggested_fix": "Write 'p95 của cả cụm: 1.000 ms (đúng theo cách dựng dữ liệu; Micrometer ước lượng 1.006,1 ms)'; bound the check to the bucket containing 1,000 ms."
+  },
+  {
+   "id": "F11",
+   "severity": "P3",
+   "file": "docs/java/core/reactive.md",
+   "location": "§5 scheduler table (line 113)",
+   "claim": "'boundedElastic() 40 = 10 × số CPU (hàng đợi tối đa 100.000 việc)'.",
+   "evidence": "Schedulers.java v3.9.1 line 103: DEFAULT_BOUNDED_ELASTIC_QUEUESIZE is 'a bound of 100 000 tasks per backing thread' (about 4,000,000 for 40 threads).",
+   "why_it_matters": "Readers sizing the overload point of JDBC wrapped on boundedElastic get a 40x wrong figure.",
+   "suggested_fix": "Write 'mỗi thread tối đa 100.000 việc chờ'."
+  },
+  {
+   "id": "F12",
+   "severity": "P3",
+   "file": "docs/java/core/nested_classes.md",
+   "location": "§3 paragraph 'Cột thứ ba...' (line 94), Dễ nhầm (line 103), answer 6 (line 202), Java 11 box",
+   "claim": "'Lab chưa đo ngưỡng chính xác'; answer 6 leaves the serialVersionUID case open.",
+   "evidence": "javac at jdk-21.0.13+9: Target.optimizeOuterThis() returns compareTo(JDK1_18) >= 0; Lower.shouldEmitOuterThis keeps this$0 whenever rs.isSerializable(sym.type), with no serialVersionUID test (JDK-8277965 description: the first fix exempted only classes with a serialVersionUID, the final one all serializable classes). Reviewer run with javac 21: SerialWithUid keeps this$0; with --release 17 even a plain unused inner class keeps this$0.",
+   "why_it_matters": "Many projects compile with --release 17 (Spring Boot 3 baseline) and would read 'đích mới' as covering them.",
+   "suggested_fix": "Say the optimisation needs target 18+, cite Target.java/Lower.java, and close answer 6 with the measured result (label as reviewer run or add it to J33)."
+  },
+  {
+   "id": "F13",
+   "severity": "P3",
+   "file": "docs/java/core/grpc_protobuf.md",
+   "location": "Feynman answer 6 (line 267)",
+   "claim": "'Server nhận 2 lần ... Client nhận DEADLINE_EXCEEDED'.",
+   "evidence": "A retryPolicy must also give initialBackoff/maxBackoff/backoffMultiplier; grpc-java waits a random time up to the current backoff before the next attempt. With initialBackoff 0.05 s (the lab's value) the second attempt starts at 200-250 ms and is cut at 300 ms; with initialBackoff >= 0.1 s it may never start. The status code part is right.",
+   "why_it_matters": "The count is stated as certain.",
+   "suggested_fix": "State the dependence on initialBackoff (or fix it in the question)."
+  },
+  {
+   "id": "F14",
+   "severity": "P3",
+   "file": "docs/java/patterns/behavioral.md; docs/java/patterns/patterns_modern_java.md; docs/java/labs/java/BehavioralLab.java",
+   "location": "behavioral §8 table and reading (lines 177-185), answer 8; patterns_modern_java §4 (line 111)",
+   "claim": "switch 0.32 vs virtual call 1.32 ns for monomorphic data; 'switch không chậm hơn method ảo'; answer 8 relies on the positional cost.",
+   "evidence": "All six cases run through one method nsPerOp(data, useSwitch) in a fixed order, so JIT profile and deoptimisation from earlier cases carry into later ones. The monomorphic virtual case costs 1.32 ns (reviewer rerun 1.29 ns), against 0.60-0.66 ns for an inlined monomorphic call in J29; the doc does not explain this. The positional switch cost is consistent with JDK 21's typeSwitch loop and reproduced (0.25 vs 1.12 ns).",
+   "why_it_matters": "Readers may infer 'switch is 4x faster than a virtual call'.",
+   "suggested_fix": "Run each case in its own JVM or method (as J29 does), or note the anomaly and that the virtual column is not a clean monomorphic measurement."
+  },
+  {
+   "id": "F15",
+   "severity": "P3",
+   "file": "docs/java/patterns/antipatterns.md; docs/java/glossary.md; docs/java/roadmap.md",
+   "location": "Dễ nhầm (line 193), §14 table, glossary 'Lock on the wrong object', roadmap lab row",
+   "claim": "'ba cách viết có synchronized vẫn mất từ 22% tới 33% số lần tăng'.",
+   "evidence": "r30 J50 is one run. Reviewer rerun: new Object() lost 3.0% (3,879,141), boxed field 33.7%, per-instance synchronized 31.0%. §17 already says the losses vary; the Dễ nhầm box, §14, glossary and roadmap present the range as characteristic.",
+   "why_it_matters": "Minor overstatement of a single run.",
+   "suggested_fix": "Say 'trong lần chạy r30 mất 22–33%; số lần mất đổi theo lần chạy (lần chạy lại của reviewer: 3–34%)', or report several runs."
+  },
+  {
+   "id": "F16",
+   "severity": "P3",
+   "file": "docs/java/core/messaging.md",
+   "location": "§3 Rebalance paragraph (line 95); §1 provenance note (line 24) and §13",
+   "claim": "'Với giao thức classic, mọi consumer trong group dừng nhận trong lúc chia lại'; r27 'bị dừng giữa chừng do lỗi của chương trình lab'.",
+   "evidence": "Stop-the-world applies to eager assignors (default RangeAssignor); with CooperativeStickyAssignor the classic protocol rebalances incrementally. r27 J43 also had a wrong check (producer_defaults_acks_all_idempotent_linger5 false although the output shows acks=-1; j43_checks now accepts 'all' or -1), not only the OffsetAndMetadata(-1) crash.",
+   "why_it_matters": "Precision and honesty of the kept-run note.",
+   "suggested_fix": "Qualify the rebalance sentence; mention the wrong acks check of r27."
+  },
+  {
+   "id": "F17",
+   "severity": "P3",
+   "file": "docs/java/core/reflection_annotations.md",
+   "location": "§3 table row 'Lúc biên dịch' (line 81)",
+   "claim": "Spring AOT listed as an annotation processor running in javac.",
+   "evidence": "Spring AOT runs as a build-plugin step (process-aot) that starts the application context and uses RUNTIME annotations via reflection; it is not a javac annotation processor.",
+   "why_it_matters": "Small misclassification.",
+   "suggested_fix": "Move Spring AOT to its own row ('bước build riêng, cần RUNTIME')."
+  },
+  {
+   "id": "F18",
+   "severity": "P3",
+   "file": "26 wave C docs",
+   "location": "'??? note \"Đáp án\"' blocks",
+   "claim": "Every answer should say whether it is measured or inference.",
+   "evidence": "Items 6 are labelled in all 26 docs and items 8 are labelled or quote the lab. Some recap answers (items 1-5, 7) carry no marker, e.g. solid answers 1, 2, 4, 7, 8; abstraction 1, 2, 3, 5, 7; composition 1, 3, 4, 5. Several item-8 'changed condition' variants are conditions the lab already measured and the body already reports (encapsulation Java 11 vs 21, composition raw vs buffered stream, networking JDK 11, nested_classes --release 11), so they test recall rather than prediction. Accepted wave B docs have the same pattern for recap answers.",
+   "why_it_matters": "Feynman quality; not blocking.",
+   "suggested_fix": "Add '(đo ở lab Jxx)' or '(suy luận)' to the remaining answers; replace recall-type item 8s with an unmeasured variant where possible."
+  },
+  {
+   "id": "F19",
+   "severity": "P3",
+   "file": "docs/java/core/networking_http.md",
+   "location": "§3 table time column, §10 '(89 so với 111 ms)', answer 8 ('Các số trong bảng giống nhau')",
+   "claim": "Shared client faster than per-request client: 89 vs 111 ms (JDK 21), 94 vs 111 ms (JDK 11).",
+   "evidence": "Reviewer rerun: JDK 21 83 vs 94 ms, JDK 11 95 vs 85 ms (per-request faster). The doc already says the loopback gap is small; counts reproduced exactly.",
+   "why_it_matters": "The time column is not a stable result.",
+   "suggested_fix": "Present timings as one run and drop them from answer 8 or mark them as noise-level."
+  },
+  {
+   "id": "F20",
+   "severity": "P3",
+   "file": "docs/java/build/build_tools.md",
+   "location": "§4 BOM paragraph (line 96)",
+   "claim": "'các lab Java của repo lấy phiên bản Jackson, Hibernate Validator, Logback từ BOM của Spring Boot 4.2.1'.",
+   "evidence": "docs/java/labs/dataapp/pom.xml pins jackson-databind 2.21.9 / 3.1.9, jackson-annotations 2.21 and hibernate-validator 9.1.6.Final explicitly (versions equal to the BOM); only c3app imports spring-boot-dependencies 4.2.1.",
+   "why_it_matters": "Small factual slip in an example about exactly this topic.",
+   "suggested_fix": "Say 'c3app import BOM; dataapp ghi thẳng cùng phiên bản'."
+  },
+  {
+   "id": "F21",
+   "severity": "P3",
+   "file": "artifacts/worklogs/T11_java/legacy_anchors_waveC.json",
+   "location": "'sha256' per file",
+   "claim": "Baseline sha256 of each pre-rewrite doc.",
+   "evidence": "For 13 of 26 files (all 6 oop docs, reflection_annotations and the 6 pattern docs) the recorded sha256 matches neither the LF nor the CRLF form of the blob at 6eda632 (e.g. abstraction.md: recorded 933b51bb..., blob 35f00473... / CRLF 09717538...). All 697 ids are present in the built site, no duplicate ids.",
+   "why_it_matters": "Provenance of the anchor baseline is unclear; the anchor check itself passes.",
+   "suggested_fix": "Regenerate the hashes from 'git show 6eda632:<file>' or note which state was hashed."
+  },
+  {
+   "id": "F22",
+   "severity": "P3",
+   "file": "docs/java/core/serialization.md",
+   "location": "§4 last paragraph (line 84), answer 7",
+   "claim": "'đổi lớp cha ... vẫn làm hỏng việc đọc'.",
+   "evidence": "Spec 5.6: 'Moving classes up or down the hierarchy' is incompatible, but 'Adding classes' to the hierarchy is listed as compatible (5.6.2).",
+   "why_it_matters": "Imprecise.",
+   "suggested_fix": "Use the spec wording."
+  },
+  {
+   "id": "F23",
+   "severity": "P3",
+   "file": "docs/java/core/observability.md",
+   "location": "§6 traceparent flags (line 144), §3 tag-key paragraph (line 84), Java 11 box",
+   "claim": "'02 = trace id sinh ngẫu nhiên'; 'Micrometer 1.18 ... chấp nhận cả hai'.",
+   "evidence": "The random-trace-id flag is defined in W3C Trace Context Level 2 (the cited main-branch draft); Level 1 (the Recommendation) defines only 'sampled'. The tag-key result is version-specific: Micrometer before the Prometheus 1.x client (1.13) rejected or ignored a second registration with different tag keys, which is what a Boot 2.7/Java 11 reader runs.",
+   "why_it_matters": "Version context for readers on older stacks.",
+   "suggested_fix": "Note Level 2 and the Micrometer version dependence in the Java 11 box."
+  },
+  {
+   "id": "F24",
+   "severity": "P3",
+   "file": "docs/java/core/bean_validation.md",
+   "location": "'Java 11 khác gì' box (line 253)",
+   "claim": "'Mặc định tắt EL cho custom violation có từ Hibernate Validator 6.2'.",
+   "evidence": "Correct (ExpressionLanguageFeatureLevel @since 6.2) but the consequence is implicit: HV 6.0/6.1 (Spring Boot up to 2.4) evaluate EL in custom violation templates, so the injection risk of §7 is live there.",
+   "why_it_matters": "Security-relevant for the Java 11 audience.",
+   "suggested_fix": "Say explicitly which Boot 2.x lines ship HV < 6.2 and that the §7 risk applies to them."
+  }
+ ],
+ "feynman_check": {
+  "oop/polymorphism.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (major-receiver inline, inference)",
+   "item8_reviewer_solution_holds": "yes (deopt and recompile, inference)"
+  },
+  "oop/inheritance.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (added=3, fragile)",
+   "item8_reviewer_solution_holds": "yes (Greeter.default)"
+  },
+  "oop/abstraction.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes ('unknown' / '1.0')",
+   "item8_reviewer_solution_holds": "yes (~0.6 ns, J29 one-class row)"
+  },
+  "oop/encapsulation.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (size changes / not with List.copyOf)",
+   "item8_reviewer_solution_holds": "yes (measured J31; recall item, F18)"
+  },
+  "oop/composition.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (added 0, size 2)",
+   "item8_reviewer_solution_holds": "yes (measured J24; recall item, F18)"
+  },
+  "oop/solid.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes",
+   "item8_reviewer_solution_holds": "yes (answer 8 has no measured/inference marker, F18)"
+  },
+  "core/enums.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (InvalidObjectException; STRING column fails to map)",
+   "item8_reviewer_solution_holds": "yes"
+  },
+  "core/nested_classes.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "answer hedged; reviewer javac 21 run: this$0 kept with serialVersionUID (F12)",
+   "item8_reviewer_solution_holds": "yes (measured J33)"
+  },
+  "core/reflection_annotations.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (near lookup-per-call or slower)",
+   "item8_reviewer_solution_holds": "partly: true only for Spring 6.1+ and not caused by the Boot Maven plugin (F7)"
+  },
+  "core/serialization.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (InvalidClassException 'incompatible types for field')",
+   "item8_reviewer_solution_holds": "yes (always wrapped as InvalidObjectException on JDK 21)"
+  },
+  "core/json_jackson.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "no for the Spring Boot 3 part: Boot 3 also ignores the unknown field (F1)",
+   "item8_reviewer_solution_holds": "yes (Integer null accepted)"
+  },
+  "core/bean_validation.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (@Valid on List cascades to elements)",
+   "item8_reviewer_solution_holds": "yes"
+  },
+  "core/networking_http.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (about 1.2-1.8 s)",
+   "item8_reviewer_solution_holds": "yes (measured; timings not stable, F19)"
+  },
+  "core/grpc_protobuf.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "status yes; attempt count depends on initialBackoff (F13)",
+   "item8_reviewer_solution_holds": "yes (truncation to 32 bits)"
+  },
+  "core/messaging.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "no: per-delivery back-off, no rebalance with 1 s intervals (F3)",
+   "item8_reviewer_solution_holds": "yes (redelivery of up to 10 after kill -9)"
+  },
+  "core/observability.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (~10%)",
+   "item8_reviewer_solution_holds": "yes (3 meters)"
+  },
+  "core/reactive.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (~5 s, no IllegalStateException)",
+   "item8_reviewer_solution_holds": "yes (32 then 24)"
+  },
+  "modern/java_modules.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes",
+   "item8_reviewer_solution_holds": "yes (inference)"
+  },
+  "modern/graalvm_native.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (constant name folded by analysis)",
+   "item8_reviewer_solution_holds": "yes"
+  },
+  "build/build_tools.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (util-2.0, Hello An)",
+   "item8_reviewer_solution_holds": "yes (first declaration wins, util 1.0)"
+  },
+  "patterns/creational.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (reviewer run: true with -XX:AutoBoxCacheMax=1000)",
+   "item8_reviewer_solution_holds": "yes (no exception, second instance)"
+  },
+  "patterns/structural.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (place, audit)",
+   "item8_reviewer_solution_holds": "no: Long is 24 bytes, 24,000,000 bytes measured by reviewer (F4)"
+  },
+  "patterns/behavioral.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (@Async listener off-thread, exception to AsyncUncaughtExceptionHandler)",
+   "item8_reviewer_solution_holds": "plausible; rests on a confounded harness (F14)"
+  },
+  "patterns/patterns_enterprise.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (about 10:20)",
+   "item8_reviewer_solution_holds": "yes (all 30 accepted)"
+  },
+  "patterns/patterns_modern_java.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes (reviewer javac 21: compiles, falls into default)",
+   "item8_reviewer_solution_holds": "yes (one 16-byte capture per creation)"
+  },
+  "patterns/antipatterns.md": {
+   "items_1_8": "present",
+   "prediction_item6": "present, marked 'chưa chạy trong lab'",
+   "false_statement_item7": "present",
+   "variant_item8": "present",
+   "reread_map": "present",
+   "answers_block": "present",
+   "after_line": "present",
+   "item6_reviewer_solution_holds": "yes",
+   "item8_reviewer_solution_holds": "yes"
+  }
+ },
+ "coverage": {
+  "docs_read_fully": [
+   "docs/java/oop/polymorphism.md",
+   "docs/java/oop/inheritance.md",
+   "docs/java/oop/abstraction.md",
+   "docs/java/oop/encapsulation.md",
+   "docs/java/oop/composition.md",
+   "docs/java/oop/solid.md",
+   "docs/java/core/enums.md",
+   "docs/java/core/nested_classes.md",
+   "docs/java/core/reflection_annotations.md",
+   "docs/java/core/serialization.md",
+   "docs/java/core/json_jackson.md",
+   "docs/java/core/bean_validation.md",
+   "docs/java/core/networking_http.md",
+   "docs/java/core/grpc_protobuf.md",
+   "docs/java/core/messaging.md",
+   "docs/java/core/observability.md",
+   "docs/java/core/reactive.md",
+   "docs/java/modern/java_modules.md",
+   "docs/java/modern/graalvm_native.md",
+   "docs/java/build/build_tools.md",
+   "docs/java/patterns/creational.md",
+   "docs/java/patterns/structural.md",
+   "docs/java/patterns/behavioral.md",
+   "docs/java/patterns/patterns_enterprise.md",
+   "docs/java/patterns/patterns_modern_java.md",
+   "docs/java/patterns/antipatterns.md"
+  ],
+  "wave_c_parts_read": "roadmap.md diff 6eda632..7353687 (stage 3, matrix I01-I16, status table, lab rows, §5 record); glossary.md all 104 new rows; java_knowledge.md §2 diff; MAINTENANCE_BACKLOG.md T11 row",
+  "lab_code_read": "run_lab.py j29-j50, kv_space, first, sections, c3app_output, j43 orchestration and j43_checks (credentials: random password, env-files in a temp dir removed in finally, password redacted from stdout/stderr); DispatchLab, BehavioralLab, HttpLab fully; MqLab ordering/offset/commit/poll sections; ObsLab percentiles; ReactiveLab block/peak/overflow; GrpcLab deadline section; EnumLab reflection/hash; test_java_lab.py additions (replay tests). Other lab programs and fixtures were checked through their recorded output and the checks that consume it.",
+  "runs_read": "r18-r30 result.json, every experiment's stdout and checks",
+  "I01_I16": "Matrix rows updated for wave C are consistent with the docs; I12 (security) now points to serialization/Jackson/validation/modules and labs J35-J38; I14 lists the version-dependent defaults (Jackson 3, Spring Kafka DLT) but the Jackson row inherits F1."
+ },
+ "not_checked": [
+  "J43, J44, J45, J42, J36-J40 not re-run by the reviewer (two recorded J43 runs r28/r29 agree; code reviewed)",
+  "Hibernate Validator HTML reference (the doc itself notes it returned 526)",
+  "Spring gRPC exception-handler behaviour",
+  "Behaviour of the Spring Kafka back-off variant (F3) was established from the reference documentation and the seek mechanism, not by a run"
+ ],
+ "safety_check": "No P0. Serialization (allowlist filter, no untrusted input), Jackson polymorphic typing (Id.NAME, PolymorphicTypeValidator), validation message EL (custom violations NONE since HV 6.2) and gRPC log leakage are stated correctly. The J43 runner generates a random RabbitMQ password per run, passes it through temp env-files removed in a finally block, redacts it from stdout/stderr and removes the brokers and network; no secret is present in r27-r29 result.json.",
+ "verdict": "changes_requested",
+ "verdict_reason": "No P0. Two P1: F1 (the Jackson 2 -> 3 defaults measured on plain mappers are presented as what changes on a Spring Boot 3 -> 4 upgrade, although Boot 3's mapper already ignores unknown fields and writes ISO dates; the real silent changes for Boot users are not listed; the glossary row contradicts the lab) and F2 (TypeProfileWidth/TypeProfileMajorReceiverPercent 'read by the lab on both JDKs' and '69 jmods counted by J38' are not in any recorded run). Six P2: wrong answer keys verified against source or by reviewer runs (F3 Spring Kafka back-off vs max.poll.interval.ms, F4 Long is 24 bytes), imprecise mechanisms a reader will act on (F5 request-timeout scope, F6 retrying UNAVAILABLE, F7 -parameters source and Spring 6.1 change) and missing template elements in four docs (F8). Sixteen P3 notes. Everything else holds up: all 119 hashes match, 120 tests pass, the strict build passes, all 195 links resolve (placeholders aside), all 697 legacy anchors exist with no duplicate ids, the course still bundles only the 17 wave A docs with unchanged popovers, every Java snippet compiled (JDK 21, and gRPC/OTel/Spring Kafka/Reactor against the c3app dependency set), 101 of 112 sampled claims are correct, and the reviewer rerun of J41/J47/J48/J50 reproduces every count. Kept runs r18, r22, r25 and r27 are described honestly (one omission noted in F16). accepted_docs is expected once F1-F8 are fixed; 'accepted' would additionally need the runtime items the roadmap lists as not run."
+}

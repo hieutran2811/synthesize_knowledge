@@ -5,7 +5,7 @@
  "files": [
   {
    "file": "docs/java/oop/abstraction.md",
-   "sha256": "933b51bb2b153f2f31aaeab525277c96851b4d99c289ac79cdfa8abb2f099ce6",
+   "sha256": "35f00473d61c229e454e862380daede85f398698a3234329d4d3bfa29fab6b35",
    "ids": [
     "abstraction-truu-tuong",
     "what-abstraction-la-gi",
@@ -36,7 +36,7 @@
   },
   {
    "file": "docs/java/oop/composition.md",
-   "sha256": "9079a23cc3d1d57f9e8f744e909bf1af5f1895629f8efac310a44299e8c4af24",
+   "sha256": "ca9524944b9d0bae01a87b468e44cb4a6f6b81421decd2dbf2fe63dc4f8a884e",
    "ids": [
     "composition-over-inheritance",
     "what-composition-over-inheritance-la-gi",
@@ -61,7 +61,7 @@
   },
   {
    "file": "docs/java/oop/encapsulation.md",
-   "sha256": "2d50a929af86e68218ab01ca9f119fa6189485d61bcf87945984febbd679857c",
+   "sha256": "877a7fab48e6f6ac054d5ca967d7b63b373c29a794119124f1092567c0c703cc",
    "ids": [
     "encapsulation-ong-goi",
     "what-encapsulation-la-gi",
@@ -88,7 +88,7 @@
   },
   {
    "file": "docs/java/oop/inheritance.md",
-   "sha256": "632c30033b17fa9f3f565414c118909bfc55b40928182b0f1f0e78476d42ad15",
+   "sha256": "2a85563ec26705e0bfc039b9c85d0a5a21b272d103534ef5f7b9a5b08f1e7e86",
    "ids": [
     "inheritance-ke-thua",
     "what-inheritance-la-gi",
@@ -120,7 +120,7 @@
   },
   {
    "file": "docs/java/oop/polymorphism.md",
-   "sha256": "ada6a084565d023f478158008434024e00d8997ce5b047c7cea97462a4e20080",
+   "sha256": "b9646a677e8cdaadebbba9dc6ed525f38ed16aff69b91f9f001eac2473bb7b97",
    "ids": [
     "polymorphism-a-hinh",
     "what-polymorphism-la-gi",
@@ -152,7 +152,7 @@
   },
   {
    "file": "docs/java/oop/solid.md",
-   "sha256": "4a211c306c2a7a18f6bc98dbbdb8ce3cb851dda73265b4dbbb0f54c2682cee57",
+   "sha256": "333cc42cdd573d848a677eb4b7b0838fbbe42a928543c80d72bed839c71a8b23",
    "ids": [
     "solid-principles",
     "what-solid-la-gi",
@@ -241,7 +241,7 @@
   },
   {
    "file": "docs/java/core/reflection_annotations.md",
-   "sha256": "e814a690d41c0e30c3149e14e5d13f7b95f04429aa3a10d9e863f1a78d5f4a15",
+   "sha256": "6f3d1cb9449dc81a9c7593b3cc6beabe2230faf073d685efe506204da34ba52f",
    "ids": [
     "reflection-annotations",
     "what-reflection-la-gi",
@@ -591,7 +591,7 @@
   },
   {
    "file": "docs/java/patterns/antipatterns.md",
-   "sha256": "af827fe941be3344c962443e40e304b877f1f452303a4f6734a21ab4cceb05f7",
+   "sha256": "fa2dc9fb8b0422fac778a6b82a31f5717785c801128f87cb34fbc8802c17ff42",
    "ids": [
     "anti-patterns-trong-java",
     "tai-sao-hoc-anti-patterns",
@@ -645,7 +645,7 @@
   },
   {
    "file": "docs/java/patterns/behavioral.md",
-   "sha256": "93207a0f9f06b6f5eb7c0b04faf8b38ffcb8999844ed8d04138da03b759e029e",
+   "sha256": "18a178f97b6cf08a83200274f4f355ca503ffed5d85c41f489fd835385eb1b8e",
    "ids": [
     "design-patterns-behavioral-hanh-vi",
     "what-behavioral-patterns-la-gi",
@@ -692,7 +692,7 @@
   },
   {
    "file": "docs/java/patterns/creational.md",
-   "sha256": "711b8dcf089c1da0e4efb13079ea15b680a2d1e44b1db01b91ccac454720607b",
+   "sha256": "c48a459b52feb16eed36d8dce7673d0267f5b43ea7662b88f41bb945cd620db9",
    "ids": [
     "design-patterns-creational-khoi-tao",
     "what-creational-patterns-la-gi",
@@ -732,7 +732,7 @@
   },
   {
    "file": "docs/java/patterns/patterns_enterprise.md",
-   "sha256": "972eb418cf907ee88db8aa54ada632a5882cad63b9d6f0e18d753369a8e7e35b",
+   "sha256": "baf39c50b819ff41d1b30c7de7fb0564460dd6545400053a263d8e430fe6ee44",
    "ids": [
     "enterprise-architectural-patterns",
     "tong-quan",
@@ -775,7 +775,7 @@
   },
   {
    "file": "docs/java/patterns/patterns_modern_java.md",
-   "sha256": "69189b0e5f57e675dd612f4755810e902a27422ad7ebe744713312ac9cef681c",
+   "sha256": "4e3bfabe3ea31e628b921ee365494b69e040193db3e99f67922111bc1bbb9450",
    "ids": [
     "design-patterns-voi-modern-java-java-1621",
     "tai-sao-can-reimagine-gof-voi-modern-java",
@@ -813,7 +813,7 @@
   },
   {
    "file": "docs/java/patterns/structural.md",
-   "sha256": "1e4cb5020a1329cae4ebf9132bc17c51b634f225bcc7679ca76ef0cdcc26f9ed",
+   "sha256": "2097eeef4b806c54c51467176f04086ae4523052672901b7607e0493ba2a7bac",
    "ids": [
     "design-patterns-structural-cau-truc",
     "what-structural-patterns-la-gi",
@@ -856,5 +856,6 @@
     "ghi-chu-chu-e-tiep-theo"
    ]
   }
- ]
+ ],
+ "note_r4": "sha256 values recomputed from the git blobs at 6eda632 after review r4 (F21); 13 entries had been hashed from a different working-tree state"
 }

@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-26
 last_verified: null
 version_scope: "gRPC Java 1.84.1, Protobuf Java 4.36.2 (protoc 4.36.2, plugin protoc-gen-grpc-java 1.84.1), các bản Spring Boot 4.2.1 quản lý; Spring gRPC 1.1; JDK 21 (Temurin 21.0.12.1 trong image Maven); số đo lab J42; khung \"Java 11 khác gì\""
-source_count: 26
+source_count: 27
 ---
 
 # gRPC & Protobuf – Java
@@ -161,7 +161,7 @@ Deadline là một **mốc thời gian**, không phải một khoảng: khi A g�
 | Không có retry policy | `UNAVAILABLE` tới thẳng code gọi | 1 |
 | Service config `retryPolicy {maxAttempts: 3, retryableStatusCodes: [UNAVAILABLE]}` | `OK` | 3 |
 
-Retry khai báo trong service config ([Retry](https://grpc.io/docs/guides/retry/), [service config](https://github.com/grpc/grpc/blob/master/doc/service_config.md)), không cần viết vòng lặp. Mọi lần thử dùng chung **một** deadline. Chỉ liệt kê mã lỗi mà làm lại là an toàn: `UNAVAILABLE` thường an toàn vì yêu cầu chưa được xử lý; `DEADLINE_EXCEEDED` thì không, vì server có thể đã làm xong.
+Retry khai báo trong service config ([Retry](https://grpc.io/docs/guides/retry/), [service config](https://github.com/grpc/grpc/blob/master/doc/service_config.md)), không cần viết vòng lặp. Mọi lần thử dùng chung **một** deadline. Chỉ liệt kê mã lỗi mà làm lại là an toàn: `UNAVAILABLE` thường nghĩa là lời gọi chưa được xử lý, nhưng **không phải lúc nào cũng vậy** (kết nối có thể đứt sau khi server đã chạy xong handler); tài liệu gRPC ghi rõ không phải lúc nào cũng an toàn khi thử lại thao tác không idempotent ([Status codes](https://grpc.io/docs/guides/status-codes/)). `DEADLINE_EXCEEDED` càng không, vì server có thể đã làm xong. Chỉ bật retry cho method idempotent, hoặc method nhận khóa idempotency ([Networking & HTTP §9](networking_http.md)).
 
 **Giới hạn kích thước.** Mặc định mỗi message nhận vào tối đa **4 MiB** (`GrpcUtil.DEFAULT_MAX_MESSAGE_SIZE` trong [mã nguồn 1.84.1](https://github.com/grpc/grpc-java/blob/v1.84.1/core/src/main/java/io/grpc/internal/GrpcUtil.java)). Lab J42: response 3 MiB thành công; 5 MiB thì `RESOURCE_EXHAUSTED: gRPC message exceeds maximum size 4194304`; nâng `withMaxInboundMessageSize(8 MiB)` thì thành công. Giới hạn áp ở **bên nhận**. Dữ liệu lớn nên chia thành stream nhiều message nhỏ thay vì nâng giới hạn.
 
@@ -252,7 +252,7 @@ Việc hay đặt ở interceptor: xác thực, ghi log, đo thời gian ([Obser
 3. Bạn cần biết khách hàng có gửi `discount` hay không, kể cả khi `discount = 0`. Khai báo field thế nào?
 4. Deadline khác timeout thế nào khi service A gọi B rồi B gọi C?
 5. Vì sao server vẫn làm hết 2 giây dù client đã nhận `DEADLINE_EXCEEDED` sau 300 ms?
-6. **Dự đoán (chưa chạy trong lab):** client có retry policy `maxAttempts: 3` cho `UNAVAILABLE` và deadline 300 ms; server lần nào cũng trả `UNAVAILABLE` sau 200 ms. Server nhận bao nhiêu lần gọi, và client nhận mã lỗi nào?
+6. **Dự đoán (chưa chạy trong lab):** client có retry policy `maxAttempts: 3`, `initialBackoff: 0.05s` (như lab J42) cho `UNAVAILABLE` và deadline 300 ms; server lần nào cũng trả `UNAVAILABLE` sau 200 ms. Server nhận bao nhiêu lần gọi, và client nhận mã lỗi nào?
 7. **Phát biểu sai:** "Exception ở server gRPC không bao giờ lộ ra ngoài vì client chỉ thấy `UNKNOWN`". Sửa lại.
 8. **Đổi một dữ kiện:** trong lab J42, field `id` của `OrderBroken` đổi từ `string` sang `int32` (cùng kiểu dây varint với `int64`). Kết quả đọc dữ liệu cũ khác gì?
 
@@ -264,7 +264,7 @@ Việc hay đặt ở interceptor: xác thực, ghi log, đo thời gian ([Obser
     3. `optional int64 discount = N;` (hoặc wrapper `google.protobuf.Int64Value`). Lab J42: `optional` cho `hasCoupon()` phân biệt `""` với "không gửi"; scalar thường thì 0 và "không gửi" giống nhau đến từng byte.
     4. Timeout là "chờ tối đa X kể từ bây giờ", mỗi chặng tự đặt. Deadline là một mốc thời gian chung; grpc-java truyền phần còn lại qua `grpc-timeout`. Lab J42: A có 1.000 ms, B thấy còn 999 ms. C sẽ thấy ít hơn nữa, và cả chuỗi dừng cùng lúc.
     5. Server biết lời gọi đã bị hủy (`isCancelled()` = true) nhưng `Thread.sleep` không kiểm tra điều đó. gRPC không dừng code của bạn; nó chỉ báo. Code phải tự kiểm hoặc đăng ký listener hủy.
-    6. Server nhận 2 lần: lần 1 kết thúc ở 200 ms; lần 2 bắt đầu sau backoff và bị cắt khi tổng deadline 300 ms hết, trước khi có lần 3. Client nhận `DEADLINE_EXCEEDED`, không phải `UNAVAILABLE`. (Suy luận từ quy tắc mọi lần thử dùng chung một deadline trong [Retry](https://grpc.io/docs/guides/retry/); lab J42 chưa chạy ca này.)
+    6. Server nhận 2 lần: lần 1 kết thúc ở 200 ms; grpc-java chờ một khoảng ngẫu nhiên tới `initialBackoff` (tối đa 50 ms), nên lần 2 bắt đầu khoảng 200–250 ms và bị cắt khi tổng deadline 300 ms hết, trước khi có lần 3. Nếu `initialBackoff` từ 0,1 s trở lên, lần 2 có thể không kịp bắt đầu. Client nhận `DEADLINE_EXCEEDED`, không phải `UNAVAILABLE`. (Suy luận từ quy tắc mọi lần thử dùng chung một deadline trong [Retry](https://grpc.io/docs/guides/retry/); lab J42 chưa chạy ca này.)
     7. Client chỉ thấy `UNKNOWN: Application error processing RPC`, nhưng message đầy đủ của exception được ghi vào log của server ở mức `SEVERE` (lab J42). Ai đọc được log là đọc được message. Không đưa dữ liệu nhạy cảm vào message của exception, và ánh xạ exception sang status rõ ràng.
     8. Kiểu dây của `int32` là varint, giống `int64`, nên parser đọc được và `id = 42` khi giá trị nằm trong khoảng `int32`; không còn field lạ. Giá trị vượt `int32` bị cắt bớt bit cao mà không báo lỗi. (Suy luận từ bảng kiểu dây trong [Encoding](https://protobuf.dev/programming-guides/encoding/); lab J42 chỉ chạy biến thể `string`.)
 

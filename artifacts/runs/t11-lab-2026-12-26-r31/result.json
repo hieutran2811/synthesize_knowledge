@@ -1,0 +1,1002 @@
+{
+ "environment": {
+  "date": "2026-12-26T09:52:13+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+   "ghcr.io/graalvm/native-image-community:21": "sha256:faed0fd6809b138254bdd6c7046e56894f4d9566ecbc7b0952aab43e65e16e0e",
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "rabbitmq:4.4.2": "sha256:adbc4978c0a963c7318bae4ba862473c9ed50d0383c647d27ee22de5af5e13e8"
+  },
+  "java_version": {
+   "eclipse-temurin:21-jdk": [
+    "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+   ],
+   "eclipse-temurin:11-jdk": [
+    "openjdk version \"11.0.33.1\" 2026-11-17",
+    "OpenJDK Runtime Environment Temurin-11.0.33.1+1 (build 11.0.33.1+1)",
+    "OpenJDK 64-Bit Server VM Temurin-11.0.33.1+1 (build 11.0.33.1+1, mixed mode, sharing)"
+   ],
+   "maven:3.9-eclipse-temurin-21": [
+    "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode, sharing)"
+   ]
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J29": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && cd /lab && javac -nowarn -d /tmp/c DispatchLab.java && java -cp /tmp/c DispatchLab && for rep in 1 2 3; do for k in 1 2 3 4; do for kind in iface abstract; do java -cp /tmp/c DispatchLab dispatch $k $kind; done; done; done; for k in 1 2 3 4; do echo \"@@inline|$k\"; java -XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining -cp /tmp/c DispatchLab dispatch $k iface | grep -F '::area' | sed 's/^ *//' | sort -u; done",
+    "exit": 0,
+    "stdout": "overload|static_type_object=Object|null_arg=String|int_to_long_or_Integer=long|int_to_Object_or_varargs=Object\nfields|field_via_parent_ref=parent|field_via_child_ref=child|method_via_parent_ref=child\nstatic|who_via_parent_ref=Parent.who|private_called_from_parent=Parent.secret\nctor|child_field_seen_in_overridden_init=items=null|after_ctor=items=[]\nbridge|copy_methods_in_child=2|bridge_returns=Parent\ndispatch|kind=iface|types=1|ns_per_call_x100=68|sink=150\ndispatch|kind=abstract|types=1|ns_per_call_x100=63|sink=150\ndispatch|kind=iface|types=2|ns_per_call_x100=73|sink=750\ndispatch|kind=abstract|types=2|ns_per_call_x100=74|sink=750\ndispatch|kind=iface|types=3|ns_per_call_x100=177|sink=615\ndispatch|kind=abstract|types=3|ns_per_call_x100=168|sink=615\ndispatch|kind=iface|types=4|ns_per_call_x100=181|sink=95\ndispatch|kind=abstract|types=4|ns_per_call_x100=157|sink=95\ndispatch|kind=iface|types=1|ns_per_call_x100=71|sink=150\ndispatch|kind=abstract|types=1|ns_per_call_x100=69|sink=150\ndispatch|kind=iface|types=2|ns_per_call_x100=75|sink=750\ndispatch|kind=abstract|types=2|ns_per_call_x100=73|sink=750\ndispatch|kind=iface|types=3|ns_per_call_x100=178|sink=615\ndispatch|kind=abstract|types=3|ns_per_call_x100=160|sink=615\ndispatch|kind=iface|types=4|ns_per_call_x100=173|sink=95\ndispatch|kind=abstract|types=4|ns_per_call_x100=159|sink=95\ndispatch|kind=iface|types=1|ns_per_call_x100=71|sink=150\ndispatch|kind=abstract|types=1|ns_per_call_x100=64|sink=150\ndispatch|kind=iface|types=2|ns_per_call_x100=75|sink=750\ndispatch|kind=abstract|types=2|ns_per_call_x100=71|sink=750\ndispatch|kind=iface|types=3|ns_per_call_x100=166|sink=615\ndispatch|kind=abstract|types=3|ns_per_call_x100=160|sink=615\ndispatch|kind=iface|types=4|ns_per_call_x100=173|sink=95\ndispatch|kind=abstract|types=4|ns_per_call_x100=158|sink=95\n@@inline|1\n@ 27   DispatchLab$Sq::area (10 bytes)   inline\n@ 27   DispatchLab$Sq::area (10 bytes)   inline (hot)\n@@inline|2\n@ 27   DispatchLab$Ci::area (14 bytes)   inline (hot)\n@ 27   DispatchLab$Shape::area (0 bytes)   no static binding\n@ 27   DispatchLab$Sq::area (10 bytes)   inline (hot)\n@@inline|3\n@ 27   DispatchLab$Shape::area (0 bytes)   no static binding\n@ 27   DispatchLab$Shape::area (0 bytes)   virtual call\n@@inline|4\n@ 27   DispatchLab$Shape::area (0 bytes)   no static binding\n@ 27   DispatchLab$Shape::area (0 bytes)   virtual call\n",
+    "stderr": ""
+   },
+   "overload": {
+    "static_type_object": "Object",
+    "null_arg": "String",
+    "int_to_long_or_Integer": "long",
+    "int_to_Object_or_varargs": "Object"
+   },
+   "fields": {
+    "field_via_parent_ref": "parent",
+    "field_via_child_ref": "child",
+    "method_via_parent_ref": "child"
+   },
+   "static": {
+    "who_via_parent_ref": "Parent.who",
+    "private_called_from_parent": "Parent.secret"
+   },
+   "ctor": {
+    "child_field_seen_in_overridden_init": "items=null",
+    "after_ctor": "items=[]"
+   },
+   "bridge": {
+    "copy_methods_in_child": 2,
+    "bridge_returns": "Parent"
+   },
+   "dispatch_rows": [
+    {
+     "kind": "iface",
+     "types": 1,
+     "ns_per_call_x100": 68,
+     "sink": 150
+    },
+    {
+     "kind": "abstract",
+     "types": 1,
+     "ns_per_call_x100": 63,
+     "sink": 150
+    },
+    {
+     "kind": "iface",
+     "types": 2,
+     "ns_per_call_x100": 73,
+     "sink": 750
+    },
+    {
+     "kind": "abstract",
+     "types": 2,
+     "ns_per_call_x100": 74,
+     "sink": 750
+    },
+    {
+     "kind": "iface",
+     "types": 3,
+     "ns_per_call_x100": 177,
+     "sink": 615
+    },
+    {
+     "kind": "abstract",
+     "types": 3,
+     "ns_per_call_x100": 168,
+     "sink": 615
+    },
+    {
+     "kind": "iface",
+     "types": 4,
+     "ns_per_call_x100": 181,
+     "sink": 95
+    },
+    {
+     "kind": "abstract",
+     "types": 4,
+     "ns_per_call_x100": 157,
+     "sink": 95
+    },
+    {
+     "kind": "iface",
+     "types": 1,
+     "ns_per_call_x100": 71,
+     "sink": 150
+    },
+    {
+     "kind": "abstract",
+     "types": 1,
+     "ns_per_call_x100": 69,
+     "sink": 150
+    },
+    {
+     "kind": "iface",
+     "types": 2,
+     "ns_per_call_x100": 75,
+     "sink": 750
+    },
+    {
+     "kind": "abstract",
+     "types": 2,
+     "ns_per_call_x100": 73,
+     "sink": 750
+    },
+    {
+     "kind": "iface",
+     "types": 3,
+     "ns_per_call_x100": 178,
+     "sink": 615
+    },
+    {
+     "kind": "abstract",
+     "types": 3,
+     "ns_per_call_x100": 160,
+     "sink": 615
+    },
+    {
+     "kind": "iface",
+     "types": 4,
+     "ns_per_call_x100": 173,
+     "sink": 95
+    },
+    {
+     "kind": "abstract",
+     "types": 4,
+     "ns_per_call_x100": 159,
+     "sink": 95
+    },
+    {
+     "kind": "iface",
+     "types": 1,
+     "ns_per_call_x100": 71,
+     "sink": 150
+    },
+    {
+     "kind": "abstract",
+     "types": 1,
+     "ns_per_call_x100": 64,
+     "sink": 150
+    },
+    {
+     "kind": "iface",
+     "types": 2,
+     "ns_per_call_x100": 75,
+     "sink": 750
+    },
+    {
+     "kind": "abstract",
+     "types": 2,
+     "ns_per_call_x100": 71,
+     "sink": 750
+    },
+    {
+     "kind": "iface",
+     "types": 3,
+     "ns_per_call_x100": 166,
+     "sink": 615
+    },
+    {
+     "kind": "abstract",
+     "types": 3,
+     "ns_per_call_x100": 160,
+     "sink": 615
+    },
+    {
+     "kind": "iface",
+     "types": 4,
+     "ns_per_call_x100": 173,
+     "sink": 95
+    },
+    {
+     "kind": "abstract",
+     "types": 4,
+     "ns_per_call_x100": 158,
+     "sink": 95
+    }
+   ],
+   "median_ns_per_call": {
+    "iface_1": 0.71,
+    "iface_2": 0.75,
+    "iface_3": 1.77,
+    "iface_4": 1.73,
+    "abstract_1": 0.64,
+    "abstract_2": 0.73,
+    "abstract_3": 1.6,
+    "abstract_4": 1.58
+   },
+   "inline_lines": {
+    "1": [
+     "@ 27   DispatchLab$Sq::area (10 bytes)   inline",
+     "@ 27   DispatchLab$Sq::area (10 bytes)   inline (hot)"
+    ],
+    "2": [
+     "@ 27   DispatchLab$Ci::area (14 bytes)   inline (hot)",
+     "@ 27   DispatchLab$Shape::area (0 bytes)   no static binding",
+     "@ 27   DispatchLab$Sq::area (10 bytes)   inline (hot)"
+    ],
+    "3": [
+     "@ 27   DispatchLab$Shape::area (0 bytes)   no static binding",
+     "@ 27   DispatchLab$Shape::area (0 bytes)   virtual call"
+    ],
+    "4": [
+     "@ 27   DispatchLab$Shape::area (0 bytes)   no static binding",
+     "@ 27   DispatchLab$Shape::area (0 bytes)   virtual call"
+    ]
+   },
+   "type_profile_flags": {
+    "jdk21": {
+     "TypeProfileMajorReceiverPercent": 90,
+     "TypeProfileWidth": 2,
+     "raw": [
+      "intx TypeProfileMajorReceiverPercent          = 90                                     {C2 product} {default}",
+      "     intx TypeProfileWidth                         = 2                                         {product} {default}"
+     ]
+    },
+    "jdk11": {
+     "TypeProfileMajorReceiverPercent": 90,
+     "TypeProfileWidth": 2,
+     "raw": [
+      "intx TypeProfileMajorReceiverPercent          = 90                                     {C2 product} {default}",
+      "     intx TypeProfileWidth                         = 2                                         {product} {default}"
+     ]
+    }
+   },
+   "checks": {
+    "type_profile_width_2_major_90_on_21_and_11": true,
+    "overload_chosen_by_static_type": true,
+    "null_picks_most_specific_overload": true,
+    "widening_beats_boxing_and_boxing_beats_varargs": true,
+    "fields_are_not_overridden": true,
+    "static_methods_bound_by_static_type": true,
+    "private_methods_not_overridden": true,
+    "override_called_from_super_constructor_sees_unset_fields": true,
+    "covariant_return_adds_bridge": true,
+    "one_receiver_inlined": true,
+    "two_receivers_both_inlined": true,
+    "three_or_more_receivers_virtual_call": true,
+    "megamorphic_slower_than_monomorphic": true
+   },
+   "claim": "Overloads, fields and static methods are chosen by javac; overrides per receiver at run time; C2 inlines 1-2 receiver classes and makes a virtual call beyond that"
+  },
+  "J33": {
+   "lab": {
+    "javac11": {
+     "exit": 0,
+     "fields": {
+      "UsesOuter": "[this$0(synthetic)]",
+      "IgnoresOuter": "[this$0(synthetic)]",
+      "SerializableIgnores": "[this$0(synthetic)]",
+      "SerialWithUid": "[serialVersionUID, this$0(synthetic)]",
+      "StaticNested": "[]",
+      "anonymous_ignoring": "[this$0(synthetic)]",
+      "anonymous_capturing": "[val$name(synthetic), this$0(synthetic)]"
+     },
+     "this": {
+      "in_lambda": "InnerLeakLab",
+      "in_anonymous": "InnerLeakLab$3"
+     },
+     "leak": {
+      "uses_outer": "retained",
+      "ignores_outer": "retained",
+      "serializable_ignores_outer": "retained",
+      "static_nested": "collected",
+      "anonymous_ignoring": "retained",
+      "lambda_ignoring": "collected",
+      "lambda_using": "retained"
+     },
+     "classes": [
+      "InnerLeakLab$1.class",
+      "InnerLeakLab$2.class",
+      "InnerLeakLab$3.class",
+      "InnerLeakLab$IgnoresOuter.class",
+      "InnerLeakLab$SerialWithUid.class",
+      "InnerLeakLab$SerializableIgnores.class",
+      "InnerLeakLab$StaticNested.class",
+      "InnerLeakLab$UsesOuter.class",
+      "InnerLeakLab.class"
+     ],
+     "stderr": ""
+    },
+    "javac21": {
+     "exit": 0,
+     "fields": {
+      "UsesOuter": "[this$0(synthetic)]",
+      "IgnoresOuter": "[]",
+      "SerializableIgnores": "[this$0(synthetic)]",
+      "SerialWithUid": "[serialVersionUID, this$0(synthetic)]",
+      "StaticNested": "[]",
+      "anonymous_ignoring": "[]",
+      "anonymous_capturing": "[val$name(synthetic)]"
+     },
+     "this": {
+      "in_lambda": "InnerLeakLab",
+      "in_anonymous": "InnerLeakLab$3"
+     },
+     "leak": {
+      "uses_outer": "retained",
+      "ignores_outer": "collected",
+      "serializable_ignores_outer": "retained",
+      "static_nested": "collected",
+      "anonymous_ignoring": "collected",
+      "lambda_ignoring": "collected",
+      "lambda_using": "retained"
+     },
+     "classes": [
+      "InnerLeakLab$1.class",
+      "InnerLeakLab$2.class",
+      "InnerLeakLab$3.class",
+      "InnerLeakLab$IgnoresOuter.class",
+      "InnerLeakLab$SerialWithUid.class",
+      "InnerLeakLab$SerializableIgnores.class",
+      "InnerLeakLab$StaticNested.class",
+      "InnerLeakLab$UsesOuter.class",
+      "InnerLeakLab.class"
+     ],
+     "stderr": ""
+    },
+    "javac21_release11": {
+     "exit": 0,
+     "fields": {
+      "UsesOuter": "[this$0(synthetic)]",
+      "IgnoresOuter": "[this$0(synthetic)]",
+      "SerializableIgnores": "[this$0(synthetic)]",
+      "SerialWithUid": "[serialVersionUID, this$0(synthetic)]",
+      "StaticNested": "[]",
+      "anonymous_ignoring": "[this$0(synthetic)]",
+      "anonymous_capturing": "[val$name(synthetic), this$0(synthetic)]"
+     },
+     "this": {
+      "in_lambda": "InnerLeakLab",
+      "in_anonymous": "InnerLeakLab$3"
+     },
+     "leak": {
+      "uses_outer": "retained",
+      "ignores_outer": "retained",
+      "serializable_ignores_outer": "retained",
+      "static_nested": "collected",
+      "anonymous_ignoring": "retained",
+      "lambda_ignoring": "collected",
+      "lambda_using": "retained"
+     },
+     "classes": [
+      "InnerLeakLab$1.class",
+      "InnerLeakLab$2.class",
+      "InnerLeakLab$3.class",
+      "InnerLeakLab$IgnoresOuter.class",
+      "InnerLeakLab$SerialWithUid.class",
+      "InnerLeakLab$SerializableIgnores.class",
+      "InnerLeakLab$StaticNested.class",
+      "InnerLeakLab$UsesOuter.class",
+      "InnerLeakLab.class"
+     ],
+     "stderr": ""
+    },
+    "javac21_release17": {
+     "exit": 0,
+     "fields": {
+      "UsesOuter": "[this$0(synthetic)]",
+      "IgnoresOuter": "[this$0(synthetic)]",
+      "SerializableIgnores": "[this$0(synthetic)]",
+      "SerialWithUid": "[serialVersionUID, this$0(synthetic)]",
+      "StaticNested": "[]",
+      "anonymous_ignoring": "[this$0(synthetic)]",
+      "anonymous_capturing": "[val$name(synthetic), this$0(synthetic)]"
+     },
+     "this": {
+      "in_lambda": "InnerLeakLab",
+      "in_anonymous": "InnerLeakLab$3"
+     },
+     "leak": {
+      "uses_outer": "retained",
+      "ignores_outer": "retained",
+      "serializable_ignores_outer": "retained",
+      "static_nested": "collected",
+      "anonymous_ignoring": "retained",
+      "lambda_ignoring": "collected",
+      "lambda_using": "retained"
+     },
+     "classes": [
+      "InnerLeakLab$1.class",
+      "InnerLeakLab$2.class",
+      "InnerLeakLab$3.class",
+      "InnerLeakLab$IgnoresOuter.class",
+      "InnerLeakLab$SerialWithUid.class",
+      "InnerLeakLab$SerializableIgnores.class",
+      "InnerLeakLab$StaticNested.class",
+      "InnerLeakLab$UsesOuter.class",
+      "InnerLeakLab.class"
+     ],
+     "stderr": ""
+    },
+    "javac21_release18": {
+     "exit": 0,
+     "fields": {
+      "UsesOuter": "[this$0(synthetic)]",
+      "IgnoresOuter": "[]",
+      "SerializableIgnores": "[this$0(synthetic)]",
+      "SerialWithUid": "[serialVersionUID, this$0(synthetic)]",
+      "StaticNested": "[]",
+      "anonymous_ignoring": "[]",
+      "anonymous_capturing": "[val$name(synthetic)]"
+     },
+     "this": {
+      "in_lambda": "InnerLeakLab",
+      "in_anonymous": "InnerLeakLab$3"
+     },
+     "leak": {
+      "uses_outer": "retained",
+      "ignores_outer": "collected",
+      "serializable_ignores_outer": "retained",
+      "static_nested": "collected",
+      "anonymous_ignoring": "collected",
+      "lambda_ignoring": "collected",
+      "lambda_using": "retained"
+     },
+     "classes": [
+      "InnerLeakLab$1.class",
+      "InnerLeakLab$2.class",
+      "InnerLeakLab$3.class",
+      "InnerLeakLab$IgnoresOuter.class",
+      "InnerLeakLab$SerialWithUid.class",
+      "InnerLeakLab$SerializableIgnores.class",
+      "InnerLeakLab$StaticNested.class",
+      "InnerLeakLab$UsesOuter.class",
+      "InnerLeakLab.class"
+     ],
+     "stderr": ""
+    }
+   },
+   "nest": {
+    "run": {
+     "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/nest:/nest:ro eclipse-temurin:21-jdk sh -c mkdir -p /tmp/n8 /tmp/n21 && cd /nest && javac --release 8 -d /tmp/n8 NestAccess.java 2>/dev/null; javac -d /tmp/n21 NestAccess.java && echo \"access|release8=$(javap -p /tmp/n8/NestAccess.class | grep -cF 'access$')|release21=$(javap -p /tmp/n21/NestAccess.class | grep -cF 'access$')\" && javap -v /tmp/n21/NestAccess.class | grep -A1 '^NestMembers' && java -cp /tmp/n21 NestAccess",
+     "exit": 0,
+     "stdout": "access|release8=1|release21=0\nNestMembers:\n  NestAccess$Inner\nnest|peek=42\n",
+     "stderr": ""
+    },
+    "access_methods": {
+     "release8": 1,
+     "release21": 0
+    }
+   },
+   "checks": {
+    "inner_class_using_outer_has_this0": true,
+    "javac11_adds_unused_this0": true,
+    "javac21_omits_unused_this0": true,
+    "anonymous_capture_is_val_field": true,
+    "using_outer_retains_it_on_both": true,
+    "unused_outer_retained_javac11_collected_javac21": true,
+    "serializable_inner_keeps_unused_this0_on_javac21": true,
+    "javac21_release11_keeps_unused_this0": true,
+    "omission_starts_at_release_18": true,
+    "serializable_with_uid_still_keeps_this0": true,
+    "static_nested_never_retains": true,
+    "lambda_retains_only_when_using_this": true,
+    "this_in_lambda_is_outer": true,
+    "lambdas_have_no_class_file": true,
+    "release8_has_access_methods_release21_none": true
+   },
+   "claim": "Inner classes hold a hidden reference to the outer object when they use it (javac 11: always); nestmates removed access$ methods"
+  },
+  "J36": {
+   "build": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/dataapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J36; java -cp \"$CP\" lab.JsonLab; echo @@J37; java -cp \"$CP\" lab.ValidationLab 2>/tmp/j37.err; echo @@J37ERR; cat /tmp/j37.err",
+    "exit": 0,
+    "stderr": "",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "unknown_property|j2=UnrecognizedPropertyException|j3=Item[id:1, name:a]\nrecord_roundtrip|j2=Item[id:7, name:b]|j3=Item[id:7, name:b]\nmissing_primitive|j2=0|j3=0\nnull_primitive|j2=0|j3=MismatchedInputException\njava_time_plain|j2=InvalidDefinitionException|j3={\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}\njava_time_module|j2={\"day\":[2026,12,26],\"at\":1798246923.000000000}|j3={\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}\nfloat_into_object|j2=Double|j3=Double\nbigdecimal_scale|j2={\"amount\":1.10}|j3={\"amount\":1.10}\nbig_long|j2={\"id\":9007199254740993}|j3={\"id\":9007199254740993}\npoly_known|j2=Card[last4:4242]|j3=Card[last4:4242]\npoly_unknown|j2=InvalidTypeIdException|j3=InvalidTypeIdException\npoly_written|j2={\"type\":\"card\",\"last4\":\"1111\"}|j3={\"type\":\"card\",\"last4\":\"1111\"}\nenum_write|j2=\"PAID\"|j3=\"paid-status\"\nenum_read_name|j2=paid-status|j3=InvalidFormatException\nproperty_order|j2={\"zeta\":1,\"alpha\":2}|j3={\"alpha\":2,\"zeta\":1}\ntrailing_tokens|j2=Item[id:1, name:a]|j3=MismatchedInputException\nboot3_like_unknown_property|j2=Item[id:1, name:a]|j3=Item[id:1, name:a]\nboot3_like_dates|j2={\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}|j3={\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}\nboot3_like_null_primitive|j2=0|j3=MismatchedInputException\nlimits|j2_number=1000|j3_number=1000|j2_string=20000000|j3_string=100000000|j2_depth=1000|j3_depth=500|j2_document=-1|j3_document=-1\nnumber_1001_digits|j2=StreamConstraintsException|j3=StreamConstraintsException\nnesting_1001|j2=StreamConstraintsException|j3=StreamConstraintsException\nnesting_501|j2=1|j3=StreamConstraintsException\nmapper_reuse|round=0|j2_shared_us_x10=16|j2_new_each_us_x10=276|j3_shared_us_x10=26|j3_new_each_us_x10=475\nmapper_reuse|round=1|j2_shared_us_x10=1|j2_new_each_us_x10=118|j3_shared_us_x10=10|j3_new_each_us_x10=214\nmapper_reuse|round=2|j2_shared_us_x10=1|j2_new_each_us_x10=101|j3_shared_us_x10=8|j3_new_each_us_x10=173\n",
+   "rows": {
+    "unknown_property": {
+     "j2": "UnrecognizedPropertyException",
+     "j3": "Item[id:1, name:a]"
+    },
+    "record_roundtrip": {
+     "j2": "Item[id:7, name:b]",
+     "j3": "Item[id:7, name:b]"
+    },
+    "missing_primitive": {
+     "j2": 0,
+     "j3": 0
+    },
+    "null_primitive": {
+     "j2": 0,
+     "j3": "MismatchedInputException"
+    },
+    "java_time_plain": {
+     "j2": "InvalidDefinitionException",
+     "j3": "{\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}"
+    },
+    "java_time_module": {
+     "j2": "{\"day\":[2026,12,26],\"at\":1798246923.000000000}",
+     "j3": "{\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}"
+    },
+    "float_into_object": {
+     "j2": "Double",
+     "j3": "Double"
+    },
+    "bigdecimal_scale": {
+     "j2": "{\"amount\":1.10}",
+     "j3": "{\"amount\":1.10}"
+    },
+    "big_long": {
+     "j2": "{\"id\":9007199254740993}",
+     "j3": "{\"id\":9007199254740993}"
+    },
+    "poly_known": {
+     "j2": "Card[last4:4242]",
+     "j3": "Card[last4:4242]"
+    },
+    "poly_unknown": {
+     "j2": "InvalidTypeIdException",
+     "j3": "InvalidTypeIdException"
+    },
+    "poly_written": {
+     "j2": "{\"type\":\"card\",\"last4\":\"1111\"}",
+     "j3": "{\"type\":\"card\",\"last4\":\"1111\"}"
+    },
+    "number_1001_digits": {
+     "j2": "StreamConstraintsException",
+     "j3": "StreamConstraintsException"
+    },
+    "nesting_1001": {
+     "j2": "StreamConstraintsException",
+     "j3": "StreamConstraintsException"
+    },
+    "nesting_501": {
+     "j2": 1,
+     "j3": "StreamConstraintsException"
+    },
+    "enum_write": {
+     "j2": "\"PAID\"",
+     "j3": "\"paid-status\""
+    },
+    "enum_read_name": {
+     "j2": "paid-status",
+     "j3": "InvalidFormatException"
+    },
+    "property_order": {
+     "j2": "{\"zeta\":1,\"alpha\":2}",
+     "j3": "{\"alpha\":2,\"zeta\":1}"
+    },
+    "trailing_tokens": {
+     "j2": "Item[id:1, name:a]",
+     "j3": "MismatchedInputException"
+    },
+    "boot3_like_unknown_property": {
+     "j2": "Item[id:1, name:a]",
+     "j3": "Item[id:1, name:a]"
+    },
+    "boot3_like_dates": {
+     "j2": "{\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}",
+     "j3": "{\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}"
+    },
+    "boot3_like_null_primitive": {
+     "j2": 0,
+     "j3": "MismatchedInputException"
+    }
+   },
+   "limits": {
+    "j2_number": 1000,
+    "j3_number": 1000,
+    "j2_string": 20000000,
+    "j3_string": 100000000,
+    "j2_depth": 1000,
+    "j3_depth": 500,
+    "j2_document": -1,
+    "j3_document": -1
+   },
+   "mapper_reuse": [
+    {
+     "round": 0,
+     "j2_shared_us_x10": 16,
+     "j2_new_each_us_x10": 276,
+     "j3_shared_us_x10": 26,
+     "j3_new_each_us_x10": 475
+    },
+    {
+     "round": 1,
+     "j2_shared_us_x10": 1,
+     "j2_new_each_us_x10": 118,
+     "j3_shared_us_x10": 10,
+     "j3_new_each_us_x10": 214
+    },
+    {
+     "round": 2,
+     "j2_shared_us_x10": 1,
+     "j2_new_each_us_x10": 101,
+     "j3_shared_us_x10": 8,
+     "j3_new_each_us_x10": 173
+    }
+   ],
+   "checks": {
+    "j2_fails_on_unknown_property_j3_ignores": true,
+    "j2_null_into_primitive_is_zero_j3_fails": true,
+    "missing_primitive_is_zero_on_both": true,
+    "j2_needs_module_for_java_time": true,
+    "j2_module_writes_arrays_and_numbers_j3_iso": true,
+    "untyped_floats_become_double": true,
+    "bigdecimal_keeps_scale": true,
+    "unknown_type_id_rejected": true,
+    "number_length_limit_1000": true,
+    "j3_lower_depth_higher_string_limit": true,
+    "depth_501_ok_on_j2_rejected_on_j3": true,
+    "j3_enums_use_toString": false,
+    "j3_sorts_properties": true,
+    "j3_fails_on_trailing_tokens": true,
+    "boot3_like_mapper_already_ignores_unknown_and_writes_iso": true,
+    "boot3_like_null_primitive_still_zero_j3_fails": true,
+    "new_mapper_per_call_at_least_10x_slower": true
+   },
+   "claim": "Jackson 3 changed defaults (unknown properties, null primitives, java.time, limits); mappers must be shared"
+  },
+  "J38": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/modules:/m:ro eclipse-temurin:21-jdk sh -c cd /m && javac -d /tmp/mods --module-source-path src --module lab.api,lab.impl,lab.app && java -p /tmp/mods -m lab.app/lab.app.Main; echo @@peek; javac -d /tmp/pk -p /tmp/mods --module-source-path fail --module lab.peek 2>&1 | grep -m1 error; echo @@dup; javac -nowarn -d /tmp/dm --module-source-path dup --module lab.dup1,lab.dup2 >/dev/null 2>&1; javac -d /tmp/db -p /tmp/dm --module-source-path dup --module lab.both 2>&1 | grep -m1 error; mkdir -p /tmp/u && javac -d /tmp/u plain/Uses.java && echo @@duprun && java -p /tmp/dm --add-modules lab.dup1,lab.dup2 -cp /tmp/u Uses 2>&1 | head -3; echo @@jdeps; jdeps --print-module-deps /tmp/u; echo @@jlink; jlink -p /tmp/mods --add-modules lab.app,lab.impl --output /tmp/img --strip-debug --no-header-files --no-man-pages && jlink --add-modules java.base --output /tmp/base --strip-debug --no-header-files --no-man-pages && echo \"sizes|app_image_mb=$(du -sm /tmp/img | cut -f1)|base_image_mb=$(du -sm /tmp/base | cut -f1)|jdk_mb=$(du -sm $JAVA_HOME | cut -f1)|image_modules=$(/tmp/img/bin/java --list-modules | wc -l)|jdk_jmods=$(ls $JAVA_HOME/jmods | wc -l)\" && echo @@imgrun && /tmp/img/bin/java -m lab.app/lab.app.Main",
+    "exit": 0,
+    "stdout": "module|greeting=hello An|reflect_internal=IllegalAccessException|app_module=lab.app|modules_in_layer=48\n@@peek\nfail/lab.peek/lab/peek/Peek.java:3: error: package lab.api.internal is not visible\n@@dup\ndup/lab.both/module-info.java:2: error: module lab.both reads package lab.shared from both lab.dup1 and lab.dup2\n@@duprun\nError occurred during initialization of boot layer\njava.lang.LayerInstantiationException: Package lab.shared in both module lab.dup2 and module lab.dup1\n@@jdeps\njava.base,java.net.http,java.sql\n@@jlink\nsizes|app_image_mb=53|base_image_mb=53|jdk_mb=295|image_modules=4|jdk_jmods=69\n@@imgrun\nmodule|greeting=hello An|reflect_internal=IllegalAccessException|app_module=lab.app|modules_in_layer=4\n",
+    "stderr": ""
+   },
+   "module": {
+    "greeting": "hello An",
+    "reflect_internal": "IllegalAccessException",
+    "app_module": "lab.app",
+    "modules_in_layer": 48
+   },
+   "peek_error": "fail/lab.peek/lab/peek/Peek.java:3: error: package lab.api.internal is not visible",
+   "split_package_javac": "dup/lab.both/module-info.java:2: error: module lab.both reads package lab.shared from both lab.dup1 and lab.dup2",
+   "split_package_runtime": "Error occurred during initialization of boot layer\njava.lang.LayerInstantiationException: Package lab.shared in both module lab.dup2 and module lab.dup1",
+   "jdeps": "java.base,java.net.http,java.sql",
+   "sizes": {
+    "app_image_mb": 53,
+    "base_image_mb": 53,
+    "jdk_mb": 295,
+    "image_modules": 4,
+    "jdk_jmods": 69
+   },
+   "image_run": {
+    "greeting": "hello An",
+    "reflect_internal": "IllegalAccessException",
+    "app_module": "lab.app",
+    "modules_in_layer": 4
+   },
+   "checks": {
+    "service_found_without_compile_time_dependency": true,
+    "reflection_into_non_exported_package_denied": true,
+    "javac_rejects_non_exported_package": true,
+    "javac_rejects_split_package": true,
+    "runtime_rejects_split_package": true,
+    "jdeps_lists_needed_modules": true,
+    "jlink_image_much_smaller_than_jdk": true,
+    "jlink_image_runs_with_four_modules": true,
+    "jdk_jmods_counted": true
+   },
+   "claim": "Modules turn package visibility and missing/duplicate packages into compile/start-up errors; jlink ships only needed modules"
+  },
+  "J41": {
+   "jdk21": {
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && echo @@nodelay; java -Dsun.net.httpserver.nodelay=true -cp /tmp/c HttpLab; echo @@nagle; java -cp /tmp/c HttpLab",
+    "exit": 0,
+    "stdout": "@@nodelay\njava_version=21.0.13.1 server_nodelay=true\nhttpclient_autocloseable=true\nshared_sequential requests=20 connections=1 ms=70 version=HTTP_1_1 h2c_upgrade_requests=20 default_version=HTTP_2 connect_timeout_set=false redirect=NEVER first6_ms=52,1,0,1,0,1\nclient_per_request requests=20 connections=20 ms=83\nconcurrent_50 connections=50 server_peak_inflight=50 ms=358\nredirect default_status=302 normal_status=200\nread_timeout none_waited_ms=3001 with_500ms=HttpTimeoutException after_ms=501\nconnect_timeout fillers_connected=2 none=still_waiting after_ms=4000 with_1s=HttpConnectTimeoutException after_ms=1003\nrequest_timeout_on_connect exception=HttpConnectTimeoutException after_ms=1000\nhttpurlconnection connect_timeout_ms=0 read_timeout_ms=0\n@@nagle\njava_version=21.0.13.1 server_nodelay=false\nhttpclient_autocloseable=true\nshared_sequential requests=20 connections=1 ms=1009 version=HTTP_1_1 h2c_upgrade_requests=20 default_version=HTTP_2 connect_timeout_set=false redirect=NEVER first6_ms=55,54,50,49,50,49\nclient_per_request requests=20 connections=20 ms=82\nconcurrent_50 connections=50 server_peak_inflight=50 ms=378\nredirect default_status=302 normal_status=200\nread_timeout none_waited_ms=3001 with_500ms=HttpTimeoutException after_ms=500\nconnect_timeout fillers_connected=2 none=still_waiting after_ms=4000 with_1s=HttpConnectTimeoutException after_ms=1000\nrequest_timeout_on_connect exception=HttpConnectTimeoutException after_ms=1001\nhttpurlconnection connect_timeout_ms=0 read_timeout_ms=0\n",
+    "stderr": "Note: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\n"
+   },
+   "jdk11": {
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro eclipse-temurin:11-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c /lab/HttpLab.java && java -Dsun.net.httpserver.nodelay=true -cp /tmp/c HttpLab",
+    "exit": 0,
+    "stdout": "java_version=11.0.33.1 server_nodelay=true\nhttpclient_autocloseable=false\nshared_sequential requests=20 connections=1 ms=112 version=HTTP_1_1 h2c_upgrade_requests=20 default_version=HTTP_2 connect_timeout_set=false redirect=NEVER first6_ms=85,2,2,1,1,1\nclient_per_request requests=20 connections=20 ms=121\nconcurrent_50 connections=50 server_peak_inflight=50 ms=361\nredirect default_status=302 normal_status=200\nread_timeout none_waited_ms=3001 with_500ms=HttpTimeoutException after_ms=502\nconnect_timeout fillers_connected=2 none=still_waiting after_ms=4001 with_1s=HttpConnectTimeoutException after_ms=1003\nrequest_timeout_on_connect exception=HttpConnectTimeoutException after_ms=1002\nhttpurlconnection connect_timeout_ms=0 read_timeout_ms=0\n",
+    "stderr": ""
+   },
+   "jdk21_nodelay": {
+    "java_version=": {},
+    "shared_sequential": {
+     "requests": 20,
+     "connections": 1,
+     "ms": 70,
+     "version": "HTTP_1_1",
+     "h2c_upgrade_requests": 20,
+     "default_version": "HTTP_2",
+     "connect_timeout_set": "false",
+     "redirect": "NEVER",
+     "first6_ms": "52,1,0,1,0,1"
+    },
+    "client_per_request": {
+     "requests": 20,
+     "connections": 20,
+     "ms": 83
+    },
+    "concurrent_50": {
+     "connections": 50,
+     "server_peak_inflight": 50,
+     "ms": 358
+    },
+    "redirect": {
+     "default_status": 302,
+     "normal_status": 200
+    },
+    "read_timeout": {
+     "none_waited_ms": 3001,
+     "with_500ms": "HttpTimeoutException",
+     "after_ms": 501
+    },
+    "connect_timeout": {
+     "fillers_connected": 2,
+     "none": "still_waiting",
+     "after_ms": 4000,
+     "with_1s": "HttpConnectTimeoutException",
+     "after_ms_2": 1003
+    },
+    "request_timeout_on_connect": {
+     "exception": "HttpConnectTimeoutException",
+     "after_ms": 1000
+    },
+    "httpurlconnection": {
+     "connect_timeout_ms": 0,
+     "read_timeout_ms": 0
+    },
+    "autocloseable": true
+   },
+   "jdk21_nagle": {
+    "java_version=": {},
+    "shared_sequential": {
+     "requests": 20,
+     "connections": 1,
+     "ms": 1009,
+     "version": "HTTP_1_1",
+     "h2c_upgrade_requests": 20,
+     "default_version": "HTTP_2",
+     "connect_timeout_set": "false",
+     "redirect": "NEVER",
+     "first6_ms": "55,54,50,49,50,49"
+    },
+    "client_per_request": {
+     "requests": 20,
+     "connections": 20,
+     "ms": 82
+    },
+    "concurrent_50": {
+     "connections": 50,
+     "server_peak_inflight": 50,
+     "ms": 378
+    },
+    "redirect": {
+     "default_status": 302,
+     "normal_status": 200
+    },
+    "read_timeout": {
+     "none_waited_ms": 3001,
+     "with_500ms": "HttpTimeoutException",
+     "after_ms": 500
+    },
+    "connect_timeout": {
+     "fillers_connected": 2,
+     "none": "still_waiting",
+     "after_ms": 4000,
+     "with_1s": "HttpConnectTimeoutException",
+     "after_ms_2": 1000
+    },
+    "request_timeout_on_connect": {
+     "exception": "HttpConnectTimeoutException",
+     "after_ms": 1001
+    },
+    "httpurlconnection": {
+     "connect_timeout_ms": 0,
+     "read_timeout_ms": 0
+    },
+    "autocloseable": true
+   },
+   "jdk11_nodelay": {
+    "java_version=": {},
+    "shared_sequential": {
+     "requests": 20,
+     "connections": 1,
+     "ms": 112,
+     "version": "HTTP_1_1",
+     "h2c_upgrade_requests": 20,
+     "default_version": "HTTP_2",
+     "connect_timeout_set": "false",
+     "redirect": "NEVER",
+     "first6_ms": "85,2,2,1,1,1"
+    },
+    "client_per_request": {
+     "requests": 20,
+     "connections": 20,
+     "ms": 121
+    },
+    "concurrent_50": {
+     "connections": 50,
+     "server_peak_inflight": 50,
+     "ms": 361
+    },
+    "redirect": {
+     "default_status": 302,
+     "normal_status": 200
+    },
+    "read_timeout": {
+     "none_waited_ms": 3001,
+     "with_500ms": "HttpTimeoutException",
+     "after_ms": 502
+    },
+    "connect_timeout": {
+     "fillers_connected": 2,
+     "none": "still_waiting",
+     "after_ms": 4001,
+     "with_1s": "HttpConnectTimeoutException",
+     "after_ms_2": 1003
+    },
+    "request_timeout_on_connect": {
+     "exception": "HttpConnectTimeoutException",
+     "after_ms": 1002
+    },
+    "httpurlconnection": {
+     "connect_timeout_ms": 0,
+     "read_timeout_ms": 0
+    },
+    "autocloseable": false
+   },
+   "checks": {
+    "jdk21_defaults_as_documented": true,
+    "jdk11_same_defaults": true,
+    "close_only_on_21": true,
+    "nagle_on_server_adds_tens_of_ms_per_kept_alive_request": true,
+    "with_nodelay_kept_alive_requests_take_a_few_ms": true
+   },
+   "claim": "HttpClient has no connect or request timeout and no per-host connection cap by default; redirects are not followed"
+  },
+  "J44": {
+   "build": {
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/c3app:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J42; java -cp \"$CP\" lab.GrpcLab 2>/tmp/j42.err; echo @@J42ERR; grep -E 'SEVERE|IllegalStateException' /tmp/j42.err | head -4; echo @@J44; java -Xmx1g -cp \"$CP\" lab.ObsLab; echo @@J45; java -cp \"$CP\" lab.ReactiveLab; echo @@J49; java -Dorg.slf4j.simpleLogger.defaultLogLevel=warn -cp \"$CP\" lab.PatternsLab 2>/dev/null",
+    "exit": 0,
+    "stderr": "",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "prometheus_names http_server_requests_seconds_count{status=\"200\",uri=\"/orders\"}=1 | http_server_requests_seconds_sum{status=\"200\",uri=\"/orders\"}=0.025 | http_server_requests_seconds_max{status=\"200\",uri=\"/orders\"}=0.025\ncardinality distinct_user_tags=100000 meters=100000 heap_mb=63 scrape_kb=3309\ncardinality_capped meters=100 scrape_kb=3\npercentiles instance_a_p95_ms=10.0 instance_b_p95_ms=973.1 average_of_p95_ms=491.5 true_combined_p95_ms=1006.1 summed_buckets_p95_upper_ms=1073.7 buckets=60\ntag_key_mismatch second_registration=registered jobs_total_lines_in_scrape=2 meters=2\notel_default_sampler ParentBased{root:AlwaysOnSampler,remoteParentSampled:AlwaysOnSampler,remoteParentNotSampled:AlwaysOffSampler,localParentSampled:AlwaysOnSampler,localParentNotSampled:AlwaysOffSampler}\ntraceparent 00-306897bdc37b230e798b4b6344e0f9e3-16bb309968ad9bd7-03 parent_trace=306897bdc37b230e798b4b6344e0f9e3\notel_context completable_future=new_trace plain_executor=new_trace same_thread=same_trace virtual_thread=new_trace wrapped_executor=same_trace\nsampling ratio=0.1 roots=10000 sampled_roots=1011 exported_spans=2022 children_of_unsampled=8989 of_which_sampled=0\n",
+   "checks": {
+    "timer_becomes_seconds_count_sum_max": true,
+    "one_meter_per_tag_value": true,
+    "average_of_p95_far_from_true_p95": true,
+    "summed_buckets_recover_p95": true,
+    "different_tag_keys_accepted_in_1_18": true,
+    "default_sampler_parent_based_always_on": true,
+    "traceparent_carries_trace_id": true,
+    "context_lost_across_plain_executor": true,
+    "context_kept_with_task_wrapping": true,
+    "ratio_sampler_near_10_percent": true,
+    "children_follow_unsampled_parent": true
+   },
+   "claim": "every tag value is a time series; client-side percentiles cannot be averaged; OTel context does not cross threads unless wrapped"
+  },
+  "J47": {
+   "jdk21": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c StructuralLab",
+    "exit": 0,
+    "stdout": "java_version=21.0.13.1\nproxy intercepted_after_place=place intercepted_after_audit=place,audit class=$Proxy0 is_impl=false\nproxy_of_class IllegalArgumentException:StructuralLab$OrderServiceImpl_is_not_an_interface\nflyweight boxes=1000000 cached_range_bytes=792 outside_cache_bytes=16000792 distinct_values=100\nflyweight_long boxes=1000000 cached_range_bytes=792 outside_cache_bytes=24000792\ndecorator_order trim_then_upper_then_tag='[VAT]' tag_then_trim='[  vat ]' compose_runs_argument_first='[vat]'\n",
+    "stderr": "Note: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\n"
+   },
+   "jdk11": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro eclipse-temurin:11-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c /lab/StructuralLab.java && java -cp /tmp/c StructuralLab",
+    "exit": 0,
+    "stdout": "java_version=11.0.33.1\nproxy intercepted_after_place=place intercepted_after_audit=place,audit class=$Proxy0 is_impl=false\nproxy_of_class IllegalArgumentException:StructuralLab$OrderServiceImpl_is_not_an_interface\nflyweight boxes=1000000 cached_range_bytes=816 outside_cache_bytes=16000816 distinct_values=100\nflyweight_long boxes=1000000 cached_range_bytes=816 outside_cache_bytes=24000816\ndecorator_order trim_then_upper_then_tag='[VAT]' tag_then_trim='[  vat ]' compose_runs_argument_first='[vat]'\n",
+    "stderr": ""
+   },
+   "view21": {
+    "proxy": {
+     "intercepted_after_place": "place",
+     "intercepted_after_audit": "place,audit",
+     "class": "$Proxy0",
+     "is_impl": "false"
+    },
+    "proxy_of_class": {},
+    "flyweight": {
+     "boxes": 1000000,
+     "cached_range_bytes": 792,
+     "outside_cache_bytes": 16000792,
+     "distinct_values": 100
+    },
+    "decorator_order": {
+     "trim_then_upper_then_tag": "'[VAT]'",
+     "tag_then_trim": "'[",
+     "compose_runs_argument_first": "'[vat]'"
+    },
+    "flyweight_long": {
+     "boxes": 1000000,
+     "cached_range_bytes": 792,
+     "outside_cache_bytes": 24000792
+    },
+    "ok": true
+   },
+   "view11": {
+    "proxy": {
+     "intercepted_after_place": "place",
+     "intercepted_after_audit": "place,audit",
+     "class": "$Proxy0",
+     "is_impl": "false"
+    },
+    "proxy_of_class": {},
+    "flyweight": {
+     "boxes": 1000000,
+     "cached_range_bytes": 816,
+     "outside_cache_bytes": 16000816,
+     "distinct_values": 100
+    },
+    "decorator_order": {
+     "trim_then_upper_then_tag": "'[VAT]'",
+     "tag_then_trim": "'[",
+     "compose_runs_argument_first": "'[vat]'"
+    },
+    "flyweight_long": {
+     "boxes": 1000000,
+     "cached_range_bytes": 816,
+     "outside_cache_bytes": 24000816
+    },
+    "ok": true
+   },
+   "checks": {
+    "jdk21_as_documented": true,
+    "jdk11_same": true,
+    "self_invocation_not_intercepted": true
+   },
+   "claim": "a proxy only sees calls that go through it; JDK proxies need interfaces; Integer.valueOf caches -128..127"
+  },
+  "J50": {
+   "run": {
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c AntiLab",
+    "exit": 0,
+    "stdout": "wrong_lock round=1 expected=4000000 new_object_each_time=3925206 boxed_integer_field=2678910 synchronized_method_per_instance=2766424 one_shared_lock=4000000\nwrong_lock round=2 expected=4000000 new_object_each_time=1514781 boxed_integer_field=2671431 synchronized_method_per_instance=2985853 one_shared_lock=4000000\nwrong_lock round=3 expected=4000000 new_object_each_time=1541037 boxed_integer_field=2635339 synchronized_method_per_instance=2486695 one_shared_lock=4000000\nswallowed NullPointerException cause=null message=Cannot_invoke_\"String.length()\"_because_\"<local3>\"_is_null\n",
+    "stderr": "Note: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\n"
+   },
+   "stdout": "wrong_lock round=1 expected=4000000 new_object_each_time=3925206 boxed_integer_field=2678910 synchronized_method_per_instance=2766424 one_shared_lock=4000000\nwrong_lock round=2 expected=4000000 new_object_each_time=1514781 boxed_integer_field=2671431 synchronized_method_per_instance=2985853 one_shared_lock=4000000\nwrong_lock round=3 expected=4000000 new_object_each_time=1541037 boxed_integer_field=2635339 synchronized_method_per_instance=2486695 one_shared_lock=4000000\nswallowed NullPointerException cause=null message=Cannot_invoke_\"String.length()\"_because_\"<local3>\"_is_null\n",
+   "rounds": [
+    {
+     "round": 1,
+     "expected": 4000000,
+     "new_object_each_time": 3925206,
+     "boxed_integer_field": 2678910,
+     "synchronized_method_per_instance": 2766424,
+     "one_shared_lock": 4000000
+    },
+    {
+     "round": 2,
+     "expected": 4000000,
+     "new_object_each_time": 1514781,
+     "boxed_integer_field": 2671431,
+     "synchronized_method_per_instance": 2985853,
+     "one_shared_lock": 4000000
+    },
+    {
+     "round": 3,
+     "expected": 4000000,
+     "new_object_each_time": 1541037,
+     "boxed_integer_field": 2635339,
+     "synchronized_method_per_instance": 2486695,
+     "one_shared_lock": 4000000
+    }
+   ],
+   "checks": {
+    "three_rounds_recorded": true,
+    "new_object_lock_loses_updates": true,
+    "boxed_field_lock_loses_updates": true,
+    "per_instance_synchronized_loses_updates": true,
+    "one_shared_lock_is_exact": true,
+    "swallowed_exception_leaves_npe_without_cause": true
+   },
+   "claim": "synchronized protects nothing unless every thread locks the same object; swallowing turns an I/O error into a cause-less NPE"
+  }
+ }
+}

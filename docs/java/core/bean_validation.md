@@ -250,7 +250,7 @@ Project Maven `dataapp/` (Hibernate Validator 9.1.6.Final, Expressly 6.0.0) đư
 Tự thử thêm (chưa chạy trong lab): câu 6 và câu 8.
 
 !!! note "Java 11 khác gì"
-    Hibernate Validator 9 (Jakarta Validation 3.1) cần Java 17. Dự án Java 11 thường dùng Hibernate Validator 6.x với package `javax.validation` (Spring Boot 2) hoặc 8.0 với `jakarta.validation` (8.0 vẫn chạy Java 11). Các luật ở bài này (bỏ qua `null`, cần `@Valid`, nhóm, constraint cho phần tử collection từ Bean Validation 2.0) giống nhau; chuyển từ `javax.*` sang `jakarta.*` là thay đổi lớn nhất khi nâng cấp. Mặc định tắt EL cho custom violation có từ Hibernate Validator 6.2.
+    Hibernate Validator 9 (Jakarta Validation 3.1) cần Java 17. Dự án Java 11 thường dùng Hibernate Validator 6.x với package `javax.validation` (Spring Boot 2) hoặc 8.0 với `jakarta.validation` (8.0 vẫn chạy Java 11). Các luật ở bài này (bỏ qua `null`, cần `@Valid`, nhóm, constraint cho phần tử collection từ Bean Validation 2.0) giống nhau; chuyển từ `javax.*` sang `jakarta.*` là thay đổi lớn nhất khi nâng cấp. Mặc định tắt EL cho custom violation có từ Hibernate Validator 6.2. Spring Boot 2.4 trở về trước đi kèm Hibernate Validator 6.1 (Boot 2.4.13: 6.1.7.Final), nơi EL trong template của custom violation **vẫn được tính**, nên rủi ro ở §7 (đưa dữ liệu người dùng vào template) còn nguyên; Spring Boot 2.5 trở đi dùng 6.2 trở lên.
 
 <span id="ghi-chu-chu-e-tiep-theo"></span>
 

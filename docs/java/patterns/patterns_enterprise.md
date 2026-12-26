@@ -165,6 +165,9 @@ Hệ quả của dòng in đậm, lab J49 với breaker mặc định và mọi 
 | Lời gọi lỗi thứ 100 | OPEN |
 | Lời gọi tiếp theo | Bị từ chối ngay (`CallNotPermittedException`) |
 
+!!! warning "Dễ nhầm"
+    "Có circuit breaker thì đích hỏng sẽ bị chặn ngay". Với mặc định của Resilience4j 2.4.0, breaker chỉ tính tỷ lệ lỗi khi đã có 100 lời gọi trong cửa sổ: lab J49 thấy 10 lỗi liên tiếp vẫn `CLOSED`, tới lời gọi lỗi thứ 100 mới mở. Breaker mặc định cũng gần như không bao giờ mở vì **chậm** (ngưỡng 60 giây), và retry mặc định thử lại mọi exception. Cấu hình theo lưu lượng thật, đặt ngưỡng chậm theo mục tiêu độ trễ, và luôn kèm timeout.
+
 Một dịch vụ nhận 5 request mỗi phút cho một đích nào đó sẽ cần 20 phút lỗi liên tục trước khi breaker mặc định mở. Cấu hình theo lưu lượng thật: lab J49 với cửa sổ 10, tối thiểu 10, chờ 500 ms, 3 lời gọi thử, cho 10 lời gọi mà 5 lỗi chuyển trạng thái đúng chuỗi `CLOSED → OPEN → HALF_OPEN → CLOSED`. Lời gọi trong lúc OPEN bị từ chối, và lời gọi đầu tiên sau thời gian chờ được cho qua để thử.
 
 Ngưỡng lời gọi chậm mặc định 60 giây nghĩa là breaker mặc định gần như không bao giờ mở vì **chậm**, chỉ vì **lỗi**. Dịch vụ đích treo mà client có timeout dài là đúng kiểu sự cố breaker mặc định không bắt được. Đặt `slowCallDurationThreshold` theo mục tiêu độ trễ thật, và luôn kèm timeout ([Networking & HTTP §5](../core/networking_http.md)).

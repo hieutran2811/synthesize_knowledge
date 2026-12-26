@@ -82,7 +82,7 @@
   {
    "doc": "modern/java_modules.md",
    "claim": "jdeps prints java.base,java.net.http,java.sql; jlink image 53 MB with 4 modules vs JDK 295 MB; 69 jmods in JDK 21",
-   "evidence": "J38 r24"
+   "evidence": "J38 r24; the jmods count is recorded only from r31 (sizes.jdk_jmods), r24 did not record it (review r4 F2)"
   },
   {
    "doc": "modern/graalvm_native.md",

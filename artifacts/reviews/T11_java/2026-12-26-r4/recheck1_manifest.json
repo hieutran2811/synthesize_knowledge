@@ -1,0 +1,189 @@
+{
+  "review": "T11_java wave C r4 recheck 1",
+  "base_head_commit": "7353687a8c901f87ac16147676960efb820220fb",
+  "note": "Uncommitted working tree on top of 7353687. New runs: r31 (J29, J33, J36, J38, J41, J44, J47, J50; J36 failed its enum check because the lab printed toString(), kept) and r32 (J36 after printing name()).",
+  "responses": {
+    "F1": "json_jackson §4: second table (enum toString, property order, trailing tokens) measured in J36 r32; new table separating plain mapper vs Spring Boot 3 -> 4 (Boot 3.5 how-to cited, spring.jackson.use-jackson2-defaults cited); J36 now also builds a Jackson 2 mapper configured per the Boot 3.5 how-to (r32: ignores unknown, ISO dates, null primitive still 0). Dễ nhầm box, §9 bullet, answer 6, diagnosis rows, roadmap mốc 40 and glossary row 'Jackson 3' rewritten. r31 kept: its enum check printed toString().",
+    "F2": "J29 now records -XX:+PrintFlagsFinal TypeProfileWidth/TypeProfileMajorReceiverPercent on JDK 21 and 11 (type_profile_flags, r31, check added; extracted into type_profile_flags() for replay); J38 records jdk_jmods (r31: 69, check added); docs cite r31; GraalVM image size relabelled as an operational note; worklog evidence corrected.",
+    "F3": "messaging §4 bullet and answer 6 rewritten to the per-delivery mechanism (one back-off interval per poll gap), ContainerPausingBackOffHandler / @RetryableTopic for longer delays, labelled inference with the Spring Kafka back-off handler section.",
+    "F4": "J47 now measures Long.valueOf: r31 24,000,792 / 24,000,816 bytes out of cache (24 B), 792 / 816 in cache; table row added; item 8 replaced by an unmeasured -XX:AutoBoxCacheMax variant with inference answer.",
+    "F5": "J41 adds a request-timeout-only case on the blackhole listener: r31 HttpConnectTimeoutException after 1,000 ms (JDK 11: 1,002 ms); §1 table, §4 comment, §5 table row, answer 1 and glossary row now say the request timeout also bounds connect/TLS for a new connection.",
+    "F6": "grpc §6: UNAVAILABLE usually but not always unprocessed, quoting the status-codes guide; retry only idempotent methods or with idempotency keys.",
+    "F7": "reflection §2: -parameters from spring-boot-starter-parent (Maven, cited) / Gradle plugin, not spring-boot-maven-plugin; Spring 6.1 removed LocalVariableTableParameterNameDiscoverer (release notes cited); Q8/answer 8, diagnosis row and Java 11 box updated; build_tools §8 bullet corrected to say BOM import alone gives no -parameters.",
+    "F8": "composition §8.1 and solid §7.1 'Vì sao thiết kế như vậy' tables; antipatterns §14.1 diagnosis table and §15 renamed 'Vì sao thiết kế như vậy: ...'; patterns_enterprise Dễ nhầm box (100-call breaker, 60 s slow threshold, retry every exception).",
+    "F9": "glossary: GAV and Reproducible build traps rewritten to what Build tools §2/§8 explain; Marker interface trap cites Creational §6 for Cloneable.",
+    "F10": "observability: exact p95 1,000 ms by construction, Micrometer estimate 1,006.1; answers 4 and 7 updated; j44 check bounded to 1,000–1,200 ms (r31 J44 passes).",
+    "F11": "reactive: 100,000 queued tasks per backing thread.",
+    "F12": "J33 now compiles with --release 17 and 18 and adds SerialWithUid: r31 release 17 keeps this$0 and retains outer, release 18 omits; SerialWithUid keeps this$0 on javac 21. §3, Dễ nhầm, Java 11 box updated; Q6 and Q8 replaced with unmeasured variants (static-context anonymous class; nested record) with JLS-based inference answers.",
+    "F13": "grpc Q6 states initialBackoff 0.05 s; answer explains the dependence.",
+    "F14": "behavioral §8 and patterns_modern §4 note that the J48 virtual column is not a clean monomorphic measurement (shared method, profile carry-over; J29 uses one JVM per case).",
+    "F15": "J50 now runs three rounds (r31: new Object 3.93M/1.51M/1.54M, boxed 2.68M/2.67M/2.64M, per-instance 2.77M/2.99M/2.49M); Dễ nhầm, §14, §17, glossary row and roadmap row give the 2–62% spread instead of 22–33%.",
+    "F16": "messaging: rebalance sentence qualified (default RangeAssignor eager; CooperativeStickyAssignor incremental; ConsumerConfig 4.4.0 cited); r27 wrong acks check mentioned.",
+    "F17": "reflection §3 table: Spring AOT moved to its own row (separate build step, needs RUNTIME).",
+    "F18": "labels added to solid 1,2,4,7,8; abstraction 1,2,3,5,7; composition 1,3,4,5. Recall-type item 8s replaced with unmeasured variants in encapsulation (--add-opens), composition (read(byte[]) 8 KB), networking (connectionPoolSize=5, answer from ConnectionPool source), nested_classes (nested record), structural (AutoBoxCacheMax).",
+    "F19": "networking: timings presented as one run plus r31 values, called noise-level; answer 8 replaced (see F18).",
+    "F20": "build_tools §4: c3app imports the Boot BOM; dataapp pins the same versions.",
+    "F21": "legacy_anchors_waveC.json sha256 recomputed from the 6eda632 blobs (13 corrected), with a note.",
+    "F22": "serialization §4 and answer 7 use the spec wording (adding classes compatible; moving up/down incompatible).",
+    "F23": "observability: random-trace-id bit marked Level 2; Java 11 box explains Micrometer before 1.13 refuses different tag keys (Boot 2.7.18 -> Micrometer 1.9.17, source cited).",
+    "F24": "bean_validation Java 11 box: Boot 2.4.x ships HV 6.1 (2.4.13: 6.1.7.Final) which evaluates EL in custom violation templates; Boot 2.5+ ships 6.2+."
+  },
+  "files": [
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r31/result.json",
+      "sha256": "185e70ba89331b3c129267b8e2c8684102d41dd70a33308ee041bdace56102ed"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r32/result.json",
+      "sha256": "1dfc1e8b77a3b375c0353f3c455a7e50c1b34093b9fccb2fb790809eb171088f"
+    },
+    {
+      "path": "artifacts/worklogs/T11_java/legacy_anchors_waveC.json",
+      "sha256": "ba8106823cfbbad43120a6de8e2a7dccfe709b587411c680c10e68c119ea9a10"
+    },
+    {
+      "path": "artifacts/worklogs/T11_java/waveC_batch1_claims.json",
+      "sha256": "accfffb0474d363df22e0df758f9a75b39116ee1d9a22fc1e64698bf96821df9"
+    },
+    {
+      "path": "artifacts/worklogs/T11_java/waveC_batch2_claims.json",
+      "sha256": "c4c8f4a94e1efad6107db1fc994852fad036ffae8282dfceb2206ed4061e182f"
+    },
+    {
+      "path": "docs/java/build/build_tools.md",
+      "sha256": "5e9fa392db2819cc172fd56c1a411e981d7e722052ed23e7ae9d2862b8963c1f"
+    },
+    {
+      "path": "docs/java/core/bean_validation.md",
+      "sha256": "0f3aac65ac7d77c4c03e0b8da2fcb1e73de9597aced2de97bc0e5084af9cfae7"
+    },
+    {
+      "path": "docs/java/core/grpc_protobuf.md",
+      "sha256": "43d974e756228a413cf216d9e6d7dd6e0ac9a2383ad2d87d45a56350f5ba405a"
+    },
+    {
+      "path": "docs/java/core/json_jackson.md",
+      "sha256": "173367211dbf1f1947a2c48a3a2cb0d553b10f2e2113cb63fe4fc549216ba570"
+    },
+    {
+      "path": "docs/java/core/messaging.md",
+      "sha256": "0f1db04cee690dede2f1946853b150a2346c27c916a2f29d8ac84e0b09cec803"
+    },
+    {
+      "path": "docs/java/core/nested_classes.md",
+      "sha256": "ab23cdfebfba66c26d4ab86707c00fade08286bc1b5e6926cd113f61bf2bc30a"
+    },
+    {
+      "path": "docs/java/core/networking_http.md",
+      "sha256": "16a00d1b12c6412f45601ebf08d1810ea8f309868dcd6168fe99379de917e890"
+    },
+    {
+      "path": "docs/java/core/observability.md",
+      "sha256": "f05406b46a7144c2c050045f704d25196090ff65f0be7057d035bc0057f0a70f"
+    },
+    {
+      "path": "docs/java/core/reactive.md",
+      "sha256": "a36b81e0e333363f59fa2fdd10ff998b7fdfbdde451996702176f7e9fc1c98ad"
+    },
+    {
+      "path": "docs/java/core/reflection_annotations.md",
+      "sha256": "31a7802d68ff35d9286705b1fa301eabf2efd819c078efa8876817a916380631"
+    },
+    {
+      "path": "docs/java/core/serialization.md",
+      "sha256": "3cac378d2671308dffce9a2e522632f78b358bd249993194d82cb4fd688ee211"
+    },
+    {
+      "path": "docs/java/glossary.md",
+      "sha256": "443befbf9d6d58c855ad2dfebe526fb666ce0074d3a465e2da7ab1f70787f774"
+    },
+    {
+      "path": "docs/java/labs/dataapp/src/main/java/lab/JsonLab.java",
+      "sha256": "9c2feb171e77a03daea9a80e029a2890dc7065ead1ae834bf539f968dfc0bb23"
+    },
+    {
+      "path": "docs/java/labs/java/AntiLab.java",
+      "sha256": "57b5089f729dd515cf684236cf94a3f56e25ec448751fe53466b59a5d28fdaf5"
+    },
+    {
+      "path": "docs/java/labs/java/HttpLab.java",
+      "sha256": "60239df7f1ec8a890555f80f6ad09c12a1e8be8766b9661babdc3bc15c60f356"
+    },
+    {
+      "path": "docs/java/labs/java/StructuralLab.java",
+      "sha256": "949f39f6ea47ba0bd8eb1407caa01f60ebd6b208b737070ff8a859faa6e0f3d8"
+    },
+    {
+      "path": "docs/java/labs/java11/InnerLeakLab.java",
+      "sha256": "c043fde8f74e30b9eb72882ccd8d7127dc5713568d6d0b39b46f7a733d55cb36"
+    },
+    {
+      "path": "docs/java/labs/run_lab.py",
+      "sha256": "38b6724ec76fc43aa084c4fb1d8efe6710515867a0e9da280aadc3deb70c85af"
+    },
+    {
+      "path": "docs/java/modern/graalvm_native.md",
+      "sha256": "7ad8d7fc393d9059a1de695b4288b749146e3fbff5f66b90d9e62f62ba3006bd"
+    },
+    {
+      "path": "docs/java/modern/java_modules.md",
+      "sha256": "3370f02abe2d005a1c430d1fa644b8a146c7d55102106d543fd4e4abe4ba07f3"
+    },
+    {
+      "path": "docs/java/oop/abstraction.md",
+      "sha256": "0c334bd00e2eb7c6a13d2150137b30b79018cc1ff8dd8b6ba265c62121a91456"
+    },
+    {
+      "path": "docs/java/oop/composition.md",
+      "sha256": "3e1a1f822fc41981bc249f082fef2349dfecb10b26e15564c3ad43da66d147fb"
+    },
+    {
+      "path": "docs/java/oop/encapsulation.md",
+      "sha256": "63c99824954b4a92e6d8d618167c082731c7fed01ff68828dd957f792cc8d202"
+    },
+    {
+      "path": "docs/java/oop/polymorphism.md",
+      "sha256": "04f5b9038339d48fd10ffb4f27ea93844391f9043a8d52023941239c224befba"
+    },
+    {
+      "path": "docs/java/oop/solid.md",
+      "sha256": "c6b808cd2082dd635acf95f2af45ece8f7db6627fc8611d7df0ae368b5c5d274"
+    },
+    {
+      "path": "docs/java/patterns/antipatterns.md",
+      "sha256": "8377a47c996fb59c01b5526ff64dfd65ec55cac9e7c5a05b6feab6b970bfacdd"
+    },
+    {
+      "path": "docs/java/patterns/behavioral.md",
+      "sha256": "88f587fa692bdfeb1266078a1880590a2ad5c9a5aee25c58fa3f5a9b9cfe5277"
+    },
+    {
+      "path": "docs/java/patterns/patterns_enterprise.md",
+      "sha256": "32ddae1d64a7f720b8c55da05f2208a7c697697534b93e25659ea5d9df518f6f"
+    },
+    {
+      "path": "docs/java/patterns/patterns_modern_java.md",
+      "sha256": "1a06353d15cd50d765838ff132adf008776e1b0d74dacc4fe12d81ec8e6fe368"
+    },
+    {
+      "path": "docs/java/patterns/structural.md",
+      "sha256": "1543e6044c0e51321b5ec6b577630d6f6629aa08999cd9802844ef4c2892c62b"
+    },
+    {
+      "path": "docs/java/roadmap.md",
+      "sha256": "ce00f011ff58beb21fee54348045f6ae9eab1382b361786411addf725a46e1fb"
+    },
+    {
+      "path": "interactive/java/docs/glossary.html",
+      "sha256": "e91124715e3d6373179f518e7d95a0c552943783c034f2fc5cc14587d0572b15"
+    },
+    {
+      "path": "interactive/java/docs/roadmap.html",
+      "sha256": "8a6003dfd5e971b21cce0319fa22c15afbc2a5cdb2d03aed04f9040cbf25fd25"
+    },
+    {
+      "path": "scripts/tests/test_java_lab.py",
+      "sha256": "f95ead32c23b2b2e5ba1e98fd1a52584d731c2b7d9905ca1ce349ba4233f4322"
+    }
+  ]
+}

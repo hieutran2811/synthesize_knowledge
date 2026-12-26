@@ -2,7 +2,7 @@
 <blockquote>
 <p>Đọc cùng: <a href="#doc-knowledge">Tổng quan</a> · <a href="#doc-roadmap">Roadmap</a>.</p>
 </blockquote>
-<p>Các bảng theo chữ cái chứa thuật ngữ <strong>đã rà soát</strong> cùng các bài đã viết lại: mỗi dòng có nghĩa, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích. Thuật ngữ của các bài chưa viết lại nằm ở <a href="#doc-glossary--thuat-ngu-tu-cac-bai-chua-viet-lai-chua-ra-soat">bảng cuối</a>, giữ nguyên từ bản cũ và <strong>chưa được rà soát</strong> theo chuẩn hiện tại. Các thuật ngữ trỏ tới bài làn sóng B (chặng 2 của <a href="#doc-roadmap">roadmap</a>) đã qua review độc lập r3 (<code>accepted_docs</code>). Các thuật ngữ trỏ tới bài làn sóng C (chặng 3: OOP, enum, lớp lồng, reflection, serialization, Jackson, Bean Validation, module, GraalVM, build tool, HTTP, gRPC, messaging, observability, reactive, design pattern) được thêm ngày 2026-12-26 và <strong>đang chờ review độc lập</strong>.</p>
+<p>Các bảng theo chữ cái chứa thuật ngữ <strong>đã rà soát</strong> cùng các bài đã viết lại: mỗi dòng có nghĩa, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích. Thuật ngữ của các bài chưa viết lại nằm ở <a href="#doc-glossary--thuat-ngu-tu-cac-bai-chua-viet-lai-chua-ra-soat">bảng cuối</a>, giữ nguyên từ bản cũ và <strong>chưa được rà soát</strong> theo chuẩn hiện tại. Các thuật ngữ trỏ tới bài làn sóng B (chặng 2 của <a href="#doc-roadmap">roadmap</a>) đã qua review độc lập r3 (<code>accepted_docs</code>). Các thuật ngữ trỏ tới bài làn sóng C (chặng 3: OOP, enum, lớp lồng, reflection, serialization, Jackson, Bean Validation, module, GraalVM, build tool, HTTP, gRPC, messaging, observability, reactive, design pattern) được thêm ngày 2026-12-26 và đã qua review độc lập r4 (<code>accepted_docs</code>).</p>
 <h2 id="a">A</h2>
 <table>
 <thead>
@@ -318,7 +318,7 @@
 </tr>
 <tr>
 <td><strong>Connect timeout / request timeout</strong></td>
-<td>Connect: chờ bắt tay TCP; request: chờ tới khi có status và header</td>
+<td>Connect: chờ bắt tay TCP; request: từ lúc gửi tới khi có status và header, kể cả kết nối mới</td>
 <td>JDK <code>HttpClient</code> mặc định không có cả hai (lab J41); request timeout không chặn body đến chậm</td>
 <td><span class="ext" title="Có trong repository: docs/java/core/networking_http.md">HTTP §5</span></td>
 </tr>
@@ -665,7 +665,7 @@
 <tr>
 <td><strong>GAV / artifact</strong></td>
 <td>Tọa độ <code>groupId:artifactId:version</code> định danh một artifact Maven</td>
-<td>Đổi groupId (relocation) là hai artifact khác nhau với build tool, dù cùng code</td>
+<td>Hai tọa độ khác nhau là hai artifact khác nhau với build tool, kể cả khi cùng code: mediation không gộp được chúng</td>
 <td><span class="ext" title="Có trong repository: docs/java/build/build_tools.md">Build tools §2</span></td>
 </tr>
 <tr>
@@ -848,7 +848,7 @@
 <tr>
 <td><strong>Jackson 3</strong></td>
 <td>Dòng Jackson mới, package <code>tools.jackson</code>, Spring Boot 4 dùng mặc định</td>
-<td>Field lạ bị bỏ qua, <code>null</code> cho kiểu nguyên thủy báo lỗi, ngày giờ ghi ISO: hai thay đổi đầu không báo gì (lab J36)</td>
+<td>Với mapper trần: field lạ bị bỏ qua và ngày giờ ghi ISO (không báo gì), <code>null</code> cho kiểu nguyên thủy thì báo <code>MismatchedInputException</code>. Với mapper Spring Boot, hai điều đầu đã đúng từ Boot 3; thứ đổi thầm lặng khi lên Boot 4 là enum theo <code>toString</code> và thứ tự property (lab J36)</td>
 <td><span class="ext" title="Có trong repository: docs/java/core/json_jackson.md">Jackson §4</span></td>
 </tr>
 <tr>
@@ -970,7 +970,7 @@
 <tr>
 <td><strong>Lock on the wrong object</strong></td>
 <td>Khóa trên object không phải object chung của mọi thread</td>
-<td>Khóa trên <code>new Object()</code>, <code>Integer</code> bị gán lại hay <code>this</code> của instance khác nhau mất 22–33% lần cộng (lab J50)</td>
+<td>Khóa trên <code>new Object()</code>, <code>Integer</code> bị gán lại hay <code>this</code> của instance khác nhau đều mất lần cộng; số mất đổi nhiều giữa các lần chạy (lab J50, r31: 2–62%)</td>
 <td><span class="ext" title="Có trong repository: docs/java/patterns/antipatterns.md">Anti-patterns §12</span></td>
 </tr>
 <tr>
@@ -1007,7 +1007,7 @@
 <tr>
 <td><strong>Marker interface</strong></td>
 <td>Interface không có method, chỉ đánh dấu một khả năng (<code>Serializable</code>, <code>Cloneable</code>)</td>
-<td><code>Cloneable</code> không khai báo <code>clone()</code>; annotation thường thay được vai trò này</td>
+<td>Nhãn được kiểm lúc chạy (<code>ObjectOutputStream</code> kiểm <code>Serializable</code>); <code>Cloneable</code> thậm chí không khai báo <code>clone()</code> (<span class="ext" title="Có trong repository: docs/java/patterns/creational.md">Creational §6</span>)</td>
 <td><span class="ext" title="Có trong repository: docs/java/oop/abstraction.md">Abstraction §3.2</span></td>
 </tr>
 <tr>
@@ -1419,7 +1419,7 @@
 <tr>
 <td><strong>Reproducible build</strong></td>
 <td>Build lại cùng mã nguồn ra cùng byte</td>
-<td>Phiên bản động (<code>1.+</code>, <code>LATEST</code>) và timestamp trong JAR làm mất tính này</td>
+<td>Cần wrapper ghim phiên bản tool và một nguồn phiên bản duy nhất (BOM, bỏ <code>&lt;version&gt;</code> rải rác), rồi build một lần và dùng cùng artifact cho mọi môi trường</td>
 <td><span class="ext" title="Có trong repository: docs/java/build/build_tools.md">Build tools §8</span></td>
 </tr>
 <tr>

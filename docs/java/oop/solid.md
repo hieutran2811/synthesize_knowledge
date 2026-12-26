@@ -210,6 +210,16 @@ Lợi ích đo được ngay: test `OrderService` bằng một repository trong 
 
 Chi phí lúc chạy của thêm interface gần như bằng 0 khi chỗ gọi chỉ thấy 1–2 lớp (lab J29, [Polymorphism §4](polymorphism.md)). Cái giá thật là **chi phí đọc hiểu**: mỗi lớp trung gian là một bước nhảy khi lần theo code.
 
+### 7.1 Vì sao thiết kế như vậy
+
+| Nguyên tắc | Ràng buộc nó giải | Được gì | Chi phí chuyển sang đâu |
+|---|---|---|---|
+| S | Nhiều nguồn yêu cầu cùng sửa một lớp | Thay đổi khu trú, ít xung đột khi nhiều người cùng sửa | Nhiều lớp nhỏ, phải biết tìm đúng chỗ |
+| O | Thêm loại mới diễn ra thường xuyên | Thêm lớp mới thay vì sửa code đã chạy | Thêm thao tác mới lại đắt; sealed + `switch` đánh đổi theo hướng ngược lại (§3) |
+| L | Bên gọi chỉ biết kiểu cha | Thay lớp con không làm hỏng bên gọi | Hợp đồng phải viết kỹ; JDK chấp nhận vi phạm có chủ ý để giữ một interface `List` (§4.2) |
+| I | Nhiều nhóm người dùng chung một interface | Không ai bị kéo vào method mình không dùng | Nhiều interface hơn để đặt tên và tìm |
+| D | Logic chính bị trói vào hạ tầng | Test bằng bản giả, đổi hạ tầng không sửa nghiệp vụ | Thêm một tầng interface; quá tay thành interface chỉ có một cài đặt (§7) |
+
 ## 8. Bảng chẩn đoán
 
 | Triệu chứng | Nguyên lý | Hướng sửa |
@@ -234,14 +244,14 @@ Chi phí lúc chạy của thêm interface gần như bằng 0 khi chỗ gọi c
 **Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2 · câu 3 → §4 · câu 4 → §3 · câu 5 → §6 · câu 6 → §4, §4.3 · câu 7 → §4.2 · câu 8 → §5, §7.
 
 ??? note "Đáp án"
-    1. "Khi yêu cầu thay đổi, bao nhiêu chỗ phải sửa, và sửa có làm hỏng chỗ khác không?"
-    2. "Một lý do để thay đổi" là một nguồn yêu cầu. `InvoiceService` có ba method đều "nhỏ", nhưng đổi theo ba nguồn (kế toán, marketing, hạ tầng), nên có ba lý do và nên tách.
+    1. "Khi yêu cầu thay đổi, bao nhiêu chỗ phải sửa, và sửa có làm hỏng chỗ khác không?" (Định nghĩa ở §1, không phải số đo.)
+    2. "Một lý do để thay đổi" là một nguồn yêu cầu. `InvoiceService` có ba method đều "nhỏ", nhưng đổi theo ba nguồn (kế toán, marketing, hạ tầng), nên có ba lý do và nên tách. (Lập luận từ §2, không đo.)
     3. javac chỉ kiểm chữ ký; `Square` có đúng chữ ký của `Rectangle` nhưng phá lời hứa "đổi chiều rộng không đổi chiều cao" (lab J30: 16 thay vì 20). Sửa: làm cả hai bất biến (thay kích thước trả object mới), hoặc để hai lớp cùng cài `Shape` chỉ có `area()` thay vì kế thừa nhau.
-    4. Mọi thiết kế làm một hướng thay đổi rẻ và hướng kia đắt: override rẻ cho thêm loại, đắt cho thêm thao tác; sealed `switch` ngược lại. OCP là chọn hướng dự đoán sẽ thay đổi nhiều.
+    4. Mọi thiết kế làm một hướng thay đổi rẻ và hướng kia đắt: override rẻ cho thêm loại, đắt cho thêm thao tác; sealed `switch` ngược lại. OCP là chọn hướng dự đoán sẽ thay đổi nhiều. (Lập luận từ §3, không đo.)
     5. Hướng của phụ thuộc trong mã nguồn: interface thuộc tầng nghiệp vụ, tầng hạ tầng cài theo nó, nên mã nguồn hạ tầng phụ thuộc vào nghiệp vụ, ngược chiều gọi lúc chạy.
     6. Không fail: không còn setter, nên không còn lời hứa "đổi một cạnh không đổi cạnh kia" để phá. `Square` bất biến chỉ hứa những gì nó giữ được (diện tích, hai cạnh bằng nhau), và một `Square` là một hình chữ nhật hợp lệ về mặt giá trị. (Suy luận từ định nghĩa Liskov–Wing; lab chưa chạy bộ test này.)
-    7. `List.of` dựa vào hợp đồng của `Collection`, nơi `add` được ghi là "optional operation" có thể ném `UnsupportedOperationException`. Vì vậy nó không phá lời hứa đã viết; nó dời lỗi sang lúc chạy để đổi lấy một interface `List` duy nhất. Đây là đánh đổi có chủ ý, khác với `Stack`/`Properties`.
-    8. Không: ISP giải quyết việc nhiều nhóm người dùng bị kéo vào method họ không dùng. Một người dùng, một cài đặt thì tách chỉ thêm file (§7, cột "làm quá tay").
+    7. `List.of` dựa vào hợp đồng của `Collection`, nơi `add` được ghi là "optional operation" có thể ném `UnsupportedOperationException`. Vì vậy nó không phá lời hứa đã viết; nó dời lỗi sang lúc chạy để đổi lấy một interface `List` duy nhất. Đây là đánh đổi có chủ ý, khác với `Stack`/`Properties`. (Đọc từ Javadoc `Collection.add`, §4.2; không đo.)
+    8. Không: ISP giải quyết việc nhiều nhóm người dùng bị kéo vào method họ không dùng. Một người dùng, một cài đặt thì tách chỉ thêm file (§7, cột "làm quá tay"). (Lập luận từ §5 và §7, không đo.)
 
 **Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số nguồn yêu cầu, có setter hay bất biến, số người dùng của interface) và dự đoán kết luận thay đổi thế nào trước khi đọc lại bài.
 

@@ -1,0 +1,191 @@
+{
+ "environment": {
+  "date": "2026-12-26T09:54:42+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+   "ghcr.io/graalvm/native-image-community:21": "sha256:faed0fd6809b138254bdd6c7046e56894f4d9566ecbc7b0952aab43e65e16e0e",
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "rabbitmq:4.4.2": "sha256:adbc4978c0a963c7318bae4ba862473c9ed50d0383c647d27ee22de5af5e13e8"
+  },
+  "java_version": {
+   "eclipse-temurin:21-jdk": [
+    "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+   ],
+   "eclipse-temurin:11-jdk": [
+    "openjdk version \"11.0.33.1\" 2026-11-17",
+    "OpenJDK Runtime Environment Temurin-11.0.33.1+1 (build 11.0.33.1+1)",
+    "OpenJDK 64-Bit Server VM Temurin-11.0.33.1+1 (build 11.0.33.1+1, mixed mode, sharing)"
+   ],
+   "maven:3.9-eclipse-temurin-21": [
+    "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode, sharing)"
+   ]
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J36": {
+   "build": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/dataapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J36; java -cp \"$CP\" lab.JsonLab; echo @@J37; java -cp \"$CP\" lab.ValidationLab 2>/tmp/j37.err; echo @@J37ERR; cat /tmp/j37.err",
+    "exit": 0,
+    "stderr": "",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "unknown_property|j2=UnrecognizedPropertyException|j3=Item[id:1, name:a]\nrecord_roundtrip|j2=Item[id:7, name:b]|j3=Item[id:7, name:b]\nmissing_primitive|j2=0|j3=0\nnull_primitive|j2=0|j3=MismatchedInputException\njava_time_plain|j2=InvalidDefinitionException|j3={\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}\njava_time_module|j2={\"day\":[2026,12,26],\"at\":1798246923.000000000}|j3={\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}\nfloat_into_object|j2=Double|j3=Double\nbigdecimal_scale|j2={\"amount\":1.10}|j3={\"amount\":1.10}\nbig_long|j2={\"id\":9007199254740993}|j3={\"id\":9007199254740993}\npoly_known|j2=Card[last4:4242]|j3=Card[last4:4242]\npoly_unknown|j2=InvalidTypeIdException|j3=InvalidTypeIdException\npoly_written|j2={\"type\":\"card\",\"last4\":\"1111\"}|j3={\"type\":\"card\",\"last4\":\"1111\"}\nenum_write|j2=\"PAID\"|j3=\"paid-status\"\nenum_read_name|j2=PAID|j3=InvalidFormatException\nproperty_order|j2={\"zeta\":1,\"alpha\":2}|j3={\"alpha\":2,\"zeta\":1}\ntrailing_tokens|j2=Item[id:1, name:a]|j3=MismatchedInputException\nboot3_like_unknown_property|j2=Item[id:1, name:a]|j3=Item[id:1, name:a]\nboot3_like_dates|j2={\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}|j3={\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}\nboot3_like_null_primitive|j2=0|j3=MismatchedInputException\nlimits|j2_number=1000|j3_number=1000|j2_string=20000000|j3_string=100000000|j2_depth=1000|j3_depth=500|j2_document=-1|j3_document=-1\nnumber_1001_digits|j2=StreamConstraintsException|j3=StreamConstraintsException\nnesting_1001|j2=StreamConstraintsException|j3=StreamConstraintsException\nnesting_501|j2=1|j3=StreamConstraintsException\nmapper_reuse|round=0|j2_shared_us_x10=15|j2_new_each_us_x10=262|j3_shared_us_x10=24|j3_new_each_us_x10=415\nmapper_reuse|round=1|j2_shared_us_x10=1|j2_new_each_us_x10=132|j3_shared_us_x10=6|j3_new_each_us_x10=210\nmapper_reuse|round=2|j2_shared_us_x10=2|j2_new_each_us_x10=128|j3_shared_us_x10=6|j3_new_each_us_x10=177\n",
+   "rows": {
+    "unknown_property": {
+     "j2": "UnrecognizedPropertyException",
+     "j3": "Item[id:1, name:a]"
+    },
+    "record_roundtrip": {
+     "j2": "Item[id:7, name:b]",
+     "j3": "Item[id:7, name:b]"
+    },
+    "missing_primitive": {
+     "j2": 0,
+     "j3": 0
+    },
+    "null_primitive": {
+     "j2": 0,
+     "j3": "MismatchedInputException"
+    },
+    "java_time_plain": {
+     "j2": "InvalidDefinitionException",
+     "j3": "{\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}"
+    },
+    "java_time_module": {
+     "j2": "{\"day\":[2026,12,26],\"at\":1798246923.000000000}",
+     "j3": "{\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}"
+    },
+    "float_into_object": {
+     "j2": "Double",
+     "j3": "Double"
+    },
+    "bigdecimal_scale": {
+     "j2": "{\"amount\":1.10}",
+     "j3": "{\"amount\":1.10}"
+    },
+    "big_long": {
+     "j2": "{\"id\":9007199254740993}",
+     "j3": "{\"id\":9007199254740993}"
+    },
+    "poly_known": {
+     "j2": "Card[last4:4242]",
+     "j3": "Card[last4:4242]"
+    },
+    "poly_unknown": {
+     "j2": "InvalidTypeIdException",
+     "j3": "InvalidTypeIdException"
+    },
+    "poly_written": {
+     "j2": "{\"type\":\"card\",\"last4\":\"1111\"}",
+     "j3": "{\"type\":\"card\",\"last4\":\"1111\"}"
+    },
+    "number_1001_digits": {
+     "j2": "StreamConstraintsException",
+     "j3": "StreamConstraintsException"
+    },
+    "nesting_1001": {
+     "j2": "StreamConstraintsException",
+     "j3": "StreamConstraintsException"
+    },
+    "nesting_501": {
+     "j2": 1,
+     "j3": "StreamConstraintsException"
+    },
+    "enum_write": {
+     "j2": "\"PAID\"",
+     "j3": "\"paid-status\""
+    },
+    "enum_read_name": {
+     "j2": "PAID",
+     "j3": "InvalidFormatException"
+    },
+    "property_order": {
+     "j2": "{\"zeta\":1,\"alpha\":2}",
+     "j3": "{\"alpha\":2,\"zeta\":1}"
+    },
+    "trailing_tokens": {
+     "j2": "Item[id:1, name:a]",
+     "j3": "MismatchedInputException"
+    },
+    "boot3_like_unknown_property": {
+     "j2": "Item[id:1, name:a]",
+     "j3": "Item[id:1, name:a]"
+    },
+    "boot3_like_dates": {
+     "j2": "{\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}",
+     "j3": "{\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}"
+    },
+    "boot3_like_null_primitive": {
+     "j2": 0,
+     "j3": "MismatchedInputException"
+    }
+   },
+   "limits": {
+    "j2_number": 1000,
+    "j3_number": 1000,
+    "j2_string": 20000000,
+    "j3_string": 100000000,
+    "j2_depth": 1000,
+    "j3_depth": 500,
+    "j2_document": -1,
+    "j3_document": -1
+   },
+   "mapper_reuse": [
+    {
+     "round": 0,
+     "j2_shared_us_x10": 15,
+     "j2_new_each_us_x10": 262,
+     "j3_shared_us_x10": 24,
+     "j3_new_each_us_x10": 415
+    },
+    {
+     "round": 1,
+     "j2_shared_us_x10": 1,
+     "j2_new_each_us_x10": 132,
+     "j3_shared_us_x10": 6,
+     "j3_new_each_us_x10": 210
+    },
+    {
+     "round": 2,
+     "j2_shared_us_x10": 2,
+     "j2_new_each_us_x10": 128,
+     "j3_shared_us_x10": 6,
+     "j3_new_each_us_x10": 177
+    }
+   ],
+   "checks": {
+    "j2_fails_on_unknown_property_j3_ignores": true,
+    "j2_null_into_primitive_is_zero_j3_fails": true,
+    "missing_primitive_is_zero_on_both": true,
+    "j2_needs_module_for_java_time": true,
+    "j2_module_writes_arrays_and_numbers_j3_iso": true,
+    "untyped_floats_become_double": true,
+    "bigdecimal_keeps_scale": true,
+    "unknown_type_id_rejected": true,
+    "number_length_limit_1000": true,
+    "j3_lower_depth_higher_string_limit": true,
+    "depth_501_ok_on_j2_rejected_on_j3": true,
+    "j3_enums_use_toString": true,
+    "j3_sorts_properties": true,
+    "j3_fails_on_trailing_tokens": true,
+    "boot3_like_mapper_already_ignores_unknown_and_writes_iso": true,
+    "boot3_like_null_primitive_still_zero_j3_fails": true,
+    "new_mapper_per_call_at_least_10x_slower": true
+   },
+   "claim": "Jackson 3 changed defaults (unknown properties, null primitives, java.time, limits); mappers must be shared"
+  }
+ }
+}

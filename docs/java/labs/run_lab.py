@@ -948,6 +948,17 @@ def run_sh(image, mounts, script, timeout=900, limits=None):
     return {"command": "docker " + " ".join(cmd), "exit": code, "stdout": out, "stderr": err[-4000:]}
 
 
+def type_profile_flags():
+    """TypeProfileWidth / TypeProfileMajorReceiverPercent as -XX:+PrintFlagsFinal prints them on JDK 21 and 11 (separate so tests can replay it)."""
+    flag_cmd = "java -XX:+UnlockDiagnosticVMOptions -XX:+PrintFlagsFinal -version 2>/dev/null | grep -E ' TypeProfile(Width|MajorReceiverPercent) '"
+    flags = {}
+    for tag, image in (("jdk21", JDK21), ("jdk11", JDK11)):
+        fo = docker(["run", "--rm", image, "sh", "-c", flag_cmd])[1]
+        flags[tag] = {m.group(1): int(m.group(2)) for m in re.finditer(r"(TypeProfileWidth|TypeProfileMajorReceiverPercent)\s*=\s*(\d+)", fo)}
+        flags[tag]["raw"] = fo.strip().splitlines()
+    return flags
+
+
 def j29():
     """Dispatch: what javac binds statically and what the JVM binds per receiver; ns per call and C2 inlining for 1-4 receiver classes."""
     script = ("mkdir -p /tmp/c && cd /lab && javac -nowarn -d /tmp/c DispatchLab.java && java -cp /tmp/c DispatchLab && "
@@ -955,6 +966,7 @@ def j29():
               "for k in 1 2 3 4; do echo \"@@inline|$k\"; java -XX:+UnlockDiagnosticVMOptions -XX:+PrintInlining -cp /tmp/c DispatchLab dispatch $k iface "
               "| grep -F '::area' | sed 's/^ *//' | sort -u; done")
     r = run_sh(JDK21, {JAVA_DIR: "/lab"}, script)
+    flags = type_profile_flags()
     out = r["stdout"]
     g = lambda k: (kv_lines(out, k) or [{}])[0]
     ov, fl, st, ct, br = g("overload"), g("fields"), g("static"), g("ctor"), g("bridge")
@@ -973,8 +985,9 @@ def j29():
             inline[cur].append(line.strip())
     decide = lambda k: sorted({("virtual call" if "virtual call" in l else "inline" if "inline" in l else "other") for l in inline.get(k, []) if "no static binding" not in l})
     return {"run": r, "overload": ov, "fields": fl, "static": st, "ctor": ct, "bridge": br, "dispatch_rows": rows, "median_ns_per_call": med,
-            "inline_lines": inline,
+            "inline_lines": inline, "type_profile_flags": flags,
             "checks": {
+                "type_profile_width_2_major_90_on_21_and_11": all(flags[t].get("TypeProfileWidth") == 2 and flags[t].get("TypeProfileMajorReceiverPercent") == 90 for t in flags),
                 "overload_chosen_by_static_type": ov.get("static_type_object") == "Object",
                 "null_picks_most_specific_overload": ov.get("null_arg") == "String",
                 "widening_beats_boxing_and_boxing_beats_varargs": ov.get("int_to_long_or_Integer") == "long" and ov.get("int_to_Object_or_varargs") == "Object",
@@ -1118,7 +1131,8 @@ def j32():
 def j33():
     """Nested classes: hidden this$0/val$ fields and retained outer objects under javac 11 vs 21; access$ methods (--release 8) vs nestmates."""
     lab = {}
-    for image, tag, rel in [(JDK11, "javac11", ""), (JDK21, "javac21", ""), (JDK21, "javac21_release11", "--release 11 ")]:
+    for image, tag, rel in [(JDK11, "javac11", ""), (JDK21, "javac21", ""), (JDK21, "javac21_release11", "--release 11 "),
+                            (JDK21, "javac21_release17", "--release 17 "), (JDK21, "javac21_release18", "--release 18 ")]:
         x = run_sh(image, {JAVA11_DIR: "/lab11"}, f"mkdir -p /tmp/x && cd /lab11 && javac {rel}-d /tmp/x InnerLeakLab.java && java -Xmx256m -cp /tmp/x InnerLeakLab && "
                    "echo '@@classes' && ls /tmp/x | tr '\\n' ' '", 300)
         o = x["stdout"]
@@ -1144,6 +1158,9 @@ def j33():
                 # r22 showed the omission depends on the target release, not on the javac version
                 "javac21_release11_keeps_unused_this0": "this$0" in str(lab["javac21_release11"]["fields"].get("IgnoresOuter"))
                     and lab["javac21_release11"]["leak"].get("ignores_outer") == "retained",
+                "omission_starts_at_release_18": "this$0" in str(lab["javac21_release17"]["fields"].get("IgnoresOuter"))
+                    and lab["javac21_release18"]["fields"].get("IgnoresOuter") == "[]",
+                "serializable_with_uid_still_keeps_this0": "this$0" in str(f21.get("SerialWithUid")),
                 "static_nested_never_retains": l11.get("static_nested") == "collected" and l21.get("static_nested") == "collected",
                 "lambda_retains_only_when_using_this": all(lab[t]["leak"].get("lambda_ignoring") == "collected" and lab[t]["leak"].get("lambda_using") == "retained" for t in lab),
                 "this_in_lambda_is_outer": all(lab[t]["this"].get("in_lambda") == "InnerLeakLab" for t in lab),
@@ -1242,7 +1259,8 @@ def j36():
     out = d["parts"].get("J36", "")
     g = lambda k: (kv_lines(out, k) or [{}])[0]
     keys = ["unknown_property", "record_roundtrip", "missing_primitive", "null_primitive", "java_time_plain", "java_time_module", "float_into_object",
-            "bigdecimal_scale", "big_long", "poly_known", "poly_unknown", "poly_written", "number_1001_digits", "nesting_1001", "nesting_501"]
+            "bigdecimal_scale", "big_long", "poly_known", "poly_unknown", "poly_written", "number_1001_digits", "nesting_1001", "nesting_501",
+            "enum_write", "enum_read_name", "property_order", "trailing_tokens", "boot3_like_unknown_property", "boot3_like_dates", "boot3_like_null_primitive"]
     rows = {k: g(k) for k in keys}
     lim, reuse = g("limits"), kv_lines(out, "mapper_reuse")
     last = reuse[-1] if reuse else {}
@@ -1259,6 +1277,13 @@ def j36():
                 "number_length_limit_1000": lim.get("j2_number") == 1000 and lim.get("j3_number") == 1000 and rows["number_1001_digits"].get("j2") == "StreamConstraintsException",
                 "j3_lower_depth_higher_string_limit": lim.get("j2_depth") == 1000 and lim.get("j3_depth") == 500 and lim.get("j2_string") == 20000000 and lim.get("j3_string") == 100000000,
                 "depth_501_ok_on_j2_rejected_on_j3": rows["nesting_501"].get("j2") == 1 and rows["nesting_501"].get("j3") == "StreamConstraintsException",
+                "j3_enums_use_toString": rows["enum_write"].get("j2") == '"PAID"' and rows["enum_write"].get("j3") == '"paid-status"'
+                    and str(rows["enum_read_name"].get("j2")) == "PAID" and str(rows["enum_read_name"].get("j3")).endswith("Exception"),
+                "j3_sorts_properties": rows["property_order"].get("j2") == '{"zeta":1,"alpha":2}' and rows["property_order"].get("j3") == '{"alpha":2,"zeta":1}',
+                "j3_fails_on_trailing_tokens": str(rows["trailing_tokens"].get("j2", "")).startswith("Item[") and str(rows["trailing_tokens"].get("j3", "")).endswith("Exception"),
+                "boot3_like_mapper_already_ignores_unknown_and_writes_iso": str(rows["boot3_like_unknown_property"].get("j2", "")).startswith("Item[")
+                    and '"2026-12-26"' in str(rows["boot3_like_dates"].get("j2")),
+                "boot3_like_null_primitive_still_zero_j3_fails": rows["boot3_like_null_primitive"].get("j2") == 0 and rows["boot3_like_null_primitive"].get("j3") == "MismatchedInputException",
                 "new_mapper_per_call_at_least_10x_slower": bool(last) and last["j2_new_each_us_x10"] > 10 * max(last["j2_shared_us_x10"], 1)
                     and last["j3_new_each_us_x10"] > 10 * max(last["j3_shared_us_x10"], 1)},
             "claim": "Jackson 3 changed defaults (unknown properties, null primitives, java.time, limits); mappers must be shared"}
@@ -1299,7 +1324,7 @@ def j38():
               "echo @@jdeps; jdeps --print-module-deps /tmp/u; "
               "echo @@jlink; jlink -p /tmp/mods --add-modules lab.app,lab.impl --output /tmp/img --strip-debug --no-header-files --no-man-pages && "
               "jlink --add-modules java.base --output /tmp/base --strip-debug --no-header-files --no-man-pages && "
-              "echo \"sizes|app_image_mb=$(du -sm /tmp/img | cut -f1)|base_image_mb=$(du -sm /tmp/base | cut -f1)|jdk_mb=$(du -sm $JAVA_HOME | cut -f1)|image_modules=$(/tmp/img/bin/java --list-modules | wc -l)\" && "
+              "echo \"sizes|app_image_mb=$(du -sm /tmp/img | cut -f1)|base_image_mb=$(du -sm /tmp/base | cut -f1)|jdk_mb=$(du -sm $JAVA_HOME | cut -f1)|image_modules=$(/tmp/img/bin/java --list-modules | wc -l)|jdk_jmods=$(ls $JAVA_HOME/jmods | wc -l)\" && "
               "echo @@imgrun && /tmp/img/bin/java -m lab.app/lab.app.Main")
     r = run_sh(JDK21, {MODULES_DIR: "/m"}, script, 600)
     out = r["stdout"]
@@ -1318,7 +1343,8 @@ def j38():
                 "runtime_rejects_split_package": "lab.shared" in duprun and ("both" in duprun or "Error" in duprun),
                 "jdeps_lists_needed_modules": jd == "java.base,java.net.http,java.sql",
                 "jlink_image_much_smaller_than_jdk": sizes.get("app_image_mb", 10**6) * 3 < sizes.get("jdk_mb", 0),
-                "jlink_image_runs_with_four_modules": img.get("greeting") == "hello An" and sizes.get("image_modules") == 4},
+                "jlink_image_runs_with_four_modules": img.get("greeting") == "hello An" and sizes.get("image_modules") == 4,
+                "jdk_jmods_counted": sizes.get("jdk_jmods", 0) > 50},
             "claim": "Modules turn package visibility and missing/duplicate packages into compile/start-up errors; jlink ships only needed modules"}
 
 
@@ -1443,7 +1469,7 @@ def j41():
                  "java -Dsun.net.httpserver.nodelay=true -cp /tmp/c HttpLab", limits=["--cpus=4", "--memory=2g"])
     p = sections(r21["stdout"])
     parse = lambda t: {k: first(t, k) for k in ("java_version=", "shared_sequential", "client_per_request", "concurrent_50", "redirect",
-                                                 "read_timeout", "connect_timeout", "httpurlconnection")}
+                                                 "read_timeout", "connect_timeout", "request_timeout_on_connect", "httpurlconnection")}
     def view(text):
         d = parse(text)
         d["autocloseable"] = "httpclient_autocloseable=true" in text
@@ -1460,6 +1486,7 @@ def j41():
                 and d["read_timeout"].get("after_ms", 9999) < 1500
                 and d["connect_timeout"].get("none") == "still_waiting" and d["connect_timeout"].get("with_1s") == "HttpConnectTimeoutException"
                 and d["connect_timeout"].get("after_ms_2", 9999) < 2500
+                and "Timeout" in str(d["request_timeout_on_connect"].get("exception")) and d["request_timeout_on_connect"].get("after_ms", 9999) < 2500
                 and d["httpurlconnection"].get("connect_timeout_ms") == 0 and d["httpurlconnection"].get("read_timeout_ms") == 0)
     return {"jdk21": r21, "jdk11": r11, "jdk21_nodelay": a, "jdk21_nagle": nagle, "jdk11_nodelay": b,
             "checks": {
@@ -1612,7 +1639,7 @@ def j44():
                 "timer_becomes_seconds_count_sum_max": all(x in names for x in ("http_server_requests_seconds_count", "_seconds_sum", "_seconds_max")),
                 "one_meter_per_tag_value": ca.get("meters") == 100000 and cc.get("meters") == 100,
                 "average_of_p95_far_from_true_p95": pc.get("average_of_p95_ms", 0) < 0.6 * pc.get("true_combined_p95_ms", 1),
-                "summed_buckets_recover_p95": pc.get("buckets", 0) > 0 and pc.get("summed_buckets_p95_upper_ms", 0) >= 0.9 * pc.get("true_combined_p95_ms", 1),
+                "summed_buckets_recover_p95": pc.get("buckets", 0) > 0 and 1000 <= pc.get("summed_buckets_p95_upper_ms", 0) <= 1200,   # exact p95 is 1,000 ms by construction
                 "different_tag_keys_accepted_in_1_18": tk.get("second_registration") == "registered" and tk.get("meters") == 2,
                 "default_sampler_parent_based_always_on": "ParentBased{root:AlwaysOnSampler" in sampler,
                 "traceparent_carries_trace_id": bool(m) and m.group(2) == m.group(3),
@@ -1677,11 +1704,12 @@ def j47():
     r21 = run_java(JDK21, "java -cp /tmp/c StructuralLab")
     r11 = run_sh(JDK11, {JAVA_DIR: "/lab"}, "mkdir -p /tmp/c && javac -nowarn -d /tmp/c /lab/StructuralLab.java && java -cp /tmp/c StructuralLab")
     def view(out):
-        px, pc, fw, do = (first(out, k) for k in ("proxy", "proxy_of_class", "flyweight", "decorator_order"))
-        return {"proxy": px, "proxy_of_class": pc, "flyweight": fw, "decorator_order": do,
+        px, pc, fw, do, fl = (first(out, k) for k in ("proxy", "proxy_of_class", "flyweight", "decorator_order", "flyweight_long"))
+        return {"proxy": px, "proxy_of_class": pc, "flyweight": fw, "decorator_order": do, "flyweight_long": fl,
                 "ok": px.get("intercepted_after_place") == "place" and px.get("intercepted_after_audit") == "place,audit" and px.get("is_impl") == "false"
                       and "is_not_an_interface" in out and fw.get("cached_range_bytes", 10**9) < 10_000 and fw.get("outside_cache_bytes", 0) >= 15_000_000
-                      and "trim_then_upper_then_tag='[VAT]'" in out and "tag_then_trim='[  vat ]'" in out}
+                      and "trim_then_upper_then_tag='[VAT]'" in out and "tag_then_trim='[  vat ]'" in out
+                      and fl.get("cached_range_bytes", 10**9) < 10_000 and 23_000_000 <= fl.get("outside_cache_bytes", 0) <= 25_000_000}
     a, b = view(r21["stdout"]), view(r11["stdout"])
     return {"jdk21": r21, "jdk11": r11, "view21": a, "view11": b,
             "checks": {"jdk21_as_documented": a["ok"], "jdk11_same": b["ok"],
@@ -1729,14 +1757,16 @@ def j50():
     """Anti-patterns: locking on the wrong object; an exception swallowed into null."""
     r = run_java(JDK21, "java -cp /tmp/c AntiLab", limits=["--cpus=4", "--memory=2g"])
     out = r["stdout"]
-    wl = first(out, "wrong_lock")
+    rounds = kv_space(out, "wrong_lock") or [{}]
     sw = next((l for l in out.splitlines() if l.startswith("swallowed ")), "")
-    return {"run": r, "stdout": out,
+    loses = lambda key: all(0 < w.get(key, 0) < w.get("expected", 0) for w in rounds)
+    return {"run": r, "stdout": out, "rounds": rounds,
             "checks": {
-                "new_object_lock_loses_updates": 0 < wl.get("new_object_each_time", 0) < wl.get("expected", 0),
-                "boxed_field_lock_loses_updates": 0 < wl.get("boxed_integer_field", 0) < wl.get("expected", 0),
-                "per_instance_synchronized_loses_updates": 0 < wl.get("synchronized_method_per_instance", 0) < wl.get("expected", 0),
-                "one_shared_lock_is_exact": wl.get("one_shared_lock") == wl.get("expected") == 4_000_000,
+                "three_rounds_recorded": len(rounds) == 3,
+                "new_object_lock_loses_updates": loses("new_object_each_time"),
+                "boxed_field_lock_loses_updates": loses("boxed_integer_field"),
+                "per_instance_synchronized_loses_updates": loses("synchronized_method_per_instance"),
+                "one_shared_lock_is_exact": all(w.get("one_shared_lock") == w.get("expected") == 4_000_000 for w in rounds),
                 "swallowed_exception_leaves_npe_without_cause": "NullPointerException cause=null" in sw},
             "claim": "synchronized protects nothing unless every thread locks the same object; swallowing turns an I/O error into a cause-less NPE"}
 

@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-26
 last_verified: null
 version_scope: "Micrometer 1.18.1 (registry Prometheus), Micrometer Tracing 1.8.1, OpenTelemetry Java SDK 1.68.0, các bản Spring Boot 4.2.1 quản lý; W3C Trace Context; JDK 21 (Temurin 21.0.12.1 trong image Maven); số đo lab J44; khung \"Java 11 khác gì\""
-source_count: 21
+source_count: 22
 ---
 
 # Observability – Micrometer, Prometheus, OpenTelemetry
@@ -81,7 +81,7 @@ Mỗi tổ hợp giá trị tag khác nhau là **một chuỗi thời gian riên
 !!! warning "Dễ nhầm"
     "Spring tự lo tag `uri` nên không sợ nổ". Spring MVC dùng mẫu đường dẫn đã khai báo, nhưng request không khớp route nào, hay client tự dựng URL có tham số trong path cho `RestClient` mà không dùng biến URI, vẫn có thể sinh nhiều giá trị. Đặt một `MeterFilter` giới hạn cho các metric HTTP là lưới an toàn rẻ.
 
-Lab J44 còn thử đăng ký `jobs` với tag `status`, rồi lại `jobs` với tag `status` và `region`: Micrometer 1.18 với registry Prometheus **chấp nhận cả hai**, và lần scrape có 2 dòng `jobs_total` với bộ nhãn khác nhau. Không có lỗi, nhưng một truy vấn cộng theo `region` sẽ bỏ sót chuỗi không có nhãn đó. Giữ bộ tag của một metric cố định ở mọi chỗ ghi.
+Lab J44 còn thử đăng ký `jobs` với tag `status`, rồi lại `jobs` với tag `status` và `region`: Micrometer 1.18 với registry Prometheus **chấp nhận cả hai** (các bản trước 1.13 thì từ chối lần đăng ký thứ hai, xem khung Java 11), và lần scrape có 2 dòng `jobs_total` với bộ nhãn khác nhau. Không có lỗi, nhưng một truy vấn cộng theo `region` sẽ bỏ sót chuỗi không có nhãn đó. Giữ bộ tag của một metric cố định ở mọi chỗ ghi.
 
 <span id="how-spring-boot-actuator-auto-configuration"></span>
 
@@ -99,7 +99,7 @@ Lab J44: instance A phục vụ 1.000 request mỗi request 10 ms; instance B ph
 | p95 của A (tính trong ứng dụng) | 10,0 ms |
 | p95 của B (tính trong ứng dụng) | 973,1 ms (giá trị gần đúng của thuật toán) |
 | **Trung bình hai p95** (điều dashboard hay làm) | **491,5 ms** |
-| p95 thật của cả 1.100 request | **1.006,1 ms** |
+| p95 của cả 1.100 request | **1.000 ms** (đúng theo cách dựng dữ liệu: 55 request chậm nhất đều 1.000 ms); Micrometer ước lượng 1.006,1 ms |
 | Cộng bucket của hai instance rồi đọc | Bucket có cận trên **1.073,7 ms** |
 
 Trung bình hai p95 cho 491 ms, một con số không có request nào thật sự gặp. 5% request chậm nhất trong cả cụm mất khoảng 1 giây. Percentile **không cộng, không trung bình được**. Chỉ histogram mới gộp được qua nhiều instance, với sai số bằng độ rộng của bucket.
@@ -141,7 +141,7 @@ Trong một JVM, span hiện tại nằm trong `Context` của OpenTelemetry, g�
 
 ```text
 traceparent: 00-abd6ae9582b2e2ef9c33289218510b69-c8cea666c6c134be-03
-             │  │                                │                └ cờ: 01 = đã lấy mẫu, 02 = trace id sinh ngẫu nhiên
+             │  │                                │                └ cờ: 01 = đã lấy mẫu, 02 = trace id sinh ngẫu nhiên (bit này chỉ có ở W3C Trace Context Level 2)
              │  │                                └ span id của span cha (8 byte)
              │  └ trace id (16 byte), trùng với trace id của span trong lab
              └ phiên bản
@@ -263,10 +263,10 @@ Trên Grafana, từ một điểm bất thường trên biểu đồ độ trễ
     1. Metric: có chuyện không và nặng tới đâu. Trace: request này chậm ở chặng nào. Log: chính xác chuyện gì xảy ra. Metric chỉ lưu vài con số cho mỗi chuỗi thời gian, không phụ thuộc số request; trace lưu dữ liệu cho từng request.
     2. `http_server_requests_seconds_count` (số lần), `_sum` (tổng giây), `_max` (lớn nhất trong khoảng gần đây) (lab J44); thêm `_bucket` nếu bật histogram. `sum / count` là thời gian trung bình.
     3. Mỗi giá trị tag là một chuỗi thời gian riêng. Lab J44: 100.000 người dùng thành 100.000 meter, 63 MB heap và 3,3 MB mỗi lần scrape, cho một metric trong một instance. `userId` thuộc về trace hoặc log.
-    4. Percentile không trung bình được. A có 1.000 request nhanh, B có 100 request chậm; 5% chậm nhất của 1.100 request (55 request) đều thuộc B, nên p95 thật là khoảng 1.000 ms (lab J44: 1.006 ms). Trung bình 491 ms không ứng với request nào. Cần cộng bucket histogram rồi mới tính.
+    4. Percentile không trung bình được. A có 1.000 request nhanh, B có 100 request chậm; 5% chậm nhất của 1.100 request (55 request) đều thuộc B, nên p95 thật là đúng 1.000 ms (theo cách dựng dữ liệu; Micrometer ước lượng 1.006 ms ở lab J44). Trung bình 491 ms không ứng với request nào. Cần cộng bucket histogram rồi mới tính.
     5. `Context` của OpenTelemetry gắn với thread. `supplyAsync` chạy trên common pool, không mang context của thread gọi, nên span con không thấy span cha và bắt đầu trace mới (lab J44). Bọc executor bằng `Context.taskWrapping` hoặc dùng agent.
     6. Khoảng 10%. B dùng sampler theo cha: request có cờ "đã lấy mẫu" trong `traceparent` thì B giữ, không có thì B bỏ. Lab J44 cho thấy span con theo cha tuyệt đối (0 trong 9.021). B chỉ tự quyết khi không có `traceparent`. (Suy luận từ cách sampler `ParentBased` hoạt động; lab không chạy hai service.)
-    7. Histogram chỉ biết request rơi vào bucket nào. `histogram_quantile` nội suy trong bucket, nên sai số bằng độ rộng bucket (lab J44: bucket có cận trên 1.073,7 ms cho p95 thật 1.006 ms). Bucket càng thưa, sai số càng lớn.
+    7. Histogram chỉ biết request rơi vào bucket nào. `histogram_quantile` nội suy trong bucket, nên sai số bằng độ rộng bucket (lab J44: bucket có cận trên 1.073,7 ms cho p95 thật 1.000 ms). Bucket càng thưa, sai số càng lớn.
     8. 3 meter thay vì 100.000, scrape chỉ còn vài trăm byte cho metric này. Số meter bằng số tổ hợp tag, không phụ thuộc số lần ghi. (Suy ra từ cơ chế ở §3; lab đo ca 100.000 và ca giới hạn 100.)
 
 **Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện (số giá trị tag, percentile hay histogram, có bọc executor hay không) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
@@ -284,7 +284,7 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 Tự thử thêm (chưa chạy trong lab): câu 6 với hai service thật; Java agent của OpenTelemetry để thấy context tự đi qua executor; một Prometheus server thật scrape ứng dụng có 100.000 chuỗi.
 
 !!! note "Java 11 khác gì"
-    Micrometer 1.x ([README 1.18.1](https://github.com/micrometer-metrics/micrometer/blob/v1.18.1/README.md)) và OpenTelemetry Java SDK ([README 1.68.0](https://github.com/open-telemetry/opentelemetry-java/blob/v1.68.0/README.md)) chạy trên Java 8 trở lên, nên các cơ chế ở trên áp dụng cho Java 11; lab J44 chỉ chạy trên JDK 21. Khác biệt nằm ở Spring: Spring Boot 2.7 (Java 11) dùng Spring Cloud Sleuth cho trace, còn Spring Boot 3 trở đi dùng Micrometer Tracing và Observation API, với cấu hình `management.tracing.*`. Dòng "virtual thread" ở bảng §7 chỉ có trên JDK 21; trên Java 11, mọi executor đều là platform thread và context vẫn mất theo cùng cách.
+    Micrometer 1.x ([README 1.18.1](https://github.com/micrometer-metrics/micrometer/blob/v1.18.1/README.md)) và OpenTelemetry Java SDK ([README 1.68.0](https://github.com/open-telemetry/opentelemetry-java/blob/v1.68.0/README.md)) chạy trên Java 8 trở lên, nên các cơ chế ở trên áp dụng cho Java 11; lab J44 chỉ chạy trên JDK 21. Khác biệt nằm ở Spring: Spring Boot 2.7 (Java 11) dùng Spring Cloud Sleuth cho trace, còn Spring Boot 3 trở đi dùng Micrometer Tracing và Observation API, với cấu hình `management.tracing.*`. Dòng "virtual thread" ở bảng §7 chỉ có trên JDK 21; trên Java 11, mọi executor đều là platform thread và context vẫn mất theo cùng cách. Spring Boot 2.7 đi kèm Micrometer 1.9 (2.7.18: 1.9.17), nơi registry Prometheus **từ chối** meter cùng tên mà khác bộ tag key ("Prometheus requires that all meters with the same name have the same set of tag keys", [mã nguồn 1.9.17](https://github.com/micrometer-metrics/micrometer/blob/v1.9.17/implementations/micrometer-registry-prometheus/src/main/java/io/micrometer/prometheus/PrometheusMeterRegistry.java)); mặc định lỗi này không ném ra, meter thứ hai chỉ không được xuất. Bit "trace id ngẫu nhiên" trong `traceparent` là của W3C Trace Context Level 2; thư viện cũ chỉ đặt bit "đã lấy mẫu".
 
 <span id="ghi-chu-chu-e-tiep-theo"></span>
 

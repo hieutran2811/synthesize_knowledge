@@ -1,0 +1,235 @@
+{
+ "review": "T11_java wave C r4 recheck 1",
+ "reviewer": "independent subagent (same agent as r4)",
+ "date": "2026-12-26",
+ "manifest_check": {
+  "manifest": "artifacts/reviews/T11_java/2026-12-26-r4/recheck1_manifest.json",
+  "files": 39,
+  "sha256_mismatches": 0,
+  "missing": 0,
+  "base": "7353687 plus uncommitted working tree; git status shows exactly the 37 modified files of the manifest plus the untracked runs r31/r32 and the review folder",
+  "note": "Files of the r4 manifest that are not in recheck1_manifest are unchanged (git diff HEAD lists no other path)."
+ },
+ "commands_run": [
+  "python: sha256 of the 39 recheck1_manifest paths",
+  "git diff HEAD -- every changed doc, run_lab.py, HttpLab.java, AntiLab.java, JsonLab.java, worklogs, glossary, roadmap, interactive pages",
+  "python: dump of r31 (J29, J33, J36, J38, J41, J44, J47, J50) and r32 (J36) result.json, checks and new fields",
+  ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+  ".venv/Scripts/python.exe -m mkdocs build --strict -d <scratch>/r4rev/site_rc1",
+  "python -I: legacy anchors (26 files, 697 ids) and baseline sha256 against git show 6eda632; duplicate ids; structure and source_count script; URL status of all 203 unique URLs; interactive/java/docs/index.json vs 6eda632",
+  "curl: Spring Boot v4.2.1 JacksonAutoConfiguration (StandardJsonMapperBuilderCustomizer.customize), Kafka 4.4.0 ConsumerConfig, Micrometer v1.9.17 PrometheusMeterRegistry, spring-boot-dependencies 2.7.18 and 2.4.13 POMs, Spring Boot Maven plugin 'using' page, Spring Framework 6.1 release notes, gRPC status-codes guide",
+  "read: docs/java/core/io_nio.md §3 (lab J24 table) for the new composition item 8"
+ ],
+ "tests": "Ran 120 tests in 9.9 s: OK",
+ "build": "mkdocs build --strict: exit 0, no WARNING lines",
+ "checks_summary": {
+  "structure": "all 26 docs: front matter ok, source_count equals body http(s) count; composition and solid now have 'Vì sao thiết kế như vậy' tables, antipatterns §14.1 diagnosis table and renamed §15, patterns_enterprise a 'Dễ nhầm' box",
+  "anchors": "697/697 legacy wave C ids present in the built site, 0 duplicate ids; all 26 baseline sha256 values now match the 6eda632 blobs (F21 fixed)",
+  "links": "203 unique URLs, all 200 except the two api.example.com placeholders; bugs.openjdk.org 200 without browser user-agent",
+  "course": "interactive/java/docs/index.json identical to 6eda632 (17 docs, 90 popovers); glossary.html and roadmap.html regenerated (15 lines changed); bundle freshness test passes",
+  "runs": "r31: all checks pass except J36 j3_enums_use_toString (lab printed toString(), not name()); kept and described in json_jackson and the roadmap. r32 J36: 17/17 checks pass."
+ },
+ "responses_verified": [
+  {
+   "id": "F1",
+   "status": "fixed",
+   "evidence": "json_jackson §4 now has the r32 table (enum write 'paid-status', enum read InvalidFormatException, property order {alpha,zeta}, trailing tokens MismatchedInputException) and a plain-mapper vs Boot 3 -> 4 table; r32 boot3_like rows show the Boot 3.5-style Jackson 2 mapper already ignores unknown fields and writes \"2026-12-26\" while null primitive stays 0. Reviewer checked Spring Boot v4.2.1 JacksonAutoConfiguration.customize(): Jackson 3 defaults are kept unless spring.jackson.use-jackson2-defaults=true, which calls configureForJackson2() and disables WRITE_DATES_AS_TIMESTAMPS, FAIL_ON_UNKNOWN_PROPERTIES, DEFAULT_VIEW_INCLUSION, so the 'Boot 3 -> 4' column is right. Dễ nhầm box, §9 bullet, diagnosis rows, answer 6, roadmap mốc 40 and glossary row 'Jackson 3' corrected. See N4 for a citation nit."
+  },
+  {
+   "id": "F2",
+   "status": "fixed",
+   "evidence": "r31 J29 type_profile_flags: TypeProfileWidth 2 and TypeProfileMajorReceiverPercent 90 on jdk21 and jdk11 (raw PrintFlagsFinal lines recorded, check type_profile_width_2_major_90_on_21_and_11 true); r31 J38 sizes.jdk_jmods = 69 (check jdk_jmods_counted). Docs cite r31; GraalVM image size relabelled as a docker images note; worklog evidence corrected."
+  },
+  {
+   "id": "F3",
+   "status": "fixed",
+   "evidence": "messaging §4 bullet and answer 6 now state the per-delivery mechanism (one back-off per poll gap; ContainerPausingBackOffHandler / @RetryableTopic for longer single delays), labelled inference with the Spring Kafka back-off handler section. Matches the reference text quoted in r4."
+  },
+  {
+   "id": "F4",
+   "status": "fixed",
+   "evidence": "r31 J47 flyweight_long: 792 / 24,000,792 bytes (JDK 21), 816 / 24,000,816 (JDK 11); matches the reviewer's 24,000,000. New item 8 (-XX:AutoBoxCacheMax=2000) answer is correct: Integer 1000..1099 enter the cache, Long cache is fixed at -128..127."
+  },
+  {
+   "id": "F5",
+   "status": "fixed",
+   "evidence": "r31 J41 request_timeout_on_connect: HttpConnectTimeoutException after 1,000 ms (nagle run 1,001; JDK 11 1,002) with only .timeout(1 s) on a blackholed listener, which also confirms the source reading. §1 table, §4 comment, §5 row, answer 1 and glossary row updated. New item 8 (connectionPoolSize=5) answer matches ConnectionPool.java at jdk-21.0.13+9 (MAX_POOL_SIZE only checked when returning a connection, line ~206)."
+  },
+  {
+   "id": "F6",
+   "status": "fixed",
+   "evidence": "grpc §6 now says UNAVAILABLE is not always unprocessed and quotes the status-codes guide ('not always safe to retry non-idempotent operations', verified); retry only idempotent methods or with idempotency keys."
+  },
+  {
+   "id": "F7",
+   "status": "fixed",
+   "evidence": "reflection §2 cites the Spring Boot Maven plugin 'using' page (verified: the parent provides 'Compilation with -parameters') and the Spring Framework 6.1 release notes (verified: 'LocalVariableTableParameterNameDiscoverer has been removed in 6.1'); Spring AOT moved to its own row; diagnosis row, Q8/answer 8 (Boot 3.2 without parent) and Java 11 box updated; build_tools §8 says BOM import alone gives no -parameters."
+  },
+  {
+   "id": "F8",
+   "status": "fixed",
+   "evidence": "composition §8.1 and solid §7.1 'Vì sao thiết kế như vậy' tables; antipatterns §14.1 diagnosis table and §15 rationale table; patterns_enterprise Dễ nhầm box (100-call minimum, 60 s slow threshold, retry every exception). Structure script finds no missing element in the 26 docs."
+  },
+  {
+   "id": "F9",
+   "status": "fixed",
+   "evidence": "glossary GAV, Reproducible build and Marker interface rows now state traps the linked sections explain (Marker interface cites Creational §6 for Cloneable)."
+  },
+  {
+   "id": "F10",
+   "status": "fixed",
+   "evidence": "observability table and answers 4/7: exact p95 1,000 ms by construction, Micrometer estimate 1,006.1; j44 check bounded to 1,000-1,200 ms; r31 J44 passes."
+  },
+  {
+   "id": "F11",
+   "status": "fixed",
+   "evidence": "reactive §5: 'mỗi thread xếp hàng tối đa 100.000 việc'."
+  },
+  {
+   "id": "F12",
+   "status": "fixed",
+   "evidence": "r31 J33: --release 17 keeps this$0 for IgnoresOuter and anonymous_ignoring and retains the outer object; --release 18 omits it; SerialWithUid keeps this$0 on javac 21 (checks omission_starts_at_release_18 and serializable_with_uid_still_keeps_this0 true). §3, Dễ nhầm and Java 11 box cite Target.optimizeOuterThis(). New Q6 (anonymous class in a static method: no enclosing instance, JLS §15.9.2) and Q8 (nested record is implicitly static, JLS §8.10) answers are correct."
+  },
+  {
+   "id": "F13",
+   "status": "fixed",
+   "evidence": "Q6 now states initialBackoff 0.05 s; answer explains that with initialBackoff >= 0.1 s the second attempt may not start."
+  },
+  {
+   "id": "F14",
+   "status": "fixed",
+   "evidence": "behavioral §8 and patterns_modern_java §4 say the virtual column is not a clean monomorphic measurement (shared method, profile carry-over) and contrast J29's one-JVM-per-case 0.6-0.8 ns."
+  },
+  {
+   "id": "F15",
+   "status": "fixed",
+   "evidence": "r31 J50 three rounds: new Object 3,925,206 / 1,514,781 / 1,541,037; boxed 2,678,910 / 2,671,431 / 2,635,339; per-instance 2,766,424 / 2,985,853 / 2,486,695; shared lock always 4,000,000 (losses 1.9-62.1%). Dễ nhầm, §14, §17, glossary and roadmap give the 2-62% spread and read the result by direction. See N2 for the NPE line."
+  },
+  {
+   "id": "F16",
+   "status": "fixed",
+   "evidence": "messaging rebalance sentence qualified with the default [RangeAssignor, CooperativeStickyAssignor] list (verified in ConsumerConfig 4.4.0 line 479); r27's wrong acks check is now mentioned in §13 and the roadmap."
+  },
+  {
+   "id": "F17",
+   "status": "fixed",
+   "evidence": "reflection §3 table: Spring AOT on its own row ('Bước build riêng', needs RUNTIME)."
+  },
+  {
+   "id": "F18",
+   "status": "partly fixed",
+   "evidence": "Labels added to the listed answers (solid 1, 2, 4, 7, 8; abstraction 1, 2, 3, 5, 7 with correct pointers, e.g. lab J27 does mock a final class; composition 1, 3, 4, 5). Item 8 replaced with unmeasured variants in networking, nested_classes and structural (all correct). Two replacements are not unmeasured: composition's new item 8 was measured by J24 and its answer is wrong (N1, P2); encapsulation's new item 8 (--add-opens) was measured by J31 (N3, P3)."
+  },
+  {
+   "id": "F19",
+   "status": "fixed",
+   "evidence": "networking timings presented as one run with r31 values (70/112 and 83/121 ms) and called noise-level; answer 8 replaced."
+  },
+  {
+   "id": "F20",
+   "status": "fixed",
+   "evidence": "build_tools §4: c3app imports the Boot BOM, dataapp pins the same versions."
+  },
+  {
+   "id": "F21",
+   "status": "fixed",
+   "evidence": "legacy_anchors_waveC.json sha256 now match git show 6eda632 for all 26 files (reviewer recomputed)."
+  },
+  {
+   "id": "F22",
+   "status": "fixed",
+   "evidence": "serialization §4 and answer 7 use the spec wording (adding classes compatible; moving classes up or down incompatible)."
+  },
+  {
+   "id": "F23",
+   "status": "fixed",
+   "evidence": "traceparent flag 02 marked W3C Trace Context Level 2; Java 11 box: Boot 2.7.18 ships Micrometer 1.9.17 (verified in spring-boot-dependencies-2.7.18.pom) whose PrometheusMeterRegistry rejects a different tag-key set (verified, lines 572-599 of v1.9.17)."
+  },
+  {
+   "id": "F24",
+   "status": "fixed",
+   "evidence": "bean_validation Java 11 box: Boot 2.4.13 ships HV 6.1.7.Final (verified in spring-boot-dependencies-2.4.13.pom; 2.7.18 ships 6.2.5.Final), where custom-violation EL is still evaluated."
+  }
+ ],
+ "findings": [
+  {
+   "id": "N1",
+   "severity": "P2",
+   "file": "docs/java/oop/composition.md",
+   "location": "Feynman item 8 and answer 8 (replaced in this round)",
+   "claim": "Item 8: drop BufferedInputStream and read the 4 MB file with read(byte[] buf) of 8 KB on a bare FileInputStream. Answer: 'Nhanh gần bằng bản có buffer ... (Suy luận từ kích thước bộ đệm mặc định của BufferedInputStream; lab J24 chỉ đo đọc từng byte có và không có buffer: khoảng 44 ms so với 755–761 ms.)'",
+   "evidence": "Lab J24 measured exactly this case. docs/java/core/io_nio.md §3 table (r12, r17): '`read(byte[8192])` vào mảng tự quản lý | 1 ms', against 44 ms for BufferedInputStream.read() byte by byte; io_nio adds that even with a buffer, per-byte method calls are about 20-40 times slower than block reads. So the variant is not unmeasured, and the predicted outcome ('close to the buffered version', i.e. ~44 ms) is wrong by more than an order of magnitude.",
+   "why_it_matters": "Wrong answer key on the changed-condition item plus a false 'not measured' statement; it also contradicts the canonical I/O doc. Same class as r4 F3/F4.",
+   "suggested_fix": "Either use a truly unmeasured variant, or answer from J24: about 1 ms (at the resolution limit), faster than the buffered byte-by-byte read (44 ms) because there is one call per 8 KB and no per-byte method call; cite io_nio §3 and mark it measured."
+  },
+  {
+   "id": "N2",
+   "severity": "P3",
+   "file": "docs/java/patterns/antipatterns.md",
+   "location": "§7 output block and note (lines 116, 119), §17 'Tự thử thêm' (line 285)",
+   "claim": "'message=Cannot invoke \"String.length()\" because \"<local9>\" is null' (r30).",
+   "evidence": "AntiLab.java was restructured for the three-round loop; r31 J50 prints '<local3>'. The doc quotes r30 for this line but r31 for the lock rows of the same lab.",
+   "why_it_matters": "Minor inconsistency with the current lab program.",
+   "suggested_fix": "Quote r31 ('<local3>') or say the slot number depends on the method's local layout."
+  },
+  {
+   "id": "N3",
+   "severity": "P3",
+   "file": "docs/java/oop/encapsulation.md",
+   "location": "Feynman item 8 and answer 8 (replaced in this round)",
+   "claim": "Answer: '(Suy luận từ JEP 403; lab J31 chỉ đo ca không có cờ: Java 21 ném InaccessibleObjectException, Java 11 mở được kèm cảnh báo.)'",
+   "evidence": "r18 J31 jdk_reflect.jdk21_add_opens = {exit 0, arraylist_elementData 'opened_capacity_17'}, and the doc's own §5 table has the row 'JDK 21 với --add-opens java.base/java.util=ALL-UNNAMED | Mở được'. The answer content is right; the provenance statement is wrong and the item is still a recall item (F18 aim not met here).",
+   "why_it_matters": "Mislabelled provenance (understated) in the answer key.",
+   "suggested_fix": "Mark it measured (lab J31, r18) or replace it with an unmeasured variant (e.g. --add-opens for the wrong package, or a named module needing 'opens')."
+  },
+  {
+   "id": "N4",
+   "severity": "P3",
+   "file": "docs/java/core/json_jackson.md",
+   "location": "Dễ nhầm box and the 'Boot 3 -> 4' column",
+   "claim": "'Thứ đổi thật khi lên Boot 4 là enum theo toString và thứ tự property ... (lab J36, r32)'.",
+   "evidence": "J36 measures plain Jackson 3 mappers and a Boot-3.5-style Jackson 2 mapper; it does not build Boot 4's mapper. The statement is correct: Spring Boot v4.2.1 JacksonAutoConfiguration.customize() only reverts to Jackson 2 defaults when use-jackson2-defaults is true (configureForJackson2() plus three disables). The evidence for the Boot 4 column is that source, not the lab.",
+   "why_it_matters": "Provenance precision only.",
+   "suggested_fix": "Cite JacksonAutoConfiguration (v4.2.1, customize) next to the Boot 4 column."
+  }
+ ],
+ "claims_checked": 31,
+ "claims_note": "31 claims re-verified in this round: the new r31/r32 numbers quoted in 14 docs, the glossary and the roadmap (type profile flags, jmods 69, Long 24,000,792/24,000,816, request timeout 1,000/1,001/1,002 ms, --release 17/18, SerialWithUid, J50 three rounds and the 2-62% range, J36 enum/order/trailing/boot3_like rows, J44 bucket bound), five external sources (Spring Boot 4.2.1 JacksonAutoConfiguration, Boot Maven plugin page, Spring 6.1 release notes, gRPC status codes, Kafka 4.4.0 ConsumerConfig), two BOM versions (Micrometer 1.9.17, HV 6.1.7/6.2.5), Micrometer 1.9.17 source, JDK ConnectionPool for the new networking answer, JLS §15.9.2/§8.10 for the new nested answers, and lab J24 / J31 for the composition and encapsulation replacements (N1, N3).",
+ "feynman_check": {
+  "oop/composition.md": {
+   "item8": "replaced; answer wrong and mislabelled as unmeasured (N1)"
+  },
+  "oop/encapsulation.md": {
+   "item8": "replaced; answer content right, item measured by J31 (N3)"
+  },
+  "core/networking_http.md": {
+   "item8": "replaced with connectionPoolSize=5; reviewer solution (50 connections, at most 5 idle kept) matches"
+  },
+  "core/nested_classes.md": {
+   "item6": "replaced (static-context anonymous class); matches",
+   "item8": "replaced (nested record); matches"
+  },
+  "patterns/structural.md": {
+   "item8": "replaced (AutoBoxCacheMax=2000); matches"
+  },
+  "core/messaging.md": {
+   "item6": "answer rewritten; now matches the reviewer solution"
+  },
+  "core/json_jackson.md": {
+   "item6": "answer rewritten; now matches (Boot 3 also ignores the field)"
+  },
+  "core/grpc_protobuf.md": {
+   "item6": "question now fixes initialBackoff; answer holds"
+  },
+  "core/reflection_annotations.md": {
+   "item8": "question now fixes Boot 3.2 without the parent; answer holds"
+  },
+  "other docs": "unchanged from r4 assessment"
+ },
+ "safety_check": "No P0. No security statement weakened; F24 adds the HV 6.1 EL risk for Boot <= 2.4; J43 credential handling unchanged.",
+ "not_checked": [
+  "Labs not rerun by the reviewer in this round (r31/r32 recorded by the author; code diffs reviewed and the new values are consistent with the reviewer's r4 measurements)"
+ ],
+ "verdict": "changes_requested",
+ "verdict_reason": "All 2 P1 and 6 P2 findings of r4 are fixed and verified, and 15 of the 16 P3 notes are fixed (F18 partly: see N1/N3). Gates pass: 39/39 hashes, 120 tests, strict build, 697 anchors without duplicates, links, unchanged course popovers; the new r31/r32 measurements are recorded and quoted correctly, and the one failed r31 check is kept and explained. One new P2 blocks accepted_docs: N1, the replacement item 8 in composition.md predicts that an 8 KB read(byte[]) loop is about as fast as BufferedInputStream byte-by-byte and claims J24 never measured it, while J24 recorded 1 ms against 44 ms (io_nio §3). Three new P3 nits (N2-N4). Once N1 is fixed, accepted_docs is expected; 'accepted' would still need the runtime items the roadmap lists as not run."
+}

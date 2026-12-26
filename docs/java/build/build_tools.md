@@ -93,7 +93,7 @@ Cách thứ hai **không có tác dụng**, và đây là chỗ nhiều người
 !!! warning "Dễ nhầm"
     "Thêm `dependencyManagement` (hay import một BOM) là khóa được phiên bản." Chỉ đúng khi khai báo trực tiếp **không** ghi phiên bản, hoặc với phụ thuộc bắc cầu. Lab J40: `dependencyManagement` đặt 2.0 nhưng khai báo trực tiếp ghi 1.0, nên class path vẫn có 1.0. Khi dùng BOM (như của Spring Boot), hãy **bỏ** `<version>` ở các khai báo trực tiếp để BOM có tác dụng.
 
-**BOM** (bill of materials) là một `pom` chỉ chứa `dependencyManagement`, được `import` vào dự án để dùng một bộ phiên bản đã kiểm thử cùng nhau. Spring Boot quản lý phiên bản của hàng trăm thư viện theo cách này (các lab Java của repo lấy phiên bản Jackson, Hibernate Validator, Logback từ BOM của Spring Boot 4.2.1).
+**BOM** (bill of materials) là một `pom` chỉ chứa `dependencyManagement`, được `import` vào dự án để dùng một bộ phiên bản đã kiểm thử cùng nhau. Spring Boot quản lý phiên bản của hàng trăm thư viện theo cách này (lab `c3app` của repo import BOM của Spring Boot 4.2.1; lab `dataapp` ghi thẳng cùng các phiên bản Jackson và Hibernate Validator mà BOM đó quản lý).
 
 **Rào chắn:** quy tắc `dependencyConvergence` của maven-enforcer-plugin làm build **thất bại** khi có xung đột. Lab J40:
 
@@ -165,7 +165,7 @@ Quy tắc thực dụng: dự án backend thông thường, đội đã quen Mav
 - **Dùng BOM và bỏ `<version>` ở khai báo trực tiếp** để có một nguồn phiên bản duy nhất (§4).
 - **Bảo mật chuỗi cung ứng:** quét lỗ hổng phụ thuộc trong CI; Gradle có xác minh checksum và chữ ký phụ thuộc ([Dependency verification](https://docs.gradle.org/current/userguide/dependency_verification.html)); chỉ dùng kho tin cậy hoặc một proxy nội bộ.
 - **CI tái lập được:** wrapper ghim phiên bản tool, cache thư mục phụ thuộc giữa các lần chạy, build một lần rồi dùng cùng artifact cho mọi môi trường.
-- **Spring Boot:** kế thừa `spring-boot-starter-parent` (hoặc import BOM `spring-boot-dependencies`) để có phiên bản đã kiểm thử, cấu hình `-parameters` và plugin đóng gói. Khi buộc phải đổi phiên bản một thư viện mà BOM quản lý, đổi qua thuộc tính của BOM (ví dụ `<jackson-bom.version>`) thay vì thêm `<version>` rải rác.
+- **Spring Boot:** kế thừa `spring-boot-starter-parent` để có phiên bản đã kiểm thử, cấu hình `-parameters` và plugin đóng gói; chỉ import BOM `spring-boot-dependencies` thì có phiên bản nhưng **không** có `-parameters`, phải tự thêm ([Reflection §2](../core/reflection_annotations.md)). Khi buộc phải đổi phiên bản một thư viện mà BOM quản lý, đổi qua thuộc tính của BOM (ví dụ `<jackson-bom.version>`) thay vì thêm `<version>` rải rác.
 
 ## 9. Vì sao thiết kế như vậy
 

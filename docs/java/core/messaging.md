@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-26
 last_verified: null
 version_scope: "Kafka 4.4.0 (client kafka-clients và broker apache/kafka:4.4.0, KRaft một node), Spring Kafka 4.2.1, Spring AMQP 4.2.1, RabbitMQ 4.4.2; các bản Spring Boot 4.2.1 quản lý; JDK 21 (Temurin 21.0.12.1 trong image Maven); số đo lab J43; khung \"Java 11 khác gì\""
-source_count: 15
+source_count: 17
 ---
 
 # Messaging – Spring Kafka & Spring AMQP
@@ -92,7 +92,7 @@ Năm thí nghiệm của lab J43 cho thấy từng mặc định ảnh hưởng 
 !!! warning "Dễ nhầm"
     "Auto-commit chỉ có thể gây lặp". Lab J43 cho thấy nó gây **mất**: auto-commit ghi vị trí của những message `poll()` đã trả về. Xử lý chưa xong mà ứng dụng tắt (deploy, scale down) thì phần chưa xử lý bị coi như đã đọc. Spring Kafka tránh được chuyện này vì tự tắt `enable.auto.commit` và commit sau khi listener chạy xong (xem §4).
 
-**Rebalance.** Khi một consumer vào hay rời group, hoặc bị coi là chết (không `poll()` trong `max.poll.interval.ms`, hay không gửi heartbeat trong `session.timeout.ms`), Kafka chia lại partition. Với giao thức `classic`, mọi consumer trong group dừng nhận trong lúc chia lại. Xử lý chậm là nguyên nhân phổ biến nhất của rebalance liên tục: giảm `max.poll.records` hoặc làm xử lý nhanh hơn, đừng chỉ tăng `max.poll.interval.ms`. Client 4.4 in thông báo rằng giao thức mới `group.protocol=consumer` (KIP-848) đã sẵn sàng cho production; lab J43 chạy với giao thức `classic` mặc định.
+**Rebalance.** Khi một consumer vào hay rời group, hoặc bị coi là chết (không `poll()` trong `max.poll.interval.ms`, hay không gửi heartbeat trong `session.timeout.ms`), Kafka chia lại partition. Với giao thức `classic` và assignor mặc định của client 4.4 (`RangeAssignor`, đứng đầu danh sách mặc định `[RangeAssignor, CooperativeStickyAssignor]` trong [`ConsumerConfig`](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/clients/consumer/ConsumerConfig.java)), mọi consumer trả hết partition rồi mới nhận lại, nên cả group dừng nhận trong lúc chia lại; với `CooperativeStickyAssignor`, việc chia lại diễn ra từng phần và chỉ partition đổi chủ mới bị dừng. Xử lý chậm là nguyên nhân phổ biến nhất của rebalance liên tục: giảm `max.poll.records` hoặc làm xử lý nhanh hơn, đừng chỉ tăng `max.poll.interval.ms`. Client 4.4 in thông báo rằng giao thức mới `group.protocol=consumer` (KIP-848) đã sẵn sàng cho production; lab J43 chạy với giao thức `classic` mặc định.
 
 <span id="how-error-handling-retry"></span>
 
@@ -126,7 +126,7 @@ DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> template) {
 
 Hai lưu ý nữa:
 
-- Thử lại ngay lập tức (`FixedBackOff(0, ...)`) chỉ hợp với lỗi chớp nhoáng. Lỗi do dịch vụ phía sau đang sập cần backoff dài hơn, và thời gian chờ đó tính vào `max.poll.interval.ms`. Với chờ dài, dùng retry bằng topic phụ (`@RetryableTopic`) để không giữ partition.
+- Thử lại ngay lập tức (`FixedBackOff(0, ...)`) chỉ hợp với lỗi chớp nhoáng. Lỗi do dịch vụ phía sau đang sập cần backoff dài hơn. Với `DefaultErrorHandler`, mỗi lần thử là một lần giao lại: handler chờ **một** khoảng backoff trên thread của container, seek lại message, rồi lần `poll()` sau giao lại nó. Vì vậy chỉ một khoảng backoff (cộng thời gian xử lý phần còn lại của batch) phải nằm dưới `max.poll.interval.ms`, không phải tổng mọi lần thử. Khoảng chờ dài hơn thế thì dùng `ContainerPausingBackOffHandler` (tạm dừng container thay vì chặn thread) hoặc retry bằng topic phụ (`@RetryableTopic`) ([Spring Kafka: error handling](https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html)).
 - Lỗi đọc dữ liệu (deserialize) xảy ra **trước** listener. Bọc deserializer bằng `ErrorHandlingDeserializer`, nếu không container gặp lại đúng message đó mãi.
 
 <span id="how-kafka-transactions-exactly-once"></span>
@@ -264,7 +264,7 @@ Nếu commit DB thất bại sau khi message đã gửi, các service khác nh�
     3. Auto-commit ghi vị trí của những message `poll()` đã trả về, kể cả khi `close()`. Lab J43: lấy 10, xử lý 3, tắt bình thường, consumer sau nhận 0, tức mất 7.
     4. Group chưa có offset nên `auto.offset.reset` quyết định, và mặc định là `latest`: bắt đầu từ cuối log (lab J43: 0/10). Đặt `earliest` cho group cần đọc từ đầu, hoặc đặt offset bằng công cụ trước khi chạy.
     5. `DefaultErrorHandler` mặc định thử 10 lần (`FixedBackOff(0, 9)`) rồi bỏ qua và commit tiếp; không có recoverer thì message chỉ còn trong log (lab J43). Spring AMQP mặc định reject có requeue, nên message quay lại đầu queue ngay (lab J43: 18.805 lần trong 3 giây).
-    6. Mỗi lần thử chờ 1 giây; 9 lần chờ là 9 giây, vượt `max.poll.interval.ms = 5000`. Nếu container chờ backoff ngay trên thread gọi `poll()`, consumer bị đá khỏi group giữa chừng, commit thất bại, partition chuyển cho consumer khác, và message `poison` cùng `a` có thể được giao lại. Tổng thời gian chờ của mọi lần thử phải nằm dưới `max.poll.interval.ms`, hoặc chuyển sang retry bằng topic phụ. (Suy luận từ hành vi `max.poll.interval.ms` đo ở lab J43 và [Spring Kafka: error handling](https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html); lab chưa chạy biến thể này.)
+    6. Không có rebalance. Mỗi lần thử là một lần giao lại: handler chờ 1 giây, seek lại `poison`, và lần `poll()` sau giao lại nó, nên khoảng cách giữa hai lần `poll()` chỉ khoảng 1 giây cộng thời gian xử lý, dưới 5.000 ms. `poison` được gọi 10 lần cách nhau khoảng 1 giây, rồi bị ghi log và bỏ qua, và `b` được xử lý. Rebalance chỉ xảy ra khi **một** khoảng backoff (cộng xử lý phần còn lại) vượt `max.poll.interval.ms`; khi đó dùng `ContainerPausingBackOffHandler` hoặc `@RetryableTopic`. (Suy luận từ [Spring Kafka: error handling](https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html), mục back off handler, và hành vi `max.poll.interval.ms` đo ở lab J43; lab chưa chạy biến thể này.)
     7. Giao dịch chỉ đánh dấu message nào thuộc giao dịch đã hủy. Consumer phải đặt `isolation.level=read_committed` mới bỏ qua chúng; mặc định `read_uncommitted` vẫn đọc (lab J43: 8 so với 3).
     8. Không nhất thiết. `kill -9` không chạy `close()`, nên không có lần commit lúc tắt. Auto-commit chỉ commit trong lần `poll()` kế tiếp sau mỗi 5 giây; nếu sau lần `poll()` lấy 10 message chưa có lần `poll()` nào khác, offset của 10 message đó chưa được commit, và consumer sau nhận lại cả 10 (lặp thay vì mất). Kết quả phụ thuộc thời điểm commit gần nhất. (Suy luận từ cơ chế auto-commit; lab J43 chỉ chạy ca tắt bình thường.)
 
@@ -278,7 +278,7 @@ Lab đã chạy (lần chạy `t11-lab-2026-12-26-r29`):
 python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J43
 ```
 
-Runner tạo một mạng Docker riêng, chạy `apache/kafka:4.4.0` (KRaft một node) và `rabbitmq:4.4.2`, chờ cả hai sẵn sàng, rồi build `c3app/` và chạy `MqLab` trong cùng mạng. Mật khẩu RabbitMQ được sinh mới cho mỗi lần chạy, truyền qua env-file tạm và bị xóa khỏi output. Hai broker và mạng bị xóa khi chạy xong, kể cả khi lỗi. Lần chạy `r27` dừng giữa chừng vì chương trình lab dựng `OffsetAndMetadata(-1)` (offset âm không hợp lệ). Lần `r28` chạy đủ; sau đó phần kiểm tra được tách thành hàm `j43_checks` và thêm kiểm tra tên topic DLT, nên chạy lại thành `r29`. Các lần đó đều được giữ.
+Runner tạo một mạng Docker riêng, chạy `apache/kafka:4.4.0` (KRaft một node) và `rabbitmq:4.4.2`, chờ cả hai sẵn sàng, rồi build `c3app/` và chạy `MqLab` trong cùng mạng. Mật khẩu RabbitMQ được sinh mới cho mỗi lần chạy, truyền qua env-file tạm và bị xóa khỏi output. Hai broker và mạng bị xóa khi chạy xong, kể cả khi lỗi. Lần chạy `r27` dừng giữa chừng vì chương trình lab dựng `OffsetAndMetadata(-1)` (offset âm không hợp lệ), và có thêm một kiểm tra viết sai (chờ `acks=all` trong khi client lưu giá trị đó dưới dạng `-1`). Lần `r28` chạy đủ; sau đó phần kiểm tra được tách thành hàm `j43_checks` và thêm kiểm tra tên topic DLT, nên chạy lại thành `r29`. Các lần đó đều được giữ.
 
 Tự thử thêm (chưa chạy trong lab): câu 6 và câu 8; ảnh hưởng của prefetch 250 khi mỗi message xử lý lâu.
 

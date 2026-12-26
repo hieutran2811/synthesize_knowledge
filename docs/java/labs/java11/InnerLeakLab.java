@@ -14,6 +14,7 @@ public class InnerLeakLab {
     class UsesOuter { int read() { return counter; } }
     class IgnoresOuter { int one() { return 1; } }
     class SerializableIgnores implements java.io.Serializable { int one() { return 1; } }   // JDK-8277965: kept for serialization
+    class SerialWithUid implements java.io.Serializable { private static final long serialVersionUID = 1L; int one() { return 1; } }
     static class StaticNested { int one() { return 1; } }
 
     Runnable anonymousIgnoring() { return new Runnable() { public void run() { } }; }
@@ -56,7 +57,7 @@ public class InnerLeakLab {
 
     public static void main(String[] args) throws Exception {
         InnerLeakLab o = new InnerLeakLab();
-        System.out.println("fields|UsesOuter=" + fields(UsesOuter.class) + "|IgnoresOuter=" + fields(IgnoresOuter.class) + "|SerializableIgnores=" + fields(SerializableIgnores.class)
+        System.out.println("fields|UsesOuter=" + fields(UsesOuter.class) + "|IgnoresOuter=" + fields(IgnoresOuter.class) + "|SerializableIgnores=" + fields(SerializableIgnores.class) + "|SerialWithUid=" + fields(SerialWithUid.class)
                 + "|StaticNested=" + fields(StaticNested.class) + "|anonymous_ignoring=" + fields(o.anonymousIgnoring().getClass())
                 + "|anonymous_capturing=" + fields(o.anonymousCapturing("n").getClass()));
         System.out.println("this|in_lambda=" + o.thisInLambda() + "|in_anonymous=" + o.thisInAnonymous());

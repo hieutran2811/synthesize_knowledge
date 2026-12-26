@@ -22,7 +22,7 @@
   {
    "doc": "oop/polymorphism.md",
    "claim": "TypeProfileWidth=2 and TypeProfileMajorReceiverPercent=90 on JDK 21 and 11",
-   "evidence": "-XX:+PrintFlagsFinal on eclipse-temurin:21-jdk and 11-jdk, 2026-12-26"
+   "evidence": "J29 r31 type_profile_flags (-XX:+PrintFlagsFinal on eclipse-temurin:21-jdk and 11-jdk); before review r4 this cited an unrecorded trial (F2)"
   },
   {
    "doc": "oop/inheritance.md",

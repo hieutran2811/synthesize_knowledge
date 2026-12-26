@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-26
 last_verified: null
 version_scope: "JLS SE 21 §8.1.3, §15.9.2; JEP 181 (nestmates, Java 11); JDK-8271623, JDK-8277965 (javac 18); Java Object Serialization Specification SE 21; javac 11 (Temurin 11.0.33.1+1) và javac 21 (Temurin 21.0.13.1+2); số đo lab J33; khung \"Java 11 khác gì\""
-source_count: 9
+source_count: 11
 ---
 
 # Nested & Inner Classes (Deep Dive)
@@ -91,7 +91,7 @@ Field `this$0` là một tham chiếu mạnh. Chừng nào object inner còn s�
 
 Javac 11 thêm `this$0` vào **mọi** inner class trong ngữ cảnh instance, kể cả khi không dùng: lab J33 thấy `IgnoresOuter=[this$0(synthetic)]`. Từ JDK 18, javac bỏ field này khi inner class không dùng tới object bao ngoài ([JDK-8271623](https://bugs.openjdk.org/browse/JDK-8271623)), **trừ** lớp serializable: lab J33 thấy lớp `SerializableIgnores` (không khai báo `serialVersionUID`) vẫn có `this$0` trên javac 21 và vẫn giữ `Outer`. Lý do nằm ở [JDK-8277965](https://bugs.openjdk.org/browse/JDK-8277965): bỏ field ẩn làm thay đổi dạng tuần tự hóa của lớp.
 
-Cột thứ ba cho thấy điều quyết định là **phiên bản đích** khi biên dịch, không phải phiên bản javac: javac 21 với `--release 11` vẫn thêm `this$0` thừa và vẫn giữ `Outer`, giống hệt javac 11. Lab chưa đo ngưỡng chính xác; kết quả chỉ cho biết đích 11 thì có field, đích 21 thì không.
+Cột thứ ba cho thấy điều quyết định là **phiên bản đích** khi biên dịch, không phải phiên bản javac: javac 21 với `--release 11` vẫn thêm `this$0` thừa và vẫn giữ `Outer`, giống hệt javac 11. Lần chạy `r31` đo thêm ngưỡng: `--release 17` vẫn có `this$0` và vẫn giữ `Outer`; `--release 18` thì không. Mã nguồn javac khớp với kết quả đó (`Target.optimizeOuterThis()` chỉ bật từ đích 18). Lớp `Serializable` giữ `this$0` ngay cả khi khai báo `serialVersionUID` (lab J33, r31: lớp `SerialWithUid` có cả `serialVersionUID` lẫn `this$0`), vì javac giữ field cho mọi lớp serializable.
 
 Rò bộ nhớ kiểu này hay gặp ở đâu:
 
@@ -100,7 +100,7 @@ Rò bộ nhớ kiểu này hay gặp ở đâu:
 - Một object inner được cache trong một `static Map`.
 
 !!! warning "Dễ nhầm"
-    "Lớp vô danh của tôi không dùng field nào của lớp ngoài, nên không giữ nó." Chỉ đúng khi biên dịch cho đích mới (lab J33: javac 21 mặc định). **Sai** với code biên dịch bằng javac 11, **sai** cả với javac 21 khi dùng `--release 11` (lab J33), và sai với lớp `Serializable` ở mọi cấu hình đã đo. Thư viện cũ trong classpath vẫn mang `this$0`. Cách chắc chắn: dùng static nested class hoặc lambda.
+    "Lớp vô danh của tôi không dùng field nào của lớp ngoài, nên không giữ nó." Chỉ đúng khi biên dịch cho đích 18 trở lên (lab J33: javac 21 mặc định và `--release 18`). **Sai** với code biên dịch bằng javac 11, **sai** cả với javac 21 khi dùng `--release 11` hay `--release 17` (lab J33, r31), và sai với lớp `Serializable` ở mọi cấu hình đã đo, kể cả khi có `serialVersionUID`. Thư viện cũ trong classpath vẫn mang `this$0`. Cách chắc chắn: dùng static nested class hoặc lambda.
 
 <span id="truy-cap-private-bridgesynthetic-accessor-truoc-java-11"></span>
 
@@ -187,9 +187,9 @@ Ba ví dụ thực tế:
 3. Lab J33: cùng mã nguồn `IgnoresOuter`, vì sao bản javac 11 giữ `Outer` 64 MB còn bản javac 21 thì không?
 4. Trước Java 11, inner class đọc field `private` của lớp ngoài bằng cách nào? Java 11 thay bằng gì?
 5. Kể ba khác biệt giữa lớp vô danh và lambda, mỗi khác biệt kèm một kết quả lab J33.
-6. **Dự đoán (chưa chạy trong lab):** thêm `private static final long serialVersionUID = 1L;` vào lớp `SerializableIgnores` rồi biên dịch bằng javac 21. Lớp đó có `this$0` không? Ghi dự đoán và lý do, rồi nêu cách kiểm bằng `javap -p`.
+6. **Dự đoán (chưa chạy trong lab):** một lớp vô danh được tạo bên trong một method `static` của `InnerLeakLab`, biên dịch bằng javac 11. Lớp đó có `this$0` không, và có giữ object `InnerLeakLab` nào không?
 7. **Phát biểu sai:** "lambda luôn giữ object bao ngoài vì nó được tạo trong method instance". Sửa lại bằng hai dòng của bảng ở §3.
-8. **Đổi một dữ kiện:** một thư viện A có listener vô danh không dùng lớp ngoài, được biên dịch bằng javac 21 nhưng với `--release 11` để vẫn chạy trên Java 11; ứng dụng của bạn chạy trên JVM 21. Listener đó có giữ object bao ngoài không?
+8. **Đổi một dữ kiện:** đổi `class IgnoresOuter` trong lab J33 thành `record IgnoresOuter()` lồng trong `InnerLeakLab`, rồi biên dịch bằng javac 21 với `--release 17` (đích vẫn thêm `this$0` cho inner class thường). Record đó có `this$0` không, và có giữ object bao ngoài không?
 
 **Sai câu nào thì đọc lại:** câu 1 → §2 · câu 2 → §2 · câu 3 → §3 · câu 4 → §4 · câu 5 → §5 · câu 6 → §3 · câu 7 → §3, §5 · câu 8 → §3.
 
@@ -199,15 +199,15 @@ Ba ví dụ thực tế:
     3. javac 11 luôn thêm `this$0` cho inner class trong ngữ cảnh instance; javac 21 biên dịch cho đích 21 bỏ field này khi lớp không dùng object bao ngoài (JDK-8271623, có từ javac 18). Không có `this$0` thì không còn tham chiếu nào tới `Outer`, nên GC thu hồi được (lab J33: javac 11 `retained`, javac 21 `collected`).
     4. Trước Java 11: javac sinh method `static` package-private `access$000` trong lớp ngoài để inner class gọi (lab J33: `release8=1`). Java 11: nestmates, JVM cho truy cập `private` trong cùng nest, ghi bằng `NestHost`/`NestMembers` (lab: `release21=0`).
     5. File `.class`: lớp vô danh có (`InnerLeakLab$1..3`), lambda không. `this`: lớp vô danh là chính nó (`InnerLeakLab$3`), lambda là object ngoài (`InnerLeakLab`). Giữ object ngoài: lambda không dùng `this` thì không giữ (`collected`) trên cả javac 11 và 21, lớp vô danh trên javac 11 thì giữ.
-    6. Theo mô tả của JDK-8277965, đã có đề xuất chỉ cho phép bỏ field với lớp serializable có `serialVersionUID`, nhưng lab chỉ đo lớp không khai báo nó, nên kết quả chưa chắc. Cách kiểm: biên dịch rồi chạy `javap -p 'InnerLeakLab$SerializableIgnores.class'` và tìm dòng `this$0`. (Chưa chạy; đây là câu để tự kiểm chứng.)
+    6. Không có `this$0` và không giữ object nào, kể cả với javac 11: trong ngữ cảnh `static` không có object bao ngoài nào để giữ, nên lớp vô danh không có "immediately enclosing instance" ([JLS §15.9.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.9.2)). Tối ưu của javac 18+ chỉ liên quan tới ngữ cảnh instance. (Suy luận từ JLS; lab J33 chỉ đo lớp vô danh trong method instance.)
     7. Lab J33: lambda không dùng `this` được thu hồi (`lambda_ignoring=collected`); lambda dùng field của `Outer` thì giữ (`lambda_using=retained`). Lambda chỉ bắt `this` khi thân nó cần.
-    8. Có: lab J33 đo đúng cấu hình này (javac 21, `--release 11`) và thấy `this$0` vẫn có, `Outer` vẫn bị giữ. Field nằm trong file `.class`; JVM 21 chạy đúng bytecode đó và không tự bỏ field. Điều quyết định là **đích biên dịch**, không phải javac nào biên dịch hay JVM nào chạy.
+    8. Không có `this$0` và không giữ object bao ngoài, dù `--release 17` vẫn thêm `this$0` cho inner class thường (lab J33, r31): record lồng luôn ngầm là `static` ([JLS §8.10](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.10)), nên không có object bao ngoài để giữ. (Suy luận từ JLS; lab chưa chạy biến thể record.)
 
 **Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (javac 11 hay 21, có dùng field ngoài không, serializable hay không, lambda hay lớp vô danh) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 
 ## 10. Thử trên máy của bạn
 
-Lab đã chạy (lần chạy `t11-lab-2026-12-26-r23`; lần `r22` có một kiểm tra viết theo dự đoán sai về `--release 11`, được giữ lại làm bằng chứng):
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r23`, phần `--release 17`, `--release 18` và `SerialWithUid` ở `r31`; lần `r22` có một kiểm tra viết theo dự đoán sai về `--release 11`, được giữ lại làm bằng chứng):
 
 ```bash
 python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J33
@@ -219,7 +219,7 @@ python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J
 Tự thử thêm (chưa chạy trong lab): câu 6.
 
 !!! note "Java 11 khác gì"
-    Java 11 đã có nestmates ([JEP 181](https://openjdk.org/jeps/181)), nên javac 11 cũng không sinh `access$000`. Khác biệt đo được nằm ở `this$0`: khi đích biên dịch là Java 11 (javac 11, **hoặc** javac 21 với `--release 11`), mọi inner class và lớp vô danh trong ngữ cảnh instance đều có `this$0`, kể cả khi không dùng (lab J33). Vì vậy dự án còn phải chạy trên JVM 11 không hưởng được tối ưu này, dù build bằng JDK mới: hãy dùng static nested class hoặc lambda ở những chỗ object lồng sống lâu.
+    Java 11 đã có nestmates ([JEP 181](https://openjdk.org/jeps/181)), nên javac 11 cũng không sinh `access$000`. Khác biệt đo được nằm ở `this$0`: khi đích biên dịch dưới 18 (javac 11, **hoặc** javac 21 với `--release 11` hay `--release 17`), mọi inner class và lớp vô danh trong ngữ cảnh instance đều có `this$0`, kể cả khi không dùng (lab J33, r23 và r31). Vì vậy dự án còn phải chạy trên JVM 11 không hưởng được tối ưu này, dù build bằng JDK mới: hãy dùng static nested class hoặc lambda ở những chỗ object lồng sống lâu.
 
 <span id="ghi-chu-chu-e-tiep-theo"></span>
 

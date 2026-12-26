@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-26
 last_verified: null
 version_scope: "JLS SE 21 §8.4.8; JDK 21 API (AbstractSet, Stack, Properties, java.io decorators, Collections); javac và HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J24, J29, J30, J31; khung \"Java 11 khác gì\""
-source_count: 5
+source_count: 6
 ---
 
 # Composition over Inheritance
@@ -158,6 +158,15 @@ Mỗi lớp nhận một stream, thêm đúng một khả năng, và tự nó c�
 
 Danh sách đầy đủ khi nào kế thừa là đúng ở [Inheritance §9](inheritance.md).
 
+### 8.1 Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Lớp con override được mọi method không `final` của lớp cha | Ngữ nghĩa kế thừa của Java | Tái dùng nhanh, thay từng điểm | Lớp con phụ thuộc cách lớp cha tự gọi chính nó (lab J30: đếm 6 thay vì 3) |
+| Lớp bọc chỉ chuyển tiếp qua API public | Mẫu composition | Chỉ phụ thuộc hợp đồng; thay object bên trong lúc chạy hay khi test | Phải viết method chuyển tiếp; object bên trong tự đưa `this` ra ngoài thì lớp bọc không thấy (§4) |
+| Default method trong interface | Java 8 | Ghép hành vi mà không cần lớp cha chung | Không có trạng thái; hai default trùng tên phải tự giải (lab J30: lỗi biên dịch) |
+| JIT inline lời gọi chuyển tiếp | HotSpot | Lớp bọc gần như miễn phí (lab J29: dưới 1 ns) | Chỗ gọi gặp từ 3 lớp mất inline (lab J29) |
+
 ## 9. Bảng chẩn đoán
 
 | Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
@@ -176,19 +185,19 @@ Danh sách đầy đủ khi nào kế thừa là đúng ở [Inheritance §9](in
 5. Vì sao `java.io` dùng lớp bọc thay vì kế thừa? Ước lượng số lớp cần có nếu dùng kế thừa cho 3 khả năng (buffer, charset, nén) có thể bật/tắt độc lập.
 6. **Dự đoán (chưa chạy trong lab):** lớp bọc `ForwardingCountingSet` nhận vào một `Set` qua constructor thay vì tự tạo `HashSet`. Người gọi giữ tham chiếu tới set gốc và `add` thẳng vào đó 2 phần tử. `added` và `size()` của lớp bọc là bao nhiêu?
 7. **Phát biểu sai:** "composition chậm hơn kế thừa vì thêm một lời gọi cho mỗi thao tác". Sửa lại.
-8. **Đổi một dữ kiện:** thay `BufferedInputStream` bằng `FileInputStream` trần trong chuỗi đọc file 4 MB từng byte. Thời gian thay đổi cỡ nào theo lab J24, và vì sao chỉ một tầng bọc lại tạo khác biệt đó?
+8. **Đổi một dữ kiện:** giữ `BufferedInputStream` nhưng đọc file 4 MB bằng `read(byte[8192])` thay vì từng byte. So với `read(byte[8192])` trên `FileInputStream` trần (lab J24: 1 ms), bản có buffer nhanh hơn, chậm hơn, hay ngang?
 
 **Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2 · câu 3 → §3 · câu 4 → §4 · câu 5 → §7 · câu 6 → §4 · câu 7 → §4 · câu 8 → §7.
 
 ??? note "Đáp án"
-    1. Đầu bếp kế thừa công thức của thầy: nấu đúng mọi thứ thầy nấu, và đổi theo khi thầy đổi. Đầu bếp thuê phụ bếp: chỉ giao việc cần, đổi người được. Kế thừa là "là một" (nhận toàn bộ, chung một object); composition là "có một" (giữ một object và chọn việc giao).
+    1. Đầu bếp kế thừa công thức của thầy: nấu đúng mọi thứ thầy nấu, và đổi theo khi thầy đổi. Đầu bếp thuê phụ bếp: chỉ giao việc cần, đổi người được. Kế thừa là "là một" (nhận toàn bộ, chung một object); composition là "có một" (giữ một object và chọn việc giao). (Phép so sánh minh họa, không đo.)
     2. `HashSet.addAll` gọi `add` của chính object đang chạy. Với lớp con, object đó là `CountingSet` nên `add` override chạy và đếm thêm; với lớp bọc, object đó là `inner` (một `HashSet` thường) nên không đếm thêm (lab J30: 6 so với 3).
-    3. Phụ thuộc self-use của lớp cha; nhận cả method không muốn; cố định lúc biên dịch; khó thay lớp cha khi test.
-    4. Object bên trong tự đưa `this` cho bên ngoài (đăng ký listener, truyền vào callback). Lời gọi về sau đi thẳng tới object bên trong, lớp bọc không đếm, không ghi log được. Ví dụ: một `Connection` tự đăng ký vào pool bằng `this`; lớp bọc ghi log quanh nó không thấy các lời gọi pool thực hiện.
-    5. Mỗi tầng thêm đúng một khả năng và tự nó là một stream, nên ghép tùy ý. Kế thừa cần một lớp cho mỗi tổ hợp: 3 khả năng bật/tắt độc lập là 2³ = 8 tổ hợp, tức thêm khoảng 7 lớp con (trừ trường hợp không có gì).
+    3. Phụ thuộc self-use của lớp cha; nhận cả method không muốn; cố định lúc biên dịch; khó thay lớp cha khi test. (Tóm tắt §3; lab J30 đo ca lớp cha tự gọi chính nó.)
+    4. Object bên trong tự đưa `this` cho bên ngoài (đăng ký listener, truyền vào callback). Lời gọi về sau đi thẳng tới object bên trong, lớp bọc không đếm, không ghi log được. Ví dụ: một `Connection` tự đăng ký vào pool bằng `this`; lớp bọc ghi log quanh nó không thấy các lời gọi pool thực hiện. (Lập luận từ §4, không đo.)
+    5. Mỗi tầng thêm đúng một khả năng và tự nó là một stream, nên ghép tùy ý. Kế thừa cần một lớp cho mỗi tổ hợp: 3 khả năng bật/tắt độc lập là 2³ = 8 tổ hợp, tức thêm khoảng 7 lớp con (trừ trường hợp không có gì). (Phép đếm tổ hợp, không đo.)
     6. `added = 0` vì lời gọi không qua lớp bọc; `size() = 2` vì lớp bọc chuyển tiếp `size` sang set gốc. Đây là cùng loại vấn đề với view ở lab J31: ai còn giữ object bên trong thì thay đổi được nó mà lớp bọc không biết. (Suy luận; lab J30 chỉ chạy bản tự tạo `HashSet`.)
     7. Lời gọi chuyển tiếp nhỏ thường được JIT inline, nên chi phí gần như bằng 0 (lab J29 đo lời gọi inline ở mức dưới 1 ns). Chi phí thật của composition là số dòng code chuyển tiếp, không phải thời gian chạy.
-    8. Từ khoảng 44 ms lên khoảng 755–761 ms, gấp khoảng 17 lần (lab J24). Không có buffer, mỗi lần đọc một byte là một lời gọi hệ điều hành; tầng buffer đọc 8 KB một lần rồi trả từng byte từ bộ nhớ.
+    8. Ngang: khi yêu cầu đọc lớn bằng hoặc hơn bộ đệm (mặc định 8.192 byte) và không dùng mark/reset, `BufferedInputStream` đọc thẳng vào mảng của bên gọi, không chép qua bộ đệm của nó ([mã nguồn JDK 21](https://github.com/openjdk/jdk21u/blob/jdk-21.0.13%2B9/src/java.base/share/classes/java/io/BufferedInputStream.java), nhánh "If the requested length is at least as large as the buffer"). Lớp bọc chỉ có ích khi bên gọi đọc từng byte hay khối nhỏ: lab J24 đo 755–761 ms đọc từng byte không buffer, 44 ms từng byte có buffer, và 1 ms `read(byte[8192])` không buffer. (Suy luận từ mã nguồn; lab J24 chưa chạy `read(byte[8192])` qua `BufferedInputStream`.)
 
 **Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (lớp bọc tự tạo hay nhận object bên trong, object bên trong có đưa `this` ra ngoài không) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
 

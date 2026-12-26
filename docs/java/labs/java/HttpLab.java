@@ -141,6 +141,15 @@ public class HttpLab {
         System.out.println("connect_timeout fillers_connected=" + fillers.size() + " none=" + noConnect + " after_ms=" + noConnectMs
                 + " with_1s=" + withConnect + " after_ms=" + (System.nanoTime() - t0) / 1_000_000);
 
+        // 6b. Only a request timeout, no connect timeout: does it also bound the connect step?
+        String reqOnly;
+        t0 = System.nanoTime();
+        try {
+            HttpClient.newHttpClient().send(HttpRequest.newBuilder(blackhole).timeout(Duration.ofSeconds(1)).build(), HttpResponse.BodyHandlers.ofString());
+            reqOnly = "completed";
+        } catch (IOException e) { reqOnly = e.getClass().getSimpleName(); }
+        System.out.println("request_timeout_on_connect exception=" + reqOnly + " after_ms=" + (System.nanoTime() - t0) / 1_000_000);
+
         // 7. The legacy API's defaults.
         HttpURLConnection legacy = (HttpURLConnection) new URL(base + "/fast").openConnection();
         System.out.println("httpurlconnection connect_timeout_ms=" + legacy.getConnectTimeout() + " read_timeout_ms=" + legacy.getReadTimeout());

@@ -52,6 +52,17 @@ public class StructuralLab {
                     + " distinct_values=100");
         }
 
+        Long[] longs = new Long[1_000_000];
+        for (int round = 0; round < 3; round++) {
+            long t0 = allocated();
+            for (int i = 0; i < longs.length; i++) longs[i] = Long.valueOf(i % 100);
+            long cached = allocated() - t0;
+            t0 = allocated();
+            for (int i = 0; i < longs.length; i++) longs[i] = Long.valueOf(1000 + i % 100);
+            long fresh = allocated() - t0;
+            if (round == 2) System.out.println("flyweight_long boxes=1000000 cached_range_bytes=" + cached + " outside_cache_bytes=" + fresh);
+        }
+
         Function<String, String> trim = String::trim, upper = String::toUpperCase, tag = s -> "[" + s + "]";
         System.out.println("decorator_order trim_then_upper_then_tag='" + trim.andThen(upper).andThen(tag).apply("  vat ")
                 + "' tag_then_trim='" + tag.andThen(trim).apply("  vat ") + "' compose_runs_argument_first='" + tag.compose(trim).apply("  vat ") + "'");
