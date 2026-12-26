@@ -1,845 +1,316 @@
 ---
 title: "Reactive Programming – Project Reactor & Spring WebFlux"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: 2026-12-10
+level: advanced
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 1
+version_scope: "Project Reactor 3.9.1 (reactor-core, reactor-test; BOM 2026.0.1), Spring Framework 7.1 (WebFlux, R2DBC), các bản Spring Boot 4.2.1 quản lý; Reactive Streams 1.0.4; JDK 21 (Temurin 21.0.12.1 trong image Maven); số đo lab J45; khung \"Java 11 khác gì\""
+source_count: 22
 ---
+
 # Reactive Programming – Project Reactor & Spring WebFlux
 
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
-
-## Mục lục
-1. [What & Why – Reactive Programming](#1-what-why-reactive-programming)
-2. [Project Reactor – Mono & Flux](#2-project-reactor-mono-flux)
-3. [Operators – Transform & Combine](#3-operators-transform-combine)
-4. [Error Handling](#4-error-handling)
-5. [Schedulers & Threading](#5-schedulers-threading)
-6. [Backpressure](#6-backpressure)
-7. [Spring WebFlux](#7-spring-webflux)
-8. [R2DBC – Reactive Database](#8-r2dbc-reactive-database)
-9. [Testing Reactive Code](#9-testing-reactive-code)
-
----
-
-## 1. What & Why – Reactive Programming
-
-### 1.1 Problems with Blocking I/O
-
-Trong mô hình truyền thống, mỗi request đến được giao cho **một thread** *(luồng)* riêng lo từ đầu đến cuối. Khi thread đó gọi **Blocking I/O** *(tác vụ vào/ra chặn luồng — đọc DB, gọi HTTP...)*, nó phải **đứng chờ** cho tới khi có kết quả, không làm được việc gì khác. Đó chính là mô hình **thread-per-request** *(mỗi request một luồng)*.
-
-```
-Traditional thread-per-request model:
-  Thread 1: Request → DB query (wait 50ms) → HTTP call (wait 100ms) → Response
-  Thread 2: Request → DB query (wait 50ms) → ...
-  ...
-  Thread N: BLOCKED (all threads waiting on I/O)
-
-Problem: 1000 concurrent requests → 1000 threads
-  Each Java thread: ~1MB stack → 1GB RAM just for thread stacks!
-  Thread context switching overhead
-  Limited by OS thread limits (~10,000 threads typically)
-
-With Virtual Threads (Java 21): somewhat solves this...
-With Reactive (Reactor/RxJava): solves differently — non-blocking I/O
-
-Reactive model:
-  Thread 1: Request → submit DB query (non-blocking) → return thread to pool
-  Thread 1: (later) DB result arrives → continue processing → submit HTTP call → return
-  Thread 1: (later) HTTP result arrives → send response
-  → 1 thread handles thousands of requests (event loop pattern)
-```
-
-> 💡 **Giải thích dễ hiểu — vì sao "chặn luồng" lại tốn kém, và reactive cứu thế nào:**
-> Hình dung mỗi thread là một **nhân viên phục vụ** trong nhà hàng. Mô hình chặn luồng giống như: nhân viên nhận đơn của bàn A, rồi **đứng luôn trong bếp chờ món nấu xong** mới quay ra — trong lúc chờ, anh ta không phục vụ bàn nào khác. Muốn phục vụ 1000 bàn cùng lúc thì phải thuê 1000 nhân viên, mà mỗi nhân viên "chiếm chỗ" ~1MB RAM (stack) và việc điều phối qua lại giữa họ (**context switching** *(chuyển ngữ cảnh — CPU đổi từ luồng này sang luồng khác)*) cũng tốn công.
-> Mô hình **non-blocking I/O** *(vào/ra không chặn luồng)* thì khác: nhân viên đặt đơn vào bếp rồi **quay ra phục vụ bàn khác ngay**; khi món xong, bếp "réo lên" (event) và nhân viên rảnh bất kỳ sẽ mang ra. Nhờ vậy **một vài nhân viên (thread) phục vụ được hàng nghìn bàn** — đó là **event loop** *(vòng lặp sự kiện — một luồng liên tục nhặt và xử lý các sự kiện đã sẵn sàng)*. **Virtual Threads** *(luồng ảo — Java 21)* giải bài toán này theo hướng khác: vẫn viết code kiểu chặn quen thuộc nhưng luồng "ảo" siêu nhẹ, còn Reactive giải bằng cách phi chặn triệt để.
-
-### 1.2 Reactive Streams Specification
-
-```
-Reactive Streams (JSR-166): standard API for async streaming
-  Publisher<T>: produces items
-  Subscriber<T>: consumes items
-  Subscription: backpressure contract between Publisher and Subscriber
-  Processor<T,R>: both Publisher and Subscriber
-
-Implementations:
-  Project Reactor (Spring):  Mono<T>, Flux<T>
-  RxJava 3:                  Single<T>, Observable<T>, Flowable<T>
-  Mutiny (Quarkus):          Uni<T>, Multi<T>
-  JDK 9 Flow API:            Publisher/Subscriber/Processor interfaces
-
-Key properties (Reactive Manifesto):
-  Responsive:  respond quickly
-  Resilient:   recover from failure
-  Elastic:     scale under load
-  Message-driven: async, non-blocking
-```
-
-> 💡 **Giải thích dễ hiểu — bộ tứ Publisher / Subscriber / Subscription / backpressure:**
-> **Reactive Streams** *(chuẩn API cho luồng dữ liệu bất đồng bộ)* định nghĩa một "giao kèo" giữa bên phát và bên nhận, giống quan hệ **tòa soạn báo và độc giả đặt dài hạn**:
-> - **Publisher** *(bên phát — nguồn tạo ra dữ liệu)*: như tòa soạn in báo. Nhưng nó **chưa in gì** cho tới khi có người đăng ký.
-> - **Subscriber** *(bên nhận — người tiêu thụ dữ liệu)*: như độc giả đăng ký nhận báo.
-> - **Subscription** *(hợp đồng đăng ký nối hai bên)*: tờ hợp đồng ràng buộc giữa hai bên; qua nó độc giả nói "tháng này tôi chỉ nhận nổi 5 số thôi".
-> - **backpressure** *(cơ chế điều tiết ngược khi bên nhận xử lý chậm hơn bên gửi)*: chính là việc độc giả **chủ động yêu cầu số lượng** vừa sức mình, thay vì bị tòa soạn dội báo ngập nhà. Đây là điểm cốt lõi phân biệt Reactive Streams với luồng dữ liệu thường: **người nhận nắm quyền kiểm soát tốc độ**, không phải người gửi.
-
----
-
-## 2. Project Reactor – Mono & Flux
-
-### 2.1 Mono<T> – 0 or 1 element
-
-**Mono<T>** *(Publisher phát ra tối đa 1 phần tử — 0 hoặc 1)* là kiểu Publisher của Project Reactor dùng cho kết quả "một hoặc không có" (ví dụ: tìm 1 user theo id, hoặc rỗng nếu không thấy).
-
-```java
-import reactor.core.publisher.Mono;
-
-// ── Creating Mono ─────────────────────────────────────────────────────────
-Mono<String> just    = Mono.just("hello");                 // emit one value
-Mono<String> empty   = Mono.empty();                       // emit nothing (complete)
-Mono<String> error   = Mono.error(new RuntimeException()); // emit error
-Mono<String> never   = Mono.never();                       // never completes
-Mono<String> defer   = Mono.defer(() -> Mono.just(expensiveCall())); // lazy
-Mono<String> fromCallable = Mono.fromCallable(() -> blockingMethod()); // wrap blocking
-
-// ── Subscribing ───────────────────────────────────────────────────────────
-// NOTHING happens until subscribe() is called (cold publisher)
-mono.subscribe();                                          // fire and forget
-mono.subscribe(value -> log.info("Value: {}", value));     // onNext
-mono.subscribe(
-    value   -> log.info("Got: {}", value),  // onNext
-    error   -> log.error("Error", error),   // onError
-    ()      -> log.info("Done")             // onComplete
-);
-
-// block(): convert to synchronous (AVOID in WebFlux, ok in tests)
-String result = mono.block();
-String result = mono.blockOptional().orElse("default");
-```
-
-> 💡 **Giải thích dễ hiểu — vì sao "không subscribe thì không có gì xảy ra":**
-> Một Mono/Flux khi mới khai báo chỉ là **công thức nấu ăn viết trên giấy**, chứ chưa phải món ăn. Bạn viết `Mono.just(...).map(...).filter(...)` giống như liệt kê các bước trong công thức — bếp vẫn nguội, chưa ai nấu. Chỉ khi có người gọi **`subscribe()`** (thực khách đặt món) thì công thức mới được đem đi thực thi từ đầu. Vì thế người ta gọi đây là **cold publisher** *(nguồn "lạnh" — chỉ chạy khi có người đăng ký, và mỗi người đăng ký được nấu một suất riêng từ đầu)*. Quên gọi `subscribe()` là lỗi kinh điển của người mới: code "chạy" nhưng chẳng thấy gì xảy ra, vì công thức chưa bao giờ được bật bếp.
-
-### 2.2 Flux<T> – 0 to N elements
-
-**Flux<T>** *(Publisher phát ra dãy 0 tới N phần tử, có thể vô hạn)* dùng cho luồng nhiều phần tử: danh sách kết quả, dòng sự kiện, stream vô tận từ Kafka...
-
-```java
-import reactor.core.publisher.Flux;
-
-// ── Creating Flux ─────────────────────────────────────────────────────────
-Flux<Integer> fromList   = Flux.fromIterable(List.of(1, 2, 3, 4, 5));
-Flux<Integer> fromArray  = Flux.fromArray(new Integer[]{1, 2, 3});
-Flux<Integer> fromStream = Flux.fromStream(() -> IntStream.range(1, 100).boxed());
-Flux<Integer> range      = Flux.range(1, 10);          // 1 to 10
-Flux<Long>    interval   = Flux.interval(Duration.ofSeconds(1)); // tick every 1s
-Flux<String>  just       = Flux.just("a", "b", "c");
-Flux<Integer> defer      = Flux.defer(() -> Flux.fromIterable(dao.findAll()));
-
-// Generating programmatically:
-Flux<Integer> generate = Flux.generate(
-    () -> 0,                                  // initial state
-    (state, sink) -> {
-        sink.next(state);                     // emit value
-        if (state == 10) sink.complete();     // signal completion
-        return state + 1;                     // next state
-    }
-);
-
-Flux<String> create = Flux.create(sink -> {
-    // Integrate with callback-based APIs
-    kafkaConsumer.subscribe(record -> sink.next(record.value()));
-    kafkaConsumer.onComplete(() -> sink.complete());
-    kafkaConsumer.onError(e -> sink.error(e));
-    sink.onDispose(() -> kafkaConsumer.unsubscribe()); // cleanup
-});
-```
-
-> 💡 **Giải thích dễ hiểu — Mono hay Flux, chọn cái nào?**
-> Rất đơn giản: nếu kết quả **chắc chắn tối đa một cái** (một bản ghi, một phản hồi HTTP, hoặc rỗng) → dùng **Mono**. Nếu là **một dãy nhiều cái** (danh sách, dòng sự kiện liên tục) → dùng **Flux**. Ví von: Mono là **một lá thư** trong hộp thư, còn Flux là **cả một băng chuyền bưu kiện** có thể chạy mãi không dứt. Hai kiểu chuyển đổi qua lại được: `flux.collectList()` gom cả băng chuyền thành một danh sách (Mono), còn `mono.flux()` biến lá thư đơn thành băng chuyền một món.
-
-### 2.3 Hot vs Cold Publishers
-
-```java
-// COLD: each subscriber gets independent stream from beginning
-Flux<Integer> cold = Flux.range(1, 5);
-cold.subscribe(i -> System.out.print(i + " "));  // 1 2 3 4 5
-cold.subscribe(i -> System.out.print(i + " "));  // 1 2 3 4 5 (new stream!)
-
-// HOT: shared stream, subscribers join in-flight
-// ConnectableFlux:
-var hot = Flux.interval(Duration.ofSeconds(1))
-    .publish();         // make it hot (ConnectableFlux)
-hot.subscribe(t -> System.out.println("Sub1: " + t));
-hot.connect();          // start producing
-Thread.sleep(2500);
-hot.subscribe(t -> System.out.println("Sub2: " + t)); // joins late, misses first 2
-
-// Share: auto-connect when first subscriber arrives:
-Flux<Long> shared = Flux.interval(Duration.ofSeconds(1)).share();
-
-// Replay: buffer events for late subscribers:
-Flux<Long> replay = Flux.interval(Duration.ofSeconds(1))
-    .replay(3)          // buffer last 3 events
-    .autoConnect();
-```
-
-> 💡 **Giải thích dễ hiểu — hot stream vs cold stream:**
-> - **Cold stream** *(luồng "lạnh" — phát lại từ đầu cho mỗi người đăng ký)* giống **dịch vụ xem phim theo yêu cầu (Netflix)**: ai bấm play cũng được xem bộ phim từ giây thứ 0, độc lập với người khác. Vì thế trong ví dụ, hai lần `subscribe` đều nhận đủ `1 2 3 4 5`.
-> - **Hot stream** *(luồng "nóng" — phát trực tiếp, ai vào sau lỡ mất phần đầu)* giống **truyền hình trực tiếp bóng đá**: trận đấu vẫn diễn ra dù có ai xem hay không; bạn bật TV lúc phút 30 thì lỡ mất 30 phút đầu. `Sub2` join muộn nên mất 2 tick đầu là vì vậy.
-> - `share()`, `publish()`, `replay(n)` là các cách "hâm nóng" một cold stream thành hot: `replay(n)` còn tử tế cho người vào muộn xem lại `n` sự kiện gần nhất, như kênh có tính năng "tua lại vài phút trước".
-
----
-
-## 3. Operators – Transform & Combine
-
-**Operator** *(toán tử — một bước biến đổi trên luồng, ví dụ `map`, `filter`, `flatMap`)* nối lại thành một chuỗi xử lý. Điều quan trọng cần nhớ: mỗi operator **không chạy ngay lúc bạn viết ra nó**.
-
-> 💡 **Giải thích dễ hiểu — assembly-time vs subscription-time (vì sao operator "lười"):**
-> Việc dựng chuỗi operator xảy ra ở hai thời điểm khác nhau, dễ gây bối rối cho người mới:
-> - **assembly-time** *(lúc lắp ráp — khi bạn gõ `.map().filter()...` để dựng pipeline)*: giai đoạn này chỉ **vẽ sơ đồ dây chuyền**, chưa có dữ liệu nào chảy qua. Giống như lắp đặt các máy trên một **dây chuyền sản xuất** khi nhà máy còn tắt điện.
-> - **subscription-time** *(lúc đăng ký — khi `subscribe()` được gọi)*: mới **bật điện**, nguyên liệu bắt đầu chạy từ đầu dây chuyền qua từng máy.
-> Vì operator "lười" (lazy) như vậy, một tác dụng phụ hay bẫy là: code trong `map(x -> sideEffect(x))` sẽ **không chạy** nếu chưa ai subscribe. Ngược lại, cái gì viết **bên ngoài** operator (ví dụ gọi `expensiveCall()` trực tiếp thay vì bọc trong `Mono.defer`) lại chạy ngay ở assembly-time — đó là lý do có `defer`/`fromCallable` để "hoãn" việc thực thi tới lúc subscribe.
-
-### 3.1 Transform Operators
-
-```java
-// ── map: synchronous 1-to-1 transform ────────────────────────────────────
-Flux.range(1, 5)
-    .map(i -> i * 2)               // [2, 4, 6, 8, 10]
-    .map(String::valueOf)          // ["2", "4", "6", "8", "10"]
-
-// ── flatMap: async 1-to-N transform (merges inner publishers, unordered) ──
-Flux.range(1, 3)
-    .flatMap(id -> fetchUserAsync(id))  // concurrent HTTP calls (unordered results)
-    .subscribe(user -> log.info("{}", user));
-
-// ── concatMap: async sequential (ordered, slower than flatMap) ────────────
-Flux.range(1, 3)
-    .concatMap(id -> fetchUserAsync(id))  // sequential, ordered results
-
-// ── flatMapSequential: concurrent fetch but ordered output ────────────────
-Flux.range(1, 3)
-    .flatMapSequential(id -> fetchUserAsync(id), 4)  // 4 concurrent, ordered output
-
-// ── switchMap: cancel previous if new arrives (typeahead search) ──────────
-searchInput.switchMap(query -> searchService.search(query));
-// If user types fast, old searches cancelled
-
-// ── filter ────────────────────────────────────────────────────────────────
-Flux.range(1, 10)
-    .filter(i -> i % 2 == 0)      // [2, 4, 6, 8, 10]
-
-// ── take / skip / limitRequest ────────────────────────────────────────────
-Flux.range(1, 100)
-    .skip(10)                      // skip first 10
-    .take(5)                       // take only 5: [11, 12, 13, 14, 15]
-    .limitRate(10);                // request 10 at a time from upstream (backpressure)
-
-// ── distinct / distinctUntilChanged ──────────────────────────────────────
-Flux.just(1, 1, 2, 2, 3, 1)
-    .distinct()                    // [1, 2, 3] (all unique)
-    .subscribe();
-
-Flux.just(1, 1, 2, 2, 3, 3)
-    .distinctUntilChanged()        // [1, 2, 3] (remove consecutive duplicates)
-
-// ── buffer / window ───────────────────────────────────────────────────────
-Flux.range(1, 10)
-    .buffer(3)                     // List groups: [1,2,3], [4,5,6], [7,8,9], [10]
-    .subscribe(batch -> log.info("Batch: {}", batch));
-
-Flux.range(1, 10)
-    .window(3)                     // Flux groups (non-blocking windowing)
-    .flatMap(window -> window.collectList())
-    .subscribe();
-```
-
-> 💡 **Giải thích dễ hiểu — map vs flatMap vs concatMap vs switchMap:**
-> Bốn "họ hàng" này hay bị nhầm. Hình dung bạn có một dãy mã đơn hàng và với mỗi mã cần gọi API lấy chi tiết:
-> - **map**: biến đổi **đồng bộ 1→1**, không gọi ra ngoài — như dán nhãn lại từng gói hàng ngay tại chỗ.
-> - **flatMap**: với mỗi phần tử mở một tác vụ bất đồng bộ và **gộp kết quả về, không đảm bảo thứ tự** — như phát cho nhiều nhân viên chạy đi lấy hàng cùng lúc, ai về trước giao trước (nhanh nhất nhưng đảo thứ tự).
-> - **concatMap**: cũng bất đồng bộ nhưng **làm tuần tự, giữ đúng thứ tự** — một nhân viên lấy xong món này mới đi món kế (chậm hơn, thứ tự chuẩn).
-> - **switchMap**: khi phần tử mới đến thì **hủy luôn tác vụ đang chạy dở** của phần tử cũ — đúng cho ô tìm kiếm gõ phím: người dùng gõ tiếp thì kết quả tìm cũ vứt đi, chỉ giữ lần gõ mới nhất.
-
-### 3.2 Combine Operators
-
-```java
-// ── zip: combine N publishers element-by-element ─────────────────────────
-Mono.zip(
-    fetchUser(userId),
-    fetchOrders(userId),
-    fetchPreferences(userId)
-).map(tuple -> new UserProfile(
-    tuple.getT1(),   // User
-    tuple.getT2(),   // List<Order>
-    tuple.getT3()    // Preferences
-));
-
-// ── merge: interleave multiple streams ───────────────────────────────────
-Flux.merge(
-    Flux.interval(Duration.ofMillis(100)).map(i -> "A" + i),
-    Flux.interval(Duration.ofMillis(150)).map(i -> "B" + i)
-);  // A0, B0, A1, A2, B1, ...
-
-// ── concat: one after another (sequential) ────────────────────────────────
-Flux.concat(
-    fetchPage(1),
-    fetchPage(2),
-    fetchPage(3)
-);  // page1 items, then page2 items, then page3 items
-
-// ── combineLatest: whenever ANY emits, combine with latest of others ──────
-Flux.combineLatest(
-    priceStream,
-    quantityStream,
-    (price, qty) -> price.multiply(BigDecimal.valueOf(qty))
-);
-
-// ── switchOnFirst: optimize based on first element ───────────────────────
-flux.switchOnFirst((signal, flux) -> {
-    if (signal.hasValue() && signal.get().isPriority()) {
-        return flux.subscribeOn(Schedulers.boundedElastic()); // different scheduler
-    }
-    return flux;
-});
-```
-
-### 3.3 Aggregation Operators
-
-```java
-// ── collectList / collectMap ──────────────────────────────────────────────
-Mono<List<User>> users = userFlux.collectList();
-Mono<Map<Long, User>> userMap = userFlux.collectMap(User::id);
-
-// ── reduce / scan ─────────────────────────────────────────────────────────
-Mono<Integer> sum = Flux.range(1, 10).reduce(0, Integer::sum);  // 55
-Flux<Integer> runningSum = Flux.range(1, 5).scan(0, Integer::sum);  // 0,1,3,6,10,15
-
-// ── count ─────────────────────────────────────────────────────────────────
-Mono<Long> count = userFlux.count();
-
-// ── groupBy ───────────────────────────────────────────────────────────────
-userFlux
-    .groupBy(User::department)
-    .flatMap(group -> group
-        .collectList()
-        .map(users -> Map.entry(group.key(), users))
-    );
-```
-
----
-
-## 4. Error Handling
-
-```java
-// ── onErrorReturn: fallback value ─────────────────────────────────────────
-userService.findById(userId)
-    .onErrorReturn(UserNotFoundException.class, User.ANONYMOUS)
-    .onErrorReturn(new User("default"));  // for any error
-
-// ── onErrorResume: fallback publisher ────────────────────────────────────
-userService.findById(userId)
-    .onErrorResume(UserNotFoundException.class, ex ->
-        cacheService.getUser(userId))     // try cache on not found
-    .onErrorResume(ex -> {
-        log.error("Failed to fetch user", ex);
-        return Mono.just(User.ANONYMOUS);
-    });
-
-// ── onErrorMap: transform exception type ─────────────────────────────────
-repository.save(entity)
-    .onErrorMap(DataIntegrityViolationException.class,
-        ex -> new DuplicateResourceException(ex.getMessage()));
-
-// ── retry ────────────────────────────────────────────────────────────────
-httpClient.get()
-    .retry(3)                                    // retry up to 3 times
-    .retry(ex -> ex instanceof IOException);     // conditional retry
-
-// Exponential backoff retry:
-httpClient.get()
-    .retryWhen(Retry.backoff(3, Duration.ofSeconds(1))
-        .maxBackoff(Duration.ofSeconds(30))
-        .jitter(0.5)                             // randomize delay
-        .filter(ex -> ex instanceof WebClientResponseException)
-        .onRetryExhaustedThrow((spec, signal) ->
-            new ServiceUnavailableException("Max retries reached", signal.failure()))
-    );
-
-// ── doOnError: side effect without handling ───────────────────────────────
-mono.doOnError(ex -> metrics.incrementErrorCount(ex.getClass().getSimpleName()))
-    .doOnError(DatabaseException.class, ex -> alertService.send(ex));
-
-// ── timeout ───────────────────────────────────────────────────────────────
-mono.timeout(Duration.ofSeconds(5))
-    .onErrorReturn(TimeoutException.class, defaultValue);
-
-// ── Propagate context (MDC logging) ──────────────────────────────────────
-Mono.deferContextual(ctx -> {
-    MDC.put("traceId", ctx.getOrDefault("traceId", "unknown"));
-    return actualMono.doFinally(s -> MDC.remove("traceId"));
-});
-```
-
----
-
-## 5. Schedulers & Threading
-
-**Schedulers** *(bộ điều phối — quyết định code chạy trên nhóm luồng nào)* cho phép bạn chỉ định phần nào của pipeline chạy ở đâu, thông qua hai operator `subscribeOn` và `publishOn`.
-
-```java
-// ── subscribeOn: where subscription (upstream) runs ──────────────────────
-// Use for wrapping blocking calls
-Mono.fromCallable(() -> blockingDatabaseCall())       // blocking
-    .subscribeOn(Schedulers.boundedElastic())          // run on dedicated pool
-
-// ── publishOn: where downstream operators run ────────────────────────────
-Flux.fromIterable(items)
-    .publishOn(Schedulers.parallel())                  // switch to parallel pool
-    .map(item -> process(item))                        // runs on parallel
-    .publishOn(Schedulers.single())                    // switch to single thread
-    .doOnNext(item -> log.info("{}", item));           // runs on single
-
-// ── Scheduler types ───────────────────────────────────────────────────────
-Schedulers.immediate()         // current thread (no switch)
-Schedulers.single()            // single reusable thread
-Schedulers.parallel()          // fixed pool = cpu cores (for CPU work)
-Schedulers.boundedElastic()    // elastic pool (for blocking I/O, grows/shrinks)
-                                // max: 10 × CPU cores, keep-alive 60s
-Schedulers.newBoundedElastic(
-    20,                        // max threads
-    1000,                      // max queue
-    "my-pool",                 // name prefix
-    60                         // keep-alive seconds
-)
-Schedulers.fromExecutor(myExecutor)  // custom ExecutorService
-
-// ── IMPORTANT: Never block on Reactor threads ─────────────────────────────
-// ❌ Will cause reactor.blockhound.BlockingOperationError:
-.flatMap(item -> {
-    Thread.sleep(100);          // ❌ blocking call on reactor thread
-    return Mono.just(result);
-})
-
-// ✅ Wrap blocking code:
-.flatMap(item -> Mono
-    .fromCallable(() -> blockingProcess(item))
-    .subscribeOn(Schedulers.boundedElastic())
-)
-
-// BlockHound: detect blocking calls in non-blocking context
-// In test setup:
-BlockHound.install();
-```
-
-> 💡 **Giải thích dễ hiểu — subscribeOn, publishOn và "cấm chặn luồng":**
-> Hình dung pipeline như một **dây chuyền chuyển bưu kiện** đi qua nhiều trạm, mỗi trạm do một tổ công nhân (nhóm luồng) đảm nhận:
-> - **subscribeOn** *(chọn nhóm luồng cho phần nguồn/thượng nguồn)*: quyết định **nơi khởi phát** dây chuyền chạy — đặt ở đâu trong chuỗi cũng ảnh hưởng từ gốc. Dùng khi cần bọc một lời gọi chặn (đọc DB kiểu cũ) để nó chạy ở tổ riêng, không làm nghẽn dây chuyền chính.
-> - **publishOn** *(chọn nhóm luồng cho phần hạ nguồn)*: từ điểm này trở đi, **bàn giao hàng cho tổ công nhân khác**. Đặt nhiều `publishOn` là chuyền qua nhiều tổ.
-> - Vì sao **tuyệt đối không được `Thread.sleep()` hay gọi chặn trên luồng reactor?** Vì cả nghìn request dùng chung vài luồng event loop; một luồng bị "ngủ" thì hàng loạt request khác đứng hình theo — như một băng chuyền chung mà một công nhân ngủ gật giữa dây chuyền, cả dây tắc. Giải pháp: bọc việc chặn trong `subscribeOn(Schedulers.boundedElastic())` — đẩy sang **tổ luồng co giãn chuyên trị việc chờ đợi**. `BlockHound` là "camera giám sát" phát hiện ai lỡ gọi chặn nhầm chỗ.
-
----
-
-## 6. Backpressure
-
-```java
-// Backpressure: consumer controls how fast producer sends
-// Reactive Streams: subscriber requests N items via Subscription.request(n)
-
-// ── BaseSubscriber: manual backpressure ───────────────────────────────────
-Flux.range(1, 1000).subscribe(new BaseSubscriber<Integer>() {
-    @Override
-    protected void hookOnSubscribe(Subscription subscription) {
-        request(5);  // request only 5 initially
-    }
-
-    @Override
-    protected void hookOnNext(Integer value) {
-        process(value);
-        if (shouldContinue()) request(1);  // request one more after processing
-        else cancel();
-    }
-});
-
-// ── Overflow strategies ───────────────────────────────────────────────────
-Flux.interval(Duration.ofMillis(1))     // fast producer: 1000/s
-    .onBackpressureDrop(dropped ->      // drop items when buffer full
-        log.warn("Dropped: {}", dropped))
-    .subscribe(item -> {
-        Thread.sleep(10);               // slow consumer: 100/s
-    });
-
-Flux.interval(Duration.ofMillis(1))
-    .onBackpressureBuffer(1000,         // buffer up to 1000
-        dropped -> log.warn("Buffer overflow"),
-        BufferOverflowStrategy.DROP_OLDEST)
-    .subscribe(...);
-
-Flux.interval(Duration.ofMillis(1))
-    .onBackpressureLatest()             // keep only latest value
-    .subscribe(...);
-
-Flux.interval(Duration.ofMillis(1))
-    .onBackpressureError()              // throw OverflowException
-    .subscribe(...);
-
-// ── limitRate: request upstream in batches ────────────────────────────────
-Flux.range(1, 1_000_000)
-    .limitRate(100)           // request 100 at a time, refill at 75%
-    .flatMap(i -> process(i))
-    .subscribe();
-```
-
-> 💡 **Giải thích dễ hiểu — backpressure và bốn cách xử lý khi "quá tải":**
-> Backpressure giải quyết cảnh **bên phát nhanh hơn bên nhận** — như một vòi nước xả mạnh vào cái xô nhỏ đang được múc ra chậm. Nếu không kiểm soát, xô tràn (tràn bộ nhớ). Reactive cho bên nhận **chủ động "gọi" đúng lượng nó xử lý nổi** (`request(n)`), như bảo vòi "cho tôi đúng 5 lít thôi". Khi nguồn không thể chậm lại (ví dụ tick thời gian, sự kiện thị trường), ta chọn một **chiến lược xử lý tràn**:
-> - **onBackpressureBuffer**: hứng tạm vào một bể chứa (buffer) — an toàn nhưng bể đầy vẫn vỡ.
-> - **onBackpressureDrop**: bỏ luôn phần thừa — như tổng đài quá tải thì bỏ cuộc gọi mới.
-> - **onBackpressureLatest**: chỉ giữ giá trị **mới nhất**, cũ vứt — hợp cho giá cổ phiếu (chỉ cần giá hiện tại).
-> - **onBackpressureError**: báo lỗi ngay khi tràn — "thà dừng còn hơn âm thầm sai".
-
----
-
-## 7. Spring WebFlux
-
-### 7.1 Annotated Controller (same as MVC)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Concurrency nâng cao](concurrency_advanced.md), [Virtual threads](../modern/virtual_threads.md), [Streams](streams.md) · Học tiếp: [Networking & HTTP](networking_http.md), [Observability](observability.md).
+
+**Bài này dành cho ai:** người đọc hoặc viết code `Mono`/`Flux` trong một ứng dụng Spring WebFlux, và người đang phải quyết định có nên dùng reactive hay chỉ cần virtual thread của JDK 21.
+
+**Học xong bạn làm được:**
+
+1. Giải thích vì sao một chuỗi `Mono`/`Flux` không làm gì cho tới khi có người subscribe, và vì sao `retry()` có thể gửi một yêu cầu thanh toán ba lần.
+2. Chỉ ra đoạn code nào đang chặn một thread không được phép chặn, và sửa bằng scheduler đúng.
+3. So sánh reactive với virtual thread bằng số đo, rồi chọn mô hình cho một dịch vụ cụ thể.
+
+Nguồn: [Reactor reference](https://projectreactor.io/docs/core/release/reference/), [Schedulers](https://projectreactor.io/docs/core/release/reference/coreFeatures/schedulers.html), [Error handling](https://projectreactor.io/docs/core/release/reference/coreFeatures/error-handling.html), [Hot vs cold](https://projectreactor.io/docs/core/release/reference/advancedFeatures/reactor-hotCold.html), [Testing](https://projectreactor.io/docs/core/release/reference/testing.html); [Reactive Streams 1.0.4](https://github.com/reactive-streams/reactive-streams-jvm/blob/v1.0.4/README.md); mã nguồn [`Schedulers`](https://github.com/reactor/reactor-core/blob/v3.9.1/reactor-core/src/main/java/reactor/core/scheduler/Schedulers.java), [`Queues`](https://github.com/reactor/reactor-core/blob/v3.9.1/reactor-core/src/main/java/reactor/util/concurrent/Queues.java), [`Operators`](https://github.com/reactor/reactor-core/blob/v3.9.1/reactor-core/src/main/java/reactor/core/publisher/Operators.java) (3.9.1); [Spring WebFlux](https://docs.spring.io/spring-framework/reference/web/webflux.html). Số đo lấy từ lab **J45** (`docs/java/labs/c3app/src/main/java/lab/ReactiveLab.java`), lần chạy `t11-lab-2026-12-26-r27`, giới hạn 4 CPU.
+
+<span id="muc-luc"></span>
+<span id="1-what-why-reactive-programming"></span>
+<span id="11-problems-with-blocking-io"></span>
+
+## 1. Vấn đề reactive muốn giải
+
+Một service gọi DB 50 ms rồi gọi API khác 100 ms. Với mô hình mỗi request một platform thread, thread đó **nằm chờ** 150 ms mà không làm gì, nhưng vẫn giữ stack và một chỗ trong pool. 200 thread thì tối đa 200 request đang chờ cùng lúc, request thứ 201 xếp hàng.
+
+Reactive giải bằng cách **không cho thread nằm chờ**. Thay vì "gọi DB rồi đợi kết quả", code nói "khi DB trả kết quả thì làm tiếp việc này". Thread rảnh tay đi phục vụ request khác. Một nhóm nhỏ thread (bằng số CPU) phục vụ hàng nghìn request đang chờ I/O.
+
+Từ JDK 21 có cách thứ hai cho cùng vấn đề: **virtual thread** để code chặn như bình thường nhưng việc chặn rất rẻ ([Virtual threads](../modern/virtual_threads.md)). Lab J45 so hai cách ở §9.
+
+<span id="12-reactive-streams-specification"></span>
+
+## 2. Reactive Streams: bốn interface và một chữ `request`
+
+Đặc tả [Reactive Streams](https://github.com/reactive-streams/reactive-streams-jvm/blob/v1.0.4/README.md) (có bản sao trong JDK là `java.util.concurrent.Flow`) gồm bốn interface:
+
+| Interface | Vai trò |
+|---|---|
+| `Publisher<T>` | Nguồn dữ liệu, có `subscribe(Subscriber)` |
+| `Subscriber<T>` | Bên nhận: `onSubscribe`, `onNext`, `onError`, `onComplete` |
+| `Subscription` | Sợi dây nối hai bên: `request(n)` và `cancel()` |
+| `Processor<T,R>` | Vừa nhận vừa phát |
+
+Điểm cốt lõi là `request(n)`: **bên nhận nói được nhận bao nhiêu**, và bên phát không được gửi quá số đó. Đó là **backpressure**: bên nhận chậm thì bên phát phải chậm theo, thay vì dồn dữ liệu vào bộ nhớ (§6).
+
+<span id="2-project-reactor-mono-flux"></span>
+<span id="21-mono-0-or-1-element"></span>
+<span id="22-flux-0-to-n-elements"></span>
+
+## 3. `Mono`, `Flux` và "không có gì xảy ra cho tới khi subscribe"
+
+Reactor có hai kiểu `Publisher`: `Mono<T>` (0 hoặc 1 phần tử) và `Flux<T>` (0 tới N phần tử). Viết `flux.map(...).filter(...)` chỉ **lắp ráp** một chuỗi các bước. Chưa có dữ liệu nào chạy cho tới khi ai đó gọi `subscribe()` (hoặc `block()`, hoặc framework subscribe hộ khi trả `Mono` từ controller).
+
+Lab J45 đếm số lần một hàm có tác dụng phụ được gọi:
+
+| Code | Gọi trước khi subscribe | Sau hai lần subscribe |
+|---|---|---|
+| `Mono.just(work())` | **1** (chạy ngay lúc lắp ráp) | Vẫn 1, cả hai lần nhận cùng giá trị |
+| `Mono.fromCallable(this::work)` | **0** | **2**: chạy lại cho mỗi subscriber |
+
+`Mono.just(x)` nhận một giá trị *đã tính xong*, nên `Mono.just(callPaymentApi())` gọi API ngay lúc dựng chuỗi, kể cả khi chuỗi không bao giờ được subscribe. Việc có tác dụng phụ phải bọc trong `fromCallable`, `defer` hay `fromSupplier`.
+
+<span id="23-hot-vs-cold-publishers"></span>
+
+**Subscribe lại nghĩa là chạy lại.** Phần lớn publisher là **cold**: mỗi subscriber kích hoạt lại toàn bộ chuỗi từ nguồn ([Hot vs cold](https://projectreactor.io/docs/core/release/reference/advancedFeatures/reactor-hotCold.html)). Lab J45:
+
+| Code | Kết quả |
+|---|---|
+| Nguồn lỗi hai lần đầu, `.retry(2)` | Trả `charged`, nhưng hàm "trừ tiền" **chạy 3 lần** |
+| `Mono.fromCallable(...).cache()`, 3 subscriber | Nguồn chạy **1 lần** |
+
+`retry()` không "gửi lại kết quả": nó **subscribe lại từ đầu**. Mọi tác dụng phụ phía trên `retry` chạy lại. Gọi API thanh toán bên trên `retry` mà API không idempotent là trừ tiền nhiều lần.
+
+<span id="3-operators-transform-combine"></span>
+<span id="31-transform-operators"></span>
+<span id="32-combine-operators"></span>
+<span id="33-aggregation-operators"></span>
+
+## 4. Toán tử: `flatMap` không giữ thứ tự
+
+| Nhóm | Toán tử hay dùng | Ghi chú |
+|---|---|---|
+| Biến đổi từng phần tử | `map`, `filter`, `handle` | Đồng bộ, không gọi I/O trong đây |
+| Gọi bất đồng bộ cho từng phần tử | `flatMap`, `concatMap`, `flatMapSequential` | Khác nhau ở thứ tự và độ song song |
+| Ghép nhiều nguồn | `zip`, `merge`, `concat`, `Mono.when` | `zip` chờ đủ mọi nguồn |
+| Gom | `collectList`, `reduce`, `buffer`, `window` | `collectList` giữ cả danh sách trong bộ nhớ |
+
+Lab J45 cho 6 phần tử, phần tử `i` có độ trễ `(7 − i) × 20` ms (phần tử 1 chậm nhất):
+
+| Toán tử | Thứ tự ra | Song song |
+|---|---|---|
+| `flatMap` | `[6, 5, 4, 3, 2, 1]`: theo thứ tự xong | Tối đa **256** inner cùng lúc (lab J45 đếm đỉnh: 256) |
+| `concatMap` | `[1, 2, 3, 4, 5, 6]`: theo thứ tự vào | 1: chạy lần lượt |
+
+Con số 256 là `Queues.SMALL_BUFFER_SIZE` ([mã nguồn](https://github.com/reactor/reactor-core/blob/v3.9.1/reactor-core/src/main/java/reactor/util/concurrent/Queues.java)). `flatMap` một danh sách 10.000 mã đơn hàng, mỗi mã gọi một API, nghĩa là bắn tới 256 lời gọi đồng thời vào API đó. Truyền tham số `concurrency` (`flatMap(f, 16)`) để giới hạn.
+
+<span id="5-schedulers-threading"></span>
+
+## 5. Scheduler: code chạy trên thread nào
+
+Reactor không tự tạo thread. Mặc định, mọi bước chạy trên thread đã gọi `subscribe` hoặc thread đã phát tín hiệu. Đổi thread bằng scheduler ([Schedulers](https://projectreactor.io/docs/core/release/reference/coreFeatures/schedulers.html)):
+
+| Scheduler | Số thread mặc định (lab J45, 4 CPU) | Dùng cho |
+|---|---|---|
+| `Schedulers.parallel()` | **4** = số CPU | Việc tính toán ngắn, **không bao giờ chặn** |
+| `Schedulers.boundedElastic()` | **40** = 10 × số CPU (hàng đợi tối đa 100.000 việc) | Bọc code chặn bắt buộc phải gọi (JDBC, SDK cũ) |
+| `Schedulers.single()` | 1 | Việc cần tuần tự |
+
+(Mặc định đọc từ [`Schedulers` 3.9.1](https://github.com/reactor/reactor-core/blob/v3.9.1/reactor-core/src/main/java/reactor/core/scheduler/Schedulers.java), khớp số đo.)
+
+`subscribeOn` đổi thread **của nguồn**, bất kể đặt ở đâu trong chuỗi. `publishOn` đổi thread **cho các bước phía sau nó**. Lab J45: `map` trước `publishOn` chạy trên `boundedElastic-1` (do `subscribeOn`), `map` sau `publishOn(parallel())` chạy trên `parallel-1`.
+
+**Chặn trên thread không được chặn.** Lab J45 cho 100 việc, mỗi việc chờ 100 ms:
+
+| Cách viết | Thời gian |
+|---|---|
+| `Thread.sleep` bên trong, `subscribeOn(parallel())` | **2.506 ms**: 4 thread, 25 lượt × 100 ms |
+| `Thread.sleep` bên trong, `subscribeOn(boundedElastic())` | **303 ms**: 40 thread, 3 lượt |
+| `Mono.delay(100 ms)`, không chặn | **102 ms** |
+
+Trong WebFlux chạy trên Netty, các thread event loop đóng vai trò giống `parallel`: số lượng nhỏ (Reactor Netty 1.4.1 mặc định lấy số lớn hơn giữa số CPU và 4, theo [`LoopResources`](https://github.com/reactor/reactor-netty/blob/v1.4.1/reactor-netty-core/src/main/java/reactor/netty/resources/LoopResources.java)), và phục vụ **mọi** request. Một lời gọi JDBC hay `RestTemplate` trong controller WebFlux chặn một thread event loop, và mọi request khác xếp hàng sau nó. Đó là cách một ứng dụng reactive trở nên chậm hơn một ứng dụng thường.
+
+!!! warning "Dễ nhầm"
+    "Reactor luôn chặn được `block()` trên thread không cho phép chặn". Lab J45: `Mono.just(1).block()` trên thread `parallel` **chạy bình thường**, vì giá trị đã có sẵn nên không phải chờ. Chỉ khi thật sự phải chờ, như `Mono.delay(10 ms).block()`, Reactor mới ném `IllegalStateException: block()/blockFirst()/blockLast() are blocking, which is not supported in thread parallel-3`. Kiểm tra này chỉ bắt được `block()` của chính Reactor; `Thread.sleep` hay JDBC thì không ai bắt. Công cụ BlockHound dùng để tìm những lời gọi chặn như vậy trong test.
+
+<span id="6-backpressure"></span>
+
+## 6. Backpressure: bên nhận quyết định tốc độ
+
+Lab J45 ghi lại các lời gọi `request(n)` mà nguồn nhận được:
+
+| Chuỗi | Nguồn nhận |
+|---|---|
+| `Flux.range(1, 1000).blockLast()` | `request(9223372036854775807)` (`Long.MAX_VALUE`): "gửi hết đi" |
+| `... .publishOn(single())` | `256`, rồi `192, 192, 192...` (6 lần cho 1.000 phần tử) |
+| `... .limitRate(10)` | `10`, rồi `8, 8, 8...` |
+
+`publishOn` có hàng đợi 256 phần tử. Khi đã tiêu thụ 3/4 thì xin thêm đúng chừng ấy: 256 − 256/4 = 192 (công thức `prefetch - (prefetch >> 2)` trong [`Operators`](https://github.com/reactor/reactor-core/blob/v3.9.1/reactor-core/src/main/java/reactor/core/publisher/Operators.java)). `limitRate(10)` áp cùng quy tắc với 10: xin 10, rồi 8.
+
+Backpressure chỉ có tác dụng khi **nguồn chịu chậm lại**. `Flux.range` hay một query R2DBC thì chịu. Một nguồn theo thời gian thì không: lab J45 cho `Flux.interval(1 ms)` cấp cho một bên nhận mất 10 ms mỗi phần tử, hàng đợi 16:
+
+| Cấu hình | Kết quả |
+|---|---|
+| Không xử lý tràn | `OverflowException: Could not emit tick 16` |
+| `onBackpressureDrop()` | Chạy hết, **bỏ 440** phần tử; phần tử cuối được giữ là tick 372 |
+
+Với nguồn không chậm lại được, bạn phải chọn rõ: bỏ (`Drop`), giữ phần tử mới nhất (`Latest`), hay đệm có giới hạn (`Buffer(n)`). Không chọn thì nhận lỗi.
+
+<span id="4-error-handling"></span>
+
+## 7. Lỗi kết thúc chuỗi
+
+Theo đặc tả, `onError` là tín hiệu **cuối cùng**: sau nó không còn phần tử nào ([Error handling](https://projectreactor.io/docs/core/release/reference/coreFeatures/error-handling.html)). Lab J45, `Flux.range(1, 5).map(i -> 10 / (i - 3))` (phần tử 3 chia cho 0):
+
+| Xử lý | Kết quả |
+|---|---|
+| `onErrorResume(e -> Mono.empty())` | `[-5, -10]`: phần tử 4 và 5 **không bao giờ được phát** |
+| `onErrorContinue((e, v) -> {})` | `[-5, -10, 10, 5]`: bỏ phần tử lỗi, chạy tiếp |
+
+`onErrorResume` thay *phần còn lại của chuỗi* bằng một publisher khác, chứ không phải chỉ phần tử lỗi. Muốn bỏ qua từng phần tử lỗi thì xử lý lỗi **bên trong** `flatMap` cho từng phần tử (`flatMap(x -> call(x).onErrorResume(e -> Mono.empty()))`). `onErrorContinue` làm được điều đó trong ví dụ này, nhưng chỉ một số toán tử hỗ trợ nó và tài liệu Reactor cảnh báo hành vi khó đoán; nên tránh.
+
+`retry` có điều kiện thì dùng `retryWhen(Retry.backoff(3, Duration.ofMillis(200)))`, nhớ rằng nó subscribe lại từ nguồn (§3).
+
+<span id="7-spring-webflux"></span>
+<span id="71-annotated-controller-same-as-mvc"></span>
+<span id="72-functional-router-webflux-native"></span>
+<span id="73-webclient-reactive-http-client"></span>
+<span id="8-r2dbc-reactive-database"></span>
+
+## 8. Spring WebFlux, WebClient và R2DBC
 
 ```java
 @RestController
-@RequestMapping("/api/orders")
-@RequiredArgsConstructor
-public class OrderController {
+class InvoiceController {
+    private final WebClient tax;          // dùng chung, tạo một lần
+    private final InvoiceRepository repo; // Spring Data R2DBC, trả Mono/Flux
 
-    private final OrderService orderService;
-
-    @GetMapping("/{id}")
-    public Mono<ResponseEntity<OrderResponse>> getOrder(@PathVariable Long id) {
-        return orderService.findById(id)
-            .map(order -> ResponseEntity.ok(OrderResponse.from(order)))
-            .defaultIfEmpty(ResponseEntity.notFound().build());
-    }
-
-    @GetMapping
-    public Flux<OrderResponse> getOrders(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return orderService.findAll(PageRequest.of(page, size))
-            .map(OrderResponse::from);
-    }
-
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public Mono<OrderResponse> createOrder(
-            @Valid @RequestBody Mono<CreateOrderRequest> requestMono,
-            @AuthenticationPrincipal UserDetails user) {
-        return requestMono
-            .flatMap(req -> orderService.create(req, user.getUsername()))
-            .map(OrderResponse::from);
-    }
-
-    @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<OrderResponse> streamOrders() {
-        return orderService.getOrderStream()  // infinite Flux from Kafka
-            .map(OrderResponse::from);
+    @GetMapping("/invoices/{id}")
+    Mono<InvoiceView> get(@PathVariable long id) {
+        return repo.findById(id)                                         // không chặn
+                .flatMap(inv -> tax.get().uri("/rates/{c}", inv.country())
+                        .retrieve().bodyToMono(Rate.class)
+                        .timeout(Duration.ofSeconds(2))                  // WebClient không tự có timeout tổng
+                        .map(rate -> InvoiceView.of(inv, rate)));
     }
 }
 ```
 
-### 7.2 Functional Router (WebFlux-native)
+- Controller trả `Mono`/`Flux`; framework subscribe khi request tới và hủy khi client ngắt kết nối. Có hai kiểu viết: annotation như Spring MVC, hoặc router dạng hàm (`RouterFunction`) ([Spring WebFlux](https://docs.spring.io/spring-framework/reference/web/webflux.html)).
+- `WebClient` là client HTTP không chặn trên Reactor Netty ([Networking & HTTP §8](networking_http.md)).
+- JDBC chặn. Truy cập DB trong WebFlux dùng **R2DBC** ([Spring: R2DBC](https://docs.spring.io/spring-framework/reference/data-access/r2dbc.html)). Bắt buộc dùng JDBC thì bọc bằng `Mono.fromCallable(...).subscribeOn(Schedulers.boundedElastic())`, và chấp nhận giới hạn 10 × số CPU thread của §5.
+- **Context.** `ThreadLocal` (MDC, `SecurityContextHolder`, context của trace) không đi theo chuỗi reactive, vì các bước chạy trên các thread khác nhau. Reactor có `Context` riêng gắn vào subscription; Micrometer có thư viện context-propagation để nối hai thế giới ([Observability §7](observability.md)).
+
+<span id="trade-offs-reactive-vs-imperative-vs-virtual-threads"></span>
+
+## 9. Reactive hay virtual thread
+
+Lab J45 chạy 10.000 việc, mỗi việc chờ 100 ms, theo ba cách trong cùng một JVM:
+
+| Cách | Thời gian | Platform thread lúc đỉnh |
+|---|---|---|
+| Reactor: `flatMap(i -> Mono.delay(100 ms), 10.000)` | **241 ms** | 52 |
+| Virtual thread: `newVirtualThreadPerTaskExecutor`, mỗi việc `Thread.sleep(100)` | **128 ms** | 57 |
+| Pool 200 platform thread, mỗi việc `Thread.sleep(100)` | **5.033 ms** | 257 |
+
+(Khoảng 50 thread là nền của JVM và các scheduler mà phần trước của lab đã tạo; pool 200 thêm đúng 200 thread.)
+
+Với việc **chờ I/O**, virtual thread và reactive đạt cùng cỡ thông lượng, còn pool platform thread thì xếp hàng. Vậy reactive còn chỗ đứng ở đâu?
+
+| Tiêu chí | Reactive (Reactor/WebFlux) | Virtual thread + code chặn |
+|---|---|---|
+| Nhiều I/O đồng thời | Tốt | Tốt (lab J45) |
+| Code dễ đọc, stack trace, debug | Khó: stack trace là chuỗi toán tử | Như code thường |
+| Backpressure, stream vô hạn, gộp nhiều nguồn sự kiện | Có sẵn (§6) | Tự làm bằng hàng đợi có giới hạn |
+| `ThreadLocal`, thư viện cũ | Phải nối context | Chạy như cũ |
+| Thư viện chặn (JDBC, SDK cũ) | Phải bọc `boundedElastic` | Dùng thẳng |
+| Rủi ro | Một lời gọi chặn làm treo event loop (§5) | Chỗ bị ghim (`synchronized` trên JDK 21, [Virtual threads §5](../modern/virtual_threads.md)) |
+
+Gợi ý mặc định cho dự án mới trên JDK 21: Spring MVC với virtual thread. Chọn reactive khi bài toán *thật sự* là luồng dữ liệu (streaming, server-sent events, gộp nhiều nguồn sự kiện có backpressure), hoặc khi hệ thống đã là WebFlux. Đây là khuyến nghị dựa trên bảng trên, không phải số đo tổng thể của một hệ thống thật.
+
+<span id="9-testing-reactive-code"></span>
+
+## 10. Kiểm thử code reactive
+
+`StepVerifier` của `reactor-test` subscribe vào chuỗi và kiểm từng tín hiệu ([Testing](https://projectreactor.io/docs/core/release/reference/testing.html)). Với thời gian ảo, chuỗi có độ trễ dài được kiểm ngay lập tức. Lab J45: một `Mono.delay(1 giờ)` được kiểm trong **9 ms**:
 
 ```java
-@Configuration
-public class OrderRouter {
-
-    @Bean
-    public RouterFunction<ServerResponse> orderRoutes(OrderHandler handler) {
-        return RouterFunctions.route()
-            .GET("/api/orders/{id}", handler::getOrder)
-            .GET("/api/orders",      handler::listOrders)
-            .POST("/api/orders",     handler::createOrder)
-            .PUT("/api/orders/{id}", handler::updateOrder)
-            .DELETE("/api/orders/{id}", RequestPredicates.accept(APPLICATION_JSON), handler::deleteOrder)
-            .filter(handler::authenticate)  // filter applied to all routes
-            .build();
-    }
-}
-
-@Component
-@RequiredArgsConstructor
-public class OrderHandler {
-
-    private final OrderService orderService;
-
-    public Mono<ServerResponse> getOrder(ServerRequest request) {
-        var id = Long.parseLong(request.pathVariable("id"));
-        return orderService.findById(id)
-            .flatMap(order -> ServerResponse.ok()
-                .contentType(APPLICATION_JSON)
-                .bodyValue(order))
-            .switchIfEmpty(ServerResponse.notFound().build());
-    }
-
-    public Mono<ServerResponse> createOrder(ServerRequest request) {
-        return request.bodyToMono(CreateOrderRequest.class)
-            .flatMap(req -> orderService.create(req))
-            .flatMap(order -> ServerResponse.created(
-                    URI.create("/api/orders/" + order.id()))
-                .bodyValue(order));
-    }
-
-    Mono<ServerResponse> authenticate(ServerRequest req, HandlerFunction<ServerResponse> next) {
-        if (!req.headers().firstHeader("Authorization").startsWith("Bearer ")) {
-            return ServerResponse.status(HttpStatus.UNAUTHORIZED).build();
-        }
-        return next.handle(req);
-    }
-}
-```
-
-### 7.3 WebClient – Reactive HTTP Client
-
-```java
-@Service
-@RequiredArgsConstructor
-public class InventoryClient {
-
-    private final WebClient webClient;
-
-    @Bean
-    public WebClient webClient() {
-        return WebClient.builder()
-            .baseUrl("https://inventory.internal")
-            .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-            .filter(ExchangeFilterFunction.ofRequestProcessor(req -> {
-                log.debug("Request: {} {}", req.method(), req.url());
-                return Mono.just(req);
-            }))
-            .codecs(c -> c.defaultCodecs().maxInMemorySize(1 * 1024 * 1024))  // 1MB
-            .build();
-    }
-
-    public Mono<InventoryItem> getItem(String sku) {
-        return webClient.get()
-            .uri("/items/{sku}", sku)
-            .header("X-API-Key", apiKey)
-            .retrieve()
-            .onStatus(HttpStatusCode::is4xxClientError,
-                res -> res.bodyToMono(ErrorResponse.class)
-                    .flatMap(err -> Mono.error(new InventoryException(err.message()))))
-            .onStatus(HttpStatusCode::is5xxServerError,
-                res -> Mono.error(new ServiceUnavailableException("Inventory service down")))
-            .bodyToMono(InventoryItem.class)
-            .retryWhen(Retry.backoff(2, Duration.ofMillis(500)));
-    }
-
-    public Flux<InventoryItem> getLowStockItems() {
-        return webClient.get()
-            .uri("/items/low-stock")
-            .retrieve()
-            .bodyToFlux(InventoryItem.class);  // stream response
-    }
-
-    // Parallel calls:
-    public Mono<ProductDetail> getProductDetail(String sku) {
-        return Mono.zip(
-            getItem(sku),
-            priceService.getPrice(sku),
-            reviewService.getSummary(sku)
-        ).map(tuple -> new ProductDetail(tuple.getT1(), tuple.getT2(), tuple.getT3()));
-    }
-}
-```
-
----
-
-## 8. R2DBC – Reactive Database
-
-```java
-// R2DBC: non-blocking database driver (alternative to JDBC)
-// Supported: PostgreSQL, MySQL, H2, Oracle, SQL Server
-
-// Dependencies:
-// spring-boot-starter-data-r2dbc
-// io.r2dbc:r2dbc-postgresql
-
-@Repository
-public interface OrderRepository extends ReactiveCrudRepository<Order, Long> {
-
-    Flux<Order> findByCustomerIdAndStatus(Long customerId, OrderStatus status);
-
-    @Query("SELECT * FROM orders WHERE total > :minAmount ORDER BY created_at DESC LIMIT :limit")
-    Flux<Order> findLargeOrders(@Param("minAmount") BigDecimal minAmount, @Param("limit") int limit);
-
-    Mono<Long> countByStatus(OrderStatus status);
-
-    @Modifying
-    @Query("UPDATE orders SET status = :status WHERE id = :id AND status = :currentStatus")
-    Mono<Integer> compareAndSetStatus(Long id, OrderStatus currentStatus, OrderStatus status);
-}
-
-// R2dbcEntityTemplate for complex queries:
-@Service
-@RequiredArgsConstructor
-public class OrderQueryService {
-
-    private final R2dbcEntityTemplate template;
-
-    public Flux<Order> searchOrders(OrderSearchCriteria criteria) {
-        var query = Query.query(
-            where("tenant_id").is(criteria.tenantId())
-                .and("status").in(criteria.statuses())
-                .and("created_at").greaterThan(criteria.fromDate())
-        ).offset(criteria.offset()).limit(criteria.limit());
-
-        return template.select(Order.class)
-            .matching(query)
-            .all();
-    }
-}
-
-// R2DBC Transaction:
-@Service
-@RequiredArgsConstructor
-public class OrderService {
-
-    private final TransactionalOperator txOperator;
-    private final OrderRepository orderRepo;
-    private final StockRepository stockRepo;
-
-    public Mono<Order> createOrder(CreateOrderRequest req) {
-        return Mono.zip(
-                orderRepo.save(Order.from(req)),
-                stockRepo.decrementStock(req.sku(), req.quantity())
-            )
-            .map(tuple -> tuple.getT1())
-            .as(txOperator::transactional);  // wrap in transaction
-    }
-}
-```
-
----
-
-## 9. Testing Reactive Code
-
-```java
-import reactor.test.StepVerifier;
-
-class OrderServiceReactiveTest {
-
-    // ── StepVerifier: main testing tool for reactive ──────────────────────
-    @Test
-    void findById_existingOrder_returnsOrder() {
-        when(orderRepository.findById(1L))
-            .thenReturn(Mono.just(testOrder));
-
-        StepVerifier.create(orderService.findById(1L))
-            .expectNextMatches(order ->
-                order.id().equals(1L) && order.status() == PENDING)
-            .verifyComplete();
-    }
-
-    @Test
-    void findAll_returnsMultipleOrders() {
-        when(orderRepository.findAll())
-            .thenReturn(Flux.just(order1, order2, order3));
-
-        StepVerifier.create(orderService.findAll())
-            .expectNext(order1)
-            .expectNext(order2)
-            .expectNext(order3)
-            .verifyComplete();
-    }
-
-    @Test
-    void findById_notFound_completesEmpty() {
-        when(orderRepository.findById(999L))
-            .thenReturn(Mono.empty());
-
-        StepVerifier.create(orderService.findById(999L))
-            .verifyComplete();  // no items, no error
-    }
-
-    @Test
-    void createOrder_dbError_propagatesError() {
-        when(orderRepository.save(any()))
-            .thenReturn(Mono.error(new DataAccessException("DB down") {}));
-
-        StepVerifier.create(orderService.create(validRequest))
-            .verifyError(ServiceException.class);
-    }
-
-    // ── Testing time-based operators ──────────────────────────────────────
-    @Test
-    void processWithDelay() {
-        StepVerifier.withVirtualTime(() ->
-            Flux.interval(Duration.ofSeconds(10)).take(3)
-        )
+StepVerifier.withVirtualTime(() -> Mono.delay(Duration.ofHours(1)))
         .expectSubscription()
-        .thenAwait(Duration.ofSeconds(30))   // advance virtual time
-        .expectNextCount(3)
+        .thenAwait(Duration.ofHours(1))   // tua đồng hồ ảo, không chờ thật
+        .expectNext(0L)
         .verifyComplete();
-    }
-
-    // ── WebTestClient for WebFlux endpoints ──────────────────────────────
-    @WebFluxTest(OrderController.class)
-    class OrderControllerTest {
-
-        @Autowired
-        WebTestClient webTestClient;
-
-        @MockBean
-        OrderService orderService;
-
-        @Test
-        void getOrder_returns200() {
-            when(orderService.findById(1L)).thenReturn(Mono.just(testOrder));
-
-            webTestClient.get().uri("/api/orders/1")
-                .accept(MediaType.APPLICATION_JSON)
-                .exchange()
-                .expectStatus().isOk()
-                .expectBody(OrderResponse.class)
-                .value(res -> assertThat(res.id()).isEqualTo(1L));
-        }
-
-        @Test
-        void streamOrders_returnsSSE() {
-            when(orderService.getOrderStream())
-                .thenReturn(Flux.just(order1, order2).delayElements(Duration.ofMillis(100)));
-
-            webTestClient.get().uri("/api/orders/stream")
-                .accept(MediaType.TEXT_EVENT_STREAM)
-                .exchange()
-                .expectStatus().isOk()
-                .expectBodyList(OrderResponse.class)
-                .hasSize(2);
-        }
-    }
-}
 ```
 
----
+Chuỗi phải được **tạo bên trong** supplier truyền cho `withVirtualTime`. Tạo sẵn bên ngoài thì nó dùng scheduler thật và test chờ thật.
 
-## Trade-offs: Reactive vs Imperative vs Virtual Threads
+## 11. Vì sao thiết kế như vậy
 
-| | Imperative + Threads | Virtual Threads (Java 21) | Reactive (WebFlux) |
-|--|---------------------|--------------------------|-------------------|
-| **Learning curve** | Low | Low | High |
-| **Debugging** | Easy (stack traces) | Easy | Hard (reactor stack) |
-| **I/O Performance** | Medium | High (like reactive) | High |
-| **CPU Performance** | Good | Good | Good |
-| **Code readability** | High | High | Medium |
-| **Error handling** | try/catch (familiar) | try/catch | onErrorResume chains |
-| **Database** | JDBC (blocking) | JDBC (OS thread freed) | R2DBC required |
-| **Memory** | 1MB/thread | ~few KB/vthread | Minimal threads |
-| **Backpressure** | Manual / BlockingQueue | Manual | Built-in |
-| **When to use** | Most applications | High-concurrency + familiar | Streaming, high-perf I/O |
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Lắp ráp trước, chạy khi subscribe | Reactive Streams | Một chuỗi dùng lại được, hủy được | `Mono.just(sideEffect())` chạy sớm; subscribe lại là chạy lại (lab J45) |
+| `retry` subscribe lại từ nguồn | Reactor | Không cần lưu trạng thái lỗi | Tác dụng phụ lặp (lab J45: 3 lần trừ tiền) |
+| `parallel` = số CPU | `Schedulers` | Không có thread thừa cho việc tính toán | Một việc chặn làm nghẽn cả scheduler (lab J45: 2,5 giây) |
+| `flatMap` song song 256 | `Queues` | Thông lượng cao mặc định | Bắn 256 lời gọi đồng thời vào dịch vụ đích |
+| Xin thêm khi còn 1/4 hàng đợi | `Operators` | Ít lời gọi `request`, luồng đều | Thêm một hàng đợi 256 phần tử trong bộ nhớ |
+| `onError` là tín hiệu cuối | Reactive Streams | Trạng thái rõ ràng | Một phần tử lỗi dừng cả chuỗi (lab J45) |
 
----
+<span id="ghi-chu-keywords"></span>
 
-## Ghi chú – Keywords
+## 12. Bảng chẩn đoán
 
-- **Keywords**: Reactive Streams, Publisher/Subscriber/Subscription, Project Reactor, Mono/Flux, StepVerifier, WebFlux, RouterFunction, WebClient, R2DBC, TransactionalOperator, subscribeOn/publishOn, Schedulers.boundedElastic, BlockHound, backpressure strategies (DROP/BUFFER/LATEST/ERROR), switchMap vs flatMap vs concatMap, Context propagation, Micrometer observation with Reactor
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Không có gì xảy ra, không lỗi | Chuỗi không được subscribe | Lab J45; kiểm `Mono` có được trả về hay subscribe không |
+| API bên ngoài bị gọi dù luồng không chạy tới | `Mono.just(call())` chạy lúc lắp ráp | Lab J45; đổi sang `fromCallable`/`defer` |
+| Thanh toán hay email bị gửi nhiều lần | `retry` hoặc nhiều subscriber trên publisher cold | Lab J45; `cache()` hoặc idempotency key |
+| Toàn bộ WebFlux chậm khi một endpoint chậm | Code chặn trên thread event loop hay `parallel` | Lab J45; thread dump thấy `reactor-http-nio` hay `parallel` đang chặn; BlockHound |
+| `IllegalStateException: block()... not supported in thread` | `block()` phải chờ trên thread không cho chặn | Lab J45; bỏ `block()`, nối chuỗi |
+| Dịch vụ đích quá tải khi xử lý danh sách lớn | `flatMap` song song 256 | Lab J45; truyền `concurrency` |
+| `OverflowException` | Nguồn theo thời gian, bên nhận chậm | Lab J45; chọn chiến lược `onBackpressure*` |
+| Một phần tử lỗi làm mất cả phần còn lại | `onErrorResume` ở cấp chuỗi | Lab J45; xử lý lỗi trong `flatMap` |
+| Log mất trace id, `SecurityContext` rỗng | `ThreadLocal` không đi theo chuỗi reactive | [Observability §7](observability.md); context-propagation |
+
+## 13. Tự giải thích theo Feynman
+
+1. Vì sao `flux.map(...).filter(...)` không chạy gì cả? Cái gì làm nó chạy?
+2. `Mono.just(callApi())` khác `Mono.fromCallable(this::callApi)` thế nào? Dùng số đo lab J45 để trả lời.
+3. Vì sao `.retry(2)` có thể trừ tiền khách hàng ba lần?
+4. `subscribeOn` và `publishOn` khác nhau thế nào? Đặt `subscribeOn` ở cuối chuỗi thì nó ảnh hưởng bước nào?
+5. Vì sao 100 lời gọi `Thread.sleep(100)` trên `parallel` mất 2,5 giây với 4 CPU?
+6. **Dự đoán (chưa chạy trong lab):** chạy lại dòng "pool 200 platform thread" của bảng §9, nhưng mỗi việc chờ 100 ms bằng `Mono.delay(...).block()` trên thread của pool đó. Thời gian xấp xỉ bao nhiêu, và có lỗi `IllegalStateException` không?
+7. **Phát biểu sai:** "Reactive luôn nhanh hơn code chặn vì không có thread nào nằm chờ". Sửa lại bằng số đo của lab J45.
+8. **Đổi một dữ kiện:** trong thí nghiệm `request` của lab J45, đổi `publishOn(single())` thành `publishOn(single(), 32)`. Dãy `request(n)` mà nguồn nhận được là gì?
+
+**Sai câu nào thì đọc lại:** câu 1 → §3 · câu 2 → §3 · câu 3 → §3, §7 · câu 4 → §5 · câu 5 → §5 · câu 6 → §5, §9 · câu 7 → §5, §9 · câu 8 → §6.
+
+??? note "Đáp án"
+    1. Toán tử chỉ lắp ráp chuỗi; dữ liệu chạy khi có subscriber (`subscribe()`, `block()`, hay framework subscribe khi controller trả `Mono`). Lab J45: `fromCallable` gọi 0 lần trước khi subscribe.
+    2. `Mono.just` nhận giá trị đã tính, nên `callApi()` chạy ngay khi dựng chuỗi, một lần, kể cả khi không ai subscribe (lab J45: 1 lần trước subscribe). `fromCallable` chạy cho mỗi subscriber (lab J45: 0 lần trước, 2 lần sau hai subscribe).
+    3. `retry` subscribe lại từ nguồn, nên mọi việc phía trên nó chạy lại. Lab J45: nguồn lỗi hai lần, `.retry(2)` thành công ở lần thứ ba, và hàm trừ tiền chạy 3 lần. Nếu hai lần đầu lỗi *sau khi* đã trừ tiền (timeout khi đọc kết quả), khách bị trừ ba lần.
+    4. `subscribeOn` đổi thread của nguồn, ở đâu trong chuỗi cũng vậy, nên đặt ở cuối vẫn làm nguồn chạy trên scheduler đó. `publishOn` đổi thread cho các bước sau nó. Lab J45: bước trước `publishOn` chạy trên `boundedElastic-1`, bước sau chạy trên `parallel-1`.
+    5. `parallel` có 4 thread (bằng số CPU). Mỗi thread bị `sleep` chặn 100 ms, nên 100 việc chạy thành 25 lượt × 100 ms = 2,5 giây (lab J45: 2.506 ms). `boundedElastic` có 40 thread: 3 lượt, 303 ms.
+    6. Khoảng 5 giây, như dòng `Thread.sleep`: 10.000 việc / 200 thread × 100 ms. Không có `IllegalStateException`, vì thread của một pool tự tạo không phải thread "không cho chặn" của Reactor; `block()` chỉ bị từ chối trên thread của scheduler như `parallel` (lab J45). (Suy luận từ cơ chế đã đo; lab chưa chạy ca này.)
+    7. Reactive giải được việc *chờ I/O* nhiều đồng thời, nhưng không nhanh hơn virtual thread ở việc đó (lab J45: 241 ms so với 128 ms cho 10.000 lần chờ), và chậm hơn hẳn khi có code chặn trên thread sai (2.506 ms so với 102 ms). Với việc tính toán thuần, reactive không giảm thời gian CPU nào.
+    8. `32`, rồi `24, 24, 24...`: hàng đợi 32 phần tử, xin thêm khi đã dùng 3/4, tức 32 − 32/4 = 24. (Suy ra từ công thức `prefetch - (prefetch >> 2)` và dãy 256/192 đo ở lab J45; lab chưa chạy với 32.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện (scheduler, prefetch, có `cache()` hay không) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 14. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r27`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J45
+```
+
+`ReactiveLab` chạy trong container giới hạn 4 CPU, nên `parallel` có 4 thread và `boundedElastic` có 40. Các phép đo thời gian là đồng hồ tường của một lần chạy; hãy đọc theo tỷ lệ (2,5 giây so với 0,1 giây), không như benchmark.
+
+Tự thử thêm (chưa chạy trong lab): câu 6 và câu 8; một ứng dụng WebFlux thật với một lời gọi JDBC trong controller, đo độ trễ của các endpoint khác khi endpoint đó bị gọi đồng thời.
+
+!!! note "Java 11 khác gì"
+    Reactor 3 chạy trên Java 8 trở lên ([README 3.9.1](https://github.com/reactor/reactor-core/blob/v3.9.1/README.md)), và các cơ chế ở §3–§7, §10 không phụ thuộc phiên bản JDK; lab J45 chỉ chạy trên JDK 21. Khác biệt lớn nằm ở §9: Java 11 **không có virtual thread**, nên lựa chọn thực tế chỉ còn reactive và pool platform thread (dòng 5 giây của bảng). Đó là lý do nhiều hệ thống chọn WebFlux trong thời Java 11. Khi lên JDK 21, đáng xem lại quyết định đó theo bảng §9. Spring WebFlux 7 và Spring Boot 4 cần Java 17.
+
+## 15. Học tiếp
+
+- [Virtual threads](../modern/virtual_threads.md): cách còn lại cho cùng bài toán, và chỗ bị ghim.
+- [Networking & HTTP](networking_http.md): `WebClient`, `RestClient` và timeout.
+- [Observability](observability.md): đưa trace id qua chuỗi reactive.
+- [Concurrency nâng cao](concurrency_advanced.md): `CompletableFuture`, cách bất đồng bộ không cần thư viện.

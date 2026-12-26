@@ -1,0 +1,134 @@
+{
+ "batch": "T11 Java wave C, batch 3 (networking_http, grpc_protobuf, messaging, observability, reactive)",
+ "date": "2026-12-26",
+ "lab_run": "artifacts/runs/t11-lab-2026-12-26-r27 (J41, J42, J44, J45; its J43 stopped on a lab bug, kept), r28 (J43), r29 (J43 after splitting j43_checks and adding the DLT-name check)",
+ "versions": "Temurin 21.0.13.1+2 and 11.0.33.1+1; maven:3.9-eclipse-temurin-21 (Temurin 21.0.12.1); Spring Boot 4.2.1 BOM: gRPC 1.84.1, protobuf 4.36.2, Kafka client 4.4.0, Spring Kafka 4.2.1, Spring AMQP 4.2.1, Micrometer 1.18.1, OpenTelemetry 1.68.0, Reactor 3.9.1; brokers apache/kafka:4.4.0, rabbitmq:4.4.2",
+ "lab_fixes": [
+  "J41: first trial showed kept-alive requests 50x slower than new connections; cause was Nagle in the JDK test server, so the main run uses sun.net.httpserver.nodelay=true and the Nagle run is kept as a documented effect",
+  "J44: SimpleMeterRegistry keeps no histogram buckets; switched to PrometheusMeterRegistry for the bucket sum",
+  "J45: Mono.just(1).block() on parallel is allowed (value ready); added a must-wait case; flatMap peak measured with doOnTerminate (doFinally overcounted to 257)",
+  "J43 r27: getOrDefault built OffsetAndMetadata(-1) eagerly and threw; acks check expected 'all' but ProducerConfig stores -1"
+ ],
+ "claims": [
+  {
+   "doc": "core/networking_http.md",
+   "claim": "JDK HttpClient has no connect or request timeout by default; no request timeout waited 3,001 ms for a 3 s server, timeout(500ms) -> HttpTimeoutException after 501 ms; connectTimeout(1s) -> HttpConnectTimeoutException after 1,001 ms; without it still waiting after 4 s on a full accept queue; HttpURLConnection 0/0",
+   "evidence": "J41 r27 (JDK 21 and 11); Javadoc HttpClient/HttpRequest.Builder"
+  },
+  {
+   "doc": "core/networking_http.md",
+   "claim": "One shared client reuses 1 connection for 20 sequential requests; a client per request opens 20; 50 concurrent requests to one host open 50 connections (no per-host cap); keep-alive idle timeout 30 s on JDK 21 vs 1,200 s on JDK 11.0.29",
+   "evidence": "J41 r27; ConnectionPool/HttpClientImpl jdk21u jdk-21.0.13+9, ConnectionPool jdk11u jdk-11.0.29+7"
+  },
+  {
+   "doc": "core/networking_http.md",
+   "claim": "Default version HTTP_2 but plain http stays HTTP/1.1 and every request carries Upgrade: h2c; redirect NEVER returns 302, NORMAL follows to 200; HttpClient is AutoCloseable on 21, not on 11",
+   "evidence": "J41 r27; RFC 9113 s3.1; Javadoc HttpClient"
+  },
+  {
+   "doc": "core/networking_http.md",
+   "claim": "Request timeout timer is cancelled when status+headers arrive, so a slow body is not covered",
+   "evidence": "MultiExchange jdk21u (source reading; not measured)"
+  },
+  {
+   "doc": "core/networking_http.md",
+   "claim": "JDK test HttpServer leaves Nagle on: kept-alive requests took 43-50 ms each (shared client 1,007 ms vs 87 ms per-request clients); with sun.net.httpserver.nodelay=true 1 ms each (89 vs 111 ms)",
+   "evidence": "J41 r27 nagle vs nodelay sections; RFC 896, RFC 1122 4.2.3.2; jdk.httpserver module summary"
+  },
+  {
+   "doc": "core/grpc_protobuf.md",
+   "claim": "OrderV2 {42,'gift',5,'SALE'} encodes to 16 bytes (hand calculation matches); old OrderV1 reader keeps 2 unknown fields and a roundtrip preserves qty/coupon; qty=0 and unset are byte-identical and equal; optional tracks presence",
+   "evidence": "J42 r27; protobuf.dev encoding, proto3, field presence"
+  },
+  {
+   "doc": "core/grpc_protobuf.md",
+   "claim": "Reusing field number 1 with type string makes id read as '' and the old value an unknown field, no exception; JsonFormat prints int64 as a string and omits defaults",
+   "evidence": "J42 r27; protobuf.dev dos-donts, JSON mapping"
+  },
+  {
+   "doc": "core/grpc_protobuf.md",
+   "claim": "No default deadline (client waited 2,002 ms); withDeadlineAfter(300ms) -> DEADLINE_EXCEEDED after 303 ms; server saw cancellation but finished its work; backend called in the same Context saw 999 ms left",
+   "evidence": "J42 r27; grpc.io deadlines, cancellation"
+  },
+  {
+   "doc": "core/grpc_protobuf.md",
+   "claim": "Uncaught exception -> UNKNOWN 'Application error processing RPC' without the message, but the full message is logged SEVERE on the server; no retry without policy (1 attempt), retryPolicy maxAttempts 3 -> OK after 3; 4 MiB inbound limit -> RESOURCE_EXHAUSTED at 5 MiB; shared channel 686 us vs new channel 1,673 us per call",
+   "evidence": "J42 r27; ServerImpl and GrpcUtil v1.84.1; grpc.io retry, status codes"
+  },
+  {
+   "doc": "core/messaging.md",
+   "claim": "Kafka 4.4 client defaults: acks=all (-1), idempotence true, linger.ms 5, batch 16384, max.in.flight 5; consumer: auto-commit true/5000 ms, auto.offset.reset latest, max.poll.records 500, max.poll.interval 300000, session 45000, read_uncommitted, group.protocol classic",
+   "evidence": "J43 r28, r29; KIP-1030"
+  },
+  {
+   "doc": "core/messaging.md",
+   "claim": "Order kept per key not globally; new group with latest gets 0/10 existing, earliest 10; manual commit at 5 then death -> 5 redelivered; auto-commit close after processing 3 of 10 -> 0 delivered next (7 lost); processing 6 s with max.poll.interval 3 s -> CommitFailedException; aborted tx read by default (8 vs 3 with read_committed)",
+   "evidence": "J43 r29 (r28 same)"
+  },
+  {
+   "doc": "core/messaging.md",
+   "claim": "Spring Kafka DefaultErrorHandler(): 10 attempts then skips and commits (no DLT); DLPR+FixedBackOff(0,2): 3 attempts, 1 record in t-poison2-dlt; DLT suffix is '-dlt' since 3.3.0, '.DLT' in 3.2.10 and earlier",
+   "evidence": "J43 r29; SeekUtils/DeadLetterPublishingRecoverer v4.2.1, v3.3.0, v3.2.10, v2.9.13 sources; Boot 3.3->Spring Kafka 3.2, Boot 3.4->3.3 (BOMs)"
+  },
+  {
+   "doc": "core/messaging.md",
+   "claim": "Spring AMQP: prefetch 250, ack AUTO, defaultRequeueRejected true -> 18,805 deliveries in 3 s for one failing message (r28: 18,342); requeue false + DLX -> 1 delivery, 1 in DLQ; manual ack 2 of 5 then connection loss -> 3 back with redelivered flag; unroutable send returns normally, mandatory+returns -> 1 return",
+   "evidence": "J43 r29; AbstractMessageListenerContainer v4.2.1"
+  },
+  {
+   "doc": "core/observability.md",
+   "claim": "Timer becomes _seconds_count/_sum/_max, counter _total; 100,000 userId tag values -> 100,000 meters, ~63 MB heap, 3,309 KB scrape; maximumAllowableTags caps at 100; different tag keys under one name accepted in Micrometer 1.18 (2 series)",
+   "evidence": "J44 r27; Micrometer naming, meter filters; Prometheus naming"
+  },
+  {
+   "doc": "core/observability.md",
+   "claim": "p95 10.0 ms (A) and 973.1 ms (B), average 491.5 ms vs true combined 1,006.1 ms; summed histogram buckets give an upper bound of 1,073.7 ms (60 buckets)",
+   "evidence": "J44 r27; Micrometer histograms; Prometheus histograms"
+  },
+  {
+   "doc": "core/observability.md",
+   "claim": "SDK default sampler ParentBased{root:AlwaysOn}; Spring Boot samples 10% by default; ratio 0.1 kept 979 of 10,000 roots and 0 children of unsampled parents; context lost on plain executor, CompletableFuture and virtual thread, kept with Context.taskWrapping; traceparent flags 03 = sampled + random trace id",
+   "evidence": "J44 r27; Spring Boot tracing docs; OTel sampling; W3C trace-context spec on GitHub"
+  },
+  {
+   "doc": "core/reactive.md",
+   "claim": "parallel = CPUs (4), boundedElastic = 10 x CPUs (40), flatMap concurrency 256; Mono.just runs at assembly, fromCallable per subscription; retry(2) ran the charge 3 times, cache() once for 3 subscribers; subscribeOn -> source thread, publishOn -> downstream",
+   "evidence": "J45 r27; Schedulers/Queues v3.9.1"
+  },
+  {
+   "doc": "core/reactive.md",
+   "claim": "block() on parallel allowed when the value is ready, IllegalStateException when it must wait; 100 x sleep(100) on parallel 2,506 ms, boundedElastic 303 ms, Mono.delay 102 ms; flatMap [6..1] vs concatMap [1..6], peak 256 inner",
+   "evidence": "J45 r27"
+  },
+  {
+   "doc": "core/reactive.md",
+   "claim": "request(Long.MAX) without publishOn; publishOn 256 then 192 (prefetch - prefetch>>2); limitRate(10) 10 then 8; interval with slow consumer -> OverflowException, onBackpressureDrop dropped 440; onErrorResume [-5,-10], onErrorContinue [-5,-10,10,5]; virtual time 1 h in 9 ms",
+   "evidence": "J45 r27; Operators v3.9.1"
+  },
+  {
+   "doc": "core/reactive.md",
+   "claim": "10,000 waits of 100 ms: reactive 241 ms, virtual threads 128 ms, 200-thread pool 5,033 ms (peak platform threads 52/57/257)",
+   "evidence": "J45 r27"
+  },
+  {
+   "doc": "core/networking_http.md",
+   "claim": "RestTemplate is @Deprecated(since=7.1, forRemoval=true) in Spring Framework 7.1.1 (Boot 4.2); the old doc called it maintenance-only",
+   "evidence": "Spring Framework 7.1.1 Javadoc RestTemplate; REST clients reference page"
+  },
+  {
+   "doc": "core/reactive.md",
+   "claim": "Reactor Netty 1.4.1 (Reactor BOM 2026.0.1) defaults to max(CPUs, 4) event-loop workers",
+   "evidence": "LoopResources v1.4.1 source"
+  },
+  {
+   "doc": "core/grpc_protobuf.md, observability.md, reactive.md",
+   "claim": "gRPC Java 1.84.1, Micrometer 1.18.1, OpenTelemetry Java 1.68.0 and Reactor 3.9.1 support Java 8+ (Java 11 notes); labs ran on JDK 21 only",
+   "evidence": "README of each project at the pinned tag"
+  },
+  {
+   "doc": "core/messaging.md",
+   "claim": "Kafka 4.0 brokers and tools need Java 17, clients still Java 11; Boot 2.7.18 manages Spring Kafka 2.8.11",
+   "evidence": "KIP-1013; spring-boot-dependencies 2.7.18 BOM"
+  }
+ ]
+}

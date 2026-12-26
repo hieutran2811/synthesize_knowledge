@@ -53,7 +53,8 @@ class ParserTests(unittest.TestCase):
     def test_every_experiment_is_registered_and_documented(self):
         self.assertEqual(list(lab.EXPERIMENTS), ["J0", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10", "J13", "J14",
                                                  "J15", "J16", "J17", "J18", "J19", "J20", "J21", "J22", "J23", "J24", "J25", "J26", "J27",
-                                                 "J29", "J30", "J31", "J32", "J33", "J34", "J35", "J36", "J37", "J38", "J39", "J40"])
+                                                 "J29", "J30", "J31", "J32", "J33", "J34", "J35", "J36", "J37", "J38", "J39", "J40",
+                                                 "J41", "J42", "J43", "J44", "J45"])
         doc = lab.__doc__
         for k in lab.EXPERIMENTS:
             self.assertRegex(doc, rf"\n  {k}\s+\S")
@@ -62,7 +63,7 @@ class ParserTests(unittest.TestCase):
         java = ROOT / "docs" / "java" / "labs" / "java"
         for name in ["TreeifyLab", "JmmLab", "GcLab", "JitLab", "VthreadLab", "ExceptionLab", "ClassLoaderLab", "PoolLab", "ContentionLab", "CollectionsLab",
                      "GenericsLab", "LambdaLab", "StreamLab", "ModernLab", "StringLab", "DedupLab", "ObjectLab", "CollectionApiLab",
-                     "TimeLab", "IoLab", "ErrorLab", "DispatchLab", "InheritLab", "EncapLab", "EnumLab", "ReflectLab", "SerialLab"]:
+                     "TimeLab", "IoLab", "ErrorLab", "DispatchLab", "InheritLab", "EncapLab", "EnumLab", "ReflectLab", "SerialLab", "HttpLab"]:
             self.assertTrue((java / f"{name}.java").exists(), name)
         for rel in ["linkage/v1/Greeter.java", "linkage/v2/Greeter.java", "linkage/app/App.java", "libapp/pom.xml",
                     "libapp/src/main/java/lab/LogLab.java", "libapp/src/main/java/lab/TestLab.java",
@@ -78,7 +79,9 @@ class ParserTests(unittest.TestCase):
                     "modules/src/lab.api/module-info.java", "modules/src/lab.impl/module-info.java", "modules/src/lab.app/module-info.java",
                     "modules/src/lab.app/lab/app/Main.java", "modules/fail/lab.peek/module-info.java", "modules/dup/lab.both/module-info.java",
                     "modules/plain/Uses.java", "native/NativeLab.java", "native/config/META-INF/native-image/lab/native/reflect-config.json",
-                    "mediation/app/pom.xml", "mediation/lib-a/pom.xml", "mediation/util-1.0/pom.xml", "mediation/util-2.0/pom.xml"]:
+                    "mediation/app/pom.xml", "mediation/lib-a/pom.xml", "mediation/util-1.0/pom.xml", "mediation/util-2.0/pom.xml",
+                    "c3app/pom.xml", "c3app/src/main/proto/order.proto", "c3app/src/main/java/lab/GrpcLab.java",
+                    "c3app/src/main/java/lab/MqLab.java", "c3app/src/main/java/lab/ObsLab.java", "c3app/src/main/java/lab/ReactiveLab.java"]:
             self.assertTrue((lab.HERE / rel).exists(), rel)
         self.assertFalse((java / "Greeter.java").exists(), "linkage sources must stay out of labs/java (compiled as one unit)")
         for name in ["Status", "Plugin", "OldPlugin", "NestAccess", "App", "Account", "NativeLab"]:   # fixtures compiled separately
@@ -158,6 +161,83 @@ class ParserTests(unittest.TestCase):
             self.assertFalse(lab.j36()["checks"]["j2_fails_on_unknown_property_j3_ignores"])
         finally:
             lab._DATAAPP.clear()
+
+    def test_kv_space_joins_lists_and_numbers_repeated_keys(self):
+        rows = lab.kv_space("x a=1 b=[1, 2] c=0.5 a=2 note\ny a=9\nx_other a=3", "x")
+        self.assertEqual(rows, [{"a": 1, "b": "[1,2]", "c": 0.5, "a_2": 2}])
+
+    def _r(self, run_id):
+        import json
+        return json.loads((ROOT / "artifacts" / "runs" / run_id / "result.json").read_text(encoding="utf-8"))["experiments"]
+
+    def _j41(self, jdk21_stdout=None):
+        e = self._r("t11-lab-2026-12-26-r27")["J41"]
+        r21 = dict(e["jdk21"], stdout=jdk21_stdout if jdk21_stdout is not None else e["jdk21"]["stdout"])
+        saved = lab.run_sh, lab.run_java
+        lab.run_java = lambda *a, **k: r21
+        lab.run_sh = lambda *a, **k: e["jdk11"]
+        try:
+            return lab.j41()
+        finally:
+            lab.run_sh, lab.run_java = saved
+
+    def test_j41_checks_pass_on_measured_output(self):
+        self.assertEqual([c for c, ok in self._j41()["checks"].items() if not ok], [])
+
+    def test_j41_detects_a_per_host_connection_cap(self):
+        out = self._r("t11-lab-2026-12-26-r27")["J41"]["jdk21"]["stdout"].replace("concurrent_50 connections=50", "concurrent_50 connections=6", 1)
+        self.assertFalse(self._j41(out)["checks"]["jdk21_defaults_as_documented"])
+
+    def _c3app_from_r27(self, **override):
+        e = self._r("t11-lab-2026-12-26-r27")
+        parts = {"J42": e["J42"]["stdout"], "J42ERR": e["J42"]["server_log"], "J44": e["J44"]["stdout"], "J45": e["J45"]["stdout"]}
+        parts.update(override)
+        lab._C3APP["result"] = {"command": "", "exit": 0, "stderr": "", "java_version": "", "image": "", "parts": parts}
+
+    def test_j42_j44_j45_checks_pass_on_measured_output(self):
+        try:
+            self._c3app_from_r27()
+            for key, fn in [("J42", lab.j42), ("J44", lab.j44), ("J45", lab.j45)]:
+                self.assertEqual([c for c, ok in fn()["checks"].items() if not ok], [], key)
+        finally:
+            lab._C3APP.clear()
+
+    def test_j42_detects_a_leaked_exception_message(self):
+        try:
+            out = self._r("t11-lab-2026-12-26-r27")["J42"]["stdout"].replace("desc=Application_error_processing_RPC", "desc=db_password=hunter2_rejected")
+            self._c3app_from_r27(J42=out)
+            self.assertFalse(lab.j42()["checks"]["uncaught_exception_is_UNKNOWN_without_message"])
+        finally:
+            lab._C3APP.clear()
+
+    def test_j44_detects_context_kept_without_wrapping(self):
+        try:
+            out = self._r("t11-lab-2026-12-26-r27")["J44"]["stdout"].replace("plain_executor=new_trace", "plain_executor=same_trace")
+            self._c3app_from_r27(J44=out)
+            self.assertFalse(lab.j44()["checks"]["context_lost_across_plain_executor"])
+        finally:
+            lab._C3APP.clear()
+
+    def test_j45_detects_flatmap_keeping_order(self):
+        try:
+            out = self._r("t11-lab-2026-12-26-r27")["J45"]["stdout"].replace("flatMap=[6, 5, 4, 3, 2, 1]", "flatMap=[1, 2, 3, 4, 5, 6]")
+            self._c3app_from_r27(J45=out)
+            self.assertFalse(lab.j45()["checks"]["flatMap_interleaves_concatMap_orders"])
+        finally:
+            lab._C3APP.clear()
+
+    def test_j43_checks_pass_on_measured_output_and_catch_a_bounded_requeue(self):
+        out = self._r("t11-lab-2026-12-26-r29")["J43"]["stdout"]
+        body = lab.sections(out).get("J43", "")
+        self.assertEqual([c for c, ok in lab.j43_checks(body).items() if not ok], [])
+        self.assertFalse(lab.j43_checks(body.replace("deliveries_in_3s=18805", "deliveries_in_3s=1"))["rabbit_poison_requeues_in_a_loop"])
+
+    def test_j43_run_keeps_no_temp_paths_or_broker_password(self):
+        e = self._r("t11-lab-2026-12-26-r29")["J43"]
+        text = str(e["steps"])
+        self.assertIn("<tmp>", text)
+        self.assertNotIn("RABBITMQ_DEFAULT_PASS", str(e))
+        self.assertNotIn("RABBIT_PASS=", str(e))
 
     def test_j32_detects_a_switch_expression_that_does_not_throw(self):
         import json

@@ -59,6 +59,17 @@ the parsed numbers and `checks` (True = what the docs state was observed).
       --no-fallback builds with and without reflect-config.json; build time and size, startup and peak RSS vs the JVM
   J40 Maven dependency mediation (mediation/): nearest wins, NoSuchMethodError, dependencyManagement vs a direct version,
       the dependencyConvergence rule
+  J41 java.net.http.HttpClient on JDK 21 and 11 (java/HttpLab.java): connection reuse, no per-host cap, h2c upgrade on
+      plain http, redirects, request and connect timeouts; Nagle + delayed ACK on the JDK test server
+  J42 gRPC 1.84.1 / Protobuf 4.36.2 (c3app/, Maven): unknown fields, presence, a reused field number, JSON mapping;
+      deadlines and their propagation, errors, retry policy, the 4 MiB limit, channel reuse
+  J43 Kafka 4.4 client / Spring Kafka 4.2.1 / Spring AMQP 4.2.1 against apache/kafka:4.4.0 and rabbitmq:4.4.2 (c3app/):
+      client defaults, ordering, auto.offset.reset, commits and crashes, max.poll.interval, transactions and isolation,
+      DefaultErrorHandler and dead letters; RabbitMQ requeue loops, unacked redelivery, unroutable messages
+  J44 Micrometer 1.18.1 / OpenTelemetry SDK 1.68.0 (c3app/): Prometheus names, tag cardinality, averaging percentiles,
+      context across executors, traceparent, parent-based sampling
+  J45 Reactor 3.9.1 (c3app/): laziness, retry resubscribing, threads, block(), blocking on parallel, flatMap order and
+      concurrency, requests and overflow, errors, virtual time; 10,000 waits reactive vs virtual threads vs a pool
 
 Timings are single-machine wall-clock numbers without JMH: read them as ratios and orders of
 magnitude, not as benchmarks. Counts (bytes allocated, lost updates, bins, pauses) are the
@@ -73,10 +84,14 @@ import datetime
 import json
 import os
 import re
+import secrets
 import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
+import time
+import uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -1370,11 +1385,270 @@ def j40():
                 "convergence_rule_fails_build": "Dependency convergence error" in enforce and "BUILD FAILURE" in enforce},
             "claim": "Maven keeps the nearest version silently; the conflict surfaces as NoSuchMethodError unless an enforcer rule fails the build"}
 
+C3APP_DIR = HERE / "c3app"                         # J42-J45: Maven project (gRPC, Kafka/AMQP, Micrometer/OTel, Reactor)
+KAFKA_IMAGE = "apache/kafka:4.4.0"
+RABBIT_IMAGE = "rabbitmq:4.4.2"
+_C3APP = {}
+C3_BUILD = ("cp -r /src /tmp/app && cd /tmp/app && "
+            "mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; "
+            "CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; ")
+
+
+def kv_space(text, prefix):
+    """'prefix a=1 b=x ...' lines -> list of dicts. ', ' inside [lists] is joined first; a repeated key gets _2, _3."""
+    rows = []
+    for line in text.splitlines():
+        if not line.startswith(prefix + " "):
+            continue
+        row = {}
+        for tok in line[len(prefix) + 1:].replace(", ", ",").split():
+            if "=" not in tok:
+                continue
+            k, v = tok.split("=", 1)
+            n, key = 2, k
+            while key in row:
+                key, n = f"{k}_{n}", n + 1
+            row[key] = int(v) if re.fullmatch(r"-?\d+", v) else float(v) if re.fullmatch(r"-?\d+\.\d+", v) else v
+        rows.append(row)
+    return rows
+
+
+def first(text, prefix):
+    return (kv_space(text, prefix) or [{}])[0]
+
+
+def sections(out):
+    parts = {}
+    for chunk in out.split("@@")[1:]:
+        tag, _, body = chunk.partition("\n")
+        parts[tag.strip()] = body
+    return parts
+
+
+def j41():
+    """JDK HttpClient defaults on 21 and 11 against a local server; the same run with Nagle left on in the server."""
+    script = ("echo @@nodelay; java -Dsun.net.httpserver.nodelay=true -cp /tmp/c HttpLab; "
+              "echo @@nagle; java -cp /tmp/c HttpLab")
+    r21 = run_java(JDK21, script, limits=["--cpus=4", "--memory=2g"])
+    r11 = run_sh(JDK11, {JAVA_DIR: "/lab"}, "mkdir -p /tmp/c && javac -nowarn -d /tmp/c /lab/HttpLab.java && "
+                 "java -Dsun.net.httpserver.nodelay=true -cp /tmp/c HttpLab", limits=["--cpus=4", "--memory=2g"])
+    p = sections(r21["stdout"])
+    parse = lambda t: {k: first(t, k) for k in ("java_version=", "shared_sequential", "client_per_request", "concurrent_50", "redirect",
+                                                 "read_timeout", "connect_timeout", "httpurlconnection")}
+    def view(text):
+        d = parse(text)
+        d["autocloseable"] = "httpclient_autocloseable=true" in text
+        return d
+    a, nagle, b = view(p.get("nodelay", "")), view(p.get("nagle", "")), view(r11["stdout"])
+    ms = lambda d: [int(x) for x in str(d["shared_sequential"].get("first6_ms", "")).split(",") if x.isdigit()]
+    def same_defaults(d):
+        s = d["shared_sequential"]
+        return (s.get("connections") == 1 and d["client_per_request"].get("connections") == 20 and d["concurrent_50"].get("connections") == 50
+                and s.get("version") == "HTTP_1_1" and s.get("default_version") == "HTTP_2" and s.get("h2c_upgrade_requests") == 20
+                and s.get("connect_timeout_set") == "false" and s.get("redirect") == "NEVER"
+                and d["redirect"].get("default_status") == 302 and d["redirect"].get("normal_status") == 200
+                and d["read_timeout"].get("none_waited_ms", 0) >= 2900 and d["read_timeout"].get("with_500ms") == "HttpTimeoutException"
+                and d["read_timeout"].get("after_ms", 9999) < 1500
+                and d["connect_timeout"].get("none") == "still_waiting" and d["connect_timeout"].get("with_1s") == "HttpConnectTimeoutException"
+                and d["connect_timeout"].get("after_ms_2", 9999) < 2500
+                and d["httpurlconnection"].get("connect_timeout_ms") == 0 and d["httpurlconnection"].get("read_timeout_ms") == 0)
+    return {"jdk21": r21, "jdk11": r11, "jdk21_nodelay": a, "jdk21_nagle": nagle, "jdk11_nodelay": b,
+            "checks": {
+                "jdk21_defaults_as_documented": same_defaults(a),
+                "jdk11_same_defaults": same_defaults(b),
+                "close_only_on_21": a["autocloseable"] and not b["autocloseable"],
+                "nagle_on_server_adds_tens_of_ms_per_kept_alive_request": len(ms(nagle)) == 6 and statistics.median(ms(nagle)[1:]) >= 30,
+                "with_nodelay_kept_alive_requests_take_a_few_ms": len(ms(a)) == 6 and statistics.median(ms(a)[1:]) <= 5},
+            "claim": "HttpClient has no connect or request timeout and no per-host connection cap by default; redirects are not followed"}
+
+
+def c3app_output():
+    """Build c3app once per runner invocation and run GrpcLab, ObsLab and ReactiveLab (no broker needed)."""
+    if "result" in _C3APP:
+        return _C3APP["result"]
+    script = C3_BUILD + ("echo @@J42; java -cp \"$CP\" lab.GrpcLab 2>/tmp/j42.err; echo @@J42ERR; grep -E 'SEVERE|IllegalStateException' /tmp/j42.err | head -4; "
+                         "echo @@J44; java -Xmx1g -cp \"$CP\" lab.ObsLab; echo @@J45; java -cp \"$CP\" lab.ReactiveLab")
+    cmd = ["run", "--rm", "--cpus=4", "--memory=4g", "-v", f"{M2_VOLUME}:/root/.m2", "-v", f"{C3APP_DIR.as_posix()}:/src:ro", BUILD_IMAGE, "sh", "-c", script]
+    code, out, err = docker(cmd, 2400)
+    parts = sections(out)
+    _C3APP["result"] = {"command": "docker " + " ".join(cmd), "exit": code, "parts": parts, "stderr": err[-3000:],
+                        "java_version": parts.get("JAVA", "").strip(), "image": image_digests((BUILD_IMAGE,)).get(BUILD_IMAGE, "")}
+    return _C3APP["result"]
+
+
+def j42():
+    """Protobuf compatibility and gRPC defaults over HTTP/2 on localhost."""
+    d = c3app_output()
+    out = d["parts"].get("J42", "")
+    keys = ["unknown_fields", "presence", "reused_number", "json_mapping", "deadline", "deadline_propagation", "errors", "retry", "max_message", "channel"]
+    rows = {k: first(out, k) for k in keys}
+    json_line = next((l for l in out.splitlines() if l.startswith("json_mapping ")), "")
+    server_log = d["parts"].get("J42ERR", "")
+    u, pr, rn, dl, dp, er, rt, mm, ch = (rows[k] for k in ("unknown_fields", "presence", "reused_number", "deadline", "deadline_propagation",
+                                                          "errors", "retry", "max_message", "channel"))
+    return {"build": {k: v for k, v in d.items() if k != "parts"}, "stdout": out, "server_log": server_log, "rows": rows, "json_line": json_line,
+            "checks": {
+                "old_reader_keeps_unknown_fields": u.get("v1_unknown_field_count") == 2 and u.get("after_v1_roundtrip_qty") == 5 and u.get("coupon") == "SALE",
+                "zero_and_unset_scalar_identical": pr.get("qty0_bytes") == pr.get("qty_unset_bytes") and pr.get("equal") == "true",
+                "optional_tracks_presence": pr.get("coupon_unset_has") == "false" and pr.get("coupon_empty_has") == "true",
+                "reused_number_with_other_type_dropped_silently": rn.get("broken_id") == "''" and rn.get("unknown_field_count") == 1,
+                "json_int64_as_string_and_defaults_omitted": '{"id":"9007199254740993"}' in json_line,
+                "no_deadline_waits_for_server": dl.get("none_waited_ms", 0) >= 1900,
+                "deadline_exceeded_near_300ms": str(dl.get("with_300ms", "")).startswith("DEADLINE_EXCEEDED") and dl.get("after_ms", 9999) < 800,
+                "server_kept_working_after_client_gave_up": dl.get("server_finished_work_after_cancel") == 1,
+                "deadline_propagates_to_backend": 0 < dp.get("backend_saw_left_ms", -1) <= 1000 and dp.get("without_deadline_backend_saw") == -1,
+                "uncaught_exception_is_UNKNOWN_without_message": er.get("uncaught") == "UNKNOWN" and "hunter2" not in out,
+                "no_retry_without_policy": rt.get("no_policy") == "UNAVAILABLE" and rt.get("server_attempts") == 1,
+                "retry_policy_retries": rt.get("with_policy") == "OK" and rt.get("server_attempts_2") == 3,
+                "default_inbound_limit_4MiB": mm.get("reply_3MiB") == "OK" and str(mm.get("reply_5MiB", "")).startswith("RESOURCE_EXHAUSTED")
+                                               and mm.get("reply_5MiB_raised") == "OK",
+                "new_channel_per_call_slower": ch.get("new_channel_us_per_call", 0) > ch.get("shared_us_per_call", 1)},
+            "claim": "proto3 keeps unknown fields but cannot tell 0 from unset; gRPC has no default deadline and no retry without a policy"}
+
+
+def j43():
+    """Kafka and RabbitMQ semantics against real brokers on a private Docker network (removed afterwards)."""
+    tag = uuid.uuid4().hex[:8]
+    net, kafka_c, rabbit_c = f"sk-mq-{tag}", f"sk-kafka-{tag}", f"sk-rabbit-{tag}"
+    password = secrets.token_urlsafe(18)
+    tmp = Path(tempfile.mkdtemp(prefix="sk-mq-"))
+    (tmp / "rabbit.env").write_text(f"RABBITMQ_DEFAULT_USER=lab\nRABBITMQ_DEFAULT_PASS={password}\n", encoding="utf-8")
+    (tmp / "app.env").write_text(f"KAFKA=kafka:9092\nRABBIT=rabbit\nRABBIT_USER=lab\nRABBIT_PASS={password}\n", encoding="utf-8")
+    kafka_env = {"KAFKA_NODE_ID": "1", "KAFKA_PROCESS_ROLES": "broker,controller", "KAFKA_LISTENERS": "PLAINTEXT://:9092,CONTROLLER://:9093",
+                 "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://kafka:9092", "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+                 "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT", "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093",
+                 "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1", "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+                 "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1", "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0", "KAFKA_NUM_PARTITIONS": "1"}
+    log = []
+    def step(args, timeout=600):
+        code, out, err = docker(args, timeout)
+        log.append({"command": "docker " + " ".join(args), "exit": code, "err": err[-500:]})
+        return code, out, err
+    def wait(args, seconds=180):
+        end = datetime.datetime.now() + datetime.timedelta(seconds=seconds)
+        while datetime.datetime.now() < end:
+            if docker(args, 60)[0] == 0:
+                return True
+            time.sleep(2)
+        return False
+    try:
+        step(["network", "create", net])
+        kenv = [x for k, v in kafka_env.items() for x in ("-e", f"{k}={v}")]
+        step(["run", "-d", "--name", kafka_c, "--network", net, "--network-alias", "kafka", "--cpus=2", "--memory=2g", *kenv, KAFKA_IMAGE])
+        step(["run", "-d", "--name", rabbit_c, "--network", net, "--network-alias", "rabbit", "--cpus=1", "--memory=1g",
+              "--env-file", str(tmp / "rabbit.env"), RABBIT_IMAGE])
+        kafka_ready = wait(["exec", kafka_c, "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"])
+        rabbit_ready = wait(["exec", rabbit_c, "rabbitmq-diagnostics", "-q", "check_port_connectivity"])
+        versions = {"kafka": docker(["exec", kafka_c, "/opt/kafka/bin/kafka-topics.sh", "--version"])[1].strip(),
+                    "rabbitmq": docker(["exec", rabbit_c, "rabbitmqctl", "version"])[1].strip()}
+        script = C3_BUILD + "echo @@J43; java -Dorg.slf4j.simpleLogger.defaultLogLevel=warn -cp \"$CP\" lab.MqLab 2>/tmp/j43.err; echo @@J43ERR; grep -vE '^\\s+at |^SLF4J|INFO' /tmp/j43.err | tail -15"
+        args = ["run", "--rm", "--network", net, "--env-file", str(tmp / "app.env"), "--cpus=2", "--memory=3g", "-v", f"{M2_VOLUME}:/root/.m2",
+                "-v", f"{C3APP_DIR.as_posix()}:/src:ro", BUILD_IMAGE, "sh", "-c", script]
+        code, out, err = step(args, 2400)
+    finally:
+        for c in (kafka_c, rabbit_c):
+            docker(["rm", "-f", c])
+        docker(["network", "rm", net])
+        shutil.rmtree(tmp, ignore_errors=True)
+    out, err = out.replace(password, "<redacted>"), err.replace(password, "<redacted>")
+    for entry in log:
+        entry["command"] = entry["command"].replace(str(tmp), "<tmp>")
+    parts = sections(out)
+    return {"steps": log, "brokers_ready": {"kafka": kafka_ready, "rabbit": rabbit_ready}, "broker_versions": versions,
+            "images": image_digests((KAFKA_IMAGE, RABBIT_IMAGE, BUILD_IMAGE)), "exit": code, "stdout": out, "stderr_tail": parts.get("J43ERR", ""),
+            "checks": j43_checks(parts.get("J43", "")),
+            "claim": "consumer defaults (latest, auto-commit, read_uncommitted) and Spring defaults (skip after 10 tries; requeue forever) lose or repeat messages"}
+
+
+def j43_checks(o):
+    """Checks of J43 computed from MqLab's stdout (separate so they can be replayed on a recorded run)."""
+    g = lambda k: first(o, k)
+    pd, cd, od, rs, cm, pi, tx = (g(k) for k in ("producer_defaults", "consumer_defaults", "ordering", "offset_reset", "commit", "poll_interval", "transactions"))
+    sk = kv_space(o, "spring_kafka")
+    s1, s2 = (sk + [{}, {}])[:2]
+    rd, rp, ru, rr = g("rabbit_defaults"), kv_space(o, "rabbit_poison"), g("rabbit_unacked"), g("rabbit_unroutable")
+    p1, p2 = (rp + [{}, {}])[:2]
+    return {
+                "producer_defaults_acks_all_idempotent_linger5": pd.get("acks") in ("all", -1) and pd.get("enable_idempotence") == "true" and pd.get("linger_ms") == 5,
+                "consumer_defaults_autocommit_latest_uncommitted": cd.get("enable_auto_commit") == "true" and cd.get("auto_offset_reset") == "latest"
+                                                                  and cd.get("isolation_level") == "read_uncommitted",
+                "order_kept_per_key_not_globally": od.get("received") == 30 and od.get("per_key_in_order") == "true" and od.get("global_in_send_order") == "false",
+                "new_group_latest_misses_existing": rs.get("new_group_default_latest_got") == 0 and rs.get("new_group_earliest_got") == 10,
+                "uncommitted_records_delivered_again": cm.get("next_consumer_got_again") == 5,
+                "autocommit_close_loses_unprocessed": cm.get("next_consumer_got") == 0,
+                "slow_processing_commit_fails": pi.get("commit") == "CommitFailedException",
+                "default_isolation_reads_aborted": tx.get("default_isolation_read") == 8 and tx.get("read_committed_read") == 3,
+                "spring_default_handler_10_attempts_then_skips": s1.get("poison_attempts") == 10 and s1.get("processed") == "a,b" and s1.get("committed_offset") == 3,
+                "dead_letter_recoverer_publishes": s2.get("poison_attempts") == 3 and s2.get("dlt_records") == 1,
+                "dead_letter_topic_suffix_is_dash_dlt": s2.get("dlt_topic") == "t-poison2-dlt",
+                "rabbit_defaults_prefetch250_auto_ack": rd.get("prefetch") == 250 and rd.get("ack_mode") == "AUTO",
+                "rabbit_poison_requeues_in_a_loop": p1.get("deliveries_in_3s", 0) >= 20,
+                "rabbit_no_requeue_goes_to_dlq": p2.get("deliveries_in_3s") == 1 and p2.get("dlq_messages") == 1,
+                "rabbit_unacked_redelivered_flagged": ru.get("came_back") == 3 and ru.get("redelivered_flag") == 3,
+                "rabbit_unroutable_silent_unless_mandatory": rr.get("default_send") == "returned_normally" and rr.get("mandatory_returns") == 1}
+
+
+def j44():
+    """Micrometer naming, cardinality and percentiles; OpenTelemetry context and sampling."""
+    d = c3app_output()
+    out = d["parts"].get("J44", "")
+    names = next((l for l in out.splitlines() if l.startswith("prometheus_names ")), "")
+    ca, cc, pc, tk, ctx, sm = (first(out, k) for k in ("cardinality", "cardinality_capped", "percentiles", "tag_key_mismatch", "otel_context", "sampling"))
+    tp = next((l for l in out.splitlines() if l.startswith("traceparent ")), "")
+    sampler = next((l for l in out.splitlines() if l.startswith("otel_default_sampler ")), "")
+    m = re.match(r"traceparent (00-([0-9a-f]{32})-[0-9a-f]{16}-0[0-9a-f]) parent_trace=([0-9a-f]{32})", tp)
+    return {"build": {k: v for k, v in d.items() if k != "parts"}, "stdout": out,
+            "checks": {
+                "timer_becomes_seconds_count_sum_max": all(x in names for x in ("http_server_requests_seconds_count", "_seconds_sum", "_seconds_max")),
+                "one_meter_per_tag_value": ca.get("meters") == 100000 and cc.get("meters") == 100,
+                "average_of_p95_far_from_true_p95": pc.get("average_of_p95_ms", 0) < 0.6 * pc.get("true_combined_p95_ms", 1),
+                "summed_buckets_recover_p95": pc.get("buckets", 0) > 0 and pc.get("summed_buckets_p95_upper_ms", 0) >= 0.9 * pc.get("true_combined_p95_ms", 1),
+                "different_tag_keys_accepted_in_1_18": tk.get("second_registration") == "registered" and tk.get("meters") == 2,
+                "default_sampler_parent_based_always_on": "ParentBased{root:AlwaysOnSampler" in sampler,
+                "traceparent_carries_trace_id": bool(m) and m.group(2) == m.group(3),
+                "context_lost_across_plain_executor": ctx.get("plain_executor") == "new_trace" and ctx.get("completable_future") == "new_trace"
+                                                      and ctx.get("virtual_thread") == "new_trace",
+                "context_kept_with_task_wrapping": ctx.get("wrapped_executor") == "same_trace" and ctx.get("same_thread") == "same_trace",
+                "ratio_sampler_near_10_percent": 800 <= sm.get("sampled_roots", 0) <= 1200 and sm.get("exported_spans") == 2 * sm.get("sampled_roots", -1),
+                "children_follow_unsampled_parent": sm.get("of_which_sampled") == 0},
+            "claim": "every tag value is a time series; client-side percentiles cannot be averaged; OTel context does not cross threads unless wrapped"}
+
+
+def j45():
+    """Reactor laziness, resubscription, scheduling, backpressure and errors; 10,000 waits three ways (4 CPUs)."""
+    d = c3app_output()
+    out = d["parts"].get("J45", "")
+    g = lambda k: first(out, k)
+    df, lz, rs, bp, bl, od, rq, ov, er, vt, cc = (g(k) for k in ("reactor_defaults", "laziness", "resubscribe", "block_in_parallel", "blocking_100x100ms",
+                                                              "ordering", "requests", "overflow", "errors", "virtual_time", "concurrency_10000x100ms"))
+    threads = next((l for l in out.splitlines() if l.startswith("threads ")), "")
+    return {"build": {k: v for k, v in d.items() if k != "parts"}, "stdout": out,
+            "checks": {
+                "defaults_parallel_cpus_elastic_10x_flatmap_256": df.get("parallel_threads") == df.get("cpus") and df.get("bounded_elastic_threads") == 10 * df.get("cpus", 0)
+                                                                  and df.get("flatmap_concurrency") == 256,
+                "just_is_eager_fromCallable_lazy": lz.get("just_calls_before_subscribe") == 1 and lz.get("fromCallable_calls_before_subscribe") == 0
+                                                   and lz.get("after_two_subscribes") == 2,
+                "retry_repeats_side_effect_cache_does_not": rs.get("charge_calls") == 3 and rs.get("cache_three_subscribers_runs") == 1,
+                "subscribeOn_source_publishOn_downstream": "map1@boundedElastic" in threads and "map2@parallel" in threads,
+                "block_rejected_only_when_it_would_wait": bp.get("value_ready") == "allowed" and str(bp.get("must_wait", "")).startswith("IllegalStateException"),
+                "blocking_on_parallel_serializes": bl.get("parallel_ms", 0) >= 2000 and bl.get("bounded_elastic_ms", 9999) < 600 and bl.get("non_blocking_delay_ms", 9999) < 300,
+                "flatMap_interleaves_concatMap_orders": od.get("flatMap") == "[6,5,4,3,2,1]" and od.get("concatMap") == "[1,2,3,4,5,6]",
+                "flatMap_caps_inner_at_256": od.get("flatMap_peak_concurrent_inner") == 256,
+                "publishOn_prefetch_256_replenish_192": rq.get("plain") == "[9223372036854775807]" and rq.get("publishOn_first4") == "[256,192,192,192]"
+                                                        and rq.get("limitRate10_first4") == "[10,8,8,8]",
+                "timer_overflows_slow_consumer": str(ov.get("interval_with_slow_consumer", "")).startswith("OverflowException") and ov.get("with_onBackpressureDrop_dropped", 0) > 0,
+                "error_terminates_sequence": er.get("onErrorResume") == "[-5,-10]" and er.get("onErrorContinue") == "[-5,-10,10,5]",
+                "virtual_time_skips_the_hour": vt.get("one_hour_delay_test_ms", 9999) < 2000,
+                "reactive_and_virtual_threads_both_fast_pool_slow": cc.get("reactive_ms", 9999) < 1000 and cc.get("virtual_ms", 9999) < 1000 and cc.get("pool200_ms", 0) >= 4500},
+            "claim": "Reactor does nothing until subscribe, retry re-runs the source, blocking on parallel threads stalls everything, and an error ends a Flux"}
+
+
 EXPERIMENTS = {"J0": j0, "J1": j1, "J2": j2, "J3": j3, "J4": j4, "J5": j5, "J6": j6, "J7": j7, "J8": j8, "J9": j9, "J10": j10, "J13": j13, "J14": j14,
                "J15": j15, "J16": j16, "J17": j17, "J18": j18, "J19": j19,
                "J20": j20, "J21": j21, "J22": j22, "J23": j23, "J24": j24, "J25": j25, "J26": j26, "J27": j27,
                "J29": j29, "J30": j30, "J31": j31, "J32": j32, "J33": j33,
-               "J34": j34, "J35": j35, "J36": j36, "J37": j37, "J38": j38, "J39": j39, "J40": j40}
+               "J34": j34, "J35": j35, "J36": j36, "J37": j37, "J38": j38, "J39": j39, "J40": j40,
+               "J41": j41, "J42": j42, "J43": j43, "J44": j44, "J45": j45}
 
 
 def image_digests(images):
@@ -1416,7 +1690,7 @@ def main():
     out.mkdir(parents=True)
     env = {"date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
            "docker": docker(["version", "--format", "{{.Server.Version}}"])[1].strip(),
-           "images": image_digests((JDK21, JDK11, BUILD_IMAGE, GRAAL_IMAGE)),
+           "images": image_digests((JDK21, JDK11, BUILD_IMAGE, GRAAL_IMAGE, KAFKA_IMAGE, RABBIT_IMAGE)),
            "java_version": {img: docker(["run", "--rm", img, "java", "-version"])[2].strip().splitlines()[:3] for img in (JDK21, JDK11, BUILD_IMAGE)},
            "host_cpus": os.cpu_count(), "limits": LIMITS}
     result = {"environment": env, "experiments": {}}
