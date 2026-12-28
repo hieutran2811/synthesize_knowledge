@@ -1,0 +1,635 @@
+{
+ "environment": {
+  "date": "2026-12-28T01:55:06+00:00",
+  "docker": "27.5.1",
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=4",
+   "--memory=4g"
+  ]
+ },
+ "experiments": {
+  "B1": {
+   "steps": [
+    "event:ApplicationStartingEvent",
+    "event:ApplicationEnvironmentPreparedEvent",
+    "event:ApplicationContextInitializedEvent",
+    "event:ApplicationPreparedEvent",
+    "engine.constructor dep=true",
+    "engine.@Autowired-setter",
+    "engine.setBeanName",
+    "engine.setBeanFactory",
+    "engine.setApplicationContext",
+    "priorityBpp.before",
+    "plainBpp.before",
+    "engine.@PostConstruct",
+    "engine.afterPropertiesSet",
+    "engine.initMethod",
+    "priorityBpp.after aopProxy=false",
+    "plainBpp.after aopProxy=true",
+    "smartInitializingSingleton",
+    "smartLifecycle.start",
+    "event:ContextRefreshedEvent",
+    "event:ApplicationStartedEvent",
+    "event:AvailabilityChange:CORRECT",
+    "applicationRunner(order1)",
+    "commandLineRunner(order2)",
+    "event:ApplicationReadyEvent",
+    "event:AvailabilityChange:ACCEPTING_TRAFFIC",
+    "main:run-returned",
+    "aspect.around",
+    "engine.run",
+    "event:ContextClosedEvent",
+    "smartLifecycle.stop",
+    "closer.close(inferred)",
+    "engine.@PreDestroy",
+    "engine.DisposableBean.destroy",
+    "engine.destroyMethod",
+    "dep.@PreDestroy"
+   ],
+   "checks": {
+    "injection_before_aware_before_init": true,
+    "custom_bpp_before_runs_before_postconstruct": true,
+    "init_callbacks_postconstruct_then_afterpropertiesset_then_initmethod": true,
+    "proxy_created_after_init_between_priority_and_plain_bpp": true,
+    "refresh_then_started_then_runners_then_ready": true,
+    "shutdown_order_lifecycle_stop_then_destroy_dependency_last": true,
+    "inferred_close_called": true
+   },
+   "claim": "injection, then Aware, then BeanPostProcessor before-init (custom ones before @PostConstruct), init callbacks, after-init (proxy); runners run between ApplicationStartedEvent and ApplicationReadyEvent",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "spring-aop-7.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-core-7.1.1.jar",
+     "spring-tx-7.1.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/bootapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@BOOT; ls target/dependency | grep -E '^(spring-boot|spring-core|spring-context|spring-aop|spring-tx)-[0-9]' ; echo @@B1; java -cp \"$CP\" lab.b1.LifecycleLab; echo @@B2; java -cp \"$CP\" lab.b2.ProxyLab; echo @@B3; java -cp \"$CP\" lab.b3.TxSelfLab; echo @@B4; java -cp \"$CP\" lab.b4.CycleLab; java -cp \"$CP\" lab.b4.CycleLab plain 2>&1 | grep -E '^B4 |skipping it in mainline thread' | cut -c1-400; echo @@B5; java -cp \"$CP\" lab.b5.ScopeLab; echo @@B6; java -cp \"$CP\" lab.b6.AutoConfigLab; echo @@B7; mkdir -p /tmp/w && echo 'lab.source=file:./application.properties' > /tmp/w/application.properties; (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab defaults ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath_profile --spring.profiles.active=prod); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file ); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file_vs_classpath_profile --spring.profiles.active=prod); (cd /tmp/w && LAB_SOURCE=env java -cp \"$CP\" lab.b7.ConfigLab layers:env ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:sysprop ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:cli --lab.source=cli); (cd /tmp/app && LAB_RETRY_MAXATTEMPTS=7 java -cp \"$CP\" lab.b7.ConfigLab relaxed:no_dash ); (cd /tmp/app && LAB_RETRY_MAX_ATTEMPTS=9 java -cp \"$CP\" lab.b7.ConfigLab relaxed:dash_as_underscore ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab invalid --lab.retry.max-attempts=0); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab missing_value ); echo @@B8; java -cp \"$CP\" lab.b8.InjectLab; echo @@B8NP; mkdir -p /tmp/np && javac -nowarn -cp \"$CP\" -d /tmp/np src/main/java/lab/Lab.java src/main/java/lab/b8/InjectLab.java && java -cp \"/tmp/np:$CP\" lab.b8.InjectLab"
+   }
+  },
+  "B2": {
+   "cases": {
+    "default": {
+     "case": "default",
+     "payment_kind": "cglib",
+     "report_kind": "cglib",
+     "payment_class": "lab.b2.ProxyLab$PaymentService$$SpringCGLIB$$0",
+     "get_payment_by_class": "ok",
+     "interface_call_tx": "active:true",
+     "public_tx": "active:true",
+     "final_method": "active:false,helper_null:true",
+     "protected_from_other_bean": "active:true",
+     "package_private_from_other_bean": "active:true",
+     "self_call_this": "active:false"
+    },
+    "proxy_target_class_false": {
+     "case": "proxy_target_class_false",
+     "payment_kind": "jdk",
+     "report_kind": "cglib",
+     "payment_class": "jdk.proxy2.$Proxy54",
+     "get_payment_by_class": "NoSuchBeanDefinitionException",
+     "interface_call_tx": "active:true",
+     "public_tx": "active:true",
+     "final_method": "active:false,helper_null:true",
+     "protected_from_other_bean": "active:true",
+     "package_private_from_other_bean": "active:true",
+     "self_call_this": "active:false"
+    },
+    "final_class": {
+     "case": "final_class",
+     "failed": "IllegalArgumentException",
+     "top": "BeanCreationException",
+     "message": "Cannot_subclass_final_class_lab.b2fin.FinalApp$Ledger"
+    }
+   },
+   "checks": {
+    "cglib_by_default_even_with_interface": true,
+    "jdk_proxy_when_disabled_and_class_lookup_fails": true,
+    "public_protected_package_private_intercepted": true,
+    "final_method_not_intercepted_and_fields_null": true,
+    "self_call_not_intercepted": true,
+    "final_class_fails_at_startup": true
+   },
+   "claim": "Spring Boot proxies with CGLIB by default; a final method or a self-call is not intercepted",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "spring-aop-7.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-core-7.1.1.jar",
+     "spring-tx-7.1.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/bootapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@BOOT; ls target/dependency | grep -E '^(spring-boot|spring-core|spring-context|spring-aop|spring-tx)-[0-9]' ; echo @@B1; java -cp \"$CP\" lab.b1.LifecycleLab; echo @@B2; java -cp \"$CP\" lab.b2.ProxyLab; echo @@B3; java -cp \"$CP\" lab.b3.TxSelfLab; echo @@B4; java -cp \"$CP\" lab.b4.CycleLab; java -cp \"$CP\" lab.b4.CycleLab plain 2>&1 | grep -E '^B4 |skipping it in mainline thread' | cut -c1-400; echo @@B5; java -cp \"$CP\" lab.b5.ScopeLab; echo @@B6; java -cp \"$CP\" lab.b6.AutoConfigLab; echo @@B7; mkdir -p /tmp/w && echo 'lab.source=file:./application.properties' > /tmp/w/application.properties; (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab defaults ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath_profile --spring.profiles.active=prod); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file ); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file_vs_classpath_profile --spring.profiles.active=prod); (cd /tmp/w && LAB_SOURCE=env java -cp \"$CP\" lab.b7.ConfigLab layers:env ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:sysprop ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:cli --lab.source=cli); (cd /tmp/app && LAB_RETRY_MAXATTEMPTS=7 java -cp \"$CP\" lab.b7.ConfigLab relaxed:no_dash ); (cd /tmp/app && LAB_RETRY_MAX_ATTEMPTS=9 java -cp \"$CP\" lab.b7.ConfigLab relaxed:dash_as_underscore ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab invalid --lab.retry.max-attempts=0); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab missing_value ); echo @@B8; java -cp \"$CP\" lab.b8.InjectLab; echo @@B8NP; mkdir -p /tmp/np && javac -nowarn -cp \"$CP\" -d /tmp/np src/main/java/lab/Lab.java src/main/java/lab/b8/InjectLab.java && java -cp \"/tmp/np:$CP\" lab.b8.InjectLab"
+   }
+  },
+  "B3": {
+   "cases": {
+    "default": {
+     "case": "default",
+     "this_call": "viaThis->viaThis",
+     "self_proxy": "viaSelfProxy->inner",
+     "other_bean": "viaOtherBean->inner",
+     "aop_context": "viaAopContext->IllegalStateException",
+     "outside_tx_this_call_active": "false"
+    },
+    "expose_proxy": {
+     "case": "expose_proxy",
+     "this_call": "viaThis->viaThis",
+     "self_proxy": "viaSelfProxy->inner",
+     "other_bean": "viaOtherBean->inner",
+     "aop_context": "viaAopContext->inner",
+     "outside_tx_this_call_active": "false"
+    }
+   },
+   "checks": {
+    "this_call_stays_in_outer_transaction": true,
+    "self_proxy_and_other_bean_start_new_transaction": true,
+    "aop_context_needs_expose_proxy": true,
+    "no_transaction_when_outer_has_none": true
+   },
+   "claim": "a REQUIRES_NEW method called through this joins the caller's transaction",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "spring-aop-7.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-core-7.1.1.jar",
+     "spring-tx-7.1.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/bootapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@BOOT; ls target/dependency | grep -E '^(spring-boot|spring-core|spring-context|spring-aop|spring-tx)-[0-9]' ; echo @@B1; java -cp \"$CP\" lab.b1.LifecycleLab; echo @@B2; java -cp \"$CP\" lab.b2.ProxyLab; echo @@B3; java -cp \"$CP\" lab.b3.TxSelfLab; echo @@B4; java -cp \"$CP\" lab.b4.CycleLab; java -cp \"$CP\" lab.b4.CycleLab plain 2>&1 | grep -E '^B4 |skipping it in mainline thread' | cut -c1-400; echo @@B5; java -cp \"$CP\" lab.b5.ScopeLab; echo @@B6; java -cp \"$CP\" lab.b6.AutoConfigLab; echo @@B7; mkdir -p /tmp/w && echo 'lab.source=file:./application.properties' > /tmp/w/application.properties; (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab defaults ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath_profile --spring.profiles.active=prod); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file ); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file_vs_classpath_profile --spring.profiles.active=prod); (cd /tmp/w && LAB_SOURCE=env java -cp \"$CP\" lab.b7.ConfigLab layers:env ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:sysprop ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:cli --lab.source=cli); (cd /tmp/app && LAB_RETRY_MAXATTEMPTS=7 java -cp \"$CP\" lab.b7.ConfigLab relaxed:no_dash ); (cd /tmp/app && LAB_RETRY_MAX_ATTEMPTS=9 java -cp \"$CP\" lab.b7.ConfigLab relaxed:dash_as_underscore ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab invalid --lab.retry.max-attempts=0); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab missing_value ); echo @@B8; java -cp \"$CP\" lab.b8.InjectLab; echo @@B8NP; mkdir -p /tmp/np && javac -nowarn -cp \"$CP\" -d /tmp/np src/main/java/lab/Lab.java src/main/java/lab/b8/InjectLab.java && java -cp \"/tmp/np:$CP\" lab.b8.InjectLab"
+   }
+  },
+  "B4": {
+   "cases": {
+    "constructor_cycle/false": {
+     "case": "constructor_cycle",
+     "allow_circular": "false",
+     "failed": "BeanCurrentlyInCreationException",
+     "top": "UnsatisfiedDependencyException",
+     "message": "Error_creating_bean_with_name_'lab.b4.CycleLab$CA':_Requested_bean_is_currently_in_creation:_Is_there_an_unresolvable_circular_reference_or_an_asynchronous_init"
+    },
+    "constructor_cycle/true": {
+     "case": "constructor_cycle",
+     "allow_circular": "true",
+     "failed": "BeanCurrentlyInCreationException",
+     "top": "UnsatisfiedDependencyException",
+     "message": "Error_creating_bean_with_name_'lab.b4.CycleLab$CA':_Requested_bean_is_currently_in_creation:_Is_there_an_unresolvable_circular_reference_or_an_asynchronous_init"
+    },
+    "field_cycle/false": {
+     "case": "field_cycle",
+     "allow_circular": "false",
+     "failed": "BeanCurrentlyInCreationException",
+     "top": "UnsatisfiedDependencyException",
+     "message": "Error_creating_bean_with_name_'lab.b4.CycleLab$FA':_Requested_bean_is_currently_in_creation:_Is_there_an_unresolvable_circular_reference_or_an_asynchronous_init"
+    },
+    "field_cycle/true": {
+     "case": "field_cycle",
+     "allow_circular": "true",
+     "started": "true"
+    },
+    "constructor_cycle_lazy_param/false": {
+     "case": "constructor_cycle_lazy_param",
+     "allow_circular": "false",
+     "started": "true",
+     "injected_kind": "cglib",
+     "call": "ok"
+    },
+    "field_cycle_transactional/true": {
+     "case": "field_cycle_transactional",
+     "allow_circular": "true",
+     "started": "true",
+     "b_sees_kind": "cglib"
+    },
+    "field_cycle_async_a_first/true": {
+     "case": "field_cycle_async_a_first",
+     "allow_circular": "true",
+     "started": "true",
+     "created": "AA,AB,AB,AA",
+     "b_sees_kind": "cglib",
+     "a_bean_kind": "cglib",
+     "work_via_b_async": "true"
+    },
+    "field_cycle_async_b_first/true": {
+     "case": "field_cycle_async_b_first",
+     "allow_circular": "true",
+     "started": "true",
+     "created": "AB,AA",
+     "b_sees_kind": "cglib",
+     "a_bean_kind": "cglib",
+     "work_via_b_async": "true"
+    },
+    "plain_spring_field_cycle_async/true": {
+     "case": "plain_spring_field_cycle_async",
+     "allow_circular": "true",
+     "started": "true",
+     "created": "AA,AB,AB,AA",
+     "b_sees_kind": "cglib",
+     "aa_instances": 2,
+     "aa_destroyed_at_close": 1
+    }
+   },
+   "checks": {
+    "constructor_cycle_fails_even_when_allowed": true,
+    "field_cycle_fails_by_default_works_when_allowed": true,
+    "lazy_parameter_breaks_cycle_with_a_proxy": true,
+    "transactional_bean_in_cycle_gets_early_proxy": true,
+    "async_cycle_result_recorded": true,
+    "plain_spring_async_cycle_starts_after_creating_the_bean_twice": true,
+    "first_failure_logged_as_other_thread": true
+   },
+   "claim": "Spring Boot forbids circular references by default; constructor cycles never resolve",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "spring-aop-7.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-core-7.1.1.jar",
+     "spring-tx-7.1.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/bootapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@BOOT; ls target/dependency | grep -E '^(spring-boot|spring-core|spring-context|spring-aop|spring-tx)-[0-9]' ; echo @@B1; java -cp \"$CP\" lab.b1.LifecycleLab; echo @@B2; java -cp \"$CP\" lab.b2.ProxyLab; echo @@B3; java -cp \"$CP\" lab.b3.TxSelfLab; echo @@B4; java -cp \"$CP\" lab.b4.CycleLab; java -cp \"$CP\" lab.b4.CycleLab plain 2>&1 | grep -E '^B4 |skipping it in mainline thread' | cut -c1-400; echo @@B5; java -cp \"$CP\" lab.b5.ScopeLab; echo @@B6; java -cp \"$CP\" lab.b6.AutoConfigLab; echo @@B7; mkdir -p /tmp/w && echo 'lab.source=file:./application.properties' > /tmp/w/application.properties; (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab defaults ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath_profile --spring.profiles.active=prod); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file ); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file_vs_classpath_profile --spring.profiles.active=prod); (cd /tmp/w && LAB_SOURCE=env java -cp \"$CP\" lab.b7.ConfigLab layers:env ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:sysprop ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:cli --lab.source=cli); (cd /tmp/app && LAB_RETRY_MAXATTEMPTS=7 java -cp \"$CP\" lab.b7.ConfigLab relaxed:no_dash ); (cd /tmp/app && LAB_RETRY_MAX_ATTEMPTS=9 java -cp \"$CP\" lab.b7.ConfigLab relaxed:dash_as_underscore ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab invalid --lab.retry.max-attempts=0); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab missing_value ); echo @@B8; java -cp \"$CP\" lab.b8.InjectLab; echo @@B8NP; mkdir -p /tmp/np && javac -nowarn -cp \"$CP\" -d /tmp/np src/main/java/lab/Lab.java src/main/java/lab/b8/InjectLab.java && java -cp \"/tmp/np:$CP\" lab.b8.InjectLab"
+   }
+  },
+  "B5": {
+   "values": {
+    "injected_same_each_time": "true",
+    "provider_new_each_call": "true",
+    "scoped_proxy_kind": "cglib",
+    "scoped_proxy_size_after_add": 0,
+    "scoped_proxy_instances_for_add": 1,
+    "scoped_proxy_instances_for_size": 1,
+    "prototypes_created": 6,
+    "prototypes_destroyed_at_close": 0
+   },
+   "checks": {
+    "prototype_in_singleton_is_one_instance": true,
+    "object_provider_gives_new_instance": true,
+    "scoped_proxy_new_instance_per_call": true,
+    "prototype_destroy_never_called": true
+   },
+   "claim": "a prototype injected into a singleton is created once; the container never destroys prototypes",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "spring-aop-7.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-core-7.1.1.jar",
+     "spring-tx-7.1.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/bootapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@BOOT; ls target/dependency | grep -E '^(spring-boot|spring-core|spring-context|spring-aop|spring-tx)-[0-9]' ; echo @@B1; java -cp \"$CP\" lab.b1.LifecycleLab; echo @@B2; java -cp \"$CP\" lab.b2.ProxyLab; echo @@B3; java -cp \"$CP\" lab.b3.TxSelfLab; echo @@B4; java -cp \"$CP\" lab.b4.CycleLab; java -cp \"$CP\" lab.b4.CycleLab plain 2>&1 | grep -E '^B4 |skipping it in mainline thread' | cut -c1-400; echo @@B5; java -cp \"$CP\" lab.b5.ScopeLab; echo @@B6; java -cp \"$CP\" lab.b6.AutoConfigLab; echo @@B7; mkdir -p /tmp/w && echo 'lab.source=file:./application.properties' > /tmp/w/application.properties; (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab defaults ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath_profile --spring.profiles.active=prod); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file ); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file_vs_classpath_profile --spring.profiles.active=prod); (cd /tmp/w && LAB_SOURCE=env java -cp \"$CP\" lab.b7.ConfigLab layers:env ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:sysprop ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:cli --lab.source=cli); (cd /tmp/app && LAB_RETRY_MAXATTEMPTS=7 java -cp \"$CP\" lab.b7.ConfigLab relaxed:no_dash ); (cd /tmp/app && LAB_RETRY_MAX_ATTEMPTS=9 java -cp \"$CP\" lab.b7.ConfigLab relaxed:dash_as_underscore ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab invalid --lab.retry.max-attempts=0); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab missing_value ); echo @@B8; java -cp \"$CP\" lab.b8.InjectLab; echo @@B8NP; mkdir -p /tmp/np && javac -nowarn -cp \"$CP\" -d /tmp/np src/main/java/lab/Lab.java src/main/java/lab/b8/InjectLab.java && java -cp \"/tmp/np:$CP\" lab.b8.InjectLab"
+   }
+  },
+  "B6": {
+   "cases": {
+    "classpath": {
+     "case": "classpath",
+     "auto_configuration_candidates": 26
+    },
+    "boot_datasource": {
+     "case": "boot_datasource",
+     "evaluated_sources": 75,
+     "fully_matched": 42,
+     "not_matched": 33,
+     "unconditional": 7,
+     "exclusions": 0,
+     "bean_definitions": 97,
+     "datasource_beans": 1,
+     "datasource_class": "HikariDataSource",
+     "pooled_config": "matched",
+     "startup_ms": 547
+    },
+    "user_datasource": {
+     "case": "user_datasource",
+     "evaluated_sources": 74,
+     "fully_matched": 40,
+     "not_matched": 34,
+     "unconditional": 7,
+     "exclusions": 0,
+     "bean_definitions": 93,
+     "datasource_beans": 1,
+     "datasource_class": "DriverManagerDataSource",
+     "pooled_config": "not_matched:AnyNestedCondition_1_matched_1_did_not;_NestedCondition_on_DataSourceAutoConfiguration.PooledDataSourceCondition.PooledDataSourc",
+     "startup_ms": 92
+    },
+    "excluded": {
+     "case": "excluded",
+     "evaluated_sources": 55,
+     "fully_matched": 26,
+     "not_matched": 29,
+     "unconditional": 7,
+     "exclusions": 1,
+     "bean_definitions": 64,
+     "datasource_beans": 0,
+     "datasource_class": "none",
+     "pooled_config": "absent",
+     "startup_ms": 39
+    },
+    "lazy_false": {
+     "case": "lazy_false",
+     "widgets_registered": 300,
+     "created_at_startup": 300,
+     "created_after_one_getBean": 300,
+     "startup_ms": 63
+    },
+    "lazy_true": {
+     "case": "lazy_true",
+     "widgets_registered": 300,
+     "created_at_startup": 0,
+     "created_after_one_getBean": 1,
+     "startup_ms": 42
+    },
+    "broken_bean_lazy_false": {
+     "case": "broken_bean_lazy_false",
+     "failed": "IllegalStateException",
+     "top": "BeanCreationException",
+     "message": "cannot_connect_to_payment_gateway"
+    },
+    "broken_bean_lazy_true": {
+     "case": "broken_bean_lazy_true",
+     "started": "true",
+     "first_use": "BeanCreationException"
+    }
+   },
+   "checks": {
+    "boot_creates_hikari": true,
+    "user_bean_makes_boot_back_off": true,
+    "exclusion_removes_datasource": true,
+    "many_conditions_do_not_match": true,
+    "lazy_creates_only_requested_beans": true,
+    "lazy_moves_failure_to_first_use": true
+   },
+   "claim": "auto-configuration backs off for a user bean; lazy initialization moves bean failures from startup to first use",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "spring-aop-7.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-core-7.1.1.jar",
+     "spring-tx-7.1.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/bootapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@BOOT; ls target/dependency | grep -E '^(spring-boot|spring-core|spring-context|spring-aop|spring-tx)-[0-9]' ; echo @@B1; java -cp \"$CP\" lab.b1.LifecycleLab; echo @@B2; java -cp \"$CP\" lab.b2.ProxyLab; echo @@B3; java -cp \"$CP\" lab.b3.TxSelfLab; echo @@B4; java -cp \"$CP\" lab.b4.CycleLab; java -cp \"$CP\" lab.b4.CycleLab plain 2>&1 | grep -E '^B4 |skipping it in mainline thread' | cut -c1-400; echo @@B5; java -cp \"$CP\" lab.b5.ScopeLab; echo @@B6; java -cp \"$CP\" lab.b6.AutoConfigLab; echo @@B7; mkdir -p /tmp/w && echo 'lab.source=file:./application.properties' > /tmp/w/application.properties; (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab defaults ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath_profile --spring.profiles.active=prod); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file ); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file_vs_classpath_profile --spring.profiles.active=prod); (cd /tmp/w && LAB_SOURCE=env java -cp \"$CP\" lab.b7.ConfigLab layers:env ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:sysprop ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:cli --lab.source=cli); (cd /tmp/app && LAB_RETRY_MAXATTEMPTS=7 java -cp \"$CP\" lab.b7.ConfigLab relaxed:no_dash ); (cd /tmp/app && LAB_RETRY_MAX_ATTEMPTS=9 java -cp \"$CP\" lab.b7.ConfigLab relaxed:dash_as_underscore ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab invalid --lab.retry.max-attempts=0); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab missing_value ); echo @@B8; java -cp \"$CP\" lab.b8.InjectLab; echo @@B8NP; mkdir -p /tmp/np && javac -nowarn -cp \"$CP\" -d /tmp/np src/main/java/lab/Lab.java src/main/java/lab/b8/InjectLab.java && java -cp \"/tmp/np:$CP\" lab.b8.InjectLab"
+   }
+  },
+  "B7": {
+   "cases": {
+    "defaults": {
+     "case": "defaults",
+     "lab.source": "classpath:application.properties",
+     "max_attempts": 3,
+     "timeout": "PT0.01S",
+     "timeout_seconds": "PT10S",
+     "profiles": "",
+     "sources_with_lab.source": "classpath:application,other:application"
+    },
+    "layers:classpath": {
+     "case": "layers:classpath",
+     "lab.source": "classpath:application.properties",
+     "max_attempts": 3,
+     "timeout": "PT0.01S",
+     "timeout_seconds": "PT10S",
+     "profiles": "",
+     "sources_with_lab.source": "classpath:application"
+    },
+    "layers:classpath_profile": {
+     "case": "layers:classpath_profile",
+     "lab.source": "classpath:application-prod.properties",
+     "max_attempts": 3,
+     "timeout": "PT0.01S",
+     "timeout_seconds": "PT10S",
+     "profiles": "prod",
+     "sources_with_lab.source": "classpath:application-prod,classpath:application"
+    },
+    "layers:file": {
+     "case": "layers:file",
+     "lab.source": "file:./application.properties",
+     "max_attempts": 3,
+     "timeout": "PT0.01S",
+     "timeout_seconds": "PT10S",
+     "profiles": "",
+     "sources_with_lab.source": "file:application,classpath:application"
+    },
+    "layers:file_vs_classpath_profile": {
+     "case": "layers:file_vs_classpath_profile",
+     "lab.source": "file:./application.properties",
+     "max_attempts": 3,
+     "timeout": "PT0.01S",
+     "timeout_seconds": "PT10S",
+     "profiles": "prod",
+     "sources_with_lab.source": "file:application,classpath:application-prod,classpath:application"
+    },
+    "layers:env": {
+     "case": "layers:env",
+     "lab.source": "env",
+     "max_attempts": 3,
+     "timeout": "PT0.01S",
+     "timeout_seconds": "PT10S",
+     "profiles": "",
+     "sources_with_lab.source": "env,file:application,classpath:application"
+    },
+    "layers:sysprop": {
+     "case": "layers:sysprop",
+     "lab.source": "sysprop",
+     "max_attempts": 3,
+     "timeout": "PT0.01S",
+     "timeout_seconds": "PT10S",
+     "profiles": "",
+     "sources_with_lab.source": "sysprop,env,file:application,classpath:application"
+    },
+    "layers:cli": {
+     "case": "layers:cli",
+     "lab.source": "cli",
+     "max_attempts": 3,
+     "timeout": "PT0.01S",
+     "timeout_seconds": "PT10S",
+     "profiles": "",
+     "sources_with_lab.source": "cli,sysprop,env,file:application,classpath:application"
+    },
+    "relaxed:no_dash": {
+     "case": "relaxed:no_dash",
+     "lab.source": "classpath:application.properties",
+     "max_attempts": 7,
+     "timeout": "PT0.01S",
+     "timeout_seconds": "PT10S",
+     "profiles": "",
+     "sources_with_lab.source": "classpath:application"
+    },
+    "relaxed:dash_as_underscore": {
+     "case": "relaxed:dash_as_underscore",
+     "lab.source": "classpath:application.properties",
+     "max_attempts": 9,
+     "timeout": "PT0.01S",
+     "timeout_seconds": "PT10S",
+     "profiles": "",
+     "sources_with_lab.source": "classpath:application"
+    },
+    "invalid": {
+     "case": "invalid",
+     "failed": "BindValidationException",
+     "top": "ConfigurationPropertiesBindException",
+     "message": "Binding_validation_errors_on_lab.retry"
+    },
+    "missing_value": {
+     "case": "missing_value",
+     "failed": "PlaceholderResolutionException",
+     "top": "BeanCreationException",
+     "message": "Could_not_resolve_placeholder_'lab.payment.url'_in_value_\"${lab.payment.url}\""
+    }
+   },
+   "checks": {
+    "default_properties_lose_to_application_properties": true,
+    "classpath_then_profile": true,
+    "file_next_to_app_beats_classpath_profile_file": true,
+    "env_then_sysprop_then_cli": true,
+    "duration_without_unit_is_milliseconds": true,
+    "relaxed_binding_env_without_dash": true,
+    "relaxed_dash_as_underscore_also_binds": true,
+    "invalid_value_fails_startup": true,
+    "missing_value_fails_startup": true
+   },
+   "claim": "a properties file next to the application beats a profile file inside the jar; env < -D < --arg; a Duration without a unit is milliseconds",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "spring-aop-7.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-core-7.1.1.jar",
+     "spring-tx-7.1.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/bootapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@BOOT; ls target/dependency | grep -E '^(spring-boot|spring-core|spring-context|spring-aop|spring-tx)-[0-9]' ; echo @@B1; java -cp \"$CP\" lab.b1.LifecycleLab; echo @@B2; java -cp \"$CP\" lab.b2.ProxyLab; echo @@B3; java -cp \"$CP\" lab.b3.TxSelfLab; echo @@B4; java -cp \"$CP\" lab.b4.CycleLab; java -cp \"$CP\" lab.b4.CycleLab plain 2>&1 | grep -E '^B4 |skipping it in mainline thread' | cut -c1-400; echo @@B5; java -cp \"$CP\" lab.b5.ScopeLab; echo @@B6; java -cp \"$CP\" lab.b6.AutoConfigLab; echo @@B7; mkdir -p /tmp/w && echo 'lab.source=file:./application.properties' > /tmp/w/application.properties; (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab defaults ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath_profile --spring.profiles.active=prod); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file ); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file_vs_classpath_profile --spring.profiles.active=prod); (cd /tmp/w && LAB_SOURCE=env java -cp \"$CP\" lab.b7.ConfigLab layers:env ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:sysprop ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:cli --lab.source=cli); (cd /tmp/app && LAB_RETRY_MAXATTEMPTS=7 java -cp \"$CP\" lab.b7.ConfigLab relaxed:no_dash ); (cd /tmp/app && LAB_RETRY_MAX_ATTEMPTS=9 java -cp \"$CP\" lab.b7.ConfigLab relaxed:dash_as_underscore ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab invalid --lab.retry.max-attempts=0); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab missing_value ); echo @@B8; java -cp \"$CP\" lab.b8.InjectLab; echo @@B8NP; mkdir -p /tmp/np && javac -nowarn -cp \"$CP\" -d /tmp/np src/main/java/lab/Lab.java src/main/java/lab/b8/InjectLab.java && java -cp \"/tmp/np:$CP\" lab.b8.InjectLab"
+   }
+  },
+  "B8": {
+   "cases": {
+    "with_parameters": {
+     "compiler": {
+      "case": "compiler",
+      "parameter_names_present": "true"
+     },
+     "by_type_only": {
+      "case": "by_type_only",
+      "failed": "NoUniqueBeanDefinitionException",
+      "top": "UnsatisfiedDependencyException",
+      "message": "No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier"
+     },
+     "by_parameter_name": {
+      "case": "by_parameter_name",
+      "started": "true",
+      "got": "sms"
+     },
+     "primary": {
+      "case": "primary",
+      "started": "true",
+      "got": "primary_email"
+     },
+     "qualifier": {
+      "case": "qualifier",
+      "started": "true",
+      "got": "sms"
+     },
+     "collections": {
+      "case": "collections",
+      "started": "true",
+      "got": "list:sms,email;map_keys:emailNotifier,smsNotifier"
+     }
+    },
+    "without_parameters": {
+     "compiler": {
+      "case": "compiler",
+      "parameter_names_present": "false"
+     },
+     "by_type_only": {
+      "case": "by_type_only",
+      "failed": "NoUniqueBeanDefinitionException",
+      "top": "UnsatisfiedDependencyException",
+      "message": "No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier"
+     },
+     "by_parameter_name": {
+      "case": "by_parameter_name",
+      "failed": "NoUniqueBeanDefinitionException",
+      "top": "UnsatisfiedDependencyException",
+      "message": "No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier"
+     },
+     "primary": {
+      "case": "primary",
+      "started": "true",
+      "got": "primary_email"
+     },
+     "qualifier": {
+      "case": "qualifier",
+      "started": "true",
+      "got": "sms"
+     },
+     "collections": {
+      "case": "collections",
+      "started": "true",
+      "got": "list:sms,email;map_keys:emailNotifier,smsNotifier"
+     }
+    }
+   },
+   "checks": {
+    "maven_build_keeps_parameter_names": true,
+    "two_candidates_fail": true,
+    "parameter_name_selects_bean": true,
+    "without_parameters_flag_name_match_fails": true,
+    "primary_and_qualifier": true,
+    "list_follows_order_map_keys_are_names": true
+   },
+   "claim": "with two candidates Spring falls back to the parameter name, which exists only when compiled with -parameters",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "spring-aop-7.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-core-7.1.1.jar",
+     "spring-tx-7.1.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/bootapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@BOOT; ls target/dependency | grep -E '^(spring-boot|spring-core|spring-context|spring-aop|spring-tx)-[0-9]' ; echo @@B1; java -cp \"$CP\" lab.b1.LifecycleLab; echo @@B2; java -cp \"$CP\" lab.b2.ProxyLab; echo @@B3; java -cp \"$CP\" lab.b3.TxSelfLab; echo @@B4; java -cp \"$CP\" lab.b4.CycleLab; java -cp \"$CP\" lab.b4.CycleLab plain 2>&1 | grep -E '^B4 |skipping it in mainline thread' | cut -c1-400; echo @@B5; java -cp \"$CP\" lab.b5.ScopeLab; echo @@B6; java -cp \"$CP\" lab.b6.AutoConfigLab; echo @@B7; mkdir -p /tmp/w && echo 'lab.source=file:./application.properties' > /tmp/w/application.properties; (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab defaults ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath_profile --spring.profiles.active=prod); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file ); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file_vs_classpath_profile --spring.profiles.active=prod); (cd /tmp/w && LAB_SOURCE=env java -cp \"$CP\" lab.b7.ConfigLab layers:env ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:sysprop ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:cli --lab.source=cli); (cd /tmp/app && LAB_RETRY_MAXATTEMPTS=7 java -cp \"$CP\" lab.b7.ConfigLab relaxed:no_dash ); (cd /tmp/app && LAB_RETRY_MAX_ATTEMPTS=9 java -cp \"$CP\" lab.b7.ConfigLab relaxed:dash_as_underscore ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab invalid --lab.retry.max-attempts=0); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab missing_value ); echo @@B8; java -cp \"$CP\" lab.b8.InjectLab; echo @@B8NP; mkdir -p /tmp/np && javac -nowarn -cp \"$CP\" -d /tmp/np src/main/java/lab/Lab.java src/main/java/lab/b8/InjectLab.java && java -cp \"/tmp/np:$CP\" lab.b8.InjectLab"
+   }
+  }
+ },
+ "raw_output": {
+  "JAVA": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+  "BOOT": "spring-aop-7.1.1.jar\nspring-boot-4.2.1.jar\nspring-context-7.1.1.jar\nspring-core-7.1.1.jar\nspring-tx-7.1.1.jar\n",
+  "B1": "B1 seq=1 step=event:ApplicationStartingEvent\nB1 seq=2 step=event:ApplicationEnvironmentPreparedEvent\nB1 seq=3 step=event:ApplicationContextInitializedEvent\nB1 seq=4 step=event:ApplicationPreparedEvent\nB1 seq=5 step=engine.constructor dep=true\nB1 seq=6 step=engine.@Autowired-setter\nB1 seq=7 step=engine.setBeanName\nB1 seq=8 step=engine.setBeanFactory\nB1 seq=9 step=engine.setApplicationContext\nB1 seq=10 step=priorityBpp.before\nB1 seq=11 step=plainBpp.before\nB1 seq=12 step=engine.@PostConstruct\nB1 seq=13 step=engine.afterPropertiesSet\nB1 seq=14 step=engine.initMethod\nB1 seq=15 step=priorityBpp.after aopProxy=false\nB1 seq=16 step=plainBpp.after aopProxy=true\nB1 seq=17 step=smartInitializingSingleton\nB1 seq=18 step=smartLifecycle.start\nB1 seq=19 step=event:ContextRefreshedEvent\nB1 seq=20 step=event:ApplicationStartedEvent\nB1 seq=21 step=event:AvailabilityChange:CORRECT\nB1 seq=22 step=applicationRunner(order1)\nB1 seq=23 step=commandLineRunner(order2)\nB1 seq=24 step=event:ApplicationReadyEvent\nB1 seq=25 step=event:AvailabilityChange:ACCEPTING_TRAFFIC\nB1 seq=26 step=main:run-returned\nB1 seq=27 step=aspect.around\nB1 seq=28 step=engine.run\nB1 seq=29 step=event:ContextClosedEvent\nB1 seq=30 step=smartLifecycle.stop\nB1 seq=31 step=closer.close(inferred)\nB1 seq=32 step=engine.@PreDestroy\nB1 seq=33 step=engine.DisposableBean.destroy\nB1 seq=34 step=engine.destroyMethod\nB1 seq=35 step=dep.@PreDestroy\n",
+  "B2": "B2 case=default payment_kind=cglib report_kind=cglib payment_class=lab.b2.ProxyLab$PaymentService$$SpringCGLIB$$0 get_payment_by_class=ok interface_call_tx=active:true public_tx=active:true final_method=active:false,helper_null:true protected_from_other_bean=active:true package_private_from_other_bean=active:true self_call_this=active:false\nB2 case=proxy_target_class_false payment_kind=jdk report_kind=cglib payment_class=jdk.proxy2.$Proxy54 get_payment_by_class=NoSuchBeanDefinitionException interface_call_tx=active:true public_tx=active:true final_method=active:false,helper_null:true protected_from_other_bean=active:true package_private_from_other_bean=active:true self_call_this=active:false\nB2 case=final_class failed=IllegalArgumentException top=BeanCreationException message=Cannot_subclass_final_class_lab.b2fin.FinalApp$Ledger\n",
+  "B3": "B3 case=default this_call=viaThis->viaThis self_proxy=viaSelfProxy->inner other_bean=viaOtherBean->inner aop_context=viaAopContext->IllegalStateException outside_tx_this_call_active=false\nB3 case=expose_proxy this_call=viaThis->viaThis self_proxy=viaSelfProxy->inner other_bean=viaOtherBean->inner aop_context=viaAopContext->inner outside_tx_this_call_active=false\n",
+  "B4": "B4 case=constructor_cycle allow_circular=false failed=BeanCurrentlyInCreationException top=UnsatisfiedDependencyException message=Error_creating_bean_with_name_'lab.b4.CycleLab$CA':_Requested_bean_is_currently_in_creation:_Is_there_an_unresolvable_circular_reference_or_an_asynchronous_init\nB4 case=constructor_cycle allow_circular=true failed=BeanCurrentlyInCreationException top=UnsatisfiedDependencyException message=Error_creating_bean_with_name_'lab.b4.CycleLab$CA':_Requested_bean_is_currently_in_creation:_Is_there_an_unresolvable_circular_reference_or_an_asynchronous_init\nB4 case=field_cycle allow_circular=false failed=BeanCurrentlyInCreationException top=UnsatisfiedDependencyException message=Error_creating_bean_with_name_'lab.b4.CycleLab$FA':_Requested_bean_is_currently_in_creation:_Is_there_an_unresolvable_circular_reference_or_an_asynchronous_init\nB4 case=field_cycle allow_circular=true started=true\nB4 case=constructor_cycle_lazy_param allow_circular=false started=true injected_kind=cglib call=ok\nB4 case=field_cycle_transactional allow_circular=true started=true b_sees_kind=cglib\nB4 case=field_cycle_async_a_first allow_circular=true started=true created=AA,AB,AB,AA b_sees_kind=cglib a_bean_kind=cglib work_via_b_async=true\nB4 case=field_cycle_async_b_first allow_circular=true started=true created=AB,AA b_sees_kind=cglib a_bean_kind=cglib work_via_b_async=true\n01:55:14.050 [main] INFO org.springframework.beans.factory.support.DefaultListableBeanFactory -- Bean 'lab.b4.CycleLab$AA' marked for pre-instantiation (not lazy-init) but currently initialized by other thread - skipping it in mainline thread\nB4 case=plain_spring_field_cycle_async allow_circular=true started=true created=AA,AB,AB,AA b_sees_kind=cglib aa_instances=2 aa_destroyed_at_close=1\n",
+  "B5": "B5 injected_same_each_time=true provider_new_each_call=true scoped_proxy_kind=cglib scoped_proxy_size_after_add=0 scoped_proxy_instances_for_add=1 scoped_proxy_instances_for_size=1 prototypes_created=6 prototypes_destroyed_at_close=0\n",
+  "B6": "B6 case=classpath auto_configuration_candidates=26\nB6 case=boot_datasource evaluated_sources=75 fully_matched=42 not_matched=33 unconditional=7 exclusions=0 bean_definitions=97 datasource_beans=1 datasource_class=HikariDataSource pooled_config=matched startup_ms=547\nB6 case=user_datasource evaluated_sources=74 fully_matched=40 not_matched=34 unconditional=7 exclusions=0 bean_definitions=93 datasource_beans=1 datasource_class=DriverManagerDataSource pooled_config=not_matched:AnyNestedCondition_1_matched_1_did_not;_NestedCondition_on_DataSourceAutoConfiguration.PooledDataSourceCondition.PooledDataSourc startup_ms=92\nB6 case=excluded evaluated_sources=55 fully_matched=26 not_matched=29 unconditional=7 exclusions=1 bean_definitions=64 datasource_beans=0 datasource_class=none pooled_config=absent startup_ms=39\nB6 case=lazy_false widgets_registered=300 created_at_startup=300 created_after_one_getBean=300 startup_ms=63\nB6 case=lazy_true widgets_registered=300 created_at_startup=0 created_after_one_getBean=1 startup_ms=42\nB6 case=broken_bean_lazy_false failed=IllegalStateException top=BeanCreationException message=cannot_connect_to_payment_gateway\nB6 case=broken_bean_lazy_true started=true first_use=BeanCreationException\n",
+  "B7": "B7 case=defaults lab.source=classpath:application.properties max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=classpath:application,other:application\nB7 case=layers:classpath lab.source=classpath:application.properties max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=classpath:application\nB7 case=layers:classpath_profile lab.source=classpath:application-prod.properties max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles=prod sources_with_lab.source=classpath:application-prod,classpath:application\nB7 case=layers:file lab.source=file:./application.properties max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=file:application,classpath:application\nB7 case=layers:file_vs_classpath_profile lab.source=file:./application.properties max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles=prod sources_with_lab.source=file:application,classpath:application-prod,classpath:application\nB7 case=layers:env lab.source=env max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=env,file:application,classpath:application\nB7 case=layers:sysprop lab.source=sysprop max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=sysprop,env,file:application,classpath:application\nB7 case=layers:cli lab.source=cli max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=cli,sysprop,env,file:application,classpath:application\nB7 case=relaxed:no_dash lab.source=classpath:application.properties max_attempts=7 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=classpath:application\nB7 case=relaxed:dash_as_underscore lab.source=classpath:application.properties max_attempts=9 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=classpath:application\nB7 case=invalid failed=BindValidationException top=ConfigurationPropertiesBindException message=Binding_validation_errors_on_lab.retry\nB7 case=missing_value failed=PlaceholderResolutionException top=BeanCreationException message=Could_not_resolve_placeholder_'lab.payment.url'_in_value_\"${lab.payment.url}\"\n",
+  "B8": "B8 case=compiler parameter_names_present=true\nB8 case=by_type_only failed=NoUniqueBeanDefinitionException top=UnsatisfiedDependencyException message=No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier\nB8 case=by_parameter_name started=true got=sms\nB8 case=primary started=true got=primary_email\nB8 case=qualifier started=true got=sms\nB8 case=collections started=true got=list:sms,email;map_keys:emailNotifier,smsNotifier\n",
+  "B8NP": "B8 case=compiler parameter_names_present=false\nB8 case=by_type_only failed=NoUniqueBeanDefinitionException top=UnsatisfiedDependencyException message=No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier\nB8 case=by_parameter_name failed=NoUniqueBeanDefinitionException top=UnsatisfiedDependencyException message=No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier\nB8 case=primary started=true got=primary_email\nB8 case=qualifier started=true got=sms\nB8 case=collections started=true got=list:sms,email;map_keys:emailNotifier,smsNotifier\n"
+ }
+}
