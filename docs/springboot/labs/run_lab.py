@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Spring Boot lab for the Spring Boot topic: measures container, proxy and startup behaviour the docs talk about.
 
-One fresh container (maven:3.9-eclipse-temurin-21, removed when it exits) builds labs/bootapp, a Maven project on
-Spring Boot 4.2.1 (Spring Framework 7.1.1, H2 in memory), and runs each program. The result records the raw output,
-the parsed values and `checks` (True = what the docs state was observed).
+One fresh container per Maven project (maven:3.9-eclipse-temurin-21, removed when it exits) builds it and runs each
+program: labs/bootapp (B1-B8: Spring Boot 4.2.1, Spring Framework 7.1.1, H2 in memory) and labs/webapp (B9-B13: the
+same plus Spring MVC on Tomcat 11, Spring Security 7.2, Spring Data JPA with Hibernate 7.4 and HikariCP 7.1, the cache
+abstraction). The result records the raw output, the parsed values and `checks` (True = what the docs state was observed).
 
   B1  bean lifecycle: callback order for one bean (injection, Aware, BeanPostProcessors, init), application events,
       runners, SmartLifecycle and shutdown order (destroy callbacks, inferred close(), dependencies last)
@@ -19,10 +20,21 @@ the parsed values and `checks` (True = what the docs state was observed).
       relaxed binding from environment variables, Duration units, failing validation and a missing @Value
   B8  injection by type: two candidates, parameter name (with and without javac -parameters), @Primary,
       @Qualifier, List and Map order
+  B9  web layer: Tomcat's worker pool (16 concurrent slow requests, default pool, threads.max=4, virtual threads),
+      error responses with Boot's default body and with ProblemDetail, @Validated on a controller, and the order in
+      which a Filter, a HandlerInterceptor and a @RestControllerAdvice see an exception
+  B10 Spring Security: Boot's defaults (generated password, 401, CSRF on POST, the filter chain), rule order,
+      hasRole versus a bare authority, @PreAuthorize with and without @EnableMethodSecurity and through this,
+      the SecurityContext in other threads, the default PasswordEncoder and BCrypt's 72-byte limit
+  B11 transactions with JPA: rollback rules, a caught inner failure (REQUIRED, REQUIRES_NEW), REQUIRES_NEW running out
+      of pool connections, @TransactionalEventListener after rollback and commit, HikariCP defaults
+  B12 cache abstraction: Boot's default CacheManager (no size or time limit), self-invocation, cached null, a mutable
+      cached value, two methods sharing a cache, @CacheEvict on a failing method, no @EnableCaching
+  B13 open-in-view: a lazy collection read in a controller, connections held during slow requests, Boot's warning
 
 Usage:
   python docs/springboot/labs/run_lab.py                       # dry run: print the plan
-  python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-<date>-r1 [--only B1,B2] [--docker-data D:/]
+  python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-<date>-r1 [--only B1,B9] [--docker-data D:/]
 """
 
 import argparse
@@ -38,6 +50,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 APP_DIR = HERE / "bootapp"
+WEB_DIR = HERE / "webapp"
 BUILD_IMAGE = "maven:3.9-eclipse-temurin-21"
 M2_VOLUME = "sk-java-lab-m2"        # shared with the Java topic labs (same Spring Boot 4.2.1 artifacts)
 LIMITS = ["--cpus=4", "--memory=4g"]
@@ -129,17 +142,35 @@ def build_script():
             "&& java -cp \"/tmp/np:$CP\" lab.b8.InjectLab")
 
 
-def output():
-    """Build bootapp once per runner invocation and run every program (sections @@B1 ... @@B8NP)."""
-    if "result" in _OUTPUT:
-        return _OUTPUT["result"]
-    cmd = ["run", "--rm", *LIMITS, "-v", f"{M2_VOLUME}:/root/.m2", "-v", f"{APP_DIR.as_posix()}:/src:ro", BUILD_IMAGE, "sh", "-c", build_script()]
+def web_script():
+    return ("cp -r /src /tmp/app && cd /tmp/app && "
+            "mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; "
+            f"CP='{CP}'; echo @@WJAVA; java -version 2>&1 | head -1; "
+            "echo @@WBOOT; ls target/dependency | grep -E '^(spring-boot|spring-webmvc|spring-security-web|spring-data-jpa|hibernate-core|HikariCP|tomcat-embed-core)-[0-9]' ; "
+            "echo @@B9; java -cp \"$CP\" lab.b9.WebLab; "
+            "echo @@B10; java -cp \"$CP\" lab.b10.SecurityLab; "
+            "echo @@B11; java -cp \"$CP\" lab.b11.TxLab; "
+            "echo @@B12; java -cp \"$CP\" lab.b12.CacheLab; "
+            "echo @@B13; java -cp \"$CP\" lab.b13.OsivLab; "
+            # Boot's own WARN lines at startup, with logging on for org.springframework.boot only
+            "echo @@B13WARN; java -cp \"$CP\" lab.b13.OsivLab warn 2>&1 | grep -E ' WARN ' | cut -c1-400")
+
+
+PROJECTS = {"bootapp": (APP_DIR, build_script, "JAVA", "BOOT"), "webapp": (WEB_DIR, web_script, "WJAVA", "WBOOT")}
+
+
+def output(project="bootapp"):
+    """Build one Maven project once per runner invocation and run every program in it (sections @@B1 ...)."""
+    if project in _OUTPUT:
+        return _OUTPUT[project]
+    src, script, jtag, btag = PROJECTS[project]
+    cmd = ["run", "--rm", *LIMITS, "-v", f"{M2_VOLUME}:/root/.m2", "-v", f"{src.as_posix()}:/src:ro", BUILD_IMAGE, "sh", "-c", script()]
     code, out, err = docker(cmd, 2400)
     parts = sections(out)
-    _OUTPUT["result"] = {"command": "docker " + " ".join(cmd), "exit": code, "parts": parts, "stderr": err[-3000:],
-                         "java_version": parts.get("JAVA", "").strip(), "artifacts": parts.get("BOOT", "").split(),
-                         "image": image_digests((BUILD_IMAGE,)).get(BUILD_IMAGE, "")}
-    return _OUTPUT["result"]
+    _OUTPUT[project] = {"command": "docker " + " ".join(cmd), "exit": code, "parts": parts, "stderr": err[-3000:],
+                        "java_version": parts.get(jtag, "").strip(), "artifacts": parts.get(btag, "").split(),
+                        "image": image_digests((BUILD_IMAGE,)).get(BUILD_IMAGE, "")}
+    return _OUTPUT[project]
 
 
 def steps_b1(text):
@@ -318,12 +349,163 @@ def b8():
             "build": meta(d)}
 
 
+def b9_checks(text):
+    t, e, o = cases(text, "B9 threads"), {}, cases(text, "B9 order")
+    for row in kv_space(text, "B9 errors"):
+        e[f"{row.get('mode')}/{row.get('case')}"] = row
+    st = lambda k: e.get(k, {}).get("status")
+    boot_body = "error,path,status,timestamp"
+    d, m4, v = t.get("default", {}), t.get("max4", {}), t.get("max4_virtual", {})
+    return {"threads": t, "errors": e, "order": o}, {
+        "tomcat_defaults_200_threads_100_queue_8192_connections": d.get("maxThreads") == 200 and d.get("acceptCount") == 100
+                                                                   and d.get("maxConnections") == 8192 and d.get("minSpareThreads") == 10,
+        "default_pool_serves_16_slow_requests_in_parallel": d.get("distinct_threads") == 16 and 0 < d.get("elapsed_ms", 0) < 900,
+        "four_threads_queue_requests_in_waves": m4.get("distinct_threads") == 4 and m4.get("elapsed_ms", 0) >= 1100,
+        "virtual_threads_ignore_threads_max": v.get("virtual") == "true" and v.get("executor") == "VirtualThreadExecutor" and 0 < v.get("elapsed_ms", 0) < 900,
+        "default_error_body_has_no_detail": all(e.get(f"default/{c}", {}).get("keys") == boot_body for c in
+                                                ("missing_param", "type_mismatch", "exception", "invalid_body", "malformed_json", "not_found"))
+                                            and not any(r.get("leaks_message") == "true" for r in e.values()),
+        "problemdetails_for_mvc_exceptions_only": e.get("problemdetails/missing_param", {}).get("type") == "application/problem+json"
+                                                  and e.get("problemdetails/missing_param", {}).get("names_param") == "true"
+                                                  and e.get("problemdetails/exception", {}).get("keys") == boot_body,
+        "parameter_constraint_is_400_but_500_with_validated_class": st("default/param_constraint") == 400
+                                                                    and st("default/param_constraint_validated_class") == 500
+                                                                    and st("problemdetails/param_constraint_validated_class") == 500,
+        "status_codes_400_500_404_409": st("default/missing_param") == 400 and st("default/invalid_body") == 400 and st("default/exception") == 500
+                                        and st("default/not_found") == 404 and st("default/advice_handled") == 409,
+        "handled_exception_invisible_to_interceptor_and_filter": o.get("conflict", {}).get("trace") ==
+            "filter.before>interceptor.preHandle>controller>advice>interceptor.afterCompletion:ex=null>filter.after:status=409",
+        "unhandled_exception_reaches_interceptor_then_filter": o.get("unhandled", {}).get("trace") ==
+            "filter.before>interceptor.preHandle>controller>interceptor.afterCompletion:ex=UnhandledEx>filter.exception:ServletException/UnhandledEx"}
+
+
+def b9():
+    """Web layer: Tomcat pool, error responses, filter/interceptor/advice order."""
+    d = output("webapp")
+    c, checks = b9_checks(d["parts"].get("B9", ""))
+    return {"cases": c, "checks": checks, "claim": "Tomcat serves at most threads.max requests at once (ignored with virtual threads); Boot's default "
+            "error body hides the cause; @Validated on a controller turns a 400 into a 500", "build": meta(d)}
+
+
+def b10_checks(text):
+    d = (kv_space(text, "B10 defaults") or [{}])[0]
+    f = (kv_space(text, "B10 filters") or [{}])[0]
+    r, m = cases(text, "B10 rules"), cases(text, "B10 method")
+    th = (kv_space(text, "B10 threads") or [{}])[0]
+    pw = (kv_space(text, "B10 passwords") or [{}])[0]
+    order = str(f.get("order", "")).split(",")
+    idx = lambda n: order.index(n) if n in order else -1
+    return {"defaults": d, "filters": f, "rules": r, "method": m, "threads": th, "passwords": pw}, {
+        "default_generated_password_and_401_challenge": d.get("password_generated") == "true" and d.get("anonymous_get") == 401
+                                                        and str(d.get("challenge", "")).startswith("Basic") and d.get("basic_get") == 200,
+        "csrf_rejects_post_as_401_when_error_dispatch_is_secured": d.get("basic_post_without_csrf") == 401
+                                                                   and r.get("SpecificFirst", {}).get("post_carol_without_csrf") == 401
+                                                                   and r.get("ErrorOpen", {}).get("post_carol_without_csrf") == 403,
+        "default_chain_16_filters_csrf_before_basic_authorization_last": f.get("count") == 16 and 0 <= idx("CsrfFilter") < idx("BasicAuthenticationFilter")
+                                                                         and order[-1:] == ["AuthorizationFilter"],
+        "first_matching_rule_wins": r.get("BroadFirst", {}).get("admin_public_anonymous") == 401 and r.get("SpecificFirst", {}).get("admin_public_anonymous") == 200,
+        "rule_after_anyrequest_fails_startup": "after_anyRequest" in str(r.get("AnyRequestFirst", {}).get("message", "")),
+        "hasrole_needs_role_prefix_403_vs_401": r.get("SpecificFirst", {}).get("admin_alice_role") == 200
+                                                and r.get("SpecificFirst", {}).get("admin_bob_bare_authority") == 403
+                                                and r.get("SpecificFirst", {}).get("admin_anonymous") == 401,
+        "preauthorize_ignored_without_enable_method_security": m.get("NoMethodSecurity", {}).get("user_direct") == "secret",
+        "preauthorize_enforced_but_not_through_this": m.get("WithMethodSecurity", {}).get("user_direct") == "AuthorizationDeniedException"
+                                                      and m.get("WithMethodSecurity", {}).get("user_via_this") == "secret",
+        "context_lost_in_other_threads_unless_delegating": th.get("caller") == "alice" and th.get("new_thread") == "null" and th.get("pool") == "null"
+                                                           and th.get("delegating_executor") == "alice",
+        "delegating_encoder_bcrypt_10_and_72_byte_limit": pw.get("prefix") == "{bcrypt}" and pw.get("bcrypt_header") == "$2a$10$"
+                                                          and pw.get("same_input_same_hash") == "false" and pw.get("stored_without_prefix") == "IllegalArgumentException"
+                                                          and str(pw.get("encode_73_bytes", "")).startswith("IllegalArgumentException")}
+
+
+def b10():
+    """Spring Security defaults, rules, method security, threads, passwords."""
+    d = output("webapp")
+    c, checks = b10_checks(d["parts"].get("B10", ""))
+    return {"cases": c, "checks": checks, "claim": "the first matching rule wins; hasRole needs ROLE_; @PreAuthorize needs @EnableMethodSecurity and a call "
+            "through the proxy; a missing CSRF token shows up as 401 while /error is secured", "build": meta(d)}
+
+
+def b11_checks(text):
+    h = (kv_space(text, "B11 hikari") or [{}])[0]
+    rb, ns = cases(text, "B11 rollback"), cases(text, "B11 nested")
+    ev = (kv_space(text, "B11 events") or [{}])[0]
+    pool = {str(r.get("size")): r for r in kv_space(text, "B11 pool")}
+    rl = (kv_space(text, "B11 required_listener") or [{}])[0]
+    p2, p3 = pool.get("2", {}), pool.get("3", {})
+    return {"hikari": h, "rollback": rb, "nested": ns, "events": ev, "pool": pool, "required_listener": rl}, {
+        "hikari_defaults_10_connections_30s_timeout": h.get("maximumPoolSize") == 10 and h.get("minimumIdle") == 10 and h.get("connectionTimeout") == 30000
+                                                      and h.get("maxLifetime") == 1800000,
+        "unchecked_rolls_back_checked_commits": rb.get("unchecked", {}).get("rows_kept") == 0 and rb.get("checked", {}).get("rows_kept") == 1
+                                                and rb.get("checked-rollbackfor", {}).get("rows_kept") == 0,
+        "caught_inner_required_failure_rolls_back_everything": ns.get("inner_required_caught", {}).get("thrown") == "UnexpectedRollbackException"
+                                                               and ns.get("inner_required_caught", {}).get("outer_rows") == 0,
+        "caught_inner_requires_new_failure_keeps_outer": ns.get("inner_requires_new_caught", {}).get("thrown") == "ok"
+                                                         and ns.get("inner_requires_new_caught", {}).get("outer_rows") == 1
+                                                         and ns.get("inner_requires_new_caught", {}).get("inner_rows") == 0,
+        "requires_new_exhausts_small_pool": p2.get("results") == ",".join(["CannotCreateTransactionException/SQLTransientConnectionException"] * 2) and p2.get("elapsed_ms", 0) >= 1000
+                                            and p3.get("results") == "ok,ok",
+        "after_commit_listener_skipped_on_rollback": ev.get("listener_calls_after_rollback") == 0 and ev.get("listener_calls_after_commit") == 1,
+        "after_commit_write_lost_without_requires_new": ev.get("order_rows") == 1 and ev.get("audit_plain_rows") == 0 and ev.get("audit_requires_new_rows") == 1,
+        "transactional_required_listener_fails_startup": rl.get("failed") == "IllegalStateException" and "REQUIRES_NEW" in str(rl.get("message", ""))}
+
+
+def b11():
+    """Transactions: rollback rules, propagation, pool, transactional events."""
+    d = output("webapp")
+    c, checks = b11_checks(d["parts"].get("B11", ""))
+    return {"cases": c, "checks": checks, "claim": "a checked exception commits; a caught REQUIRED failure still rolls back the caller; REQUIRES_NEW "
+            "needs a second connection; a write in an AFTER_COMMIT listener is lost without REQUIRES_NEW", "build": meta(d)}
+
+
+def b12_checks(text):
+    g = lambda pfx: (kv_space(text, pfx) or [{}])[0]
+    mgr, bound, slf, nul, mut, shr, ev, no = (g("B12 manager"), g("B12 bound"), g("B12 self"), g("B12 null"), g("B12 mutable"),
+                                              g("B12 shared_name"), g("B12 evict"), g("B12 no_enable"))
+    return {"manager": mgr, "bound": bound, "self": slf, "null": nul, "mutable": mut, "shared_name": shr, "evict": ev, "no_enable": no}, {
+        "default_manager_is_unbounded_concurrent_map": mgr.get("class") == "ConcurrentMapCacheManager" and bound.get("entries_after_100000_keys") == 100000,
+        "self_invocation_bypasses_cache": slf.get("via_proxy_twice") == 1 and slf.get("via_this_twice") == 2,
+        "null_is_cached_unless_excluded": nul.get("cached_null_twice") == 1 and nul.get("unless_null_twice") == 2,
+        "cached_object_is_shared_and_mutable": mut.get("same_instance") == "true" and "added-by-caller" in str(mut.get("second_call", "")),
+        "same_cache_and_key_collide_across_methods": shr.get("second_method") == "ClassCastException",
+        "failed_method_does_not_evict_unless_before_invocation": ev.get("recomputed_after_failed_evict") == 0
+                                                                 and ev.get("recomputed_after_before_invocation_evict") == 1,
+        "no_enable_caching_no_cache": no.get("proxy") == "plain" and no.get("calls_twice") == 2}
+
+
+def b12():
+    """Cache abstraction with Boot's default provider."""
+    d = output("webapp")
+    c, checks = b12_checks(d["parts"].get("B12", ""))
+    return {"cases": c, "checks": checks, "claim": "Boot's default cache has no size or time limit; self-invocation bypasses it; null and mutable values "
+            "are cached as they are", "build": meta(d)}
+
+
+def b13_checks(text, warn):
+    c = cases(text, "B13 osiv")
+    on, off = c.get("default", {}), c.get("open_in_view_false", {})
+    return {"cases": c, "warnings": warn.strip().splitlines()}, {
+        "open_in_view_default_lets_controller_read_lazy": on.get("lazy_status") == 200 and on.get("lazy_body") == "books=2",
+        "without_open_in_view_lazy_read_fails": off.get("lazy_status") == 500,
+        "open_in_view_holds_a_connection_per_request": on.get("peak_active_connections", 0) >= 6 and off.get("peak_active_connections", 99) <= 2,
+        "boot_warns_about_the_default": "spring.jpa.open-in-view is enabled by default" in warn}
+
+
+def b13():
+    """Open-in-view."""
+    d = output("webapp")
+    c, checks = b13_checks(d["parts"].get("B13", ""), d["parts"].get("B13WARN", ""))
+    return {"cases": c, "checks": checks, "claim": "open-in-view (on by default) keeps a connection for the whole request so a controller can read lazy data",
+            "build": meta(d)}
+
+
 def meta(d):
     return {"exit": d["exit"], "java_version": d["java_version"], "artifacts": d["artifacts"], "image": d["image"], "stderr": d["stderr"][-1500:],
             "command": d["command"]}
 
 
-EXPERIMENTS = {"B1": b1, "B2": b2, "B3": b3, "B4": b4, "B5": b5, "B6": b6, "B7": b7, "B8": b8}
+EXPERIMENTS = {"B1": b1, "B2": b2, "B3": b3, "B4": b4, "B5": b5, "B6": b6, "B7": b7, "B8": b8,
+               "B9": b9, "B10": b10, "B11": b11, "B12": b12, "B13": b13}
 
 
 def image_digests(images):
@@ -373,8 +555,8 @@ def main():
             result["experiments"][k] = EXPERIMENTS[k]()
         except Exception as e:      # keep the other experiments
             result["experiments"][k] = {"error": repr(e)}
-    if "result" in _OUTPUT:
-        result["raw_output"] = _OUTPUT["result"]["parts"]
+    if _OUTPUT:
+        result["raw_output"] = {k: v for d in _OUTPUT.values() for k, v in d["parts"].items()}
     # host paths are replaced by "<repo>" so a public repository does not record the local checkout location
     text = json.dumps(result, ensure_ascii=False, indent=1).replace(REPO.as_posix(), "<repo>").replace(str(REPO), "<repo>")
     (out / "result.json").write_text(text, encoding="utf-8", newline="\n")

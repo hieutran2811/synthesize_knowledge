@@ -1,0 +1,131 @@
+{
+ "batch": "T12 S2",
+ "date": "2026-12-28",
+ "run": "artifacts/runs/t12-lab-2026-12-28-r5",
+ "versions": "Spring Boot 4.2.1, Spring Framework 7.1.1, Spring Security 7.2.1, Tomcat 11.0.30, Hibernate 7.4.18, HikariCP 7.1.0, Temurin 21.0.12.1",
+ "claims": [
+  {
+   "doc": "springboot_web.md",
+   "claim": "Tomcat defaults: threads.max 200, min-spare 10, accept-count 100, max-connections 8192, connection timeout 60000 ms",
+   "evidence": "B9 threads case=default (connector read at runtime)"
+  },
+  {
+   "doc": "springboot_web.md",
+   "claim": "16 concurrent 300 ms requests: 361 ms default, 1208 ms with threads.max=4, 304 ms with virtual threads although threads.max=4",
+   "evidence": "B9 threads; properties appendix: threads.max 'Doesn't have an effect if virtual threads are enabled'"
+  },
+  {
+   "doc": "springboot_web.md",
+   "claim": "default error body has only error,path,status,timestamp and never the exception message; spring.web.error.include-* default never",
+   "evidence": "B9 errors mode=default; Boot 4.2 properties appendix (spring.web.error.*)"
+  },
+  {
+   "doc": "springboot_web.md",
+   "claim": "ProblemDetail (spring.mvc.problemdetails.enabled, default false) covers Spring MVC exceptions only; an application exception still gets Boot's body",
+   "evidence": "B9 errors mode=problemdetails case=exception; servlet.html"
+  },
+  {
+   "doc": "springboot_web.md",
+   "claim": "@Min on @RequestParam: 400 with built-in method validation, 500 when the controller class has @Validated",
+   "evidence": "B9 param_constraint / param_constraint_validated_class; Spring Framework 7.1 ann-validation ('remove the class level @Validated')"
+  },
+  {
+   "doc": "springboot_web.md",
+   "claim": "handled exception: interceptor afterCompletion ex=null, filter sees status 409; unhandled: afterCompletion gets the exception, filter gets ServletException",
+   "evidence": "B9 order"
+  },
+  {
+   "doc": "springboot_web.md",
+   "claim": "server.forward-headers-strategy is server.request.header.forwarded.strategy in Boot 4.2; compression and http2 default false; Spring Framework 7 API versioning returns 400 without a version unless a default is set",
+   "evidence": "Boot 4.2 properties appendix; Spring Framework 7.1 webmvc-versioning"
+  },
+  {
+   "doc": "spring_security.md",
+   "claim": "default chain has 16 filters, CsrfFilter before BasicAuthenticationFilter, AuthorizationFilter last",
+   "evidence": "B10 filters"
+  },
+  {
+   "doc": "spring_security.md",
+   "claim": "Boot default: user 'user', generated 36-char password, 401 with Basic challenge",
+   "evidence": "B10 defaults; Boot 4.2 spring-security.html"
+  },
+  {
+   "doc": "spring_security.md",
+   "claim": "POST without CSRF token returns 401 while /error is secured and 403 once /error is permitted",
+   "evidence": "B10 defaults, rules SpecificFirst/ErrorOpen; mechanism inferred from filter order and 'All Dispatches Are Authorized' (authorize-http-requests)"
+  },
+  {
+   "doc": "spring_security.md",
+   "claim": "first matching rule wins; a requestMatchers after anyRequest fails startup; hasRole needs ROLE_ prefix (bare authority 403)",
+   "evidence": "B10 rules BroadFirst/SpecificFirst/AnyRequestFirst"
+  },
+  {
+   "doc": "spring_security.md",
+   "claim": "@PreAuthorize ignored without @EnableMethodSecurity; with it AuthorizationDeniedException, but a call through this is not checked",
+   "evidence": "B10 method"
+  },
+  {
+   "doc": "spring_security.md",
+   "claim": "SecurityContext null in new thread and plain pool; present with DelegatingSecurityContextExecutor",
+   "evidence": "B10 threads"
+  },
+  {
+   "doc": "spring_security.md",
+   "claim": "DelegatingPasswordEncoder: {bcrypt}$2a$10$, ~46 ms per encode on 4 CPUs, encode of 73 bytes throws; CVE-2025-22228 affected versions",
+   "evidence": "B10 passwords; spring.io/security/cve-2025-22228"
+  },
+  {
+   "doc": "springboot_data.md",
+   "claim": "Hikari defaults: 10 / min idle 10 / 30000 ms / idle 600000 / max lifetime 1800000 / keepalive 120000 / leak detection 0",
+   "evidence": "B11 hikari"
+  },
+  {
+   "doc": "springboot_data.md",
+   "claim": "unchecked rolls back, checked commits, rollbackFor rolls back; caught REQUIRED inner failure -> UnexpectedRollbackException and nothing kept; REQUIRES_NEW inner failure caught -> outer kept",
+   "evidence": "B11 rollback, nested"
+  },
+  {
+   "doc": "springboot_data.md",
+   "claim": "two callers each holding a transaction and calling REQUIRES_NEW: pool 2 fails after the connection timeout, pool 3 succeeds; matches HikariCP Tn x (Cm - 1) + 1",
+   "evidence": "B11 pool; HikariCP wiki About-Pool-Sizing"
+  },
+  {
+   "doc": "springboot_data.md",
+   "claim": "AFTER_COMMIT listener not called after rollback; its save without REQUIRES_NEW is lost although a transaction looks active; REQUIRED @Transactional on the listener fails startup (since 6.1)",
+   "evidence": "B11 events, required_listener; TransactionSynchronization#afterCommit javadoc; RestrictedTransactionalEventListenerFactory @since 6.1 (absent at v6.0.0)"
+  },
+  {
+   "doc": "springboot_data.md",
+   "claim": "JpaTransactionManager nestedTransactionAllowed defaults false and savepoints do not reset the EntityManager",
+   "evidence": "JpaTransactionManager 7.1.1 javadoc"
+  },
+  {
+   "doc": "springboot_data.md",
+   "claim": "open-in-view default on with a startup WARN; lazy read in controller 200 vs 500; 8 slow requests hold 8 connections vs 0",
+   "evidence": "B13, B13WARN"
+  },
+  {
+   "doc": "springboot_data.md",
+   "claim": "default cache: ConcurrentMapCacheManager, 100000 entries for 100000 keys, null cached, same mutable instance returned, two methods sharing cache+key -> ClassCastException, failed @CacheEvict keeps entry, no @EnableCaching -> no proxy",
+   "evidence": "B12"
+  },
+  {
+   "doc": "springboot_data.md",
+   "claim": "ddl-auto defaults to create-drop only for an embedded database without a schema manager, otherwise none",
+   "evidence": "Boot 4.2 properties appendix"
+  }
+ ],
+ "lab_fixes_before_r5": [
+  "nested Spring Data repository interfaces were not detected: added @EnableJpaRepositories(considerNestedRepositories = true)",
+  "B12 read a field through the CGLIB proxy (null): read through a method instead",
+  "B9 'names_field' check matched the path /qty: replaced by a validation-message check",
+  "B10 added the ErrorOpen chain and post_carol_without_csrf to separate the CSRF 401 from a real 403"
+ ],
+ "unmeasured_marked_in_docs": [
+  "JWT/resource server",
+  "CORS and security headers",
+  "multiple datasources and read/write routing",
+  "spring.validation.method.adapt-constraint-violations",
+  "Feynman items 6 and 8 of each doc"
+ ]
+}

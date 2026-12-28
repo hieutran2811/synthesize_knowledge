@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 import unittest
 
@@ -29,10 +30,10 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(lab.sections("noise\n@@B1\na\nb\n@@B2\nc\n"), {"B1": "a\nb\n", "B2": "c\n"})
 
     def test_every_experiment_is_registered_and_documented(self):
-        self.assertEqual(list(lab.EXPERIMENTS), ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"])
+        self.assertEqual(list(lab.EXPERIMENTS), [f"B{i}" for i in range(1, 14)])
         for k in lab.EXPERIMENTS:
             self.assertRegex(lab.__doc__, rf"\n  {k}\s+\S")
-            self.assertIn(f"echo @@{k};", lab.build_script())
+            self.assertIn(f"echo @@{k};", lab.build_script() + lab.web_script())
 
     def test_programs_exist(self):
         src = ROOT / "docs" / "springboot" / "labs" / "bootapp" / "src" / "main" / "java" / "lab"
@@ -40,6 +41,12 @@ class ParserTests(unittest.TestCase):
                   "b6/AutoConfigLab", "b7/ConfigLab", "b8/InjectLab"]:
             self.assertTrue((src / f"{p}.java").exists(), p)
             self.assertIn(p.replace("/", "."), lab.build_script() + "lab.b2fin.FinalApp")
+
+    def test_webapp_programs_exist(self):
+        src = ROOT / "docs" / "springboot" / "labs" / "webapp" / "src" / "main" / "java" / "lab"
+        for p in ["b9/WebLab", "b10/SecurityLab", "b11/TxLab", "b12/CacheLab", "b13/OsivLab"]:
+            self.assertTrue((src / f"{p}.java").exists(), p)
+            self.assertIn(p.replace("/", "."), lab.web_script())
 
     def test_b7_cases_cover_every_layer(self):
         labels = [c[0] for c in lab.B7_CASES]
@@ -91,3 +98,49 @@ class ReplayTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReplayWebTests(unittest.TestCase):
+    """B9-B13 (labs/webapp): the checks pass on r5, the run the S2 docs cite, and catch the failures they claim to detect."""
+
+    def checks(self, r):
+        return {"B9": lab.b9_checks(r["B9"])[1], "B10": lab.b10_checks(r["B10"])[1], "B11": lab.b11_checks(r["B11"])[1],
+                "B12": lab.b12_checks(r["B12"])[1], "B13": lab.b13_checks(r["B13"], r["B13WARN"])[1]}
+
+    def test_all_checks_pass_on_r5(self):
+        r = raw("t12-lab-2026-12-28-r5")
+        failed = [f"{k}.{c}" for k, v in self.checks(r).items() for c, ok in v.items() if not ok]
+        self.assertEqual(failed, [])
+        # r5 also reran B1-B8 with the same results as r4
+        old = {"B1": lab.b1_checks(r["B1"])[1], "B4": lab.b4_checks(r["B4"])[1], "B7": lab.b7_checks(r["B7"])[1]}
+        self.assertEqual([f"{k}.{c}" for k, v in old.items() for c, ok in v.items() if not ok], [])
+
+    def test_b9_detects_validated_class_returning_400(self):
+        r = raw("t12-lab-2026-12-28-r5")["B9"].replace("case=param_constraint_validated_class status=500", "case=param_constraint_validated_class status=400")
+        self.assertFalse(lab.b9_checks(r)[1]["parameter_constraint_is_400_but_500_with_validated_class"])
+
+    def test_b9_detects_threads_max_applied_with_virtual_threads(self):
+        r = raw("t12-lab-2026-12-28-r5")["B9"]
+        line = next(l for l in r.splitlines() if "case=max4_virtual" in l)
+        r = r.replace(line, re.sub(r"elapsed_ms=\d+", "elapsed_ms=1210", line))
+        self.assertFalse(lab.b9_checks(r)[1]["virtual_threads_ignore_threads_max"])
+
+    def test_b10_detects_csrf_as_403(self):
+        r = raw("t12-lab-2026-12-28-r5")["B10"].replace("basic_post_without_csrf=401", "basic_post_without_csrf=403")
+        self.assertFalse(lab.b10_checks(r)[1]["csrf_rejects_post_as_401_when_error_dispatch_is_secured"])
+
+    def test_b11_detects_after_commit_write_kept(self):
+        r = raw("t12-lab-2026-12-28-r5")["B11"].replace("audit_plain_rows=0", "audit_plain_rows=1")
+        self.assertFalse(lab.b11_checks(r)[1]["after_commit_write_lost_without_requires_new"])
+
+    def test_b12_detects_bounded_cache(self):
+        r = raw("t12-lab-2026-12-28-r5")["B12"].replace("entries_after_100000_keys=100000", "entries_after_100000_keys=10000")
+        self.assertFalse(lab.b12_checks(r)[1]["default_manager_is_unbounded_concurrent_map"])
+
+    def test_b13_detects_no_connection_held(self):
+        r = raw("t12-lab-2026-12-28-r5")["B13"].replace("peak_active_connections=8", "peak_active_connections=1")
+        self.assertFalse(lab.b13_checks(r, raw("t12-lab-2026-12-28-r5")["B13WARN"])[1]["open_in_view_holds_a_connection_per_request"])
+
+    def test_r5_has_no_local_paths(self):
+        text = (RUNS / "t12-lab-2026-12-28-r5" / "result.json").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"[A-Za-z]:[/\\\\]+Users[/\\\\]", text))   # no Windows home directory
