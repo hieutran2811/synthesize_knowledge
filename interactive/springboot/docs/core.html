@@ -1,0 +1,685 @@
+<h1 id="spring-boot-core-phan-loi-internals-co-che-ben-trong">Spring Boot Core <em>(phần lõi)</em> &amp; Internals <em>(cơ chế bên trong)</em></h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">glossary</a> · Đọc trước: <a href="#doc-spring-core">Spring Core</a>, <a href="#doc-spring-aop">Spring AOP</a> · Học tiếp: <a href="#doc-web">Spring Boot Web</a>, <a href="#doc-production">Spring Boot Production</a></p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã chạy được một ứng dụng Spring Boot nhưng chưa biết vì sao thêm một dependency là có <code>DataSource</code>, vì sao giá trị trong <code>application.properties</code> bị một biến môi trường đè, hay vì sao ứng dụng khởi động chậm. Người mới đọc từ mục 1; người đã đi làm đọc mục 2 (auto-configuration), mục 6 (thứ tự nguồn cấu hình) và mục 7 (khởi động).</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Giải thích một bean do Spring Boot tạo ra từ đâu, vì sao nó lùi lại khi bạn tự khai báo, và đọc được condition report để biết vì sao một auto-configuration không chạy.</li>
+<li>Đoán đúng giá trị cuối cùng của một property khi nó được đặt ở nhiều nơi (file trong jar, file cạnh jar, profile, biến môi trường, <code>-D</code>, <code>--arg</code>).</li>
+<li>Chọn giữa <code>@Value</code> và <code>@ConfigurationProperties</code>, và biết các lỗi cấu hình nào làm ứng dụng dừng ngay lúc khởi động (điều bạn muốn) thay vì chạy với giá trị sai.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://docs.spring.io/spring-boot/4.2/reference/using/auto-configuration.html" target="_blank" rel="noopener">Spring Boot 4.2 – Auto-configuration</a>, <a href="https://docs.spring.io/spring-boot/4.2/reference/features/developing-auto-configuration.html" target="_blank" rel="noopener">Creating your own auto-configuration</a>, <a href="https://docs.spring.io/spring-boot/4.2/reference/features/external-config.html" target="_blank" rel="noopener">Externalized configuration</a>, <a href="https://docs.spring.io/spring-boot/4.2/reference/features/spring-application.html" target="_blank" rel="noopener">SpringApplication</a>, <a href="https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide" target="_blank" rel="noopener">Spring Boot 4.0 Migration Guide</a>, mã nguồn <code>SpringApplication</code>, <code>ApplicationProperties</code>, <code>AopAutoConfiguration</code> ở tag <a href="https://github.com/spring-projects/spring-boot/tree/v4.2.1" target="_blank" rel="noopener">v4.2.1</a>. Số đo: lab B1, B6, B7 trong <span class="ext" title="Có trong repository: docs/springboot/labs/run_lab.py">run_lab.py</span>, lần chạy <code>t12-lab-2026-12-28-r4</code>.</p>
+<hr />
+<h2 id="1-spring-boot-them-gi-vao-spring">1. Spring Boot thêm gì vào Spring</h2>
+<p><span id="what-spring-boot-core-la-gi"></span>
+<span id="why-tai-sao-can-spring-boot"></span>
+<span id="components-ban-o-cac-co-che-cot-loi"></span>
+<span id="compare-spring-framework-va-spring-boot"></span></p>
+<p>Spring Framework cho bạn container, AOP, transaction, MVC. Nó <strong>không</strong> quyết định giúp bạn dùng pool kết nối nào, chạy web server nào, đọc cấu hình từ đâu. Trước Spring Boot, mỗi dự án tự viết vài trăm dòng cấu hình cho những việc đó, và mỗi dự án viết một kiểu.</p>
+<p>Spring Boot là một lớp quyết định sẵn đặt trên Spring:</p>
+<table>
+<thead>
+<tr>
+<th>Cơ chế</th>
+<th>Làm gì</th>
+<th>Bạn thấy ở đâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Starter</td>
+<td>Một dependency kéo theo đúng bộ thư viện cho một việc, với phiên bản đã được thử cùng nhau</td>
+<td><code>spring-boot-starter-webmvc</code>, <code>spring-boot-starter-jdbc</code></td>
+</tr>
+<tr>
+<td>Quản lý phiên bản</td>
+<td><code>spring-boot-dependencies</code> ghim phiên bản cho vài trăm thư viện</td>
+<td>Không cần ghi <code>&lt;version&gt;</code> cho Hibernate, Jackson, HikariCP</td>
+</tr>
+<tr>
+<td>Auto-configuration</td>
+<td>Đoán bean bạn cần từ những gì có trên classpath, và lùi lại khi bạn tự khai báo</td>
+<td>Có <code>DataSource</code> mà không viết dòng nào</td>
+</tr>
+<tr>
+<td>Cấu hình ngoài mã nguồn</td>
+<td>Đọc property từ file, biến môi trường, <code>-D</code>, tham số dòng lệnh theo một thứ tự cố định</td>
+<td><code>application.properties</code>, <code>SPRING_DATASOURCE_URL</code></td>
+</tr>
+<tr>
+<td>Server nhúng</td>
+<td>Tomcat/Jetty/Netty chạy bên trong ứng dụng</td>
+<td><code>java -jar app.jar</code> là chạy</td>
+</tr>
+<tr>
+<td>Vận hành</td>
+<td>Health, metrics, graceful shutdown, readiness</td>
+<td><code>/actuator/health</code> (xem <a href="#doc-production">Production</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>So với Spring thuần: mọi thứ Spring Boot làm, bạn đều tự làm được bằng <code>@Configuration</code>. Spring Boot không thêm năng lực mới cho container; nó thêm các <strong>giá trị mặc định có lý do</strong> và cách để đè chúng. Hiểu Spring Boot nghĩa là hiểu mặc định đó là gì và đè ở đâu.</p>
+<p>Spring Boot 4 tách phần auto-configuration thành nhiều module nhỏ, mỗi công nghệ một module (<code>spring-boot-jdbc</code>, <code>spring-boot-webmvc</code>...), và package đổi theo (<code>org.springframework.boot.jdbc.autoconfigure</code>). Hệ quả đo được ở mục 2.1: classpath chỉ có ứng viên của những công nghệ bạn thực sự dùng.</p>
+<h2 id="2-auto-configuration-tu-classpath-en-bean">2. Auto-configuration: từ classpath đến bean</h2>
+<p><span id="how-1-auto-configuration-deep-dive"></span></p>
+<h3 id="21-danh-sach-ung-vien">2.1 Danh sách ứng viên</h3>
+<p><span id="11-spi-mechanism-co-che-phat-hien-extension-spring-boot-34"></span></p>
+<p><code>@SpringBootApplication</code> gồm <code>@SpringBootConfiguration</code>, <code>@ComponentScan</code> và <code>@EnableAutoConfiguration</code>. Cái cuối import một <code>ImportSelector</code>. Selector này đọc mọi file <code>META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports</code> trên classpath; mỗi dòng trong file là tên một class auto-configuration.</p>
+<p>Lab B6 đếm ứng viên trên classpath của bootapp, vốn chỉ có bốn dependency (<code>starter-jdbc</code>, <code>starter-aspectj</code>, <code>starter-validation</code>, <code>h2</code>): <strong>26</strong> class. Với Spring Boot 3, một file jar <code>spring-boot-autoconfigure</code> duy nhất chứa ứng viên của mọi công nghệ được hỗ trợ, nên con số lớn hơn nhiều; lab chưa đo trên Boot 3.</p>
+<h3 id="22-ieu-kien-quyet-inh-cai-nao-chay">2.2 Điều kiện quyết định cái nào chạy</h3>
+<p><span id="12-conditional-chain"></span></p>
+<p>Mỗi auto-configuration được gắn điều kiện. Ví dụ <code>DataSourceAutoConfiguration</code> (rút gọn):</p>
+<pre class="highlight"><code class="language-java">// spring-boot-jdbc 4.2.1, org.springframework.boot.jdbc.autoconfigure (đã lược bớt)
+@AutoConfiguration(before = DataSourceInitializationAutoConfiguration.class)
+@ConditionalOnClass({ DataSource.class, EmbeddedDatabaseType.class })    // có thư viện JDBC
+@ConditionalOnMissingBean(type = "io.r2dbc.spi.ConnectionFactory")      // không phải ứng dụng R2DBC
+@EnableConfigurationProperties(DataSourceProperties.class)
+public final class DataSourceAutoConfiguration {
+    @Configuration(proxyBeanMethods = false)
+    @Conditional(PooledDataSourceCondition.class)                        // có HikariCP/Tomcat/DBCP2... hoặc đặt spring.datasource.type
+    @ConditionalOnMissingBean({ DataSource.class, XADataSource.class })  // bạn chưa tự khai báo
+    @Import({ DataSourceConfiguration.Hikari.class, DataSourceConfiguration.Tomcat.class, /* ... */ })
+    protected static class PooledDataSourceConfiguration { }
+}</code></pre>
+<table>
+<thead>
+<tr>
+<th>Điều kiện</th>
+<th>Đúng khi</th>
+<th>Xét lúc nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@ConditionalOnClass</code></td>
+<td>Class có trên classpath</td>
+<td>Rất sớm, đọc bytecode, không nạp class</td>
+</tr>
+<tr>
+<td><code>@ConditionalOnMissingBean</code></td>
+<td>Chưa có bean kiểu đó</td>
+<td>Sau khi đã đăng ký bean definition của bạn</td>
+</tr>
+<tr>
+<td><code>@ConditionalOnProperty</code> / <code>@ConditionalOnBooleanProperty</code></td>
+<td>Property có giá trị khớp</td>
+<td>Khi đọc <code>Environment</code></td>
+</tr>
+<tr>
+<td><code>@ConditionalOnBean</code></td>
+<td>Đã có bean kiểu đó</td>
+<td>Phụ thuộc thứ tự, chỉ an toàn trong auto-configuration có <code>after = ...</code></td>
+</tr>
+<tr>
+<td><code>@ConditionalOnWebApplication</code></td>
+<td>Ứng dụng là web (servlet hoặc reactive)</td>
+<td>Theo <code>spring.main.web-application-type</code></td>
+</tr>
+</tbody>
+</table>
+<p>Thứ tự là chìa khóa. Spring Boot xử lý bean definition của bạn (component scan, <code>@Bean</code>) <strong>trước</strong>, rồi mới xét auto-configuration. Vì vậy <code>@ConditionalOnMissingBean</code> trong auto-configuration nhìn thấy bean của bạn. Ngược lại, đặt <code>@ConditionalOnMissingBean</code> trong <code>@Configuration</code> của chính bạn thì kết quả phụ thuộc thứ tự quét, nên không đáng tin.</p>
+<h3 id="23-lui-lai-va-loai-bo">2.3 Lùi lại và loại bỏ</h3>
+<p>Lab B6 khởi động cùng một ứng dụng theo ba cách:</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Bean <code>DataSource</code> (B6, r4)</th>
+<th><code>PooledDataSourceConfiguration</code></th>
+<th>Số bean definition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Để Spring Boot tự làm</td>
+<td><code>HikariDataSource</code></td>
+<td>matched</td>
+<td>97</td>
+</tr>
+<tr>
+<td>Tự khai báo <code>@Bean DataSource</code> (<code>DriverManagerDataSource</code>)</td>
+<td><code>DriverManagerDataSource</code></td>
+<td><strong>not matched</strong>: "@ConditionalOnMissingBean (types: javax.sql.DataSource,javax.sql.XADataSource; SearchStrategy: all) found beans of type..."</td>
+<td>93</td>
+</tr>
+<tr>
+<td><code>spring.autoconfigure.exclude=...DataSourceAutoConfiguration</code></td>
+<td>Không có</td>
+<td>không được xét</td>
+<td>64</td>
+</tr>
+</tbody>
+</table>
+<p>Dòng hai là ý nghĩa của "auto-configuration lùi lại". Bạn không cần tắt gì cả; khai báo bean của mình là đủ. Dòng ba cho thấy loại bỏ một auto-configuration kéo theo cả chuỗi phụ thuộc vào nó (từ 97 xuống 64 bean definition: transaction manager, <code>JdbcTemplate</code>, khởi tạo SQL đều mất).</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>"Tự khai báo một bean là tắt auto-configuration tương ứng." Chỉ tắt <strong>phần</strong> có <code>@ConditionalOnMissingBean</code> cho đúng kiểu đó. Khai báo <code>DataSource</code> riêng không làm mất <code>JdbcTemplate</code> hay transaction manager, vì chúng chỉ cần <em>một</em> <code>DataSource</code>, ai tạo cũng được. Nhưng property <code>spring.datasource.*</code> thì hết tác dụng, vì <code>DataSourceProperties</code> chỉ được dùng trong cấu hình bạn vừa thay thế.</p>
+</div>
+<h3 id="24-hoi-spring-boot-vi-sao">2.4 Hỏi Spring Boot vì sao</h3>
+<p><span id="13-debugging-auto-configuration"></span></p>
+<p>Chạy với <code>--debug</code> (hoặc <code>debug=true</code>) để in <strong>condition evaluation report</strong>: danh sách điều kiện đúng (positive matches) và sai (negative matches), mỗi dòng có lý do. Actuator có endpoint <code>/actuator/conditions</code> trả cùng nội dung dạng JSON. Trong code, <code>ConditionEvaluationReport.get(beanFactory)</code> cho cùng dữ liệu; lab B6 dùng cách này.</p>
+<p>Con số lab B6 đọc được cho ứng dụng nhỏ này: <strong>75</strong> nguồn được xét (class auto-configuration, class lồng và method <code>@Bean</code> có điều kiện), <strong>42</strong> khớp hết, <strong>33</strong> không khớp, 7 class không có điều kiện. Gần một nửa số điều kiện là "không", và đó là chuyện bình thường. Khi một tính năng "không chạy", việc đầu tiên là tìm tên auto-configuration của nó trong phần negative matches.</p>
+<h2 id="3-starter-va-tu-viet-auto-configuration">3. Starter và tự viết auto-configuration</h2>
+<p><span id="howcomponents-2-custom-starter-goi-dependency-va-auto-configuration-tai-su-dung"></span>
+<span id="21-starter-structure"></span></p>
+<p>Một thư viện nội bộ dùng chung cho nhiều dịch vụ (ví dụ client gọi hệ thống thanh toán) nên đóng gói như cách Spring Boot làm:</p>
+<table>
+<thead>
+<tr>
+<th>Phần</th>
+<th>Chứa</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>acme-payment-autoconfigure</code></td>
+<td>Class <code>@AutoConfiguration</code>, class <code>@ConfigurationProperties</code>, file <code>META-INF/spring/...AutoConfiguration.imports</code></td>
+<td>Dependency của thư viện đánh dấu <code>optional</code></td>
+</tr>
+<tr>
+<td><code>acme-payment-spring-boot-starter</code></td>
+<td>Không có code; chỉ là POM kéo <code>autoconfigure</code> + thư viện cần thiết</td>
+<td>Thứ dịch vụ khai báo trong <code>pom.xml</code></td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-java">@AutoConfiguration
+@ConditionalOnClass(PaymentClient.class)
+@EnableConfigurationProperties(PaymentProperties.class)
+public class PaymentAutoConfiguration {
+    @Bean
+    @ConditionalOnMissingBean                      // dịch vụ nào cần khác thì tự khai báo, không phải fork thư viện
+    PaymentClient paymentClient(PaymentProperties props, RestClient.Builder builder) {
+        return new PaymentClient(builder.baseUrl(props.url()).build(), props.timeout());
+    }
+}</code></pre>
+<p>Ba quy tắc giữ auto-configuration lành mạnh: không dùng <code>@ComponentScan</code> bên trong (sẽ quét nhầm package của dịch vụ); mọi bean đều <code>@ConditionalOnMissingBean</code>; thêm <code>spring-boot-configuration-processor</code> để IDE gợi ý được property. Kiểm thử bằng <code>ApplicationContextRunner</code> của <code>spring-boot-test</code>, chạy được hàng chục tổ hợp điều kiện trong vài giây mà không cần khởi động ứng dụng thật.</p>
+<h2 id="4-oc-cau-hinh-vao-code">4. Đọc cấu hình vào code</h2>
+<p><span id="how-3-configurationproperties-deep"></span></p>
+<h3 id="41-configurationproperties-nhom-property-thanh-mot-kieu">4.1 <code>@ConfigurationProperties</code>: nhóm property thành một kiểu</h3>
+<p><span id="31-type-safe-binding"></span>
+<span id="33-immutable-configurationproperties-cau-hinh-bat-bien"></span></p>
+<pre class="highlight"><code class="language-java">@ConfigurationProperties("lab.retry")
+@Validated
+public record Retry(@Min(1) int maxAttempts,
+                    Duration timeout,                                       // không ghi đơn vị = mili giây
+                    @DurationUnit(ChronoUnit.SECONDS) Duration timeoutSeconds) {}</code></pre>
+<p>Record (hoặc class có constructor duy nhất) cho cấu hình bất biến: không ai đổi được giá trị sau khi khởi động. Lab B7 đọc <code>lab.retry.timeout=10</code> và <code>lab.retry.timeout-seconds=10</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Kiểu Java</th>
+<th>Giá trị đọc được (B7, r4)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>timeout=10</code></td>
+<td><code>Duration</code></td>
+<td><code>PT0.01S</code> (<strong>10 mili giây</strong>)</td>
+</tr>
+<tr>
+<td><code>timeout-seconds=10</code> với <code>@DurationUnit(SECONDS)</code></td>
+<td><code>Duration</code></td>
+<td><code>PT10S</code></td>
+</tr>
+<tr>
+<td><code>max-attempts=0</code> với <code>@Min(1)</code></td>
+<td><code>int</code></td>
+<td>Không khởi động: <code>BindValidationException</code></td>
+</tr>
+</tbody>
+</table>
+<p>Dòng đầu là lỗi cấu hình kinh điển: ai đó ghi <code>timeout=30</code> với ý nghĩa 30 giây, và ứng dụng chạy với timeout 30 mili giây. Hãy luôn ghi đơn vị (<code>30s</code>, <code>500ms</code>) hoặc đặt <code>@DurationUnit</code>. <code>DataSize</code> có quy tắc tương tự, mặc định byte.</p>
+<h3 id="42-value-hay-configurationproperties">4.2 <code>@Value</code> hay <code>@ConfigurationProperties</code></h3>
+<p><span id="32-value-vs-configurationproperties"></span>
+<span id="compare-value-va-configurationproperties"></span></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>@Value("${x.y}")</code></th>
+<th><code>@ConfigurationProperties("x")</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thiếu property</td>
+<td>Không khởi động (lab B7: <code>PlaceholderResolutionException</code>), trừ khi có mặc định <code>${x.y:default}</code></td>
+<td>Field giữ giá trị mặc định của kiểu, không báo lỗi; muốn bắt buộc thì thêm <code>@NotNull</code>/<code>@NotBlank</code> cùng <code>@Validated</code></td>
+</tr>
+<tr>
+<td>Relaxed binding (<code>x.max-attempts</code>, <code>X_MAXATTEMPTS</code>)</td>
+<td>Hạn chế</td>
+<td>Đầy đủ</td>
+</tr>
+<tr>
+<td>Kiểm tra hợp lệ</td>
+<td>Không</td>
+<td><code>@Validated</code> + Bean Validation, lỗi lúc khởi động</td>
+</tr>
+<tr>
+<td>SpEL (<code>#{...}</code>)</td>
+<td>Có</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Gợi ý trong IDE</td>
+<td>Không</td>
+<td>Có, với configuration processor</td>
+</tr>
+</tbody>
+</table>
+<p>Dùng <code>@ConfigurationProperties</code> cho mọi nhóm cấu hình thật sự; <code>@Value</code> cho một giá trị lẻ cần SpEL. Điều quan trọng nhất ở cả hai là <strong>giá trị sai phải làm ứng dụng không khởi động</strong>. Ứng dụng không chạy thì bị phát hiện ngay lúc deploy; ứng dụng chạy với timeout sai thì chỉ bị phát hiện lúc có sự cố.</p>
+<h2 id="5-vong-oi-ung-dung-su-kien-va-runner">5. Vòng đời ứng dụng: sự kiện và runner</h2>
+<p><span id="how-5-application-lifecycle-vong-oi-ung-dung-events"></span>
+<span id="51-lifecycle-order"></span></p>
+<p>Lab B1 nghe mọi sự kiện của <code>SpringApplication</code> và ghi thứ tự (r4):</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Sự kiện / bước</th>
+<th>Lúc này có gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>ApplicationStartingEvent</code></td>
+<td>Chưa có <code>Environment</code>, chưa có log cấu hình</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>ApplicationEnvironmentPreparedEvent</code></td>
+<td><code>Environment</code> đã đọc xong mọi nguồn cấu hình (mục 6)</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>ApplicationContextInitializedEvent</code></td>
+<td>Context đã tạo, chưa nạp bean definition</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>ApplicationPreparedEvent</code></td>
+<td>Bean definition đã nạp, chưa tạo bean</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Tạo bean, <code>SmartInitializingSingleton</code>, <code>SmartLifecycle.start()</code></td>
+<td>Xem <a href="#doc-spring-core--2-container-khoi-ong-qua-nhung-buoc-nao">Spring Core, mục 2–3</a></td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>ContextRefreshedEvent</code></td>
+<td>Mọi singleton đã sẵn sàng; web server đã nhận kết nối</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>ApplicationStartedEvent</code>, rồi <code>AvailabilityChangeEvent: CORRECT</code> (liveness)</td>
+<td></td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>ApplicationRunner</code> (order 1), <code>CommandLineRunner</code> (order 2)</td>
+<td>Hai loại runner xếp <strong>chung</strong> theo <code>@Order</code></td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>ApplicationReadyEvent</code>, rồi <code>AvailabilityChangeEvent: ACCEPTING_TRAFFIC</code> (readiness)</td>
+<td>Đây mới là lúc nên nhận traffic</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>SpringApplication.run(...)</code> trả về</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Hai hệ quả thực tế.</p>
+<p><strong>Runner chạy trước khi ứng dụng "ready".</strong> Một <code>CommandLineRunner</code> nạp cache mất 2 phút sẽ giữ readiness ở trạng thái chưa nhận traffic suốt 2 phút. Đó là điều tốt nếu bạn muốn chưa nhận request khi cache chưa có. Nhưng nếu runner treo hoặc ném exception thì ứng dụng không bao giờ ready (exception từ runner làm <code>run()</code> thất bại). Lưu ý web server đã mở cổng từ bước 6, nên load balancer chỉ kiểm cổng TCP sẽ gửi request tới sớm. Kubernetes phải dùng readiness probe <code>/actuator/health/readiness</code> (xem <a href="#doc-production">Production</a>).</p>
+<p><strong>Listener cho sự kiện 1–4 không thể là bean.</strong> Lúc đó chưa có bean nào; phải đăng ký bằng <code>SpringApplication.addListeners(...)</code> (lab B1 làm cách này) hoặc khai báo trong file <code>META-INF/spring.factories</code>.</p>
+<h3 id="51-su-kien-cua-rieng-ung-dung">5.1 Sự kiện của riêng ứng dụng</h3>
+<p><span id="52-custom-application-events"></span></p>
+<p><code>ApplicationEventPublisher.publishEvent(new OrderPlaced(...))</code> và <code>@EventListener</code> dùng chung cơ chế với sự kiện ở trên. Listener chạy đồng bộ trên thread của người phát. Muốn chạy sau commit thì dùng <code>@TransactionalEventListener</code>; muốn tách thread thì dùng <code>@Async</code> cùng executor có giới hạn. Chi tiết ở <a href="#doc-spring-core--8-su-kien-trong-container">Spring Core, mục 8</a>.</p>
+<h2 id="6-cau-hinh-nam-ngoai-ma-nguon">6. Cấu hình nằm ngoài mã nguồn</h2>
+<p><span id="howcomponents-6-externalized-configuration-cau-hinh-nam-ngoai-ma-nguon"></span></p>
+<h3 id="61-ai-thang-khi-mot-property-uoc-at-nhieu-noi">6.1 Ai thắng khi một property được đặt nhiều nơi</h3>
+<p><span id="61-propertysource-priority-o-uu-tien-nguon-property-cao-xuong-thap"></span>
+<span id="how-8-propertysources-environment"></span></p>
+<p><code>Environment</code> là một danh sách <code>PropertySource</code> xếp theo độ ưu tiên; khi đọc một key, Spring Boot lấy giá trị từ nguồn <strong>đầu tiên</strong> có key đó. Lab B7 đặt cùng key <code>lab.source</code> ở nhiều nơi rồi bỏ dần từng lớp:</p>
+<table>
+<thead>
+<tr>
+<th>Các nguồn có <code>lab.source</code></th>
+<th>Giá trị thắng (B7, r4)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>setDefaultProperties(...)</code> + <code>application.properties</code> trong jar</td>
+<td><code>classpath:application.properties</code>: default properties là lớp <strong>thấp nhất</strong></td>
+</tr>
+<tr>
+<td><code>application.properties</code> trong jar</td>
+<td><code>classpath:application.properties</code></td>
+</tr>
+<tr>
+<td>+ <code>application-prod.properties</code> trong jar, bật profile <code>prod</code></td>
+<td><code>classpath:application-prod.properties</code></td>
+</tr>
+<tr>
+<td>+ <code>application.properties</code> cạnh nơi chạy (thư mục hiện tại)</td>
+<td><code>file:./application.properties</code></td>
+</tr>
+<tr>
+<td>File cạnh nơi chạy <strong>và</strong> profile <code>prod</code> trong jar</td>
+<td><code>file:./application.properties</code>: file cạnh jar <strong>thắng</strong> file profile trong jar</td>
+</tr>
+<tr>
+<td>+ biến môi trường <code>LAB_SOURCE=env</code></td>
+<td><code>env</code></td>
+</tr>
+<tr>
+<td>+ <code>-Dlab.source=sysprop</code></td>
+<td><code>sysprop</code></td>
+</tr>
+<tr>
+<td>+ <code>--lab.source=cli</code></td>
+<td><code>cli</code></td>
+</tr>
+</tbody>
+</table>
+<p>Lab còn in thứ tự các nguồn có key <code>lab.source</code>, từ cao xuống thấp, ở ca đầy đủ nhất: <code>cli, sysprop, env, file:application, classpath:application</code>. Thứ tự này khớp danh sách trong tài liệu Spring Boot: default properties → <code>@PropertySource</code> → file cấu hình → biến môi trường → system property → <code>SPRING_APPLICATION_JSON</code> → tham số dòng lệnh (sau đó là các nguồn chỉ có khi test).</p>
+<p>Trong nhóm file cấu hình, tài liệu xếp: file trong jar &lt; file profile trong jar &lt; file ngoài jar &lt; file profile ngoài jar. Dòng thứ năm của bảng là hệ quả ít người ngờ tới: một <code>application.properties</code> để quên cạnh file jar trên server sẽ đè mọi <code>application-prod.properties</code> đóng gói trong jar.</p>
+<p><code>@PropertySource</code> trên <code>@Configuration</code> chỉ được nạp lúc refresh context, nên quá muộn cho <code>logging.*</code> và <code>spring.main.*</code> (theo tài liệu).</p>
+<h3 id="62-profile">6.2 Profile</h3>
+<p><span id="howwhen-4-profiles-nhom-cau-hinh-theo-moi-truong"></span>
+<span id="41-profile-configuration"></span></p>
+<p>Profile là tên một nhóm cấu hình: <code>--spring.profiles.active=prod</code> nạp thêm <code>application-prod.properties</code> (đè lên <code>application.properties</code>) và bật các bean <code>@Profile("prod")</code>. Lab B7 xác nhận <code>profiles=prod</code> và giá trị từ file profile.</p>
+<p>Hai quy tắc giữ profile dễ hiểu: mỗi môi trường <strong>một</strong> profile chính (<code>dev</code>, <code>staging</code>, <code>prod</code>), đừng ghép năm profile để ra một môi trường; và đừng dùng profile để bật tắt tính năng nghiệp vụ. Tính năng thì dùng property (<code>@ConditionalOnBooleanProperty("feature.x.enabled")</code>) để đổi được mà không cần deploy lại với profile khác.</p>
+<h3 id="63-bien-moi-truong-va-relaxed-binding">6.3 Biến môi trường và relaxed binding</h3>
+<p>Biến môi trường không chứa được dấu chấm hay gạch ngang. Tài liệu Spring Boot hướng dẫn đổi tên property sang tên biến môi trường như sau: thay <code>.</code> bằng <code>_</code>, <strong>bỏ</strong> <code>-</code>, rồi viết hoa. Ví dụ <code>lab.retry.max-attempts</code> thành <code>LAB_RETRY_MAXATTEMPTS</code>. Lab B7 đo hai cách viết:</p>
+<table>
+<thead>
+<tr>
+<th>Biến môi trường</th>
+<th><code>maxAttempts</code> đọc được (B7, r4)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LAB_RETRY_MAXATTEMPTS=7</code> (đúng quy tắc trong tài liệu)</td>
+<td>7</td>
+</tr>
+<tr>
+<td><code>LAB_RETRY_MAX_ATTEMPTS=9</code> (gạch ngang thành gạch dưới)</td>
+<td>9: Spring Boot 4.2.1 cũng chấp nhận</td>
+</tr>
+</tbody>
+</table>
+<p>Cả hai đều chạy, nhưng hãy viết theo quy tắc trong tài liệu, vì đó là dạng được bảo đảm.</p>
+<h3 id="64-bi-mat-va-cau-hinh-tu-xa">6.4 Bí mật và cấu hình từ xa</h3>
+<p><span id="62-spring-cloud-config-server-integration"></span>
+<span id="63-hashicorp-vault-dynamic-secrets"></span>
+<span id="64-kubernetes-configmap-secret"></span>
+<span id="65-jasypt-inline-property-encryption"></span>
+<span id="66-secrets-management-trade-offs"></span></p>
+<p>Mật khẩu cơ sở dữ liệu, khóa API không được nằm trong file trong jar hay trong repository. Bảng dưới so các cách phổ biến; cách cài đặt chi tiết nằm ở <a href="#doc-production">Production</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Bí mật nằm ở đâu</th>
+<th>Đổi bí mật cần gì</th>
+<th>Rủi ro chính</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Biến môi trường</td>
+<td>Cấu hình deploy (Kubernetes Secret, biến của CI)</td>
+<td>Khởi động lại</td>
+<td>Lộ qua <code>/actuator/env</code> nếu mở endpoint, qua log in toàn bộ môi trường</td>
+</tr>
+<tr>
+<td>File gắn vào container (<code>spring.config.import=configtree:/run/secrets/</code>)</td>
+<td>File trong volume</td>
+<td>Khởi động lại (hoặc đọc lại tùy ứng dụng)</td>
+<td>Quyền đọc file trong container</td>
+</tr>
+<tr>
+<td>Kubernetes Secret</td>
+<td>etcd của cluster, chỉ được mã hóa base64</td>
+<td>Khởi động lại pod</td>
+<td>Base64 <strong>không</strong> phải mã hóa; cần RBAC và bật mã hóa etcd</td>
+</tr>
+<tr>
+<td>Spring Cloud Config Server</td>
+<td>Một dịch vụ cấu hình tập trung (Git phía sau)</td>
+<td>Refresh hoặc khởi động lại</td>
+<td>Thêm một dịch vụ phải luôn sống lúc khởi động</td>
+</tr>
+<tr>
+<td>HashiCorp Vault (Spring Cloud Vault)</td>
+<td>Vault; có thể cấp mật khẩu DB tạm thời</td>
+<td>Tự gia hạn hoặc cấp mới</td>
+<td>Ứng dụng phải xử lý đúng việc mật khẩu hết hạn giữa chừng</td>
+</tr>
+<tr>
+<td>Jasypt <code>ENC(...)</code> trong file</td>
+<td>Bản mã nằm trong repository, khóa giải mã ở nơi khác</td>
+<td>Mã hóa lại, deploy lại</td>
+<td>Chỉ chuyển bài toán sang chỗ giữ khóa giải mã</td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-khoi-ong-nhanh-hon-lazy-init-va-cac-lua-chon-khac">7. Khởi động nhanh hơn: lazy-init và các lựa chọn khác</h2>
+<p><span id="trade-offs-7-startup-optimization-toi-uu-thoi-gian-khoi-ong"></span></p>
+<p><code>spring.main.lazy-initialization=true</code> biến mọi bean thành lazy: chỉ tạo khi có người cần. Lab B6 đăng ký 300 bean <code>Widget</code> và một bean luôn ném exception trong constructor:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Eager (mặc định)</th>
+<th>Lazy (B6, r4)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Widget</code> được tạo lúc khởi động</td>
+<td>300</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Sau một lần <code>getBean("widget7")</code></td>
+<td>300</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Bean lỗi trong constructor</td>
+<td><strong>Không khởi động</strong>: <code>IllegalStateException: cannot connect to payment gateway</code></td>
+<td>Khởi động thành công; lỗi <code>BeanCreationException</code> ở <strong>lần dùng đầu tiên</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Hàng cuối là cái giá của lazy-init. Lỗi cấu hình hay lỗi kết nối, lẽ ra chặn deploy, giờ thành lỗi ở request đầu tiên của người dùng, sau khi readiness đã báo xanh. Request đầu tiên cũng chậm hơn vì phải tạo bean. Thời gian khởi động lab đo được (62 ms so với 41 ms cho 300 bean rỗng) quá nhỏ và nhiễu để kết luận gì; lợi ích thật chỉ có với ứng dụng nhiều bean nặng.</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Giảm thời gian khởi động</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lazy-init toàn cục</td>
+<td>Có, tùy số bean nặng</td>
+<td>Lỗi lộ muộn; request đầu chậm</td>
+</tr>
+<tr>
+<td><code>@Lazy</code> cho vài bean nặng ít dùng</td>
+<td>Có, có chọn lọc</td>
+<td>Phải biết bean nào</td>
+</tr>
+<tr>
+<td>Bỏ starter không dùng</td>
+<td>Ít auto-configuration phải xét (lab B6: 26 ứng viên với 4 dependency)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>CDS (Class Data Sharing) / AOT cache của JVM</td>
+<td>Giảm thời gian nạp class</td>
+<td>Bước build thêm, cache theo phiên bản JDK</td>
+</tr>
+<tr>
+<td>Native image (GraalVM)</td>
+<td>Khởi động mili giây</td>
+<td>Build lâu, reflection phải khai báo (xem <span class="ext" title="Có trong repository: docs/java/modern/graalvm_native.md">GraalVM native</span>)</td>
+</tr>
+</tbody>
+</table>
+<p>Lazy-init hợp với môi trường dev và test, nơi khởi động nhanh quan trọng hơn bắt lỗi sớm. Trên production, hãy để eager.</p>
+<h2 id="8-async-va-completablefuture">8. <code>@Async</code> và <code>CompletableFuture</code></h2>
+<p><span id="howtrade-offs-9-async-completablefuture"></span>
+<span id="91-setup"></span>
+<span id="92-basic-async"></span>
+<span id="93-custom-thread-pool-pool-thread-tuy-chinh"></span>
+<span id="94-async-caveats"></span>
+<span id="95-completablefuture-patterns"></span></p>
+<p>Phần này đã chuyển sang <a href="#doc-scheduling--3-async-executor-khong-bao-gio-lon-them">Scheduling &amp; Async, mục 3</a>: executor mặc định Spring Boot tạo cho <code>@Async</code>, giới hạn hàng đợi, exception bị nuốt, và self-invocation. Hai điều cần nhớ ngay: <code>@Async</code> là proxy nên gọi qua <code>this</code> không bất đồng bộ (<a href="#doc-spring-aop--4-self-invocation-loi-hay-gap-nhat">Spring AOP, mục 4</a>); <code>CompletableFuture.supplyAsync</code> không truyền executor thì chạy trên common pool (đo ở <span class="ext" title="Có trong repository: docs/java/core/concurrency_advanced.md">Java concurrency nâng cao</span>).</p>
+<h2 id="9-vi-sao-thiet-ke-nhu-vay">9. Vì sao thiết kế như vậy</h2>
+<p><span id="when-chon-co-che-nao"></span></p>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn của Spring Boot</th>
+<th>Được gì</th>
+<th>Trả giá gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đoán bean từ classpath</td>
+<td>Ứng dụng chạy được với gần như không cấu hình</td>
+<td>Thêm một dependency có thể làm xuất hiện bean bạn không ngờ (ví dụ thêm thư viện JDBC là có <code>DataSource</code> và cần URL)</td>
+</tr>
+<tr>
+<td>Lùi lại khi bạn tự khai báo</td>
+<td>Đè được bất kỳ mặc định nào mà không fork</td>
+<td>Thay một bean là mất luôn property <code>spring.*</code> tương ứng</td>
+</tr>
+<tr>
+<td>Thứ tự nguồn cấu hình cố định</td>
+<td>Một cách đè giống nhau cho mọi môi trường</td>
+<td>File để quên cạnh jar âm thầm thắng file profile</td>
+</tr>
+<tr>
+<td>Eager init mặc định</td>
+<td>Lỗi lộ lúc deploy</td>
+<td>Khởi động chậm hơn</td>
+</tr>
+<tr>
+<td>Module nhỏ từ Boot 4</td>
+<td>Ít ứng viên, rõ phụ thuộc</td>
+<td>Nâng cấp từ Boot 3 phải đổi tên starter, package</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-bang-chan-oan">10. Bảng chẩn đoán</h2>
+<p><span id="production-checklist-van-hanh"></span></p>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nghi phạm đầu tiên</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tính năng Spring Boot "không chạy"</td>
+<td>Một điều kiện sai</td>
+<td><code>--debug</code>, tìm auto-configuration trong negative matches</td>
+</tr>
+<tr>
+<td><code>spring.datasource.*</code> không có tác dụng</td>
+<td>Bạn đã tự khai báo <code>DataSource</code></td>
+<td>Tìm <code>@Bean DataSource</code> trong code và thư viện nội bộ</td>
+</tr>
+<tr>
+<td>Giá trị cấu hình khác với file <code>application-prod.properties</code></td>
+<td>Nguồn cao hơn đè: biến môi trường, <code>-D</code>, file cạnh jar</td>
+<td><code>/actuator/env/&lt;key&gt;</code> cho biết nguồn nào thắng</td>
+</tr>
+<tr>
+<td>Timeout ngắn bất thường</td>
+<td><code>Duration</code> không ghi đơn vị (mili giây)</td>
+<td>Ghi <code>30s</code>, hoặc <code>@DurationUnit</code></td>
+</tr>
+<tr>
+<td>Ứng dụng khởi động nhưng lỗi ở request đầu</td>
+<td>Lazy-init che lỗi tạo bean</td>
+<td>Tắt lazy-init, khởi động lại</td>
+</tr>
+<tr>
+<td>Readiness chậm xanh sau deploy</td>
+<td>Runner chạy lâu</td>
+<td>Đo thời gian runner, chuyển việc nặng sang nền nếu chấp nhận được</td>
+</tr>
+<tr>
+<td><code>ClassNotFoundException</code> sau khi nâng lên Boot 4</td>
+<td>Package auto-configuration đổi theo module</td>
+<td>Đối chiếu Spring Boot 4.0 Migration Guide; dùng <code>spring-boot-starter-classic</code> tạm thời</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-tu-kiem-tra-kieu-feynman">11. Tự kiểm tra kiểu Feynman</h2>
+<ol>
+<li>Giải thích cho người mới: vì sao thêm <code>spring-boot-starter-jdbc</code> là có <code>DataSource</code> mà không viết dòng cấu hình nào?</li>
+<li>Bạn tự khai báo <code>@Bean DataSource</code>. Còn <code>JdbcTemplate</code> không? Còn <code>spring.datasource.hikari.maximum-pool-size</code> có tác dụng không?</li>
+<li>Server có <code>application.properties</code> cạnh file jar với <code>db.url=A</code>; trong jar có <code>application-prod.properties</code> với <code>db.url=B</code>; chạy với profile <code>prod</code>. Giá trị nào thắng, và vì sao đây là cái bẫy?</li>
+<li>Ai đó ghi <code>client.timeout=30</code> cho một property kiểu <code>Duration</code>. Ứng dụng dùng timeout bao lâu?</li>
+<li>Vì sao một <code>CommandLineRunner</code> chạy lâu làm readiness chậm, mà web server đã mở cổng?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> đặt <code>lab.source</code> vừa trong biến <code>SPRING_APPLICATION_JSON</code> vừa bằng <code>-Dlab.source=x</code>. Giá trị nào thắng?</li>
+<li><strong>Phát biểu sai:</strong> "Bật lazy-initialization trên production là cách an toàn để khởi động nhanh hơn." Sửa lại.</li>
+<li><strong>Đổi một dữ kiện (chưa chạy trong lab):</strong> trong lab B6, bean lỗi có <code>@Lazy(false)</code> trong khi <code>spring.main.lazy-initialization=true</code>. Ứng dụng có khởi động không?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1–2 → mục 2; câu 3, 6 → mục 6.1; câu 4 → mục 4.1; câu 5 → mục 5; câu 7–8 → mục 7.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Starter kéo thư viện JDBC và HikariCP vào classpath. Danh sách auto-configuration có <code>DataSourceAutoConfiguration</code>; điều kiện <code>@ConditionalOnClass(DataSource.class)</code> đúng và <code>@ConditionalOnMissingBean(DataSource.class)</code> đúng (bạn chưa khai báo), nên nó tạo <code>HikariDataSource</code>. Lab B6: <code>datasource_class=HikariDataSource</code>, <code>pooled_config=matched</code>. (Đã đo.)</li>
+<li><code>JdbcTemplate</code> vẫn có, vì nó chỉ cần một <code>DataSource</code>, ai tạo cũng được. <code>spring.datasource.hikari.*</code> thì hết tác dụng, vì cấu hình đọc các property đó (<code>PooledDataSourceConfiguration</code>) đã lùi lại. Lab B6 đo phần lùi lại (<code>not_matched</code>, <code>DriverManagerDataSource</code>); phần <code>JdbcTemplate</code> là suy luận từ điều kiện của <code>JdbcTemplateAutoConfiguration</code>. (Một phần đã đo.)</li>
+<li><code>A</code> thắng. File ngoài jar có độ ưu tiên cao hơn file profile trong jar. Đây là bẫy vì người ta nghĩ profile luôn đè file thường, và một file để quên trên server sẽ âm thầm đè cấu hình prod. Lab B7: <code>file_vs_classpath_profile</code> ra <code>file:./application.properties</code>. (Đã đo.)</li>
+<li>30 mili giây: <code>Duration</code> không ghi đơn vị được hiểu là mili giây. Lab B7: <code>timeout=10</code> thành <code>PT0.01S</code>. (Đã đo.)</li>
+<li>Runner chạy sau <code>ContextRefreshedEvent</code> (lúc này web server đã nhận kết nối) và trước <code>ApplicationReadyEvent</code>; readiness chỉ chuyển sang <code>ACCEPTING_TRAFFIC</code> sau <code>ApplicationReadyEvent</code>. Lab B1 đo đúng thứ tự này. (Đã đo thứ tự; trong lab B1 không có web server, nên phần "đã mở cổng" lấy theo tài liệu.)</li>
+<li>Suy luận, chưa đo: <code>SPRING_APPLICATION_JSON</code> đứng <strong>trên</strong> system property trong danh sách của tài liệu Spring Boot, nên giá trị trong JSON thắng <code>-D</code>. (Theo thứ tự trong tài liệu; lab chưa đo nguồn này.)</li>
+<li>Lazy-init làm lỗi tạo bean lộ ở request đầu tiên thay vì lúc khởi động; readiness đã xanh trong khi bean chưa tạo được. Lab B6: bean lỗi làm ứng dụng eager không khởi động, còn ứng dụng lazy thì khởi động và lỗi ở lần dùng đầu. Câu đúng: lazy-init hợp với dev/test; trên production nên để eager, chỉ <code>@Lazy</code> có chọn lọc. (Đã đo.)</li>
+<li>Suy luận, chưa đo: không khởi động. <code>@Lazy(false)</code> trên bean đè cấu hình lazy toàn cục, nên bean đó vẫn được tạo lúc khởi động và ném exception. Theo tài liệu <code>SpringApplication</code> về lazy initialization. (Suy luận.)</li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> câu 3 và câu 6 là loại câu hỏi bạn sẽ gặp lúc 2 giờ sáng. Hãy nhớ thao tác <code>/actuator/env/&lt;key&gt;</code>: nó cho biết nguồn nào đang thắng, nên bạn không phải đoán.</p>
+<h2 id="12-thu-tren-may">12. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/springboot/labs/run_lab.py --run --only B1,B6,B7 --output artifacts/runs/t12-lab-&lt;ngày&gt;-r1 --docker-data D:/</code></pre>
+<p>Bài tập: thêm một ca vào <code>B7_CASES</code> trong runner với biến <code>SPRING_APPLICATION_JSON='{"lab":{"source":"json"}}'</code> và <code>-Dlab.source=sysprop</code>, rồi kiểm dự đoán ở câu 6.</p>
+<div class="admonition note">
+<p class="admonition-title">Boot 2.7 / 3.x khác gì</p>
+<ul>
+<li><strong>Danh sách auto-configuration:</strong> Boot 2.7 giới thiệu file <code>AutoConfiguration.imports</code> và vẫn đọc <code>spring.factories</code>; Boot 3.0 bỏ hẳn việc đọc auto-configuration từ <code>spring.factories</code>. Thư viện nội bộ viết cho Boot 2 mà chỉ có <code>spring.factories</code> sẽ <strong>lặng lẽ không được nạp</strong> trên Boot 3+.</li>
+<li><strong>Module hóa (Boot 4):</strong> starter đổi tên (<code>spring-boot-starter-web</code> thành <code>spring-boot-starter-webmvc</code>, <code>spring-boot-starter-aop</code> thành <code>spring-boot-starter-aspectj</code>), package auto-configuration đổi theo module. <code>spring-boot-starter-classic</code> giữ cách tổ chức cũ để nâng cấp từng bước (theo Spring Boot 4.0 Migration Guide).</li>
+<li><strong>Cấu hình:</strong> cách xử lý file cấu hình đổi ở Boot 2.4 (<code>spring.config.activate.on-profile</code>, <code>spring.config.import</code>); Boot 2.7 và 3.x giống Boot 4 ở thứ tự nguồn trong mục 6.1.</li>
+<li><strong>Vòng phụ thuộc</strong> cấm theo mặc định từ Boot 2.6 (xem <a href="#doc-spring-core--7-vong-phu-thuoc">Spring Core, mục 7</a>).</li>
+</ul>
+</div>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<ul>
+<li><a href="#doc-web">Spring Boot Web</a>: auto-configuration của Spring MVC và Tomcat, thread pool của server.</li>
+<li><a href="#doc-data">Spring Boot Data</a>: <code>DataSource</code>, HikariCP, transaction.</li>
+<li><a href="#doc-production">Spring Boot Production</a>: actuator, health, readiness, graceful shutdown.</li>
+</ul>

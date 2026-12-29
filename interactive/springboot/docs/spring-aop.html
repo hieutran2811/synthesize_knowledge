@@ -1,0 +1,489 @@
+<h1 id="spring-aop-aspect-oriented-programming">Spring AOP (Aspect-Oriented Programming)</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">glossary</a> · Đọc trước: <a href="#doc-spring-core">Spring Core</a>, <span class="ext" title="Có trong repository: docs/java/patterns/structural.md">Patterns: Structural (Proxy)</span> · Học tiếp: <a href="#doc-data">Spring Boot Data (transaction)</a>, <a href="#doc-core">Spring Boot Core</a></p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã dùng <code>@Transactional</code>, <code>@Cacheable</code>, <code>@Async</code> và từng gặp chuyện annotation "không ăn". Người mới bắt đầu từ mục 1; người đã đi làm đọc mục 3–4 (cái gì được bọc, self-invocation) và mục 6 (thứ tự aspect).</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Nói được bean bạn nhận khi tiêm là proxy loại nào (CGLIB hay JDK), và hệ quả khi lấy bean theo class.</li>
+<li>Đoán đúng một lời gọi có đi qua <code>@Transactional</code>/<code>@Async</code>/aspect hay không: method <code>public</code>, <code>protected</code>, <code>final</code>, gọi qua <code>this</code>.</li>
+<li>Chọn cách sửa self-invocation phù hợp và giải thích được cái giá của từng cách.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://docs.spring.io/spring-framework/reference/7.1/core/aop/proxying.html" target="_blank" rel="noopener">Spring Framework 7.1 – Proxying mechanisms</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/core/aop/ataspectj/advice.html" target="_blank" rel="noopener">Declaring advice</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/core/aop/ataspectj/pointcuts.html" target="_blank" rel="noopener">Declaring a pointcut</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/data-access/transaction/declarative/annotations.html" target="_blank" rel="noopener">Using @Transactional</a>, mã nguồn <code>DefaultAopProxyFactory</code>, <code>AbstractTransactionManagementConfiguration</code>, <code>AopAutoConfiguration</code> ở tag <a href="https://github.com/spring-projects/spring-framework/tree/v7.1.1" target="_blank" rel="noopener">Spring Framework v7.1.1</a> và <a href="https://github.com/spring-projects/spring-boot/tree/v4.2.1" target="_blank" rel="noopener">Spring Boot v4.2.1</a>. Số đo: lab B1, B2, B3 trong <span class="ext" title="Có trong repository: docs/springboot/labs/run_lab.py">run_lab.py</span>, lần chạy <code>t12-lab-2026-12-28-r4</code>.</p>
+<hr />
+<h2 id="1-van-e-code-xuyen-ngang-nhieu-class">1. Vấn đề: code "xuyên ngang" nhiều class</h2>
+<p>Mở transaction, ghi log thời gian chạy, kiểm quyền, thử lại khi lỗi. Những việc này cần ở hàng chục method thuộc nhiều class, nhưng không thuộc nghiệp vụ của class nào. Viết tay vào từng method thì code nghiệp vụ bị chôn giữa code hạ tầng, và quên một chỗ là có lỗi.</p>
+<p><strong>AOP (lập trình hướng khía cạnh)</strong> gom việc xuyên ngang vào một chỗ gọi là <strong>aspect</strong>, rồi khai báo nó áp vào những method nào. Năm từ cần biết:</p>
+<table>
+<thead>
+<tr>
+<th>Từ</th>
+<th>Nghĩa</th>
+<th>Ví dụ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Join point</td>
+<td>Điểm có thể chen code vào. Trong Spring AOP, đó luôn là <strong>một lần gọi method</strong></td>
+<td><code>OrderService.place(...)</code> được gọi</td>
+</tr>
+<tr>
+<td>Pointcut</td>
+<td>Biểu thức chọn join point</td>
+<td><code>execution(* com.shop..*Service.*(..))</code></td>
+</tr>
+<tr>
+<td>Advice</td>
+<td>Đoạn code chạy tại join point, cùng thời điểm chạy</td>
+<td><code>@Around</code> đo thời gian</td>
+</tr>
+<tr>
+<td>Aspect</td>
+<td>Class gom pointcut và advice</td>
+<td><code>@Aspect class Timing</code></td>
+</tr>
+<tr>
+<td>Proxy</td>
+<td>Object đứng trước bean thật, chạy advice rồi gọi bean thật</td>
+<td><code>OrderService$$SpringCGLIB$$0</code></td>
+</tr>
+</tbody>
+</table>
+<p>Spring AOP <strong>không sửa bytecode</strong> của class bạn viết. Nó tạo một object khác (proxy) đứng trước bean thật, và container tiêm proxy thay cho bean. Mọi giới hạn ở mục 3–4 đều đến từ quyết định này.</p>
+<h2 id="2-hai-loai-proxy-va-loai-nao-uoc-chon">2. Hai loại proxy và loại nào được chọn</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>JDK dynamic proxy</th>
+<th>CGLIB proxy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cách tạo</td>
+<td>Class mới cài <strong>interface</strong> của bean (<code>java.lang.reflect.Proxy</code>)</td>
+<td>Class <strong>con</strong> của class bean, sinh lúc chạy</td>
+</tr>
+<tr>
+<td>Tên class (lab B2)</td>
+<td><code>jdk.proxy2.$Proxy54</code></td>
+<td><code>lab.b2.ProxyLab$PaymentService$$SpringCGLIB$$0</code></td>
+</tr>
+<tr>
+<td>Cần gì</td>
+<td>Bean phải có interface</td>
+<td>Class không <code>final</code>; method cần bọc không <code>final</code>, không <code>private</code></td>
+</tr>
+<tr>
+<td>Lấy bean theo class cài đặt</td>
+<td>Không được, proxy không phải class đó</td>
+<td>Được</td>
+</tr>
+</tbody>
+</table>
+<p><code>DefaultAopProxyFactory.createAopProxy</code> chọn như sau: nếu <code>proxyTargetClass = true</code> <strong>hoặc</strong> bean không có interface nào do người dùng viết thì dùng CGLIB (trừ khi bản thân target là interface hay lambda); ngược lại dùng JDK proxy.</p>
+<p>Spring Framework thuần mặc định <code>proxyTargetClass = false</code>. <strong>Spring Boot đổi mặc định này thành <code>true</code></strong>: <code>AopAutoConfiguration</code> bật CGLIB khi <code>spring.aop.proxy-target-class</code> không được đặt (<code>matchIfMissing = true</code>). Lab B2 đo hai cấu hình:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th><code>PaymentService implements PaymentPort</code></th>
+<th><code>ReportService</code> (không interface)</th>
+<th><code>getBean(PaymentService.class)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mặc định Spring Boot</td>
+<td>CGLIB</td>
+<td>CGLIB</td>
+<td>Được</td>
+</tr>
+<tr>
+<td><code>spring.aop.proxy-target-class=false</code></td>
+<td><strong>JDK proxy</strong></td>
+<td>CGLIB (không có interface để dùng JDK)</td>
+<td><strong><code>NoSuchBeanDefinitionException</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>Dòng thứ hai giải thích một lỗi kinh điển: tắt CGLIB rồi tiêm theo class cài đặt (<code>@Autowired PaymentService</code>) thì ứng dụng không khởi động được, vì bean trong container là một <code>$Proxy54</code> chỉ cài <code>PaymentPort</code>.</p>
+<h2 id="3-cai-gi-thuc-su-uoc-boc">3. Cái gì thực sự được bọc</h2>
+<p>Lab B2 đặt <code>@Transactional</code> lên nhiều loại method rồi kiểm <code>TransactionSynchronizationManager.isActualTransactionActive()</code> bên trong:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Gọi từ</th>
+<th>Có transaction? (B2, r4)</th>
+<th>Lý do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>public</code></td>
+<td>Bean khác</td>
+<td>Có</td>
+<td>Proxy override method này</td>
+</tr>
+<tr>
+<td>Qua interface, proxy JDK</td>
+<td>Bean khác</td>
+<td>Có</td>
+<td>Proxy JDK chặn mọi method của interface</td>
+</tr>
+<tr>
+<td><code>protected</code></td>
+<td>Bean khác cùng package</td>
+<td><strong>Có</strong></td>
+<td>Spring 6+ nhận <code>@Transactional</code> trên method không <code>public</code> khi dùng proxy CGLIB</td>
+</tr>
+<tr>
+<td>package-private</td>
+<td>Bean khác cùng package</td>
+<td><strong>Có</strong></td>
+<td>Cùng lý do</td>
+</tr>
+<tr>
+<td><code>public final</code></td>
+<td>Bean khác</td>
+<td><strong>Không</strong>, và field <code>helper</code> đọc ra <strong><code>null</code></strong></td>
+<td>CGLIB không override được method <code>final</code></td>
+</tr>
+<tr>
+<td><code>public</code>, gọi qua <code>this</code> từ method khác cùng bean</td>
+<td>Chính bean</td>
+<td><strong>Không</strong></td>
+<td><code>this</code> là object thật, không phải proxy (mục 4)</td>
+</tr>
+<tr>
+<td>Class <code>final</code> có method <code>@Transactional</code></td>
+<td>—</td>
+<td>Ứng dụng <strong>không khởi động</strong>: <code>IllegalArgumentException: Cannot subclass final class</code></td>
+<td>CGLIB không tạo được class con</td>
+</tr>
+</tbody>
+</table>
+<p>Dòng <code>final</code> đáng giải thích kỹ. CGLIB tạo proxy bằng Objenesis, không gọi constructor, nên mọi field của object proxy đều <code>null</code>. Bình thường điều đó không sao, vì mọi method đã bị override để chuyển tiếp sang bean thật. Method <code>final</code> không bị override, nên nó chạy <strong>trên chính object proxy</strong>: không có transaction, và mọi field bên trong là <code>null</code>. Triệu chứng thường thấy là <code>NullPointerException</code> ở một dòng "không thể null". Kotlin làm class và method <code>final</code> theo mặc định, nên dự án Kotlin cần plugin <code>kotlin-spring</code> (all-open).</p>
+<p>Method <code>private</code> không bao giờ được bọc: class con không nhìn thấy method <code>private</code> để override.</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>"<code>@Transactional</code> chỉ chạy trên method <code>public</code>." Câu này đúng với Spring 5.x. Từ Spring 6.0, cấu hình transaction mặc định tạo <code>AnnotationTransactionAttributeSource(false)</code>, tức là nhận cả method <code>protected</code> và package-private khi bean dùng proxy CGLIB (lab B2 đo được cả hai đều có transaction). Với proxy JDK, chỉ method của interface được chặn. Điều không đổi là <code>private</code>, <code>final</code> và self-call.</p>
+</div>
+<h2 id="4-self-invocation-loi-hay-gap-nhat">4. Self-invocation: lỗi hay gặp nhất</h2>
+<pre class="highlight"><code class="language-java">@Service
+class Orders {
+    @Transactional
+    public void viaThis() {
+        this.inner();                  // inner có REQUIRES_NEW
+    }
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void inner() { ... }
+}</code></pre>
+<p>Người viết mong <code>inner()</code> chạy trong transaction riêng. Lời gọi đi theo đường này: controller gọi <code>proxy.viaThis()</code> → proxy mở transaction <code>viaThis</code> → gọi <code>orders.viaThis()</code> trên object thật → <code>this.inner()</code> là lời gọi Java thường trên object thật, <strong>không đi qua proxy</strong> → <code>inner()</code> chạy ngay trong transaction <code>viaThis</code>.</p>
+<p>Lab B3 dùng transaction manager thật (H2) và in tên transaction mà <code>inner()</code> nhìn thấy:</p>
+<table>
+<thead>
+<tr>
+<th>Cách gọi <code>inner()</code> (REQUIRES_NEW) từ trong <code>@Transactional</code></th>
+<th>Transaction mà <code>inner()</code> thấy (B3, r4)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>this.inner()</code></td>
+<td><code>viaThis</code>: <strong>vẫn transaction cũ</strong></td>
+</tr>
+<tr>
+<td>Qua tham chiếu tới chính proxy (<code>ObjectProvider&lt;Orders&gt;</code>)</td>
+<td><code>inner</code>: transaction mới</td>
+</tr>
+<tr>
+<td>Chuyển <code>inner()</code> sang bean khác</td>
+<td><code>inner</code>: transaction mới</td>
+</tr>
+<tr>
+<td><code>AopContext.currentProxy()</code> khi chưa bật <code>exposeProxy</code></td>
+<td><code>IllegalStateException</code></td>
+</tr>
+<tr>
+<td><code>AopContext.currentProxy()</code> với <code>@EnableAspectJAutoProxy(exposeProxy = true)</code></td>
+<td><code>inner</code>: transaction mới</td>
+</tr>
+<tr>
+<td>Method không có <code>@Transactional</code> gọi <code>this.txOnly()</code> có <code>@Transactional</code></td>
+<td>Không có transaction nào</td>
+</tr>
+</tbody>
+</table>
+<p>Dòng cuối là biến thể nguy hiểm hơn. Một method <code>public</code> không có annotation, gọi một method <code>@Transactional</code> trong cùng class, thì chạy <strong>không có transaction</strong>. Ghi một phần dữ liệu rồi gặp lỗi sẽ không có gì được rollback.</p>
+<p>So sánh các cách sửa:</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Ưu</th>
+<th>Nhược</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tách method sang bean khác</td>
+<td>Rõ ràng, không phụ thuộc cơ chế proxy</td>
+<td>Thêm một class</td>
+</tr>
+<tr>
+<td>Tiêm proxy của chính mình (<code>ObjectProvider&lt;Self&gt;</code> hoặc <code>@Lazy Self self</code>)</td>
+<td>Không phải tách class</td>
+<td>Người đọc phải biết vì sao có tham chiếu tới chính mình</td>
+</tr>
+<tr>
+<td><code>AopContext.currentProxy()</code> + <code>exposeProxy = true</code></td>
+<td>Không thêm field</td>
+<td>Code phụ thuộc API của Spring AOP; quên bật cờ là lỗi lúc chạy</td>
+</tr>
+<tr>
+<td><code>TransactionTemplate</code> gọi tường minh</td>
+<td>Không phụ thuộc proxy, thấy rõ ranh giới transaction</td>
+<td>Code dài hơn annotation</td>
+</tr>
+<tr>
+<td>AspectJ weaving (biên dịch hoặc load-time)</td>
+<td>Bọc cả self-call, <code>private</code>, <code>final</code></td>
+<td>Thêm bước build hoặc java agent; ít người trong nhóm quen</td>
+</tr>
+</tbody>
+</table>
+<p>Cùng một lỗi xảy ra với <strong>mọi</strong> tính năng dựa trên proxy: <code>@Async</code>, <code>@Cacheable</code>, <code>@Retryable</code>, <code>@PreAuthorize</code>, aspect tự viết.</p>
+<h2 id="5-viet-mot-aspect">5. Viết một aspect</h2>
+<p>Spring Boot 4 cần <code>spring-boot-starter-aspectj</code> (trước Boot 4 tên là <code>spring-boot-starter-aop</code>). Starter này mang thư viện annotation của AspectJ; Spring chỉ dùng phần annotation và cú pháp pointcut, còn việc bọc vẫn là proxy.</p>
+<pre class="highlight"><code class="language-java">@Aspect
+@Component
+@Order(10)                                          // nhỏ hơn = bọc ngoài hơn (mục 6)
+class Timing {
+    @Around("@annotation(com.shop.Timed)")          // mọi method có @Timed
+    Object around(ProceedingJoinPoint pjp) throws Throwable {
+        long t0 = System.nanoTime();
+        try {
+            return pjp.proceed();                   // quên dòng này = method thật không bao giờ chạy
+        } finally {
+            log.info("{} took {} µs", pjp.getSignature().toShortString(), (System.nanoTime() - t0) / 1000);
+        }
+    }
+}</code></pre>
+<p>Năm loại advice:</p>
+<table>
+<thead>
+<tr>
+<th>Advice</th>
+<th>Chạy khi</th>
+<th>Đổi được kết quả?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@Before</code></td>
+<td>Trước method</td>
+<td>Không (chỉ ném exception để chặn)</td>
+</tr>
+<tr>
+<td><code>@AfterReturning</code></td>
+<td>Method trả về bình thường</td>
+<td>Không đổi được giá trị trả về, chỉ đọc</td>
+</tr>
+<tr>
+<td><code>@AfterThrowing</code></td>
+<td>Method ném exception</td>
+<td>Không nuốt được exception; exception vẫn đi tiếp</td>
+</tr>
+<tr>
+<td><code>@After</code></td>
+<td>Luôn chạy, như <code>finally</code></td>
+<td>Không</td>
+</tr>
+<tr>
+<td><code>@Around</code></td>
+<td>Bọc toàn bộ</td>
+<td>Có: đổi tham số, đổi kết quả, nuốt hoặc đổi exception, gọi lại nhiều lần</td>
+</tr>
+</tbody>
+</table>
+<p>Pointcut hay dùng:</p>
+<table>
+<thead>
+<tr>
+<th>Biểu thức</th>
+<th>Chọn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>execution(* com.shop..*Service.*(..))</code></td>
+<td>Mọi method của class tên kết thúc bằng <code>Service</code> trong <code>com.shop</code> và package con</td>
+</tr>
+<tr>
+<td><code>@annotation(com.shop.Timed)</code></td>
+<td>Method có annotation <code>@Timed</code></td>
+</tr>
+<tr>
+<td><code>@within(org.springframework.stereotype.Service)</code></td>
+<td>Mọi method của class có <code>@Service</code></td>
+</tr>
+<tr>
+<td><code>within(com.shop.web..*)</code></td>
+<td>Mọi method của class trong package</td>
+</tr>
+<tr>
+<td><code>bean(*Repository)</code></td>
+<td>Bean có tên khớp mẫu (chỉ Spring AOP có)</td>
+</tr>
+</tbody>
+</table>
+<p>Khi viết aspect, nhớ là pointcut chỉ khớp lời gọi đi qua proxy. Pointcut <code>execution(...)</code> khớp một method <code>private</code> vẫn không bao giờ chạy advice. Lab B1 đo thêm rằng aspect làm bean thành proxy sau mọi callback init: bean thấy được trong <code>@PostConstruct</code> là object thật, chưa có aspect (xem <a href="#doc-spring-core--3-vong-oi-mot-bean-theo-ung-thu-tu-o-uoc">Spring Core, mục 3</a>).</p>
+<h2 id="6-nhieu-aspect-tren-mot-method-thu-tu">6. Nhiều aspect trên một method: thứ tự</h2>
+<p>Khi nhiều advisor áp vào cùng một method, Spring xếp theo <code>@Order</code> (hoặc <code>Ordered</code>). Số nhỏ hơn có độ ưu tiên cao hơn, tức là bọc <strong>ngoài</strong> hơn: vào trước, ra sau.</p>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Order mặc định</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Transaction (<code>@EnableTransactionManagement</code>)</td>
+<td><code>Ordered.LOWEST_PRECEDENCE</code></td>
+</tr>
+<tr>
+<td>Aspect tự viết không có <code>@Order</code></td>
+<td><code>Ordered.LOWEST_PRECEDENCE</code></td>
+</tr>
+</tbody>
+</table>
+<p>Khi hai advisor có cùng order, tài liệu Spring nói thứ tự giữa chúng <strong>không xác định</strong>. Hệ quả thực tế: aspect "thử lại khi lỗi" mà không đặt <code>@Order</code> có thể nằm trong hoặc ngoài transaction. Nằm trong thì mỗi lần thử lại dùng cùng một transaction đã hỏng, nên thử lại vô ích. Muốn aspect bọc ngoài transaction thì đặt <code>@Order</code> nhỏ hơn (ví dụ <code>@Order(1)</code>), hoặc đặt <code>@EnableTransactionManagement(order = ...)</code>.</p>
+<p>Trong một aspect có nhiều advice cho cùng join point, tài liệu Spring 7.1 xếp độ ưu tiên từ cao xuống thấp: <code>@Around</code>, <code>@Before</code>, <code>@After</code>, <code>@AfterReturning</code>, <code>@AfterThrowing</code>. Tài liệu lưu ý thêm: trong cùng aspect, <code>@After</code> thực tế chạy <strong>sau</strong> <code>@AfterReturning</code>/<code>@AfterThrowing</code>, giống khối <code>finally</code>. Phần này theo tài liệu; lab chưa đo thứ tự advice.</p>
+<h2 id="7-vi-sao-thiet-ke-nhu-vay">7. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Được gì</th>
+<th>Trả giá gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Proxy lúc chạy thay vì sửa bytecode</td>
+<td>Không cần agent, không cần bước build</td>
+<td>Self-call, <code>final</code>, <code>private</code> không được bọc</td>
+</tr>
+<tr>
+<td>Spring Boot mặc định CGLIB</td>
+<td>Tiêm theo class cài đặt vẫn chạy; ít bất ngờ hơn khi bean có interface</td>
+<td>Class và method phải không <code>final</code>; mỗi bean proxy thêm một class sinh lúc chạy</td>
+</tr>
+<tr>
+<td>Join point chỉ là lời gọi method</td>
+<td>Đơn giản, đủ cho transaction, cache, bảo mật</td>
+<td>Không chặn được truy cập field hay constructor (AspectJ đầy đủ thì được)</td>
+</tr>
+<tr>
+<td>Proxy tạo sau init</td>
+<td>Callback init chạy trên object thật, không bị advice can thiệp</td>
+<td>Trong <code>@PostConstruct</code>, gọi method <code>@Transactional</code> của chính mình không có transaction</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-bang-chan-oan">8. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nghi phạm đầu tiên</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@Transactional</code>/<code>@Async</code>/<code>@Cacheable</code> "không ăn"</td>
+<td>Self-call qua <code>this</code></td>
+<td>Đặt breakpoint, xem stack có lớp <code>CglibAopProxy</code> không</td>
+</tr>
+<tr>
+<td>NPE trên field "không thể null" trong method của bean</td>
+<td>Method <code>final</code> trên proxy CGLIB</td>
+<td><code>Modifier.isFinal(method.getModifiers())</code>; trong Kotlin kiểm plugin all-open</td>
+</tr>
+<tr>
+<td><code>Cannot subclass final class</code> khi khởi động</td>
+<td>Class <code>final</code> có annotation cần proxy</td>
+<td>Bỏ <code>final</code> hoặc dùng interface + JDK proxy</td>
+</tr>
+<tr>
+<td><code>NoSuchBeanDefinitionException</code> khi tiêm theo class cài đặt</td>
+<td><code>spring.aop.proxy-target-class=false</code> và bean có interface</td>
+<td>Tiêm theo interface, hoặc bỏ cấu hình</td>
+</tr>
+<tr>
+<td>Thử lại khi lỗi vẫn thất bại theo cùng một cách</td>
+<td>Aspect retry nằm trong transaction</td>
+<td>So <code>@Order</code> của aspect với order của transaction</td>
+</tr>
+<tr>
+<td><code>IllegalStateException</code> từ <code>AopContext.currentProxy()</code></td>
+<td>Chưa bật <code>exposeProxy</code></td>
+<td><code>@EnableAspectJAutoProxy(exposeProxy = true)</code></td>
+</tr>
+<tr>
+<td>Advice không chạy cho method <code>private</code></td>
+<td>Proxy không override được <code>private</code></td>
+<td>Đổi sang <code>protected</code>/<code>public</code>, hoặc dùng AspectJ weaving</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-tu-kiem-tra-kieu-feynman">9. Tự kiểm tra kiểu Feynman</h2>
+<ol>
+<li>Giải thích bằng lời thường vì sao <code>this.inner()</code> không đi qua <code>@Transactional</code> của <code>inner()</code>.</li>
+<li>Spring Boot tạo proxy loại nào cho <code>PaymentService implements PaymentPort</code>? Nếu đặt <code>spring.aop.proxy-target-class=false</code> thì <code>@Autowired PaymentService</code> còn chạy không?</li>
+<li>Vì sao method <code>final</code> trên proxy CGLIB thấy field <code>null</code>, còn method thường thì không?</li>
+<li>Kể ba cách sửa self-invocation và nhược điểm của mỗi cách.</li>
+<li>Aspect retry và transaction cùng order mặc định. Điều gì có thể xảy ra, và sửa thế nào?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> một method <code>protected</code> có <code>@Transactional</code> trong bean có interface, với <code>spring.aop.proxy-target-class=false</code>, được gọi từ bean khác cùng package qua tham chiếu kiểu class cài đặt. Có transaction không?</li>
+<li><strong>Phát biểu sai:</strong> "<code>@Transactional</code> trên method package-private bị Spring bỏ qua." Sửa lại cho đúng với Spring Boot 4.</li>
+<li><strong>Đổi một dữ kiện (chưa chạy trong lab):</strong> trong lab B3, <code>viaThis()</code> không có <code>@Transactional</code> mà chỉ <code>inner()</code> có REQUIRES_NEW. <code>inner()</code> thấy transaction nào khi gọi qua <code>this</code>?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1, 4, 8 → mục 4; câu 2, 6 → mục 2–3; câu 3, 7 → mục 3; câu 5 → mục 6.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Container tiêm proxy cho người gọi bên ngoài, nhưng bên trong bean, <code>this</code> trỏ vào object thật. Lời gọi <code>this.inner()</code> là lời gọi Java bình thường, không có ai đứng giữa để mở transaction mới. Lab B3: <code>inner()</code> có REQUIRES_NEW nhưng thấy transaction <code>viaThis</code>. (Đã đo.)</li>
+<li>CGLIB, vì Spring Boot bật <code>proxyTargetClass</code> theo mặc định. Với <code>proxy-target-class=false</code> thì là JDK proxy chỉ cài <code>PaymentPort</code>; lab B2: <code>getBean(PaymentService.class)</code> ném <code>NoSuchBeanDefinitionException</code>, nên điểm tiêm <code>@Autowired PaymentService</code> làm ứng dụng không khởi động. (Đã đo phần <code>getBean</code>; phần khởi động là suy luận từ cùng cơ chế tìm bean.)</li>
+<li>Proxy CGLIB được tạo không qua constructor (Objenesis), nên field của object proxy là <code>null</code>. Method thường bị override để chuyển sang bean thật, nơi field đã được tiêm. Method <code>final</code> không override được nên chạy trên chính proxy. Lab B2: <code>active:false,helper_null:true</code>. (Đã đo.)</li>
+<li>Tách sang bean khác (thêm class); tiêm proxy của chính mình (khó hiểu với người đọc); <code>AopContext.currentProxy()</code> với <code>exposeProxy</code> (phụ thuộc API Spring, quên cờ là lỗi). Ngoài ra còn <code>TransactionTemplate</code> và AspectJ weaving. Lab B3 đo ba cách đầu, đều cho transaction mới. (Đã đo.)</li>
+<li>Thứ tự giữa hai advisor cùng order là không xác định. Nếu retry nằm trong transaction, mọi lần thử dùng cùng transaction đã hỏng, nên thử lại không có tác dụng. Đặt <code>@Order(1)</code> cho aspect retry để nó bọc ngoài. (Theo tài liệu Spring; lab chưa đo.)</li>
+<li>Suy luận, chưa đo: với <code>proxy-target-class=false</code> và bean có interface, proxy là JDK proxy; tham chiếu kiểu class cài đặt không lấy được (như lab B2). Nếu có được tham chiếu thì đó là object thật, và lời gọi không đi qua proxy, nên không có transaction. JDK proxy chỉ chặn method của interface, mà method <code>protected</code> không thể nằm trong interface. (Suy luận.)</li>
+<li>Với proxy CGLIB (mặc định Spring Boot), Spring 6+ nhận <code>@Transactional</code> trên method package-private và <code>protected</code> khi được gọi từ bean khác. Lab B2: cả hai có transaction. Câu đúng cho Spring 5.x, sai cho Spring Boot 3+/4. (Đã đo trên Boot 4.2.1.)</li>
+<li>Suy luận, chưa đo đúng ca này: <code>inner()</code> chạy không có transaction nào, vì lời gọi qua <code>this</code> không đi qua proxy. REQUIRES_NEW chỉ có tác dụng khi proxy chặn được lời gọi. Ca gần nhất đã đo là <code>outside_tx_this_call_active=false</code> trong lab B3 (method không annotation gọi method <code>@Transactional</code> qua <code>this</code>). (Suy luận dựa trên ca đã đo.)</li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu bạn sai câu 6 hoặc 8, hãy vẽ lại đường đi của lời gọi: ai giữ tham chiếu nào, tham chiếu đó là proxy hay object thật. Mọi câu hỏi về AOP của Spring đều trả lời được bằng hình vẽ đó.</p>
+<h2 id="10-thu-tren-may">10. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/springboot/labs/run_lab.py --run --only B2,B3 --output artifacts/runs/t12-lab-&lt;ngày&gt;-r1 --docker-data D:/</code></pre>
+<p>Bài tập: thêm vào <code>ReportService</code> một method <code>private</code> có <code>@Transactional</code>, gọi nó từ một method <code>public</code>, rồi đoán kết quả trước khi chạy.</p>
+<div class="admonition note">
+<p class="admonition-title">Boot 2.7 / 3.x khác gì</p>
+<ul>
+<li><strong>Starter:</strong> Boot 2.7 và 3.x dùng <code>spring-boot-starter-aop</code>; Boot 4 đổi tên thành <code>spring-boot-starter-aspectj</code> (theo Spring Boot 4.0 Migration Guide).</li>
+<li><strong>Method không <code>public</code>:</strong> Spring 5.3 (Boot 2.7) bỏ qua <code>@Transactional</code> trên method <code>protected</code> và package-private. Spring 6.0 (Boot 3.0) bắt đầu nhận chúng với proxy CGLIB. Đã kiểm trên mã nguồn <code>ProxyTransactionManagementConfiguration</code> ở tag 6.0.0; lab chỉ chạy trên 7.1.1.</li>
+<li><strong>Tên class proxy:</strong> Spring 5.3 sinh <code>...$$EnhancerBySpringCGLIB$$...</code>; Spring 6+ sinh <code>...$$SpringCGLIB$$0</code>. Code nào so tên class để nhận diện proxy cần dùng <code>AopUtils.isAopProxy</code> thay thế.</li>
+<li><strong>Mặc định CGLIB</strong> của Spring Boot có từ Boot 2.0, nên không đổi khi nâng cấp từ 2.7.</li>
+</ul>
+</div>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-data">Spring Boot Data</a>: transaction, propagation và rollback rule, nơi proxy ở bài này làm việc nhiều nhất.</li>
+<li><a href="#doc-core">Spring Boot Core</a>: <code>AopAutoConfiguration</code> là một auto-configuration như mọi cái khác.</li>
+<li><span class="ext" title="Có trong repository: docs/java/patterns/structural.md">Patterns: Structural</span>: mẫu Proxy và Decorator trong Java thuần.</li>
+</ul>

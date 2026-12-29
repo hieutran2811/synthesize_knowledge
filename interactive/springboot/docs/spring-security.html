@@ -1,0 +1,512 @@
+<h1 id="spring-security-authentication-authorization">Spring Security – Authentication &amp; Authorization</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">glossary</a> · Đọc trước: <a href="#doc-web">Spring Boot Web</a>, <a href="#doc-spring-aop">Spring AOP</a> · Học tiếp: <a href="#doc-data">Spring Boot Data</a>, <a href="#doc-testing">Spring Boot Testing</a></p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người cấu hình đăng nhập, phân quyền hoặc JWT cho một ứng dụng Spring Boot. Người mới đọc mục 1–5 theo thứ tự. Người đã đi làm đọc mục 5 (quy tắc nào thắng), mục 6 (vì sao thiếu CSRF token lại ra 401) và mục 7–8 (method security, context ở thread khác).</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Vẽ filter chain mặc định và chỉ ra filter nào trả 401, filter nào trả 403.</li>
+<li>Viết quy tắc phân quyền đúng thứ tự, và đọc được vì sao một quy tắc "không ăn".</li>
+<li>Chọn đúng giữa session, JWT và opaque token, và biết khi nào được tắt CSRF.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://docs.spring.io/spring-security/reference/7.2/servlet/architecture.html" target="_blank" rel="noopener">Spring Security 7.2 – Architecture</a>, <a href="https://docs.spring.io/spring-security/reference/7.2/servlet/authentication/architecture.html" target="_blank" rel="noopener">Authentication architecture</a>, <a href="https://docs.spring.io/spring-security/reference/7.2/servlet/authorization/authorize-http-requests.html" target="_blank" rel="noopener">Authorize HTTP requests</a>, <a href="https://docs.spring.io/spring-security/reference/7.2/servlet/authorization/method-security.html" target="_blank" rel="noopener">Method security</a>, <a href="https://docs.spring.io/spring-security/reference/7.2/features/exploits/csrf.html" target="_blank" rel="noopener">CSRF</a>, <a href="https://docs.spring.io/spring-security/reference/7.2/features/authentication/password-storage.html" target="_blank" rel="noopener">Password storage</a>, <a href="https://docs.spring.io/spring-security/reference/7.2/servlet/integrations/concurrency.html" target="_blank" rel="noopener">Concurrency support</a>, <a href="https://docs.spring.io/spring-security/reference/7.2/servlet/integrations/cors.html" target="_blank" rel="noopener">CORS</a>, <a href="https://docs.spring.io/spring-security/reference/7.2/servlet/oauth2/resource-server/jwt.html" target="_blank" rel="noopener">OAuth 2.0 resource server – JWT</a>, <a href="https://docs.spring.io/spring-boot/4.2/reference/web/spring-security.html" target="_blank" rel="noopener">Spring Boot 4.2 – Spring Security</a>, <a href="https://spring.io/security/cve-2025-22228" target="_blank" rel="noopener">CVE-2025-22228</a>. Số đo: lab B10 trong <span class="ext" title="Có trong repository: docs/springboot/labs/run_lab.py">run_lab.py</span> (project <code>labs/webapp</code>), lần chạy <code>t12-lab-2026-12-28-r5</code>.</p>
+<hr />
+<h2 id="1-bao-mat-tra-loi-hai-cau-hoi">1. Bảo mật trả lời hai câu hỏi</h2>
+<ul>
+<li><strong>Xác thực (authentication):</strong> bạn là ai? Kết quả là một object <code>Authentication</code> chứa danh tính (principal) và các quyền (authority).</li>
+<li><strong>Phân quyền (authorization):</strong> bạn có được làm việc này không? Câu hỏi này chỉ có nghĩa sau khi đã biết bạn là ai, kể cả khi câu trả lời là "người lạ" (anonymous).</li>
+</ul>
+<p>Hai câu hỏi cho ra hai mã lỗi khác nhau, và client phản ứng khác nhau với mỗi mã:</p>
+<table>
+<thead>
+<tr>
+<th>Mã</th>
+<th>Nghĩa</th>
+<th>Client nên làm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401 Unauthorized</td>
+<td>Chưa xác thực, hoặc xác thực sai</td>
+<td>Đăng nhập lại, lấy token mới</td>
+</tr>
+<tr>
+<td>403 Forbidden</td>
+<td>Đã biết bạn là ai, nhưng bạn không có quyền</td>
+<td>Không thử lại; báo người dùng thiếu quyền</td>
+</tr>
+</tbody>
+</table>
+<p>Tên "Unauthorized" của 401 là tên lịch sử dễ gây nhầm; nghĩa thật của nó là "unauthenticated".</p>
+<h2 id="2-kien-truc-mot-chuoi-filter-ung-truoc-spring-mvc">2. Kiến trúc: một chuỗi filter đứng trước Spring MVC</h2>
+<p>Spring Security không nằm trong controller. Nó là một <strong>servlet filter</strong> đứng trước <code>DispatcherServlet</code> (chặng 3 trong <a href="#doc-web">bài Web</a>), nên chặn được cả URL không có controller nào.</p>
+<pre class="highlight"><code>Tomcat → DelegatingFilterProxy → FilterChainProxy → SecurityFilterChain (nhiều filter) → DispatcherServlet</code></pre>
+<ul>
+<li><code>DelegatingFilterProxy</code> là filter servlet chuẩn, chỉ chuyển việc sang một bean Spring.</li>
+<li><code>FilterChainProxy</code> giữ một hoặc nhiều <code>SecurityFilterChain</code>. Mỗi chain có một <code>RequestMatcher</code>; với mỗi request, <strong>chỉ chain đầu tiên khớp được dùng</strong>. Nhờ vậy <code>/api/**</code> có thể dùng JWT không trạng thái, còn <code>/admin/**</code> dùng form login có session.</li>
+<li>Mỗi <code>SecurityFilterChain</code> là một danh sách filter theo thứ tự cố định.</li>
+</ul>
+<p>Lab B10 in ra chain mà Spring Boot tạo khi bạn chưa cấu hình gì. Có <strong>16 filter</strong>, theo thứ tự này:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Filter</th>
+<th>Việc chính</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1–2</td>
+<td><code>DisableEncodeUrlFilter</code>, <code>WebAsyncManagerIntegrationFilter</code></td>
+<td>Không đưa session id vào URL; truyền context sang request async</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>SecurityContextHolderFilter</code></td>
+<td>Nạp <code>SecurityContext</code> (từ session nếu có) vào thread hiện tại</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>HeaderWriterFilter</code></td>
+<td>Thêm header bảo mật vào response</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong><code>CsrfFilter</code></strong></td>
+<td>Từ chối request thay đổi dữ liệu không có CSRF token</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>LogoutFilter</code></td>
+<td>Xử lý <code>/logout</code></td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>UsernamePasswordAuthenticationFilter</code></td>
+<td>Xử lý form login (<code>POST /login</code>)</td>
+</tr>
+<tr>
+<td>8–10</td>
+<td><code>DefaultResourcesFilter</code>, <code>DefaultLoginPageGeneratingFilter</code>, <code>DefaultLogoutPageGeneratingFilter</code></td>
+<td>Trang login và logout mặc định</td>
+</tr>
+<tr>
+<td>11</td>
+<td><strong><code>BasicAuthenticationFilter</code></strong></td>
+<td>Đọc header <code>Authorization: Basic ...</code></td>
+</tr>
+<tr>
+<td>12–13</td>
+<td><code>RequestCacheAwareFilter</code>, <code>SecurityContextHolderAwareRequestFilter</code></td>
+<td>Nhớ URL trước khi login; <code>request.isUserInRole</code></td>
+</tr>
+<tr>
+<td>14</td>
+<td><code>AnonymousAuthenticationFilter</code></td>
+<td>Chưa ai xác thực thì gắn danh tính "anonymous"</td>
+</tr>
+<tr>
+<td>15</td>
+<td><strong><code>ExceptionTranslationFilter</code></strong></td>
+<td>Bắt lỗi phân quyền, quyết định trả 401 (chưa xác thực) hay 403 (thiếu quyền)</td>
+</tr>
+<tr>
+<td>16</td>
+<td><strong><code>AuthorizationFilter</code></strong></td>
+<td>Áp quy tắc <code>authorizeHttpRequests</code></td>
+</tr>
+</tbody>
+</table>
+<p>Hai điều đáng nhớ từ thứ tự này. <code>CsrfFilter</code> (5) chạy <strong>trước</strong> mọi filter xác thực (7, 11), nên lúc nó từ chối thì request chưa có danh tính; mục 6 cho thấy hệ quả. Và quyết định 401 hay 403 nằm ở <code>ExceptionTranslationFilter</code>: chưa xác thực (kể cả anonymous) thì gọi <code>AuthenticationEntryPoint</code> (401, hoặc chuyển tới trang login), đã xác thực mà thiếu quyền thì gọi <code>AccessDeniedHandler</code> (403).</p>
+<p>Kết quả xác thực được giữ trong <code>SecurityContextHolder</code>, mặc định là một <code>ThreadLocal</code> (lab B10 in ra <code>ThreadLocalSecurityContextHolderStrategy</code>). Mọi code chạy trên cùng thread đọc được danh tính mà không cần truyền tham số. Mục 8 cho thấy cái giá của cách này.</p>
+<h2 id="3-spring-boot-cau-hinh-san-nhung-gi">3. Spring Boot cấu hình sẵn những gì</h2>
+<p>Thêm <code>spring-boot-starter-security</code> mà không viết gì thêm, lab B10 đo được:</p>
+<table>
+<thead>
+<tr>
+<th>Hành vi mặc định</th>
+<th>Số đo (B10, r5)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một người dùng tên <code>user</code>, mật khẩu ngẫu nhiên</td>
+<td><code>password_generated=true</code>, mật khẩu dài 36 ký tự (UUID), in ở mức WARN khi khởi động</td>
+</tr>
+<tr>
+<td>Mọi URL đều cần xác thực</td>
+<td><code>GET /hello</code> không đăng nhập → 401</td>
+</tr>
+<tr>
+<td>Có HTTP Basic</td>
+<td>Response 401 kèm <code>WWW-Authenticate: Basic realm="Realm"</code>; gửi đúng mật khẩu → 200</td>
+</tr>
+<tr>
+<td>Có form login và trang login sinh sẵn</td>
+<td>Filter 7–10 trong bảng mục 2</td>
+</tr>
+<tr>
+<td>CSRF bật</td>
+<td><code>POST /hello</code> có Basic đúng mật khẩu nhưng không có CSRF token → <strong>401</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Khi bạn khai báo bean <code>SecurityFilterChain</code> của riêng mình, chain mặc định biến mất. Khi khai báo <code>UserDetailsService</code> (hoặc cấu hình OAuth2), người dùng <code>user</code> sinh sẵn biến mất. Mật khẩu sinh sẵn chỉ để thử trên máy; nó đổi mỗi lần khởi động và nằm trong log.</p>
+<h2 id="4-xac-thuc-ai-kiem-mat-khau-mat-khau-luu-the-nao">4. Xác thực: ai kiểm mật khẩu, mật khẩu lưu thế nào</h2>
+<p>Filter xác thực (Basic, form, bearer token) không tự kiểm mật khẩu. Nó tạo một <code>Authentication</code> "chưa xác thực" rồi đưa cho <code>AuthenticationManager</code>. Cài đặt mặc định là <code>ProviderManager</code>, giữ một danh sách <code>AuthenticationProvider</code> và hỏi lần lượt. Với tên và mật khẩu, provider là <code>DaoAuthenticationProvider</code>: lấy người dùng từ <code>UserDetailsService</code>, rồi so mật khẩu bằng <code>PasswordEncoder</code>.</p>
+<p><strong>Không bao giờ lưu mật khẩu dạng có thể giải ngược.</strong> <code>PasswordEncoder</code> mặc định là <code>DelegatingPasswordEncoder</code>, lưu thuật toán ngay trong chuỗi hash để có thể đổi thuật toán sau này mà người dùng cũ vẫn đăng nhập được. Lab B10 đo:</p>
+<table>
+<thead>
+<tr>
+<th>Hành vi</th>
+<th>Số đo (B10, r5)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hash mới có tiền tố</td>
+<td><code>{bcrypt}$2a$10$...</code>: thuật toán BCrypt, cost 10</td>
+</tr>
+<tr>
+<td>Thời gian băm một mật khẩu</td>
+<td>46 ms (4 CPU giới hạn trong container)</td>
+</tr>
+<tr>
+<td>Băm cùng mật khẩu hai lần</td>
+<td>Ra hai chuỗi khác nhau (salt ngẫu nhiên), <code>matches</code> vẫn đúng</td>
+</tr>
+<tr>
+<td>Hash lưu không có tiền tố <code>{...}</code></td>
+<td><code>matches</code> ném <code>IllegalArgumentException</code></td>
+</tr>
+<tr>
+<td><code>{noop}pw</code></td>
+<td>Khớp với <code>pw</code>: mật khẩu dạng thô, chỉ dùng thử</td>
+</tr>
+<tr>
+<td>Mật khẩu dài 73 byte</td>
+<td><code>encode</code> ném <code>IllegalArgumentException: password cannot be more than 72 bytes</code></td>
+</tr>
+</tbody>
+</table>
+<p>46 ms là cố ý: kẻ trộm được bảng hash cũng phải tốn 46 ms cho mỗi lần đoán. Hệ quả cho bạn: <strong>mỗi request có Basic auth tốn 46 ms CPU chỉ để kiểm mật khẩu</strong>. Basic auth cho API gọi liên tục là lựa chọn đắt; dùng token (mục 9) để chỉ kiểm mật khẩu một lần lúc đăng nhập.</p>
+<p>Giới hạn 72 byte là của thuật toán BCrypt. Từ bản vá CVE-2025-22228 (Spring Security 6.4.4 và 6.3.8, mã nguồn <code>BCrypt.java</code>), Spring Security từ chối thay vì cắt bớt; 7.2 giữ hành vi đó. Các bản trước bản vá có lỗi: <code>matches</code> trả <code>true</code> cho mật khẩu dài hơn 72 ký tự miễn là 72 ký tự đầu giống nhau (ảnh hưởng 6.4.0–6.4.3, 6.3.0–6.3.7 và các dòng cũ hơn, theo thông báo của Spring). Tiếng Việt có dấu tốn 2–3 byte mỗi ký tự trong UTF-8, nên 72 byte có thể chỉ là khoảng 30 ký tự.</p>
+<h2 id="5-phan-quyen-theo-url-quy-tac-au-tien-khop-se-thang">5. Phân quyền theo URL: quy tắc đầu tiên khớp sẽ thắng</h2>
+<p><code>authorizeHttpRequests</code> là một danh sách quy tắc, được xét <strong>từ trên xuống, dừng ở quy tắc đầu tiên khớp</strong>. Lab B10 thử hai thứ tự cho cùng hai quy tắc:</p>
+<pre class="highlight"><code class="language-java">// BroadFirst: quy tắc rộng đứng trước
+.requestMatchers("/admin/**").hasRole("ADMIN")
+.requestMatchers("/admin/public").permitAll()      // không bao giờ tới được
+.anyRequest().authenticated()
+
+// SpecificFirst: quy tắc hẹp đứng trước
+.requestMatchers("/admin/public").permitAll()
+.requestMatchers("/admin/**").hasRole("ADMIN")
+.anyRequest().authenticated()</code></pre>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>BroadFirst</th>
+<th>SpecificFirst</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /admin/public</code>, không đăng nhập</td>
+<td><strong>401</strong></td>
+<td>200</td>
+</tr>
+<tr>
+<td><code>GET /admin/public</code>, người dùng thường</td>
+<td><strong>403</strong></td>
+<td>200</td>
+</tr>
+<tr>
+<td><code>GET /admin</code>, không đăng nhập</td>
+<td>401</td>
+<td>401</td>
+</tr>
+<tr>
+<td><code>GET /admin</code>, <code>alice</code> (<code>roles("ADMIN")</code>)</td>
+<td>200</td>
+<td>200</td>
+</tr>
+<tr>
+<td><code>GET /admin</code>, <code>bob</code> (<code>authorities("ADMIN")</code>)</td>
+<td><strong>403</strong></td>
+<td><strong>403</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Spring Security không báo lỗi gì cho thứ tự BroadFirst; quy tắc thứ hai chỉ đơn giản là không bao giờ được xét. Ngoại lệ duy nhất được chặn: viết <code>requestMatchers</code> <strong>sau</strong> <code>anyRequest()</code> làm ứng dụng không khởi động, với lỗi <code>Can't configure requestMatchers after anyRequest</code> (đã đo).</p>
+<p>Dòng cuối của bảng là bẫy thứ hai. <code>hasRole("ADMIN")</code> thực chất kiểm authority <code>ROLE_ADMIN</code>. <code>roles("ADMIN")</code> tự thêm tiền tố <code>ROLE_</code>, còn <code>authorities("ADMIN")</code> thì không, nên <code>bob</code> có authority <code>ADMIN</code> mà vẫn bị 403. Khi quyền lấy từ database hay từ claim của JWT, hãy thống nhất: hoặc lưu có tiền tố và dùng <code>hasRole</code>, hoặc lưu không tiền tố và dùng <code>hasAuthority</code>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>"Quy tắc cụ thể hơn sẽ thắng" là sai. Spring Security không so độ cụ thể của mẫu URL; nó chỉ đi từ trên xuống. Luôn viết quy tắc hẹp trước, rộng sau, và kết thúc bằng <code>anyRequest()</code>. Viết test cho từng quy tắc quan trọng (bài <a href="#doc-testing">Testing</a>).</p>
+</div>
+<h2 id="6-csrf-va-vi-sao-thieu-token-lai-ra-401">6. CSRF, và vì sao thiếu token lại ra 401</h2>
+<p><strong>CSRF (cross-site request forgery):</strong> trang độc hại khiến trình duyệt của nạn nhân gửi request tới trang của bạn. Trình duyệt tự gửi kèm cookie phiên, nên request trông như của chính nạn nhân. Phòng thủ: yêu cầu một token mà trang độc hại không đọc được, gửi kèm mọi request thay đổi dữ liệu (<code>POST</code>, <code>PUT</code>, <code>PATCH</code>, <code>DELETE</code>).</p>
+<p>Khi nào cần: tài liệu Spring Security khuyên <strong>bật CSRF cho mọi request mà trình duyệt của người dùng có thể gửi</strong>. Dịch vụ chỉ phục vụ client không phải trình duyệt, xác thực bằng header (<code>Authorization: Bearer ...</code>) chứ không bằng cookie, thì có thể tắt. Nếu API dùng cookie để xác thực thì vẫn cần CSRF, dù client là JavaScript.</p>
+<p>Lab B10 cho thấy một hành vi gây hiểu nhầm:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th><code>POST /hello</code>, Basic đúng mật khẩu, không có CSRF token</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mặc định của Boot</td>
+<td><strong>401</strong></td>
+</tr>
+<tr>
+<td>Chain tự viết, có <code>httpBasic</code>, CSRF bật</td>
+<td><strong>401</strong></td>
+</tr>
+<tr>
+<td>Như trên, thêm <code>.requestMatchers("/error").permitAll()</code></td>
+<td><strong>403</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Lỗi CSRF đúng ra là 403. Nó thành 401 vì hai cơ chế cộng lại:</p>
+<ol>
+<li><code>CsrfFilter</code> chạy trước <code>BasicAuthenticationFilter</code> (mục 2), nên khi nó từ chối, request <strong>chưa</strong> được xác thực. Nó gọi <code>AccessDeniedHandler</code>, handler này gọi <code>sendError(403)</code>.</li>
+<li><code>sendError</code> khiến Tomcat chuyển request nội bộ sang <code>/error</code> (dispatch kiểu <code>ERROR</code>). Từ Spring Security 6, <code>AuthorizationFilter</code> <strong>phân quyền cả các dispatch nội bộ</strong>. Request lúc này vẫn là anonymous, mà <code>/error</code> cần xác thực, nên kết quả là 401.</li>
+</ol>
+<p>Khi <code>/error</code> được mở, dispatch thứ hai đi qua và client nhận đúng 403. Thứ tự filter và ba mã trạng thái là số đo; chuỗi sự kiện ở giữa là suy luận từ thứ tự đó và từ mục "All dispatches are authorized" trong tài liệu Spring Security. Cách sửa tài liệu gợi ý: <code>.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()</code> hoặc mở <code>/error</code>. Lỗi <code>/admin</code> của <code>bob</code> vẫn ra đúng 403 vì <code>bob</code> đã được xác thực ở dispatch đầu, và context đó được giữ sang dispatch <code>ERROR</code>.</p>
+<p>Hệ quả thực tế: client nhận 401 sẽ tưởng sai mật khẩu và đi lấy token mới, trong khi nguyên nhân là thiếu CSRF token.</p>
+<h2 id="7-phan-quyen-theo-method-preauthorize">7. Phân quyền theo method: <code>@PreAuthorize</code></h2>
+<p>Ngoài quy tắc URL, bạn có thể đặt quyền ngay trên method service: <code>@PreAuthorize("hasRole('ADMIN')")</code>. Cơ chế là proxy AOP (bài <a href="#doc-spring-aop">Spring AOP</a>), nên nó có đủ các giới hạn của proxy. Lab B10 gọi một method <code>@PreAuthorize("hasRole('ADMIN')")</code> với người dùng chỉ có <code>ROLE_USER</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Gọi trực tiếp</th>
+<th>Gọi qua <code>this</code> từ method khác cùng class</th>
+<th>Không có <code>Authentication</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không có <code>@EnableMethodSecurity</code></td>
+<td><strong>Chạy bình thường</strong></td>
+<td>Chạy</td>
+<td>Chạy</td>
+</tr>
+<tr>
+<td>Có <code>@EnableMethodSecurity</code></td>
+<td><code>AuthorizationDeniedException</code></td>
+<td><strong>Chạy bình thường</strong></td>
+<td><code>AuthenticationCredentialsNotFoundException</code></td>
+</tr>
+</tbody>
+</table>
+<p>Hai bẫy, đều đã đo. Thiếu <code>@EnableMethodSecurity</code> thì annotation bị bỏ qua hoàn toàn, không cảnh báo (bean không được bọc proxy, lab in <code>proxy=plain</code>). Và gọi qua <code>this</code> thì đi vòng qua proxy, nên kiểm tra quyền không chạy. Vì vậy đừng dựa vào <code>@PreAuthorize</code> làm lớp bảo vệ duy nhất; quy tắc URL vẫn là hàng rào đầu tiên.</p>
+<h2 id="8-securitycontext-khong-tu-i-sang-thread-khac">8. <code>SecurityContext</code> không tự đi sang thread khác</h2>
+<p>Vì context nằm trong <code>ThreadLocal</code>, code chạy ở thread khác không thấy danh tính. Lab B10 đặt người dùng <code>alice</code> ở thread chính rồi đọc lại ở nơi khác:</p>
+<table>
+<thead>
+<tr>
+<th>Nơi đọc</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thread chính</td>
+<td><code>alice</code></td>
+</tr>
+<tr>
+<td><code>new Thread(...)</code></td>
+<td><code>null</code></td>
+</tr>
+<tr>
+<td>Thread pool thường (<code>Executors.newFixedThreadPool</code>)</td>
+<td><code>null</code></td>
+</tr>
+<tr>
+<td>Cùng pool đó, bọc trong <code>DelegatingSecurityContextExecutor</code></td>
+<td><code>alice</code></td>
+</tr>
+</tbody>
+</table>
+<p>Hệ quả: một method <code>@Async</code> hay một tác vụ đưa vào executor thì không biết ai đang gọi, và <code>@PreAuthorize</code> trong đó coi như chưa đăng nhập. Cách sửa: bọc executor bằng <code>DelegatingSecurityContextExecutor</code> (hoặc phiên bản cho <code>ExecutorService</code>, <code>TaskExecutor</code>), hoặc truyền danh tính thành tham số tường minh. Có chiến lược <code>MODE_INHERITABLETHREADLOCAL</code> cho thread con, nhưng nó không áp cho thread pool, vì thread trong pool được tạo một lần rồi dùng lại cho nhiều người dùng.</p>
+<h2 id="9-session-jwt-hay-opaque-token">9. Session, JWT hay opaque token</h2>
+<p>Sau khi đăng nhập, mỗi request tiếp theo phải chứng minh lại danh tính. Ba cách:</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Lưu trạng thái ở đâu</th>
+<th>Thu hồi (đăng xuất, khóa tài khoản)</th>
+<th>Phù hợp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Session + cookie</td>
+<td>Server (bộ nhớ, Redis)</td>
+<td>Tức thì: xóa session</td>
+<td>Ứng dụng web phục vụ trình duyệt; cần CSRF</td>
+</tr>
+<tr>
+<td>JWT (token tự chứa)</td>
+<td>Trong token, có chữ ký</td>
+<td><strong>Khó:</strong> token còn hạn thì vẫn dùng được, trừ khi kiểm thêm danh sách thu hồi</td>
+<td>API giữa các dịch vụ, nhiều instance, không muốn tra cứu mỗi request</td>
+</tr>
+<tr>
+<td>Opaque token</td>
+<td>Máy chủ cấp token</td>
+<td>Tức thì: máy chủ đánh dấu token hết hiệu lực</td>
+<td>Khi thu hồi tức thì quan trọng hơn chi phí tra cứu</td>
+</tr>
+</tbody>
+</table>
+<p>Với JWT, ứng dụng của bạn thường là <strong>resource server</strong>: chỉ kiểm chữ ký và hạn của token do một máy chủ xác thực (authorization server) cấp. Spring Boot cấu hình sẵn khi có starter <code>spring-boot-starter-security-oauth2-resource-server</code> (tên ở Boot 4) và thuộc tính <code>spring.security.oauth2.resourceserver.jwt.issuer-uri</code>: nó tải khóa công khai của máy chủ xác thực và kiểm mọi request có <code>Authorization: Bearer</code>. Đừng tự viết filter kiểm JWT; filter tự viết hay quên kiểm thuật toán, hạn hoặc <code>audience</code>. Theo mặc định, claim <code>scope</code> thành authority có tiền tố <code>SCOPE_</code>, nên lại gặp bẫy tiền tố ở mục 5. Lab chưa đo phần JWT; nội dung mục này theo tài liệu Spring Security.</p>
+<p>Đặt hạn JWT ngắn (vài phút) kèm refresh token là cách cân bằng phổ biến: token bị lộ chỉ dùng được trong thời gian ngắn, còn refresh token thì lưu và thu hồi được ở server.</p>
+<h2 id="10-cors-va-header-bao-mat">10. CORS và header bảo mật</h2>
+<p><strong>CORS</strong> quyết định trang ở domain khác có được gọi API của bạn bằng JavaScript không. Trình duyệt gửi request "preflight" (<code>OPTIONS</code>) trước, <strong>không kèm cookie hay header xác thực</strong>. Nếu Spring Security chặn request đó vì chưa xác thực, CORS hỏng. Vì vậy cấu hình CORS trong Spring Security (<code>http.cors(...)</code> cùng một bean <code>CorsConfigurationSource</code>) để nó xử lý preflight trước khi xác thực, như tài liệu Spring Security yêu cầu. Liệt kê domain cụ thể; <code>allowedOrigins("*")</code> không dùng được cùng <code>allowCredentials(true)</code>.</p>
+<p><code>HeaderWriterFilter</code> thêm các header bảo mật mặc định như chống đoán kiểu nội dung, chống nhúng trang vào frame, không cache response có dữ liệu, và HSTS khi chạy HTTPS. Lab chưa kiểm danh sách header; xem mục Headers trong tài liệu Spring Security trước khi đổi.</p>
+<h2 id="11-vi-sao-thiet-ke-nhu-vay">11. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Thiết kế</th>
+<th>Vì sao</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bảo mật là filter, không nằm trong MVC</td>
+<td>Chặn được mọi URL, kể cả không có controller, file tĩnh, <code>/error</code></td>
+<td>Lỗi xảy ra trước khi <code>@ControllerAdvice</code> thấy request</td>
+</tr>
+<tr>
+<td>Mặc định chặn mọi thứ</td>
+<td>An toàn khi quên cấu hình</td>
+<td>Lần đầu thêm starter, mọi endpoint ra 401</td>
+</tr>
+<tr>
+<td>Quy tắc đầu tiên khớp thắng</td>
+<td>Đơn giản, dự đoán được</td>
+<td>Sai thứ tự là quy tắc im lặng không chạy</td>
+</tr>
+<tr>
+<td>Phân quyền cả dispatch <code>ERROR</code>, <code>FORWARD</code></td>
+<td>Không để lọt dữ liệu qua đường chuyển tiếp nội bộ</td>
+<td>Lỗi CSRF hiện thành 401 (mục 6)</td>
+</tr>
+<tr>
+<td><code>SecurityContext</code> trong <code>ThreadLocal</code></td>
+<td>Không phải truyền danh tính qua mọi tầng</td>
+<td>Mất danh tính ở thread khác (mục 8)</td>
+</tr>
+<tr>
+<td>BCrypt chậm có chủ đích</td>
+<td>Đoán mật khẩu từ bảng hash bị lộ rất tốn kém</td>
+<td>46 ms CPU mỗi lần kiểm (mục 4)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-bang-chan-oan">12. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nghi phạm</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mọi endpoint ra 401 sau khi thêm starter</td>
+<td>Cấu hình mặc định của Boot</td>
+<td>Khai báo <code>SecurityFilterChain</code> của bạn</td>
+</tr>
+<tr>
+<td><code>permitAll</code> cho một URL nhưng vẫn 401/403</td>
+<td>Có quy tắc rộng hơn đứng trước</td>
+<td>Đọc thứ tự <code>requestMatchers</code> từ trên xuống</td>
+</tr>
+<tr>
+<td><code>POST</code> ra 401 dù mật khẩu đúng</td>
+<td>Thiếu CSRF token, và <code>/error</code> chưa được mở</td>
+<td>Mở <code>/error</code> để thấy 403 thật; thêm token hoặc tắt CSRF nếu là API không dùng cookie</td>
+</tr>
+<tr>
+<td>Người dùng có quyền <code>ADMIN</code> vẫn 403 với <code>hasRole("ADMIN")</code></td>
+<td>Thiếu tiền tố <code>ROLE_</code></td>
+<td>Log <code>authentication.getAuthorities()</code>; dùng <code>hasAuthority</code> hoặc thêm tiền tố</td>
+</tr>
+<tr>
+<td><code>@PreAuthorize</code> không chặn gì</td>
+<td>Thiếu <code>@EnableMethodSecurity</code>, hoặc gọi qua <code>this</code></td>
+<td>Kiểm tra bean có phải proxy (<code>AopUtils.isAopProxy</code>)</td>
+</tr>
+<tr>
+<td>Trong <code>@Async</code> không biết người dùng là ai</td>
+<td><code>SecurityContext</code> không sang thread khác</td>
+<td>Bọc executor bằng <code>DelegatingSecurityContextExecutor</code></td>
+</tr>
+<tr>
+<td>Preflight <code>OPTIONS</code> ra 401</td>
+<td>CORS không cấu hình trong Spring Security</td>
+<td><code>http.cors(...)</code></td>
+</tr>
+<tr>
+<td>Đăng nhập chậm, CPU cao khi nhiều request Basic</td>
+<td>BCrypt chạy mỗi request</td>
+<td>Chuyển sang session hoặc token</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-tu-kiem-tra-kieu-feynman">13. Tự kiểm tra kiểu Feynman</h2>
+<ol>
+<li>Giải thích bằng lời thường sự khác nhau giữa 401 và 403, và client nên phản ứng thế nào với mỗi mã.</li>
+<li>Vì sao <code>CsrfFilter</code> đứng trước các filter xác thực lại khiến lỗi CSRF hiện thành 401?</li>
+<li>Bạn viết <code>.requestMatchers("/api/**").authenticated()</code> rồi <code>.requestMatchers("/api/health").permitAll()</code>. <code>/api/health</code> không đăng nhập ra gì? Sửa thế nào?</li>
+<li>Một method <code>@PreAuthorize</code> gọi từ controller thì bị chặn, nhưng gọi từ một method khác cùng service thì không. Vì sao?</li>
+<li>Tại sao BCrypt cố tình chậm, và điều đó ảnh hưởng thế nào nếu API dùng HTTP Basic cho mọi request?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> trong lab B10, thêm <code>.csrf(c -&gt; c.disable())</code> vào chain SpecificFirst. <code>POST /hello</code> của <code>carol</code> với Basic đúng mật khẩu ra mã gì?</li>
+<li><strong>Phát biểu sai:</strong> "JWT an toàn hơn session vì không lưu gì ở server." Sửa lại cho đúng.</li>
+<li><strong>Đổi một dữ kiện (chưa chạy trong lab):</strong> trong lab B10, thread pool được thay bằng một executor tạo virtual thread mỗi tác vụ (<code>Executors.newVirtualThreadPerTaskExecutor()</code>), không bọc gì. Tác vụ đọc <code>SecurityContext</code> thấy gì?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1, 2 → mục 1, 2, 6; câu 3 → mục 5; câu 4 → mục 7; câu 5 → mục 4; câu 6 → mục 6; câu 7 → mục 9; câu 8 → mục 8.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>401: hệ thống chưa biết bạn là ai, hoặc thông tin đăng nhập sai; client nên đăng nhập lại. 403: hệ thống biết bạn là ai nhưng bạn không có quyền; thử lại vô ích. Lab B10: không đăng nhập vào <code>/admin</code> ra 401, <code>carol</code> (chỉ <code>ROLE_USER</code>) ra 403. (Đã đo.)</li>
+<li>Lúc <code>CsrfFilter</code> từ chối, request chưa qua <code>BasicAuthenticationFilter</code> nên vẫn là anonymous. <code>sendError(403)</code> chuyển request sang <code>/error</code>, và dispatch đó lại bị phân quyền; anonymous vào <code>/error</code> cần xác thực thì ra 401. Lab B10: mở <code>/error</code> thì cùng request ra 403. (Ba mã đã đo; chuỗi sự kiện là suy luận từ thứ tự filter và tài liệu.)</li>
+<li>401, vì <code>/api/**</code> khớp trước và đòi xác thực; quy tắc <code>permitAll</code> không bao giờ được xét. Đổi thứ tự: <code>/api/health</code> trước, <code>/api/**</code> sau. Lab B10 đo đúng mẫu này với <code>/admin/public</code>. (Đã đo mẫu tương tự.)</li>
+<li><code>@PreAuthorize</code> chạy trong proxy AOP. Controller giữ tham chiếu tới proxy nên lời gọi đi qua kiểm tra quyền. Method trong cùng service gọi qua <code>this</code>, tức object thật, nên không qua proxy. Lab B10: <code>user_direct=AuthorizationDeniedException</code>, <code>user_via_this=secret</code>. (Đã đo.)</li>
+<li>Để kẻ có bảng hash bị lộ phải tốn nhiều thời gian cho mỗi lần đoán. Lab B10: 46 ms mỗi lần với cost 10 trên 4 CPU. Với Basic cho mọi request, mỗi request tốn từng ấy CPU chỉ để kiểm mật khẩu, nên 100 request mỗi giây ăn gần 5 giây CPU mỗi giây. (Số 46 ms đã đo; phép nhân là suy luận.)</li>
+<li>Suy luận, chưa đo: 200. Không còn <code>CsrfFilter</code>, request đi tới <code>BasicAuthenticationFilter</code>, xác thực thành công, và <code>/hello</code> chỉ cần <code>authenticated()</code>. (Suy luận.)</li>
+<li>JWT chỉ chuyển trạng thái từ server sang token. Cái giá là khó thu hồi: token bị lộ vẫn dùng được tới khi hết hạn, trừ khi server kiểm thêm danh sách thu hồi (tức lại có trạng thái). Mỗi cách có điểm mạnh riêng: session thu hồi tức thì, JWT không cần tra cứu mỗi request. (Theo mục 9; không đo.)</li>
+<li>Suy luận, chưa đo: <code>null</code>. Virtual thread vẫn là thread, có <code>ThreadLocal</code> riêng, và executor không tự sao chép context của thread tạo ra nó. Cần bọc bằng <code>DelegatingSecurityContextExecutor</code> như với pool thường. (Suy luận từ ca thread thường đã đo.)</li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 2 hoặc 6, hãy vẽ lại 16 filter ở mục 2 và đi theo request qua từng filter, ghi lại lúc nào request có danh tính.</p>
+<h2 id="14-thu-tren-may">14. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-&lt;ngày&gt;-r1 --only B10</code></pre>
+<p>Kết quả chính (r5): chain mặc định 16 filter với <code>CsrfFilter</code> đứng trước <code>BasicAuthenticationFilter</code>; BroadFirst trả 401 cho <code>/admin/public</code>, SpecificFirst trả 200; <code>bob</code> với <code>authorities("ADMIN")</code> bị 403; <code>@PreAuthorize</code> bị bỏ qua khi thiếu <code>@EnableMethodSecurity</code> và khi gọi qua <code>this</code>; <code>POST</code> thiếu CSRF ra 401, mở <code>/error</code> thì ra 403. Thử thêm: câu 6 ở mục 13.</p>
+<div class="admonition note">
+<p class="admonition-title">Boot 2.7 / 3.x khác gì</p>
+<ul>
+<li><strong>Boot 2.7 (Security 5.7/5.8):</strong> <code>WebSecurityConfigurerAdapter</code> đã deprecated, thay bằng bean <code>SecurityFilterChain</code>. Cách viết phổ biến là <code>authorizeRequests</code> với <code>antMatchers</code> và <code>@EnableGlobalMethodSecurity(prePostEnabled = true)</code>, nhưng <code>authorizeHttpRequests</code> (có từ Security 5.5) và <code>@EnableMethodSecurity</code> (từ 5.6) đã dùng được. Dispatch <code>ERROR</code> mặc định không bị phân quyền.</li>
+<li><strong>Boot 3.0 (Security 6.0):</strong> bỏ hẳn <code>WebSecurityConfigurerAdapter</code> và <code>antMatchers</code> (thay bằng <code>requestMatchers</code>); <code>authorizeRequests</code> và <code>@EnableGlobalMethodSecurity</code> vẫn còn nhưng bị đánh dấu deprecated, cách viết được khuyên là <code>authorizeHttpRequests</code> và <code>@EnableMethodSecurity</code> (với <code>prePostEnabled</code> bật sẵn); phân quyền mọi loại dispatch; lambda DSL là cách viết chính. Từ Security 6.3, method security từ chối bằng <code>AuthorizationDeniedException</code> (lớp con của <code>AccessDeniedException</code>).</li>
+<li><strong>Spring Security 6.4.0–6.4.3, 6.3.0–6.3.7 và các dòng cũ hơn:</strong> dính CVE-2025-22228 nếu dùng BCrypt; bản vá 6.4.4 và 6.3.8 (Boot 3.4.4 trở lên) bắt đầu từ chối mật khẩu trên 72 byte.</li>
+<li><strong>Boot 4 (Security 7):</strong> <code>authorizeRequests</code> bị gỡ từ Security 7.0 (<code>@EnableGlobalMethodSecurity</code> tới 7.2.1 vẫn còn, deprecated); starter OAuth2 đổi tên thành <code>spring-boot-starter-security-oauth2-*</code>; BCrypt vẫn từ chối mật khẩu trên 72 byte như từ bản vá 6.4.4 (lab B10 đo trên 7.2.1).</li>
+</ul>
+</div>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-data">Spring Boot Data</a>: transaction, pool kết nối, cache.</li>
+<li><a href="#doc-testing">Spring Boot Testing</a>: test quy tắc phân quyền bằng MockMvc.</li>
+<li><a href="#doc-spring-aop">Spring AOP</a>: vì sao <code>@PreAuthorize</code> có cùng giới hạn với <code>@Transactional</code>.</li>
+</ul>

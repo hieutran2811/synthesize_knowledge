@@ -1,0 +1,604 @@
+<h1 id="spring-boot-web-layer-rest-webflux-security-va-production">Spring Boot Web Layer – REST, WebFlux, Security và Production</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">glossary</a> · Đọc trước: <a href="#doc-core">Spring Boot Core</a>, <a href="#doc-spring-aop">Spring AOP</a>, <span class="ext" title="Có trong repository: docs/java/core/networking_http.md">HTTP client</span> · Học tiếp: <a href="#doc-spring-security">Spring Security</a>, <a href="#doc-data">Spring Boot Data</a></p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người viết REST API bằng Spring MVC. Người mới đọc mục 1–5 theo thứ tự. Người đã đi làm đọc mục 2 (thread pool của Tomcat), mục 4–5 (lỗi và validation trả gì cho client) và mục 6 (filter, interceptor, advice thấy exception lúc nào).</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Lần theo một request từ socket tới controller và chỉ ra chặng nào trả 400, 401, 404, 500.</li>
+<li>Tính được số request đồng thời Tomcat phục vụ được, và biết chuyện gì xảy ra khi bật virtual thread.</li>
+<li>Thiết kế error contract và validation để client nhận đúng mã lỗi, không lộ thông tin nội bộ.</li>
+</ol>
+<p><span id="nguon-chinh-thuc"></span>
+<strong>Nguồn:</strong> <a href="https://docs.spring.io/spring-boot/4.2/reference/web/servlet.html" target="_blank" rel="noopener">Spring Boot 4.2 – Servlet web applications</a>, <a href="https://docs.spring.io/spring-boot/4.2/appendix/application-properties/index.html" target="_blank" rel="noopener">Application properties</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/web/webmvc/mvc-servlet.html" target="_blank" rel="noopener">Spring Framework 7.1 – DispatcherServlet</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/web/webmvc/mvc-controller/ann-validation.html" target="_blank" rel="noopener">Validation</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/web/webmvc/mvc-ann-rest-exceptions.html" target="_blank" rel="noopener">Error responses</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/web/webmvc/mvc-servlet/handlermapping-interceptor.html" target="_blank" rel="noopener">Interception</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/web/webmvc-versioning.html" target="_blank" rel="noopener">API versioning</a>, <a href="https://tomcat.apache.org/tomcat-11.0-doc/config/http.html" target="_blank" rel="noopener">Tomcat 11 – HTTP connector</a>, <a href="https://www.rfc-editor.org/rfc/rfc9457" target="_blank" rel="noopener">RFC 9457 – Problem Details</a>. Số đo: lab B9 trong <span class="ext" title="Có trong repository: docs/springboot/labs/run_lab.py">run_lab.py</span> (project <code>labs/webapp</code>), lần chạy <code>t12-lab-2026-12-28-r5</code>.</p>
+<hr />
+<h2 id="1-mot-request-i-qua-nhung-au">1. Một request đi qua những đâu</h2>
+<p><span id="what-spring-boot-web-layer-la-gi"></span>
+<span id="why-vi-sao-phai-thiet-ke-web-layer-co-chu-ich"></span>
+<span id="components-request-lifecycle"></span></p>
+<p>Web layer là phần biến một request HTTP thành một lời gọi method Java, rồi biến kết quả (hoặc exception) thành response. Nó không chứa nghiệp vụ. Nhưng mọi quyết định ở đây (mã lỗi, định dạng lỗi, giới hạn đồng thời, timeout) là <strong>hợp đồng với client</strong>, và sửa hợp đồng sau khi đã có client thì rất đắt.</p>
+<p>Một request <code>POST /orders</code> đi qua các chặng sau. Cột cuối là thứ client nhận được nếu chặng đó từ chối:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Chặng</th>
+<th>Làm gì</th>
+<th>Từ chối thì client nhận</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Tomcat acceptor/poller</td>
+<td>Nhận kết nối TCP, đọc request khi có dữ liệu</td>
+<td>Kết nối bị từ chối hoặc treo, nếu đã quá <code>max-connections</code> và hàng đợi đầy</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Tomcat worker thread</td>
+<td>Lấy một thread trong pool để xử lý request</td>
+<td>Request phải chờ trong hàng đợi (mục 2)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Servlet filter chain</td>
+<td>Các <code>Filter</code>, gồm cả Spring Security (<code>FilterChainProxy</code>)</td>
+<td>401, 403 (xem <a href="#doc-spring-security">Spring Security</a>)</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>DispatcherServlet</code> → <code>HandlerMapping</code></td>
+<td>Tìm controller method khớp URL và HTTP method</td>
+<td>404, 405</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>HandlerInterceptor.preHandle</code></td>
+<td>Kiểm tra theo từng handler</td>
+<td>Tùy interceptor</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Argument resolver</td>
+<td>Đọc path, query, body; chuyển kiểu; validate</td>
+<td>400</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Controller method</td>
+<td>Gọi service</td>
+<td>Exception → mục 4</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Return value handler</td>
+<td>Chuyển object thành JSON bằng message converter (Jackson 3)</td>
+<td>406, 500</td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>afterCompletion</code>, filter trả về</td>
+<td>Dọn dẹp, ghi log</td>
+<td>Không đổi được response nữa nếu đã gửi</td>
+</tr>
+</tbody>
+</table>
+<p>Hai hệ quả quan trọng. Thứ nhất, mỗi chặng chỉ thấy những gì chặng trước để lọt qua: Spring Security từ chối ở chặng 3 thì controller advice ở chặng 7 không bao giờ thấy request. Thứ hai, mỗi chặng có cách xử lý lỗi riêng. Mục 4 và 6 cho thấy hệ quả này bằng số đo.</p>
+<h2 id="2-thread-pool-cua-tomcat-bao-nhieu-request-chay-cung-luc">2. Thread pool của Tomcat: bao nhiêu request chạy cùng lúc</h2>
+<p>Với Spring MVC trên Tomcat, <strong>mỗi request đang xử lý giữ một worker thread</strong> từ đầu đến cuối, kể cả lúc thread chỉ ngồi chờ database hay dịch vụ khác. Vì vậy số request xử lý đồng thời bị chặn bởi số thread. Lab B9 đọc cấu hình connector khi Spring Boot khởi động với giá trị mặc định:</p>
+<table>
+<thead>
+<tr>
+<th>Thuộc tính Boot</th>
+<th>Mặc định (B9, r5)</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>server.tomcat.threads.max</code></td>
+<td>200</td>
+<td>Số worker thread tối đa</td>
+</tr>
+<tr>
+<td><code>server.tomcat.threads.min-spare</code></td>
+<td>10</td>
+<td>Số thread giữ sẵn</td>
+</tr>
+<tr>
+<td><code>server.tomcat.accept-count</code></td>
+<td>100</td>
+<td>Hàng đợi kết nối của hệ điều hành khi không còn thread nhận</td>
+</tr>
+<tr>
+<td><code>server.tomcat.max-connections</code></td>
+<td>8192</td>
+<td>Số kết nối Tomcat giữ mở cùng lúc</td>
+</tr>
+<tr>
+<td>connection timeout</td>
+<td>60000 ms</td>
+<td>Chờ dòng request đầu tiên sau khi kết nối</td>
+</tr>
+</tbody>
+</table>
+<p>Lab B9 gửi <strong>16 request đồng thời</strong>, mỗi request ngủ 300 ms trong controller (giả lập một lời gọi chậm):</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Thời gian cho 16 request</th>
+<th>Số thread khác nhau</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mặc định (200 thread)</td>
+<td>361 ms</td>
+<td>16</td>
+</tr>
+<tr>
+<td><code>threads.max=4</code></td>
+<td>1208 ms (4 đợt × 300 ms)</td>
+<td>4</td>
+</tr>
+<tr>
+<td><code>threads.max=4</code> + <code>spring.threads.virtual.enabled=true</code></td>
+<td>304 ms</td>
+<td>16 virtual thread</td>
+</tr>
+</tbody>
+</table>
+<p>Hàng thứ hai là định luật Little: <strong>thông lượng tối đa ≈ số thread / thời gian xử lý mỗi request</strong>. Với 4 thread và 300 ms, tối đa khoảng 13 request mỗi giây; request thứ 5 trở đi xếp hàng. Với 200 thread và 300 ms là khoảng 660 request mỗi giây. Nếu endpoint chậm lên 3 giây vì database, con số rơi xuống 66 request mỗi giây cho <strong>toàn bộ</strong> ứng dụng, kể cả endpoint nhanh, vì endpoint nhanh cũng phải chờ thread.</p>
+<p>Hàng thứ ba cho thấy một điều tài liệu thuộc tính của Boot có ghi nhưng dễ bỏ qua: khi bật virtual thread, Tomcat dùng <code>VirtualThreadExecutor</code> và <strong><code>threads.max</code> không còn tác dụng</strong> (lab đọc ra <code>maxThreads=-1</code>). Mỗi request có virtual thread riêng.</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>Virtual thread không làm database nhanh hơn. Nó chỉ dời chỗ nghẽn: trước đây 200 thread Tomcat chặn bớt lưu lượng, giờ hàng nghìn request cùng lao vào pool kết nối, mà pool mặc định của HikariCP chỉ có <strong>10 kết nối</strong> (<a href="#doc-data">Spring Boot Data</a>, lab B11). Request phải chờ kết nối, và sau 30 giây (timeout mặc định) thì lỗi. Bật virtual thread thì phải đặt giới hạn đồng thời ở chỗ khác: bulkhead, semaphore, hay giới hạn ở gateway.</p>
+</div>
+<p>Chọn <code>threads.max</code> thế nào: đo thời gian xử lý thật (p95) và số request mỗi giây cần phục vụ, nhân lại để ra số thread cần, rồi kiểm tra pool kết nối và RAM theo cùng con số đó. Tăng thread mà không tăng pool kết nối chỉ làm request xếp hàng ở chỗ khác.</p>
+<h2 id="3-thiet-ke-rest-api">3. Thiết kế REST API</h2>
+<p><span id="how-thiet-ke-rest-api"></span>
+<span id="resource-method-va-status-code"></span>
+<span id="dto-pagination-va-entity-boundary"></span></p>
+<p>REST xoay quanh <strong>resource</strong> (danh từ, ví dụ <code>/orders/42</code>) và <strong>HTTP method</strong> (động từ có ngữ nghĩa chuẩn). Ngữ nghĩa chuẩn quan trọng vì proxy, cache và client thư viện đều dựa vào nó, ví dụ client tự retry <code>GET</code> và <code>PUT</code> nhưng không tự retry <code>POST</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Dùng cho</th>
+<th>Idempotent</th>
+<th>Mã thành công hay dùng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /orders/42</code></td>
+<td>Đọc</td>
+<td>Có</td>
+<td>200; 404 nếu không có</td>
+</tr>
+<tr>
+<td><code>POST /orders</code></td>
+<td>Tạo mới</td>
+<td>Không</td>
+<td>201 kèm header <code>Location</code></td>
+</tr>
+<tr>
+<td><code>PUT /orders/42</code></td>
+<td>Thay toàn bộ</td>
+<td>Có</td>
+<td>200 hoặc 204</td>
+</tr>
+<tr>
+<td><code>PATCH /orders/42</code></td>
+<td>Sửa một phần</td>
+<td>Tùy cách thiết kế</td>
+<td>200 hoặc 204</td>
+</tr>
+<tr>
+<td><code>DELETE /orders/42</code></td>
+<td>Xóa</td>
+<td>Có</td>
+<td>204</td>
+</tr>
+</tbody>
+</table>
+<p>Mã lỗi cũng là hợp đồng: 400 (request sai), 401 (chưa xác thực), 403 (đã xác thực nhưng không có quyền), 404, 409 (xung đột trạng thái, ví dụ đơn đã thanh toán), 422 (đúng cú pháp nhưng sai nghiệp vụ, nếu nhóm dùng), 429 (quá giới hạn), 500 (lỗi phía server). Client dựa vào mã để quyết định thử lại hay không: 5xx và 429 có thể thử lại, 4xx thì không.</p>
+<p><strong>Đừng trả entity JPA ra ngoài.</strong> Ba lý do: thêm một field vào entity là đổi hợp đồng API mà không ai để ý; serialize một quan hệ lazy sẽ chạy query ngoài ý muốn hoặc lỗi (mục open-in-view trong <a href="#doc-data">Spring Boot Data</a>); và nhận entity làm <code>@RequestBody</code> cho phép client gán cả những field không được phép (mass assignment). Dùng DTO (thường là <code>record</code>) cho cả request và response.</p>
+<p>Phân trang: <code>Page</code> đếm tổng số dòng bằng một câu <code>COUNT</code> riêng, còn <code>Slice</code> và keyset không đếm. Số đo và cách chọn nằm ở <span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span>.</p>
+<h2 id="4-loi-tra-ve-cho-client">4. Lỗi trả về cho client</h2>
+<p><span id="how-error-contract-voi-problemdetail"></span>
+<span id="business-exception-hierarchy"></span>
+<span id="success-wrapper-va-problemdetail"></span></p>
+<p>Khi controller ném exception, Spring MVC tìm một <code>HandlerExceptionResolver</code> xử lý được. Thứ tự gồm: method <code>@ExceptionHandler</code> (trong controller hoặc <code>@ControllerAdvice</code>), rồi resolver cho các exception chuẩn của Spring MVC, rồi <code>@ResponseStatus</code>. Nếu không resolver nào xử lý, exception đi ra servlet container, và Spring Boot chuyển request sang đường dẫn <code>/error</code> để dựng body lỗi.</p>
+<p>Lab B9 gọi các tình huống lỗi hay gặp với cấu hình mặc định và với <code>spring.mvc.problemdetails.enabled=true</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Tình huống</th>
+<th>Mặc định</th>
+<th>Bật ProblemDetail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thiếu <code>@RequestParam</code></td>
+<td>400, JSON <code>error,path,status,timestamp</code></td>
+<td>400, <code>application/problem+json</code>, <code>detail</code> nêu tên tham số</td>
+</tr>
+<tr>
+<td>Sai kiểu (<code>x=abc</code> cho <code>int</code>)</td>
+<td>400, JSON Boot</td>
+<td>400, problem+json, nêu tên tham số</td>
+</tr>
+<tr>
+<td>Body <code>@Valid</code> sai</td>
+<td>400, JSON Boot</td>
+<td>400, problem+json, <code>detail</code> = "Invalid request content."</td>
+</tr>
+<tr>
+<td>JSON hỏng</td>
+<td>400, JSON Boot</td>
+<td>400, problem+json</td>
+</tr>
+<tr>
+<td>Exception của ứng dụng (<code>IllegalStateException</code>)</td>
+<td>500, JSON Boot</td>
+<td><strong>500, vẫn JSON Boot</strong></td>
+</tr>
+<tr>
+<td>URL không tồn tại</td>
+<td>404, JSON Boot</td>
+<td>404, problem+json</td>
+</tr>
+<tr>
+<td>Exception có <code>@ExceptionHandler</code> riêng</td>
+<td>409, đúng như handler trả</td>
+<td>409, như cũ</td>
+</tr>
+</tbody>
+</table>
+<p>Ba điều rút ra từ bảng:</p>
+<ol>
+<li><strong>Body mặc định không có chi tiết.</strong> Boot chỉ trả <code>timestamp</code>, <code>status</code>, <code>error</code>, <code>path</code>. Lab kiểm: message của exception (giả lập chứa mật khẩu database) <strong>không</strong> xuất hiện trong body. Lý do là <code>spring.web.error.include-message</code>, <code>include-binding-errors</code>, <code>include-stacktrace</code> đều mặc định <code>never</code>. Đây là mặc định an toàn; đừng đổi sang <code>always</code> ở production.</li>
+<li><strong>ProblemDetail chỉ áp cho exception chuẩn của Spring MVC.</strong> Bật thuộc tính, Boot đăng ký một <code>ResponseEntityExceptionHandler</code> lo các exception như thiếu tham số, sai kiểu, body sai. Exception của chính ứng dụng vẫn đi đường <code>/error</code> và nhận body cũ. Muốn mọi lỗi cùng một định dạng, bạn phải tự viết handler.</li>
+<li><strong>Lỗi validation không liệt kê field nào sai,</strong> ở cả hai chế độ. Client cần biết field nào sai thì bạn phải tự đưa vào body.</li>
+</ol>
+<p>Một error contract đủ dùng cho hầu hết API: dùng định dạng RFC 9457 (<code>type</code>, <code>title</code>, <code>status</code>, <code>detail</code>, <code>instance</code>) cộng thêm một mã lỗi ổn định cho máy đọc và danh sách lỗi theo field:</p>
+<pre class="highlight"><code class="language-java">@RestControllerAdvice
+class ApiErrors extends ResponseEntityExceptionHandler {   // giữ phần xử lý exception chuẩn của Spring MVC
+
+    @ExceptionHandler(BusinessException.class)
+    ProblemDetail business(BusinessException e) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(e.status(), e.getMessage()); // message do bạn viết, an toàn để lộ
+        pd.setProperty("code", e.code());                   // ví dụ ORDER_ALREADY_PAID: client so sánh mã, không so sánh câu chữ
+        return pd;
+    }
+
+    @Override
+    protected ResponseEntity&lt;Object&gt; handleMethodArgumentNotValid(MethodArgumentNotValidException e,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ProblemDetail pd = e.getBody();
+        pd.setProperty("errors", e.getFieldErrors().stream()
+                .map(f -&gt; Map.of("field", f.getField(), "message", String.valueOf(f.getDefaultMessage()))).toList());
+        return ResponseEntity.status(status).body(pd);
+    }
+}</code></pre>
+<p>Exception nghiệp vụ nên có một lớp cha (<code>BusinessException</code> mang <code>status</code> và <code>code</code>), các lớp con theo tình huống (<code>OrderAlreadyPaid</code> → 409, <code>OrderNotFound</code> → 404). Exception còn lại (lỗi lập trình, lỗi hạ tầng) để rơi xuống 500 với body không có chi tiết, và ghi log đầy đủ ở server.</p>
+<p>Có nên bọc mọi response thành công trong <code>{"success": true, "data": ...}</code>? HTTP đã có mã trạng thái để báo thành công hay thất bại; lớp bọc thêm một nguồn sự thật thứ hai có thể mâu thuẫn với mã (200 kèm <code>success: false</code>). Chỉ dùng khi bị ràng buộc bởi client cũ.</p>
+<h2 id="5-validation-400-hay-500">5. Validation: 400 hay 500</h2>
+<p><span id="how-validation-ung-ranh-gioi"></span></p>
+<p>Spring MVC 7.1 có hai cơ chế validation, và lab B9 cho thấy chúng trả mã khác nhau:</p>
+<table>
+<thead>
+<tr>
+<th>Cách viết</th>
+<th>Cơ chế</th>
+<th>Exception</th>
+<th>Mã (B9, r5)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@Valid @RequestBody OrderReq req</code></td>
+<td>Bean Validation trên object</td>
+<td><code>MethodArgumentNotValidException</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>@RequestParam @Min(1) int n</code>, class <strong>không</strong> có <code>@Validated</code></td>
+<td>Method validation có sẵn của Spring MVC (từ 6.1)</td>
+<td><code>HandlerMethodValidationException</code></td>
+<td>400</td>
+</tr>
+<tr>
+<td>Như trên, nhưng class controller có <code>@Validated</code></td>
+<td>Method validation qua proxy AOP</td>
+<td><code>ConstraintViolationException</code></td>
+<td><strong>500</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Hàng cuối là bẫy thật. Trước Spring 6.1, muốn validate <code>@RequestParam</code> thì phải đặt <code>@Validated</code> lên class controller, nên rất nhiều code cũ có annotation này. Từ 6.1, nó làm validation chạy qua proxy AOP (bài <a href="#doc-spring-aop">Spring AOP</a>) thay vì cơ chế của Spring MVC. Exception ném ra không phải loại Spring MVC biết, nên rơi xuống 500. Tài liệu Spring Framework ghi rõ: muốn dùng cơ chế có sẵn thì <strong>bỏ <code>@Validated</code> ở mức class</strong> của controller. Spring Boot còn có thuộc tính <code>spring.validation.method.adapt-constraint-violations</code> (mặc định <code>false</code>) để chuyển <code>ConstraintViolation</code> sang dạng kết quả validation của Spring; lab chưa đo thuộc tính này.</p>
+<p>Validate ở đâu: kiểm định dạng (bắt buộc, độ dài, khoảng giá trị) ở web layer bằng annotation. Kiểm nghiệp vụ (tồn kho đủ không, đơn đã thanh toán chưa) ở service, vì nó cần dữ liệu và phải đúng dù được gọi từ REST, message hay job. Chi tiết về Bean Validation (nhóm, <code>@Valid</code> lồng nhau, <code>null</code> hợp lệ với <code>@Size</code>) nằm ở <span class="ext" title="Có trong repository: docs/java/core/bean_validation.md">Bean Validation</span>.</p>
+<h2 id="6-filter-interceptor-va-controlleradvice-ai-thay-exception">6. Filter, Interceptor và <code>@ControllerAdvice</code>: ai thấy exception</h2>
+<p><span id="how-filter-interceptor-va-controlleradvice"></span></p>
+<p>Ba công cụ nằm ở ba tầng khác nhau. Lab B9 gắn cả ba vào cùng một ứng dụng và ghi lại thứ tự chạy cho hai trường hợp:</p>
+<p><strong>Exception có <code>@ExceptionHandler</code> xử lý (409):</strong></p>
+<pre class="highlight"><code>filter.before &gt; interceptor.preHandle &gt; controller &gt; advice &gt; interceptor.afterCompletion:ex=null &gt; filter.after:status=409</code></pre>
+<p><strong>Exception không ai xử lý (500):</strong></p>
+<pre class="highlight"><code>filter.before &gt; interceptor.preHandle &gt; controller &gt; interceptor.afterCompletion:ex=UnhandledEx &gt; filter.exception:ServletException/UnhandledEx</code></pre>
+<p>Đọc kỹ hai dòng này:</p>
+<ul>
+<li>Khi advice đã xử lý, interceptor nhận <code>ex=null</code> và filter chỉ thấy mã 409. <strong>Đếm lỗi trong interceptor hay filter bằng tham số exception sẽ bỏ sót mọi lỗi đã được xử lý.</strong> Muốn đếm lỗi, đọc mã trạng thái, hoặc dùng metric <code>http.server.requests</code> có sẵn.</li>
+<li><code>postHandle</code> không chạy trong cả hai trường hợp, vì controller không trả về bình thường.</li>
+<li>Exception không ai xử lý đi ra filter dưới dạng <code>ServletException</code> bọc exception gốc.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Việc</th>
+<th>Đặt ở đâu</th>
+<th>Lý do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Xác thực, phân quyền</td>
+<td>Spring Security (filter)</td>
+<td>Phải chặn trước khi tới controller, kể cả URL không có controller</td>
+</tr>
+<tr>
+<td>Correlation id, MDC, đo thời gian toàn request</td>
+<td><code>Filter</code> (<code>OncePerRequestFilter</code>)</td>
+<td>Bao trọn cả security và lỗi 404</td>
+</tr>
+<tr>
+<td>Kiểm tra cần biết handler nào (annotation trên method)</td>
+<td><code>HandlerInterceptor</code></td>
+<td>Chỉ interceptor nhận được <code>handler</code></td>
+</tr>
+<tr>
+<td>Chuyển exception thành response</td>
+<td><code>@RestControllerAdvice</code></td>
+<td>Một chỗ cho mọi controller</td>
+</tr>
+<tr>
+<td>Việc xuyên ngang ở tầng service (transaction, retry)</td>
+<td>AOP</td>
+<td>Không phụ thuộc HTTP</td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-spring-mvc-hay-webflux">7. Spring MVC hay WebFlux</h2>
+<p><span id="how-spring-mvc-hay-webflux"></span>
+<span id="functional-endpoint-trong-webflux"></span></p>
+<p>WebFlux dùng một số ít thread event loop và không chặn thread khi chờ I/O, nên cần ít thread hơn cho cùng số kết nối. Cái giá: mọi thư viện trên đường đi phải non-blocking (driver R2DBC thay JDBC, <code>WebClient</code> thay <code>RestClient</code>), stack trace khó đọc, và context (transaction, security, MDC) phải truyền theo kiểu reactive. WebFlux còn có kiểu khai báo route bằng hàm (functional endpoint, <code>RouterFunction</code>) thay cho annotation.</p>
+<p>Từ Java 21, virtual thread cho Spring MVC phần lớn lợi ích về số thread mà vẫn giữ code tuần tự. Bài <span class="ext" title="Có trong repository: docs/java/core/reactive.md">Reactive</span> đo cùng một tải: 10.000 lần chờ 100 ms mất 241 ms với Reactor, 128 ms với virtual thread. Quy tắc chọn:</p>
+<table>
+<thead>
+<tr>
+<th>Tình huống</th>
+<th>Chọn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API CRUD, JDBC/JPA, nhóm quen code tuần tự</td>
+<td>Spring MVC (thêm virtual thread nếu nhiều I/O chờ)</td>
+</tr>
+<tr>
+<td>Streaming (SSE, WebSocket nhiều kết nối), gateway, backpressure</td>
+<td>WebFlux</td>
+</tr>
+<tr>
+<td>Đã có toàn bộ stack reactive (R2DBC, client reactive)</td>
+<td>WebFlux</td>
+</tr>
+</tbody>
+</table>
+<p>Không trộn: gọi code blocking (JDBC, <code>Thread.sleep</code>) trong WebFlux làm nghẽn event loop của cả ứng dụng.</p>
+<h2 id="8-goi-http-ra-ngoai">8. Gọi HTTP ra ngoài</h2>
+<p><span id="how-goi-http-bang-restclient-va-webclient"></span>
+<span id="restclient-synchronous"></span>
+<span id="webclient-reactivenon-blocking"></span>
+<span id="restclient-va-webclient"></span></p>
+<table>
+<thead>
+<tr>
+<th>Client</th>
+<th>Kiểu</th>
+<th>Trạng thái trong Spring Framework 7.1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RestClient</code></td>
+<td>Đồng bộ, API fluent</td>
+<td>Khuyến nghị cho Spring MVC</td>
+</tr>
+<tr>
+<td><code>WebClient</code></td>
+<td>Reactive</td>
+<td>Cho WebFlux hoặc khi cần gọi song song kiểu reactive</td>
+</tr>
+<tr>
+<td>HTTP interface (<code>@HttpExchange</code>)</td>
+<td>Khai báo interface, Spring sinh cài đặt</td>
+<td>Dùng trên <code>RestClient</code> hoặc <code>WebClient</code></td>
+</tr>
+<tr>
+<td><code>RestTemplate</code></td>
+<td>Đồng bộ, API cũ</td>
+<td>Deprecated, sẽ bị gỡ (xem <span class="ext" title="Có trong repository: docs/java/core/networking_http.md">HTTP client</span>)</td>
+</tr>
+</tbody>
+</table>
+<p>Ba quy tắc khi gọi dịch vụ khác: <strong>luôn đặt timeout</strong> (kết nối và đọc), vì thiếu timeout thì một dịch vụ chậm giữ worker thread của bạn mãi mãi (mục 2); <strong>dùng chung một client</strong> cho mỗi dịch vụ đích để tái sử dụng kết nối; và <strong>chỉ thử lại thao tác idempotent</strong>, có giới hạn số lần và có backoff. Số đo cho các quy tắc này (timeout mặc định của JDK HttpClient, chi phí tạo client mới) nằm ở bài <span class="ext" title="Có trong repository: docs/java/core/networking_http.md">HTTP client</span>; circuit breaker và retry nằm ở <span class="ext" title="Có trong repository: docs/java/patterns/patterns_enterprise.md">Enterprise patterns</span>.</p>
+<h2 id="9-nhung-viec-con-lai-cua-mot-api-production">9. Những việc còn lại của một API production</h2>
+<p><span id="how-api-versioning"></span>
+<span id="how-openapi-va-api-documentation"></span>
+<span id="how-rate-limiting"></span>
+<span id="rate-limit-va-proxy"></span>
+<span id="how-http-compression-http2-va-transport"></span></p>
+<ul>
+<li><strong>Version API.</strong> Spring Framework 7 có hỗ trợ version sẵn: cấu hình một chiến lược (header, query, path hay media type) rồi khai báo <code>version</code> trên mapping. Khi đã bật mà request không có version, framework trả 400, trừ khi bạn đặt version mặc định. Trước bản 7, nhóm thường tự làm bằng prefix <code>/v1/</code>. Dù cách nào, quy tắc vẫn là: chỉ tăng version khi phá hợp đồng (bỏ field, đổi nghĩa); thêm field mới thì không cần.</li>
+<li><strong>Tài liệu API.</strong> OpenAPI sinh từ code (thư viện springdoc) giữ tài liệu khớp code. Đưa file OpenAPI vào CI để phát hiện thay đổi phá hợp đồng. Thư viện này không thuộc Spring; kiểm tra phiên bản tương thích Boot 4 trước khi dùng.</li>
+<li><strong>Giới hạn tốc độ (rate limit).</strong> Spring không có sẵn. Đặt ở gateway hoặc reverse proxy nếu có; trong ứng dụng thì dùng thư viện token bucket, lưu trạng thái ở Redis nếu chạy nhiều instance. Trả 429 kèm <code>Retry-After</code>. Sau proxy, IP client nằm trong <code>X-Forwarded-For</code>; chỉ tin header này khi proxy là của bạn (thuộc tính <code>server.request.header.forwarded.strategy</code> trong Boot 4.2; tên cũ là <code>server.forward-headers-strategy</code>).</li>
+<li><strong>Nén và HTTP/2.</strong> <code>server.compression.enabled</code> mặc định <code>false</code>; bật thì chỉ nén response từ 2 KB trở lên với các kiểu text, JSON, XML. <code>server.http2.enabled</code> mặc định <code>false</code>. Nếu có reverse proxy đã làm hai việc này thì không cần bật ở ứng dụng.</li>
+</ul>
+<h2 id="10-jwt-cors-csrf-chuyen-sang-bai-spring-security">10. JWT, CORS, CSRF: chuyển sang bài Spring Security</h2>
+<p><span id="how-jwt-va-oauth-20-resource-server"></span>
+<span id="jwt-va-opaque-token"></span>
+<span id="how-cors-ung-voi-spring-security"></span>
+<span id="security"></span></p>
+<p>Xác thực bằng JWT, OAuth 2.0 resource server, CORS và CSRF đều chạy trong filter chain của Spring Security (chặng 3 ở mục 1). Chúng được giải thích cùng số đo ở bài <a href="#doc-spring-security">Spring Security</a>: vì sao thiếu CSRF token lại ra 401 chứ không phải 403, quy tắc nào thắng khi khai báo chồng nhau, và JWT khác opaque token ở chỗ thu hồi.</p>
+<h2 id="11-vi-sao-thiet-ke-nhu-vay">11. Vì sao thiết kế như vậy</h2>
+<p><span id="when-chon-cong-cu-nao"></span>
+<span id="compare-cac-lua-chon-de-nham"></span>
+<span id="trade-offs"></span></p>
+<table>
+<thead>
+<tr>
+<th>Thiết kế</th>
+<th>Vì sao</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một worker thread cho mỗi request</td>
+<td>Code tuần tự dễ viết, dễ debug, transaction và security gắn theo thread</td>
+<td>Số request đồng thời bị chặn bởi số thread (mục 2)</td>
+</tr>
+<tr>
+<td>Virtual thread bỏ qua <code>threads.max</code></td>
+<td>Virtual thread rẻ, giới hạn số lượng không còn ý nghĩa</td>
+<td>Mất "van" tự nhiên; phải giới hạn ở chỗ khác</td>
+</tr>
+<tr>
+<td>Body lỗi mặc định không có message</td>
+<td>Message exception hay chứa SQL, tên bảng, dữ liệu</td>
+<td>Client không biết sai gì nếu bạn không tự viết error contract</td>
+</tr>
+<tr>
+<td>ProblemDetail phải bật tay</td>
+<td>Giữ tương thích với client đang đọc body cũ</td>
+<td>Hai định dạng lỗi cùng tồn tại nếu bật nửa vời</td>
+</tr>
+<tr>
+<td>Validation có sẵn của MVC thay cho <code>@Validated</code></td>
+<td>Trả 400 đúng nghĩa, không cần proxy</td>
+<td>Code cũ có <code>@Validated</code> trên controller trả 500</td>
+</tr>
+<tr>
+<td>Filter ngoài Spring MVC, interceptor trong</td>
+<td>Filter bọc cả security và 404; interceptor biết handler</td>
+<td>Mỗi tầng thấy một phần sự thật về lỗi (mục 6)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-bang-chan-oan">12. Bảng chẩn đoán</h2>
+<p><span id="production-checklist-trien-khai"></span>
+<span id="api-contract"></span>
+<span id="resilience-va-outbound-http"></span>
+<span id="observability-va-test"></span></p>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nghi phạm</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mọi endpoint chậm cùng lúc, CPU thấp</td>
+<td>Hết worker thread vì một endpoint chờ I/O lâu</td>
+<td>Thread dump: nhiều thread <code>http-nio-*</code> cùng chờ một chỗ; metric <code>tomcat.threads.busy</code> (cần bật <code>server.tomcat.mbeanregistry.enabled</code>, mặc định <code>false</code>)</td>
+</tr>
+<tr>
+<td>Bật virtual thread xong lại timeout kết nối DB</td>
+<td>Pool HikariCP 10 kết nối bị hàng nghìn request tranh</td>
+<td>Metric <code>hikaricp.connections.pending</code>; lỗi <code>SQLTransientConnectionException</code></td>
+</tr>
+<tr>
+<td>Client nhận 500 khi tham số sai</td>
+<td><code>@Validated</code> trên class controller</td>
+<td>Tìm <code>@Validated</code> ở controller; exception trong log là <code>ConstraintViolationException</code></td>
+</tr>
+<tr>
+<td>Client nhận body lỗi không có chi tiết</td>
+<td>Mặc định <code>spring.web.error.include-*</code> = <code>never</code></td>
+<td>Viết <code>@RestControllerAdvice</code> với ProblemDetail (mục 4)</td>
+</tr>
+<tr>
+<td>Bật ProblemDetail nhưng lỗi 500 vẫn định dạng cũ</td>
+<td>ProblemDetail chỉ lo exception chuẩn của MVC</td>
+<td>Thêm handler cho exception của ứng dụng</td>
+</tr>
+<tr>
+<td>Đếm lỗi trong filter thấy ít hơn thực tế</td>
+<td>Exception đã được advice xử lý, filter không thấy</td>
+<td>Đếm theo mã trạng thái</td>
+</tr>
+<tr>
+<td><code>404</code> cho URL chắc chắn có controller</td>
+<td>Controller không được quét, hoặc sai HTTP method (405)</td>
+<td>Log mapping khi khởi động ở mức <code>DEBUG</code> cho <code>org.springframework.web</code></td>
+</tr>
+<tr>
+<td>Request treo khi gọi dịch vụ khác</td>
+<td>Thiếu read timeout</td>
+<td>Cấu hình client; thread dump thấy chờ <code>SocketInputStream.read</code></td>
+</tr>
+</tbody>
+</table>
+<p>Checklist trước khi lên production: error contract thống nhất và có test; không trả entity; mọi client HTTP có timeout; <code>threads.max</code> và pool kết nối được tính theo cùng một tải; có metric <code>http.server.requests</code> theo URI mẫu (không theo URI thật, để tránh bùng số chuỗi metric); có test cho mã lỗi của từng endpoint.</p>
+<h2 id="13-tu-kiem-tra-kieu-feynman">13. Tự kiểm tra kiểu Feynman</h2>
+<ol>
+<li>Giải thích bằng lời thường vì sao một endpoint chậm có thể làm chậm cả endpoint nhanh trong cùng ứng dụng Spring MVC.</li>
+<li>Ứng dụng có <code>threads.max=200</code>, mỗi request mất trung bình 50 ms. Thông lượng tối đa khoảng bao nhiêu? Nếu database chậm làm mỗi request mất 2 giây thì sao?</li>
+<li>Vì sao Spring Boot không đưa message của exception vào body lỗi theo mặc định?</li>
+<li>Bật <code>spring.mvc.problemdetails.enabled=true</code> rồi thì mọi lỗi đã theo RFC 9457 chưa? Lab B9 cho thấy gì?</li>
+<li>Một interceptor ghi log "lỗi" khi <code>afterCompletion</code> nhận exception khác <code>null</code>. Nó bỏ sót những lỗi nào?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> lab B9 với <code>threads.max=4</code> nhưng gửi 16 request tới endpoint ngủ 300 ms bằng virtual thread <strong>trong controller</strong> (controller tự tạo virtual thread rồi chờ nó). Thời gian tổng thay đổi thế nào so với 1208 ms?</li>
+<li><strong>Phát biểu sai:</strong> "Thêm <code>@Validated</code> lên class controller để chắc chắn <code>@Min</code> trên <code>@RequestParam</code> được kiểm." Sửa lại cho đúng với Spring Framework 7.1.</li>
+<li><strong>Đổi một dữ kiện (chưa chạy trong lab):</strong> trong lab B9, controller <code>/conflict</code> ném exception có <code>@ResponseStatus(HttpStatus.CONFLICT)</code> thay vì có <code>@ExceptionHandler</code>. Interceptor <code>afterCompletion</code> nhận <code>ex</code> là gì?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1, 2, 6 → mục 2; câu 3, 4 → mục 4; câu 5, 8 → mục 6; câu 7 → mục 5.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Mỗi request đang xử lý giữ một worker thread, kể cả lúc chỉ chờ. Endpoint chậm giữ thread lâu, nên khi nhiều request chậm tới cùng lúc, pool hết thread và request của endpoint nhanh cũng phải xếp hàng. Lab B9: 4 thread, 16 request 300 ms mất 1208 ms, tức 4 đợt. (Đã đo cơ chế xếp hàng.)</li>
+<li>Khoảng 200 / 0,05 = 4.000 request mỗi giây (giới hạn bởi thread; CPU có thể hết trước). Với 2 giây: 200 / 2 = 100 request mỗi giây. (Tính theo định luật Little; lab đo cùng quy luật ở quy mô nhỏ.)</li>
+<li>Message exception thường chứa thông tin nội bộ: câu SQL, tên bảng, đường dẫn file, có khi cả dữ liệu người dùng. <code>spring.web.error.include-message</code> mặc định <code>never</code>. Lab B9: message giả lập chứa mật khẩu không xuất hiện trong body ở cả hai chế độ. (Đã đo.)</li>
+<li>Chưa. ProblemDetail chỉ áp cho exception chuẩn của Spring MVC (thiếu tham số, sai kiểu, body sai, 404). Lab B9: <code>IllegalStateException</code> của ứng dụng vẫn trả JSON Boot với <code>error,path,status,timestamp</code>; controller có <code>@Validated</code> vẫn trả 500 dạng cũ. (Đã đo.)</li>
+<li>Mọi lỗi đã được <code>@ExceptionHandler</code> xử lý: khi đó <code>afterCompletion</code> nhận <code>ex=null</code>. Lab B9, ca <code>/conflict</code>: 409 nhưng <code>ex=null</code>. Nó chỉ thấy exception không ai xử lý. (Đã đo.)</li>
+<li>Suy luận, chưa đo: gần như không đổi, vẫn khoảng 1,2 giây. Worker thread của Tomcat vẫn bị giữ trong lúc controller chờ virtual thread con, nên vẫn chỉ 4 request chạy cùng lúc. Cái cần là Tomcat chạy request trên virtual thread (<code>spring.threads.virtual.enabled</code>), không phải controller tự tạo. (Suy luận.)</li>
+<li>Từ Spring Framework 6.1, constraint đặt thẳng lên tham số được Spring MVC tự kiểm và trả 400 (<code>HandlerMethodValidationException</code>). Thêm <code>@Validated</code> ở class làm validation chạy qua proxy AOP và ném <code>ConstraintViolationException</code>, thành 500. Lab B9: <code>/qty?n=0</code> → 400, <code>/vqty?n=0</code> (class có <code>@Validated</code>) → 500. Câu đúng cho Spring 5.x/6.0. (Đã đo trên 7.1.1.)</li>
+<li>Suy luận, chưa đo: <code>@ResponseStatus</code> cũng được một <code>HandlerExceptionResolver</code> (<code>ResponseStatusExceptionResolver</code>) xử lý, nên <code>afterCompletion</code> nhận <code>ex=null</code> giống ca có <code>@ExceptionHandler</code>, và filter thấy mã 409. Khác biệt: resolver này gọi <code>sendError</code>, nên body do đường <code>/error</code> của Boot dựng. (Suy luận từ thứ tự resolver.)</li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 6 hoặc 8, hãy vẽ lại bảng chặng ở mục 1 và đánh dấu: thread nào bị giữ ở chặng nào, và exception dừng lại ở chặng nào.</p>
+<h2 id="14-thu-tren-may">14. Thử trên máy</h2>
+<p>Lab B9 nằm trong project <code>labs/webapp</code>, chạy bằng runner chung:</p>
+<pre class="highlight"><code class="language-bash">python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-&lt;ngày&gt;-r1 --only B9</code></pre>
+<p>Kết quả chính (r5): 16 request 300 ms mất 361 ms với mặc định, 1208 ms với 4 thread, 304 ms khi bật virtual thread dù vẫn đặt 4 thread; body lỗi mặc định chỉ có <code>error,path,status,timestamp</code>; <code>@Validated</code> trên class đổi 400 thành 500. Thử thêm: đổi <code>threads.max</code> thành 8 và dự đoán thời gian trước khi chạy (nên ra khoảng 600 ms).</p>
+<div class="admonition note">
+<p class="admonition-title">Boot 2.7 / 3.x khác gì</p>
+<ul>
+<li><strong>Boot 2.7:</strong> <code>javax.servlet</code>, <code>javax.validation</code>; chưa có <code>ProblemDetail</code>. <code>@Validated</code> trên controller là cách duy nhất để kiểm <code>@RequestParam</code>.</li>
+<li><strong>Boot 3.0 (Spring 6.0):</strong> chuyển sang <code>jakarta.*</code>; thêm <code>ProblemDetail</code> và <code>spring.mvc.problemdetails.enabled</code>. Spring Security 6 bắt đầu phân quyền cả dispatch <code>ERROR</code>.</li>
+<li><strong>Boot 3.2 (Spring 6.1):</strong> method validation có sẵn trong Spring MVC (mục 5); virtual thread qua <code>spring.threads.virtual.enabled</code>; thêm <code>RestClient</code>.</li>
+<li><strong>Boot 4 (Spring 7):</strong> starter đổi tên <code>spring-boot-starter-web</code> → <code>spring-boot-starter-webmvc</code>; nhóm <code>server.error.*</code> đổi thành <code>spring.web.error.*</code>, <code>server.forward-headers-strategy</code> thành <code>server.request.header.forwarded.strategy</code> (tên ở 4.2); Jackson 3; hỗ trợ version API sẵn có; <code>RestTemplate</code> bị deprecated ở 7.1.</li>
+</ul>
+</div>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<ul>
+<li><a href="#doc-spring-security">Spring Security</a>: filter chain, quy tắc phân quyền, CSRF, JWT.</li>
+<li><a href="#doc-data">Spring Boot Data</a>: pool kết nối, transaction, open-in-view.</li>
+<li><span class="ext" title="Có trong repository: docs/java/core/networking_http.md">HTTP client</span>: timeout và tái sử dụng kết nối khi gọi dịch vụ khác.</li>
+</ul>

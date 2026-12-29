@@ -173,5 +173,10 @@ class JavaCourseTests(CourseChecks, unittest.TestCase):
     chapters = 8
 
 
+class SpringBootCourseTests(CourseChecks, unittest.TestCase):
+    topic = "springboot"
+    chapters = 8
+
+
 if __name__ == "__main__":
     unittest.main()

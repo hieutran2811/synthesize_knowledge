@@ -1,0 +1,148 @@
+{
+ "review": "T12_springboot r2 final",
+ "verdict": "accepted_docs",
+ "accepted_manifest": "artifacts/reviews/T12_springboot/2026-12-29-r2/manifest.json",
+ "changes_after_acceptance": "All five P2 findings fixed: F-01 prerequisites with short definitions added to chapters 4, 5, 7, 8 (JPA persistence context and lazy loading; Kafka partition, offset, consumer group; JUnit/Mockito and Docker; Kubernetes pods, probes, SIGTERM, Prometheus series); F-02 c3 step 6 marks the /error chain as inferred, c5 lede says embedded broker and the after-commit crash note is marked unmeasured, c7 step 6 attributes the collation to Microsoft docs; F-03 c2 drawing names PooledDataSourceConfiguration; F-04 c3 marks admin/user as measured (403 in r5), c7 states that the model treats every '+ @MockitoBean' class as the same set of mocks; F-05 SpringBootCourseTests moved above the __main__ block.",
+ "files": [
+  {
+   "path": "interactive/engine/app.js",
+   "sha256": "32d1a67c77b67d94a2629a4cd75c8f1df00d1568ab6b721d03d07d73701e2803",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/chapters/c1-container.js",
+   "sha256": "9ccc3f35f084d9359bc2cf72ae093c13a054af23900ee0116b68e960a3e5af20",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/chapters/c2-config.js",
+   "sha256": "73bfe84f11ec237119f0b222835da02da249c896314c679b43927ab567358ab4",
+   "changed_after_acceptance": true
+  },
+  {
+   "path": "interactive/springboot/chapters/c3-web.js",
+   "sha256": "f8265d81dc407f68199f90f4da83f975010d98a805e78dcb6b76738b44af4c59",
+   "changed_after_acceptance": true
+  },
+  {
+   "path": "interactive/springboot/chapters/c4-data.js",
+   "sha256": "1a2f737e068037a57194238e661ede4583aa5ad496e8524d15ca3ec3a5423de9",
+   "changed_after_acceptance": true
+  },
+  {
+   "path": "interactive/springboot/chapters/c5-messaging.js",
+   "sha256": "cd6d5c9a061d60fa565fc7d8c98e0b1691d79a6a9dc91cee72d81f966a00ddba",
+   "changed_after_acceptance": true
+  },
+  {
+   "path": "interactive/springboot/chapters/c6-scheduling.js",
+   "sha256": "ed1a795db4f9cd376b0fb5cd74bfbbbaf14b6f35041ebf5bda1fcf4d7a3b6c6c",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/chapters/c7-testing.js",
+   "sha256": "0fc4ec5a4ed68db26cad694f04e3b6da2d31815f6e76c0cac67e432bd3c1b334",
+   "changed_after_acceptance": true
+  },
+  {
+   "path": "interactive/springboot/chapters/c8-production.js",
+   "sha256": "993046884cb8359506fcea9b177c95636ca47ba91879bb307e4aed5d341ee3db",
+   "changed_after_acceptance": true
+  },
+  {
+   "path": "interactive/springboot/course.js",
+   "sha256": "eaee86a2323841f189441178a4dc95553749b1d3db75c48c81bede2d5a1125bd",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/course.json",
+   "sha256": "221a2e2dc5a28d342a4b03989793d80ef09d3063dde1f40d09662f15fc3e1b92",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/core.html",
+   "sha256": "1ef14810153abd0eca1da1873218e2edb8b998d7997f99f0250f5585da3f5b17",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/data.html",
+   "sha256": "256515a2a1d0308e6ece8516ad3faabce125d80e60ed8a9d9f82f5fd12595e57",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/glossary.html",
+   "sha256": "16b30917d7e4585d36b07f5937ffbe5c141c0fd0eef78e46e1b1e47a8c5ba79d",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/index.json",
+   "sha256": "031f8d4ebd5394b6e8a4892744933f4e4563d21d3347b64f70af018d952f3797",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/messaging.html",
+   "sha256": "ee85548120773cd9c5765ce97733dffc6d22f365201c97c237c94708cd616e56",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/production.html",
+   "sha256": "4a07733af7a9e8c922d845116993dc08ee388594996f8a94d6834fbf82bbf34e",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/reasoning-cases.html",
+   "sha256": "b9006a09a990bd78df907811ce97184a3061752e7b151f1c0dbcc33577630c9c",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/roadmap.html",
+   "sha256": "2664058dd7ad7bb937740dc1301d9a08bd3752aae9bdcd6649755df1e200b084",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/scheduling.html",
+   "sha256": "71296b83e72925be1b0b0b4f633d895a43bdede31da82bcd1b28d2f7a1493349",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/spring-aop.html",
+   "sha256": "87cc276c85b21ea0566c0b7ee68320bebef4a33594eb6e957dc29dbfc38787c1",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/spring-cloud.html",
+   "sha256": "9ed7a439b94e0f5a67a3c189679e3c9ae5710a1f9cd0871474dd05ed149ad84e",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/spring-core.html",
+   "sha256": "f516e6adfa6a770f48d7b0c65d94ddf7c13bccda4f94d5e6842b7147911dfe37",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/spring-security.html",
+   "sha256": "64d4dbe92a9c9cd8b3f20d0b42e3f6aff45eb457fda895db821d67021ec08541",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/testing.html",
+   "sha256": "602e6a0796d72ab560562c8c5f1ad2828ec58e414dbdfd8f889c06ac669a7bb5",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/docs/web.html",
+   "sha256": "e673f32694b4b5e6b045030038ba45f3dc286d18e2b3cdebc56ee79428fdcfb7",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "interactive/springboot/index.html",
+   "sha256": "78245e98a6d30d2403b224e922e3f294cac5e310ac5a2d7339760ceb07ed0078",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "scripts/tests/test_interactive_courses.py",
+   "sha256": "a17354ae189ae5c4ce29e76ab07ceb1697007f8dda58129fc6a3fa42abee670a",
+   "changed_after_acceptance": true
+  }
+ ]
+}

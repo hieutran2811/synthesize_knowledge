@@ -1,0 +1,120 @@
+{
+ "review": "T12_springboot r2 (interactive course)",
+ "head_commit": "926327249af31ac4ad355d03bcbe54eb203984cd",
+ "note": "Working tree (uncommitted). The course is built on the shared engine; the only engine change is the glossary tip placement in interactive/engine/app.js (above the term when it does not fit below).",
+ "scope": "interactive/springboot (index.html, course.js, course.json, 8 chapters, docs bundle built by interactive/engine/build_docs.py from docs/springboot), engine/app.js tip change, scripts/tests/test_interactive_courses.py (SpringBootCourseTests)",
+ "files": [
+  {
+   "path": "interactive/engine/app.js",
+   "sha256": "32d1a67c77b67d94a2629a4cd75c8f1df00d1568ab6b721d03d07d73701e2803"
+  },
+  {
+   "path": "interactive/springboot/chapters/c1-container.js",
+   "sha256": "9ccc3f35f084d9359bc2cf72ae093c13a054af23900ee0116b68e960a3e5af20"
+  },
+  {
+   "path": "interactive/springboot/chapters/c2-config.js",
+   "sha256": "ff33fcfa9ee5ca76b2a91392acdf70eb9c615c3035ba660b3b57f7e894e20e02"
+  },
+  {
+   "path": "interactive/springboot/chapters/c3-web.js",
+   "sha256": "d2119c534ee9994c6c8b7f1dc4798715bc1d7cf24fe5dcff54c3e30e7e242db6"
+  },
+  {
+   "path": "interactive/springboot/chapters/c4-data.js",
+   "sha256": "38cf4630c8d55c65f124009be9d402dc26079dec44198cd9590b5003a6523755"
+  },
+  {
+   "path": "interactive/springboot/chapters/c5-messaging.js",
+   "sha256": "f4b881ef21719e315a595d87d7efa5cd743c71eb172da605e1cc7728cd06f9f9"
+  },
+  {
+   "path": "interactive/springboot/chapters/c6-scheduling.js",
+   "sha256": "ed1a795db4f9cd376b0fb5cd74bfbbbaf14b6f35041ebf5bda1fcf4d7a3b6c6c"
+  },
+  {
+   "path": "interactive/springboot/chapters/c7-testing.js",
+   "sha256": "efbeb4a6678d9d8b23bac28cbc27294454cc3e2069c644c6a74ec4b35cba2ad3"
+  },
+  {
+   "path": "interactive/springboot/chapters/c8-production.js",
+   "sha256": "85546418344ac64e5c71b7727bf044382647c60651c26a3aebf313de5d15f175"
+  },
+  {
+   "path": "interactive/springboot/course.js",
+   "sha256": "eaee86a2323841f189441178a4dc95553749b1d3db75c48c81bede2d5a1125bd"
+  },
+  {
+   "path": "interactive/springboot/course.json",
+   "sha256": "221a2e2dc5a28d342a4b03989793d80ef09d3063dde1f40d09662f15fc3e1b92"
+  },
+  {
+   "path": "interactive/springboot/docs/core.html",
+   "sha256": "1ef14810153abd0eca1da1873218e2edb8b998d7997f99f0250f5585da3f5b17"
+  },
+  {
+   "path": "interactive/springboot/docs/data.html",
+   "sha256": "256515a2a1d0308e6ece8516ad3faabce125d80e60ed8a9d9f82f5fd12595e57"
+  },
+  {
+   "path": "interactive/springboot/docs/glossary.html",
+   "sha256": "16b30917d7e4585d36b07f5937ffbe5c141c0fd0eef78e46e1b1e47a8c5ba79d"
+  },
+  {
+   "path": "interactive/springboot/docs/index.json",
+   "sha256": "031f8d4ebd5394b6e8a4892744933f4e4563d21d3347b64f70af018d952f3797"
+  },
+  {
+   "path": "interactive/springboot/docs/messaging.html",
+   "sha256": "ee85548120773cd9c5765ce97733dffc6d22f365201c97c237c94708cd616e56"
+  },
+  {
+   "path": "interactive/springboot/docs/production.html",
+   "sha256": "4a07733af7a9e8c922d845116993dc08ee388594996f8a94d6834fbf82bbf34e"
+  },
+  {
+   "path": "interactive/springboot/docs/reasoning-cases.html",
+   "sha256": "b9006a09a990bd78df907811ce97184a3061752e7b151f1c0dbcc33577630c9c"
+  },
+  {
+   "path": "interactive/springboot/docs/roadmap.html",
+   "sha256": "2664058dd7ad7bb937740dc1301d9a08bd3752aae9bdcd6649755df1e200b084"
+  },
+  {
+   "path": "interactive/springboot/docs/scheduling.html",
+   "sha256": "71296b83e72925be1b0b0b4f633d895a43bdede31da82bcd1b28d2f7a1493349"
+  },
+  {
+   "path": "interactive/springboot/docs/spring-aop.html",
+   "sha256": "87cc276c85b21ea0566c0b7ee68320bebef4a33594eb6e957dc29dbfc38787c1"
+  },
+  {
+   "path": "interactive/springboot/docs/spring-cloud.html",
+   "sha256": "9ed7a439b94e0f5a67a3c189679e3c9ae5710a1f9cd0871474dd05ed149ad84e"
+  },
+  {
+   "path": "interactive/springboot/docs/spring-core.html",
+   "sha256": "f516e6adfa6a770f48d7b0c65d94ddf7c13bccda4f94d5e6842b7147911dfe37"
+  },
+  {
+   "path": "interactive/springboot/docs/spring-security.html",
+   "sha256": "64d4dbe92a9c9cd8b3f20d0b42e3f6aff45eb457fda895db821d67021ec08541"
+  },
+  {
+   "path": "interactive/springboot/docs/testing.html",
+   "sha256": "602e6a0796d72ab560562c8c5f1ad2828ec58e414dbdfd8f889c06ac669a7bb5"
+  },
+  {
+   "path": "interactive/springboot/docs/web.html",
+   "sha256": "e673f32694b4b5e6b045030038ba45f3dc286d18e2b3cdebc56ee79428fdcfb7"
+  },
+  {
+   "path": "interactive/springboot/index.html",
+   "sha256": "78245e98a6d30d2403b224e922e3f294cac5e310ac5a2d7339760ceb07ed0078"
+  },
+  {
+   "path": "scripts/tests/test_interactive_courses.py",
+   "sha256": "9e93a543a19ac22a531b441027513642cd8f6c59954c26fb4bbd8b7f1daa0baf"
+  }
+ ]
+}

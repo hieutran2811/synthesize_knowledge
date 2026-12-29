@@ -1,0 +1,267 @@
+<h1 id="spring-boot-tinh-huong-suy-luan-va-ra-quyet-inh">Spring Boot: tình huống suy luận và ra quyết định</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc sau khi xong chặng 4 của <a href="#doc-roadmap--1-uong-hoc">roadmap</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã đọc các bài của topic và muốn luyện bước khó nhất: từ một triệu chứng trên production, dựng nhiều giả thuyết cạnh tranh, chọn phép đo phân biệt được chúng, rồi ra quyết định có điều kiện. Mỗi tình huống cố ý trải qua nhiều bài, vì sự cố thật hiếm khi chỉ nằm trong một tầng.</p>
+<p><strong>Cách dùng:</strong> với mỗi tình huống, <strong>tự viết</strong> ra giấy trước khi mở phần đối chiếu: (1) ít nhất ba giả thuyết; (2) với mỗi giả thuyết, một phép đo cho kết quả <strong>khác nhau</strong> giữa các giả thuyết; (3) quyết định, rủi ro, tiêu chí dừng; (4) điều kiện khiến bạn đổi quyết định. Khung đầy đủ ở <span class="ext" title="Có trong repository: docs/learning_framework.md">khung học §9</span>.</p>
+<p>Số liệu trong đề là giả định; cơ chế trỏ về các mục đã có số đo lab.</p>
+<h2 id="tinh-huong-a-database-chap-chon-moi-pod-bi-khoi-ong-lai">Tình huống A: database chập chờn, mọi pod bị khởi động lại</h2>
+<p><strong>Bối cảnh.</strong> Dịch vụ đặt hàng (Spring Boot 4.2, 6 pod trên Kubernetes, HikariCP mặc định) dùng một SQL Server chung. Tối qua database bị failover, mất kết nối khoảng 40 giây. Trong khoảng đó:</p>
+<ul>
+<li>Cả 6 pod đều bị Kubernetes khởi động lại, một số pod bị khởi động lại hai lần.</li>
+<li>Sau khi database đã ổn, dịch vụ thêm 2–3 phút nữa mới phục vụ bình thường.</li>
+<li>Dashboard cho thấy p99 của mọi endpoint, kể cả <code>/catalog</code> (không dùng database), lên khoảng 30 giây trước khi pod bị giết.</li>
+<li>Cấu hình probe: <code>livenessProbe</code> và <code>readinessProbe</code> cùng trỏ vào <code>/actuator/health</code>, <code>periodSeconds: 10</code>, <code>failureThreshold: 3</code>.</li>
+</ul>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đối chiếu A: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. Liveness trỏ vào health tổng, mà health tổng chứa kiểm tra <code>db</code> (<a href="#doc-production--3-health-liveness-khac-readiness">Production §3</a>)</td>
+<td>Database DOWN làm <code>/actuator/health</code> thành 503 trên mọi pod cùng lúc, Kubernetes giết cả 6</td>
+<td>Lab B18: kiểm tra phụ thuộc DOWN làm health tổng 503 trong khi nhóm liveness vẫn 200. Xem event <code>Liveness probe failed: HTTP probe failed with statuscode: 503</code> trùng mốc failover</td>
+</tr>
+<tr>
+<td>H2. Thread Tomcat bị giữ chờ kết nối: pool cạn, mỗi request chờ tới <code>connection-timeout</code> 30 giây (<a href="#doc-data--2-pool-ket-noi-hikaricp">Data §2</a>)</td>
+<td>p99 khoảng 30 giây; <code>/catalog</code> chậm theo vì không còn thread Tomcat rảnh</td>
+<td>Metric <code>hikaricp_connections_pending</code> tăng vọt; thread dump thấy thread <code>http-nio-*</code> chờ trong <code>HikariPool.getConnection</code></td>
+</tr>
+<tr>
+<td>H3. Pod khởi động lại trong lúc database còn chưa ổn nên khởi động thất bại hoặc chậm, bị liveness giết lần nữa</td>
+<td>Lần khởi động lại thứ hai; log có lỗi kết nối lúc khởi động</td>
+<td>Event của pod: <code>Back-off restarting</code>, thời gian từ lúc khởi động tới lúc bị giết</td>
+</tr>
+<tr>
+<td>H4. Open-in-view giữ kết nối suốt request, làm pool cạn nhanh hơn khi truy vấn chậm (<a href="#doc-data--9-open-in-view-mac-inh-giu-ket-noi-suot-request">Data §9</a>)</td>
+<td>Số kết nối active bằng số request đang chạy, kể cả request đang làm việc không dính database</td>
+<td>Lab B13: 8 request chậm giữ 8 kết nối với open-in-view, 0 khi tắt. So <code>hikaricp_connections_active</code> với số request đang xử lý</td>
+</tr>
+</tbody>
+</table>
+<p>Phép đo đầu tiên nên là <strong>event của Kubernetes cùng mốc thời gian</strong>: lý do giết pod (<code>Liveness probe failed</code> với 503 hay timeout). Phép đo này chỉ phân biệt được H1 với H2 khi database <strong>từ chối</strong> kết nối nhanh: kiểm tra <code>db</code> trả DOWN ngay, probe nhận 503 (H1), còn timeout thì nghiêng về H2. Trong lúc failover, kết nối thường <strong>treo</strong>: kiểm tra <code>db</code> chờ trong <code>getConnection</code> tới <code>connection-timeout</code> (30 giây, lab B11), vượt xa <code>timeoutSeconds</code> mặc định 1 giây của probe, nên H1 cũng hiện ra dưới dạng timeout. Khi đó cần phép đo thứ hai: gọi thẳng <code>/actuator/health</code> và <code>/actuator/health/liveness</code> trên một pod. Nếu chỉ health tổng chậm hay lỗi, đó là H1. Nếu cả hai cùng chậm, thread Tomcat đã cạn (H2); thread dump của request probe thấy nó xếp hàng chờ thread.</p>
+</details>
+<details class="note">
+<summary>Đối chiếu A: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Ngay:</strong> liveness trỏ vào <code>/actuator/health/liveness</code>, readiness vào <code>/actuator/health/readiness</code>. Lab B18: hai nhóm này mặc định không chứa kiểm tra <code>db</code>, nên database sập không làm pod bị giết. Đưa actuator sang <code>management.server.port</code> riêng, để probe vẫn được trả lời khi thread Tomcat của ứng dụng đã hết.</li>
+<li><strong>Tiếp theo:</strong> đặt <code>spring.datasource.hikari.connection-timeout</code> ngắn (vài giây) để request thất bại nhanh thay vì giữ thread 30 giây; tắt open-in-view; trả lỗi rõ ràng (503 kèm thông báo) khi không lấy được kết nối.</li>
+<li><strong>Rủi ro:</strong> liveness không còn kiểm database nên một pod "sống nhưng hỏng" (ví dụ kẹt pool vĩnh viễn do lỗi code) sẽ không tự khởi động lại; cần cảnh báo trên <code>hikaricp_connections_pending</code> kéo dài.</li>
+<li><strong>Tiêu chí dừng:</strong> giải thích được cả ba quan sát: mọi pod cùng bị giết (H1), <code>/catalog</code> cũng chậm (H2), và chậm phục hồi (H3: khởi động lại hàng loạt cùng lúc, cộng thời gian khởi động).</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu event cho thấy probe hết thời gian chờ chứ không phải 503, trọng tâm là H2: cổng management riêng và timeout ngắn quan trọng hơn việc tách nhóm probe.</li>
+</ul>
+</details>
+<h2 id="tinh-huong-b-email-xac-nhan-cho-on-khong-ton-tai-co-on-nhan-ba-email">Tình huống B: email xác nhận cho đơn không tồn tại, có đơn nhận ba email</h2>
+<p><strong>Bối cảnh.</strong> Dịch vụ đặt hàng ghi đơn vào database rồi gửi sự kiện <code>ORDER_PLACED</code> lên Kafka trong cùng một method <code>@Transactional</code>. Dịch vụ email nghe topic này, ghi bản ghi "đã gửi" vào bảng <code>emails</code> rồi gọi nhà cung cấp email. Ngoài ra, một job <code>@Scheduled(cron = "0 */5 * * * *")</code> quét các đơn chưa thanh toán sau 30 phút và gửi email nhắc. Hệ thống chạy 3 pod. Khách hàng phản ánh:</p>
+<ul>
+<li>Có email xác nhận cho đơn mà bộ phận chăm sóc không tìm thấy trong hệ thống.</li>
+<li>Có đơn nhận 2–3 email xác nhận giống hệt nhau, thường vào lúc nhà cung cấp email chậm.</li>
+<li>Email nhắc thanh toán luôn đến đúng 3 lần.</li>
+</ul>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đối chiếu B: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. Dual write: <code>send()</code> trong transaction rồi transaction rollback (thanh toán bị từ chối, lỗi validate) (<a href="#doc-messaging--6-ghi-database-roi-gui-message-dual-write">Messaging §6</a>)</td>
+<td>Email cho đơn không có trong database; tỉ lệ tương ứng tỉ lệ rollback</td>
+<td>Lab B14: transaction rollback để lại 0 đơn và 1 message đã giao. Đối chiếu ID đơn trong topic với bảng <code>orders</code></td>
+</tr>
+<tr>
+<td>H2. Retry của listener lặp lại tác dụng phụ đã commit: ghi <code>emails</code> và gọi nhà cung cấp, rồi một bước sau lỗi hoặc hết thời gian (<a href="#doc-messaging--43-retry-lap-lai-tac-dung-phu-a-commit">Messaging §4.3</a>)</td>
+<td>Email trùng xuất hiện khi nhà cung cấp chậm; số bản trùng tới 10 (số lần thử của <code>DefaultErrorHandler</code>)</td>
+<td>Lab B14: 3 lần chạy listener cho 1 message tạo 3 dòng. Log listener: cùng offset được xử lý nhiều lần</td>
+</tr>
+<tr>
+<td>H3. Rebalance của consumer group: xử lý một lô quá <code>max.poll.interval.ms</code>, partition chuyển sang pod khác và lô được giao lại (<a href="#doc-messaging--41-container-lam-gi">Messaging §4.1</a>)</td>
+<td>Trùng theo cả lô, cùng lúc có log rebalance</td>
+<td>Log <code>Revoking</code>/<code>Assigned partitions</code> trùng mốc thời gian với các bản trùng</td>
+</tr>
+<tr>
+<td>H4. Job nhắc thanh toán chạy trên cả 3 pod, không có khóa (<a href="#doc-scheduling--5-nhieu-instance-moi-instance-eu-chay-job">Scheduling §5</a>)</td>
+<td>Đúng 3 email nhắc mỗi đơn, đều đặn</td>
+<td>Lab B15: hai instance không khóa chạy mỗi nhịp hai lần. Đếm email nhắc theo đơn và so với số pod</td>
+</tr>
+</tbody>
+</table>
+<p>H4 gần như chắc chắn vì con số "đúng 3" trùng số pod. Với email trùng ngẫu nhiên, phân biệt H2 và H3 bằng log rebalance: có rebalance thì nghiêng về H3, không có thì H2.</p>
+</details>
+<details class="note">
+<summary>Đối chiếu B: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>H1:</strong> bỏ <code>send()</code> khỏi transaction, dùng outbox: ghi sự kiện vào bảng <code>outbox</code> trong cùng transaction, poller gửi sau commit. Lab B14: transaction rollback thì 0 message.</li>
+<li><strong>H2, H3 và cả outbox:</strong> outbox giao ít nhất một lần (lab B14: poller lỗi sau khi gửi thì có 2 bản), nên dịch vụ email phải idempotent theo ID sự kiện: chèn ID vào bảng có khóa chính trong cùng transaction với bản ghi "đã gửi", và chỉ gọi nhà cung cấp khi chèn được. Lab B14: consumer idempotent giữ 1 dòng dù listener chạy 3 lần. Gửi kèm khóa idempotency cho nhà cung cấp email nếu họ hỗ trợ, vì lời gọi ra ngoài không rollback được.</li>
+<li><strong>H4:</strong> thêm ShedLock cho job, <code>lockAtMostFor</code> lớn hơn thời gian quét dài nhất; và đánh dấu "đã nhắc" trên đơn để chạy lại không gửi lần nữa.</li>
+<li><strong>Rủi ro:</strong> outbox thêm độ trễ (lab B14: khoảng 150 ms với poller 200 ms) và thêm bảng phải dọn; khóa idempotency cần được giữ đủ lâu để phủ khoảng thời gian có thể giao lại.</li>
+<li><strong>Tiêu chí dừng:</strong> mỗi loại phản ánh có đúng một cơ chế giải thích, và phép đo của cơ chế đó khớp (ID đơn không có trong database; offset xử lý nhiều lần; số email nhắc bằng số pod).</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu email trùng vẫn còn sau khi consumer idempotent, kiểm tra xem khóa chống trùng có phải là offset không (bản gửi lại từ outbox có offset mới) và chuyển sang ID sự kiện.</li>
+</ul>
+</details>
+<h2 id="tinh-huong-c-bo-test-tu-6-phut-len-40-phut-va-luc-xanh-luc-o">Tình huống C: bộ test từ 6 phút lên 40 phút, và lúc xanh lúc đỏ</h2>
+<p><strong>Bối cảnh.</strong> Dự án có khoảng 400 lớp test. Sáu tháng trước, CI chạy hết trong 6 phút; nay mất 40 phút. Một số test đỏ khi chạy cả bộ nhưng xanh khi chạy riêng. Những gì đã thay đổi trong sáu tháng:</p>
+<ul>
+<li>Nhiều lớp test thêm <code>@MockitoBean</code> cho đúng những gì lớp đó cần.</li>
+<li>Một số test được thêm <code>@DirtiesContext</code> "cho chắc" sau khi gặp lỗi dữ liệu lẫn nhau.</li>
+<li>Test API chuyển từ <code>MockMvc</code> sang <code>@SpringBootTest(webEnvironment = RANDOM_PORT)</code> gọi HTTP thật, vẫn để <code>@Transactional</code> trên lớp test.</li>
+<li>Test repository chuyển sang SQL Server qua Testcontainers, mỗi lớp test khai báo một container <code>static</code> riêng.</li>
+</ul>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đối chiếu C: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. Mỗi tổ hợp <code>@MockitoBean</code> khác nhau là một context mới (<a href="#doc-testing--3-context-cache-vi-sao-bo-test-cham">Testing §3</a>)</td>
+<td>Số lần dựng context gần bằng số tổ hợp mock; thời gian tăng theo số lớp có mock riêng</td>
+<td>Lab B17: thêm một <code>@MockitoBean</code> là context mới. Đếm dòng "Started ... in" trong log test</td>
+</tr>
+<tr>
+<td>H2. <code>@DirtiesContext</code> vứt context đang được dùng chung, các lớp sau phải dựng lại</td>
+<td>Sau mỗi lớp có <code>@DirtiesContext</code>, lớp kế tiếp cùng cấu hình dựng lại context</td>
+<td>Lab B17: lớp sau <code>@DirtiesContext</code> nhận context mới. Đếm số lớp có annotation này</td>
+</tr>
+<tr>
+<td>H3. Test qua cổng thật không rollback, dữ liệu ở lại và lẫn giữa các test (<a href="#doc-testing--6-transactional-trong-test-mockmvc-rollback-cong-that-thi-khong">Testing §6</a>)</td>
+<td>Test đỏ tùy thứ tự chạy; số dòng trong bảng tăng dần qua các test</td>
+<td>Lab B17: <code>@Transactional</code> + <code>RANDOM_PORT</code> để lại 1 dòng ở test kế tiếp, <code>MockMvc</code> để lại 0</td>
+</tr>
+<tr>
+<td>H4. Mỗi lớp test khởi động container SQL Server riêng (<a href="#doc-testing--7-h2-hay-database-that-testcontainers">Testing §7</a>)</td>
+<td>Thời gian tăng khoảng vài giây cho mỗi lớp repository</td>
+<td>Lab B17: lớp test SQL Server mất 5,3 giây, phần lớn là khởi động container. Đếm container được tạo trong một lần chạy CI</td>
+</tr>
+<tr>
+<td>H5. Vượt giới hạn 32 context của cache, context bị đóng rồi dựng lại</td>
+<td>Context dựng lại cho cấu hình đã từng gặp</td>
+<td>Log <code>DefaultContextCache</code> (mức DEBUG) báo eviction; tổng số tổ hợp cấu hình vượt 32</td>
+</tr>
+<tr>
+<td>H6. Container <code>static</code> của một lớp test bị dừng khi lớp đó xong, nhưng context trong cache vẫn trỏ tới nó (<a href="#doc-testing--7-h2-hay-database-that-testcontainers">Testing §7</a>)</td>
+<td>Lớp test chạy sau, cùng cấu hình, lỗi kết nối database khi chạy cả bộ; chạy riêng thì xanh</td>
+<td>Lỗi của lớp đỏ là lỗi kết nối (<code>Connection refused</code> tới cổng của container cũ); so container ID lúc dựng context với container đang chạy</td>
+</tr>
+</tbody>
+</table>
+<p>"Lúc xanh lúc đỏ" có hai ứng viên phân biệt được bằng loại lỗi: H3 cho lỗi dữ liệu (thấy dòng của test khác), H6 cho lỗi kết nối. H3 còn giải thích vì sao người ta đã thêm <code>@DirtiesContext</code> (H2) để chữa nó, tức là hai giả thuyết nối nhau. Đo đầu tiên: số context được dựng trong một lần chạy (H1, H2, H5), rồi số container được tạo (H4).</p>
+</details>
+<details class="note">
+<summary>Đối chiếu C: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Gom cấu hình:</strong> vài lớp cơ sở dùng chung một bộ <code>@MockitoBean</code>, để mọi lớp test con có cùng khóa cache.</li>
+<li><strong>Bỏ <code>@DirtiesContext</code> dùng để dọn dữ liệu:</strong> test gọi cổng thật tự dọn dữ liệu của mình (<code>@AfterEach</code>, hoặc ID riêng cho mỗi test); test API không cần Tomcat thật thì quay lại <code>MockMvc</code> để được rollback.</li>
+<li><strong>Một container dùng chung:</strong> khai báo container trong một lớp cấu hình dùng chung (bean <code>@ServiceConnection</code> hoặc <code>@ImportTestcontainers</code>), để container sống cùng context và không khởi động lại cho mỗi lớp.</li>
+<li><strong>Rủi ro:</strong> dùng chung context và container nghĩa là dùng chung trạng thái; test nào sửa dữ liệu dùng chung mà không dọn sẽ làm đỏ test khác. Đi kèm quy ước dọn dữ liệu rõ ràng.</li>
+<li><strong>Tiêu chí dừng:</strong> số context giảm về cỡ số tổ hợp cấu hình thực sự khác nhau; test đỏ theo thứ tự biến mất khi chạy với thứ tự ngẫu nhiên.</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu số context đã nhỏ mà vẫn chậm, chuyển sang đo thời gian dựng mỗi context (bean nào khởi động lâu, có cần <code>@SpringBootTest</code> không hay một slice là đủ).</li>
+</ul>
+</details>
+<h2 id="tinh-huong-d-job-nhap-du-lieu-em-ghi-trung-sau-khi-pod-bi-khoi-ong-lai">Tình huống D: job nhập dữ liệu đêm ghi trùng sau khi pod bị khởi động lại</h2>
+<p><strong>Bối cảnh.</strong> Một ứng dụng web Spring Boot 4.2 (2 pod) kèm job Spring Batch nhập file giao dịch mỗi đêm, kích hoạt bằng <code>@Scheduled(cron = "0 0 2 * * *")</code>. Dự án dùng <code>spring-boot-starter-batch</code>. Đêm qua, lúc 2 giờ 20, node bị bảo trì nên pod bị khởi động lại khi job đang chạy dở. Sáng nay:</p>
+<ul>
+<li>Bảng giao dịch có khoảng 40% dòng bị trùng.</li>
+<li>Log cho thấy job chạy ba lần trong đêm: lúc 2 giờ (pod A), lúc 2 giờ (pod B), và lúc 2 giờ 22 ngay khi pod A khởi động lại, không theo lịch cron nào.</li>
+<li>Nhóm vận hành đã thử chạy lại job bằng tay với cùng tham số ngày, và job chạy lại từ đầu thay vì làm tiếp.</li>
+</ul>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đối chiếu D: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. Không có khóa, cả hai pod cùng chạy job lúc 2 giờ (<a href="#doc-scheduling--5-nhieu-instance-moi-instance-eu-chay-job">Scheduling §5</a>)</td>
+<td>Hai lần chạy cùng mốc, mỗi pod một lần</td>
+<td>Lab B15: hai instance không khóa đều chạy mỗi nhịp</td>
+</tr>
+<tr>
+<td>H2. Spring Boot chạy job ngay khi khởi động (<code>spring.batch.job.enabled</code> mặc định <code>true</code>) (<a href="#doc-scheduling--74-spring-boot-chay-job-ngay-khi-khoi-ong">Scheduling §7.4</a>)</td>
+<td>Lần chạy lúc 2 giờ 22 trùng thời điểm pod khởi động, không theo cron</td>
+<td>Lab B16: bảng đích đã có đủ dữ liệu ngay khi ứng dụng khởi động xong</td>
+</tr>
+<tr>
+<td>H3. Kho metadata của Batch là kho trong bộ nhớ vì chỉ có <code>spring-boot-starter-batch</code> (<a href="#doc-scheduling--72-spring-boot-4-hai-loai-job-repository">Scheduling §7.2</a>)</td>
+<td>Chạy lại với cùng tham số bắt đầu từ đầu; không có bảng <code>BATCH_*</code> trong database</td>
+<td>Lab B16: kho trong bộ nhớ xử lý lại cả 100 dòng sau "khởi động lại" và ghi trùng 50; kho JDBC chỉ làm 50 dòng còn lại. Kiểm lớp của <code>JobRepository</code> (<code>ResourcelessJobRepository</code>)</td>
+</tr>
+<tr>
+<td>H4. Writer không idempotent: chèn thẳng thay vì upsert theo khóa nghiệp vụ</td>
+<td>Mọi lần chạy lặp lại đều tạo dòng trùng</td>
+<td>Đếm trùng theo mã giao dịch; xem câu SQL của writer</td>
+</tr>
+<tr>
+<td>H5. Pod bị ngắt giữa chừng khi tắt, chunk dở dang (<a href="#doc-scheduling--4-tat-ung-dung-khi-job-ang-chay">Scheduling §4</a>)</td>
+<td>Lần chạy dở dừng ở một chunk; nếu metadata còn, restart làm tiếp từ chunk đó</td>
+<td>Lab B15: đóng context chờ job tối đa <code>timeout-per-shutdown-phase</code> (30 giây), quá thì ngắt</td>
+</tr>
+</tbody>
+</table>
+<p>Ba lần chạy có ba nguyên nhân khác nhau: hai lần lúc 2 giờ là H1, lần lúc 2 giờ 22 là H2, còn việc trùng thay vì làm tiếp là H3 cộng H4.</p>
+</details>
+<details class="note">
+<summary>Đối chiếu D: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Ngay:</strong> <code>spring.batch.job.enabled=false</code> trong ứng dụng web; kích hoạt job có chủ đích bằng <code>@Scheduled</code> + ShedLock; chuyển sang <code>spring-boot-starter-batch-jdbc</code> để metadata nằm trong database. Lab B16: với kho JDBC, chạy lại cùng tham số làm tiếp từ chunk lỗi, và chạy lại một lần đã xong thì bị từ chối (<code>JobInstanceAlreadyCompleteException</code>).</li>
+<li><strong>Writer idempotent:</strong> upsert theo mã giao dịch, để cả restart ở mức chunk lẫn chạy lại nhầm đều không tạo trùng.</li>
+<li><strong>Dọn dữ liệu hôm qua:</strong> xóa trùng theo mã giao dịch trước khi chạy job mới, trong một transaction có kiểm tra số dòng.</li>
+<li><strong>Rủi ro:</strong> ShedLock bỏ qua lần chạy khi pod giữ khóa chết; với kho JDBC, lần chạy dở để lại JobExecution trạng thái <code>STARTED</code> cần xử lý (đánh dấu thất bại rồi restart) trước khi job mới chạy được.</li>
+<li><strong>Tiêu chí dừng:</strong> mỗi lần chạy trong log có đúng một nguyên nhân; chạy thử khởi động lại pod giữa chừng trên môi trường kiểm thử cho kết quả không trùng.</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu job cần chạy bù khi bị lỡ (pod giữ khóa chết lúc 2 giờ), ShedLock không đủ; chuyển sang Quartz với JDBC store và misfire instruction phù hợp (<a href="#doc-scheduling--6-quartz-lich-uoc-luu-lai">Scheduling §6</a>).</li>
+</ul>
+</details>
+<h2 id="tu-anh-gia">Tự đánh giá</h2>
+<table>
+<thead>
+<tr>
+<th>Tiêu chí</th>
+<th>Đạt khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Giả thuyết</td>
+<td>Ít nhất ba, mỗi cái dẫn tới một <strong>dự đoán khác nhau</strong> đo được</td>
+</tr>
+<tr>
+<td>Phép đo</td>
+<td>Chọn phép đo phân biệt được giả thuyết, không phải phép đo chỉ xác nhận một cái</td>
+</tr>
+<tr>
+<td>Quyết định</td>
+<td>Có rủi ro, tiêu chí dừng, và điều kiện khiến bạn đổi hướng</td>
+</tr>
+<tr>
+<td>Dẫn chứng</td>
+<td>Mỗi lập luận trỏ về một cơ chế trong bộ bài, kèm số đo lab nếu có</td>
+</tr>
+</tbody>
+</table>
+<p>Mức độ, theo <span class="ext" title="Có trong repository: docs/learning_framework.md">khung học §9</span>: <strong>chưa chứng minh → làm được với gợi ý → tự làm trên ví dụ đã học → tự làm trên tình huống mới và biết sửa khi bị bác bỏ</strong>.</p>

@@ -1,0 +1,613 @@
+<h1 id="spring-core-ioc-dependency-injection">Spring Core – IoC &amp; Dependency Injection</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">glossary</a> · Đọc trước: <span class="ext" title="Có trong repository: docs/java/core/object_methods.md">Object methods</span>, <span class="ext" title="Có trong repository: docs/java/patterns/creational.md">Patterns: Creational</span> · Học tiếp: <a href="#doc-spring-aop">Spring AOP</a>, <a href="#doc-core">Spring Boot Core</a></p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã viết Java và từng dùng <code>@Autowired</code>, <code>@Service</code>, nhưng chưa biết container làm gì giữa lúc gọi <code>SpringApplication.run</code> và lúc bean đầu tiên được dùng. Người mới học Spring đọc từ mục 1; người đã đi làm có thể nhảy tới mục 3 (thứ tự callback), mục 6 (scope) và mục 7 (vòng phụ thuộc).</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Kể đúng thứ tự một bean đi qua: tạo object, tiêm phụ thuộc, <code>Aware</code>, <code>BeanPostProcessor</code>, init, proxy, destroy; và biết callback nào thấy proxy.</li>
+<li>Đoán được Spring chọn bean nào khi có hai ứng viên cùng kiểu, và vì sao việc chọn theo tên tham số phụ thuộc cờ <code>-parameters</code> của javac.</li>
+<li>Nhận ra ba lỗi hay gặp: prototype bị "đóng băng" trong singleton, vòng phụ thuộc, và bean bị tạo hai lần âm thầm.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://docs.spring.io/spring-framework/reference/7.1/core/beans/factory-nature.html" target="_blank" rel="noopener">Spring Framework 7.1 – Customizing the nature of a bean</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/core/beans/factory-extension.html" target="_blank" rel="noopener">Container extension points</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/core/beans/factory-scopes.html" target="_blank" rel="noopener">Bean scopes</a>, mã nguồn <code>AbstractAutowireCapableBeanFactory</code>, <code>PostProcessorRegistrationDelegate</code>, <code>DefaultListableBeanFactory</code> ở tag <a href="https://github.com/spring-projects/spring-framework/tree/v7.1.1" target="_blank" rel="noopener">v7.1.1</a>. Số đo: lab B1, B4, B5, B8 trong <span class="ext" title="Có trong repository: docs/springboot/labs/run_lab.py">run_lab.py</span>, lần chạy <code>t12-lab-2026-12-28-r4</code> (Spring Boot 4.2.1, Temurin 21.0.12.1); các ca <code>@Priority</code> và <code>@Fallback</code> của B8 ở <code>t12-lab-2026-12-29-r9</code>, ca <code>@Fallback</code> trùng tên tham số ở <code>t12-lab-2026-12-29-r10</code>. Thứ tự chọn ứng viên: <a href="https://github.com/spring-projects/spring-framework/blob/v7.1.1/spring-beans/src/main/java/org/springframework/beans/factory/support/DefaultListableBeanFactory.java" target="_blank" rel="noopener">mã nguồn <code>DefaultListableBeanFactory</code> 7.1.1</a>.</p>
+<hr />
+<h2 id="1-van-e-ma-container-giai-quyet">1. Vấn đề mà container giải quyết</h2>
+<p>Một <code>OrderService</code> cần <code>OrderRepository</code> và <code>PaymentClient</code>. Cách đơn giản nhất là tự <code>new</code>:</p>
+<pre class="highlight"><code class="language-java">class OrderService {
+    private final OrderRepository repo = new JdbcOrderRepository(dataSource);   // dataSource lấy ở đâu?
+    private final PaymentClient payment = new HttpPaymentClient("https://pay");   // URL cứng trong code
+}</code></pre>
+<p>Ba vấn đề xuất hiện ngay khi ứng dụng lớn lên:</p>
+<table>
+<thead>
+<tr>
+<th>Vấn đề</th>
+<th>Khi tự <code>new</code></th>
+<th>Khi container tạo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ai tạo <code>DataSource</code> dùng chung</td>
+<td>Mỗi class tự tạo, mỗi class một pool kết nối</td>
+<td>Một bean <code>DataSource</code> duy nhất, tiêm vào nơi cần</td>
+</tr>
+<tr>
+<td>Đổi cài đặt khi test</td>
+<td>Phải sửa code <code>OrderService</code></td>
+<td>Đưa bean giả vào container của test</td>
+</tr>
+<tr>
+<td>Thêm transaction, cache, log quanh method</td>
+<td>Viết tay trong từng method</td>
+<td>Container bọc bean bằng proxy (xem <a href="#doc-spring-aop">Spring AOP</a>)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>IoC (Inversion of Control, đảo ngược quyền điều khiển)</strong> nghĩa là class không tự đi tìm phụ thuộc nữa; một bên thứ ba (container) tạo object và đưa phụ thuộc vào. <strong>DI (Dependency Injection, tiêm phụ thuộc)</strong> là cách đưa vào cụ thể: qua constructor, setter hoặc field.</p>
+<p>Mỗi object do container quản lý gọi là <strong>bean</strong>. Container trong ứng dụng Spring Boot là một <code>ApplicationContext</code>. Nó là <code>BeanFactory</code> (nơi tạo và giữ bean) cộng thêm sự kiện, đa ngôn ngữ, tải tài nguyên và vòng đời ứng dụng.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>BeanFactory</code> thuần</th>
+<th><code>ApplicationContext</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tạo singleton</td>
+<td>Khi có người gọi <code>getBean</code> lần đầu</td>
+<td>Tạo hết singleton không lazy ngay lúc <code>refresh()</code></td>
+</tr>
+<tr>
+<td>Tự đăng ký <code>BeanPostProcessor</code></td>
+<td>Không, phải gọi tay</td>
+<td>Có, tìm mọi bean kiểu <code>BeanPostProcessor</code></td>
+</tr>
+<tr>
+<td>Sự kiện, <code>@EventListener</code></td>
+<td>Không</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Spring Boot dùng</td>
+<td>Bên trong</td>
+<td>Đây là thứ <code>SpringApplication.run</code> trả về</td>
+</tr>
+</tbody>
+</table>
+<p>Điểm thứ hai quan trọng hơn vẻ ngoài: <code>@Autowired</code>, <code>@PostConstruct</code>, <code>@Transactional</code> đều do các <code>BeanPostProcessor</code> xử lý. Dùng <code>BeanFactory</code> thuần thì những annotation này không có tác dụng gì.</p>
+<h2 id="2-container-khoi-ong-qua-nhung-buoc-nao">2. Container khởi động qua những bước nào</h2>
+<p><code>ApplicationContext.refresh()</code> là nơi mọi thứ xảy ra. Bỏ chi tiết, nó đi qua các bước sau (tên method lấy từ <code>AbstractApplicationContext</code> 7.1.1):</p>
+<table>
+<thead>
+<tr>
+<th>Bước</th>
+<th>Việc làm</th>
+<th>Hệ quả cần nhớ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Đọc định nghĩa bean</td>
+<td>Quét <code>@Component</code>, đọc <code>@Configuration</code>/<code>@Bean</code>/<code>@Import</code>, nạp auto-configuration</td>
+<td>Lúc này mới có <strong>bean definition</strong> (công thức tạo bean), chưa có object</td>
+</tr>
+<tr>
+<td>2. <code>invokeBeanFactoryPostProcessors</code></td>
+<td>Chạy <code>BeanFactoryPostProcessor</code>, có thể sửa hoặc thêm định nghĩa</td>
+<td><code>ConfigurationClassPostProcessor</code> xử lý <code>@Configuration</code> ở bước này</td>
+</tr>
+<tr>
+<td>3. <code>registerBeanPostProcessors</code></td>
+<td>Tạo và xếp hàng mọi <code>BeanPostProcessor</code></td>
+<td>Thứ tự xếp quyết định callback nào chạy trước (mục 3)</td>
+</tr>
+<tr>
+<td>4. <code>finishBeanFactoryInitialization</code></td>
+<td>Tạo mọi singleton không lazy (<code>preInstantiateSingletons</code>)</td>
+<td>Lỗi tạo bean làm cả ứng dụng không khởi động</td>
+</tr>
+<tr>
+<td>5. <code>SmartInitializingSingleton</code></td>
+<td>Gọi <code>afterSingletonsInstantiated()</code> khi mọi singleton đã xong</td>
+<td>Chỗ an toàn để dùng bean khác mà không sợ thứ tự tạo</td>
+</tr>
+<tr>
+<td>6. <code>finishRefresh</code></td>
+<td>Khởi động <code>SmartLifecycle</code>, phát <code>ContextRefreshedEvent</code></td>
+<td>Web server, listener của Kafka bắt đầu nhận việc ở đây</td>
+</tr>
+</tbody>
+</table>
+<p>Spring Boot thêm các bước của riêng nó quanh <code>refresh()</code>: chuẩn bị <code>Environment</code>, chạy runner, phát <code>ApplicationReadyEvent</code>. Thứ tự đầy đủ đo được nằm ở <a href="#doc-core--5-vong-oi-ung-dung-su-kien-va-runner">Spring Boot Core, mục 5</a>.</p>
+<h2 id="3-vong-oi-mot-bean-theo-ung-thu-tu-o-uoc">3. Vòng đời một bean, theo đúng thứ tự đo được</h2>
+<p>Lab B1 tạo một bean <code>Engine</code> cài mọi callback: constructor injection, setter <code>@Autowired</code>, ba interface <code>Aware</code>, <code>@PostConstruct</code>, <code>InitializingBean</code>, <code>initMethod</code>, <code>@PreDestroy</code>, <code>DisposableBean</code>, <code>destroyMethod</code>. Lab còn có hai <code>BeanPostProcessor</code> tự viết: một cái cài <code>PriorityOrdered</code>, một cái không khai báo thứ tự. Một aspect bọc method <code>run()</code>, nên <code>Engine</code> sẽ thành proxy.</p>
+<p>Thứ tự đo được (B1, r4):</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Callback</th>
+<th>Ai gọi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>Engine(Dep)</code> – constructor, đã có <code>Dep</code></td>
+<td><code>createBeanInstance</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>setter <code>@Autowired setOther(...)</code></td>
+<td><code>populateBean</code> → <code>AutowiredAnnotationBeanPostProcessor</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>setBeanName</code>, rồi <code>setBeanFactory</code></td>
+<td><code>invokeAwareMethods</code> (gọi thẳng, không qua post-processor)</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>setApplicationContext</code></td>
+<td><code>ApplicationContextAwareProcessor</code>, post-processor đầu tiên trong chuỗi</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>priorityBpp.before</code></td>
+<td>BPP tự viết có <code>PriorityOrdered</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>plainBpp.before</code></td>
+<td>BPP tự viết không có thứ tự</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>@PostConstruct</code></td>
+<td><code>CommonAnnotationBeanPostProcessor</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>afterPropertiesSet()</code></td>
+<td><code>invokeInitMethods</code></td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>initMethod</code> khai báo trong <code>@Bean</code></td>
+<td><code>invokeInitMethods</code></td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>priorityBpp.after</code> – thấy bean <strong>thật</strong> (<code>aopProxy=false</code>)</td>
+<td></td>
+</tr>
+<tr>
+<td>11</td>
+<td><code>plainBpp.after</code> – thấy <strong>proxy</strong> (<code>aopProxy=true</code>)</td>
+<td>bộ tạo proxy chạy giữa 10 và 11</td>
+</tr>
+</tbody>
+</table>
+<p>Đọc bảng theo ba ý.</p>
+<p><strong>Ý 1: tiêm phụ thuộc xong rồi mới tới <code>Aware</code> và init.</strong> Trong <code>@PostConstruct</code>, mọi field <code>@Autowired</code> đã có giá trị. Trong constructor thì chỉ có những gì được truyền qua tham số.</p>
+<p><strong>Ý 2: <code>@PostConstruct</code> chạy sau <code>before</code> của BPP tự viết, kể cả BPP không khai báo thứ tự.</strong> Lý do nằm ở <code>PostProcessorRegistrationDelegate.registerBeanPostProcessors</code>: các post-processor "nội bộ" (loại <code>MergedBeanDefinitionPostProcessor</code>, gồm cả bộ xử lý <code>@PostConstruct</code> và <code>@Autowired</code>) được đăng ký lại ở <strong>cuối</strong> chuỗi ("Finally, re-register all internal BeanPostProcessors"). Vì thế mọi BPP thường của bạn chạy <code>before</code> trước khi <code>@PostConstruct</code> được gọi.</p>
+<p><strong>Ý 3: proxy được tạo ở bước sau init.</strong> Bộ tạo proxy của AOP (<code>AnnotationAwareAspectJAutoProxyCreator</code>) là một BPP loại <code>Ordered</code>. Nó chạy sau các BPP <code>PriorityOrdered</code> và trước BPP không thứ tự. Bean bạn nhận khi tiêm là kết quả cuối của chuỗi, tức là proxy. Còn <code>this</code> bên trong bean vẫn là object thật, và đó là gốc của lỗi self-invocation ở <a href="#doc-spring-aop--4-self-invocation-loi-hay-gap-nhat">Spring AOP</a>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>"<code>BeanPostProcessor.postProcessBeforeInitialization</code> luôn chạy trước <code>@PostConstruct</code>" thì đúng với BPP bạn tự viết, nhưng lý do không phải vì "before" đứng trước "init" trong tên gọi. <code>@PostConstruct</code> <strong>cũng</strong> được gọi từ một <code>postProcessBeforeInitialization</code>, của <code>CommonAnnotationBeanPostProcessor</code>. Nó chạy sau vì bị xếp cuối chuỗi. Một BPP muốn chạy sau <code>@PostConstruct</code> phải đặt logic ở <code>postProcessAfterInitialization</code>.</p>
+</div>
+<h3 id="31-khi-tat-ung-dung">3.1 Khi tắt ứng dụng</h3>
+<p>Lab B1 đóng context và đo tiếp:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Bước</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>ContextClosedEvent</code></td>
+<td>Listener còn dùng được mọi bean</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>SmartLifecycle.stop()</code></td>
+<td>Server, consumer ngừng nhận việc trước khi bean bị hủy</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>Closer.close()</code></td>
+<td>Bean <code>@Bean</code> có method <code>close()</code> công khai: Spring <strong>tự đoán</strong> destroy method</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>@PreDestroy</code>, rồi <code>DisposableBean.destroy()</code>, rồi <code>destroyMethod</code> của <code>Engine</code></td>
+<td>Đúng thứ tự ngược với init</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>@PreDestroy</code> của <code>Dep</code></td>
+<td>Bean bị phụ thuộc được hủy <strong>sau</strong> bean phụ thuộc vào nó</td>
+</tr>
+</tbody>
+</table>
+<p>Bước 3 là cái bẫy ít người biết. Khi <code>@Bean</code> trả về object có <code>close()</code> hoặc <code>shutdown()</code> công khai, mặc định <code>destroyMethod</code> là "(inferred)", nên Spring gọi method đó lúc tắt. Nếu bạn <code>@Bean</code> một <code>ExecutorService</code> dùng chung với thư viện khác, nó sẽ bị shutdown cùng context. Muốn tắt hành vi này thì khai báo <code>@Bean(destroyMethod = "")</code>.</p>
+<p>Prototype thì khác hẳn: container <strong>không bao giờ</strong> gọi <code>@PreDestroy</code> của prototype (lab B5: 6 prototype được tạo, 0 lần destroy khi đóng context). Ai lấy prototype thì người đó tự dọn.</p>
+<h2 id="4-khai-bao-bean-ba-cach-va-ten-bean">4. Khai báo bean: ba cách và tên bean</h2>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Dùng khi</th>
+<th>Tên bean mặc định</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@Component</code>, <code>@Service</code>, <code>@Repository</code>, <code>@Controller</code> + component scan</td>
+<td>Class của chính bạn</td>
+<td>Tên class viết thường chữ đầu: <code>orderService</code>. Class lồng <code>Outer.Inner</code> thành <code>outer.Inner</code></td>
+</tr>
+<tr>
+<td><code>@Bean</code> trong <code>@Configuration</code></td>
+<td>Class của thư viện, hoặc cần logic khi tạo</td>
+<td>Tên method</td>
+</tr>
+<tr>
+<td><code>@Import(X.class)</code></td>
+<td>Gom cấu hình, hoặc đăng ký class không quét</td>
+<td><strong>Tên đầy đủ của class</strong>, ví dụ <code>lab.b4.CycleLab$CA</code> (thấy trong thông báo lỗi của lab B4)</td>
+</tr>
+</tbody>
+</table>
+<p>Tên bean quan trọng vì hai thứ dựa vào nó: <code>@Qualifier("...")</code> và việc chọn ứng viên theo tên tham số (mục 5). Đổi cách khai báo từ <code>@ComponentScan</code> sang <code>@Import</code> làm đổi tên bean, và <code>@Qualifier</code> cũ sẽ không còn khớp.</p>
+<p><code>@Repository</code> ngoài ý nghĩa đặt tên còn bật việc dịch exception: exception của JDBC/JPA được đổi thành <code>DataAccessException</code> của Spring. <code>@Configuration</code> mặc định ở chế độ "full" (<code>proxyBeanMethods = true</code>): class được CGLIB bọc để lời gọi <code>@Bean</code> method từ <code>@Bean</code> method khác trả về đúng singleton. <code>@Configuration(proxyBeanMethods = false)</code> bỏ lớp bọc này để khởi động nhanh hơn, và các auto-configuration của Spring Boot đều dùng chế độ đó.</p>
+<h2 id="5-spring-chon-bean-nao-e-tiem">5. Spring chọn bean nào để tiêm</h2>
+<p>Với một điểm tiêm kiểu <code>Notifier</code>, <code>DefaultListableBeanFactory</code> làm như sau:</p>
+<ol>
+<li>Tìm mọi bean có kiểu khớp <code>Notifier</code>.</li>
+<li>Lọc theo <code>@Qualifier</code> nếu điểm tiêm có.</li>
+<li>Còn một ứng viên: dùng nó.</li>
+<li>Còn nhiều: chọn bean <code>@Primary</code>; nếu không có <code>@Primary</code> mà chỉ đúng <strong>một</strong> ứng viên không gắn <code>@Fallback</code>, chọn ứng viên đó; nếu chưa được thì so <strong>tên bean với tên tham số hoặc tên field</strong> (và với tên mà <code>@Qualifier</code> gợi ý); lối tắt theo tên chạy trước mọi bước khác bỏ qua bean <code>@Fallback</code>, nhưng lần so tên ở bước này thì không, nên với từ ba ứng viên trở lên một bean <code>@Fallback</code> trùng tên tham số vẫn có thể được chọn; nếu vẫn không được thì chọn theo <code>@Priority</code> (giá trị nhỏ hơn thắng).</li>
+<li>Vẫn không chọn được: <code>NoUniqueBeanDefinitionException</code>.</li>
+</ol>
+<p>Thứ tự ở bước 4 lấy từ <code>DefaultListableBeanFactory</code> ở tag 7.1.1: <code>determinePrimaryCandidate</code> xét <code>@Primary</code> rồi tới ứng viên duy nhất không <code>@Fallback</code>; sau đó <code>determineAutowireCandidate</code> xét tên rồi <code>@Priority</code>; lối tắt theo tên trong <code>doResolveDependency</code> bỏ qua bean <code>@Fallback</code>. Tên tham số đứng <strong>trước</strong> <code>@Priority</code> từ Spring Framework 6.2; ở 6.1 trở về trước, <code>@Priority</code> đứng trước tên.</p>
+<p>Lab B8 có hai bean <code>emailNotifier</code>, <code>smsNotifier</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Điểm tiêm</th>
+<th>Kết quả (B8, r4; ba dòng <code>@Priority</code>/<code>@Fallback</code> ở r9, dòng cuối ở r10)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ByType(Notifier notifier)</code></td>
+<td>Lỗi khởi động <code>NoUniqueBeanDefinitionException: expected single matching bean but found 2</code></td>
+</tr>
+<tr>
+<td><code>ByName(Notifier smsNotifier)</code> – build bằng Maven</td>
+<td>Nhận <code>sms</code></td>
+</tr>
+<tr>
+<td>Cùng class, biên dịch bằng <code>javac</code> <strong>không</strong> có <code>-parameters</code></td>
+<td>Lỗi <code>NoUniqueBeanDefinitionException</code>; <code>isNamePresent()</code> = <code>false</code></td>
+</tr>
+<tr>
+<td>Thêm bean <code>@Primary</code></td>
+<td>Nhận bean <code>@Primary</code></td>
+</tr>
+<tr>
+<td><code>@Qualifier("smsNotifier")</code> khi có <code>@Primary</code></td>
+<td><code>@Qualifier</code> thắng, nhận <code>sms</code></td>
+</tr>
+<tr>
+<td><code>List&lt;Notifier&gt;</code> / <code>Map&lt;String, Notifier&gt;</code></td>
+<td>List theo <code>@Order</code> (<code>sms</code> order 1, <code>email</code> order 2); key của Map là tên bean</td>
+</tr>
+<tr>
+<td><code>emailNotifier</code> có <code>@Priority(1)</code>, <code>smsNotifier</code> có <code>@Priority(5)</code>; điểm tiêm <code>ByName(Notifier smsNotifier)</code></td>
+<td><strong>Nhận <code>sms</code></strong>: tên tham số thắng <code>@Priority</code>. Biên dịch không có <code>-parameters</code> thì nhận <code>email</code> (<code>@Priority</code> quyết định)</td>
+</tr>
+<tr>
+<td>Cùng hai bean <code>@Priority</code>; điểm tiêm <code>ByType(Notifier notifier)</code> (tên không khớp bean nào)</td>
+<td>Nhận <code>email</code>, giá trị <code>@Priority</code> nhỏ hơn</td>
+</tr>
+<tr>
+<td><code>emailNotifier</code> gắn <code>@Fallback</code>, <code>smsNotifier</code> bình thường; điểm tiêm <code>ByType</code></td>
+<td>Nhận <code>sms</code></td>
+</tr>
+<tr>
+<td><code>smsNotifier</code> gắn <code>@Fallback</code>, <code>emailNotifier</code> bình thường; điểm tiêm <code>ByName(Notifier smsNotifier)</code></td>
+<td><strong>Nhận <code>email</code></strong>: với hai ứng viên, bean <code>@Fallback</code> thua dù tên khớp tham số (ứng viên duy nhất không <code>@Fallback</code> được chọn trước bước so tên)</td>
+</tr>
+</tbody>
+</table>
+<p>Dòng thứ ba là bẫy khi build ngoài Maven/Gradle chuẩn. Tên tham số chỉ tồn tại trong file <code>.class</code> khi javac chạy với <code>-parameters</code>; <code>spring-boot-starter-parent</code> bật cờ này cho bạn. Từ Spring Framework 6.1, Spring bỏ hẳn cách đọc tên tham số từ thông tin debug (<code>LocalVariableTableParameterNameDiscoverer</code>). Vì thế project tự cấu hình compiler, hoặc IDE build khác với Maven, sẽ gặp lỗi chỉ ở một máy.</p>
+<h3 id="51-constructor-setter-hay-field">5.1 Constructor, setter hay field</h3>
+<table>
+<thead>
+<tr>
+<th>Kiểu tiêm</th>
+<th>Ưu điểm</th>
+<th>Nhược điểm</th>
+<th>Dùng khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Constructor</td>
+<td>Field <code>final</code>, không có object thiếu phụ thuộc, test không cần container</td>
+<td>Vòng phụ thuộc không giải được (mục 7)</td>
+<td>Mặc định</td>
+</tr>
+<tr>
+<td>Setter</td>
+<td>Phụ thuộc tùy chọn, đổi được sau khi tạo</td>
+<td>Object có thể dùng khi chưa đủ phụ thuộc</td>
+<td>Cấu hình tùy chọn</td>
+</tr>
+<tr>
+<td>Field <code>@Autowired</code></td>
+<td>Ít code</td>
+<td>Không <code>final</code>, test phải dùng reflection, che giấu class có quá nhiều phụ thuộc</td>
+<td>Code test, hoặc không dùng</td>
+</tr>
+</tbody>
+</table>
+<p>Một class chỉ có một constructor thì không cần <code>@Autowired</code>: Spring tự dùng constructor đó.</p>
+<h2 id="6-scope-singleton-prototype-va-cai-bay-o-giua">6. Scope: singleton, prototype và cái bẫy ở giữa</h2>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Số instance</th>
+<th>Ai hủy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>singleton</code> (mặc định)</td>
+<td>Một cho mỗi container</td>
+<td>Container, lúc đóng</td>
+</tr>
+<tr>
+<td><code>prototype</code></td>
+<td>Một mỗi lần <code>getBean</code> hoặc mỗi điểm tiêm</td>
+<td>Không ai, bạn tự lo</td>
+</tr>
+<tr>
+<td><code>request</code>, <code>session</code>, <code>application</code></td>
+<td>Một mỗi HTTP request / session / <code>ServletContext</code></td>
+<td>Container web</td>
+</tr>
+</tbody>
+</table>
+<p>Cái bẫy nằm ở chữ "mỗi điểm tiêm". Lab B5 tiêm prototype <code>Cart</code> vào singleton <code>Shop</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Cách lấy <code>Cart</code> trong <code>Shop</code></th>
+<th>Kết quả (B5, r4)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tiêm thẳng qua constructor</td>
+<td>Luôn cùng một instance: tiêm một lần lúc tạo <code>Shop</code>, không bao giờ đổi</td>
+</tr>
+<tr>
+<td><code>ObjectProvider&lt;Cart&gt;.getObject()</code></td>
+<td>Instance mới mỗi lần gọi</td>
+</tr>
+<tr>
+<td>Scoped proxy <code>@Scope(value = "prototype", proxyMode = TARGET_CLASS)</code></td>
+<td>Proxy CGLIB; <code>add("x")</code> rồi <code>size()</code> trả về <strong>0</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Dòng cuối đáng nhớ nhất. Scoped proxy cho prototype tạo instance mới <strong>ở mỗi lời gọi method</strong>: <code>add</code> chạy trên instance thứ nhất, <code>size</code> chạy trên instance thứ hai (lab đếm đúng 1 instance cho mỗi lời gọi). Proxy này hợp với scope <code>request</code> hoặc <code>session</code>, nơi "instance hiện tại" được xác định theo request; ghép với prototype thì gần như luôn sai. Muốn "mỗi lần một cái mới" thì dùng <code>ObjectProvider</code>.</p>
+<h2 id="7-vong-phu-thuoc">7. Vòng phụ thuộc</h2>
+<p>A cần B, B cần A. Lab B4 thử các biến thể trên Spring Boot 4.2.1:</p>
+<table>
+<thead>
+<tr>
+<th>Ca</th>
+<th><code>allow-circular-references</code></th>
+<th>Kết quả (B4, r4)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hai constructor cần nhau</td>
+<td><code>false</code> (mặc định Boot)</td>
+<td>Lỗi <code>BeanCurrentlyInCreationException</code></td>
+</tr>
+<tr>
+<td>Hai constructor cần nhau</td>
+<td><code>true</code></td>
+<td>Vẫn lỗi: không có object nào để đưa trước</td>
+</tr>
+<tr>
+<td>Hai field <code>@Autowired</code> cần nhau</td>
+<td><code>false</code></td>
+<td>Lỗi <code>BeanCurrentlyInCreationException</code></td>
+</tr>
+<tr>
+<td>Hai field <code>@Autowired</code> cần nhau</td>
+<td><code>true</code></td>
+<td>Khởi động được</td>
+</tr>
+<tr>
+<td>Constructor, tham số đánh dấu <code>@Lazy</code></td>
+<td><code>false</code></td>
+<td>Khởi động được; thứ được tiêm là proxy CGLIB</td>
+</tr>
+<tr>
+<td>Field, A có <code>@Transactional</code></td>
+<td><code>true</code></td>
+<td>Khởi động được; B nhận <strong>proxy</strong> của A</td>
+</tr>
+<tr>
+<td>Field, A có <code>@Async</code>, Spring thuần</td>
+<td><code>true</code></td>
+<td>Khởi động được, nhưng constructor của A chạy <strong>hai lần</strong>; chỉ 1 trong 2 instance được <code>@PreDestroy</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Vì sao field cycle giải được mà constructor cycle thì không.</strong> Với field injection, Spring tạo A bằng constructor rỗng, rồi đặt một "tham chiếu sớm" (early reference) của A vào bộ đệm trước khi tiêm field. Khi tạo B và B cần A, B nhận tham chiếu sớm đó. Với constructor injection, A chưa thể tồn tại trước khi có B, nên không có gì để đưa trước. <code>@Lazy</code> phá vòng bằng cách tiêm một proxy, và proxy chỉ đi lấy B thật ở lời gọi đầu tiên.</p>
+<p><strong>Vì sao A có <code>@Transactional</code> vẫn ổn.</strong> Bộ tạo proxy AOP cài <code>getEarlyBeanReference</code>: tham chiếu sớm đưa cho B đã là proxy, trùng với proxy tạo sau init.</p>
+<p><strong>Vì sao <code>@Async</code> thì lạ.</strong> <code>@Async</code> dùng một post-processor khác (<code>AsyncAnnotationBeanPostProcessor</code>). Post-processor này không tạo proxy ở bước tham chiếu sớm, nên B nhận A thô, trong khi A cuối cùng lại bị bọc proxy. <code>doCreateBean</code> phát hiện ra và ném <code>BeanCurrentlyInCreationException</code> "...injected into other beans [B] in its raw version...". Từ Spring Framework 6.2.3, vòng tạo singleton (<code>preInstantiateSingleton</code>) bắt <strong>mọi</strong> <code>BeanCurrentlyInCreationException</code> và coi đó là "bean đang được thread khác khởi tạo". Lab B4 ghi được đúng dòng log INFO này:</p>
+<pre class="highlight"><code>Bean 'lab.b4.CycleLab$AA' marked for pre-instantiation (not lazy-init) but currently initialized by other thread - skipping it in mainline thread</code></pre>
+<p>Sau đó, khi tạo B, Spring tạo A <strong>lại từ đầu</strong>: thứ tự constructor đo được là <code>AA,AB,AB,AA</code>. Kết quả cuối có vẻ đúng, vì B thấy proxy và <code>@Async</code> chạy trên thread khác. Nhưng constructor có tác dụng phụ đã chạy hai lần, và instance đầu tiên không bao giờ được destroy (đo được: 2 instance <code>AA</code>, 1 lần <code>@PreDestroy</code>). Lab chỉ ghi được dòng log ở ca Spring thuần, vì các ca Spring Boot tắt log; ca Spring Boot cũng cho thứ tự constructor <code>AA,AB,AB,AA</code>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>"Bật <code>spring.main.allow-circular-references=true</code> là xong." Cờ này chỉ cứu được vòng qua field hoặc setter. Nó không cứu được constructor, và với bean được bọc bởi post-processor không hỗ trợ tham chiếu sớm, nó đổi một lỗi rõ ràng thành một bean bị tạo hai lần. Cách sửa đúng là cắt vòng: tách phần dùng chung ra bean thứ ba, đổi một chiều sang sự kiện, hoặc dùng <code>ObjectProvider</code>/<code>@Lazy</code> một cách có chủ đích.</p>
+</div>
+<h2 id="8-su-kien-trong-container">8. Sự kiện trong container</h2>
+<p><code>ApplicationEventPublisher.publishEvent(...)</code> gọi các <code>@EventListener</code> <strong>ngay trên thread của người phát</strong>, theo thứ tự <code>@Order</code>. Listener ném exception thì exception lên tới người phát, và listener sau không chạy. Điều này đã đo ở <span class="ext" title="Có trong repository: docs/java/patterns/patterns_enterprise.md">Patterns: Enterprise, lab J49</span>. Muốn listener chạy sau khi transaction commit thì dùng <code>@TransactionalEventListener</code> (mặc định phase <code>AFTER_COMMIT</code>). Muốn chạy bất đồng bộ thì thêm <code>@Async</code> cùng một executor có giới hạn (xem <a href="#doc-scheduling">Scheduling &amp; Async</a>).</p>
+<h2 id="9-conditional-va-profile">9. <code>@Conditional</code> và <code>@Profile</code></h2>
+<p><code>@Conditional(SomeCondition.class)</code> cho phép một bean definition chỉ được đăng ký khi điều kiện đúng. Điều kiện được xét ở bước 1–2 của mục 2, trước khi bean nào được tạo. <code>@Profile("prod")</code> là một <code>@Conditional</code> dựng sẵn, xét danh sách profile đang bật. Spring Boot xây cả hệ auto-configuration trên cơ chế này bằng các <code>@ConditionalOnClass</code>, <code>@ConditionalOnMissingBean</code>, <code>@ConditionalOnProperty</code> (xem <a href="#doc-core--2-auto-configuration-tu-classpath-en-bean">Spring Boot Core, mục 2</a>).</p>
+<h2 id="10-vi-sao-thiet-ke-nhu-vay">10. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn của Spring</th>
+<th>Được gì</th>
+<th>Trả giá gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tách bean definition khỏi bean instance</td>
+<td>Sửa được công thức trước khi tạo (điều kiện, override, proxy)</td>
+<td>Lỗi cấu hình chỉ lộ lúc khởi động, không lộ lúc biên dịch</td>
+</tr>
+<tr>
+<td>Mọi annotation xử lý bằng <code>BeanPostProcessor</code></td>
+<td>Thêm tính năng mà không sửa container</td>
+<td>Thứ tự callback phụ thuộc thứ tự xếp BPP, khó đoán (mục 3)</td>
+</tr>
+<tr>
+<td>Tạo hết singleton lúc khởi động</td>
+<td>Lỗi lộ sớm, request đầu không chậm</td>
+<td>Khởi động lâu hơn; lazy-init đổi điều này (xem <a href="#doc-core--7-khoi-ong-nhanh-hon-lazy-init-va-cac-lua-chon-khac">Spring Boot Core, mục 7</a>)</td>
+</tr>
+<tr>
+<td>Proxy thay vì sửa bytecode</td>
+<td>Không cần agent hay bước build đặc biệt</td>
+<td>Self-call, method <code>final</code>, class <code>final</code> không được bọc</td>
+</tr>
+<tr>
+<td>Chọn ứng viên theo tên khi có nhiều bean, trước cả <code>@Priority</code></td>
+<td>Đỡ phải viết <code>@Qualifier</code>; tên ở điểm tiêm là ý định rõ nhất</td>
+<td>Phụ thuộc <code>-parameters</code>; đổi tên tham số là đổi bean được tiêm, kể cả khi bean kia có <code>@Priority</code> cao hơn</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-bang-chan-oan">11. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nghi phạm đầu tiên</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NoUniqueBeanDefinitionException</code> chỉ trên một máy hoặc CI</td>
+<td>Build không có <code>-parameters</code></td>
+<td><code>javap -v</code> xem có <code>MethodParameters</code>; hoặc <code>Parameter.isNamePresent()</code></td>
+</tr>
+<tr>
+<td><code>@PostConstruct</code> thấy field <code>null</code></td>
+<td>Field được gán sau init (setter gọi tay), hoặc bean tạo bằng <code>new</code></td>
+<td>Bean có nằm trong context không</td>
+</tr>
+<tr>
+<td>Prototype luôn trả cùng dữ liệu</td>
+<td>Prototype tiêm thẳng vào singleton</td>
+<td>Đổi sang <code>ObjectProvider</code></td>
+</tr>
+<tr>
+<td>Scoped proxy "quên" dữ liệu vừa thêm</td>
+<td>Prototype scoped proxy tạo instance mỗi lời gọi</td>
+<td>Đổi sang <code>ObjectProvider</code></td>
+</tr>
+<tr>
+<td><code>BeanCurrentlyInCreationException</code> lúc khởi động</td>
+<td>Vòng phụ thuộc</td>
+<td>Đọc chuỗi tên bean trong lỗi, cắt vòng</td>
+</tr>
+<tr>
+<td>Constructor của một bean chạy hai lần</td>
+<td>Vòng phụ thuộc có bean <code>@Async</code> (Spring 6.2.3+)</td>
+<td>Bật log INFO của <code>DefaultListableBeanFactory</code>, tìm "skipping it in mainline thread"</td>
+</tr>
+<tr>
+<td>Executor dùng chung bị shutdown khi context đóng</td>
+<td><code>destroyMethod</code> được tự đoán là <code>shutdown</code>/<code>close</code></td>
+<td><code>@Bean(destroyMethod = "")</code></td>
+</tr>
+<tr>
+<td><code>@Qualifier("x")</code> hết khớp sau khi refactor</td>
+<td>Bean chuyển từ scan sang <code>@Import</code>, tên thành tên đầy đủ của class</td>
+<td>Đặt tên tường minh <code>@Component("x")</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-tu-kiem-tra-kieu-feynman">12. Tự kiểm tra kiểu Feynman</h2>
+<ol>
+<li>Giải thích cho đồng nghiệp mới vì sao trong <code>@PostConstruct</code> dùng được field <code>@Autowired</code>, còn trong constructor thì không.</li>
+<li>Một BPP tự viết, không cài <code>Ordered</code>, in log trong <code>postProcessBeforeInitialization</code>. Log đó in trước hay sau <code>@PostConstruct</code> của bean? Vì sao?</li>
+<li><code>Shop</code> (singleton) nhận <code>Cart</code> (prototype) qua constructor. Gọi <code>shop.cart()</code> ba lần thì có mấy instance <code>Cart</code>? Sửa thế nào để mỗi lần một cái mới?</li>
+<li>Hai bean <code>Notifier</code>; điểm tiêm là <code>Notifier smsNotifier</code>. Kể hai điều kiện để Spring chọn được bean <code>smsNotifier</code>.</li>
+<li>Vì sao bật <code>allow-circular-references=true</code> cứu được vòng qua field nhưng không cứu được vòng qua constructor?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> đổi <code>PriorityBpp</code> trong lab B1 thành chỉ cài <code>Ordered</code> với <code>HIGHEST_PRECEDENCE</code>, không cài <code>PriorityOrdered</code>. Ở <code>postProcessAfterInitialization</code>, nó thấy bean thật hay proxy?</li>
+<li><strong>Phát biểu sai:</strong> "Spring gọi <code>@PreDestroy</code> cho mọi bean khi context đóng." Sửa lại cho đúng.</li>
+<li><strong>Đổi một dữ kiện (chưa chạy trong lab):</strong> trong ca vòng phụ thuộc có <code>@Async</code>, đổi thứ tự <code>@Import</code> để B được tạo trước A, trên Spring thuần. Constructor của A chạy mấy lần?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1–2 → mục 3; câu 3 → mục 6; câu 4 → mục 5; câu 5, 8 → mục 7; câu 6 → mục 3 (ý 3); câu 7 → mục 3.1.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Trong constructor, object chưa tồn tại thì Spring chưa thể tiêm field; chỉ có những gì truyền qua tham số. Tiêm field xảy ra ở <code>populateBean</code>, sau constructor và trước mọi callback init. Lab B1 đo được thứ tự constructor → setter <code>@Autowired</code> → <code>Aware</code> → <code>@PostConstruct</code>. (Đã đo.)</li>
+<li><strong>Trước.</strong> Lab B1 đo được <code>plainBpp.before</code> ở vị trí 6, <code>@PostConstruct</code> ở vị trí 7. Lý do: <code>@PostConstruct</code> được gọi từ <code>postProcessBeforeInitialization</code> của <code>CommonAnnotationBeanPostProcessor</code>, mà loại post-processor nội bộ này bị đăng ký lại ở cuối chuỗi. (Đã đo; cơ chế đọc từ <code>PostProcessorRegistrationDelegate</code>.)</li>
+<li><strong>Một</strong> instance, vì tiêm một lần lúc tạo <code>Shop</code>. Dùng <code>ObjectProvider&lt;Cart&gt;</code> và gọi <code>getObject()</code> mỗi lần cần, sẽ ra instance mới. Không dùng scoped proxy cho prototype: lab B5 cho thấy <code>add</code> rồi <code>size</code> ra 0. (Đã đo.)</li>
+<li>Không có <code>@Primary</code>, và class được biên dịch với <code>-parameters</code> để tên <code>smsNotifier</code> có trong bytecode; trên Spring 6.2 trở lên tên được xét trước cả <code>@Priority</code>. Lab B8: build Maven thì nhận <code>sms</code>, kể cả khi <code>emailNotifier</code> có <code>@Priority</code> cao hơn; javac không có <code>-parameters</code> thì lỗi <code>NoUniqueBeanDefinitionException</code> (hoặc nhận bean <code>@Priority</code> cao hơn nếu có). (Đã đo.)</li>
+<li>Với field, Spring tạo được A bằng constructor rỗng rồi đưa tham chiếu sớm của A cho B. Với constructor, A không thể tồn tại trước khi có B, nên không có gì để đưa trước. Lab B4: constructor cycle lỗi ở cả <code>false</code> lẫn <code>true</code>, field cycle chạy khi <code>true</code>. (Đã đo.)</li>
+<li>Suy luận, chưa đo: BPP loại <code>Ordered</code> được xếp chung nhóm với bộ tạo proxy AOP, cũng là <code>Ordered</code> và có order <code>HIGHEST_PRECEDENCE</code>. Khi hai cái có cùng giá trị order, thứ tự giữa chúng phụ thuộc thứ tự đăng ký, nên không nên dựa vào. Muốn chắc chắn thấy bean thật thì dùng <code>PriorityOrdered</code>; muốn chắc chắn thấy proxy thì không cài thứ tự nào. (Suy luận từ cách <code>registerBeanPostProcessors</code> xếp nhóm.)</li>
+<li>Container gọi <code>@PreDestroy</code> cho singleton (và bean scope web khi scope kết thúc), <strong>không</strong> gọi cho prototype. Lab B5: 6 prototype được tạo, 0 lần destroy. Thứ tự hủy singleton là ngược với phụ thuộc: bean phụ thuộc vào <code>Dep</code> bị hủy trước <code>Dep</code> (lab B1). (Đã đo.)</li>
+<li>Suy luận, chưa đo trên Spring thuần: một lần. Khi B được tạo trước, A được tạo đầy đủ (kể cả bọc proxy <code>@Async</code>) trong lúc B đang chờ, nên B nhận đúng proxy và không có tham chiếu thô nào bị lộ. Lab B4 đã đo ca này trên Spring Boot (<code>field_cycle_async_b_first</code>): thứ tự constructor <code>AB,AA</code>, mỗi cái một lần. (Ca Spring Boot đã đo; ca Spring thuần là suy luận.)</li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> câu nào bạn trả lời đúng nhưng lý do khác đáp án, hãy đọc lại mục tương ứng. Thứ tự callback của Spring hay được nhớ đúng kết quả nhưng sai cơ chế, và cơ chế sai sẽ đoán sai ở ca tiếp theo.</p>
+<h2 id="13-thu-tren-may">13. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/springboot/labs/run_lab.py                                    # xem kế hoạch
+python docs/springboot/labs/run_lab.py --run --only B1,B4,B5,B8 \
+       --output artifacts/runs/t12-lab-&lt;ngày&gt;-r1 --docker-data D:/        # cần Docker, khoảng 10 phút lần đầu</code></pre>
+<p>Mở <code>result.json</code>, xem <code>raw_output.B1</code> để thấy 35 bước theo thứ tự. Bài tập: thêm một bean thứ ba phụ thuộc <code>Engine</code> rồi đoán thứ tự hủy trước khi chạy.</p>
+<div class="admonition note">
+<p class="admonition-title">Boot 2.7 / 3.x khác gì</p>
+<ul>
+<li><strong>Vòng phụ thuộc:</strong> cấm theo mặc định từ Spring Boot 2.6. Spring Framework thuần (không Boot) vẫn cho phép theo mặc định.</li>
+<li><strong>Bean bị tạo hai lần:</strong> trên Spring Framework 5.3 (Boot 2.7) và 6.0–6.2.2, vòng phụ thuộc có <code>@Async</code> làm ứng dụng <strong>không khởi động</strong> với lỗi "raw version". Hành vi nuốt lỗi rồi tạo lại chỉ có từ 6.2.3. Đã kiểm trên mã nguồn từng tag; không chạy lab trên các bản cũ.</li>
+<li><strong>Tên tham số:</strong> Spring 5.3 còn đọc tên tham số từ thông tin debug, nên code biên dịch không có <code>-parameters</code> vẫn chọn được bean theo tên. Spring 6.1 bỏ cách này.</li>
+<li><strong>Thứ tự chọn ứng viên:</strong> tới Spring 6.1 (Boot 3.3) là <code>@Primary</code>, rồi <code>@Priority</code>, rồi tên. Từ Spring 6.2 (Boot 3.4): <code>@Primary</code>, rồi ứng viên duy nhất không <code>@Fallback</code> (annotation mới), rồi tên, rồi <code>@Priority</code>. Một bean <code>@Priority</code> cao hơn có thể không còn được tiêm sau khi nâng lên Boot 3.4 nếu tên tham số khớp bean khác. Đã kiểm trên mã nguồn <code>DefaultListableBeanFactory</code> ở tag 6.1.0 và 7.1.1, và lab B8 (r9) trên 7.1.1.</li>
+<li><strong>Annotation vòng đời:</strong> Boot 2.7 dùng <code>javax.annotation.PostConstruct</code>; Boot 3+ dùng <code>jakarta.annotation.PostConstruct</code>. Spring Framework 6.1–6.2 (Boot 3.2–3.5) vẫn nhận bản <code>javax</code> nếu thư viện <code>javax.annotation-api</code> có trên classpath; Spring 6.0 và 7.x thì không. Trên Boot 4, một <code>@PostConstruct</code> còn import <code>javax</code> sẽ <strong>lặng lẽ không chạy</strong>. Đã kiểm trên mã nguồn <code>CommonAnnotationBeanPostProcessor</code> ở các tag 6.0.0, 6.1.0, 6.2.10, 7.0.0, 7.1.1.</li>
+<li><strong><code>@Transactional</code> trên method <code>protected</code> / package-private:</strong> chỉ có tác dụng với proxy CGLIB từ Spring 6.0 (xem <a href="#doc-spring-aop">Spring AOP</a>).</li>
+</ul>
+</div>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-spring-aop">Spring AOP</a>: proxy được tạo ở bước 10–11 của mục 3 trông thế nào, và cái gì không được bọc.</li>
+<li><a href="#doc-core">Spring Boot Core</a>: Spring Boot dựng container như thế nào từ classpath và file cấu hình.</li>
+<li><span class="ext" title="Có trong repository: docs/java/patterns/creational.md">Patterns: Creational</span>: singleton của Spring khác singleton của GoF ở đâu.</li>
+</ul>

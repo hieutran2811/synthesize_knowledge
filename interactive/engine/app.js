@@ -110,7 +110,9 @@ function showTip(btn){
   const w = Math.min(340, innerWidth - 24);
   tip.style.width = w + 'px';
   tip.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left + scrollX)) + 'px';
-  tip.style.top = (r.bottom + scrollY + 8) + 'px';
+  // below the term when it fits in the viewport, otherwise above it (when that fits)
+  const h = tip.offsetHeight, below = r.bottom + 8 + h <= innerHeight, above = r.top - 8 - h >= 0;
+  tip.style.top = (!below && above ? r.top + scrollY - h - 8 : r.bottom + scrollY + 8) + 'px';
   $('tipx').addEventListener('click', hideTip);
   tip.querySelector('a')?.focus();
 }
