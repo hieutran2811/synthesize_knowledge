@@ -2,9 +2,14 @@
 """Spring Boot lab for the Spring Boot topic: measures container, proxy and startup behaviour the docs talk about.
 
 One fresh container per Maven project (maven:3.9-eclipse-temurin-21, removed when it exits) builds it and runs each
-program: labs/bootapp (B1-B8: Spring Boot 4.2.1, Spring Framework 7.1.1, H2 in memory) and labs/webapp (B9-B13: the
+program: labs/bootapp (B1-B8: Spring Boot 4.2.1, Spring Framework 7.1.1, H2 in memory), labs/webapp (B9-B13: the
 same plus Spring MVC on Tomcat 11, Spring Security 7.2, Spring Data JPA with Hibernate 7.4 and HikariCP 7.1, the cache
-abstraction). The result records the raw output, the parsed values and `checks` (True = what the docs state was observed).
+abstraction), labs/asyncapp (B14-B16: Spring Kafka 4.2 on an embedded Kafka 4.4 KRaft broker inside the lab JVM,
+scheduling and @Async, ShedLock 7.13, Spring Batch 6.1) and labs/testapp (B17: `mvn test` with JUnit 6.1, Mockito 5.24
+and Testcontainers 2.0.5). B17 mounts the Docker socket into its build container so that Testcontainers can start a
+SQL Server 2022 container next to it (and Testcontainers' own Ryuk container, which removes it afterwards): that
+container can control the local Docker engine, so run B17 only on a machine where that is acceptable. The result
+records the raw output, the parsed values and `checks` (True = what the docs state was observed).
 
   B1  bean lifecycle: callback order for one bean (injection, Aware, BeanPostProcessors, init), application events,
       runners, SmartLifecycle and shutdown order (destroy callbacks, inferred close(), dependencies last)
@@ -31,6 +36,19 @@ abstraction). The result records the raw output, the parsed values and `checks` 
   B12 cache abstraction: Boot's default CacheManager (no size or time limit), self-invocation, cached null, a mutable
       cached value, two methods sharing a cache, @CacheEvict on a failing method, no @EnableCaching
   B13 open-in-view: a lazy collection read in a controller, connections held during slow requests, Boot's warning
+  B14 Spring Kafka: what Boot configures, KafkaTemplate.send() failing synchronously (producer-side checks, no broker:
+      blocks for max.block.ms) or only in the future (broker-side), a DB transaction that rolls back after send(),
+      an outbox with a poller (and a poller that fails after sending), retries repeating a committed side effect and
+      an idempotent consumer, listener concurrency above the partition count
+  B15 scheduling and @Async: Boot's scheduler (1 thread) and executor (8 threads, unbounded queue), a slow job delaying
+      the others, fixedRate overlap with and without @Async, a job that throws, max-size without a bounded queue,
+      rejection, virtual threads, exceptions from @Async methods, cron parsing and time zones, context close during a
+      run, two instances on one database without a lock, with ShedLock and with a too short lockAtMostFor
+  B16 Spring Batch: a CSV import failing on line 57, restarted after a "process restart" with the JDBC and with the
+      in-memory job repository, a completed job started again, Boot running the job on startup
+  B17 tests (Maven Surefire): context cache hits and misses, @Transactional with MockMvc and with RANDOM_PORT, lazy
+      loading inside @DataJpaTest and outside a transaction, @WebMvcTest without and with @MockitoBean, the database
+      @DataJpaTest really uses, the same repository query on H2 and on SQL Server (Testcontainers, @ServiceConnection)
 
 Usage:
   python docs/springboot/labs/run_lab.py                       # dry run: print the plan
@@ -51,6 +69,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 APP_DIR = HERE / "bootapp"
 WEB_DIR = HERE / "webapp"
+ASYNC_DIR = HERE / "asyncapp"
+TEST_DIR = HERE / "testapp"
 BUILD_IMAGE = "maven:3.9-eclipse-temurin-21"
 M2_VOLUME = "sk-java-lab-m2"        # shared with the Java topic labs (same Spring Boot 4.2.1 artifacts)
 LIMITS = ["--cpus=4", "--memory=4g"]
@@ -156,7 +176,38 @@ def web_script():
             "echo @@B13WARN; java -cp \"$CP\" lab.b13.OsivLab warn 2>&1 | grep -E ' WARN ' | cut -c1-400")
 
 
-PROJECTS = {"bootapp": (APP_DIR, build_script, "JAVA", "BOOT"), "webapp": (WEB_DIR, web_script, "WJAVA", "WBOOT")}
+def async_script():
+    return ("cp -r /src /tmp/app && cd /tmp/app && "
+            "mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; "
+            f"CP='{CP}'; echo @@AJAVA; java -version 2>&1 | head -1; "
+            "echo @@ABOOT; ls target/dependency | grep -E '^(spring-boot|spring-kafka|kafka-clients|kafka_2.13|spring-batch-core|shedlock-spring|spring-context)-[0-9]' ; "
+            # B14 prints the producer listener's ERROR lines too (only that logger is switched on)
+            "echo @@B14; java -cp \"$CP\" lab.b14.MessagingLab 2>&1 | grep -E '^B14 |LoggingProducerListener|RecordTooLargeException' | cut -c1-400; "
+            "echo @@B15; java -cp \"$CP\" lab.b15.TaskLab 2>&1 | grep -E '^B15 |SimpleAsyncUncaughtExceptionHandler|IllegalStateException: void' | cut -c1-900; "
+            "echo @@B16; java -cp \"$CP\" lab.b16.BatchLab 2>&1 | grep -E '^B16 ' | cut -c1-600")
+
+
+def test_script():
+    return ("cp -r /src /tmp/app && cd /tmp/app && "
+            "mvn -q -B dependency:list -DincludeScope=test -DoutputFile=/tmp/deps.txt >/tmp/deps.log 2>&1; "
+            "start=$(date +%s); mvn -B test >/tmp/mvn.log 2>&1; code=$?; "
+            "echo @@TJAVA; java -version 2>&1 | head -1; "
+            "echo @@TBOOT; grep -oE '(spring-boot-test|spring-test|junit-jupiter-api|mockito-core|testcontainers|testcontainers-mssqlserver|mssql-jdbc|spring-boot):jar:[^:]+' /tmp/deps.txt | sort -u; "
+            "echo @@B17; echo \"B17RUN mvn_exit=$code seconds=$(( $(date +%s) - start ))\"; "
+            "cat target/surefire-reports/*-output.txt 2>/dev/null | grep -E '^B17'; "
+            "for f in target/surefire-reports/TEST-*.xml; do "
+            "  n=$(grep -oE '<testsuite [^>]*' $f | grep -oE ' name=\"[^\"]+' | head -1 | sed 's/.*\"app\\.//'); "
+            "  a=$(grep -oE '<testsuite [^>]*' $f | grep -oE '(tests|errors|failures|time)=\"[^\"]+' | tr -d '\"' | tr '\\n' ' '); "
+            "  echo \"B17XML class=$n $a\"; done; "
+            "for f in target/surefire-reports/app.*.txt; do grep -h 'Caused by' $f | tail -1 | cut -c1-220 | sed \"s|^|B17CAUSE $(basename $f .txt | sed 's/app.//') |\"; done; "
+            "grep -E 'Tests run:.*Fail' /tmp/mvn.log | tail -1")
+
+
+PROJECTS = {"bootapp": (APP_DIR, build_script, "JAVA", "BOOT"), "webapp": (WEB_DIR, web_script, "WJAVA", "WBOOT"),
+            "asyncapp": (ASYNC_DIR, async_script, "AJAVA", "ABOOT"), "testapp": (TEST_DIR, test_script, "TJAVA", "TBOOT")}
+# B17: Testcontainers starts sibling containers through the host's Docker engine and reaches their ports via the host
+EXTRA_ARGS = {"testapp": ["-v", "/var/run/docker.sock:/var/run/docker.sock", "-e", "TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal",
+                          "--add-host=host.docker.internal:host-gateway"]}
 
 
 def output(project="bootapp"):
@@ -164,7 +215,8 @@ def output(project="bootapp"):
     if project in _OUTPUT:
         return _OUTPUT[project]
     src, script, jtag, btag = PROJECTS[project]
-    cmd = ["run", "--rm", *LIMITS, "-v", f"{M2_VOLUME}:/root/.m2", "-v", f"{src.as_posix()}:/src:ro", BUILD_IMAGE, "sh", "-c", script()]
+    cmd = ["run", "--rm", *LIMITS, *EXTRA_ARGS.get(project, []), "-v", f"{M2_VOLUME}:/root/.m2", "-v", f"{src.as_posix()}:/src:ro",
+           BUILD_IMAGE, "sh", "-c", script()]
     code, out, err = docker(cmd, 2400)
     parts = sections(out)
     _OUTPUT[project] = {"command": "docker " + " ".join(cmd), "exit": code, "parts": parts, "stderr": err[-3000:],
@@ -499,13 +551,162 @@ def b13():
             "build": meta(d)}
 
 
+def one(text, prefix):
+    rows = kv_space(text, prefix)
+    return rows[0] if rows else {}
+
+
+def by(text, prefix, key):
+    return {str(r.get(key)): r for r in kv_space(text, prefix)}
+
+
+def b14_checks(text):
+    d = one(text, "B14 defaults")
+    sa, sb, sf = one(text, "B14 send_async"), one(text, "B14 send_blocks"), one(text, "B14 send_future")
+    dw, ob = one(text, "B14 dual_write"), one(text, "B14 outbox")
+    rt, cc = by(text, "B14 retry", "mode"), by(text, "B14 concurrency", "configured")
+    emb = one(text, "B14 embedded")
+    return {"embedded": emb, "defaults": d, "send_async": sa, "send_blocks": sb, "send_future": sf, "dual_write": dw, "outbox": ob,
+            "retry": rt, "concurrency": cc, "producer_listener_logged": "LoggingProducerListener" in text}, {
+        "boot_listener_defaults_batch_ack_concurrency_1": d.get("ack_mode") == "BATCH" and d.get("concurrency") == 1,
+        "boot_leaves_auto_offset_reset_to_kafka": d.get("consumer_auto_offset_reset") == "absent",
+        "kafka_max_block_default_60s": d.get("kafka_default_max_block_ms") == 60000,
+        "embedded_broker_sets_spring_kafka_bootstrap_servers": emb.get("sysprop_spring_kafka_bootstrap_servers") == "true",
+        "producer_side_error_thrown_by_send": sa.get("caught_by_try") == "true" and "RecordTooLargeException" in str(sa.get("thrown")),
+        "no_broker_send_blocks_for_max_block_ms": "TimeoutException" in str(sb.get("thrown")) and sb.get("returned_ms", 0) >= 2900,
+        "broker_side_error_only_in_future": sf.get("thrown") == "none" and sf.get("future") == "RecordTooLargeException"
+                                            and sf.get("returned_ms", 9999) < 1000,
+        "failures_logged_by_default_producer_listener": "LoggingProducerListener" in text,
+        "rolled_back_transaction_still_sent_message": dw.get("order_rows") == 0 and dw.get("messages_received") == 1,
+        "outbox_sends_only_committed": ob.get("failed_tx_outbox_rows") == 0 and ob.get("failed_tx_received") == 0
+                                       and ob.get("committed_received") == 1,
+        "outbox_crash_after_send_duplicates": ob.get("crash_after_send_received") == 2 and ob.get("outbox_unsent") == 0,
+        "retries_repeat_committed_side_effect": rt.get("naive", {}).get("attempts") == 3 and rt.get("naive", {}).get("ledger_rows") == 3,
+        "idempotent_consumer_records_once": rt.get("idem", {}).get("attempts") == 3 and rt.get("idem", {}).get("ledger_rows") == 1,
+        "consumers_beyond_partitions_idle": cc.get("6", {}).get("assigned") == "1,1,1,0,0,0" and cc.get("3", {}).get("assigned") == "1,1,1"}
+
+
+def b14():
+    """Spring Kafka: defaults, how send() fails, dual write, outbox, retries and idempotency, concurrency."""
+    d = output("asyncapp")
+    c, checks = b14_checks(d["parts"].get("B14", ""))
+    return {"cases": c, "checks": checks, "claim": "send() can throw, block or fail later; a rolled-back DB transaction does not unsend a message; "
+            "retries repeat committed side effects", "build": meta(d)}
+
+
+def b15_checks(text):
+    df = by(text, "B15 defaults", "virtual")
+    bl, ov = by(text, "B15 blocking", "pool"), by(text, "B15 overlap", "async")
+    fl, ae, cr = one(text, "B15 failing"), one(text, "B15 async_errors"), one(text, "B15 cron")
+    ap, sd, rp = by(text, "B15 async", "mode"), by(text, "B15 shutdown", "mode"), by(text, "B15 replicas", "mode")
+    off, on = df.get("false", {}), df.get("true", {})
+    none, lock, short = rp.get("none", {}), rp.get("shedlock", {}), rp.get("shedlock_short_lock", {})
+    return {"defaults": df, "blocking": bl, "overlap": ov, "failing": fl, "async": ap, "async_errors": ae, "cron": cr, "shutdown": sd,
+            "replicas": rp, "uncaught_logged": "SimpleAsyncUncaughtExceptionHandler" in text}, {
+        "scheduler_one_thread_executor_8_unbounded": off.get("scheduler_pool") == 1 and off.get("core") == 8
+                                                     and off.get("max") == 2147483647 and off.get("queue") == 2147483647,
+        "virtual_threads_switch_to_simple_async": on.get("scheduler") == "SimpleAsyncTaskScheduler" and on.get("executor") == "SimpleAsyncTaskExecutor",
+        "slow_job_starves_others_on_one_thread": bl.get("1", {}).get("heartbeat_runs", 99) <= 6 and bl.get("2", {}).get("heartbeat_runs", 0) >= 20,
+        "fixed_rate_never_overlaps_itself": ov.get("false", {}).get("max_concurrent") == 1,
+        "async_scheduled_method_overlaps": ov.get("true", {}).get("max_concurrent", 0) >= 2,
+        "failing_job_keeps_running": fl.get("runs", 0) >= 10,
+        "max_size_alone_changes_nothing": ap.get("default", {}).get("max_concurrent") == 8 and ap.get("max16", {}).get("max_concurrent") == 8
+                                          and ap.get("max16", {}).get("elapsed_ms", 0) >= 900,
+        "bounded_queue_grows_then_rejects": ap.get("max16_queue10", {}).get("max_concurrent") == 16
+                                            and ap.get("max16_queue10", {}).get("rejected") == 14,
+        "virtual_threads_run_all_at_once": ap.get("virtual", {}).get("max_concurrent") == 40 and ap.get("virtual", {}).get("elapsed_ms", 9999) < 600,
+        "void_async_exception_never_reaches_caller": ae.get("void_caller") == "returned" and "SimpleAsyncUncaughtExceptionHandler" in text,
+        "future_async_exception_in_future": ae.get("future_caller") == "returned" and ae.get("future") == "IllegalStateException",
+        "async_self_invocation_runs_on_caller": ae.get("self_invocation_thread") == ae.get("caller_thread") == "main",
+        "cron_needs_six_fields": cr.get("five_fields_0_2_*_*_*") == "IllegalArgumentException" and cr.get("six_fields_0_0_2_*_*_*") == "ok",
+        "cron_zone_changes_instant": cr.get("next_0200_from_2026-12-29T00:00Z_zone_UTC") == "2026-12-29T02:00:00Z"
+                                     and cr.get("next_0200_zone_Asia/Ho_Chi_Minh") == "2026-12-29T19:00:00Z" and cr.get("jvm_zone") == "Etc/UTC",
+        "cron_day31_skips_short_months": cr.get("next_day31_after_jan31") == "2027-03-31" and cr.get("next_L_after_jan31") == "2027-02-28",
+        "close_waits_for_running_job": sd.get("default", {}).get("job_outcome") == "completed" and sd.get("default", {}).get("close_ms", 0) >= 2000,
+        "shutdown_phase_timeout_interrupts": str(sd.get("phase_timeout_1s", {}).get("job_outcome", "")).startswith("interrupted")
+                                             and sd.get("phase_timeout_1s", {}).get("close_ms", 9999) < 1500,
+        "two_instances_run_every_tick_twice": none.get("runs", 0) >= 2 * none.get("distinct_seconds", 99) - 1 and none.get("by_A", 0) > 0 and none.get("by_B", 0) > 0,
+        "shedlock_one_run_per_tick": lock.get("runs", -1) == lock.get("distinct_seconds", -2),
+        "short_lock_at_most_for_overlaps": short.get("max_concurrent_across_instances") == 2}
+
+
+def b15():
+    """Scheduling and @Async: defaults, starvation, overlap, failures, executor sizing, errors, cron, shutdown, ShedLock."""
+    d = output("asyncapp")
+    c, checks = b15_checks(d["parts"].get("B15", ""))
+    return {"cases": c, "checks": checks, "claim": "one scheduler thread, an executor that never grows, jobs that run on every instance",
+            "build": meta(d)}
+
+
+def b16_checks(text):
+    r = by(text, "B16 restart", "repository")
+    j, m, st = r.get("jdbc", {}), r.get("memory", {}), one(text, "B16 startup")
+    return {"restart": r, "startup": st}, {
+        "jdbc_repository_restarts_from_failed_chunk": j.get("run1") == "FAILED_processed_57" and j.get("rows_after_run1") == 50
+                                                      and j.get("run2_same_params_after_restart") == "COMPLETED_processed_50" and j.get("rows_after_run2") == 100,
+        "jdbc_repository_refuses_completed_instance": j.get("run3_same_params") == "JobInstanceAlreadyCompleteException" and j.get("distinct_ids") == 100,
+        "memory_repository_is_resourceless": m.get("job_repository") == "ResourcelessJobRepository",
+        "memory_repository_reprocesses_after_restart": m.get("run2_same_params_after_restart") == "COMPLETED_processed_100" and m.get("rows_after_run2") == 150,
+        "boot_runs_job_on_startup": st.get("rows_right_after_startup") == 100}
+
+
+def b16():
+    """Spring Batch: restart after failure with the JDBC and the in-memory job repository; job on startup."""
+    d = output("asyncapp")
+    c, checks = b16_checks(d["parts"].get("B16", ""))
+    return {"cases": c, "checks": checks, "claim": "restart resumes only when job metadata survives the process", "build": meta(d)}
+
+
+def b17_checks(text):
+    ctx = {r.get("class"): r for r in kv_space(text, "B17CTX") if "class" in r}
+    starts = [r.get("total") for r in kv_space(text, "B17CTX") if "total" in r]
+    tx = {f"{r.get('mode')}:{'inside' if 'rows_inside_test' in r else 'next'}": r for r in kv_space(text, "B17TX")}
+    lazy, sl = by(text, "B17LAZY", "where"), by(text, "B17SLICE", "class")
+    db, case = one(text, "B17DB"), by(text, "B17CASE", "db")
+    xml = by(text, "B17XML", "class")
+    causes = {m.group(1): m.group(2) for m in re.finditer(r"^B17CAUSE (\S+) (.*)$", text, re.M)}
+    run = one(text, "B17RUN")
+    ctx_id = lambda k: ctx.get(k, {}).get("context")
+    d1 = causes.get("D1SliceMissingBeanTest", "")
+    return {"run": run, "contexts": ctx, "context_starts": starts, "tx": tx, "lazy": lazy, "slice": sl, "db": db, "case": case,
+            "surefire": xml, "causes": causes}, {
+        "same_config_reuses_context": ctx_id("A1CtxSameTest") == ctx_id("A2CtxSameTest") == ctx_id("A5CtxDirtyTest") is not None,
+        "mockitobean_and_property_make_new_contexts": len({ctx_id("A1CtxSameTest"), ctx_id("A3CtxMockTest"), ctx_id("A4CtxPropTest")}) == 3,
+        "dirties_context_forces_rebuild": ctx_id("A6CtxSameAgainTest") not in (None, ctx_id("A1CtxSameTest")),
+        "full_context_starts_counted": max(starts or [0]) == 6,
+        "mockmvc_test_rolls_back": tx.get("mockmvc:inside", {}).get("rows_inside_test") == 1 and tx.get("mockmvc:next", {}).get("rows_in_next_test") == 0,
+        "random_port_test_does_not_roll_back": tx.get("random_port:inside", {}).get("status") == 200
+                                               and tx.get("random_port:next", {}).get("rows_in_next_test") == 1,
+        "lazy_works_inside_datajpatest": lazy.get("datajpatest", {}).get("books") == 2,
+        "lazy_fails_outside_transaction": lazy.get("service_without_transaction", {}).get("outcome") == "LazyInitializationException",
+        "slice_without_mock_fails_on_missing_service": xml.get("D1SliceMissingBeanTest", {}).get("errors") == 1
+                                                       and "NoSuchBeanDefinitionException" in d1 and "app.CustomerService" in d1,
+        "slice_has_no_jpa_beans": sl.get("D2SliceMockTest", {}).get("body") == '{"count":42}' and sl.get("D2SliceMockTest", {}).get("has_repository") == "false"
+                                  and sl.get("D2SliceMockTest", {}).get("has_datasource") == "false"
+                                  and sl.get("D2SliceMockTest", {}).get("beans", 999) < ctx.get("A1CtxSameTest", {}).get("beans", 0),
+        "datajpatest_replaces_configured_database": db.get("actual_is_appdb") == "false",
+        "h2_and_sqlserver_answer_differently": case.get("h2", {}).get("upper_ALICE_found") == 0 and case.get("h2", {}).get("trailing_space_found") == 0
+                                               and case.get("sqlserver", {}).get("upper_ALICE_found") == 1 and case.get("sqlserver", {}).get("trailing_space_found") == 1,
+        "testcontainers_test_passed": xml.get("E2SqlServerCaseTest", {}).get("errors") == 0 and xml.get("E2SqlServerCaseTest", {}).get("tests") == 1}
+
+
+def b17():
+    """Spring Boot tests run by Maven Surefire, including Testcontainers with SQL Server 2022."""
+    d = output("testapp")
+    c, checks = b17_checks(d["parts"].get("B17", ""))
+    leftover = docker(["ps", "-a", "--filter", "label=org.testcontainers=true", "--format", "{{.Image}} {{.Status}}"])[1].strip().splitlines()
+    return {"cases": c, "checks": checks, "claim": "what the context cache, test transactions, slices and an embedded database hide",
+            "testcontainers_left_running_right_after": leftover, "build": meta(d)}
+
+
 def meta(d):
     return {"exit": d["exit"], "java_version": d["java_version"], "artifacts": d["artifacts"], "image": d["image"], "stderr": d["stderr"][-1500:],
             "command": d["command"]}
 
 
 EXPERIMENTS = {"B1": b1, "B2": b2, "B3": b3, "B4": b4, "B5": b5, "B6": b6, "B7": b7, "B8": b8,
-               "B9": b9, "B10": b10, "B11": b11, "B12": b12, "B13": b13}
+               "B9": b9, "B10": b10, "B11": b11, "B12": b12, "B13": b13,
+               "B14": b14, "B15": b15, "B16": b16, "B17": b17}
 
 
 def image_digests(images):

@@ -2,811 +2,356 @@
 title: "Spring Boot Testing – Chiến lược kiểm thử từ Unit đến Production"
 topic: springboot
 level: mixed
-review_status: needs_review
-content_updated: 2026-07-27
+review_status: in_review
+content_updated: 2026-12-29
 last_verified: null
-version_scope: "unspecified"
-source_count: 12
+version_scope: "Spring Boot 4.2.1, Spring Framework 7.1.1 (TestContext), JUnit 6.1.3, Mockito 5.24.0, Testcontainers 2.0.5 với SQL Server 2022 CU28, Java 21; có khung Boot 2.7 / 3.x khác gì"
+source_count: 13
 ---
 # Spring Boot Testing – Chiến lược kiểm thử từ Unit đến Production
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Production – Ghi chú
->
-> Tra cứu nhanh thuật ngữ tại [Spring Boot Glossary](glossary.md).
+> Thuật ngữ: [glossary](glossary.md) · Đọc trước: [Testing trong Java](../java/core/testing.md) (JUnit, Mockito, AssertJ), [Spring Boot Data](springboot_data.md) (transaction, lazy loading) · Học tiếp: [Spring Boot Production](springboot_production.md)
+
+**Bài này dành cho ai:** người viết test cho ứng dụng Spring Boot và muốn bộ test vừa nhanh vừa bắt được lỗi thật. JUnit và Mockito ở mức thư viện nằm ở bài [Testing trong Java](../java/core/testing.md). Bài này nói về những gì Spring thêm vào: context cache, slice, transaction trong test, database thay thế và Testcontainers. Người mới đọc mục 1–4. Người đã đi làm đọc mục 3 (vì sao bộ test chậm), mục 5–6 (test xanh nhưng production lỗi) và mục 7 (H2 so với database thật).
+
+**Học xong bạn làm được:**
+
+1. Nhìn một bộ test và đoán nó dựng bao nhiêu application context, và sửa để dựng ít hơn.
+2. Chỉ ra ba cách một test Spring Boot "xanh" vẫn che một lỗi sẽ xảy ra ở production.
+3. Chọn đúng tầng test (unit, slice, full context, container) cho từng loại rủi ro.
+
+**Nguồn:** [Spring Boot 4.2 – Testing Spring Boot applications](https://docs.spring.io/spring-boot/4.2/reference/testing/spring-boot-applications.html), [Testcontainers](https://docs.spring.io/spring-boot/4.2/reference/testing/testcontainers.html), [Spring Framework 7.1 – Context caching](https://docs.spring.io/spring-framework/reference/7.1/testing/testcontext-framework/ctx-management/caching.html), [Transaction management in tests](https://docs.spring.io/spring-framework/reference/7.1/testing/testcontext-framework/tx.html), [`@MockitoBean`](https://docs.spring.io/spring-framework/reference/7.1/testing/annotations/integration-spring/annotation-mockitobean.html), [Spring Security – Testing](https://docs.spring.io/spring-security/reference/servlet/test/index.html), [Testcontainers – Configuration](https://java.testcontainers.org/features/configuration/), [Testcontainers – Docker-in-Docker patterns](https://java.testcontainers.org/supported_docker_environment/continuous_integration/dind_patterns/), [SQL Server – Collation](https://learn.microsoft.com/en-us/sql/relational-databases/collations/collation-and-unicode-support), [H2 features](https://www.h2database.com/html/features.html), [WireMock](https://wiremock.org/docs/), [Awaitility](https://github.com/awaitility/awaitility), [mã nguồn `EmbeddedKafkaKraftBroker` 4.2.1](https://github.com/spring-projects/spring-kafka/blob/v4.2.1/spring-kafka-test/src/main/java/org/springframework/kafka/test/EmbeddedKafkaKraftBroker.java). Số đo: lab B17 trong [run_lab.py](labs/run_lab.py) (project `labs/testapp`: 15 lớp test chạy bằng Maven Surefire, SQL Server 2022 qua Testcontainers), lần chạy `t12-lab-2026-12-29-r6`; lab B14 (broker Kafka nhúng); lab J25–J27 của topic Java (JUnit, Mockito).
 
 ---
 
-## What – Spring Boot Testing là gì?
+## 1. Bốn tầng test và cái giá của mỗi tầng
 
-**Testing strategy** *(chiến lược kiểm thử)* là cách phân bổ nhiều loại test để phát hiện lỗi ở đúng ranh giới với chi phí hợp lý. Spring Boot cung cấp test slices, `MockMvc`, `WebTestClient`, Testcontainers và tích hợp Spring Security Test; chúng bổ sung cho JUnit/Mockito chứ không thay thế tư duy chọn phạm vi test.
+<span id="what-spring-boot-testing-la-gi"></span>
+<span id="why-vi-sao-khong-chi-dung-springboottest-cho-moi-thu"></span>
+<span id="components-cac-tang-kiem-thu"></span>
 
-Một test tốt phải trả lời rõ:
+Mỗi tầng test trả lời một câu hỏi khác, và tốn một khoảng thời gian khác:
 
-- behavior nào đang được bảo vệ;
-- boundary nào là thật, boundary nào được thay bằng mock/stub;
-- loại lỗi nào test có thể và không thể phát hiện;
-- state được cô lập và dọn dẹp bằng cách nào;
-- tốc độ/độ ổn định có phù hợp với tầng CI đang chạy hay không.
-
-> 💡 **Giải thích dễ hiểu:**
-> Kiểm thử giống kiểm tra một chiếc xe: unit test kiểm từng chi tiết trên bàn, slice test kiểm riêng hệ thống phanh, integration test cho các cụm thật chạy cùng nhau, còn end-to-end test lái cả xe trên đường. Không một bài kiểm tra nào thay thế được tất cả bài còn lại.
-
----
-
-## Why – Vì sao không chỉ dùng `@SpringBootTest` cho mọi thứ?
-
-`@SpringBootTest` tăng **fidelity** *(mức độ giống môi trường chạy thật)* nhưng khởi tạo nhiều bean, kết nối và hạ tầng hơn. Nếu mọi test đều load toàn bộ context, suite sẽ chậm, khó xác định lỗi thuộc layer nào và dễ tạo nhiều biến thể context làm mất cache.
-
-Ngược lại, mock mọi dependency khiến test nhanh nhưng có thể bỏ sót mapping, validation, serialization, SQL dialect, security filter hoặc protocol thật. Mục tiêu không phải “mock nhiều nhất” hay “dùng container nhiều nhất”, mà là chọn test nhỏ nhất vẫn chứng minh được rủi ro cần bảo vệ.
-
----
-
-## Components – Các tầng kiểm thử
-
-```text
-          E2E / smoke                 ít, chậm, kiểm hệ thống đã deploy
-       Contract / component           kiểm boundary HTTP/message
-    Integration + real services       Spring context + container
-          Test slices                 một phần auto-configuration
-             Unit                     nhiều, nhanh, không Spring
-```
-
-| Tầng | Boundary thật | Phát hiện tốt |
-|---|---|---|
-| Unit test | Một class/hàm | Business branch, algorithm, mapping thuần |
-| Slice test | Một phần Spring | MVC binding, JSON, repository query, HTTP client mapping |
-| Integration test | Nhiều layer + hạ tầng thật | Wiring, transaction, migration, protocol/driver |
-| Contract test | Consumer/provider contract | Request/response/event không tương thích |
-| E2E/smoke | Hệ thống đã chạy | Routing, deployment, identity, critical journey |
-
-> 💡 **Giải thích dễ hiểu:**
-> Các tầng test giống lưới có mắt từ nhỏ đến lớn. Lưới nhỏ bắt lỗi logic rẻ và nhanh; lưới lớn bắt lỗi nối hệ thống nhưng tốn thời gian. Chỉ dùng một cỡ lưới sẽ để lọt một nhóm lỗi hoặc làm chi phí quá cao.
-
----
-
-## How – Unit Test không khởi động Spring
-
-**Unit test** *(kiểm thử một đơn vị logic cô lập)* nên gọi object thật trực tiếp, dùng mock cho collaborator có side effect hoặc boundary chậm. Không cần `@SpringBootTest`, `@ExtendWith(SpringExtension.class)` hay Spring context nếu class chỉ có constructor dependency.
-
-```java
-@ExtendWith(MockitoExtension.class)
-class PriceCalculatorTest {
-
-    @Mock
-    private DiscountPolicy discountPolicy;
-
-    @InjectMocks
-    private PriceCalculator calculator;
-
-    @Test
-    void calculate_vipCustomer_appliesDiscount() {
-        given(discountPolicy.percentageFor("VIP")).willReturn(new BigDecimal("0.10"));
-
-        Money result = calculator.calculate(
-            new BigDecimal("100.00"), "VIP");
-
-        assertThat(result.amount()).isEqualByComparingTo("90.00");
-    }
-}
-```
-
-Ưu tiên assert output/state/observable interaction quan trọng. Verify mọi lời gọi nội bộ làm test gắn chặt implementation và vỡ khi refactor dù behavior không đổi. Với value object, mapper hoặc domain rule thuần, dùng object thật thường rõ hơn mock.
-
----
-
-## How – Test Slices
-
-**Test slice** *(Spring context thu gọn theo một capability)* chỉ bật nhóm auto-configuration và component cần cho một layer. Slice nhanh hơn full context nhưng vẫn kiểm tra framework behavior như binding, converter, repository proxy hoặc JSON module.
-
-| Slice | Nạp chính | Không tự nạp |
-|---|---|---|
-| `@WebMvcTest` | MVC infrastructure, controller, advice, filter phù hợp | Service/repository thông thường |
-| `@WebFluxTest` | WebFlux controller/codec | Reactive service/repository thông thường |
-| `@DataJpaTest` | Entity, JPA repository, Hibernate, test transaction | Service/web layer |
-| `@DataRedisTest` | Redis data infrastructure/repository | Component tùy chỉnh ngoài slice |
-| `@JsonTest` | Jackson/Gson/Jsonb support | Web/service/data layer |
-| `@RestClientTest` | JSON + `RestClient.Builder`/`RestTemplateBuilder` + mock server | Full application |
-| `@JdbcTest`, `@DataR2dbcTest`, `@JooqTest` | Data technology tương ứng | Layer khác |
-
-Slice không scan mọi `@Configuration` hoặc `@Component`. Nếu subject cần một converter/config/component cụ thể, thêm có chủ đích bằng `@Import` hoặc `@EnableConfigurationProperties`; đừng đổi ngay thành `@SpringBootTest` chỉ vì thiếu một bean.
-
-### Boot 3.5 và Boot 4.1
-
-- Boot 3.5 vẫn có các annotation slice quen thuộc, nhưng `@MockBean`/`@SpyBean` đã deprecated từ 3.4 để loại bỏ ở 4.0.
-- Dùng `@MockitoBean`/`@MockitoSpyBean` của Spring Framework cho code mới; các ví dụ bên dưới theo API này.
-- Boot 4.x tách thêm các focused `*-test` module theo capability. `spring-boot-starter-test` vẫn kéo general-purpose test support và các module phù hợp; dependency cụ thể phải theo BOM của dòng Boot đang chạy.
-- Không copy package/class từ tài liệu Boot 4.1 vào project 3.5 mà chưa kiểm migration guide; semantics cần học là slice boundary, không phải ghi nhớ một import duy nhất.
-
-> 💡 **Giải thích dễ hiểu:**
-> Slice test giống bật riêng khu bếp để kiểm món ăn thay vì mở cả nhà hàng. Nếu cần thêm một chiếc máy xay, hãy đưa đúng máy vào khu bếp; mở luôn quầy lễ tân, kho và bãi xe chỉ vì thiếu máy xay sẽ làm bài kiểm tra nặng không cần thiết.
-
-### `@WebMvcTest` – MVC boundary
-
-`@WebMvcTest` dùng `DispatcherServlet` và mock Servlet request/response, nên kiểm được route, binding, validation, Jackson, `@ControllerAdvice` và security filter được cấu hình. Đây là slice/integration test cho web boundary, không phải unit test controller thuần.
-
-```java
-@WebMvcTest(OrderController.class)
-@Import({ApiExceptionHandler.class, SecurityConfig.class})
-class OrderControllerTest {
-
-    @Autowired
-    private MockMvc mockMvc;
-
-    @Autowired
-    private ObjectMapper objectMapper;
-
-    @MockitoBean
-    private OrderApplicationService service;
-
-    @MockitoBean
-    private JwtDecoder jwtDecoder;
-
-    @Test
-    void create_validRequest_returns201AndLocation() throws Exception {
-        CreateOrderRequest request = validRequest();
-        OrderResponse response = new OrderResponse(42L, "PENDING");
-        given(service.create(any())).willReturn(response);
-
-        mockMvc.perform(post("/api/orders")
-                .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_order.write")))
-                .with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsBytes(request)))
-            .andExpect(status().isCreated())
-            .andExpect(header().string(HttpHeaders.LOCATION, "/api/orders/42"))
-            .andExpect(jsonPath("$.id").value(42))
-            .andExpect(jsonPath("$.status").value("PENDING"));
-    }
-
-    @Test
-    void create_invalidQuantity_returnsProblemDetail() throws Exception {
-        CreateOrderRequest request = requestWithQuantity(0);
-
-        mockMvc.perform(post("/api/orders")
-                .with(jwt())
-                .with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsBytes(request)))
-            .andExpect(status().isBadRequest())
-            .andExpect(content().contentTypeCompatibleWith(
-                MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.type").exists())
-            .andExpect(jsonPath("$.status").value(400))
-            .andExpect(jsonPath("$.errors").isArray());
-
-        then(service).shouldHaveNoInteractions();
-    }
-}
-```
-
-Security auto-configuration có thể được đưa vào slice khi Spring Security ở classpath, nhưng custom `SecurityFilterChain`, converter hoặc advice không phải lúc nào cũng được scan theo cách bạn giả định. Import đúng production config cần kiểm tra thay vì vô hiệu hóa filter để test “dễ pass”.
-
-### `@DataJpaTest` – repository với database thật
-
-Mặc định `@DataJpaTest` scan entity/repository, dùng embedded database nếu có và rollback test transaction. H2 không tái hiện đầy đủ PostgreSQL/MySQL về type, index, locking, JSON, SQL syntax; query phụ thuộc dialect nên chạy với container đúng engine.
-
-```java
-@DataJpaTest
-@Testcontainers
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-class OrderRepositoryTest {
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres =
-        new PostgreSQLContainer<>("postgres:16.6-alpine");
-
-    @Autowired
-    private OrderRepository repository;
-
-    @Autowired
-    private TestEntityManager entityManager;
-
-    @Test
-    void findPendingByCustomer_returnsOnlyMatchingRows() {
-        entityManager.persist(order(7L, OrderStatus.PENDING));
-        entityManager.persist(order(7L, OrderStatus.SHIPPED));
-        entityManager.persist(order(8L, OrderStatus.PENDING));
-        entityManager.flush();
-        entityManager.clear(); // buộc query database, không đọc L1 cache
-
-        List<Order> result = repository.findByCustomerIdAndStatus(
-            7L, OrderStatus.PENDING);
-
-        assertThat(result).singleElement()
-            .extracting(Order::getCustomerId)
-            .isEqualTo(7L);
-    }
-}
-```
-
-`flush()` làm lỗi constraint/SQL xuất hiện trong test; `clear()` tránh persistence context che query hoặc lazy-loading issue. Ngoài happy path, test unique constraint, optimistic locking, custom query, pagination và migration tương thích engine thật.
-
-### `@DataRedisTest` và component ngoài slice
-
-```java
-@DataRedisTest
-@Import(SessionStore.class)
-@Testcontainers
-class SessionStoreTest {
-
-    @Container
-    @ServiceConnection(name = "redis")
-    static GenericContainer<?> redis =
-        new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
-
-    @Autowired
-    private SessionStore sessionStore;
-
-    @Test
-    void save_setsValueAndExpiry() {
-        sessionStore.save("s-1", "user-42", Duration.ofMinutes(30));
-
-        assertThat(sessionStore.find("s-1")).contains("user-42");
-        assertThat(sessionStore.ttl("s-1")).isPositive();
-    }
-}
-```
-
-`@Import(SessionStore.class)` là cần thiết nếu `SessionStore` là component tùy chỉnh không thuộc whitelist của slice. Với `GenericContainer`, `name="redis"` giúp Boot chọn đúng `ConnectionDetails` factory.
-
-### `@JsonTest` – serialization contract
-
-```java
-@JsonTest
-class OrderResponseJsonTest {
-
-    @Autowired
-    private JacksonTester<OrderResponse> json;
-
-    @Test
-    void serialize_usesPublicContractAndHidesInternalField() throws Exception {
-        OrderResponse response = responseWithSecret();
-
-        JsonContent<OrderResponse> content = json.write(response);
-
-        assertThat(content).hasJsonPathNumberValue("$.id", 42);
-        assertThat(content).hasJsonPathStringValue("$.createdAt",
-            "2026-07-27T09:00:00Z");
-        assertThat(content).doesNotHaveJsonPath("$.internalCost");
-    }
-}
-```
-
-Test JSON nên bảo vệ field name, enum/time format, null policy và dữ liệu nhạy cảm; không cần assert whitespace hoặc toàn bộ JSON nếu điều đó làm test dễ vỡ vô ích.
-
-### `@RestClientTest` – outbound client mapping
-
-```java
-@RestClientTest(WeatherClient.class)
-class WeatherClientTest {
-
-    @Autowired
-    private WeatherClient client;
-
-    @Autowired
-    private MockRestServiceServer server;
-
-    @Test
-    void current_success_mapsResponse() {
-        server.expect(requestTo("https://weather.example/current?city=Hanoi"))
-            .andExpect(method(HttpMethod.GET))
-            .andRespond(withSuccess(
-                """{"city":"Hanoi","temperature":30}""",
-                MediaType.APPLICATION_JSON));
-
-        Weather weather = client.current("Hanoi");
-
-        assertThat(weather.temperature()).isEqualTo(30);
-        server.verify();
-    }
-}
-```
-
-Test này chứng minh request construction và response/error mapping của `RestClient`; nó không kiểm DNS, TLS, connection pool hay provider thật. Boot 4.1 có focused support cho WebClient test; với Boot 3.5, chọn công cụ được dòng đó hỗ trợ hoặc dùng mock HTTP server/WireMock.
-
----
-
-## How – `MockMvc`, `WebTestClient` và Live Server
-
-### Ba mức setup MVC
-
-| Setup | Có gì thật | Khi dùng |
-|---|---|---|
-| Gọi controller method trực tiếp | Chỉ object Java | Unit test branch trong controller rất mỏng |
-| `standaloneSetup` | `MockMvc` + controller/advice tự cung cấp | Test cấu hình nhỏ, chấp nhận không giống full MVC config |
-| `@WebMvcTest` | MVC slice của Spring Boot | Test HTTP boundary một controller/nhóm controller |
-| `@SpringBootTest(MOCK)` + `@AutoConfigureMockMvc` | Full application context, không mở port | Wiring nhiều layer nhưng không cần network thật |
-| `@SpringBootTest(RANDOM_PORT)` | Server thật trên port ngẫu nhiên | Filter/container/network behavior và E2E trong process |
-
-`MockMvc` chạy đầy đủ Spring MVC request handling bằng mock Servlet API nhưng **không mở server socket**. Vì vậy nó kiểm MVC tốt, nhưng không chứng minh TLS, HTTP/2, reverse proxy hoặc container-specific networking.
-
-```java
-mockMvc.perform(get("/api/orders/{id}", 42)
-        .with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_order.read")))
-        .accept(MediaType.APPLICATION_JSON))
-    .andExpect(status().isOk())
-    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-    .andExpect(header().exists("X-Trace-Id"))
-    .andExpect(jsonPath("$.id").value(42))
-    .andExpect(jsonPath("$.internalCost").doesNotExist());
-```
-
-`andDo(print())` hữu ích khi debug, nhưng không nên in mọi response/token/PII trong CI log. Có thể chỉ print khi test fail hoặc dùng output có redaction.
-
-### Async MVC
-
-Controller trả `Callable`, `DeferredResult` hoặc reactive type trong MVC có thể cần assert hai pha:
-
-```java
-MvcResult result = mockMvc.perform(get("/api/reports/42"))
-    .andExpect(request().asyncStarted())
-    .andReturn();
-
-mockMvc.perform(asyncDispatch(result))
-    .andExpect(status().isOk())
-    .andExpect(jsonPath("$.id").value(42));
-```
-
-### WebFlux với `WebTestClient`
-
-```java
-@WebFluxTest(UserController.class)
-class UserControllerWebFluxTest {
-
-    @Autowired
-    private WebTestClient webTestClient;
-
-    @MockitoBean
-    private ReactiveUserService service;
-
-    @Test
-    void get_existingUser_returnsBody() {
-        given(service.findById(7L)).willReturn(Mono.just(new User(7L, "Alice")));
-
-        webTestClient.get().uri("/users/7")
-            .exchange()
-            .expectStatus().isOk()
-            .expectBody()
-            .jsonPath("$.id").isEqualTo(7)
-            .jsonPath("$.name").isEqualTo("Alice");
-    }
-}
-```
-
-`WebTestClient` có thể bind vào WebFlux application context hoặc gọi live server. Với service-level Reactor pipeline, dùng `StepVerifier` để kiểm value, completion, error và virtual time. Không gọi `.block()` chỉ để biến mọi reactive test thành imperative nếu mục tiêu là kiểm non-blocking behavior.
-
-> 💡 **Giải thích dễ hiểu:**
-> `MockMvc` giống diễn tập đầy đủ ở quầy lễ tân nhưng chưa mở cửa ra đường; live-server test cho khách thật đi qua cổng mạng. Diễn tập trong nhà nhanh và ổn định, còn đi qua cổng thật mới phát hiện cấu hình cổng, nhưng tốn chi phí hơn.
-
----
-
-## How – Testcontainers và `@ServiceConnection`
-
-**Testcontainers** *(chạy dependency thật trong container tạm cho test)* tăng parity với production database, Redis, Kafka hoặc broker khác. Spring Boot 3.1+ hỗ trợ `@ServiceConnection` để tạo `ConnectionDetails` tự động; connection detail có ưu tiên hơn property kết nối thông thường.
-
-```xml
-<dependency>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-testcontainers</artifactId>
-    <scope>test</scope>
-</dependency>
-<dependency>
-    <groupId>org.testcontainers</groupId>
-    <artifactId>postgresql</artifactId>
-    <scope>test</scope>
-</dependency>
-```
-
-```java
-@SpringBootTest
-@Testcontainers
-class OrderIntegrationTest {
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer<?> postgres =
-        new PostgreSQLContainer<>("postgres:16.6-alpine");
-
-    @Test
-    void placeOrder_commitsOrderAndOutboxEvent() {
-        // test application service với database thật
-    }
-}
-```
-
-`@ServiceConnection` giảm boilerplate và chọn config theo container type/image. Nếu technology chưa có factory, dùng fallback:
-
-```java
-@DynamicPropertySource
-static void registerProperties(DynamicPropertyRegistry registry) {
-    registry.add("thirdparty.base-url", thirdParty::getEndpoint);
-}
-```
-
-Không khai báo đồng thời `@ServiceConnection` và các property trùng nhau nếu không có lý do; precedence khác nhau làm test khó đọc.
-
-### Container dùng chung và lifecycle
-
-Static `@Container` thường dùng chung cho các method trong **một test class**. Chia sẻ container qua nhiều class cần gắn lifecycle với context/suite cẩn thận; base class + static container có thể bị stop trong khi Spring cached context vẫn giữ connection cũ.
-
-Cách Spring-managed theo context:
-
-```java
-@TestConfiguration(proxyBeanMethods = false)
-class ContainersConfiguration {
-
-    @Bean
-    @ServiceConnection
-    PostgreSQLContainer<?> postgresContainer() {
-        return new PostgreSQLContainer<>("postgres:16.6-alpine");
-    }
-}
-
-@SpringBootTest
-@Import(ContainersConfiguration.class)
-class CheckoutIntegrationTest { }
-```
-
-Spring Boot quản lý start/stop container bean theo application context. Có thể dùng `@ImportTestcontainers` cho container declaration class. Dù chọn cách nào, pin image version/digest, không dùng `latest`, và xác định rõ state reset giữa test.
-
-> 💡 **Giải thích dễ hiểu:**
-> Testcontainers giống thuê một căn bếp thật cho buổi thử món rồi trả lại. `@ServiceConnection` tự đưa đúng địa chỉ bếp cho đầu bếp. Nếu bếp đã bị trả nhưng Spring vẫn cache địa chỉ cũ, lớp test sau sẽ chạy tới một căn bếp không còn tồn tại.
-
-### Cleanup database
-
-| Cách | Khi phù hợp | Cạm bẫy |
-|---|---|---|
-| Test transaction rollback | Slice/MOCK test cùng thread/transaction | Không đại diện commit; không rollback live server thread |
-| `@Sql` setup/cleanup | Dataset SQL rõ và nhỏ | Script phải giữ đúng FK/order |
-| Truncate/schema-per-test | Integration cần commit thật | Tốn setup; cần tool an toàn |
-| Container-per-test/class | Isolation mạnh | Chậm hơn |
-| Repository `deleteAll()` | Dataset nhỏ, đơn giản | Chậm, callback/FK/order có thể gây nhiễu |
-
-Không bật Flyway clean hoặc lệnh phá dữ liệu bằng profile có thể trỏ nhầm môi trường. Test database phải có credential/hostname tách biệt và guardrail rõ.
-
----
-
-## How – WireMock cho HTTP Boundary
-
-**WireMock** *(HTTP stub server có thể lập trình response)* phù hợp kiểm outbound client, timeout, retry, error mapping và request shape mà không phụ thuộc provider thật. Spring Cloud Contract cung cấp `@AutoConfigureWireMock`.
-
-```java
-@SpringBootTest(
-    properties = "clients.payment.base-url=http://localhost:${wiremock.server.port}")
-@AutoConfigureWireMock(port = 0)
-class PaymentClientTest {
-
-    @Autowired
-    private PaymentClient client;
-
-    @Test
-    void charge_success_sendsIdempotencyKeyAndMapsBody() {
-        stubFor(post(urlEqualTo("/payments"))
-            .withHeader("Idempotency-Key", matching(".+"))
-            .withRequestBody(matchingJsonPath("$.amount", equalTo("100.00")))
-            .willReturn(okJson("""
-                {"paymentId":"pay-123","status":"AUTHORIZED"}
-                """)));
-
-        PaymentResult result = client.charge(request("100.00"));
-
-        assertThat(result.paymentId()).isEqualTo("pay-123");
-        verify(1, postRequestedFor(urlEqualTo("/payments")));
-    }
-
-    @Test
-    void charge_slowProvider_timesOut() {
-        stubFor(post(urlEqualTo("/payments"))
-            .willReturn(aResponse().withFixedDelay(5_000).withStatus(200)));
-
-        assertThatThrownBy(() -> client.charge(request("100.00")))
-            .isInstanceOf(PaymentTimeoutException.class);
-    }
-}
-```
-
-`port=0` tránh xung đột port và công bố `wiremock.server.port`. WireMock context có thể được cache; mặc định listener reset theo test class, và property `wiremock.reset-mappings-after-each-test=true` hữu ích khi từng method phải cách ly scenario/mapping.
-
-Stateful scenario có thể test retry “lần đầu 500, lần sau 200”, nhưng phải verify số request và giới hạn retry để phát hiện retry storm. WireMock không chứng minh DNS, TLS certificate, provider rate limit hoặc contract provider thực sự; bổ sung contract test/sandbox smoke khi rủi ro cần.
-
-> 💡 **Giải thích dễ hiểu:**
-> WireMock giống diễn viên đóng vai đối tác: có thể cố ý trả lời chậm, báo lỗi rồi thành công để đội mình luyện phản ứng. Diễn viên giúp diễn tập ổn định, nhưng không chứng minh đối tác thật ngoài đời sẽ nói đúng kịch bản.
-
----
-
-## How – Spring Security Test
-
-Spring Security Test cung cấp annotation, request post-processor và matcher cho authentication/authorization, CSRF, OAuth2/JWT.
-
-### User/role và CSRF
-
-```java
-@WebMvcTest(AdminController.class)
-@Import(SecurityConfig.class)
-class AdminSecurityTest {
-
-    @Autowired
-    private MockMvc mockMvc;
-
-    @MockitoBean
-    private AdminService service;
-
-    @MockitoBean
-    private JwtDecoder jwtDecoder;
-
-    @Test
-    void delete_anonymous_returns401() throws Exception {
-        mockMvc.perform(delete("/api/admin/users/7").with(csrf()))
-            .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    @WithMockUser(roles = "USER")
-    void delete_userRole_returns403() throws Exception {
-        mockMvc.perform(delete("/api/admin/users/7").with(csrf()))
-            .andExpect(status().isForbidden());
-    }
-
-    @Test
-    @WithMockUser(roles = "ADMIN")
-    void delete_admin_returns204() throws Exception {
-        mockMvc.perform(delete("/api/admin/users/7").with(csrf()))
-            .andExpect(status().isNoContent());
-    }
-
-    @Test
-    @WithMockUser(roles = "ADMIN")
-    void delete_invalidCsrf_returns403() throws Exception {
-        mockMvc.perform(delete("/api/admin/users/7")
-                .with(csrf().useInvalidToken()))
-            .andExpect(status().isForbidden());
-    }
-}
-```
-
-Chỉ thêm `csrf()` nếu production security bật CSRF cho request đó. Test không nên “rắc csrf cho pass” mà không hiểu session/cookie hay bearer-token architecture.
-
-### JWT Resource Server
-
-```java
-@Test
-void readOrder_scopePresent_returns200() throws Exception {
-    mockMvc.perform(get("/api/orders/42")
-            .with(jwt()
-                .jwt(jwt -> jwt
-                    .subject("alice")
-                    .claim("tenant", "acme"))
-                .authorities(new SimpleGrantedAuthority("SCOPE_order.read"))))
-        .andExpect(status().isOk());
-}
-
-@Test
-void readOrder_scopeMissing_returns403() throws Exception {
-    mockMvc.perform(get("/api/orders/42").with(jwt()))
-        .andExpect(status().isForbidden());
-}
-```
-
-`jwt()` tạo `JwtAuthenticationToken` giả và **không yêu cầu JWT hợp lệ**, vì vậy nó kiểm authorization/controller behavior, không kiểm signature, issuer, audience, expiry hoặc `JwtDecoder`.
-
-Muốn kiểm claim-to-authority converter/filter chain, mock `JwtDecoder.decode("token")` trả `Jwt` mong muốn rồi gửi `Authorization: Bearer token`. Muốn kiểm crypto/issuer/JWK rotation, dùng test riêng với key/test authorization server hoặc signed fixture đúng cấu hình production.
-
-Nếu tự dựng `MockMvc` bằng `standaloneSetup`, phải `.apply(springSecurity())` hoặc thêm `FilterChainProxy`; `@WebMvcTest`/Boot auto-configuration thường làm phần wiring này. Luôn có negative tests: anonymous `401`, authenticated thiếu quyền `403`, tenant/ownership, invalid token và CORS/CSRF nếu áp dụng.
-
-> 💡 **Giải thích dễ hiểu:**
-> `jwt()` giống đưa cho bảo vệ một thẻ test đã được hệ thống công nhận để kiểm cửa nào được mở. Nó không mang thẻ qua máy soi chữ ký. Vì vậy cần một nhóm test kiểm quyền cửa và một nhóm khác kiểm máy soi thẻ thật.
-
----
-
-## How – Integration Test Strategy
-
-### Chọn `webEnvironment`
-
-| Mode | Server | Client phù hợp | Transaction behavior |
+| Tầng | Khởi động gì | Bắt được lỗi gì | Thời gian dựng (lab B17) |
 |---|---|---|---|
-| `MOCK` | Không mở port | `MockMvc`/bound client | Test và handler thường cùng test-managed context |
-| `RANDOM_PORT` | Server thật, port ngẫu nhiên | `RestTestClient`, `WebTestClient` hoặc client phù hợp Boot version | Client/server khác thread và transaction |
-| `DEFINED_PORT` | Server thật, port cố định | HTTP client | Dễ xung đột port, hiếm cần trong CI |
-| `NONE` | Không web environment | Gọi bean trực tiếp | Dành cho non-web integration |
+| Unit test | Không có Spring; gọi `new` | Logic trong một lớp | Không đáng kể |
+| Slice (`@WebMvcTest`, `@DataJpaTest`...) | Một phần context: chỉ bean của một tầng | Mapping HTTP, JSON, query của repository | Vài trăm mili giây |
+| Full context (`@SpringBootTest`) | Cả ứng dụng, 234 bean trong lab | Cấu hình, kết nối giữa các bean | 1,99 giây cho context đầu tiên |
+| Container (Testcontainers) | Thêm database hay broker thật trong Docker | Khác biệt giữa H2 và database thật, SQL riêng của từng hãng | 5,3 giây cho lớp test SQL Server, phần lớn là khởi động container |
 
-Điểm rất quan trọng: `@Transactional` trên test `RANDOM_PORT` chỉ rollback transaction của test thread. Request HTTP chạy ở server thread, nên transaction do ứng dụng commit **không tự rollback**. Phải cleanup rõ hoặc cấp database/schema riêng.
+Dồn mọi thứ vào `@SpringBootTest` thì bộ test chậm, và lỗi ở một bean không liên quan làm hỏng hàng trăm test. Chỉ dùng unit test thì không ai kiểm cấu hình và SQL. Phần còn lại của bài là cách chọn tầng cho đúng, và những chỗ mỗi tầng nói dối.
+
+## 2. Unit test: không cần Spring
+
+<span id="how-unit-test-khong-khoi-ong-spring"></span>
+
+Lớp viết theo constructor injection test được bằng `new` và mock của Mockito, không cần container nào:
 
 ```java
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureRestTestClient
-@Import(ContainersConfiguration.class)
-class OrderFlowIntegrationTest {
+@Test
+void rejectsOrderOverCreditLimit() {
+    CustomerRepo repo = mock(CustomerRepo.class);
+    given(repo.findById(7L)).willReturn(Optional.of(new Customer(7L, 1_000)));
+    var service = new OrderService(repo);                     // không có @Autowired, không có context
 
-    @Autowired
-    private RestTestClient client; // Boot 4.x; chọn live client tương ứng ở Boot 3.5
-
-    @Autowired
-    private OrderRepository orders;
-
-    @AfterEach
-    void cleanDatabase() {
-        orders.deleteAllInBatch();
-    }
-
-    @Test
-    void createThenReadOrder() {
-        String location = client.post().uri("/api/orders")
-            .body(validRequest())
-            .exchange()
-            .expectStatus().isCreated()
-            .returnResult()
-            .getResponseHeaders().getLocation().toString();
-
-        client.get().uri(location)
-            .exchange()
-            .expectStatus().isOk()
-            .expectBody()
-            .jsonPath("$.status").isEqualTo("PENDING");
-    }
+    assertThatThrownBy(() -> service.place(7L, 5_000)).isInstanceOf(CreditLimitExceeded.class);
 }
 ```
 
-`RestTestClient` là API hiện hành trong Boot 4.x. Ở Boot 3.5, dùng `TestRestTemplate` hoặc `WebTestClient` theo dependency/application stack; đừng đưa import Boot 4 vào branch 3.5.
+Phần lớn logic nghiệp vụ nên được test ở tầng này. Strict stubs của Mockito, giá trị mặc định của mock và thứ tự chạy test của JUnit có số đo ở bài [Testing trong Java](../java/core/testing.md) (lab J27).
 
-### Context cache và test performance
+## 3. Context cache: vì sao bộ test chậm
 
-Spring TestContext cache `ApplicationContext` theo cấu hình. Các tổ hợp property/profile/import/mock khác nhau tạo cache key khác nhau. Giữ annotation/property nhất quán giữa test class giúp reuse context.
+<span id="context-cache-va-test-performance"></span>
 
-- Tránh `@DirtiesContext` trừ khi test thực sự làm context không thể tái sử dụng.
-- Đặt tên field `@MockitoBean` nhất quán; qualifier/name khác có thể làm phát sinh context khác.
-- Không tạo một base class khổng lồ khiến mọi test nạp Kafka, Redis và PostgreSQL dù không dùng.
-- Theo dõi context cache hit/miss và thời gian container/context startup trước khi “tối ưu” bằng singleton toàn cục.
+Dựng một application context tốn thời gian (1,99 giây cho context đầu tiên trong lab, lâu hơn nhiều ở ứng dụng thật). Spring TestContext giữ context đã dựng trong một **cache tĩnh** suốt lần chạy Maven, và dùng lại cho mọi lớp test có **cùng cấu hình**. Khóa của cache gồm: lớp cấu hình, property thêm vào, profile, kiểu môi trường web, các bean bị thay bằng mock, và một số tùy biến khác. Khác một thứ là context mới.
 
-### Parallel execution
+Lab B17 chạy 6 lớp test `@SpringBootTest` theo thứ tự chữ cái và ghi lại context mà mỗi lớp nhận:
 
-Chỉ bật parallel khi test không dùng shared mutable database, broker, filesystem, WireMock scenario, `@DirtiesContext` hoặc mock/context có thể va chạm. Random port không tự đảm bảo data isolation. Tách namespace/schema/topic/key theo test hoặc giữ nhóm stateful chạy tuần tự.
+| Lớp test | Khác lớp A1 ở đâu | Context | Thời gian lớp test |
+|---|---|---|---|
+| A1 | (lớp đầu tiên) | Dựng mới, #1 | 1,99 s |
+| A2 | Không khác | **Dùng lại #1** | 0,008 s |
+| A3 | Có một `@MockitoBean` | Dựng mới, #2 | 0,39 s |
+| A4 | Có `properties = "lab.flag=on"` | Dựng mới, #3 | 0,30 s |
+| A5 | Không khác, nhưng có `@DirtiesContext` | Dùng lại #1, rồi **đóng #1** sau lớp | 0,02 s |
+| A6 | Không khác | Dựng mới, #4 (vì #1 đã bị đóng) | 0,19 s |
 
-### Async và eventual consistency
+Cả bộ 15 lớp test dựng 6 context đầy đủ: 4 ở bảng trên, thêm một cho test dùng MockMvc và một cho test dùng cổng thật (mục 6).
 
-Không dùng `Thread.sleep()` với thời gian tùy ý. Dùng polling có deadline như Awaitility, `StepVerifier`, latch hoặc consumer probe; assert cả timeout để test fail hữu hạn.
+**Hệ quả.** Mỗi `@MockitoBean` khác nhau, mỗi property riêng, mỗi `@DirtiesContext` là một lần dựng context. Bộ test 300 lớp mà có 80 tổ hợp cấu hình thì dựng 80 context. Cache mặc định giữ tối đa **32** context (theo tài liệu Spring); vượt thì context ít dùng nhất bị đóng và có thể phải dựng lại. Cách giữ bộ test nhanh:
 
-```java
-await().atMost(Duration.ofSeconds(10))
-    .pollInterval(Duration.ofMillis(100))
-    .untilAsserted(() ->
-        assertThat(outboxRepository.findPublished(orderId)).isPresent());
-```
+- Gom mock vào vài lớp cơ sở dùng chung thay vì mỗi lớp test một bộ `@MockitoBean` riêng.
+- Tránh `@DirtiesContext`; nếu test làm bẩn dữ liệu, dọn dữ liệu thay vì vứt cả context.
+- Đừng để Surefire chạy mỗi lớp test trong một JVM riêng (`forkCount` với `reuseForks=false`), vì cache nằm trong bộ nhớ JVM.
 
-> 💡 **Giải thích dễ hiểu:**
-> Context cache giống giữ lại một căn phòng đã setup cho lớp sau. Mỗi test đổi một kiểu bàn ghế sẽ buộc dựng phòng mới. Parallel test giống cho nhiều đội dùng chung phòng cùng lúc: chỉ nhanh nếu họ không sửa hoặc giành cùng đồ vật.
+## 4. Slice: chỉ dựng một tầng
 
----
+<span id="how-test-slices"></span>
+<span id="boot-35-va-boot-41"></span>
+<span id="webmvctest-mvc-boundary"></span>
 
-## When – Dùng loại test nào?
+`@WebMvcTest(CustomerController.class)` chỉ dựng những bean phục vụ tầng web: controller, `@ControllerAdvice`, converter, filter, cấu hình Spring MVC. Không có `@Service`, repository hay `DataSource`. Lab B17:
 
-| Rủi ro cần chứng minh | Test nhỏ nhất phù hợp |
+| Test | Kết quả |
 |---|---|
-| Domain calculation/branch | Unit test, object thật |
-| Route, validation, ProblemDetail, JSON | `@WebMvcTest`/`@WebFluxTest` |
-| Custom JPA query/constraint/dialect | `@DataJpaTest` + DB Testcontainer |
-| Redis TTL/serialization | `@DataRedisTest` + Redis container |
-| `RestClient` request/response mapping | `@RestClientTest` |
-| Timeout/retry/error của HTTP dependency | WireMock/mock HTTP server |
-| Security route/method authorization | Security Test với user/jwt/csrf |
-| JWT signature/issuer/audience | Integration với `JwtDecoder`/key thật |
-| Full transaction + migration + event | `@SpringBootTest` + containers |
-| Consumer/provider compatibility | Contract test/stub artifact |
-| Deployment/routing/identity thật | E2E hoặc smoke sau deploy |
+| `@WebMvcTest` không mock gì | Context **không dựng được**: `NoSuchBeanDefinitionException: No qualifying bean of type 'app.CustomerService'` |
+| `@WebMvcTest` + `@MockitoBean CustomerService` trả về 42 | `GET /customers/count` trả `{"count":42}`; context có **127** bean (so với 234 của context đầy đủ), không có repository, không có `DataSource` |
 
-Không nâng test lên full context chỉ để tăng cảm giác an toàn. Mỗi test phải có failure mode mục tiêu; cùng behavior có thể được bảo vệ ở nhiều tầng chỉ khi mỗi tầng bắt một loại lỗi khác nhau.
+Mỗi phụ thuộc của controller phải được thay bằng mock, nên slice kiểm đúng một việc: request HTTP được ánh xạ, kiểm tra và chuyển thành JSON thế nào.
 
----
+!!! warning "Dễ nhầm"
+    "Slice chỉ quét các lớp thuộc tầng web." Lab B17 lúc đầu viết service là lớp lồng (`static class`) bên trong lớp `@SpringBootApplication`, và slice vẫn dựng chúng: Spring xử lý lớp lồng của một lớp cấu hình như cấu hình con, không qua bộ lọc của slice. Service đó cần repository, nên mọi `@WebMvcTest` đều lỗi, kể cả test đã mock. Tương tự, đặt `@EnableJpaRepositories` hay `@EnableScheduling` lên lớp chính thì mọi slice đều phải dựng phần đó. Giữ lớp `@SpringBootApplication` trống và để cấu hình ở lớp `@Configuration` riêng.
 
-## Compare – Những lựa chọn dễ nhầm
+<span id="dataredistest-va-component-ngoai-slice"></span>
+<span id="jsontest-serialization-contract"></span>
+<span id="restclienttest-outbound-client-mapping"></span>
 
-### Mock, fake, stub server và container
+**Các slice khác.** Từ Boot 4, mỗi slice nằm trong module test riêng, cùng tên với module chính:
 
-| Double/hạ tầng | Đặc điểm | Bắt được | Không bắt được |
-|---|---|---|---|
-| Mockito mock | Behavior lập trình trong process | Branch và interaction | Serialization/protocol thật |
-| Fake | Implementation đơn giản có state | Workflow nhanh | Khác production implementation |
-| WireMock | HTTP server giả | Request/response, delay, retry | Provider implementation/TLS thực |
-| Testcontainer | Service thật trong container | Driver/protocol/dialect/migration | Managed-cloud behavior đầy đủ |
-
-### H2 và PostgreSQL Testcontainer
-
-| | H2 embedded | PostgreSQL container |
+| Slice | Module (starter) | Dựng gì |
 |---|---|---|
-| Tốc độ startup | Nhanh | Chậm hơn |
-| Dialect/type/index/locking | Có khác biệt | Gần production PostgreSQL |
-| Phù hợp | Query rất đơn giản, prototype | Repository/migration production-critical |
+| `@WebMvcTest` | `spring-boot-starter-webmvc-test` | Tầng Spring MVC, `MockMvc` |
+| `@DataJpaTest` | `spring-boot-starter-data-jpa-test` | Entity, repository, `EntityManager`, database nhúng (mục 5) |
+| `@JdbcTest`, `@DataJdbcTest` | `spring-boot-starter-jdbc-test`, `...-data-jdbc-test` | `JdbcTemplate` hoặc Spring Data JDBC |
+| `@JsonTest` | `spring-boot-starter-jackson-test` | `ObjectMapper` và module Jackson: kiểm hợp đồng JSON |
+| `@RestClientTest` | `spring-boot-starter-restclient-test` | `RestClient`/`RestTemplate` với server giả `MockRestServiceServer` |
+| `@DataRedisTest` | `spring-boot-starter-data-redis-test` | Repository Redis (cần Redis thật, thường qua Testcontainers) |
 
-### MockMvc và live HTTP
+Bean ngoài phạm vi slice (ví dụ một `@Component` mà repository cần) thì đưa vào bằng `@Import`.
 
-| | `MockMvc` | `RANDOM_PORT` |
+## 5. `@DataJpaTest`: database bị thay và transaction che lỗi
+
+<span id="datajpatest-repository-voi-database-that"></span>
+
+Hai mặc định của `@DataJpaTest` làm test khác production.
+
+**Database bị thay.** `application.properties` của lab trỏ tới `jdbc:h2:mem:appdb`. Bên trong `@DataJpaTest`, `DataSource` thật là `EmbeddedDataSourceProxy`, URL không phải `appdb` mà là một database nhúng khác (lab B17). Mặc định, `@AutoConfigureTestDatabase` thay mọi `DataSource` cấu hình sẵn bằng database nhúng. Muốn test trên database thật thì ghi `@AutoConfigureTestDatabase(replace = Replace.NONE)` và cung cấp database đó (mục 7).
+
+**Mỗi test chạy trong một transaction, rollback ở cuối.** Tiện cho việc dọn dữ liệu, nhưng che một lỗi rất hay gặp. Lab B17 làm cùng một việc ở hai nơi: lấy một `Author` rồi đọc collection `books` (lazy):
+
+| Nơi chạy | Kết quả |
+|---|---|
+| Trong `@DataJpaTest` (có transaction của test) | Đọc được 2 cuốn sách |
+| Qua `LibraryService` không có `@Transactional`, gọi từ `@SpringBootTest` không có transaction | `LazyInitializationException` |
+
+Trong test, persistence context còn mở suốt method test nên lazy loading chạy được. Ở production, service không có transaction thì persistence context đóng ngay sau `findById`, và lần đọc `books` nổ. Test repository bằng `@DataJpaTest` là đúng; nhưng muốn test **service** đúng như production, gọi nó từ test không có `@Transactional`. Open-in-view (bài [Spring Boot Data](springboot_data.md) mục 9) là lớp che thứ hai, ở tầng web.
+
+## 6. `@Transactional` trong test: MockMvc rollback, cổng thật thì không
+
+<span id="how-mockmvc-webtestclient-va-live-server"></span>
+<span id="ba-muc-setup-mvc"></span>
+<span id="chon-webenvironment"></span>
+<span id="mockmvc-va-live-http"></span>
+
+Hai lớp test của lab B17 cùng có `@Transactional`, cùng gửi `POST /customers`, rồi test thứ hai trong lớp đếm dòng vừa tạo:
+
+| Cách gọi | Dòng thấy ngay trong test | Dòng thấy ở test kế tiếp |
 |---|---|---|
-| Server socket | Không | Có |
-| MVC mapping/validation | Có | Có |
-| Network/container/TLS | Không | Một phần hoặc có tùy setup |
-| Tốc độ | Nhanh hơn | Chậm hơn |
-| Test transaction rollback | Có thể cùng transaction | Server transaction tách biệt |
+| `@SpringBootTest` + `@AutoConfigureMockMvc`, gọi qua `MockMvc` | 1 | **0**: đã rollback |
+| `@SpringBootTest(webEnvironment = RANDOM_PORT)`, gọi HTTP thật | 1 | **1**: dữ liệu ở lại |
 
-### Embedded Kafka và Kafka Testcontainer
+`MockMvc` gọi `DispatcherServlet` **trên chính thread của test**, nên controller và repository tham gia transaction của test, và transaction đó rollback ở cuối. Với `RANDOM_PORT`, Tomcat thật nhận request trên **thread của nó**, mở transaction riêng và commit; transaction của test không biết gì về nó. Tài liệu Spring Boot ghi rõ trường hợp này. Dữ liệu ở lại làm test sau thấy dữ liệu của test trước, và kết quả phụ thuộc thứ tự chạy. Với test dùng cổng thật, dọn dữ liệu chủ động (xóa bảng trong `@AfterEach`, hoặc mỗi test dùng ID riêng).
 
-Embedded broker thường khởi động nhanh hơn và tiện cho Spring Kafka test. Kafka container gần runtime/distribution thực hơn. Chọn **một** cho mục tiêu test; không gắn `@EmbeddedKafka` và Kafka container vào cùng class rồi không biết client đang nối broker nào.
+| `webEnvironment` | Server | Dùng khi |
+|---|---|---|
+| `MOCK` (mặc định) + `MockMvc` | Không có server thật | Phần lớn test tầng web: nhanh, rollback được |
+| `RANDOM_PORT` | Tomcat thật, cổng ngẫu nhiên | Cần filter của servlet container, HTTP client thật, WebSocket |
+| `NONE` | Không có tầng web | Test service, job, listener |
 
----
+<span id="async-mvc"></span>
+<span id="webflux-voi-webtestclient"></span>
 
-## Trade-offs
+Endpoint trả `CompletableFuture` hay `DeferredResult` thì `MockMvc` cần thêm bước `asyncDispatch(...)` để lấy kết quả. Ứng dụng WebFlux dùng `WebTestClient` thay cho `MockMvc`.
 
-- Unit test nhanh và định vị lỗi tốt, nhưng không phát hiện wiring/protocol.
-- Slice test cân bằng tốc độ/fidelity, nhưng import quá nhiều bean sẽ biến nó thành full context trá hình.
-- Testcontainers tăng production parity, đổi lại cần Docker, image pull, CPU/RAM và cleanup tốt.
-- WireMock tạo failure scenario dễ, nhưng stub drift khỏi provider có thể cho cảm giác an toàn giả.
-- Security request post-processor làm test authorization đơn giản, nhưng có thể bypass token validation thực.
-- Rollback làm test data sạch nhanh, nhưng che lỗi chỉ xuất hiện lúc commit hoặc ở transaction khác.
-- Parallel execution giảm wall-clock time, nhưng tăng flaky test nếu có shared mutable state.
-- E2E bắt lỗi deployment, nhưng chậm và khó chẩn đoán; không nên là nơi duy nhất kiểm business rule.
+## 7. H2 hay database thật: Testcontainers
 
----
+<span id="how-testcontainers-va-serviceconnection"></span>
+<span id="h2-va-postgresql-testcontainer"></span>
+<span id="mock-fake-stub-server-va-container"></span>
 
-## Production – Chiến lược CI/CD và chất lượng test
+H2 nhanh và không cần cài gì, nên được dùng làm database test. Nhưng H2 không phải SQL Server hay PostgreSQL. Lab B17 lưu một khách hàng tên `alice`, rồi gọi **cùng một** method repository `findByName` trên hai database:
 
-### Pipeline gợi ý
+| Database | `findByName("ALICE")` | `findByName("alice ")` (thừa một khoảng trắng cuối) |
+|---|---|---|
+| H2 (database nhúng mặc định) | 0 kết quả | 0 kết quả |
+| SQL Server 2022, collation mặc định, qua Testcontainers | **1** kết quả | **1** kết quả |
 
-```text
-Pull request:
-  compile/static analysis → unit → slices → selected integration/contract
+Collation mặc định của SQL Server khi cài với locale tiếng Anh (Mỹ) là `SQL_Latin1_General_CP1_CI_AS` (theo trang Collation của Microsoft; lab dùng image mặc định và không in collation ra), và `CI` nghĩa là không phân biệt hoa thường. Khi so sánh bằng `=`, SQL Server cũng bỏ qua khoảng trắng ở cuối chuỗi (quy tắc so sánh chuỗi của SQL-92; lab chỉ đo kết quả). Hệ quả theo cả hai chiều: kiểm tra trùng tên chạy đúng trên H2 nhưng trên SQL Server lại coi `Alice` và `alice` là một; hoặc test viết theo SQL Server thì đỏ trên H2. Cú pháp riêng (`TOP`, `MERGE`, hint), kiểu dữ liệu, khóa và isolation cũng khác. Test repository và migration nên chạy trên đúng loại database của production.
 
-Main branch:
-  full integration + Testcontainers → package/image → security scan
-
-Pre-production:
-  migration test → E2E critical journey → resilience/load test có chọn lọc
-
-Post-deploy:
-  smoke/readiness → synthetic critical path → progressive rollout gates
+```java
+@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)   // đừng thay bằng H2
+@Testcontainers
+class CustomerRepoSqlServerTest {
+    @Container
+    @ServiceConnection                                    // Spring Boot tự lấy URL, user, mật khẩu từ container
+    static MSSQLServerContainer sql =
+            new MSSQLServerContainer("mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04").acceptLicense();
+    ...
+}
 ```
 
-### Checklist production-grade
+`@ServiceConnection` thay cho việc tự đặt `spring.datasource.url` bằng `@DynamicPropertySource`. Khi database không phải loại nhúng, Spring Boot không tự tạo bảng, nên lab đặt `ddl-auto=create-drop` cho test; dự án thật nên chạy migration Flyway hoặc Liquibase để test luôn cả migration.
 
-- Pin Testcontainers/WireMock stub/image version; dùng BOM, không dùng floating `latest`.
-- CI bắt buộc integration test phải có Docker/runtime; không silently skip rồi báo xanh.
-- Test migration từ schema gần production, không chỉ database rỗng.
-- Mỗi test tự sở hữu data/key/topic hoặc cleanup xác định; không phụ thuộc thứ tự.
-- Time/UUID/random được kiểm soát bằng `Clock`, seed hoặc matcher đúng mức.
-- Không gọi service Internet/shared staging không ổn định từ unit/integration suite.
-- Capture container log, application log, request/response đã redaction khi fail.
-- Không che flaky test bằng retry vô hạn; tìm shared state, race, timeout hoặc resource starvation.
-- Coverage là tín hiệu, không phải mục tiêu; mutation/branch/critical-path quality quan trọng hơn một phần trăm đơn lẻ.
-- Security negative tests, contract breaking-change check và migration rollback/forward path nằm trong pipeline.
-- Theo dõi test duration, context cache miss và flaky rate để suite không xuống cấp âm thầm.
+<span id="container-dung-chung-va-lifecycle"></span>
+<span id="cleanup-database"></span>
 
-> 💡 **Giải thích dễ hiểu:**
-> Test suite production giống hệ thống kiểm soát chất lượng của nhà máy: kiểm nhanh ngay trên dây chuyền, kiểm chuyên sâu theo lô, rồi chạy thử sản phẩm hoàn chỉnh. Nếu một máy kiểm thường xuyên báo sai mà chỉ bấm “chạy lại”, sớm muộn hàng lỗi thật cũng lọt qua.
+**Vòng đời container.** `@Container` trên field `static` khởi động container một lần cho cả lớp test và dừng nó khi lớp test xong. Nhưng context cache có thể giữ application context lâu hơn và đưa nó cho lớp test khác, trong khi database mà context trỏ tới đã dừng; tài liệu Spring Boot cảnh báo đúng điểm này. Cách thường dùng: khai báo container trong một lớp cấu hình dùng chung (bean `@ServiceConnection`, hoặc `@ImportTestcontainers`) để container sống cùng context. Container dùng chung thì dữ liệu cũng dùng chung: mỗi test tự dọn bảng của mình, hoặc dùng transaction rollback khi test không gọi qua cổng thật.
 
----
+**Testcontainers cần Docker.** Khi bản thân bộ test chạy trong một container (CI chạy trong Docker, hay lab này), có hai bước cấu hình:
 
-## Nguồn chính thức
+1. Mount socket Docker vào container chạy test để Testcontainers tạo được container anh em.
+2. Chỉ cho Testcontainers cách tới cổng của container anh em.
 
-- [Spring Boot – Testing](https://docs.spring.io/spring-boot/reference/testing/index.html)
-- [Spring Boot – Testing Spring Boot Applications và Test Slices](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html)
-- [Spring Boot – Testcontainers và Service Connections](https://docs.spring.io/spring-boot/reference/testing/testcontainers.html)
-- [Spring Boot 3.5 – `@MockBean` deprecation](https://docs.spring.io/spring-boot/3.5/api/java/org/springframework/boot/test/mock/mockito/MockBean.html)
-- [Spring Framework – `@MockitoBean` và `@MockitoSpyBean`](https://docs.spring.io/spring-framework/reference/testing/annotations/integration-spring/annotation-mockitobean.html)
-- [Spring Framework – MockMvc](https://docs.spring.io/spring-framework/reference/testing/mockmvc.html)
-- [Spring Framework – Test-managed Transactions](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/tx.html)
-- [Spring Security – MockMvc Test Integration](https://docs.spring.io/spring-security/reference/servlet/test/mockmvc/)
-- [Spring Security – OAuth2/JWT Testing](https://docs.spring.io/spring-security/reference/servlet/test/mockmvc/oauth2.html)
-- [Spring Cloud Contract – WireMock](https://docs.spring.io/spring-cloud-contract/docs/current/reference/htmlsingle/)
+Lab B17 trên Docker Desktop: lần đầu, Testcontainers kết nối tới cổng của container Ryuk qua `172.17.0.1` và bị từ chối (`Connection refused`). Đặt `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` thì chạy được. Testcontainers còn chạy thêm container `testcontainers/ryuk`; container này dọn các container test khi JVM kết thúc, kể cả khi test bị giết giữa chừng. Mount socket Docker cho container chạy test nghĩa là trao cho nó quyền điều khiển Docker engine, nên chỉ làm trên máy hoặc runner CI dành riêng cho việc build.
 
----
+## 8. Biên HTTP và broker
 
-## Ghi chú – Chủ đề tiếp theo
+<span id="how-wiremock-cho-http-boundary"></span>
 
-- REST/ProblemDetail/Security boundary: [Spring Boot Web](springboot_web.md).
-- JPA, transaction, migration, Redis: [Spring Boot Data](springboot_data.md).
-- Kafka/event integration test: [Spring Boot Messaging](springboot_messaging.md).
-- Observability, Actuator và deployment: [Spring Boot Production](springboot_production.md).
+**Gọi HTTP ra ngoài.** Mock `RestClient` thì không kiểm được URL, header, mã lỗi và JSON thật. WireMock dựng một HTTP server giả chạy thật trên một cổng: test cấu hình "nhận `GET /rates/USD` thì trả 503 sau 2 giây" và kiểm client xử lý timeout, retry, lỗi đúng chưa. `@RestClientTest` với `MockRestServiceServer` nhẹ hơn nhưng không đi qua mạng thật.
 
-> Keywords: test pyramid, test slice, `@WebMvcTest`, `@WebFluxTest`, `@DataJpaTest`, `@DataRedisTest`, `@JsonTest`, `@RestClientTest`, `@MockitoBean`, `MockMvc`, `WebTestClient`, `RestTestClient`, Testcontainers, `@ServiceConnection`, `ConnectionDetails`, `@DynamicPropertySource`, WireMock, `@AutoConfigureWireMock`, Spring Security Test, `@WithMockUser`, `jwt()`, `csrf()`, TestContext cache, `@DirtiesContext`, test-managed transaction, contract test, smoke test, flaky test.
+<span id="embedded-kafka-va-kafka-testcontainer"></span>
 
----
+**Kafka.** Hai lựa chọn:
 
-*Cập nhật lần cuối: 2026-07-27*
+| Lựa chọn | Cách chạy | Ưu | Nhược |
+|---|---|---|---|
+| `@EmbeddedKafka` (`spring-kafka-test`) | Broker KRaft chạy ngay trong JVM của test | Không cần Docker, khởi động vài giây | Cùng JVM, cấu hình broker có thể khác production |
+| Testcontainers Kafka | Image Kafka thật trong Docker | Đúng phiên bản và cấu hình production | Cần Docker, chậm hơn |
+
+Lab B14 dùng broker nhúng (`EmbeddedKafkaKraftBroker`) và đo được rằng nó tự ghi địa chỉ vào thuộc tính hệ thống `spring.kafka.bootstrap-servers` (mã nguồn 4.2.1, dòng 118 và 267). Nhờ đó Spring Boot tự kết nối tới broker nhúng, không cần ánh xạ thủ công như hướng dẫn cũ. Mặt trái: thuộc tính hệ thống này đè lên `spring.kafka.bootstrap-servers` đặt bằng `application.properties` hay default properties. Lab B14 phải truyền tham số dòng lệnh (`--spring.kafka.bootstrap-servers=...`) mới đổi được địa chỉ trong một ca thử.
+
+<span id="async-va-eventual-consistency"></span>
+
+**Kết quả bất đồng bộ.** Listener Kafka, `@Async`, job `@Scheduled` cho kết quả sau một lúc. `Thread.sleep(2000)` thì hoặc chậm, hoặc chập chờn. Dùng Awaitility: `await().atMost(5, SECONDS).until(() -> repo.count() == 1)`, tức là chờ tới khi điều kiện đúng, tối đa 5 giây. Lab B14 và B15 dùng đúng cách này (vòng chờ có giới hạn) để đếm message và số lần chạy.
+
+## 9. Test Spring Security
+
+<span id="how-spring-security-test"></span>
+<span id="userrole-va-csrf"></span>
+<span id="jwt-resource-server"></span>
+
+`spring-security-test` cho `MockMvc` những công cụ để giả người dùng mà không cần đăng nhập thật:
+
+```java
+mvc.perform(post("/admin/reports").with(user("alice").roles("ADMIN")).with(csrf()))
+   .andExpect(status().isOk());
+mvc.perform(get("/api/orders").with(jwt().authorities(new SimpleGrantedAuthority("SCOPE_orders.read"))))
+   .andExpect(status().isOk());
+```
+
+Những điểm test hay bỏ sót, đều có số đo ở bài [Spring Security](spring_security.md):
+
+- POST thiếu CSRF token trả **401** chứ không phải 403 khi `/error` chưa được mở (mục 6). Test chỉ kiểm "không phải 200" sẽ không nhận ra.
+- Quy tắc URL đầu tiên khớp sẽ thắng (mục 5): nên có test cho từng URL nhạy cảm với từng vai trò, gồm cả người dùng chưa đăng nhập.
+- `@PreAuthorize` bị bỏ qua nếu thiếu `@EnableMethodSecurity` (mục 7): một test gọi method với người dùng không đủ quyền sẽ bắt được.
+
+`@WithMockUser` trên method test làm cùng việc với `user(...)`, nhưng không áp dụng cho request đi qua cổng thật (`RANDOM_PORT`): người dùng giả nằm trong `SecurityContext` của thread test, còn request chạy trên thread của Tomcat (suy luận từ cơ chế `ThreadLocal` ở mục 8 bài Security, chưa đo).
+
+## 10. Chiến lược cho cả bộ test
+
+<span id="how-integration-test-strategy"></span>
+<span id="when-dung-loai-test-nao"></span>
+<span id="compare-nhung-lua-chon-de-nham"></span>
+
+| Rủi ro cần bắt | Tầng phù hợp |
+|---|---|
+| Logic tính toán, quy tắc nghiệp vụ | Unit test |
+| Ánh xạ URL, kiểm tra đầu vào, mã lỗi, JSON | `@WebMvcTest` |
+| Query của repository, mapping entity | `@DataJpaTest` trên database **thật** (Testcontainers) |
+| Migration schema | Test khởi động với Flyway/Liquibase trên Testcontainers |
+| Cấu hình, kết nối giữa các bean, bảo mật toàn ứng dụng | Vài `@SpringBootTest` |
+| Gọi dịch vụ ngoài: timeout, retry, lỗi | WireMock |
+| Listener, job, việc bất đồng bộ | Test có broker nhúng hoặc container, chờ bằng Awaitility |
+
+<span id="parallel-execution"></span>
+
+**Chạy song song.** JUnit chạy song song được các method và lớp test (`junit.jupiter.execution.parallel.enabled=true`), nhưng các test dùng chung một context thì dùng chung database và bean singleton. Test sửa dữ liệu dùng chung hoặc trạng thái tĩnh sẽ chập chờn. Chạy song song an toàn hơn ở mức nhiều JVM (Surefire `forkCount`), đổi lại mỗi JVM có context cache riêng.
+
+<span id="production-chien-luoc-cicd-va-chat-luong-test"></span>
+<span id="pipeline-goi-y"></span>
+
+**Pipeline gợi ý:**
+
+1. Mỗi commit: unit test và slice không cần Docker (vài chục giây).
+2. Mỗi pull request: thêm test Testcontainers (database, broker) và vài `@SpringBootTest`.
+3. Trước khi phát hành: test đầu cuối trên môi trường giống production.
+
+## 11. Vì sao thiết kế như vậy
+
+<span id="trade-offs"></span>
+
+| Quyết định | Lý do của người thiết kế | Cái giá bạn trả |
+|---|---|---|
+| Cache context theo cấu hình | Dựng context tốn hàng giây; dùng lại làm bộ test nhanh hơn nhiều lần | Mỗi khác biệt nhỏ (một mock, một property) là một context mới |
+| Test `@Transactional` rollback ở cuối | Không phải tự dọn dữ liệu | Che `LazyInitializationException`; không áp dụng cho request qua cổng thật |
+| `@DataJpaTest` thay bằng database nhúng | Test chạy được không cần cài database | Kết quả khác database thật (hoa thường, khoảng trắng, cú pháp) |
+| Slice chỉ dựng một tầng | Nhanh, cô lập lỗi | Phải mock mọi phụ thuộc; không kiểm được kết nối giữa các tầng |
+| `MockMvc` không qua Tomcat | Nhanh, chạy trên thread của test | Không kiểm filter, cấu hình của servlet container |
+| Testcontainers dùng Docker thật | Đúng phiên bản và hành vi production | Chậm hơn, cần Docker; trong CI phải mount socket hoặc dùng Docker từ xa |
+
+## 12. Bảng chẩn đoán
+
+<span id="checklist-production-grade"></span>
+
+| Triệu chứng | Nguyên nhân hay gặp | Kiểm tra |
+|---|---|---|
+| Bộ test chậm dần theo số lớp test | Mỗi lớp một tổ hợp mock/property riêng, cache phải dựng nhiều context | Đếm số lần "Started ... in" trong log test; gom cấu hình |
+| Test xanh, production `LazyInitializationException` | Test có transaction, production không | Gọi service từ test không có `@Transactional` |
+| Test chạy riêng thì xanh, chạy cả bộ thì đỏ | Dữ liệu ở lại từ test dùng cổng thật, hoặc `@DirtiesContext` thiếu/thừa | Test có `RANDOM_PORT` không; có tự dọn dữ liệu không |
+| `@WebMvcTest` lỗi `NoSuchBeanDefinitionException` | Phụ thuộc của controller chưa được mock | Thêm `@MockitoBean` |
+| Mọi slice cùng lỗi một bean không liên quan | `@Enable...` hoặc lớp lồng nằm trên lớp chính | Dọn lớp `@SpringBootApplication` |
+| Query đúng trên H2, sai trên SQL Server | Collation, khoảng trắng cuối, cú pháp riêng | Chạy test repository trên Testcontainers |
+| Testcontainers: `Could not connect to Ryuk` khi chạy trong container | Không tới được cổng của container anh em | `TESTCONTAINERS_HOST_OVERRIDE`, mạng của CI |
+| Test bất đồng bộ lúc xanh lúc đỏ | `Thread.sleep` cố định | Awaitility với thời hạn |
+
+**Checklist:** phần lớn test là unit test; test repository và migration chạy trên đúng loại database của production; số tổ hợp cấu hình `@SpringBootTest` được giữ ít; không có `@DirtiesContext` để chữa test làm bẩn dữ liệu; test service không dựa vào transaction của test; test dùng cổng thật tự dọn dữ liệu; quy tắc bảo mật có test cho từng vai trò.
+
+## 13. Tự kiểm tra kiểu Feynman
+
+1. Giải thích vì sao thêm một `@MockitoBean` vào một lớp test có thể làm cả bộ test chậm thêm vài giây.
+2. Test repository dùng `@DataJpaTest` đọc collection lazy thành công, nhưng production báo `LazyInitializationException`. Giải thích bằng lời thường.
+3. Hai lớp test cùng có `@Transactional`. Lớp gọi qua `MockMvc` để lại 0 dòng, lớp gọi HTTP qua cổng ngẫu nhiên để lại 1 dòng. Vì sao?
+4. Kể hai câu truy vấn cho kết quả khác nhau trên H2 và trên SQL Server với collation mặc định.
+5. Vì sao `@WebMvcTest` không dựng được khi controller cần một service mà test không mock?
+6. **Dự đoán (chưa chạy trong lab):** lab B17, thêm lớp test A7 giống hệt A3 (cùng `@SpringBootTest`, cùng một `@MockitoBean CustomerService`). Bộ test dựng bao nhiêu context đầy đủ?
+7. **Phát biểu sai:** "`@DataJpaTest` chạy trên database khai báo trong `application.properties`." Sửa lại cho đúng.
+8. **Đổi một dữ kiện (chưa chạy trong lab):** lab B17, ca SQL Server, nhưng cột `name` dùng collation `Latin1_General_CS_AS` (phân biệt hoa thường). `findByName("ALICE")` và `findByName("alice ")` trả bao nhiêu kết quả?
+
+**Sai câu nào thì đọc lại:** câu 1, 6 → mục 3; câu 2, 7 → mục 5; câu 3 → mục 6; câu 4, 8 → mục 7; câu 5 → mục 4.
+
+??? note "Đáp án"
+    1. Tập bean bị thay bằng mock là một phần khóa của context cache. Lớp test có `@MockitoBean` khác với mọi lớp trước nên không dùng lại được context nào, Spring phải dựng context mới. Lab B17: lớp A3 có một `@MockitoBean` nhận context mới (0,39 s), trong khi A2 cùng cấu hình với A1 dùng lại context trong 0,008 s. (Đã đo.)
+    2. `@DataJpaTest` mở một transaction cho mỗi test, nên persistence context còn mở suốt test và collection lazy được nạp khi đọc. Service ở production không có transaction thì persistence context đóng ngay sau khi lấy entity. Lab B17: trong `@DataJpaTest` đọc được 2 cuốn; qua service không có transaction thì `LazyInitializationException`. (Đã đo.)
+    3. `MockMvc` gọi controller trên chính thread của test, nên dữ liệu ghi nằm trong transaction của test và bị rollback. Với cổng ngẫu nhiên, Tomcat xử lý request trên thread riêng, với transaction riêng đã commit. Lab B17: 0 dòng và 1 dòng ở test kế tiếp. (Đã đo.)
+    4. Lab B17 đo hai câu: `findByName("ALICE")` khi đã lưu `alice` (SQL Server 1 kết quả, H2 0) và `findByName("alice ")` có khoảng trắng cuối (SQL Server 1, H2 0). (Đã đo.)
+    5. Slice chỉ dựng bean của tầng web; `@Service` không được dựng. Controller nhận service qua constructor, nên Spring không tạo được controller. Lab B17: `NoSuchBeanDefinitionException` cho `app.CustomerService`. (Đã đo.)
+    6. Suy luận, chưa đo: vẫn 6. A7 cùng cấu hình với A3 (cùng tập bean bị mock), nên dùng lại context của A3 từ cache.
+    7. Mặc định, `@AutoConfigureTestDatabase` thay `DataSource` cấu hình sẵn bằng một database nhúng. Lab B17: cấu hình là `jdbc:h2:mem:appdb`, nhưng test chạy trên một database nhúng khác, qua `EmbeddedDataSourceProxy`. Muốn dùng database thật thì đặt `replace = Replace.NONE`. (Đã đo.)
+    8. Suy luận, chưa đo: `findByName("ALICE")` trả 0 vì collation phân biệt hoa thường. `findByName("alice ")` vẫn trả 1, vì quy tắc bỏ qua khoảng trắng cuối khi so sánh bằng `=` không phụ thuộc chuyện phân biệt hoa thường.
+
+**Sau khi đối chiếu:** nếu sai câu 2 hoặc 3, hãy vẽ cho mỗi test: thread nào chạy code, transaction nào đang mở, và transaction đó kết thúc bằng commit hay rollback. Đa số test "xanh nhưng sai" đến từ chỗ thread và transaction trong test khác production.
+
+## 14. Thử trên máy
+
+```bash
+python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-<ngày>-r1 --only B17
+```
+
+B17 cần Docker và mount socket Docker vào container build (Testcontainers khởi động SQL Server 2022 bên cạnh). Kết quả chính (r6): 15 lớp test dựng 6 context đầy đủ; MockMvc rollback, cổng thật để lại dữ liệu; lazy loading chạy trong `@DataJpaTest`, nổ ngoài transaction; slice thiếu mock báo `NoSuchBeanDefinitionException`, có mock thì 127 bean và không có `DataSource`; `@DataJpaTest` không dùng database cấu hình sẵn; SQL Server tìm thấy `ALICE` và `alice `, H2 thì không. Lớp D1 cố ý lỗi để ghi lại thông báo, nên Maven báo 1 lỗi trên 17 test. Thử thêm: câu 6 và 8 ở mục 13.
+
+!!! note "Boot 2.7 / 3.x khác gì"
+    - **Boot 2.7:** JUnit 5; `@MockBean` của Spring Boot (thay bean bằng mock, cũng làm đổi khóa cache); Testcontainers 1.x, nối database bằng `@DynamicPropertySource` vì chưa có `@ServiceConnection`.
+    - **Boot 3.0–3.5:** `@ServiceConnection` có từ Boot 3.1; `@MockitoBean` của Spring Framework có từ 6.2 (Boot 3.4), `@MockBean` bị đánh dấu deprecated; `MockMvcTester` (AssertJ) có từ Spring 6.2.
+    - **Boot 4 (Spring 7, JUnit 6):** `@MockBean` bị gỡ, dùng `@MockitoBean`; slice tách thành module riêng (`spring-boot-starter-webmvc-test`, `...-data-jpa-test`) với package mới, ví dụ `org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest`; Testcontainers 2.x đổi tên artifact thành `testcontainers-<module>` (ví dụ `testcontainers-mssqlserver`) và package thành `org.testcontainers.<module>`.
+
+## Học tiếp
+
+<span id="nguon-chinh-thuc"></span>
+<span id="ghi-chu-chu-e-tiep-theo"></span>
+
+- [Testing trong Java](../java/core/testing.md): JUnit, Mockito, AssertJ ở mức thư viện, có số đo.
+- [Spring Boot Production](springboot_production.md): kiểm tra sức khỏe và cấu hình trước khi phát hành.
+- [Spring Boot Messaging](springboot_messaging.md): những gì test listener cần kiểm (retry, idempotency).

@@ -1,0 +1,175 @@
+{
+ "batch": "T12 S3",
+ "date": "2026-12-29",
+ "run": "artifacts/runs/t12-lab-2026-12-29-r6 (B14, B16, B17); artifacts/runs/t12-lab-2026-12-29-r7 (B15)",
+ "versions": "Spring Boot 4.2.1, Spring Framework 7.1.1, Spring Kafka 4.2.1, Kafka 4.4.0 (embedded KRaft broker), Spring Batch 6.1.1, ShedLock 7.13.0, JUnit 6.1.3, Mockito 5.24.0, Testcontainers 2.0.5, SQL Server 2022 CU28, Temurin 21.0.12.1",
+ "claims": [
+  {
+   "doc": "springboot_messaging.md",
+   "claim": "Boot's listener factory: AckMode BATCH, concurrency 1, no error handler on the container (container default DefaultErrorHandler), auto.offset.reset and acks left to Kafka",
+   "evidence": "B14 defaults; Spring Kafka listener container docs (enable.auto.commit set false since 2.3)"
+  },
+  {
+   "doc": "springboot_messaging.md",
+   "claim": "KafkaTemplate.send() throws KafkaException synchronously for producer-side failures (record over max.request.size) and after max.block.ms when no broker is reachable",
+   "evidence": "B14 send_async (3 ms, RecordTooLargeException), send_blocks (3002 ms with max.block.ms 3000, TimeoutException); KafkaTemplate 4.2.1 lines 856-865"
+  },
+  {
+   "doc": "springboot_messaging.md",
+   "claim": "broker-side failures only appear in the future; LoggingProducerListener logs every failure at ERROR",
+   "evidence": "B14 send_future (returned 4 ms, future RecordTooLargeException at 14 ms) and the log lines in raw_output"
+  },
+  {
+   "doc": "springboot_messaging.md",
+   "claim": "a @Transactional method that sends to Kafka then throws leaves 0 rows and 1 delivered message",
+   "evidence": "B14 dual_write"
+  },
+  {
+   "doc": "springboot_messaging.md",
+   "claim": "outbox: rolled-back transaction sends nothing; committed one arrives ~150 ms later (poller 200 ms); poller failing after send delivers twice",
+   "evidence": "B14 outbox"
+  },
+  {
+   "doc": "springboot_messaging.md",
+   "claim": "DefaultErrorHandler retries re-run a side effect committed before the exception (3 rows for one message); an idempotent consumer keeps 1",
+   "evidence": "B14 retry naive/idem"
+  },
+  {
+   "doc": "springboot_messaging.md",
+   "claim": "concurrency 6 on 3 partitions: 3 consumers idle",
+   "evidence": "B14 concurrency"
+  },
+  {
+   "doc": "springboot_messaging.md",
+   "claim": "EmbeddedKafkaKraftBroker writes spring.kafka.bootstrap-servers as a system property",
+   "evidence": "B14 embedded; EmbeddedKafkaKraftBroker 4.2.1 lines 118, 267"
+  },
+  {
+   "doc": "springboot_messaging.md",
+   "claim": "Boot 2.7 used Spring Kafka 2.8.11 where DefaultErrorHandler replaced SeekToCurrentErrorHandler",
+   "evidence": "Boot 2.7.18 BOM; Spring Kafka 2.8 reference"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "Boot's scheduler: ThreadPoolTaskScheduler with 1 thread; executor: core 8, max and queue Integer.MAX_VALUE, keep-alive 60 s; virtual threads switch both to SimpleAsync*",
+   "evidence": "B15 defaults; Boot task execution docs"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "one slow job delays the others on 1 thread (heartbeat 3 runs in 3 s vs 31 with 2 threads)",
+   "evidence": "B15 blocking"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "fixedRate never overlaps itself (max 1 with 4 threads); with @Async it does (max 3)",
+   "evidence": "B15 overlap"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "a throwing @Scheduled method keeps running (15 runs in 1.5 s)",
+   "evidence": "B15 failing"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "max-size alone changes nothing (8 threads, 1001 ms for 40 x 200 ms); with queue-capacity 10: 16 threads, 14 rejected; virtual: 40 at once, 202 ms",
+   "evidence": "B15 async"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "void @Async exception never reaches the caller (logged by SimpleAsyncUncaughtExceptionHandler); CompletableFuture carries it; self-invocation runs on the caller thread",
+   "evidence": "B15 async_errors"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "cron needs 6 fields; ? accepted; 7-field Quartz rejected; zone changes the instant; day 31 skips short months; L = last day",
+   "evidence": "B15 cron"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "context close waits for a running scheduled task (2.5 s) by default; a 1 s shutdown phase interrupts it; Boot default timeout-per-shutdown-phase 30 s",
+   "evidence": "B15 shutdown; ExecutorConfigurationSupport 7.1.1; LifecycleProperties 4.2.1; 5.3.39 had no lifecycle stop phase"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "two instances without a lock both run every tick (10 runs in 5 ticks); ShedLock 1 per tick; lockAtMostFor shorter than the job allows overlap (max 2)",
+   "evidence": "B15 replicas"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "Batch with the JDBC repository restarts from the failed chunk (50 more lines) and refuses a completed instance; the in-memory ResourcelessJobRepository reprocesses all 100 lines after a restart (150 rows)",
+   "evidence": "B16 restart jdbc/memory; Spring Batch configuring-repository docs"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "Boot runs the single Job on startup by default",
+   "evidence": "B16 startup"
+  },
+  {
+   "doc": "springboot_scheduling.md",
+   "claim": "Quartz defaults: RAMJobStore, 10 threads, misfireThreshold 60 s",
+   "evidence": "Boot Quartz docs; quartz.properties 2.5.2 (not measured)"
+  },
+  {
+   "doc": "springboot_testing.md",
+   "claim": "context cache: same configuration reuses, @MockitoBean or a property makes a new context, @DirtiesContext forces a rebuild; 6 full contexts for 15 classes",
+   "evidence": "B17 B17CTX lines"
+  },
+  {
+   "doc": "springboot_testing.md",
+   "claim": "@Transactional test + MockMvc rolls back; + RANDOM_PORT leaves the row",
+   "evidence": "B17 B17TX"
+  },
+  {
+   "doc": "springboot_testing.md",
+   "claim": "lazy collection loads inside @DataJpaTest, throws LazyInitializationException through a service without a transaction",
+   "evidence": "B17 B17LAZY"
+  },
+  {
+   "doc": "springboot_testing.md",
+   "claim": "@WebMvcTest without a mock fails with NoSuchBeanDefinitionException for the service; with @MockitoBean: 127 beans, no repository, no DataSource",
+   "evidence": "B17 surefire XML and cause, B17SLICE"
+  },
+  {
+   "doc": "springboot_testing.md",
+   "claim": "@DataJpaTest replaces the configured database with an embedded one",
+   "evidence": "B17 B17DB"
+  },
+  {
+   "doc": "springboot_testing.md",
+   "claim": "same repository query: SQL Server finds ALICE and 'alice ' (default collation), H2 finds neither",
+   "evidence": "B17 B17CASE; Microsoft collation docs (default for English US locale)"
+  },
+  {
+   "doc": "springboot_testing.md",
+   "claim": "Testcontainers inside a container on Docker Desktop: 172.17.0.1 refused, TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal works",
+   "evidence": "trial runs before r6 (stack trace: Could not connect to Ryuk at 172.17.0.1)"
+  },
+  {
+   "doc": "springboot_testing.md",
+   "claim": "Boot 4.2.1 test jars have no MockBean/SpyBean; test slices in separate starters",
+   "evidence": "jar listing; Boot 4.2.1 BOM"
+  }
+ ],
+ "lab_fixes_before_r6": [
+  "send_blocks first went to the real broker: EmbeddedKafkaKraftBroker sets spring.kafka.bootstrap-servers as a system property, which outranks default properties; the case now passes the address as a command-line argument",
+  "a min.insync.replicas=2 topic on one KRaft broker still accepted acks=all writes; not investigated, replaced by a topic-level max.message.bytes limit for the broker-side failure",
+  "ThreadPoolTaskScheduler.getPoolSize() is the current thread count (0 at startup); now reads the core size of the underlying executor",
+  "the replica case queried a DataSource after closing its context",
+  "testapp services were nested classes of the @SpringBootApplication class, so every @WebMvcTest built them (member classes of a configuration class bypass slice filters); moved to top-level classes",
+  "Testcontainers could not reach sibling containers via 172.17.0.1 on Docker Desktop; runner sets TESTCONTAINERS_HOST_OVERRIDE and --add-host"
+ ],
+ "runner_bug_in_r6": "async_script cut B15 lines at 400 characters, so the cron line lost next_L_after_jan31 and one check failed; widened to 900 and B15 rerun as r7",
+ "code_samples": "messaging and scheduling samples compiled against labs/asyncapp's classpath; the unit-test sample of springboot_testing §2 compiled and passed against labs/testapp; the Testcontainers sample is the lab's E2 test; the Spring Security test sample was not compiled (spring-security-test not in the lab)",
+ "unmeasured_marked_in_docs": [
+  "Kafka Streams",
+  "@RetryableTopic",
+  "Spring AMQP (pointers to lab J43)",
+  "saga",
+  "Debezium outbox",
+  "Quartz",
+  "Spring Batch skip/retry/partitioning",
+  "WireMock",
+  "@WithMockUser with RANDOM_PORT",
+  "parallel test execution"
+ ]
+}

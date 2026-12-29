@@ -1,0 +1,673 @@
+{
+ "environment": {
+  "date": "2026-12-29T01:38:44+00:00",
+  "docker": "27.5.1",
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=4",
+   "--memory=4g"
+  ]
+ },
+ "experiments": {
+  "B14": {
+   "cases": {
+    "embedded": {
+     "sysprop_spring_kafka_bootstrap_servers": "true",
+     "sysprop_spring_embedded_kafka_brokers": "true"
+    },
+    "defaults": {
+     "ack_mode": "BATCH",
+     "concurrency": 1,
+     "sync_commits": "true",
+     "missing_topics_fatal": "false",
+     "observation": "false",
+     "error_handler": "null",
+     "consumer_enable_auto_commit": "absent",
+     "consumer_auto_offset_reset": "absent",
+     "producer_acks": "absent",
+     "kafka_default_max_block_ms": 60000,
+     "kafka_default_max_request_size": 1048576
+    },
+    "send_async": {
+     "payload_bytes": 2000000,
+     "returned_ms": 3,
+     "caught_by_try": "true",
+     "thrown": "KafkaException/RecordTooLargeException",
+     "future": "none"
+    },
+    "send_blocks": {
+     "bootstrap": "[localhost:1]",
+     "max_block_ms": 3000,
+     "returned_ms": 3002,
+     "thrown": "KafkaException/TimeoutException",
+     "future": "none"
+    },
+    "send_future": {
+     "topic_max_message_bytes": 1000,
+     "payload_bytes": 5000,
+     "returned_ms": 4,
+     "thrown": "none",
+     "future": "RecordTooLargeException",
+     "future_done_ms": 14
+    },
+    "dual_write": {
+     "thrown": "IllegalStateException",
+     "order_rows": 0,
+     "messages_received": 1
+    },
+    "outbox": {
+     "failed_tx_outbox_rows": 0,
+     "failed_tx_received": 0,
+     "committed_received": 1,
+     "commit_to_receive_ms": 150,
+     "crash_after_send_received": 2,
+     "order_rows": 2,
+     "outbox_unsent": 0
+    },
+    "retry": {
+     "naive": {
+      "mode": "naive",
+      "attempts": 3,
+      "ledger_rows": 3
+     },
+     "idem": {
+      "mode": "idem",
+      "attempts": 3,
+      "ledger_rows": 1
+     }
+    },
+    "concurrency": {
+     "6": {
+      "partitions": 3,
+      "configured": 6,
+      "consumers": 6,
+      "assigned": "1,1,1,0,0,0"
+     },
+     "3": {
+      "partitions": 3,
+      "configured": 3,
+      "consumers": 3,
+      "assigned": "1,1,1"
+     }
+    },
+    "producer_listener_logged": true
+   },
+   "checks": {
+    "boot_listener_defaults_batch_ack_concurrency_1": true,
+    "boot_leaves_auto_offset_reset_to_kafka": true,
+    "kafka_max_block_default_60s": true,
+    "embedded_broker_sets_spring_kafka_bootstrap_servers": true,
+    "producer_side_error_thrown_by_send": true,
+    "no_broker_send_blocks_for_max_block_ms": true,
+    "broker_side_error_only_in_future": true,
+    "failures_logged_by_default_producer_listener": true,
+    "rolled_back_transaction_still_sent_message": true,
+    "outbox_sends_only_committed": true,
+    "outbox_crash_after_send_duplicates": true,
+    "retries_repeat_committed_side_effect": true,
+    "idempotent_consumer_records_once": true,
+    "consumers_beyond_partitions_idle": true
+   },
+   "claim": "send() can throw, block or fail later; a rolled-back DB transaction does not unsend a message; retries repeat committed side effects",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "kafka_2.13-4.4.0.jar",
+     "kafka-clients-4.4.0.jar",
+     "kafka-clients-4.4.0-test-fixtures.jar",
+     "kafka-clients-4.4.0-test.jar",
+     "shedlock-spring-7.13.0.jar",
+     "spring-batch-core-6.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-kafka-4.2.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/asyncapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@AJAVA; java -version 2>&1 | head -1; echo @@ABOOT; ls target/dependency | grep -E '^(spring-boot|spring-kafka|kafka-clients|kafka_2.13|spring-batch-core|shedlock-spring|spring-context)-[0-9]' ; echo @@B14; java -cp \"$CP\" lab.b14.MessagingLab 2>&1 | grep -E '^B14 |LoggingProducerListener|RecordTooLargeException' | cut -c1-400; echo @@B15; java -cp \"$CP\" lab.b15.TaskLab 2>&1 | grep -E '^B15 |SimpleAsyncUncaughtExceptionHandler|IllegalStateException: void' | cut -c1-400; echo @@B16; java -cp \"$CP\" lab.b16.BatchLab 2>&1 | grep -E '^B16 ' | cut -c1-600"
+   }
+  },
+  "B15": {
+   "cases": {
+    "defaults": {
+     "false": {
+      "virtual": "false",
+      "scheduler": "ThreadPoolTaskScheduler",
+      "scheduler_pool": 1,
+      "scheduler_prefix": "scheduling-",
+      "executor": "ThreadPoolTaskExecutor",
+      "core": 8,
+      "max": 2147483647,
+      "queue": 2147483647,
+      "keep_alive_s": 60,
+      "prefix": "task-"
+     },
+     "true": {
+      "virtual": "true",
+      "scheduler": "SimpleAsyncTaskScheduler",
+      "executor": "SimpleAsyncTaskExecutor"
+     }
+    },
+    "blocking": {
+     "1": {
+      "pool": 1,
+      "window_ms": 3000,
+      "heartbeat_runs": 2,
+      "slow_runs": 3,
+      "threads": 1
+     },
+     "2": {
+      "pool": 2,
+      "window_ms": 3000,
+      "heartbeat_runs": 31,
+      "slow_runs": 4,
+      "threads": 2
+     }
+    },
+    "overlap": {
+     "false": {
+      "fixed_rate_ms": 200,
+      "job_ms": 500,
+      "scheduler_pool": 4,
+      "async": "false",
+      "window_ms": 2500,
+      "runs": 5,
+      "max_concurrent": 1
+     },
+     "true": {
+      "fixed_rate_ms": 200,
+      "job_ms": 500,
+      "scheduler_pool": 4,
+      "async": "true",
+      "window_ms": 2500,
+      "runs": 13,
+      "max_concurrent": 3
+     }
+    },
+    "failing": {
+     "fixed_delay_ms": 100,
+     "window_ms": 1500,
+     "runs": 15
+    },
+    "async": {
+     "default": {
+      "mode": "default",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 1001,
+      "rejected": 0,
+      "max_concurrent": 8,
+      "threads_seen": 8
+     },
+     "max16": {
+      "mode": "max16",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 1001,
+      "rejected": 0,
+      "max_concurrent": 8,
+      "threads_seen": 8
+     },
+     "max16_queue10": {
+      "mode": "max16_queue10",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 401,
+      "rejected": 14,
+      "max_concurrent": 16,
+      "threads_seen": 16
+     },
+     "virtual": {
+      "mode": "virtual",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 202,
+      "rejected": 0,
+      "max_concurrent": 40,
+      "threads_seen": 40
+     }
+    },
+    "async_errors": {
+     "void_caller": "returned",
+     "future_caller": "returned",
+     "future": "IllegalStateException",
+     "self_invocation_thread": "main",
+     "caller_thread": "main"
+    },
+    "cron": {
+     "jvm_zone": "Etc/UTC",
+     "five_fields_0_2_*_*_*": "IllegalArgumentException",
+     "six_fields_0_0_2_*_*_*": "ok",
+     "question_mark_0_0_2_?_*_*": "ok",
+     "quartz_seven_fields": "IllegalArgumentException",
+     "macro_daily": "ok",
+     "next_0200_from_2026-12-29T00:00Z_zone_UTC": "2026-12-29T02:00:00Z",
+     "next_0200_zone_Asia/Ho_Chi_Minh": "2026-12-29T19:00:00Z",
+     "next_weekday_0200_from_saturday": "2027-01-04_MONDAY",
+     "next_day31_after_jan31": "2027-03-31"
+    },
+    "shutdown": {
+     "default": {
+      "mode": "default",
+      "job_ms": 3000,
+      "close_called_after_ms": 500,
+      "close_ms": 2502,
+      "job_outcome": "completed"
+     },
+     "await_termination": {
+      "mode": "await_termination",
+      "job_ms": 3000,
+      "close_called_after_ms": 500,
+      "close_ms": 2500,
+      "job_outcome": "completed"
+     },
+     "phase_timeout_1s": {
+      "mode": "phase_timeout_1s",
+      "job_ms": 3000,
+      "close_called_after_ms": 500,
+      "close_ms": 1003,
+      "job_outcome": "interrupted_after_ms_1501"
+     }
+    },
+    "replicas": {
+     "none": {
+      "mode": "none",
+      "instances": 2,
+      "cron": "every_second",
+      "window_ms": 4500,
+      "runs": 10,
+      "distinct_seconds": 5,
+      "by_A": 5,
+      "by_B": 5
+     },
+     "shedlock": {
+      "mode": "shedlock",
+      "instances": 2,
+      "cron": "every_second",
+      "window_ms": 4500,
+      "runs": 5,
+      "distinct_seconds": 5,
+      "by_A": 2,
+      "by_B": 3
+     },
+     "shedlock_short_lock": {
+      "mode": "shedlock_short_lock",
+      "instances": 2,
+      "job_ms": 1500,
+      "lock_at_most_for_ms": 500,
+      "window_ms": 4500,
+      "runs": 7,
+      "max_concurrent_across_instances": 2
+     }
+    },
+    "uncaught_logged": true
+   },
+   "checks": {
+    "scheduler_one_thread_executor_8_unbounded": true,
+    "virtual_threads_switch_to_simple_async": true,
+    "slow_job_starves_others_on_one_thread": true,
+    "fixed_rate_never_overlaps_itself": true,
+    "async_scheduled_method_overlaps": true,
+    "failing_job_keeps_running": true,
+    "max_size_alone_changes_nothing": true,
+    "bounded_queue_grows_then_rejects": true,
+    "virtual_threads_run_all_at_once": true,
+    "void_async_exception_never_reaches_caller": true,
+    "future_async_exception_in_future": true,
+    "async_self_invocation_runs_on_caller": true,
+    "cron_needs_six_fields": true,
+    "cron_zone_changes_instant": true,
+    "cron_day31_skips_short_months": false,
+    "close_waits_for_running_job": true,
+    "shutdown_phase_timeout_interrupts": true,
+    "two_instances_run_every_tick_twice": true,
+    "shedlock_one_run_per_tick": true,
+    "short_lock_at_most_for_overlaps": true
+   },
+   "claim": "one scheduler thread, an executor that never grows, jobs that run on every instance",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "kafka_2.13-4.4.0.jar",
+     "kafka-clients-4.4.0.jar",
+     "kafka-clients-4.4.0-test-fixtures.jar",
+     "kafka-clients-4.4.0-test.jar",
+     "shedlock-spring-7.13.0.jar",
+     "spring-batch-core-6.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-kafka-4.2.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/asyncapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@AJAVA; java -version 2>&1 | head -1; echo @@ABOOT; ls target/dependency | grep -E '^(spring-boot|spring-kafka|kafka-clients|kafka_2.13|spring-batch-core|shedlock-spring|spring-context)-[0-9]' ; echo @@B14; java -cp \"$CP\" lab.b14.MessagingLab 2>&1 | grep -E '^B14 |LoggingProducerListener|RecordTooLargeException' | cut -c1-400; echo @@B15; java -cp \"$CP\" lab.b15.TaskLab 2>&1 | grep -E '^B15 |SimpleAsyncUncaughtExceptionHandler|IllegalStateException: void' | cut -c1-400; echo @@B16; java -cp \"$CP\" lab.b16.BatchLab 2>&1 | grep -E '^B16 ' | cut -c1-600"
+   }
+  },
+  "B16": {
+   "cases": {
+    "restart": {
+     "jdbc": {
+      "repository": "jdbc",
+      "job_repository": "SimpleJobRepository",
+      "lines": 100,
+      "chunk": 10,
+      "fail_on_line": 57,
+      "run1": "FAILED_processed_57",
+      "rows_after_run1": 50,
+      "run2_same_params_after_restart": "COMPLETED_processed_50",
+      "rows_after_run2": 100,
+      "run3_same_params": "JobInstanceAlreadyCompleteException",
+      "rows_after_run3": 100,
+      "distinct_ids": 100
+     },
+     "memory": {
+      "repository": "memory",
+      "job_repository": "ResourcelessJobRepository",
+      "lines": 100,
+      "chunk": 10,
+      "fail_on_line": 57,
+      "run1": "FAILED_processed_57",
+      "rows_after_run1": 50,
+      "run2_same_params_after_restart": "COMPLETED_processed_100",
+      "rows_after_run2": 150,
+      "run3_same_params": "JobInstanceAlreadyCompleteException",
+      "rows_after_run3": 150,
+      "distinct_ids": 100
+     }
+    },
+    "startup": {
+     "spring_batch_job_enabled": "default(true)",
+     "rows_right_after_startup": 100,
+     "processed_during_startup": 100
+    }
+   },
+   "checks": {
+    "jdbc_repository_restarts_from_failed_chunk": true,
+    "jdbc_repository_refuses_completed_instance": true,
+    "memory_repository_is_resourceless": true,
+    "memory_repository_reprocesses_after_restart": true,
+    "boot_runs_job_on_startup": true
+   },
+   "claim": "restart resumes only when job metadata survives the process",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "kafka_2.13-4.4.0.jar",
+     "kafka-clients-4.4.0.jar",
+     "kafka-clients-4.4.0-test-fixtures.jar",
+     "kafka-clients-4.4.0-test.jar",
+     "shedlock-spring-7.13.0.jar",
+     "spring-batch-core-6.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-kafka-4.2.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/asyncapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@AJAVA; java -version 2>&1 | head -1; echo @@ABOOT; ls target/dependency | grep -E '^(spring-boot|spring-kafka|kafka-clients|kafka_2.13|spring-batch-core|shedlock-spring|spring-context)-[0-9]' ; echo @@B14; java -cp \"$CP\" lab.b14.MessagingLab 2>&1 | grep -E '^B14 |LoggingProducerListener|RecordTooLargeException' | cut -c1-400; echo @@B15; java -cp \"$CP\" lab.b15.TaskLab 2>&1 | grep -E '^B15 |SimpleAsyncUncaughtExceptionHandler|IllegalStateException: void' | cut -c1-400; echo @@B16; java -cp \"$CP\" lab.b16.BatchLab 2>&1 | grep -E '^B16 ' | cut -c1-600"
+   }
+  },
+  "B17": {
+   "cases": {
+    "run": {
+     "mvn_exit": 0,
+     "seconds": 45
+    },
+    "contexts": {
+     "A1CtxSameTest": {
+      "class": "A1CtxSameTest",
+      "context": 1489997716,
+      "beans": 234
+     },
+     "A2CtxSameTest": {
+      "class": "A2CtxSameTest",
+      "context": 1489997716
+     },
+     "A3CtxMockTest": {
+      "class": "A3CtxMockTest",
+      "context": 1412086385
+     },
+     "A4CtxPropTest": {
+      "class": "A4CtxPropTest",
+      "context": 2135615601
+     },
+     "A5CtxDirtyTest": {
+      "class": "A5CtxDirtyTest",
+      "context": 1489997716
+     },
+     "A6CtxSameAgainTest": {
+      "class": "A6CtxSameAgainTest",
+      "context": 1959368625
+     }
+    },
+    "context_starts": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "tx": {
+     "mockmvc:inside": {
+      "mode": "mockmvc",
+      "rows_inside_test": 1
+     },
+     "mockmvc:next": {
+      "mode": "mockmvc",
+      "rows_in_next_test": 0
+     },
+     "random_port:inside": {
+      "mode": "random_port",
+      "status": 200,
+      "rows_inside_test": 1
+     },
+     "random_port:next": {
+      "mode": "random_port",
+      "rows_in_next_test": 1
+     }
+    },
+    "lazy": {
+     "datajpatest": {
+      "where": "datajpatest",
+      "books": 2
+     },
+     "service_without_transaction": {
+      "where": "service_without_transaction",
+      "outcome": "LazyInitializationException"
+     }
+    },
+    "slice": {
+     "D2SliceMockTest": {
+      "class": "D2SliceMockTest",
+      "body": "{\"count\":42}",
+      "beans": 127,
+      "has_repository": "false",
+      "has_datasource": "false"
+     }
+    },
+    "db": {
+     "class": "D3DataJpaDbTest",
+     "configured": "jdbc:h2:mem:appdb",
+     "actual_is_appdb": "false",
+     "actual_prefix": "jdbc:h2:mem:",
+     "datasource": "EmbeddedDataSourceProxy"
+    },
+    "case": {
+     "h2": {
+      "db": "h2",
+      "upper_ALICE_found": 0,
+      "trailing_space_found": 0
+     },
+     "sqlserver": {
+      "db": "sqlserver",
+      "upper_ALICE_found": 1,
+      "trailing_space_found": 1
+     }
+    },
+    "surefire": {
+     "A1CtxSameTest": {
+      "class": "A1CtxSameTest",
+      "time": "1.992",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     },
+     "A2CtxSameTest": {
+      "class": "A2CtxSameTest",
+      "time": "0.008",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     },
+     "A3CtxMockTest": {
+      "class": "A3CtxMockTest",
+      "time": "0.389",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     },
+     "A4CtxPropTest": {
+      "class": "A4CtxPropTest",
+      "time": "0.299",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     },
+     "A5CtxDirtyTest": {
+      "class": "A5CtxDirtyTest",
+      "time": "0.022",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     },
+     "A6CtxSameAgainTest": {
+      "class": "A6CtxSameAgainTest",
+      "time": "0.193",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     },
+     "B1TxMockMvcTest": {
+      "class": "B1TxMockMvcTest",
+      "time": "0.471",
+      "tests": 2,
+      "errors": 0,
+      "failures": 0
+     },
+     "B2TxRandomPortTest": {
+      "class": "B2TxRandomPortTest",
+      "time": "0.38",
+      "tests": 2,
+      "errors": 0,
+      "failures": 0
+     },
+     "C1LazyDataJpaTest": {
+      "class": "C1LazyDataJpaTest",
+      "time": "0.129",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     },
+     "C2LazyServiceTest": {
+      "class": "C2LazyServiceTest",
+      "time": "0.008",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     },
+     "D1SliceMissingBeanTest": {
+      "class": "D1SliceMissingBeanTest",
+      "time": "0.051",
+      "tests": 1,
+      "errors": 1,
+      "failures": 0
+     },
+     "D2SliceMockTest": {
+      "class": "D2SliceMockTest",
+      "time": "0.072",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     },
+     "D3DataJpaDbTest": {
+      "class": "D3DataJpaDbTest",
+      "time": "0.011",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     },
+     "E1H2CaseTest": {
+      "class": "E1H2CaseTest",
+      "time": "0.014",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     },
+     "E2SqlServerCaseTest": {
+      "class": "E2SqlServerCaseTest",
+      "time": "5.276",
+      "tests": 1,
+      "errors": 0,
+      "failures": 0
+     }
+    },
+    "causes": {
+     "D1SliceMissingBeanTest-output": "Caused by: org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'app.CustomerService' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotatio",
+     "D1SliceMissingBeanTest": "Caused by: org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'app.CustomerService' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotatio",
+     "E2SqlServerCaseTest-output": "Caused by: com.microsoft.sqlserver.jdbc.SQLServerException: Cannot find the object \"app$book\" because it does not exist or you do not have permissions."
+    }
+   },
+   "checks": {
+    "same_config_reuses_context": true,
+    "mockitobean_and_property_make_new_contexts": true,
+    "dirties_context_forces_rebuild": true,
+    "full_context_starts_counted": true,
+    "mockmvc_test_rolls_back": true,
+    "random_port_test_does_not_roll_back": true,
+    "lazy_works_inside_datajpatest": true,
+    "lazy_fails_outside_transaction": true,
+    "slice_without_mock_fails_on_missing_service": true,
+    "slice_has_no_jpa_beans": true,
+    "datajpatest_replaces_configured_database": true,
+    "h2_and_sqlserver_answer_differently": true,
+    "testcontainers_test_passed": true
+   },
+   "claim": "what the context cache, test transactions, slices and an embedded database hide",
+   "testcontainers_left_running_right_after": [
+    "testcontainers/ryuk:0.14.0 Up 42 seconds"
+   ],
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "junit-jupiter-api:jar:6.1.3",
+     "mockito-core:jar:5.24.0",
+     "mssql-jdbc:jar:13.6.3.jre11",
+     "spring-boot:jar:4.2.1",
+     "spring-boot-test:jar:4.2.1",
+     "spring-test:jar:7.1.1",
+     "testcontainers:jar:2.0.5",
+     "testcontainers:jar:4.2.1",
+     "testcontainers-mssqlserver:jar:2.0.5"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal --add-host=host.docker.internal:host-gateway -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/testapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B dependency:list -DincludeScope=test -DoutputFile=/tmp/deps.txt >/tmp/deps.log 2>&1; start=$(date +%s); mvn -B test >/tmp/mvn.log 2>&1; code=$?; echo @@TJAVA; java -version 2>&1 | head -1; echo @@TBOOT; grep -oE '(spring-boot-test|spring-test|junit-jupiter-api|mockito-core|testcontainers|testcontainers-mssqlserver|mssql-jdbc|spring-boot):jar:[^:]+' /tmp/deps.txt | sort -u; echo @@B17; echo \"B17RUN mvn_exit=$code seconds=$(( $(date +%s) - start ))\"; cat target/surefire-reports/*-output.txt 2>/dev/null | grep -E '^B17'; for f in target/surefire-reports/TEST-*.xml; do   n=$(grep -oE '<testsuite [^>]*' $f | grep -oE ' name=\"[^\"]+' | head -1 | sed 's/.*\"app\\.//');   a=$(grep -oE '<testsuite [^>]*' $f | grep -oE '(tests|errors|failures|time)=\"[^\"]+' | tr -d '\"' | tr '\\n' ' ');   echo \"B17XML class=$n $a\"; done; for f in target/surefire-reports/app.*.txt; do grep -h 'Caused by' $f | tail -1 | cut -c1-220 | sed \"s|^|B17CAUSE $(basename $f .txt | sed 's/app.//') |\"; done; grep -E 'Tests run:.*Fail' /tmp/mvn.log | tail -1"
+   }
+  }
+ },
+ "raw_output": {
+  "AJAVA": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+  "ABOOT": "kafka_2.13-4.4.0.jar\nkafka-clients-4.4.0.jar\nkafka-clients-4.4.0-test-fixtures.jar\nkafka-clients-4.4.0-test.jar\nshedlock-spring-7.13.0.jar\nspring-batch-core-6.1.1.jar\nspring-boot-4.2.1.jar\nspring-context-7.1.1.jar\nspring-kafka-4.2.1.jar\n",
+  "B14": "B14 embedded sysprop_spring_kafka_bootstrap_servers=true sysprop_spring_embedded_kafka_brokers=true\nB14 defaults ack_mode=BATCH concurrency=1 sync_commits=true missing_topics_fatal=false observation=false error_handler=null consumer_enable_auto_commit=absent consumer_auto_offset_reset=absent producer_acks=absent kafka_default_max_block_ms=60000 kafka_default_max_request_size=1048576\n2026-12-29T01:38:53.775Z ERROR 99 --- [           main] o.s.k.support.LoggingProducerListener    : Exception thrown when sending a message with key='null' and payload='xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...' to topic t-send:\norg.apache.kafka.common.errors.RecordTooLargeException: The message is 2000088 bytes when serialized which is larger than 1048576, which is the value of the max.request.size configuration.\nB14 send_async payload_bytes=2000000 returned_ms=3 caught_by_try=true thrown=KafkaException/RecordTooLargeException future=none\nB14 send_blocks bootstrap=[localhost:1] max_block_ms=3000 returned_ms=3002 thrown=KafkaException/TimeoutException future=none\n2026-12-29T01:38:57.343Z ERROR 99 --- [ad | producer-3] o.s.k.support.LoggingProducerListener    : Exception thrown when sending a message with key='null' and payload='yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy...' to topic t-fragile:\norg.apache.kafka.common.errors.RecordTooLargeException: The request included a message larger than the max message size the server will accept.\nB14 send_future topic_max_message_bytes=1000 payload_bytes=5000 returned_ms=4 thrown=none future=RecordTooLargeException future_done_ms=14\nB14 dual_write thrown=IllegalStateException order_rows=0 messages_received=1\nB14 outbox failed_tx_outbox_rows=0 failed_tx_received=0 committed_received=1 commit_to_receive_ms=150 crash_after_send_received=2 order_rows=2 outbox_unsent=0\nB14 retry mode=naive attempts=3 ledger_rows=3\nB14 retry mode=idem attempts=3 ledger_rows=1\nB14 concurrency partitions=3 configured=6 consumers=6 assigned=1,1,1,0,0,0\nB14 concurrency partitions=3 configured=3 consumers=3 assigned=1,1,1\n",
+  "B15": "B15 defaults virtual=false scheduler=ThreadPoolTaskScheduler scheduler_pool=1 scheduler_prefix=scheduling- executor=ThreadPoolTaskExecutor core=8 max=2147483647 queue=2147483647 keep_alive_s=60 prefix=task-\nB15 defaults virtual=true scheduler=SimpleAsyncTaskScheduler executor=SimpleAsyncTaskExecutor\nB15 blocking pool=1 window_ms=3000 heartbeat_runs=2 slow_runs=3 threads=1\nB15 blocking pool=2 window_ms=3000 heartbeat_runs=31 slow_runs=4 threads=2\nB15 overlap fixed_rate_ms=200 job_ms=500 scheduler_pool=4 async=false window_ms=2500 runs=5 max_concurrent=1\nB15 overlap fixed_rate_ms=200 job_ms=500 scheduler_pool=4 async=true window_ms=2500 runs=13 max_concurrent=3\nB15 failing fixed_delay_ms=100 window_ms=1500 runs=15\nB15 async mode=default tasks=40 task_ms=200 elapsed_ms=1001 rejected=0 max_concurrent=8 threads_seen=8\nB15 async mode=max16 tasks=40 task_ms=200 elapsed_ms=1001 rejected=0 max_concurrent=8 threads_seen=8\nB15 async mode=max16_queue10 tasks=40 task_ms=200 elapsed_ms=401 rejected=14 max_concurrent=16 threads_seen=16\nB15 async mode=virtual tasks=40 task_ms=200 elapsed_ms=202 rejected=0 max_concurrent=40 threads_seen=40\n2026-12-29T01:39:30.574Z ERROR 340 --- [         task-1] .a.i.SimpleAsyncUncaughtExceptionHandler : Unexpected exception occurred invoking async method: public void lab.b15.TaskLab$Worker.fireAndForget()\njava.lang.IllegalStateException: void async failed\nB15 async_errors void_caller=returned future_caller=returned future=IllegalStateException self_invocation_thread=main caller_thread=main\nB15 cron jvm_zone=Etc/UTC five_fields_0_2_*_*_*=IllegalArgumentException six_fields_0_0_2_*_*_*=ok question_mark_0_0_2_?_*_*=ok quartz_seven_fields=IllegalArgumentException macro_daily=ok next_0200_from_2026-12-29T00:00Z_zone_UTC=2026-12-29T02:00:00Z next_0200_zone_Asia/Ho_Chi_Minh=2026-12-29T19:00:00Z next_weekday_0200_from_saturday=2027-01-04_MONDAY next_day31_after_jan31=2027-03-31 next_L_after\nB15 shutdown mode=default job_ms=3000 close_called_after_ms=500 close_ms=2502 job_outcome=completed\nB15 shutdown mode=await_termination job_ms=3000 close_called_after_ms=500 close_ms=2500 job_outcome=completed\nB15 shutdown mode=phase_timeout_1s job_ms=3000 close_called_after_ms=500 close_ms=1003 job_outcome=interrupted_after_ms_1501\nB15 replicas mode=none instances=2 cron=every_second window_ms=4500 runs=10 distinct_seconds=5 by_A=5 by_B=5\nB15 replicas mode=shedlock instances=2 cron=every_second window_ms=4500 runs=5 distinct_seconds=5 by_A=2 by_B=3\nB15 replicas mode=shedlock_short_lock instances=2 job_ms=1500 lock_at_most_for_ms=500 window_ms=4500 runs=7 max_concurrent_across_instances=2\n",
+  "B16": "B16 restart repository=jdbc job_repository=SimpleJobRepository lines=100 chunk=10 fail_on_line=57 run1=FAILED_processed_57 rows_after_run1=50 run2_same_params_after_restart=COMPLETED_processed_50 rows_after_run2=100 run3_same_params=JobInstanceAlreadyCompleteException rows_after_run3=100 distinct_ids=100\nB16 restart repository=memory job_repository=ResourcelessJobRepository lines=100 chunk=10 fail_on_line=57 run1=FAILED_processed_57 rows_after_run1=50 run2_same_params_after_restart=COMPLETED_processed_100 rows_after_run2=150 run3_same_params=JobInstanceAlreadyCompleteException rows_after_run3=150 distinct_ids=100\nB16 startup spring_batch_job_enabled=default(true) rows_right_after_startup=100 processed_during_startup=100\n",
+  "TJAVA": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+  "TBOOT": "junit-jupiter-api:jar:6.1.3\nmockito-core:jar:5.24.0\nmssql-jdbc:jar:13.6.3.jre11\nspring-boot:jar:4.2.1\nspring-boot-test:jar:4.2.1\nspring-test:jar:7.1.1\ntestcontainers:jar:2.0.5\ntestcontainers:jar:4.2.1\ntestcontainers-mssqlserver:jar:2.0.5\n",
+  "B17": "B17RUN mvn_exit=0 seconds=45\nB17CTX started total=1\nB17CTX class=A1CtxSameTest context=1489997716 beans=234\nB17CTX class=A2CtxSameTest context=1489997716\nB17CTX started total=2\nB17CTX class=A3CtxMockTest context=1412086385\nB17CTX started total=3\nB17CTX class=A4CtxPropTest context=2135615601\nB17CTX class=A5CtxDirtyTest context=1489997716\nB17CTX started total=4\nB17CTX class=A6CtxSameAgainTest context=1959368625\nB17CTX started total=5\nB17TX mode=mockmvc rows_inside_test=1\nB17TX mode=mockmvc rows_in_next_test=0\nB17CTX started total=6\nB17TX mode=random_port status=200 rows_inside_test=1\nB17TX mode=random_port rows_in_next_test=1\nB17LAZY where=datajpatest books=2\nB17LAZY where=service_without_transaction outcome=LazyInitializationException\nB17SLICE class=D2SliceMockTest body={\"count\":42} beans=127 has_repository=false has_datasource=false\nB17DB class=D3DataJpaDbTest configured=jdbc:h2:mem:appdb actual_is_appdb=false actual_prefix=jdbc:h2:mem: datasource=EmbeddedDataSourceProxy\nB17CASE db=h2 upper_ALICE_found=0 trailing_space_found=0\nB17CASE db=sqlserver upper_ALICE_found=1 trailing_space_found=1\nB17XML class=A1CtxSameTest time=1.992 tests=1 errors=0 failures=0 \nB17XML class=A2CtxSameTest time=0.008 tests=1 errors=0 failures=0 \nB17XML class=A3CtxMockTest time=0.389 tests=1 errors=0 failures=0 \nB17XML class=A4CtxPropTest time=0.299 tests=1 errors=0 failures=0 \nB17XML class=A5CtxDirtyTest time=0.022 tests=1 errors=0 failures=0 \nB17XML class=A6CtxSameAgainTest time=0.193 tests=1 errors=0 failures=0 \nB17XML class=B1TxMockMvcTest time=0.471 tests=2 errors=0 failures=0 \nB17XML class=B2TxRandomPortTest time=0.38 tests=2 errors=0 failures=0 \nB17XML class=C1LazyDataJpaTest time=0.129 tests=1 errors=0 failures=0 \nB17XML class=C2LazyServiceTest time=0.008 tests=1 errors=0 failures=0 \nB17XML class=D1SliceMissingBeanTest time=0.051 tests=1 errors=1 failures=0 \nB17XML class=D2SliceMockTest time=0.072 tests=1 errors=0 failures=0 \nB17XML class=D3DataJpaDbTest time=0.011 tests=1 errors=0 failures=0 \nB17XML class=E1H2CaseTest time=0.014 tests=1 errors=0 failures=0 \nB17XML class=E2SqlServerCaseTest time=5.276 tests=1 errors=0 failures=0 \nB17CAUSE D1SliceMissingBeanTest-output Caused by: org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'app.CustomerService' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotatio\nB17CAUSE D1SliceMissingBeanTest Caused by: org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'app.CustomerService' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotatio\nB17CAUSE E2SqlServerCaseTest-output Caused by: com.microsoft.sqlserver.jdbc.SQLServerException: Cannot find the object \"app$book\" because it does not exist or you do not have permissions.\n[ERROR] Tests run: 17, Failures: 0, Errors: 1, Skipped: 0\n"
+ }
+}

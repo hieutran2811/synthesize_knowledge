@@ -30,10 +30,23 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(lab.sections("noise\n@@B1\na\nb\n@@B2\nc\n"), {"B1": "a\nb\n", "B2": "c\n"})
 
     def test_every_experiment_is_registered_and_documented(self):
-        self.assertEqual(list(lab.EXPERIMENTS), [f"B{i}" for i in range(1, 14)])
+        self.assertEqual(list(lab.EXPERIMENTS), [f"B{i}" for i in range(1, 18)])
+        scripts = lab.build_script() + lab.web_script() + lab.async_script() + lab.test_script()
         for k in lab.EXPERIMENTS:
             self.assertRegex(lab.__doc__, rf"\n  {k}\s+\S")
-            self.assertIn(f"echo @@{k};", lab.build_script() + lab.web_script())
+            self.assertIn(f"echo @@{k};", scripts)
+
+    def test_asyncapp_and_testapp_programs_exist(self):
+        labs = ROOT / "docs" / "springboot" / "labs"
+        for p in ["Lab", "b14/MessagingLab", "b15/TaskLab", "b16/BatchLab"]:
+            self.assertTrue((labs / "asyncapp" / "src" / "main" / "java" / "lab" / f"{p}.java").is_file(), p)
+        tests = sorted(f.stem for f in (labs / "testapp" / "src" / "test" / "java" / "app").glob("*Test.java"))
+        self.assertEqual(len(tests), 15)
+        self.assertIn("E2SqlServerCaseTest", tests)
+
+    def test_only_testapp_mounts_the_docker_socket(self):
+        self.assertEqual(set(lab.EXTRA_ARGS), {"testapp"})
+        self.assertIn("/var/run/docker.sock:/var/run/docker.sock", lab.EXTRA_ARGS["testapp"])
 
     def test_programs_exist(self):
         src = ROOT / "docs" / "springboot" / "labs" / "bootapp" / "src" / "main" / "java" / "lab"
@@ -144,3 +157,55 @@ class ReplayWebTests(unittest.TestCase):
     def test_r5_has_no_local_paths(self):
         text = (RUNS / "t12-lab-2026-12-28-r5" / "result.json").read_text(encoding="utf-8")
         self.assertIsNone(re.search(r"[A-Za-z]:[/\\\\]+Users[/\\\\]", text))   # no Windows home directory
+
+
+class ReplayAsyncAndTestTests(unittest.TestCase):
+    """B14, B16, B17 on r6; B15 on r7 (r6 kept: the runner cut the cron line, one B15 check failed)."""
+
+    def test_all_checks_pass(self):
+        for run, keys in (("t12-lab-2026-12-29-r6", ("B14", "B16", "B17")), ("t12-lab-2026-12-29-r7", ("B15",))):
+            r = raw(run)
+            for k in keys:
+                checks = getattr(lab, f"{k.lower()}_checks")(r[k])[1]
+                self.assertTrue(checks and all(checks.values()), (run, k, [c for c, ok in checks.items() if not ok]))
+
+    def test_r6_b15_failed_only_because_the_line_was_cut(self):
+        checks = lab.b15_checks(raw("t12-lab-2026-12-29-r6")["B15"])[1]
+        self.assertEqual([c for c, ok in checks.items() if not ok], ["cron_day31_skips_short_months"])
+
+    def test_b14_detects_message_not_sent_after_rollback(self):
+        r = raw("t12-lab-2026-12-29-r6")["B14"].replace("order_rows=0 messages_received=1", "order_rows=0 messages_received=0")
+        self.assertFalse(lab.b14_checks(r)[1]["rolled_back_transaction_still_sent_message"])
+
+    def test_b14_detects_broker_error_thrown_synchronously(self):
+        r = raw("t12-lab-2026-12-29-r6")["B14"]
+        r = re.sub(r"(B14 send_future \S+ \S+ returned_ms=\d+) thrown=none", r"\1 thrown=KafkaException/RecordTooLargeException", r)
+        self.assertFalse(lab.b14_checks(r)[1]["broker_side_error_only_in_future"])
+
+    def test_b15_detects_max_size_taking_effect(self):
+        r = raw("t12-lab-2026-12-29-r7")["B15"].replace("mode=max16 tasks=40 task_ms=200 elapsed_ms=1001 rejected=0 max_concurrent=8",
+                                                         "mode=max16 tasks=40 task_ms=200 elapsed_ms=501 rejected=0 max_concurrent=16")
+        self.assertFalse(lab.b15_checks(r)[1]["max_size_alone_changes_nothing"])
+
+    def test_b15_detects_shutdown_interrupting_by_default(self):
+        r = raw("t12-lab-2026-12-29-r7")["B15"].replace("mode=default job_ms=3000 close_called_after_ms=500 close_ms=2500 job_outcome=completed",
+                                                         "mode=default job_ms=3000 close_called_after_ms=500 close_ms=3 job_outcome=interrupted_after_ms_500")
+        self.assertFalse(lab.b15_checks(r)[1]["close_waits_for_running_job"])
+
+    def test_b16_detects_memory_repository_resuming(self):
+        r = raw("t12-lab-2026-12-29-r6")["B16"].replace("run2_same_params_after_restart=COMPLETED_processed_100 rows_after_run2=150",
+                                                         "run2_same_params_after_restart=COMPLETED_processed_50 rows_after_run2=100")
+        self.assertFalse(lab.b16_checks(r)[1]["memory_repository_reprocesses_after_restart"])
+
+    def test_b17_detects_random_port_rollback(self):
+        r = raw("t12-lab-2026-12-29-r6")["B17"].replace("mode=random_port rows_in_next_test=1", "mode=random_port rows_in_next_test=0")
+        self.assertFalse(lab.b17_checks(r)[1]["random_port_test_does_not_roll_back"])
+
+    def test_b17_detects_same_answer_on_h2_and_sqlserver(self):
+        r = raw("t12-lab-2026-12-29-r6")["B17"].replace("db=sqlserver upper_ALICE_found=1", "db=sqlserver upper_ALICE_found=0")
+        self.assertFalse(lab.b17_checks(r)[1]["h2_and_sqlserver_answer_differently"])
+
+    def test_r6_r7_have_no_local_paths(self):
+        for run in ("t12-lab-2026-12-29-r6", "t12-lab-2026-12-29-r7"):
+            text = (RUNS / run / "result.json").read_text(encoding="utf-8")
+            self.assertIsNone(re.search(r"[A-Za-z]:[/\\]+Users[/\\]", text), run)

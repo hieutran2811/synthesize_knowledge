@@ -1,0 +1,238 @@
+{
+ "environment": {
+  "date": "2026-12-29T01:43:04+00:00",
+  "docker": "27.5.1",
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=4",
+   "--memory=4g"
+  ]
+ },
+ "experiments": {
+  "B15": {
+   "cases": {
+    "defaults": {
+     "false": {
+      "virtual": "false",
+      "scheduler": "ThreadPoolTaskScheduler",
+      "scheduler_pool": 1,
+      "scheduler_prefix": "scheduling-",
+      "executor": "ThreadPoolTaskExecutor",
+      "core": 8,
+      "max": 2147483647,
+      "queue": 2147483647,
+      "keep_alive_s": 60,
+      "prefix": "task-"
+     },
+     "true": {
+      "virtual": "true",
+      "scheduler": "SimpleAsyncTaskScheduler",
+      "executor": "SimpleAsyncTaskExecutor"
+     }
+    },
+    "blocking": {
+     "1": {
+      "pool": 1,
+      "window_ms": 3000,
+      "heartbeat_runs": 3,
+      "slow_runs": 3,
+      "threads": 1
+     },
+     "2": {
+      "pool": 2,
+      "window_ms": 3000,
+      "heartbeat_runs": 31,
+      "slow_runs": 4,
+      "threads": 2
+     }
+    },
+    "overlap": {
+     "false": {
+      "fixed_rate_ms": 200,
+      "job_ms": 500,
+      "scheduler_pool": 4,
+      "async": "false",
+      "window_ms": 2500,
+      "runs": 5,
+      "max_concurrent": 1
+     },
+     "true": {
+      "fixed_rate_ms": 200,
+      "job_ms": 500,
+      "scheduler_pool": 4,
+      "async": "true",
+      "window_ms": 2500,
+      "runs": 13,
+      "max_concurrent": 3
+     }
+    },
+    "failing": {
+     "fixed_delay_ms": 100,
+     "window_ms": 1500,
+     "runs": 15
+    },
+    "async": {
+     "default": {
+      "mode": "default",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 1001,
+      "rejected": 0,
+      "max_concurrent": 8,
+      "threads_seen": 8
+     },
+     "max16": {
+      "mode": "max16",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 1001,
+      "rejected": 0,
+      "max_concurrent": 8,
+      "threads_seen": 8
+     },
+     "max16_queue10": {
+      "mode": "max16_queue10",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 402,
+      "rejected": 14,
+      "max_concurrent": 16,
+      "threads_seen": 16
+     },
+     "virtual": {
+      "mode": "virtual",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 202,
+      "rejected": 0,
+      "max_concurrent": 40,
+      "threads_seen": 40
+     }
+    },
+    "async_errors": {
+     "void_caller": "returned",
+     "future_caller": "returned",
+     "future": "IllegalStateException",
+     "self_invocation_thread": "main",
+     "caller_thread": "main"
+    },
+    "cron": {
+     "jvm_zone": "Etc/UTC",
+     "five_fields_0_2_*_*_*": "IllegalArgumentException",
+     "six_fields_0_0_2_*_*_*": "ok",
+     "question_mark_0_0_2_?_*_*": "ok",
+     "quartz_seven_fields": "IllegalArgumentException",
+     "macro_daily": "ok",
+     "next_0200_from_2026-12-29T00:00Z_zone_UTC": "2026-12-29T02:00:00Z",
+     "next_0200_zone_Asia/Ho_Chi_Minh": "2026-12-29T19:00:00Z",
+     "next_weekday_0200_from_saturday": "2027-01-04_MONDAY",
+     "next_day31_after_jan31": "2027-03-31",
+     "next_L_after_jan31": "2027-02-28"
+    },
+    "shutdown": {
+     "default": {
+      "mode": "default",
+      "job_ms": 3000,
+      "close_called_after_ms": 500,
+      "close_ms": 2500,
+      "job_outcome": "completed"
+     },
+     "await_termination": {
+      "mode": "await_termination",
+      "job_ms": 3000,
+      "close_called_after_ms": 500,
+      "close_ms": 2501,
+      "job_outcome": "completed"
+     },
+     "phase_timeout_1s": {
+      "mode": "phase_timeout_1s",
+      "job_ms": 3000,
+      "close_called_after_ms": 500,
+      "close_ms": 1001,
+      "job_outcome": "interrupted_after_ms_1501"
+     }
+    },
+    "replicas": {
+     "none": {
+      "mode": "none",
+      "instances": 2,
+      "cron": "every_second",
+      "window_ms": 4500,
+      "runs": 10,
+      "distinct_seconds": 5,
+      "by_A": 5,
+      "by_B": 5
+     },
+     "shedlock": {
+      "mode": "shedlock",
+      "instances": 2,
+      "cron": "every_second",
+      "window_ms": 4500,
+      "runs": 4,
+      "distinct_seconds": 4,
+      "by_A": 2,
+      "by_B": 2
+     },
+     "shedlock_short_lock": {
+      "mode": "shedlock_short_lock",
+      "instances": 2,
+      "job_ms": 1500,
+      "lock_at_most_for_ms": 500,
+      "window_ms": 4500,
+      "runs": 7,
+      "max_concurrent_across_instances": 2
+     }
+    },
+    "uncaught_logged": true
+   },
+   "checks": {
+    "scheduler_one_thread_executor_8_unbounded": true,
+    "virtual_threads_switch_to_simple_async": true,
+    "slow_job_starves_others_on_one_thread": true,
+    "fixed_rate_never_overlaps_itself": true,
+    "async_scheduled_method_overlaps": true,
+    "failing_job_keeps_running": true,
+    "max_size_alone_changes_nothing": true,
+    "bounded_queue_grows_then_rejects": true,
+    "virtual_threads_run_all_at_once": true,
+    "void_async_exception_never_reaches_caller": true,
+    "future_async_exception_in_future": true,
+    "async_self_invocation_runs_on_caller": true,
+    "cron_needs_six_fields": true,
+    "cron_zone_changes_instant": true,
+    "cron_day31_skips_short_months": true,
+    "close_waits_for_running_job": true,
+    "shutdown_phase_timeout_interrupts": true,
+    "two_instances_run_every_tick_twice": true,
+    "shedlock_one_run_per_tick": true,
+    "short_lock_at_most_for_overlaps": true
+   },
+   "claim": "one scheduler thread, an executor that never grows, jobs that run on every instance",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "kafka_2.13-4.4.0.jar",
+     "kafka-clients-4.4.0.jar",
+     "kafka-clients-4.4.0-test-fixtures.jar",
+     "kafka-clients-4.4.0-test.jar",
+     "shedlock-spring-7.13.0.jar",
+     "spring-batch-core-6.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-kafka-4.2.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/asyncapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@AJAVA; java -version 2>&1 | head -1; echo @@ABOOT; ls target/dependency | grep -E '^(spring-boot|spring-kafka|kafka-clients|kafka_2.13|spring-batch-core|shedlock-spring|spring-context)-[0-9]' ; echo @@B14; java -cp \"$CP\" lab.b14.MessagingLab 2>&1 | grep -E '^B14 |LoggingProducerListener|RecordTooLargeException' | cut -c1-400; echo @@B15; java -cp \"$CP\" lab.b15.TaskLab 2>&1 | grep -E '^B15 |SimpleAsyncUncaughtExceptionHandler|IllegalStateException: void' | cut -c1-900; echo @@B16; java -cp \"$CP\" lab.b16.BatchLab 2>&1 | grep -E '^B16 ' | cut -c1-600"
+   }
+  }
+ },
+ "raw_output": {
+  "AJAVA": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+  "ABOOT": "kafka_2.13-4.4.0.jar\nkafka-clients-4.4.0.jar\nkafka-clients-4.4.0-test-fixtures.jar\nkafka-clients-4.4.0-test.jar\nshedlock-spring-7.13.0.jar\nspring-batch-core-6.1.1.jar\nspring-boot-4.2.1.jar\nspring-context-7.1.1.jar\nspring-kafka-4.2.1.jar\n",
+  "B14": "B14 embedded sysprop_spring_kafka_bootstrap_servers=true sysprop_spring_embedded_kafka_brokers=true\nB14 defaults ack_mode=BATCH concurrency=1 sync_commits=true missing_topics_fatal=false observation=false error_handler=null consumer_enable_auto_commit=absent consumer_auto_offset_reset=absent producer_acks=absent kafka_default_max_block_ms=60000 kafka_default_max_request_size=1048576\n2026-12-29T01:43:13.471Z ERROR 99 --- [           main] o.s.k.support.LoggingProducerListener    : Exception thrown when sending a message with key='null' and payload='xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...' to topic t-send:\norg.apache.kafka.common.errors.RecordTooLargeException: The message is 2000088 bytes when serialized which is larger than 1048576, which is the value of the max.request.size configuration.\nB14 send_async payload_bytes=2000000 returned_ms=3 caught_by_try=true thrown=KafkaException/RecordTooLargeException future=none\nB14 send_blocks bootstrap=[localhost:1] max_block_ms=3000 returned_ms=3002 thrown=KafkaException/TimeoutException future=none\n2026-12-29T01:43:17.038Z ERROR 99 --- [ad | producer-3] o.s.k.support.LoggingProducerListener    : Exception thrown when sending a message with key='null' and payload='yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy...' to topic t-fragile:\norg.apache.kafka.common.errors.RecordTooLargeException: The request included a message larger than the max message size the server will accept.\nB14 send_future topic_max_message_bytes=1000 payload_bytes=5000 returned_ms=3 thrown=none future=RecordTooLargeException future_done_ms=11\nB14 dual_write thrown=IllegalStateException order_rows=0 messages_received=1\nB14 outbox failed_tx_outbox_rows=0 failed_tx_received=0 committed_received=1 commit_to_receive_ms=150 crash_after_send_received=2 order_rows=2 outbox_unsent=0\nB14 retry mode=naive attempts=3 ledger_rows=3\nB14 retry mode=idem attempts=3 ledger_rows=1\nB14 concurrency partitions=3 configured=6 consumers=6 assigned=1,1,1,0,0,0\nB14 concurrency partitions=3 configured=3 consumers=3 assigned=1,1,1\n",
+  "B15": "B15 defaults virtual=false scheduler=ThreadPoolTaskScheduler scheduler_pool=1 scheduler_prefix=scheduling- executor=ThreadPoolTaskExecutor core=8 max=2147483647 queue=2147483647 keep_alive_s=60 prefix=task-\nB15 defaults virtual=true scheduler=SimpleAsyncTaskScheduler executor=SimpleAsyncTaskExecutor\nB15 blocking pool=1 window_ms=3000 heartbeat_runs=3 slow_runs=3 threads=1\nB15 blocking pool=2 window_ms=3000 heartbeat_runs=31 slow_runs=4 threads=2\nB15 overlap fixed_rate_ms=200 job_ms=500 scheduler_pool=4 async=false window_ms=2500 runs=5 max_concurrent=1\nB15 overlap fixed_rate_ms=200 job_ms=500 scheduler_pool=4 async=true window_ms=2500 runs=13 max_concurrent=3\nB15 failing fixed_delay_ms=100 window_ms=1500 runs=15\nB15 async mode=default tasks=40 task_ms=200 elapsed_ms=1001 rejected=0 max_concurrent=8 threads_seen=8\nB15 async mode=max16 tasks=40 task_ms=200 elapsed_ms=1001 rejected=0 max_concurrent=8 threads_seen=8\nB15 async mode=max16_queue10 tasks=40 task_ms=200 elapsed_ms=402 rejected=14 max_concurrent=16 threads_seen=16\nB15 async mode=virtual tasks=40 task_ms=200 elapsed_ms=202 rejected=0 max_concurrent=40 threads_seen=40\n2026-12-29T01:43:50.243Z ERROR 338 --- [         task-1] .a.i.SimpleAsyncUncaughtExceptionHandler : Unexpected exception occurred invoking async method: public void lab.b15.TaskLab$Worker.fireAndForget()\njava.lang.IllegalStateException: void async failed\nB15 async_errors void_caller=returned future_caller=returned future=IllegalStateException self_invocation_thread=main caller_thread=main\nB15 cron jvm_zone=Etc/UTC five_fields_0_2_*_*_*=IllegalArgumentException six_fields_0_0_2_*_*_*=ok question_mark_0_0_2_?_*_*=ok quartz_seven_fields=IllegalArgumentException macro_daily=ok next_0200_from_2026-12-29T00:00Z_zone_UTC=2026-12-29T02:00:00Z next_0200_zone_Asia/Ho_Chi_Minh=2026-12-29T19:00:00Z next_weekday_0200_from_saturday=2027-01-04_MONDAY next_day31_after_jan31=2027-03-31 next_L_after_jan31=2027-02-28\nB15 shutdown mode=default job_ms=3000 close_called_after_ms=500 close_ms=2500 job_outcome=completed\nB15 shutdown mode=await_termination job_ms=3000 close_called_after_ms=500 close_ms=2501 job_outcome=completed\nB15 shutdown mode=phase_timeout_1s job_ms=3000 close_called_after_ms=500 close_ms=1001 job_outcome=interrupted_after_ms_1501\nB15 replicas mode=none instances=2 cron=every_second window_ms=4500 runs=10 distinct_seconds=5 by_A=5 by_B=5\nB15 replicas mode=shedlock instances=2 cron=every_second window_ms=4500 runs=4 distinct_seconds=4 by_A=2 by_B=2\nB15 replicas mode=shedlock_short_lock instances=2 job_ms=1500 lock_at_most_for_ms=500 window_ms=4500 runs=7 max_concurrent_across_instances=2\n",
+  "B16": "B16 restart repository=jdbc job_repository=SimpleJobRepository lines=100 chunk=10 fail_on_line=57 run1=FAILED_processed_57 rows_after_run1=50 run2_same_params_after_restart=COMPLETED_processed_50 rows_after_run2=100 run3_same_params=JobInstanceAlreadyCompleteException rows_after_run3=100 distinct_ids=100\nB16 restart repository=memory job_repository=ResourcelessJobRepository lines=100 chunk=10 fail_on_line=57 run1=FAILED_processed_57 rows_after_run1=50 run2_same_params_after_restart=COMPLETED_processed_100 rows_after_run2=150 run3_same_params=JobInstanceAlreadyCompleteException rows_after_run3=150 distinct_ids=100\nB16 startup spring_batch_job_enabled=default(true) rows_right_after_startup=100 processed_during_startup=100\n"
+ }
+}

@@ -315,7 +315,7 @@ Lazy-init hợp với môi trường dev và test, nơi khởi động nhanh qua
 <span id="94-async-caveats"></span>
 <span id="95-completablefuture-patterns"></span>
 
-Phần này đã chuyển sang [Scheduling & Async](springboot_scheduling.md): executor mặc định Spring Boot tạo cho `@Async`, giới hạn hàng đợi, exception bị nuốt, và self-invocation. Hai điều cần nhớ ngay: `@Async` là proxy nên gọi qua `this` không bất đồng bộ ([Spring AOP, mục 4](spring_aop.md#4-self-invocation-loi-hay-gap-nhat)); `CompletableFuture.supplyAsync` không truyền executor thì chạy trên common pool (đo ở [Java concurrency nâng cao](../java/core/concurrency_advanced.md)).
+Phần này đã chuyển sang [Scheduling & Async, mục 3](springboot_scheduling.md#3-async-executor-khong-bao-gio-lon-them): executor mặc định Spring Boot tạo cho `@Async`, giới hạn hàng đợi, exception bị nuốt, và self-invocation. Hai điều cần nhớ ngay: `@Async` là proxy nên gọi qua `this` không bất đồng bộ ([Spring AOP, mục 4](spring_aop.md#4-self-invocation-loi-hay-gap-nhat)); `CompletableFuture.supplyAsync` không truyền executor thì chạy trên common pool (đo ở [Java concurrency nâng cao](../java/core/concurrency_advanced.md)).
 
 ## 9. Vì sao thiết kế như vậy
 
