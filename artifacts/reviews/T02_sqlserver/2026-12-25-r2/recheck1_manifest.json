@@ -1,0 +1,143 @@
+{
+  "review": "T02 r2 recheck 1",
+  "date": "2026-12-25",
+  "baseline_commit": "637d35dfb6cfbd0f02c469423dba38edfa52aca9",
+  "gates": "unittest 70 OK; mkdocs --strict 0 warnings; smoke clickhouse/sqlserver NO ERRORS; visual.js no layout problems (only local favicon 404)",
+  "author_responses": {
+    "F1": "c8 step 4 text/trap, step 6 trap, self-check 1: setObject = measured; @JdbcTypeCode and @Nationalized->setNString = inferred from Hibernate 6.6 source + setString measurement; \"lab chưa chạy Hibernate thật\" stated.",
+    "F2": "c3 step 2 trap: 470 × 470 ≈ 220.000 leaf pages, ~24× today, ~47 million rows before a 4th level.",
+    "F3": "c2 step 7: condition \"log còn nhỏ\" for 4 VLF; L3b 1,192 MB log +64 MB = 1 VLF; credits L3 and L3b; figure adds the 1-VLF line.",
+    "F4": "c2 simulator text and c7 self-check 1: full-only only if the log file is lost; if it survives, take a tail-log backup for PITR (chapter 7).",
+    "F5": "c8 widget: setString (both settings) measured; inferred only setNString/setObject with unicode=true; sentence corrected.",
+    "F6": "c1 step 7: removed the unsourced sequential-vs-random claim; now only \"checkpoint ghi theo lô, tách khỏi lúc commit; commit chỉ chờ log\".",
+    "F7": "tests: test_every_section_reference_resolves (steps, need, nextSrc, self-check \"Xem lại\"; § and case letters; Chương range) and test_chapter_count (7 / 8). Mutation-checked: a bad § in a step and in a self-check both fail.",
+    "P3": "Done: c2 caption 136/200 MB; c2 forward definitions (log backup, CDC); c2 open-transaction wording softened; c4 sniffing labelled as worked example of QO §3.1; c4 defines compat level and CE; c5 escalation explains 1,250-lock checks; c5 widget note on enabling RCSI/SNAPSHOT; c6 maxtrans/maxscans wording, threshold wording; c6 PostgreSQL phrased as carried-over experience; c7 widget scoped to data-file failure + DROP TABLE note; c7 incident moved to ~15:30 Thursday; c8 nvarchar(4000) as observed; c8 \"duy nhất\" removed; c1 \"vài giây\" removed; c1 links QO §2.1; glossary SESSION_CONTEXT->Security §5, tempdb->Architecture §8, Batch mode->Query optimization §5; content_updated 2026-12-25; backlog T02 stale 5th cell removed; empty interactive/clickhouse/tests removed. Not changed: checkpoint \"60 giây (lab)\" note (L2 in Architecture lab table supports it)."
+  },
+  "files": [
+    {
+      "path": "interactive/engine/build_docs.py",
+      "sha256": "ae7833e2b5271abe0ddc46e07d90c151d4c8164efb017d5231e41574c1d7f9c9",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/engine/serve.py",
+      "sha256": "0d6d8adaef6413efe8aaa2119b859541dd1c4363e76e8d07184ceb0c96b1f877",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/engine/app.js",
+      "sha256": "827e69762e402d24a00a994056826f5c4a89a6ef03616159d63e3309f366d759",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/engine/lib.js",
+      "sha256": "afcf855bcc19bd40a74389fd4730fbc45f81a604b03359d4cd117acdfb566b98",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/engine/course.css",
+      "sha256": "94efb96dc7c307419984e3f56095337a91c642f1d59abb30aa0e535a23a24db3",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/engine/tests/smoke.js",
+      "sha256": "5f9178d47c653db723c02de32984b27829416b10bb766a7d32a08cfb9d99611d",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/engine/tests/visual.js",
+      "sha256": "c3cde6fc55a582d183676e2eb14551b35227dc69fb25646786663136c58312d8",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/sqlserver/index.html",
+      "sha256": "0d193d04af86d4a2cf323d80600c0515a26fe1db8924fbbaf3815c4d459747b8",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/sqlserver/course.js",
+      "sha256": "b928924d76d9423720386e39d88ff5ad1b78169736cdc6dc3e5765f02d8a2c1b",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/sqlserver/course.json",
+      "sha256": "cd0ad82418c633ceb1cfd385a8f3ad47ebdf717449d58ac2b5c98bcee85d271b",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c1-update.js",
+      "sha256": "6085ac498d70430116a4b6cc9bf97519f739cbd064599ff22627ccae1017efdd",
+      "changed_since_r2": true
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c2-log.js",
+      "sha256": "fee42e3e5567d86d1a3cab6740a81b357d41db0508f88416af10959d68e4f3b8",
+      "changed_since_r2": true
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c3-index.js",
+      "sha256": "ca60f8f6ccfc79cae7f5cc9fc8c6140c81a271162d0304bd0280b0382d1b4467",
+      "changed_since_r2": true
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c4-stats.js",
+      "sha256": "02b2ba8f1d624e468ef3b9ec91f0dff7c9903f82908b080d19d42d5326af1732",
+      "changed_since_r2": true
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c5-locks.js",
+      "sha256": "386d0f5bfead9d5a7913d596e0e64f7fb84dc88e352c4969b2867f056c06f8a0",
+      "changed_since_r2": true
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c6-cdc.js",
+      "sha256": "c1115920a40878c7242a7a55a9eaf4eb174c94fa12eba5838c167d2a179d25b4",
+      "changed_since_r2": true
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c7-backup.js",
+      "sha256": "9e05440b0b44a90db5faf6da1c46728cee2ecd2d7ad3b660479b35c0379aa292",
+      "changed_since_r2": true
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c8-jdbc.js",
+      "sha256": "c9434ce20fd8945822abed554e86fb8a9e5b92fa71e8f1d9c03791321e85c5a6",
+      "changed_since_r2": true
+    },
+    {
+      "path": "interactive/clickhouse/index.html",
+      "sha256": "a9ad6bd4253cb20c7d73d9922b652487415d95ac77d0a384e729bd9d224543dd",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/clickhouse/course.js",
+      "sha256": "68427d1d3a443ca6c9bfbb034d792f4c80d7ebe5404c976840adc301f4fe36af",
+      "changed_since_r2": false
+    },
+    {
+      "path": "interactive/clickhouse/course.json",
+      "sha256": "74bce722587dcc505162b16b57221e42ae17fae4978d8d340292c0a832f4e464",
+      "changed_since_r2": false
+    },
+    {
+      "path": "scripts/tests/test_interactive_courses.py",
+      "sha256": "2c034d3339c1f1efec446540ed682f5c6e6c303aaccfb9faa4b7d2cfb0f35bb4",
+      "changed_since_r2": true
+    },
+    {
+      "path": "docs/sqlserver/glossary.md",
+      "sha256": "74b1094bb36b734dda330a68fe86ae20cc3c7b4d23604ff07af57f183a2da2ff",
+      "changed_since_r2": true
+    },
+    {
+      "path": "docs/sqlserver/roadmap.md",
+      "sha256": "0630ac46828dc09044e6e6f7699b60771d0a7b07a25ef1b45f89c7cabdf7dd66",
+      "changed_since_r2": true
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "1b5f9e921e4dc2e76279b94f1f4301dd38263b1dc27ab8b4c5d6fab583cb922b",
+      "changed_since_r2": true
+    }
+  ]
+}

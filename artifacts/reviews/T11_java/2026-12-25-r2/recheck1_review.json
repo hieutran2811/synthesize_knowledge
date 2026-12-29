@@ -1,0 +1,73 @@
+{
+  "review": "T11_java course r2, recheck 1: fixes for F1–F3 and the 14 P3 items; scope grew by docs/java/core/exceptions.md and docs/java/jvm/runtime_data_areas.md (NPE off-by-one)",
+  "date": "2026-12-25",
+  "reviewer": "independent subagent, same agent as review.json of this round (fresh context at round start); the wave A topic reviewer was not addressable because its agent ID was not recorded",
+  "verdict": "accepted_docs",
+  "verdict_reason": "F1, F2 and F3 are fixed and verified against result.json and java_reasoning_cases.md. 13 of the 14 P3 items are fully applied. One leftover spot of the off-by-one fix remains (R1, P3, does not block). The two doc diffs change only the NPE throw number and are correct. The engine guards work, and the ClickHouse and SQL Server bundles still rebuild byte-identical.",
+  "runtime_pending": ["Browser layout and interaction were not checked by this reviewer (no browser here). The author reports Playwright on Edge with no layout problems; I checked the widgets by reading code, by hand simulation and with the jsdom smoke test only."],
+  "hash_check": "33/33 match recheck1_manifest.json. The 14 files in changed_since_r2 were read again. In docs/, only the 2 files declared in scope show changes (git status / git diff --stat docs/: 2 files, 4+/4-).",
+  "commands": [
+    {"cmd": ".venv/Scripts/python.exe -m unittest discover -s scripts/tests -p \"test_*.py\"", "result": "Ran 94 tests, OK (3 new: test_in_page_links_name_bundled_documents for each of the 3 courses)"},
+    {"cmd": "build_docs.py java|clickhouse|sqlserver <scratch>/<topic>; diff -r against interactive/<topic>/docs", "result": "java 17 docs/237 sections/90 terms, clickhouse 20/361/74, sqlserver 18/397/97: all byte-identical"},
+    {"cmd": "smoke.js on interactive/java, interactive/clickhouse, interactive/sqlserver", "result": "NO ERRORS on all three. java: 135 course links, 354 in-doc links, 89 term buttons, 0 links without section. clickhouse prints two 'doc link without section #doc-ingestion-formats' notes (ClickHouse chapters, not changed in this scope)."},
+    {"cmd": "python: Topic('java') with glossary_until set to a missing heading, then glossary(); include plus a missing path, then files()", "result": "both raise SystemExit with a clear message ('glossary_until line not found in glossary.md: ...', 'course.json include lists missing documents: ...')"},
+    {"cmd": "regex of test_in_page_links_name_bundled_documents run against a planted '#doc-spring-data-jpa--3-x' link", "result": "the key is extracted as 'spring-data-jpa', so the test would fail on a link to an unbundled document"},
+    {"cmd": "git diff docs/", "result": "exceptions.md §8 and Đáp án 5, runtime_data_areas.md §6 and Đáp án 5: 'lần thứ 3.072' -> 'lần thứ 3.073 (run r1 in chỉ số đếm từ 0: first_empty_at=3072)'; nothing else changed"},
+    {"cmd": "grep -rn '3.072|3072' interactive/java/chapters, course.js, docs/java", "result": "one stale occurrence left: c8-tuning.js line 100 (see R1). c6 uses 3072 only as the 0-based bar width, which is correct."}
+  ],
+  "finding_status": [
+    {"id": "F1", "status": "fixed", "evidence": "c3-jmm.js FLAG 'volatile-xint' is now ['yes', 'A dừng ngay', 'Đo: với -Xint và volatile, A dừng (lab J2, cùng lần chạy -Xint)...'], matching r1 J2 spin[7] = stopped."},
+    {"id": "F2", "status": "fixed", "evidence": "c1 self-check 3 now asks about the GC log with no young GC and answers with lab J4 only (0 byte after warmup; 240.000.000 byte with escape analysis off). No profiler claim remains."},
+    {"id": "F3", "status": "fixed", "evidence": "c8 has 10 steps. Steps 5, 7 and 9 give every scenario fact from java_reasoning_cases (A: 4 CPU/8 GB/-Xmx4g, p99 80 ms -> 1 CPU/2Gi with -Xmx removed, p99 900 ms with 2–3 s bursts, CPU 60% with throttling non-zero, supplyAsync with no executor, hundreds of threads; B: Spring Boot 3.2, pool 20, timeout 30.000, the timeout message, p99 300 ms -> 4 s, synchronized around HTTP; C: 500.000 rows, findByCode, saveAll 1.000, IDENTITY, batch_size 50, 3 h, heap growth, VARCHAR(20) indexed with SQL_Latin1_General_CP1_CI_AS). Each asks for hypotheses before the reveal; the hypotheses appear only in steps 6, 8 and 10. Steps 6, 8 and 10 give the first measurement, the decision, the alternative (A: keep 2 CPU with fewer pods), the risks (A: OOMKilled; B: pool growth moves the queue to the DB; C: schema change, losing NVARCHAR text), the stop criterion (A) and the change conditions (A, B, C), all matching the document. Self-check 'Xem lại' now says Bước 5–6 for case A and Bước 9–10 for case C; both are correct. Persistence context now cites JPA/Hibernate §3. The lede says the case figures are assumptions. The throttling wording in the step 5 trap ('container đã chạm giới hạn CPU và bị hãm lại trong từng đợt'; JIT, GC and the app share one quota; nr_throttled/throttled_time) stays within reasoning cases A/H4. The only addition is a one-line definition of the term, which is accurate."}
+  ],
+  "p3_status": [
+    {"item": "c1 'bước 5' and JIT undefined", "status": "fixed: step 1 says 'bước 4–5'; step 4 defines JIT (just-in-time)"},
+    {"item": "c1 'plugins/'", "status": "fixed: removed"},
+    {"item": "c1 tier model and compile latency", "status": "fixed: the disclaimer now covers background compile latency and states J4's 450.792 byte as about 18.800 objects (hedged with 'nếu mọi byte là object Point')"},
+    {"item": "c1 '3–4 ms'", "status": "fixed: labelled 'sau warmup'"},
+    {"item": "NPE off-by-one", "status": "fixed in c6 (step 3 text, draw 'lần 1–3.072' / 'Từ lần 3.073', self-check 1) and in both docs; one occurrence left in c8 (R1)"},
+    {"item": "c6 no-stack option", "status": "fixed: 'parser tự viết, ném exception không stack trace' plus a note that parseInt's NumberFormatException always fills the stack trace"},
+    {"item": "c4 JDK 11 wording", "status": "fixed: 'JDK 21 trên 1 và 2 CPU ..., JDK 11 trên 2 CPU cũng vậy'"},
+    {"item": "c8 symptom evidence", "status": "fixed: 'J0: cả hai cấu hình 1 CPU đều chọn Serial; quy tắc ở GC §3'; 'J0: 1 CPU vẫn có 2 thread biên dịch (CICompilerCount = 2)' (checked against r7 jdk21_1cpu_1g)"},
+    {"item": "c8 'tình huống thật'", "status": "fixed"},
+    {"item": "c7 30 s model note", "status": "fixed: 'Mô hình thấp hơn số đo khoảng 0,2 s; nó chỉ tính thời gian truy vấn' (1.800/2.000 vs 2.032/2.238 ms)"},
+    {"item": "c7 step 8 source", "status": "fixed: cites the SQL Server topic, JDBC §3, in plain text"},
+    {"item": "glossary page unreviewed table", "status": "fixed: docsNote states it and that those terms are not used for popovers"},
+    {"item": "glossary_until silent no-op; test gap", "status": "fixed: SystemExit when the line is missing; new test test_in_page_links_name_bundled_documents (verified)"},
+    {"item": "c2 Parallel/ZGC introduction", "status": "fixed: step 5 introduces both, consistent with GC §3"}
+  ],
+  "findings": [
+    {
+      "id": "R1",
+      "severity": "P3",
+      "file": "interactive/java/chapters/c8-tuning.js",
+      "location": "SYM, entry 'Log đầy NullPointerException không có dòng at nào' (line 100)",
+      "rule": "Consistency with the corrected docs and result.json (first_empty_at is 0-based)",
+      "evidence": "Still reads 'J6: từ lần thứ 3.072'. c6 and both docs now say throw 3.073.",
+      "impact": "Small inconsistency inside the course; does not block.",
+      "fix": "Change it to 'J6: từ lần thứ 3.073'."
+    }
+  ],
+  "p3_nits": [
+    "Optional: the step 5 trap names H4 and its measurement (nr_throttled) before the reveal step. It is the only hypothesis given away early, and it is defensible because throttling is taught nowhere else; moving the 'Quan sát bằng ...' sentence to step 6 would keep the self-test pure.",
+    "Optional: the c8 goals do not yet list decision-making ('quyết định có điều kiện: rủi ro, tiêu chí dừng, điều kiện đổi'), although steps 6, 8 and 10 now train it."
+  ],
+  "claims_checked": [
+    "c3 volatile-xint against r1 J2 stdout",
+    "c1 self-check 3 against r1 J4 ea_default/ea_disabled",
+    "c1 '≈18.800 objects' = 450.792 / 24 = 18.783",
+    "c8 steps 5–10, all facts, hypotheses, measurements, decisions, risks, stop and change conditions, against java_reasoning_cases A–C",
+    "c8 symptom table: r7 J0 jdk21_1cpu_1g/1cpu_2g GC = Serial, CICompilerCount = 2",
+    "c6 3.073 against ExceptionLab loop (i from 0) and r1 J6 first_empty_at=3072",
+    "c4 J14 JDK 11 measured only at 2 CPU (r7 J14 cases)",
+    "c7 30 s note: model 1.800/2.000 ms vs measured 2.032/2.238 ms (dblab r3 J11)",
+    "c2 step 5 Parallel/ZGC descriptions against gc §3 table",
+    "docs diffs: exceptions.md §8 and Đáp án 5, runtime_data_areas.md §6 and Đáp án 5"
+  ],
+  "not_checked": [
+    "Browser rendering and layout (no browser; the author's Playwright run was not repeated)",
+    "mkdocs build --strict (the author reports 0 warnings; not re-run here)",
+    "Labs were not re-run; values were checked against the stored result.json files",
+    "Files unchanged since review.json (c5, the generated docs other than exceptions/runtime-data-areas) were covered by hash equality and the byte-identical rebuild, not re-read"
+  ]
+}

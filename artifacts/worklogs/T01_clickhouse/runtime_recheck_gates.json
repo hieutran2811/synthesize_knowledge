@@ -12,7 +12,7 @@
         "-File",
         "scripts/Test-Docs.ps1",
         "-DocsPath",
-        "D:\\MyProject\\synthesize_knowledge\\docs",
+        "<repo>\\docs",
         "-Strict",
         "-MaxWarningOutput",
         "0"
@@ -23,7 +23,7 @@
     },
     "mkdocs_strict": {
       "argv": [
-        "D:\\MyProject\\synthesize_knowledge\\.venv\\Scripts\\python.exe",
+        "<repo>\\.venv\\Scripts\\python.exe",
         "-X",
         "utf8",
         "-m",

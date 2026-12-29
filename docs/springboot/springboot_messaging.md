@@ -2,1280 +2,354 @@
 title: "Spring Boot Messaging *(nhắn tin bất đồng bộ)* – Deep Dive"
 topic: springboot
 level: mixed
-review_status: needs_review
-content_updated: 2026-07-27
+review_status: in_review
+content_updated: 2026-12-29
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "Spring Boot 4.2.1, Spring Framework 7.1.1, Spring Kafka 4.2.1 với Kafka 4.4.0 (broker KRaft nhúng trong lab), Spring AMQP 4.2.1, Java 21; có khung Boot 2.7 / 3.x khác gì"
+source_count: 13
 ---
 # Spring Boot Messaging *(nhắn tin bất đồng bộ)* – Deep Dive
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Production – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](glossary.md)
+> Thuật ngữ: [glossary](glossary.md) · Đọc trước: [Messaging trong Java](../java/core/messaging.md) (Kafka và RabbitMQ bên trong, lab J43), [Spring Boot Data](springboot_data.md) (transaction, sự kiện sau commit) · Học tiếp: [Scheduling & Async](springboot_scheduling.md), [Spring Boot Testing](springboot_testing.md)
+
+**Bài này dành cho ai:** người viết service Spring Boot gửi hoặc nhận message qua Kafka hay RabbitMQ, hoặc dùng sự kiện trong ứng dụng. Bài này nói về **lớp Spring**: Spring Boot cấu hình gì, `KafkaTemplate` và listener container hành xử ra sao, và cách ghi database cùng gửi message cho đúng. Cơ chế của chính broker (log, offset, ack, exchange) nằm ở bài [Messaging trong Java](../java/core/messaging.md). Người mới đọc mục 1–4. Người đã đi làm đọc mục 3 (ba cách `send()` thất bại), mục 6–7 (dual write và outbox) và mục 4.3 (retry lặp lại tác dụng phụ).
+
+**Học xong bạn làm được:**
+
+1. Biết một lần gửi qua `KafkaTemplate` có thể thất bại theo ba đường nào, và viết code bắt đủ cả ba.
+2. Giải thích vì sao ghi database rồi gửi message trong cùng một method `@Transactional` vẫn có thể gửi đi một sự kiện không có thật, và sửa bằng outbox.
+3. Thiết kế consumer chịu được việc message đến nhiều lần.
+
+**Nguồn:** [Spring Boot 4.2 – Apache Kafka support](https://docs.spring.io/spring-boot/4.2/reference/messaging/kafka.html), [AMQP](https://docs.spring.io/spring-boot/4.2/reference/messaging/amqp.html), [Spring Kafka – Sending messages](https://docs.spring.io/spring-kafka/reference/kafka/sending-messages.html), [Message listener containers](https://docs.spring.io/spring-kafka/reference/kafka/receiving-messages/message-listener-container.html), [Error handling](https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html), [Non-blocking retries](https://docs.spring.io/spring-kafka/reference/retrytopic.html), [Transactions](https://docs.spring.io/spring-kafka/reference/kafka/transactions.html), [mã nguồn `KafkaTemplate` 4.2.1](https://github.com/spring-projects/spring-kafka/blob/v4.2.1/spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java), [Kafka – `max.block.ms`](https://kafka.apache.org/documentation/#producerconfigs_max.block.ms), [Spring Framework 7.1 – Application events](https://docs.spring.io/spring-framework/reference/7.1/core/beans/context-introduction.html), [Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html), [Saga](https://microservices.io/patterns/data/saga.html), [Debezium – Outbox event router](https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html). Số đo: lab B14 trong [run_lab.py](labs/run_lab.py) (project `labs/asyncapp`, broker Kafka 4.4.0 chạy nhúng trong JVM của lab, H2 trong bộ nhớ), lần chạy `t12-lab-2026-12-29-r6` (B15 nhắc ở mục 12: `t12-lab-2026-12-29-r7`); lab J43 của topic Java (broker Kafka và RabbitMQ thật trong container).
 
 ---
 
-## What – Messaging trong Spring Boot là gì?
+## 1. Ba kiểu "gửi tin" trong một ứng dụng Spring Boot
 
-Messaging là cách producer *(bên phát thông điệp)* gửi event/command qua broker *(hệ thống trung gian)* để consumer *(bên nhận)* xử lý độc lập. Spring Boot auto-configure client và listener container *(bộ máy nhận message và gọi handler)* cho Spring Kafka/RabbitMQ; Spring Framework còn có application event *(sự kiện nội bộ ứng dụng)* để giao tiếp bên trong một process.
+<span id="what-messaging-trong-spring-boot-la-gi"></span>
+<span id="why-tai-sao-can-messaging"></span>
+<span id="components-ban-o-co-che"></span>
+<span id="muc-luc"></span>
 
-Application event không phải message broker: mặc định nó chạy đồng bộ, không có durable storage *(lưu bền vững)*, consumer group hay replay. Kafka phù hợp log sự kiện có partition/replay; RabbitMQ phù hợp queue, routing và request/reply; lựa chọn còn phụ thuộc ordering, retention, throughput và failure model.
+Một service đặt hàng muốn báo cho phần gửi email và phần tính điểm thưởng rằng "đơn 42 đã đặt". Nó có ba cách, khác nhau ở chỗ ai nhận được và tin còn sống sau khi máy sập hay không:
 
-> 💡 **Giải thích dễ hiểu — ba loại đường chuyển thư:**
-> Application event là chuyển giấy giữa các phòng trong cùng tòa nhà; RabbitMQ là bưu cục định tuyến kiện tới quầy; Kafka là cuộn nhật ký nhiều đội có thể đọc lại. Dùng nhầm loại đường sẽ tạo kỳ vọng sai về độ bền và giao nhận.
+| Cách | Ai nhận | Tin còn sau khi ứng dụng sập? | Người gửi có chờ người nhận? |
+|---|---|---|---|
+| `ApplicationEventPublisher` + `@EventListener` | Bean trong **cùng** ứng dụng | Không: chỉ nằm trong bộ nhớ | Có: listener chạy ngay trên thread của người gửi |
+| `@TransactionalEventListener` | Bean trong cùng ứng dụng, **sau** khi transaction commit | Không | Có, nhưng ở thời điểm commit |
+| Broker (Kafka, RabbitMQ) qua `KafkaTemplate`, `RabbitTemplate` | Mọi service đăng ký, kể cả service khác | Có, khi broker đã nhận và lưu | Không |
 
-## Why – Tại sao cần messaging?
+Hai dòng đầu là **lời gọi method được tổ chức lại**, không phải messaging thật. Lab của bài [Spring Core](spring_core.md) cho thấy `@EventListener` chạy trên thread của người phát; listener ném exception thì người phát nhận exception đó, và listener đứng sau không chạy (lab J47 của topic Java). Thêm `@Async` thì listener chạy trên thread khác và exception không về người phát nữa (mục 6 bài [Scheduling & Async](springboot_scheduling.md)). Bài [Spring Boot Data](springboot_data.md) mục 7 có số đo cho `@TransactionalEventListener`: listener không chạy khi transaction rollback, và dữ liệu nó ghi sau commit bị mất nếu thiếu `REQUIRES_NEW`.
 
-- Tách vòng đời producer/consumer và hấp thụ tải đột biến.
-- Cho phép retry, fan-out *(một sự kiện tới nhiều nhóm nhận)* và scale consumer độc lập.
-- Lưu dấu vết/replay với Kafka hoặc định tuyến queue linh hoạt với AMQP.
-- Hỗ trợ Transactional Outbox *(ghi event cùng transaction dữ liệu)* và Saga *(chuỗi giao dịch cục bộ có hành động bù)* khi một nghiệp vụ trải qua nhiều service.
+Phần còn lại của bài nói về dòng thứ ba: gửi qua broker.
 
-Messaging đổi coupling đồng bộ thành các bài toán mới: duplicate, ordering cục bộ, schema evolution, eventual consistency *(nhất quán cuối cùng)* và observability. Vì vậy delivery guarantee phải được thiết kế end-to-end, không chỉ bật một property client.
+<span id="3-eventlistener--transactionaleventlistener"></span>
+<span id="howcomponents-3-eventlistener-transactionaleventlistener"></span>
+<span id="31-application-events"></span>
+<span id="32-eventlistener-variants"></span>
+<span id="33-transactionaleventlistener-key-mechanics"></span>
+<span id="34-ordered-event-handlers"></span>
 
-## Components – Bản đồ cơ chế
+**Thứ tự listener.** Nhiều `@EventListener` cho cùng một sự kiện chạy theo `@Order` (số nhỏ chạy trước); không có `@Order` thì đừng dựa vào thứ tự. Listener có thể lọc bằng `condition = "#event.amount > 1000"` (SpEL) và có thể trả về một sự kiện mới để phát tiếp. Những chi tiết này hữu ích, nhưng không đổi bản chất: mọi thứ vẫn nằm trong một JVM.
 
-| Thành phần | Vai trò |
+## 2. Spring Boot cấu hình sẵn gì cho Kafka
+
+<span id="1-spring-kafka-deep"></span>
+<span id="how-1-spring-kafka-deep"></span>
+<span id="11-dependencies-config"></span>
+
+Thêm `spring-boot-starter-kafka` và đặt `spring.kafka.bootstrap-servers`, Spring Boot tạo `ProducerFactory`, `KafkaTemplate`, `ConsumerFactory`, `ConcurrentKafkaListenerContainerFactory` (dùng cho mọi `@KafkaListener`) và `KafkaAdmin` (tạo các bean `NewTopic` lúc khởi động). Lab B14 đọc lại cấu hình thật của các bean đó:
+
+| Thứ được cấu hình | Giá trị đo được | Nghĩa là |
+|---|---|---|
+| `AckMode` của container | `BATCH` | Offset được commit sau khi listener xử lý xong cả lô bản ghi mà một lần `poll()` trả về |
+| Số consumer mỗi `@KafkaListener` (`concurrency`) | 1 | Một thread, một consumer cho mỗi listener |
+| `enable.auto.commit` trong cấu hình consumer | không đặt | Container tự đặt `false` và tự commit theo `AckMode` (từ Spring Kafka 2.3, theo tài liệu listener container) |
+| `auto.offset.reset` | không đặt | Dùng mặc định của Kafka là `latest`: consumer group mới **bỏ qua** message có sẵn (lab J43: đọc 0/10) |
+| `acks` của producer | không đặt | Mặc định của Kafka client 4.4 là `all` |
+| Error handler | `null` trên container | Container dùng `DefaultErrorHandler` mặc định: thử lại ngay 9 lần (tổng 10 lần), rồi **bỏ qua** message (lab J43) |
+| `max.block.ms` của producer | 60 000 (mặc định Kafka) | `send()` có thể chặn tới 60 giây (mục 3) |
+| `max.request.size` | 1 048 576 | Bản ghi lớn hơn 1 MiB bị producer từ chối ngay |
+
+Các thuộc tính `spring.kafka.producer.*`, `spring.kafka.consumer.*`, `spring.kafka.listener.*` đổi những giá trị này. Thuộc tính Kafka không có tên riêng thì đặt qua `spring.kafka.producer.properties.<tên>` hoặc `spring.kafka.consumer.properties.<tên>`.
+
+!!! warning "Dễ nhầm"
+    "Spring Boot cấu hình Kafka an toàn sẵn rồi." Ba mặc định ở bảng trên cần quyết định có chủ ý: `auto.offset.reset` (service mới có cần đọc message cũ không), error handler (message lỗi sau 10 lần bị bỏ qua, offset vẫn commit, không có dead letter topic nếu bạn không cấu hình) và `max.block.ms` (một request web có thể treo 60 giây khi broker không tới được).
+
+## 3. `KafkaTemplate.send()`: ba cách thất bại
+
+<span id="12-producer"></span>
+
+`send()` trả về `CompletableFuture<SendResult>`, nên nhiều người coi nó là "bắn rồi quên": gọi xong là xong, lỗi nếu có sẽ hiện ra đâu đó. Lab B14 gửi ba bản ghi, mỗi bản ghi hỏng theo một kiểu:
+
+| Ca | `send()` trả về sau | Exception ném ra ngay tại `send()` | Future |
+|---|---|---|---|
+| Bản ghi 2 MB, vượt `max.request.size` 1 MiB của **producer** | 3 ms | **Có:** `KafkaException`, nguyên nhân `RecordTooLargeException` | (không có, vì `send()` đã ném) |
+| Không có broker nào nghe ở địa chỉ cấu hình, `max.block.ms` = 3000 | **3002 ms** | **Có:** `KafkaException`, nguyên nhân `TimeoutException` | (không có) |
+| Bản ghi 5 000 byte, topic đặt `max.message.bytes` = 1000 ở **broker** | 4 ms | Không | Thất bại với `RecordTooLargeException`, sau 14 ms |
+
+Cả ba lỗi đều được `LoggingProducerListener` (producer listener mặc định của `KafkaTemplate`) ghi một dòng `ERROR`. Hai lỗi đầu được log trên thread `main`, lỗi thứ ba trên thread mạng của producer.
+
+**Vì sao có ba đường.** Producer của Kafka kiểm một số lỗi ngay trong lúc gọi: bản ghi quá lớn, hoặc không lấy được metadata của topic (producer phải biết partition nằm ở broker nào trước khi xếp bản ghi vào hàng đợi). Với loại lỗi này, Kafka trả về một future **đã thất bại sẵn**. Mã nguồn `KafkaTemplate` 4.2.1 (dòng 856–865) kiểm `sendFuture.isDone()`; nếu future đã xong thì gọi `get()` và ném `KafkaException("Send failed")` ngay. Còn lỗi do **broker** trả lời thì đến sau, trên thread mạng, nên chỉ future biết.
+
+Chờ metadata là lý do `send()` có thể **chặn**: producer chờ tối đa `max.block.ms` (mặc định 60 000 ms) để lấy metadata hoặc để có chỗ trong bộ đệm `buffer.memory`. Ca thứ hai đo đúng 3002 ms với giới hạn 3000.
+
+```java
+// Đủ ba đường: exception đồng bộ, lỗi trong future, và thời gian chặn có giới hạn
+try {
+    kafka.send("orders", order.id(), payload)
+         .whenComplete((result, ex) -> {
+             if (ex != null) failures.record(order.id(), ex);   // lỗi phía broker
+         });
+} catch (KafkaException e) {                                    // lỗi phía producer, hết max.block.ms
+    failures.record(order.id(), e);
+}
+```
+
+Khi việc gửi **phải** được xác nhận trước khi đi tiếp (ví dụ poller của outbox ở mục 7), dùng `send(...).get(5, TimeUnit.SECONDS)` và coi mọi exception là "chưa gửi". Trong request web, đặt `max.block.ms` nhỏ hơn timeout của request, để broker sập không giữ thread Tomcat 60 giây.
+
+## 4. Consumer: listener container, commit và retry
+
+<span id="13-consumer"></span>
+
+### 4.1 Container làm gì
+
+Mỗi `@KafkaListener` được bọc trong một **listener container**. Container chạy một vòng lặp trên thread riêng: `poll()` lấy một lô bản ghi, gọi method của bạn cho từng bản ghi, rồi commit offset theo `AckMode`. Với `BATCH` (mặc định), offset được commit sau khi cả lô xử lý xong. Ứng dụng sập giữa lô thì cả lô được giao lại cho consumer sau: đây là giao **ít nhất một lần** (at-least-once).
+
+### 4.2 Khi listener ném exception
+
+<span id="14-error-handling-dead-letter-topic"></span>
+
+`DefaultErrorHandler` (mặc định) đưa consumer quay lại đúng bản ghi lỗi và thử lại ngay, tối đa 9 lần nữa. Lab J43 của topic Java đo trọn vòng: message "độc" được thử 10 lần, rồi bị bỏ qua và offset vẫn commit; không cấu hình gì thì message chỉ còn lại trong một dòng log. Thêm `DeadLetterPublishingRecoverer` thì message được ghi sang topic dead letter. Từ Spring Kafka 3.3 (Boot 3.4), tên mặc định của topic này là `<topic>-dlt`, trước đó là `<topic>.DLT`.
+
+Thử lại ngay lập tức chỉ hợp với lỗi chớp nhoáng. Lỗi do dịch vụ phía sau đang sập cần chờ lâu hơn. Có hai cách:
+
+- `DefaultErrorHandler` với `ExponentialBackOff`: consumer **dừng tại chỗ** trong lúc chờ, các bản ghi sau trong cùng partition cũng chờ theo. Chờ quá `max.poll.interval.ms` (mặc định 5 phút) thì Kafka coi consumer đã chết và chia lại partition.
+- `@RetryableTopic` (non-blocking retries): bản ghi lỗi được chuyển sang các topic retry có độ trễ tăng dần, partition chính đi tiếp. Đổi lại, thứ tự giữa bản ghi lỗi và bản ghi sau nó không còn được giữ.
+
+### 4.3 Retry lặp lại tác dụng phụ đã commit
+
+Đây là bẫy khó thấy nhất. Listener trong lab B14 ghi một dòng vào bảng `ledger` (transaction riêng, commit ngay), rồi gọi một dịch vụ phía sau; dịch vụ này lỗi hai lần đầu:
+
+| Listener | Số lần listener chạy | Số dòng `ledger` cho **một** message |
+|---|---|---|
+| Ghi thẳng | 3 | **3** |
+| Ghi kèm kiểm tra trùng: chèn khóa message vào bảng `processed` (khóa chính) trong cùng transaction | 3 | **1** |
+
+`DefaultErrorHandler` không biết listener đã làm gì trước khi ném exception. Nó chỉ giao lại bản ghi, nên mọi việc đã commit trong lần chạy trước bị làm lại. Cách sửa là **consumer idempotent**: ghi "đã xử lý message X" trong cùng transaction với tác dụng phụ, và bỏ qua khi thấy X rồi.
+
+```java
+@Transactional
+public void record(String messageKey, Payment p) {
+    try {
+        jdbc.update("insert into processed(msg_key) values (?)", messageKey);   // khóa chính
+    } catch (DuplicateKeyException alreadyDone) {
+        return;                                                              // lần giao lại: bỏ qua
+    }
+    jdbc.update("insert into ledger(...) values (...)", ...);
+}
+```
+
+Mẫu `try/catch` này chạy được trên H2 và SQL Server vì một câu lệnh lỗi không hủy cả transaction. Trên PostgreSQL, câu lệnh lỗi làm hỏng transaction hiện tại, nên dùng `insert ... on conflict do nothing` rồi kiểm số dòng bị ảnh hưởng (suy luận từ hành vi của PostgreSQL, chưa đo trong lab). Khóa message nên là một ID nghiệp vụ hoặc ID sự kiện do người gửi đặt, không phải offset: khi outbox gửi lại (mục 7), offset của bản sao là offset mới.
+
+## 5. Concurrency và partition
+
+<span id="15-consumer-group-rebalancing-partitioning"></span>
+
+`spring.kafka.listener.concurrency=6` tạo 6 consumer cho mỗi listener. Nhưng trong một consumer group, mỗi partition chỉ giao cho **một** consumer. Lab B14, topic 3 partition:
+
+| `concurrency` | Số consumer tạo ra | Partition mỗi consumer nhận |
+|---|---|---|
+| 6 | 6 | 1, 1, 1, 0, 0, 0 |
+| 3 | 3 | 1, 1, 1 |
+
+Ba consumer thừa vẫn giữ thread, kết nối tới broker và tham gia mỗi lần chia lại partition, nhưng không xử lý gì. Quy tắc: tổng số consumer của một group trên **mọi** instance không nên vượt số partition. Chạy 4 pod với `concurrency=3` trên topic 6 partition thì 6 consumer làm việc, 6 consumer ngồi chơi.
+
+Thứ tự chỉ được giữ trong một partition, và bản ghi cùng key luôn vào cùng partition. Muốn mọi sự kiện của đơn 42 xử lý đúng thứ tự, dùng mã đơn làm key. Rebalance và các thông số liên quan nằm ở mục 3 bài [Messaging trong Java](../java/core/messaging.md).
+
+<span id="16-kafka-streams-within-spring-boot"></span>
+
+**Kafka Streams.** Với `@EnableKafkaStreams` và `spring.kafka.streams.application-id`, Spring Boot dựng `StreamsBuilder` để bạn khai báo topology (lọc, gộp, join theo cửa sổ thời gian). Streams hợp với tính toán liên tục trên luồng sự kiện; nó có kho trạng thái riêng và cách triển khai riêng. Lab của bài này không đo Streams.
+
+## 6. Ghi database rồi gửi message: dual write
+
+<span id="4-saga-pattern"></span>
+
+Code dễ viết nhất trông thế này:
+
+```java
+@Transactional
+public void placeOrder(Order o) {
+    orders.save(o);
+    kafka.send("orders", o.id(), "ORDER_PLACED");
+    payment.charge(o);          // ném exception: thẻ bị từ chối
+}
+```
+
+Lab B14 chạy đúng mẫu đó với bước thanh toán luôn lỗi: **bảng `orders` có 0 dòng, consumer nhận được 1 message**. Các service khác được báo "đơn đã đặt" cho một đơn không tồn tại.
+
+Lý do: `@Transactional` chỉ quản lý kết nối database. `kafka.send()` đưa bản ghi cho producer ngay lập tức; producer gửi đi trong vài mili giây, không cần biết transaction database kết thúc thế nào. Đổi thứ tự cũng không khỏi: gửi **sau** khi commit (trong `@TransactionalEventListener(phase = AFTER_COMMIT)`) thì ứng dụng sập đúng lúc giữa commit và gửi sẽ để lại đơn hàng mà không ai được báo (suy luận từ thứ tự thao tác, chưa đo).
+
+Kafka có transaction riêng: đặt `spring.kafka.producer.transaction-id-prefix` thì Spring Boot tạo `KafkaTransactionManager`. Nhưng transaction đó chỉ bao những gì nằm trong Kafka. Không có cơ chế nào commit nguyên tử cùng lúc một transaction database và một transaction Kafka; mọi cách đồng bộ hai bên (commit bên này rồi bên kia) đều còn khe hở khi sập ở giữa.
+
+## 7. Outbox: ghi sự kiện vào database trước
+
+<span id="5-outbox-pattern"></span>
+<span id="howcomponents-5-transactional-outbox-hop-thu-i-trong-cung-db-transaction"></span>
+<span id="51-problem-solution"></span>
+<span id="52-outbox-table"></span>
+<span id="53-implementation"></span>
+
+Ý tưởng: đừng gửi message trong transaction nghiệp vụ. Hãy **ghi** sự kiện vào một bảng `outbox` trong cùng transaction với dữ liệu. Commit thì cả hai cùng có; rollback thì cả hai cùng mất. Một tiến trình riêng (poller) đọc các dòng chưa gửi, gửi lên broker, chờ broker xác nhận, rồi đánh dấu đã gửi.
+
+```java
+@Transactional
+public void placeOrder(Order o) {
+    orders.save(o);
+    jdbc.update("insert into outbox(topic, msg_key, payload) values (?, ?, ?)", "orders", o.id(), "ORDER_PLACED");
+    payment.charge(o);
+}
+
+@Scheduled(fixedDelay = 200)
+@Transactional
+public void publishOutbox() throws Exception {
+    for (var row : jdbc.queryForList("select id, topic, msg_key, payload from outbox where sent_at is null order by id")) {
+        kafka.send((String) row.get("TOPIC"), (String) row.get("MSG_KEY"), (String) row.get("PAYLOAD"))
+             .get(5, TimeUnit.SECONDS);                                   // chỉ đánh dấu khi broker đã nhận
+        jdbc.update("update outbox set sent_at = current_timestamp where id = ?", row.get("ID"));
+    }
+}
+```
+
+Lab B14 chạy đúng hai đoạn trên (poller 200 ms):
+
+| Tình huống | Kết quả |
 |---|---|
-| `KafkaTemplate` / `RabbitTemplate` | Publish record/message |
-| `@KafkaListener` / `@RabbitListener` | Tạo endpoint nhận message qua listener container |
-| Error handler + DLT/DLQ *(topic/queue cách ly message lỗi)* | Retry có giới hạn và cách ly message lỗi |
-| Application event | Giao tiếp nội bộ trong một `ApplicationContext` |
-| `@TransactionalEventListener` | Gắn listener vào phase của transaction hiện tại |
-| Transactional Outbox | Ghi business data và event trong cùng DB transaction |
-| Saga | Chuỗi local transaction và hành động bù giữa nhiều service |
+| Transaction đặt hàng rollback | Bảng `outbox` 0 dòng, consumer nhận 0 message |
+| Transaction commit | Consumer nhận 1 message, khoảng 150 ms sau commit (do nhịp poller) |
+| Poller gửi thành công rồi **lỗi trước khi đánh dấu** đã gửi | Consumer nhận **2** bản của cùng sự kiện; cuối cùng `outbox` không còn dòng chưa gửi |
 
-## Mục lục
-1. [Spring Kafka Deep](#1-spring-kafka-deep)
-2. [Spring AMQP Deep](#2-spring-amqp-deep)
-3. [@EventListener & @TransactionalEventListener](#3-eventlistener--transactionaleventlistener)
-4. [Saga Pattern](#4-saga-pattern)
-5. [Outbox Pattern](#5-outbox-pattern)
+Dòng thứ ba là cái giá của outbox: nó bảo đảm **ít nhất một lần**, không phải đúng một lần. Gửi thành công mà chưa kịp ghi `sent_at` thì lần quét sau gửi lại. Vì vậy outbox luôn đi kèm consumer idempotent (mục 4.3), với khóa là ID sự kiện ghi trong dòng outbox.
 
----
+**Vận hành outbox:**
 
-<a id="1-spring-kafka-deep"></a>
-## How – 1. Spring Kafka Deep
+- **Nhiều instance cùng chạy poller** sẽ gửi trùng nhiều hơn nữa. Dùng ShedLock để chỉ một instance quét mỗi lần (lab B15 trong bài [Scheduling & Async](springboot_scheduling.md)), hoặc khóa từng dòng khi đọc (`SELECT ... FOR UPDATE SKIP LOCKED` trên PostgreSQL, hint `READPAST, UPDLOCK` trên SQL Server).
+- **Dọn bảng:** xóa định kỳ các dòng đã gửi quá N ngày, nếu không bảng phình mãi và câu quét chậm dần. Đánh index cho cột `sent_at` (hoặc index lọc `where sent_at is null`).
+- **Thứ tự:** poller gửi theo `id` tăng dần trong một luồng, nên thứ tự giữ được nếu chỉ một poller chạy và mọi sự kiện cùng thực thể dùng cùng key.
 
-### 1.1 Dependencies & Config
+<span id="54-debezium-cdc-approach-production"></span>
 
-```xml
-<dependency>
-    <groupId>org.springframework.kafka</groupId>
-    <artifactId>spring-kafka</artifactId>
-</dependency>
+**Outbox bằng CDC.** Thay cho poller, Debezium đọc **transaction log** của database (với SQL Server là bảng CDC, xem bài [Data movement của SQL Server](../sqlserver/integration/data_movement.md)) và đẩy mỗi dòng mới của bảng `outbox` lên Kafka; Outbox Event Router của Debezium định tuyến theo cột topic và key. Độ trễ thấp hơn và không có câu quét định kỳ, nhưng thêm một hệ thống phải vận hành (Kafka Connect, offset của connector). Đảm bảo vẫn là ít nhất một lần.
+
+## 8. RabbitMQ với Spring AMQP
+
+<span id="2-spring-amqp-deep"></span>
+<span id="how-2-spring-amqp-deep"></span>
+<span id="21-full-configuration"></span>
+<span id="22-consumer-patterns"></span>
+<span id="23-publisher-confirms-deep"></span>
+
+Với `spring-boot-starter-amqp`, Spring Boot tạo `CachingConnectionFactory`, `RabbitTemplate`, `RabbitAdmin` (khai báo các bean `Queue`, `Exchange`, `Binding`) và container factory cho `@RabbitListener`. Lab J43 của topic Java đo các mặc định của Spring AMQP 4.2.1 trên RabbitMQ 4.4.2 thật. Hai mặc định cần đổi trước khi lên production:
+
+| Mặc định | Hậu quả đo được (lab J43) | Thuộc tính Spring Boot để đổi |
+|---|---|---|
+| Listener ném exception thì message được **trả lại queue** và giao lại ngay | Một message lỗi được giao lại 18 805 lần trong 3 giây | `spring.rabbitmq.listener.simple.default-requeue-rejected=false` kèm dead letter exchange, hoặc `spring.rabbitmq.listener.simple.retry.enabled=true` |
+| `convertAndSend` tới routing key không có queue nào | Trả về bình thường, message biến mất | `spring.rabbitmq.publisher-returns=true` và `spring.rabbitmq.template.mandatory=true` |
+
+Muốn biết broker đã nhận message hay chưa, bật **publisher confirms**: `spring.rabbitmq.publisher-confirm-type=correlated`, rồi chờ `CorrelationData.getFuture()`. Vai trò của nó giống `send(...).get()` bên Kafka. Outbox, dual write và consumer idempotent ở mục 4.3, 6, 7 áp dụng y hệt cho RabbitMQ. Exchange, queue, ack, quorum queue: xem bài [Messaging trong Java](../java/core/messaging.md) mục 6–7 và topic [RabbitMQ](../rabbitmq/rabbitmq_fundamentals.md).
+
+## 9. Saga: một nghiệp vụ trải qua nhiều service
+
+<span id="howcomponents-4-saga-pattern-chuoi-giao-dich-phan-tan-co-hanh-ong-bu"></span>
+<span id="41-choreography-saga"></span>
+<span id="42-orchestration-saga-saga-orchestrator"></span>
+
+Đặt hàng gồm ba service: trừ kho, thu tiền, giao hàng. Mỗi service có database riêng nên không có transaction chung. **Saga** chia nghiệp vụ thành chuỗi transaction cục bộ; mỗi bước có một **hành động bù** (compensation) để hoàn tác khi bước sau thất bại: thu tiền lỗi thì "hoàn kho".
+
+| Kiểu | Cách điều phối | Hợp khi | Điểm yếu |
+|---|---|---|---|
+| Choreography | Mỗi service nghe sự kiện của service trước và tự phát sự kiện của mình | Ít bước (2–4), ít nhánh | Không ai nhìn thấy toàn bộ luồng; khó trả lời "đơn 42 đang ở bước nào" |
+| Orchestration | Một orchestrator giữ trạng thái và gửi lệnh tới từng service | Nhiều bước, có nhánh, cần theo dõi và timeout | Orchestrator thành một service phải vận hành; dễ dồn logic nghiệp vụ vào nó |
+
+Mỗi bước của saga là một transaction cục bộ cộng một sự kiện, nên chính là bài toán dual write ở mục 6: dùng outbox cho mỗi bước, và mọi service phải idempotent vì sự kiện có thể đến hai lần. Hành động bù phải chịu được việc chạy khi bước gốc chưa từng xảy ra (sự kiện đến lệch thứ tự). Phần này tổng hợp từ tài liệu mẫu thiết kế; lab không đo saga.
+
+## 10. Vì sao thiết kế như vậy
+
+<span id="compare-messaging-patterns"></span>
+<span id="when-khi-nao-dung-co-che-nao"></span>
+<span id="trade-offs"></span>
+
+| Quyết định | Lý do của người thiết kế | Cái giá bạn trả |
+|---|---|---|
+| `send()` trả future thay vì chờ broker | Producer gom bản ghi thành lô, một request mạng gửi nhiều bản ghi; chờ từng bản ghi thì thông lượng rất thấp | Lỗi phía broker chỉ có trong future; bỏ qua future là mất lỗi |
+| Producer chờ metadata tối đa `max.block.ms` | Không có metadata thì không biết gửi tới broker nào | `send()` "bất đồng bộ" có thể chặn 60 giây |
+| `DefaultErrorHandler` thử lại tại chỗ rồi bỏ qua | Một message độc không được chặn cả partition mãi mãi | Không cấu hình dead letter thì message lỗi biến mất; retry lặp lại tác dụng phụ |
+| Container tự commit theo lô, không dùng auto-commit của Kafka | Chỉ commit sau khi listener xử lý xong | Sập giữa lô thì cả lô được giao lại: at-least-once |
+| Transaction database và broker tách rời | Hai hệ thống độc lập; commit hai pha (XA) đắt và ít broker hỗ trợ | Phải dùng outbox để database và message khớp nhau |
+| Outbox giao ít nhất một lần | Đánh dấu "đã gửi" là một ghi riêng, có thể không kịp xảy ra | Consumer phải idempotent |
+
+**Chọn nhanh:** cần báo cho bean trong cùng ứng dụng, mất tin khi sập cũng được, thì dùng sự kiện Spring. Cần báo cho service khác, hoặc không được mất tin, thì dùng broker kèm outbox. Cần nhiều service cùng hoàn thành một nghiệp vụ thì dùng saga, xây trên outbox và consumer idempotent.
+
+## 11. Bảng chẩn đoán
+
+<span id="production-checklist"></span>
+
+| Triệu chứng | Nguyên nhân hay gặp | Kiểm tra |
+|---|---|---|
+| Service khác nhận sự kiện của đơn hàng không có trong database | Dual write: `send()` trong transaction đã rollback | Tìm `send()` nằm trong method `@Transactional`; chuyển sang outbox |
+| Request web treo đúng khoảng 60 giây khi Kafka gặp sự cố | `send()` chặn chờ metadata, `max.block.ms` mặc định | Log có `TimeoutException`; giảm `max.block.ms` |
+| Message "biến mất", log có `ERROR` của `LoggingProducerListener` | Lỗi phía broker trong future, code không đọc future | Thêm `whenComplete` hoặc `get()` |
+| Bản ghi kế toán bị nhân đôi, nhân ba | Retry hoặc outbox giao lại, consumer không idempotent | Đếm theo ID sự kiện; thêm bảng `processed` |
+| Message lỗi không còn ở đâu, offset vẫn tăng | `DefaultErrorHandler` bỏ qua sau 10 lần | Cấu hình `DeadLetterPublishingRecoverer` |
+| Service mới triển khai không xử lý message cũ | `auto.offset.reset` mặc định `latest` | Đặt `earliest` cho group mới nếu cần đọc lại |
+| Tăng `concurrency` mà thông lượng không tăng | Số consumer vượt số partition | So `concurrency × số instance` với số partition |
+| Consumer bị chia lại partition liên tục | Xử lý một lô lâu hơn `max.poll.interval.ms`, hoặc backoff chặn quá lâu | Giảm `max.poll.records`, dùng `@RetryableTopic` |
+| RabbitMQ: một message chạy vòng hàng nghìn lần mỗi giây | Requeue mặc định khi listener ném exception | `default-requeue-rejected=false` + dead letter exchange |
+
+**Checklist trước khi lên production:** mọi `send()` có xử lý cả exception lẫn future; `max.block.ms` nhỏ hơn timeout của request; có dead letter topic hoặc queue và có người theo dõi nó; consumer idempotent theo ID sự kiện; không có `send()` nào trong transaction database (dùng outbox); `concurrency × số instance ≤ số partition`; bảng outbox có lịch dọn.
+
+## 12. Tự kiểm tra kiểu Feynman
+
+1. Giải thích cho đồng nghiệp mới vì sao `send()` trả về future mà vẫn có thể ném exception ngay tại chỗ gọi.
+2. Method `@Transactional` lưu đơn hàng, gửi sự kiện, rồi ném exception. Trong database và trên topic còn lại gì? Vì sao `@Transactional` không "thu hồi" được message?
+3. Outbox giải quyết vấn đề ở câu 2 thế nào, và vì sao nó vẫn có thể gửi một sự kiện hai lần?
+4. Topic có 4 partition, ứng dụng chạy 3 instance với `concurrency=2`. Bao nhiêu consumer làm việc, bao nhiêu ngồi không?
+5. Vì sao khóa chống trùng của consumer nên là ID sự kiện chứ không phải offset của Kafka?
+6. **Dự đoán (chưa chạy trong lab):** lab B14, ca retry, nhưng `ledger.record()` và lời gọi dịch vụ phía sau cùng nằm trong **một** transaction (thêm `@Transactional` lên method listener và bỏ transaction riêng của `record`). Bảng `ledger` có bao nhiêu dòng sau 3 lần chạy?
+7. **Phát biểu sai:** "Đặt `spring.kafka.producer.transaction-id-prefix` thì việc ghi database và gửi Kafka trong cùng method trở thành nguyên tử." Sửa lại cho đúng.
+8. **Đổi một dữ kiện (chưa chạy trong lab):** lab B14, ca outbox, chạy hai instance cùng poller, không có ShedLock. Consumer nhận bao nhiêu bản của sự kiện `ok-order`?
+
+**Sai câu nào thì đọc lại:** câu 1 → mục 3; câu 2, 7 → mục 6; câu 3, 8 → mục 7; câu 4 → mục 5; câu 5, 6 → mục 4.3.
+
+??? note "Đáp án"
+    1. Producer của Kafka kiểm một số lỗi ngay khi gọi (bản ghi quá lớn so với `max.request.size`, không lấy được metadata trong `max.block.ms`) và trả về future đã thất bại sẵn. `KafkaTemplate` thấy future đã xong thì gọi `get()` và ném `KafkaException`. Lỗi do broker trả lời thì đến sau, chỉ có trong future. Lab B14: bản ghi 2 MB ném ngay sau 3 ms; không có broker thì ném sau 3002 ms; topic giới hạn 1000 byte thì `send()` không ném gì, future thất bại sau 14 ms. (Đã đo.)
+    2. Database: 0 dòng, vì transaction rollback. Topic: 1 message, vì `send()` đưa bản ghi cho producer ngay và producer gửi đi không cần biết transaction database. `@Transactional` chỉ quản lý kết nối database. Lab B14: `order_rows=0`, `messages_received=1`. (Đã đo.)
+    3. Sự kiện được ghi vào bảng `outbox` trong cùng transaction nên rollback thì không có gì để gửi. Poller gửi rồi mới đánh dấu đã gửi; sập giữa hai việc đó thì lần quét sau gửi lại. Lab B14: transaction rollback thì 0 message; poller lỗi sau khi gửi thì consumer nhận 2 bản. (Đã đo.)
+    4. 3 × 2 = 6 consumer cho 4 partition: 4 consumer mỗi cái một partition, 2 consumer không có partition. (Suy luận từ quy tắc một partition một consumer trong group; lab B14 đo trường hợp 6 consumer, 3 partition.)
+    5. Bản sao do outbox gửi lại là một bản ghi mới trên topic, có offset mới. Chống trùng theo offset thì không nhận ra đó là cùng một sự kiện. ID sự kiện do người gửi đặt (ví dụ cột `id` của dòng outbox) giữ nguyên qua mọi lần gửi lại. (Suy luận từ cách outbox gửi lại.)
+    6. Suy luận, chưa đo: 1 dòng. Hai lần đầu, lời gọi phía sau ném exception làm cả transaction rollback, kể cả dòng `ledger` vừa chèn; chỉ lần thứ ba commit. Đổi lại, nếu "dịch vụ phía sau" là một hệ thống khác (gọi HTTP, gửi email) thì nó vẫn bị gọi 3 lần, vì rollback database không hoàn tác được lời gọi ra ngoài.
+    7. Transaction của Kafka chỉ bao các thao tác trên Kafka: các bản ghi gửi đi và offset của consumer. Database nằm ngoài. Không có cơ chế commit nguyên tử cả hai; muốn database và message khớp nhau thì dùng outbox. (Theo tài liệu Spring Kafka về transaction.)
+    8. Suy luận, chưa đo: thường là 2, có thể nhiều hơn. Cả hai poller cùng đọc thấy dòng chưa gửi trong khoảng 200 ms, cùng gửi, cùng đánh dấu. Lab B15 cho thấy hai instance không khóa đều chạy mỗi nhịp (10 lần chạy trong 5 giây); ShedLock đưa về 1 lần mỗi nhịp.
+
+**Sau khi đối chiếu:** nếu sai câu 2, 3 hoặc 6, hãy vẽ dòng thời gian của một đơn hàng: lúc nào database commit, lúc nào broker nhận bản ghi, lúc nào consumer xử lý. Đánh dấu chỗ máy có thể sập và hỏi: lúc đó database và topic khác nhau ở đâu?
+
+## 13. Thử trên máy
+
+```bash
+python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-<ngày>-r1 --only B14
 ```
 
-```yaml
-spring:
-  kafka:
-    bootstrap-servers: localhost:9092
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
-      acks: all                  # leader + all ISR acks
-      retries: 3
-      properties:
-        enable.idempotence: true        # chống duplicate do producer retry; chưa phải EOS pipeline
-        max.in.flight.requests.per.connection: 5
-        delivery.timeout.ms: 120000
-        linger.ms: 5                    # batch small messages
-        batch.size: 65536               # 64KB batch
-        compression.type: snappy
-    consumer:
-      group-id: my-service
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-      auto-offset-reset: earliest
-      enable-auto-commit: false        # container/ack mode quản lý offset
-      properties:
-        spring.json.trusted.packages: "org.example.events"
-        max.poll.records: 100
-        max.poll.interval.ms: 300000
-        session.timeout.ms: 30000
-        fetch.min.bytes: 1024
-        fetch.max.wait.ms: 500
-    listener:
-      ack-mode: MANUAL_IMMEDIATE       # commit after processing
-      concurrency: 3                   # 3 consumer threads
-      type: SINGLE                     # record listener mặc định
-```
+Lab không cần container Kafka: broker KRaft chạy nhúng trong JVM của lab (`EmbeddedKafkaKraftBroker` của `spring-kafka-test`). Kết quả chính (r6): `send()` ném ngay với bản ghi quá lớn, chặn 3002 ms khi không có broker, chỉ thất bại trong future với lỗi phía broker; dual write để lại 0 đơn và 1 message; outbox gửi 0 message cho transaction rollback và 2 bản khi poller lỗi sau khi gửi; retry nhân 3 dòng `ledger`, consumer idempotent giữ 1; `concurrency=6` trên 3 partition để 3 consumer ngồi không. Thử thêm: câu 6 và 8 ở mục 12.
 
-`acks=all` và idempotence *(chống ghi lặp do retry của producer)* tăng độ bền của lần publish, nhưng không tạo exactly-once cho side effect database/email. Kafka EOS *(Exactly-Once Semantics — xử lý đúng một lần trong Kafka)* cần transaction cho chuỗi consume–process–produce và consumer downstream đọc `read_committed`.
+!!! note "Boot 2.7 / 3.x khác gì"
+    - **Boot 2.7 (Spring Kafka 2.8.11):** `DefaultErrorHandler` đã thay `SeekToCurrentErrorHandler` (error handler mặc định của các bản trước 2.8, theo tài liệu Spring Kafka 2.8), cũng thử lại 10 lần; `KafkaTemplate.send()` trả `ListenableFuture` thay vì `CompletableFuture`; thêm thẳng thư viện `spring-kafka`, chưa có `spring-boot-starter-kafka`.
+    - **Boot 3.0–3.5 (Spring Kafka 3.x):** `send()` trả `CompletableFuture` (từ Spring Kafka 3.0); từ Spring Kafka 3.3 (Boot 3.4), topic dead letter mặc định đổi từ `.DLT` sang `-dlt`.
+    - **Boot 4 (Spring Kafka 4.x, Kafka client 4.x):** có `spring-boot-starter-kafka`; auto-configuration nằm trong module `spring-boot-kafka`; Kafka 4 chỉ chạy KRaft (không còn ZooKeeper). `EmbeddedKafkaKraftBroker` tự ghi địa chỉ broker vào thuộc tính hệ thống `spring.kafka.bootstrap-servers` (mã nguồn 4.2.1, dòng 118 và 267), nên test Spring Boot không cần ánh xạ thủ công như hướng dẫn cũ.
 
-`MANUAL_IMMEDIATE` commit khi gọi `acknowledge()` trên consumer thread; ack sai chỗ có thể bỏ qua record lỗi. `concurrency=3` chỉ tạo tối đa ba consumer thread hữu ích khi topic/group có đủ partition.
+## Học tiếp
 
-> 💡 **Giải thích dễ hiểu — idempotent producer là bưu cục chống dán cùng tem hai lần:**
-> Nó xử lý việc xe giao lại cùng kiện do mất xác nhận. Nếu người nhận đã trừ tiền rồi lại nhận kiện từ một lần xử lý khác, bưu cục không thể tự hoàn tác database; consumer vẫn cần idempotency.
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-### 1.2 Producer
-
-```java
-@Component
-public class OrderEventPublisher {
-
-    @Autowired
-    private KafkaTemplate<String, Object> kafkaTemplate;
-
-    // Simple send
-    public CompletableFuture<SendResult<String, Object>> sendOrderCreated(OrderCreatedEvent event) {
-        return kafkaTemplate.send("orders", event.getOrderId().toString(), event);
-    }
-
-    // Send with callback
-    public CompletableFuture<SendResult<String, Object>> sendWithCallback(
-            String topic, String key, Object payload) {
-
-        return kafkaTemplate.send(topic, key, payload)
-            .whenComplete((result, ex) -> {
-                if (ex != null) {
-                    log.error("Failed to send message to {}: {}", topic, ex.getMessage());
-                    // retry or dead-letter
-                } else {
-                    RecordMetadata metadata = result.getRecordMetadata();
-                    log.info("Sent to {}:{} offset={}",
-                        metadata.topic(), metadata.partition(), metadata.offset());
-                }
-            });
-    }
-
-    // Send with headers
-    public void sendWithHeaders(OrderEvent event) {
-        ProducerRecord<String, Object> record = new ProducerRecord<>(
-            "orders", null, event.getOrderId().toString(), event,
-            new RecordHeaders()
-                .add("eventType", event.getClass().getSimpleName().getBytes())
-                .add("correlationId", UUID.randomUUID().toString().getBytes())
-        );
-        kafkaTemplate.send(record);
-    }
-
-    // Kafka transaction: atomic across Kafka records/offsets, not with an arbitrary DB
-    @Transactional("kafkaTransactionManager")
-    public void sendTransactional(List<OrderEvent> events) {
-        events.forEach(e -> kafkaTemplate.send("orders", e.getOrderId().toString(), e));
-    }
-}
-```
-
-`KafkaTemplate.send()` bất đồng bộ; bỏ qua future có thể làm ứng dụng tưởng đã gửi dù broker trả lỗi sau đó. Kafka transaction cần producer transaction-id prefix/transaction manager được cấu hình và chỉ atomic trong tài nguyên Kafka; để phối hợp DB + broker, dùng Outbox hoặc chiến lược transaction được phân tích rõ failure window.
-
-### 1.3 Consumer
-
-```java
-@Component
-@Slf4j
-public class OrderEventConsumer {
-
-    // Single record
-    @KafkaListener(topics = "orders", groupId = "order-processor")
-    public void handleOrderCreated(
-            @Payload OrderCreatedEvent event,
-            @Header(KafkaHeaders.RECEIVED_PARTITION) int partition,
-            @Header(KafkaHeaders.OFFSET) long offset,
-            Acknowledgment ack) {
-
-        try {
-            processOrder(event);
-            ack.acknowledge();
-        } catch (RetryableException e) {
-            // Let DefaultErrorHandler apply retry/backoff.
-            throw e;
-        } catch (Exception e) {
-            log.error("Failed to process order {}", event.getOrderId(), e);
-            // Do NOT ack and swallow if you expect the error handler/DLT to run.
-            throw e instanceof RuntimeException re ? re : new RuntimeException(e);
-        }
-    }
-
-    // Batch consumer
-    @KafkaListener(topics = "orders", groupId = "order-batch",
-                   batch = "true")
-    public void handleBatch(
-            List<ConsumerRecord<String, OrderCreatedEvent>> records,
-            Acknowledgment ack) {
-
-        log.info("Processing batch of {}", records.size());
-        List<OrderCreatedEvent> events = records.stream()
-            .map(ConsumerRecord::value)
-            .collect(Collectors.toList());
-
-        orderService.processBatch(events);
-        ack.acknowledge(); // commit after entire batch
-    }
-
-    // Multiple topics / regex
-    @KafkaListener(topicPattern = "order-.*")
-    public void handleAllOrderTopics(ConsumerRecord<String, Object> record) { ... }
-
-    // Specific partitions
-    @KafkaListener(topicPartitions = {
-        @TopicPartition(topic = "orders", partitions = {"0", "1"}),
-        @TopicPartition(topic = "orders-priority", partitionOffsets =
-            @PartitionOffset(partition = "0", initialOffset = "0"))
-    })
-    public void handleSpecificPartitions(OrderCreatedEvent event) { ... }
-}
-```
-
-Listener chỉ nên ack sau khi business side effect đã thành công hoặc có idempotency/outbox bảo vệ. Nếu catch rồi `ack` và không throw, container coi record đã xử lý nên `DefaultErrorHandler` không thể publish DLT. `batch = "true"` ghi đè chế độ record của factory cho endpoint này. Batch listener cần chỉ ra record lỗi bằng `BatchListenerFailedException` nếu muốn recover từng record; nếu không, framework có thể retry cả batch.
-
-> 💡 **Giải thích dễ hiểu — ack là ký “đã nhận xong”:**
-> Ký vào phiếu rồi mới báo kiện hỏng khiến bưu cục bỏ hồ sơ khỏi hàng chờ và quầy DLT không bao giờ thấy nó. Hãy để error handler quyết định retry/cách ly, hoặc chỉ ký sau khi công việc đã hoàn tất an toàn.
-
-### 1.4 Error Handling & Dead Letter Topic
-
-```java
-@Configuration
-public class KafkaConsumerConfig {
-
-    @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, Object> kafkaListenerContainerFactory(
-            ConsumerFactory<String, Object> consumerFactory,
-            DefaultErrorHandler errorHandler) {
-
-        ConcurrentKafkaListenerContainerFactory<String, Object> factory =
-            new ConcurrentKafkaListenerContainerFactory<>();
-        factory.setConsumerFactory(consumerFactory);
-        factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
-        factory.setConcurrency(3);
-
-        factory.setCommonErrorHandler(errorHandler);
-
-        return factory;
-    }
-
-    // Exponential backoff retry
-    @Bean
-    public DefaultErrorHandler errorHandler(KafkaTemplate<String, Object> kafkaTemplate) {
-        ExponentialBackOffWithMaxRetries backOff = new ExponentialBackOffWithMaxRetries(5);
-        backOff.setInitialInterval(500L);
-        backOff.setMultiplier(2.0);
-        backOff.setMaxInterval(30_000L);
-
-        DefaultErrorHandler handler = new DefaultErrorHandler(
-            new DeadLetterPublishingRecoverer(kafkaTemplate,
-                (rec, ex) -> new TopicPartition(rec.topic() + ".DLT", rec.partition())),
-            backOff);
-
-        // Skip specific exceptions (don't retry)
-        handler.addNotRetryableExceptions(
-            InvalidMessageException.class,
-            DeserializationException.class
-        );
-
-        return handler;
-    }
-}
-
-// DLT Consumer
-@Component
-public class DltConsumer {
-
-    @KafkaListener(topics = "orders.DLT")
-    public void handleDlt(
-            ConsumerRecord<String, Object> record,
-            @Header(value = KafkaHeaders.DLT_EXCEPTION_CAUSE_FQCN, required = false)
-            String exceptionClass,
-            @Header(value = KafkaHeaders.DLT_EXCEPTION_MESSAGE, required = false)
-            String exceptionMessage) {
-
-        log.error("DLT message: topic={}, partition={}, offset={}, cause={}",
-            record.topic(), record.partition(), record.offset(), exceptionMessage);
-
-        // Store in DB for manual review / alerting
-        deadLetterService.store(record, exceptionClass, exceptionMessage);
-    }
-}
-```
-
-`ExponentialBackOffWithMaxRetries(5)` nghĩa là tối đa năm lần retry ngoài lần xử lý đầu. DLT resolver giữ nguyên partition, nên topic `.DLT` phải có ít nhất số partition tương ứng. Nếu publish DLT thất bại, recoverer phải fail để record còn được retry; không coi log DLT là thành công.
-
-Deserialization có thể lỗi trước khi listener nhận record. Dùng `ErrorHandlingDeserializer`/serializer phù hợp và kiểm tra header nếu muốn error handler đưa raw payload sang DLT. Không để retry dài bằng cách sleep vượt `max.poll.interval.ms`; cân nhắc container-pausing backoff hoặc non-blocking retry topic.
-
-### 1.5 Consumer Group Rebalancing & Partitioning
-
-```java
-// Custom partitioner
-public class OrderPartitioner implements Partitioner {
-
-    @Override
-    public int partition(String topic, Object key, byte[] keyBytes,
-                         Object value, byte[] valueBytes, Cluster cluster) {
-        int numPartitions = cluster.partitionCountForTopic(topic);
-        if (key instanceof String orderId) {
-            // Same orderId → same partition while partition count/algorithm stay unchanged
-            return Math.floorMod(orderId.hashCode(), numPartitions);
-        }
-        return 0;
-    }
-
-    @Override
-    public void close() {}
-    @Override
-    public void configure(Map<String, ?> configs) {}
-}
-
-// Consumer group offset management
-@Component
-public class KafkaOffsetManager {
-
-    @Autowired
-    private KafkaAdmin kafkaAdmin;
-
-    public void seekToBeginning(String groupId, String topic) {
-        try (AdminClient admin = AdminClient.create(kafkaAdmin.getConfigurationProperties())) {
-            ListConsumerGroupOffsetsResult offsets = admin.listConsumerGroupOffsets(groupId);
-            // Manage offset programmatically
-        }
-    }
-}
-```
-
-Ordering chỉ được đảm bảo trong một partition. Tăng partition hoặc đổi partitioner có thể chuyển cùng key sang partition mới, làm lịch sử cũ/mới không còn một total order. Method `seekToBeginning` minh họa phía trên chưa thực sự seek listener đang chạy; sửa offset bằng Admin API cần quy trình dừng/điều phối consumer group để tránh race.
-
-### 1.6 Kafka Streams (within Spring Boot)
-
-```java
-@Configuration
-@EnableKafkaStreams
-public class KafkaStreamsConfig {
-
-    @Bean(name = KafkaStreamsDefaultConfiguration.DEFAULT_STREAMS_CONFIG_BEAN_NAME)
-    public KafkaStreamsConfiguration streamsConfig() {
-        return new KafkaStreamsConfiguration(Map.of(
-            StreamsConfig.APPLICATION_ID_CONFIG, "order-aggregator",
-            StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092",
-            StreamsConfig.DEFAULT_KEY_SERDE_CLASS_CONFIG, Serdes.String().getClass(),
-            StreamsConfig.DEFAULT_VALUE_SERDE_CLASS_CONFIG, Serdes.String().getClass()
-        ));
-    }
-}
-
-@Component
-public class OrderAggregationTopology {
-
-    @Autowired
-    void buildPipeline(StreamsBuilder sb) {
-        KStream<String, OrderEvent> orders = sb.stream("orders",
-            Consumed.with(Serdes.String(), new JsonSerde<>(OrderEvent.class)));
-
-        // Aggregate order count per customer per minute
-        orders
-            .groupBy((key, event) -> event.getCustomerId().toString(),
-                Grouped.with(Serdes.String(), new JsonSerde<>(OrderEvent.class)))
-            .windowedBy(TimeWindows.ofSizeWithNoGrace(Duration.ofMinutes(1)))
-            .count(Materialized.as("order-count-store"))
-            .toStream()
-            .to("order-counts", Produced.with(
-                WindowedSerdes.timeWindowedSerdeFrom(String.class, 60_000),
-                Serdes.Long()
-            ));
-    }
-}
-```
-
-Kafka Streams giữ state local và changelog trong Kafka. `TimeWindows.ofSizeWithNoGrace` không nhận record đến muộn sau khi window đóng; chỉ dùng khi nghiệp vụ chấp nhận late event bị loại, nếu không hãy cấu hình grace và theo dõi state-store/changelog lag.
-
-> 💡 **Giải thích dễ hiểu — partition là làn đường, key là biển số xe:**
-> Cùng biển số đi cùng làn nên giữ thứ tự. Mở thêm làn hoặc đổi cách phân làn giữa chuyến có thể khiến xe cũ và xe mới của cùng khách nằm ở hai hàng khác nhau.
-
----
-
-<a id="2-spring-amqp-deep"></a>
-## How – 2. Spring AMQP Deep
-
-**AMQP (Advanced Message Queuing Protocol)** *(giao thức hàng đợi thông điệp)* trong phần này dùng RabbitMQ. Exchange *(bộ định tuyến)* nhận message, routing key chọn binding *(quy tắc nối)* và queue giữ message cho competing consumer.
-
-### 2.1 Full Configuration
-
-```yaml
-spring:
-  rabbitmq:
-    publisher-confirm-type: correlated
-    publisher-returns: true
-```
-
-```java
-@Configuration
-public class RabbitConfig {
-
-    @Bean
-    public TopicExchange orderExchange() {
-        return ExchangeBuilder.topicExchange("order.exchange").durable(true).build();
-    }
-
-    @Bean
-    public TopicExchange dlxExchange() {
-        return ExchangeBuilder.topicExchange("order.dlx").durable(true).build();
-    }
-
-    @Bean
-    public Queue orderQueue() {
-        return QueueBuilder.durable("order.queue")
-            .withArgument("x-dead-letter-exchange", "order.dlx")
-            .withArgument("x-dead-letter-routing-key", "order.dead")
-            .withArgument("x-message-ttl", 300_000)  // 5 minutes
-            .quorum()  // Quorum queue
-            .build();
-    }
-
-    @Bean
-    public Queue deadLetterQueue() {
-        return QueueBuilder.durable("order.dlq").build();
-    }
-
-    @Bean
-    public Binding orderBinding() {
-        return BindingBuilder.bind(orderQueue())
-            .to(orderExchange())
-            .with("order.#");
-    }
-
-    @Bean
-    public Binding dlqBinding() {
-        return BindingBuilder.bind(deadLetterQueue())
-            .to(dlxExchange())
-            .with("order.dead");
-    }
-
-    // Message converter — JSON
-    @Bean
-    public MessageConverter jsonMessageConverter() {
-        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
-        return new Jackson2JsonMessageConverter(mapper);
-    }
-
-    @Bean
-    public RabbitTemplate rabbitTemplate(ConnectionFactory cf) {
-        RabbitTemplate template = new RabbitTemplate(cf);
-        template.setMessageConverter(jsonMessageConverter());
-        template.setConfirmCallback((correlationData, ack, cause) -> {
-            if (!ack) {
-                log.error("Message nacked: {}, cause={}",
-                    correlationData != null ? correlationData.getId() : "unknown", cause);
-            }
-        });
-        template.setReturnsCallback(returned -> {
-            log.error("Message returned: replyCode={}, replyText={}, exchange={}, routingKey={}",
-                returned.getReplyCode(), returned.getReplyText(),
-                returned.getExchange(), returned.getRoutingKey());
-        });
-        template.setMandatory(true); // trigger returns callback
-        return template;
-    }
-
-    @Bean
-    public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
-            ConnectionFactory cf) {
-        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
-        factory.setConnectionFactory(cf);
-        factory.setMessageConverter(jsonMessageConverter());
-        factory.setAcknowledgeMode(AcknowledgeMode.MANUAL);
-        factory.setPrefetchCount(10);
-        factory.setConcurrentConsumers(3);
-        factory.setMaxConcurrentConsumers(10);
-        factory.setDefaultRequeueRejected(false);  // don't requeue on rejection
-        return factory;
-    }
-}
-```
-
-Để callback confirm/return hoạt động, connection factory phải bật publisher confirm kiểu `correlated` và publisher returns (ví dụ các property Spring Boot tương ứng). Confirm chỉ chứng minh broker nhận publish ở mức exchange; return báo message mandatory không route được. Cả hai không chứng minh consumer đã xử lý.
-
-TTL `x-message-ttl` trên `order.queue` làm message quá hạn bị dead-letter sau năm phút; nó không tự tạo lịch retry. Tách retry queue/delay policy khỏi main queue nếu không muốn message hợp lệ hết hạn chỉ vì backlog.
-
-> 💡 **Giải thích dễ hiểu — RabbitMQ là bưu cục có quầy phân loại:**
-> Confirm là dấu “bưu cục đã nhận kiện”, return là “không tìm thấy tuyến giao”. Chưa dấu nào chứng minh người nhận cuối đã mở và xử lý kiện.
-
-### 2.2 Consumer Patterns
-
-```java
-@Component
-@Slf4j
-@RequiredArgsConstructor
-public class OrderConsumer {
-
-    private final RabbitTemplate rabbitTemplate;
-
-    // Basic with manual ack
-    @RabbitListener(queues = "order.queue")
-    public void handleOrder(
-            @Payload OrderCreatedEvent event,
-            @Headers Map<String, Object> headers,
-            Channel channel,
-            @Header(AmqpHeaders.DELIVERY_TAG) long tag) throws IOException {
-
-        try {
-            orderService.process(event);
-            channel.basicAck(tag, false);
-        } catch (RetryableException e) {
-            channel.basicNack(tag, false, true);  // requeue
-        } catch (Exception e) {
-            log.error("Processing failed for order {}", event.getOrderId(), e);
-            channel.basicNack(tag, false, false); // send to DLX
-        }
-    }
-
-    // Retry with x-retry-count header
-    @RabbitListener(queues = "order.queue")
-    public void handleWithRetry(
-            @Payload OrderCreatedEvent event,
-            @Header(value = "x-retry-count", defaultValue = "0") int retryCount,
-            Channel channel,
-            @Header(AmqpHeaders.DELIVERY_TAG) long tag) throws Exception {
-
-        try {
-            orderService.process(event);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            if (retryCount < 3) {
-                CorrelationData cd = new CorrelationData(UUID.randomUUID().toString());
-                rabbitTemplate.convertAndSend("order.exchange", "order.created",
-                    event, msg -> {
-                        msg.getMessageProperties().getHeaders()
-                           .put("x-retry-count", retryCount + 1);
-                        return msg;
-                    }, cd);
-                CorrelationData.Confirm confirm =
-                    cd.getFuture().get(5, TimeUnit.SECONDS);
-                if (!confirm.isAck() || cd.getReturned() != null) {
-                    throw new AmqpException("Retry publish was nacked or returned");
-                }
-            } else {
-                CorrelationData cd = new CorrelationData(UUID.randomUUID().toString());
-                rabbitTemplate.convertAndSend("order.dlx", "order.dead", event, cd);
-                CorrelationData.Confirm confirm =
-                    cd.getFuture().get(5, TimeUnit.SECONDS);
-                if (!confirm.isAck() || cd.getReturned() != null) {
-                    throw new AmqpException("DLQ publish was nacked or returned");
-                }
-            }
-            channel.basicAck(tag, false); // ack original only after replacement is confirmed
-        }
-    }
-
-    // Batch consumer
-    @RabbitListener(queues = "order.queue",
-                    containerFactory = "batchContainerFactory")
-    public void handleBatch(
-            List<OrderCreatedEvent> events,
-            Channel channel,
-            @Header(AmqpHeaders.DELIVERY_TAG) long tag) throws IOException {
-
-        log.info("Processing batch of {}", events.size());
-        events.forEach(orderService::process);
-        channel.basicAck(tag, true); // ack all in batch
-    }
-
-    // Route PRIORITY messages to a dedicated queue through exchange/binding rules.
-    // @RabbitListener does not have an EventListener-style condition attribute.
-    @RabbitListener(queues = "order.priority.queue")
-    public void handlePriorityOrder(OrderCreatedEvent event) { ... }
-}
-```
-
-Các listener trên cùng `order.queue` trong ví dụ là các phương án thay thế, không phải fan-out: nếu bật đồng thời, chúng cạnh tranh và mỗi message chỉ tới một consumer. Muốn nhiều nghiệp vụ cùng nhận, tạo queue riêng và bind cùng exchange.
-
-`basicNack(..., requeue=true)` không có giới hạn có thể tạo poison-message hot loop. Republish retry phải confirm message thay thế trước khi ack bản gốc; nếu cần quy trình hoàn chỉnh, dùng Spring Retry/container advice hoặc retry queue + DLX thay vì tự ghép rời rạc.
-
-Trong batch listener, `basicAck(tag, true)` xác nhận mọi delivery tag chưa ack đến `tag` trên cùng channel, không chỉ những phần tử nhìn thấy trong `List`. Chỉ dùng khi container bảo đảm batch/channel boundary phù hợp; nếu một phần tử lỗi, cần xác định rõ cả batch được retry, tách record lỗi hay để container quản lý ack.
-
-### 2.3 Publisher Confirms Deep
-
-```java
-@Service
-public class OrderPublisher {
-
-    @Autowired
-    private RabbitTemplate rabbitTemplate;
-
-    // Synchronous confirm (blocks)
-    public boolean sendWithConfirm(String exchange, String routingKey, Object payload) {
-        CorrelationData correlationData = new CorrelationData(UUID.randomUUID().toString());
-        rabbitTemplate.convertAndSend(exchange, routingKey, payload, correlationData);
-
-        try {
-            CorrelationData.Confirm confirm = correlationData.getFuture().get(5, TimeUnit.SECONDS);
-            return confirm.isAck() && correlationData.getReturned() == null;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.error("Interrupted while waiting for confirm {}", correlationData.getId(), e);
-            return false;
-        } catch (ExecutionException | TimeoutException e) {
-            log.error("Confirm failed for message {}", correlationData.getId(), e);
-            return false;
-        }
-    }
-
-    // Async confirm
-    public void sendAsync(OrderCreatedEvent event) {
-        CorrelationData cd = new CorrelationData(event.getOrderId().toString());
-        cd.getFuture().whenComplete((confirm, ex) -> {
-            if (ex != null) {
-                log.error("Confirm failed for {}", event.getOrderId(), ex);
-            } else {
-                if (confirm.isAck() && cd.getReturned() == null) {
-                    log.debug("Message {} confirmed", event.getOrderId());
-                } else {
-                    log.error("Message {} nacked/returned: {}",
-                        event.getOrderId(), confirm.getReason());
-                    // retry / store for retry
-                }
-            }
-        });
-
-        rabbitTemplate.convertAndSend("order.exchange", "order.created", event, cd);
-    }
-}
-```
-
-Synchronous `get()` dễ làm nghẽn request/consumer thread; async confirm cần lưu correlation với trạng thái publish để có thể retry sau crash. Ack publisher là xác nhận của broker, không phải exactly-once và không thay thế Outbox cho DB + RabbitMQ.
-
----
-
-<a id="3-eventlistener--transactionaleventlistener"></a>
-## How/Components – 3. `@EventListener` & `@TransactionalEventListener`
-
-### 3.1 Application Events
-
-Application event *(sự kiện nội bộ ứng dụng)* dùng `ApplicationEventPublisher`; POJO/record đều có thể là payload. Mặc định multicaster gọi listener đồng bộ trên thread của publisher, nên exception/latency của listener có thể ảnh hưởng transaction gọi.
-
-```java
-// Custom event
-public record OrderPlacedEvent(Long orderId, Long customerId, BigDecimal total) {}
-
-// Publisher
-@Service
-public class OrderService {
-
-    @Autowired
-    private ApplicationEventPublisher eventPublisher;
-
-    @Transactional
-    public Order placeOrder(CreateOrderRequest req) {
-        Order order = orderRepository.save(Order.from(req));
-
-        // Publish event — by default synchronous within same thread
-        eventPublisher.publishEvent(new OrderPlacedEvent(
-            order.getId(), req.getCustomerId(), order.getTotal()
-        ));
-
-        return order;
-    }
-}
-```
-
-Event nên là snapshot bất biến chứa ID/dữ liệu cần thiết, không truyền JPA entity lazy sang async listener. Application event chỉ sống trong process; restart không replay lại event đã mất.
-
-### 3.2 @EventListener Variants
-
-```java
-@Component
-public class OrderEventHandlers {
-
-    // Basic — runs synchronously in publisher's thread/transaction
-    @EventListener
-    public void onOrderPlaced(OrderPlacedEvent event) {
-        emailService.sendConfirmation(event.customerId(), event.orderId());
-    }
-
-    // Async — different thread, no transaction
-    @Async
-    @EventListener
-    public void onOrderPlacedAsync(OrderPlacedEvent event) {
-        analyticsService.track("ORDER_PLACED", event);
-    }
-
-    // Conditional
-    @EventListener(condition = "#event.total > 1000")
-    public void onHighValueOrder(OrderPlacedEvent event) {
-        notificationService.alertVip(event.customerId());
-    }
-
-    // Multiple event types
-    @EventListener({OrderPlacedEvent.class, OrderUpdatedEvent.class})
-    public void onOrderChange(Object event) {
-        cacheService.evict("order-list");
-    }
-
-    // Return value → publishes another event
-    @EventListener
-    public OrderConfirmedEvent processAndConfirm(OrderPlacedEvent event) {
-        inventoryService.reserve(event.orderId());
-        return new OrderConfirmedEvent(event.orderId());
-    }
-}
-```
-
-Listener đồng bộ trả object sẽ publish object đó thành event tiếp theo. `@Async` cần `@EnableAsync` và executor có giới hạn; async listener không thể publish event tiếp theo bằng return value mà phải gọi `ApplicationEventPublisher`. Return-value publication không được dùng như chuỗi bảo đảm bền vững.
-
-> 💡 **Giải thích dễ hiểu — ApplicationEvent là chuông nội bộ:**
-> Chuông giúp các phòng không gọi trực tiếp nhau, nhưng nếu tòa nhà mất điện thì tiếng chuông không được lưu để phát lại. Công việc không được phép mất phải ghi vào Outbox hoặc broker.
-
-### 3.3 @TransactionalEventListener — Key Mechanics
-
-```java
-@Component
-@Slf4j
-public class TransactionalOrderEventHandler {
-
-    // AFTER_COMMIT: fires only if transaction commits successfully
-    // Default phase — most common usage
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onOrderCommitted(OrderPlacedEvent event) {
-        // DB đã commit, nhưng external calls vẫn có thể fail hoặc mất nếu process crash.
-        emailService.sendOrderConfirmation(event.orderId());
-        inventoryService.reserveStock(event.orderId());
-    }
-
-    // AFTER_ROLLBACK: audit / compensate
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK)
-    public void onOrderRollback(OrderPlacedEvent event) {
-        auditService.logRollback(event.orderId());
-    }
-
-    // BEFORE_COMMIT: still in transaction — can do DB ops
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void beforeCommit(OrderPlacedEvent event) {
-        // This runs inside original transaction
-        auditLogRepository.save(new AuditLog("ORDER_CREATED", event.orderId()));
-    }
-
-    // AFTER_COMPLETION: after commit OR rollback (cleanup)
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION)
-    public void cleanup(OrderPlacedEvent event) {
-        cache.evict("pending-orders");
-    }
-}
-```
-
-Nếu không có transaction đang chạy, `@TransactionalEventListener` mặc định không được gọi; chỉ bật `fallbackExecution=true` khi chấp nhận semantics đó. Sau `AFTER_COMMIT`, resource transaction có thể còn accessible nhưng write mới sẽ không tự commit vào transaction đã kết thúc; dùng `REQUIRES_NEW` khi cần DB transaction mới.
-
-`AFTER_COMMIT` ngăn side effect chạy trước DB commit nhưng không đảm bảo delivery: crash giữa DB commit và email/broker publish vẫn làm mất việc. Outbox hoặc event publication registry bền vững giải quyết failure window này. Với reactive transaction, context nằm trong Reactor context và phải được truyền theo cơ chế Spring hỗ trợ.
-
-**Critical: @TransactionalEventListener with @Async:**
-
-```java
-// AFTER_COMMIT: mở transaction mới nếu async handler cần DB write
-
-@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-@Async
-@Transactional(propagation = Propagation.REQUIRES_NEW)  // open new tx
-public void handleAfterCommitWithDb(OrderPlacedEvent event) {
-    // Now we can safely query/update DB in new transaction
-    Order order = orderRepository.findById(event.orderId()).orElseThrow();
-    order.setEmailSent(true);
-    orderRepository.save(order);
-}
-```
-
-Kết hợp `@Async` và `REQUIRES_NEW` tạo transaction ở thread executor, nhưng task vẫn nằm trong memory và có thể mất khi process chết. Tách handler sang bean riêng giúp proxy boundary rõ ràng; không coi mẫu này là Outbox.
-
-> 💡 **Giải thích dễ hiểu — AFTER_COMMIT là đợi hóa đơn đóng dấu rồi mới gọi điện:**
-> Nó tránh gọi trước khi đơn hàng chắc chắn tồn tại. Nhưng điện thoại có thể mất sóng ngay sau khi đóng dấu; muốn ca sau gọi tiếp phải có phiếu Outbox lưu trong sổ.
-
-### 3.4 Ordered Event Handlers
-
-```java
-@Component
-@Order(1)
-public class FirstHandler {
-    @EventListener
-    public void handle(OrderPlacedEvent e) { /* runs first */ }
-}
-
-@Component
-@Order(2)
-public class SecondHandler {
-    @EventListener
-    public void handle(OrderPlacedEvent e) { /* runs second */ }
-}
-```
-
-`@Order` chỉ hữu ích cho listener đồng bộ trong cùng multicaster; async execution không cung cấp thứ tự hoàn tất. Nếu correctness phụ thuộc handler A luôn xong trước B, hãy mô hình hóa một workflow rõ ràng thay vì dựa vào annotation order.
-
----
-
-<a id="4-saga-pattern"></a>
-## How/Components – 4. Saga Pattern *(chuỗi giao dịch phân tán có hành động bù)*
-
-### 4.1 Choreography Saga
-
-```
-Order Service → publishes OrderCreated
-  ↓
-Payment Service → listens, processes payment → publishes PaymentProcessed (or PaymentFailed)
-  ↓
-Inventory Service → listens PaymentProcessed → reserves stock → publishes StockReserved (or StockFailed)
-  ↓
-Shipping Service → listens StockReserved → creates shipment → publishes ShipmentCreated
-```
-
-```java
-// Order Service
-@Service
-public class OrderService {
-
-    @Transactional
-    public Order createOrder(CreateOrderRequest req) {
-        Order order = Order.builder()
-            .customerId(req.getCustomerId())
-            .items(req.getItems())
-            .status(OrderStatus.PENDING)
-            .build();
-        order = orderRepository.save(order);
-
-        // Cross-service event must be externalized durably; local ApplicationEvent is insufficient.
-        outboxService.saveEvent("Order", order.getId().toString(), "order.created.v1",
-            new OrderCreatedEvent(
-                order.getId(), req.getCustomerId(), order.getTotal(), req.getItems()
-            ));
-        return order;
-    }
-
-    // PaymentFailed comes from Kafka, not from local ApplicationEventPublisher.
-    @KafkaListener(topics = "payment-events", groupId = "order-saga")
-    @Transactional
-    public void onPaymentFailed(PaymentFailedEvent event) {
-        orderRepository.findById(event.getOrderId()).ifPresent(order -> {
-            order.setStatus(OrderStatus.PAYMENT_FAILED);
-            orderRepository.save(order);
-        });
-    }
-}
-
-// Payment Service
-@Component
-public class PaymentSagaHandler {
-
-    @KafkaListener(topics = "order-events", groupId = "payment-saga")
-    public void handleOrderCreated(OrderCreatedEvent event) {
-        try {
-            Payment payment = paymentService.charge(event.customerId(), event.total());
-            kafkaTemplate.send("payment-events",
-                new PaymentProcessedEvent(event.orderId(), payment.getId()));
-        } catch (PaymentException e) {
-            kafkaTemplate.send("payment-events",
-                new PaymentFailedEvent(event.orderId(), e.getMessage()));
-        }
-    }
-
-    // Compensating
-    @KafkaListener(topics = "inventory-events", groupId = "payment-saga")
-    public void handleStockFailed(StockFailedEvent event) {
-        paymentService.refund(event.getOrderId());
-        kafkaTemplate.send("payment-events", new PaymentRefundedEvent(event.getOrderId()));
-    }
-}
-```
-
-Choreography *(các service tự phản ứng với event)* giảm điểm điều phối trung tâm nhưng luồng khó quan sát khi nhiều bước. Mỗi handler phải idempotent theo `eventId`/business operation, chịu duplicate và không giả định event từ topic khác có global order. Payment charge/refund cần idempotency key để retry không thu/hoàn tiền hai lần.
-
-Trong ví dụ Payment Service, `charge()` và `kafkaTemplate.send()` vẫn là dual write. Production nên lưu kết quả payment + Outbox trong cùng local transaction hoặc có state machine/reconciliation; chỉ gọi `send()` không đảm bảo event đã được broker nhận.
-
-> 💡 **Giải thích dễ hiểu — Saga là chuyến tour nhiều nhà cung cấp:**
-> Không có nút rollback đưa mọi thứ quay về quá khứ. Nếu khách sạn thất bại sau khi đã mua vé, hệ thống phải phát lệnh hoàn vé; lệnh bù cũng có thể lỗi và cần mã để thử lại an toàn.
-
-### 4.2 Orchestration Saga (Saga Orchestrator)
-
-```java
-// Saga state
-@Entity
-public class OrderSaga {
-    @Id
-    private Long orderId;
-
-    @Enumerated(EnumType.STRING)
-    private SagaState state;
-
-    private String paymentId;
-    private String reservationId;
-    private int retryCount;
-
-    public enum SagaState {
-        STARTED,
-        PAYMENT_PENDING, PAYMENT_DONE, PAYMENT_FAILED,
-        STOCK_PENDING, STOCK_RESERVED, STOCK_FAILED,
-        SHIPPING_PENDING, COMPLETED,
-        COMPENSATING, FAILED
-    }
-}
-
-// Saga orchestrator
-@Service
-@Slf4j
-public class OrderSagaOrchestrator {
-
-    @Autowired private OrderSagaRepository sagaRepo;
-    @Autowired private KafkaTemplate<String, Object> kafka;
-
-    @Transactional
-    public void startSaga(Order order) {
-        OrderSaga saga = new OrderSaga(order.getId(), SagaState.STARTED);
-        sagaRepo.save(saga);
-
-        // Step 1: Request payment
-        kafka.send("payment-commands", new ProcessPaymentCommand(
-            order.getId(), order.getCustomerId(), order.getTotal()
-        ));
-        saga.setState(SagaState.PAYMENT_PENDING);
-        sagaRepo.save(saga);
-    }
-
-    @KafkaListener(topics = "saga-replies", groupId = "saga-orchestrator")
-    @Transactional
-    public void handleReply(SagaReply reply) {
-        OrderSaga saga = sagaRepo.findById(reply.getOrderId()).orElseThrow();
-
-        switch (saga.getState()) {
-            case PAYMENT_PENDING -> handlePaymentReply(saga, reply);
-            case STOCK_PENDING -> handleStockReply(saga, reply);
-            case SHIPPING_PENDING -> handleShippingReply(saga, reply);
-            default -> log.warn("Unexpected reply in state {}", saga.getState());
-        }
-    }
-
-    private void handlePaymentReply(OrderSaga saga, SagaReply reply) {
-        if (reply.isSuccess()) {
-            saga.setPaymentId(reply.getResourceId());
-            saga.setState(SagaState.STOCK_PENDING);
-            sagaRepo.save(saga);
-
-            // Step 2: Reserve stock
-            kafka.send("inventory-commands", new ReserveStockCommand(
-                saga.getOrderId(), reply.getItems()
-            ));
-        } else {
-            // Compensate
-            saga.setState(SagaState.FAILED);
-            sagaRepo.save(saga);
-            kafka.send("order-events", new OrderFailedEvent(saga.getOrderId(), "Payment failed"));
-        }
-    }
-
-    private void handleStockReply(OrderSaga saga, SagaReply reply) {
-        if (reply.isSuccess()) {
-            saga.setReservationId(reply.getResourceId());
-            saga.setState(SagaState.SHIPPING_PENDING);
-            sagaRepo.save(saga);
-
-            kafka.send("shipping-commands", new CreateShipmentCommand(saga.getOrderId()));
-        } else {
-            // Compensate: refund payment
-            saga.setState(SagaState.COMPENSATING);
-            sagaRepo.save(saga);
-            kafka.send("payment-commands", new RefundPaymentCommand(
-                saga.getOrderId(), saga.getPaymentId()
-            ));
-        }
-    }
-
-    private void handleShippingReply(OrderSaga saga, SagaReply reply) {
-        if (reply.isSuccess()) {
-            saga.setState(SagaState.COMPLETED);
-            sagaRepo.save(saga);
-            kafka.send("order-events", new OrderCompletedEvent(saga.getOrderId()));
-        } else {
-            // Compensate: refund + release stock
-            saga.setState(SagaState.COMPENSATING);
-            sagaRepo.save(saga);
-            kafka.send("inventory-commands", new ReleaseStockCommand(saga.getReservationId()));
-            kafka.send("payment-commands", new RefundPaymentCommand(saga.getOrderId(), saga.getPaymentId()));
-        }
-    }
-}
-```
-
-Orchestration *(một bộ điều phối giữ state Saga)* dễ nhìn timeout/trạng thái hơn nhưng orchestrator trở thành thành phần quan trọng phải scale và phục hồi. Các cặp `sagaRepo.save()` + `kafka.send()` trong snippet chỉ là mô hình khái niệm và vẫn có dual-write window; production nên ghi command vào Outbox cùng state transition.
-
-Orchestrator cần optimistic locking/version, event ID, kiểm tra transition hợp lệ, timeout cho bước không trả lời và inbox/dedup. Reply trùng hoặc đến muộn không được làm Saga đã `COMPLETED` quay ngược về state cũ; compensation thất bại phải có retry/cảnh báo/reconciliation.
-
----
-
-<a id="5-outbox-pattern"></a>
-## How/Components – 5. Transactional Outbox *(hộp thư đi trong cùng DB transaction)*
-
-### 5.1 Problem & Solution
-
-```
-Problem: Service updates DB + publishes Kafka/RabbitMQ in same request.
-Risk: DB commits but broker publish fails → lost event.
-     Or: Broker publishes but DB rolls back → ghost event.
-
-Solution: Transactional Outbox
-- Write event to outbox table in SAME transaction as business data
-- Background process reads outbox and publishes to broker
-- Mark as published only after broker confirms (duplicates vẫn có thể xảy ra)
-```
-
-Outbox loại bỏ tình huống business row commit mà không có bản ghi event. Nó cung cấp at-least-once khi relay retry: crash sau broker confirm nhưng trước khi đánh dấu `PUBLISHED` sẽ phát lại event, nên consumer phải idempotent.
-
-> 💡 **Giải thích dễ hiểu — Outbox là sổ phiếu gửi cạnh sổ bán hàng:**
-> Đơn hàng và phiếu giao được ghi trong cùng lần đóng sổ nên không quên phiếu. Nhân viên có thể gửi lại nếu mất điện trước khi gạch “đã gửi”; người nhận dùng `eventId` để nhận ra bản trùng.
-
-### 5.2 Outbox Table
-
-```sql
-CREATE TABLE outbox_events (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    aggregate_type  VARCHAR(100) NOT NULL,
-    aggregate_id    VARCHAR(100) NOT NULL,
-    event_type      VARCHAR(200) NOT NULL,
-    event_version   INT          NOT NULL DEFAULT 1,
-    payload         JSONB        NOT NULL,
-    created_at      TIMESTAMP    NOT NULL DEFAULT NOW(),
-    published_at    TIMESTAMP,
-    status          VARCHAR(20)  NOT NULL DEFAULT 'PENDING',
-    retry_count     INT          NOT NULL DEFAULT 0,
-    error_message   TEXT
-);
-
-CREATE INDEX idx_outbox_status_created ON outbox_events(status, created_at)
-    WHERE status = 'PENDING';
-```
-
-`event_type` nên là contract name ổn định, không phụ thuộc Java FQCN có thể đổi khi refactor. Payload cần schema/version và chính sách chứa PII. Với nhiều publisher instance, cần cơ chế claim/lease hoặc `FOR UPDATE SKIP LOCKED` để tránh cùng chọn một hàng.
-
-### 5.3 Implementation
-
-```java
-// Outbox entity
-@Entity
-@Table(name = "outbox_events")
-public class OutboxEvent {
-    @Id
-    private UUID id = UUID.randomUUID();
-    private String aggregateType;
-    private String aggregateId;
-    private String eventType;
-    private int eventVersion = 1;
-
-    @Column(columnDefinition = "jsonb")
-    private String payload;
-
-    private LocalDateTime createdAt = LocalDateTime.now();
-    private LocalDateTime publishedAt;
-
-    @Enumerated(EnumType.STRING)
-    private OutboxStatus status = OutboxStatus.PENDING;
-
-    private int retryCount = 0;
-    private String errorMessage;
-
-    public enum OutboxStatus { PENDING, PUBLISHED, FAILED }
-}
-
-// Outbox service helper
-@Service
-public class OutboxService {
-
-    @Autowired
-    private ObjectMapper objectMapper;
-    @Autowired
-    private OutboxEventRepository outboxRepository;
-
-    public void saveEvent(
-            String aggregateType, String aggregateId, String eventType, Object event) {
-        try {
-            OutboxEvent outbox = new OutboxEvent();
-            outbox.setAggregateType(aggregateType);
-            outbox.setAggregateId(aggregateId);
-            outbox.setEventType(eventType);
-            outbox.setPayload(objectMapper.writeValueAsString(event));
-            outboxRepository.save(outbox);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Cannot serialize event", e);
-        }
-    }
-}
-
-// Business service — atomic write
-@Service
-public class OrderService {
-
-    @Autowired private OrderRepository orderRepository;
-    @Autowired private OutboxService outboxService;
-
-    @Transactional  // Both order + outbox in SAME transaction
-    public Order placeOrder(CreateOrderRequest req) {
-        Order order = orderRepository.save(Order.from(req));
-
-        // Write to outbox in same transaction — atomic
-        outboxService.saveEvent("Order", order.getId().toString(), "order.created.v1",
-            new OrderCreatedEvent(order.getId(), req.getCustomerId(), order.getTotal()));
-
-        return order;
-    }
-}
-
-// Outbox publisher — polling approach
-@Component
-@Slf4j
-public class OutboxPublisher {
-
-    @Autowired private OutboxEventRepository outboxRepository;
-    @Autowired private KafkaTemplate<String, String> kafkaTemplate;
-    @Autowired private ObjectMapper objectMapper;
-
-    @Scheduled(fixedDelay = 1000)  // Poll every 1 second
-    @Transactional
-    public void publishPendingEvents() {
-        List<OutboxEvent> pending = outboxRepository
-            .findTop100ByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING);
-
-        for (OutboxEvent event : pending) {
-            try {
-                String topic = resolveTopicName(event.getEventType());
-                ProducerRecord<String, String> record = new ProducerRecord<>(
-                    topic, event.getAggregateId(), event.getPayload());
-                record.headers()
-                    .add("eventId", event.getId().toString().getBytes(StandardCharsets.UTF_8))
-                    .add("eventType", event.getEventType().getBytes(StandardCharsets.UTF_8))
-                    .add("eventVersion",
-                        Integer.toString(event.getEventVersion()).getBytes(StandardCharsets.UTF_8));
-
-                kafkaTemplate.send(record)
-                    .get(5, TimeUnit.SECONDS); // sync wait
-
-                event.setStatus(OutboxStatus.PUBLISHED);
-                event.setPublishedAt(LocalDateTime.now());
-                outboxRepository.save(event);
-
-            } catch (Exception e) {
-                log.error("Failed to publish outbox event {}: {}", event.getId(), e.getMessage());
-                event.setRetryCount(event.getRetryCount() + 1);
-                event.setErrorMessage(e.getMessage());
-                if (event.getRetryCount() >= 5) {
-                    event.setStatus(OutboxStatus.FAILED);
-                }
-                outboxRepository.save(event);
-            }
-        }
-    }
-
-    private String resolveTopicName(String eventType) {
-        return switch (eventType) {
-            case "order.created.v1" -> "order-events";
-            default -> throw new IllegalArgumentException("Unknown event type: " + eventType);
-        };
-    }
-}
-```
-
-Publisher đang giữ DB transaction trong lúc chờ Kafka tối đa năm giây, làm lock/connection sống lâu. Production thường claim batch ngắn, publish ngoài transaction claim rồi cập nhật kết quả bằng transaction khác, hoặc dùng CDC; mỗi lựa chọn vẫn phải xử lý lease hết hạn, duplicate và ordering.
-
-Failure window quan trọng: broker đã confirm nhưng process chết trước DB commit `PUBLISHED` → record được gửi lại. Vì vậy `event.id` phải đi theo message, consumer dùng inbox/dedup, và cleanup/retention Outbox chỉ xóa sau khoảng replay/audit đã định.
-
-### 5.4 Debezium CDC Approach (Production)
-
-```jsonc
-// Better than polling: Debezium reads Postgres WAL (change data capture)
-// config/debezium-connector.json
-{
-  "name": "outbox-connector",
-  "config": {
-    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
-    "database.hostname": "localhost",
-    "database.port": "5432",
-    "database.user": "debezium",
-    "database.password": "${file:/opt/secrets/db.properties:password}",
-    "database.dbname": "mydb",
-    "topic.prefix": "orders-db",
-    "slot.name": "orders_outbox_slot",
-    "table.include.list": "public.outbox_events",
-    "transforms": "outbox",
-    "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
-    "transforms.outbox.table.field.event.id": "id",
-    "transforms.outbox.table.field.event.key": "aggregate_id",
-    "transforms.outbox.table.field.event.type": "event_type",
-    "transforms.outbox.table.field.event.payload": "payload",
-    "transforms.outbox.route.by.field": "aggregate_type",
-    "transforms.outbox.route.topic.replacement": "outbox.event.${routedByValue}",
-    "transforms.outbox.table.fields.additional.placement":
-      "event_version:header:eventVersion"
-  }
-}
-```
-
-JSON thật không chấp nhận comment `#`; ví dụ là `jsonc` minh họa và secret phải lấy từ secret provider. Debezium CDC *(Change Data Capture — đọc thay đổi từ WAL)* thường at-least-once; restart/recovery có thể phát duplicate. Với EventRouter, table Outbox thường append-only rồi cleanup theo retention thay vì trông chờ cột `published_at` được Debezium cập nhật.
-
----
-
-## Compare – Messaging Patterns
-
-| Pattern | Delivery | Ordering | Failure handling |
-|---------|----------|----------|-----------------|
-| Choreography Saga | Eventual | Per-partition | Each service compensates |
-| Orchestration Saga | Eventual | State machine kiểm soát transition | Orchestrator phát hành động bù |
-| Transactional Outbox (polling) | At-least-once | Chỉ giữ nếu claim/publish được serialize đúng | Retry, lease, dedup, DLQ |
-| Outbox + CDC (Debezium) | At-least-once thông thường | Theo partition/key; không global | WAL/slot monitoring, dedup/replay |
-
-| Spring Component | Best for |
-|------------------|----------|
-| `@EventListener` | Đồng bộ trong process, side effect ngắn |
-| `@Async @EventListener` | Việc best-effort trong process, chấp nhận mất khi crash |
-| `@TransactionalEventListener` | Gắn xử lý vào phase transaction; không tự durable |
-| `@KafkaListener` | Log/replay, throughput cao, ordering theo partition |
-| `@RabbitListener` | Work queue, routing, request/reply |
-
-Kafka giữ record theo retention và cho nhiều consumer group replay độc lập; RabbitMQ thường xóa message sau ack và mạnh về exchange/queue routing. Không có lựa chọn tốt tuyệt đối: throughput, replay, latency, ordering, vận hành và skill của đội mới quyết định.
-
----
-
-## When – Khi nào dùng cơ chế nào?
-
-| Nhu cầu | Lựa chọn khởi đầu |
-|---|---|
-| Tách module trong cùng process, không cần replay | Application event |
-| Event log, replay, nhiều consumer group | Kafka |
-| Task queue, routing key, request/reply | RabbitMQ |
-| DB update và broker event phải không bị quên | Transactional Outbox |
-| Workflow nhiều service có bước bù | Saga + Outbox/inbox/idempotency |
-| Stream aggregate/window/state | Kafka Streams |
-
-> 💡 **Giải thích dễ hiểu — chọn phương tiện theo hành trình:**
-> Gửi giấy sang phòng bên không cần xe tải; giao nhiều kho cần bưu cục; còn lịch sử phải đọc lại cần cuộn sổ Kafka. Đơn hàng quan trọng luôn cần phiếu Outbox, bất kể xe giao là Kafka hay RabbitMQ.
-
----
-
-## Trade-offs
-
-- Manual ack cho quyền kiểm soát nhưng tăng nguy cơ ack sai hoặc giữ record quá lâu; container-managed mode thường đơn giản hơn.
-- Retry blocking giữ thứ tự nhưng chiếm consumer thread; retry topic/queue giải phóng luồng chính nhưng có thể reorder.
-- DLT/DLQ giữ poison message khỏi chặn luồng, nhưng chỉ có giá trị khi có alert, ownership, replay tool và retention.
-- Kafka transaction cho EOS trong consume–process–produce Kafka; không làm DB/email/RabbitMQ side effect exactly-once.
-- Saga tăng khả năng phục hồi nhưng chấp nhận eventual consistency và compensation phức tạp.
-- Outbox tránh lost-event dual write nhưng tạo duplicate, cleanup, lag và vận hành relay/CDC.
-
----
-
-## Production – Checklist
-
-- Chuẩn hóa event envelope: `eventId`, type/version, aggregate ID, occurred-at, correlation/causation ID và schema compatibility.
-- Dùng idempotency/inbox cho consumer; theo dõi duplicate và lỗi business, không dedup chỉ bằng log text.
-- Giám sát consumer lag, rebalance, retry/DLT/DLQ rate, oldest-message age, publisher confirm/nack/return và Outbox/CDC lag.
-- Đặt timeout, bounded concurrency, max attempts và backoff có jitter; tránh poison hot loop.
-- Provision DLT partition/routing/retention, phân quyền payload/header vì có thể chứa PII.
-- Với Saga: persist state, optimistic locking, timeout, idempotent compensation và reconciliation dashboard.
-- Với Outbox: claim/lease, cleanup, replay, stable event contract, replication-slot/WAL capacity và runbook khi relay dừng.
-- Test failure window: crash trước/sau DB commit, trước/sau broker confirm, duplicate, out-of-order và broker unavailable.
-
-> 💡 **Giải thích dễ hiểu — production cần theo dõi cả dây chuyền thư:**
-> Không chỉ nhìn bưu cục còn sáng đèn; phải biết thư lâu nhất đang nằm đâu, quầy lỗi có đầy không, phiếu nào bị gửi lại và ca sau có thể tiếp tục từ sổ nào.
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-- Kafka transaction, non-blocking retry và schema evolution.
-- RabbitMQ retry queue, delayed exchange, quorum queue và publisher confirm tuning.
-- Inbox pattern, idempotency key và event envelope/versioning.
-- Spring Modulith Event Publication Registry và externalization.
-- Saga timeout, reconciliation, workflow engine và observability.
-- Debezium Outbox Event Router, replication-slot/WAL operations.
-
----
-
-*Cập nhật lần cuối: 2026-07-27*
+- [Messaging trong Java](../java/core/messaging.md): cơ chế bên trong Kafka và RabbitMQ, exactly-once, lab J43 trên broker thật.
+- [Scheduling & Async](springboot_scheduling.md): poller của outbox, ShedLock, `@Async`.
+- [Spring Boot Testing](springboot_testing.md): test listener với broker nhúng và Testcontainers.

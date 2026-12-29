@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- J40 dependency mediation: the app declares util 1.0 directly and gets util 2.0 transitively through lib-a.
+     Maven keeps the nearest declaration (util 1.0). Profile "enforce" adds the dependencyConvergence rule;
+     profile "pinned" tries dependencyManagement (which does not override a version declared directly here);
+     profile "upgrade" changes the direct declaration itself. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>lab.mediation</groupId>
+  <artifactId>app</artifactId>
+  <version>1.0</version>
+  <properties><maven.compiler.release>21</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding><util.version>1.0</util.version></properties>
+  <dependencies>
+    <dependency><groupId>lab.mediation</groupId><artifactId>util</artifactId><version>${util.version}</version></dependency>
+    <dependency><groupId>lab.mediation</groupId><artifactId>lib-a</artifactId><version>1.0</version></dependency>
+  </dependencies>
+  <build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId><version>3.8.1</version></plugin></plugins></build>
+  <profiles>
+    <profile>
+      <id>enforce</id>
+      <build><plugins><plugin>
+        <groupId>org.apache.maven.plugins</groupId><artifactId>maven-enforcer-plugin</artifactId><version>3.5.0</version>
+        <executions><execution><id>converge</id><phase>validate</phase><goals><goal>enforce</goal></goals>
+          <configuration><rules><dependencyConvergence/></rules></configuration></execution></executions>
+      </plugin></plugins></build>
+    </profile>
+    <profile>
+      <id>pinned</id>
+      <dependencyManagement><dependencies>
+        <dependency><groupId>lab.mediation</groupId><artifactId>util</artifactId><version>2.0</version></dependency>
+      </dependencies></dependencyManagement>
+    </profile>
+    <profile>
+      <id>upgrade</id>
+      <properties><util.version>2.0</util.version></properties>
+    </profile>
+  </profiles>
+</project>

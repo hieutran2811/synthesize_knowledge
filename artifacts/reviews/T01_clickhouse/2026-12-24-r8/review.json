@@ -1,0 +1,192 @@
+{
+  "schema": "independent-content-review-v1",
+  "topic": "T01_clickhouse",
+  "date": "2026-12-24",
+  "round": 8,
+  "reviewer": "fresh general-purpose agent, no authoring context, read-only (same reviewer to be used for recheck)",
+  "scope_manifest": "artifacts/reviews/T01_clickhouse/2026-12-24-r8/manifest.json",
+  "scope_manifest_sha256": "20f3b165cb08d34d5abbea0b7ef86776eacee48279b315730919315dd81754fb",
+  "hash_check": {
+    "matched": 43,
+    "mismatched": []
+  },
+  "coverage": "All 19 docs/clickhouse/*.md read; MAINTENANCE_BACKLOG T01 rows; lab SQL/result.json used only to check claimed outputs.",
+  "i_matrix_check": {
+    "I01": "pass",
+    "I02": "gap F15 (CDC, LSN, arena undefined)",
+    "I03": "pass",
+    "I04": "deep; gaps F05 (mark 2 vs 3 numbers), F08 (keys64)",
+    "I05": "gaps F03, F19",
+    "I06": "gap F09",
+    "I07": "gap F04",
+    "I08": "gaps F01, F11, F14",
+    "I09": "gaps F01, F19",
+    "I10": "models only, runtime pending (declared)",
+    "I11": "gap F13",
+    "I12": "gap F07",
+    "I13": "gap F18",
+    "I14": "C06 pending (declared)",
+    "I15": "gap F02",
+    "I16": "gaps F03, F10"
+  },
+  "claims_verified_summary": {
+    "total": 45,
+    "confirmed": 34,
+    "refuted": 10,
+    "unverifiable": 1,
+    "refuted_items": [
+      "select_sequential_consistency gives read-after-write with default insert_quorum_parallel (Settings.cpp L1877/L1888) -> F01",
+      "block_id of INSERT at ReplicatedMergeTreeSink.cpp ~L590 (that is writeExistingPart; INSERT uses getNewPartBlockID at L367) -> F03",
+      "broken parts detected by checksum at startup (checkConsistencyBase checks presence/size) -> F13",
+      "two UInt32 keys use keys128 (Aggregator.cpp L813-L822: keys64) -> F08",
+      "lazy materialization for ORDER BY ... LIMIT without bound (query_plan_max_limit_for_lazy_materialization=10) -> F09",
+      "UPDATE rewrites column in every part (MutateTask clones untouched parts) -> F04",
+      "read-time aggregate on FINAL table + projection (projectionsCommon.cpp L46: no projection with FINAL) -> F02",
+      "readonly=1 + MAX constraint lets user raise setting; deny test expects SETTING_CONSTRAINT_VIOLATION (READONLY thrown) -> F07",
+      "part_log must be enabled (enabled in default config.xml L1208) -> F18",
+      "lab S04 ALL 200 rows / ANY 100 rows (actually sum 200/100 over 2/1 rows) -> F10"
+    ],
+    "unverifiable_items": [
+      "MV not receiving a block deduplicated at source: only unpinned online docs"
+    ]
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "P1",
+      "location": "write_consistency §6.2, Q5; cluster_internals §5.3, Q5",
+      "summary": "select_sequential_consistency requires insert_quorum_parallel=0; does not work with default",
+      "fix": "add condition and cost; fix Q5 answers; alternatives sticky read / SYNC REPLICA"
+    },
+    {
+      "id": "F02",
+      "severity": "P1",
+      "location": "production §9 capstone answer (5)",
+      "summary": "projection unusable with FINAL; without FINAL aggregate projection counts old versions; deduplicate_merge_projection_mode=throw",
+      "fix": "replace fallback with FINAL+partition/key design, argMaxState latest table, or stateful delta"
+    },
+    {
+      "id": "F03",
+      "severity": "P1",
+      "location": "source_walkthrough §3",
+      "summary": "quoted block_id code from writeExistingPart instead of INSERT path (consume L367 getNewPartBlockID, SipHash128)",
+      "fix": "quote consume L354-L368 and getNewPartBlockID"
+    },
+    {
+      "id": "F04",
+      "severity": "P2",
+      "location": "lifecycle §3.1, Q3",
+      "summary": "mutation clones untouched parts; only parts with matching rows rewrite columns"
+    },
+    {
+      "id": "F05",
+      "severity": "P2",
+      "location": "fundamentals §5.2, storage §3.3, roadmap, glossary, source walkthrough",
+      "summary": "mark described as 2 numbers in one place and 3 in another"
+    },
+    {
+      "id": "F06",
+      "severity": "P2",
+      "location": "operations §4.4 vs Q1; write_consistency §12",
+      "summary": "contradictory statements on whether DROP TABLE replicates"
+    },
+    {
+      "id": "F07",
+      "severity": "P2",
+      "location": "security §6, deny test table",
+      "summary": "readonly=1 blocks SET with READONLY error; example and expected error wrong"
+    },
+    {
+      "id": "F08",
+      "severity": "P2",
+      "location": "query_execution §2.2",
+      "summary": "two UInt32 keys -> keys64; table missing keys16/32/64"
+    },
+    {
+      "id": "F09",
+      "severity": "P2",
+      "location": "query_execution §3",
+      "summary": "lazy materialization only when LIMIT <= 10 by default"
+    },
+    {
+      "id": "F10",
+      "severity": "P2",
+      "location": "query_execution §4.3",
+      "summary": "S04 reported 200/100 rows; actually 2/1 rows with sum 200/100"
+    },
+    {
+      "id": "F11",
+      "severity": "P2",
+      "location": "lifecycle §6.2, Q2",
+      "summary": "Kafka offset reset also replays delete; permanent resurrection needs old version resent without following delete"
+    },
+    {
+      "id": "F12",
+      "severity": "P2",
+      "location": "reasoning_cases A answers 1 and 4",
+      "summary": "missing max_parts_in_total=100000; insert_quorum suggested for non-replicated MergeTree"
+    },
+    {
+      "id": "F13",
+      "severity": "P2",
+      "location": "storage §10, write_consistency §3.3",
+      "summary": "startup checks file presence/size, not content; content corruption found on read or CHECK TABLE"
+    },
+    {
+      "id": "F14",
+      "severity": "P2",
+      "location": "write_consistency §5.2, ingestion §8",
+      "summary": "block_id hashes part data after parse+sort, not request bytes"
+    },
+    {
+      "id": "F15",
+      "severity": "P2",
+      "location": "fundamentals (CDC), engines (LSN), query (arena), glossary, lab body",
+      "summary": "terms undefined at first use; lab body still dense"
+    },
+    {
+      "id": "F16",
+      "severity": "P2",
+      "location": "cross-references in all docs; fundamentals and roadmap claim per-line source links",
+      "summary": "links to page not section; overclaim of line-level source links"
+    },
+    {
+      "id": "F17",
+      "severity": "P2",
+      "location": "MAINTENANCE_BACKLOG L156, L120",
+      "summary": "stale accepted_docs check mark and 'lab not run' text"
+    },
+    {
+      "id": "F18",
+      "severity": "P2",
+      "location": "operations §6",
+      "summary": "part_log is enabled in default config"
+    },
+    {
+      "id": "F19",
+      "severity": "P2",
+      "location": "write_consistency §10, cluster §4/§8",
+      "summary": "server-side Keeper retries during INSERT (insert_keeper_max_retries=20, backoff 100 ms..10 s) missing"
+    }
+  ],
+  "feynman_cases_attempted": "reasoning cases A-D, production capstone, Q sets of write/cluster/lifecycle/engines/storage/security/functions; two self traces (replicated INSERT with lost ACK; SELECT on second key column)",
+  "commands_run": [
+    "manifest hash check: 43/43 match",
+    "curl source files at tag v25.8.1.5101-lts (28 files)",
+    "read artifacts/runs/t01-runtime-2026-12-10-r3 and t01-keeper-faults r1/r3 result.json",
+    "mkdocs build --strict to temp dir: exit 0",
+    "unittest scripts/tests: 30 OK",
+    "git status: no reviewer changes"
+  ],
+  "not_verified": [
+    "Lab not re-run (Docker not allowed in review)",
+    "Docker entrypoint default-user behavior",
+    "Claims backed only by unpinned online docs (POPULATE, MV after source dedup, HTTP INSERT behavior, short-circuit details, SAMPLE distribution)",
+    "TwoLevelHashTable, SimpleMergeSelector comment, DDLWorker, MarkInCompressedFile, MarksLoader, FINAL cleanup flag not re-downloaded",
+    "Test-Docs.ps1 -Strict (needs PowerShell 7)",
+    "Pedagogy judged by expert reading, not tested with real learners"
+  ],
+  "verdict": "changes_requested",
+  "verdict_reason": "All 19 docs read, hashes match, internals depth real, Feynman and lab records honest, most defaults correct. Three P1 findings (F01, F02, F03) block DoD; P2 findings should be fixed in the same round. Resubmit to the same reviewer.",
+  "author_response": "all 19 findings addressed; see recheck_manifest.json author_response"
+}

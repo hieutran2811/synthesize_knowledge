@@ -1,0 +1,319 @@
+<h1 id="clickhouse-phan-tich-hanh-vi-va-lua-chon-giai-phap">ClickHouse — phân tích hành vi và lựa chọn giải pháp</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-storage-internals">storage</a>, <a href="#doc-write-consistency">write path</a>, <a href="#doc-query-execution">query execution</a>, <a href="#doc-engines">engines</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã học các bài cơ chế và muốn luyện kỹ năng quan trọng nhất: <strong>từ một tình huống chưa có lời giải, đi tới một quyết định kỹ thuật có thể bảo vệ được.</strong></p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Tách rõ điều đã biết, điều giả định và điều còn thiếu trong một tình huống.</li>
+<li>Đặt ít nhất hai giả thuyết cho cùng một triệu chứng, và chọn phép đo phân biệt chúng.</li>
+<li>So ít nhất hai phương án theo chi phí chuyển đi đâu, chọn <strong>có điều kiện</strong>, và nêu điều gì sẽ khiến bạn đổi ý.</li>
+</ol>
+<p>Bài là phần vận dụng của <span class="ext" title="Có trong repository: docs/learning_framework.md">khung học</span>. Số liệu workload là <strong>giả định</strong> để tính bằng tay, không phải log hay benchmark. Riêng S01 và S02 có output thật trên 25.8.1.5101.</p>
+<h2 id="cach-lam-moi-tinh-huong">Cách làm mỗi tình huống</h2>
+<pre class="highlight"><code class="language-text">1. Yêu cầu và điều KHÔNG được vi phạm (correctness, freshness, latency, chi phí)
+2. Biết / giả định / chưa biết
+3. Chuỗi cơ chế: thành phần nào làm gì, tài nguyên hay trạng thái nào tăng
+4. Hai giả thuyết + phép đo phân biệt
+5. Hai phương án + chi phí chuyển đi + rủi ro
+6. Dự đoán TRƯỚC khi thử; kết quả nào sẽ bác bỏ
+7. Thử ở phạm vi nhỏ; tiêu chí đạt / dừng; cách đối soát và quay lại
+8. Điều kiện khiến đổi quyết định</code></pre>
+<p><strong>Viết bản phân tích của bạn trước, rồi mới mở đối chiếu.</strong> Phương án khác với đối chiếu vẫn đúng nếu bảo vệ được yêu cầu bằng bằng chứng.</p>
+<h2 id="1-tinh-huong-a-throughput-khong-oi-nhung-he-thong-ngay-cang-kho-van-hanh">1. Tình huống A: throughput không đổi nhưng hệ thống ngày càng khó vận hành</h2>
+<h3 id="du-kien">Dữ kiện</h3>
+<ul>
+<li>Dịch vụ ghi sự kiện vào <code>MergeTree</code>: <strong>200 request/giây, mỗi request 100 dòng</strong>.</li>
+<li>Dữ liệu phải thấy được trong <strong>2 giây</strong>. Không được mất dữ liệu đã nhận OK.</li>
+<li>Số part active <strong>tăng liên tục</strong>, dù số dòng mỗi giây ổn định.</li>
+<li>Chưa biết nút cổ chai. Chưa biết partition có liên quan không.</li>
+</ul>
+<p><strong>Mô hình đơn giản để tính tay:</strong> mỗi request tạo đúng một part; merge làm <strong>giảm ròng</strong> 7.000 part active mỗi phút. "Giảm ròng" nghĩa là merge k part thành 1 thì giảm k−1.</p>
+<h3 id="nhiem-vu">Nhiệm vụ</h3>
+<ol>
+<li>Tính xu hướng part active mỗi phút. Vì sao throughput ổn định mà vẫn tích tụ công việc?</li>
+<li>Đặt ít nhất hai giả thuyết ngoài mô hình đơn giản, và chọn bằng chứng phân biệt.</li>
+<li>So gom batch ở client, async insert, và tăng tài nguyên merge. Khi nào mỗi cách <strong>không</strong> hợp?</li>
+<li>Chọn một thử nghiệm nhỏ. Dự đoán tác động lên số part, freshness, latency của OK, RAM và tính đúng.</li>
+<li>Nếu traffic giảm mạnh, quyết định có đổi không?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu tình huống A</summary>
+<p><strong>1. Tính tay.</strong> Part mới = 200 × 60 = <strong>12.000/phút</strong>. Merge giảm ròng 7.000/phút. Part active tăng khoảng <strong>5.000/phút</strong>. Throughput dòng ổn định không làm hiệu số này về 0. Nếu mọi part dồn vào <strong>một</strong> partition, chỉ sau khoảng <strong>12 giây</strong> là chạm 1.000 part, và INSERT bắt đầu bị làm chậm (<code>parts_to_delay_insert</code>). Sau khoảng 36 giây thì chạm 3.000, và INSERT bị từ chối (<a href="#doc-storage-internals--53-vi-sao-nhieu-insert-nho-la-co-hai">storage mục 5.3</a>). Dữ kiện lại nói part "tăng liên tục" mà chưa thấy lỗi. Hai điều này mâu thuẫn, nên gợi ý rằng dữ liệu đang rải trên nhiều partition, hoặc mô hình "một request một part" không đúng. Đó chính là lý do phải đo trước khi chọn giải pháp. Nhưng rải nhiều partition <strong>chỉ trì hoãn</strong> sự cố: còn giới hạn tổng <code>max_parts_in_total</code> = 100.000 part active <strong>toàn bảng</strong> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeSettings.cpp" target="_blank" rel="noopener">MergeTreeSettings.cpp</a>). Với +5.000 part/phút, khoảng <strong>20 phút</strong> là chạm, và INSERT bị từ chối dù partition nào cũng dưới 1.000. Mô hình này cục bộ: khi INSERT bị làm chậm, tốc độ tạo part cũng đổi theo.</p>
+<p><strong>2. Giả thuyết và bằng chứng.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Bằng chứng ủng hộ</th>
+<th>Bằng chứng bác bỏ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ghi vụn: mỗi request một part nhỏ</td>
+<td><code>system.part_log</code>: nhiều <code>NewPart</code> khoảng 100 dòng</td>
+<td>Part mới đã lớn</td>
+</tr>
+<tr>
+<td>Partition fan-out: mỗi request chạm nhiều partition</td>
+<td><code>system.parts</code> group theo <code>partition_id</code>: nhiều partition đang nhận ghi</td>
+<td>Chỉ một partition nhận ghi</td>
+</tr>
+<tr>
+<td>Merge thiếu tài nguyên: I/O bão hòa</td>
+<td><code>system.merges</code> chạy chậm; I/O đĩa ở mức trần; query nặng cạnh tranh</td>
+<td>Đĩa rảnh mà merge vẫn ít</td>
+</tr>
+<tr>
+<td>Merge lỗi</td>
+<td><code>system.part_log</code> có <code>MergeParts</code> kèm lỗi; log lỗi</td>
+<td>Không có lỗi</td>
+</tr>
+</tbody>
+</table>
+<p><code>system.parts</code> chỉ là ảnh chụp: nhìn số part tăng thì không biết do tạo nhiều hay merge ít. <code>system.part_log</code> mới cho thấy cả hai dòng chảy.</p>
+<p><strong>3. So phương án.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Phương án</th>
+<th>Có ích khi</th>
+<th>Không hợp khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gom batch ở client</td>
+<td>Client sửa được; có chỗ giữ buffer an toàn</td>
+<td>Client là nhiều thiết bị nhỏ; không giữ được buffer khi crash</td>
+</tr>
+<tr>
+<td>Async insert (<code>wait=1</code>)</td>
+<td>Không sửa được client</td>
+<td>Nhiều node nhận ghi (mỗi node một buffer); cần dedup khi retry (mặc định tắt)</td>
+</tr>
+<tr>
+<td>Tăng tài nguyên merge</td>
+<td>Merge thật sự thiếu CPU hay I/O</td>
+<td>Nguyên nhân là ghi vụn: merge nhanh hơn vẫn đuổi theo tốc độ tạo part</td>
+</tr>
+</tbody>
+</table>
+<p><strong>4. Thử nghiệm.</strong> Nếu bằng chứng xác nhận ghi vụn và client sửa được: gom batch với ngưỡng <strong>2.000 dòng hoặc 0,5 giây</strong>. Ở 20.000 dòng/s, đủ 2.000 dòng mất 0,1 s, nên khoảng <strong>600 part/phút</strong> thay vì 12.000. Dự đoán: part mới giảm khoảng 20 lần; độ trễ thêm khoảng 0,1 s (còn trong 2 giây); RAM buffer khoảng 2.000 dòng; tổng dòng và tổng tiền giữ nguyên. Bác bỏ: nếu part mới <strong>không</strong> giảm tương ứng thì có partition fan-out hoặc batch không được gom như tưởng.</p>
+<p>Phạm vi thử: một luồng ghi, so với luồng chưa đổi. Dừng khi freshness vượt 2 giây hoặc đối soát lệch. Quay lại: chuyển về ghi cũ, rồi đối soát theo ID cho khoảng thời gian thử.</p>
+<p>"Không mất dữ liệu đã OK" còn đòi xét mô hình lỗi: mặc định không fsync (<a href="#doc-write-consistency--33-ok-chua-co-nghia-la-ben-khi-mat-ien">write path mục 3.3</a>), buffer client mất khi crash. Cần nguồn replay được, hoặc <code>insert_quorum</code>. Nhưng <code>insert_quorum</code> chỉ có ở bảng replicated, nên phương án đó đòi chuyển sang <code>ReplicatedMergeTree</code> với ít nhất hai replica.</p>
+<p><strong>5. Traffic giảm.</strong> Ngưỡng 2.000 dòng sẽ chờ lâu khi tải thấp, nên ngưỡng <strong>tuổi</strong> 0,5 s mới giữ freshness. Quyết định không đổi về hướng, chỉ cần chắc chắn có ngưỡng tuổi.</p>
+</details>
+<h2 id="2-tinh-huong-b-chon-layout-cho-hai-nhom-truy-van">2. Tình huống B: chọn layout cho hai nhóm truy vấn</h2>
+<h3 id="du-kien_1">Dữ kiện</h3>
+<ul>
+<li><strong>90%</strong> request dashboard: một tenant, một ngày.</li>
+<li><strong>10%</strong> request điều tra: mọi tenant, một khoảng thời gian ngắn.</li>
+<li>Tenant lệch nhau về kích thước. Chưa có số đo latency hay byte đọc.</li>
+<li>Chỉ append; retention theo tháng.</li>
+<li>Ứng viên: <code>(tenant_id, event_time, event_id)</code> hoặc <code>(event_time, tenant_id, event_id)</code>.</li>
+</ul>
+<p>90% request không có nghĩa là 90% chi phí, hay 90% tầm quan trọng.</p>
+<h3 id="nhiem-vu_1">Nhiệm vụ</h3>
+<ol>
+<li>Vẽ vài dòng để dự đoán mỗi layout bỏ được vùng nào cho từng loại filter.</li>
+<li>So một layout dùng chung với thêm một biểu diễn đọc (projection hay bảng phụ). Chi phí chuyển sang đâu?</li>
+<li>Chọn mẫu đo thế nào khi có tenant rất lớn? Trung bình có che mất p99 không?</li>
+<li>Dữ kiện nào khiến bạn đổi lựa chọn dù tỉ lệ vẫn 90/10?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu tình huống B</summary>
+<p><strong>1. Cơ chế.</strong> Tenant đứng đầu: dữ liệu một tenant nằm liền nhau, nên dashboard đọc rất ít granule (tìm nhị phân). Query điều tra theo thời gian dùng generic exclusion search: với số tenant vừa phải, nó vẫn loại được một phần, vì trong đoạn của mỗi tenant thì thời gian vẫn tăng dần (<a href="#doc-storage-internals--4-sorting-key-va-primary-key">storage mục 4</a>). Time đứng đầu thì ngược lại. <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S01</a>: lọc một tenant chọn 17/256 granule với tenant đứng đầu, 256/256 với time đứng đầu.</p>
+<p><strong>2. So phương án.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Phương án</th>
+<th>Hợp khi</th>
+<th>Trả giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chỉ tenant-first</td>
+<td>Dashboard là mục tiêu chính và query điều tra chấp nhận được</td>
+<td>Điều tra đọc nhiều hơn; tenant lớn có thể chậm</td>
+</tr>
+<tr>
+<td>Chỉ time-first</td>
+<td>Điều tra có deadline nghiêm ngặt</td>
+<td>Dashboard (90%) chậm đi</td>
+</tr>
+<tr>
+<td>Tenant-first + projection theo time</td>
+<td>Cả hai cùng quan trọng</td>
+<td>Gấp khoảng 2 lần ghi và lưu; vướng lightweight DELETE (<a href="#doc-performance--5-projections-alternative-sort-orders">performance mục 5</a>); phải kiểm tra planner có chọn projection không</td>
+</tr>
+</tbody>
+</table>
+<p><strong>3. Đo đạc.</strong> Mẫu phải gồm tenant nhỏ, trung bình <strong>và</strong> lớn nhất; cửa sổ thời gian hẹp và rộng; cache nóng và lạnh. Báo cáo p50 <strong>và</strong> p99 theo từng nhóm. Mô hình tổng chi phí <code>Σ(tần suất × byte đọc)</code> giúp so, nhưng không được lấy trung bình tốt của dashboard để bù cho việc điều tra vi phạm deadline.</p>
+<p><strong>Quyết định tạm thời:</strong> thử tenant-first trước, vì nhóm chính được lợi rõ, với điều kiện đo nhóm điều tra theo deadline của nó. Đây là quyết định về <strong>thứ tự thí nghiệm</strong>, chưa phải quyết định migration.</p>
+<p><strong>4. Đổi quyết định khi:</strong> query điều tra có deadline xử lý sự cố mà tenant-first không đạt; một tenant chiếm phần lớn dữ liệu (tenant-first không giúp tenant đó); hoặc bảng cần lightweight DELETE thường xuyên (projection gặp khó, nên cân nhắc bảng phụ thay vì projection).</p>
+</details>
+<h3 id="bien-the-khong-co-loi-giai-mau">Biến thể không có lời giải mẫu</h3>
+<p>Giữ tỉ lệ 90/10, nhưng 10% query điều tra chiếm <strong>phần lớn byte đọc</strong> và có deadline xử lý sự cố. Viết lại ưu tiên, mẫu benchmark và lựa chọn tạm thời. Bằng chứng nào đủ để bảo vệ phương án chỉ một layout? Nếu chưa đủ, giữ quyết định mở.</p>
+<h2 id="3-tinh-huong-c-so-lieu-can-trang-thai-moi-nhat">3. Tình huống C: số liệu cần "trạng thái mới nhất"</h2>
+<h3 id="du-kien_2">Dữ kiện</h3>
+<p>Hệ thống cần tổng <code>amount</code> của <strong>trạng thái mới nhất của mỗi id</strong>, không phải tổng mọi lần thay đổi. Nguồn ghi vào <code>ReplacingMergeTree(version)</code>, <code>ORDER BY id</code>. Một incremental MV cộng <code>amount</code> của mỗi block mới sang bảng đích. Mọi version cùng partition, version không trùng, chưa xét delete.</p>
+<pre class="highlight"><code class="language-text">(id=7, version=1, amount=100)
+(id=7, version=2, amount=120)
+(id=8, version=1, amount=80)</code></pre>
+<h3 id="nhiem-vu_2">Nhiệm vụ</h3>
+<ol>
+<li>Tính đáp án nghiệp vụ, tổng mọi version, và tổng mà MV nhận được. Sai lệch phát sinh lúc nào?</li>
+<li>Merge nền ở nguồn có sửa bảng đích không? Đọc bảng đích bằng <code>FINAL</code> có sửa được không?</li>
+<li>So ba hướng: đọc latest lúc query, luồng delta, dựng lại snapshot tổng hợp.</li>
+<li>Version đến sai thứ tự, retry, delete, hay version bằng nhau: phương án nào cần bổ sung hợp đồng?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu tình huống C</summary>
+<p><strong>1.</strong> Đáp án nghiệp vụ: <code>120 + 80 = 200</code>. Tổng mọi version: <code>100 + 120 + 80 = 300</code>. MV nhận đúng <strong>300</strong>, vì nó chạy trên từng block insert. Sai lệch phát sinh <strong>ngay lúc insert v2</strong>, không phải do merge chậm.</p>
+<p><strong>2. Không, cả hai.</strong> Merge ở nguồn không gửi gì sang bảng đích. Bảng đích chỉ có các con số 100, 120 và 80 đã cộng; nó không còn biết con số nào thuộc version nào, nên <code>FINAL</code> ở bảng đích không có thông tin để sửa. <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S02</a> trên 25.8.1.5101: trước merge, nguồn 300 và latest 200; sau merge, nguồn 200 nhưng bảng đích vẫn 300. Nguồn: <a href="https://clickhouse.com/docs/concepts/features/materialized-views/incremental-materialized-view" target="_blank" rel="noopener">incremental MV</a>, <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree" target="_blank" rel="noopener">ReplacingMergeTree</a>.</p>
+<p><strong>3. So phương án.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Phương án</th>
+<th>Vì sao đúng</th>
+<th>Chi phí và rủi ro</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đọc latest lúc query: <code>SELECT sum(amount) FROM src FINAL</code></td>
+<td>Chọn đúng một version mỗi id trước khi cộng</td>
+<td>Tốn công đọc và hòa giải mỗi lần query</td>
+</tr>
+<tr>
+<td>Delta: +100, rồi +20 (từ 100 lên 120), rồi +80</td>
+<td>Chỉ cộng thay đổi</td>
+<td>Pipeline phải biết giá trị cũ; replay hay thiếu delta làm lệch tổng; đổi nhóm cần hai delta</td>
+</tr>
+<tr>
+<td>Snapshot định kỳ (refreshable MV từ <code>FINAL</code>)</td>
+<td>Tính lại toàn bộ mỗi chu kỳ</td>
+<td>Trễ bằng chu kỳ; tốn công tính lại; cần xử lý dữ liệu đến muộn</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Bắt đầu bằng phương án đọc lúc query</strong>, dùng làm <strong>đối chứng đúng</strong>. Đo chi phí của nó, rồi mới chọn tối ưu (delta hay snapshot) và so kết quả với đối chứng. Nếu bảng đích đã cộng sai: dừng MV sai, dựng lại từ nguồn có thẩm quyền, đối soát. Xóa hay sửa MV <strong>không</strong> tự trừ phần đã cộng sai.</p>
+<p><strong>4.</strong> Sai thứ tự và retry: phương án đọc lúc query và snapshot vẫn đúng (version quyết định); delta thì cần chống trùng và biết thứ tự. Delete: cần <code>is_deleted</code> và lọc sau khi chọn latest. Version bằng nhau mà payload khác: <strong>yêu cầu chưa đầy đủ</strong>, vì không phương án nào đúng nếu nguồn không cho biết bản nào mới hơn. Phải sửa nguồn version trước (<a href="#doc-engines--31-quy-tac-chinh-xac">engines mục 3.1</a>).</p>
+<p><strong>Phép thử tối thiểu:</strong> version đến xuôi và ngược; replay cùng event; sửa amount; đổi nhóm; delete; kiểm tra cả trước và sau merge. Mọi trường hợp phải khớp đối chứng.</p>
+</details>
+<h3 id="tu-chay-phan-vi-du">Tự chạy phản ví dụ</h3>
+<p><span class="ext" title="Có trong repository: docs/clickhouse/labs/02_mv_versions.sql">Script MV và versions</span> tạo database riêng <code>knowledge_clickhouse_decision_lab</code> trong container lab:</p>
+<pre class="highlight"><code class="language-powershell">./.venv/Scripts/python.exe docs/clickhouse/labs/run_lab.py --run --only 02_mv_versions.sql --output artifacts/runs/t01-decision-new</code></pre>
+<p>Database phải chưa tồn tại; script không tự xóa. Script dùng <code>OPTIMIZE ... FINAL</code> trên ba dòng để tạo trạng thái sau merge. Đây là thao tác để học, không phải khuyến nghị cho production. Nếu script lỗi sau <code>STOP MERGES</code>, bật lại bằng <code>SYSTEM START MERGES knowledge_clickhouse_decision_lab.states</code>. Môi trường, cách lưu output và thu dọn nằm ở <a href="#doc-internals-lab">lab</a>.</p>
+<h3 id="bien-the-khong-co-loi-giai-mau_1">Biến thể không có lời giải mẫu</h3>
+<p>Một id đổi từ nhóm A sang nhóm B, và nguồn có thể gửi lại event cũ <strong>sau</strong> event mới. Thiết kế cả đối chứng đúng lẫn đường tối ưu. Nêu cách rút đóng góp cũ khỏi nhóm A, cách xử lý thứ tự và replay, và tiêu chí phát hiện sai lệch. Thêm một setting dedup không phải là lời giải.</p>
+<h2 id="4-tinh-huong-d-co-nen-dung-clickhouse-khong">4. Tình huống D: có nên dùng ClickHouse không?</h2>
+<h3 id="du-kien_3">Dữ kiện</h3>
+<p>Một công ty SaaS (2.000 khách) đang chạy báo cáo trên <strong>PostgreSQL</strong>:</p>
+<ul>
+<li>Bảng <code>events</code> 800 triệu dòng, tăng 3 triệu dòng mỗi ngày. Báo cáo theo tháng mất 40–90 giây.</li>
+<li>Bảng <code>orders</code> 20 triệu dòng, trạng thái đổi thường xuyên; app vừa ghi vừa đọc từng đơn.</li>
+<li>Đội có 3 kỹ sư backend, chưa ai vận hành ClickHouse.</li>
+<li>Yêu cầu mới: dashboard theo khách, dưới 2 giây; dữ liệu trễ tối đa 1 phút.</li>
+<li>Đề xuất của một thành viên: "Chuyển toàn bộ sang ClickHouse."</li>
+</ul>
+<h3 id="nhiem-vu_3">Nhiệm vụ</h3>
+<ol>
+<li>Bảng nào hợp với ClickHouse, bảng nào không? Lý do theo cơ chế.</li>
+<li>Đặt ít nhất hai phương án, kể cả phương án không dùng ClickHouse.</li>
+<li>Chi phí vận hành của mỗi phương án là gì, với một đội 3 người?</li>
+<li>Thử nghiệm nào giúp quyết định trong 2 tuần?</li>
+<li>Điều kiện nào khiến bạn chọn khác?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu tình huống D</summary>
+<p><strong>1. Phân loại.</strong> <code>events</code>: append, đọc tổng hợp nhiều dòng ít cột, đúng loại workload ClickHouse mạnh (<a href="#doc-fundamentals--3-khi-nao-nen-va-khong-nen-chon-clickhouse">fundamentals mục 3</a>). <code>orders</code>: sửa từng dòng liên tục, app đọc từng đơn theo id, cần transaction, nên <strong>giữ ở PostgreSQL</strong>. Chuyển toàn bộ là sai, vì <code>orders</code> thuộc loại workload ClickHouse yếu (UPDATE là việc nền; lookup một dòng không rẻ).</p>
+<p><strong>2. Phương án.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Phương án</th>
+<th>Được</th>
+<th>Mất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1. Tối ưu PostgreSQL: partition theo tháng, bảng tổng hợp tính sẵn (materialized view), index</td>
+<td>Không thêm hệ thống; đội đã quen</td>
+<td>Bảng tổng hợp phải tự làm mới; truy vấn ad-hoc mới vẫn chậm; khó đạt dưới 2 giây khi dữ liệu tiếp tục tăng</td>
+</tr>
+<tr>
+<td>P2. Extension columnar hoặc time-series cho PostgreSQL</td>
+<td>Vẫn là PostgreSQL</td>
+<td>Phụ thuộc extension; giới hạn khác nhau; cần đánh giá riêng</td>
+</tr>
+<tr>
+<td>P3. ClickHouse cho <code>events</code> (và bản sao <code>orders</code> qua CDC để JOIN), PostgreSQL giữ nguồn sự thật</td>
+<td>Dashboard nhanh; tăng trưởng tốt</td>
+<td>Thêm một hệ thống; pipeline CDC; đội phải học (merge, ACK, dedup, Keeper nếu replicated)</td>
+</tr>
+<tr>
+<td>P4. ClickHouse Cloud</td>
+<td>Bớt gánh nặng vận hành (Keeper, backup, nâng cấp)</td>
+<td>Chi phí dịch vụ; phụ thuộc nhà cung cấp</td>
+</tr>
+</tbody>
+</table>
+<p><strong>3. Vận hành cho đội 3 người.</strong> Self-managed ClickHouse có replica cần Keeper (3 node), backup, giám sát too many parts và replica lag, nâng cấp: đó là gánh nặng thật. Một node đơn thì đơn giản hơn, nhưng không có HA, và mặc định không fsync (<a href="#doc-write-consistency--33-ok-chua-co-nghia-la-ben-khi-mat-ien">write path mục 3.3</a>). Nếu báo cáo chấp nhận dựng lại từ PostgreSQL khi mất node, thì một node cộng backup là điểm khởi đầu hợp lý.</p>
+<p><strong>4. Thử trong 2 tuần.</strong> Nạp <code>events</code> của 3 tháng vào một node ClickHouse bằng batch (không cần CDC ở bước này). Chạy <strong>đúng</strong> 10 query báo cáo chậm nhất, so latency và <strong>kết quả</strong> với PostgreSQL. Song song, thử P1 trên PostgreSQL với cùng 10 query. Tiêu chí: p95 dưới 2 giây với cả tenant lớn nhất; kết quả khớp. Ghi lại công sức bỏ ra cho mỗi phương án.</p>
+<p><strong>5. Đổi quyết định khi:</strong> P1 đạt dưới 2 giây với dữ liệu tăng trưởng dự kiến trong 2 năm (khi đó đừng thêm hệ thống); yêu cầu độ trễ dữ liệu xuống dưới vài giây (pipeline CDC phức tạp hơn); hoặc dữ liệu đa số là update chứ không phải append.</p>
+</details>
+<h2 id="5-cach-anh-gia-ban-phan-tich-cua-minh">5. Cách đánh giá bản phân tích của mình</h2>
+<table>
+<thead>
+<tr>
+<th>Tiêu chí</th>
+<th>Chưa đạt</th>
+<th>Đạt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tách dữ kiện</td>
+<td>Trộn giả định với quan sát</td>
+<td>Ghi rõ biết / giả định / chưa biết</td>
+</tr>
+<tr>
+<td>Cơ chế</td>
+<td>Gọi tên triệu chứng ("nhiều part")</td>
+<td>Lần được chuỗi: request → part → merge → ngưỡng</td>
+</tr>
+<tr>
+<td>Giả thuyết</td>
+<td>Một nguyên nhân</td>
+<td>Hai nguyên nhân, cộng phép đo phân biệt</td>
+</tr>
+<tr>
+<td>Phương án</td>
+<td>Một phương án</td>
+<td>Hai phương án, cộng chi phí chuyển đi và rủi ro</td>
+</tr>
+<tr>
+<td>Dự đoán</td>
+<td>Thử rồi mới giải thích</td>
+<td>Dự đoán trước, nêu kết quả nào bác bỏ</td>
+</tr>
+<tr>
+<td>An toàn</td>
+<td>Không có điểm dừng</td>
+<td>Tiêu chí dừng, đối soát và đường quay lại</td>
+</tr>
+<tr>
+<td>Linh hoạt</td>
+<td>Đổi ràng buộc thì chép lại đáp án</td>
+<td>Phân tích lại từ chuỗi cơ chế</td>
+</tr>
+</tbody>
+</table>
+<p>Thử giải thích quyết định cho người chưa biết ClickHouse. Từ nào bạn không giải thích được thì quay lại bài cơ chế. Bước suy luận nào chưa có bằng chứng thì giữ ở dạng giả thuyết. Lưu bản đầu, chỗ vướng và bản đã sửa theo <span class="ext" title="Có trong repository: docs/learning_framework.md">khung chung</span>.</p>

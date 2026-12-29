@@ -1,0 +1,126 @@
+{
+ "date": "2026-12-24",
+ "image": "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04",
+ "image_digest": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+ "container": "knowledge-mssql-lab-t02-lab-2026-12-24-r9",
+ "limits": {
+  "cpus": 4,
+  "memory": "4g"
+ },
+ "experiments": {
+  "L0": {
+   "claim": "Environment and defaults: version, model recovery model, IFI, CPU/memory, key sp_configure defaults",
+   "output": "-\nMicrosoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0.4335.5 (X64) \n\tDec  2 2026 22:26:39 \n\tCopyright (C) 2022 Microsoft Corporation\n\tDeveloper Edition (64-bit) on Linux (Ubuntu 22.04.5 LTS) <X64>\nv|cu|ed\n-|--|--\n16.0.4335.5|CU28|Developer Edition (64-bit)\nname|recovery_model_desc\n----|-------------------\nmodel|FULL\ninstant_file_initialization_enabled\n-----------------------------------\nN\ncpu_count|scheduler_count|mem_mb\n---------|---------------|------\n20|20|3277\nname|value_in_use\n----|------------\ncost threshold for parallelism|5\nmax degree of parallelism|0\nmax server memory (MB)|2147483647\nblocked process threshold (s)|0",
+   "seconds": 0.2,
+   "sql_errors": []
+  },
+  "L3": {
+   "claim": "2022: each log growth of 64 MB adds exactly 1 VLF; FULL without log backup -> LOG_BACKUP",
+   "before": "Processed 352 pages for database 'LabL3', file 'LabL3' on file 1.\nProcessed 2 pages for database 'LabL3', file 'LabL3_log' on file 1.\nBACKUP DATABASE successfully processed 354 pages in 0.021 seconds (131.510 MB/sec).\nphase|vlfs|log_mb\n-----|----|------\nbefore|4|7.96",
+   "after": "phase|vlfs|log_mb\n-----|----|------\nafter|20|263.96000000000004\nvlf_size_mb|n\n-----------|-\n1.9299999999999999|3\n2.1699999999999999|1\n16.0|16\nname|log_reuse_wait_desc\n----|-------------------\nLabL3|LOG_BACKUP",
+   "errorlog_ifi": "LogDate|ProcessInfo|Text\n-------|-----------|----\n2026-12-24 14:55:30.560|Server|Database Instant File Initialization: enabled. For security and performance considerations see the topic 'Database Instant File Initialization' in SQL Server Books Online. This is an informational message only. No user action is required.",
+   "seconds": 2.3,
+   "sql_errors": []
+  },
+  "L8": {
+   "claim": "Ascending key: rows newer than the last histogram step. Separate the CE model from auto-update of statistics (compat >= 130 lowers the threshold): run with AUTO_UPDATE_STATISTICS OFF and ON, record last_updated before and after",
+   "histogram_last_step_and_mods": "range_high_key\n--------------\n2026-12-14 05:20:00\nrows|modification_counter\n----|--------------------\n1000000|50000",
+   "results": {
+    "auto_update_OFF_compat_110": {
+     "estimate_rows_all_ops": [
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1"
+     ],
+     "actual_rows_all_ops": [
+      "1",
+      "50000",
+      "1",
+      "1",
+      "50000"
+     ],
+     "ce_version": [
+      "70"
+     ],
+     "stats_before_query": "last_updated|rows|modification_counter\n------------|----|--------------------\n2026-12-24T14:55:37.820|1000000|50000",
+     "stats_after_query": "last_updated|rows|modification_counter\n------------|----|--------------------\n2026-12-24T14:55:37.820|1000000|50000"
+    },
+    "auto_update_OFF_compat_160": {
+     "estimate_rows_all_ops": [
+      "1",
+      "1",
+      "15000"
+     ],
+     "actual_rows_all_ops": [
+      "1",
+      "50000"
+     ],
+     "ce_version": [
+      "160"
+     ],
+     "stats_before_query": "last_updated|rows|modification_counter\n------------|----|--------------------\n2026-12-24T14:55:39.256|1000000|50000",
+     "stats_after_query": "last_updated|rows|modification_counter\n------------|----|--------------------\n2026-12-24T14:55:39.256|1000000|50000"
+    },
+    "auto_update_ON_compat_110": {
+     "estimate_rows_all_ops": [
+      "1",
+      "1",
+      "1",
+      "1",
+      "1",
+      "1"
+     ],
+     "actual_rows_all_ops": [
+      "1",
+      "50000",
+      "1",
+      "1",
+      "50000"
+     ],
+     "ce_version": [
+      "70"
+     ],
+     "stats_before_query": "last_updated|rows|modification_counter\n------------|----|--------------------\n2026-12-24T14:55:40.787|1000000|50000",
+     "stats_after_query": "last_updated|rows|modification_counter\n------------|----|--------------------\n2026-12-24T14:55:40.787|1000000|50000"
+    },
+    "auto_update_ON_compat_160": {
+     "estimate_rows_all_ops": [
+      "1",
+      "1",
+      "20141.2"
+     ],
+     "actual_rows_all_ops": [
+      "1",
+      "50000"
+     ],
+     "ce_version": [
+      "160"
+     ],
+     "stats_before_query": "last_updated|rows|modification_counter\n------------|----|--------------------\n2026-12-24T14:55:42.303|1000000|50000",
+     "stats_after_query": "last_updated|rows|modification_counter\n------------|----|--------------------\n2026-12-24T14:55:42.836|1050000|0"
+    }
+   },
+   "seconds": 9.6,
+   "sql_errors": []
+  },
+  "L15": {
+   "table_deny_column_grant": "Msg 230, Level 14, State 1, Server 1e579cc9c198, Line 7\nThe SELECT permission was denied on the column 'Id' of the object 'Customers', database 'LabSec', schema 'dbo'.",
+   "claim": "FILTER-only RLS lets a user insert another tenant's row; BLOCK stops it; RLS also filters for sysadmin; read_only session context cannot be changed; DDM values can be inferred with WHERE; column DENY beats table GRANT",
+   "filter_only": "visible_rows_tenant1\n--------------------\n2\nvisible_after_cross_insert\n--------------------------\n2\nsa_visible_no_context\n---------------------\n2\ni_am_sysadmin\n-------------\n1",
+   "with_block": "Msg 33504, Level 16, State 1, Server 1e579cc9c198, Line 4\nThe attempted operation failed because the target object 'LabSec.dbo.Orders' has a block predicate that conflicts with this operation. If the operation is performed on a view, the block predicate might be enforced on the underlying table. Modify the operation to target only the rows that are allowed by the block predicate.\nThe statement has been terminated.",
+   "readonly_context": "Msg 15664, Level 16, State 1, Server 1e579cc9c198, Procedure sys.sp_set_session_context, Line 1\nCannot set key 'TenantID' in the session context. The key has been set as read_only for this session.\ntenant_now\n----------\n1",
+   "ddm_inference": "Id|CreditLimit\n--|-----------\n1|0\n2|0\n3|0\nrows_with_limit_over_40000\n--------------------------\n2\nId\n--\n3",
+   "column_deny": "Msg 230, Level 14, State 1, Server 1e579cc9c198, Line 4\nThe SELECT permission was denied on the column 'CreditLimit' of the object 'Customers', database 'LabSec', schema 'dbo'.",
+   "seconds": 2.1,
+   "sql_errors": [
+    "Msg 33504, Level 16, State 1, Server 1e579cc9c198, Line 4",
+    "Msg 15664, Level 16, State 1, Server 1e579cc9c198, Procedure sys.sp_set_session_context, Line 1",
+    "Msg 230, Level 14, State 1, Server 1e579cc9c198, Line 4",
+    "Msg 230, Level 14, State 1, Server 1e579cc9c198, Line 7"
+   ]
+  }
+ }
+}

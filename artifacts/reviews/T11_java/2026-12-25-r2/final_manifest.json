@@ -1,0 +1,143 @@
+{
+  "final": true,
+  "verdict": "accepted_docs (recheck1_review.json)",
+  "files": [
+    {
+      "path": "interactive/java/chapters/c1-jvm.js",
+      "sha256": "9f8746036f25aad2440040c1d468ae05b5aa58ef151eae0c5e97cce85aa18081"
+    },
+    {
+      "path": "interactive/java/chapters/c2-gc.js",
+      "sha256": "8ccf748e06f3a83fce9268a41f6570aaac64d5abbf4863895a3216c65fb10280"
+    },
+    {
+      "path": "interactive/java/chapters/c3-jmm.js",
+      "sha256": "4ee9a57af426475a27e1f10f111a096741b67b75a44cc0e7ae575c734c3ebf90"
+    },
+    {
+      "path": "interactive/java/chapters/c4-pool.js",
+      "sha256": "e3e4a9ad11b865f62150fbf49bccfab3ba83d106293b036d8db7a3992397e1b4"
+    },
+    {
+      "path": "interactive/java/chapters/c5-hashmap.js",
+      "sha256": "ae185851b0ee385e34fcc8069e46e70bf6fe0f86f891c7c4565477c42b5fd256"
+    },
+    {
+      "path": "interactive/java/chapters/c6-cost.js",
+      "sha256": "2ee785ff788b2859de36b221e8e7650dc69477b36de18c3a35439674957608bf"
+    },
+    {
+      "path": "interactive/java/chapters/c7-db.js",
+      "sha256": "c8f7ea507450d51482596c73016dde242bd226fa6bbd12a54d071605465e2dcb"
+    },
+    {
+      "path": "interactive/java/chapters/c8-tuning.js",
+      "sha256": "b90ff2dde303c186b4562595e85d78c7338065898bbc1ed5769bb274ce3a23fb"
+    },
+    {
+      "path": "interactive/java/course.js",
+      "sha256": "08839958987d72cb8c2bc6dba3b070302ef8121ea1b68c5a15f06ba771c2a9da"
+    },
+    {
+      "path": "interactive/java/course.json",
+      "sha256": "68c2ce0310a39a04cd0e38078d3a11b35a54b1073b94e36574f4d736936e79a7"
+    },
+    {
+      "path": "interactive/java/docs/classloader.html",
+      "sha256": "50ec465945ef7b4b1505da9d5e2c4fd710f9c4324cd0a935abad4139c266f768"
+    },
+    {
+      "path": "interactive/java/docs/collections-internals.html",
+      "sha256": "12106d1ed3661939745e707b689c9e41f95daa2506300a35c36d03af81900b39"
+    },
+    {
+      "path": "interactive/java/docs/concurrency-advanced.html",
+      "sha256": "546370666a6026c97aca933cacc5b956632cef6950f3cc6470aee2d20b84e8b9"
+    },
+    {
+      "path": "interactive/java/docs/concurrency.html",
+      "sha256": "2465623652df8085bb2cf572f63c1ae7762cfbb5e465d9b6d4a328efefb43109"
+    },
+    {
+      "path": "interactive/java/docs/exceptions.html",
+      "sha256": "39f52aa8d4db33abee62cd2aa6e216c88ec43d96ca8b249bf895a906bf1d8a72"
+    },
+    {
+      "path": "interactive/java/docs/gc.html",
+      "sha256": "ccc35a0c91da3414378d062fbe1747415ef01408f75f2a60e5d186f31242533f"
+    },
+    {
+      "path": "interactive/java/docs/glossary.html",
+      "sha256": "946327c8dfb38ac6ade8f875b523209f4995cc741212f8a055cfc740843c0221"
+    },
+    {
+      "path": "interactive/java/docs/index.json",
+      "sha256": "99dd53128c0461100db0ef3828e17434a007cfd1bd134bf3c990f22860550d16"
+    },
+    {
+      "path": "interactive/java/docs/jdbc.html",
+      "sha256": "1ab768df36467ce8a86054161a1804f016f43ee1d4694b20c8fa020036d379bf"
+    },
+    {
+      "path": "interactive/java/docs/jit-compiler.html",
+      "sha256": "d5392e2125f49f4c8002213625fce19f9ad20cade181047f667111dd78909a9a"
+    },
+    {
+      "path": "interactive/java/docs/jpa-hibernate.html",
+      "sha256": "e9efa64b12473c3b4daed3f2b2af8767f5f04448781a7a8b9e731d88c479283b"
+    },
+    {
+      "path": "interactive/java/docs/knowledge.html",
+      "sha256": "1a82db303f5b2081e487bf16e8b1bce40b3b179c6ad21a306a8b76324a283634"
+    },
+    {
+      "path": "interactive/java/docs/memory-model.html",
+      "sha256": "6da93f8c66b3cf345d434305b5e06d6157e51729410d46f74a0965cee703644d"
+    },
+    {
+      "path": "interactive/java/docs/performance-tuning.html",
+      "sha256": "de3474070daf6bd0c58a45cd9ea28553cec3ca78065df2c5e62b9d493e43721a"
+    },
+    {
+      "path": "interactive/java/docs/reasoning-cases.html",
+      "sha256": "0bd315a8d8df14497bf0cff346cdc17402737767f484d6a2dc35cfc75e14df79"
+    },
+    {
+      "path": "interactive/java/docs/roadmap.html",
+      "sha256": "81cc143e537d84edefe403a166d523704c509176908dcc0359989dfa55c9163c"
+    },
+    {
+      "path": "interactive/java/docs/runtime-data-areas.html",
+      "sha256": "f5c57039268d63149ec5d751d0dea03c4fdde22e27c7cb63e30b1b4f60c86310"
+    },
+    {
+      "path": "interactive/java/docs/virtual-threads.html",
+      "sha256": "8ccc629cf4a13f2d55a1fc7e1a364603bf918c8c237e1d31c0acbab8157f33bf"
+    },
+    {
+      "path": "interactive/java/index.html",
+      "sha256": "65c56000f563473c68983caefbab042e037a9fde75756c975c680ccaaf8922ed"
+    },
+    {
+      "path": "interactive/engine/build_docs.py",
+      "sha256": "784246e2a71cbc51c78c439e2632e9136080055a80e54c55a13e0ac22c3813cf"
+    },
+    {
+      "path": "scripts/tests/test_interactive_courses.py",
+      "sha256": "fd7251758e1c2f55548237d7e67b336f31a28f2a4d4a80e72d2b0239e70b15c9"
+    },
+    {
+      "path": "docs/java/core/exceptions.md",
+      "sha256": "3e63ba7991811be47b72f2a567769852d0776b60c28345b2e38a6d9759d0d47a"
+    },
+    {
+      "path": "docs/java/jvm/runtime_data_areas.md",
+      "sha256": "15f9af04c40cb2d6095979baedee0fa88f6e1111b56cf4562588404451e3e806"
+    }
+  ],
+  "changed_after_recheck1": [
+    "interactive/java/chapters/c8-tuning.js"
+  ],
+  "post_acceptance_edits": "c8-tuning.js only: R1 symptom table 3.072 -> 3.073; dropped the nr_throttled hint from the step 5 context trap (reviewer nit: it gave away a measurement before the reveal); added a decision-making goal. docs/MAINTENANCE_BACKLOG.md status row (not bundled).",
+  "gates": "94 unit tests OK; smoke java NO ERRORS"
+}

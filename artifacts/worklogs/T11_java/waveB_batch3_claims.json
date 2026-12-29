@@ -1,0 +1,143 @@
+{
+ "batch": "T11 Java wave B, batch 3 (errors, logging, testing, spring_data_jpa)",
+ "date": "2026-12-25",
+ "lab_run": "artifacts/runs/t11-lab-2026-12-25-r14 (J25), r16 (J26, J27; r15 kept: one check too strict for the fluent-supplier allocation), t11-dblab-2026-12-25-r5 (J28; r4 kept: count query check missed count_big)",
+ "versions": "Spring Boot 4.2.1 managed: SLF4J 2.0.20, Logback 1.6.8, JUnit 6.1.3, Mockito 5.24.0, AssertJ 3.27.7, Spring Data JPA 4.2.1, Hibernate 7.4.18, mssql-jdbc 13.6.3",
+ "claims": [
+  {
+   "doc": "core/errors.md",
+   "claim": "OOM messages: Java heap space, Metaspace (16,180 hidden classes at MaxMetaspaceSize=32m), Requested array size exceeds VM limit, unable to create native thread after 181 threads under --pids-limit=200",
+   "evidence": "J25 r14"
+  },
+  {
+   "doc": "core/errors.md",
+   "claim": "GC overhead limit exceeded not reproduced: two scenarios on Parallel and G1 ended in Java heap space; thresholds GCTimeLimit 98 / GCHeapFreeLimit 2 and G1 also implements the check in 21.0.13",
+   "evidence": "J25 r14; gc_globals.hpp, g1CollectedHeap.cpp jdk-21.0.13+9"
+  },
+  {
+   "doc": "core/errors.md",
+   "claim": "G1 1 MB regions: 1 MB chunks fill 15 MB of a 32 MB heap, 256 KB chunks 23 MB, Parallel 1 MB chunks 28 MB",
+   "evidence": "J25 r14; heapRegionBounds.hpp MIN_REGION_SIZE"
+  },
+  {
+   "doc": "core/errors.md",
+   "claim": "A worker's OOM kills only that thread; main allocates 8 MB afterwards; ExitOnOutOfMemoryError exits with 3; HeapDumpOnOutOfMemoryError writes a 19 MB file",
+   "evidence": "J25 r14"
+  },
+  {
+   "doc": "core/errors.md",
+   "claim": "Failed static init: first ExceptionInInitializerError (cause NumberFormatException), then NoClassDefFoundError 'Could not initialize class' with cause ExceptionInInitializerError",
+   "evidence": "J25 r14; JLS 12.4.2"
+  },
+  {
+   "doc": "core/errors.md",
+   "claim": "App compiled against Greeter v2 runs hello() with v1 and fails at hi() with NoSuchMethodError; missing Greeter gives NoClassDefFoundError; Class.forName gives ClassNotFoundException",
+   "evidence": "J25 r14"
+  },
+  {
+   "doc": "core/errors.md",
+   "claim": "submit and runAsync swallow AssertionError (0 uncaught handler calls); execute reaches the handler (1)",
+   "evidence": "J25 r14"
+  },
+  {
+   "doc": "core/errors.md",
+   "claim": "StackOverflowError depth 21,735 first, 59,024 second in the same thread (JIT), 2,420 with -Xss256k",
+   "evidence": "J25 r14"
+  },
+  {
+   "doc": "core/logging.md",
+   "claim": "Logback without config: root DEBUG, ConsoleAppender",
+   "evidence": "J26 r16; Logback manual configuration"
+  },
+  {
+   "doc": "core/logging.md",
+   "claim": "1M disabled debug calls allocate 47.9-71.9 MB (concat), 40.0 MB (placeholders with int/long), 0 (guard), 8.4-32.0 MB (fluent suppliers)",
+   "evidence": "J26 r16"
+  },
+  {
+   "doc": "core/logging.md",
+   "claim": "Only a Throwable as last argument keeps the stack trace",
+   "evidence": "J26 r16; SLF4J manual"
+  },
+  {
+   "doc": "core/logging.md",
+   "claim": "AsyncAppender (queue 256) before a 1 ms appender: default writes 414/2000 INFO and 20/20 WARN in 4 ms caller time; discardingThreshold=0 writes all but blocks the caller 1,573 ms; neverBlock writes 207 INFO, 20 WARN, 0 ms",
+   "evidence": "J26 r16; Logback manual appenders"
+  },
+  {
+   "doc": "core/logging.md",
+   "claim": "MDC: null in pool thread, leaks to the next task on the same pooled thread, null in a virtual thread, propagates with an explicit copy",
+   "evidence": "J26 r16; Logback manual MDC"
+  },
+  {
+   "doc": "core/testing.md",
+   "claim": "3 test methods, 3 instances, counter max 1",
+   "evidence": "J27 r16; JUnit User Guide lifecycle"
+  },
+  {
+   "doc": "core/testing.md",
+   "claim": "Order-dependent test passes in name order, fails reversed; default order b>c>a in both runs",
+   "evidence": "J27 r16; JUnit User Guide execution order"
+  },
+  {
+   "doc": "core/testing.md",
+   "claim": "MockitoExtension strict stubs: unused stub and stub called with another argument both fail with UnnecessaryStubbingException",
+   "evidence": "J27 r16; Mockito Strictness javadoc"
+  },
+  {
+   "doc": "core/testing.md",
+   "claim": "Unstubbed mock returns null String, 0 int, false, empty List, Optional.empty, 0 for Integer; final class can be mocked",
+   "evidence": "J27 r16"
+  },
+  {
+   "doc": "core/testing.md",
+   "claim": "Mockito self-attach message and JDK 21 dynamic agent warning on stderr",
+   "evidence": "J27 r16; Mockito javadoc 0.3; JEP 451"
+  },
+  {
+   "doc": "core/testing.md",
+   "claim": "JUnit assertEquals message 1 line vs AssertJ containsExactly 9 lines naming missing and unexpected elements; SoftAssertions reports 3 failures",
+   "evidence": "J27 r16"
+  },
+  {
+   "doc": "data/spring_data_jpa.md",
+   "claim": "saveAll of 100 entities: assigned id 200 statements (select then insert), Persistable 100, IDENTITY 100",
+   "evidence": "J28 dblab r5; Spring Data reference entity persistence"
+  },
+  {
+   "doc": "data/spring_data_jpa.md",
+   "claim": "Page runs 2 statements (second: count_big), Slice 1",
+   "evidence": "J28 dblab r5; Spring Data reference query methods"
+  },
+  {
+   "doc": "data/spring_data_jpa.md",
+   "claim": "Last page of 25,000 PAID rows: Slice 10.6 ms, Page 19.7 ms, keyset 1.3 ms (same rows), first page 1.4 ms",
+   "evidence": "J28 dblab r5"
+  },
+  {
+   "doc": "data/spring_data_jpa.md",
+   "claim": "Derived query with lazy customer: 51 statements for 50 orders; @EntityGraph 1",
+   "evidence": "J28 dblab r5"
+  },
+  {
+   "doc": "data/spring_data_jpa.md",
+   "claim": "Closed interface projection selects only id,total",
+   "evidence": "J28 dblab r5; Spring Data reference projections"
+  },
+  {
+   "doc": "data/spring_data_jpa.md",
+   "claim": "deleteAll 101 statements for 100 rows, deleteAllInBatch 1",
+   "evidence": "J28 dblab r5"
+  },
+  {
+   "doc": "data/spring_data_jpa.md",
+   "claim": "@Modifying update: same-tx findById returns NEW; clearAutomatically returns SHIPPED; database SHIPPED",
+   "evidence": "J28 dblab r5; Spring Data reference query methods"
+  },
+  {
+   "doc": "data/spring_data_jpa.md",
+   "claim": "Dirty checking writes a setter change at commit without save(); a readOnly transaction does not",
+   "evidence": "J28 dblab r5; TransactionDefinition javadoc"
+  }
+ ]
+}

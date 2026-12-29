@@ -1,0 +1,435 @@
+{
+ "environment": {
+  "date": "2026-12-26T02:38:21+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+   "ghcr.io/graalvm/native-image-community:21": ""
+  },
+  "java_version": {
+   "eclipse-temurin:21-jdk": [
+    "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+   ],
+   "eclipse-temurin:11-jdk": [
+    "openjdk version \"11.0.33.1\" 2026-11-17",
+    "OpenJDK Runtime Environment Temurin-11.0.33.1+1 (build 11.0.33.1+1)",
+    "OpenJDK 64-Bit Server VM Temurin-11.0.33.1+1 (build 11.0.33.1+1, mixed mode, sharing)"
+   ],
+   "maven:3.9-eclipse-temurin-21": [
+    "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode, sharing)"
+   ]
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J34": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && mkdir -p /tmp/p && javac -nowarn -parameters -d /tmp/p ReflectLab.java && java -cp /tmp/c ReflectLab && echo @@params && java -cp /tmp/p ReflectLab | grep '^params|'",
+    "exit": 0,
+    "stdout": "retention|visible_annotations=1|has_runtime=true\nparams|first=arg0|named_present=false\ngeneric|field_generic_type=java.util.List<java.lang.String>|runtime_class=java.util.ArrayList|type_token=java.util.List<java.lang.String>\nproxy|greet=hi An|toString=proxy|handler_calls=2|proxy_class=$Proxy2|class_proxy=IllegalArgumentException:java.util.ArrayList is not an interface\ncost|round=0|direct_ns_x100=73|method_invoke_ns_x100=655|method_handle_ns_x100=67|lookup_each_call_ns_x100=6097|sink=0\ncost|round=1|direct_ns_x100=165|method_invoke_ns_x100=637|method_handle_ns_x100=22|lookup_each_call_ns_x100=4378|sink=0\ncost|round=2|direct_ns_x100=22|method_invoke_ns_x100=483|method_handle_ns_x100=22|lookup_each_call_ns_x100=2404|sink=0\n@@params\nparams|first=left|named_present=true\n",
+    "stderr": "Note: EnumLab.java uses or overrides a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\n"
+   },
+   "retention": {
+    "visible_annotations": 1,
+    "has_runtime": "true"
+   },
+   "params_without": {
+    "first": "arg0",
+    "named_present": "false"
+   },
+   "params_with": {
+    "first": "left",
+    "named_present": "true"
+   },
+   "generic": {
+    "field_generic_type": "java.util.List<java.lang.String>",
+    "runtime_class": "java.util.ArrayList",
+    "type_token": "java.util.List<java.lang.String>"
+   },
+   "proxy": {
+    "greet": "hi An",
+    "toString": "proxy",
+    "handler_calls": 2,
+    "proxy_class": "$Proxy2",
+    "class_proxy": "IllegalArgumentException:java.util.ArrayList is not an interface"
+   },
+   "cost": [
+    {
+     "round": 0,
+     "direct_ns_x100": 73,
+     "method_invoke_ns_x100": 655,
+     "method_handle_ns_x100": 67,
+     "lookup_each_call_ns_x100": 6097,
+     "sink": 0
+    },
+    {
+     "round": 1,
+     "direct_ns_x100": 165,
+     "method_invoke_ns_x100": 637,
+     "method_handle_ns_x100": 22,
+     "lookup_each_call_ns_x100": 4378,
+     "sink": 0
+    },
+    {
+     "round": 2,
+     "direct_ns_x100": 22,
+     "method_invoke_ns_x100": 483,
+     "method_handle_ns_x100": 22,
+     "lookup_each_call_ns_x100": 2404,
+     "sink": 0
+    }
+   ],
+   "checks": {
+    "only_runtime_retention_visible": true,
+    "parameter_names_need_dash_parameters": true,
+    "field_keeps_generic_signature_object_does_not": true,
+    "proxy_routes_object_methods_to_handler": true,
+    "proxy_only_for_interfaces": true,
+    "method_invoke_slower_than_direct": true,
+    "static_final_method_handle_close_to_direct": true,
+    "lookup_per_call_slowest": true
+   },
+   "claim": "Reflection sees RUNTIME annotations and generic declarations, not erased object types; Method.invoke costs more than a cached MethodHandle"
+  },
+  "J35": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c SerialLab",
+    "exit": 0,
+    "stdout": "fields|transient_after=null|static_after=changed after write|lo=1|hi=2\nctor|range_ctor_calls_during_read=0|base_ctor_calls_during_read=1\nforged|lo=100|hi=2|invariant_holds=false\nforged_checked|result=InvalidObjectException:lo > hi\nsize|java_serialization_bytes=308|json_bytes=178|stream_mentions_class_names=true\n",
+    "stderr": "Note: EnumLab.java uses or overrides a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\n"
+   },
+   "fields": {
+    "transient_after": "null",
+    "static_after": "changed after write",
+    "lo": 1,
+    "hi": 2
+   },
+   "ctor": {
+    "range_ctor_calls_during_read": 0,
+    "base_ctor_calls_during_read": 1
+   },
+   "forged": {
+    "lo": 100,
+    "hi": 2,
+    "invariant_holds": "false"
+   },
+   "forged_checked": {
+    "result": "InvalidObjectException:lo > hi"
+   },
+   "size": {
+    "java_serialization_bytes": 308,
+    "json_bytes": 178,
+    "stream_mentions_class_names": "true"
+   },
+   "evolution": {
+    "run": {
+     "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/serial_evolution:/se:ro eclipse-temurin:21-jdk sh -c cd /se && for pair in 'v1 v2' 'v1uid v2uid'; do set -- $pair; rm -rf /tmp/w /tmp/r; mkdir -p /tmp/w /tmp/r; echo \"@@$1\"; javac -d /tmp/w $1/Account.java io/Write.java && java -cp /tmp/w Write /tmp/a.ser && javac -d /tmp/r $2/Account.java io/Read.java && java -cp /tmp/r Read /tmp/a.ser; done",
+     "exit": 0,
+     "stdout": "@@v1\nwrite|uid=2499488923309753672\nread|local_uid=-5449989612384644210|result=InvalidClassException|message=Account; local class incompatible: stream classdesc serialVersionUID : 2499488923309753672, local class serialVersionUID : -5449989612384644210\n@@v1uid\nwrite|uid=1\nread|local_uid=1|result=ok|currency=null\n",
+     "stderr": ""
+    },
+    "cases": {
+     "v1": {
+      "write": {
+       "uid": 2499488923309753672
+      },
+      "read": {
+       "local_uid": -5449989612384644210,
+       "result": "InvalidClassException",
+       "message": "Account; local class incompatible: stream classdesc serialVersionUID : 2499488923309753672, local class serialVersionUID : -5449989612384644210"
+      }
+     },
+     "v1uid": {
+      "write": {
+       "uid": 1
+      },
+      "read": {
+       "local_uid": 1,
+       "result": "ok",
+       "currency": "null"
+      }
+     }
+    }
+   },
+   "checks": {
+    "transient_reset_static_not_written": true,
+    "serializable_constructor_skipped_first_non_serializable_runs": true,
+    "forged_stream_breaks_invariant": true,
+    "readObject_check_rejects_forged_stream": true,
+    "added_field_without_uid_breaks_reading": true,
+    "added_field_with_uid_reads_with_default": true,
+    "serialized_form_larger_than_json_and_names_classes": true
+   },
+   "claim": "Deserialization is a hidden constructor that skips validation; serialVersionUID decides whether a changed class can read old streams"
+  },
+  "J36": {
+   "build": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/dataapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J36; java -cp \"$CP\" lab.JsonLab; echo @@J37; java -cp \"$CP\" lab.ValidationLab 2>/tmp/j37.err; echo @@J37ERR; cat /tmp/j37.err",
+    "exit": 0,
+    "stderr": "",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "unknown_property|j2=UnrecognizedPropertyException|j3=Item[id:1, name:a]\nrecord_roundtrip|j2=Item[id:7, name:b]|j3=Item[id:7, name:b]\nmissing_primitive|j2=0|j3=0\nnull_primitive|j2=0|j3=MismatchedInputException\njava_time_plain|j2=InvalidDefinitionException|j3={\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}\njava_time_module|j2={\"day\":[2026,12,26],\"at\":1798246923.000000000}|j3={\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}\nfloat_into_object|j2=Double|j3=Double\nbigdecimal_scale|j2={\"amount\":1.10}|j3={\"amount\":1.10}\nbig_long|j2={\"id\":9007199254740993}|j3={\"id\":9007199254740993}\npoly_known|j2=Card[last4:4242]|j3=Card[last4:4242]\npoly_unknown|j2=InvalidTypeIdException|j3=InvalidTypeIdException\npoly_written|j2={\"type\":\"card\",\"last4\":\"1111\"}|j3={\"type\":\"card\",\"last4\":\"1111\"}\nlimits|j2_number=1000|j3_number=1000|j2_string=20000000|j3_string=100000000|j2_depth=1000|j3_depth=500|j2_document=-1|j3_document=-1\nnumber_1001_digits|j2=StreamConstraintsException|j3=StreamConstraintsException\nnesting_1001|j2=StreamConstraintsException|j3=StreamConstraintsException\nnesting_501|j2=1|j3=StreamConstraintsException\nmapper_reuse|round=0|j2_shared_us_x10=15|j2_new_each_us_x10=284|j3_shared_us_x10=19|j3_new_each_us_x10=510\nmapper_reuse|round=1|j2_shared_us_x10=3|j2_new_each_us_x10=129|j3_shared_us_x10=7|j3_new_each_us_x10=213\nmapper_reuse|round=2|j2_shared_us_x10=2|j2_new_each_us_x10=114|j3_shared_us_x10=6|j3_new_each_us_x10=181\n",
+   "rows": {
+    "unknown_property": {
+     "j2": "UnrecognizedPropertyException",
+     "j3": "Item[id:1, name:a]"
+    },
+    "record_roundtrip": {
+     "j2": "Item[id:7, name:b]",
+     "j3": "Item[id:7, name:b]"
+    },
+    "missing_primitive": {
+     "j2": 0,
+     "j3": 0
+    },
+    "null_primitive": {
+     "j2": 0,
+     "j3": "MismatchedInputException"
+    },
+    "java_time_plain": {
+     "j2": "InvalidDefinitionException",
+     "j3": "{\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}"
+    },
+    "java_time_module": {
+     "j2": "{\"day\":[2026,12,26],\"at\":1798246923.000000000}",
+     "j3": "{\"day\":\"2026-12-26\",\"at\":\"2026-12-26T01:02:03Z\"}"
+    },
+    "float_into_object": {
+     "j2": "Double",
+     "j3": "Double"
+    },
+    "bigdecimal_scale": {
+     "j2": "{\"amount\":1.10}",
+     "j3": "{\"amount\":1.10}"
+    },
+    "big_long": {
+     "j2": "{\"id\":9007199254740993}",
+     "j3": "{\"id\":9007199254740993}"
+    },
+    "poly_known": {
+     "j2": "Card[last4:4242]",
+     "j3": "Card[last4:4242]"
+    },
+    "poly_unknown": {
+     "j2": "InvalidTypeIdException",
+     "j3": "InvalidTypeIdException"
+    },
+    "poly_written": {
+     "j2": "{\"type\":\"card\",\"last4\":\"1111\"}",
+     "j3": "{\"type\":\"card\",\"last4\":\"1111\"}"
+    },
+    "number_1001_digits": {
+     "j2": "StreamConstraintsException",
+     "j3": "StreamConstraintsException"
+    },
+    "nesting_1001": {
+     "j2": "StreamConstraintsException",
+     "j3": "StreamConstraintsException"
+    },
+    "nesting_501": {
+     "j2": 1,
+     "j3": "StreamConstraintsException"
+    }
+   },
+   "limits": {
+    "j2_number": 1000,
+    "j3_number": 1000,
+    "j2_string": 20000000,
+    "j3_string": 100000000,
+    "j2_depth": 1000,
+    "j3_depth": 500,
+    "j2_document": -1,
+    "j3_document": -1
+   },
+   "mapper_reuse": [
+    {
+     "round": 0,
+     "j2_shared_us_x10": 15,
+     "j2_new_each_us_x10": 284,
+     "j3_shared_us_x10": 19,
+     "j3_new_each_us_x10": 510
+    },
+    {
+     "round": 1,
+     "j2_shared_us_x10": 3,
+     "j2_new_each_us_x10": 129,
+     "j3_shared_us_x10": 7,
+     "j3_new_each_us_x10": 213
+    },
+    {
+     "round": 2,
+     "j2_shared_us_x10": 2,
+     "j2_new_each_us_x10": 114,
+     "j3_shared_us_x10": 6,
+     "j3_new_each_us_x10": 181
+    }
+   ],
+   "checks": {
+    "j2_fails_on_unknown_property_j3_ignores": true,
+    "j2_null_into_primitive_is_zero_j3_fails": true,
+    "missing_primitive_is_zero_on_both": true,
+    "j2_needs_module_for_java_time": true,
+    "j2_module_writes_arrays_and_numbers_j3_iso": true,
+    "untyped_floats_become_double": true,
+    "bigdecimal_keeps_scale": true,
+    "unknown_type_id_rejected": true,
+    "number_length_limit_1000": true,
+    "j3_lower_depth_higher_string_limit": true,
+    "depth_501_ok_on_j2_rejected_on_j3": true,
+    "new_mapper_per_call_at_least_10x_slower": true
+   },
+   "claim": "Jackson 3 changed defaults (unknown properties, null primitives, java.time, limits); mappers must be shared"
+  },
+  "J37": {
+   "build": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/dataapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J36; java -cp \"$CP\" lab.JsonLab; echo @@J37; java -cp \"$CP\" lab.ValidationLab 2>/tmp/j37.err; echo @@J37ERR; cat /tmp/j37.err",
+    "exit": 0,
+    "stderr": "",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "cost|factory_ms=128|first_validate_ms=60|later_validate_us=7\ntext|input=null|violations=notBlank,notEmpty,notNull\ntext|input=empty|violations=notBlank,notEmpty\ntext|input=spaces|violations=notBlank\ntext|input=text|violations=\noptional|null_size_and_email_violations=0\ncascade|default_group=lines[1].qty,tags[1].<list element>,validCustomer.name\ngroups|on_create=id\nclass_level|violations=|count=1\nmethod|violations=1\necho|plain=rejected: abc|expression=rejected: ${1+1}\nlocale|tag=en|message=must not be blank\nlocale|tag=fr|message=ne doit pas être vide\nlocale|tag=vi|message=must not be blank\n",
+   "stderr": "Dec 26, 2026 2:38:40 AM org.hibernate.validator.internal.util.Version <clinit>\nINFO: HV000001: Hibernate Validator 9.1.6.Final\n",
+   "text": {
+    "null": "notBlank,notEmpty,notNull",
+    "empty": "notBlank,notEmpty",
+    "spaces": "notBlank",
+    "text": ""
+   },
+   "cost": {
+    "factory_ms": 128,
+    "first_validate_ms": 60,
+    "later_validate_us": 7
+   },
+   "optional": {
+    "null_size_and_email_violations": 0
+   },
+   "cascade": {
+    "default_group": "lines[1].qty,tags[1].<list element>,validCustomer.name"
+   },
+   "groups": {
+    "on_create": "id"
+   },
+   "class_level": {
+    "violations": "",
+    "count": 1
+   },
+   "method": {
+    "violations": 1
+   },
+   "echo": {
+    "plain": "rejected: abc",
+    "expression": "rejected: ${1+1}"
+   },
+   "locale": {
+    "en": "must not be blank",
+    "fr": "ne doit pas être vide",
+    "vi": "must not be blank"
+   },
+   "checks": {
+    "notnull_notempty_notblank_table": true,
+    "null_passes_size_and_email": true,
+    "no_cascade_without_valid": true,
+    "container_elements_validated": true,
+    "group_constraint_only_in_its_group": true,
+    "class_level_constraint": true,
+    "method_parameter_validated": true,
+    "user_input_in_template_not_evaluated": true,
+    "no_vietnamese_bundle_falls_back_to_english": true,
+    "factory_costs_more_than_validate": true
+   },
+   "claim": "Constraints ignore null except @NotNull family; nothing cascades without @Valid; build the factory once"
+  },
+  "J38": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/modules:/m:ro eclipse-temurin:21-jdk sh -c cd /m && javac -d /tmp/mods --module-source-path src --module lab.api,lab.impl,lab.app && java -p /tmp/mods -m lab.app/lab.app.Main; echo @@peek; javac -d /tmp/pk -p /tmp/mods --module-source-path fail --module lab.peek 2>&1 | grep -m1 error; echo @@dup; javac -nowarn -d /tmp/dm --module-source-path dup --module lab.dup1,lab.dup2 >/dev/null 2>&1; javac -d /tmp/db -p /tmp/dm --module-source-path dup --module lab.both 2>&1 | grep -m1 error; mkdir -p /tmp/u && javac -d /tmp/u plain/Uses.java && echo @@duprun && java -p /tmp/dm --add-modules lab.dup1,lab.dup2 -cp /tmp/u Uses 2>&1 | head -3; echo @@jdeps; jdeps --print-module-deps /tmp/u; echo @@jlink; jlink -p /tmp/mods --add-modules lab.app,lab.impl --output /tmp/img --strip-debug --no-header-files --no-man-pages && jlink --add-modules java.base --output /tmp/base --strip-debug --no-header-files --no-man-pages && echo \"sizes|app_image_mb=$(du -sm /tmp/img | cut -f1)|base_image_mb=$(du -sm /tmp/base | cut -f1)|jdk_mb=$(du -sm $JAVA_HOME | cut -f1)|image_modules=$(/tmp/img/bin/java --list-modules | wc -l)\" && echo @@imgrun && /tmp/img/bin/java -m lab.app/lab.app.Main",
+    "exit": 0,
+    "stdout": "module|greeting=hello An|reflect_internal=IllegalAccessException|app_module=lab.app|modules_in_layer=48\n@@peek\nfail/lab.peek/lab/peek/Peek.java:3: error: package lab.api.internal is not visible\n@@dup\ndup/lab.both/module-info.java:2: error: module lab.both reads package lab.shared from both lab.dup1 and lab.dup2\n@@duprun\nError occurred during initialization of boot layer\njava.lang.LayerInstantiationException: Package lab.shared in both module lab.dup2 and module lab.dup1\n@@jdeps\njava.base,java.net.http,java.sql\n@@jlink\nsizes|app_image_mb=53|base_image_mb=53|jdk_mb=295|image_modules=4\n@@imgrun\nmodule|greeting=hello An|reflect_internal=IllegalAccessException|app_module=lab.app|modules_in_layer=4\n",
+    "stderr": ""
+   },
+   "module": {
+    "greeting": "hello An",
+    "reflect_internal": "IllegalAccessException",
+    "app_module": "lab.app",
+    "modules_in_layer": 48
+   },
+   "peek_error": "fail/lab.peek/lab/peek/Peek.java:3: error: package lab.api.internal is not visible",
+   "split_package_javac": "dup/lab.both/module-info.java:2: error: module lab.both reads package lab.shared from both lab.dup1 and lab.dup2",
+   "split_package_runtime": "Error occurred during initialization of boot layer\njava.lang.LayerInstantiationException: Package lab.shared in both module lab.dup2 and module lab.dup1",
+   "jdeps": "java.base,java.net.http,java.sql",
+   "sizes": {
+    "app_image_mb": 53,
+    "base_image_mb": 53,
+    "jdk_mb": 295,
+    "image_modules": 4
+   },
+   "image_run": {
+    "greeting": "hello An",
+    "reflect_internal": "IllegalAccessException",
+    "app_module": "lab.app",
+    "modules_in_layer": 4
+   },
+   "checks": {
+    "service_found_without_compile_time_dependency": true,
+    "reflection_into_non_exported_package_denied": true,
+    "javac_rejects_non_exported_package": true,
+    "javac_rejects_split_package": true,
+    "runtime_rejects_split_package": true,
+    "jdeps_lists_needed_modules": true,
+    "jlink_image_much_smaller_than_jdk": true,
+    "jlink_image_runs_with_four_modules": true
+   },
+   "claim": "Modules turn package visibility and missing/duplicate packages into compile/start-up errors; jlink ships only needed modules"
+  },
+  "J40": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/mediation:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/med && for d in util-1.0 util-2.0 lib-a; do (cd /tmp/med/$d && mvn -q -B install -DskipTests >/tmp/i.log 2>&1 || tail -20 /tmp/i.log); done; cd /tmp/med/app; echo @@tree; mvn -B dependency:tree -Dverbose 2>&1 | grep -E 'lab.mediation:(util|lib-a)'; echo @@default; mvn -q -B clean package dependency:copy-dependencies -DoutputDirectory=target/dep >/tmp/p.log 2>&1 || tail -20 /tmp/p.log; java -cp 'target/classes:target/dep/*' lab.app.App; echo @@pinned; mvn -q -B -Ppinned clean package dependency:copy-dependencies -DoutputDirectory=target/dep >/tmp/p.log 2>&1 || tail -20 /tmp/p.log; java -cp 'target/classes:target/dep/*' lab.app.App; echo @@upgrade; mvn -q -B -Pupgrade clean package dependency:copy-dependencies -DoutputDirectory=target/dep >/tmp/p.log 2>&1 || tail -20 /tmp/p.log; java -cp 'target/classes:target/dep/*' lab.app.App; echo @@enforce; mvn -B -Penforce validate 2>&1 | grep -E 'Dependency convergence error|BUILD (SUCCESS|FAILURE)' | head -3",
+    "exit": 0,
+    "stdout": "@@tree\n[INFO] +- lab.mediation:util:jar:1.0:compile\n[INFO] \\- lab.mediation:lib-a:jar:1.0:compile\n[INFO]    \\- (lab.mediation:util:jar:2.0:compile - omitted for conflict with 1.0)\n@@default\nmediation|util_on_classpath=util-1.0.jar|result=NoSuchMethodError:'java.lang.String lab.util.Text.title(java.lang.String)'\n@@pinned\nmediation|util_on_classpath=util-1.0.jar|result=NoSuchMethodError:'java.lang.String lab.util.Text.title(java.lang.String)'\n@@upgrade\nmediation|util_on_classpath=util-2.0.jar|result=Hello An\n@@enforce\n[INFO] BUILD FAILURE\n[ERROR] Dependency convergence error for lab.mediation:util:jar:1.0 paths to dependency are:\n",
+    "stderr": ""
+   },
+   "tree": [
+    "[INFO] +- lab.mediation:util:jar:1.0:compile",
+    "[INFO] \\- lab.mediation:lib-a:jar:1.0:compile",
+    "[INFO]    \\- (lab.mediation:util:jar:2.0:compile - omitted for conflict with 1.0)"
+   ],
+   "default": {
+    "util_on_classpath": "util-1.0.jar",
+    "result": "NoSuchMethodError:'java.lang.String lab.util.Text.title(java.lang.String)'"
+   },
+   "pinned": {
+    "util_on_classpath": "util-1.0.jar",
+    "result": "NoSuchMethodError:'java.lang.String lab.util.Text.title(java.lang.String)'"
+   },
+   "upgrade": {
+    "util_on_classpath": "util-2.0.jar",
+    "result": "Hello An"
+   },
+   "enforce": [
+    "[INFO] BUILD FAILURE",
+    "[ERROR] Dependency convergence error for lab.mediation:util:jar:1.0 paths to dependency are:"
+   ],
+   "checks": {
+    "tree_shows_omitted_for_conflict": true,
+    "nearest_wins_util_1_0": true,
+    "older_util_causes_NoSuchMethodError": true,
+    "dependencyManagement_does_not_override_direct_version": true,
+    "upgrading_direct_declaration_fixes_it": true,
+    "convergence_rule_fails_build": true
+   },
+   "claim": "Maven keeps the nearest version silently; the conflict surfaces as NoSuchMethodError unless an enforcer rule fails the build"
+  }
+ }
+}

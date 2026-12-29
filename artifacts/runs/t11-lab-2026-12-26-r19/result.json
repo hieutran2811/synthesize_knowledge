@@ -1,0 +1,223 @@
+{
+ "environment": {
+  "date": "2026-12-26T01:23:27+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "java_version": {
+   "eclipse-temurin:21-jdk": [
+    "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+   ],
+   "eclipse-temurin:11-jdk": [
+    "openjdk version \"11.0.33.1\" 2026-11-17",
+    "OpenJDK Runtime Environment Temurin-11.0.33.1+1 (build 11.0.33.1+1)",
+    "OpenJDK 64-Bit Server VM Temurin-11.0.33.1+1 (build 11.0.33.1+1, mixed mode, sharing)"
+   ],
+   "maven:3.9-eclipse-temurin-21": [
+    "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode, sharing)"
+   ]
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J32": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -v <repo>/docs/java/labs/enum_evolution:/ev:ro eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && cd /lab && javac -nowarn -d /tmp/c EnumLab.java && java -cp /tmp/c EnumLab && java -cp /tmp/c EnumLab hash 0 && java -cp /tmp/c EnumLab hash 0 && java -cp /tmp/c EnumLab hash 1000 && echo '@@javap' && javap -p -cp /tmp/c 'EnumLab$Status' && echo '@@classes' && ls /tmp/c | grep '^EnumLab' && echo '@@switchmap' && javap -c -p -cp /tmp/c EnumLab | grep -E 'SwitchMap|EnumLab.Status.ordinal'; echo '@@evolve21'; mkdir -p /tmp/a /tmp/a17 && cd /ev && javac -d /tmp/a v1/Status.java app/App.java && java -cp /tmp/a App && echo \"appmap|app_classes=$(ls /tmp/a | tr '\\n' ',')|switchmap_refs=$(javap -c -p -cp /tmp/a App | grep -cF 'SwitchMap')\" && echo '@@swap21' && javac -d /tmp/a v2/Status.java && java -cp /tmp/a App; echo '@@evolve17'; javac --release 17 -d /tmp/a17 v1/Status.java app/App.java 2>/dev/null && javac -d /tmp/a17 v2/Status.java && java -cp /tmp/a17 App",
+    "exit": 0,
+    "stdout": "basics|is_enum_subclass=true|is_final=true|values_same_array=false|ordinal_PAID=1|compare_NEW_PAID=-1|label_PAID=paid\nvalueof|lowercase=IllegalArgumentException:No enum constant EnumLab.Status.paid\nbody|plus_class=EnumLab$Op$1|declaring=EnumLab$Op|plus_is_Op=true|apply=42|enumset_of_bodies=[PLUS, TIMES]\nvalues_alloc|round=0|escaping_bytes_per_call=32|local_bytes_per_call_x1000=11076|sum=4000000\nvalues_alloc|round=1|escaping_bytes_per_call=32|local_bytes_per_call_x1000=0|sum=4000000\nvalues_alloc|round=2|escaping_bytes_per_call=32|local_bytes_per_call_x1000=0|sum=4000000\nenumset|small_impl=RegularEnumSet|big_impl=JumboEnumSet|big_constants=65\nenummap|round=0|enummap_ms=28|hashmap_ms=44|sink=0\nenummap|round=1|enummap_ms=31|hashmap_ms=21|sink=0\nenummap|round=2|enummap_ms=11|hashmap_ms=21|sink=0\nserial|enum_same_instance=true|class_singleton_same_instance=false|readResolve_singleton_same_instance=true\nreflect|new_enum_constant=IllegalArgumentException:Cannot reflectively create enum objects\nhash|before=0|NEW=705927765|PAID=366712642|hashmap_order=[CANCELLED, PAID, SHIPPED, NEW]|enummap_order=[NEW, PAID, SHIPPED, CANCELLED]\nhash|before=0|NEW=705927765|PAID=366712642|hashmap_order=[CANCELLED, PAID, SHIPPED, NEW]|enummap_order=[NEW, PAID, SHIPPED, CANCELLED]\nhash|before=1000|NEW=486898233|PAID=650023597|hashmap_order=[SHIPPED, CANCELLED, PAID, NEW]|enummap_order=[NEW, PAID, SHIPPED, CANCELLED]\n@@javap\nCompiled from \"EnumLab.java\"\nfinal class EnumLab$Status extends java.lang.Enum<EnumLab$Status> {\n  public static final EnumLab$Status NEW;\n  public static final EnumLab$Status PAID;\n  public static final EnumLab$Status SHIPPED;\n  public static final EnumLab$Status CANCELLED;\n  private static final EnumLab$Status[] $VALUES;\n  public static EnumLab$Status[] values();\n  public static EnumLab$Status valueOf(java.lang.String);\n  private EnumLab$Status();\n  private static EnumLab$Status[] $values();\n  static {};\n}\n@@classes\nEnumLab$Big.class\nEnumLab$ClassSingleton.class\nEnumLab$Op$1.class\nEnumLab$Op$2.class\nEnumLab$Op.class\nEnumLab$ResolvedSingleton.class\nEnumLab$Status.class\nEnumLab.class\n@@switchmap\n       1: invokevirtual #69                 // Method EnumLab$Status.ordinal:()I\n     213: invokevirtual #69                 // Method EnumLab$Status.ordinal:()I\n     530: invokevirtual #69                 // Method EnumLab$Status.ordinal:()I\n     545: invokevirtual #69                 // Method EnumLab$Status.ordinal:()I\n@@evolve21\nevolve|paid_via_switch=paid|ordinal_PAID_now=1|stored_ordinal_1_now_means=PAID\nevolve_last|constant=SHIPPED|statement_switch=shipped|expression_switch=shipped\nappmap|app_classes=App$1.class,App.class,Status.class,|switchmap_refs=2\n@@swap21\nevolve|paid_via_switch=paid|ordinal_PAID_now=2|stored_ordinal_1_now_means=PENDING\nevolve_last|constant=REFUNDED|statement_switch=default|expression_switch=MatchException\n@@evolve17\nevolve|paid_via_switch=paid|ordinal_PAID_now=2|stored_ordinal_1_now_means=PENDING\nevolve_last|constant=REFUNDED|statement_switch=default|expression_switch=IncompatibleClassChangeError\n",
+    "stderr": "Note: EnumLab.java uses or overrides a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\n"
+   },
+   "basics": {
+    "is_enum_subclass": "true",
+    "is_final": "true",
+    "values_same_array": "false",
+    "ordinal_PAID": 1,
+    "compare_NEW_PAID": -1,
+    "label_PAID": "paid"
+   },
+   "valueof": {
+    "lowercase": "IllegalArgumentException:No enum constant EnumLab.Status.paid"
+   },
+   "body": {
+    "plus_class": "EnumLab$Op$1",
+    "declaring": "EnumLab$Op",
+    "plus_is_Op": "true",
+    "apply": 42,
+    "enumset_of_bodies": "[PLUS, TIMES]"
+   },
+   "values_alloc": [
+    {
+     "round": 0,
+     "escaping_bytes_per_call": 32,
+     "local_bytes_per_call_x1000": 11076,
+     "sum": 4000000
+    },
+    {
+     "round": 1,
+     "escaping_bytes_per_call": 32,
+     "local_bytes_per_call_x1000": 0,
+     "sum": 4000000
+    },
+    {
+     "round": 2,
+     "escaping_bytes_per_call": 32,
+     "local_bytes_per_call_x1000": 0,
+     "sum": 4000000
+    }
+   ],
+   "enumset": {
+    "small_impl": "RegularEnumSet",
+    "big_impl": "JumboEnumSet",
+    "big_constants": 65
+   },
+   "enummap": [
+    {
+     "round": 0,
+     "enummap_ms": 28,
+     "hashmap_ms": 44,
+     "sink": 0
+    },
+    {
+     "round": 1,
+     "enummap_ms": 31,
+     "hashmap_ms": 21,
+     "sink": 0
+    },
+    {
+     "round": 2,
+     "enummap_ms": 11,
+     "hashmap_ms": 21,
+     "sink": 0
+    }
+   ],
+   "serial": {
+    "enum_same_instance": "true",
+    "class_singleton_same_instance": "false",
+    "readResolve_singleton_same_instance": "true"
+   },
+   "reflect": {
+    "new_enum_constant": "IllegalArgumentException:Cannot reflectively create enum objects"
+   },
+   "hash": [
+    {
+     "before": 0,
+     "NEW": 705927765,
+     "PAID": 366712642,
+     "hashmap_order": "[CANCELLED, PAID, SHIPPED, NEW]",
+     "enummap_order": "[NEW, PAID, SHIPPED, CANCELLED]"
+    },
+    {
+     "before": 0,
+     "NEW": 705927765,
+     "PAID": 366712642,
+     "hashmap_order": "[CANCELLED, PAID, SHIPPED, NEW]",
+     "enummap_order": "[NEW, PAID, SHIPPED, CANCELLED]"
+    },
+    {
+     "before": 1000,
+     "NEW": 486898233,
+     "PAID": 650023597,
+     "hashmap_order": "[SHIPPED, CANCELLED, PAID, NEW]",
+     "enummap_order": "[NEW, PAID, SHIPPED, CANCELLED]"
+    }
+   ],
+   "javap_status": [
+    "Compiled from \"EnumLab.java\"",
+    "final class EnumLab$Status extends java.lang.Enum<EnumLab$Status> {",
+    "  public static final EnumLab$Status NEW;",
+    "  public static final EnumLab$Status PAID;",
+    "  public static final EnumLab$Status SHIPPED;",
+    "  public static final EnumLab$Status CANCELLED;",
+    "  private static final EnumLab$Status[] $VALUES;",
+    "  public static EnumLab$Status[] values();",
+    "  public static EnumLab$Status valueOf(java.lang.String);",
+    "  private EnumLab$Status();",
+    "  private static EnumLab$Status[] $values();",
+    "  static {};",
+    "}"
+   ],
+   "switchmap_lines": [
+    "1: invokevirtual #69                 // Method EnumLab$Status.ordinal:()I",
+    "     213: invokevirtual #69                 // Method EnumLab$Status.ordinal:()I",
+    "     530: invokevirtual #69                 // Method EnumLab$Status.ordinal:()I",
+    "     545: invokevirtual #69                 // Method EnumLab$Status.ordinal:()I"
+   ],
+   "evolution": {
+    "v1": [
+     {
+      "paid_via_switch": "paid",
+      "ordinal_PAID_now": 1,
+      "stored_ordinal_1_now_means": "PAID"
+     },
+     {
+      "constant": "SHIPPED",
+      "statement_switch": "shipped",
+      "expression_switch": "shipped"
+     },
+     {
+      "app_classes": "App$1.class,App.class,Status.class,",
+      "switchmap_refs": 2
+     }
+    ],
+    "v2_on_21": [
+     {
+      "paid_via_switch": "paid",
+      "ordinal_PAID_now": 2,
+      "stored_ordinal_1_now_means": "PENDING"
+     },
+     {
+      "constant": "REFUNDED",
+      "statement_switch": "default",
+      "expression_switch": "MatchException"
+     }
+    ],
+    "v2_release17": [
+     {
+      "paid_via_switch": "paid",
+      "ordinal_PAID_now": 2,
+      "stored_ordinal_1_now_means": "PENDING"
+     },
+     {
+      "constant": "REFUNDED",
+      "statement_switch": "default",
+      "expression_switch": "IncompatibleClassChangeError"
+     }
+    ]
+   },
+   "checks": {
+    "enum_is_final_subclass_of_Enum": true,
+    "javap_shows_VALUES_values_valueOf": true,
+    "values_returns_new_array_each_call": true,
+    "values_allocates_32_bytes_when_escaping": true,
+    "values_allocation_removed_when_local_after_warmup": true,
+    "valueOf_is_case_sensitive": true,
+    "constant_body_is_anonymous_subclass": true,
+    "enumset_switches_to_jumbo_above_64": true,
+    "switch_on_enum_of_same_top_level_class_uses_ordinal_directly": true,
+    "switch_on_enum_from_other_file_uses_switchmap_class": true,
+    "enum_deserializes_to_same_instance": true,
+    "plain_singleton_deserializes_to_new_instance": true,
+    "reflection_cannot_create_enum_constant": true,
+    "identity_hash_repeats_across_identical_runs": true,
+    "identity_hash_changes_after_other_hashes": true,
+    "reordered_enum_keeps_switch_by_name": true,
+    "stored_ordinal_points_to_other_constant_after_insert": true,
+    "new_constant_hits_default_in_statement_switch": true,
+    "new_constant_throws_MatchException_in_switch_expression_21": true,
+    "release17_throws_IncompatibleClassChangeError": true
+   },
+   "claim": "An enum is a final class with one instance per constant; ordinals shift when constants are inserted; switches resolve by name at run time"
+  }
+ }
+}

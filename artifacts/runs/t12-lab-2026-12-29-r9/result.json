@@ -1,0 +1,463 @@
+{
+ "environment": {
+  "date": "2026-12-29T04:12:10+00:00",
+  "docker": "27.5.1",
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=4",
+   "--memory=4g"
+  ]
+ },
+ "experiments": {
+  "B8": {
+   "cases": {
+    "with_parameters": {
+     "compiler": {
+      "case": "compiler",
+      "parameter_names_present": "true"
+     },
+     "by_type_only": {
+      "case": "by_type_only",
+      "failed": "NoUniqueBeanDefinitionException",
+      "top": "UnsatisfiedDependencyException",
+      "message": "No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier"
+     },
+     "by_parameter_name": {
+      "case": "by_parameter_name",
+      "started": "true",
+      "got": "sms"
+     },
+     "primary": {
+      "case": "primary",
+      "started": "true",
+      "got": "primary_email"
+     },
+     "qualifier": {
+      "case": "qualifier",
+      "started": "true",
+      "got": "sms"
+     },
+     "collections": {
+      "case": "collections",
+      "started": "true",
+      "got": "list:sms,email;map_keys:emailNotifier,smsNotifier"
+     },
+     "priority_vs_parameter_name": {
+      "case": "priority_vs_parameter_name",
+      "started": "true",
+      "got": "sms_priority5"
+     },
+     "priority_only": {
+      "case": "priority_only",
+      "started": "true",
+      "got": "email_priority1"
+     },
+     "fallback": {
+      "case": "fallback",
+      "started": "true",
+      "got": "sms"
+     }
+    },
+    "without_parameters": {
+     "compiler": {
+      "case": "compiler",
+      "parameter_names_present": "false"
+     },
+     "by_type_only": {
+      "case": "by_type_only",
+      "failed": "NoUniqueBeanDefinitionException",
+      "top": "UnsatisfiedDependencyException",
+      "message": "No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier"
+     },
+     "by_parameter_name": {
+      "case": "by_parameter_name",
+      "failed": "NoUniqueBeanDefinitionException",
+      "top": "UnsatisfiedDependencyException",
+      "message": "No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier"
+     },
+     "primary": {
+      "case": "primary",
+      "started": "true",
+      "got": "primary_email"
+     },
+     "qualifier": {
+      "case": "qualifier",
+      "started": "true",
+      "got": "sms"
+     },
+     "collections": {
+      "case": "collections",
+      "started": "true",
+      "got": "list:sms,email;map_keys:emailNotifier,smsNotifier"
+     },
+     "priority_vs_parameter_name": {
+      "case": "priority_vs_parameter_name",
+      "started": "true",
+      "got": "email_priority1"
+     },
+     "priority_only": {
+      "case": "priority_only",
+      "started": "true",
+      "got": "email_priority1"
+     },
+     "fallback": {
+      "case": "fallback",
+      "started": "true",
+      "got": "sms"
+     }
+    }
+   },
+   "checks": {
+    "maven_build_keeps_parameter_names": true,
+    "two_candidates_fail": true,
+    "parameter_name_selects_bean": true,
+    "without_parameters_flag_name_match_fails": true,
+    "primary_and_qualifier": true,
+    "list_follows_order_map_keys_are_names": true,
+    "parameter_name_beats_priority": true,
+    "priority_decides_without_name": true,
+    "fallback_bean_loses": true
+   },
+   "claim": "with two candidates Spring falls back to the parameter name, which exists only when compiled with -parameters",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "spring-aop-7.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-core-7.1.1.jar",
+     "spring-tx-7.1.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/bootapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@BOOT; ls target/dependency | grep -E '^(spring-boot|spring-core|spring-context|spring-aop|spring-tx)-[0-9]' ; echo @@B1; java -cp \"$CP\" lab.b1.LifecycleLab; echo @@B2; java -cp \"$CP\" lab.b2.ProxyLab; echo @@B3; java -cp \"$CP\" lab.b3.TxSelfLab; echo @@B4; java -cp \"$CP\" lab.b4.CycleLab; java -cp \"$CP\" lab.b4.CycleLab plain 2>&1 | grep -E '^B4 |skipping it in mainline thread' | cut -c1-400; echo @@B5; java -cp \"$CP\" lab.b5.ScopeLab; echo @@B6; java -cp \"$CP\" lab.b6.AutoConfigLab; echo @@B7; mkdir -p /tmp/w && echo 'lab.source=file:./application.properties' > /tmp/w/application.properties; (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab defaults ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab layers:classpath_profile --spring.profiles.active=prod); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file ); (cd /tmp/w && java -cp \"$CP\" lab.b7.ConfigLab layers:file_vs_classpath_profile --spring.profiles.active=prod); (cd /tmp/w && LAB_SOURCE=env java -cp \"$CP\" lab.b7.ConfigLab layers:env ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:sysprop ); (cd /tmp/w && LAB_SOURCE=env java -Dlab.source=sysprop -cp \"$CP\" lab.b7.ConfigLab layers:cli --lab.source=cli); (cd /tmp/app && LAB_RETRY_MAXATTEMPTS=7 java -cp \"$CP\" lab.b7.ConfigLab relaxed:no_dash ); (cd /tmp/app && LAB_RETRY_MAX_ATTEMPTS=9 java -cp \"$CP\" lab.b7.ConfigLab relaxed:dash_as_underscore ); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab invalid --lab.retry.max-attempts=0); (cd /tmp/app && java -cp \"$CP\" lab.b7.ConfigLab missing_value ); echo @@B8; java -cp \"$CP\" lab.b8.InjectLab; echo @@B8NP; mkdir -p /tmp/np && javac -nowarn -cp \"$CP\" -d /tmp/np src/main/java/lab/Lab.java src/main/java/lab/b8/InjectLab.java && java -cp \"/tmp/np:$CP\" lab.b8.InjectLab"
+   }
+  },
+  "B15": {
+   "cases": {
+    "defaults": {
+     "false": {
+      "virtual": "false",
+      "scheduler": "ThreadPoolTaskScheduler",
+      "scheduler_pool": 1,
+      "scheduler_prefix": "scheduling-",
+      "executor": "ThreadPoolTaskExecutor",
+      "core": 8,
+      "max": 2147483647,
+      "queue": 2147483647,
+      "keep_alive_s": 60,
+      "prefix": "task-"
+     },
+     "true": {
+      "virtual": "true",
+      "scheduler": "SimpleAsyncTaskScheduler",
+      "executor": "SimpleAsyncTaskExecutor"
+     }
+    },
+    "blocking": {
+     "fixedRate/1": {
+      "trigger": "fixedRate",
+      "pool": 1,
+      "scheduler": "ThreadPoolTaskScheduler",
+      "window_ms": 3000,
+      "heartbeat_runs": 2,
+      "slow_runs": 3,
+      "slow_max_concurrent": 1,
+      "threads": 1
+     },
+     "fixedRate/2": {
+      "trigger": "fixedRate",
+      "pool": 2,
+      "scheduler": "ThreadPoolTaskScheduler",
+      "window_ms": 3000,
+      "heartbeat_runs": 31,
+      "slow_runs": 4,
+      "slow_max_concurrent": 1,
+      "threads": 2
+     },
+     "fixedRate/virtual": {
+      "trigger": "fixedRate",
+      "pool": "virtual",
+      "scheduler": "SimpleAsyncTaskScheduler",
+      "window_ms": 3000,
+      "heartbeat_runs": 31,
+      "slow_runs": 31,
+      "slow_max_concurrent": 11,
+      "threads": 62
+     },
+     "fixedDelay/virtual": {
+      "trigger": "fixedDelay",
+      "pool": "virtual",
+      "scheduler": "SimpleAsyncTaskScheduler",
+      "window_ms": 3000,
+      "heartbeat_runs": 2,
+      "slow_runs": 3,
+      "slow_max_concurrent": 1,
+      "threads": 1
+     }
+    },
+    "overlap": {
+     "false": {
+      "fixed_rate_ms": 200,
+      "job_ms": 500,
+      "scheduler_pool": 4,
+      "async": "false",
+      "window_ms": 2500,
+      "runs": 5,
+      "max_concurrent": 1
+     },
+     "true": {
+      "fixed_rate_ms": 200,
+      "job_ms": 500,
+      "scheduler_pool": 4,
+      "async": "true",
+      "window_ms": 2500,
+      "runs": 13,
+      "max_concurrent": 3
+     }
+    },
+    "failing": {
+     "fixed_delay_ms": 100,
+     "window_ms": 1500,
+     "runs": 15
+    },
+    "async": {
+     "default": {
+      "mode": "default",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 1001,
+      "rejected": 0,
+      "max_concurrent": 8,
+      "threads_seen": 8
+     },
+     "max16": {
+      "mode": "max16",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 1002,
+      "rejected": 0,
+      "max_concurrent": 8,
+      "threads_seen": 8
+     },
+     "max16_queue10": {
+      "mode": "max16_queue10",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 402,
+      "rejected": 14,
+      "max_concurrent": 16,
+      "threads_seen": 16
+     },
+     "virtual": {
+      "mode": "virtual",
+      "tasks": 40,
+      "task_ms": 200,
+      "elapsed_ms": 201,
+      "rejected": 0,
+      "max_concurrent": 40,
+      "threads_seen": 40
+     }
+    },
+    "async_errors": {
+     "void_caller": "returned",
+     "future_caller": "returned",
+     "future": "IllegalStateException",
+     "self_invocation_thread": "main",
+     "caller_thread": "main"
+    },
+    "cron": {
+     "jvm_zone": "Etc/UTC",
+     "five_fields_0_2_*_*_*": "IllegalArgumentException",
+     "six_fields_0_0_2_*_*_*": "ok",
+     "question_mark_0_0_2_?_*_*": "ok",
+     "quartz_seven_fields": "IllegalArgumentException",
+     "macro_daily": "ok",
+     "next_0200_from_2026-12-29T00:00Z_zone_UTC": "2026-12-29T02:00:00Z",
+     "next_0200_zone_Asia/Ho_Chi_Minh": "2026-12-29T19:00:00Z",
+     "next_weekday_0200_from_saturday": "2027-01-04_MONDAY",
+     "next_day31_after_jan31": "2027-03-31",
+     "next_L_after_jan31": "2027-02-28"
+    },
+    "shutdown": {
+     "default": {
+      "mode": "default",
+      "job_ms": 3000,
+      "close_called_after_ms": 500,
+      "close_ms": 2500,
+      "job_outcome": "completed"
+     },
+     "await_termination": {
+      "mode": "await_termination",
+      "job_ms": 3000,
+      "close_called_after_ms": 500,
+      "close_ms": 2500,
+      "job_outcome": "completed"
+     },
+     "phase_timeout_1s": {
+      "mode": "phase_timeout_1s",
+      "job_ms": 3000,
+      "close_called_after_ms": 500,
+      "close_ms": 1001,
+      "job_outcome": "interrupted_after_ms_1500"
+     }
+    },
+    "replicas": {
+     "none": {
+      "mode": "none",
+      "instances": 2,
+      "cron": "every_second",
+      "window_ms": 4500,
+      "runs": 10,
+      "distinct_seconds": 5,
+      "by_A": 5,
+      "by_B": 5
+     },
+     "shedlock": {
+      "mode": "shedlock",
+      "instances": 2,
+      "cron": "every_second",
+      "window_ms": 4500,
+      "runs": 5,
+      "distinct_seconds": 5,
+      "by_A": 3,
+      "by_B": 2
+     },
+     "shedlock_short_lock": {
+      "mode": "shedlock_short_lock",
+      "instances": 2,
+      "job_ms": 1500,
+      "lock_at_most_for_ms": 500,
+      "window_ms": 4500,
+      "runs": 7,
+      "max_concurrent_across_instances": 2
+     }
+    },
+    "uncaught_logged": true
+   },
+   "checks": {
+    "scheduler_one_thread_executor_8_unbounded": true,
+    "virtual_threads_switch_to_simple_async": true,
+    "slow_job_starves_others_on_one_thread": true,
+    "virtual_fixed_rate_overlaps_itself": true,
+    "virtual_fixed_delay_still_starves": true,
+    "fixed_rate_never_overlaps_itself": true,
+    "async_scheduled_method_overlaps": true,
+    "failing_job_keeps_running": true,
+    "max_size_alone_changes_nothing": true,
+    "bounded_queue_grows_then_rejects": true,
+    "virtual_threads_run_all_at_once": true,
+    "void_async_exception_never_reaches_caller": true,
+    "future_async_exception_in_future": true,
+    "async_self_invocation_runs_on_caller": true,
+    "cron_needs_six_fields": true,
+    "cron_zone_changes_instant": true,
+    "cron_day31_skips_short_months": true,
+    "close_waits_for_running_job": true,
+    "shutdown_phase_timeout_interrupts": true,
+    "two_instances_run_every_tick_twice": true,
+    "shedlock_one_run_per_tick": true,
+    "short_lock_at_most_for_overlaps": true
+   },
+   "claim": "one scheduler thread, an executor that never grows, jobs that run on every instance",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "kafka_2.13-4.4.0.jar",
+     "kafka-clients-4.4.0.jar",
+     "kafka-clients-4.4.0-test-fixtures.jar",
+     "kafka-clients-4.4.0-test.jar",
+     "shedlock-spring-7.13.0.jar",
+     "spring-batch-core-6.1.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-context-7.1.1.jar",
+     "spring-kafka-4.2.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/asyncapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@AJAVA; java -version 2>&1 | head -1; echo @@ABOOT; ls target/dependency | grep -E '^(spring-boot|spring-kafka|kafka-clients|kafka_2.13|spring-batch-core|shedlock-spring|spring-context)-[0-9]' ; echo @@B14; java -cp \"$CP\" lab.b14.MessagingLab 2>&1 | grep -E '^B14 |LoggingProducerListener|RecordTooLargeException' | cut -c1-400; echo @@B15; java -cp \"$CP\" lab.b15.TaskLab 2>&1 | grep -E '^B15 |SimpleAsyncUncaughtExceptionHandler|IllegalStateException: void' | cut -c1-900; echo @@B16; java -cp \"$CP\" lab.b16.BatchLab 2>&1 | grep -E '^B16 ' | cut -c1-600"
+   }
+  },
+  "B19": {
+   "cases": {
+    "modes": {
+     "graceful_default": {
+      "mode": "graceful_default",
+      "inflight_request": "200:done",
+      "inflight_ended_ms_after_close_start": 1777,
+      "close_ms": 1815,
+      "new_request_during_shutdown": "ConnectException(null)",
+      "new_request_ms": 2,
+      "readiness": "ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms"
+     },
+     "immediate": {
+      "mode": "immediate",
+      "inflight_request": "IOException(HTTP/1.1_header_parser_received_no_bytes)",
+      "inflight_ended_ms_after_close_start": 2,
+      "close_ms": 27,
+      "new_request_during_shutdown": "ConnectException(null)",
+      "new_request_ms": 1,
+      "readiness": "ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms"
+     },
+     "graceful_phase_1s": {
+      "mode": "graceful_phase_1s",
+      "inflight_request": "IOException(HTTP/1.1_header_parser_received_no_bytes)",
+      "inflight_ended_ms_after_close_start": 1002,
+      "close_ms": 1007,
+      "new_request_during_shutdown": "ConnectException(null)",
+      "new_request_ms": 1,
+      "readiness": "ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms"
+     }
+    }
+   },
+   "checks": {
+    "graceful_completes_inflight_request": true,
+    "new_requests_refused_during_shutdown": true,
+    "immediate_cuts_inflight_request": true,
+    "phase_timeout_cuts_inflight_request": true,
+    "readiness_refusing_traffic_at_close": true
+   },
+   "claim": "graceful shutdown (default) lets in-flight requests finish within the shutdown phase",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "micrometer-core-1.18.1.jar",
+     "micrometer-registry-prometheus-1.18.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-boot-actuator-4.2.1.jar",
+     "spring-boot-health-4.2.1.jar",
+     "tomcat-embed-core-11.0.30.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/prodapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@PJAVA; java -version 2>&1 | head -1; echo @@PBOOT; ls target/dependency | grep -E '^(spring-boot|spring-boot-actuator|spring-boot-health|micrometer-core|micrometer-registry-prometheus|tomcat-embed-core)-[0-9]' ; echo @@B18; java -cp \"$CP\" lab.b18.ActuatorLab 2>&1 | grep -E '^B18 ' | cut -c1-600; echo @@B19; java -cp \"$CP\" lab.b19.GracefulLab 2>&1 | grep -E '^B19 ' | cut -c1-900; echo @@B20; J=/tmp/app/target/prodapp-1.jar; echo \"B20 jar bytes=$(stat -c %s $J)\"; echo \"B20 layers names=$(java -Djarmode=tools -jar $J list-layers | tr '\\n' ',' | sed 's/,$//')\"; java -Djarmode=tools -jar $J extract --layers --launcher --destination /tmp/layers >/dev/null 2>&1; for d in /tmp/layers/*; do echo \"B20 layer name=$(basename $d) kb=$(du -sk $d | cut -f1)\"; done; java -Djarmode=tools -jar $J extract --destination /tmp/ex >/dev/null 2>&1; st(){ s=$(date +%s%N); java $2 -Dspring.context.exit=onRefresh -jar $1 --server.port=0 >/tmp/st.log 2>&1; c=$?; e=$(date +%s%N); echo \"wall_ms=$(( (e - s) / 1000000 )) exit=$c context_ready=$(grep -c 'initialization completed' /tmp/st.log) archive_unusable=$(grep -c 'Unable to use shared archive' /tmp/st.log)\"; }; sh_count(){ java $2 -Xlog:class+load:file=/tmp/cl.txt -Dspring.context.exit=onRefresh -jar $1 --server.port=0 >/dev/null 2>&1; echo \"loaded=$(grep -c 'source:' /tmp/cl.txt) shared=$(grep -c 'shared objects file' /tmp/cl.txt)\"; }; for i in 1 2 3 4 5; do echo \"B20 startup mode=fat_jar run=$i $(st $J)\"; done; cd /tmp/ex; for i in 1 2 3 4 5; do echo \"B20 startup mode=extracted run=$i $(st prodapp-1.jar)\"; done; java -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar prodapp-1.jar --server.port=0 >/dev/null 2>&1; echo \"B20 cds archive_bytes=$(stat -c %s app.jsa)\"; for i in 1 2 3 4 5; do echo \"B20 startup mode=extracted_cds run=$i $(st prodapp-1.jar -XX:SharedArchiveFile=app.jsa)\"; done; echo \"B20 classes mode=extracted $(sh_count prodapp-1.jar)\"; echo \"B20 classes mode=extracted_cds $(sh_count prodapp-1.jar -XX:SharedArchiveFile=app.jsa)\"; cd /tmp/app; echo \"B20 startup mode=fat_jar_with_archive run=1 $(st $J -XX:SharedArchiveFile=/tmp/ex/app.jsa)\"; echo \"B20 classes mode=fat_jar_with_archive $(sh_count $J -XX:SharedArchiveFile=/tmp/ex/app.jsa)\""
+   }
+  }
+ },
+ "raw_output": {
+  "JAVA": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+  "BOOT": "spring-aop-7.1.1.jar\nspring-boot-4.2.1.jar\nspring-context-7.1.1.jar\nspring-core-7.1.1.jar\nspring-tx-7.1.1.jar\n",
+  "B1": "B1 seq=1 step=event:ApplicationStartingEvent\nB1 seq=2 step=event:ApplicationEnvironmentPreparedEvent\nB1 seq=3 step=event:ApplicationContextInitializedEvent\nB1 seq=4 step=event:ApplicationPreparedEvent\nB1 seq=5 step=engine.constructor dep=true\nB1 seq=6 step=engine.@Autowired-setter\nB1 seq=7 step=engine.setBeanName\nB1 seq=8 step=engine.setBeanFactory\nB1 seq=9 step=engine.setApplicationContext\nB1 seq=10 step=priorityBpp.before\nB1 seq=11 step=plainBpp.before\nB1 seq=12 step=engine.@PostConstruct\nB1 seq=13 step=engine.afterPropertiesSet\nB1 seq=14 step=engine.initMethod\nB1 seq=15 step=priorityBpp.after aopProxy=false\nB1 seq=16 step=plainBpp.after aopProxy=true\nB1 seq=17 step=smartInitializingSingleton\nB1 seq=18 step=smartLifecycle.start\nB1 seq=19 step=event:ContextRefreshedEvent\nB1 seq=20 step=event:ApplicationStartedEvent\nB1 seq=21 step=event:AvailabilityChange:CORRECT\nB1 seq=22 step=applicationRunner(order1)\nB1 seq=23 step=commandLineRunner(order2)\nB1 seq=24 step=event:ApplicationReadyEvent\nB1 seq=25 step=event:AvailabilityChange:ACCEPTING_TRAFFIC\nB1 seq=26 step=main:run-returned\nB1 seq=27 step=aspect.around\nB1 seq=28 step=engine.run\nB1 seq=29 step=event:ContextClosedEvent\nB1 seq=30 step=smartLifecycle.stop\nB1 seq=31 step=closer.close(inferred)\nB1 seq=32 step=engine.@PreDestroy\nB1 seq=33 step=engine.DisposableBean.destroy\nB1 seq=34 step=engine.destroyMethod\nB1 seq=35 step=dep.@PreDestroy\n",
+  "B2": "B2 case=default payment_kind=cglib report_kind=cglib payment_class=lab.b2.ProxyLab$PaymentService$$SpringCGLIB$$0 get_payment_by_class=ok interface_call_tx=active:true public_tx=active:true final_method=active:false,helper_null:true protected_from_other_bean=active:true package_private_from_other_bean=active:true self_call_this=active:false\nB2 case=proxy_target_class_false payment_kind=jdk report_kind=cglib payment_class=jdk.proxy2.$Proxy54 get_payment_by_class=NoSuchBeanDefinitionException interface_call_tx=active:true public_tx=active:true final_method=active:false,helper_null:true protected_from_other_bean=active:true package_private_from_other_bean=active:true self_call_this=active:false\nB2 case=final_class failed=IllegalArgumentException top=BeanCreationException message=Cannot_subclass_final_class_lab.b2fin.FinalApp$Ledger\n",
+  "B3": "B3 case=default this_call=viaThis->viaThis self_proxy=viaSelfProxy->inner other_bean=viaOtherBean->inner aop_context=viaAopContext->IllegalStateException outside_tx_this_call_active=false\nB3 case=expose_proxy this_call=viaThis->viaThis self_proxy=viaSelfProxy->inner other_bean=viaOtherBean->inner aop_context=viaAopContext->inner outside_tx_this_call_active=false\n",
+  "B4": "B4 case=constructor_cycle allow_circular=false failed=BeanCurrentlyInCreationException top=UnsatisfiedDependencyException message=Error_creating_bean_with_name_'lab.b4.CycleLab$CA':_Requested_bean_is_currently_in_creation:_Is_there_an_unresolvable_circular_reference_or_an_asynchronous_init\nB4 case=constructor_cycle allow_circular=true failed=BeanCurrentlyInCreationException top=UnsatisfiedDependencyException message=Error_creating_bean_with_name_'lab.b4.CycleLab$CA':_Requested_bean_is_currently_in_creation:_Is_there_an_unresolvable_circular_reference_or_an_asynchronous_init\nB4 case=field_cycle allow_circular=false failed=BeanCurrentlyInCreationException top=UnsatisfiedDependencyException message=Error_creating_bean_with_name_'lab.b4.CycleLab$FA':_Requested_bean_is_currently_in_creation:_Is_there_an_unresolvable_circular_reference_or_an_asynchronous_init\nB4 case=field_cycle allow_circular=true started=true\nB4 case=constructor_cycle_lazy_param allow_circular=false started=true injected_kind=cglib call=ok\nB4 case=field_cycle_transactional allow_circular=true started=true b_sees_kind=cglib\nB4 case=field_cycle_async_a_first allow_circular=true started=true created=AA,AB,AB,AA b_sees_kind=cglib a_bean_kind=cglib work_via_b_async=true\nB4 case=field_cycle_async_b_first allow_circular=true started=true created=AB,AA b_sees_kind=cglib a_bean_kind=cglib work_via_b_async=true\n04:12:20.394 [main] INFO org.springframework.beans.factory.support.DefaultListableBeanFactory -- Bean 'lab.b4.CycleLab$AA' marked for pre-instantiation (not lazy-init) but currently initialized by other thread - skipping it in mainline thread\nB4 case=plain_spring_field_cycle_async allow_circular=true started=true created=AA,AB,AB,AA b_sees_kind=cglib aa_instances=2 aa_destroyed_at_close=1\n",
+  "B5": "B5 injected_same_each_time=true provider_new_each_call=true scoped_proxy_kind=cglib scoped_proxy_size_after_add=0 scoped_proxy_instances_for_add=1 scoped_proxy_instances_for_size=1 prototypes_created=6 prototypes_destroyed_at_close=0\n",
+  "B6": "B6 case=classpath auto_configuration_candidates=26\nB6 case=boot_datasource evaluated_sources=75 fully_matched=42 not_matched=33 unconditional=7 exclusions=0 bean_definitions=97 datasource_beans=1 datasource_class=HikariDataSource pooled_config=matched startup_ms=566\nB6 case=user_datasource evaluated_sources=74 fully_matched=40 not_matched=34 unconditional=7 exclusions=0 bean_definitions=93 datasource_beans=1 datasource_class=DriverManagerDataSource pooled_config=not_matched:@ConditionalOnMissingBean_(types:_javax.sql.DataSource,javax.sql.XADataSource;_SearchStrategy:_all)_found_beans_of_type_'javax.s startup_ms=90\nB6 case=excluded evaluated_sources=55 fully_matched=26 not_matched=29 unconditional=7 exclusions=1 bean_definitions=64 datasource_beans=0 datasource_class=none pooled_config=absent startup_ms=40\nB6 case=lazy_false widgets_registered=300 created_at_startup=300 created_after_one_getBean=300 startup_ms=66\nB6 case=lazy_true widgets_registered=300 created_at_startup=0 created_after_one_getBean=1 startup_ms=43\nB6 case=broken_bean_lazy_false failed=IllegalStateException top=BeanCreationException message=cannot_connect_to_payment_gateway\nB6 case=broken_bean_lazy_true started=true first_use=BeanCreationException\n",
+  "B7": "B7 case=defaults lab.source=classpath:application.properties max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=classpath:application,other:application\nB7 case=layers:classpath lab.source=classpath:application.properties max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=classpath:application\nB7 case=layers:classpath_profile lab.source=classpath:application-prod.properties max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles=prod sources_with_lab.source=classpath:application-prod,classpath:application\nB7 case=layers:file lab.source=file:./application.properties max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=file:application,classpath:application\nB7 case=layers:file_vs_classpath_profile lab.source=file:./application.properties max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles=prod sources_with_lab.source=file:application,classpath:application-prod,classpath:application\nB7 case=layers:env lab.source=env max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=env,file:application,classpath:application\nB7 case=layers:sysprop lab.source=sysprop max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=sysprop,env,file:application,classpath:application\nB7 case=layers:cli lab.source=cli max_attempts=3 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=cli,sysprop,env,file:application,classpath:application\nB7 case=relaxed:no_dash lab.source=classpath:application.properties max_attempts=7 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=classpath:application\nB7 case=relaxed:dash_as_underscore lab.source=classpath:application.properties max_attempts=9 timeout=PT0.01S timeout_seconds=PT10S profiles= sources_with_lab.source=classpath:application\nB7 case=invalid failed=BindValidationException top=ConfigurationPropertiesBindException message=Binding_validation_errors_on_lab.retry\nB7 case=missing_value failed=PlaceholderResolutionException top=BeanCreationException message=Could_not_resolve_placeholder_'lab.payment.url'_in_value_\"${lab.payment.url}\"\n",
+  "B8": "B8 case=compiler parameter_names_present=true\nB8 case=by_type_only failed=NoUniqueBeanDefinitionException top=UnsatisfiedDependencyException message=No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier\nB8 case=by_parameter_name started=true got=sms\nB8 case=primary started=true got=primary_email\nB8 case=qualifier started=true got=sms\nB8 case=collections started=true got=list:sms,email;map_keys:emailNotifier,smsNotifier\nB8 case=priority_vs_parameter_name started=true got=sms_priority5\nB8 case=priority_only started=true got=email_priority1\nB8 case=fallback started=true got=sms\n",
+  "B8NP": "B8 case=compiler parameter_names_present=false\nB8 case=by_type_only failed=NoUniqueBeanDefinitionException top=UnsatisfiedDependencyException message=No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier\nB8 case=by_parameter_name failed=NoUniqueBeanDefinitionException top=UnsatisfiedDependencyException message=No_qualifying_bean_of_type_'lab.b8.InjectLab$Notifier'_available:_expected_single_matching_bean_but_found_2:_emailNotifier,smsNotifier\nB8 case=primary started=true got=primary_email\nB8 case=qualifier started=true got=sms\nB8 case=collections started=true got=list:sms,email;map_keys:emailNotifier,smsNotifier\nB8 case=priority_vs_parameter_name started=true got=email_priority1\nB8 case=priority_only started=true got=email_priority1\nB8 case=fallback started=true got=sms\n",
+  "AJAVA": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+  "ABOOT": "kafka_2.13-4.4.0.jar\nkafka-clients-4.4.0.jar\nkafka-clients-4.4.0-test-fixtures.jar\nkafka-clients-4.4.0-test.jar\nshedlock-spring-7.13.0.jar\nspring-batch-core-6.1.1.jar\nspring-boot-4.2.1.jar\nspring-context-7.1.1.jar\nspring-kafka-4.2.1.jar\n",
+  "B14": "B14 embedded sysprop_spring_kafka_bootstrap_servers=true sysprop_spring_embedded_kafka_brokers=true\nB14 defaults ack_mode=BATCH concurrency=1 sync_commits=true missing_topics_fatal=false observation=false error_handler=null consumer_enable_auto_commit=absent consumer_auto_offset_reset=absent producer_acks=absent kafka_default_max_block_ms=60000 kafka_default_max_request_size=1048576\n2026-12-29T04:12:42.247Z ERROR 99 --- [           main] o.s.k.support.LoggingProducerListener    : Exception thrown when sending a message with key='null' and payload='xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...' to topic t-send:\norg.apache.kafka.common.errors.RecordTooLargeException: The message is 2000088 bytes when serialized which is larger than 1048576, which is the value of the max.request.size configuration.\nB14 send_async payload_bytes=2000000 returned_ms=3 caught_by_try=true thrown=KafkaException/RecordTooLargeException future=none\nB14 send_blocks bootstrap=[localhost:1] max_block_ms=3000 returned_ms=3002 thrown=KafkaException/TimeoutException future=none\n2026-12-29T04:12:45.801Z ERROR 99 --- [ad | producer-3] o.s.k.support.LoggingProducerListener    : Exception thrown when sending a message with key='null' and payload='yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy...' to topic t-fragile:\norg.apache.kafka.common.errors.RecordTooLargeException: The request included a message larger than the max message size the server will accept.\nB14 send_future topic_max_message_bytes=1000 payload_bytes=5000 returned_ms=3 thrown=none future=RecordTooLargeException future_done_ms=11\nB14 dual_write thrown=IllegalStateException order_rows=0 messages_received=1\nB14 outbox failed_tx_outbox_rows=0 failed_tx_received=0 committed_received=1 commit_to_receive_ms=150 crash_after_send_received=2 order_rows=2 outbox_unsent=0\nB14 retry mode=naive attempts=3 ledger_rows=3\nB14 retry mode=idem attempts=3 ledger_rows=1\nB14 concurrency partitions=3 configured=6 consumers=6 assigned=1,1,1,0,0,0\nB14 concurrency partitions=3 configured=3 consumers=3 assigned=1,1,1\n",
+  "B15": "B15 defaults virtual=false scheduler=ThreadPoolTaskScheduler scheduler_pool=1 scheduler_prefix=scheduling- executor=ThreadPoolTaskExecutor core=8 max=2147483647 queue=2147483647 keep_alive_s=60 prefix=task-\nB15 defaults virtual=true scheduler=SimpleAsyncTaskScheduler executor=SimpleAsyncTaskExecutor\nB15 blocking trigger=fixedRate pool=1 scheduler=ThreadPoolTaskScheduler window_ms=3000 heartbeat_runs=2 slow_runs=3 slow_max_concurrent=1 threads=1\nB15 blocking trigger=fixedRate pool=2 scheduler=ThreadPoolTaskScheduler window_ms=3000 heartbeat_runs=31 slow_runs=4 slow_max_concurrent=1 threads=2\nB15 blocking trigger=fixedRate pool=virtual scheduler=SimpleAsyncTaskScheduler window_ms=3000 heartbeat_runs=31 slow_runs=31 slow_max_concurrent=11 threads=62\nB15 blocking trigger=fixedDelay pool=virtual scheduler=SimpleAsyncTaskScheduler window_ms=3000 heartbeat_runs=2 slow_runs=3 slow_max_concurrent=1 threads=1\nB15 overlap fixed_rate_ms=200 job_ms=500 scheduler_pool=4 async=false window_ms=2500 runs=5 max_concurrent=1\nB15 overlap fixed_rate_ms=200 job_ms=500 scheduler_pool=4 async=true window_ms=2500 runs=13 max_concurrent=3\nB15 failing fixed_delay_ms=100 window_ms=1500 runs=15\nB15 async mode=default tasks=40 task_ms=200 elapsed_ms=1001 rejected=0 max_concurrent=8 threads_seen=8\nB15 async mode=max16 tasks=40 task_ms=200 elapsed_ms=1002 rejected=0 max_concurrent=8 threads_seen=8\nB15 async mode=max16_queue10 tasks=40 task_ms=200 elapsed_ms=402 rejected=14 max_concurrent=16 threads_seen=16\nB15 async mode=virtual tasks=40 task_ms=200 elapsed_ms=201 rejected=0 max_concurrent=40 threads_seen=40\n2026-12-29T04:13:25.196Z ERROR 339 --- [         task-1] .a.i.SimpleAsyncUncaughtExceptionHandler : Unexpected exception occurred invoking async method: public void lab.b15.TaskLab$Worker.fireAndForget()\njava.lang.IllegalStateException: void async failed\nB15 async_errors void_caller=returned future_caller=returned future=IllegalStateException self_invocation_thread=main caller_thread=main\nB15 cron jvm_zone=Etc/UTC five_fields_0_2_*_*_*=IllegalArgumentException six_fields_0_0_2_*_*_*=ok question_mark_0_0_2_?_*_*=ok quartz_seven_fields=IllegalArgumentException macro_daily=ok next_0200_from_2026-12-29T00:00Z_zone_UTC=2026-12-29T02:00:00Z next_0200_zone_Asia/Ho_Chi_Minh=2026-12-29T19:00:00Z next_weekday_0200_from_saturday=2027-01-04_MONDAY next_day31_after_jan31=2027-03-31 next_L_after_jan31=2027-02-28\nB15 shutdown mode=default job_ms=3000 close_called_after_ms=500 close_ms=2500 job_outcome=completed\nB15 shutdown mode=await_termination job_ms=3000 close_called_after_ms=500 close_ms=2500 job_outcome=completed\nB15 shutdown mode=phase_timeout_1s job_ms=3000 close_called_after_ms=500 close_ms=1001 job_outcome=interrupted_after_ms_1500\nB15 replicas mode=none instances=2 cron=every_second window_ms=4500 runs=10 distinct_seconds=5 by_A=5 by_B=5\nB15 replicas mode=shedlock instances=2 cron=every_second window_ms=4500 runs=5 distinct_seconds=5 by_A=3 by_B=2\nB15 replicas mode=shedlock_short_lock instances=2 job_ms=1500 lock_at_most_for_ms=500 window_ms=4500 runs=7 max_concurrent_across_instances=2\n",
+  "B16": "B16 restart repository=jdbc job_repository=SimpleJobRepository lines=100 chunk=10 fail_on_line=57 run1=FAILED_processed_57 rows_after_run1=50 run2_same_params_after_restart=COMPLETED_processed_50 rows_after_run2=100 run3_same_params=JobInstanceAlreadyCompleteException rows_after_run3=100 distinct_ids=100\nB16 restart repository=memory job_repository=ResourcelessJobRepository lines=100 chunk=10 fail_on_line=57 run1=FAILED_processed_57 rows_after_run1=50 run2_same_params_after_restart=COMPLETED_processed_100 rows_after_run2=150 run3_same_params=JobInstanceAlreadyCompleteException rows_after_run3=150 distinct_ids=100\nB16 startup spring_batch_job_enabled=default(true) rows_right_after_startup=100 processed_during_startup=100\n",
+  "PJAVA": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+  "PBOOT": "micrometer-core-1.18.1.jar\nmicrometer-registry-prometheus-1.18.1.jar\nspring-boot-4.2.1.jar\nspring-boot-actuator-4.2.1.jar\nspring-boot-health-4.2.1.jar\ntomcat-embed-core-11.0.30.jar\n",
+  "B18": "B18 case=defaults actuator_links=health,health-path,self health_status=200 health_body={\"groups\":[\"liveness\",\"readiness\"],\"status\":\"UP\"} liveness=200 env=404 metrics=404 prometheus=404\nB18 case=health_up health_status=200 components=db,diskSpace,livenessState,readinessState,paymentHealth,ping,ssl liveness=200:UP readiness=200:UP\nB18 case=payment_down health=503:DOWN liveness=200:UP readiness=200:UP details_shown=false\nB18 case=readiness_includes_payment liveness=200:UP readiness=503:DOWN\nB18 case=env status=200 password_visible=false password_masked=true plain_value_visible=false plain_value_masked=true\nB18 case=metrics histogram=false orders_count_series=1 orders_series_use_template=true orders_bucket_lines=0 viewed_series=1000 prometheus_bytes=53115\nB18 case=metrics histogram=true orders_count_series=1 orders_series_use_template=true orders_bucket_lines=69 viewed_series=0 prometheus_bytes=26048\n",
+  "B19": "B19 mode=graceful_default inflight_request=200:done inflight_ended_ms_after_close_start=1777 close_ms=1815 new_request_during_shutdown=ConnectException(null) new_request_ms=2 readiness=ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms\nB19 mode=immediate inflight_request=IOException(HTTP/1.1_header_parser_received_no_bytes) inflight_ended_ms_after_close_start=2 close_ms=27 new_request_during_shutdown=ConnectException(null) new_request_ms=1 readiness=ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms\nB19 mode=graceful_phase_1s inflight_request=IOException(HTTP/1.1_header_parser_received_no_bytes) inflight_ended_ms_after_close_start=1002 close_ms=1007 new_request_during_shutdown=ConnectException(null) new_request_ms=1 readiness=ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms\n",
+  "B20": "B20 jar bytes=57729326\nB20 layers names=dependencies,spring-boot-loader,snapshot-dependencies,application\nB20 layer name=application kb=140\nB20 layer name=dependencies kb=56292\nB20 layer name=snapshot-dependencies kb=4\nB20 layer name=spring-boot-loader kb=700\nB20 startup mode=fat_jar run=1 wall_ms=1995 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=fat_jar run=2 wall_ms=2063 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=fat_jar run=3 wall_ms=1944 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=fat_jar run=4 wall_ms=1981 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=fat_jar run=5 wall_ms=2038 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted run=1 wall_ms=1964 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted run=2 wall_ms=1803 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted run=3 wall_ms=1894 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted run=4 wall_ms=1841 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted run=5 wall_ms=1923 exit=0 context_ready=1 archive_unusable=0\nB20 cds archive_bytes=75956224\nB20 startup mode=extracted_cds run=1 wall_ms=1136 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted_cds run=2 wall_ms=1244 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted_cds run=3 wall_ms=1115 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted_cds run=4 wall_ms=1043 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted_cds run=5 wall_ms=1039 exit=0 context_ready=1 archive_unusable=0\nB20 classes mode=extracted loaded=12947 shared=1279\nB20 classes mode=extracted_cds loaded=12772 shared=12234\nB20 startup mode=fat_jar_with_archive run=1 wall_ms=1940 exit=0 context_ready=1 archive_unusable=1\nB20 classes mode=fat_jar_with_archive loaded=13097 shared=1282\n"
+ }
+}

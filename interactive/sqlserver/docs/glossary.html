@@ -1,0 +1,597 @@
+<h1 id="sql-server-glossary">SQL Server Glossary</h1>
+<blockquote>
+<p>Bảng tra nhanh cho bộ bài SQL Server. Mỗi dòng trỏ tới mục giải thích đầy đủ. Quay lại <a href="#doc-roadmap">roadmap</a>.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa ngắn</th>
+<th>Điểm cần nhớ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ACID</strong></td>
+<td>Atomicity, Consistency, Isolation, Durability</td>
+<td>"Consistency" là ràng buộc kỹ thuật, không bảo đảm số liệu nghiệp vụ đúng (<a href="#doc-transactions--1-van-e-that-hai-nguoi-ghi-cung-luc">Transactions §1</a>)</td>
+</tr>
+<tr>
+<td><strong>ADR</strong> (Accelerated Database Recovery)</td>
+<td>Rollback và recovery dùng persistent version store trong database</td>
+<td>Mặc định tắt trên 2022 và 2025; điều kiện của Optimized Locking (<a href="#doc-architecture--74-accelerated-database-recovery-adr">Architecture §7.4</a>)</td>
+</tr>
+<tr>
+<td><strong>AG</strong> (Availability Group)</td>
+<td>Nhóm database được sao chép giữa các replica</td>
+<td>Không sao chép login, job, certificate ở <code>master</code>, trừ contained AG (<a href="#doc-ha-dr--26-nhung-gi-ag-khong-sao-chep">HA/DR §2.6</a>)</td>
+</tr>
+<tr>
+<td><strong>AG listener</strong></td>
+<td>Tên/IP ảo trỏ tới primary hiện tại</td>
+<td>Ứng dụng kết nối qua listener, <code>multiSubnetFailover=true</code> (<a href="#doc-ha-dr--8-ung-dung-phai-lam-gi-e-failover-trong-suot">HA/DR §8</a>)</td>
+</tr>
+<tr>
+<td><strong>Aligned index</strong></td>
+<td>Index cùng partition scheme với bảng</td>
+<td>Bắt buộc để <code>SWITCH</code>/<code>TRUNCATE</code> theo partition (<a href="#doc-partitioning--41-aligned-vs-non-aligned-index">Partitioning §4.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Always Encrypted</strong></td>
+<td>Mã hóa ở client, server chỉ thấy ciphertext</td>
+<td>DBA không đọc được; mất <code>LIKE</code>, khoảng, tổng hợp (<a href="#doc-security--8-always-encrypted-server-khong-thay-plaintext">Security §8</a>)</td>
+</tr>
+<tr>
+<td><strong>ASYNC_NETWORK_IO</strong></td>
+<td>Wait khi server chờ client lấy kết quả</td>
+<td>Gần như luôn ở phía ứng dụng, không phải mạng chậm (<a href="#doc-jdbc-java--5-oc-ket-qua-va-async_network_io">JDBC §5</a>)</td>
+</tr>
+<tr>
+<td><strong>Autogrowth</strong></td>
+<td>Tự nới file khi hết chỗ</td>
+<td>Theo MB cố định; mặc định 64 MB cho database mới trên 2022 (<a href="#doc-architecture--61-autogrowth-va-instant-file-initialization">Architecture §6.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Batch mode</strong></td>
+<td>Xử lý theo lô tới khoảng 900 dòng mỗi lần gọi</td>
+<td>Columnstore; từ 2019 có trên rowstore (compat 150) (<a href="#doc-query-optimization--5-intelligent-query-processing-iqp">Query optimization §5</a>)</td>
+</tr>
+<tr>
+<td><strong>B-tree</strong></td>
+<td>Cấu trúc của index rowstore: gốc, tầng giữa, lá</td>
+<td>Lab: 2 triệu dòng cần 3 tầng, seek đọc 3 page (<a href="#doc-architecture--41-page-8-kib-on-vi-oc-ghi-du-lieu">Architecture §4.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Buffer pool</strong></td>
+<td>Vùng RAM cache page dữ liệu và index</td>
+<td>Logical read là đọc ở đây (<a href="#doc-architecture--5-buffer-pool-va-bo-nho">Architecture §5</a>)</td>
+</tr>
+<tr>
+<td><strong>BULK_LOGGED</strong></td>
+<td>Recovery model ghi log tối thiểu cho thao tác bulk</td>
+<td>Không khôi phục tới thời điểm bên trong khoảng đó (<a href="#doc-backup-recovery--21-bulk_logged-dung-ung-cach">Backup §2.1</a>)</td>
+</tr>
+<tr>
+<td><strong>CDC</strong> (Change Data Capture)</td>
+<td>Capture job đọc log, ghi thay đổi trước/sau vào change table</td>
+<td>Cần SQL Agent; độ trễ khoảng 5 giây với default; giữ log kể cả ở SIMPLE (<a href="#doc-data-movement--42-co-che-va-van-hanh">Data movement §4.2</a>)</td>
+</tr>
+<tr>
+<td><strong>CE</strong> (Cardinality estimation)</td>
+<td>Ước lượng số dòng của optimizer</td>
+<td>Lab L8, thống kê cũ + 50.000 dòng ngoài histogram: CE 70 ước lượng 1 dòng, CE 160 ước lượng 15.000; ở compat ≥ 130 ngưỡng tự cập nhật còn thấp hơn nhiều nên thống kê tự lấy mẫu lại (20.141 ở r9, 24.694 ở r11: thay đổi theo lần chạy vì lấy mẫu) (<a href="#doc-indexing--83-statistics-khong-giai-quyet-uoc-gi">Indexing §8.3</a>)</td>
+</tr>
+<tr>
+<td><strong>CES</strong> (Change Event Streaming)</td>
+<td>Engine gửi sự kiện thay đổi tới Event Hubs / Fabric</td>
+<td>SQL Server 2025, <strong>preview</strong> (<a href="#doc-data-movement--6-change-event-streaming-sql-server-2025">Data movement §6</a>)</td>
+</tr>
+<tr>
+<td><strong>Change Tracking</strong></td>
+<td>Ghi khóa chính của dòng đã đổi</td>
+<td>Đồng bộ, rẻ; chỉ trạng thái hiện tại; phải kiểm version còn hợp lệ (<a href="#doc-data-movement--3-change-tracking-nhe-chi-cho-biet-cai-gi-a-oi">Data movement §3</a>)</td>
+</tr>
+<tr>
+<td><strong>Checkpoint</strong></td>
+<td>Ghi page dirty xuống data file</td>
+<td>Không liên quan độ bền của commit; database mới dùng indirect checkpoint, mục tiêu 60 giây (lab) (<a href="#doc-architecture--51-buffer-pool-lam-gi">Architecture §5.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Clustered index</strong></td>
+<td>Index có tầng lá là chính dữ liệu bảng</td>
+<td>Tối đa một; khóa của nó nằm trong mọi nonclustered index (<a href="#doc-indexing--3-clustered-index-quyet-inh-thiet-ke-at-nhat">Indexing §3</a>)</td>
+</tr>
+<tr>
+<td><strong>Columnstore</strong></td>
+<td>Lưu theo cột, nén cao</td>
+<td>Rowgroup tối đa 1.048.576 dòng; kém cho tra một dòng (<a href="#doc-indexing--5-columnstore-index-cho-phan-tich">Indexing §5</a>)</td>
+</tr>
+<tr>
+<td><strong>Compatibility level</strong></td>
+<td>Mức tương thích của database</td>
+<td>Nâng là <strong>thay đổi hiệu năng</strong>; 2022 = 160, 2025 = 170 (<a href="#doc-query-optimization--5-intelligent-query-processing-iqp">Query optimization §5</a>)</td>
+</tr>
+<tr>
+<td><strong>Contained AG</strong></td>
+<td>AG có <code>master</code>/<code>msdb</code> riêng</td>
+<td>2022; login và job đi cùng khi failover (<a href="#doc-ha-dr--27-contained-availability-group-sql-server-2022">HA/DR §2.7</a>)</td>
+</tr>
+<tr>
+<td><strong>Contained database user</strong></td>
+<td>User xác thực trong database</td>
+<td>Không thành orphaned khi failover hay restore (<a href="#doc-security--21-cac-phuong-thuc">Security §2.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Covering index</strong></td>
+<td>Index chứa đủ mọi cột query cần</td>
+<td>Plan không còn Key Lookup (<a href="#doc-indexing--43-covering-index-va-cach-kiem-chung">Indexing §4.3</a>)</td>
+</tr>
+<tr>
+<td><strong>CXPACKET / CXCONSUMER</strong></td>
+<td>Wait giữa các thread song song</td>
+<td>Triệu chứng, không phải nguyên nhân (<a href="#doc-query-optimization--62-song-song-hoa">Query optimization §6.2</a>)</td>
+</tr>
+<tr>
+<td><strong>DBCC CHECKDB</strong></td>
+<td>Kiểm tra toàn vẹn database</td>
+<td>Có lịch <strong>và</strong> cảnh báo; <code>LastGoodCheckDbTime</code> cho biết lần sạch gần nhất (<a href="#doc-monitoring-troubleshooting--7-kiem-tra-tinh-toan-ven-du-lieu">Monitoring §7</a>)</td>
+</tr>
+<tr>
+<td><strong>DDM</strong> (Dynamic Data Masking)</td>
+<td>Che giá trị ở tầng trả kết quả</td>
+<td><strong>Không phải bảo mật</strong>: lab dò ra giá trị bằng <code>WHERE ... BETWEEN</code> (<a href="#doc-security--6-dynamic-data-masking-ddm">Security §6</a>)</td>
+</tr>
+<tr>
+<td><strong>Deadlock</strong></td>
+<td>Hai transaction chờ nhau theo vòng</td>
+<td>Dò mỗi 5 giây (xuống tới 100 ms khi dày); victim nhận 1205 (<a href="#doc-transactions--7-deadlock">Transactions §7</a>)</td>
+</tr>
+<tr>
+<td><strong>DENY</strong></td>
+<td>Từ chối quyền tường minh</td>
+<td>Thường thắng <code>GRANT</code>; ngoại lệ: <code>sysadmin</code>, và <strong>DENY mức bảng không thắng GRANT mức cột</strong> (<a href="#doc-security--32-deny-thang-grant">Security §3.2</a>)</td>
+</tr>
+<tr>
+<td><strong>Differential backup</strong></td>
+<td>Backup extent đã đổi từ full gần nhất</td>
+<td>Full <code>COPY_ONLY</code> không làm gốc mới (lab) (<a href="#doc-backup-recovery--32-differential">Backup §3.2</a>)</td>
+</tr>
+<tr>
+<td><strong>DiskANN / vector index</strong></td>
+<td>Index xấp xỉ cho cột <code>vector</code></td>
+<td>2025, <strong>preview</strong>: cần <code>PREVIEW_FEATURES</code> (<a href="#doc-2025--52-vector-index-diskann-ang-preview">SQL Server 2025 §5.2</a>)</td>
+</tr>
+<tr>
+<td><strong>DMV / DMF</strong></td>
+<td>Dynamic management view / function</td>
+<td>Số cộng dồn reset khi restart (<a href="#doc-monitoring-troubleshooting--2-ban-o-dmv-can-biet">Monitoring §2</a>)</td>
+</tr>
+<tr>
+<td><strong>DOP feedback</strong></td>
+<td>Engine tự giảm DOP khi song song không giúp</td>
+<td>2022, compat 160, <strong>phải tự bật</strong> (<a href="#doc-query-optimization--5-intelligent-query-processing-iqp">Query optimization §5</a>)</td>
+</tr>
+<tr>
+<td><strong>Dynamic partition elimination</strong></td>
+<td>Loại partition lúc chạy từ giá trị biến/tham số</td>
+<td>Lab: literal, biến, tham số đều chỉ đọc partition cần (<a href="#doc-partitioning--4-partition-elimination">Partitioning §4</a>)</td>
+</tr>
+<tr>
+<td><strong>ESR</strong></td>
+<td>Equality → Sort → Range</td>
+<td>Thứ tự cột nên thử đầu tiên cho index (<a href="#doc-indexing--21-quy-tac-esr">Indexing §2.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Extent</strong></td>
+<td>8 page liên tiếp, 64 KiB</td>
+<td>Từ 2016, database người dùng và tempdb cấp phát uniform extent (<a href="#doc-architecture--42-extent-va-tranh-chap-tren-page-cap-phat">Architecture §4.2</a>)</td>
+</tr>
+<tr>
+<td><strong>Extended Events</strong></td>
+<td>Cơ chế tracing hiện tại</td>
+<td>Predicate hẹp; <code>ALLOW_SINGLE_EVENT_LOSS</code> (<a href="#doc-monitoring-troubleshooting--4-extended-events-cong-cu-tracing-hien-tai">Monitoring §4</a>)</td>
+</tr>
+<tr>
+<td><strong>FCI</strong> (Failover Cluster Instance)</td>
+<td>Một instance di chuyển giữa các node, storage dùng chung</td>
+<td>Storage là điểm hỏng duy nhất cho dữ liệu (<a href="#doc-ha-dr--3-failover-cluster-instance-fci">HA/DR §3</a>)</td>
+</tr>
+<tr>
+<td><strong>Filtered index</strong></td>
+<td>Index trên tập con dòng</td>
+<td>Lab: không dùng được khi điều kiện là tham số trong plan được cache (10 so với 8.238 page), dùng lại được với <code>OPTION (RECOMPILE)</code>; plan liệt kê nó ở <code>UnmatchedIndexes</code> (<a href="#doc-indexing--42-filtered-index">Indexing §4.2</a>)</td>
+</tr>
+<tr>
+<td><strong>FILLFACTOR</strong></td>
+<td>Phần trăm lấp đầy page lá khi build index</td>
+<td>Thấp: ít page split, nhiều page hơn (<a href="#doc-indexing--92-fillfactor">Indexing §9.2</a>)</td>
+</tr>
+<tr>
+<td><strong>GAM / SGAM / PFS / IAM</strong></td>
+<td>Page bản đồ cấp phát</td>
+<td>2022 giảm tranh chấp GAM/SGAM (<a href="#doc-architecture--42-extent-va-tranh-chap-tren-page-cap-phat">Architecture §4.2</a>)</td>
+</tr>
+<tr>
+<td><strong>HADR_SYNC_COMMIT</strong></td>
+<td>Wait ở primary chờ secondary đồng bộ xác nhận</td>
+<td>Tăng vọt: mạng hoặc đĩa log của secondary (<a href="#doc-ha-dr--23-giam-sat-hai-hang-oi-hai-y-nghia">HA/DR §2.3</a>)</td>
+</tr>
+<tr>
+<td><strong>Heap</strong></td>
+<td>Bảng không có clustered index</td>
+<td>Forwarded record; hợp cho staging (<a href="#doc-indexing--34-heap-khi-nao-chap-nhan-uoc">Indexing §3.4</a>)</td>
+</tr>
+<tr>
+<td><strong>IFI</strong> (Instant File Initialization)</td>
+<td>Bỏ zero-out khi grow file</td>
+<td>2022: log grow ≤ 64 MB cũng dùng được; trên Linux tin error log, không tin DMV (<a href="#doc-architecture--61-autogrowth-va-instant-file-initialization">Architecture §6.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Implicit conversion</strong></td>
+<td>Engine tự đổi kiểu để so sánh</td>
+<td><code>NVARCHAR</code> gặp cột <code>VARCHAR</code>: mất seek với SQL collation, vẫn seek với Windows collation (lab) (<a href="#doc-indexing--74-warning-trong-plan-va-cach-xu-ly">Indexing §7.4</a>)</td>
+</tr>
+<tr>
+<td><strong>In-Memory OLTP</strong></td>
+<td>Bảng memory-optimized, không lock</td>
+<td>Ứng dụng phải làm lại khi gặp 41302/41305/41325/41301 (<a href="#doc-transactions--10-in-memory-oltp-concurrency-khong-co-lock">Transactions §10</a>)</td>
+</tr>
+<tr>
+<td><strong>Indirect checkpoint</strong></td>
+<td>Ghi page dirty liên tục theo mục tiêu thời gian recovery</td>
+<td>Mặc định cho database tạo từ 2016 (<a href="#doc-architecture--51-buffer-pool-lam-gi">Architecture §5.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Intent lock</strong> (IS/IX/SIX)</td>
+<td>Lock ở tầng cao báo có lock bên dưới</td>
+<td>Giúp phát hiện xung đột với lock mức bảng; còn <code>SELECT</code> dài chặn <code>ALTER TABLE</code> là do Sch-S xung đột Sch-M (<a href="#doc-transactions--32-phan-cap-va-intent-lock">Transactions §3.2</a>)</td>
+</tr>
+<tr>
+<td><strong>IQP</strong></td>
+<td>Nhóm tính năng engine tự sửa lỗi ước lượng</td>
+<td>Điều kiện compat và Query Store khác nhau theo từng tính năng (<a href="#doc-query-optimization--5-intelligent-query-processing-iqp">Query optimization §5</a>)</td>
+</tr>
+<tr>
+<td><strong>Key lookup</strong></td>
+<td>Quay lại clustered index lấy cột thiếu</td>
+<td>Mỗi dòng 3–4 page; khử bằng <code>INCLUDE</code> (<a href="#doc-indexing--41-cau-truc-va-key-lookup">Indexing §4.1</a>)</td>
+</tr>
+<tr>
+<td><strong>LAQ</strong> (Lock after qualification)</td>
+<td>Chỉ lock dòng thật sự khớp điều kiện</td>
+<td>Phần của Optimized Locking; <strong>cần RCSI</strong> (<a href="#doc-transactions--9-optimized-locking-sql-server-2025">Transactions §9</a>)</td>
+</tr>
+<tr>
+<td><strong>Ledger</strong></td>
+<td>Bảng có bằng chứng mật mã chống sửa lịch sử</td>
+<td>2022; digest phải lưu ngoài (<a href="#doc-security--9-ledger-sql-server-2022">Security §9</a>)</td>
+</tr>
+<tr>
+<td><strong>Lock escalation</strong></td>
+<td>Đổi nhiều lock dòng thành lock bảng</td>
+<td>Kiểm mỗi 1.250 lock, cần tối thiểu 5.000; lab: escalate khoảng 6.250 (khớp); <code>ROWLOCK</code> không ngăn (<a href="#doc-transactions--33-lock-escalation">Transactions §3.3</a>)</td>
+</tr>
+<tr>
+<td><strong>Logical read</strong></td>
+<td>Đọc một page từ buffer pool</td>
+<td>Thước đo tuning ổn định nhất (<a href="#doc-architecture--51-buffer-pool-lam-gi">Architecture §5.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Log reuse wait</strong></td>
+<td><code>log_reuse_wait_desc</code>: vì sao log chưa được tái dùng</td>
+<td><code>LOG_BACKUP</code>, <code>ACTIVE_TRANSACTION</code>, <code>AVAILABILITY_REPLICA</code>, <code>REPLICATION</code> (cả CDC) (<a href="#doc-architecture--72-vlf-va-ly-do-log-khong-uoc-tai-dung">Architecture §7.2</a>)</td>
+</tr>
+<tr>
+<td><strong>Lost update</strong></td>
+<td>Hai session đọc cùng giá trị rồi ghi đè nhau</td>
+<td>RCSI không chữa; dùng ghi tương đối hoặc <code>ROWVERSION</code> (<a href="#doc-transactions--6-lost-update-va-cach-bao-ve-bat-bien">Transactions §6</a>)</td>
+</tr>
+<tr>
+<td><strong>LSN</strong> (Log Sequence Number)</td>
+<td>Vị trí trong transaction log</td>
+<td>Nền của recovery, backup, CDC, AG; không phải đồng hồ chung của pipeline (<a href="#doc-architecture--71-write-ahead-logging">Architecture §7.1</a>)</td>
+</tr>
+<tr>
+<td><strong>MAXDOP</strong></td>
+<td>Số thread tối đa cho một query</td>
+<td>Trên Linux container mặc định 0 (lab) (<a href="#doc-query-optimization--62-song-song">Query optimization §6.2</a>)</td>
+</tr>
+<tr>
+<td><strong>Memory grant</strong></td>
+<td>Bộ nhớ xin trước cho sort/hash</td>
+<td>Tính từ độ dài <strong>khai báo</strong> của cột (<a href="#doc-query-optimization--61-memory-grant">Query optimization §6.1</a>)</td>
+</tr>
+<tr>
+<td><strong>memorylimitmb</strong></td>
+<td>Giới hạn bộ nhớ của engine trên Linux</td>
+<td>Mặc định 80% bộ nhớ vật lý; lab: 3.277 MB trong container 4 GB (<a href="#doc-linux-containers--22-mssql-conf-cau-hinh-ngoai-t-sql">Linux §2.2</a>)</td>
+</tr>
+<tr>
+<td><strong>MERGE</strong></td>
+<td>Chèn/sửa/xóa trong một câu lệnh</td>
+<td>Nguồn phải duy nhất; cần <code>HOLDLOCK</code> (<a href="#doc-tsql-advanced--5-merge-va-bai-toan-upsert">T-SQL §5</a>)</td>
+</tr>
+<tr>
+<td><strong>Minimal logging</strong></td>
+<td>Ghi log tối thiểu cho nạp bulk</td>
+<td>SIMPLE/BULK_LOGGED + <code>TABLOCK</code> (<a href="#doc-data-movement--21-minimal-logging-ieu-kien-e-nap-nhanh">Data movement §2.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Optimized Locking</strong></td>
+<td>TID locking + LAQ</td>
+<td>2025, mặc định tắt, <strong>cần ADR</strong> (lab: lỗi 12133) (<a href="#doc-transactions--9-optimized-locking-sql-server-2025">Transactions §9</a>)</td>
+</tr>
+<tr>
+<td><strong>Orphaned user</strong></td>
+<td>User trong database không khớp login</td>
+<td>Login nối bằng SID, không bằng tên (<a href="#doc-security--22-orphaned-user">Security §2.2</a>)</td>
+</tr>
+<tr>
+<td><strong>Outbox</strong></td>
+<td>Ghi sự kiện nghiệp vụ cùng transaction với dữ liệu</td>
+<td>Publisher không được đánh dấu đã gửi trước khi gửi (<a href="#doc-data-movement--7-outbox-pattern-khi-can-su-kien-nghiep-vu">Data movement §7</a>)</td>
+</tr>
+<tr>
+<td><strong>Page</strong></td>
+<td>Đơn vị đọc ghi 8 KiB</td>
+<td>Header 96 byte; dòng in-row tối đa 8.060 byte (<a href="#doc-architecture--41-page-8-kib-on-vi-oc-ghi-du-lieu">Architecture §4.1</a>)</td>
+</tr>
+<tr>
+<td><strong>PAGEIOLATCH / PAGELATCH</strong></td>
+<td>Chờ đọc page từ đĩa / chờ latch trên page đã ở RAM</td>
+<td>Hai vấn đề khác nhau, cách chữa khác nhau (<a href="#doc-monitoring-troubleshooting--31-bang-tra-wait-pho-bien">Monitoring §3.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Parameter sniffing</strong></td>
+<td>Plan biên dịch theo giá trị tham số lần đầu</td>
+<td>Nguồn của "lúc nhanh lúc chậm" (<a href="#doc-query-optimization--3-parameter-sniffing-van-e-so-mot">Query optimization §3</a>)</td>
+</tr>
+<tr>
+<td><strong>PITR</strong> (point-in-time recovery)</td>
+<td>Khôi phục tới một thời điểm</td>
+<td>Cần FULL và chuỗi log liên tục; <code>STOPAT</code> theo giờ server (<a href="#doc-backup-recovery--52-khoi-phuc-toi-thoi-iem-point-in-time">Backup §5.2</a>)</td>
+</tr>
+<tr>
+<td><strong>PLE</strong> (Page Life Expectancy)</td>
+<td>Số giây page dự kiến còn trong pool</td>
+<td>Xu hướng mới là tín hiệu (<a href="#doc-architecture--52-cau-hinh-bo-nho">Architecture §5.2</a>)</td>
+</tr>
+<tr>
+<td><strong>Plan cache</strong></td>
+<td>Vùng lưu execution plan</td>
+<td>Plan dùng lại khi văn bản và kiểu tham số giống hệt (<a href="#doc-query-optimization--2-plan-cache-va-tai-su-dung-plan">Query optimization §2</a>)</td>
+</tr>
+<tr>
+<td><strong>Pseudo-simple</strong></td>
+<td>Database FULL chưa có full backup nào</td>
+<td>Log tái dùng như SIMPLE; chưa khôi phục tới thời điểm được (lab) (<a href="#doc-backup-recovery--2-recovery-model-quyet-inh-nhung-gi-co-the-lam">Backup §2</a>)</td>
+</tr>
+<tr>
+<td><strong>PSP optimization</strong></td>
+<td>Nhiều plan cho một câu lệnh theo dải tham số</td>
+<td>2022, compat 160, tối đa 3 predicate (<a href="#doc-query-optimization--34-parameter-sensitive-plan-optimization-sql-server-2022">Query optimization §3.4</a>)</td>
+</tr>
+<tr>
+<td><strong>PVS</strong> (persistent version store)</td>
+<td>Kho phiên bản dòng của ADR trong database</td>
+<td>Database bật ADR thì version của RCSI cũng vào PVS, không vào tempdb (<a href="#doc-architecture--74-accelerated-database-recovery-adr">Architecture §7.4</a>)</td>
+</tr>
+<tr>
+<td><strong>Query Store</strong></td>
+<td>Lịch sử plan, runtime, wait theo query</td>
+<td>Bật mặc định cho database mới từ 2022 (READ_WRITE, AUTO, 1.000 MB) (<a href="#doc-query-optimization--41-bat-va-cau-hinh">Query optimization §4.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Query Store hints</strong></td>
+<td>Gắn hint theo <code>query_id</code></td>
+<td>2022; cho SQL do ORM sinh (<a href="#doc-query-optimization--45-query-store-hints-sql-server-2022">Query optimization §4.5</a>)</td>
+</tr>
+<tr>
+<td><strong>RANGE / ROWS</strong> (window frame)</td>
+<td>Cửa sổ theo giá trị / theo vị trí</td>
+<td>Mặc định RANGE gộp các dòng cùng giá trị (lab) (<a href="#doc-tsql-advanced--32-rows-va-range-cai-bay-pho-bien-nhat">T-SQL §3.2</a>)</td>
+</tr>
+<tr>
+<td><strong>RCSI</strong></td>
+<td>READ COMMITTED đọc bằng row version</td>
+<td>Người đọc không chờ người ghi (lab 0,19 s so với 2,26 s rồi lỗi); người ghi vẫn khóa nhau (<a href="#doc-transactions--43-rcsi-oc-ban-a-commit-thay-vi-cho-lock">Transactions §4.3</a>)</td>
+</tr>
+<tr>
+<td><strong>Recovery model</strong></td>
+<td>SIMPLE / FULL / BULK_LOGGED</td>
+<td>Database mới lấy theo <code>model</code> (<a href="#doc-architecture--73-recovery-model-quyet-inh-khi-nao-log-uoc-don">Architecture §7.3</a>)</td>
+</tr>
+<tr>
+<td><strong>RLS</strong> (Row-Level Security)</td>
+<td>Lọc và chặn dòng theo ngữ cảnh</td>
+<td>Chỉ FILTER thì chèn chéo tenant được (lab); luôn kèm BLOCK; áp cả <code>sysadmin</code> (<a href="#doc-security--5-row-level-security-rls">Security §5</a>)</td>
+</tr>
+<tr>
+<td><strong>ROWVERSION</strong></td>
+<td>Số nhị phân 8 byte tự tăng khi dòng bị sửa</td>
+<td>Token optimistic concurrency, không phải thời gian (<a href="#doc-transactions--62-rowversion-optimistic-concurrency">Transactions §6.2</a>)</td>
+</tr>
+<tr>
+<td><strong>RPO / RTO</strong></td>
+<td>Lượng dữ liệu / thời gian ngừng tối đa chấp nhận</td>
+<td>RTO phải dựa trên restore đã đo (<a href="#doc-backup-recovery--1-backup-khong-phai-muc-tieu-restore-moi-la-muc-tieu">Backup §1</a>)</td>
+</tr>
+<tr>
+<td><strong>SARGable</strong></td>
+<td>Điều kiện dùng được index seek</td>
+<td>Hàm bọc cột làm mất seek (<a href="#doc-query-optimization--8-anti-pattern-query-va-cach-sua">Query optimization §8</a>)</td>
+</tr>
+<tr>
+<td><strong>SESSION_CONTEXT</strong></td>
+<td>Cặp khóa-giá trị theo session</td>
+<td><code>@read_only = 1</code> chống đổi (lỗi 15664); còn nguyên sau <code>REVERT</code>; còn nguyên khi kết nối quay về pool nếu pool không reset kết nối (<a href="#doc-security--5-row-level-security-rls">Security §5</a>)</td>
+</tr>
+<tr>
+<td><strong>Signal wait</strong></td>
+<td>Thời gian chờ CPU sau khi đã có tài nguyên</td>
+<td>Cao: thiếu CPU (<a href="#doc-monitoring-troubleshooting--3-wait-stats-theo-cua-so-thoi-gian">Monitoring §3</a>)</td>
+</tr>
+<tr>
+<td><strong>SQLOS</strong></td>
+<td>Lớp lập lịch hợp tác của SQL Server</td>
+<td>RUNNING / SUSPENDED / RUNNABLE (<a href="#doc-architecture--2-sqlos-tang-bi-bo-qua-nhieu-nhat">Architecture §2</a>)</td>
+</tr>
+<tr>
+<td><strong>SQLPAL</strong></td>
+<td>Lớp ánh xạ API Windows sang Linux</td>
+<td>Engine trên Linux là cùng engine (<a href="#doc-linux-containers--1-sql-server-tren-linux-hoat-ong-the-nao">Linux §1</a>)</td>
+</tr>
+<tr>
+<td><strong>Statistics</strong></td>
+<td>Phân bố dữ liệu cho ước lượng</td>
+<td>Histogram chỉ cho cột đầu của khóa; ngưỡng tự cập nhật động từ compat 130 (<a href="#doc-indexing--8-thong-ke-nen-cua-moi-uoc-luong">Indexing §8</a>)</td>
+</tr>
+<tr>
+<td><strong>Temporal table</strong></td>
+<td>Lịch sử phiên bản tự động</td>
+<td><code>ValidFrom</code> = lúc <strong>transaction</strong> bắt đầu (lab) (<a href="#doc-tsql-advanced--9-temporal-table-lich-su-tu-ong">T-SQL §9</a>)</td>
+</tr>
+<tr>
+<td><strong>TDE</strong></td>
+<td>Mã hóa data, log, backup khi lưu</td>
+<td>Không chặn người có <code>SELECT</code>; mã hóa cả tempdb; mất certificate là mất dữ liệu (<a href="#doc-security--7-tde-ma-hoa-du-lieu-khi-luu">Security §7</a>)</td>
+</tr>
+<tr>
+<td><strong>tempdb</strong></td>
+<td>Vùng tạm dùng chung cả instance</td>
+<td>Đầy vì version store thì transaction đọc lâu nhất bị hy sinh (3966/3967) (<a href="#doc-architecture--8-tempdb-tai-nguyen-dung-chung-de-thanh-iem-nghen">Architecture §8</a>)</td>
+</tr>
+<tr>
+<td><strong>TID locking</strong></td>
+<td>Lock trên ID transaction thay vì từng dòng</td>
+<td>Phần của Optimized Locking; cần ADR (<a href="#doc-transactions--9-optimized-locking-sql-server-2025">Transactions §9</a>)</td>
+</tr>
+<tr>
+<td><strong>VLF</strong> (Virtual Log File)</td>
+<td>Đơn vị chia nhỏ của file log</td>
+<td>Lab trên 2022 CU28: grow 64 MB tạo 4 VLF, khác tài liệu ghi 1 (<a href="#doc-architecture--72-vlf-va-ly-do-log-khong-uoc-tai-dung">Architecture §7.2</a>)</td>
+</tr>
+<tr>
+<td><strong>WAL</strong> (write-ahead logging)</td>
+<td>Log xuống đĩa trước page dữ liệu</td>
+<td>"OK" bền vững nằm ở log (<a href="#doc-architecture--71-write-ahead-logging">Architecture §7.1</a>)</td>
+</tr>
+<tr>
+<td><strong>Write skew</strong></td>
+<td>Hai transaction sửa hai dòng khác nhau, cùng phá một bất biến</td>
+<td>SNAPSHOT không chặn được (<a href="#doc-transactions--62-rowversion-optimistic-concurrency">Transactions §6.2</a>)</td>
+</tr>
+<tr>
+<td><strong>WRITELOG</strong></td>
+<td>Wait chờ log xuống đĩa khi commit</td>
+<td>Đĩa log chậm hoặc commit quá dày (<a href="#doc-architecture--71-write-ahead-logging">Architecture §7.1</a>)</td>
+</tr>
+<tr>
+<td><strong>XACT_ABORT</strong></td>
+<td>Lỗi runtime hủy cả transaction</td>
+<td>Không bật thì 1222 chỉ hủy câu lệnh, transaction vẫn mở (<a href="#doc-transactions--74-retry-chi-an-toan-khi-ca-on-vi-cong-viec-lap-lai-uoc">Transactions §7.4</a>)</td>
+</tr>
+<tr>
+<td><strong>XACT_STATE()</strong></td>
+<td>1 commit được / -1 đã hỏng / 0 không có</td>
+<td>Dùng trong <code>CATCH</code> thay <code>@@TRANCOUNT</code> (<a href="#doc-tsql-advanced--7-xu-ly-loi-va-transaction-ung-cach">T-SQL §7</a>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="ma-loi-thuong-gap-va-cach-xu-ly">Mã lỗi thường gặp và cách xử lý</h2>
+<table>
+<thead>
+<tr>
+<th>Mã</th>
+<th>Nghĩa</th>
+<th>Xử lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>230</strong></td>
+<td>Bị DENY quyền trên cột/đối tượng</td>
+<td>Kiểm tra DENY; nhớ ngoại lệ GRANT theo cột vẫn thắng DENY theo bảng</td>
+</tr>
+<tr>
+<td><strong>313</strong></td>
+<td>"Insufficient number of arguments" khi đọc hàm CDC</td>
+<td>Thực chất: LSN của consumer nhỏ hơn mức tối thiểu sau cleanup, <strong>đã mất thay đổi</strong>; snapshot lại (<a href="#doc-data-movement--42-co-che-va-van-hanh">Data movement §4.2</a>)</td>
+</tr>
+<tr>
+<td><strong>343</strong></td>
+<td>"Unknown object type" (ví dụ <code>VECTOR</code>)</td>
+<td>Tính năng preview chưa bật, hoặc sai phiên bản; lỗi biên dịch nên bật ở batch riêng</td>
+</tr>
+<tr>
+<td><strong>601</strong></td>
+<td>Quét hủy giữa chừng do dữ liệu di chuyển (<code>NOLOCK</code>)</td>
+<td>Bỏ <code>NOLOCK</code></td>
+</tr>
+<tr>
+<td><strong>823 / 824 / 825</strong></td>
+<td>Lỗi IO / checksum sai / đọc lại mới được</td>
+<td>Dữ liệu hỏng hoặc đĩa sắp hỏng: <code>suspect_pages</code>, CHECKDB</td>
+</tr>
+<tr>
+<td><strong>1205</strong></td>
+<td>Deadlock victim</td>
+<td>Đã rollback; làm lại cả transaction, có jitter</td>
+</tr>
+<tr>
+<td><strong>1222</strong></td>
+<td>Hết <code>LOCK_TIMEOUT</code></td>
+<td>Chỉ hủy câu lệnh; <strong>rollback trước</strong> khi làm lại (trừ khi bật <code>XACT_ABORT</code>)</td>
+</tr>
+<tr>
+<td><strong>3960</strong></td>
+<td>Xung đột ghi dưới SNAPSHOT</td>
+<td>Đã rollback; đọc lại rồi làm lại</td>
+</tr>
+<tr>
+<td><strong>3966 / 3967</strong></td>
+<td>Transaction bị hy sinh khi tempdb hết chỗ cho version store</td>
+<td>Rút ngắn transaction đọc dài; tăng tempdb</td>
+</tr>
+<tr>
+<td><strong>8672</strong></td>
+<td><code>MERGE</code> có nhiều dòng nguồn khớp một khóa</td>
+<td>Gộp, khử trùng nguồn trước</td>
+</tr>
+<tr>
+<td><strong>9002</strong></td>
+<td>Transaction log đầy</td>
+<td>Xem <code>log_reuse_wait_desc</code></td>
+</tr>
+<tr>
+<td><strong>12133</strong></td>
+<td>Bật Optimized Locking khi chưa có ADR</td>
+<td>Bật ADR trước</td>
+</tr>
+<tr>
+<td><strong>13609</strong></td>
+<td>Chuỗi JSON không hợp lệ (kiểu <code>json</code>, 2025)</td>
+<td>Kiểm dữ liệu bằng <code>ISJSON</code> trước khi chuyển kiểu</td>
+</tr>
+<tr>
+<td><strong>15664</strong></td>
+<td>Đổi khóa session context đã đặt <code>read_only</code></td>
+<td>Đúng thiết kế; kết nối mang context phải bỏ khỏi pool</td>
+</tr>
+<tr>
+<td><strong>33504</strong></td>
+<td>Vi phạm block predicate của RLS</td>
+<td>Đúng thiết kế: chặn ghi sang tenant khác</td>
+</tr>
+<tr>
+<td><strong>41302 / 41305 / 41325 / 41301</strong></td>
+<td>Xung đột In-Memory OLTP</td>
+<td>Làm lại ở ứng dụng</td>
+</tr>
+<tr>
+<td><strong>PKIX path building failed</strong> (driver)</td>
+<td>Không xác minh được certificate server</td>
+<td>Đưa certificate vào truststore; không dùng <code>trustServerCertificate=true</code> trên production</td>
+</tr>
+</tbody>
+</table>

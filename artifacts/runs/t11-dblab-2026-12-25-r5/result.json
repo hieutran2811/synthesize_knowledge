@@ -1,0 +1,91 @@
+{
+ "date": "2026-12-25",
+ "images": {
+  "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+  "maven:3.9-eclipse-temurin-21": "maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+ },
+ "experiments": {
+  "J28": {
+   "stdout": "\n2026-12-25T10:35:57.782Z  WARN 75 --- [           main] o.h.t.s.i.ExceptionHandlerLoggedImpl     : GenerationTarget encountered exception accepting command : Error executing DDL \"alter table purchase_order drop constraint if exists FK158vbkwgyf5r6ogk9nkugqv2c\" via JDBC [Cannot find the object \"purchase_order\" because it does not exist or you do not have permissions.]\n\norg.hibernate.tool.schema.spi.CommandAcceptanceException: Error executing DDL \"alter table purchase_order drop constraint if exists FK158vbkwgyf5r6ogk9nkugqv2c\" via JDBC [Cannot find the object \"purchase_order\" because it does not exist or you do not have permissions.]\n\tat org.hibernate.tool.schema.internal.exec.GenerationTargetToDatabase.accept(GenerationTargetToDatabase.java:91) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.tool.schema.internal.Helper.applySqlString(Helper.java:218) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.tool.schema.internal.Helper.applySqlStrings(Helper.java:204) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.applyConstraintDropping(SchemaDropperImpl.java:473) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.dropConstraintsTablesSequences(SchemaDropperImpl.java:237) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.dropFromMetadata(SchemaDropperImpl.java:210) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.performDrop(SchemaDropperImpl.java:182) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.doDrop(SchemaDropperImpl.java:152) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.doDrop(SchemaDropperImpl.java:112) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator.performDatabaseAction(SchemaManagementToolCoordinator.java:227) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator.lambda$process$1(SchemaManagementToolCoordinator.java:101) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat java.base/java.util.HashMap.forEach(HashMap.java:1429) ~[na:na]\n\tat org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator.process(SchemaManagementToolCoordinator.java:100) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.boot.internal.SessionFactoryObserverForSchemaExport.sessionFactoryCreated(SessionFactoryObserverForSchemaExport.java:35) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.internal.SessionFactoryObserverChain.sessionFactoryCreated(SessionFactoryObserverChain.java:33) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.internal.SessionFactoryImpl.<init>(SessionFactoryImpl.java:327) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.internal.SessionFactoryRegistry.instantiateSessionFactory(SessionFactoryRegistry.java:64) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.boot.internal.SessionFactoryBuilderImpl.build(SessionFactoryBuilderImpl.java:458) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.hibernate.jpa.boot.internal.EntityManagerFactoryBuilderImpl.build(EntityManagerFactoryBuilderImpl.java:1452) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\tat org.springframework.orm.jpa.vendor.SpringHibernateJpaPersistenceProvider.createContainerEntityManagerFactory(SpringHibernateJpaPersistenceProvider.java:82) ~[spring-orm-7.1.1.jar:7.1.1]\n\tat org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean.createNativeEntityManagerFactory(LocalContainerEntityManagerFactoryBean.java:432) ~[spring-orm-7.1.1.jar:7.1.1]\n\tat org.springframework.orm.jpa.AbstractEntityManagerFactoryBean.buildNativeEntityManagerFactory(AbstractEntityManagerFactoryBean.java:429) ~[spring-orm-7.1.1.jar:7.1.1]\n\tat org.springframework.orm.jpa.AbstractEntityManagerFactoryBean.afterPropertiesSet(AbstractEntityManagerFactoryBean.java:405) ~[spring-orm-7.1.1.jar:7.1.1]\n\tat org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean.afterPropertiesSet(LocalContainerEntityManagerFactoryBean.java:408) ~[spring-orm-7.1.1.jar:7.1.1]\n\tat org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.invokeInitMethods(AbstractAutowireCapableBeanFactory.java:1864) ~[spring-beans-7.1.1.jar:7.1.1]\n\tat org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.initializeBean(AbstractAutowireCapableBeanFactory.java:1813) ~[spring-beans-7.1.1.jar:7.1.1]\n\tat org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.doCreateBean(AbstractAutowireCapableBeanFactory.java:590) ~[spring-beans-7.1.1.jar:7.1.1]\n\tat org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBean(AbstractAutowireCapableBeanFactory.java:512) ~[spring-beans-7.1.1.jar:7.1.1]\n\tat org.springframework.beans.factory.support.AbstractBeanFactory.lambda$doGetBean$0(AbstractBeanFactory.java:335) ~[spring-beans-7.1.1.jar:7.1.1]\n\tat org.springframework.beans.factory.support.DefaultSingletonBeanRegistry.getSingleton(DefaultSingletonBeanRegistry.java:360) ~[spring-beans-7.1.1.jar:7.1.1]\n\tat org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:333) ~[spring-beans-7.1.1.jar:7.1.1]\n\tat org.springframework.beans.factory.support.AbstractBeanFactory.getBean(AbstractBeanFactory.java:192) ~[spring-beans-7.1.1.jar:7.1.1]\n\tat org.springframework.context.support.AbstractApplicationContext.finishBeanFactoryInitialization(AbstractApplicationContext.java:967) ~[spring-context-7.1.1.jar:7.1.1]\n\tat org.springframework.context.support.AbstractApplicationContext.refresh(AbstractApplicationContext.java:611) ~[spring-context-7.1.1.jar:7.1.1]\n\tat org.springframework.boot.SpringApplication.refresh(SpringApplication.java:743) ~[spring-boot-4.2.1.jar:4.2.1]\n\tat org.springframework.boot.SpringApplication.refreshContext(SpringApplication.java:432) ~[spring-boot-4.2.1.jar:4.2.1]\n\tat org.springframework.boot.SpringApplication.run(SpringApplication.java:310) ~[spring-boot-4.2.1.jar:4.2.1]\n\tat lab.SpringDataLab.main(SpringDataLab.java:45) ~[classes/:na]\nCaused by: com.microsoft.sqlserver.jdbc.SQLServerException: Cannot find the object \"purchase_order\" because it does not exist or you do not have permissions.\n\tat com.microsoft.sqlserver.jdbc.SQLServerException.makeFromDatabaseError(SQLServerException.java:404) ~[mssql-jdbc-13.6.3.jre11.jar:na]\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.getNextResult(SQLServerStatement.java:2064) ~[mssql-jdbc-13.6.3.jre11.jar:na]\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.doExecuteStatement(SQLServerStatement.java:1122) ~[mssql-jdbc-13.6.3.jre11.jar:na]\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement$StmtExecCmd.doExecute(SQLServerStatement.java:998) ~[mssql-jdbc-13.6.3.jre11.jar:na]\n\tat com.microsoft.sqlserver.jdbc.TDSCommand.execute(IOBuffer.java:8005) ~[mssql-jdbc-13.6.3.jre11.jar:na]\n\tat com.microsoft.sqlserver.jdbc.SQLServerConnection.executeCommand(SQLServerConnection.java:5138) ~[mssql-jdbc-13.6.3.jre11.jar:na]\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.executeCommand(SQLServerStatement.java:370) ~[mssql-jdbc-13.6.3.jre11.jar:na]\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.executeStatement(SQLServerStatement.java:288) ~[mssql-jdbc-13.6.3.jre11.jar:na]\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.execute(SQLServerStatement.java:969) ~[mssql-jdbc-13.6.3.jre11.jar:na]\n\tat com.zaxxer.hikari.pool.ProxyStatement.execute(ProxyStatement.java:95) ~[HikariCP-7.1.0.jar:na]\n\tat com.zaxxer.hikari.pool.HikariProxyStatement.execute(HikariProxyStatement.java) ~[HikariCP-7.1.0.jar:na]\n\tat org.hibernate.tool.schema.internal.exec.GenerationTargetToDatabase.accept(GenerationTargetToDatabase.java:86) ~[hibernate-core-7.4.18.Final.jar:7.4.18.Final]\n\t... 37 common frames omitted\n\nversions|spring_boot=4.2.1|hibernate=7.4.18.Final|spring_data_jpa=4.2.1\nsave|entities=100|assigned_id_statements=200|assigned_id_entity_loads=0|persistable_statements=100|identity_statements=100|assigned_id_first_sql=select p1_0.sku,p1_0.name from product p1_0 where p1_0.sku eq ?\nseed|orders=100000|customers=1000\npage_vs_slice|page_statements=2|slice_statements=1|page_has_count_query=true\n@@sql_page@@select top (?) po1_0.id,po1_0.customer_id,po1_0.status,po1_0.total from purchase_order po1_0 where po1_0.status eq ? order by po1_0.id\n@@sql_page@@select count_big(po1_0.id) from purchase_order po1_0 where po1_0.status eq ?\n@@sql_slice@@select top (?) po1_0.id,po1_0.customer_id,po1_0.status,po1_0.total from purchase_order po1_0 where po1_0.status eq ? order by po1_0.id\npaging_depth|first_page_slice_us=1379|last_page_slice_us=10581|last_page_page_us=19695|keyset_us=1275|same_rows=true\nn_plus_1|orders=50|lazy_statements=51|entity_graph_statements=1\nprojection|selects_status_column=false|selects_customer_id=false\n@@sql_projection@@select po1_0.id,po1_0.total from purchase_order po1_0 where po1_0.status eq ? order by po1_0.id\ndelete_all|rows=100|deleteAll_statements=101|deleteAllInBatch_statements=1\nmodifying|seen_after_update_same_tx=NEW|seen_after_update_clear_automatically=SHIPPED|in_database=SHIPPED\ndirty_checking|after_rw_tx_without_save=changed-in-rw|after_readonly_tx=changed-in-rw\n",
+   "versions": {
+    "spring_boot": "4.2.1",
+    "hibernate": "7.4.18.Final",
+    "spring_data_jpa": "4.2.1"
+   },
+   "save": {
+    "entities": 100,
+    "assigned_id_statements": 200,
+    "assigned_id_entity_loads": 0,
+    "persistable_statements": 100,
+    "identity_statements": 100,
+    "assigned_id_first_sql": "select p1_0.sku,p1_0.name from product p1_0 where p1_0.sku eq ?"
+   },
+   "seed": {
+    "orders": 100000,
+    "customers": 1000
+   },
+   "page_vs_slice": {
+    "page_statements": 2,
+    "slice_statements": 1,
+    "page_has_count_query": "true"
+   },
+   "sql_page": [
+    "select top (?) po1_0.id,po1_0.customer_id,po1_0.status,po1_0.total from purchase_order po1_0 where po1_0.status eq ? order by po1_0.id",
+    "select count_big(po1_0.id) from purchase_order po1_0 where po1_0.status eq ?"
+   ],
+   "sql_slice": [
+    "select top (?) po1_0.id,po1_0.customer_id,po1_0.status,po1_0.total from purchase_order po1_0 where po1_0.status eq ? order by po1_0.id"
+   ],
+   "paging_depth": {
+    "first_page_slice_us": 1379,
+    "last_page_slice_us": 10581,
+    "last_page_page_us": 19695,
+    "keyset_us": 1275,
+    "same_rows": "true"
+   },
+   "n_plus_1": {
+    "orders": 50,
+    "lazy_statements": 51,
+    "entity_graph_statements": 1
+   },
+   "projection": {
+    "selects_status_column": "false",
+    "selects_customer_id": "false"
+   },
+   "sql_projection": [
+    "select po1_0.id,po1_0.total from purchase_order po1_0 where po1_0.status eq ? order by po1_0.id"
+   ],
+   "delete_all": {
+    "rows": 100,
+    "deleteAll_statements": 101,
+    "deleteAllInBatch_statements": 1
+   },
+   "modifying": {
+    "seen_after_update_same_tx": "NEW",
+    "seen_after_update_clear_automatically": "SHIPPED",
+    "in_database": "SHIPPED"
+   },
+   "dirty_checking": {
+    "after_rw_tx_without_save": "changed-in-rw",
+    "after_readonly_tx": "changed-in-rw"
+   },
+   "checks": {
+    "assigned_id_save_selects_before_insert": true,
+    "persistable_save_inserts_only": true,
+    "identity_save_inserts_only": true,
+    "page_runs_count_query_slice_does_not": true,
+    "deep_offset_slower_than_keyset": true,
+    "lazy_derived_query_n_plus_1": true,
+    "projection_selects_fewer_columns": true,
+    "deleteAll_one_statement_per_row": true,
+    "modifying_leaves_stale_entity_unless_cleared": true,
+    "dirty_checking_writes_without_save": true,
+    "readonly_tx_does_not_flush": true
+   }
+  }
+ },
+ "seconds": 7.1,
+ "build_output": "\n",
+ "exit": 0,
+ "stderr_tail": ""
+}

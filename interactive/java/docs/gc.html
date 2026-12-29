@@ -1,0 +1,599 @@
+<h1 id="garbage-collection-gc-jvm-memory-management">Garbage Collection (GC) – JVM Memory Management</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-runtime-data-areas">Runtime Data Areas</a> · Học tiếp: <a href="#doc-jit-compiler">JIT</a>, <a href="#doc-performance-tuning">Performance tuning</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người cần chọn GC và kích thước heap cho một dịch vụ, đọc được GC log, hoặc đang điều tra độ trễ tăng vọt và bộ nhớ tăng dần.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Giải thích vì sao HotSpot chia heap theo thế hệ, và một object đi từ lúc <code>new</code> tới lúc bị thu hồi qua những đâu.</li>
+<li>Chọn giữa Serial, Parallel, G1 và ZGC cho một yêu cầu cụ thể, dựa trên số đo pause và thông lượng.</li>
+<li>Biết JVM tự chọn GC và heap thế nào trong container, và vì sao một pod 1 CPU lại chạy Serial GC.</li>
+</ol>
+<p>Số đo lấy từ lab <strong>J0</strong> (cấu hình tự chọn) và <strong>J3</strong> (một tải cấp phát dưới bốn collector), Temurin 21.0.13.1+2, container 2 CPU / 2 GB. Nguồn chính: <a href="https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html" target="_blank" rel="noopener">HotSpot GC Tuning Guide 21</a> và mã nguồn tag <a href="https://github.com/openjdk/jdk21u/tree/jdk-21.0.13+9" target="_blank" rel="noopener"><code>jdk-21.0.13+9</code></a>.</p>
+<p><span id="what-garbage-collection-la-gi"></span>
+<span id="why-tai-sao-hieu-gc-quan-trong"></span></p>
+<h2 id="1-gc-lam-gi-va-cai-gia-la-gi">1. GC làm gì, và cái giá là gì</h2>
+<p>Java không có <code>free()</code>. GC tự tìm object <strong>không còn ai tham chiếu</strong> và lấy lại chỗ. "Còn ai tham chiếu" được tính từ các <strong>gốc</strong> (GC roots): biến cục bộ trong stack của các thread, field static, tham chiếu từ code native. Object nào đi từ gốc theo chuỗi tham chiếu mà tới được thì còn sống; còn lại là rác.</p>
+<p>Cái giá có hai dạng, và mỗi collector đổi cái này lấy cái kia:</p>
+<table>
+<thead>
+<tr>
+<th>Cái giá</th>
+<th>Nghĩa</th>
+<th>Ai quan tâm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Pause</strong></td>
+<td>Thời gian mọi thread ứng dụng bị dừng (stop-the-world)</td>
+<td>Dịch vụ có cam kết độ trễ (p99)</td>
+</tr>
+<tr>
+<td><strong>Thông lượng</strong></td>
+<td>Phần CPU dành cho GC thay vì cho ứng dụng</td>
+<td>Batch, xử lý dữ liệu</td>
+</tr>
+<tr>
+<td><strong>Bộ nhớ thừa</strong></td>
+<td>Heap phải lớn hơn dữ liệu sống bao nhiêu để GC chạy thoải mái</td>
+<td>Mọi người trả tiền RAM</td>
+</tr>
+</tbody>
+</table>
+<p><span id="how-gc-algorithms-co-ban"></span>
+<span id="1-mark-sweep"></span>
+<span id="2-mark-compact"></span>
+<span id="3-copying-young-gen"></span></p>
+<h2 id="2-ba-cach-don-co-ban">2. Ba cách dọn cơ bản</h2>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Làm gì</th>
+<th>Ưu</th>
+<th>Nhược</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mark-sweep</td>
+<td>Đánh dấu object sống, quét bỏ phần còn lại</td>
+<td>Không di chuyển object</td>
+<td>Bộ nhớ bị phân mảnh</td>
+</tr>
+<tr>
+<td>Mark-compact</td>
+<td>Đánh dấu rồi dồn object sống về một phía</td>
+<td>Hết phân mảnh</td>
+<td>Phải cập nhật mọi tham chiếu, tốn thời gian</td>
+</tr>
+<tr>
+<td>Copying</td>
+<td>Chép object sống sang vùng trống, bỏ cả vùng cũ</td>
+<td>Nhanh khi ít object sống</td>
+<td>Cần thêm một vùng trống</td>
+</tr>
+</tbody>
+</table>
+<p><span id="4-generational-gc-hotspot-default"></span>
+<span id="how-heap-layout-hotspot-jvm"></span>
+<span id="young-generation"></span>
+<span id="old-generation-tenured"></span></p>
+<h3 id="21-the-he-vi-sao-chia-heap-lam-hai">2.1 Thế hệ: vì sao chia heap làm hai</h3>
+<p>Quan sát thực nghiệm (<em>giả thuyết thế hệ yếu</em>): <strong>phần lớn object chết rất trẻ</strong>. Một request tạo hàng nghìn object tạm, xong request là chúng thành rác. Vì vậy HotSpot chia heap:</p>
+<table>
+<thead>
+<tr>
+<th>Vùng</th>
+<th>Chứa gì</th>
+<th>Dọn thế nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Young</strong>: Eden + 2 Survivor</td>
+<td>Object mới tạo</td>
+<td>Thường xuyên, bằng copying: chỉ chép số ít object còn sống</td>
+</tr>
+<tr>
+<td><strong>Old</strong> (tenured)</td>
+<td>Object đã sống qua nhiều lần dọn young</td>
+<td>Hiếm hơn, tốn hơn</td>
+</tr>
+</tbody>
+</table>
+<p>Đường đi của một object: tạo ở Eden → sống sót qua một lần dọn young thì sang Survivor, tuổi tăng 1 → đủ tuổi (tối đa <code>MaxTenuringThreshold = 15</code>, lab J0) thì được đưa lên Old. Dọn young chỉ tốn thời gian theo số object <strong>còn sống</strong>, không theo số object chết: một Eden đầy rác dọn rất nhanh.</p>
+<p><strong>Dễ nhầm:</strong> "object sống lâu thì tốn GC" là ngược. Object sống lâu ở Old gần như không tốn gì cho tới khi Old đầy. Thứ tốn là object <strong>sống vừa đủ lâu</strong> để bị chép qua Survivor rồi lên Old rồi mới chết (cache ngắn hạn, buffer giữ qua nhiều request).</p>
+<p><span id="how-gc-implementations"></span></p>
+<h2 id="3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">3. Các collector trong JDK 21, và JVM tự chọn cái nào</h2>
+<table>
+<thead>
+<tr>
+<th>Collector</th>
+<th>Bật bằng</th>
+<th>Pause</th>
+<th>Hợp với</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span id="serial-gc"></span><strong>Serial</strong></td>
+<td><code>-XX:+UseSerialGC</code></td>
+<td>Dừng toàn bộ, một thread dọn</td>
+<td>Heap nhỏ, 1 CPU</td>
+</tr>
+<tr>
+<td><span id="parallel-gc-throughput-gc"></span><strong>Parallel</strong></td>
+<td><code>-XX:+UseParallelGC</code></td>
+<td>Dừng toàn bộ, nhiều thread dọn</td>
+<td>Batch, ưu tiên thông lượng</td>
+</tr>
+<tr>
+<td><span id="g1-gc-garbage-first"></span><strong>G1</strong></td>
+<td><code>-XX:+UseG1GC</code> (mặc định trên server-class)</td>
+<td>Dừng theo mục tiêu, mặc định 200 ms; phần đánh dấu Old chạy song song</td>
+<td>Dịch vụ thông thường</td>
+</tr>
+<tr>
+<td><span id="zgc-z-garbage-collector"></span><strong>ZGC</strong></td>
+<td><code>-XX:+UseZGC</code>, thêm <code>-XX:+ZGenerational</code> trên JDK 21</td>
+<td>Dưới mili giây, gần như mọi việc chạy song song</td>
+<td>Độ trễ thấp, heap lớn</td>
+</tr>
+<tr>
+<td><span id="shenandoah-gc"></span><strong>Shenandoah</strong></td>
+<td><code>-XX:+UseShenandoahGC</code> (có trong bản Temurin 21)</td>
+<td>Thấp, song song</td>
+<td>Độ trễ thấp</td>
+</tr>
+</tbody>
+</table>
+<p><strong>JVM tự chọn thế nào.</strong> Mã nguồn (<a href="https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/hotspot/share/gc/shared/gcConfig.cpp" target="_blank" rel="noopener">gcConfig.cpp</a>, <a href="https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/hotspot/share/runtime/os.cpp" target="_blank" rel="noopener">os.cpp</a>): nếu máy là <strong>server-class</strong>, tức ít nhất <strong>2 CPU</strong> và ít nhất <strong>2 GB trừ 256 MB</strong> bộ nhớ, thì chọn G1; nếu không, chọn Serial. Trong container, "CPU" và "bộ nhớ" là giới hạn của container.</p>
+<p><strong>Lab J0:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Container</th>
+<th>GC được chọn</th>
+<th>Heap tối đa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 CPU, 1 GB</td>
+<td>Serial</td>
+<td>256 MB</td>
+</tr>
+<tr>
+<td>1 CPU, 2 GB</td>
+<td><strong>Serial</strong> (thiếu CPU)</td>
+<td>512 MB</td>
+</tr>
+<tr>
+<td>2 CPU, 1 GB</td>
+<td><strong>Serial</strong> (thiếu bộ nhớ)</td>
+<td>256 MB</td>
+</tr>
+<tr>
+<td>2 CPU, 2 GB</td>
+<td>G1</td>
+<td>512 MB</td>
+</tr>
+<tr>
+<td>4 CPU, 8 GB</td>
+<td>G1</td>
+<td>2.048 MB</td>
+</tr>
+</tbody>
+</table>
+<p>Hệ quả thực tế: pod Kubernetes đặt <code>limits.cpu: 1</code> sẽ chạy <strong>Serial GC</strong> nếu không chỉ định GC, dù heap vài GB. Muốn G1 thì cấp ít nhất 2 CPU, hoặc chỉ định <code>-XX:+UseG1GC</code>.</p>
+<div class="admonition note">
+<p class="admonition-title">ZGC trên JDK 21</p>
+<p>JDK 21 có ZGC thế hệ (<a href="https://openjdk.org/jeps/439" target="_blank" rel="noopener">JEP 439</a>) nhưng <strong>không bật mặc định</strong>: lab J0 (run r7) ghi <code>ZGenerational = false</code>. Phải thêm <code>-XX:+ZGenerational</code>. Từ JDK 23 chế độ thế hệ là mặc định (<a href="https://openjdk.org/jeps/474" target="_blank" rel="noopener">JEP 474</a>), và JDK 24 bỏ hẳn chế độ không thế hệ (<a href="https://openjdk.org/jeps/490" target="_blank" rel="noopener">JEP 490</a>).</p>
+</div>
+<h2 id="4-so-o-mot-tai-bon-collector">4. Số đo: một tải, bốn collector</h2>
+<p><strong>Lab J3</strong> (run <code>t11-lab-2026-12-25-r7</code>): chương trình giữ một "cửa sổ" gồm N object 1 KB, liên tục thay ngẫu nhiên một phần tử cũ bằng phần tử mới (phần tử cũ thành rác) và tạo thêm rác rất ngắn hạn. Heap cố định 768 MB (<code>-Xms768m -Xmx768m</code>), chạy 10 giây, container 2 CPU / 2 GB, mỗi cấu hình hai lần. Hai kịch bản chỉ khác N:</p>
+<table>
+<thead>
+<tr>
+<th>Kịch bản</th>
+<th>Cửa sổ</th>
+<th>Dữ liệu sống</th>
+<th>Một object trong cửa sổ sống khoảng (tính tay: N chia số thao tác mỗi giây)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A: object chết rất trẻ</strong></td>
+<td>50.000</td>
+<td>Khoảng 50 MB</td>
+<td>5 ms</td>
+</tr>
+<tr>
+<td><strong>B: object sống vừa đủ lâu</strong></td>
+<td>200.000</td>
+<td>Khoảng 200 MB (heap còn lại sau Full GC: 198–200 MB)</td>
+<td>60 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Ở cả hai kịch bản, heap đều lớn hơn dữ liệu sống nhiều lần (B: khoảng 3,8 lần). Khác biệt nằm ở <strong>tuổi thọ</strong> của object.</p>
+<p><strong>Kịch bản A</strong> (lần 1 / lần 2):</p>
+<table>
+<thead>
+<tr>
+<th>Collector</th>
+<th>Thông lượng (triệu thao tác/giây)</th>
+<th>Tổng thời gian dừng</th>
+<th>Dừng lâu nhất</th>
+<th>Allocation stall</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Serial</td>
+<td>8,3 / 8,7</td>
+<td>4,1 s / 4,2 s</td>
+<td>35,7 / 37,3 ms</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Parallel</td>
+<td>7,6 / 9,6</td>
+<td>3,6 s / 3,8 s</td>
+<td>21,4 / 17,5 ms</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>G1</strong></td>
+<td><strong>10,9 / 10,6</strong></td>
+<td>2,0 s / 2,0 s</td>
+<td>17,0 / 14,1 ms</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>ZGC thế hệ</strong></td>
+<td>8,0 / 10,0</td>
+<td><strong>0,014 s / 0,013 s</strong></td>
+<td><strong>0,42 / 0,09 ms</strong></td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Kịch bản B:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Collector</th>
+<th>Thông lượng (triệu/giây)</th>
+<th>Tổng thời gian dừng</th>
+<th>Dừng lâu nhất</th>
+<th>Full GC</th>
+<th>Allocation stall (số lần; tổng; lâu nhất)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Serial</td>
+<td>3,8 / 3,5</td>
+<td>7,0 s / 7,0 s</td>
+<td>106 / 95 ms</td>
+<td>60 / 56</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Parallel</td>
+<td>3,6 / 3,9</td>
+<td>7,0 s / 7,0 s</td>
+<td>66 / 65 ms</td>
+<td>53 / 57</td>
+<td>—</td>
+</tr>
+<tr>
+<td>G1</td>
+<td>3,4 / 2,7</td>
+<td>6,9 s / 6,9 s</td>
+<td>61 / 155 ms</td>
+<td>41 / 33</td>
+<td>—</td>
+</tr>
+<tr>
+<td>ZGC thế hệ</td>
+<td>3,1 / 2,8</td>
+<td>0,007 s / 0,007 s</td>
+<td>0,12 / 0,03 ms</td>
+<td>0</td>
+<td><strong>1.164 lần; 4,8 s; 66 ms</strong> / <strong>1.043 lần; 4,9 s; 68 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<p><em>Allocation stall</em> là khi một thread của ứng dụng muốn cấp phát mà ZGC chưa giải phóng kịp chỗ, nên thread đó <strong>phải chờ</strong>. Nó không phải safepoint pause (các thread khác vẫn chạy), nhưng với thread bị chặn thì kết quả như nhau: request đứng lại. GC log (<code>-Xlog:gc</code>) ghi mỗi lần stall thành một dòng <code>Allocation Stall (&lt;tên thread&gt;) &lt;thời gian&gt;ms</code>, và các chu kỳ GC bị stall kích hoạt hiện là <code>Minor Collection (Allocation Stall)</code> (có trong log đã lưu của r7).</p>
+<p><strong>Đọc kết quả cho đúng:</strong></p>
+<ol>
+<li><strong>Kịch bản A là trường hợp GC thích:</strong> object chết trước lần dọn young kế tiếp, nên dọn young gần như chỉ bỏ rác. G1 có thông lượng cao nhất với pause dưới 17 ms; ZGC giữ pause dưới 0,5 ms, không có stall, đổi lại thông lượng không cao nhất vì việc dọn chạy song song và tranh CPU với ứng dụng.</li>
+<li><strong>Kịch bản B làm mọi collector khổ, kể cả ZGC.</strong> Object sống khoảng 60 ms, gần bằng khoảng cách giữa hai lần dọn young: mỗi lần dọn phải <strong>chép</strong> phần lớn cửa sổ sang Survivor, nhiều object bị đẩy lên Old rồi mới chết ở đó, Old đầy nhanh và kéo theo Full GC. Đây chính là trường hợp "object sống vừa đủ lâu" ở mục 2.1. Serial, Parallel, G1 dừng khoảng 7 trên 10 giây. ZGC không có pause dài, nhưng thread ứng dụng <strong>bị chặn khoảng 4,8–4,9 giây</strong> vì allocation stall, lần dài nhất khoảng 66–68 ms, ngang pause của G1.</li>
+<li><strong>Bài học:</strong> ZGC đổi pause lấy việc dọn song song; khi tốc độ tạo rác sống vừa vượt khả năng dọn, độ trễ quay lại dưới dạng stall. Cách chữa kịch bản B không phải chọn collector, mà là <strong>giảm số object sống vừa đủ lâu hoặc giảm tốc độ cấp phát</strong> (cache có giới hạn, tái dùng buffer, xử lý theo luồng thay vì gom), hoặc cho thêm heap để ZGC có khoảng đệm (hợp lý theo cơ chế nhưng lab chưa đo trường hợp heap lớn hơn). Khi theo dõi ZGC, luôn đếm cả <code>Allocation Stall</code>, không chỉ pause.</li>
+<li>Đây là một tải tổng hợp trên 2 CPU, mỗi cấu hình hai lần, không phải benchmark; thứ tự giữa các collector có thể khác với ứng dụng của bạn. Phần đáng tin là các tính chất: pause của ZGC dưới mili giây, stall xuất hiện khi object sống vừa đủ lâu với tốc độ cấp phát cao, và collector dừng toàn bộ tốn phần lớn thời gian trong trường hợp đó.</li>
+</ol>
+<p><span id="how-reference-types"></span></p>
+<h2 id="5-bon-loai-tham-chieu">5. Bốn loại tham chiếu</h2>
+<table>
+<thead>
+<tr>
+<th>Loại</th>
+<th>GC thu hồi khi</th>
+<th>Dùng cho</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strong (mặc định)</td>
+<td>Không còn đường tới từ gốc</td>
+<td>Mọi thứ</td>
+</tr>
+<tr>
+<td><code>SoftReference</code></td>
+<td>Bộ nhớ thiếu (theo chính sách LRU của JVM)</td>
+<td>Cache "nếu còn chỗ" (ít khi là lựa chọn tốt)</td>
+</tr>
+<tr>
+<td><code>WeakReference</code></td>
+<td>Ngay lần GC kế tiếp khi chỉ còn tham chiếu weak</td>
+<td><code>WeakHashMap</code>, metadata gắn vào object</td>
+</tr>
+<tr>
+<td><code>PhantomReference</code></td>
+<td>Sau khi object đã chết, để dọn tài nguyên</td>
+<td><code>Cleaner</code>, thay cho <code>finalize()</code></td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ref/package-summary.html" target="_blank" rel="noopener"><code>java.lang.ref</code></a>. <code>finalize()</code> đã bị đánh dấu sẽ bỏ (<a href="https://openjdk.org/jeps/421" target="_blank" rel="noopener">JEP 421</a>); dùng <code>try-with-resources</code> hoặc <code>Cleaner</code>.</p>
+<p><strong>Dễ nhầm:</strong> cache bằng <code>SoftReference</code> làm GC khó đoán: heap luôn trông đầy, và cache bị xóa hàng loạt đúng lúc áp lực cao. Một cache có giới hạn kích thước (Caffeine, hay <code>LinkedHashMap</code> có giới hạn) dễ kiểm soát hơn.</p>
+<p><span id="how-gc-monitoring-tuning"></span>
+<span id="gc-log"></span></p>
+<h2 id="6-oc-gc-log">6. Đọc GC log</h2>
+<p>Bật log (JDK 9+): <code>-Xlog:gc*:file=gc.log:time,uptime:filecount=5,filesize=20m</code>. Hai dòng G1 thật từ lab J3 (r7), một ở mỗi kịch bản của §4:</p>
+<pre class="highlight"><code class="language-text">[10.002s][info][gc] GC(276) Pause Young (Normal) (G1 Evacuation Pause) 496M-&gt;86M(768M) 9.208ms     ← kịch bản A
+[10.012s][info][gc] GC(503) Pause Young (Normal) (G1 Evacuation Pause) 508M-&gt;434M(768M) 19.208ms   ← kịch bản B</code></pre>
+<table>
+<thead>
+<tr>
+<th>Phần</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GC(276)</code></td>
+<td>Lần GC thứ 276</td>
+</tr>
+<tr>
+<td><code>Pause Young (Normal)</code></td>
+<td>Dừng để dọn young</td>
+</tr>
+<tr>
+<td><code>496M-&gt;86M(768M)</code></td>
+<td>Heap đã dùng trước → sau (dung lượng heap)</td>
+</tr>
+<tr>
+<td><code>9.208ms</code></td>
+<td>Thời gian dừng</td>
+</tr>
+</tbody>
+</table>
+<p>So hai dòng: ở A, một lần dọn young bỏ được 410 MB vì gần như mọi thứ là rác, và mất 9 ms. Ở B, chỉ bỏ được 74 MB vì phần lớn object còn sống và phải chép, và mất gấp đôi thời gian. Tỉ lệ "heap trước → sau" của young GC là cách nhanh nhất để thấy object của bạn chết trẻ hay không.</p>
+<p>Dấu hiệu cần chú ý: heap <strong>sau</strong> GC tăng dần qua thời gian (rò bộ nhớ hoặc dữ liệu sống tăng), xuất hiện <code>Pause Full</code> (G1 phải dừng toàn bộ để dọn: heap quá nhỏ so với dữ liệu sống, object sống vừa đủ lâu được đẩy lên Old quá nhanh như kịch bản B ở §4, hoặc object khổng lồ), thời gian dừng tăng theo heap đã dùng.</p>
+<h3 id="61-g1-hoat-ong-the-nao-o-muc-u-dung">6.1 G1 hoạt động thế nào, ở mức đủ dùng</h3>
+<p>G1 chia heap thành các <strong>region</strong> bằng nhau (1 MB với heap 512 MB–2 GB, lab J0), region nào cũng có thể là Eden, Survivor, Old hay <em>humongous</em>. Mỗi lần dừng, nó chọn số region dọn được trong mục tiêu <code>MaxGCPauseMillis</code> (G1 đặt mặc định <strong>200 ms</strong>, <a href="https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/hotspot/share/gc/g1/g1Arguments.cpp" target="_blank" rel="noopener">g1Arguments.cpp</a>), ưu tiên region nhiều rác nhất: đó là nghĩa của "Garbage-First". Khi Old chiếm khoảng 45% heap (<code>InitiatingHeapOccupancyPercent = 45</code>, và mặc định G1 tự điều chỉnh mốc này: <code>G1UseAdaptiveIHOP = true</code>), G1 bắt đầu đánh dấu Old song song với ứng dụng, rồi gộp region Old vào các lần dọn <em>mixed</em>.</p>
+<p><strong>Object khổng lồ (humongous):</strong> object lớn từ <strong>nửa region</strong> trở lên được cấp phát thẳng vào region riêng (<a href="https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html" target="_blank" rel="noopener">G1 guide</a>). Với region 1 MB, mảng 600 KB đã là humongous. Nhiều object như vậy làm phân mảnh và có thể dẫn tới Full GC; giảm kích thước buffer hoặc tăng <code>-XX:G1HeapRegionSize</code>.</p>
+<p><span id="heap-sizing"></span>
+<span id="gc-tuning-process"></span></p>
+<h2 id="7-quy-trinh-chinh-gc">7. Quy trình chỉnh GC</h2>
+<ol>
+<li><strong>Đặt mục tiêu bằng số:</strong> p99 độ trễ, thông lượng, ngân sách RAM.</li>
+<li><strong>Đo dữ liệu sống và tuổi thọ object:</strong> heap sau Full GC hoặc sau các chu kỳ mixed, và tỉ lệ heap trước → sau của young GC (§6). Heap tối đa thường đặt khoảng 2–3 lần dữ liệu sống để GC có chỗ thở (con số kinh nghiệm, kiểm lại bằng log).</li>
+<li><strong>Để mặc định trước</strong> (G1 trên server-class). Chỉ đổi khi log cho thấy pause vượt mục tiêu.</li>
+<li><strong>Đổi một thứ mỗi lần, đo lại.</strong> Cờ chỉnh nhỏ của G1 hiếm khi đáng bằng việc giảm cấp phát hay sửa kích thước heap.</li>
+<li>Cần pause dưới vài mili giây và chấp nhận tốn thêm CPU: thử ZGC thế hệ.</li>
+</ol>
+<p><span id="how-memory-leak-patterns"></span>
+<span id="memory-leak-analysis"></span></p>
+<h2 id="8-ro-bo-nho-trong-java">8. Rò bộ nhớ trong Java</h2>
+<p>GC không dọn object <strong>vẫn còn được tham chiếu</strong> dù ứng dụng không cần nữa. Các mẫu hay gặp:</p>
+<table>
+<thead>
+<tr>
+<th>Mẫu</th>
+<th>Ví dụ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Collection tĩnh lớn dần</td>
+<td><code>static Map&lt;String, Session&gt;</code> không bao giờ xóa</td>
+</tr>
+<tr>
+<td>Cache không giới hạn</td>
+<td><code>HashMap</code> làm cache, không có giới hạn hay TTL</td>
+</tr>
+<tr>
+<td>Listener không hủy đăng ký</td>
+<td>Đăng ký vào event bus của singleton rồi quên</td>
+</tr>
+<tr>
+<td><code>ThreadLocal</code> trong thread pool</td>
+<td>Thread sống mãi nên giá trị sống mãi</td>
+</tr>
+<tr>
+<td>Classloader bị giữ</td>
+<td>Redeploy nhiều lần (<a href="#doc-classloader--5-khi-nao-class-uoc-do-khoi-bo-nho">ClassLoader §5</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>Quy trình: thấy heap sau GC tăng đều → lấy heap dump (<code>jcmd &lt;pid&gt; GC.heap_dump /tmp/h.hprof</code>, hoặc tự động bằng <code>-XX:+HeapDumpOnOutOfMemoryError</code>) → mở bằng Eclipse MAT → "dominator tree" chỉ ra object giữ phần lớn heap → "path to GC roots" chỉ ra ai giữ nó.</p>
+<p><span id="components-gc-comparison"></span>
+<span id="trade-offs"></span></p>
+<h2 id="9-vi-sao-thiet-ke-nhu-vay-va-trade-off">9. Vì sao thiết kế như vậy, và trade-off</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do được công bố</th>
+<th>Suy luận của tác giả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chia thế hệ</td>
+<td>GC Tuning Guide: phần lớn object chết trẻ</td>
+<td>Dọn young rẻ vì chỉ chép object sống</td>
+</tr>
+<tr>
+<td>G1 mặc định từ JDK 9</td>
+<td><a href="https://openjdk.org/jeps/248" target="_blank" rel="noopener">JEP 248</a>: giới hạn pause tốt hơn với chi phí thông lượng chấp nhận được</td>
+<td>Hợp với dịch vụ hơn Parallel, vốn tối ưu thông lượng</td>
+</tr>
+<tr>
+<td>Serial dưới server-class</td>
+<td>Mã nguồn gcConfig.cpp</td>
+<td>Với 1 CPU, GC đa thread không có lợi; chi phí quản lý thấp</td>
+</tr>
+<tr>
+<td>ZGC dọn song song</td>
+<td>JEP 439: pause độc lập với kích thước heap</td>
+<td>Đổi CPU và bộ nhớ thừa lấy pause; lab J3 thấy thông lượng không cao nhất</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Muốn</th>
+<th>Chọn</th>
+<th>Chấp nhận</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thông lượng tối đa, chịu pause</td>
+<td>Parallel</td>
+<td>Pause tỉ lệ với heap</td>
+</tr>
+<tr>
+<td>Cân bằng, ít chỉnh</td>
+<td>G1 (mặc định)</td>
+<td>Pause vài chục ms</td>
+</tr>
+<tr>
+<td>Pause dưới mili giây</td>
+<td>ZGC thế hệ</td>
+<td>Tốn thêm CPU, cần heap dư</td>
+</tr>
+<tr>
+<td>Heap rất nhỏ, 1 CPU</td>
+<td>Serial</td>
+<td>Pause dài nếu heap lớn</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-hong-thi-thay-gi">10. Hỏng thì thấy gì</h2>
+<table>
+<thead>
+<tr>
+<th>Hiện tượng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Bước đầu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>p99 tăng vọt định kỳ</td>
+<td>Pause dài, Full GC</td>
+<td>Đọc GC log quanh mốc thời gian đó</td>
+</tr>
+<tr>
+<td><code>OutOfMemoryError: Java heap space</code></td>
+<td>Rò, hoặc heap quá nhỏ cho dữ liệu sống</td>
+<td>Heap dump</td>
+</tr>
+<tr>
+<td><code>OutOfMemoryError: GC overhead limit exceeded</code> (Parallel)</td>
+<td>GC chạy gần như liên tục mà thu được rất ít</td>
+<td>Như trên</td>
+</tr>
+<tr>
+<td>CPU cao, GC chạy liên tục, young GC bỏ được rất ít (<code>508M-&gt;434M</code>)</td>
+<td>Nhiều object sống vừa đủ lâu với tốc độ cấp phát cao: lab J3 kịch bản B, khoảng 70% thời gian là pause (Serial/Parallel/G1)</td>
+<td>Giảm object sống vừa và tốc độ cấp phát (JFR để tìm nguồn); thêm heap (chưa đo trong lab)</td>
+</tr>
+<tr>
+<td>ZGC: pause thấp mà độ trễ vẫn cao</td>
+<td>Allocation stall (lab J3 kịch bản B: khoảng 4,8 s trong 10 s)</td>
+<td>Đếm <code>Allocation Stall</code> trong GC log; giảm cấp phát, hoặc thêm heap (chưa đo trong lab)</td>
+</tr>
+<tr>
+<td>Pod 1 CPU pause dài bất ngờ</td>
+<td>JVM tự chọn Serial</td>
+<td>Kiểm <code>-XX:+PrintFlagsFinal \| grep Use.*GC</code></td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world-usage-production"></span>
+<span id="1-g1gc-config-spring-boot-production"></span>
+<span id="2-zgc-config-latency-critical"></span>
+<span id="3-gc-overhead-alert"></span></p>
+<h2 id="11-cau-hinh-tham-khao">11. Cấu hình tham khảo</h2>
+<pre class="highlight"><code class="language-bash"># Dịch vụ thông thường, container ≥ 2 CPU: để G1 mặc định, chỉ định cỡ heap theo % và bật log + dump
+java -XX:MaxRAMPercentage=60 \
+     -Xlog:gc*:file=/logs/gc.log:time,uptime:filecount=5,filesize=20m \
+     -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps -jar app.jar
+
+# Độ trễ thấp, JDK 21
+java -XX:+UseZGC -XX:+ZGenerational -XX:MaxRAMPercentage=60 -jar app.jar</code></pre>
+<p><code>60</code> ở đây là ví dụ; chọn theo phần bộ nhớ ngoài heap đo được (<a href="#doc-runtime-data-areas--32-heap-khong-phai-toan-bo-bo-nho-cua-tien-trinh">Runtime Data Areas §3.2</a>). Cảnh báo nên có: tỉ lệ thời gian GC trên tổng thời gian (vượt khoảng 10% trong nhiều phút là đáng xem), heap sau GC tăng đều, có Full GC.</p>
+<div class="admonition note">
+<p class="admonition-title">Java 11 khác gì</p>
+<p><span id="java-8-va-truoc"></span>Java 11 chọn GC và heap y hệt Java 21 trong cả năm cấu hình của lab J0 (G1 trên server-class, Serial dưới đó). Khác biệt: ZGC trên Java 11 chỉ là thử nghiệm (cần <code>-XX:+UnlockExperimentalVMOptions</code>) và không có chế độ thế hệ; ZGC sẵn sàng production từ JDK 15 (<a href="https://openjdk.org/jeps/377" target="_blank" rel="noopener">JEP 377</a>). G1 của 21 cũng đã được cải tiến qua nhiều bản. Java 8 thì mặc định là Parallel, không phải G1.</p>
+</div>
+<h2 id="12-tu-giai-thich-theo-feynman">12. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Vì sao dọn một Eden 500 MB đầy rác có thể chỉ mất vài mili giây?</li>
+<li>Pod có <code>limits.cpu: 1</code>, <code>limits.memory: 4Gi</code>, không cấu hình JVM. GC nào chạy, heap tối đa bao nhiêu?</li>
+<li>Dịch vụ thanh toán cần p99 dưới 50 ms, hiện chạy G1 và thỉnh thoảng có pause 300 ms kèm <code>Pause Full</code>. Bạn kiểm tra gì trước khi đổi sang ZGC?</li>
+<li>Theo lab J3 kịch bản B, đổi Serial sang G1, rồi sang ZGC, có cứu được độ trễ không? Vì sao?</li>
+<li>Một cache <code>SoftReference</code> làm heap luôn ở mức 95%. Có phải rò bộ nhớ không?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §2.1 · câu 2 → §3 · câu 3 → §6, §6.1, §7 · câu 4 → §4 · câu 5 → §5.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Dọn young bằng copying: chỉ object <strong>còn sống</strong> bị chép sang Survivor, phần còn lại của Eden bị bỏ cả khối. Nếu chỉ vài MB còn sống thì chi phí theo vài MB đó, không theo 500 MB.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>1 CPU thì không đạt server-class (cần ít nhất 2 CPU), nên JVM chọn <strong>Serial</strong>. Heap tối đa = 25% của 4 GiB = 1 GiB. Muốn G1 thì cấp ít nhất 2 CPU hoặc thêm <code>-XX:+UseG1GC</code>.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p><code>Pause Full</code> ở G1 nghĩa là các cách dọn bình thường không theo kịp. Kiểm: heap sau GC có tăng đều không (rò, dữ liệu sống tăng); dữ liệu sống so với heap; tỉ lệ heap trước → sau của young GC (bỏ được ít như kịch bản B ở §4 nghĩa là object sống vừa đủ lâu và bị đẩy lên Old); có nhiều object humongous không (buffer lớn hơn nửa region); tỉ lệ cấp phát có tăng đột biến không. Sửa nguyên nhân trước; ZGC giúp khi pause là vấn đề còn lại, nhưng với cùng tải đó nó sinh allocation stall (lab J3: tới 66–68 ms một lần), nên phải đo cả stall trước khi kết luận.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p><strong>Không, theo cách khác nhau.</strong> Serial, Parallel và G1 đều dừng khoảng 7 trên 10 giây và có hàng chục Full GC. ZGC không có pause dài (dưới 0,2 ms), nhưng thread ứng dụng bị allocation stall tổng cộng khoảng 4,8–4,9 giây, lần dài nhất khoảng 66–68 ms. Nguyên nhân chung là object sống vừa đủ lâu (khoảng 60 ms) với tốc độ cấp phát cao, không phải heap quá nhỏ (heap gấp khoảng 3,8 lần dữ liệu sống). Chữa bằng cách giảm cấp phát hoặc số object sống vừa, hoặc thêm heap; đổi collector chỉ đổi hình thức của độ trễ.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Chưa chắc. Soft reference chỉ bị xóa khi bộ nhớ thiếu, nên heap đầy là hành vi bình thường của nó. Rò thật là khi object bị <strong>tham chiếu mạnh</strong> mãi. Nhưng cache như vậy vẫn là lựa chọn kém: khó đoán và bị xóa hàng loạt lúc áp lực cao. Dùng cache có giới hạn kích thước.</p>
+</details>
+<h2 id="13-thu-tren-may-cua-ban">13. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only J0,J3
+docker run --rm --cpus=1 --memory=4g eclipse-temurin:21-jdk java -XX:+PrintFlagsFinal -version | grep -E "Use(Serial|G1|Parallel|Z)GC "</code></pre>
+<h2 id="14-hoc-tiep">14. Học tiếp</h2>
+<ul>
+<li><a href="#doc-jit-compiler">JIT</a>: escape analysis loại bỏ cấp phát trước khi GC phải dọn.</li>
+<li><a href="#doc-performance-tuning">Performance tuning</a>: đo cấp phát bằng JFR, giảm áp lực lên GC.</li>
+<li><a href="#doc-virtual-threads">Virtual threads</a>: stack của virtual thread nằm trên heap.</li>
+</ul>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>

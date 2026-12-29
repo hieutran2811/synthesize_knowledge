@@ -1,0 +1,322 @@
+<h1 id="clickhouse-sql-data-types">ClickHouse SQL &amp; Data Types</h1>
+<p><span id="muc-luc"></span>
+<span id="ghi-chu-keywords-tiep-theo"></span></p>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-fundamentals">fundamentals</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người viết <code>CREATE TABLE</code> và query đầu tiên, cần chọn kiểu dữ liệu sao cho vừa đúng nghĩa vừa rẻ, và tránh những chỗ SQL của ClickHouse khác PostgreSQL hay MySQL.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Chọn kiểu cho tiền, thời gian, ID, chuỗi lặp và dữ liệu bán cấu trúc, kèm lý do theo cách lưu trữ.</li>
+<li>Dự đoán số dòng kết quả khi có <code>ARRAY JOIN</code>, <code>JOIN</code> với khóa trùng, hay <code>GROUP BY ... WITH ROLLUP</code>, để tránh cộng trùng.</li>
+<li>Nhận ra những default có thể <strong>lặng lẽ đổi nghĩa dữ liệu</strong>: NULL thành 0, field lạ bị bỏ, số nguyên tràn.</li>
+</ol>
+<p>Bài chịu trách nhiệm I02, I04, I06, I08, I15 trong <a href="#doc-roadmap">ma trận roadmap</a>. Default lấy từ source <strong>v25.8.1.5101-lts</strong>.</p>
+<p><strong>Nguyên tắc:</strong> kiểu dữ liệu phải giữ được <strong>nghĩa</strong> của nguồn trước đã (miền giá trị, NULL, độ chính xác, múi giờ), rồi mới tới nhỏ và nhanh. Ví dụ: số tiền 10,10 đi qua <code>Float64</code> rồi mới ép về <code>Decimal</code> thì không còn là số gốc.</p>
+<h2 id="1-data-types-ac-trung">1. Data Types Đặc Trưng</h2>
+<h3 id="11-lowcardinality-dictionary-encoding">1.1 LowCardinality – Dictionary Encoding</h3>
+<pre class="highlight"><code class="language-text">Cột String thường:        ['view','view','buy','view','buy']   → lưu 5 chuỗi
+LowCardinality(String):   từ điển {0:'view', 1:'buy'} + mã [0,0,1,0,1]</code></pre>
+<p>Chuỗi lặp nhiều được thay bằng mã số nhỏ. So sánh, <code>GROUP BY</code> và lọc chạy trên mã số thay vì so chuỗi. Theo tài liệu, hiệu quả thường cao khi số giá trị khác nhau <strong>dưới 10.000</strong>. Từ điển được ghi theo part, kích thước tối đa khi ghi là <code>low_cardinality_max_dictionary_size</code> = 8.192; vượt mức này thì phần còn lại được ghi theo cách khác và lợi ích giảm. Nguồn: <a href="https://clickhouse.com/docs/reference/data-types/lowcardinality" target="_blank" rel="noopener">LowCardinality</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Cột</th>
+<th>Dùng LowCardinality?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>event_type</code>, <code>country</code>, <code>status</code>, <code>service_name</code></td>
+<td>Có</td>
+</tr>
+<tr>
+<td><code>url</code>, <code>user_agent</code> (hàng triệu giá trị)</td>
+<td>Thường không: từ điển to, lợi ích mất</td>
+</tr>
+<tr>
+<td><code>user_id</code>, <code>order_id</code></td>
+<td>Không: dùng kiểu số</td>
+</tr>
+</tbody>
+</table>
+<p>LowCardinality là <strong>cách biểu diễn</strong>, không phải codec nén (codec vẫn áp dụng thêm lên trên). Nó cũng không phải mã hóa bảo mật.</p>
+<h3 id="12-nullable-use-sparingly">1.2 Nullable – Use Sparingly</h3>
+<p><code>Nullable(T)</code> lưu thêm một stream "null map", mỗi dòng một byte cho biết giá trị có phải NULL không (<a href="#doc-storage-internals--34-mot-cot-co-the-co-nhieu-stream">storage mục 3.4</a>). Mỗi lần đọc cột phải đọc thêm stream này, và nhiều hàm có đường xử lý riêng cho NULL.</p>
+<p>Dùng <code>Nullable</code> khi <strong>NULL có nghĩa khác</strong> giá trị mặc định: "chưa đo" khác "đo được 0", "chưa có ngày giao" khác "ngày 1970-01-01". Không bỏ <code>Nullable</code> chỉ để nhanh hơn nếu nguồn thật sự có NULL mang nghĩa.</p>
+<pre class="highlight"><code class="language-sql">SELECT count(), count(x), sum(x), avg(x)
+FROM (SELECT arrayJoin([toNullable(1), NULL, toNullable(2)]) AS x);
+-- count() = 3 (đếm dòng), count(x) = 2 (bỏ NULL), sum = 3, avg = 1.5 (trên 2 giá trị, không phải 3)</code></pre>
+<p><strong>Bẫy quan trọng nhất khi nạp dữ liệu:</strong> <code>input_format_null_as_default = true</code> là default. Ghi NULL vào cột <strong>không</strong> <code>Nullable</code> sẽ không báo lỗi mà <strong>lặng lẽ thành giá trị mặc định</strong>: 0, chuỗi rỗng, <code>1970-01-01</code>. Nếu nguồn có NULL mang nghĩa, cột phải là <code>Nullable</code>, hoặc phải chặn ở pipeline. Đặt <code>input_format_null_as_default = 0</code> làm INSERT lỗi với nhiều kiểu, nhưng <strong>không</strong> với cột số nguyên và số thực trong JSON: <code>null</code> vẫn thành 0 (hoặc NaN) vì bộ đọc số của JSON tự xử lý chữ <code>null</code> (<a href="#doc-ingestion-formats--61-cac-default-lang-le-thay-oi-du-lieu">ingestion mục 6.1</a>, <a href="#doc-measurements--e8-null-va-field-la-khi-nap">số đo E8</a>). Nguồn: <a href="https://clickhouse.com/docs/reference/data-types/nullable" target="_blank" rel="noopener">Nullable</a>.</p>
+<h3 id="13-numeric-types">1.3 Numeric Types</h3>
+<table>
+<thead>
+<tr>
+<th>Dữ liệu</th>
+<th>Kiểu nên dùng</th>
+<th>Bẫy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ID, đếm</td>
+<td><code>UInt32</code>/<code>UInt64</code> (không âm), <code>Int64</code> (có thể âm)</td>
+<td><strong>Số nguyên tràn không báo lỗi</strong>: phép cộng tự nâng kiểu tới 64 bit, nhưng <code>toInt64(9223372036854775807) + 1</code> ra số âm lớn nhất</td>
+</tr>
+<tr>
+<td>Tiền</td>
+<td><code>Decimal(P, S)</code></td>
+<td>Tạo <code>Float64</code> trước rồi ép sang <code>Decimal</code> thì đã mất số gốc</td>
+</tr>
+<tr>
+<td>Delta (có thể âm)</td>
+<td><code>Int64</code> hoặc <code>Decimal</code></td>
+<td><code>UInt</code> không biểu diễn được -100</td>
+</tr>
+<tr>
+<td>Số đo khoa học</td>
+<td><code>Float64</code></td>
+<td>Không so bằng tuyệt đối; <code>sum</code> có thể lệch rất nhỏ giữa các lần chạy vì thứ tự cộng song song khác nhau</td>
+</tr>
+</tbody>
+</table>
+<p><code>Decimal</code> chọn kiểu lưu theo độ chính xác P: P ≤ 9 dùng 4 byte, ≤ 18 dùng 8 byte, ≤ 38 dùng 16 byte, ≤ 76 dùng 32 byte. Phép cộng và nhân Decimal <strong>có</strong> kiểm tra tràn (<code>decimal_check_overflow = true</code>), khác với số nguyên. Nguồn: <a href="https://clickhouse.com/docs/reference/data-types/decimal" target="_blank" rel="noopener">Decimal</a>, <a href="https://clickhouse.com/docs/reference/data-types/int-uint" target="_blank" rel="noopener">integer types</a>, <a href="https://clickhouse.com/docs/reference/data-types/float" target="_blank" rel="noopener">Float</a>.</p>
+<pre class="highlight"><code class="language-sql">SELECT toDecimal64('10.10', 2) + toDecimal64('0.20', 2);   -- 10.30 chính xác
+SELECT 0.1 + 0.2;                                          -- 0.30000000000000004 (Float64)</code></pre>
+<h3 id="14-datetime-types">1.4 Date/Time Types</h3>
+<table>
+<thead>
+<tr>
+<th>Kiểu</th>
+<th>Lưu trên đĩa</th>
+<th>Khoảng giá trị</th>
+<th>Dùng cho</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Date</code></td>
+<td>Số ngày kể từ 1970-01-01, 2 byte</td>
+<td>1970-01-01 → 2149-06-06</td>
+<td>Ngày lịch</td>
+</tr>
+<tr>
+<td><code>Date32</code></td>
+<td>4 byte</td>
+<td>1900 → 2299</td>
+<td>Ngày sinh, dữ liệu lịch sử</td>
+</tr>
+<tr>
+<td><code>DateTime</code></td>
+<td>Số giây Unix (UTC), 4 byte</td>
+<td>1970-01-01 00:00:00 → 2106-02-07 06:28:15</td>
+<td>Thời điểm, độ chính xác giây</td>
+</tr>
+<tr>
+<td><code>DateTime64(P)</code></td>
+<td>Số đơn vị 10^-P giây, 8 byte</td>
+<td>1900 → 2299</td>
+<td>Thời điểm, ms (P=3) hay µs (P=6)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Múi giờ không nằm trong giá trị mà nằm trong kiểu cột.</strong> <code>DateTime('Asia/Ho_Chi_Minh')</code> và <code>DateTime('UTC')</code> cùng lưu một số giây Unix. Múi giờ chỉ ảnh hưởng tới cách <strong>parse</strong> chuỗi đầu vào, cách <strong>hiển thị</strong>, và các hàm như <code>toStartOfDay</code>, <code>toDate</code>. Không ghi rõ múi giờ thì dùng múi giờ của <strong>server</strong>. Hai server khác cấu hình sẽ chia ngày khác nhau. Nguồn: <a href="https://clickhouse.com/docs/sql-reference/data-types/datetime" target="_blank" rel="noopener">DateTime</a>, <a href="https://clickhouse.com/docs/reference/data-types/datetime64" target="_blank" rel="noopener">DateTime64</a>.</p>
+<pre class="highlight"><code class="language-sql">SELECT toDateTime('2026-12-24 23:30:00', 'UTC') AS t,
+       toDate(t)                         AS ngay_utc,      -- 2026-12-24
+       toDate(t, 'Asia/Ho_Chi_Minh')     AS ngay_vn;       -- 2026-12-25</code></pre>
+<p>Quy tắc: luôn ghi rõ múi giờ trong kiểu cột (<code>DateTime('UTC')</code>). Timestamp nguồn không có offset thì phải thống nhất quy ước, không đoán theo máy ingest. Với SQL Server, <code>rowversion</code> <strong>không</strong> phải thời gian; <code>datetime2</code>, <code>datetimeoffset</code> và thời điểm commit có nghĩa khác nhau. Xem <span class="ext" title="Có trong repository: docs/data_pipeline/schema_state_evolution.md">schema pipeline</span>.</p>
+<h2 id="2-arrays-mang">2. Arrays – Mảng</h2>
+<pre class="highlight"><code class="language-sql">SELECT order_id, amount, tag
+FROM (SELECT 1 AS order_id, 100 AS amount, ['gift', 'sale'] AS tags)
+ARRAY JOIN tags AS tag;
+-- 2 dòng: (1, 100, 'gift'), (1, 100, 'sale')</code></pre>
+<p><code>ARRAY JOIN</code> biến <strong>một dòng có mảng n phần tử thành n dòng</strong>. Sau đó <code>sum(amount)</code> ra 200 thay vì 100: số tiền bị nhân với số tag. Đây không phải lỗi của <code>sum</code>, mà là <strong>đơn vị dòng</strong> (grain) đã đổi từ "đơn hàng" sang "đơn hàng × tag".</p>
+<ul>
+<li>Mảng rỗng: <code>ARRAY JOIN</code> <strong>bỏ</strong> dòng đó; <code>LEFT ARRAY JOIN</code> giữ lại với giá trị mặc định.</li>
+<li>Muốn đếm theo tag mà vẫn cộng đúng tiền: tính tổng tiền ở grain đơn hàng trước, hoặc dùng hàm mảng không làm nở dòng (<code>has(tags, 'sale')</code>, <code>arrayCount</code>).</li>
+</ul>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/statements/select/array-join" target="_blank" rel="noopener">ARRAY JOIN</a>. Các hàm <code>arrayMap</code>, <code>arrayFilter</code> nằm ở <a href="#doc-functions--6-higher-order-array-functions">functions mục 6</a>.</p>
+<h2 id="3-maps-tuples-nested">3. Maps &amp; Tuples &amp; Nested</h2>
+<p><span id="31-map"></span>
+<span id="32-tuple"></span>
+<span id="33-nested"></span></p>
+<table>
+<thead>
+<tr>
+<th>Kiểu</th>
+<th>Là gì</th>
+<th>Bẫy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Map(K, V)</code></td>
+<td>Cặp key/value trong một dòng; lưu thành hai mảng <code>keys</code> và <code>values</code></td>
+<td>Đọc key không tồn tại trả <strong>giá trị mặc định</strong> (0, ''), không phải NULL. Tra key là quét mảng trong dòng, không phải hash index</td>
+</tr>
+<tr>
+<td><code>Tuple(T1, T2, …)</code></td>
+<td>Nhóm vài giá trị có kiểu</td>
+<td>Hữu ích để giữ cả dòng trong <code>argMax(tuple(a, b), version)</code></td>
+</tr>
+<tr>
+<td><code>Nested(...)</code></td>
+<td>Nhiều mảng song song cùng độ dài</td>
+<td>Mảng lệch độ dài khi ingest sẽ lỗi; phải giữ thẳng hàng</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-sql">SELECT m['missing'] AS gia_tri, mapContains(m, 'missing') AS co_key
+FROM (SELECT map('present', toUInt64(0)) AS m);
+-- gia_tri = 0, co_key = 0  → phải dùng mapContains để phân biệt "không có" với "bằng 0"</code></pre>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/data-types/map" target="_blank" rel="noopener">Map</a>, <a href="https://clickhouse.com/docs/reference/data-types/tuple" target="_blank" rel="noopener">Tuple</a>, <a href="https://clickhouse.com/docs/reference/data-types/nested-data-structures/nested" target="_blank" rel="noopener">Nested</a>.</p>
+<h2 id="4-json-handling">4. JSON Handling</h2>
+<p><span id="41-jsonextract-functions"></span>
+<span id="42-json-data-type-v226"></span></p>
+<p>Có hai cách lưu JSON:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>String</code> + <code>JSONExtract*</code></th>
+<th>Kiểu <code>JSON</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lưu</td>
+<td>Nguyên chuỗi</td>
+<td>Tách mỗi path thành một <strong>subcolumn</strong> riêng</td>
+</tr>
+<tr>
+<td>Đọc <code>payload.user.id</code></td>
+<td>Parse cả chuỗi ở mọi dòng</td>
+<td>Chỉ đọc subcolumn <code>user.id</code>, như một cột bình thường</td>
+</tr>
+<tr>
+<td>Schema thay đổi</td>
+<td>Không ảnh hưởng</td>
+<td>Path mới tự thành subcolumn</td>
+</tr>
+<tr>
+<td>Chi phí</td>
+<td>Đọc chậm, ghi rẻ</td>
+<td>Ghi tốn hơn; nhiều path làm metadata lớn</td>
+</tr>
+</tbody>
+</table>
+<p>Kiểu <code>JSON</code> mặc định tách tối đa <strong>1.024 path</strong> thành subcolumn riêng (<code>max_dynamic_paths</code>, theo <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/DataTypes/DataTypeObject.h" target="_blank" rel="noopener">DataTypeObject.h</a>). Path vượt giới hạn được gom vào một vùng lưu chung, đọc chậm hơn. Có thể khai báo kiểu cố định cho path quan trọng: <code>JSON(user.id UInt64, amount Decimal(18,2))</code>. Đừng nhầm với kiểu <code>Object('json')</code> thử nghiệm của các bản cũ. Nguồn: <a href="https://clickhouse.com/docs/reference/data-types/newjson" target="_blank" rel="noopener">JSON type</a>, <a href="https://clickhouse.com/docs/reference/functions/regular-functions/json-functions" target="_blank" rel="noopener">JSON functions</a>.</p>
+<p><strong>Lời khuyên thiết kế:</strong> field hay lọc hay tổng hợp nên đưa ra <strong>cột riêng có kiểu</strong>. Giữ JSON gốc nếu cần audit hoặc xử lý lại, nhưng nhớ JSON gốc có thể chứa dữ liệu cá nhân. Viết test cho path thiếu, <code>null</code> trong JSON và giá trị sai kiểu.</p>
+<h2 id="5-window-functions">5. Window Functions</h2>
+<p>Window function tính trên một nhóm dòng liên quan nhưng <strong>giữ nguyên số dòng</strong>, khác <code>GROUP BY</code> gộp nhiều dòng thành một.</p>
+<pre class="highlight"><code class="language-sql">SELECT number,
+       sum(number) OVER (ORDER BY number ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS rolling
+FROM numbers(4)
+ORDER BY number;
+-- number: 0, 1, 2, 3  → rolling: 0, 1, 3, 5</code></pre>
+<ul>
+<li><code>PARTITION BY</code> trong window chia nhóm tính toán; nó <strong>không liên quan</strong> tới <code>PARTITION BY</code> lưu trữ của MergeTree.</li>
+<li><code>ROWS</code> đếm theo dòng; <code>RANGE</code> gộp các dòng có cùng giá trị <code>ORDER BY</code> (peer). Kết quả khác nhau khi có giá trị trùng.</li>
+<li>Thứ tự trùng cần cột phụ để phân định (tie-breaker), nếu không kết quả không lặp lại được giữa các lần chạy.</li>
+<li>Window cần sort và giữ dữ liệu của partition trong RAM, nên partition lớn thì RAM lớn.</li>
+</ul>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/functions/window-functions" target="_blank" rel="noopener">window functions</a>.</p>
+<h2 id="6-ctes-subqueries">6. CTEs &amp; Subqueries</h2>
+<p><code>WITH x AS (SELECT ...)</code> trong ClickHouse là <strong>đặt tên cho một subquery</strong>, không phải lưu kết quả tạm. Tham chiếu <code>x</code> ba lần có thể chạy subquery ba lần. Nếu subquery có <code>rand()</code> hay <code>now()</code>, ba lần có thể ra ba kết quả khác nhau. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/select/with" target="_blank" rel="noopener">WITH</a>.</p>
+<p>Cần tính một lần rồi dùng nhiều lần thì tạo bảng tạm (<code>CREATE TEMPORARY TABLE ... AS SELECT</code>), và tính cả chi phí tạo và dọn. Kiểm tra bằng <code>EXPLAIN</code> và <code>system.query_log</code> trước khi kết luận CTE làm query nhanh hơn.</p>
+<h2 id="7-join-types-algorithms">7. JOIN Types &amp; Algorithms</h2>
+<p><span id="71-join-types"></span>
+<span id="72-join-algorithms"></span></p>
+<table>
+<thead>
+<tr>
+<th>Loại</th>
+<th>Kết quả</th>
+<th>Bẫy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INNER</code> / <code>LEFT</code> / <code>RIGHT</code> / <code>FULL</code></td>
+<td>Như SQL chuẩn</td>
+<td><code>LEFT JOIN</code> không khớp trả <strong>giá trị mặc định</strong> (0, ''), không phải NULL, trừ khi <code>join_use_nulls = 1</code></td>
+</tr>
+<tr>
+<td><code>ALL</code> (mặc định)</td>
+<td>Mọi cặp khớp</td>
+<td>Khóa phía phải trùng thì nhân dòng phía trái</td>
+</tr>
+<tr>
+<td><code>ANY</code></td>
+<td>Một dòng khớp bất kỳ</td>
+<td>Không phải dòng mới nhất; chỉ chặn việc nhân dòng</td>
+</tr>
+<tr>
+<td><code>SEMI</code> / <code>ANTI</code></td>
+<td>Có / không có dòng khớp; chỉ trả cột phía trái</td>
+<td>Thay cho <code>IN</code> / <code>NOT IN</code> với điều kiện phức tạp</td>
+</tr>
+<tr>
+<td><code>ASOF</code></td>
+<td>Khớp dòng gần nhất theo một cột thứ tự (thường là thời gian)</td>
+<td>Cần điều kiện bằng cộng một điều kiện <code>&gt;=</code>/<code>&lt;=</code></td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-text">orders:     (id=1, customer=5, amount=100)
+customers:  (id=5, name='A'), (id=5, name='A-renamed')     ← khóa trùng
+
+orders ALL JOIN customers → 2 dòng → sum(amount) = 200       sai
+orders ANY JOIN customers → 1 dòng, name có thể là 'A' hoặc 'A-renamed'</code></pre>
+<p>Sửa lỗi nhân dòng phải sửa <strong>dữ liệu hoặc grain</strong> (dimension phải duy nhất theo khóa, hoặc chọn đúng phiên bản theo thời gian bằng <code>ASOF</code>). Đổi thuật toán JOIN không sửa được. Thuật toán và RAM nằm ở <a href="#doc-query-execution--4-join">query execution mục 4</a>. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/select/join" target="_blank" rel="noopener">JOIN clause</a>.</p>
+<h2 id="8-advanced-group-by">8. Advanced GROUP BY</h2>
+<p><code>GROUP BY ... WITH ROLLUP</code>, <code>WITH CUBE</code> và <code>GROUPING SETS</code> tạo thêm <strong>dòng tổng phụ</strong>. Trong dòng tổng phụ, cột bị gộp nhận <strong>giá trị mặc định</strong> (0, ''), nên tenant có id 0 thật sẽ trông giống dòng tổng.</p>
+<pre class="highlight"><code class="language-sql">SELECT tenant_id, day, sum(amount), grouping(tenant_id) AS is_total
+FROM revenue
+GROUP BY ROLLUP(tenant_id, day);
+-- is_total = 1 → dòng tổng phụ; đừng dựa vào tenant_id = 0</code></pre>
+<p><code>WITH TOTALS</code> trả thêm một dòng tổng <strong>tách riêng</strong> trong một số format (JSON có trường <code>totals</code>); client có thể không hiển thị nó như một dòng thường. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/select/group-by" target="_blank" rel="noopener">GROUP BY</a>.</p>
+<h2 id="9-sample-approximate-queries">9. SAMPLE – Approximate Queries</h2>
+<pre class="highlight"><code class="language-sql">CREATE TABLE sampled_events (uid UInt64, ts DateTime('UTC'))
+ENGINE = MergeTree
+ORDER BY (intHash32(uid), uid, ts)
+SAMPLE BY intHash32(uid);
+
+SELECT count() * 10 FROM sampled_events SAMPLE 0.1;   -- ước lượng tổng từ 10% user</code></pre>
+<p><code>SAMPLE 0.1</code> chọn những dòng có <code>intHash32(uid)</code> nằm trong 10% đầu của miền hash. Vì dữ liệu đã sort theo hash, đây là một <strong>đoạn liền</strong> trong index, nên đọc thật sự chỉ khoảng 10% dữ liệu. Hệ quả:</p>
+<ul>
+<li>Mẫu là <strong>theo user</strong>: một user hoặc nằm trọn trong mẫu, hoặc không. Tốt cho "số user", "hành vi trung bình mỗi user". Cùng user luôn vào cùng mẫu giữa các lần chạy.</li>
+<li><code>count</code> và <code>sum</code> nhân với 1/tỉ lệ (dùng <code>_sample_factor</code>). <code>avg</code>, quantile và tỉ lệ thì không cần nhân. <code>uniq</code> cần cách ước lượng riêng.</li>
+<li><code>SAMPLE 100000</code> (số tuyệt đối) <strong>không</strong> trả đúng 100.000 dòng.</li>
+<li>Sampling key phải có trong primary key. Thêm sau khi tạo bảng là không đơn giản, nên phải thiết kế từ đầu.</li>
+</ul>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/statements/select/sample" target="_blank" rel="noopener">SAMPLE</a>.</p>
+<h2 id="10-useful-functions">10. Useful Functions</h2>
+<p>Danh mục hàm và combinator (<code>-If</code>, <code>-State</code>, <code>-Merge</code>) nằm ở <a href="#doc-functions">functions</a>. Ba thói quen giúp tránh lỗi:</p>
+<ul>
+<li><code>SELECT toTypeName(expr)</code> để biết kiểu thật của một biểu thức.</li>
+<li>Thử trước với biên: NULL, mảng rỗng, chuỗi rỗng, giá trị trùng, số âm.</li>
+<li>Hàm hash (<code>cityHash64</code>, <code>sipHash64</code>) dùng để chia dữ liệu hay tra cứu, <strong>không</strong> để so thứ tự version, và không để bảo mật.</li>
+</ul>
+<h2 id="11-tu-giai-thich-theo-feynman">11. Tự giải thích theo Feynman</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Giải thích cho đồng nghiệp vì sao <code>sum(amount)</code> của một đơn hàng có hai tag lại gấp đôi sau <code>ARRAY JOIN</code>, dùng khái niệm "grain".</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. NULL ở mục 1.2, tiền ở mục 1.3, thời gian ở mục 1.4, JOIN ở mục 7.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> cột <code>discount Decimal(18,2)</code> (không Nullable). Kafka gửi <code>{"discount": null}</code> cho đơn không có giảm giá, và <code>{"discount": 0}</code> cho đơn giảm 0đ. Sau khi nạp, phân biệt được hai loại đơn không?</li>
+<li><strong>Bác bỏ:</strong> "<code>DateTime('Asia/Ho_Chi_Minh')</code> lưu giờ Việt Nam, còn <code>DateTime('UTC')</code> lưu giờ UTC, nên đổi múi giờ cột phải convert dữ liệu."</li>
+<li><strong>Đổi điều kiện:</strong> <code>LEFT JOIN customers</code> để lấy <code>segment</code> (kiểu <code>UInt8</code>, 0 = khách thường). Đơn có khách không tồn tại thì <code>segment</code> ra bao nhiêu? Vì sao nguy hiểm?</li>
+<li><strong>Đổi điều kiện:</strong> báo cáo doanh thu theo ngày, server đặt <code>UTC</code>, khách hàng ở Việt Nam. Đơn lúc 23:30 UTC ngày 24/12 thuộc ngày nào?</li>
+<li><strong>Thiết kế:</strong> nguồn đổi scale tiền từ 2 sang 4 chữ số thập phân, và timestamp từ millisecond sang microsecond. So sửa bảng tại chỗ với tạo bảng mới rồi backfill.</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Không.</strong> <code>input_format_null_as_default = true</code> biến <code>null</code> thành <code>0.00</code>, giống hệt đơn giảm 0đ. Thông tin "không có giảm giá" bị mất lúc nạp, không lấy lại được. Sửa: khai báo <code>Nullable(Decimal(18,2))</code>, hoặc thêm cột cờ <code>has_discount</code>. Với riêng cột Decimal, đặt <code>input_format_null_as_default = 0</code> cũng làm INSERT báo lỗi (đã đo ở E8). Nhưng nếu cột là <code>Int32</code> hay <code>Float64</code> thì setting này không có tác dụng với JSON, nên <code>Nullable</code> là cách an toàn chung. Kiểm tra bằng fixture có cả <code>null</code> lẫn <code>0</code>.</li>
+<li><strong>Sai.</strong> Cả hai đều lưu số giây Unix (UTC). Múi giờ nằm trong <strong>kiểu cột</strong>, chỉ ảnh hưởng parse, hiển thị và các hàm theo ngày. Đổi múi giờ của kiểu cột không làm đổi số giây Unix đã lưu, chỉ đổi cách hiển thị và cách chia ngày. Nhưng nếu dữ liệu <strong>đã được parse sai múi giờ</strong> lúc nạp thì giá trị đã sai, và đổi kiểu không sửa được.</li>
+<li><code>segment = 0</code>, vì <code>join_use_nulls = 0</code> nên dòng không khớp nhận giá trị mặc định. Đơn của khách <strong>không tồn tại</strong> bị tính vào nhóm "khách thường", và báo cáo theo segment sai mà không có dấu hiệu gì. Sửa: <code>SETTINGS join_use_nulls = 1</code>, hoặc dùng mã khác 0 cho "khách thường", hoặc kiểm tra số đơn không khớp riêng.</li>
+<li>Theo <code>toDate(t)</code> với server UTC thì là <strong>24/12</strong>; theo giờ Việt Nam (UTC+7) thì đó là 06:30 sáng <strong>25/12</strong>. Báo cáo cho khách Việt Nam phải dùng <code>toDate(t, 'Asia/Ho_Chi_Minh')</code>, hoặc khai báo múi giờ trong kiểu cột. Đây cũng là lý do partition <code>toYYYYMM(event_time)</code> có thể xếp đơn đêm 31/12 sang tháng khác với báo cáo kế toán.</li>
+<li><strong>Sửa tại chỗ</strong> (<code>MODIFY COLUMN amount Decimal(18,4)</code>, <code>DateTime64(6)</code>): một mutation viết lại cột trên mọi part. Đơn giản, nhưng tốn I/O, khó rollback, và trong lúc chạy có part cũ lẫn mới. Hơn nữa, dữ liệu cũ <strong>không có</strong> thêm chữ số chính xác: chỉ thêm số 0. <strong>Bảng mới + backfill:</strong> tạo bảng kiểu mới, ghi kép (dual-write) từ thời điểm cắt, backfill dữ liệu cũ, đối soát (tổng tiền, số dòng theo ngày), rồi đổi reader. Tốn công hơn nhưng có đường lui. Kiểm tra cả driver (JDBC có hiểu <code>DateTime64(6)</code> không) và mọi MV hay bảng đích phụ thuộc. Xem <a href="#doc-production">production</a>.</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại giải thích ở Bước 1. Sau đó tự tạo biến thể: đơn hàng có mảng <code>items</code> (mỗi item có giá) và mảng <code>tags</code>. Viết query tính tổng tiền theo tag mà không bị nhân trùng, rồi dự đoán kết quả trên 2 đơn mẫu.</p>
+</details>

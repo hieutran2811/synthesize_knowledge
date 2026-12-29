@@ -1,0 +1,446 @@
+<h1 id="clickhouse-lifecycle-mv-mutation-ttl-va-trang-thai-a-xoa">ClickHouse lifecycle — MV, mutation, TTL và trạng thái đã xóa</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-engines">engines</a>, <a href="#doc-functions">functions/state</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã ghi được dữ liệu vào ClickHouse, giờ phải làm những việc <strong>sau</strong> lần INSERT đầu tiên: sửa, xóa, hết hạn, tổng hợp sẵn, backfill, và xử lý dữ liệu bị gửi lại.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Chọn đúng cơ chế sửa hoặc xóa (mutation, lightweight DELETE/UPDATE, version mới, DROP PARTITION) theo tần suất, độ trễ và chi phí I/O.</li>
+<li>Giải thích vì sao bảng đích của MV không tự sửa khi bảng nguồn thay đổi, và thiết kế backfill không mất hay trùng dữ liệu.</li>
+<li>Xác định khi nào được phép dọn tombstone mà không làm dữ liệu đã xóa "sống lại".</li>
+</ol>
+<p>Bài chịu trách nhiệm I07, I08, I11, I15 trong <a href="#doc-roadmap">ma trận roadmap</a>. Default lấy từ source <strong>v25.8.1.5101-lts</strong>.</p>
+<p>Ba thuật ngữ dùng xuyên bài:</p>
+<ul>
+<li><strong>Mutation</strong>: thay đổi dữ liệu đã có, thực hiện bằng cách viết lại part ở nền.</li>
+<li><strong>Tombstone</strong>: dòng đánh dấu "entity này đã xóa", được giữ lại để bản cũ đến muộn không làm entity sống lại.</li>
+<li><strong>Retraction</strong>: rút lại một đóng góp đã cộng trước đó. Ví dụ: đơn đổi từ 100 thành 120 thì bảng tổng phải trừ 100 rồi cộng 120.</li>
+</ul>
+<p>Ví dụ chung: đơn hàng 7 tạo với 100, sửa thành 120, chuyển từ nhóm A sang nhóm B, bị xóa, rồi một bản cũ bị gửi lại.</p>
+<h2 id="1-incremental-mv-chi-nhin-thay-block-moi">1. Incremental MV chỉ nhìn thấy block mới</h2>
+<h3 id="11-co-che">1.1 Cơ chế</h3>
+<pre class="highlight"><code class="language-text">INSERT block B vào nguồn
+   ├─→ nguồn: tạo part từ B
+   └─→ MV: chạy SELECT của MV trên RIÊNG block B → INSERT kết quả vào bảng đích
+
+Sau đó: merge / mutation / TTL / DELETE ở nguồn  ──✗──→  MV không chạy lại</code></pre>
+<p>MV là một <strong>trigger trên INSERT</strong>, không phải một view tự làm mới. Nó không biết gì về dữ liệu đã có trước khi tạo MV, cũng không biết về thay đổi xảy ra sau khi insert. Nguồn: <a href="https://clickhouse.com/docs/concepts/features/materialized-views/incremental-materialized-view" target="_blank" rel="noopener">incremental MV</a>.</p>
+<h3 id="12-lan-vi-du-cdc-i-qua-mv-cong-tong">1.2 Lần ví dụ: CDC đi qua MV cộng tổng</h3>
+<p>Bảng nguồn <code>orders</code> là <code>ReplacingMergeTree(version)</code>. MV cộng <code>amount</code> vào <code>SummingMergeTree</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Bước</th>
+<th>Nguồn (<code>FINAL</code>)</th>
+<th>Bảng đích của MV</th>
+<th>Đúng với "doanh thu hiện tại"?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Insert v1 = 100</td>
+<td>100</td>
+<td>100</td>
+<td>Đúng</td>
+</tr>
+<tr>
+<td>Insert v2 = 120</td>
+<td>120</td>
+<td>100 + 120 = <strong>220</strong></td>
+<td><strong>Sai</strong></td>
+</tr>
+<tr>
+<td>Merge nguồn, chỉ còn v2</td>
+<td>120</td>
+<td><strong>220</strong></td>
+<td>Sai</td>
+</tr>
+<tr>
+<td>Replay v2</td>
+<td>120</td>
+<td><strong>340</strong></td>
+<td>Sai</td>
+</tr>
+</tbody>
+</table>
+<p>Bảng đích <strong>đúng</strong> với câu hỏi "tổng các payload đã được insert", và <strong>sai</strong> với câu hỏi "doanh thu hiện tại". <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S02</a> trên 25.8.1.5101 đo đúng hiện tượng: nguồn sau merge 200, MV 300. Đổi <code>SummingMergeTree</code> thành <code>AggregatingMergeTree</code> không sửa được, vì vấn đề nằm ở <strong>dữ liệu đầu vào</strong> của MV, không nằm ở engine đích.</p>
+<h3 id="13-ba-cach-lam-ung">1.3 Ba cách làm đúng</h3>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Cơ chế</th>
+<th>Độ trễ</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Delta từ pipeline</strong></td>
+<td>Pipeline (ví dụ Flink) giữ giá trị cũ, phát <code>-100, +120</code>; MV chỉ cộng delta</td>
+<td>Gần thời gian thực</td>
+<td>Pipeline phải giữ state, và replay không được nhân delta</td>
+</tr>
+<tr>
+<td><strong>Tính từ bảng latest theo lịch</strong></td>
+<td>Refreshable MV hoặc job: <code>SELECT ... FROM orders FINAL GROUP BY ...</code> thay toàn bộ bảng đích</td>
+<td>Bằng chu kỳ chạy (ví dụ 5 phút)</td>
+<td>Mỗi lần chạy scan lại bảng latest</td>
+</tr>
+<tr>
+<td><strong>Collapsing</strong></td>
+<td>Nguồn ghi dòng hủy <code>sign = -1</code> cho bản cũ; MV cộng <code>amount * sign</code></td>
+<td>Gần thời gian thực</td>
+<td>Producer phải biết bản cũ (<a href="#doc-engines--6-collapsingmergetree-va-versionedcollapsingmergetree">engines mục 6</a>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="14-mv-co-join">1.4 MV có JOIN</h3>
+<p>MV có <code>JOIN</code> chỉ chạy khi bảng <strong>bên trái</strong> (bảng trong <code>FROM</code> của MV) nhận insert. Sửa bảng dimension bên phải không làm gì với các dòng đã tính. Bảng đích giữ tên khách <strong>tại thời điểm insert</strong>, không phải tên hiện tại. Điều này có thể đúng (lịch sử) hoặc sai (báo cáo theo tên mới), tùy yêu cầu.</p>
+<h3 id="15-loi-mot-nhanh-mv">1.5 Lỗi một nhánh MV</h3>
+<p>Một INSERT vào nguồn có 3 MV. MV thứ 2 lỗi (ví dụ sai kiểu). Mặc định INSERT báo lỗi, nhưng nguồn và MV thứ 1 <strong>có thể đã ghi xong</strong>. Retry cả INSERT có thể tạo bản trùng ở những nơi đã ghi. Kiểm tra phạm vi transaction ở <a href="https://clickhouse.com/docs/guides/developer/transactional" target="_blank" rel="noopener">transactions</a>, và chuẩn bị cách dựng lại bảng đích từ nguồn. <code>materialized_views_ignore_errors = 1</code> cho phép nguồn vẫn ghi dù MV lỗi, đổi lại bảng đích thiếu dữ liệu một cách lặng lẽ.</p>
+<h2 id="2-backfill-dung-bang-ich-cho-du-lieu-a-co">2. Backfill: dựng bảng đích cho dữ liệu đã có</h2>
+<p>Tạo MV mới trên bảng đã có 1 tỷ dòng và vẫn đang nhận ghi. Cần tính cho cả dữ liệu cũ lẫn dữ liệu mới, <strong>không thiếu, không trùng</strong>.</p>
+<pre class="highlight"><code class="language-text">Thời gian ──────────────────────────────────────────────────────→
+            dữ liệu cũ          │ cut (fence) │   dữ liệu mới (live)
+         ← backfill INSERT SELECT →            ← MV xử lý →</code></pre>
+<ul>
+<li><strong><code>POPULATE</code></strong> (tạo MV kèm tính dữ liệu cũ) <strong>không</strong> an toàn khi nguồn đang nhận ghi. Theo tài liệu, dòng được insert trong lúc MV đang được tạo sẽ không vào bảng đích, và tài liệu khuyến nghị không dùng <code>POPULATE</code>.</li>
+<li><strong>Cách an toàn 1, dừng ghi có kiểm soát:</strong> dừng producer, tạo MV, <code>INSERT INTO target SELECT ... FROM source</code>, rồi mở lại producer.</li>
+<li><strong>Cách an toàn 2, theo một mốc cắt (fence):</strong><ol>
+<li>Tạo MV với điều kiện <code>WHERE event_time &gt;= T</code> (chỉ xử lý dữ liệu mới).</li>
+<li>Đợi chắc chắn mọi dữ liệu có <code>event_time &lt; T</code> đã đến. Dữ liệu đến muộn là điểm khó nhất.</li>
+<li><code>INSERT INTO target SELECT ... FROM source WHERE event_time &lt; T</code>.</li>
+<li>Đối soát: tổng của bảng đích bằng tổng tính trực tiếp từ nguồn.</li>
+</ol>
+</li>
+</ul>
+<p>Mốc cắt phải dựa trên một cột mà <strong>thứ tự và tính đầy đủ</strong> đã được chứng minh, như LSN nguồn hay offset Kafka. Thời gian ingest tự gán không đủ. Nguồn: <a href="https://clickhouse.com/docs/data-modeling/backfilling" target="_blank" rel="noopener">backfilling</a>.</p>
+<h2 id="3-mutation-alter-update-va-alter-delete">3. Mutation: ALTER UPDATE và ALTER DELETE</h2>
+<h3 id="31-co-che">3.1 Cơ chế</h3>
+<pre class="highlight"><code class="language-sql">ALTER TABLE orders UPDATE status = 'cancelled' WHERE id = 7;
+ALTER TABLE orders DELETE WHERE tenant_id = 9;</code></pre>
+<ol>
+<li>Lệnh được ghi lại thành một mutation có số thứ tự: file <code>mutation_N.txt</code> trong thư mục bảng với MergeTree thường, hoặc <code>/mutations</code> trong Keeper với bảng replicated.</li>
+<li>Lệnh <strong>trả OK ngay</strong> (<code>mutations_sync = 0</code>): mutation mới chỉ được <strong>xếp hàng</strong>.</li>
+<li>Ở nền, <strong>mọi part</strong> được tạo trước mutation đều được <strong>xét</strong>, và nhận tên mới có hậu tố mutation, ví dụ <code>202612_1_5_2</code> thành <code>202612_1_5_2_6</code>. Part <strong>không có dòng khớp</strong> điều kiện thì chỉ được clone (hardlink) sang tên mới, không viết lại gì (ProfileEvent <code>MutationUntouchedParts</code>). Part <strong>có</strong> dòng khớp thì mới bị viết lại.</li>
+<li>Với Wide part, chỉ các cột bị đổi được viết lại; cột còn lại được <strong>hardlink</strong> sang part mới. Compact part phải viết lại toàn bộ. Nguồn: <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MutateTask.cpp" target="_blank" rel="noopener">MutateTask.cpp</a>.</li>
+</ol>
+<p>Hệ quả: <code>UPDATE ... WHERE id = 7</code> sửa <strong>một dòng</strong>, nhưng vẫn phải <strong>đọc cột <code>id</code> của mọi part</strong> để biết part nào chứa id 7, rồi <strong>viết lại cột <code>status</code> của cả part</strong> chứa dòng đó (part có thể chứa hàng triệu dòng). Chi phí tính theo dung lượng dữ liệu phải quét và kích thước part bị chạm, không theo số dòng bị sửa. Nguồn: <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MutateTask.cpp" target="_blank" rel="noopener">MutateTask.cpp</a>.</p>
+<pre class="highlight"><code class="language-sql">SELECT mutation_id, command, create_time, parts_to_do, is_done, latest_fail_reason
+FROM system.mutations
+WHERE table = 'orders' AND NOT is_done;</code></pre>
+<h3 id="32-gioi-han-va-bay">3.2 Giới hạn và bẫy</h3>
+<table>
+<thead>
+<tr>
+<th>Điểm</th>
+<th>Nội dung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không sửa được cột key</td>
+<td>Không <code>UPDATE</code> được cột thuộc sorting key hay partition key. Đổi key phải tạo bảng mới</td>
+</tr>
+<tr>
+<td>Giới hạn hàng đợi</td>
+<td>Có từ <code>number_of_mutations_to_delay</code> = 500 mutation chưa xong thì INSERT bị làm chậm; từ <code>number_of_mutations_to_throw</code> = 1.000 thì INSERT bị từ chối</td>
+</tr>
+<tr>
+<td>Chờ xong</td>
+<td><code>mutations_sync = 1</code> chờ trên replica hiện tại; <code>= 2</code> chờ mọi replica. Timeout lúc chờ <strong>không</strong> hủy mutation</td>
+</tr>
+<tr>
+<td>Hủy</td>
+<td><code>KILL MUTATION</code> dừng các part chưa xử lý; part <strong>đã viết lại thì giữ nguyên</strong>, không hoàn tác</td>
+</tr>
+<tr>
+<td>Không phải transaction</td>
+<td>Trong lúc chạy, một số part đã mutate, số khác chưa, và query thấy kết quả lẫn lộn. <code>apply_mutations_on_fly = 1</code> (mặc định tắt) áp mutation chưa xong ngay lúc đọc</td>
+</tr>
+<tr>
+<td>Thứ tự với INSERT</td>
+<td>Dữ liệu insert <strong>sau</strong> khi tạo mutation không bị mutation đó tác động</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/reference/statements/alter/update" target="_blank" rel="noopener">ALTER UPDATE</a>, <a href="https://clickhouse.com/docs/reference/statements/alter/delete" target="_blank" rel="noopener">ALTER DELETE</a>, <a href="https://clickhouse.com/docs/reference/system-tables/mutations" target="_blank" rel="noopener">system.mutations</a>.</p>
+<p><strong>Quy tắc thực dụng:</strong> mutation dành cho việc <strong>hiếm và hàng loạt</strong> (sửa dữ liệu lỗi, xóa theo yêu cầu pháp lý). Gọi <code>ALTER UPDATE</code> cho từng đơn hàng mỗi khi trạng thái đổi sẽ nhanh chóng chạm giới hạn 500/1.000 và làm đĩa luôn bận. Với cập nhật thường xuyên, dùng version mới với <code>ReplacingMergeTree</code> (<a href="#doc-engines--3-replacingmergetree-giu-phien-ban-moi-nhat">engines mục 3</a>).</p>
+<h3 id="33-alter-khac-khong-phai-luc-nao-cung-viet-lai-du-lieu">3.3 ALTER khác không phải lúc nào cũng viết lại dữ liệu</h3>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Việc thật sự xảy ra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ADD COLUMN x DEFAULT 0</code></td>
+<td>Chỉ đổi metadata; part cũ trả giá trị mặc định khi đọc</td>
+</tr>
+<tr>
+<td><code>MATERIALIZE COLUMN x</code></td>
+<td>Mutation: ghi giá trị thật vào mọi part</td>
+</tr>
+<tr>
+<td><code>MODIFY COLUMN x &lt;kiểu mới&gt;</code></td>
+<td>Mutation: viết lại cột</td>
+</tr>
+<tr>
+<td><code>ADD INDEX</code> / <code>ADD PROJECTION</code></td>
+<td>Chỉ áp dụng cho part mới; <code>MATERIALIZE ...</code> để tính cho part cũ</td>
+</tr>
+<tr>
+<td><code>MODIFY TTL</code></td>
+<td>Có thể kích hoạt tính lại TTL trên mọi part (<code>materialize_ttl_after_modify</code>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4-lightweight-delete-va-lightweight-update">4. Lightweight DELETE và lightweight UPDATE</h2>
+<h3 id="41-lightweight-delete">4.1 Lightweight DELETE</h3>
+<pre class="highlight"><code class="language-sql">DELETE FROM orders WHERE tenant_id = 9;</code></pre>
+<p>Cơ chế (<a href="https://clickhouse.com/docs/concepts/features/operations/delete/lightweight-delete" target="_blank" rel="noopener">lightweight delete</a>):</p>
+<ol>
+<li>Với mỗi part chứa dòng khớp, ghi một cột ẩn <strong><code>_row_exists</code></strong>: 1 = còn, 0 = đã xóa. Chỉ viết cột này; các cột khác được hardlink.</li>
+<li>Mọi query tự thêm điều kiện <code>_row_exists = 1</code>, nên dòng bị xóa biến mất khỏi kết quả.</li>
+<li>Byte thật của dòng bị xóa vẫn nằm trong part cho tới khi part đó được <strong>merge</strong>. Lúc merge, dòng có <code>_row_exists = 0</code> bị bỏ.</li>
+</ol>
+<p><code>lightweight_deletes_sync</code> mặc định <strong>2</strong>: lệnh chờ tới khi mọi replica đã áp xong mask. Bảng có projection thì lệnh <strong>báo lỗi</strong> theo mặc định (<a href="#doc-performance--5-projections-alternative-sort-orders">performance mục 5</a>).</p>
+<h3 id="42-lightweight-update-beta-trong-258">4.2 Lightweight UPDATE (BETA trong 25.8)</h3>
+<pre class="highlight"><code class="language-sql">UPDATE orders SET status = 'cancelled' WHERE id = 7;</code></pre>
+<p>Lệnh này ghi một <strong>patch part</strong> nhỏ chứa giá trị mới. Query đọc áp patch ngay (<code>apply_patch_parts = true</code>), nên giá trị mới hiện ra lập tức. Merge về sau gộp patch vào part chính. Bảng phải bật <code>enable_block_number_column</code> và <code>enable_block_offset_column</code> (mặc định tắt). Tính năng đang ở mức BETA (<code>enable_lightweight_update</code>), nên cần thử kỹ trên phiên bản chạy thật trước khi dựa vào nó. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/update" target="_blank" rel="noopener">UPDATE statement</a>.</p>
+<h3 id="43-khong-hien-khi-select-khac-a-xoa-khoi-moi-noi">4.3 "Không hiện khi SELECT" khác "đã xóa khỏi mọi nơi"</h3>
+<p>Với yêu cầu xóa dữ liệu cá nhân (GDPR), phải xác định phạm vi:</p>
+<table>
+<thead>
+<tr>
+<th>Nơi còn dữ liệu</th>
+<th>Sau lightweight DELETE</th>
+<th>Cách xử lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kết quả SELECT</td>
+<td>Đã ẩn</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Byte trong part đang Active</td>
+<td><strong>Còn</strong>, tới khi merge</td>
+<td><code>OPTIMIZE ... FINAL</code> trên partition liên quan, hoặc <code>ALTER ... DELETE</code> (viết lại part ngay)</td>
+</tr>
+<tr>
+<td>Part Outdated chờ dọn</td>
+<td>Còn tới 480 giây</td>
+<td>Chờ</td>
+</tr>
+<tr>
+<td>Replica khác</td>
+<td>Áp mask theo replication</td>
+<td>Kiểm tra trên từng replica</td>
+</tr>
+<tr>
+<td>Backup</td>
+<td><strong>Còn</strong></td>
+<td>Chính sách giữ backup; hoặc xóa có chọn lọc khi restore</td>
+</tr>
+<tr>
+<td>Kafka, file raw, bảng staging</td>
+<td><strong>Còn</strong></td>
+<td>Ngoài phạm vi ClickHouse</td>
+</tr>
+<tr>
+<td>Bảng đích của MV</td>
+<td><strong>Còn</strong>: MV không nhận DELETE</td>
+<td>Xóa riêng ở từng bảng đích</td>
+</tr>
+</tbody>
+</table>
+<p>Đừng hứa "một lệnh DELETE là xong". Viết quy trình xóa có danh sách từng nơi và cách kiểm chứng.</p>
+<h2 id="5-ttl-ieu-kien-het-han-khong-phai-ong-ho-hen-gio">5. TTL: điều kiện hết hạn, không phải đồng hồ hẹn giờ</h2>
+<pre class="highlight"><code class="language-sql">ALTER TABLE events MODIFY TTL
+    event_time + INTERVAL 30 DAY TO VOLUME 'cold',   -- chuyển sang ổ rẻ
+    event_time + INTERVAL 365 DAY DELETE;            -- xóa</code></pre>
+<h3 id="51-co-che">5.1 Cơ chế</h3>
+<pre class="highlight"><code class="language-text">Lúc ghi part: tính min/max TTL của part, lưu vào metadata
+Merge nền:    khi now() &gt; hạn TTL của part, part được chọn cho một merge TTL
+              → viết lại part không còn dòng quá hạn (hoặc chuyển part sang volume khác)
+Giới hạn:     merge_with_ttl_timeout = 14.400 giây (4 giờ): khoảng chờ tối thiểu
+              trước khi lặp lại merge TTL xóa</code></pre>
+<p>Theo default, dòng quá hạn có thể <strong>còn hiện thêm vài giờ</strong> sau hạn. Nếu báo cáo tuyệt đối không được trả dòng quá hạn, thêm điều kiện vào query (<code>WHERE event_time &gt; now() - INTERVAL 365 DAY</code>) thay vì trông vào TTL. Nguồn: <a href="https://clickhouse.com/docs/concepts/features/operations/delete/ttl" target="_blank" rel="noopener">TTL</a>.</p>
+<h3 id="52-hai-toi-uu-hay-quen">5.2 Hai tối ưu hay quên</h3>
+<ul>
+<li><strong><code>ttl_only_drop_parts = 1</code></strong>: nếu TTL trùng ranh giới partition (partition theo tháng, TTL theo tháng), chỉ xóa nguyên part khi <strong>mọi dòng</strong> đều hết hạn, không viết lại part. Rẻ hơn hẳn. Mặc định <code>false</code>.</li>
+<li><strong>TTL rollup</strong> (<code>GROUP BY ... SET ...</code>): thay vì xóa, gộp dữ liệu cũ thành dòng tổng hợp. Khóa GROUP BY phải là tiền tố của primary key.</li>
+</ul>
+<p>TTL cũng không xóa dữ liệu ở bảng đích của MV. Bảng đích cần TTL riêng.</p>
+<h2 id="6-tombstone-va-du-lieu-bi-gui-lai-muon">6. Tombstone và dữ liệu bị gửi lại muộn</h2>
+<h3 id="61-vi-sao-khong-uoc-xoa-tombstone-som">6.1 Vì sao không được xóa tombstone sớm</h3>
+<pre class="highlight"><code class="language-text">v1 (alive, amount=100) → v2 (is_deleted=1) → bản v1 cũ bị replay
+Giữ v2:         FINAL chọn v2 (version cao nhất) → đã xóa → entity không hiện  ✓
+Đã dọn v2 sớm:  FINAL chỉ còn thấy v1                → entity SỐNG LẠI           ✗</code></pre>
+<p><code>ReplacingMergeTree(version, is_deleted)</code> giữ tombstone qua merge thông thường; dọn vật lý cần cleanup thử nghiệm (<a href="#doc-engines--33-xoa-cot-is_deleted">engines mục 3.3</a>). Câu hỏi là <strong>khi nào</strong> dọn thì an toàn.</p>
+<h3 id="62-ieu-kien-an-toan-e-don">6.2 Điều kiện an toàn để dọn</h3>
+<p>Tombstone chỉ được dọn khi <strong>không còn nguồn nào</strong> có thể gửi lại version cũ hơn nó:</p>
+<table>
+<thead>
+<tr>
+<th>Nguồn có thể gửi bản cũ</th>
+<th>Câu hỏi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kafka</td>
+<td>Retention bao lâu? Consumer có thể reset offset về đầu không?</td>
+</tr>
+<tr>
+<td>Snapshot CDC ban đầu</td>
+<td>Có thể chạy lại snapshot không?</td>
+</tr>
+<tr>
+<td>Retry của producer</td>
+<td>Retry tối đa bao lâu?</td>
+</tr>
+<tr>
+<td>Backup và restore</td>
+<td>Restore một bản cũ rồi replay tiếp thì sao?</td>
+</tr>
+<tr>
+<td>Job backfill</td>
+<td>Có đọc từ archive cũ không?</td>
+</tr>
+</tbody>
+</table>
+<p>Cần phân biệt hai trường hợp:</p>
+<ul>
+<li><strong>Replay đầy đủ theo thứ tự</strong> (reset offset Kafka về 20 ngày trước và đọc lại hết): sự kiện xóa cũng được phát lại <strong>sau</strong> bản cũ, nên tombstone được ghi lại với version cao hơn. Trong lúc replay, entity có thể <strong>sống lại tạm thời</strong>, rồi biến mất khi tới sự kiện xóa. Báo cáo chạy đúng lúc đó sẽ sai, nhưng trạng thái cuối vẫn đúng.</li>
+<li><strong>Bản cũ đến mà không có sự kiện xóa đi sau</strong> thì entity <strong>sống lại vĩnh viễn</strong>. Các nguồn điển hình: retry lẻ của producer gửi lại một bản cũ; restore một snapshot hay backup cũ hơn thời điểm xóa; replay có lọc (chỉ phát lại một số partition hay khoảng thời gian); topic Kafka dạng compacted đã dọn mất bản ghi xóa; job backfill đọc từ archive cũ.</li>
+</ul>
+<p>Vì vậy, tombstone phải sống lâu hơn <strong>khoảng thời gian dài nhất mà một bản cũ có thể đến một mình</strong>, không chỉ lâu hơn retention của Kafka. Nếu không bảo đảm được, phải có cơ chế chặn khác: fence theo LSN nguồn, hoặc từ chối mọi bản có version nhỏ hơn mốc đã ghi nhận.</p>
+<p>Không trộn một snapshot cũ vào bảng đang chạy chỉ vì gán cho nó số "epoch" lớn hơn. Hãy dựng bảng mới, đối soát tại một mốc cắt, rồi chuyển reader sang. Thứ tự nguồn canonical nằm ở <span class="ext" title="Có trong repository: docs/data_pipeline/source_order_snapshot.md">pipeline</span>.</p>
+<h2 id="7-chon-co-che">7. Chọn cơ chế</h2>
+<table>
+<thead>
+<tr>
+<th>Nhu cầu</th>
+<th>Cơ chế</th>
+<th>Độ trễ thấy kết quả</th>
+<th>Chi phí I/O</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trạng thái đổi liên tục (CDC)</td>
+<td>Version mới + <code>ReplacingMergeTree</code></td>
+<td>Ngay (đọc <code>FINAL</code>)</td>
+<td>Thấp lúc ghi; tốn lúc đọc</td>
+</tr>
+<tr>
+<td>Sửa hàng loạt hiếm khi</td>
+<td><code>ALTER UPDATE</code></td>
+<td>Phút tới giờ</td>
+<td>Quét mọi part; viết lại cột ở các part có dòng khớp</td>
+</tr>
+<tr>
+<td>Sửa vài dòng, cần thấy ngay</td>
+<td>Lightweight <code>UPDATE</code> (BETA)</td>
+<td>Ngay</td>
+<td>Nhỏ; patch được gộp khi merge</td>
+</tr>
+<tr>
+<td>Xóa theo điều kiện</td>
+<td>Lightweight <code>DELETE</code></td>
+<td>Ngay sau khi lệnh xong</td>
+<td>Ghi <code>_row_exists</code>; byte còn tới khi merge</td>
+</tr>
+<tr>
+<td>Xóa phải viết lại ngay</td>
+<td><code>ALTER DELETE</code></td>
+<td>Phút tới giờ</td>
+<td>Viết lại part</td>
+</tr>
+<tr>
+<td>Xóa theo tuổi</td>
+<td>TTL (+ <code>ttl_only_drop_parts</code>)</td>
+<td>Trễ tới vài giờ</td>
+<td>Thấp nếu xóa nguyên part</td>
+</tr>
+<tr>
+<td>Xóa theo tháng</td>
+<td><code>DROP PARTITION</code></td>
+<td>Ngay</td>
+<td>Gần như 0</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-bang-trieu-chung">8. Bảng triệu chứng</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Giả thuyết A</th>
+<th>Giả thuyết B</th>
+<th>Bằng chứng phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tổng của MV tăng sau replay</td>
+<td>MV cộng payload lặp</td>
+<td>GROUP BY key của MV sai</td>
+<td>So raw theo ID/version với bảng đích; DDL của MV</td>
+</tr>
+<tr>
+<td>DELETE mãi chưa xong</td>
+<td>Mutation tồn đọng, I/O nặng</td>
+<td>Replica hoặc Keeper có sự cố</td>
+<td><code>system.mutations</code> (<code>parts_to_do</code>, <code>latest_fail_reason</code>), <code>system.merges</code>, <code>system.replication_queue</code></td>
+</tr>
+<tr>
+<td>Dữ liệu quá hạn vẫn còn</td>
+<td>Chưa tới lượt merge TTL (4 giờ)</td>
+<td>Biểu thức TTL hoặc timezone sai</td>
+<td>DDL, <code>system.parts</code> (<code>delete_ttl_info_min/max</code>), <code>now()</code> và timezone server</td>
+</tr>
+<tr>
+<td>Dòng đã xóa xuất hiện lại</td>
+<td>Tombstone bị dọn sớm</td>
+<td>Version, key hoặc partition sai</td>
+<td>Lịch sử version của entity; <code>SELECT ... FINAL</code> so với không FINAL</td>
+</tr>
+<tr>
+<td>INSERT bị từ chối vì mutation</td>
+<td>Quá nhiều mutation nhỏ (≥ 1.000)</td>
+<td>Một mutation lỗi kẹt cả hàng</td>
+<td><code>system.mutations</code> lọc <code>NOT is_done</code></td>
+</tr>
+</tbody>
+</table>
+<p><a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S03</a> đã chạy trên 25.8.1.5101: avg state, mutation cổ điển (tổng 31 thành 11) và TTL ép chạy (giữ dòng tương lai). Lab <strong>chưa</strong> đo độ trễ TTL nền, lightweight DELETE/UPDATE hay phạm vi xóa trong backup.</p>
+<h2 id="9-tu-giai-thich-theo-feynman">9. Tự giải thích theo Feynman</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Giải thích cho đồng nghiệp vì sao merge ở bảng nguồn không trừ lại ở bảng đích của MV, dùng bảng ở mục 1.2.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. MV ở mục 1, backfill ở mục 2, mutation ở mục 3–4, TTL ở mục 5, tombstone ở mục 6.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> đơn 7 có amount 100 ở nhóm A, đổi sang nhóm B với amount 120. Bảng tổng theo nhóm cần nhận những delta nào?</li>
+<li><strong>Bác bỏ:</strong> "TTL đã xóa dòng live sau 7 ngày, nên xóa tombstone sau 7 ngày cũng an toàn."</li>
+<li><strong>Đổi điều kiện:</strong> mỗi lần trạng thái đơn đổi, app gọi <code>ALTER TABLE orders UPDATE status = ... WHERE id = ...</code>. Có 50 lần đổi mỗi giây. Chuyện gì xảy ra?</li>
+<li><strong>Đổi điều kiện:</strong> tạo MV mới với <code>POPULATE</code> trên bảng đang nhận 10.000 dòng/giây. Rủi ro gì?</li>
+<li><strong>Quyết định:</strong> khách yêu cầu xóa toàn bộ dữ liệu của họ (GDPR) trong 30 ngày. Lập kế hoạch.</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Hai delta:</strong> <code>(A, -100)</code> và <code>(B, +120)</code>. Chỉ gửi <code>(B, +120)</code> thì nhóm A vẫn giữ 100 nhầm. Chỉ gửi <code>(B, +20)</code> thì sai cả hai nhóm. Muốn làm vậy, pipeline phải biết cả <strong>nhóm cũ</strong> lẫn <strong>giá trị cũ</strong>, tức phải giữ state theo entity. Không có state đó thì dựng tổng từ bảng latest theo lịch (mục 1.3).</li>
+<li><strong>Sai.</strong> TTL của dòng live và thời gian sống của tombstone trả lời hai câu hỏi khác nhau. Tombstone phải sống lâu hơn cửa sổ replay dài nhất của <strong>mọi</strong> nguồn (Kafka, snapshot, backup). Ví dụ Kafka giữ 30 ngày, tombstone chỉ giữ 7 ngày. Replay <strong>đầy đủ</strong> từ ngày 20 thì sự kiện xóa cũng được phát lại, nên entity chỉ sống lại tạm thời. Nhưng một bản cũ đến <strong>một mình</strong> (retry lẻ, restore snapshot cũ, replay có lọc, topic compacted) sau 7 ngày sẽ làm entity sống lại vĩnh viễn. TTL nền không biết những bản cũ đó sẽ đến. Phải kéo dài thời gian giữ tombstone, chặn replay bằng fence, hoặc dựng lại riêng.</li>
+<li>Mỗi lệnh tạo một mutation; 50 lệnh mỗi giây thì sau 20 giây đã có 1.000 mutation chưa xong, và <strong>INSERT bị từ chối</strong> (<code>number_of_mutations_to_throw</code> = 1.000). Mỗi mutation lại quét cột <code>id</code> của mọi part và viết lại cột <code>status</code> của cả part chứa đơn đó, nên đĩa quá tải. Sửa: insert version mới vào <code>ReplacingMergeTree</code> thay vì UPDATE. Nếu bắt buộc UPDATE thì xét lightweight UPDATE (BETA), và chỉ sau khi thử tải.</li>
+<li>Theo tài liệu, dòng insert trong lúc MV đang được tạo và populate sẽ <strong>không</strong> vào bảng đích, tức bị thiếu. Với 10.000 dòng/giây và một lần populate kéo dài vài phút, có thể thiếu hàng triệu dòng mà không có lỗi nào. Chưa kể không có bước nào kiểm tra tổng sau đó. Dùng cách mốc cắt ở mục 2, kèm bước đối soát.</li>
+<li>Kế hoạch có các bước: (a) liệt kê mọi nơi chứa dữ liệu của khách theo bảng mục 4.3, gồm mọi bảng đích của MV; (b) <code>ALTER TABLE ... DELETE WHERE tenant_id = X</code> trên từng bảng, hoặc <code>DROP PARTITION</code> nếu partition theo tenant, để byte bị xóa thật chứ không chỉ bị ẩn; (c) chờ mutation xong trên mọi replica (<code>mutations_sync = 2</code> hoặc theo dõi <code>system.mutations</code>); (d) xử lý backup: hết hạn theo chính sách hoặc ghi nhận ngoại lệ; (e) xóa ở Kafka, raw và staging; (f) kiểm chứng bằng count = 0 trên mọi bảng và mọi replica; (g) giữ biên bản. Thời hạn 30 ngày phải tính cả thời gian giữ backup.</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại lời giải thích ở Bước 1. Sau đó tự tạo một biến thể: restore bảng nguồn từ backup 3 ngày trước rồi replay Kafka. Dự đoán entity nào có thể sống lại và phép kiểm tra nào phát hiện được.</p>
+</details>
+<p><strong>Bài toán thiết kế:</strong> so ba phương án cho bảng doanh thu theo nhóm từ CDC: (1) delta có state ở Flink; (2) refreshable MV từ bảng latest; (3) VersionedCollapsing. Nêu yêu cầu độ trễ, tài nguyên, replay và retention, khả năng rút lại, cách rollback và đối soát, và dữ kiện nào khiến bạn đổi phương án. Đối chiếu tại <a href="#doc-reasoning-cases">tình huống C</a>.</p>

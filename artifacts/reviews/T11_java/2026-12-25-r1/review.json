@@ -1,0 +1,79 @@
+{
+  "review": "T11 Java wave A r1",
+  "date": "2026-12-25",
+  "verdict": "changes_requested",
+  "hash_check": "53/53",
+  "gates": "unittest 82 OK; mkdocs strict OK; SQL Server smoke NO ERRORS",
+  "findings": [
+    {
+      "id": "F01",
+      "severity": "P1",
+      "what": "ZGC tight heap: Allocation Stall not parsed; 1,344 stalls, 4,486 ms total, max 52.9 ms in reviewer rerun; docs claim ZGC keeps latency"
+    },
+    {
+      "id": "F02",
+      "severity": "P1",
+      "what": "supplyAsync without executor uses ThreadPerTaskExecutor when commonPool parallelism <= 1 (1-2 CPUs): one new thread per task, not a single queued worker"
+    },
+    {
+      "id": "F03",
+      "severity": "P1",
+      "what": "No topic-level reasoning scenario (learning_framework §9, rule DoD)"
+    },
+    {
+      "id": "F04",
+      "severity": "P2",
+      "what": "Tight heap mis-described: live ~200 MB in 768 MB (3.8x); cause is medium-lived objects + high allocation rate; contradicts 2-3x sizing advice"
+    },
+    {
+      "id": "F05",
+      "severity": "P2",
+      "what": "J11 numbers taken from r2, roadmap cites r3"
+    },
+    {
+      "id": "F06",
+      "severity": "P2",
+      "what": "SQL Server jdbc_java.md:24 still says Hibernate not run; roadmap row sits in 'not measured' table"
+    },
+    {
+      "id": "F07",
+      "severity": "P2",
+      "what": "parallelStream on 1-2 CPUs uses caller + 1 worker (2-way), not 'almost not parallel'"
+    },
+    {
+      "id": "F08",
+      "severity": "P2",
+      "what": "AtomicLong.incrementAndGet is an intrinsic atomic add (lock xadd), not a CAS retry loop; slowdown is cache-line contention"
+    },
+    {
+      "id": "F09",
+      "severity": "P2",
+      "what": "96 section-reference links without anchors land at page top"
+    },
+    {
+      "id": "F10",
+      "severity": "P2",
+      "what": "mssql-jdbc throws SQLServerException (extends SQLException), deadlock never arrives as SQLTransientException"
+    }
+  ],
+  "p3": [
+    "exact builds 21.0.13.1+2, 11.0.33.1, db lab 21.0.12.1",
+    "values said measured but not stored (ZGenerational, JIT flags, helpful NPE)",
+    "G1 log sample not in artifacts",
+    "J8 attributed to 1-2 CPU and Java 11 without runs",
+    "glossary deadlock thread-dump attributed to J9",
+    "J6 wording (29% later throws still had traces)",
+    "LinkedList 603-15,657x; JFR profile 5-8%",
+    "r1/r2 produced by older runner",
+    "UseStringDeduplication not G1-only",
+    "'dòng cache' unexplained; 3.95 shown as 4,0; java_knowledge spans all on §3; Feynman lacks rewrite-in-own-words step"
+  ],
+  "claims_verified": 80,
+  "reruns": "J5,J2,J8,J6 and full db lab reproduced; ad-hoc ZGC gc* logs, CompletableFuture/parallelStream 1/2/4 CPU, PrintFlagsFinal, javap SQLServerException",
+  "not_checked": [
+    "docs.hibernate.org (526)",
+    "GC tuning guide humongous text, HikariCP wiki, Spring Boot property, JLS 17.7/12.4.1 wording fetched by author only",
+    "legacy unreviewed glossary table",
+    "Test-Docs.ps1"
+  ]
+}

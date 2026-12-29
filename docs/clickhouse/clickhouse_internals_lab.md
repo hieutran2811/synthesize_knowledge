@@ -3,7 +3,7 @@ title: "ClickHouse lab — dự đoán, chạy SQL, fault và lưu bằng chứn
 topic: clickhouse
 level: advanced
 review_status: in_review
-content_updated: 2026-12-10
+content_updated: 2026-12-24
 last_verified: null
 version_scope: "Lab riêng: ClickHouse 25.8.1.5101; source v25.8.1.5101-lts; S01–S06/C01 có output thật; C04–C07 và production SLO chưa nghiệm thu"
 source_count: 7
@@ -13,11 +13,35 @@ source_count: 7
 
 > Thuật ngữ: [Glossary](glossary.md) · [Roadmap](roadmap.md) · Đọc trước: [storage](clickhouse_storage_internals.md), [lifecycle](clickhouse_lifecycle_internals.md), [cluster](clickhouse_cluster_internals.md), [security](clickhouse_security.md).
 
-Bài I16 biến mô hình thành phép thử có thể thất bại. Mỗi lần phải lưu **dự đoán trước chạy → manifest/config/data → output/exit code → giải thích sai lệch → biến thể**. Assertions chỉ kiểm tra invariant đã viết, không tự xác nhận mọi semantics, hiệu năng hoặc người học đã hiểu.
+**Bài này dành cho ai:** người đã đọc các bài cơ chế và muốn **tự thấy** cơ chế đó trên một server thật. Mỗi fixture là một phép thử có thể **thất bại**: bạn ghi dự đoán trước, chạy, rồi so.
 
-**Đã chạy server ngày 2026-12-10:** S01–S06 và C01 đạt invariant trên build `25.8.1.5101`, image RepoDigest `sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a`. Output thực, sai lệch và phạm vi còn thiếu ở mục 5. Preflight thiếu daemon trước đó được giữ làm lịch sử. Các unit tests chỉ kiểm tra guard/ghi bằng chứng, không thay runtime; baseline này không là bản production khuyến nghị hay mới nhất.
+**Cách dùng cho người học:**
+
+1. Chọn một fixture trong bảng dưới, đọc bài cơ chế tương ứng.
+2. **Viết dự đoán ra giấy** trước khi chạy: con số nào, vì sao.
+3. Chạy (mục 1), rồi so với output thật ở [mục 5](#quan-sat-that-ngay-2026-12-10).
+4. Lệch dự đoán thì quay lại bài cơ chế, tìm bước suy luận sai, rồi viết lại lời giải thích.
+
+| Fixture | Minh họa cơ chế | Bài cơ chế | Kết quả thật (25.8.1.5101) |
+|---|---|---|---|
+| S01 | Thứ tự `ORDER BY` quyết định pruning; `FINAL` khác đọc thường | [storage](clickhouse_storage_internals.md), [engines](clickhouse_engines.md) | 17/256 so với 256/256 granule; plain 3 dòng, FINAL 2 dòng |
+| S02 | MV không trừ ngược khi nguồn merge | [lifecycle](clickhouse_lifecycle_internals.md) | Nguồn 200, MV 300 |
+| S03 | Aggregate state giữ trọng số; mutation; TTL | [functions](clickhouse_functions.md), [lifecycle](clickhouse_lifecycle_internals.md) | avgMerge 20; tổng 31 rồi 11 |
+| S04 | Skip index phụ thuộc phân bố; projection; JOIN nhân dòng | [performance](clickhouse_performance.md), [query](clickhouse_query_execution.md) | minmax 1/128 so với 128/128; ALL 200, ANY 100 |
+| S05 | Row policy, quyền cột, constraint | [security](clickhouse_security.md) | Đúng tenant; các phép thử bị chặn đều đạt |
+| S06 | Backup và restore theo thời điểm | [operations](clickhouse_operations.md) | Restore ra tổng 30, bảng live 120 |
+| C01 | Replica trễ khi dừng fetch | [cluster](clickhouse_cluster_internals.md) | ch1 2 dòng, ch2 1 dòng, rồi bắt kịp |
+| C02/C03 | Mất một Keeper; mất majority | [cluster](clickhouse_cluster_internals.md) | Vẫn ghi được; mất majority thì timeout, kết quả không xác định |
+
+Số đo cho các **trade-off hiệu năng** (batch, async insert, thứ tự khóa, GROUP BY, đếm phân biệt, FINAL, bloom filter, JOIN) nằm ở trang riêng [số đo tham chiếu](clickhouse_measurements.md), chạy bằng [run_bench.py](labs/run_bench.py).
+
+Mỗi lần chạy lưu đủ chuỗi: **dự đoán → cấu hình và dữ liệu → output và exit code → giải thích chỗ lệch → biến thể**. Assertion trong fixture chỉ kiểm tra những bất biến đã viết sẵn. Nó không chứng minh hiệu năng, và không chứng minh người học đã hiểu.
+
+**Đã chạy ngày 2026-12-10:** S01–S06 và C01 đạt trên build `25.8.1.5101`, image RepoDigest `sha256:dd08d34f8edc09c7583741e18aead90356146397e925e01c6dd1915ecbfa141a`. Output thật, các lần lỗi và phạm vi còn thiếu nằm ở mục 5. Unit test chỉ kiểm tra logic của runner, không thay cho việc chạy server. Đây là bản dùng để học, không phải bản khuyến nghị cho production.
 
 ## 1. Phạm vi và chuẩn bị
+
+> Từ đây tới mục 5 là **hồ sơ kỹ thuật**: lệnh chạy, cách phục hồi khi lỗi, và output thật. Văn phong ngắn và dùng nhiều tên kỹ thuật, vì mục đích là để tái lập và để reviewer kiểm tra. Người học chỉ cần bảng ở đầu bài và mục 6; khi cần chạy thì làm theo lệnh ở mục 1 và mục 4.
 
 [Compose](labs/compose.yaml) tạo **2 data replicas của 1 shard + 3 Keeper voter** trên một máy lab. Ports chỉ publish HTTP của ch1 tại `127.0.0.1:18123`; đây là mapping lab, khác endpoint 8123 của pipeline người dùng. Native client chạy bên trong container. Không có multi-shard, TLS, Cloud/object storage hoặc nguồn SQL Server/Flink thật.
 
@@ -135,11 +159,25 @@ Không có số đo pipeline p95, debugger call trace, benchmark concurrency/spi
 
 ## 6. Tự giảng và bài chuyển giao
 
-Đóng đáp án, giải thích từ query tới part và ACK bằng một input 3 row. Đọc lại [source trace](clickhouse_source_walkthrough.md) nếu không chỉ được input/state/output. Dự đoán minmax với dữ liệu shuffled; bác bỏ “test deny trả nonzero nên chắc đã chặn đúng quyền”; biến thể cùng code nhưng projection chưa materialize lịch sử.
+**Bước 1.** Chọn một fixture bạn chưa chạy. Viết dự đoán cho từng con số trong cột "Kết quả thật" ở đầu bài, kèm lý do theo cơ chế, trước khi đọc mục 5.
+
+**Bước 2.** Trả lời trước rồi mới mở đối chiếu:
+
+1. **Dự đoán:** S04 tạo cùng giá trị `value = 17` trong 128 dòng, ở hai bảng có phân bố khác nhau. Vì sao minmax chọn 1/128 granule ở bảng này và 128/128 ở bảng kia?
+2. **Bác bỏ:** "Phép thử deny trả exit code khác 0, nên quyền đã bị chặn đúng."
+3. **Đổi điều kiện:** S04 thêm projection **sau** khi đã có dữ liệu, nhưng không chạy `MATERIALIZE PROJECTION`. Planner có chọn projection cho dữ liệu cũ không?
+4. **Thiết kế:** tự tạo một fixture mới chứng minh `input_format_null_as_default` biến NULL thành 0 ([SQL mục 1.2](clickhouse_sql.md#12-nullable-use-sparingly)). Viết dự đoán và assertion.
 
 ??? note "Đối chiếu sau khi tự làm"
 
-    Shuffled có thể làm ranges rộng nên index ít bỏ vùng. Negative test chỉ hợp lệ khi đúng class lỗi, không phải daemon/syntax fail. Projection coverage và planner phải được quan sát cho lịch sử, không chỉ inserts mới. Viết lại mô hình rồi tự tạo một fixture đối nghịch và yêu cầu giải thích vì sao kết quả khác.
+    1. Bảng tương quan: giá trị 17 nằm gọn trong một granule, nên min/max của các granule khác không chứa 17, và bị loại. Bảng xáo trộn: mọi granule đều có min nhỏ và max lớn, nên không loại được granule nào ([performance mục 2.2](clickhouse_performance.md#22-phan-bo-du-lieu-quyet-inh-tat-ca)).
+    2. **Sai.** Exit code khác 0 có thể do server chưa chạy, sai cú pháp, hay sai mật khẩu. Phép thử deny chỉ hợp lệ khi lỗi đúng **loại** (`ACCESS_DENIED`, `SETTING_CONSTRAINT_VIOLATION`). Runner của lab kiểm tra đúng mã lỗi vì lý do này.
+    3. **Không** cho các part cũ: projection chỉ tồn tại trong part ghi **sau** khi thêm, nên query chạm part cũ có thể không dùng được projection. Kiểm chứng bằng `EXPLAIN` trên cả dữ liệu cũ lẫn mới, rồi `MATERIALIZE PROJECTION` và so lại.
+    4. Gợi ý: bảng `t (x Int32)` (không Nullable); `INSERT INTO t FORMAT JSONEachRow {"x": null}`; dự đoán `SELECT x FROM t` = 0. Thêm một bảng `Nullable(Int32)` để đối chứng (ra NULL), và một lần chạy với `SETTINGS input_format_null_as_default = 0` (dự đoán: lỗi). Đây là phép thử có thể thất bại: nếu ra NULL thì mô hình sai.
+
+    **Kết quả thật (E8, 2026-12-24) bác bỏ một phần dự đoán.** Cột `Int32` trong JSON vẫn ra **0, không lỗi**, kể cả khi setting bằng 0. Cột Decimal, String và DateTime thì lỗi đúng như dự đoán. Nguyên nhân nằm trong bộ đọc số của JSON ([ingestion mục 6.1](clickhouse_ingestion_formats.md#61-cac-default-lang-le-thay-oi-du-lieu)). Đây đúng là việc lab sinh ra để làm: dự đoán dựa trên mô tả setting, số đo cho thấy mô tả đó không áp dụng cho mọi kiểu, và đọc code giải thích vì sao.
+
+    Sau đối chiếu, viết lại lời giải thích của fixture bạn chọn, và tự tạo một biến thể làm kết quả đổi.
 
 ## 7. Thu dọn và khôi phục
 

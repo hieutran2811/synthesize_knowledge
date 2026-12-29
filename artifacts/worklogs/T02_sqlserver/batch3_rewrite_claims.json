@@ -1,0 +1,25 @@
+{
+  "date": "2026-12-24",
+  "scope": "Batch 3 rewrite: fundamentals/tsql_advanced.md, integration/data_movement.md, integration/jdbc_java.md",
+  "lab": {
+    "runner": "docs/sqlserver/labs/run_lab.py (now starts the container with MSSQL_AGENT_ENABLED=true for CDC)",
+    "run": "artifacts/runs/t02-lab-2026-12-24-r4 (L0, L11, L12, L13)",
+    "version": "SQL Server 2022 CU28 16.0.4335.5 Developer on Linux",
+    "container_left_stopped": "knowledge-mssql-lab-t02-lab-2026-12-24-r4"
+  },
+  "measured": [
+    {"id": "L11", "result": "RANGE default frame gives the peer-group sum (400,400,400) vs ROWS (1,2,3); Worktable 0 logical reads for both on compat 160 (batch mode) - old 'RANGE always spools on disk' not reproduced; temporal ValidFrom identical for two UPDATEs 2 s apart = transaction begin time (0 ms); '||' is a syntax error on 2022; GENERATE_SERIES errors (208) at compat 150, works at 160; NOT IN with a NULL returns 0 rows vs NOT EXISTS 2"},
+    {"id": "L12", "result": "CDC job defaults capture maxtrans 500 / maxscans 10 / pollinginterval 5 s, cleanup retention 4320 min / threshold 5000; commit-to-change-table latency 1.08, 5.42, 5.00, 4.96, 5.08 s; 'all update old' returns ops 2,3,4; capture stopped in SIMPLE: log_reuse_wait REPLICATION, log 93.9% of 392 MB; capture restarted: NOTHING, 5.1%; reading from an LSN below the minimum after cleanup: error 313 'insufficient number of arguments'"},
+    {"id": "L13", "result": "Change Tracking collapsed two UPDATEs of one row into one 'U'; expired-version case NOT reproduced (min_valid_version stayed 0 after 75 s and sp_flush_CT_internal_table_on_demand) - doc keeps the mandatory check, citing Learn, and states the lab could not reproduce it"}
+  ],
+  "corrections": [
+    {"doc": "data_movement", "old": "Debezium heartbeat lets the SQL Server log truncate", "new": "For SQL Server, log truncation depends only on the CDC capture job (L12); Debezium reads change tables. Heartbeat keeps connector offsets moving for idle tables so a restart does not start below the cleanup minimum", "source": "https://learn.microsoft.com/en-us/sql/relational-databases/track-changes/about-change-data-capture-sql-server?view=sql-server-ver16 + L12"},
+    {"doc": "data_movement", "old": "CES streams to Event Hubs and Kafka-compatible endpoints", "new": "CES (2025) is in preview and targets Azure Event Hubs or Fabric Eventstream", "source": "https://learn.microsoft.com/en-us/sql/relational-databases/track-changes/change-event-streaming/overview?view=sql-server-ver17"},
+    {"doc": "data_movement", "old": "Outbox publisher marks ProcessedAt before sending", "new": "Flagged as message-loss risk; send then mark (at-least-once) or read the outbox via CDC"},
+    {"doc": "jdbc_java", "old": "setFetchSize(1000) fetches 1000 rows at a time", "new": "With default selectMethod=direct and responseBuffering=adaptive the driver streams; fetch size governs scrollable result sets and server cursors", "source": "https://learn.microsoft.com/en-us/sql/connect/jdbc/using-adaptive-buffering?view=sql-server-ver16"},
+    {"doc": "jdbc_java", "old": "prepareMethod values prepexec | sp_prepare", "new": "prepexec (default) | prepare | scopeTempTablesToConnection | none; statement pooling off by default", "source": "https://learn.microsoft.com/en-us/sql/connect/jdbc/setting-the-connection-properties?view=sql-server-ver16"},
+    {"doc": "jdbc_java", "old": "NVARCHAR parameter always loses the seek", "new": "Depends on collation (L6: SQL collation 1,387 reads, Windows collation 3)"},
+    {"doc": "tsql_advanced", "old": "'||' does not exist in T-SQL", "new": "Added in SQL Server 2025; syntax error on 2022 (L11)"}
+  ],
+  "gates": "mkdocs build --strict OK (now validates anchors); 408/408 legacy ids resolve (23 spans added in batch 3); 38 anchor links OK; all learn.microsoft.com URLs in the three files return 200; unittest 47 OK"
+}

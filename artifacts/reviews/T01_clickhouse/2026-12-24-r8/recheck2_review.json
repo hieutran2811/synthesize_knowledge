@@ -1,0 +1,37 @@
+{
+  "schema": "independent-recheck-v1",
+  "round": "8-recheck-2",
+  "date": "2026-12-24",
+  "hash_check": {
+    "manifest": "artifacts/reviews/T01_clickhouse/2026-12-24-r8/recheck2_manifest.json",
+    "matched": 43,
+    "total": 43,
+    "mismatched": []
+  },
+  "finding_status": {
+    "F01-F19": "resolved",
+    "N1": "resolved",
+    "N2": "resolved",
+    "N3": "resolved"
+  },
+  "new_findings": [],
+  "follow_ups_non_blocking": [
+    "update roadmap §6 and MAINTENANCE_BACKLOG T01 item to accepted_docs",
+    "run scripts/Test-Docs.ps1 -Strict when PowerShell 7 is available"
+  ],
+  "commands_run": [
+    "hash check 43/43",
+    "grep N1-N3 locations",
+    "source_count of 4 changed files matches",
+    "mkdocs build --strict: exit 0",
+    "unittest: 30 OK"
+  ],
+  "not_verified": [
+    "full re-read of the 4 changed files beyond fix locations",
+    "Test-Docs.ps1 -Strict",
+    "runtime C04-C07, debugger trace, benchmark, production p95"
+  ],
+  "verdict": "accepted_docs",
+  "verdict_reason": "All r8 findings F01-F19 and recheck findings N1-N3 resolved and re-verified against source tag v25.8.1.5101-lts; no DoD-blocking content findings. Runtime items pending, so not 'accepted'. Does not set any file to review_status: verified.",
+  "post_acceptance_author_change": "roadmap §6 status text and MAINTENANCE_BACKLOG T01 item updated to record this verdict (status-only edit, no content change)"
+}

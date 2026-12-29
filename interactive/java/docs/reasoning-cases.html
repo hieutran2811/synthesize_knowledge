@@ -1,0 +1,190 @@
+<h1 id="java-tinh-huong-suy-luan-va-ra-quyet-inh">Java: tình huống suy luận và ra quyết định</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc sau khi xong mốc 13 của <a href="#doc-roadmap--1-uong-hoc">roadmap</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã đọc các bài nền của topic, muốn luyện bước khó nhất: từ một triệu chứng, dựng nhiều giả thuyết cạnh tranh, chọn phép đo để phân biệt chúng, rồi ra quyết định có điều kiện.</p>
+<p><strong>Cách dùng:</strong> với mỗi tình huống, <strong>tự viết</strong> ra giấy trước khi mở phần đối chiếu: (1) ít nhất ba giả thuyết; (2) với mỗi giả thuyết, một phép đo cho kết quả <strong>khác nhau</strong> giữa các giả thuyết; (3) quyết định, rủi ro, tiêu chí dừng; (4) điều kiện khiến bạn đổi quyết định. Khung đầy đủ ở <span class="ext" title="Có trong repository: docs/learning_framework.md">khung học §9</span>.</p>
+<p>Số liệu trong đề là giả định; cơ chế trỏ về các mục đã có số đo lab.</p>
+<h2 id="tinh-huong-a-doi-xuong-pod-nho-hon-p99-tang-vot">Tình huống A: dời xuống pod nhỏ hơn, p99 tăng vọt</h2>
+<p><strong>Bối cảnh.</strong> Một dịch vụ Spring Boot trên Java 21 chạy ổn định trên pod 4 CPU / 8 GB với <code>-Xmx4g</code>, p99 80 ms. Để giảm chi phí, nhóm hạ cấu hình xuống <code>limits.cpu: 1</code>, <code>limits.memory: 2Gi</code>, đồng thời <strong>bỏ</strong> <code>-Xmx</code> "để JVM tự tính". Sau một tuần:</p>
+<ul>
+<li>p99 lên 900 ms, có những đợt 2–3 giây, ngẫu nhiên trong ngày.</li>
+<li>CPU trung bình 60%, nhưng metric throttling của container thường xuyên khác 0.</li>
+<li>Có một API mới gọi ba dịch vụ khác bằng <code>CompletableFuture.supplyAsync(...)</code> không truyền executor.</li>
+<li>Số thread của tiến trình dao động mạnh, có lúc vài trăm.</li>
+</ul>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đối chiếu A: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. JVM tự chọn <strong>Serial GC</strong> vì 1 CPU không đạt server-class (<a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a>)</td>
+<td>Pause dài (young pause theo lượng dữ liệu sống ở young, full pause theo dữ liệu sống của cả heap); p99 xấu theo nhịp GC</td>
+<td><code>-XX:+PrintFlagsFinal</code> hoặc <code>jcmd &lt;pid&gt; VM.flags</code> thấy <code>UseSerialGC</code>; GC log có <code>Pause Young (Allocation Failure)</code> dài</td>
+</tr>
+<tr>
+<td>H2. Heap mặc định chỉ <strong>512 MB</strong> (25% của 2 GiB) trong khi trước đây 4 GB (<a href="#doc-runtime-data-areas--31-kich-thuoc-heap-mac-inh-trong-container">Runtime Data Areas §3.1</a>)</td>
+<td>GC dày, có thể Full GC; heap sau GC sát trần</td>
+<td>GC log: tần suất GC, heap trước → sau, <code>Pause Full</code></td>
+</tr>
+<tr>
+<td>H3. <code>supplyAsync</code> không executor trên 1 CPU <strong>tạo một thread mỗi tác vụ</strong> (<a href="#doc-concurrency--4-completablefuture-ghep-cac-viec-bat-ong-bo">Concurrency §4</a>)</td>
+<td>Số thread tăng theo request đang chờ; bộ nhớ ngoài heap tăng; tranh CPU</td>
+<td>Thread dump: nhiều thread <code>Thread-N</code>; số thread so với số request đồng thời</td>
+</tr>
+<tr>
+<td>H4. <strong>CPU throttling</strong>: thread biên dịch JIT, GC và ứng dụng cùng tranh 1 CPU (<a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2</a>)</td>
+<td>Độ trễ tăng mạnh khi có việc nền (warmup, GC) dù CPU trung bình không cao</td>
+<td>Metric <code>nr_throttled</code>/<code>throttled_time</code> của cgroup tăng cùng lúc với các đợt p99 xấu</td>
+</tr>
+</tbody>
+</table>
+<p>Phép đo đầu tiên nên là <strong>GC log cùng mốc thời gian với các đợt p99 xấu</strong>: pause dài trùng mốc nghiêng về H1/H2; không trùng thì xem throttling (H4) và số thread (H3).</p>
+</details>
+<details class="note">
+<summary>Đối chiếu A: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Ngay:</strong> đặt lại cấu hình JVM có chủ đích thay vì để mặc định: chọn GC rõ ràng, đặt <code>-XX:MaxRAMPercentage</code> theo lượng bộ nhớ ngoài heap đo bằng Native Memory Tracking (<a href="#doc-runtime-data-areas--32-heap-khong-phai-toan-bo-bo-nho-cua-tien-trinh">Runtime Data Areas §3.2</a>). Truyền executor có giới hạn cho <code>supplyAsync</code> (hoặc virtual thread) để khử H3.</li>
+<li><strong>Phương án thay thế:</strong> giữ 2 CPU (đạt server-class, G1 tự chọn, thread biên dịch không tranh hết CPU của ứng dụng) với ít pod hơn. Thường rẻ hơn là chịu p99 xấu.</li>
+<li><strong>Rủi ro:</strong> G1 trên 1 CPU vẫn tranh CPU với ứng dụng; tăng heap mà không đo bộ nhớ ngoài heap có thể dẫn tới OOMKilled.</li>
+<li><strong>Tiêu chí dừng:</strong> một nhóm giả thuyết giải thích được <strong>cả</strong> thời điểm bắt đầu (đổi cấu hình pod) <strong>và</strong> tính ngẫu nhiên trong ngày. H1/H2 giải thích nhịp theo GC; H4 giải thích các đợt trùng với việc nền; H3 giải thích theo tải của API mới.</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu GC log sạch (pause ngắn, không Full GC) và throttling thấp, chuyển trọng tâm sang các phụ thuộc bên ngoài (pool kết nối, dịch vụ được gọi).</li>
+</ul>
+</details>
+<h2 id="tinh-huong-b-bat-virtual-thread-throughput-khong-tang">Tình huống B: bật virtual thread, throughput không tăng</h2>
+<p><strong>Bối cảnh.</strong> Dịch vụ đặt hàng (Spring Boot 3.2, Java 21, HikariCP <code>maximumPoolSize=20</code>, <code>connectionTimeout=30000</code>) bật <code>spring.threads.virtual.enabled=true</code> với kỳ vọng tăng throughput. Kết quả trong tải thử:</p>
+<ul>
+<li>Throughput gần như không đổi.</li>
+<li>Lỗi <code>Connection is not available, request timed out after 30000ms</code> xuất hiện, trước đây không có.</li>
+<li>p99 tăng từ 300 ms lên 4 giây.</li>
+<li>Một thư viện ký số nội bộ cũ được gọi trong mỗi request; nó dùng <code>synchronized</code> quanh một lời gọi HTTP tới dịch vụ ký.</li>
+</ul>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đối chiếu B: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. <strong>Pool kết nối là giới hạn mới</strong>: hàng trăm virtual thread cùng xin 20 kết nối (<a href="#doc-jdbc--62-virtual-thread-pool-ket-noi-thanh-gioi-han-that">JDBC §6.2</a>)</td>
+<td>Thời gian chờ mượn kết nối tăng vọt; database không bận hơn</td>
+<td>Metric HikariCP: số thread đang chờ, thời gian chờ; số truy vấn đồng thời ở database</td>
+</tr>
+<tr>
+<td>H2. <strong>Pinning</strong>: <code>synchronized</code> quanh HTTP ghim carrier trên JDK 21 (<a href="#doc-virtual-threads--41-pinning-tren-jdk-21">Virtual threads §4.1</a>)</td>
+<td>Số carrier (bằng số CPU) bị chiếm hết bởi lời gọi ký; mọi virtual thread khác đứng</td>
+<td><code>-Djdk.tracePinnedThreads=short</code> hoặc JFR <code>jdk.VirtualThreadPinned</code> trỏ vào thư viện ký</td>
+</tr>
+<tr>
+<td>H3. <strong>Database đã bão hòa</strong> từ trước, virtual thread chỉ làm hàng đợi dài hơn</td>
+<td>Wait của database tăng (lock, IO); thời gian thực thi truy vấn tăng</td>
+<td>Thời gian thực thi phía database so với trước khi bật</td>
+</tr>
+<tr>
+<td>H4. Việc chính là <strong>tính toán</strong>, không phải chờ (<a href="#doc-virtual-threads--2-co-che-mount-unmount-carrier">Virtual threads §2</a>)</td>
+<td>CPU gần 100%</td>
+<td>Profile CPU bằng JFR</td>
+</tr>
+</tbody>
+</table>
+<p>Phép đo đầu tiên: <strong>JFR một phút dưới tải</strong> có cả <code>jdk.VirtualThreadPinned</code> (H2) lẫn mẫu CPU (H4), cộng metric chờ kết nối của HikariCP (H1). Ba nguồn này tách được ba giả thuyết trong một lần đo.</p>
+</details>
+<details class="note">
+<summary>Đối chiếu B: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Nếu H2:</strong> đổi <code>synchronized</code> quanh I/O trong thư viện ký sang <code>ReentrantLock</code>, hoặc nâng thư viện. Lab J5: 200 tác vụ chặn trong <code>synchronized</code> trên 2 carrier mất 10 giây, với <code>ReentrantLock</code> mất 100 ms.</li>
+<li><strong>Nếu H1:</strong> <strong>không</strong> tăng pool lên hàng trăm. Giữ pool theo khả năng database, đặt <code>connectionTimeout</code> theo SLA để từ chối nhanh (lab J11: timeout 500 ms từ chối 76 trên 100 thay vì để tất cả chờ), và giới hạn đồng thời ở tầng ứng dụng bằng <code>Semaphore</code>.</li>
+<li><strong>Rủi ro:</strong> tăng pool chuyển hàng đợi sang database (H3) và làm mọi truy vấn chậm hơn.</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu không có pinning, chờ kết nối thấp và CPU cao (H4), virtual thread không phải công cụ đúng cho dịch vụ này; cân nhắc tắt lại.</li>
+</ul>
+</details>
+<h2 id="tinh-huong-c-job-nap-du-lieu-qua-jpa-chay-3-gio">Tình huống C: job nạp dữ liệu qua JPA chạy 3 giờ</h2>
+<p><strong>Bối cảnh.</strong> Job đêm nạp 500.000 giao dịch từ file vào SQL Server bằng Spring Data JPA: đọc file, với mỗi dòng gọi <code>customerRepository.findByCode(code)</code> để lấy khách hàng, tạo entity <code>Transaction</code>, rồi <code>saveAll</code> theo lô 1.000. Entity dùng <code>@GeneratedValue(strategy = IDENTITY)</code>; <code>hibernate.jdbc.batch_size=50</code> đã đặt. Job chạy 3 giờ, heap tăng dần rồi GC chạy liên tục ở cuối job. Cột <code>Customer.code</code> là <code>VARCHAR(20)</code> có index, collation <code>SQL_Latin1_General_CP1_CI_AS</code>.</p>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đối chiếu C: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. <strong>IDENTITY tắt chèn theo lô</strong> dù đã đặt <code>batch_size</code> (<a href="#doc-jpa-hibernate--6-chen-hang-loat-qua-orm-identity-tat-batching">JPA §6</a>)</td>
+<td>500.000 câu INSERT riêng lẻ</td>
+<td>Hibernate statistics: số câu lệnh chuẩn bị bằng số dòng (lab J12: 2.000 câu cho 2.000 entity)</td>
+</tr>
+<tr>
+<td>H2. <strong>Truy vấn từng dòng</strong> <code>findByCode</code>: 500.000 lượt đi về; tham số <code>nvarchar</code> làm mất seek trên cột <code>VARCHAR</code> (<a href="#doc-jpa-hibernate--7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi">JPA §7</a>)</td>
+<td>Một nửa thời gian là SELECT; mỗi SELECT quét index</td>
+<td>Plan cache: khai báo <code>(@P0 nvarchar(4000))</code>, logical reads mỗi lần cao; đếm số SELECT</td>
+</tr>
+<tr>
+<td>H3. <strong>Persistence context phình</strong>: session giữ mọi entity đã lưu, dirty checking chậm dần (<a href="#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session">JPA §3</a>)</td>
+<td>Thời gian mỗi lô tăng dần; heap sau GC tăng đều</td>
+<td>Đo thời gian từng lô; heap sau GC theo thời gian</td>
+</tr>
+<tr>
+<td>H4. <strong>Object sống vừa đủ lâu</strong> (entity giữ trong session, buffer) làm GC bận (<a href="#doc-gc--4-so-o-mot-tai-bon-collector">GC §4</a>)</td>
+<td>Young GC bỏ được ít; nhiều Full GC</td>
+<td>GC log: tỉ lệ heap trước → sau của young GC</td>
+</tr>
+</tbody>
+</table>
+<p>Thường nhiều giả thuyết cùng đúng. Đo <strong>Hibernate statistics cho một lô</strong> trước (số câu SELECT, INSERT, thời gian flush), rồi GC log.</p>
+</details>
+<details class="note">
+<summary>Đối chiếu C: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>H3:</strong> <code>flush()</code> rồi <code>clear()</code> sau mỗi lô, hoặc dùng <code>StatelessSession</code>. Đây cũng là cách chữa H4 nếu nguồn object sống vừa là session.</li>
+<li><strong>H1:</strong> chuyển sang SEQUENCE với <code>allocationSize</code> (lab J12: 41 câu thay vì 2.000, nhanh khoảng 10 lần), hoặc bỏ ORM cho job này và dùng JDBC batch trong transaction (lab J11: 10.000 dòng trong khoảng 60 ms so với khoảng 7 s autocommit).</li>
+<li><strong>H2:</strong> nạp trước bảng ánh xạ <code>code → id</code> một lần vào bộ nhớ (nếu vừa) hoặc truy vấn theo lô; sửa kiểu tham số (<code>sendStringParametersAsUnicode=false</code> kèm <code>@Nationalized</code> cho mọi cột <code>NVARCHAR</code>).</li>
+<li><strong>Rủi ro:</strong> đổi chiến lược id là thay đổi schema (sequence, migration dữ liệu); tắt unicode mà sót một cột <code>NVARCHAR</code> thì mất ký tự tiếng Việt không báo lỗi (lab J12). Đổi từng thứ một và đo lại sau mỗi bước.</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu số câu lệnh đã thấp (batch chạy được) mà vẫn chậm, chuyển trọng tâm sang database (lock, log, index trên bảng đích).</li>
+</ul>
+</details>
+<h2 id="tu-anh-gia">Tự đánh giá</h2>
+<table>
+<thead>
+<tr>
+<th>Tiêu chí</th>
+<th>Đạt khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Giả thuyết</td>
+<td>Ít nhất ba, mỗi cái dẫn tới một <strong>dự đoán khác nhau</strong> đo được</td>
+</tr>
+<tr>
+<td>Phép đo</td>
+<td>Chọn phép đo phân biệt được giả thuyết, không phải phép đo chỉ xác nhận một cái</td>
+</tr>
+<tr>
+<td>Quyết định</td>
+<td>Có rủi ro, tiêu chí dừng, và điều kiện khiến bạn đổi hướng</td>
+</tr>
+<tr>
+<td>Dẫn chứng</td>
+<td>Mỗi lập luận trỏ về một cơ chế trong bộ bài, kèm số đo lab nếu có</td>
+</tr>
+</tbody>
+</table>
+<p>Mức độ, theo <span class="ext" title="Có trong repository: docs/learning_framework.md">khung học §9</span>: <strong>chưa chứng minh → làm được với gợi ý → tự làm trên ví dụ đã học → tự làm trên tình huống mới và biết sửa khi bị bác bỏ</strong>.</p>

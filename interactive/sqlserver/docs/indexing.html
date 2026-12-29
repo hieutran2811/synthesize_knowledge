@@ -1,0 +1,761 @@
+<h1 id="sql-server-indexing-execution-plans">SQL Server Indexing &amp; Execution Plans</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-architecture">Architecture</a> · Học tiếp: <a href="#doc-transactions">Transactions</a>, <a href="#doc-query-optimization">Query optimization</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã hiểu page và B-tree ở <a href="#doc-architecture--4-storage-engine-page-extent-allocation">Architecture §4</a>, cần thiết kế index cho query thật và đọc được execution plan.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Từ một câu query, suy ra index nên có cột nào, theo thứ tự nào, cột nào để <code>INCLUDE</code>.</li>
+<li>Đọc plan và chỉ ra chỗ ước lượng số dòng bắt đầu sai.</li>
+<li>Nhận ra ba bẫy làm "có index mà vẫn scan": chuyển kiểu ngầm, filtered index với tham số, hàm bọc cột.</li>
+</ol>
+<p>Bài chịu trách nhiệm I04, I06 trong <a href="#doc-roadmap">ma trận roadmap</a>. Số đo trong bài lấy từ lab <code>docs/sqlserver/labs/run_lab.py</code>, chạy trên <strong>SQL Server 2022 CU28 (16.0.4335.5)</strong>; kết quả gốc ở <code>artifacts/runs/t02-lab-2026-12-24-r1</code> và <code>-r2</code>. Phép đo trên container nhỏ cho số page và số dòng đáng tin; thời gian chạy thì không.</p>
+<h2 id="1-index-giai-quyet-van-e-gi-va-gia-phai-tra">1. Index giải quyết vấn đề gì, và giá phải trả</h2>
+<p>Không có index phù hợp, SQL Server phải đọc mọi page của bảng để tìm vài dòng. Index là một B-tree lưu khóa đã sắp xếp, cho phép:</p>
+<ul>
+<li><strong>seek</strong> tới đúng một khoảng hẹp thay vì đọc tất cả;</li>
+<li>đọc dữ liệu <strong>đã đúng thứ tự</strong> cho <code>ORDER BY</code>, <code>GROUP BY</code>, merge join;</li>
+<li>trả kết quả ngay từ index, không quay lại bảng (<strong>covering</strong>);</li>
+<li>thực thi <code>UNIQUE</code> và khóa ngoại;</li>
+<li><strong>giảm số dòng bị lock</strong>: <code>UPDATE ... WHERE</code> chỉ lock dòng nó chạm tới thay vì cả dải đã quét.</li>
+</ul>
+<p><strong>Số đo, bảng 2 triệu dòng</strong> (lab L1): clustered index có 3 tầng (9.434 page lá, 20 page tầng giữa, 1 page gốc). Tìm một <code>OrderID</code> bằng seek đọc <strong>3 logical reads</strong>. Tính tổng theo <code>TenantID</code> (không có index) phải quét <strong>9.534 logical reads</strong>, gấp khoảng 3.000 lần.</p>
+<p>Mỗi index thêm vào cũng làm tăng:</p>
+<table>
+<thead>
+<tr>
+<th>Chi phí</th>
+<th>Vì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dung lượng đĩa và RAM</td>
+<td>Index cũng là page, cũng chiếm buffer pool</td>
+</tr>
+<tr>
+<td>Chi phí ghi</td>
+<td><code>INSERT</code> ghi vào mọi index; <code>UPDATE</code> ghi vào index chứa cột bị đổi</td>
+</tr>
+<tr>
+<td>Log và replica</td>
+<td>Nhiều index thì nhiều log record, nhiều việc cho secondary và CDC</td>
+</tr>
+<tr>
+<td>Bảo trì</td>
+<td>Rebuild, reorganize, cập nhật thống kê</td>
+</tr>
+</tbody>
+</table>
+<p>Mục tiêu là <strong>bộ index nhỏ nhất phục vụ được các query quan trọng</strong>, không phải "index mọi cột hay dùng".</p>
+<p><span id="2-bat-au-tu-query-shape-khong-bat-au-tu-danh-sach-cot"></span></p>
+<h2 id="2-bat-au-tu-hinh-dang-query-khong-tu-danh-sach-cot">2. Bắt đầu từ hình dạng query, không từ danh sách cột</h2>
+<pre class="highlight"><code class="language-sql">SELECT OrderID, CustomerID, OrderDate, TotalAmount
+FROM Sales.Orders
+WHERE TenantID = @tenant AND Status = 'PAID'
+  AND OrderDate &gt;= @from AND OrderDate &lt; @to
+ORDER BY OrderDate DESC
+OFFSET 0 ROWS FETCH NEXT 50 ROWS ONLY;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Thành phần</th>
+<th>Trong ví dụ</th>
+<th>Ảnh hưởng tới index</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>So sánh bằng</td>
+<td><code>TenantID</code>, <code>Status</code></td>
+<td>Đứng đầu khóa</td>
+</tr>
+<tr>
+<td>Sắp xếp</td>
+<td><code>OrderDate DESC</code></td>
+<td>Ngay sau các cột so sánh bằng, để khỏi phải Sort</td>
+</tr>
+<tr>
+<td>Khoảng</td>
+<td><code>OrderDate</code> từ…đến</td>
+<td>Đọc một đoạn liên tục của index</td>
+</tr>
+<tr>
+<td>Cột trả về</td>
+<td>4 cột</td>
+<td>Có thể <code>INCLUDE</code> để covering</td>
+</tr>
+<tr>
+<td>Phân trang</td>
+<td>50 dòng</td>
+<td>Dừng sớm nếu thứ tự đã đúng</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-sql">CREATE NONCLUSTERED INDEX IX_Orders_Tenant_Status_Date
+    ON Sales.Orders (TenantID, Status, OrderDate DESC)
+    INCLUDE (CustomerID, TotalAmount);</code></pre>
+<p>Cú pháp đúng chưa đủ để kết luận index tốt. Phải biết: query chạy bao nhiêu lần mỗi giây, mỗi tenant bao nhiêu đơn, <code>PAID</code> chiếm 1% hay 95%, bảng ghi bao nhiêu dòng mỗi giây, và <code>SET STATISTICS IO</code> trước sau chênh bao nhiêu.</p>
+<h3 id="21-quy-tac-esr">2.1 Quy tắc ESR</h3>
+<p><strong>Equality → Sort → Range</strong> là thứ tự cột nên thử đầu tiên:</p>
+<pre class="highlight"><code class="language-text">Index (TenantID, Status, OrderDate)
+  TenantID = 7 AND Status = 'PAID'  → thu hẹp B-tree về đúng một nhánh
+  trong nhánh đó, OrderDate đã sắp sẵn → vừa phục vụ ORDER BY, vừa phục vụ khoảng</code></pre>
+<p>Vì sao Sort đứng trước Range: nếu một cột khoảng đứng trước cột sắp xếp, dữ liệu trong khoảng đó <strong>không còn sắp theo cột sắp xếp</strong>, engine phải thêm Sort. Còn khi cột sắp xếp cũng là cột khoảng (như <code>OrderDate</code> ở đây), một cột phục vụ cả hai.</p>
+<p><strong>Dễ nhầm:</strong> SQL Server đọc index được theo cả hai chiều, nên index <code>(A ASC, B ASC)</code> phục vụ cả <code>ORDER BY A, B</code> lẫn <code>ORDER BY A DESC, B DESC</code>. Nó <strong>không</strong> phục vụ <code>ORDER BY A ASC, B DESC</code> (hai cột ngược hướng nhau). Hướng khai báo chỉ quan trọng trong trường hợp đó; khi ấy index phải khai báo đúng tổ hợp hướng, hoặc đảo ngược toàn bộ.</p>
+<h2 id="3-clustered-index-quyet-inh-thiet-ke-at-nhat">3. Clustered index: quyết định thiết kế đắt nhất</h2>
+<p><span id="31-clustered-index-la-chinh-cai-bang"></span></p>
+<h3 id="31-clustered-index-chinh-la-cai-bang">3.1 Clustered index chính là cái bảng</h3>
+<p>Tầng lá của clustered index <strong>chứa toàn bộ dòng</strong>. Vì vậy:</p>
+<ul>
+<li>Mỗi bảng có tối đa một clustered index.</li>
+<li>Bảng không có clustered index là <strong>heap</strong>: dòng không theo thứ tự, định vị bằng RID (file:page:slot).</li>
+<li>Khóa clustered được <strong>chép vào mọi nonclustered index</strong> làm con trỏ về dòng. Khóa rộng thì mọi index khác phình theo.</li>
+</ul>
+<p><span id="32-bon-tieu-chi-cho-clustered-key"></span></p>
+<h3 id="32-bon-tieu-chi-cho-khoa-clustered">3.2 Bốn tiêu chí cho khóa clustered</h3>
+<table>
+<thead>
+<tr>
+<th>Tiêu chí</th>
+<th>Vì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Hẹp</strong></td>
+<td>Xuất hiện trong mọi nonclustered index</td>
+</tr>
+<tr>
+<td><strong>Tăng dần</strong></td>
+<td>Chèn vào cuối, tránh page split ở giữa</td>
+</tr>
+<tr>
+<td><strong>Không đổi</strong></td>
+<td>Đổi giá trị là xóa và chèn lại dòng, cập nhật mọi nonclustered index</td>
+</tr>
+<tr>
+<td><strong>Duy nhất</strong></td>
+<td>Không duy nhất thì engine thêm 4 byte "uniquifier" ẩn</td>
+</tr>
+</tbody>
+</table>
+<p><code>BIGINT IDENTITY</code> là mặc định tốt. <code>UNIQUEIDENTIFIER</code> với <code>NEWID()</code> là khóa clustered tệ: giá trị ngẫu nhiên làm dòng mới rơi vào giữa B-tree, page split liên tục, log nhiều hơn. Nếu phải dùng GUID: <code>NEWSEQUENTIALID()</code> làm default, hoặc giữ GUID làm khóa nghiệp vụ (unique nonclustered) và clustered theo một <code>BIGINT IDENTITY</code> riêng.</p>
+<p><strong>Dễ nhầm:</strong> khóa tăng dần có giá của nó. Nhiều thread cùng chèn vào <strong>page cuối</strong> sẽ tranh latch trên đúng page đó (<code>PAGELATCH_EX</code>). Từ SQL Server 2019 có tùy chọn <code>OPTIMIZE_FOR_SEQUENTIAL_KEY = ON</code> giảm tranh chấp này.</p>
+<p><span id="33-khi-clustered-key-nen-la-cot-khac-pk"></span></p>
+<h3 id="33-khi-khoa-clustered-nen-khac-khoa-chinh">3.3 Khi khóa clustered nên khác khóa chính</h3>
+<p>Bảng sự kiện mà mọi query đều lọc theo tenant và thời gian:</p>
+<pre class="highlight"><code class="language-sql">CREATE CLUSTERED INDEX CIX_Events_Tenant_Time ON Telemetry.Events (TenantID, EventTime, EventID);
+ALTER TABLE Telemetry.Events ADD CONSTRAINT PK_Events PRIMARY KEY NONCLUSTERED (EventID);</code></pre>
+<p>Dữ liệu của một tenant trong một khoảng thời gian nằm liền nhau, nên quét theo khoảng đọc rất ít page. Đổi lại, nhiều tenant ghi cùng lúc làm dòng mới rơi vào nhiều điểm trong B-tree, gây page split. Chỉ đáng khi đọc theo khoảng nhiều hơn hẳn ghi.</p>
+<h3 id="34-heap-khi-nao-chap-nhan-uoc">3.4 Heap: khi nào chấp nhận được</h3>
+<p>Heap hợp với bảng staging ghi một lần, đọc tuần tự một lần rồi truncate. Với bảng khác, heap sinh <strong>forwarded record</strong> (dòng dài ra phải dời chỗ, để lại con trỏ) và nonclustered index phải tra qua RID.</p>
+<pre class="highlight"><code class="language-sql">SELECT OBJECT_NAME(ps.object_id) AS TableName, ps.forwarded_record_count, ps.record_count, ps.page_count
+FROM sys.dm_db_index_physical_stats(DB_ID(), NULL, 0, NULL, 'DETAILED') ps
+WHERE ps.index_id = 0 AND ps.page_count &gt; 100;</code></pre>
+<h2 id="4-nonclustered-index">4. Nonclustered index</h2>
+<h3 id="41-cau-truc-va-key-lookup">4.1 Cấu trúc và key lookup</h3>
+<pre class="highlight"><code class="language-text">Nonclustered index (TenantID, Status, OrderDate) INCLUDE (TotalAmount)
+Mục ở tầng lá = [TenantID][Status][OrderDate]  [TotalAmount]  [OrderID ← khóa clustered]
+                 └── khóa, đã sắp ─────────┘  └ include ┘   └ con trỏ về dòng ┘
+
+Query cần cột không có trong index
+  → Index Seek trên nonclustered
+  → Key Lookup vào clustered index cho TỪNG dòng tìm được</code></pre>
+<p><strong>Phép tính bằng tay:</strong> mỗi key lookup là một lần đi từ gốc xuống lá của clustered index, khoảng 3–4 page. 10 dòng khớp tốn khoảng 40 page: không sao. 50.000 dòng khớp tốn khoảng 200.000 page, trong khi quét cả bảng 2 triệu dòng ở lab L1 chỉ tốn khoảng 9.500 page. Đó là lúc optimizer chọn quét cả bảng dù có index "đẹp", và nó đúng.</p>
+<p>Cách khử: đưa các cột còn thiếu vào <code>INCLUDE</code>.</p>
+<pre class="highlight"><code class="language-sql">CREATE NONCLUSTERED INDEX IX_Orders_Tenant_Status_Date
+    ON Sales.Orders (TenantID, Status, OrderDate DESC)   -- seek, sắp xếp, khoảng
+    INCLUDE (CustomerID, TotalAmount)                     -- chỉ để tránh key lookup
+    WITH (FILLFACTOR = 90, ONLINE = ON);</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Cột khóa</th>
+<th>Cột INCLUDE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nằm ở</td>
+<td>Mọi tầng B-tree</td>
+<td>Chỉ tầng lá</td>
+</tr>
+<tr>
+<td>Dùng cho seek và khoảng</td>
+<td>Có</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Dùng cho sắp xếp</td>
+<td>Có</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Giới hạn kích thước khóa</td>
+<td>900 byte (clustered), 1.700 byte (nonclustered)</td>
+<td>Không tính vào giới hạn</td>
+</tr>
+</tbody>
+</table>
+<h3 id="42-filtered-index">4.2 Filtered index</h3>
+<pre class="highlight"><code class="language-sql">CREATE NONCLUSTERED INDEX IX_Orders_Pending
+    ON Sales.Orders (TenantID) INCLUDE (Status)
+    WHERE Status = 'PENDING';</code></pre>
+<p>Filtered index nhỏ, rẻ để bảo trì, và có thống kê riêng cho tập con nên ước lượng chính xác hơn.</p>
+<p><strong>Số đo (lab L9):</strong> bảng 500.000 dòng, 0,5% là <code>PENDING</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Cách viết điều kiện</th>
+<th>Logical reads</th>
+<th>Index lọc có được dùng?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WHERE Status = 'PENDING'</code> (literal)</td>
+<td><strong>10</strong></td>
+<td>Có</td>
+</tr>
+<tr>
+<td><code>sp_executesql ... WHERE Status = @s</code> (tham số)</td>
+<td><strong>8.238</strong></td>
+<td>Không: quét cả bảng</td>
+</tr>
+<tr>
+<td>Như trên, thêm <code>OPTION (RECOMPILE)</code></td>
+<td><strong>10</strong></td>
+<td>Có</td>
+</tr>
+</tbody>
+</table>
+<p>Lý do: plan có tham số phải đúng với <strong>mọi</strong> giá trị của <code>@s</code>, kể cả <code>'PAID'</code> không nằm trong bộ lọc, nên optimizer không được dùng index lọc. Với <code>RECOMPILE</code>, plan biên dịch cho đúng giá trị lần này.</p>
+<p><strong>Dễ nhầm:</strong> ứng dụng Java dùng <code>PreparedStatement</code> luôn gửi tham số. Filtered index viết cho điều kiện literal sẽ <strong>không được dùng</strong> cho câu SQL có tham số từ ứng dụng đó, trừ khi điều kiện lọc được viết cứng trong câu SQL hoặc câu lệnh có <code>OPTION (RECOMPILE)</code> (bảng trên).</p>
+<p>Trường hợp filtered index luôn đáng dùng: <strong>unique nhưng bỏ qua NULL</strong>.</p>
+<pre class="highlight"><code class="language-sql">CREATE UNIQUE NONCLUSTERED INDEX UX_Customers_TaxCode ON Sales.Customers (TaxCode) WHERE TaxCode IS NOT NULL;</code></pre>
+<h3 id="43-covering-index-va-cach-kiem-chung">4.3 Covering index và cách kiểm chứng</h3>
+<p>Index <strong>covering</strong> cho một query khi mọi cột query cần đều có trong index (khóa hoặc include). Dấu hiệu trong plan: không còn <code>Key Lookup</code> hay <code>RID Lookup</code>. Kiểm bằng <code>SET STATISTICS IO ON</code> trước và sau khi tạo index, so <code>logical reads</code>.</p>
+<p>Đừng cố covering mọi query. Index covering cho query 40 cột gần như nhân đôi bảng. Ưu tiên query <strong>chạy nhiều nhất</strong> hoặc nằm trên đường đi quan trọng nhất.</p>
+<h3 id="44-missing-index-dmv-goi-y-khong-phai-chi-dan">4.4 Missing index DMV: gợi ý, không phải chỉ dẫn</h3>
+<pre class="highlight"><code class="language-sql">SELECT TOP 20 OBJECT_NAME(d.object_id) AS TableName, d.equality_columns, d.inequality_columns, d.included_columns,
+       s.user_seeks, s.user_scans,
+       CAST(s.avg_total_user_cost * s.avg_user_impact * (s.user_seeks + s.user_scans) AS DECIMAL(18,2)) AS Score
+FROM sys.dm_db_missing_index_details d
+JOIN sys.dm_db_missing_index_groups g ON d.index_handle = g.index_handle
+JOIN sys.dm_db_missing_index_group_stats s ON g.index_group_handle = s.group_handle
+WHERE d.database_id = DB_ID()
+ORDER BY Score DESC;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Giới hạn</th>
+<th>Hệ quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không gợi ý thứ tự cột đúng</td>
+<td>Nó chỉ chia cột so sánh bằng, không bằng, include; không biết ESR</td>
+</tr>
+<tr>
+<td>Không biết index đã có</td>
+<td>Hay gợi ý index gần trùng index sẵn có; nên mở rộng index cũ</td>
+</tr>
+<tr>
+<td>Mất khi restart</td>
+<td>Số liệu có thể chỉ đại diện vài giờ</td>
+</tr>
+<tr>
+<td>Chỉ tính lợi ích đọc</td>
+<td>Không tính chi phí ghi</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-columnstore-index-cho-phan-tich">5. Columnstore index: cho phân tích</h2>
+<h3 id="51-co-che">5.1 Cơ chế</h3>
+<pre class="highlight"><code class="language-text">Rowgroup tối đa 1.048.576 dòng
+  └── mỗi cột trong rowgroup nén thành một segment, có min/max → bỏ qua segment không liên quan
+
+Ghi vào clustered columnstore:
+  INSERT nhỏ             → delta store (rowstore tạm)
+  Tuple mover            → nén delta store đã đóng thành rowgroup
+  Bulk insert ≥ 102.400  → nén thẳng, không qua delta store</code></pre>
+<p>Hai nguồn tốc độ: <strong>nén</strong> (ít IO hơn nhiều lần) và <strong>batch mode</strong> (xử lý một lô tới khoảng 900 dòng mỗi lần gọi thay vì từng dòng). Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/indexes/columnstore-indexes-overview?view=sql-server-ver16" target="_blank" rel="noopener">Columnstore overview</a>.</p>
+<pre class="highlight"><code class="language-sql">CREATE CLUSTERED COLUMNSTORE INDEX CCI_FactSales ON Warehouse.FactSales;          -- bảng phân tích
+CREATE NONCLUSTERED COLUMNSTORE INDEX NCCI_Orders                                 -- báo cáo trên bảng OLTP
+    ON Sales.Orders (OrderDate, TenantID, Status, TotalAmount);</code></pre>
+<h3 id="52-suc-khoe-columnstore">5.2 Sức khỏe columnstore</h3>
+<pre class="highlight"><code class="language-sql">SELECT OBJECT_NAME(rg.object_id) AS TableName, rg.partition_number, rg.state_desc,
+       COUNT(*) AS RowGroups, SUM(rg.total_rows) AS TotalRows, SUM(rg.deleted_rows) AS DeletedRows,
+       AVG(rg.total_rows) AS AvgRowsPerGroup
+FROM sys.dm_db_column_store_row_group_physical_stats rg
+GROUP BY rg.object_id, rg.partition_number, rg.state_desc;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân</th>
+<th>Xử lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AvgRowsPerGroup</code> thấp hơn nhiều 1 triệu</td>
+<td>Nạp theo lô nhỏ, hoặc thiếu bộ nhớ khi build</td>
+<td>Nạp lô ≥ 102.400 dòng; <code>REORGANIZE WITH (COMPRESS_ALL_ROW_GROUPS = ON)</code></td>
+</tr>
+<tr>
+<td><code>DeletedRows</code> chiếm tỉ lệ lớn</td>
+<td>Nhiều <code>UPDATE</code>/<code>DELETE</code> (columnstore xóa bằng đánh dấu)</td>
+<td>Rebuild partition liên quan</td>
+</tr>
+</tbody>
+</table>
+<h3 id="53-khi-nao-columnstore-la-lua-chon-sai">5.3 Khi nào columnstore là lựa chọn sai</h3>
+<ul>
+<li>Tra một dòng theo khóa: B-tree rowstore nhanh hơn nhiều.</li>
+<li>Bảng nhỏ (dưới vài triệu dòng): chưa đủ để nén và batch mode phát huy.</li>
+<li>Cập nhật từng dòng tần suất cao: mỗi update là đánh dấu xóa cộng chèn mới.</li>
+</ul>
+<p>Từ SQL Server 2019 (compat 150), <strong>batch mode on rowstore</strong> cho một phần lợi ích của batch mode mà không cần columnstore.</p>
+<h2 id="6-cac-loai-index-chuyen-biet">6. Các loại index chuyên biệt</h2>
+<table>
+<thead>
+<tr>
+<th>Loại</th>
+<th>Dùng cho</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unique</td>
+<td>Ràng buộc và ước lượng tốt hơn</td>
+<td>Optimizer dùng tính duy nhất để đơn giản hóa plan</td>
+</tr>
+<tr>
+<td>Hash (memory-optimized)</td>
+<td>Tra theo khóa trong In-Memory OLTP</td>
+<td><code>BUCKET_COUNT</code> khoảng 1–2 lần số khóa khác nhau</td>
+</tr>
+<tr>
+<td>Full-text</td>
+<td><code>CONTAINS</code>, <code>FREETEXT</code></td>
+<td>Cần thành phần Full-Text Search</td>
+</tr>
+<tr>
+<td>XML, Spatial</td>
+<td>Cột XML, <code>geometry</code>/<code>geography</code></td>
+<td>Cấu trúc riêng</td>
+</tr>
+<tr>
+<td>JSON, vector (2025)</td>
+<td>Kiểu <code>json</code>, tìm kiếm tương tự</td>
+<td>Xem <a href="#doc-2025">SQL Server 2025</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="7-oc-execution-plan">7. Đọc execution plan</h2>
+<h3 id="71-cach-lay-plan">7.1 Cách lấy plan</h3>
+<pre class="highlight"><code class="language-sql">SET SHOWPLAN_XML ON;      -- plan ước lượng, không chạy query (mỗi lệnh SET này phải đứng riêng một batch)
+SET STATISTICS XML ON;    -- plan thực tế, kèm số dòng thật
+
+-- Plan của query đang chạy
+SELECT r.session_id, qp.query_plan
+FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_query_plan(r.plan_handle) qp
+WHERE r.session_id = 62;</code></pre>
+<h3 id="72-ba-cau-hoi-khi-mo-mot-plan">7.2 Ba câu hỏi khi mở một plan</h3>
+<ol>
+<li><strong>Operator nào làm nhiều việc nhất?</strong> Xem số dòng thực tế và số lần thực thi, đừng tin phần trăm cost (đó là ước lượng; ước lượng sai thì phần trăm cũng sai).</li>
+<li><strong>Ước lượng lệch thực tế ở đâu đầu tiên?</strong> Đi từ phải sang trái; điểm lệch đầu tiên là gốc, các điểm lệch sau thường chỉ là hệ quả.</li>
+<li><strong>Có cảnh báo không?</strong> Tam giác vàng trên operator luôn đáng đọc.</li>
+</ol>
+<h3 id="73-bang-tra-operator">7.3 Bảng tra operator</h3>
+<table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Nghĩa</th>
+<th>Đọc thế nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Index Seek</code></td>
+<td>Đi thẳng tới khoảng khóa</td>
+<td>Tốt, nhưng xem Seek Predicates và Predicate (dưới)</td>
+</tr>
+<tr>
+<td><code>Index Scan</code> / <code>Clustered Index Scan</code></td>
+<td>Đọc cả index</td>
+<td>Tốt nếu thật cần nhiều dữ liệu; tệ nếu chỉ cần vài dòng</td>
+</tr>
+<tr>
+<td><code>Table Scan</code></td>
+<td>Đọc heap</td>
+<td>Thường là thiếu clustered index</td>
+</tr>
+<tr>
+<td><code>Key Lookup</code> / <code>RID Lookup</code></td>
+<td>Quay lại bảng lấy cột thiếu</td>
+<td>Nhiều lần thì cần <code>INCLUDE</code></td>
+</tr>
+<tr>
+<td><code>Nested Loops</code></td>
+<td>Mỗi dòng ngoài, tìm ở bảng trong</td>
+<td>Tốt khi đầu vào ngoài nhỏ và bảng trong có index</td>
+</tr>
+<tr>
+<td><code>Hash Match</code></td>
+<td>Dựng bảng băm rồi dò</td>
+<td>Tốt cho tập lớn; cần memory grant, có thể tràn</td>
+</tr>
+<tr>
+<td><code>Merge Join</code></td>
+<td>Ghép hai đầu vào đã sắp</td>
+<td>Rất hiệu quả khi cả hai đã đúng thứ tự</td>
+</tr>
+<tr>
+<td><code>Sort</code></td>
+<td>Sắp xếp</td>
+<td>Thường bỏ được bằng index đúng thứ tự</td>
+</tr>
+<tr>
+<td><code>Adaptive Join</code></td>
+<td>Chọn hash hay nested loops lúc chạy</td>
+<td>Engine tự phòng ước lượng sai</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-text">Seek Predicates : TenantID = 7 AND Status = 'PAID'   ← dùng B-tree để định vị (rẻ)
+Predicate       : TotalAmount &gt; 1000000              ← lọc sau khi đã đọc dòng (đắt)</code></pre>
+<p>Nếu điều kiện lọc chính nằm ở <code>Predicate</code> chứ không ở <code>Seek Predicates</code>, index chưa phục vụ đúng query.</p>
+<p><span id="74-warning-trong-plan-va-cach-xu-ly"></span></p>
+<h3 id="74-canh-bao-trong-plan-va-chuyen-kieu-ngam">7.4 Cảnh báo trong plan, và chuyển kiểu ngầm</h3>
+<table>
+<thead>
+<tr>
+<th>Cảnh báo</th>
+<th>Nghĩa</th>
+<th>Xử lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Implicit conversion</td>
+<td>Kiểu cột và kiểu tham số khác nhau</td>
+<td>Sửa kiểu ở tham số hoặc ở schema</td>
+</tr>
+<tr>
+<td>Sort/Hash spill</td>
+<td>Memory grant không đủ</td>
+<td>Sửa ước lượng, giảm dữ liệu</td>
+</tr>
+<tr>
+<td>No join predicate</td>
+<td>Thiếu điều kiện JOIN</td>
+<td>Sửa query</td>
+</tr>
+<tr>
+<td>Excessive grant</td>
+<td>Xin bộ nhớ nhiều hơn dùng</td>
+<td>Memory grant feedback, hoặc hint</td>
+</tr>
+<tr>
+<td>Unmatched indexes</td>
+<td>Filtered index không dùng được vì tham số</td>
+<td>Mục 4.2</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Chuyển kiểu ngầm <code>NVARCHAR</code> → <code>VARCHAR</code> phụ thuộc collation.</strong> Driver JDBC của Microsoft mặc định gửi chuỗi dạng <code>NVARCHAR</code> (<code>sendStringParametersAsUnicode=true</code>). Khi cột là <code>VARCHAR</code>, <code>NVARCHAR</code> có độ ưu tiên kiểu cao hơn, nên engine phải chuyển <strong>cột</strong> sang <code>NVARCHAR</code> để so sánh.</p>
+<p><strong>Số đo (lab L6):</strong> bảng 500.000 khách hàng, index trên cột <code>Code VARCHAR(20)</code>, tìm một mã.</p>
+<table>
+<thead>
+<tr>
+<th>Collation của database</th>
+<th>Tham số <code>VARCHAR</code></th>
+<th>Tham số <code>NVARCHAR</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SQL_Latin1_General_CP1_CI_AS</code> (SQL collation)</td>
+<td>3 logical reads (seek)</td>
+<td><strong>1.387</strong> logical reads (quét index)</td>
+</tr>
+<tr>
+<td><code>Latin1_General_CI_AS</code> (Windows collation)</td>
+<td>3 logical reads (seek)</td>
+<td>3 logical reads (vẫn seek)</td>
+</tr>
+</tbody>
+</table>
+<p>Với Windows collation, engine biết cách chuyển giá trị tham số thành một khoảng seek trên cột <code>VARCHAR</code>, nên vẫn seek được. Với SQL collation thì không, và phải quét. Kiểm tra collation thật trước khi kết luận: <code>SELECT collation_name FROM sys.databases</code>. Sửa ở phía ứng dụng bằng cách gửi đúng kiểu, chi tiết ở <a href="#doc-jdbc-java">JDBC</a>.</p>
+<pre class="highlight"><code class="language-sql">-- Tìm plan có chuyển kiểu ngầm trong plan cache
+SELECT TOP 20 qs.execution_count, qs.total_worker_time / qs.execution_count AS AvgCpuUs,
+       SUBSTRING(st.text, 1, 300) AS QueryText
+FROM sys.dm_exec_query_stats qs
+CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) st
+CROSS APPLY sys.dm_exec_query_plan(qs.plan_handle) qp
+WHERE CAST(qp.query_plan AS NVARCHAR(MAX)) LIKE '%CONVERT_IMPLICIT%'
+ORDER BY qs.total_worker_time DESC;</code></pre>
+<p><span id="8-statistics-nen-tang-cua-moi-estimate"></span></p>
+<h2 id="8-thong-ke-nen-cua-moi-uoc-luong">8. Thống kê: nền của mọi ước lượng</h2>
+<h3 id="81-cau-truc">8.1 Cấu trúc</h3>
+<pre class="highlight"><code class="language-sql">DBCC SHOW_STATISTICS('Sales.Orders', 'IX_Orders_Tenant_Status_Date');
+-- STAT_HEADER : số dòng, số dòng lấy mẫu, ngày cập nhật, số bước histogram
+-- DENSITY_VEC : mật độ (1 / số giá trị khác nhau) cho từng tiền tố của khóa
+-- HISTOGRAM   : tối đa 200 bước, CHỈ cho cột ĐẦU TIÊN của khóa</code></pre>
+<p><strong>Histogram chỉ có cho cột đầu tiên.</strong> Với cột thứ hai trở đi, optimizer chỉ có mật độ trung bình, không biết phân bố. Cột lệch phân bố mạnh nên được cân nhắc đặt đầu, hoặc tạo thống kê riêng cho nó.</p>
+<p><span id="82-cap-nhat-statistics"></span></p>
+<h3 id="82-cap-nhat-thong-ke">8.2 Cập nhật thống kê</h3>
+<pre class="highlight"><code class="language-sql">SELECT OBJECT_NAME(s.object_id) AS TableName, s.name AS StatName, sp.last_updated, sp.rows, sp.rows_sampled,
+       sp.modification_counter, sp.steps
+FROM sys.stats s CROSS APPLY sys.dm_db_stats_properties(s.object_id, s.stats_id) sp
+WHERE OBJECTPROPERTY(s.object_id, 'IsUserTable') = 1
+ORDER BY sp.modification_counter DESC;
+
+UPDATE STATISTICS Sales.Orders WITH FULLSCAN;
+UPDATE STATISTICS Sales.Orders WITH SAMPLE 30 PERCENT, PERSIST_SAMPLE_PERCENT = ON;</code></pre>
+<p><code>PERSIST_SAMPLE_PERCENT</code> giải một vấn đề khó chịu: bạn cập nhật <code>FULLSCAN</code> bằng tay, rồi lần tự cập nhật sau dùng mẫu nhỏ và làm ước lượng xấu lại. Bật persist thì lần tự cập nhật giữ tỉ lệ bạn chọn.</p>
+<p>Ở compat level 130 trở lên, ngưỡng tự cập nhật thống kê là số nhỏ hơn giữa <code>500 + 20% số dòng</code> và <code>√(1000 × số dòng)</code>. Bảng 100 triệu dòng tự cập nhật sau khoảng 316.000 thay đổi, thay vì 20 triệu như quy tắc 20% cũ. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/statistics/statistics?view=sql-server-ver16" target="_blank" rel="noopener">Statistics</a>.</p>
+<p><span id="83-statistics-khong-giai-quyet-uoc-gi"></span></p>
+<h3 id="83-khi-thong-ke-moi-van-cho-uoc-luong-sai">8.3 Khi thống kê mới vẫn cho ước lượng sai</h3>
+<table>
+<thead>
+<tr>
+<th>Tình huống</th>
+<th>Vì sao</th>
+<th>Cách chữa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Biến cục bộ hoặc <code>OPTIMIZE FOR UNKNOWN</code></td>
+<td>Dùng mật độ trung bình, không dùng histogram</td>
+<td>Truyền tham số trực tiếp, hoặc <code>OPTION (RECOMPILE)</code></td>
+</tr>
+<tr>
+<td>Điều kiện trên biểu thức (<code>WHERE a + b &gt; 10</code>)</td>
+<td>Không có thống kê cho biểu thức</td>
+<td>Computed column persisted kèm thống kê</td>
+</tr>
+<tr>
+<td>Khóa tăng dần: dữ liệu mới nằm ngoài histogram</td>
+<td>Bước cuối của histogram chưa biết dữ liệu mới</td>
+<td>Phụ thuộc phiên bản cardinality estimator, xem dưới</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Số đo khóa tăng dần (lab L8, lần chạy r9):</strong> bảng 1 triệu sự kiện, thống kê <code>FULLSCAN</code>, rồi chèn thêm 50.000 sự kiện mới hơn bước cuối của histogram (<code>modification_counter</code> = 50.000). Query <code>WHERE EvTime &gt;= &lt;mốc mới&gt;</code> với <code>OPTION (RECOMPILE)</code>, chạy bốn lần: bật/tắt <code>AUTO_UPDATE_STATISTICS</code> × compat 110/160. Trước mỗi lần, thống kê được đặt lại đúng trạng thái trên; trước và sau query đều ghi <code>last_updated</code> của thống kê.</p>
+<table>
+<thead>
+<tr>
+<th>Tự cập nhật thống kê</th>
+<th>Compat (CE)</th>
+<th>Thống kê có được cập nhật trong lúc biên dịch?</th>
+<th>Ước lượng của toán tử seek</th>
+<th>Thực tế</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tắt</td>
+<td>110 (CE 70)</td>
+<td>Không</td>
+<td><strong>1 dòng</strong></td>
+<td>50.000</td>
+</tr>
+<tr>
+<td>Tắt</td>
+<td>160 (CE 160)</td>
+<td>Không</td>
+<td><strong>15.000 dòng</strong></td>
+<td>50.000</td>
+</tr>
+<tr>
+<td>Bật</td>
+<td>110 (CE 70)</td>
+<td>Không: 50.000 &lt; ngưỡng 500 + 20% = 200.500</td>
+<td><strong>1 dòng</strong></td>
+<td>50.000</td>
+</tr>
+<tr>
+<td>Bật</td>
+<td>160 (CE 160)</td>
+<td><strong>Có</strong>: 50.000 &gt; ngưỡng √(1000 × 1.000.000) ≈ 31.623; sau query <code>rows</code> = 1.050.000, <code>modification_counter</code> = 0, <code>rows_sampled</code> = 472.860</td>
+<td><strong>20.141 dòng</strong> (r9), <strong>24.694 dòng</strong> (r11)</td>
+<td>50.000</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Đọc kết quả cho đúng:</strong> có <strong>hai</strong> cơ chế độc lập, và lab tách được cả hai.</p>
+<ol>
+<li><strong>Mô hình ước lượng.</strong> Hai dòng "Tắt" dùng cùng một histogram cũ, chỉ khác CE. CE 70 coi vùng ngoài histogram là gần như rỗng (1 dòng). CE 160 không làm vậy và ước lượng 15.000 dòng: vẫn thấp hơn thực tế hơn 3 lần, nhưng không còn là con số 1 dẫn tới nested loops cho 50.000 dòng.</li>
+<li><strong>Ngưỡng tự cập nhật.</strong> Ở compat 130 trở lên, ngưỡng động thấp hơn nhiều (31.623 so với 200.500 với bảng 1 triệu dòng), nên dòng "Bật, 160" đã <strong>lấy mẫu lại thống kê ngay trước khi biên dịch</strong>. Lần tự cập nhật này <strong>lấy mẫu</strong>: lần chạy r11 ghi <code>rows_sampled</code> = 472.860 trên 1.050.000 dòng. Vì mẫu ngẫu nhiên, ước lượng khác nhau giữa các lần chạy (20.141 ở r9, 24.694 ở r11) và đều thấp hơn 50.000.</li>
+</ol>
+<p>Không cơ chế nào cho ước lượng đúng. Bài học thực tế: compat mới giảm mức độ của bài toán khóa tăng dần, nhưng với bảng nạp theo lô và query nhạy với số dòng, vẫn nên cập nhật thống kê chủ động sau mỗi đợt nạp. (Một lần chạy cũ ghi 46.015 dòng ở compat 160; lần đó không cố định trạng thái thống kê trước query nên không dùng để so sánh.)</p>
+<p>Bài học chắc chắn từ phép đo: ở compat 130 trở lên, <strong>ngưỡng tự cập nhật thấp hơn nhiều</strong>, nên bài toán khóa tăng dần xuất hiện ít hơn. Bảng càng lớn, khoảng cách càng xa.</p>
+<h2 id="9-bao-tri-index">9. Bảo trì index</h2>
+<p><span id="91-fragmentation-va-tai-sao-no-bi-noi-qua"></span></p>
+<h3 id="91-fragmentation-va-vi-sao-bi-noi-qua">9.1 Fragmentation, và vì sao bị nói quá</h3>
+<pre class="highlight"><code class="language-sql">SELECT OBJECT_NAME(ips.object_id) AS TableName, i.name AS IndexName,
+       ips.avg_fragmentation_in_percent, ips.avg_page_space_used_in_percent, ips.page_count
+FROM sys.dm_db_index_physical_stats(DB_ID(), NULL, NULL, NULL, 'SAMPLED') ips
+JOIN sys.indexes i ON ips.object_id = i.object_id AND ips.index_id = i.index_id
+WHERE ips.page_count &gt; 1000
+ORDER BY ips.avg_fragmentation_in_percent DESC;</code></pre>
+<p>Ngưỡng hay dùng (dưới 5% bỏ qua, 5–30% reorganize, trên 30% rebuild) đến từ thời đĩa cơ. Microsoft hiện khuyên <strong>đo lợi ích trước khi bảo trì theo ngưỡng cố định</strong>. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/indexes/reorganize-and-rebuild-indexes?view=sql-server-ver16" target="_blank" rel="noopener">Optimize index maintenance</a>.</p>
+<ul>
+<li>Trên SSD/NVMe, thứ tự logic của page ít ảnh hưởng tốc độ đọc.</li>
+<li>Quan trọng hơn là <strong>mật độ page</strong> (<code>avg_page_space_used_in_percent</code>): page đầy một nửa nghĩa là cần gấp đôi page và gấp đôi RAM cho cùng dữ liệu.</li>
+<li>Rebuild <strong>cập nhật thống kê với FULLSCAN</strong> như một tác dụng phụ. Nhiều đội thấy "rebuild xong nhanh hơn" thực ra là nhờ thống kê mới, và cập nhật thống kê rẻ hơn rebuild nhiều.</li>
+</ul>
+<pre class="highlight"><code class="language-sql">ALTER INDEX IX_Orders_Tenant_Status_Date ON Sales.Orders REORGANIZE;   -- luôn online, không cập nhật thống kê
+ALTER INDEX IX_Orders_Tenant_Status_Date ON Sales.Orders
+    REBUILD WITH (ONLINE = ON, RESUMABLE = ON, MAXDOP = 4);
+ALTER INDEX IX_Orders_Tenant_Status_Date ON Sales.Orders PAUSE;        -- dừng giữa chừng, RESUME sau</code></pre>
+<p><code>ONLINE = ON</code> vẫn cần lock ngắn ở đầu và cuối. <code>WAIT_AT_LOW_PRIORITY</code> giúp khoảng đó không chặn workload:</p>
+<pre class="highlight"><code class="language-sql">ALTER INDEX ALL ON Sales.Orders REBUILD WITH (
+    ONLINE = ON (WAIT_AT_LOW_PRIORITY (MAX_DURATION = 5 MINUTES, ABORT_AFTER_WAIT = SELF)));</code></pre>
+<p><strong>Dễ nhầm:</strong> rebuild online là tính năng của Enterprise (và Developer). Trên Standard, <code>ONLINE = ON</code> báo lỗi.</p>
+<h3 id="92-fillfactor">9.2 FILLFACTOR</h3>
+<p><code>FILLFACTOR</code> chừa chỗ trống trên page lá để chèn sau này không gây page split.</p>
+<ul>
+<li>Khóa tăng dần, chỉ chèn cuối: để 100 (mặc định). Chừa chỗ chỉ tốn RAM.</li>
+<li>Index trên cột ngẫu nhiên hoặc bị sửa nhiều: 80–90 là điểm khởi đầu, rồi đo page split.</li>
+</ul>
+<p>Đánh đổi trực tiếp: fillfactor thấp thì ít page split (ghi tốt hơn) nhưng nhiều page hơn (đọc và RAM tệ hơn).</p>
+<h3 id="93-script-bao-tri">9.3 Script bảo trì</h3>
+<p>Không cần tự viết. Bộ <code>IndexOptimize</code> của Ola Hallengren là chuẩn thực tế trong cộng đồng; tham số quan trọng nhất cho production là <code>@TimeLimit</code>, để job bảo trì không tràn vào giờ làm việc.</p>
+<h2 id="10-kiem-toan-bo-index-hien-co">10. Kiểm toán bộ index hiện có</h2>
+<pre class="highlight"><code class="language-sql">-- Index ít được đọc nhưng vẫn tốn chi phí ghi
+SELECT OBJECT_NAME(i.object_id) AS TableName, i.name AS IndexName,
+       ISNULL(u.user_seeks, 0) + ISNULL(u.user_scans, 0) + ISNULL(u.user_lookups, 0) AS Reads,
+       ISNULL(u.user_updates, 0) AS Writes,
+       ps.used_page_count * 8 / 1024 AS SizeMB
+FROM sys.indexes i
+LEFT JOIN sys.dm_db_index_usage_stats u ON i.object_id = u.object_id AND i.index_id = u.index_id AND u.database_id = DB_ID()
+LEFT JOIN sys.dm_db_partition_stats ps ON i.object_id = ps.object_id AND i.index_id = ps.index_id
+WHERE OBJECTPROPERTY(i.object_id, 'IsUserTable') = 1
+  AND i.type_desc = 'NONCLUSTERED' AND i.is_primary_key = 0 AND i.is_unique_constraint = 0
+ORDER BY Writes - Reads DESC;</code></pre>
+<p>Quy trình xóa index an toàn, vì <code>Reads = 0</code> có thể chỉ là "chưa tới kỳ báo cáo cuối tháng":</p>
+<ol>
+<li>Thu số liệu sử dụng <strong>liên tục ít nhất một chu kỳ nghiệp vụ</strong> (thường một tháng), lưu ra bảng vì DMV mất khi restart.</li>
+<li>Kiểm tra index không dùng để thực thi unique hay khóa ngoại.</li>
+<li><code>ALTER INDEX ... DISABLE</code> trước (giữ định nghĩa), thay vì <code>DROP</code> ngay; có sự cố thì <code>REBUILD</code> để bật lại.</li>
+<li><code>DROP</code> sau một chu kỳ nữa không có vấn đề.</li>
+</ol>
+<p><span id="11-trade-offs"></span></p>
+<h2 id="11-trade-off">11. Trade-off</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Được</th>
+<th>Mất</th>
+<th>Cách chọn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thêm index</td>
+<td>Query đích nhanh hơn nhiều</td>
+<td>Ghi chậm hơn, tốn RAM và đĩa</td>
+<td>Đo <code>logical reads</code> trước sau; ưu tiên đường đi quan trọng</td>
+</tr>
+<tr>
+<td><code>INCLUDE</code> nhiều cột</td>
+<td>Khử key lookup</td>
+<td>Tầng lá to ra</td>
+<td>Chỉ include cột query thật sự trả về</td>
+</tr>
+<tr>
+<td>Filtered index</td>
+<td>Rất nhỏ, ước lượng tốt</td>
+<td>Không dùng được với tham số (L9)</td>
+<td>Điều kiện cứng trong SQL; unique bỏ qua NULL</td>
+</tr>
+<tr>
+<td>Columnstore</td>
+<td>Phân tích nhanh hơn nhiều lần</td>
+<td>Ghi từng dòng chậm, tra một dòng kém</td>
+<td>Bảng phân tích, hoặc NCCI cho báo cáo</td>
+</tr>
+<tr>
+<td>Clustered theo GUID ngẫu nhiên</td>
+<td>Khóa toàn cục</td>
+<td>Page split, index phình</td>
+<td><code>NEWSEQUENTIALID()</code> hoặc clustered theo IDENTITY riêng</td>
+</tr>
+<tr>
+<td>FILLFACTOR thấp</td>
+<td>Ít page split</td>
+<td>Nhiều page, nhiều RAM</td>
+<td>Chỉ cho index bị chèn hoặc sửa ở giữa</td>
+</tr>
+<tr>
+<td>Rebuild định kỳ</td>
+<td>Mật độ page tốt, thống kê mới</td>
+<td>Log lớn, cửa sổ bảo trì dài</td>
+<td>Ưu tiên cập nhật thống kê; rebuild khi đo được lợi ích</td>
+</tr>
+</tbody>
+</table>
+<p><span id="12-real-world-quy-trinh-tuning-mot-query-cham"></span></p>
+<h2 id="12-quy-trinh-tuning-mot-query-cham">12. Quy trình tuning một query chậm</h2>
+<pre class="highlight"><code class="language-text">1. Lấy bằng chứng: Query Store hoặc sys.dm_exec_query_stats, query nào tốn nhất
+2. Lấy plan thực tế + SET STATISTICS IO, TIME ON; ghi logical reads, CPU làm mốc
+3. Tìm điểm ước lượng lệch ĐẦU TIÊN (từ phải sang): thống kê cũ? biến cục bộ? biểu thức? khóa tăng dần?
+4. Tìm operator đắt nhất theo số dòng thực tế × số lần thực thi:
+   Key lookup nhiều → INCLUDE · Sort → index đúng thứ tự · Scan mà cần ít dòng → index seek được · Spill → ước lượng
+5. Xem cảnh báo: chuyển kiểu ngầm, unmatched indexes
+6. Sửa MỘT thứ, đo lại bằng đúng chỉ số bước 2
+7. Kiểm tra tác động phụ: index mới làm ghi chậm bao nhiêu, có trùng index cũ không</code></pre>
+<h2 id="13-tu-giai-thich-theo-feynman">13. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Bảng 2 triệu dòng, seek theo khóa chính đọc 3 page. Không chạy query, dự đoán seek trên bảng 2 tỷ dòng đọc bao nhiêu page.</li>
+<li>Query trả 50.000 dòng; có index trên cột lọc nhưng plan lại quét cả bảng. Optimizer sai hay đúng? Dùng phép tính.</li>
+<li>Filtered index chạy tốt khi thử trong SSMS với literal, nhưng ứng dụng Java gọi thì quét cả bảng. Vì sao?</li>
+<li>Cột <code>Code VARCHAR(20)</code> có index. Hai server cùng ứng dụng Java, một server seek, server kia scan. Nêu một nguyên nhân có thể và cách kiểm.</li>
+<li>Bảng log, query "1 giờ gần nhất" ước lượng 1 dòng, thực tế 50.000 dòng. Nêu hai cách chữa.</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §1 và <a href="#doc-architecture--41-page-8-kib-on-vi-oc-ghi-du-lieu">Architecture §4.1</a> · câu 2 → §4.1 · câu 3 → §4.2 · câu 4 → §7.4 · câu 5 → §8.2, §8.3.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 2, thêm <code>INCLUDE</code> đủ cột trả về: optimizer còn chọn quét bảng không, và số page dự đoán là bao nhiêu?</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Khoảng <strong>4–5 page</strong>. Mỗi page trung gian chứa khoảng 470 mục (lab: 9.434 page lá / 20 page tầng giữa). 2 tỷ dòng với khoảng 212 dòng mỗi page lá là khoảng 9,4 triệu page lá; 9,4 triệu / 470 ≈ 20.000 page tầng 1; / 470 ≈ 43 page tầng 2; rồi một page gốc. Tổng 4 tầng, seek đọc 4 page. Dữ liệu tăng 1.000 lần, seek chỉ đọc thêm 1 page: đó là sức mạnh của B-tree.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Thường là <strong>đúng</strong>. Seek + key lookup cho 50.000 dòng tốn khoảng 50.000 × 3–4 = 150.000–200.000 page đọc (ngẫu nhiên). Quét cả bảng 2 triệu dòng chỉ khoảng 9.500 page (tuần tự, có read-ahead). Chữa bằng cách làm index <strong>covering</strong> (<code>INCLUDE</code> các cột trả về) để bỏ key lookup, chứ không phải ép dùng index.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Trong SSMS bạn viết literal <code>WHERE Status = 'PENDING'</code>, khớp với bộ lọc của index. Ứng dụng Java dùng <code>PreparedStatement</code>, gửi <code>WHERE Status = @P0</code>. Plan có tham số phải đúng cho mọi giá trị, kể cả giá trị ngoài bộ lọc, nên optimizer không dùng filtered index (lab L9: 10 page so với 8.238 page). Cách chữa: viết điều kiện lọc cứng trong SQL của ứng dụng, thêm <code>OPTION (RECOMPILE)</code>, hoặc bỏ bộ lọc khỏi index.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p><strong>Collation khác nhau.</strong> Driver JDBC mặc định gửi chuỗi dạng <code>NVARCHAR</code>. Trên database dùng SQL collation (ví dụ <code>SQL_Latin1_General_CP1_CI_AS</code>), so sánh <code>VARCHAR</code> với <code>NVARCHAR</code> làm mất seek; trên Windows collation (<code>Latin1_General_CI_AS</code>) thì vẫn seek (lab L6: 1.387 so với 3 page). Kiểm: <code>SELECT collation_name FROM sys.databases</code> trên cả hai, và tìm <code>CONVERT_IMPLICIT</code> trong plan. Chữa: gửi tham số đúng kiểu <code>VARCHAR</code> từ ứng dụng.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Đây là bài toán khóa tăng dần: dữ liệu mới nằm ngoài bước cuối của histogram, và thống kê chưa được cập nhật (lab L8, compat 110: ước lượng 1 dòng, thực tế 50.000). Cách 1: <strong>cập nhật thống kê kịp thời</strong> cho bảng đó (job riêng sau mỗi đợt nạp, hoặc trước các báo cáo theo giờ). Cách 2: nâng compat level lên 130 trở lên để dùng <strong>ngưỡng tự cập nhật động</strong> (bảng 1 triệu dòng: khoảng 31.623 thay đổi thay vì 200.500), theo quy trình nâng an toàn. Cách 3: partition theo thời gian để thống kê của phần mới nhỏ và mới. Lab L8 tách được hai phần: chỉ riêng CE 160 (thống kê không đổi) ước lượng 15.000 thay vì 1; ngưỡng động làm thống kê tự lấy mẫu lại (ước lượng 20.141). Cả hai vẫn thấp hơn 50.000, nên nâng compat giúp giảm mức độ nhưng không thay cho việc cập nhật thống kê sau mỗi đợt nạp.</p>
+</details>
+<h2 id="14-thu-tren-may-cua-ban">14. Thử trên máy của bạn</h2>
+<p>Các số đo trong bài lấy từ <code>docs/sqlserver/labs/run_lab.py</code> (thí nghiệm L1, L6, L8, L9). Chạy lại trên máy có Docker:</p>
+<pre class="highlight"><code class="language-bash">python docs/sqlserver/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only L1,L6,L8,L9</code></pre>
+<p>Số đo L8 ở mục 8.3 lấy từ các lần chạy <code>artifacts/runs/t02-lab-2026-12-24-r9</code> và <code>-r11</code> (có biến thể <code>AUTO_UPDATE_STATISTICS OFF</code>, ghi <code>last_updated</code>, <code>rows</code> và <code>rows_sampled</code> trước, sau query). L6 và L9 được chạy lại ở r11 và r12 với cùng số đọc; từ r12, runner tự xác nhận filtered index có được dùng hay không bằng toán tử đọc trong plan, không tính danh sách <code>UnmatchedIndexes</code>.</p>
+<p>Runner tạo container mới, không mở cổng, sinh mật khẩu ngẫu nhiên không lưu ra ngoài, và ghi <code>result.json</code>. Số page và số dòng sẽ giống; thời gian thì tùy máy.</p>
+<p><span id="13-ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="15-hoc-tiep">15. Học tiếp</h2>
+<ul>
+<li><a href="#doc-transactions">Transactions</a>: index ảnh hưởng tới lock và blocking.</li>
+<li><a href="#doc-query-optimization">Query optimization</a>: parameter sniffing, Query Store, IQP.</li>
+<li><a href="#doc-partitioning">Partitioning</a>: aligned index, loại partition, SWITCH.</li>
+<li><a href="#doc-monitoring-troubleshooting">Monitoring</a>: thu số liệu sử dụng index trước khi xóa.</li>
+</ul>

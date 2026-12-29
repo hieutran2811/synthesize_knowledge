@@ -1,0 +1,335 @@
+<h1 id="java-memory-model-jmm">Java Memory Model (JMM)</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-runtime-data-areas">Runtime Data Areas</a>, <a href="#doc-jit-compiler">JIT</a> · Học tiếp: <a href="#doc-concurrency">Concurrency</a>, <a href="#doc-concurrency-advanced">Concurrency nâng cao</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người viết code nhiều thread và từng gặp lỗi "chạy trên máy dev thì đúng, lên production thỉnh thoảng sai", hoặc muốn biết chính xác khi nào cần <code>volatile</code>, <code>synchronized</code>, <code>Atomic*</code>.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Giải thích quan hệ <em>happens-before</em> bằng lời của mình, và kể các quy tắc tạo ra nó.</li>
+<li>Chỉ ra trong một đoạn code đâu là <em>data race</em>, và chọn công cụ sửa: <code>volatile</code>, khóa, atomic hay công bố an toàn.</li>
+<li>Phân biệt hai lỗi khác nhau: <strong>không thấy</strong> giá trị mới (visibility) và <strong>mất cập nhật</strong> (atomicity).</li>
+</ol>
+<p>Đặc tả: <a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html" target="_blank" rel="noopener">JLS SE 21 chương 17</a>. Mô hình này có từ Java 5 (JSR-133) và không đổi tới Java 21, nên bài áp dụng cho cả Java 11. Số đo lấy từ lab <strong>J2</strong> (<code>docs/java/labs/java/JmmLab.java</code>).</p>
+<p><span id="what-java-memory-model-la-gi"></span></p>
+<h2 id="1-van-e-mot-thread-ghi-thread-khac-co-thay-khong">1. Vấn đề: một thread ghi, thread khác có thấy không?</h2>
+<p>Đoạn code này trông vô hại:</p>
+<pre class="highlight"><code class="language-java">static boolean stop;          // KHÔNG volatile
+
+// thread A
+while (!stop) { count++; }
+
+// thread B, 500 ms sau
+stop = true;</code></pre>
+<p><strong>Lab J2,</strong> JDK 21, 2 CPU: thread B gán <code>stop = true</code>, chờ 3 giây, thread A <strong>vẫn chạy</strong>. Lặp ba lần, cả ba lần đều vậy. Cùng đoạn code chạy với <code>-Xint</code> (chỉ thông dịch, không JIT): A dừng ngay. Thêm <code>volatile</code> vào <code>stop</code>: A dừng ngay.</p>
+<p>Vì sao? Không có quy tắc nào buộc lần đọc <code>stop</code> của A phải thấy lần ghi của B. C2 thấy vòng lặp không tự ghi <code>stop</code>, nên được phép <strong>đọc <code>stop</code> một lần rồi lặp mãi</strong> (<a href="#doc-jit-compiler--33-cac-toi-uu-khac">JIT §3.3</a>). Đó không phải lỗi của JIT: đặc tả cho phép.</p>
+<p><span id="how-reordering-compiler-cpu"></span>
+<span id="memory-barriers-fences"></span>
+<span id="why-tai-sao-jmm-phuc-tap"></span></p>
+<h3 id="11-vi-sao-ngon-ngu-cho-phep-ieu-o">1.1 Vì sao ngôn ngữ cho phép điều đó</h3>
+<p>Để chạy nhanh, cả trình biên dịch lẫn CPU đều sắp xếp lại và cache các thao tác bộ nhớ: giữ giá trị trong thanh ghi, ghi vào store buffer rồi mới đẩy ra bộ nhớ chung, đảo thứ tự hai lệnh không phụ thuộc nhau. Trong <strong>một</strong> thread, kết quả luôn như thể chạy đúng thứ tự (<em>as-if-serial</em>). Nhưng thread khác có thể thấy các thao tác đó theo thứ tự khác, hoặc không thấy.</p>
+<p>JMM là hợp đồng nói: <strong>chỉ khi có quan hệ happens-before</strong> thì một lần ghi mới chắc chắn được một lần đọc nhìn thấy. Cài đặt bên dưới (memory barrier, fence của CPU) là việc của JVM; người viết Java chỉ cần nghĩ bằng happens-before.</p>
+<p><span id="how-happens-before-hb-relationship"></span>
+<span id="happens-before-rules-jsr-133"></span></p>
+<h2 id="2-happens-before-inh-nghia-va-cac-quy-tac">2. Happens-before: định nghĩa và các quy tắc</h2>
+<p><strong>A happens-before B</strong> nghĩa là: mọi thứ A đã ghi đều được B nhìn thấy, và A được coi như xảy ra trước B. Các quy tắc (<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.4.5" target="_blank" rel="noopener">JLS §17.4.5</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Quy tắc</th>
+<th>Ví dụ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Thứ tự chương trình:</strong> trong một thread, lệnh trước happens-before lệnh sau</td>
+<td><code>x = 1; y = x;</code></td>
+</tr>
+<tr>
+<td><strong>Khóa:</strong> unlock một monitor happens-before mọi lần lock <strong>cùng monitor</strong> đó về sau</td>
+<td>Thoát <code>synchronized (o)</code> rồi thread khác vào <code>synchronized (o)</code></td>
+</tr>
+<tr>
+<td><strong>volatile:</strong> ghi một biến volatile happens-before mọi lần đọc <strong>cùng biến</strong> đó về sau</td>
+<td><code>stop = true</code> (volatile) rồi <code>while (!stop)</code></td>
+</tr>
+<tr>
+<td><strong>Khởi động thread:</strong> <code>t.start()</code> happens-before mọi việc trong <code>t</code></td>
+<td>Dữ liệu chuẩn bị trước <code>start()</code> được thread mới thấy</td>
+</tr>
+<tr>
+<td><strong>Kết thúc thread:</strong> mọi việc trong <code>t</code> happens-before <code>t.join()</code> trả về ở thread khác</td>
+<td>Đọc kết quả sau <code>join()</code></td>
+</tr>
+<tr>
+<td><strong>Bắc cầu:</strong> A hb B và B hb C thì A hb C</td>
+<td>Ghi dữ liệu, rồi ghi cờ volatile; bên kia đọc cờ, rồi đọc dữ liệu</td>
+</tr>
+</tbody>
+</table>
+<p>Thư viện <code>java.util.concurrent</code> xây trên các quy tắc này và ghi rõ trong javadoc: ví dụ đưa object vào <code>BlockingQueue</code> happens-before lấy nó ra ở thread khác (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/package-summary.html" target="_blank" rel="noopener">package <code>java.util.concurrent</code></a>).</p>
+<p><strong>Data race:</strong> hai thread truy cập cùng một biến, ít nhất một bên ghi, và <strong>không có</strong> happens-before giữa chúng. Chương trình có data race có thể thấy giá trị cũ, thấy thứ tự lạ, hay như lab J2, không bao giờ thấy.</p>
+<p>Quy tắc bắc cầu là cách dùng thực tế nhất:</p>
+<pre class="highlight"><code class="language-java">int data;                 // thường
+volatile boolean ready;   // volatile
+
+// thread A                         // thread B
+data = 42;            // (1)        if (ready) {          // (3)
+ready = true;         // (2)            use(data);       // (4) chắc chắn thấy 42
+                                    }</code></pre>
+<p>(1) hb (2) theo thứ tự chương trình; (2) hb (3) theo quy tắc volatile; (3) hb (4) theo thứ tự chương trình. Bắc cầu: (1) hb (4). Biến <code>data</code> không cần volatile.</p>
+<p><span id="how-visibility-problem"></span>
+<span id="how-volatile"></span>
+<span id="1-safe-flag-voi-volatile"></span>
+<span id="khi-nao-volatile-u"></span></p>
+<h2 id="3-volatile-u-cho-co-khong-u-cho-em">3. <code>volatile</code>: đủ cho cờ, không đủ cho đếm</h2>
+<p><code>volatile</code> cho hai thứ: mọi lần đọc thấy lần ghi gần nhất, và các lần ghi trước nó (trong cùng thread) được nhìn thấy cùng với nó như ví dụ trên. Nó <strong>không</strong> biến một chuỗi thao tác thành nguyên tử.</p>
+<p><span id="volatile-khong-am-bao-atomicity"></span></p>
+<p><strong>Lab J2,</strong> 4 thread, mỗi thread tăng biến chung 1.000.000 lần (kỳ vọng 4.000.000):</p>
+<table>
+<thead>
+<tr>
+<th>Cách tăng</th>
+<th>Lần 1</th>
+<th>Lần 2</th>
+<th>Lần 3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>counter++</code> trên <code>int</code> thường</td>
+<td>3.988.993</td>
+<td>3.986.922</td>
+<td>3.993.112</td>
+</tr>
+<tr>
+<td>Trong method <code>synchronized</code></td>
+<td>4.000.000</td>
+<td>4.000.000</td>
+<td>4.000.000</td>
+</tr>
+<tr>
+<td><code>AtomicInteger.incrementAndGet()</code></td>
+<td>4.000.000</td>
+<td>4.000.000</td>
+<td>4.000.000</td>
+</tr>
+</tbody>
+</table>
+<p><code>counter++</code> là ba bước: đọc, cộng, ghi. Hai thread cùng đọc 100, cùng ghi 101: mất một lần tăng. Lab mất khoảng 7.000–13.000 lần mỗi lượt. Đánh dấu <code>volatile</code> cũng không cứu được: mỗi bước thấy giá trị mới nhất, nhưng khoảng giữa đọc và ghi vẫn hở.</p>
+<table>
+<thead>
+<tr>
+<th>Cần</th>
+<th>Dùng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một cờ do một thread ghi, nhiều thread đọc</td>
+<td><code>volatile boolean</code></td>
+</tr>
+<tr>
+<td>Đếm, cộng dồn từ nhiều thread</td>
+<td><code>AtomicLong</code>, hoặc <code>LongAdder</code> khi rất nhiều thread cùng tăng</td>
+</tr>
+<tr>
+<td>Đọc rồi ghi phụ thuộc giá trị cũ, nhiều biến cùng lúc</td>
+<td>Khóa (<code>synchronized</code>, <code>ReentrantLock</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><span id="how-synchronized-monitor-lock"></span></p>
+<h2 id="4-synchronized-loai-tru-lan-nhau-va-nhin-thay">4. <code>synchronized</code>: loại trừ lẫn nhau và nhìn thấy</h2>
+<p>Một khối <code>synchronized (o)</code> cho hai bảo đảm cùng lúc: chỉ một thread ở trong khối tại một thời điểm, và mọi thứ thread trước làm trong khối được thread sau nhìn thấy khi vào khối (quy tắc khóa ở §2). <strong>Cả hai phía phải khóa cùng một object.</strong> Ghi trong <code>synchronized</code> nhưng đọc ở ngoài thì phía đọc không có bảo đảm gì.</p>
+<p><span id="how-safe-publication"></span>
+<span id="5-cach-safe-publication"></span>
+<span id="2-publication-voi-atomicreference"></span></p>
+<h2 id="5-cong-bo-an-toan-mot-object">5. Công bố an toàn một object</h2>
+<p>"Công bố" là làm cho thread khác lấy được tham chiếu tới một object. Nếu công bố không có happens-before, thread kia có thể thấy tham chiếu <strong>nhưng thấy field còn giá trị mặc định</strong>, vì việc gán field và việc gán tham chiếu có thể bị đảo thứ tự.</p>
+<p>Năm cách công bố an toàn:</p>
+<ol>
+<li>Khởi tạo trong khối static (<code>static final Config CONFIG = load();</code>): JVM bảo đảm khởi tạo class an toàn với thread.</li>
+<li>Lưu vào field <code>volatile</code> hoặc <code>AtomicReference</code>.</li>
+<li>Lưu vào field <code>final</code> của một object được công bố đúng (§6).</li>
+<li>Lưu vào field được khóa bảo vệ, đọc cũng trong khóa đó.</li>
+<li>Đưa qua một collection an toàn với thread (<code>ConcurrentHashMap</code>, <code>BlockingQueue</code>).</li>
+</ol>
+<p><span id="how-double-checked-locking-dcl"></span></p>
+<h3 id="51-double-checked-locking-vi-sao-can-volatile">5.1 Double-checked locking: vì sao cần <code>volatile</code></h3>
+<pre class="highlight"><code class="language-java">private static volatile Service instance;     // bỏ volatile là sai
+static Service get() {
+    Service s = instance;
+    if (s == null) {
+        synchronized (Service.class) {
+            s = instance;
+            if (s == null) instance = s = new Service();
+        }
+    }
+    return s;
+}</code></pre>
+<p>Không có <code>volatile</code>, lần đọc <code>instance</code> đầu tiên (ngoài khóa) không có happens-before với lần ghi: thread khác có thể thấy <code>instance != null</code> nhưng các field bên trong <code>Service</code> chưa được gán. Đơn giản hơn: dùng holder class (<code>static class Holder { static final Service I = new Service(); }</code>) và để cơ chế khởi tạo class lo phần đồng bộ.</p>
+<p><span id="how-final-fields"></span></p>
+<h2 id="6-field-final">6. Field <code>final</code></h2>
+<p>JLS có quy tắc riêng cho field <code>final</code> (<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.5" target="_blank" rel="noopener">JLS §17.5</a>): nếu constructor không làm lộ <code>this</code> ra ngoài, thì mọi thread thấy tham chiếu tới object sẽ thấy field <code>final</code> <strong>đã được gán</strong>, kể cả khi tham chiếu được công bố qua data race. Đây là lý do object bất biến (mọi field <code>final</code>, như <code>String</code> hay record) dùng chung giữa các thread được mà không cần khóa.</p>
+<p><strong>Dễ nhầm:</strong> bảo đảm chỉ áp cho chính field <code>final</code>. <code>final List&lt;String&gt; items</code> bảo đảm thấy đúng tham chiếu tới list, không bảo đảm thấy các phần tử được thêm vào list sau đó.</p>
+<p><span id="how-varhandle-java-9"></span></p>
+<h2 id="7-varhandle-kiem-soat-min-hon">7. VarHandle: kiểm soát mịn hơn</h2>
+<p><code>VarHandle</code> (Java 9+) cho thao tác nguyên tử và các mức thứ tự nhẹ hơn <code>volatile</code> trên field hay phần tử mảng: <code>compareAndSet</code>, <code>getAcquire</code>/<code>setRelease</code>, <code>getOpaque</code> (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/invoke/VarHandle.html" target="_blank" rel="noopener"><code>VarHandle</code></a>). Đây là công cụ để viết cấu trúc dữ liệu không khóa; mã ứng dụng hầu như không cần, <code>Atomic*</code> và <code>java.util.concurrent</code> đã bọc sẵn.</p>
+<p><span id="components-concurrency-primitives-va-jmm"></span></p>
+<h2 id="8-bang-tra-cong-cu-nao-cho-bao-am-gi">8. Bảng tra: công cụ nào cho bảo đảm gì</h2>
+<table>
+<thead>
+<tr>
+<th>Công cụ</th>
+<th>Nhìn thấy</th>
+<th>Nguyên tử</th>
+<th>Loại trừ lẫn nhau</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Biến thường</td>
+<td>Không</td>
+<td>Đọc/ghi đơn lẻ (trừ <code>long</code>/<code>double</code> không volatile)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td><code>volatile</code></td>
+<td>Có</td>
+<td>Đọc/ghi đơn lẻ</td>
+<td>Không</td>
+</tr>
+<tr>
+<td><code>Atomic*</code></td>
+<td>Có</td>
+<td>Thao tác đọc-sửa-ghi của chính nó</td>
+<td>Không</td>
+</tr>
+<tr>
+<td><code>synchronized</code>, <code>Lock</code></td>
+<td>Có (cùng khóa)</td>
+<td>Cả khối</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Field <code>final</code> (constructor không lộ <code>this</code>)</td>
+<td>Có, cho chính field</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>Ghi chú hàng đầu: <a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html#jls-17.7" target="_blank" rel="noopener">JLS §17.7</a> cho phép ghi một <code>long</code> hoặc <code>double</code> không volatile thành hai nửa 32-bit; HotSpot 64-bit không làm vậy trong thực tế, nhưng đặc tả không bảo đảm.</p>
+<p><span id="trade-offs"></span></p>
+<h2 id="9-vi-sao-thiet-ke-nhu-vay">9. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do được công bố</th>
+<th>Suy luận của tác giả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không bảo đảm nhìn thấy nếu không có happens-before</td>
+<td>JLS 17.4: cho phép trình biên dịch và CPU tối ưu</td>
+<td>Code đơn luồng chạy nhanh như ngôn ngữ biên dịch; cái giá dồn lên người viết code đa luồng</td>
+</tr>
+<tr>
+<td>Quy tắc nằm ở mức ngôn ngữ, không theo CPU</td>
+<td>JLS: mô hình độc lập phần cứng</td>
+<td>Code đúng theo JMM chạy đúng trên x86 lẫn ARM; code "may mắn đúng" trên x86 có thể sai trên ARM</td>
+</tr>
+<tr>
+<td>Quy tắc riêng cho <code>final</code></td>
+<td>JLS 17.5</td>
+<td>Object bất biến dùng chung an toàn mà không cần khóa</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10-bang-chan-oan">10. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thread không dừng khi đã gán cờ</td>
+<td>Cờ không <code>volatile</code> (lab J2)</td>
+<td><code>volatile</code> hoặc <code>AtomicBoolean</code></td>
+</tr>
+<tr>
+<td>Bộ đếm hụt dưới tải</td>
+<td><code>++</code> không nguyên tử (lab J2)</td>
+<td><code>AtomicLong</code>, <code>LongAdder</code></td>
+</tr>
+<tr>
+<td><code>NullPointerException</code> hoặc giá trị 0 lạ trong object vừa tạo</td>
+<td>Công bố không an toàn</td>
+<td>Một trong năm cách ở §5</td>
+</tr>
+<tr>
+<td>Lỗi chỉ xuất hiện trên máy nhiều nhân, ARM, hay sau JIT</td>
+<td>Data race</td>
+<td>Tìm biến dùng chung không có happens-before</td>
+</tr>
+<tr>
+<td>Thêm log thì lỗi biến mất</td>
+<td>Log đi qua khóa và làm chậm, vô tình tạo happens-before</td>
+<td>Đừng tin lần chạy "không lỗi"</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world-usage-production"></span>
+<span id="3-custom-readwrite-lock-pattern"></span>
+<span id="4-testing-concurrency-tricky"></span></p>
+<h2 id="11-kiem-thu-code-a-luong">11. Kiểm thử code đa luồng</h2>
+<p>Test thông thường rất khó bắt data race: lỗi phụ thuộc thời điểm, số nhân, và việc JIT đã chạy chưa (lab J2 chỉ thấy lỗi khi có JIT). Công cụ của OpenJDK cho việc này là <a href="https://openjdk.org/projects/code-tools/jcstress/" target="_blank" rel="noopener">jcstress</a>: chạy một đoạn code trên nhiều thread hàng triệu lần và liệt kê mọi kết quả quan sát được. Trong thực tế: ưu tiên dùng cấu trúc có sẵn của <code>java.util.concurrent</code> thay vì tự tổng hợp khóa, giữ dữ liệu dùng chung ở dạng bất biến, và review mọi field được nhiều thread chạm tới.</p>
+<div class="admonition note">
+<p class="admonition-title">Java 11 khác gì</p>
+<p>Không khác: JMM giữ nguyên từ Java 5. Java 21 thêm virtual thread, nhưng chúng tuân cùng các quy tắc happens-before như platform thread.</p>
+</div>
+<h2 id="12-tu-giai-thich-theo-feynman">12. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Vì sao vòng <code>while (!stop)</code> ở §1 dừng được khi chạy <code>-Xint</code> nhưng không dừng khi có JIT? Kết luận gì về việc "test trên máy dev chạy đúng"?</li>
+<li>Đánh dấu <code>counter</code> là <code>volatile</code> có làm bộ đếm 4 thread ra đúng 4.000.000 không?</li>
+<li>Trong ví dụ <code>data</code>/<code>ready</code> ở §2, nếu đảo thứ tự hai lệnh của thread A (ghi <code>ready</code> trước, <code>data</code> sau) thì B có chắc thấy 42 không?</li>
+<li>Vì sao double-checked locking thiếu <code>volatile</code> có thể trả về object "chưa khởi tạo xong"?</li>
+<li>Một record <code>Money(long amount, String currency)</code> được đưa sang thread khác qua một field thường (không volatile). Thread kia có thể thấy <code>currency == null</code> không?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §1 · câu 2 → §3 · câu 3 → §2 · câu 4 → §5.1 · câu 5 → §6.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Không có happens-before giữa lần ghi và các lần đọc, nên JVM được phép không cho A thấy giá trị mới. Trình thông dịch đọc lại biến mỗi vòng nên tình cờ thấy; C2 đọc một lần rồi lặp mãi. Kết luận: một lần chạy đúng không chứng minh code đúng. Tính đúng phải lập luận bằng happens-before.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p><strong>Không.</strong> <code>volatile</code> bảo đảm mỗi lần đọc thấy giá trị mới nhất, nhưng <code>counter++</code> vẫn là đọc, cộng, ghi rời nhau; hai thread vẫn có thể ghi đè nhau. Dùng <code>AtomicInteger</code>/<code>LongAdder</code> hoặc khóa (lab J2: cả hai cho đúng 4.000.000).</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p><strong>Không.</strong> Khi đó lần ghi <code>data</code> nằm <strong>sau</strong> lần ghi volatile, nên không còn chuỗi happens-before từ lần ghi <code>data</code> tới lần đọc của B. B có thể thấy <code>ready == true</code> mà <code>data</code> vẫn 0. Quy tắc: ghi dữ liệu trước, ghi cờ volatile sau cùng.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Lệnh <code>instance = new Service()</code> gồm cấp phát, chạy constructor gán field, rồi gán tham chiếu. Không có <code>volatile</code>, việc gán tham chiếu có thể được thread khác thấy <strong>trước</strong> các lần gán field. Thread đó đọc <code>instance</code> ngoài khóa, thấy khác <code>null</code>, và dùng object có field còn giá trị mặc định.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p><strong>Không</strong>, nếu constructor không làm lộ <code>this</code>. Field của record là <code>final</code>, và quy tắc field <code>final</code> (JLS 17.5) bảo đảm thread nào thấy tham chiếu cũng thấy field đã gán. Nhưng thread kia có thể <strong>không thấy tham chiếu mới</strong> (vẫn thấy object cũ hoặc <code>null</code>), vì bản thân field chứa tham chiếu không volatile.</p>
+</details>
+<h2 id="13-thu-tren-may-cua-ban">13. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only J2</code></pre>
+<h2 id="14-hoc-tiep">14. Học tiếp</h2>
+<ul>
+<li><a href="#doc-concurrency">Concurrency</a>: thread, executor, các công cụ của <code>java.util.concurrent</code>.</li>
+<li><a href="#doc-concurrency-advanced">Concurrency nâng cao</a>: khóa, atomic, cấu trúc không khóa.</li>
+<li><a href="#doc-virtual-threads">Virtual threads</a>: cùng quy tắc, mô hình thread khác.</li>
+</ul>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>

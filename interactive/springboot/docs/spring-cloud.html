@@ -1,0 +1,404 @@
+<h1 id="spring-cloud-microservices-deep-dive">Spring Cloud &amp; Microservices (Deep Dive)</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">glossary</a> · Đọc trước: <a href="#doc-production">Spring Boot Production</a>, <span class="ext" title="Có trong repository: docs/java/core/networking_http.md">HTTP client trong Java</span> · Học tiếp: <a href="#doc-messaging">Spring Boot Messaging</a>, <span class="ext" title="Có trong repository: docs/java/patterns/patterns_enterprise.md">Enterprise patterns</span> (saga, outbox, circuit breaker)</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người tách hệ thống thành nhiều service Spring Boot, hoặc đang bảo trì một hệ thống dùng Spring Cloud (Config Server, Eureka, OpenFeign, Gateway). Bài giải thích mỗi module giải quyết bài toán gì, mặc định nào gây bất ngờ, và khi nào Kubernetes đã làm sẵn việc đó. Người mới đọc mục 1–2. Người đã đi làm đọc mục 3 (refresh cấu hình không tới mọi bean), mục 4 (load balancer vẫn gửi request tới instance đã chết) và mục 9 (Spring Cloud hay Kubernetes).</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Chọn đúng release train Spring Cloud cho phiên bản Spring Boot đang dùng.</li>
+<li>Biết bean nào nhận giá trị mới sau khi refresh cấu hình và bean nào không, và viết cấu hình cho đúng.</li>
+<li>Quyết định dùng module Spring Cloud hay tính năng sẵn có của Kubernetes cho cấu hình, tìm service và cân bằng tải.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://spring.io/projects/spring-cloud" target="_blank" rel="noopener">Spring Cloud – release trains</a>, <a href="https://docs.spring.io/spring-cloud-commons/reference/spring-cloud-commons/common-abstractions.html" target="_blank" rel="noopener">Spring Cloud Commons – Common abstractions</a>, <a href="https://docs.spring.io/spring-cloud-commons/reference/spring-cloud-commons/application-context-services.html" target="_blank" rel="noopener">Application context services (refresh)</a>, <a href="https://docs.spring.io/spring-cloud-commons/reference/spring-cloud-commons/loadbalancer.html" target="_blank" rel="noopener">Spring Cloud LoadBalancer</a>, <a href="https://github.com/spring-cloud/spring-cloud-commons/blob/v5.1.1/spring-cloud-context/src/main/java/org/springframework/cloud/context/properties/ConfigurationPropertiesRebinder.java" target="_blank" rel="noopener">mã nguồn <code>ConfigurationPropertiesRebinder</code> 5.1.1</a>, <a href="https://docs.spring.io/spring-cloud-config/reference/" target="_blank" rel="noopener">Spring Cloud Config</a>, <a href="https://docs.spring.io/spring-cloud-netflix/reference/" target="_blank" rel="noopener">Spring Cloud Netflix (Eureka)</a>, <a href="https://docs.spring.io/spring-cloud-openfeign/reference/" target="_blank" rel="noopener">Spring Cloud OpenFeign</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/integration/rest-clients.html" target="_blank" rel="noopener">Spring Framework 7.1 – REST clients</a>, <a href="https://docs.spring.io/spring-cloud-circuitbreaker/reference/" target="_blank" rel="noopener">Spring Cloud CircuitBreaker</a>, <a href="https://docs.spring.io/spring-cloud-gateway/reference/" target="_blank" rel="noopener">Spring Cloud Gateway</a>, <a href="https://docs.spring.io/spring-cloud-stream/reference/" target="_blank" rel="noopener">Spring Cloud Stream</a>, <a href="https://docs.spring.io/spring-cloud-kubernetes/reference/" target="_blank" rel="noopener">Spring Cloud Kubernetes</a>. Số đo: lab B21 trong <span class="ext" title="Có trong repository: docs/springboot/labs/run_lab.py">run_lab.py</span> (project <code>labs/cloudapp</code>), lần chạy <code>t12-lab-2026-12-29-r8</code>; lab J41, J49 của topic Java.</p>
+<hr />
+<h2 id="1-tach-thanh-nhieu-service-thi-phat-sinh-bai-toan-gi">1. Tách thành nhiều service thì phát sinh bài toán gì</h2>
+<p>Một ứng dụng nguyên khối gọi method của chính nó. Tách thành 10 service thì mỗi lời gọi đó thành một request mạng, và xuất hiện những câu hỏi trước đây không có:</p>
+<table>
+<thead>
+<tr>
+<th>Bài toán</th>
+<th>Module Spring Cloud</th>
+<th>Kubernetes có sẵn gì</th>
+<th>Mục</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cấu hình cho 10 service, đổi lúc chạy</td>
+<td>Config Server, <code>@RefreshScope</code></td>
+<td>ConfigMap, Secret</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Service A tìm địa chỉ service B</td>
+<td>Eureka, Consul (discovery)</td>
+<td>DNS của Service</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Chia request cho nhiều instance của B</td>
+<td>Spring Cloud LoadBalancer</td>
+<td>kube-proxy, Service</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Gọi B gọn như gọi method</td>
+<td>OpenFeign (đã ngừng phát triển tính năng), HTTP Service Clients của Spring</td>
+<td></td>
+<td>5</td>
+</tr>
+<tr>
+<td>B chậm hay sập, A không được kéo theo</td>
+<td>Spring Cloud CircuitBreaker (Resilience4j)</td>
+<td>Service mesh (một phần)</td>
+<td>6</td>
+</tr>
+<tr>
+<td>Một cổng vào cho client bên ngoài</td>
+<td>Spring Cloud Gateway</td>
+<td>Ingress, Gateway API</td>
+<td>7</td>
+</tr>
+<tr>
+<td>Gửi sự kiện giữa các service</td>
+<td>Spring Cloud Stream</td>
+<td></td>
+<td>8</td>
+</tr>
+</tbody>
+</table>
+<p>Cột ba là lý do nhiều hệ thống chạy trên Kubernetes chỉ dùng một phần Spring Cloud. Mục 9 so sánh kỹ hơn.</p>
+<h2 id="2-release-train-phai-khop-spring-boot">2. Release train phải khớp Spring Boot</h2>
+<p>Spring Cloud phát hành theo <strong>release train</strong>: một BOM gom các module (Commons, Config, Gateway, LoadBalancer...) đã được kiểm với nhau, và chỉ chạy với một dải phiên bản Spring Boot. Theo start.spring.io và trang dự án Spring Cloud:</p>
+<table>
+<thead>
+<tr>
+<th>Spring Boot</th>
+<th>Release train</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4.2.x</td>
+<td><strong>2026.0.x</strong> (lab dùng 2026.0.1; các module bên trong là 5.1.x)</td>
+</tr>
+<tr>
+<td>4.0.x, 4.1.x</td>
+<td>2025.1.x (Oakwood)</td>
+</tr>
+<tr>
+<td>3.5.x</td>
+<td>2025.0.x (Northfields)</td>
+</tr>
+<tr>
+<td>3.4.x</td>
+<td>2024.0.x (Moorgate)</td>
+</tr>
+<tr>
+<td>2.6.x, 2.7.x</td>
+<td>2021.0.x (Jubilee)</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-xml">&lt;dependencyManagement&gt;
+  &lt;dependencies&gt;
+    &lt;dependency&gt;
+      &lt;groupId&gt;org.springframework.cloud&lt;/groupId&gt;
+      &lt;artifactId&gt;spring-cloud-dependencies&lt;/artifactId&gt;
+      &lt;version&gt;2026.0.1&lt;/version&gt;
+      &lt;type&gt;pom&lt;/type&gt;
+      &lt;scope&gt;import&lt;/scope&gt;
+    &lt;/dependency&gt;
+  &lt;/dependencies&gt;
+&lt;/dependencyManagement&gt;</code></pre>
+<p>Lệch phiên bản, Spring Cloud kiểm tra lúc khởi động và dừng ứng dụng với thông báo "Spring Boot [x] is not compatible with this Spring Cloud release train" (tài liệu Spring Cloud Commons). Có thể tắt kiểm tra bằng <code>spring.cloud.compatibility-verifier.enabled=false</code>, nhưng việc đó chỉ dời lỗi sang lúc chạy. Nâng Spring Boot thì nâng release train cùng lúc.</p>
+<h2 id="3-cau-hinh-luc-chay-refresh-khong-toi-moi-bean">3. Cấu hình lúc chạy: refresh không tới mọi bean</h2>
+<p><strong>Config Server</strong> là một service Spring Boot phục vụ cấu hình cho các service khác từ Git, Vault hay database; mỗi service đọc qua <code>spring.config.import=configserver:http://config:8888</code>. Đổi cấu hình rồi gọi <code>POST /actuator/refresh</code> trên service thì Spring Cloud đọc lại các nguồn cấu hình, so với giá trị cũ, và áp giá trị mới. Spring Cloud Bus phát lệnh refresh tới mọi instance qua broker.</p>
+<p>Câu hỏi quan trọng: <strong>bean nào thấy giá trị mới?</strong> Lab B21 đọc <code>app.greeting</code> từ một file import (<code>spring.config.import=optional:file:...</code>), đổi file từ <code>hello</code> thành <code>bonjour</code>, rồi gọi refresh:</p>
+<table>
+<thead>
+<tr>
+<th>Cách đọc cấu hình</th>
+<th>Sửa file, chưa refresh</th>
+<th>Sau <code>POST /actuator/refresh</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Environment.getProperty("app.greeting")</code></td>
+<td>hello</td>
+<td>bonjour</td>
+</tr>
+<tr>
+<td><code>@Value</code> trong bean singleton thường</td>
+<td>hello</td>
+<td><strong>hello</strong>: không đổi</td>
+</tr>
+<tr>
+<td><code>@Value</code> trong bean <code>@RefreshScope</code></td>
+<td>hello</td>
+<td>bonjour</td>
+</tr>
+<tr>
+<td><code>@ConfigurationProperties</code> kiểu JavaBean (có setter)</td>
+<td>hello</td>
+<td>bonjour</td>
+</tr>
+<tr>
+<td><code>@ConfigurationProperties</code> kiểu <strong>record</strong></td>
+<td>hello</td>
+<td><strong>hello</strong>: không đổi</td>
+</tr>
+</tbody>
+</table>
+<p>Endpoint refresh trả về danh sách khóa đã đổi: <code>["app.greeting"]</code>.</p>
+<p>Vì sao có hai dòng không đổi:</p>
+<ul>
+<li><code>@Value</code> được gán <strong>một lần</strong> khi bean được tạo. Bean singleton không bị tạo lại, nên giữ giá trị cũ. <code>@RefreshScope</code> bọc bean trong một proxy; refresh xóa bean thật phía sau, lần gọi kế tiếp tạo bean mới với giá trị mới.</li>
+<li>Với <code>@ConfigurationProperties</code>, Spring Cloud gọi <code>destroyBean</code> rồi <code>initializeBean</code> trên <strong>chính instance cũ</strong> (mã nguồn <code>ConfigurationPropertiesRebinder</code> 5.1.1), tức chạy lại bước gán thuộc tính. Bean JavaBean được gán lại qua setter. Record được tạo qua constructor và không có setter nào, nên không có gì để gán lại (suy luận từ mã nguồn; lab đo kết quả).</li>
+</ul>
+<p>Hệ quả thực tế: cấu hình cần đổi lúc chạy (ngưỡng, cờ tính năng) nên nằm trong <code>@ConfigurationProperties</code> kiểu JavaBean hoặc bean <code>@RefreshScope</code>; record hợp với cấu hình chỉ đọc lúc khởi động. Refresh cũng <strong>không</strong> tạo lại các thứ đã dựng sẵn từ cấu hình cũ: pool kết nối database, client HTTP đã cấu hình timeout. Đổi những thứ đó thì nên deploy lại.</p>
+<p><strong>Trên Kubernetes</strong>, ConfigMap và Secret thường thay Config Server: mount thành file hoặc biến môi trường, đổi thì rollout lại pod. Cách này đơn giản và luôn nhất quán (mọi instance cùng phiên bản cấu hình); đổi lại, mỗi lần đổi là một lần khởi động lại.</p>
+<h2 id="4-tim-service-va-can-bang-tai-phia-client">4. Tìm service và cân bằng tải phía client</h2>
+<p>Với <strong>discovery</strong> (Eureka, Consul), mỗi instance tự đăng ký địa chỉ của mình với một registry, và client lấy danh sách instance từ registry. <strong>Spring Cloud LoadBalancer</strong> chạy ngay trong client: nó chọn một instance trong danh sách cho mỗi request. Đánh dấu một <code>RestClient.Builder</code> bằng <code>@LoadBalanced</code>, rồi gọi <code>http://backend/...</code>: tên <code>backend</code> được thay bằng địa chỉ của một instance.</p>
+<p>Lab B21: hai instance <code>A</code> và <code>B</code> khai báo tĩnh trong cấu hình (<code>spring.cloud.discovery.client.simple.instances.backend[n].uri</code>), 6 lời gọi qua <code>@LoadBalanced RestClient</code>, rồi dừng <code>B</code> và gọi thêm 6 lần:</p>
+<table>
+<thead>
+<tr>
+<th>Tình huống</th>
+<th>Kết quả 6 lời gọi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cả hai chạy</td>
+<td>A: 3, B: 3 (load balancer mặc định là <code>RoundRobinLoadBalancer</code>)</td>
+</tr>
+<tr>
+<td>B đã dừng</td>
+<td>A: 3, <strong>lỗi: 3</strong> (<code>ClosedChannelException</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Load balancer vẫn chia đều theo vòng tròn, kể cả cho instance đã chết, vì nó chỉ biết danh sách mà discovery đưa cho. Danh sách đó cập nhật khi nào phụ thuộc vào nguồn:</p>
+<ul>
+<li><strong>Danh sách tĩnh</strong> (như lab): không bao giờ tự cập nhật.</li>
+<li><strong>Eureka:</strong> instance gửi heartbeat định kỳ; registry chỉ xóa instance sau khi lỡ heartbeat một thời gian, và client còn giữ bản sao danh sách trong cache. Trong khoảng đó, request vẫn tới instance đã chết.</li>
+<li><strong>Cache của LoadBalancer:</strong> mặc định giữ danh sách 35 giây (tài liệu Spring Cloud LoadBalancer).</li>
+</ul>
+<p>Cách giảm lỗi: bật health check của LoadBalancer (<code>HealthCheckServiceInstanceListSupplier</code> kiểm định kỳ từng instance), thêm retry cho lời gọi idempotent, và để instance tự hủy đăng ký khi tắt (graceful shutdown, mục 6 bài <a href="#doc-production">Production</a>). Trên Kubernetes, gọi thẳng tên Service (<code>http://backend</code>) và để kube-proxy chia tải; Kubernetes gỡ pod không ready khỏi Service, nên không cần Eureka.</p>
+<h2 id="5-http-client-openfeign-va-http-service-clients">5. HTTP client: OpenFeign và HTTP Service Clients</h2>
+<p>OpenFeign cho phép khai báo client HTTP bằng interface có annotation, Spring tự sinh phần cài đặt. Từ release train 2022.0, Spring Cloud coi OpenFeign là <strong>feature-complete</strong>: chỉ sửa lỗi, không thêm tính năng, và khuyên chuyển sang <strong>HTTP Service Clients</strong> của Spring Framework. Đây là cùng ý tưởng (interface + <code>@HttpExchange</code>) nhưng chạy trên <code>RestClient</code> hay <code>WebClient</code>:</p>
+<pre class="highlight"><code class="language-java">@HttpExchange("/orders")
+interface OrderClient {
+    @GetExchange("/{id}")
+    Order get(@PathVariable String id);
+}
+// Spring Framework 7: khai báo nhóm bằng @ImportHttpServices(group = "orders", types = OrderClient.class) để có bean, hoặc dựng thủ công:
+OrderClient client = HttpServiceProxyFactory
+        .builderFor(RestClientAdapter.create(restClientBuilder.baseUrl("http://backend").build()))
+        .build().createClient(OrderClient.class);</code></pre>
+<p>Dù dùng loại nào, câu hỏi quan trọng nhất là <strong>timeout</strong>. Lab J41 của topic Java đo rằng <code>HttpClient</code> của JDK mặc định không có request timeout: một service chậm giữ thread của bạn vô hạn. Đặt connect timeout và read timeout cho mọi client gọi service khác (<span class="ext" title="Có trong repository: docs/java/core/networking_http.md">HTTP client trong Java</span>).</p>
+<h2 id="6-chiu-loi-circuit-breaker-retry-timeout">6. Chịu lỗi: circuit breaker, retry, timeout</h2>
+<p>Service B chậm thì thread của A chờ B, pool của A cạn, và A cũng chậm theo: lỗi lan ngược lên. <strong>Circuit breaker</strong> đếm lỗi của lời gọi tới B; tỉ lệ lỗi vượt ngưỡng thì "ngắt mạch" (OPEN), trả lỗi ngay không gọi B nữa, sau một lúc mới thử lại vài lời gọi (HALF_OPEN). Spring Cloud CircuitBreaker là lớp trừu tượng; bản cài đặt thường dùng là Resilience4j.</p>
+<p>Lab J49 của topic Java đo mặc định của Resilience4j 2.4.0, và những mặc định này áp dụng khi dùng qua Spring Cloud:</p>
+<table>
+<thead>
+<tr>
+<th>Mặc định</th>
+<th>Hệ quả (lab J49)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cần <strong>100</strong> lời gọi trong cửa sổ trước khi tính tỉ lệ lỗi</td>
+<td>10 lỗi liên tiếp vẫn để mạch <code>CLOSED</code>: service ít lưu lượng hầu như không bao giờ ngắt mạch</td>
+</tr>
+<tr>
+<td>Ngưỡng "chậm" 60 giây</td>
+<td>Lời gọi 30 giây vẫn được tính là nhanh</td>
+</tr>
+<tr>
+<td>Retry thử lại <strong>mọi</strong> exception, 3 lần</td>
+<td>Lỗi dữ liệu (không bao giờ thành công) cũng bị thử lại</td>
+</tr>
+</tbody>
+</table>
+<p>Đặt lại cả ba cho từng lời gọi: kích thước cửa sổ và số lời gọi tối thiểu theo lưu lượng thật, ngưỡng chậm bằng mức độ trễ chấp nhận được, retry chỉ cho lỗi tạm thời và chỉ cho lời gọi idempotent. Chi tiết ở bài <span class="ext" title="Có trong repository: docs/java/patterns/patterns_enterprise.md">Enterprise patterns</span>.</p>
+<h2 id="7-api-gateway">7. API Gateway</h2>
+<p>Client bên ngoài (app di động, trình duyệt) không nên biết 10 service nội bộ. <strong>Spring Cloud Gateway</strong> là một service đứng trước, định tuyến request theo đường dẫn, header hay host, và làm các việc chung: xác thực token, giới hạn tần suất, thêm header, retry, circuit breaker. Gateway có hai biến thể: <strong>Server WebFlux</strong> (reactive, chạy trên Netty) và <strong>Server Web MVC</strong> (servlet, hợp với nhóm quen Spring MVC và virtual thread). Trên Kubernetes, Ingress controller hay Gateway API làm được phần định tuyến; Spring Cloud Gateway đáng dùng khi logic ở cổng cần code Java (gộp response, quy tắc xác thực riêng).</p>
+<h2 id="8-su-kien-giua-cac-service-spring-cloud-stream">8. Sự kiện giữa các service: Spring Cloud Stream</h2>
+<p>Spring Cloud Stream cho bạn viết <code>Function&lt;Order, Invoice&gt;</code> hay <code>Consumer&lt;Order&gt;</code>, rồi gắn nó vào Kafka hay RabbitMQ bằng cấu hình (binder), không viết code của từng broker. Đổi broker thì đổi binder. Đổi lại, những thứ quyết định độ tin cậy (ack, retry, dead letter, outbox, consumer idempotent) vẫn phải hiểu ở tầng broker, và lớp trừu tượng có thể che chúng. Những điều này có số đo ở bài <a href="#doc-messaging">Spring Boot Messaging</a>.</p>
+<p><strong>Tracing</strong> giữa các service không cần Spring Cloud nữa: từ Spring Boot 3, Micrometer Tracing thay Spring Cloud Sleuth (bài <a href="#doc-production">Production</a> mục 5).</p>
+<h2 id="9-spring-cloud-kubernetes-hay-service-mesh">9. Spring Cloud, Kubernetes hay service mesh</h2>
+<table>
+<thead>
+<tr>
+<th>Việc</th>
+<th>Spring Cloud (trong ứng dụng)</th>
+<th>Kubernetes</th>
+<th>Service mesh (Istio, Linkerd)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cấu hình</td>
+<td>Config Server, refresh không khởi động lại</td>
+<td>ConfigMap/Secret, rollout lại</td>
+<td></td>
+</tr>
+<tr>
+<td>Tìm service</td>
+<td>Eureka, Consul</td>
+<td>DNS của Service</td>
+<td>Dựa trên Kubernetes</td>
+</tr>
+<tr>
+<td>Cân bằng tải</td>
+<td>Trong client, biết từng instance</td>
+<td>kube-proxy, ở tầng kết nối</td>
+<td>Sidecar, ở tầng request, nhiều thuật toán</td>
+</tr>
+<tr>
+<td>Retry, timeout, circuit breaker</td>
+<td>Code hoặc cấu hình Java, theo từng lời gọi</td>
+<td></td>
+<td>Cấu hình ngoài ứng dụng, mọi ngôn ngữ</td>
+</tr>
+<tr>
+<td>mTLS giữa service</td>
+<td>Tự cấu hình</td>
+<td></td>
+<td>Có sẵn</td>
+</tr>
+<tr>
+<td>Cái giá</td>
+<td>Chỉ cho Java/Spring; thêm service phải vận hành (Config Server, Eureka)</td>
+<td>Đã có nếu chạy Kubernetes</td>
+<td>Thêm sidecar mỗi pod, độ phức tạp vận hành cao</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Chọn nhanh:</strong> chạy trên Kubernetes thì dùng Service và ConfigMap của Kubernetes, giữ Resilience4j (hoặc mesh) cho chịu lỗi, và chỉ thêm Spring Cloud Gateway hay Config Server khi có nhu cầu cụ thể. Không chạy trên Kubernetes (VM, nhiều trung tâm dữ liệu) thì Eureka hay Consul cùng Config Server là bộ đầy đủ.</p>
+<h2 id="10-vi-sao-thiet-ke-nhu-vay">10. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do của người thiết kế</th>
+<th>Cái giá bạn trả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Release train ràng buộc dải Spring Boot</td>
+<td>Các module được kiểm cùng nhau trên một bản Boot</td>
+<td>Nâng Boot là nâng cả Spring Cloud</td>
+</tr>
+<tr>
+<td>Refresh chỉ tạo lại bean <code>@RefreshScope</code></td>
+<td>Tạo lại mọi bean là khởi động lại ứng dụng</td>
+<td><code>@Value</code> trong singleton và record giữ giá trị cũ</td>
+</tr>
+<tr>
+<td>Load balancer trong client</td>
+<td>Không cần thêm hop mạng, biết từng instance</td>
+<td>Chỉ tốt bằng danh sách instance nó có; danh sách cũ là gửi tới instance chết</td>
+</tr>
+<tr>
+<td>Circuit breaker cần đủ số lời gọi mới tính</td>
+<td>Tránh ngắt mạch vì vài lỗi ngẫu nhiên</td>
+<td>Service ít lưu lượng không được bảo vệ nếu giữ mặc định</td>
+</tr>
+<tr>
+<td>OpenFeign đóng băng tính năng</td>
+<td>Spring Framework đã có HTTP Service Clients cùng ý tưởng</td>
+<td>Hệ thống cũ nên lên kế hoạch chuyển</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-bang-chan-oan">11. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ứng dụng không khởi động sau khi nâng Spring Boot, báo "not compatible with this Spring Cloud release train"</td>
+<td>Release train cũ</td>
+<td>Bảng ở mục 2</td>
+</tr>
+<tr>
+<td>Đã refresh, một số chỗ vẫn dùng giá trị cũ</td>
+<td><code>@Value</code> trong singleton, hoặc <code>@ConfigurationProperties</code> kiểu record</td>
+<td>Chuyển sang JavaBean hoặc <code>@RefreshScope</code></td>
+</tr>
+<tr>
+<td>Refresh trả <code>[]</code> dù đã sửa cấu hình</td>
+<td>Nguồn cấu hình chưa đổi (cache của Config Server, sai profile hay label)</td>
+<td>Gọi thẳng Config Server xem giá trị</td>
+</tr>
+<tr>
+<td>Sau khi một instance tắt, một phần request lỗi trong vài chục giây</td>
+<td>Danh sách instance còn cũ (Eureka, cache 35 giây, danh sách tĩnh)</td>
+<td>Health check của LoadBalancer, retry, hủy đăng ký khi tắt</td>
+</tr>
+<tr>
+<td>Service gọi sang bị treo lâu khi phía sau chậm</td>
+<td>Không có timeout</td>
+<td>Connect và read timeout cho client</td>
+</tr>
+<tr>
+<td>Circuit breaker không bao giờ mở dù lỗi liên tục</td>
+<td>Chưa đủ 100 lời gọi trong cửa sổ</td>
+<td><code>minimumNumberOfCalls</code>, <code>slidingWindowSize</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-tu-kiem-tra-kieu-feynman">12. Tự kiểm tra kiểu Feynman</h2>
+<ol>
+<li>Giải thích vì sao gọi <code>/actuator/refresh</code> xong, bean dùng <code>@Value</code> vẫn thấy giá trị cũ, còn <code>Environment</code> đã thấy giá trị mới.</li>
+<li>Hai <code>@ConfigurationProperties</code> cùng prefix, một là JavaBean, một là record. Sau refresh, cái nào đổi và vì sao?</li>
+<li>Instance B vừa tắt. Vì sao client dùng Spring Cloud LoadBalancer vẫn gửi request tới B, và có những cách nào để giảm?</li>
+<li>Hệ thống chạy trên Kubernetes. Bạn có cần Eureka không? Lý do?</li>
+<li>Vì sao một service chỉ nhận vài request mỗi phút gần như không bao giờ được circuit breaker mặc định bảo vệ?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> lab B21, ca refresh, thêm một bean <code>@RefreshScope</code> khác giữ một <code>RestClient</code> có base URL lấy từ cấu hình. Đổi base URL rồi refresh. Lời gọi kế tiếp đi tới đâu?</li>
+<li><strong>Phát biểu sai:</strong> "Spring Cloud LoadBalancer tự bỏ qua instance đã chết." Sửa lại cho đúng.</li>
+<li><strong>Đổi một dữ kiện (chưa chạy trong lab):</strong> lab B21, ca load balancer, nhưng có 3 instance và dừng 1. Trong 6 lời gọi, bao nhiêu lời gọi lỗi?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1, 2, 6 → mục 3; câu 3, 7, 8 → mục 4; câu 4 → mục 4, 9; câu 5 → mục 6.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li><code>Environment</code> đọc lại nguồn cấu hình khi refresh. <code>@Value</code> chỉ được gán một lần lúc tạo bean; bean singleton không bị tạo lại nên giữ giá trị cũ. Lab B21: sau refresh, <code>Environment</code> là <code>bonjour</code>, <code>@Value</code> trong singleton vẫn <code>hello</code>, <code>@Value</code> trong <code>@RefreshScope</code> là <code>bonjour</code>. (Đã đo.)</li>
+<li>JavaBean đổi, record không. Refresh gán lại thuộc tính trên instance cũ qua setter; record được bind một lần qua constructor và không có setter. Lab B21: JavaBean <code>bonjour</code>, record vẫn <code>hello</code>. (Kết quả đã đo; cơ chế suy ra từ mã nguồn <code>ConfigurationPropertiesRebinder</code>.)</li>
+<li>LoadBalancer chọn trong danh sách instance nó có; danh sách đó chưa cập nhật (danh sách tĩnh, Eureka chưa xóa, cache 35 giây). Lab B21: sau khi B dừng, 3 trong 6 lời gọi vẫn tới B và lỗi. Giảm bằng health check của LoadBalancer, retry cho lời gọi idempotent, hủy đăng ký khi tắt. (Đã đo phần lỗi; các cách giảm theo tài liệu LoadBalancer.)</li>
+<li>Thường không. Kubernetes có DNS cho Service và tự gỡ pod không ready khỏi Service; gọi <code>http://ten-service</code> là đủ. Eureka chỉ thêm một service phải vận hành. (Suy luận từ cách Service của Kubernetes hoạt động.)</li>
+<li>Resilience4j mặc định cần 100 lời gọi trong cửa sổ mới tính tỉ lệ lỗi. Vài request mỗi phút thì cửa sổ không bao giờ đủ. Lab J49: 10 lỗi liên tiếp vẫn <code>CLOSED</code>. (Đã đo ở topic Java.)</li>
+<li>Suy luận, chưa đo: tới base URL mới. Refresh xóa bean <code>@RefreshScope</code>; lần gọi kế tiếp tạo bean mới, dựng <code>RestClient</code> mới với base URL mới. Một <code>RestClient</code> dựng trong singleton thường thì vẫn gọi URL cũ.</li>
+<li>LoadBalancer mặc định không biết instance nào chết; nó chia theo vòng tròn trên danh sách được cung cấp. Lab B21: instance đã dừng vẫn nhận 3/6 lời gọi. Chỉ khi bật health check, hoặc khi nguồn discovery xóa instance, nó mới thôi gửi tới. (Đã đo.)</li>
+<li>Suy luận, chưa đo: khoảng 2. Vòng tròn qua 3 instance, 6 lời gọi chia 2–2–2, phần của instance đã dừng lỗi.</li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 1, 2 hoặc 6, hãy viết ra mỗi giá trị cấu hình được đọc <strong>lúc nào</strong> (lúc tạo bean, lúc mỗi lần gọi, hay lúc refresh) và nằm trong object <strong>nào</strong>. Refresh chỉ đổi những gì được đọc lại sau thời điểm refresh.</p>
+<h2 id="13-thu-tren-may">13. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-&lt;ngày&gt;-r1 --only B21</code></pre>
+<p>Kết quả chính (r8): sau refresh, <code>Environment</code>, <code>@RefreshScope</code> và <code>@ConfigurationProperties</code> kiểu JavaBean thấy <code>bonjour</code>, còn <code>@Value</code> trong singleton và <code>@ConfigurationProperties</code> kiểu record vẫn <code>hello</code>; LoadBalancer chia 3–3 cho hai instance, và khi một instance dừng thì 3/6 lời gọi lỗi. Thử thêm: câu 6 và 8 ở mục 12.</p>
+<div class="admonition note">
+<p class="admonition-title">Boot 2.7 / 3.x khác gì</p>
+<ul>
+<li><strong>Boot 2.7 (release train 2021.0.x):</strong> Spring Cloud Sleuth cho tracing; Netflix Ribbon đã bị loại từ 2020.0, thay bằng Spring Cloud LoadBalancer; OpenFeign còn phát triển tính năng; refresh hoạt động như mục 3.</li>
+<li><strong>Boot 3.0–3.5 (2022.0.x tới 2025.0.x):</strong> Sleuth bị bỏ, dùng Micrometer Tracing; OpenFeign thành feature-complete từ 2022.0; Spring Framework 6 có HTTP interface client (<code>@HttpExchange</code>). Từ release train 2023.0 (Boot 3.2), <code>@LoadBalanced</code> áp dụng được cho <code>RestClient.Builder</code> (Spring Cloud Commons 4.1.0) và Spring Cloud Gateway có biến thể Web MVC.</li>
+<li><strong>Boot 4 (2025.1.x cho 4.0–4.1, 2026.0.x cho 4.2):</strong> module bên trong mang số 5.x; <code>RestClient</code> là client chặn được khuyên dùng (<code>RestTemplate</code> deprecated từ Spring Framework 7.1); lab B21 đo <code>@LoadBalanced RestClient.Builder</code> trên 2026.0.1.</li>
+</ul>
+</div>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-production">Spring Boot Production</a>: probe, graceful shutdown, metric.</li>
+<li><span class="ext" title="Có trong repository: docs/java/patterns/patterns_enterprise.md">Enterprise patterns</span>: saga, outbox, circuit breaker, bulkhead, có số đo.</li>
+<li><a href="#doc-messaging">Spring Boot Messaging</a>: outbox và consumer idempotent cho sự kiện giữa service.</li>
+</ul>

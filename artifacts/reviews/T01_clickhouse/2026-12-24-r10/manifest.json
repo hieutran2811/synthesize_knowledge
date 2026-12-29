@@ -1,0 +1,154 @@
+{
+  "topic": "T01_clickhouse",
+  "round": 10,
+  "created_utc": "2026-12-24T08:32:23.385286+00:00",
+  "state": "review_requested_interactive_course",
+  "baseline_commit": "001be89e2db14a1ea7bc801f571f09ec9d779ff7",
+  "scope": "New interactive course interactive/clickhouse (index.html, lib.js, app.js, chapters/c1..c7, build_docs.py, docs/ built from docs/clickhouse/*.md, tests/smoke.js) and scripts/tests/test_clickhouse_course.py. Artifact (private to owner): https://claude.ai/artifact/P47X9fMBkYpCZwGYsW9DRT, version 1798101123-6fc8, built from these files.",
+  "claims_by_author": "Course content is taken only from docs already accepted in r8/r9 (docs/clickhouse/*.md, measurements r3). docs/ is a pure build of the md files (same markdown extensions as mkdocs; anchors match).",
+  "gates_run_by_author": {
+    "unittest": "41 OK (incl. 4 new course tests)",
+    "node --check": "all JS files OK",
+    "smoke (jsdom, NODE_PATH to a jsdom install)": "NO ERRORS: 51 steps, 104 course links, 459 in-doc links, every Đọc thêm piece linked, 93 glossary popovers, 20 docs readable; 3 glossary links point to a whole doc (no section)",
+    "mkdocs": "unchanged docs; not affected",
+    "visual check in a real browser": "NOT DONE"
+  },
+  "files": [
+    {
+      "path": "interactive/clickhouse/app.js",
+      "sha256": "e3810bbe44f5fdf25962f3557e37c521b21e70992f2dc84c62bafc7e61145fdc"
+    },
+    {
+      "path": "interactive/clickhouse/build_docs.py",
+      "sha256": "c0ed851be4e09f2ff81767ffa0dc9b78484df34b3d604d7dab15334b989ff753"
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c1-columns.js",
+      "sha256": "cd6d27ef866b72421bb393db12fb039877ccfba967943694157a3e844f253b2e"
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c2-parts.js",
+      "sha256": "5ecbd4deb05eb7dce4632d53c3b3d5dc21c7f732df6996a406f0c70f8d57ea1e"
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c3-index.js",
+      "sha256": "71b2cbd9255606a7ffa0dcd3cd8fa56bf471d12956bd731b0254266673172933"
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c4-ack.js",
+      "sha256": "044a58dfaac633e6a33ff596af5225778d6db29a1bb72b283aac04cde6dfff1b"
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c5-replica.js",
+      "sha256": "9a520549051e415b858ac2be7585054796d4e60f9f84da60475d839e5d8fc019"
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c6-groupby.js",
+      "sha256": "9b0afda6d9aba7c28f17d1013414136752c617aeaa7e5ac1775d7d900c1df5d1"
+    },
+    {
+      "path": "interactive/clickhouse/chapters/c7-latest.js",
+      "sha256": "bdb5efc5aa10e0461e813fa64ac89d80cdc91d4150bdf13624dd314c657bf9a3"
+    },
+    {
+      "path": "interactive/clickhouse/docs/cluster-internals.html",
+      "sha256": "2a752f4d3584cd0d6276d44fc725bfef51b588cff054501189bccee20e169f81"
+    },
+    {
+      "path": "interactive/clickhouse/docs/engines.html",
+      "sha256": "d83320cdd182206d706165f110d49d90214f50e90b95709d98af92d80e94e7bf"
+    },
+    {
+      "path": "interactive/clickhouse/docs/functions.html",
+      "sha256": "d5a374261b629cc46c80258130c5bbe08b431f40265bdf04f50323f899706377"
+    },
+    {
+      "path": "interactive/clickhouse/docs/fundamentals.html",
+      "sha256": "b5259b286769e33fbea91a90a5817ed879f096f4afc231c05cf3d6e11a5a7cd1"
+    },
+    {
+      "path": "interactive/clickhouse/docs/glossary.html",
+      "sha256": "3cb66b4b3feee7b0d8a3e32c8544e114aca673fc1bede1e1fb21928840cd5289"
+    },
+    {
+      "path": "interactive/clickhouse/docs/index.json",
+      "sha256": "1d753023f1214c9346c118af0a1dfad0d88ca4cb31978f944e941918603f77db"
+    },
+    {
+      "path": "interactive/clickhouse/docs/ingestion-formats.html",
+      "sha256": "cf5f1e39d382d935c305b52288f360ea40b5755c76378c3676900863b0620fd4"
+    },
+    {
+      "path": "interactive/clickhouse/docs/internals-lab.html",
+      "sha256": "eddaa2c128de8f00514d2571f15b8f9bdca7ad76121e36b702179bca3b55241a"
+    },
+    {
+      "path": "interactive/clickhouse/docs/lifecycle-internals.html",
+      "sha256": "a84415795cb5ff77073d7314e6ca00fa1714d8347f6ccdc244c7a2d1510fdadb"
+    },
+    {
+      "path": "interactive/clickhouse/docs/measurements.html",
+      "sha256": "e617602773b77ce4a235e080a2f00715ee56ad69fbd0ffd28aa0356c9d214d67"
+    },
+    {
+      "path": "interactive/clickhouse/docs/operations.html",
+      "sha256": "dc27a9eedad4a4c0db40b90f90e04495545e1439cd35c0c237ab0f528b8d7af2"
+    },
+    {
+      "path": "interactive/clickhouse/docs/performance.html",
+      "sha256": "16ee2d56c168061e180a157e75033956f6477e100696948fccaf4b01edafd609"
+    },
+    {
+      "path": "interactive/clickhouse/docs/production.html",
+      "sha256": "679f41feb91ce13dca91e258122f50569d34801a20b876ba26588fb883a3134c"
+    },
+    {
+      "path": "interactive/clickhouse/docs/query-execution.html",
+      "sha256": "1109dcbe0468b7287ea831709df3f8fecf2541c995356999a1d1e61913e188a4"
+    },
+    {
+      "path": "interactive/clickhouse/docs/reasoning-cases.html",
+      "sha256": "0ea154dbb55095cafd09e081ff440eee9a6525fbba4648431cdfbe0f29410b81"
+    },
+    {
+      "path": "interactive/clickhouse/docs/roadmap.html",
+      "sha256": "8b1926c16af56908451b29a84755e6020875233b2ecd42bc4de43b4df64a97b1"
+    },
+    {
+      "path": "interactive/clickhouse/docs/security.html",
+      "sha256": "f02fac6cd589afddfa8ba145bf80a558c3cac348b32c93f59af44db7ae572274"
+    },
+    {
+      "path": "interactive/clickhouse/docs/source-walkthrough.html",
+      "sha256": "1bc9a7b50ecd56eed720a5fbbe52f14c0aa4e0cb014dc5ccdae80f5ede8984a3"
+    },
+    {
+      "path": "interactive/clickhouse/docs/sql.html",
+      "sha256": "fa7db172a9e8f43f0433ab13126163165c1ce471ea04c7ef71752e4743e0d4c0"
+    },
+    {
+      "path": "interactive/clickhouse/docs/storage-internals.html",
+      "sha256": "3c8794205b533bc5516cb0ea279944e7aba50ab1b06b8dfe86fe78e9c66c1e12"
+    },
+    {
+      "path": "interactive/clickhouse/docs/write-consistency.html",
+      "sha256": "5a141537d33aaa9fa9b00220332d8c6b02a45c469048caf1ebe23eae43de8d55"
+    },
+    {
+      "path": "interactive/clickhouse/index.html",
+      "sha256": "aa29810cbfca396682e7e83977ec72b7935933b4f1d1b1172e92dfd05acb6b7f"
+    },
+    {
+      "path": "interactive/clickhouse/lib.js",
+      "sha256": "afcf855bcc19bd40a74389fd4730fbc45f81a604b03359d4cd117acdfb566b98"
+    },
+    {
+      "path": "interactive/clickhouse/tests/smoke.js",
+      "sha256": "c9197a4016226a4dd5754dcf62cc7694a9d598e504dfd4c1bbd67de3c6896da7"
+    },
+    {
+      "path": "scripts/tests/test_clickhouse_course.py",
+      "sha256": "aeddfa5ea42e064086ae3e661f62bea5791cfa60b5b3c9a95359ce65ffba7a56"
+    }
+  ]
+}

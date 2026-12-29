@@ -1,463 +1,413 @@
 ---
 title: "Table Partitioning & Quản lý bảng rất lớn"
 topic: sqlserver
-level: mixed
-review_status: needs_review
-content_updated: 2026-07-30
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-24
 last_verified: null
-version_scope: "SQL Server 2022 (16"
-source_count: 0
+version_scope: "SQL Server 2022 (16.x) self-managed; partitioning có ở mọi edition từ 2016 SP1; số đo lab trên 2022-CU28-GDR1 (16.0.4335.5) Developer, Linux container"
+source_count: 4
 ---
+
 # Table Partitioning & Quản lý bảng rất lớn
 
-> Mục tiêu phiên bản: **SQL Server 2022 (16.x)** và **SQL Server 2025 (17.x)**. Từ SQL Server 2016 SP1, partitioning có ở **mọi edition** kể cả Standard/Express.
->
-> Tra cứu nhanh: [SQL Server Glossary](../glossary.md). Nên đọc trước: [Indexing](../fundamentals/indexing.md), [Query Optimization](query_optimization.md). Đọc tiếp: [Backup & Recovery](../administration/backup_recovery.md).
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Indexing](../fundamentals/indexing.md), [Query optimization](query_optimization.md) · Học tiếp: [Backup](../administration/backup_recovery.md).
 
----
+**Bài này dành cho ai:** người quản lý bảng hàng trăm triệu dòng, cần xóa dữ liệu cũ, nạp dữ liệu lớn hoặc bảo trì mà không làm đứng hệ thống.
 
-## 1. Partitioning giải quyết vấn đề vận hành, không phải vấn đề hiệu năng
+**Học xong bạn làm được:**
 
-Đây là điều cần nói trước tiên vì nó bị hiểu sai thường xuyên nhất: **partition một bảng không tự làm query nhanh hơn**. Một `SELECT` có index tốt trên bảng 500 triệu row không partition thường nhanh bằng, đôi khi nhanh hơn, so với cùng bảng đã partition.
+1. Nói được partitioning giải quyết bài toán vận hành nào, và vì sao nó thường không làm query nhanh hơn.
+2. Thiết kế partition function, scheme và index cho mẫu "giữ 13 tháng, mỗi tháng bỏ tháng cũ nhất".
+3. Kiểm tra một query có loại được partition không, và tránh các lệnh SPLIT/MERGE biến thành di chuyển dữ liệu.
 
-Lợi ích thật của partitioning:
+Bài chịu trách nhiệm I07 và một phần I10 trong [ma trận roadmap](../roadmap.md). Số đo lấy từ lab L7 (`docs/sqlserver/labs/run_lab.py`, kết quả ở `artifacts/runs/t02-lab-2026-12-24-r1`) trên **SQL Server 2022 CU28**.
 
-| Lợi ích | Chi tiết |
+<span id="1-partitioning-giai-quyet-van-e-van-hanh-khong-phai-van-e-hieu-nang"></span>
+
+## 1. Partitioning giải quyết bài toán vận hành, không phải bài toán tốc độ
+
+**Partition một bảng không tự làm query nhanh hơn.** Một `SELECT` có index tốt trên bảng 500 triệu dòng không partition thường nhanh bằng, đôi khi nhanh hơn, cùng bảng đã partition.
+
+| Lợi ích thật | Chi tiết |
 |---|---|
-| **Xóa dữ liệu cũ tức thời** | `SWITCH` một partition ra bảng khác là thao tác metadata — mili giây, thay cho `DELETE` hàng giờ |
-| **Nạp dữ liệu không ảnh hưởng bảng chính** | Load vào bảng staging, `SWITCH` vào — không có cửa sổ blocking dài |
-| **Bảo trì theo phần** | Rebuild/reorganize/nén từng partition thay vì cả bảng |
-| **Lock escalation phạm vi partition** | `LOCK_ESCALATION = AUTO` → escalation chỉ chạm một partition |
-| **Tách vòng đời dữ liệu theo storage** | Dữ liệu nóng trên NVMe, dữ liệu lạnh trên storage rẻ, nén archive |
-| **Backup theo filegroup** | Piecemeal restore: đưa phần dữ liệu nóng online trước |
-| **Statistics mịn hơn** | Incremental statistics theo partition |
+| **Bỏ dữ liệu cũ gần như tức thì** | `TRUNCATE ... WITH (PARTITIONS)` hoặc `SWITCH` chỉ đổi metadata, thay cho `DELETE` hàng giờ |
+| **Nạp dữ liệu không đụng bảng chính** | Nạp vào bảng staging, rồi `SWITCH` vào |
+| **Bảo trì từng phần** | Rebuild, nén từng partition thay vì cả bảng |
+| **Lock escalation theo partition** | `LOCK_ESCALATION = AUTO` chỉ khóa một partition |
+| **Tách dữ liệu nóng và lạnh** | Partition cũ lên đĩa rẻ, nén mạnh, filegroup chỉ đọc |
+| **Thống kê từng phần** | Incremental statistics: chỉ cập nhật partition vừa đổi |
 
-Lợi ích về đọc — **partition elimination** — là có thật nhưng thứ yếu: nó chỉ giúp khi query lọc theo partition key, và trong hầu hết trường hợp một index tốt đã cho kết quả tương đương.
+**Số đo (lab L7):** bảng 365.000 sự kiện chia 12 partition theo tháng. Bỏ một tháng (khoảng 31.000 dòng):
 
-Vậy khi nào nên partition? Câu trả lời thực dụng: **khi bạn có nhu cầu vận hành theo dải dữ liệu** — thường là "giữ 13 tháng, mỗi tháng xóa tháng cũ nhất". Nếu không có nhu cầu đó, partitioning chỉ thêm độ phức tạp.
+| Cách | Log sinh ra |
+|---|---|
+| `DELETE ... WHERE EvDate trong tháng 3` | **10.277 KB** |
+| `TRUNCATE TABLE dbo.Ev WITH (PARTITIONS (3))` | **24 KB** |
 
----
+Khoảng 430 lần ít log hơn, và chênh lệch tăng theo số dòng: `DELETE` ghi log cho từng dòng, `TRUNCATE` partition chỉ ghi việc giải phóng page. Đây là lý do chính đáng nhất để chấp nhận độ phức tạp của partitioning.
+
+Vậy khi nào nên partition? Khi có **nhu cầu vận hành theo dải dữ liệu**, điển hình là "giữ 13 tháng, mỗi tháng bỏ tháng cũ nhất". Không có nhu cầu đó thì partitioning chỉ thêm phức tạp.
 
 ## 2. Ba thành phần
 
 ```text
-Partition function : chia miền giá trị thành các khoảng (biên)
-Partition scheme   : map từng khoảng vào filegroup
-Bảng/index         : tạo ON <scheme>(<cột partition>)
+Partition function : chia miền giá trị thành các khoảng bằng các mốc
+Partition scheme   : gán từng khoảng vào một filegroup
+Bảng / index       : tạo ON <scheme>(<cột partition>)
 ```
 
 ```sql
--- 1. Filegroup (có thể dùng chung một filegroup nếu không cần tách storage)
-ALTER DATABASE SalesDB ADD FILEGROUP FG_2026Q1;
-ALTER DATABASE SalesDB ADD FILE (NAME='Sales_2026Q1',
-    FILENAME='/var/opt/mssql/data/Sales_2026Q1.ndf', SIZE=8GB, FILEGROWTH=1GB) TO FILEGROUP FG_2026Q1;
--- ... tương tự cho các quý khác
-
--- 2. Partition function: RANGE RIGHT theo tháng
 CREATE PARTITION FUNCTION PF_OrderMonth (DATETIME2(3))
-AS RANGE RIGHT FOR VALUES (
-    '2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01',
-    '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01'
-);
+AS RANGE RIGHT FOR VALUES ('2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01',
+                           '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01');
 
--- 3. Partition scheme
-CREATE PARTITION SCHEME PS_OrderMonth
-AS PARTITION PF_OrderMonth
-ALL TO ([PRIMARY]);       -- hoặc liệt kê từng filegroup: TO (FG_Old, FG_2026Q1, ...)
+CREATE PARTITION SCHEME PS_OrderMonth AS PARTITION PF_OrderMonth ALL TO ([PRIMARY]);
 
--- 4. Bảng partitioned
 CREATE TABLE Sales.Orders (
-    OrderID     BIGINT       IDENTITY NOT NULL,
-    OrderDate   DATETIME2(3) NOT NULL,
-    TenantID    INT          NOT NULL,
-    CustomerID  INT          NOT NULL,
-    Status      VARCHAR(20)  NOT NULL,
-    TotalAmount DECIMAL(19,4) NOT NULL,
-    -- Cột partition PHẢI nằm trong khóa unique/primary key
-    CONSTRAINT PK_Orders PRIMARY KEY CLUSTERED (OrderDate, OrderID)
+    OrderID BIGINT IDENTITY NOT NULL, OrderDate DATETIME2(3) NOT NULL,
+    TenantID INT NOT NULL, Status VARCHAR(20) NOT NULL, TotalAmount DECIMAL(19,4) NOT NULL,
+    CONSTRAINT PK_Orders PRIMARY KEY CLUSTERED (OrderDate, OrderID)   -- cột partition PHẢI nằm trong khóa unique
 ) ON PS_OrderMonth (OrderDate);
 ```
 
-### 2.1 RANGE LEFT vs RANGE RIGHT — chọn sai là nguồn lỗi off-by-one
+n mốc tạo n + 1 partition: một partition "trước mốc đầu" và một partition "sau mốc cuối". Một bảng có tối đa 15.000 partition. Nguồn: [Partitioned tables and indexes](https://learn.microsoft.com/en-us/sql/relational-databases/partitions/partitioned-tables-and-indexes?view=sql-server-ver16).
+
+<span id="21-range-left-vs-range-right-chon-sai-la-nguon-loi-off-by-one"></span>
+
+### 2.1 RANGE LEFT và RANGE RIGHT
 
 ```text
-Biên: '2026-02-01'
-
-RANGE LEFT  : giá trị = biên thuộc partition BÊN TRÁI
-              → partition kết thúc bằng ... <= '2026-02-01'
-              → '2026-02-01 00:00:00.000' nằm ở partition THÁNG 1
-
-RANGE RIGHT : giá trị = biên thuộc partition BÊN PHẢI
-              → partition bắt đầu từ >= '2026-02-01'
-              → '2026-02-01 00:00:00.000' nằm ở partition THÁNG 2   ← trực giác đúng
+Mốc '2026-02-01'
+RANGE LEFT  : giá trị bằng mốc thuộc partition BÊN TRÁI → '2026-02-01 00:00' nằm ở tháng 1
+RANGE RIGHT : giá trị bằng mốc thuộc partition BÊN PHẢI → '2026-02-01 00:00' nằm ở tháng 2  ← trực giác
 ```
 
-**Với partition theo thời gian, luôn dùng `RANGE RIGHT` và biên là mốc đầu kỳ.** `RANGE LEFT` buộc bạn viết biên kiểu `'2026-01-31 23:59:59.997'` — vừa khó đọc, vừa sai khi đổi precision của kiểu datetime.
-
-Số partition luôn bằng số biên + 1: n biên tạo n+1 partition, gồm một partition "trước biên đầu" và một partition "sau biên cuối".
+Với partition theo thời gian, dùng **`RANGE RIGHT` với mốc là đầu kỳ**. `RANGE LEFT` buộc viết mốc kiểu `'2026-01-31 23:59:59.997'`, khó đọc và sai khi đổi độ chính xác của kiểu thời gian.
 
 ### 2.2 Xem bố cục hiện tại
 
 ```sql
-SELECT
-    p.partition_number,
-    fg.name                                   AS FileGroup,
-    prv.value                                 AS BoundaryValue,
-    CASE pf.boundary_value_on_right WHEN 1 THEN 'RIGHT' ELSE 'LEFT' END AS RangeType,
-    p.rows,
-    p.data_compression_desc,
-    SUM(au.total_pages) * 8 / 1024            AS SizeMB
+SELECT p.partition_number, prv.value AS LowerBoundary, p.rows, p.data_compression_desc
 FROM sys.partitions p
-JOIN sys.indexes i          ON p.object_id = i.object_id AND p.index_id = i.index_id
+JOIN sys.indexes i ON p.object_id = i.object_id AND p.index_id = i.index_id
 JOIN sys.partition_schemes ps ON i.data_space_id = ps.data_space_id
-JOIN sys.partition_functions pf ON ps.function_id = pf.function_id
-JOIN sys.destination_data_spaces dds
-     ON dds.partition_scheme_id = ps.data_space_id AND dds.destination_id = p.partition_number
-JOIN sys.filegroups fg      ON dds.data_space_id = fg.data_space_id
 LEFT JOIN sys.partition_range_values prv
-     ON prv.function_id = pf.function_id AND prv.boundary_id = p.partition_number
-        - CASE pf.boundary_value_on_right WHEN 1 THEN 1 ELSE 0 END
-JOIN sys.allocation_units au ON au.container_id = p.partition_id
-WHERE p.object_id = OBJECT_ID('Sales.Orders') AND i.index_id IN (0,1)
-GROUP BY p.partition_number, fg.name, prv.value, pf.boundary_value_on_right,
-         p.rows, p.data_compression_desc
+       ON prv.function_id = ps.function_id AND prv.boundary_id = p.partition_number - 1   -- RANGE RIGHT
+WHERE p.object_id = OBJECT_ID('Sales.Orders') AND i.index_id IN (0, 1)
 ORDER BY p.partition_number;
 ```
 
----
-
 ## 3. Chọn cột partition
 
-Cột partition quyết định mọi thứ và **không đổi được** mà không rebuild cả bảng. Bốn tiêu chí:
+Cột partition quyết định mọi thứ và **không đổi được** nếu không dựng lại bảng.
 
 | Tiêu chí | Vì sao |
 |---|---|
-| Xuất hiện trong **mọi** query lọc quan trọng | Không có nó thì không có partition elimination |
-| Là trục của **vòng đời dữ liệu** | Để SWITCH-out dữ liệu cũ hoạt động |
-| Phải nằm trong mọi unique index/PK | Yêu cầu của engine |
-| Không bao giờ bị `UPDATE` sang partition khác | `UPDATE` vượt biên = xóa + chèn, rất đắt |
+| Có trong các query lọc quan trọng | Không có thì không loại được partition |
+| Là trục vòng đời của dữ liệu | Để bỏ dữ liệu cũ theo partition |
+| Nằm trong mọi index unique và khóa chính | Yêu cầu của engine với index aligned |
+| Không bao giờ bị `UPDATE` sang partition khác | Cập nhật vượt mốc là xóa ở partition cũ, chèn ở partition mới |
 
-Trong ~90% ca thực tế, câu trả lời là **một cột thời gian** (`OrderDate`, `EventTime`, `CreatedAt`). Đây cũng là ca duy nhất mà lợi ích vận hành rõ ràng.
+Phần lớn trường hợp, câu trả lời là **một cột thời gian** gắn với vòng đời (ngày tạo, ngày hạch toán đã chốt).
 
-Cạm bẫy về multi-tenant: partition theo `TenantID` nghe hợp lý nhưng thường sai — số tenant tăng liên tục (phải thêm partition mãi), phân bố lệch (một tenant lớn chiếm một partition khổng lồ), và không giúp gì cho việc xóa dữ liệu cũ. Multi-tenant nên xử lý bằng index có `TenantID` đứng đầu, không bằng partition.
+**Dễ nhầm:**
 
----
+- Partition theo `TenantID` nghe hợp lý nhưng thường sai: số tenant tăng mãi (phải thêm partition mãi), phân bố lệch (một tenant lớn chiếm một partition khổng lồ), và không giúp bỏ dữ liệu cũ. Multi-tenant nên xử lý bằng index có `TenantID` đứng đầu.
+- Cột thời gian **có thể bị sửa** (ví dụ ngày chứng từ được điều chỉnh) thì mỗi lần sửa là di chuyển dòng giữa hai partition. Chọn cột không đổi sau khi tạo.
 
-## 4. Partition elimination
+<span id="4-partition-elimination"></span>
+
+## 4. Loại partition (partition elimination)
+
+**Số đo (lab L7)**, đếm số dòng của tháng 7 trên bảng 12 partition:
+
+| Cách viết điều kiện | Logical reads |
+|---|---|
+| Literal: `EvDate >= '2026-07-01' AND EvDate < '2026-08-01'` | **847** |
+| Biến: `DECLARE @f DATE = ...; WHERE EvDate >= @f AND EvDate < @t` | **847** |
+| Tham số `sp_executesql` (như ứng dụng gửi) | **847** |
+| Hàm bọc cột: `YEAR(EvDate) = 2026 AND MONTH(EvDate) = 7` | **10.345** |
+
+Ba cách đầu đọc như nhau: SQL Server **loại partition lúc chạy** (dynamic partition elimination) khi giá trị đến từ biến hoặc tham số. Plan chứa cách tính partition từ giá trị, rồi chỉ mở các partition cần. Cách thứ tư bọc hàm quanh cột nên không tính được partition nào cần, phải đọc cả 12.
 
 ```sql
--- ✓ Elimination hoạt động: predicate trực tiếp trên cột partition
-SELECT COUNT(*) FROM Sales.Orders
-WHERE OrderDate >= '2026-07-01' AND OrderDate < '2026-08-01';
-
--- ✗ Không elimination: hàm bọc quanh cột partition
-SELECT COUNT(*) FROM Sales.Orders WHERE YEAR(OrderDate) = 2026;
-
--- ✗ Không elimination (hoặc rất hạn chế): predicate là biến mà optimizer chưa biết giá trị
---   → plan phải bao mọi partition; dùng OPTION (RECOMPILE) nếu cần
-
--- Kiểm tra partition nào bị chạm
+-- Đếm dòng theo partition để kiểm tra dữ liệu nằm đúng chỗ
 SELECT $PARTITION.PF_OrderMonth(OrderDate) AS PartitionNo, COUNT(*) AS Rows
-FROM Sales.Orders
-WHERE OrderDate >= '2026-07-01' AND OrderDate < '2026-08-01'
-GROUP BY $PARTITION.PF_OrderMonth(OrderDate);
+FROM Sales.Orders GROUP BY $PARTITION.PF_OrderMonth(OrderDate);
 ```
 
-Trong execution plan, xem thuộc tính `Actual Partition Count` và `Partitions Accessed` của operator scan/seek. Nếu `Partitions Accessed` là toàn bộ trong khi query chỉ cần một tháng, elimination không xảy ra.
+Trong plan thực tế, xem `Actual Partition Count` và `Partitions Accessed` của operator scan/seek.
 
-### 4.1 Aligned vs non-aligned index
+**Dễ nhầm:** "dùng tham số thì không loại được partition" là **sai** với SQL Server hiện đại (lab L7 ở trên). Nguyên nhân thật hay gặp hơn là hàm bọc cột, hoặc kiểu tham số khác kiểu cột partition.
+
+<span id="41-aligned-vs-non-aligned-index"></span>
+
+### 4.1 Index aligned và non-aligned
 
 ```sql
--- Aligned: index dùng cùng partition scheme (mặc định khi tạo trên bảng partitioned)
-CREATE INDEX IX_Orders_Tenant_Status
-    ON Sales.Orders (TenantID, Status)
-    INCLUDE (TotalAmount)
+-- Aligned: cùng partition scheme (mặc định khi tạo trên bảng đã partition)
+CREATE INDEX IX_Orders_Tenant_Status ON Sales.Orders (TenantID, Status) INCLUDE (TotalAmount)
     ON PS_OrderMonth (OrderDate);       -- cột partition được thêm ngầm vào index
-
--- Non-aligned: index nằm trên một filegroup đơn
-CREATE INDEX IX_Orders_CustomerID
-    ON Sales.Orders (CustomerID)
-    ON [PRIMARY];
+-- Non-aligned: một B-tree trên một filegroup
+CREATE INDEX IX_Orders_CustomerID ON Sales.Orders (CustomerID) ON [PRIMARY];
 ```
 
 | | Aligned | Non-aligned |
 |---|---|---|
-| `SWITCH` partition | Được | **Không được** |
+| `SWITCH` / `TRUNCATE` partition | Được | **Không** |
 | Bảo trì theo partition | Được | Không |
-| Query không lọc theo cột partition | Phải quét mọi partition của index | Một B-tree duy nhất, hiệu quả hơn |
+| Query không lọc theo cột partition | Seek vào **từng** partition | Một B-tree, một lần seek |
 
-Đây là đánh đổi cốt lõi của partitioning: **muốn `SWITCH` thì mọi index phải aligned**, nhưng aligned index kém hơn cho query không lọc theo cột partition. Nếu ứng dụng có query kiểu `WHERE CustomerID = ?` không kèm thời gian, nó sẽ phải seek vào từng partition — với 60 partition là 60 lần seek.
+**Phép tính bằng tay:** bảng 60 partition, index aligned trên `CustomerID`. Query `WHERE CustomerID = 42` không có điều kiện thời gian phải seek 60 lần, mỗi lần 3 page: 180 page thay vì 3–4. Đây là đánh đổi cốt lõi: **muốn SWITCH hay TRUNCATE theo partition thì mọi index phải aligned**, và aligned index kém hơn cho query không lọc theo cột partition.
 
-Cách xử lý thực tế:
+Cách xử lý thực tế: giữ mọi index aligned; với query không có cột partition, thêm điều kiện thời gian nếu nghiệp vụ cho phép ("đơn hàng 12 tháng gần nhất"); nếu bắt buộc tra toàn thời gian, cân nhắc bảng tổng hợp riêng.
 
-1. Giữ mọi index aligned (bắt buộc nếu cần SWITCH).
-2. Với query không có cột partition, thêm cột thời gian vào điều kiện nếu nghiệp vụ cho phép ("đơn hàng trong 12 tháng gần nhất").
-3. Nếu bắt buộc có query toàn thời gian, cân nhắc một bảng tổng hợp/index riêng cho ca đó thay vì bỏ aligned.
+## 5. Sliding window: mẫu vận hành quan trọng nhất
 
----
+Mục tiêu: giữ 13 tháng, đầu mỗi tháng thêm partition mới và bỏ tháng cũ nhất.
 
-## 5. Sliding window – mẫu vận hành quan trọng nhất
+<span id="52-switch-out-bo-thang-cu-nhat"></span>
 
-Mục tiêu: giữ 13 tháng dữ liệu, mỗi đầu tháng thêm partition mới và bỏ tháng cũ nhất.
+### 5.1 Bỏ tháng cũ nhất
 
-### 5.1 Điều kiện cho `SWITCH`
+Nếu không cần giữ lại dữ liệu cũ, dùng `TRUNCATE` theo partition (từ SQL Server 2016; mọi index phải aligned). Nguồn: [TRUNCATE TABLE](https://learn.microsoft.com/en-us/sql/t-sql/statements/truncate-table-transact-sql?view=sql-server-ver16).
 
-`ALTER TABLE ... SWITCH PARTITION` chỉ đổi metadata, nên engine yêu cầu hai bảng "giống nhau đủ để tráo được":
+```sql
+TRUNCATE TABLE Sales.Orders WITH (PARTITIONS (2));
+ALTER PARTITION FUNCTION PF_OrderMonth() MERGE RANGE ('2026-01-01');   -- gộp mốc đã trống
+```
+
+Nếu cần chuyển sang archive trước khi xóa, dùng `SWITCH` ra một bảng staging giống hệt:
+
+```sql
+CREATE TABLE Sales.Orders_Out (
+    OrderID BIGINT NOT NULL, OrderDate DATETIME2(3) NOT NULL, TenantID INT NOT NULL,
+    Status VARCHAR(20) NOT NULL, TotalAmount DECIMAL(19,4) NOT NULL,
+    CONSTRAINT PK_Orders_Out PRIMARY KEY CLUSTERED (OrderDate, OrderID)
+) ON [PRIMARY];                                     -- cùng filegroup với partition nguồn
+CREATE INDEX IX_Orders_Out_Tenant_Status ON Sales.Orders_Out (TenantID, Status) INCLUDE (TotalAmount);
+
+ALTER TABLE Sales.Orders SWITCH PARTITION 2 TO Sales.Orders_Out;   -- chỉ đổi metadata
+-- INSERT Archive.Orders SELECT * FROM Sales.Orders_Out;  (nếu cần giữ)
+DROP TABLE Sales.Orders_Out;
+```
+
+<span id="51-ieu-kien-cho-switch"></span>
+
+### 5.2 Điều kiện để SWITCH được
+
+`SWITCH` chỉ đổi metadata, nên hai bên phải "giống nhau đủ để tráo". Nguồn: [ALTER TABLE ... SWITCH](https://learn.microsoft.com/en-us/sql/t-sql/statements/alter-table-transact-sql?view=sql-server-ver16).
 
 | Điều kiện | Chi tiết |
 |---|---|
 | Cùng cấu trúc cột | Kiểu, nullability, thứ tự, collation |
-| Cùng filegroup | Partition đích và bảng staging phải cùng filegroup |
-| Mọi index aligned | Bảng staging phải có đúng bộ index tương ứng |
-| Bảng đích trống (khi SWITCH IN) | Partition/bảng nhận phải rỗng |
-| CHECK constraint chặn dải | Bảng staging cần constraint đảm bảo dữ liệu thuộc đúng dải |
-| Không có FK trỏ tới | Foreign key tham chiếu tới bảng sẽ chặn SWITCH |
-| Cùng thiết lập nén | `DATA_COMPRESSION` phải khớp |
+| Cùng filegroup | Partition và bảng staging trên cùng filegroup |
+| Index tương ứng | Bảng staging có đúng bộ index aligned tương ứng |
+| Bên nhận phải rỗng | Partition hoặc bảng nhận không có dòng nào |
+| `CHECK` constraint (khi SWITCH vào) | Bảng staging phải chứng minh mọi dòng thuộc đúng khoảng của partition |
+| Không có khóa ngoại trỏ tới | Khóa ngoại tham chiếu tới bảng chặn SWITCH |
+| Cùng kiểu nén | `DATA_COMPRESSION` khớp |
 
-### 5.2 SWITCH OUT: bỏ tháng cũ nhất
+<span id="53-switch-in-va-them-partition-moi"></span>
 
-```sql
--- Bảng staging giống hệt cấu trúc + index, nằm trên đúng filegroup của partition 1
-CREATE TABLE Sales.Orders_Out (
-    OrderID     BIGINT        NOT NULL,
-    OrderDate   DATETIME2(3)  NOT NULL,
-    TenantID    INT           NOT NULL,
-    CustomerID  INT           NOT NULL,
-    Status      VARCHAR(20)   NOT NULL,
-    TotalAmount DECIMAL(19,4) NOT NULL,
-    CONSTRAINT PK_Orders_Out PRIMARY KEY CLUSTERED (OrderDate, OrderID)
-) ON [PRIMARY];
-
-CREATE INDEX IX_Orders_Out_Tenant_Status ON Sales.Orders_Out (TenantID, Status) INCLUDE (TotalAmount);
-
--- Tráo partition 1 ra ngoài: metadata-only
-ALTER TABLE Sales.Orders SWITCH PARTITION 1 TO Sales.Orders_Out;
-
--- Giờ mới xử lý dữ liệu cũ: archive hoặc drop, không ảnh hưởng bảng chính
--- INSERT INTO Archive.Orders SELECT * FROM Sales.Orders_Out;   -- nếu cần giữ
-DROP TABLE Sales.Orders_Out;
-
--- Gộp biên đã trống
-ALTER PARTITION FUNCTION PF_OrderMonth() MERGE RANGE ('2026-01-01');
-```
-
-### 5.3 SWITCH IN và thêm partition mới
+### 5.3 Thêm partition mới và SWITCH vào
 
 ```sql
--- Thêm partition tương lai (làm TRƯỚC khi có dữ liệu tới)
+-- Thêm partition tương lai TRƯỚC khi có dữ liệu
 ALTER PARTITION SCHEME PS_OrderMonth NEXT USED [PRIMARY];
 ALTER PARTITION FUNCTION PF_OrderMonth() SPLIT RANGE ('2026-09-01');
+ALTER PARTITION SCHEME PS_OrderMonth NEXT USED [PRIMARY];
+ALTER PARTITION FUNCTION PF_OrderMonth() SPLIT RANGE ('2026-10-01');   -- partition cuối (từ 10/2026) vẫn rỗng
 
--- Nạp dữ liệu vào bảng staging rồi tráo vào
+-- Nạp vào staging rồi tráo vào
 CREATE TABLE Sales.Orders_In ( /* cấu trúc y hệt */ ) ON [PRIMARY];
 ALTER TABLE Sales.Orders_In ADD CONSTRAINT CK_Orders_In_Range
-    CHECK (OrderDate >= '2026-09-01' AND OrderDate < '2026-10-01');   -- bắt buộc để SWITCH IN
-
-BULK INSERT Sales.Orders_In FROM '/data/orders_202609.csv' WITH (TABLOCK, FORMAT='CSV');
-CREATE INDEX IX_Orders_In_Tenant_Status ON Sales.Orders_In (TenantID, Status) INCLUDE (TotalAmount);
-
-ALTER TABLE Sales.Orders_In SWITCH TO Sales.Orders PARTITION 9;
-DROP TABLE Sales.Orders_In;
+    CHECK (OrderDate >= '2026-09-01' AND OrderDate < '2026-10-01');
+-- BULK INSERT / INSERT ... vào Sales.Orders_In, tạo index tương ứng
+-- Số partition tính từ chính hàm partition: con số cứng (ví dụ 10) sai ngay khi đã MERGE hay SPLIT ở chỗ khác
+DECLARE @p INT = $PARTITION.PF_OrderMonth('2026-09-01');
+ALTER TABLE Sales.Orders_In SWITCH TO Sales.Orders PARTITION @p;
 ```
 
-### 5.4 Quy tắc SPLIT/MERGE
+`SWITCH` vẫn cần lock schema ngắn trên cả hai bảng. Trên hệ bận, dùng `WAIT_AT_LOW_PRIORITY` để nó không chặn workload khi phải chờ.
 
-`SPLIT` và `MERGE` là những chỗ dễ gây sự cố nhất trong partitioning:
+<span id="54-quy-tac-splitmerge"></span>
+
+### 5.4 Quy tắc SPLIT và MERGE
 
 | Quy tắc | Vì sao |
 |---|---|
-| **Chỉ SPLIT partition rỗng** | SPLIT partition có dữ liệu = di chuyển toàn bộ dữ liệu, ghi log khổng lồ, lock lâu |
-| **Chỉ MERGE khi một trong hai bên rỗng** | MERGE có dữ liệu hai bên = di chuyển dữ liệu |
-| **Luôn giữ partition đầu và cuối rỗng** | Đây là đệm để SPLIT/MERGE luôn là thao tác metadata |
-| **`NEXT USED` trước mỗi SPLIT** | Không có nó, SPLIT lỗi vì scheme không biết đặt partition mới ở đâu |
-| Tạo partition tương lai **trước** | Nếu dữ liệu của tháng mới rơi vào partition cuối rồi mới SPLIT, bạn đang SPLIT partition có dữ liệu |
+| **Chỉ SPLIT partition rỗng** | SPLIT partition có dữ liệu là di chuyển dữ liệu: log lớn, lock lâu |
+| **Chỉ MERGE khi một bên rỗng** | Hai bên đều có dữ liệu thì phải di chuyển |
+| **Luôn giữ partition đầu và cuối rỗng** | Làm đệm để SPLIT/MERGE luôn chỉ đổi metadata |
+| **Biết partition mới nằm ở filegroup nào** | Scheme tạo bằng `ALL TO ([fg])` giữ sẵn `NEXT USED` cho filegroup đó; scheme liệt kê từng filegroup thì phải `ALTER PARTITION SCHEME ... NEXT USED` trước mỗi `SPLIT`, nếu không `SPLIT` lỗi ([CREATE PARTITION SCHEME](https://learn.microsoft.com/en-us/sql/t-sql/statements/create-partition-scheme-transact-sql?view=sql-server-ver16)) |
+| **Tạo partition tương lai trước** | Dữ liệu tháng mới đã rơi vào partition cuối thì SPLIT thành di chuyển dữ liệu |
 
-Điểm cuối là lỗi vận hành phổ biến nhất: job thêm partition chạy trễ một ngày, dữ liệu đã vào partition cuối, và lệnh `SPLIT` biến thành một thao tác 4 tiếng giữa giờ làm việc.
+**Dễ nhầm:** lỗi vận hành phổ biến nhất là job thêm partition chạy trễ một ngày. Dữ liệu tháng mới đã vào partition cuối, và lệnh `SPLIT` tưởng tức thì biến thành thao tác nhiều giờ giữa giờ làm việc. Đặt cảnh báo khi partition cuối có dòng.
 
-### 5.5 Job bảo trì sliding window
+<span id="55-job-bao-tri-sliding-window"></span>
+
+### 5.5 Job bảo trì
 
 ```sql
-CREATE OR ALTER PROCEDURE Ops.usp_MaintainOrderPartitions
-    @MonthsToKeep INT = 13,
-    @MonthsAhead  INT = 3
+CREATE OR ALTER PROCEDURE Ops.usp_EnsureFuturePartitions @MonthsAhead INT = 3
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
-
-    DECLARE @thisMonth DATE = DATEFROMPARTS(YEAR(SYSUTCDATETIME()), MONTH(SYSUTCDATETIME()), 1);
-    DECLARE @target DATE, @i INT = 0;
-
-    -- (a) Bảo đảm có đủ partition tương lai
+    DECLARE @m DATE = DATEFROMPARTS(YEAR(SYSUTCDATETIME()), MONTH(SYSUTCDATETIME()), 1), @i INT = 0, @sql NVARCHAR(500);
     WHILE @i <= @MonthsAhead
     BEGIN
-        SET @target = DATEADD(MONTH, @i, @thisMonth);
-
-        IF NOT EXISTS (
-            SELECT 1 FROM sys.partition_range_values prv
-            JOIN sys.partition_functions pf ON prv.function_id = pf.function_id
-            WHERE pf.name = 'PF_OrderMonth'
-              AND CAST(prv.value AS DATE) = @target
-        )
+        IF NOT EXISTS (SELECT 1 FROM sys.partition_range_values prv
+                       JOIN sys.partition_functions pf ON prv.function_id = pf.function_id
+                       WHERE pf.name = 'PF_OrderMonth' AND CAST(prv.value AS DATE) = DATEADD(MONTH, @i, @m))
         BEGIN
-            DECLARE @sql NVARCHAR(500) =
-                N'ALTER PARTITION SCHEME PS_OrderMonth NEXT USED [PRIMARY];
-                  ALTER PARTITION FUNCTION PF_OrderMonth() SPLIT RANGE (''' +
-                  CONVERT(CHAR(10), @target, 23) + N''');';
+            SET @sql = N'ALTER PARTITION SCHEME PS_OrderMonth NEXT USED [PRIMARY];
+                         ALTER PARTITION FUNCTION PF_OrderMonth() SPLIT RANGE (''' +
+                       CONVERT(CHAR(10), DATEADD(MONTH, @i, @m), 23) + N''');';
             EXEC sys.sp_executesql @sql;
         END
         SET @i += 1;
     END
-
-    -- (b) Bỏ partition quá hạn — chi tiết SWITCH OUT xem mục 5.2
-    --     (giữ ở đây dạng khung để mỗi dự án tự quyết archive hay drop)
 END
 ```
 
-Trong thực tế, `PartitionManagement` của Ola Hallengren hoặc các script cộng đồng đã xử lý đủ các trường hợp biên; tự viết chỉ nên khi có yêu cầu đặc thù.
+<span id="6-nen-theo-partition-va-tach-storage-nonglanh"></span>
 
----
-
-## 6. Nén theo partition và tách storage nóng/lạnh
+## 6. Nén theo partition và tách dữ liệu nóng lạnh
 
 ```sql
--- Dữ liệu nóng: giữ rowstore, nén ROW (rẻ CPU khi update)
-ALTER TABLE Sales.Orders REBUILD PARTITION = 13 WITH (DATA_COMPRESSION = ROW, ONLINE = ON);
-
--- Dữ liệu ấm: PAGE
-ALTER TABLE Sales.Orders REBUILD PARTITION = 8  WITH (DATA_COMPRESSION = PAGE, ONLINE = ON);
-
--- Dữ liệu lạnh, chỉ để phân tích: columnstore archive
-CREATE CLUSTERED COLUMNSTORE INDEX CCI_Orders ON Sales.Orders
-    WITH (DROP_EXISTING = ON) ON PS_OrderMonth (OrderDate);
-ALTER INDEX CCI_Orders ON Sales.Orders
-    REBUILD PARTITION = 1 WITH (DATA_COMPRESSION = COLUMNSTORE_ARCHIVE);
+ALTER TABLE Sales.Orders REBUILD PARTITION = 13 WITH (DATA_COMPRESSION = ROW, ONLINE = ON);   -- nóng
+ALTER TABLE Sales.Orders REBUILD PARTITION = 8  WITH (DATA_COMPRESSION = PAGE, ONLINE = ON);  -- ấm
+ALTER DATABASE SalesDB MODIFY FILEGROUP FG_Archive READ_ONLY;                                 -- lạnh, đã đóng băng
 ```
 
-Đây là một trong những kết hợp có giá trị nhất trong SQL Server: **cùng một bảng logic, nhiều chế độ lưu trữ theo tuổi dữ liệu**. Ứng dụng không cần biết; query cũ vẫn chạy.
+Cùng một bảng logic, nhiều chế độ lưu theo tuổi dữ liệu; ứng dụng không cần biết. Filegroup chỉ đọc chỉ cần backup một lần và không bị ghi nhầm.
 
-Với storage tách biệt, đặt partition cũ vào filegroup nằm trên volume rẻ hơn, và đánh dấu filegroup đó `READ_ONLY` khi dữ liệu đã đóng băng:
+<span id="7-statistics-theo-partition"></span>
 
-```sql
-ALTER DATABASE SalesDB MODIFY FILEGROUP FG_Archive READ_ONLY;
-```
-
-Filegroup read-only mang lại ba lợi ích: không cần backup lại (chỉ backup một lần), không bị corruption do ghi, và CHECKDB nhanh hơn.
-
----
-
-## 7. Statistics theo partition
+## 7. Thống kê theo partition
 
 ```sql
--- Incremental statistics: mỗi partition có stats riêng, hợp lại thành stats toàn bảng
 CREATE INDEX IX_Orders_Tenant_Status ON Sales.Orders (TenantID, Status)
     WITH (STATISTICS_INCREMENTAL = ON) ON PS_OrderMonth (OrderDate);
-
-ALTER DATABASE SalesDB SET AUTO_CREATE_STATISTICS ON (INCREMENTAL = ON);
-
--- Cập nhật chỉ partition vừa đổi
-UPDATE STATISTICS Sales.Orders IX_Orders_Tenant_Status
-    WITH RESAMPLE ON PARTITIONS (13);
+UPDATE STATISTICS Sales.Orders IX_Orders_Tenant_Status WITH RESAMPLE ON PARTITIONS (13);
 ```
 
-Lợi ích: bảng 2 tỉ row không cần scan lại toàn bộ để cập nhật statistics khi chỉ partition mới nhất thay đổi. Đây là lý do incremental statistics gần như luôn nên bật cho bảng partitioned lớn.
+Lợi ích: bảng 2 tỷ dòng không phải quét lại toàn bộ khi chỉ partition mới nhất thay đổi.
 
-Giới hạn cần biết: histogram toàn bảng vẫn giới hạn 200 bước, và optimizer vẫn dùng stats hợp nhất cho query không lọc theo cột partition — incremental giúp việc **cập nhật** rẻ hơn, không làm estimate mịn hơn.
+**Dễ nhầm:** incremental statistics làm việc **cập nhật** rẻ hơn, không làm ước lượng mịn hơn. Histogram dùng cho query vẫn là bản gộp, tối đa 200 bước cho cả bảng.
 
----
+<span id="8-cac-cach-quan-ly-bang-lon-khong-can-partitioning"></span>
 
-## 8. Các cách quản lý bảng lớn không cần partitioning
+## 8. Quản lý bảng lớn không cần partitioning
 
-Partitioning không phải công cụ duy nhất, và thường không phải công cụ đầu tiên nên thử.
-
-| Nhu cầu | Giải pháp không cần partition |
+| Nhu cầu | Cách không cần partition |
 |---|---|
-| Xóa dữ liệu cũ | `DELETE TOP (5000)` theo vòng lặp, chạy ngoài giờ cao điểm |
-| Chỉ query dữ liệu gần đây | Filtered index trên khoảng thời gian nóng |
-| Tách nóng/lạnh | Hai bảng riêng + view `UNION ALL` (partitioned view kiểu cũ) |
-| Giảm dung lượng | Nén PAGE hoặc columnstore trên cả bảng |
+| Xóa dữ liệu cũ | `DELETE TOP (4000)` theo vòng, ngoài giờ cao điểm (dưới ngưỡng lock escalation, xem [Transactions §3.3](../fundamentals/transactions.md#33-lock-escalation)) |
+| Chỉ query dữ liệu gần đây | Index có cột thời gian đứng đầu |
+| Tách nóng lạnh | Hai bảng + view `UNION ALL` |
+| Giảm dung lượng | Nén PAGE hoặc columnstore |
 | Bảo trì bảng lớn | `REBUILD ... RESUMABLE = ON`, `WAIT_AT_LOW_PRIORITY` |
-| Truy vấn dữ liệu archive ngoài database | `OPENROWSET` trên Parquet/CSV ở object storage (data virtualization) |
-
-Cách xóa theo batch, viết đúng để không tự gây blocking:
 
 ```sql
 DECLARE @cutoff DATETIME2(3) = DATEADD(MONTH, -13, SYSUTCDATETIME());
-
 WHILE 1 = 1
 BEGIN
-    DELETE TOP (5000) FROM Sales.Orders WHERE OrderDate < @cutoff;
+    DELETE TOP (4000) FROM Sales.Orders WHERE OrderDate < @cutoff;   -- cần index trên OrderDate
     IF @@ROWCOUNT = 0 BREAK;
-
-    WAITFOR DELAY '00:00:00.050';   -- nhả nhịp cho workload khác
+    WAITFOR DELAY '00:00:00.050';
 END
 ```
 
-So sánh trực diện cho bài toán "bỏ một tháng dữ liệu khỏi bảng 500 triệu row":
-
-| | `DELETE` theo batch | `SWITCH` partition |
+| Bỏ một tháng khỏi bảng 500 triệu dòng | `DELETE` theo lô | `TRUNCATE`/`SWITCH` partition |
 |---|---|---|
-| Thời gian | Hàng giờ | Mili giây |
-| Log sinh ra | Rất lớn (mỗi row một log record) | Gần như không |
-| Blocking | Có, kéo dài | Chỉ khoảnh khắc lấy schema lock |
-| Cần chuẩn bị trước | Không | Có: partition, aligned index, staging |
+| Thời gian | Hàng giờ | Mili giây tới giây |
+| Log | Ghi cho từng dòng (lab: khoảng 430 lần nhiều hơn) | Chỉ việc giải phóng page |
+| Blocking | Có, kéo dài | Chỉ lúc lấy lock schema |
+| Chuẩn bị trước | Không cần | Partition, index aligned |
 
-Chênh lệch này là lý do chính đáng nhất để chấp nhận độ phức tạp của partitioning.
+<span id="9-trade-offs"></span>
 
----
-
-## 9. Trade-offs
+## 9. Trade-off
 
 | Quyết định | Được | Mất | Khi nào |
 |---|---|---|---|
-| Partition theo tháng | SWITCH gọn, bảo trì theo phần | Nhiều partition (13–60) cần job quản lý | Bảng log/giao dịch có vòng đời rõ |
-| Partition theo ngày | Rất mịn, xóa hàng ngày | Hàng trăm–nghìn partition, plan phình, metadata lớn | Chỉ khi thật cần độ mịn ngày |
-| Mọi index aligned | SWITCH được | Query không lọc theo cột partition chậm hơn | Ưu tiên nếu SWITCH là mục đích chính |
-| Có index non-aligned | Query lookup nhanh | Mất khả năng SWITCH | Chỉ khi không cần SWITCH |
-| Nhiều filegroup theo partition | Tách storage, piecemeal restore, read-only archive | Backup/restore phức tạp hơn | Bảng rất lớn, có tầng storage khác nhau |
-| Columnstore cho partition cũ | Nén rất cao, phân tích nhanh | Không phù hợp point lookup | Dữ liệu đã đóng băng |
-| Incremental statistics | Cập nhật stats rẻ | Không mịn hơn về estimate | Gần như luôn bật cho bảng partitioned lớn |
-| Không partition, dùng DELETE batch | Đơn giản, không cần thiết kế trước | Chậm, log lớn, blocking | Bảng chưa quá lớn, chưa có nhu cầu vận hành |
+| Partition theo tháng | Bỏ dữ liệu theo tháng, bảo trì từng phần | Job quản lý partition | Bảng giao dịch, log có vòng đời rõ |
+| Partition theo ngày | Mịn | Hàng trăm tới hàng nghìn partition | Chỉ khi thật cần độ mịn ngày |
+| Mọi index aligned | SWITCH/TRUNCATE được | Query không lọc theo cột partition chậm hơn | Khi bỏ dữ liệu theo partition là mục đích chính |
+| Có index non-aligned | Tra cứu nhanh | Mất SWITCH/TRUNCATE theo partition | Khi không cần bỏ theo partition |
+| Columnstore cho partition cũ | Nén rất cao | Tra một dòng kém | Dữ liệu đã đóng băng |
+| Không partition, `DELETE` theo lô | Đơn giản | Chậm, log lớn | Bảng chưa quá lớn |
 
----
+<span id="10-checklist-trien-khai-partitioning"></span>
 
-## 10. Checklist triển khai partitioning
+## 10. Checklist triển khai
 
 ```text
 Thiết kế
-□ Xác định rõ NHU CẦU VẬN HÀNH cần partition (không partition "cho hiện đại")
-□ Cột partition: có trong mọi query lọc quan trọng, là trục vòng đời, không bị UPDATE vượt biên
-□ Cột partition nằm trong PK/unique index
-□ RANGE RIGHT, biên là mốc đầu kỳ
-□ Độ mịn: tháng cho phần lớn ca; ngày chỉ khi bắt buộc
-□ Filegroup: một cái là đủ, trừ khi cần tách storage / piecemeal restore
+□ Có nhu cầu vận hành thật (bỏ dữ liệu theo dải, nạp lớn, bảo trì từng phần)
+□ Cột partition: trong query lọc chính, là trục vòng đời, không bị sửa sau khi tạo
+□ Cột partition nằm trong khóa chính và mọi index unique
+□ RANGE RIGHT, mốc là đầu kỳ; độ mịn tháng cho phần lớn trường hợp
 
 Triển khai
-□ Mọi index aligned nếu cần SWITCH
-□ Có partition đệm ở đầu và cuối, luôn rỗng
-□ LOCK_ESCALATION = AUTO
-□ STATISTICS_INCREMENTAL = ON
-□ Đo hiệu năng query quan trọng TRƯỚC và SAU (đặc biệt query không lọc theo cột partition)
+□ Mọi index aligned nếu cần SWITCH/TRUNCATE theo partition
+□ Partition đầu và cuối luôn rỗng
+□ LOCK_ESCALATION = AUTO; STATISTICS_INCREMENTAL = ON
+□ Đo query quan trọng TRƯỚC và SAU (nhất là query không lọc theo cột partition)
 
 Vận hành
-□ Job thêm partition tương lai, chạy trước ít nhất 1–3 kỳ
-□ Alert nếu partition cuối có dữ liệu (nghĩa là job thêm partition đã trễ)
-□ Job SWITCH OUT + archive/drop dữ liệu quá hạn
-□ Chỉ SPLIT/MERGE trên partition rỗng
-□ Bảo trì (rebuild, nén) theo partition, không theo cả bảng
-□ Ghi tài liệu: partition function, scheme, quy ước biên, và job liên quan
+□ Job thêm partition tương lai chạy trước 1–3 kỳ; cảnh báo nếu partition cuối có dòng
+□ Job bỏ partition quá hạn (TRUNCATE hoặc SWITCH + archive)
+□ Chỉ SPLIT/MERGE partition rỗng
 ```
 
----
+## 11. Tự giải thích theo Feynman
 
-## 11. Ghi chú – chủ đề tiếp theo
+1. Sếp hỏi "partition bảng đơn hàng có làm báo cáo nhanh hơn không?". Trả lời trong ba câu, có điều kiện.
+2. Bảng 12 partition. Query dùng `@from`, `@to` từ ứng dụng. Đồng nghiệp nói "tham số thì không loại được partition, phải dùng literal". Đúng hay sai, dựa vào đâu?
+3. Job xóa tháng cũ bằng `DELETE` mất 3 giờ và làm log phình 40 GB. Đề xuất cách khác và điều kiện cần có trước.
+4. Đêm 1/10 job thêm partition tháng 10 không chạy. Sáng 2/10 nó chạy lại. Chuyện gì xảy ra?
+5. Sau khi partition, query `WHERE CustomerID = 42` chậm đi rõ rệt. Vì sao, và có những lựa chọn nào?
 
-- [backup_recovery.md](../administration/backup_recovery.md): backup theo filegroup, piecemeal restore, read-only filegroup.
-- [monitoring_troubleshooting.md](monitoring_troubleshooting.md): giám sát kích thước partition và job bảo trì.
-- [data_movement.md](../integration/data_movement.md): nạp dữ liệu vào bảng staging trước khi SWITCH.
-- [indexing.md](../fundamentals/indexing.md): columnstore, aligned index.
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §4 · câu 3 → §1, §5.1 · câu 4 → §5.4 · câu 5 → §4.1.
 
-Từ khóa mở rộng: `$PARTITION` function, `sys.dm_db_partition_stats`, partitioned view (mô hình cũ trước 2005), stretch/archive sang object storage, data virtualization với `OPENROWSET` trên Parquet, filegroup read-only backup strategy.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 3, nếu có một index non-aligned trên bảng, `TRUNCATE ... WITH (PARTITIONS)` còn dùng được không, và bạn chọn gì?
 
----
+??? note "Đáp án 1"
 
-*Cập nhật lần cuối: 2026-07-30*
+    Thường là không. Partition chỉ giúp đọc khi báo cáo lọc theo cột partition **và** chưa có index tốt cho điều kiện đó; nếu đã có index phù hợp thì kết quả tương đương. Lợi ích chính của partition là vận hành: bỏ dữ liệu cũ, nạp dữ liệu, bảo trì từng phần.
+
+??? note "Đáp án 2"
+
+    **Sai.** SQL Server loại partition lúc chạy khi giá trị đến từ biến hoặc tham số. Lab L7: literal, biến và tham số `sp_executesql` đều đọc 847 page, chỉ mở partition tháng 7. Thứ làm mất loại partition là bọc hàm quanh cột (`YEAR(OrderDate) = ...` đọc 10.345 page), hoặc kiểu tham số khác kiểu cột.
+
+??? note "Đáp án 3"
+
+    Partition bảng theo tháng, rồi bỏ tháng cũ bằng `TRUNCATE TABLE ... WITH (PARTITIONS (n))` (hoặc `SWITCH` ra staging nếu cần archive). Lab L7: 24 KB log so với 10.277 KB cho cùng một tháng. Điều kiện trước: cột partition nằm trong khóa chính, mọi index aligned, không có khóa ngoại trỏ tới bảng, và có job thêm partition tương lai.
+
+??? note "Đáp án 4"
+
+    Từ 0 giờ ngày 1/10, dữ liệu tháng 10 rơi vào partition cuối (vốn dành cho "sau mốc cuối", lẽ ra phải rỗng). Sáng 2/10, `SPLIT RANGE ('2026-10-01')` phải **di chuyển** toàn bộ dữ liệu của một ngày sang partition mới: ghi log cho từng dòng và giữ lock trong suốt thời gian đó. Phòng bằng cách tạo partition trước nhiều kỳ, và cảnh báo khi partition cuối có dòng.
+
+??? note "Đáp án 5"
+
+    Index trên `CustomerID` giờ là index aligned: mỗi partition có một B-tree riêng. Query không lọc theo cột partition phải seek vào **mọi** partition (60 partition thì 60 lần seek thay vì một). Lựa chọn: thêm điều kiện thời gian vào query nếu nghiệp vụ cho phép; chấp nhận chi phí nếu query hiếm; hoặc tạo index non-aligned trên `CustomerID` và chấp nhận mất `SWITCH`/`TRUNCATE` theo partition.
+
+## 12. Thử trên máy của bạn
+
+Số đo trong bài lấy từ thí nghiệm L7 của `docs/sqlserver/labs/run_lab.py`:
+
+```bash
+python docs/sqlserver/labs/run_lab.py --run --output artifacts/runs/<thư-mục-mới> --only L7
+```
+
+<span id="11-ghi-chu-chu-e-tiep-theo"></span>
+
+## 13. Học tiếp
+
+- [Backup](../administration/backup_recovery.md): backup theo filegroup, piecemeal restore, filegroup chỉ đọc.
+- [Monitoring](monitoring_troubleshooting.md): theo dõi kích thước partition và job bảo trì.
+- [Data movement](../integration/data_movement.md): nạp vào staging trước khi SWITCH.
+- [Indexing](../fundamentals/indexing.md): columnstore, aligned index.

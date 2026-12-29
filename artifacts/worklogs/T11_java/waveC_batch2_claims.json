@@ -1,0 +1,108 @@
+{
+ "batch": "T11 Java wave C, batch 2 (reflection_annotations, serialization, json_jackson, bean_validation, java_modules, graalvm_native, build_tools)",
+ "date": "2026-12-26",
+ "lab_run": "artifacts/runs/t11-lab-2026-12-26-r24 (J34-J38, J40), r25 (J39 first design, kept: default build was a fallback image), r26 (J39)",
+ "versions": "Temurin 21.0.13.1+2; maven:3.9-eclipse-temurin-21 (Maven 3.9.16, Temurin 21.0.12.1); Jackson 2.21.9 and 3.1.9; Hibernate Validator 9.1.6.Final; Expressly 6.0.0; GraalVM CE 21.0.2+13.1",
+ "claims": [
+  {
+   "doc": "core/reflection_annotations.md",
+   "claim": "Only RUNTIME annotations visible (1 of 3); parameter names arg0 without -parameters, real names with it; field keeps List<String> signature, object is ArrayList; type token recovers List<String>",
+   "evidence": "J34 r24; JLS 9.6.4.2; JEP 118"
+  },
+  {
+   "doc": "core/reflection_annotations.md",
+   "claim": "Proxy routes greet and toString to the handler (2 calls); Proxy rejects a class (is not an interface)",
+   "evidence": "J34 r24; Proxy javadoc"
+  },
+  {
+   "doc": "core/reflection_annotations.md",
+   "claim": "Round 3: direct 0.22 ns, static final MethodHandle 0.22, Method.invoke 4.8, getMethod+invoke per call 24 ns",
+   "evidence": "J34 r24 (no JMH)"
+  },
+  {
+   "doc": "core/serialization.md",
+   "claim": "transient reset to null, static not written; Serializable constructor not run, first non-serializable superclass constructor runs once",
+   "evidence": "J35 r24; serialization spec input.html"
+  },
+  {
+   "doc": "core/serialization.md",
+   "claim": "Editing the last 4 bytes (field lo, fields written in name order) yields Range(lo=100, hi=2); readObject re-check rejects it with InvalidObjectException",
+   "evidence": "J35 r24"
+  },
+  {
+   "doc": "core/serialization.md",
+   "claim": "Adding a field without serialVersionUID -> InvalidClassException (UIDs 2499488923309753672 vs -5449989612384644210); with UID 1L -> reads, new field null",
+   "evidence": "J35 r24 (serial_evolution/); Serializable javadoc"
+  },
+  {
+   "doc": "core/serialization.md",
+   "claim": "Order with 3 lines: 308 bytes serialized vs 178 bytes JSON; stream contains class names",
+   "evidence": "J35 r24"
+  },
+  {
+   "doc": "core/json_jackson.md",
+   "claim": "Jackson 2.21.9 vs 3.1.9 defaults: unknown property fails vs ignored; null into int 0 vs MismatchedInputException; java.time needs module vs ISO built in; j2 module writes [2026,12,26] and epoch seconds",
+   "evidence": "J36 r24; JSTEP-2"
+  },
+  {
+   "doc": "core/json_jackson.md",
+   "claim": "StreamReadConstraints defaults: number 1000/1000, string 20M/100M, depth 1000/500, document unlimited; depth 501 ok on 2, rejected on 3",
+   "evidence": "J36 r24"
+  },
+  {
+   "doc": "core/json_jackson.md",
+   "claim": "New mapper per call 11.4 vs 0.2 us (J2), 18.1 vs 0.6 us (J3)",
+   "evidence": "J36 r24 (round 3)"
+  },
+  {
+   "doc": "core/json_jackson.md",
+   "claim": "Jackson 3 requires Java 17; 2.10 added PolymorphicTypeValidator because block lists proved insufficient",
+   "evidence": "Jackson Release 3.0 and 2.10 notes"
+  },
+  {
+   "doc": "core/bean_validation.md",
+   "claim": "NotNull/NotEmpty/NotBlank table; @Size and @Email accept null; no cascade without @Valid; container elements validated; groups; class-level and method constraints",
+   "evidence": "J37 r24; Jakarta Validation 3.1 spec"
+  },
+  {
+   "doc": "core/bean_validation.md",
+   "claim": "User input ${1+1} in a custom violation template is not evaluated; HV 9.1.6 default EL level NONE for custom violations, BEAN_PROPERTIES for constraint messages",
+   "evidence": "J37 r24; ExpressionLanguageFeatureLevel.java at 9.1.6.Final"
+  },
+  {
+   "doc": "core/bean_validation.md",
+   "claim": "No Vietnamese bundle: vi falls back to English; factory 128 ms, first validate 60 ms, later 7 us",
+   "evidence": "J37 r24"
+  },
+  {
+   "doc": "modern/java_modules.md",
+   "claim": "ServiceLoader finds lab.impl without requires; reflection into non-exported package IllegalAccessException; javac 'package ... is not visible'; split package rejected by javac and by LayerInstantiationException at run time",
+   "evidence": "J38 r24"
+  },
+  {
+   "doc": "modern/java_modules.md",
+   "claim": "jdeps prints java.base,java.net.http,java.sql; jlink image 53 MB with 4 modules vs JDK 295 MB; 69 jmods in JDK 21",
+   "evidence": "J38 r24; the jmods count is recorded only from r31 (sizes.jdk_jmods), r24 did not record it (review r4 F2)"
+  },
+  {
+   "doc": "modern/graalvm_native.md",
+   "claim": "GraalVM CE 21.0.2: default build prints 'Generating fallback image...' and runs on OpenJDK VM (56 MB); --no-fallback runs on Substrate VM",
+   "evidence": "J39 r26 (r25 kept: design measured a fallback image as native)"
+  },
+  {
+   "doc": "modern/graalvm_native.md",
+   "claim": "Startup 41-46 ms JVM vs 1-5 ms native; peak RSS 41,160 vs 8,864 KB; binary 13,548 KB; build 24 s, 1.16 GB peak RSS; reflection by run-time name ClassNotFoundException without config, works with reflect-config.json",
+   "evidence": "J39 r26"
+  },
+  {
+   "doc": "build/build_tools.md",
+   "claim": "Maven 3.9.16 keeps util 1.0 (nearest), tree shows 'omitted for conflict with 1.0', run gives NoSuchMethodError; dependencyManagement does not override the direct version; upgrading the direct declaration fixes it; dependencyConvergence fails the build",
+   "evidence": "J40 r24; Maven Dependency Mechanism"
+  },
+  {
+   "doc": "build/build_tools.md",
+   "claim": "Gradle selects the highest requested version by default",
+   "evidence": "Gradle Graph resolution docs (not run)"
+  }
+ ]
+}

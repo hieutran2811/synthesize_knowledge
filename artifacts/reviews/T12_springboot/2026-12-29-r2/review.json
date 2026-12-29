@@ -1,0 +1,448 @@
+{
+ "review": "T12_springboot r2 (interactive course 'Spring Boot từ đầu')",
+ "reviewer": "same independent reviewer agent as T12 r1 (Claude Opus 5.5); did not author the course",
+ "date": "2026-12-29",
+ "scope": "manifest.json (28 files, working tree on 9263272): interactive/springboot (index.html, course.js, course.json, 8 chapters, docs bundle), interactive/engine/app.js tip placement change, scripts/tests/test_interactive_courses.py (SpringBootCourseTests); source of truth: docs/springboot at 9263272 (r1 accepted_docs) and runs t12-lab-2026-12-28-r4/r5, 2026-12-29-r6..r10",
+ "manifest_check": {
+  "files": 28,
+  "sha256_mismatches": 0,
+  "git_status": "M interactive/engine/app.js, M scripts/tests/test_interactive_courses.py, ?? interactive/springboot/; docs/springboot clean at 9263272"
+ },
+ "commands_run": [
+  "python: recompute SHA-256 of the 28 manifest files",
+  "read course.js, course.json and all 8 chapter files in full; git diff of app.js and the test file",
+  ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\" (181 tests, OK)",
+  "NODE_PATH=<scratch>/jsd/node_modules node interactive/engine/tests/smoke.js interactive/{springboot,clickhouse,sqlserver,java}",
+  ".venv/Scripts/python.exe interactive/engine/build_docs.py springboot <scratch>/bundle; diff -r with interactive/springboot/docs",
+  "python: resolve every chapter 'src'/'nextSrc' reference against docs/index.json and print the target heading; check every 'Xem lại: Bước N' against the step list",
+  "python: glossary coverage of background terms used in chapters",
+  "python: run test_interactive_courses.py directly versus via discovery",
+  "reading of r4/r5/r6/r7/r8/r9/r10 raw output (from r1 and rechecks) and InjectLab.java for the B8 primary case"
+ ],
+ "tests": {
+  "result": "181 tests OK via discovery; SpringBootCourseTests 9 tests run; direct file run skips them (F-05)"
+ },
+ "build": {
+  "result": "not applicable to the course; docs bundle rebuilt in scratch is byte-identical (14 docs, 224 sections, 105 glossary terms)"
+ },
+ "smoke": {
+  "springboot": "111 course links, 300 in-doc links, 75 term buttons, 0 links without section, NO ERRORS",
+  "clickhouse": "NO ERRORS (3 pre-existing tip links without section in storage-internals/ingestion-formats, unrelated to this change)",
+  "sqlserver": "NO ERRORS",
+  "java": "NO ERRORS"
+ },
+ "lab_rerun": {
+  "note": "no lab re-run needed: every chapter number traced to recorded runs already verified in r1 (re-run of B9-B16, B18-B21) and rechecks (B8, B15, B19)"
+ },
+ "anchors_check": {
+  "course_refs": "all 56 step 'Đọc thêm' references resolve to the section matching the step topic (listed in the run log), reasoning-case letters A-D resolve to the four cases, 'Chương N' prerequisites resolve via the engine; all 24 'Xem lại: Bước N' numbers match their steps",
+  "smoke": "0 course links without section"
+ },
+ "links_check": {
+  "note": "no external links in the chapters; docs bundle links checked by smoke (300 in-doc links)"
+ },
+ "bundle_freshness": "fresh: build_docs.py output in scratch equals interactive/springboot/docs byte for byte; built from docs/springboot at 9263272 (includes the recheck-2 N2 wording fix)",
+ "engine_change": "showTip measures the tip after it is shown and sized, places it above only when it does not fit below and does fit above, otherwise keeps the old placement; smoke tests of all four courses pass",
+ "structure_check": {
+  "chapters": "8 chapters with steps, 'Dễ nhầm' traps, one try-it widget, 3 self-check questions with collapsed answers and 'Xem lại' links, need/goals/next",
+  "path": "each chapter's 'next' leads into the following one; chapter 8 leads into reasoning cases A-D",
+  "models": "c1, c2, c3, c4, c5, c6, c7, c8 reproduce every measured case they cover and label measured versus derived; issues in F-04"
+ },
+ "claims_checked": 50,
+ "claims_sample": [
+  {
+   "file": "interactive/springboot/chapters/c1-container.js",
+   "claim": "11-step lifecycle order; custom BPP before @PostConstruct (positions 6 vs 7); proxy between priority and plain BPP after",
+   "source": "r4 B1 seq 5-16; spring_core §3",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c1-container.js",
+   "claim": "CGLIB class PaymentService$$SpringCGLIB$$0; proxy-target-class=false -> NoSuchBeanDefinitionException by class",
+   "source": "r4 B2",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c1-container.js",
+   "claim": "public/protected/package-private have a transaction; public final no tx and null field; final class does not start",
+   "source": "r4 B2",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c1-container.js",
+   "claim": "this.inner() REQUIRES_NEW stays in outer tx; no-annotation method calling this.txOnly() has no tx",
+   "source": "r4 B3",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c1-container.js",
+   "claim": "candidate order @Primary -> single non-@Fallback -> name -> @Priority; name beats @Priority; before 6.2 @Priority first",
+   "source": "spring_core §5 (accepted); r9/r10 B8; DLBF v7.1.1",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c1-container.js",
+   "claim": "prototype injected once; ObjectProvider new each time; scoped proxy add() then size() = 0; prototypes not destroyed",
+   "source": "r4 B5",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c1-container.js",
+   "claim": "c1 model reproduces every B8 case (by_type, by_parameter_name with/without -parameters, priority_vs_parameter_name, priority_only, fallback, fallback_vs_parameter_name); unmeasured combinations labelled as derived",
+   "source": "r4/r9/r10 B8 raw; model choose() traced by reviewer",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c2-config.js",
+   "claim": "26 auto-configuration candidates with 4 dependencies; 97 / 64 bean definitions; user DataSource -> not matched",
+   "source": "r4 B6",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c2-config.js",
+   "claim": "condition report shows 'found beans of type javax.sql.DataSource'",
+   "source": "r4 B6 pooled_config text",
+   "result": "verified (drawing names a different class, F-03)"
+  },
+  {
+   "file": "interactive/springboot/chapters/c2-config.js",
+   "claim": "layer order cli > -D > env > file next to app > profile in jar > jar > default properties; file next to jar beats profile in jar",
+   "source": "r4 B7",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c2-config.js",
+   "claim": "LAB_RETRY_MAXATTEMPTS=7 and LAB_RETRY_MAX_ATTEMPTS=9 both bind; timeout=10 -> PT0.01S; @DurationUnit -> PT10S; PlaceholderResolutionException; BindValidationException",
+   "source": "r4 B7",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c2-config.js",
+   "claim": "lazy-init: 300 / 0 / 1 widgets; broken bean: eager fails, lazy fails at first use",
+   "source": "r4 B6",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c3-web.js",
+   "claim": "Tomcat 200 threads; 16 x 300 ms: 361 / 1208 / 304 ms; threads.max ignored with virtual threads",
+   "source": "r5 B9",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c3-web.js",
+   "claim": "@Validated on controller turns 400 into 500 (ConstraintViolationException vs HandlerMethodValidationException)",
+   "source": "r5 B9",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c3-web.js",
+   "claim": "ProblemDetail for MVC errors only; IllegalStateException stays Boot JSON 500",
+   "source": "r5 B9",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c3-web.js",
+   "claim": "16 default filters; generated password 36 chars; POST without CSRF 401, /error open -> 403",
+   "source": "r5 B10",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c3-web.js",
+   "claim": "first matching rule wins; bob with bare ADMIN authority 403",
+   "source": "r5 B10 rules",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c3-web.js",
+   "claim": "@PreAuthorize ignored without @EnableMethodSecurity; AuthorizationDeniedException; via this runs",
+   "source": "r5 B10 method",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c3-web.js",
+   "claim": "c3 model: measured cells match r5; derived cells follow first-match + ROLE_ prefix",
+   "source": "r5 B10",
+   "result": "verified; two measured cells labelled unmeasured (F-04)"
+  },
+  {
+   "file": "interactive/springboot/chapters/c4-data.js",
+   "claim": "Hikari 10 connections, 30 s; rollback rules 0/1/0 rows; UnexpectedRollbackException both rows lost; REQUIRES_NEW inner keeps outer 1",
+   "source": "r5 B11",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c4-data.js",
+   "claim": "pool 2 fails after 1007 ms (timeout 1 s), pool 3 34 ms; Tn x (Cm-1) + 1",
+   "source": "r5 B11; HikariCP wiki",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c4-data.js",
+   "claim": "after-commit listener: 0 calls after rollback, 1 after commit, audit 0 rows without REQUIRES_NEW, 1 with",
+   "source": "r5 B11",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c4-data.js",
+   "claim": "open-in-view: 8 connections held vs 0; lazy read 500 when off; WARN at startup",
+   "source": "r5 B13",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c4-data.js",
+   "claim": "cache: ConcurrentMapCacheManager, 100 000 entries, mutable shared object, null cached, this-call runs twice",
+   "source": "r5 B12",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c4-data.js",
+   "claim": "c4 model: formula and lab marking (Tn 2, Cm 2, pool 2/3)",
+   "source": "springboot_data §5; r5 B11",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c5-messaging.js",
+   "claim": "Kafka defaults: BATCH, concurrency 1, auto.offset.reset absent -> latest, DefaultErrorHandler 10 tries then skip (J43), max.block.ms 60000",
+   "source": "r6 B14; springboot_messaging §2",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c5-messaging.js",
+   "claim": "send(): 2 MB throws after 3 ms; no broker blocks 3002 ms; broker-side error only in future, send returns after 4 ms",
+   "source": "r6 B14",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c5-messaging.js",
+   "claim": "dual write 0 orders / 1 message; outbox 0 / 1 (~150 ms) / 2 copies; retry 3 rows vs idempotent 1; concurrency 6 on 3 partitions 1,1,1,0,0,0",
+   "source": "r6 B14",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c5-messaging.js",
+   "claim": "c5 model: working = min(partitions, instances x concurrency), lab marking for 1 instance / 3 partitions / concurrency 6 and 3",
+   "source": "springboot_messaging §5; r6 B14",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c6-scheduling.js",
+   "claim": "heartbeat 2-3 vs 31; fixedRate 5 runs max 1, with @Async 13 runs max 3",
+   "source": "r7/r9 B15",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c6-scheduling.js",
+   "claim": "virtual threads: fixedRate heartbeat 31, report max 11 concurrent; fixedDelay heartbeat 2",
+   "source": "r9 B15",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c6-scheduling.js",
+   "claim": "@Async executor: 1001 / 1001 / 402 ms, 14 rejected, virtual 202 ms; void exception only logged; future holds it; this-call on main",
+   "source": "r7 B15",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c6-scheduling.js",
+   "claim": "shutdown: close() 2500 ms job completes; 1 s phase interrupts at 1501 ms",
+   "source": "r7 B15",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c6-scheduling.js",
+   "claim": "two instances 10 runs / 5 ticks; ShedLock 4 / 4; short lockAtMostFor 2 concurrent",
+   "source": "r7 B15",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c6-scheduling.js",
+   "claim": "Batch: JDBC 100 rows, in-memory 150; job runs on startup",
+   "source": "r6 B16",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c6-scheduling.js",
+   "claim": "c6 model reproduces 1000 / 1000 / 400 ms and 14 rejected for the four measured cases (lab 1001/1001/402)",
+   "source": "reviewer trace of simulate()",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c7-testing.js",
+   "claim": "234 beans, 1.99 s, slice 127 beans, SQL Server test 5.3 s; A1-A6 context table; 15 classes 6 contexts",
+   "source": "r6 B17",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c7-testing.js",
+   "claim": "@WebMvcTest without mock NoSuchBeanDefinitionException CustomerService; {\"count\":42}",
+   "source": "r6 B17",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c7-testing.js",
+   "claim": "@DataJpaTest replaces appdb; lazy read 2 books vs LazyInitializationException; MockMvc 0 rows vs RANDOM_PORT 1",
+   "source": "r6 B17",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c7-testing.js",
+   "claim": "H2 0/0 vs SQL Server 1/1 for 'ALICE' and 'alice '",
+   "source": "r6 B17",
+   "result": "verified (collation reason stated as fact, F-02)"
+  },
+  {
+   "file": "interactive/springboot/chapters/c7-testing.js",
+   "claim": "EmbeddedKafkaKraftBroker sets spring.kafka.bootstrap-servers system property",
+   "source": "r6 B14 embedded; source v4.2.1",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c7-testing.js",
+   "claim": "c7 model reproduces A1-A6 = 4 contexts",
+   "source": "reviewer trace of count()",
+   "result": "verified; mock-kind assumption unstated (F-04)"
+  },
+  {
+   "file": "interactive/springboot/chapters/c8-production.js",
+   "claim": "only health exposed; env/metrics/prometheus 404; env masks all values",
+   "source": "r8 B18",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c8-production.js",
+   "claim": "payment DOWN: health 503, liveness/readiness 200",
+   "source": "r8 B18",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c8-production.js",
+   "claim": "1 series for 50 ids; 1000 series for id tag; 0 vs 69 bucket lines",
+   "source": "r8 B18",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c8-production.js",
+   "claim": "graceful 200, close 1814 ms; immediate 24 ms; 1 s phase cut at 1002 ms, close 1007 ms",
+   "source": "r8 B19; r9 B19",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c8-production.js",
+   "claim": "jar 57.7 MB, application layer 136 KB; 1722 / 1022 / 1972 ms; 12 234 / 12 770 classes",
+   "source": "r8 B20",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c8-production.js",
+   "claim": "refresh: Environment/RefreshScope/JavaBean bonjour, @Value singleton and record hello; LB 3-3, stopped instance 3 errors; cache 35 s",
+   "source": "r8 B21; spring_cloud §4",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/chapters/c8-production.js",
+   "claim": "c8 model: measured payment-outage codes; db outage and Kubernetes reaction marked as derived",
+   "source": "r8 B18; springboot_production §3",
+   "result": "verified"
+  },
+  {
+   "file": "interactive/springboot/course.js",
+   "claim": "21 experiments, versions, 'accepted_docs' note",
+   "source": "roadmap; r1 recheck 2 verdict accepted_docs",
+   "result": "verified"
+  }
+ ],
+ "findings": [
+  {
+   "id": "F-01",
+   "severity": "P2",
+   "file": "interactive/springboot/chapters/c4-data.js, c5-messaging.js, c7-testing.js, c8-production.js (need: lists)",
+   "location": "chapter 'need' prerequisites and first uses of background terms",
+   "claim": "Each chapter lists only earlier course chapters as prerequisites; chapter 1 says no Spring knowledge is needed.",
+   "evidence": "Chapters use Kafka topic/partition/offset/consumer group (partition 17 times, offset 5), JPA persistence context and lazy loading (c4 step 6, c7 step 4), Docker/Testcontainers, Kubernetes pods and probes (pod 16, Kubernetes 10) and Prometheus series (6) without defining them; the bundled glossary has no entry for partition, offset, consumer group, persistence context, Kubernetes, pod, Docker or Prometheus, so no popover appears. docs/springboot/roadmap.md §1 names Java prerequisites (Concurrency, JDBC, JPA/Hibernate; Messaging trong Java for Kafka), but the course does not.",
+   "impact": "A reader without that background meets undefined core terms in chapters 4, 5, 7 and 8 (e.g. 'commit offset theo lô', '3 partition'), which the task's 'understandable without background' criterion asks for.",
+   "fix": "Add need items pointing to the Java course/docs (JPA/Hibernate lazy loading, Messaging trong Java: topic/partition/offset/consumer group, a line on Kubernetes probes), or one-sentence definitions at first use (c5 step 2 offset, step 7 partition; c8 step 2 pod)."
+  },
+  {
+   "id": "F-02",
+   "severity": "P2",
+   "file": "interactive/springboot/chapters/c3-web.js, c5-messaging.js, c7-testing.js",
+   "location": "c3 step 6 'Thiếu CSRF token mà lại ra 401'; c5 lede and step 4 trap; c7 step 6",
+   "claim": "(a) c3: CsrfFilter rejects, Spring forwards to /error, Security 6 authorizes that dispatch, so 401 - stated as fact. (b) c5 lede: 'một broker Kafka 4.4 thật'; step 4 trap: sending after commit loses the event on a crash. (c) c7: SQL Server finds both because the default collation is case-insensitive.",
+   "evidence": "(a) spring_security §6 says the three status codes are measured and the chain in between is inferred from filter order and docs. (b) springboot_messaging: the broker is EmbeddedKafkaKraftBroker inside the lab JVM; the after-commit crash case is marked 'suy luận ..., chưa đo'. (c) springboot_testing §7: the lab used the default image and did not print the collation; the reason is from Microsoft docs.",
+   "impact": "Small overstatements of what was measured, against the course's own standard of separating measured and derived results.",
+   "fix": "Add short markers: '(chuỗi sự kiện suy ra từ thứ tự filter)', 'broker Kafka 4.4 nhúng trong JVM của lab', '(suy luận, chưa đo)', '(collation theo tài liệu Microsoft; lab không in ra)'."
+  },
+  {
+   "id": "F-03",
+   "severity": "P2",
+   "file": "interactive/springboot/chapters/c2-config.js",
+   "location": "step 3 'Hỏi Spring Boot vì sao', drawing",
+   "claim": "The condition report excerpt shows 'DataSourceConfiguration.Hikari: Did not match ... found beans of type javax.sql.DataSource'.",
+   "evidence": "Lab B6 (r4) recorded the negative match on PooledDataSourceConfiguration (pooled_config=not_matched:@ConditionalOnMissingBean ... found beans of type 'javax.s...'), as springboot_core §2.3 states; DataSourceConfiguration.Hikari is imported by PooledDataSourceConfiguration and is not evaluated once its parent does not match.",
+   "impact": "A learner searching a real report for the class shown will not find that line.",
+   "fix": "Label the line 'DataSourceAutoConfiguration.PooledDataSourceConfiguration: Did not match'."
+  },
+  {
+   "id": "F-04",
+   "severity": "P2",
+   "file": "interactive/springboot/chapters/c3-web.js, c7-testing.js",
+   "location": "c3 MEASURED table; c7 count() and widget text",
+   "claim": "c3: cells not in MEASURED are 'Chưa đo'. c7: the model counts contexts by configuration kind.",
+   "evidence": "c3: r5 B10 recorded admin_carol_user=403 for both BroadFirst and SpecificFirst, so 'broad/admin/user' and 'specific/admin/user' are measured but shown as unmeasured. c7: every '+ @MockitoBean' class gets the same cache key, so a second mock class shows 'dùng lại'; that is true only for the same set of mocked beans, while step 2 stresses that each different @MockitoBean combination builds a new context. The widget does not state the assumption.",
+   "impact": "Labelling slightly wrong in c3 (underclaims) and a hidden assumption in c7 that can teach the opposite of step 2.",
+   "fix": "Add the two B10 cells to MEASURED; in c7 say 'cùng một bộ mock/property', or add a second mock kind that gets its own key."
+  },
+  {
+   "id": "F-05",
+   "severity": "P2",
+   "file": "scripts/tests/test_interactive_courses.py",
+   "location": "class SpringBootCourseTests, appended after the if __name__ == '__main__': unittest.main() block",
+   "claim": "SpringBootCourseTests runs with the course tests.",
+   "evidence": "Discovery (the documented gate) runs its 9 tests; running the file directly (python scripts/tests/test_interactive_courses.py -v) lists 0 SpringBootCourseTests because unittest.main() runs before the class is defined.",
+   "impact": "Only affects direct runs of the file; the gate still covers the course.",
+   "fix": "Move the class above the __main__ block."
+  }
+ ],
+ "model_check": {
+  "c1": "choose() matches B8 r4/r9/r10 for all 10 measured keys; @Primary combination labelled as derived (lab's primary case used a third bean)",
+  "c2": "first enabled layer in the B7 order; default state reproduces file-beats-profile; empty state message follows doc",
+  "c3": "MEASURED = r5 B10 BroadFirst/SpecificFirst cells; derived cells consistent; two measured cells missing (F-04)",
+  "c4": "Tn x (Cm-1) + 1; lab marking at Tn 2, Cm 2, pool 2/3",
+  "c5": "min(partitions, instances x concurrency); lab marking 1/3/6 and 1/3/3",
+  "c6": "ThreadPoolExecutor rules with core 8; 40 tasks -> 8 threads/1000 ms, 8/1000, 16 threads/14 rejected/400 ms, virtual 200 ms (lab 1001/1001/402/202)",
+  "c7": "default sequence gives 4 contexts as in B17 A1-A6; same-mock assumption unstated (F-04)",
+  "c8": "payment outage codes from B18; db outage and Kubernetes behaviour marked derived"
+ },
+ "feynman_check": {
+  "results": "Answered the 24 self-check questions before opening the answers; all answers agree with the docs and runs. Each chapter's widget doubles as a prediction exercise with measured/derived labels."
+ },
+ "coverage": {
+  "files_read_fully": [
+   "interactive/springboot/course.js",
+   "interactive/springboot/course.json",
+   "all 8 chapter files",
+   "git diff interactive/engine/app.js (and showTip/refs code)",
+   "git diff scripts/tests/test_interactive_courses.py"
+  ],
+  "files_checked_by_tool": [
+   "interactive/springboot/index.html (test: loads every chapter and the engine; smoke)",
+   "interactive/springboot/docs/* (fresh-build diff, smoke)"
+  ],
+  "teaching_path": "prerequisite chain c1 -> c2 -> c3, c1 -> c4 -> c5 -> c6, c4 -> c7, c3+c6 -> c8 is consistent; gaps in background prerequisites (F-01)"
+ },
+ "not_checked": [
+  "visual layout of SVG drawings in a real browser (only jsdom smoke)",
+  "glossary tip placement visually (logic reviewed only)",
+  "learner comprehension (no user test)"
+ ],
+ "safety_check": {
+  "content": "no secrets or local paths in course files; no guidance that risks data loss or security beyond what the accepted docs say (actuator exposure warning kept)"
+ },
+ "verdict": "accepted_docs",
+ "verdict_reason": "Every number in steps, traps, widgets and self-check answers matches the accepted docs and the recorded runs; the eight try-it models reproduce the measured cases and mark derived results; all references resolve to the right sections; tests (181) and the jsdom smoke tests of all four courses pass; the bundle is fresh and the engine change is safe. Five P2 findings remain (background prerequisites, a few unmarked inferences, one mislabelled class in a drawing, model labelling, test class placement); none blocks the Definition of Done, but F-01 and F-02 are worth fixing before the course is presented to learners without background.",
+ "finding_counts": {
+  "P0": 0,
+  "P1": 0,
+  "P2": 5
+ }
+}

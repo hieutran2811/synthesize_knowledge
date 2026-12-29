@@ -1,0 +1,43 @@
+{
+ "date": "2026-12-25",
+ "images": {
+  "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+  "maven:3.9-eclipse-temurin-21": "maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+ },
+ "experiments": {
+  "J11": {
+   "stdout": "",
+   "insert": [],
+   "pool": [],
+   "checks": {
+    "all_inserts_complete": false,
+    "batch_faster_than_row_by_row_transaction": false,
+    "one_transaction_faster_than_autocommit": false,
+    "pool_of_10_serializes_100_queries_into_waves": false,
+    "callers_time_out_waiting_for_a_connection": false
+   }
+  },
+  "J12": {
+   "stdout": "",
+   "nplus1": {},
+   "params": [],
+   "batch": [],
+   "roundtrip": [],
+   "versions": [],
+   "checks": {
+    "lazy_default_is_1_plus_n": false,
+    "join_fetch_is_one_statement": false,
+    "batch_fetch_25_is_1_plus_4": false,
+    "plain_string_sends_nvarchar_by_default": false,
+    "jdbctypecode_varchar_still_sends_nvarchar": false,
+    "unicode_false_plain_string_sends_varchar": false,
+    "nationalized_keeps_vietnamese_with_unicode_false": false,
+    "unmarked_nvarchar_loses_vietnamese_with_unicode_false": false,
+    "sequence_batches_faster_than_identity": false
+   }
+  }
+ },
+ "seconds": 14.1,
+ "exit": 3,
+ "stderr_tail": ""
+}

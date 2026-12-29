@@ -1,440 +1,224 @@
 ---
 title: "Sealed Classes & Interfaces (Java 17)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JLS SE 21 §8.1.1.2, §8.1.6, §9.1.1.4, §9.1.4, §14.11.1.1; JEP 409 (Java 17), JEP 441 (Java 21); javac và HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J18, J19; khung \"Java 11 khác gì\""
+source_count: 8
 ---
+
 # Sealed Classes & Interfaces (Java 17)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Records](records.md) · Học tiếp: [Pattern matching](pattern_matching.md).
 
----
+**Bài này dành cho ai:** người đã từng thêm một loại mới vào hệ thống (một hình thức thanh toán, một trạng thái đơn hàng) rồi quên sửa một chỗ `if/else instanceof` ở đâu đó, và muốn trình biên dịch tìm giúp những chỗ đó.
 
-## What – Sealed Class là gì?
+**Học xong bạn làm được:**
 
-**Sealed class/interface** *(lớp/interface niêm phong)* — chính thức từ Java 17, preview ở Java 15–16 — là class/interface **giới hạn tập subtype được phép**.
+1. Khai báo một sealed interface với tập con được phép, và chọn `final`, `sealed` hay `non-sealed` cho từng lớp con.
+2. Viết `switch` không cần `default` mà trình biên dịch vẫn bảo đảm xử lý đủ mọi trường hợp.
+3. Chọn giữa sealed interface, enum và abstract class cho một mô hình dữ liệu.
 
-Thay vì ai cũng có thể extends/implements → bạn kiểm soát chính xác ai được phép.
+Đặc tả: [JLS SE 21 §8.1.1.2](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.1.2), [JEP 409](https://openjdk.org/jeps/409). Số đo lấy từ lab **J18** (`docs/java/labs/java/ModernLab.java`) và **J19**, lần chạy `t11-lab-2026-12-25-r9`.
 
-> 💡 **Giải thích dễ hiểu — danh sách khách mời có kiểm soát:**
-> Class cha thông thường giống sự kiện mở: bất kỳ code nào cũng có thể tạo subtype mới. Sealed type giống sự kiện có danh sách khách mời `permits`: compiler chỉ cho đúng các subtype đã đăng ký bước vào. Nhờ biết toàn bộ “gia đình”, compiler có thể kiểm tra một `switch` đã xử lý đủ mọi trường hợp hay chưa.
+<span id="what-sealed-class-la-gi"></span>
+
+## 1. Ai được phép kế thừa: một danh sách đóng
+
+Bình thường, ai cũng kế thừa được một class không `final` hay cài được một interface `public`. `sealed` cho tác giả nói: **chỉ những lớp này** được làm lớp con.
 
 ```java
-// Sealed: chỉ Circle, Rectangle, Triangle được phép implement
-public sealed interface Shape permits Circle, Rectangle, Triangle {}
-
-// Subtype PHẢI là một trong: final, sealed, non-sealed
-public record Circle(double radius) implements Shape {}           // final (record ngầm là final)
-public record Rectangle(double width, double height) implements Shape {}
-public record Triangle(double base, double height) implements Shape {}
+sealed interface Shape permits Circle, Square {}
+record Circle(double r) implements Shape {}
+record Square(double side) implements Shape {}
 ```
 
----
+Bất kỳ class nào khác cố `implements Shape` đều là lỗi biên dịch. Danh sách này đọc được lúc chạy. **Lab J18:**
 
-## How – 3 từ khóa
-
-### `sealed` – class/interface giới hạn subtype
-```java
-// Sealed class
-public sealed class Vehicle permits Car, Truck, Motorcycle {}
-
-// Sealed interface
-public sealed interface Result<T> permits Result.Success, Result.Failure {}
+```text
+sealed|is_sealed=true|permitted=[Circle, Square]
 ```
 
-### `permits` – danh sách subtype được phép
+JEP 409 nêu ba mục tiêu: cho tác giả kiểm soát code nào chịu trách nhiệm cài đặt một kiểu; giới hạn việc kế thừa một cách khai báo, rõ hơn so với access modifier; và tạo nền cho việc **kiểm tra đầy đủ** của pattern matching (§4).
+
+<span id="how-3-tu-khoa"></span>
+<span id="sealed-classinterface-gioi-han-subtype"></span>
+<span id="permits-danh-sach-subtype-uoc-phep"></span>
+<span id="subtype-phai-chon-1-trong-3"></span>
+
+## 2. Quy tắc: `permits` và ba lựa chọn cho lớp con
+
+- **`permits`** liệt kê lớp con được phép. Nếu mọi lớp con nằm cùng file với lớp sealed, có thể bỏ `permits`; trình biên dịch tự suy ra.
+- Lớp con phải ở **cùng module** với lớp sealed; nếu chương trình không dùng module (unnamed module, trường hợp phổ biến), thì phải **cùng package** ([JLS §8.1.6](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.6) cho class, [§9.1.4](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html#jls-9.1.4) cho interface).
+- Mỗi lớp con phải chọn **một trong ba**:
+
+| Lớp con khai báo | Nghĩa | Dùng khi |
+|---|---|---|
+| `final` (record ngầm là final) | Dừng ở đây, không ai kế thừa tiếp | Mặc định cho lá của cây |
+| `sealed ... permits ...` | Tiếp tục một danh sách đóng ở tầng dưới | Phân loại nhiều tầng |
+| `non-sealed` | Mở lại: ai cũng kế thừa được lớp con này | Một nhánh cần cho bên ngoài mở rộng |
+
 ```java
-// Subtype phải nằm trong cùng module (Java 9+) hoặc cùng package
-// Nếu subtype nằm cùng file → có thể bỏ qua permits (compiler tự infer)
-public sealed class Expr {
-    // Subtype ở cùng file → không cần permits
-    record Num(double value) extends Expr {}
-    record Add(Expr left, Expr right) extends Expr {}
-    record Mul(Expr left, Expr right) extends Expr {}
-}
+sealed interface Payment permits Card, BankTransfer, Wallet {}
+record Card(String last4) implements Payment {}
+sealed interface BankTransfer extends Payment permits Domestic, International {}
+record Domestic(String bank) implements BankTransfer {}
+record International(String swift) implements BankTransfer {}
+non-sealed interface Wallet extends Payment {}            // ví điện tử: đối tác tự cài
 ```
 
-### Subtype phải chọn 1 trong 3
+**Dễ nhầm:** `non-sealed` làm mất bảo đảm đầy đủ cho nhánh đó: một `switch` trên `Payment` muốn đủ thì phải có nhãn cho `Wallet` (bắt mọi lớp cài nó), vì không ai biết hết các lớp cài `Wallet`.
+
+<span id="how-algebraic-data-types-adt"></span>
+<span id="payment-domain-example"></span>
+
+## 3. Sealed cộng record: mô hình "hoặc cái này, hoặc cái kia"
+
+Hai cấu trúc ghép lại diễn đạt được hai câu thường gặp khi mô hình dữ liệu:
+
+- **Record** nói "và": `Card` **có** số thẻ **và** ngày hết hạn.
+- **Sealed interface** nói "hoặc": `Payment` **là** `Card` **hoặc** `BankTransfer` **hoặc** `Wallet`, không có gì khác.
+
+Trong lý thuyết kiểu, đó là *kiểu dữ liệu đại số* (algebraic data type): kiểu tích (record) và kiểu tổng (sealed). Điều thực dụng là: kết quả của một thao tác giờ mô tả được đầy đủ bằng kiểu, thay vì bằng `null` và cờ boolean.
+
 ```java
-public sealed class Animal permits Dog, Cat, ExoticAnimal {}
-
-// 1. final – không có subtype nào thêm được
-public final class Dog extends Animal {}
-
-// 2. sealed – tiếp tục giới hạn subtype
-public sealed class Cat extends Animal permits PersianCat, SiameseCat {}
-public final class PersianCat extends Cat {}
-public final class SiameseCat extends Cat {}
-
-// 3. non-sealed – mở lại hoàn toàn (bất kỳ ai có thể extends)
-public non-sealed class ExoticAnimal extends Animal {}
-public class Lizard extends ExoticAnimal {}  // OK
-public class Parrot extends ExoticAnimal {}  // OK
+sealed interface ChargeResult permits Approved, Declined, NeedsVerification {}
+record Approved(String transactionId) implements ChargeResult {}
+record Declined(String reason) implements ChargeResult {}
+record NeedsVerification(URI challengeUrl) implements ChargeResult {}
 ```
 
-> 💡 **Giải thích dễ hiểu — mỗi nhánh phải nói rõ tương lai của nó:**
-> `final` là đóng nhánh tại đây; `sealed` là nhánh vẫn tách tiếp nhưng tiếp tục có danh sách cho phép; `non-sealed` là tháo niêm phong và cho phép mở rộng tự do trở lại. Không có lựa chọn mặc định vì compiler buộc tác giả subtype thể hiện rõ ý định thiết kế.
+Người gọi không thể "quên" trường hợp `NeedsVerification`, nhờ §4.
 
----
+<span id="how-exhaustive-pattern-matching"></span>
+<span id="how-guarded-patterns-java-21"></span>
 
-## How – Algebraic Data Types (ADT)
+## 4. `switch` đầy đủ: trình biên dịch đếm hộ bạn
 
-Sealed classes + Records = **Algebraic Data Types** trong Java — đặc biệt là **Sum Type** (A hoặc B hoặc C):
-
-> 💡 **Giải thích dễ hiểu — Sum Type là “một trong các mẫu phiếu”:**
-> `Result<T>` không phải đồng thời là thành công và thất bại; nó là **hoặc** `Success<T>` **hoặc** `Failure<T>`. Sealed interface khóa danh sách lựa chọn, còn record mô tả dữ liệu riêng của từng lựa chọn. Cách model này làm trạng thái bất hợp lệ khó biểu diễn hơn so với một class có hàng loạt field nullable như `data`, `errorCode`, `errorMessage`.
+Với một sealed interface, `switch` có thể bỏ `default`, vì trình biên dịch biết hết các trường hợp ([JLS §14.11.1.1](https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.11.1.1), pattern cho `switch` chính thức từ Java 21, [JEP 441](https://openjdk.org/jeps/441)):
 
 ```java
-// Result type: Success hoặc Failure
-public sealed interface Result<T> permits Result.Success, Result.Failure {
-
-    record Success<T>(T value) implements Result<T> {}
-    record Failure<T>(String errorCode, String message, Throwable cause) implements Result<T> {
-        public Failure(String errorCode, String message) {
-            this(errorCode, message, null);
-        }
-    }
-
-    // Utility methods trên interface
-    static <T> Result<T> ok(T value) { return new Success<>(value); }
-    static <T> Result<T> fail(String code, String message) { return new Failure<>(code, message); }
-
-    default boolean isSuccess() { return this instanceof Success<T>; }
-    default boolean isFailure() { return this instanceof Failure<T>; }
-
-    default T getOrThrow() {
-        return switch (this) {
-            case Success<T> s -> s.value();
-            case Failure<T> f -> throw new RuntimeException(f.errorCode() + ": " + f.message());
-        };
-    }
-
-    default T getOrElse(T defaultValue) {
-        return switch (this) {
-            case Success<T> s -> s.value();
-            case Failure<T> f -> defaultValue;
-        };
-    }
-
-    default <R> Result<R> map(Function<T, R> mapper) {
-        return switch (this) {
-            case Success<T> s -> Result.ok(mapper.apply(s.value()));
-            case Failure<T> f -> Result.fail(f.errorCode(), f.message());
-        };
-    }
-
-    default <R> Result<R> flatMap(Function<T, Result<R>> mapper) {
-        return switch (this) {
-            case Success<T> s -> mapper.apply(s.value());
-            case Failure<T> f -> Result.fail(f.errorCode(), f.message());
-        };
-    }
-}
-
-// Dùng
-Result<User> result = userService.findById(id);
-String name = result
-    .map(User::getName)
-    .getOrElse("Unknown");
-
-// Exhaustive switch – compiler đảm bảo handle tất cả case
-switch (result) {
-    case Result.Success<User> s -> renderUser(s.value());
-    case Result.Failure<User> f -> renderError(f.message());
-    // Không cần default! Compiler biết chỉ có 2 case
-}
-```
-
-### Payment Domain Example
-```java
-public sealed interface PaymentResult permits
-    PaymentResult.Approved, PaymentResult.Declined, PaymentResult.Pending {
-
-    record Approved(String transactionId, BigDecimal amount, Instant processedAt)
-        implements PaymentResult {}
-
-    record Declined(String reason, String declineCode)
-        implements PaymentResult {}
-
-    record Pending(String referenceId, Duration estimatedTime)
-        implements PaymentResult {}
-}
-
-// Xử lý exhaustive – compiler kiểm tra
-String handlePayment(PaymentResult result) {
-    return switch (result) {
-        case PaymentResult.Approved(var txId, var amount, var time) ->
-            "Approved: " + txId + " for " + amount;
-        case PaymentResult.Declined(var reason, var code) ->
-            "Declined (" + code + "): " + reason;
-        case PaymentResult.Pending(var refId, var eta) ->
-            "Pending: ref=" + refId + ", ETA=" + eta;
-        // Không cần default
+static double area(Shape s) {
+    return switch (s) {
+        case Circle c -> Math.PI * c.r() * c.r();
+        case Square q -> q.side() * q.side();
     };
 }
 ```
 
----
+Lab J18: `area(new Square(2))` trả 4.0. Bây giờ thêm `Triangle` vào `permits` mà không sửa `switch`. **Lab J19**, javac 21:
 
-## How – Exhaustive Pattern Matching
-
-Sức mạnh chính của Sealed: **compiler kiểm tra exhaustiveness** trong switch:
-
-> 💡 **Giải thích dễ hiểu — compiler làm checklist hộ bạn:**
-> Với hierarchy mở, compiler không biết ngày mai có subtype nào mới nên thường cần `default`. Với sealed hierarchy, nó có danh sách đầy đủ và đánh dấu từng case như checklist. Khi thêm `SlackNotification`, các `switch` thiếu case mới sẽ lỗi ngay lúc biên dịch thay vì rơi vào nhánh mặc định hoặc lỗi âm thầm ở production.
-
-```java
-public sealed interface Notification permits EmailNotification, SMSNotification, PushNotification {}
-record EmailNotification(String to, String subject, String body) implements Notification {}
-record SMSNotification(String phone, String text) implements Notification {}
-record PushNotification(String deviceToken, String title, String body) implements Notification {}
-
-// COMPILE ERROR nếu thiếu case
-void send(Notification n) {
-    switch (n) {
-        case EmailNotification e -> emailService.send(e.to(), e.subject(), e.body());
-        case SMSNotification s -> smsService.send(s.phone(), s.text());
-        // COMPILE ERROR: PushNotification not covered!
-    }
-}
-
-// Đầy đủ – compile OK
-void send(Notification n) {
-    switch (n) {
-        case EmailNotification e  -> emailService.send(e.to(), e.subject(), e.body());
-        case SMSNotification s    -> smsService.send(s.phone(), s.text());
-        case PushNotification p   -> pushService.send(p.deviceToken(), p.title(), p.body());
-    }
-}
-
-// Thêm SlackNotification vào sealed → tất cả switch cần update → compiler CHỈ RA ngay!
+```text
+SealedMissing.java:8: error: the switch expression does not cover all possible input values
 ```
 
----
+Đó là giá trị thật của sealed: thêm một loại mới làm **mọi** `switch` chưa xử lý nó trở thành lỗi biên dịch, thay vì một nhánh `else` lặng lẽ chạy sai lúc production.
 
-## How – Guarded Patterns (Java 21)
+**Đừng thêm `default` "cho chắc".** Với `default`, `switch` luôn đầy đủ, nên trình biên dịch không còn lý do báo lỗi khi bạn thêm `Triangle`, và `Triangle` sẽ rơi vào `default`. Chỉ dùng `default` khi bạn thực sự muốn gộp mọi trường hợp còn lại.
 
-```java
-sealed interface Shape permits Circle, Rectangle {}
-record Circle(double radius) implements Shape {}
-record Rectangle(double w, double h) implements Shape {}
+**Ba giới hạn cần biết:**
 
-String classify(Shape shape) {
-    return switch (shape) {
-        case Circle c when c.radius() > 100  -> "Giant circle";
-        case Circle c when c.radius() > 10   -> "Large circle";
-        case Circle c                         -> "Small circle";
-        case Rectangle r when r.w() == r.h() -> "Square";
-        case Rectangle r                      -> "Rectangle";
-    };
-}
+- **`null` vẫn ném lỗi.** Lab J18: `area(null)` ném `NullPointerException`. Đầy đủ theo kiểu không bao gồm `null`; muốn xử lý thì thêm `case null` ([Pattern matching §5](pattern_matching.md#5-null-trong-switch)).
+- **Biên dịch riêng lẻ.** Nếu thư viện chứa `Shape` thêm `Triangle` mà code chứa `switch` không được biên dịch lại, giá trị `Triangle` không khớp nhãn nào và `switch` ném `MatchException` lúc chạy (theo JEP 441; lab chưa thử trường hợp này). Thêm lớp con vào một sealed interface công khai là thay đổi phá vỡ tương thích với người dùng thư viện.
+- **Điều kiện `when`** làm trình biên dịch không tính nhãn đó là phủ hết kiểu (trừ trường hợp vô nghĩa khi điều kiện là hằng `true`) ([Pattern matching §3](pattern_matching.md#3-pattern-trong-switch-java-21)): `case Circle c when c.r() > 0` không thay được `case Circle c`.
+
+<span id="how-sealed-voi-visitor-pattern-hien-ai-hon"></span>
+
+## 5. Thay cho mẫu Visitor
+
+Trước Java 17, cách để có "xử lý đủ mọi loại" là mẫu Visitor: mỗi lớp có `accept(Visitor v)`, mỗi thao tác mới là một lớp `Visitor` với một method cho mỗi loại. Đúng nhưng dài, và mỗi thao tác mới phải chạm vào cả cây kế thừa.
+
+| | Visitor | Sealed + `switch` |
+|---|---|---|
+| Thêm thao tác mới | Thêm một lớp Visitor | Thêm một method có `switch` |
+| Thêm loại dữ liệu mới | Sửa interface Visitor và mọi cài đặt | Thêm vào `permits`, trình biên dịch chỉ các `switch` cần sửa |
+| Code cho một thao tác | Rải trong nhiều method `visitX` | Một chỗ |
+| Cần Java | Bất kỳ | 21 cho pattern trong `switch` |
+
+<span id="why-tai-sao-can-sealed"></span>
+<span id="when-khi-nao-dung-sealed"></span>
+<span id="compare-sealed-vs-enum-vs-abstract-class"></span>
+<span id="trade-offs"></span>
+
+## 6. Sealed, enum hay abstract class
+
+| Cần | Chọn | Vì sao |
+|---|---|---|
+| Tập giá trị cố định, mỗi giá trị **không** mang dữ liệu riêng (trạng thái `NEW`, `PAID`) | `enum` | Mỗi hằng là một object duy nhất; có `values()`, `EnumMap`, `switch` đầy đủ |
+| Tập loại cố định, mỗi loại mang **dữ liệu khác nhau** (`Card` có số thẻ, `BankTransfer` có ngân hàng) | `sealed` + record | Mỗi loại có trường riêng; `switch` vẫn đầy đủ |
+| Cây kế thừa **mở**, chia sẻ code chung | abstract class | Không giới hạn lớp con |
+| Mở cho người khác cài nhưng vẫn muốn kiểm soát vài nhánh | `sealed` với một nhánh `non-sealed` | §2 |
+
+## 7. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Danh sách lớp con khai báo ở lớp cha | JEP 409 mục tiêu 1, 2 | Đọc một chỗ là biết mọi lớp con | Lớp cha phải biết lớp con (phụ thuộc hai chiều trong cùng package/module) |
+| Lớp con bắt buộc chọn `final`/`sealed`/`non-sealed` | JLS §8.1.1.2 | Không có lớp con "vô tình mở" làm hỏng kiểm tra đầy đủ | Thêm một từ khóa phải nghĩ |
+| Cùng module hoặc cùng package | JLS §8.1.6, §9.1.4 | Danh sách đóng được kiểm tra lúc biên dịch | Không tách lớp con ra thư viện khác được |
+| Kiểm tra đầy đủ của `switch` | JEP 409 mục tiêu 3, JEP 441 | Thêm loại mới thành lỗi biên dịch (lab J19) | Với biên dịch riêng lẻ, sai lệch chỉ lộ ra lúc chạy (`MatchException`) |
+
+<span id="real-world-usage-production"></span>
+<span id="1-http-response-model"></span>
+<span id="2-order-state-machine"></span>
+<span id="3-validation-result"></span>
+
+Ba mẫu dùng thực tế: kết quả gọi dịch vụ ngoài (`Success`, `ClientError`, `ServerError`, `Timeout`); kết quả kiểm tra dữ liệu (`Valid`, `Invalid(List<String> errors)`); trạng thái của một quy trình khi mỗi trạng thái mang dữ liệu khác nhau (`Pending`, `Shipped(String tracking)`, `Cancelled(String reason)`). Nếu trạng thái không mang dữ liệu thì `enum` đơn giản hơn.
+
+## 8. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| "the switch expression does not cover all possible input values" | Thiếu nhãn cho một lớp con (thường vừa thêm vào `permits`) | Lab J19; thêm nhãn, đừng thêm `default` |
+| "class is not allowed to extend sealed class" | Lớp không có trong `permits`, hoặc khác package/module | Kiểm `permits` và vị trí lớp |
+| `NullPointerException` ở dòng `switch` | Không có `case null` | Lab J18 |
+| `MatchException` lúc chạy, sau khi nâng phiên bản thư viện | Thư viện thêm lớp con, code của bạn chưa biên dịch lại | Biên dịch lại; javac sẽ chỉ `switch` thiếu nhãn |
+| `switch` không báo lỗi dù đã thêm lớp con | Có `default` | Bỏ `default` nếu muốn trình biên dịch kiểm |
+
+## 9. Tự giải thích theo Feynman
+
+1. Vì sao một `switch` trên sealed interface không cần `default`, còn trên interface thường thì cần?
+2. Bạn thêm `Triangle` vào `permits Shape`. Kể những gì xảy ra với (a) code có `switch` không `default`, (b) code có `default`, (c) code của đội khác dùng thư viện bạn mà không biên dịch lại.
+3. Khi nào chọn `enum`, khi nào chọn sealed interface với record?
+4. `non-sealed` làm mất gì?
+5. Một phát biểu sai: "switch đầy đủ trên sealed thì không bao giờ ném exception". Chỉ ra hai trường hợp.
+6. **Dự đoán (chưa chạy trong lab):** `Square` là lớp con `non-sealed` của `Shape`, và một đội khác viết `class Cube extends Square`. Một `switch` chỉ có `case Circle c` và `case Square s` có biên dịch được không, và một `Cube` rơi vào nhánh nào? Ghi dự đoán trước khi đọc đáp án.
+7. **Đổi một dữ kiện:** chuyển `Circle` sang một package khác với `Shape`, trong một chương trình không dùng module. Chuyện gì xảy ra?
+
+**Sai câu nào thì đọc lại:** câu 1 → §4 · câu 2 → §4 · câu 3 → §6 · câu 4 → §2 · câu 5 → §4 · câu 6 → §2, §4 · câu 7 → §2.
+
+??? note "Đáp án"
+    1. Trình biên dịch biết đủ danh sách lớp con của sealed interface, nên kiểm được mọi nhánh đã có nhãn. Với interface thường, bất kỳ class nào cũng có thể cài nó, kể cả class viết sau này, nên không thể đủ nếu thiếu `default`.
+    2. (a) Lỗi biên dịch "does not cover all possible input values" (lab J19): trình biên dịch chỉ đúng chỗ cần sửa. (b) Biên dịch được, `Triangle` rơi vào `default`, có thể chạy sai mà không ai biết. (c) Code cũ không biết `Triangle`; khi gặp giá trị đó, `switch` ném `MatchException` lúc chạy (theo JEP 441).
+    3. `enum` khi các giá trị không mang dữ liệu riêng; sealed với record khi mỗi loại mang dữ liệu khác nhau.
+    4. Nhánh `non-sealed` mở cho ai cũng kế thừa, nên trình biên dịch không còn biết hết các loại trong nhánh đó; `switch` phải có nhãn bắt cả nhánh.
+    5. `null` khi không có `case null` (lab J18: `NullPointerException`), và `MatchException` khi có lớp con mới mà code chưa biên dịch lại. Thêm nữa: accessor của record hay điều kiện `when` có thể tự ném exception.
+    6. Biên dịch được, và `Cube` vào nhánh `case Square s`. Nhãn `Square s` khớp mọi object là `Square`, kể cả lớp con của nó, nên nó phủ trọn nhánh `non-sealed` dù trình biên dịch không biết `Cube` tồn tại. Cái mất là độ chi tiết: muốn xử lý `Cube` riêng thì phải tự thêm nhãn `case Cube c` **trước** `case Square s`, và trình biên dịch sẽ không nhắc bạn. (Suy luận từ luật ở §2 và §4; lab chưa chạy.)
+    7. Lỗi biên dịch: ngoài module có tên, lớp con được phép phải cùng package với lớp sealed ([JLS §8.1.6](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.1.6)). Muốn tách package thì phải đưa cả nhóm vào một module có tên. (Suy luận từ đặc tả; lab J19 chưa có ca này.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (thêm lớp con, `non-sealed` hay `final`, có hay không `default`) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 10. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-25-r9`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J18,J19
 ```
 
----
+- **J18** in danh sách lớp con được phép, kết quả `area`, và `NullPointerException` khi không có `case null`.
+- **J19** biên dịch `SealedMissing.java` (thiếu nhãn `Triangle`) và kiểm thông báo lỗi.
 
-## How – Sealed với Visitor Pattern (hiện đại hơn)
+Tự thử thêm (chưa chạy trong lab): tách `Shape` và các lớp con thành một jar, biên dịch một class có `switch` đầy đủ dựa trên jar đó, rồi thêm lớp con mới vào jar mà không biên dịch lại class kia, để thấy `MatchException`.
 
-Trước Sealed: Visitor Pattern phức tạp để add operations không sửa class.
-Với Sealed: dùng switch expression đơn giản hơn nhiều.
+!!! note "Java 11 khác gì"
+    Java 11 không có `sealed`: tính năng là preview ở Java 15–16 và chính thức từ Java 17 ([JEP 409](https://openjdk.org/jeps/409)). Pattern trong `switch` (§4) cần Java 21; trên Java 17 có sealed nhưng chưa có kiểm tra đầy đủ của `switch` với pattern (lab J19: `--release 17` báo `patterns in switch statements are not supported in -source 17`). Trên Java 11, cách gần nhất là class trừu tượng với constructor package-private (chỉ lớp trong package kế thừa được) cộng mẫu Visitor ở §5 để có kiểm tra đủ.
 
-> 💡 **Giải thích dễ hiểu — chọn nơi đặt độ phức tạp:**
-> Visitor phù hợp khi tập loại dữ liệu ổn định nhưng thường xuyên thêm operation và cần tách operation thành object. Sealed + pattern switch thường dễ đọc hơn khi hierarchy nhỏ, thuộc cùng domain và bạn muốn compiler kiểm tra đầy đủ. Nó không “xóa sổ” Visitor; nó cung cấp lựa chọn gọn hơn cho các cây kiểu đóng như AST, state và result.
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-```java
-// Biểu thức toán học
-public sealed interface Expr permits Expr.Num, Expr.Add, Expr.Mul, Expr.Neg {
-    record Num(double value) implements Expr {}
-    record Add(Expr left, Expr right) implements Expr {}
-    record Mul(Expr left, Expr right) implements Expr {}
-    record Neg(Expr expr) implements Expr {}
-}
+## 11. Học tiếp
 
-// "Visitor" không cần class, chỉ cần method với switch
-double evaluate(Expr expr) {
-    return switch (expr) {
-        case Expr.Num(double v)          -> v;
-        case Expr.Add(var l, var r)      -> evaluate(l) + evaluate(r);
-        case Expr.Mul(var l, var r)      -> evaluate(l) * evaluate(r);
-        case Expr.Neg(var e)             -> -evaluate(e);
-    };
-}
-
-String print(Expr expr) {
-    return switch (expr) {
-        case Expr.Num(double v)         -> String.valueOf(v);
-        case Expr.Add(var l, var r)     -> "(" + print(l) + " + " + print(r) + ")";
-        case Expr.Mul(var l, var r)     -> "(" + print(l) + " * " + print(r) + ")";
-        case Expr.Neg(var e)            -> "-" + print(e);
-    };
-}
-
-// (2 + 3) * -4
-Expr expr = new Expr.Mul(
-    new Expr.Add(new Expr.Num(2), new Expr.Num(3)),
-    new Expr.Neg(new Expr.Num(4))
-);
-System.out.println(print(expr));    // ((2.0 + 3.0) * -4.0)
-System.out.println(evaluate(expr)); // -20.0
-```
-
----
-
-## Why – Tại sao cần Sealed?
-
-| Bài toán | Sealed giải quyết |
-|---------|-----------------|
-| Extensibility không kiểm soát | Giới hạn chính xác subtype cho phép |
-| Switch/if không exhaustive | Compiler kiểm tra tất cả case |
-| Visitor Pattern phức tạp | Switch expression trực tiếp |
-| `else` / `default` che giấu bug | Không cần default khi exhaustive |
-| Domain model không rõ ràng | ADT = model rõ ràng (Success/Failure, State...) |
-
----
-
-## When – Khi nào dùng Sealed?
-
-**Nên dùng:**
-- **Domain state machines**: `OrderStatus`, `PaymentState`
-- **Result/Error types**: `Success<T>` / `Failure<T>`
-- **AST, DSL**: compiler, query builder
-- **API response**: typed response model
-- **Event hierarchy**: khi cần biết chính xác tất cả event types
-- Khi cần exhaustive pattern matching
-
-**Không nên dùng:**
-- Khi cần extensibility từ bên ngoài (library/framework)
-- Khi số subtype có thể tăng không giới hạn
-- Khi subtype cần ở nhiều module/package khác nhau (Java 9+ modules)
-
----
-
-## Compare – Sealed vs Enum vs Abstract Class
-
-| | `sealed` | `enum` | `abstract class` |
-|--|---------|--------|-----------------|
-| Số instance | Nhiều (mỗi subtype) | Cố định (singleton) | Nhiều |
-| State | Mỗi subtype có state riêng | Hạn chế | Có |
-| Exhaustive switch | Có (compiler check) | Có | Không |
-| Extensible | Không (giới hạn) | Không | Có |
-| Generics | Có | Không | Có |
-| Pattern matching | Có (Java 21) | Có | Không tốt |
-
----
-
-## Trade-offs
-
-| Ưu | Nhược |
-|----|-------|
-| Compiler exhaustiveness check | Không thể extend từ ngoài module |
-| ADT rõ ràng | Cần Java 17+ |
-| Loại bỏ default trong switch | Thêm class/file |
-| Tích hợp tốt với pattern matching | Không quen với OOP thuần |
-
----
-
-## Real-world Usage (Production)
-
-### 1. HTTP Response Model
-```java
-public sealed interface ApiResponse<T> permits ApiResponse.Ok, ApiResponse.Error {
-    record Ok<T>(T data, int statusCode) implements ApiResponse<T> {
-        public Ok(T data) { this(data, 200); }
-    }
-    record Error<T>(String errorCode, String message, int statusCode) implements ApiResponse<T> {
-        public Error(String errorCode, String message) { this(errorCode, message, 400); }
-    }
-
-    static <T> ApiResponse<T> ok(T data) { return new Ok<>(data); }
-    static <T> ApiResponse<T> notFound(String resource) {
-        return new Error<>("NOT_FOUND", resource + " not found", 404);
-    }
-}
-
-// Controller trả về sealed type → service layer tường minh
-ApiResponse<UserDto> response = userService.findById(id);
-return switch (response) {
-    case ApiResponse.Ok<UserDto> ok -> ResponseEntity.ok(ok.data());
-    case ApiResponse.Error<UserDto> err ->
-        ResponseEntity.status(err.statusCode()).body(err);
-};
-```
-
-### 2. Order State Machine
-```java
-public sealed interface OrderState permits
-    OrderState.Pending, OrderState.Confirmed, OrderState.Shipped,
-    OrderState.Delivered, OrderState.Cancelled {
-
-    record Pending(Instant createdAt) implements OrderState {}
-    record Confirmed(Instant confirmedAt, String confirmationId) implements OrderState {}
-    record Shipped(Instant shippedAt, String trackingNumber) implements OrderState {}
-    record Delivered(Instant deliveredAt) implements OrderState {}
-    record Cancelled(Instant cancelledAt, String reason) implements OrderState {}
-}
-
-// State transition
-OrderState transition(OrderState current, OrderEvent event) {
-    return switch (current) {
-        case OrderState.Pending p -> switch (event) {
-            case ConfirmEvent e -> new OrderState.Confirmed(Instant.now(), e.confirmationId());
-            case CancelEvent e  -> new OrderState.Cancelled(Instant.now(), e.reason());
-            default -> throw new IllegalStateException("Invalid transition");
-        };
-        case OrderState.Confirmed c -> switch (event) {
-            case ShipEvent e -> new OrderState.Shipped(Instant.now(), e.trackingNumber());
-            case CancelEvent e -> new OrderState.Cancelled(Instant.now(), e.reason());
-            default -> throw new IllegalStateException();
-        };
-        case OrderState.Shipped s -> switch (event) {
-            case DeliverEvent e -> new OrderState.Delivered(Instant.now());
-            default -> throw new IllegalStateException();
-        };
-        case OrderState.Delivered d -> throw new IllegalStateException("Order already delivered");
-        case OrderState.Cancelled c -> throw new IllegalStateException("Order already cancelled");
-    };
-}
-```
-
-### 3. Validation Result
-```java
-public sealed interface ValidationResult permits ValidationResult.Valid, ValidationResult.Invalid {
-    record Valid() implements ValidationResult {}
-    record Invalid(List<String> errors) implements ValidationResult {
-        public Invalid { errors = List.copyOf(errors); }
-        public Invalid(String... errors) { this(List.of(errors)); }
-    }
-
-    static ValidationResult valid() { return new Valid(); }
-    static ValidationResult invalid(String... errors) { return new Invalid(errors); }
-
-    default boolean isValid() { return this instanceof Valid; }
-
-    default ValidationResult and(ValidationResult other) {
-        return switch (this) {
-            case Valid ignored -> other;
-            case Invalid(var errs1) -> switch (other) {
-                case Valid ignored -> this;
-                case Invalid(var errs2) -> {
-                    var combined = new ArrayList<>(errs1);
-                    combined.addAll(errs2);
-                    yield new Invalid(combined);
-                }
-            };
-        };
-    }
-}
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: **Pattern Matching** (toàn bộ evolution: instanceof → switch → deconstruction)
->
-> Keyword: `instanceof` pattern (Java 16), switch expression (Java 14), switch pattern matching (Java 21), guarded patterns (`when`), record deconstruction pattern, nested patterns, null handling trong switch (Java 21), `_` unnamed pattern (Java 22)
+- [Pattern matching](pattern_matching.md): `switch` với pattern, record pattern, `when`, `case null`.
+- [Records](records.md): lá của cây sealed thường là record.

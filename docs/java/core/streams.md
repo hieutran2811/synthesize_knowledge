@@ -1,511 +1,283 @@
 ---
 title: "Stream API (Deep Dive)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "javadoc java.util.stream, Collectors, Optional SE 21; HotSpot JDK 21 (Temurin 21.0.13.1+2), container 4 CPU; số đo lab J14, J17, J19; khung \"Java 11 khác gì\""
+source_count: 4
 ---
+
 # Stream API (Deep Dive)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Lambda](lambda.md), [Generics](generics.md) · Học tiếp: [Concurrency nâng cao §4.1](concurrency_advanced.md#41-parallelstream-chay-tren-common-pool), [Collections internals](collections_internals.md).
 
----
+**Bài này dành cho ai:** người dùng `stream().map().filter().collect()` hằng ngày và muốn biết stream thực sự chạy thế nào: khi nào nó dừng sớm, khi nào nó tốn bộ nhớ, và vì sao `parallel()` có thể làm chậm đi hoặc làm mất dữ liệu.
 
-## What – Stream API là gì?
+**Học xong bạn làm được:**
 
-**Stream API** (Java 8+) là API xử lý **sequence of elements** *(dãy phần tử liên tiếp)* theo phong cách **functional** *(hàm — mô tả phép biến đổi thay vì vòng lặp)*, **declarative** *(khai báo — nói "muốn gì" thay vì "làm từng bước ra sao")*, hỗ trợ **lazy evaluation** *(chỉ tính toán khi thực sự cần, không tính trước)* và **parallelism** *(xử lý song song nhiều luồng)* tích hợp.
+1. Đoán được một pipeline sẽ xử lý bao nhiêu phần tử, nhờ hiểu tính lười và các thao tác "chặn".
+2. Chọn collector đúng và tránh các lỗi lúc chạy của `toMap`, `toList`.
+3. Quyết định khi nào dùng primitive stream và khi nào `parallel()` đáng dùng.
 
-> Stream **không phải** là data structure *(cấu trúc dữ liệu)*. Stream không lưu dữ liệu — nó mô tả **pipeline** *(dây chuyền)* xử lý trên nguồn dữ liệu.
+Đặc tả: [javadoc gói `java.util.stream`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/package-summary.html). Số đo lấy từ lab **J17** (`docs/java/labs/java/StreamLab.java`, container 4 CPU), lần chạy `t11-lab-2026-12-25-r9`; nơi parallel stream chạy lấy từ lab **J14** (run r7).
 
-> 💡 **Giải thích dễ hiểu:**
-> Hãy tưởng tượng một **dây chuyền phân loại trái cây trong nhà máy**. Nguồn dữ liệu (List, mảng...) là các thùng trái cây đổ vào đầu băng chuyền. Mỗi công đoạn trên băng chuyền — rửa, loại quả hỏng, dán tem — là một phép xử lý. Bản thân băng chuyền **không chứa trái cây**; nó chỉ định nghĩa "trái cây đi qua sẽ được làm gì". Trái cây chỉ thực sự chạy khi bạn bật công tắc ở cuối dây chuyền (terminal operation). Đó chính là Stream: nó mô tả **quy trình xử lý**, chứ không phải là cái kho chứa dữ liệu.
+<span id="what-stream-api-la-gi"></span>
+<span id="how-stream-creation-nguon-tao-stream"></span>
 
-**3 phần của Stream pipeline:**
-```
-Source → [Intermediate Operations]* → Terminal Operation
-```
+## 1. Stream là một dây chuyền, không phải một collection
 
-> 💡 **Giải thích dễ hiểu — 3 phần của một pipeline:**
-> - **Source** *(nguồn)*: đầu vào của băng chuyền — nơi trái cây đổ vào (List, array, file...).
-> - **Intermediate Operations** *(các phép trung gian)*: những công đoạn dọc thân băng chuyền như `filter`, `map`, `sorted`. Chúng chỉ **lắp đặt máy móc**, chưa chạy gì cả.
-> - **Terminal Operation** *(phép kết thúc)*: cái công tắc ở cuối như `collect`, `forEach`, `count`. Bấm vào nó thì cả dây chuyền mới thực sự chuyển động và cho ra thành phẩm. Không có terminal → cả băng chuyền đứng yên.
-
----
-
-## How – Stream Creation (nguồn tạo Stream)
+Một stream gồm ba phần: **nguồn** (collection, mảng, file, dãy số), không hoặc nhiều **thao tác trung gian** (`map`, `filter`, `sorted`), và đúng một **thao tác kết thúc** (`collect`, `sum`, `findFirst`, `forEach`).
 
 ```java
-// 1. Từ Collection
-List<String> list = List.of("a", "b", "c");
-Stream<String> s1 = list.stream();
-Stream<String> s2 = list.parallelStream();
-
-// 2. Từ Array
-Stream<String> s3 = Arrays.stream(new String[]{"a", "b"});
-IntStream s4 = Arrays.stream(new int[]{1, 2, 3}); // primitive stream
-
-// 3. Stream.of()
-Stream<String> s5 = Stream.of("a", "b", "c");
-
-// 4. Stream.generate() – infinite stream
-Stream<Double> randoms = Stream.generate(Math::random);
-Stream<UUID> uuids = Stream.generate(UUID::randomUUID);
-
-// 5. Stream.iterate() – infinite stream với seed
-Stream<Integer> naturals = Stream.iterate(0, n -> n + 1); // 0, 1, 2, ...
-// Java 9+ với predicate (finite):
-Stream<Integer> lessThan10 = Stream.iterate(0, n -> n < 10, n -> n + 1);
-
-// 6. Stream.builder()
-Stream.Builder<String> builder = Stream.builder();
-builder.add("a"); builder.add("b");
-Stream<String> s6 = builder.build();
-
-// 7. Files.lines() – read file line by line
-try (Stream<String> lines = Files.lines(Path.of("file.txt"))) {
-    lines.filter(l -> !l.isBlank()).forEach(System.out::println);
-}
-
-// 8. String.chars()
-"hello".chars().forEach(c -> System.out.print((char) c));
+List<String> vipNames = orders.stream()            // nguồn
+        .filter(o -> o.total() > 1_000_000)          // trung gian
+        .map(Order::customerName)                    // trung gian
+        .distinct()                                  // trung gian
+        .toList();                                   // kết thúc
 ```
 
----
+Ba tính chất cần nhớ:
 
-## How – Lazy Evaluation (Quan trọng!)
+- Stream **không chứa** dữ liệu; nó mô tả cách lấy dữ liệu từ nguồn.
+- Stream **dùng một lần**: gọi thao tác kết thúc thứ hai trên cùng stream ném `IllegalStateException`.
+- Stream **không sửa nguồn**; `map` tạo giá trị mới.
 
-Intermediate operations **không thực thi ngay** — chúng chỉ tạo ra một **pipeline definition** *(bản thiết kế dây chuyền, chưa chạy)*. Terminal operation mới **trigger** *(kích hoạt)* thực thi.
+Nguồn hay dùng: `collection.stream()`, `Stream.of(a, b)`, `Arrays.stream(arr)`, `IntStream.range(0, n)`, `Files.lines(path)` (phải đóng, dùng `try-with-resources`), `Stream.iterate(seed, next)`, `Stream.generate(supplier)` (vô hạn, cần `limit`).
 
-> 💡 **Giải thích dễ hiểu — lazy evaluation:**
-> "Lazy" nghĩa là **lười, để nước tới chân mới nhảy**. Hãy tưởng tượng bạn đọc thực đơn nhà hàng và gọi "cho tôi món A, xào kiểu B, thêm sốt C". Nhà bếp **không nấu ngay khi bạn nói từng ý** — họ chỉ ghi phiếu order. Chỉ khi bạn chốt "mang ra đi" (terminal operation) thì bếp mới thật sự nấu. Và điều hay ho: nếu bạn chỉ cần **1 phần tử đầu tiên** thỏa điều kiện (`findFirst`), dây chuyền xử lý đúng 1 quả rồi dừng, không phí công xử lý cả thùng. Đây là lý do stream thường tiết kiệm hơn vòng lặp ngây thơ.
->
-> Cũng vì "lười" mà nếu bạn quên bấm terminal operation, **không có gì chạy cả** — giống như ghi phiếu order rồi để đó, bếp không đụng tới. Và stream xử lý theo "chiều dọc": **một phần tử đi hết chuỗi công đoạn rồi mới tới phần tử kế** (quả táo đầu tiên rửa → phân loại → dán tem xong xuôi rồi quả thứ hai mới bắt đầu), chứ không phải rửa cả thùng rồi mới phân loại cả thùng — nhờ vậy `findFirst` mới dừng được ngay sau quả đầu tiên đạt yêu cầu.
+<span id="how-lazy-evaluation-quan-trong"></span>
+
+## 2. Tính lười: không có thao tác kết thúc thì không có gì chạy
+
+Thao tác trung gian chỉ **xếp việc**. Chỉ khi gọi thao tác kết thúc, stream mới kéo từng phần tử qua cả dây chuyền, **từng phần tử một**, không phải xong bước này mới tới bước sau.
+
+**Lab J17:** dãy 1.000.000 số, đếm số lần `map` được gọi:
 
 ```java
-List<String> names = List.of("Alice", "Bob", "Charlie", "David", "Eve");
-
-// Không có terminal → KHÔNG có gì được thực thi
-Stream<String> stream = names.stream()
-    .filter(s -> { System.out.println("filter: " + s); return s.length() > 3; })
-    .map(s -> { System.out.println("map: " + s); return s.toUpperCase(); });
-
-System.out.println("--- Starting terminal ---");
-stream.findFirst(); // trigger!
-
-// Output:
-// --- Starting terminal ---
-// filter: Alice    ← filter Alice
-// map: Alice       ← map Alice (passed filter)
-// (STOP! findFirst() đã có kết quả, không xử lý tiếp Bob, Charlie...)
+IntStream.range(0, 1_000_000).boxed()
+        .map(x -> { calls++; return x * 2; })
+        .filter(x -> x > 10)
+        .findFirst();
 ```
 
-**Short-circuit operations** *(phép "chập mạch" — dừng sớm)* dừng ngay khi có đủ kết quả:
-- `findFirst()`, `findAny()`, `anyMatch()`, `allMatch()`, `noneMatch()`, `limit()`
+| Pipeline | Số lần `map` chạy | Kết quả |
+|---|---|---|
+| `map` → `filter` → `findFirst` | **7** | 12 |
+| `map` → **`sorted`** → `filter` → `findFirst` | **1.000.000** | 12 |
 
-> 💡 **Giải thích dễ hiểu — short-circuiting:**
-> Tên gọi "short-circuit" mượn từ mạch điện: khi dòng điện tìm được đường tắt, nó dừng luôn, không đi hết mạch. Trong đời thực giống như bạn đi tìm **một** người mặc áo đỏ trong đám đông: vừa thấy người đầu tiên mặc áo đỏ là bạn dừng ngay, đâu cần soi hết cả nghìn người. `anyMatch` (có ai thỏa không?) chỉ cần gặp 1 phần tử đúng là trả `true` lập tức; `allMatch` (tất cả có thỏa không?) chỉ cần gặp 1 phần tử sai là trả `false` lập tức. Nhờ vậy stream tránh làm việc thừa.
+Với pipeline thứ nhất, các giá trị 0 tới 5 lần lượt đi qua `map` (thành 0 tới 10) rồi bị `filter` loại; giá trị 6 (lần `map` thứ 7) thành 12, qua được `filter`, `findFirst` có kết quả và dừng cả dây chuyền. Một triệu phần tử nhưng chỉ 7 lần `map`.
 
----
+Pipeline thứ hai cùng kết quả nhưng chạy `map` cho **mọi** phần tử: `sorted` không thể trả phần tử đầu tiên trước khi thấy hết, nên nó là một **rào chặn**: gom toàn bộ phần tử trước khi cho phần tử nào đi tiếp.
 
-## How – Intermediate Operations
+<span id="how-intermediate-operations"></span>
+<span id="stateless-thu-tu-phan-tu-khong-anh-huong-ket-qua"></span>
+<span id="stateful-can-xem-nhieutat-ca-phan-tu"></span>
+<span id="flatmap-quan-trong"></span>
+<span id="how-terminal-operations"></span>
 
-> 💡 **Giải thích dễ hiểu — stateless vs stateful:**
-> - **Stateless** *(không trạng thái)*: phép xử lý chỉ nhìn **đúng phần tử đang cầm trên tay**, không cần nhớ các phần tử trước đó. Ví dụ `filter`, `map` — như công nhân dán tem: cầm quả nào dán quả đó, chẳng cần nhớ đã dán bao nhiêu quả.
-> - **Stateful** *(có trạng thái)*: phép xử lý cần **thấy nhiều phần tử, đôi khi cả lô** mới làm được. Ví dụ `sorted` (muốn sắp xếp phải có đủ hàng mới xếp được), `distinct` (muốn loại trùng phải nhớ những gì đã thấy). Giống công nhân xếp trái cây theo kích cỡ: phải chờ gom đủ cả thùng mới xếp được thứ tự. Vì vậy stateful ops tốn bộ nhớ hơn và cản trở tối ưu "dừng sớm".
+## 3. Các loại thao tác
 
-### Stateless (thứ tự phần tử không ảnh hưởng kết quả)
-```java
-stream.filter(Predicate)         // O(1) per element
-stream.map(Function)             // O(1) per element
-stream.mapToInt/Long/Double()    // boxing-free primitive stream
-stream.flatMap(Function)         // flatten nested streams
-stream.peek(Consumer)            // debug (không thay đổi stream)
-stream.limit(n)                  // lấy tối đa n phần tử
-stream.skip(n)                   // bỏ qua n phần tử đầu
-```
+| Loại | Ví dụ | Đặc điểm |
+|---|---|---|
+| Trung gian, **không trạng thái** | `map`, `filter`, `flatMap`, `peek`, `mapToInt` | Xử lý từng phần tử độc lập, đi tiếp ngay |
+| Trung gian, **có trạng thái** | `sorted`, `distinct`, `limit`, `skip` | Phải nhớ phần tử đã thấy; `sorted` gom hết (rào chặn), `distinct` giữ tập đã thấy; `limit` còn là thao tác trung gian **ngắt sớm**: nó cho một stream vô hạn kết thúc |
+| Kết thúc, **ngắt sớm** | `findFirst`, `findAny`, `anyMatch`, `allMatch`, `noneMatch` | Dừng khi đã có câu trả lời; chạy được trên stream vô hạn |
+| Kết thúc, **đi hết** | `collect`, `reduce`, `count`, `forEach`, `sum` | Xử lý mọi phần tử |
 
-### Stateful (cần xem nhiều/tất cả phần tử)
-```java
-stream.distinct()                // loại trùng (dùng equals/hashCode)
-stream.sorted()                  // sắp xếp (cần tất cả phần tử)
-stream.sorted(Comparator)
-```
+**`flatMap`** biến mỗi phần tử thành một stream rồi nối các stream đó lại: `orders.stream().flatMap(o -> o.lines().stream())` cho stream mọi dòng của mọi đơn.
 
-### flatMap – Quan trọng!
+**Dễ nhầm:** `peek` chỉ để quan sát khi gỡ lỗi. Nó chỉ chạy cho những phần tử thực sự đi qua; với pipeline ngắt sớm hay khi JDK tối ưu bỏ bước (ví dụ `count()` trên nguồn biết trước kích thước), `peek` có thể không chạy đủ hoặc không chạy. Đừng đặt logic nghiệp vụ vào `peek`.
 
-> 💡 **Giải thích dễ hiểu — flatMap:**
-> `map` biến mỗi phần tử thành **một** phần tử khác. Nhưng đôi khi mỗi phần tử lại "nở ra" thành **cả một danh sách** — ví dụ mỗi đơn hàng có nhiều món. Nếu dùng `map` bạn được "danh sách của các danh sách" (thùng chứa nhiều túi con). `flatMap` *(map rồi làm phẳng)* làm thêm một bước: **đổ hết các túi con ra chung một mặt bàn** thành một dòng phẳng duy nhất. Ví von: bạn có nhiều vali (đơn hàng), mỗi vali đựng nhiều quần áo (món hàng); `flatMap` mở tất cả vali và trải toàn bộ quần áo ra một dây phơi liền mạch để xử lý từng cái.
+<span id="how-collectors-deep-dive"></span>
+<span id="basic-collectors"></span>
+<span id="groupingby-pho-bien-nhat"></span>
+<span id="partitioningby-2-nhom-truefalse"></span>
+<span id="tomap-tao-map-tu-stream"></span>
+<span id="teeing-java-12-collect-vao-2-collector-ong-thoi"></span>
+
+## 4. Collectors: gom kết quả, và các hợp đồng cần biết
 
 ```java
-// map vs flatMap
-List<List<Integer>> nested = List.of(List.of(1, 2), List.of(3, 4), List.of(5));
-
-// map → Stream<List<Integer>> (vẫn còn nested)
-nested.stream().map(List::stream);   // Stream<Stream<Integer>>
-
-// flatMap → Stream<Integer> (đã flatten)
-nested.stream()
-    .flatMap(Collection::stream)      // Stream<Integer>: 1, 2, 3, 4, 5
-    .collect(Collectors.toList());
-
-// Ứng dụng thực tế: lấy tất cả items từ tất cả orders
-List<Item> allItems = orders.stream()
-    .flatMap(order -> order.getItems().stream())
-    .collect(Collectors.toList());
+Map<Status, List<Order>> byStatus = orders.stream().collect(Collectors.groupingBy(Order::status));
+Map<Status, Long> countByStatus = orders.stream().collect(Collectors.groupingBy(Order::status, Collectors.counting()));
+Map<Boolean, List<Order>> bigOrNot = orders.stream().collect(Collectors.partitioningBy(o -> o.total() > 1_000_000));
+String csv = names.stream().collect(Collectors.joining(","));
+var minMax = prices.stream().collect(Collectors.teeing(            // Java 12+: hai collector một lượt
+        Collectors.minBy(Comparator.naturalOrder()), Collectors.maxBy(Comparator.naturalOrder()), Range::of));
 ```
 
----
+Ba hợp đồng gây lỗi lúc chạy hay gặp nhất:
 
-## How – Terminal Operations
+**1. `toMap` ném lỗi khi khóa trùng.** Lab J17, `Stream.of("a", "b", "a").collect(toMap(s -> s, s -> 1))`:
+
+```text
+IllegalStateException: Duplicate key a (attempted merging values 1 and 1)
+```
+
+Javadoc ghi rõ hành vi này ([`Collectors`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/Collectors.html)). Nếu khóa có thể trùng, truyền hàm gộp: `toMap(k, v, (a, b) -> a)`. Code chạy đúng với dữ liệu thử rồi nổ trên production vì một khóa trùng là lỗi rất điển hình.
+
+**2. `Stream.toList()` trả list không sửa được.** Lab J17: `Stream.of("a").toList().add("b")` ném `UnsupportedOperationException`; javadoc của `Stream.toList` nói list trả về là unmodifiable. Còn `Collectors.toList()` trong lab trả về `ArrayList`, nhưng javadoc **không bảo đảm** kiểu hay khả năng sửa của nó. Cần list sửa được thì nói rõ: `Collectors.toCollection(ArrayList::new)`.
+
+**3. `groupingBy` không cam kết kiểu `Map` hay thứ tự** (javadoc không nói; cài đặt hiện tại dùng `HashMap`). Cần thứ tự thì `groupingBy(f, TreeMap::new, toList())`.
+
+<span id="how-primitive-streams"></span>
+
+## 5. Cái giá của boxing, và primitive stream
+
+`Stream<Long>` chứa object `Long`, không chứa số `long`. Mỗi giá trị là một object trên heap ([Runtime Data Areas §5.2](../jvm/runtime_data_areas.md#52-mot-object-ton-bao-nhieu-byte)), vì tham số kiểu không nhận kiểu nguyên thủy ([Generics §5.1](generics.md#51-nhung-gi-erasure-khong-cho-lam)). `IntStream`, `LongStream`, `DoubleStream` làm việc trực tiếp với số.
+
+**Lab J17:** cộng 10.000.000 số, sau warmup (vòng 1–3):
+
+| Cách | Byte cấp phát | Thời gian |
+|---|---|---|
+| `Stream.iterate(0L, x -> x + 1).limit(n).reduce(0L, Long::sum)` | **479.996.832** (khoảng 48 byte mỗi phần tử) | 49–61 ms |
+| `IntStream.range(0, n).asLongStream().sum()` | **240** | 1–4 ms |
+| Vòng `for` | 0 | 2–21 ms |
+
+Cả ba cho cùng kết quả. Stream đóng gói tạo khoảng 480 MB rác cho một phép cộng. Con số byte có thể kiểm bằng tay: 479.996.832 / 10.000.000 ≈ 48 byte mỗi phần tử, tức **hai** object `Long` (một từ `x + 1`, một từ `Long::sum`), mỗi object 24 byte: header 12 byte cộng field `long` 8 byte, làm tròn lên bội số của 8. Thời gian chậm hơn từ khoảng mười lần trở lên (12–61 lần trong r9; một lần chạy lại của reviewer cho 43–50 ms so với 1–4 ms), nhưng hai dây chuyền còn khác nhau ở nguồn: `Stream.iterate(...).limit(n)` không biết trước kích thước, `IntStream.range` thì biết, nên phần chênh thời gian không hoàn toàn do boxing. Trong dịch vụ thật, chỗ đáng lo hơn là việc thêm cho GC ([GC §2.1](../jvm/gc.md#21-the-he-vi-sao-chia-heap-lam-hai)). Phép đo không dùng JMH nên chỉ đọc thời gian như tỉ lệ; số byte là phần đáng tin.
+
+Quy tắc: tính toán trên số thì chuyển sang primitive stream càng sớm càng tốt (`mapToInt`, `mapToLong`), và dùng `sum()`, `average()`, `summaryStatistics()` của chúng.
+
+<span id="how-optional-api"></span>
+
+## 6. Optional: giá trị trả về có thể vắng
+
+`findFirst`, `max`, `min` trả về `Optional<T>` vì có thể không có phần tử nào. Javadoc nói `Optional` "chủ yếu dành làm kiểu trả về của method, khi cần biểu diễn 'không có kết quả' và dùng null dễ gây lỗi" ([`Optional`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Optional.html)).
 
 ```java
-// Collect
-List<String> list = stream.collect(Collectors.toList());
-Set<String> set = stream.collect(Collectors.toSet());
-String joined = stream.collect(Collectors.joining(", ", "[", "]"));
-
-// Reduce
-Optional<Integer> sum = stream.reduce((a, b) -> a + b);
-Integer sum2 = stream.reduce(0, Integer::sum); // với identity (giá trị khởi đầu)
-
-// Search / Match
-Optional<T> first = stream.findFirst();  // encounter order
-Optional<T> any   = stream.findAny();    // không đảm bảo thứ tự (nhanh hơn với parallel)
-boolean any   = stream.anyMatch(predicate);
-boolean all   = stream.allMatch(predicate);
-boolean none  = stream.noneMatch(predicate);
-
-// Aggregate
-long count = stream.count();
-Optional<T> min = stream.min(comparator);
-Optional<T> max = stream.max(comparator);
-
-// Side-effect
-stream.forEach(consumer);
-stream.forEachOrdered(consumer); // giữ thứ tự (quan trọng với parallel)
-
-// Convert to array
-Object[] arr = stream.toArray();
-String[] arr2 = stream.toArray(String[]::new);
-
-// Primitive streams
-IntStream ints = IntStream.range(0, 10); // 0..9
-int[] intArr = ints.toArray();
-OptionalInt max = ints.max();
-int sum = IntStream.rangeClosed(1, 100).sum(); // 5050
+String name = repo.findById(id)
+        .map(Customer::name)
+        .orElse("(không rõ)");
+Customer c = repo.findById(id).orElseThrow(() -> new NotFoundException(id));
 ```
 
----
+**Dễ nhầm:**
 
-## How – Collectors (Deep Dive)
+- `orElse(x)` **luôn** tính `x`, kể cả khi có giá trị; `orElseGet(() -> x)` chỉ tính khi vắng. `orElse(loadDefaultFromDb())` gọi database mỗi lần.
+- Javadoc nói `Optional` "chủ yếu" dành cho kiểu trả về của method. Dùng nó làm field, tham số hay phần tử collection không bị cấm, nhưng là phản mẫu phổ biến: thêm một object và một tầng kiểm tra mà `null` hoặc overload đã làm được.
+- `optional.get()` khi vắng ném `NoSuchElementException`; dùng `orElseThrow()` để ý đồ rõ ràng.
 
-> 💡 **Giải thích dễ hiểu — reduce và collect:**
-> Cả hai đều là cách **gộp cả dây chuyền lại thành một kết quả**, nhưng khác nhau ở phong cách:
-> - **reduce** *(gộp dồn)*: như **cộng dồn tiền** — cầm tổng hiện tại, gặp phần tử mới thì cộng vào, ra tổng mới. Cứ thế "cuộn" từ đầu đến cuối thành một giá trị. `identity` là số khởi đầu (thường là 0 cho phép cộng, 1 cho phép nhân, chuỗi rỗng cho nối chuỗi).
-> - **collect** *(thu gom vào thùng chứa)*: như **công nhân cuối băng chuyền cầm sẵn cái rổ/thùng** và bỏ từng thành phẩm vào. `Collectors.toList()` là "bỏ vào rổ danh sách", `groupingBy` là "phân loại vào nhiều ngăn theo nhãn", `joining` là "dán các mẩu giấy thành một băng dài". `collect` mạnh hơn `reduce` khi kết quả là một container có thể thay đổi (mutable) như List, Map.
+<span id="how-parallel-streams"></span>
+<span id="khi-nao-parallel-stream-thuc-su-nhanh-hon"></span>
 
-### Basic Collectors
-```java
-Collectors.toList()
-Collectors.toSet()
-Collectors.toUnmodifiableList()      // Java 10+
-Collectors.toCollection(TreeSet::new) // custom collection
-Collectors.counting()
-Collectors.summingInt(Person::getAge)
-Collectors.averagingDouble(Person::getGpa)
-Collectors.joining(", ", "[", "]")
+## 7. Parallel stream: khi nào nhanh, khi nào sai
+
+`parallel()` chia nguồn thành nhiều phần và xử lý trên **common ForkJoinPool** dùng chung của cả JVM, cộng với thread gọi ([Concurrency nâng cao §4.1](concurrency_advanced.md#41-parallelstream-chay-tren-common-pool)). Lab J14: trên 1–2 CPU, parallel stream chỉ chạy 2 luồng song song.
+
+### 7.1 Nhanh hơn chỉ khi việc đủ lớn
+
+**Lab J17**, 4 CPU, `IntStream.range(0, n).mapToDouble(Math::sqrt).sum()`, sau warmup:
+
+| Số phần tử | Tuần tự | Song song |
+|---|---|---|
+| 1.000 | 23–45 µs | **206–241 µs** (chậm hơn khoảng 5–9 lần) |
+| 10.000.000 | 42.181–43.344 µs | **11.673–12.103 µs** (nhanh hơn khoảng 3,6 lần) |
+
+Chia việc, phân phát cho các thread rồi gộp kết quả có chi phí cố định. Với 1.000 phần tử, chi phí đó lớn hơn chính phép tính. Với 10 triệu phần tử, 4 CPU cho khoảng 3,6 lần.
+
+Parallel đáng thử khi đồng thời: nhiều phần tử, việc trên mỗi phần tử tốn CPU, nguồn chia đôi được rẻ (`ArrayList`, mảng, `IntStream.range`; `LinkedList` hay `Stream.iterate` chia rất kém, xem [Collections internals §9](collections_internals.md#9-spliterator-thu-quyet-inh-parallelstream-co-chia-uoc-khong)), và không có I/O. Trong dịch vụ web, request đã chạy song song với nhau; thêm parallel stream thường chỉ làm các request tranh nhau common pool.
+
+### 7.2 Side effect trong parallel stream làm mất dữ liệu
+
+Javadoc khuyên tránh side effect trong tham số hành vi của stream vì chúng dễ vi phạm yêu cầu không trạng thái và gây lỗi đa luồng ([gói `java.util.stream`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/stream/package-summary.html)). **Lab J17:** thêm 100.000 số vào một `ArrayList` dùng chung bằng `parallel().forEach(list::add)`, năm lần:
+
+| Lần | `forEach(list::add)` | `.toList()` |
+|---|---|---|
+| 1 | 39.326 phần tử | 100.000 |
+| 2 | **`ArrayIndexOutOfBoundsException`** | 100.000 |
+| 3 | 33.813 | 100.000 |
+| 4 | 42.899 | 100.000 |
+| 5 | 36.664 | 100.000 |
+
+Bốn lần mất 57–66% phần tử **không báo lỗi gì**; một lần nổ exception từ bên trong `ArrayList`. Tỉ lệ mất thay đổi theo từng lần chạy (một lần chạy lại của reviewer mất 63–74% ở cả năm lần, không có exception), nên điều cần nhớ không phải con số mà là: **có mất, và không báo**. `ArrayList` không an toàn cho nhiều thread ([Concurrency §6](concurrency.md#6-collection-cho-nhieu-thread)). Cách đúng là để stream tự gom: `.toList()` hoặc `.collect(...)` cho đúng 100.000 ở cả năm lần.
+
+<span id="compare-stream-vs-for-each-loop"></span>
+<span id="trade-offs"></span>
+
+## 8. Stream hay vòng `for`
+
+| Tiêu chí | Stream | Vòng `for` |
+|---|---|---|
+| Đọc ý đồ (lọc, biến đổi, gom) | Rõ, khai báo | Phải đọc cả thân vòng |
+| Thoát sớm, `break` có điều kiện phức tạp | `takeWhile`, `anyMatch`; logic phức tạp thì gượng | Tự nhiên |
+| Checked exception | Không ném được từ lambda ([Exceptions §9](exceptions.md#9-exception-trong-lambda-va-stream)) | Bình thường |
+| Gỡ lỗi | Stack trace dài, breakpoint trong lambda | Đơn giản |
+| Cập nhật nhiều biến cục bộ | Không được (effectively final, [Lambda §5](lambda.md#5-capture-va-effectively-final)) | Được |
+| Hiệu năng | Gần vòng `for` với primitive stream; boxing thì chậm hơn nhiều (§5) | Nhanh, không cấp phát |
+
+Không có câu trả lời chung: dùng stream khi pipeline đọc rõ hơn vòng lặp, dùng vòng lặp khi phải vật lộn với giới hạn của lambda.
+
+<span id="real-world-usage-production"></span>
+<span id="1-data-transformation-pipeline"></span>
+<span id="2-report-generation"></span>
+<span id="3-batch-processing-voi-parallel"></span>
+
+## 9. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Thao tác trung gian lười, chạy từng phần tử qua cả dây chuyền | Javadoc gói `java.util.stream` (mục Laziness) | Ngắt sớm, chạy được trên stream vô hạn, không tạo collection trung gian (lab J17: 7 lần `map` thay vì 1 triệu) | Khó gỡ lỗi; `peek` không đáng tin |
+| Stream dùng một lần | Javadoc `Stream` (quy tắc); lý do ở cột bên là suy luận của bài | Nguồn có thể là thứ chỉ đọc được một lần (file, socket) | Không tái dùng được biến stream |
+| Có bản primitive riêng (`IntStream`...) | Hệ quả của generics không nhận kiểu nguyên thủy | Không boxing (lab J17: 240 byte thay vì 480 MB) | Thêm một loạt API song song |
+| `parallel()` dùng common pool chung | Cài đặt JDK 21 ([Concurrency nâng cao §4.1](concurrency_advanced.md#41-parallelstream-chay-tren-common-pool); lab J14 đếm được thread gọi cộng các worker, theo số CPU); javadoc gói `java.util.stream` không nêu pool nào | Không phải tự quản lý thread | Mọi parallel stream của ứng dụng tranh một pool |
+
+Bốn mẫu dùng thực tế, đều dựa trên những gì ở trên: biến đổi dữ liệu nhập (đọc file theo dòng, lọc, ánh xạ sang DTO), dựng báo cáo bằng `groupingBy` lồng nhau, tính số liệu bằng primitive stream, và xử lý hàng loạt CPU nặng trên một executor riêng có kích thước rõ ràng (một `ExecutorService`, hay `CompletableFuture` với pool riêng). Mẹo gọi `parallel()` bên trong một tác vụ chạy trên `ForkJoinPool` riêng để stream dùng pool đó chạy được với cài đặt hiện tại, nhưng javadoc không cam kết và lab chưa thử: đừng dựa vào nó cho việc quan trọng.
+
+## 10. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| `IllegalStateException: Duplicate key` | `toMap` gặp khóa trùng | Thêm hàm gộp, hoặc kiểm vì sao dữ liệu có khóa trùng |
+| `UnsupportedOperationException` khi thêm vào list kết quả | `Stream.toList()` trả list không sửa được | Dùng `Collectors.toCollection(ArrayList::new)` |
+| `IllegalStateException: stream has already been operated upon or closed` | Dùng một stream hai lần | Tạo stream mới từ nguồn |
+| Kết quả thiếu phần tử, không có lỗi, chỉ khi `parallel()` | Side effect vào collection dùng chung | Thay `forEach(list::add)` bằng `collect`/`toList` |
+| Pipeline "đơn giản" mà CPU và GC cao | Boxing (`Stream<Integer>`, `reduce(Integer::sum)`) | JFR cấp phát chỉ vào `Integer`/`Long`; đổi sang `mapToInt` |
+| `parallel()` chậm hơn tuần tự | Ít phần tử, nguồn chia kém, hoặc common pool đang bận | Đo cả hai; xem số phần tử và loại nguồn |
+| `peek` không in gì | Không có thao tác kết thúc, hoặc pipeline ngắt sớm | Kiểm thao tác kết thúc |
+
+## 11. Tự giải thích theo Feynman
+
+1. Trong lab J17, vì sao thêm `sorted()` làm `map` chạy từ 7 lần lên 1.000.000 lần, dù kết quả vẫn là 12?
+2. Một đồng nghiệp viết `list.stream().map(...).filter(...)` rồi không gọi gì thêm, và ngạc nhiên vì log trong `map` không in ra. Giải thích.
+3. Cộng 10 triệu số bằng `Stream<Long>` tốn khoảng 480 MB cấp phát còn `LongStream` tốn 240 byte. Ở đâu ra chừng ấy byte?
+4. Khi nào `parallel()` làm chậm đi? Nêu hai lý do khác nhau.
+5. Một phát biểu sai: "`forEach(list::add)` trong parallel stream chỉ sai thứ tự, còn đủ phần tử". Lab nói gì?
+6. **Dự đoán (chưa chạy trong lab):** đổi chỗ hai bước trong ví dụ của câu 1, thành `IntStream.rangeClosed(1, 1_000_000).map(...).limit(3).sorted().toArray()`. `map` chạy bao nhiêu lần? Ghi dự đoán trước khi đọc đáp án.
+7. **Đổi một dữ kiện:** chạy phép thử `parallel().forEach(list::add)` trong container chỉ có 1 CPU. Còn mất phần tử không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §2 · câu 2 → §2 · câu 3 → §5 · câu 4 → §7.1 · câu 5 → §7.2 · câu 6 → §2, §3 · câu 7 → §7.2.
+
+??? note "Đáp án"
+    1. Không có `sorted`, mỗi phần tử đi qua cả dây chuyền rồi tới phần tử sau; phần tử thứ 7 qua được `filter` và `findFirst` dừng tất cả. `sorted` là rào chặn: phải thấy mọi phần tử mới biết phần tử nhỏ nhất, nên `map` phải chạy cho cả triệu phần tử trước khi `filter` nhận được phần tử đầu tiên.
+    2. Thao tác trung gian lười: chúng chỉ xếp việc, không có thao tác kết thúc thì không phần tử nào được kéo qua dây chuyền.
+    3. Mỗi giá trị trong `Stream<Long>` là một object `Long` trên heap, và các bước `iterate` (`x + 1`) và `reduce` (`Long::sum`) mỗi bước tạo thêm object mới; lab đo khoảng 48 byte mỗi phần tử, tức hai object `Long` 24 byte. `LongStream` cộng trực tiếp các số `long`, không tạo object.
+    4. Khi việc quá nhỏ (lab J17: 1.000 phần tử chậm hơn khoảng 5–9 lần vì chi phí chia và gộp), khi nguồn chia kém (`LinkedList`, `iterate`), hoặc khi common pool đang bận với việc khác của ứng dụng. Trên 1–2 CPU, parallel stream cũng chỉ có 2 luồng (lab J14).
+    5. Sai: lab J17 mất 57–66% phần tử ở bốn trên năm lần mà không báo lỗi, lần còn lại ném `ArrayIndexOutOfBoundsException` (tỉ lệ đổi theo từng lần chạy). `ArrayList` không an toàn đa luồng; để stream tự gom bằng `toList()`/`collect`.
+    6. Ba lần. `limit(3)` đứng trước `sorted` nên ngắt dây chuyền sau ba phần tử; `sorted` chỉ phải sắp xếp ba phần tử đó. Kết quả cũng khác: đây là ba phần tử **đầu tiên** đã sắp xếp, không phải ba phần tử nhỏ nhất. Vị trí của thao tác có trạng thái quyết định cả chi phí lẫn ý nghĩa. (Suy luận từ cơ chế, lab chưa chạy.)
+    7. Vẫn có thể mất. Lab J14 cho thấy trên 1–2 CPU, parallel stream vẫn chạy hai luồng: thread gọi và một worker của common pool. Hai luồng ghi vào cùng một `ArrayList` là đủ để có tranh chấp; ít CPU chỉ làm hai luồng xen kẽ ít hơn, nên số phần tử mất có thể nhỏ hơn nhưng không bằng 0 được bảo đảm. (Suy luận, lab chưa chạy biến thể này.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, vị trí của thao tác có trạng thái, kiểu nguồn) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 12. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-25-r9`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J17
 ```
 
-### groupingBy – Phổ biến nhất
-```java
-List<Person> people = ...;
+`StreamLab` in: số lần `map` với và không có `sorted`, byte cấp phát của ba cách cộng, lỗi của `toMap` và `toList`, năm lần thử side effect song song, và thời gian tuần tự/song song cho hai kích thước.
 
-// Group đơn giản: Map<City, List<Person>>
-Map<String, List<Person>> byCity = people.stream()
-    .collect(Collectors.groupingBy(Person::getCity));
+Tự thử thêm (chưa chạy trong lab): đổi nguồn của phép thử song song từ `IntStream.range` sang `Stream.iterate(0, x -> x + 1).limit(n)` để thấy nguồn chia kém làm `parallel()` mất lợi thế.
 
-// Group + downstream collector: Map<City, Long>
-Map<String, Long> countByCity = people.stream()
-    .collect(Collectors.groupingBy(
-        Person::getCity,
-        Collectors.counting()
-    ));
+!!! note "Java 11 khác gì"
+    `Stream.toList()` có từ Java 16: lab J19 biên dịch nó với `--release 11` và javac báo `cannot find symbol`; trên Java 11 dùng `collect(Collectors.toList())` (không bảo đảm sửa được hay không) hoặc `collect(Collectors.toUnmodifiableList())` (Java 10). `takeWhile`, `dropWhile`, `Stream.iterate` có điều kiện dừng (Java 9) và `Collectors.teeing` (Java 12) cũng nằm trong danh sách: `teeing` không có trên 11. Lab J17 chỉ chạy trên JDK 21.
 
-// Group + map downstream: Map<City, List<String>>
-Map<String, List<String>> namesByCity = people.stream()
-    .collect(Collectors.groupingBy(
-        Person::getCity,
-        Collectors.mapping(Person::getName, Collectors.toList())
-    ));
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-// Multi-level grouping: Map<City, Map<Gender, List<Person>>>
-Map<String, Map<String, List<Person>>> grouped = people.stream()
-    .collect(Collectors.groupingBy(
-        Person::getCity,
-        Collectors.groupingBy(Person::getGender)
-    ));
+## 13. Học tiếp
 
-// Group + sort value: Map<City, List<Person>> sorted by age
-Map<String, List<Person>> sortedByAge = people.stream()
-    .collect(Collectors.groupingBy(
-        Person::getCity,
-        Collectors.collectingAndThen(
-            Collectors.toList(),
-            list -> list.stream().sorted(Comparator.comparing(Person::getAge)).collect(Collectors.toList())
-        )
-    ));
-```
-
-### partitioningBy – 2 nhóm (true/false)
-```java
-Map<Boolean, List<Person>> adultPartition = people.stream()
-    .collect(Collectors.partitioningBy(p -> p.getAge() >= 18));
-
-List<Person> adults = adultPartition.get(true);
-List<Person> minors = adultPartition.get(false);
-```
-
-### toMap – Tạo Map từ stream
-```java
-// Map<id, user>
-Map<Long, User> userMap = users.stream()
-    .collect(Collectors.toMap(User::getId, Function.identity()));
-
-// Conflict: nếu trùng key → merge function
-Map<String, Integer> wordLengths = words.stream()
-    .collect(Collectors.toMap(
-        Function.identity(),
-        String::length,
-        (existing, newVal) -> existing  // giữ value cũ nếu trùng key
-    ));
-```
-
-### teeing (Java 12+) – Collect vào 2 collector đồng thời
-```java
-// Tính min và max trong 1 lần pass
-Map.Entry<Optional<Integer>, Optional<Integer>> minMax = numbers.stream()
-    .collect(Collectors.teeing(
-        Collectors.minBy(Integer::compare),
-        Collectors.maxBy(Integer::compare),
-        Map::entry
-    ));
-```
-
----
-
-## How – Optional API
-
-`Optional<T>` bao bọc giá trị có thể null, buộc caller xử lý trường hợp không có giá trị.
-
-```java
-// Tạo Optional
-Optional<String> opt1 = Optional.of("value");         // throw NPE nếu null
-Optional<String> opt2 = Optional.ofNullable(nullable); // OK với null → empty
-Optional<String> opt3 = Optional.empty();
-
-// Kiểm tra và lấy giá trị
-opt1.isPresent()          // true
-opt1.isEmpty()            // false (Java 11+)
-opt1.get()                // "value" (ném NoSuchElementException nếu empty!)
-
-// Safe access
-opt1.orElse("default")               // lấy hoặc default
-opt1.orElseGet(() -> computeDefault()) // lazy default (tốt hơn orElse với heavy computation)
-opt1.orElseThrow()                   // ném NoSuchElementException
-opt1.orElseThrow(() -> new NotFoundException("not found"))
-
-// Transform (map, flatMap, filter)
-Optional<Integer> length = opt1.map(String::length);       // Optional<Integer>
-Optional<String> found = opt1.filter(s -> s.length() > 3); // Optional<String>
-
-// flatMap: khi function đã trả về Optional
-Optional<String> email = userOpt.flatMap(User::getEmail); // nếu User::getEmail trả về Optional<String>
-
-// ifPresent, ifPresentOrElse (Java 9+)
-opt1.ifPresent(System.out::println);
-opt1.ifPresentOrElse(
-    System.out::println,
-    () -> System.out.println("Not found")
-);
-
-// or (Java 9+): trả về Optional khác nếu empty
-Optional<String> result = opt1.or(() -> Optional.of("fallback"));
-
-// stream (Java 9+): Optional → Stream (0 hoặc 1 phần tử)
-opt1.stream().forEach(System.out::println);
-```
-
-**Anti-patterns với Optional:**
-```java
-// KHÔNG: isPresent() + get() = dùng null check kiểu cũ
-if (opt.isPresent()) { String s = opt.get(); }  // không khác null check gì!
-
-// ĐÚNG: dùng map, orElse, ifPresent
-opt.map(String::toUpperCase).orElse("NONE");
-
-// KHÔNG: dùng Optional làm field, parameter, collection element
-class User { Optional<String> email; }  // WRONG!
-void process(Optional<User> user) { }   // WRONG!
-
-// ĐÚNG: Optional chỉ dùng làm return type của method
-Optional<User> findById(Long id) { ... }
-```
-
----
-
-## How – Primitive Streams
-
-Tránh boxing/unboxing overhead với `IntStream`, `LongStream`, `DoubleStream`:
-
-```java
-// IntStream
-IntStream.range(0, 10)          // 0..9 (exclusive end)
-IntStream.rangeClosed(1, 10)    // 1..10 (inclusive end)
-IntStream.of(1, 2, 3, 4, 5)
-
-// Chuyển đổi
-Stream<Integer> boxed = IntStream.range(0, 5).boxed();
-IntStream unboxed = Stream.of(1, 2, 3).mapToInt(Integer::intValue);
-
-// Statistics
-IntSummaryStatistics stats = IntStream.range(1, 100)
-    .filter(n -> n % 2 == 0)
-    .summaryStatistics();
-stats.getMin(); stats.getMax(); stats.getSum(); stats.getAverage(); stats.getCount();
-```
-
----
-
-## How – Parallel Streams
-
-> 💡 **Giải thích dễ hiểu — parallel stream:**
-> **parallel stream** *(luồng xử lý song song)* chia dữ liệu thành nhiều khúc và giao cho **nhiều nhân CPU cùng làm một lúc**, rồi ghép kết quả lại. Ví von: thay vì một thu ngân quét 1000 món hàng (sequential), siêu thị mở **nhiều quầy cùng lúc** (parallel), mỗi quầy quét một phần rồi cộng tổng. Nghe thì nhanh, nhưng có cái giá: phải tốn công **chia hàng ra các quầy và gom kết quả về** (overhead của fork/join). Nếu chỉ có vài món (dữ liệu nhỏ), mở nhiều quầy còn chậm hơn một quầy vì mất thời gian điều phối.
->
-> Cạm bẫy chết người: nếu các quầy cùng ghi vào **một sổ chung** không có khóa an toàn (shared mutable state), chúng ghi đè lên nhau → sai số, gọi là **race condition** *(tranh chấp dữ liệu do chạy đua)*. Vì vậy với parallel, luôn dùng collector thread-safe thay vì tự gom vào biến ngoài.
->
-> Việc "chia hàng ra các quầy" do một bộ phận tên là **Spliterator** *(bộ chia + duyệt phần tử)* đảm nhiệm — nguồn nào dễ cắt đôi theo chỉ số (ArrayList, mảng) thì chia nhanh; nguồn dạng xâu chuỗi như `LinkedList` phải lần từng mắt xích nên chia chậm, parallel ít lợi.
-
-```java
-// Sequential
-long count = list.stream().filter(...).count();
-
-// Parallel: dùng ForkJoinPool.commonPool()
-long count = list.parallelStream().filter(...).count();
-// hoặc
-long count = list.stream().parallel().filter(...).count();
-
-// Custom pool (Java 8+)
-ForkJoinPool customPool = new ForkJoinPool(4);
-long result = customPool.submit(
-    () -> list.parallelStream().mapToLong(work::compute).sum()
-).get();
-```
-
-### Khi nào parallel stream thực sự nhanh hơn?
-
-**Parallel nhanh hơn khi:**
-- Dữ liệu lớn (> 10.000 phần tử)
-- Mỗi phần tử xử lý tốn thời gian (IO, heavy CPU)
-- Source dễ split (ArrayList, array > LinkedList, Set)
-- Pipeline không có trạng thái chia sẻ (stateless)
-
-**Parallel KHÔNG nên dùng khi:**
-- Dữ liệu nhỏ (overhead fork/join > lợi ích)
-- Có side effects (shared mutable state → race condition)
-- Cần thứ tự (`forEachOrdered`, `reduce` phức tạp)
-- Source khó split (LinkedList, Stream.iterate)
-
-```java
-// NGUY HIỂM: shared mutable state + parallel
-List<Integer> result = Collections.synchronizedList(new ArrayList<>());
-numbers.parallelStream().forEach(result::add); // race condition dù synchronized!
-
-// ĐÚNG: stateless collector
-List<Integer> result = numbers.parallelStream()
-    .filter(n -> n > 0)
-    .collect(Collectors.toList()); // thread-safe collector
-```
-
----
-
-## Compare – Stream vs for-each Loop
-
-| | Stream | For-each Loop |
-|--|--------|--------------|
-| Phong cách | Declarative | Imperative |
-| Readable | Cao (khi ngắn) | Cao (khi phức tạp) |
-| Debug | Khó (lazy, no breakpoint) | Dễ |
-| Parallel | Built-in | Manual phức tạp |
-| Performance (đơn giản) | Tương đương | Micro-nhanh hơn |
-| Performance (phức tạp) | Tốt hơn (short-circuit, parallel) | Thủ công |
-| Reusable | Không (1 lần) | Có |
-
----
-
-## Trade-offs
-
-| Ưu điểm | Nhược điểm |
-|---------|-----------|
-| Code ngắn, declarative | Debug khó (stack trace phức tạp) |
-| Lazy evaluation | Stream không reusable |
-| Parallel tích hợp | Parallel không phải lúc nào cũng nhanh hơn |
-| Short-circuit tiết kiệm CPU | Stateful ops (sorted, distinct) cần toàn bộ data |
-| Composable | Lambda side-effects gây bug khó tìm |
-
----
-
-## Real-world Usage (Production)
-
-### 1. Data Transformation Pipeline
-```java
-List<OrderDto> recentOrders = orderRepository.findAll().stream()
-    .filter(o -> o.getCreatedAt().isAfter(LocalDateTime.now().minusDays(30)))
-    .filter(o -> o.getStatus() == OrderStatus.COMPLETED)
-    .sorted(Comparator.comparing(Order::getTotalAmount).reversed())
-    .limit(100)
-    .map(OrderDto::from)
-    .collect(Collectors.toList());
-```
-
-### 2. Report Generation
-```java
-// Tổng doanh thu theo tháng
-Map<YearMonth, BigDecimal> revenueByMonth = orders.stream()
-    .collect(Collectors.groupingBy(
-        o -> YearMonth.from(o.getCreatedAt()),
-        Collectors.reducing(BigDecimal.ZERO, Order::getTotalAmount, BigDecimal::add)
-    ));
-
-// Top 5 sản phẩm bán chạy
-List<Map.Entry<String, Long>> top5 = orders.stream()
-    .flatMap(o -> o.getItems().stream())
-    .collect(Collectors.groupingBy(Item::getProductName, Collectors.counting()))
-    .entrySet().stream()
-    .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
-    .limit(5)
-    .collect(Collectors.toList());
-```
-
-### 3. Batch Processing với Parallel
-```java
-// Xử lý parallel nhưng collect thread-safe
-Map<Long, ProcessingResult> results = taskIds.parallelStream()
-    .map(id -> Map.entry(id, processTask(id))) // IO-heavy
-    .collect(Collectors.toConcurrentMap(
-        Map.Entry::getKey,
-        Map.Entry::getValue
-    ));
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: **Exception Handling** (deep dive)
->
-> Keyword: Exception hierarchy, checked vs unchecked, try-with-resources (AutoCloseable, multiple resources, suppressed exceptions), multi-catch, custom exception best practices, exception chaining, exception in lambda/stream, finally vs try-with-resources, common anti-patterns (exception swallowing, overly broad catch)
+- [Concurrency nâng cao §4](concurrency_advanced.md#4-forkjoin-va-work-stealing): ForkJoin và work stealing bên dưới parallel stream.
+- [Collections internals §9](collections_internals.md#9-spliterator-thu-quyet-inh-parallelstream-co-chia-uoc-khong): spliterator quyết định nguồn chia được tốt hay không.
+- [Performance tuning §5](performance_tuning.md#5-cac-mau-cham-pho-bien-co-so-o): các mẫu chậm phổ biến.

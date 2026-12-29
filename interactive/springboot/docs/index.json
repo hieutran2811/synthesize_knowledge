@@ -1,0 +1,2402 @@
+{
+ "source": "docs/springboot/**/*.md",
+ "docs": [
+  {
+   "key": "glossary",
+   "file": "docs/springboot/glossary.md",
+   "title": "📖 Spring Boot Glossary – Bảng thuật ngữ",
+   "sections": [
+    {
+     "id": "a",
+     "level": 2,
+     "num": null,
+     "text": "A"
+    },
+    {
+     "id": "b",
+     "level": 2,
+     "num": null,
+     "text": "B"
+    },
+    {
+     "id": "c",
+     "level": 2,
+     "num": null,
+     "text": "C"
+    },
+    {
+     "id": "d",
+     "level": 2,
+     "num": null,
+     "text": "D"
+    },
+    {
+     "id": "e",
+     "level": 2,
+     "num": null,
+     "text": "E"
+    },
+    {
+     "id": "f",
+     "level": 2,
+     "num": null,
+     "text": "F"
+    },
+    {
+     "id": "g",
+     "level": 2,
+     "num": null,
+     "text": "G"
+    },
+    {
+     "id": "h",
+     "level": 2,
+     "num": null,
+     "text": "H"
+    },
+    {
+     "id": "i",
+     "level": 2,
+     "num": null,
+     "text": "I"
+    },
+    {
+     "id": "j",
+     "level": 2,
+     "num": null,
+     "text": "J"
+    },
+    {
+     "id": "k",
+     "level": 2,
+     "num": null,
+     "text": "K"
+    },
+    {
+     "id": "l",
+     "level": 2,
+     "num": null,
+     "text": "L"
+    },
+    {
+     "id": "m",
+     "level": 2,
+     "num": null,
+     "text": "M"
+    },
+    {
+     "id": "n",
+     "level": 2,
+     "num": null,
+     "text": "N"
+    },
+    {
+     "id": "o",
+     "level": 2,
+     "num": null,
+     "text": "O"
+    },
+    {
+     "id": "p",
+     "level": 2,
+     "num": null,
+     "text": "P"
+    },
+    {
+     "id": "q",
+     "level": 2,
+     "num": null,
+     "text": "Q"
+    },
+    {
+     "id": "r",
+     "level": 2,
+     "num": null,
+     "text": "R"
+    },
+    {
+     "id": "s",
+     "level": 2,
+     "num": null,
+     "text": "S"
+    },
+    {
+     "id": "t",
+     "level": 2,
+     "num": null,
+     "text": "T"
+    },
+    {
+     "id": "u",
+     "level": 2,
+     "num": null,
+     "text": "U"
+    },
+    {
+     "id": "v",
+     "level": 2,
+     "num": null,
+     "text": "V"
+    },
+    {
+     "id": "w",
+     "level": 2,
+     "num": null,
+     "text": "W"
+    }
+   ]
+  },
+  {
+   "key": "roadmap",
+   "file": "docs/springboot/roadmap.md",
+   "title": "Roadmap Tổng Hợp Kiến Thức Spring Boot Deep Dive",
+   "sections": [
+    {
+     "id": "1-uong-hoc",
+     "level": 2,
+     "num": "1",
+     "text": "1. Đường học"
+    },
+    {
+     "id": "2-ma-tran-kien-thuc",
+     "level": 2,
+     "num": "2",
+     "text": "2. Ma trận kiến thức"
+    },
+    {
+     "id": "3-trang-thai-tung-bai",
+     "level": 2,
+     "num": "3",
+     "text": "3. Trạng thái từng bài"
+    },
+    {
+     "id": "4-lab-va-so-o",
+     "level": 2,
+     "num": "4",
+     "text": "4. Lab và số đo"
+    },
+    {
+     "id": "5-ho-so-nghiem-thu",
+     "level": 2,
+     "num": "5",
+     "text": "5. Hồ sơ nghiệm thu"
+    }
+   ]
+  },
+  {
+   "key": "spring-aop",
+   "file": "docs/springboot/spring_aop.md",
+   "title": "Spring AOP (Aspect-Oriented Programming)",
+   "sections": [
+    {
+     "id": "1-van-e-code-xuyen-ngang-nhieu-class",
+     "level": 2,
+     "num": "1",
+     "text": "1. Vấn đề: code \"xuyên ngang\" nhiều class"
+    },
+    {
+     "id": "2-hai-loai-proxy-va-loai-nao-uoc-chon",
+     "level": 2,
+     "num": "2",
+     "text": "2. Hai loại proxy và loại nào được chọn"
+    },
+    {
+     "id": "3-cai-gi-thuc-su-uoc-boc",
+     "level": 2,
+     "num": "3",
+     "text": "3. Cái gì thực sự được bọc"
+    },
+    {
+     "id": "4-self-invocation-loi-hay-gap-nhat",
+     "level": 2,
+     "num": "4",
+     "text": "4. Self-invocation: lỗi hay gặp nhất"
+    },
+    {
+     "id": "5-viet-mot-aspect",
+     "level": 2,
+     "num": "5",
+     "text": "5. Viết một aspect"
+    },
+    {
+     "id": "6-nhieu-aspect-tren-mot-method-thu-tu",
+     "level": 2,
+     "num": "6",
+     "text": "6. Nhiều aspect trên một method: thứ tự"
+    },
+    {
+     "id": "7-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "7",
+     "text": "7. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "8-bang-chan-oan",
+     "level": 2,
+     "num": "8",
+     "text": "8. Bảng chẩn đoán"
+    },
+    {
+     "id": "9-tu-kiem-tra-kieu-feynman",
+     "level": 2,
+     "num": "9",
+     "text": "9. Tự kiểm tra kiểu Feynman"
+    },
+    {
+     "id": "10-thu-tren-may",
+     "level": 2,
+     "num": "10",
+     "text": "10. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "spring-cloud",
+   "file": "docs/springboot/spring_cloud.md",
+   "title": "Spring Cloud & Microservices (Deep Dive)",
+   "sections": [
+    {
+     "id": "1-tach-thanh-nhieu-service-thi-phat-sinh-bai-toan-gi",
+     "level": 2,
+     "num": "1",
+     "text": "1. Tách thành nhiều service thì phát sinh bài toán gì"
+    },
+    {
+     "id": "2-release-train-phai-khop-spring-boot",
+     "level": 2,
+     "num": "2",
+     "text": "2. Release train phải khớp Spring Boot"
+    },
+    {
+     "id": "3-cau-hinh-luc-chay-refresh-khong-toi-moi-bean",
+     "level": 2,
+     "num": "3",
+     "text": "3. Cấu hình lúc chạy: refresh không tới mọi bean"
+    },
+    {
+     "id": "4-tim-service-va-can-bang-tai-phia-client",
+     "level": 2,
+     "num": "4",
+     "text": "4. Tìm service và cân bằng tải phía client"
+    },
+    {
+     "id": "5-http-client-openfeign-va-http-service-clients",
+     "level": 2,
+     "num": "5",
+     "text": "5. HTTP client: OpenFeign và HTTP Service Clients"
+    },
+    {
+     "id": "6-chiu-loi-circuit-breaker-retry-timeout",
+     "level": 2,
+     "num": "6",
+     "text": "6. Chịu lỗi: circuit breaker, retry, timeout"
+    },
+    {
+     "id": "7-api-gateway",
+     "level": 2,
+     "num": "7",
+     "text": "7. API Gateway"
+    },
+    {
+     "id": "8-su-kien-giua-cac-service-spring-cloud-stream",
+     "level": 2,
+     "num": "8",
+     "text": "8. Sự kiện giữa các service: Spring Cloud Stream"
+    },
+    {
+     "id": "9-spring-cloud-kubernetes-hay-service-mesh",
+     "level": 2,
+     "num": "9",
+     "text": "9. Spring Cloud, Kubernetes hay service mesh"
+    },
+    {
+     "id": "10-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "10",
+     "text": "10. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "11-bang-chan-oan",
+     "level": 2,
+     "num": "11",
+     "text": "11. Bảng chẩn đoán"
+    },
+    {
+     "id": "12-tu-kiem-tra-kieu-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Tự kiểm tra kiểu Feynman"
+    },
+    {
+     "id": "13-thu-tren-may",
+     "level": 2,
+     "num": "13",
+     "text": "13. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "spring-core",
+   "file": "docs/springboot/spring_core.md",
+   "title": "Spring Core – IoC & Dependency Injection",
+   "sections": [
+    {
+     "id": "1-van-e-ma-container-giai-quyet",
+     "level": 2,
+     "num": "1",
+     "text": "1. Vấn đề mà container giải quyết"
+    },
+    {
+     "id": "2-container-khoi-ong-qua-nhung-buoc-nao",
+     "level": 2,
+     "num": "2",
+     "text": "2. Container khởi động qua những bước nào"
+    },
+    {
+     "id": "3-vong-oi-mot-bean-theo-ung-thu-tu-o-uoc",
+     "level": 2,
+     "num": "3",
+     "text": "3. Vòng đời một bean, theo đúng thứ tự đo được"
+    },
+    {
+     "id": "31-khi-tat-ung-dung",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Khi tắt ứng dụng"
+    },
+    {
+     "id": "4-khai-bao-bean-ba-cach-va-ten-bean",
+     "level": 2,
+     "num": "4",
+     "text": "4. Khai báo bean: ba cách và tên bean"
+    },
+    {
+     "id": "5-spring-chon-bean-nao-e-tiem",
+     "level": 2,
+     "num": "5",
+     "text": "5. Spring chọn bean nào để tiêm"
+    },
+    {
+     "id": "51-constructor-setter-hay-field",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Constructor, setter hay field"
+    },
+    {
+     "id": "6-scope-singleton-prototype-va-cai-bay-o-giua",
+     "level": 2,
+     "num": "6",
+     "text": "6. Scope: singleton, prototype và cái bẫy ở giữa"
+    },
+    {
+     "id": "7-vong-phu-thuoc",
+     "level": 2,
+     "num": "7",
+     "text": "7. Vòng phụ thuộc"
+    },
+    {
+     "id": "8-su-kien-trong-container",
+     "level": 2,
+     "num": "8",
+     "text": "8. Sự kiện trong container"
+    },
+    {
+     "id": "9-conditional-va-profile",
+     "level": 2,
+     "num": "9",
+     "text": "9. @Conditional và @Profile"
+    },
+    {
+     "id": "10-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "10",
+     "text": "10. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "11-bang-chan-oan",
+     "level": 2,
+     "num": "11",
+     "text": "11. Bảng chẩn đoán"
+    },
+    {
+     "id": "12-tu-kiem-tra-kieu-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Tự kiểm tra kiểu Feynman"
+    },
+    {
+     "id": "13-thu-tren-may",
+     "level": 2,
+     "num": "13",
+     "text": "13. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "spring-security",
+   "file": "docs/springboot/spring_security.md",
+   "title": "Spring Security – Authentication & Authorization",
+   "sections": [
+    {
+     "id": "1-bao-mat-tra-loi-hai-cau-hoi",
+     "level": 2,
+     "num": "1",
+     "text": "1. Bảo mật trả lời hai câu hỏi"
+    },
+    {
+     "id": "2-kien-truc-mot-chuoi-filter-ung-truoc-spring-mvc",
+     "level": 2,
+     "num": "2",
+     "text": "2. Kiến trúc: một chuỗi filter đứng trước Spring MVC"
+    },
+    {
+     "id": "3-spring-boot-cau-hinh-san-nhung-gi",
+     "level": 2,
+     "num": "3",
+     "text": "3. Spring Boot cấu hình sẵn những gì"
+    },
+    {
+     "id": "4-xac-thuc-ai-kiem-mat-khau-mat-khau-luu-the-nao",
+     "level": 2,
+     "num": "4",
+     "text": "4. Xác thực: ai kiểm mật khẩu, mật khẩu lưu thế nào"
+    },
+    {
+     "id": "5-phan-quyen-theo-url-quy-tac-au-tien-khop-se-thang",
+     "level": 2,
+     "num": "5",
+     "text": "5. Phân quyền theo URL: quy tắc đầu tiên khớp sẽ thắng"
+    },
+    {
+     "id": "6-csrf-va-vi-sao-thieu-token-lai-ra-401",
+     "level": 2,
+     "num": "6",
+     "text": "6. CSRF, và vì sao thiếu token lại ra 401"
+    },
+    {
+     "id": "7-phan-quyen-theo-method-preauthorize",
+     "level": 2,
+     "num": "7",
+     "text": "7. Phân quyền theo method: @PreAuthorize"
+    },
+    {
+     "id": "8-securitycontext-khong-tu-i-sang-thread-khac",
+     "level": 2,
+     "num": "8",
+     "text": "8. SecurityContext không tự đi sang thread khác"
+    },
+    {
+     "id": "9-session-jwt-hay-opaque-token",
+     "level": 2,
+     "num": "9",
+     "text": "9. Session, JWT hay opaque token"
+    },
+    {
+     "id": "10-cors-va-header-bao-mat",
+     "level": 2,
+     "num": "10",
+     "text": "10. CORS và header bảo mật"
+    },
+    {
+     "id": "11-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "11",
+     "text": "11. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "12-bang-chan-oan",
+     "level": 2,
+     "num": "12",
+     "text": "12. Bảng chẩn đoán"
+    },
+    {
+     "id": "13-tu-kiem-tra-kieu-feynman",
+     "level": 2,
+     "num": "13",
+     "text": "13. Tự kiểm tra kiểu Feynman"
+    },
+    {
+     "id": "14-thu-tren-may",
+     "level": 2,
+     "num": "14",
+     "text": "14. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "core",
+   "file": "docs/springboot/springboot_core.md",
+   "title": "Spring Boot Core (phần lõi) & Internals (cơ chế bên trong)",
+   "sections": [
+    {
+     "id": "1-spring-boot-them-gi-vao-spring",
+     "level": 2,
+     "num": "1",
+     "text": "1. Spring Boot thêm gì vào Spring"
+    },
+    {
+     "id": "2-auto-configuration-tu-classpath-en-bean",
+     "level": 2,
+     "num": "2",
+     "text": "2. Auto-configuration: từ classpath đến bean"
+    },
+    {
+     "id": "21-danh-sach-ung-vien",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Danh sách ứng viên"
+    },
+    {
+     "id": "22-ieu-kien-quyet-inh-cai-nao-chay",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Điều kiện quyết định cái nào chạy"
+    },
+    {
+     "id": "23-lui-lai-va-loai-bo",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 Lùi lại và loại bỏ"
+    },
+    {
+     "id": "24-hoi-spring-boot-vi-sao",
+     "level": 3,
+     "num": "2.4",
+     "text": "2.4 Hỏi Spring Boot vì sao"
+    },
+    {
+     "id": "3-starter-va-tu-viet-auto-configuration",
+     "level": 2,
+     "num": "3",
+     "text": "3. Starter và tự viết auto-configuration"
+    },
+    {
+     "id": "4-oc-cau-hinh-vao-code",
+     "level": 2,
+     "num": "4",
+     "text": "4. Đọc cấu hình vào code"
+    },
+    {
+     "id": "41-configurationproperties-nhom-property-thanh-mot-kieu",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 @ConfigurationProperties: nhóm property thành một kiểu"
+    },
+    {
+     "id": "42-value-hay-configurationproperties",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 @Value hay @ConfigurationProperties"
+    },
+    {
+     "id": "5-vong-oi-ung-dung-su-kien-va-runner",
+     "level": 2,
+     "num": "5",
+     "text": "5. Vòng đời ứng dụng: sự kiện và runner"
+    },
+    {
+     "id": "51-su-kien-cua-rieng-ung-dung",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Sự kiện của riêng ứng dụng"
+    },
+    {
+     "id": "6-cau-hinh-nam-ngoai-ma-nguon",
+     "level": 2,
+     "num": "6",
+     "text": "6. Cấu hình nằm ngoài mã nguồn"
+    },
+    {
+     "id": "61-ai-thang-khi-mot-property-uoc-at-nhieu-noi",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Ai thắng khi một property được đặt nhiều nơi"
+    },
+    {
+     "id": "62-profile",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 Profile"
+    },
+    {
+     "id": "63-bien-moi-truong-va-relaxed-binding",
+     "level": 3,
+     "num": "6.3",
+     "text": "6.3 Biến môi trường và relaxed binding"
+    },
+    {
+     "id": "64-bi-mat-va-cau-hinh-tu-xa",
+     "level": 3,
+     "num": "6.4",
+     "text": "6.4 Bí mật và cấu hình từ xa"
+    },
+    {
+     "id": "7-khoi-ong-nhanh-hon-lazy-init-va-cac-lua-chon-khac",
+     "level": 2,
+     "num": "7",
+     "text": "7. Khởi động nhanh hơn: lazy-init và các lựa chọn khác"
+    },
+    {
+     "id": "8-async-va-completablefuture",
+     "level": 2,
+     "num": "8",
+     "text": "8. @Async và CompletableFuture"
+    },
+    {
+     "id": "9-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "9",
+     "text": "9. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "10-bang-chan-oan",
+     "level": 2,
+     "num": "10",
+     "text": "10. Bảng chẩn đoán"
+    },
+    {
+     "id": "11-tu-kiem-tra-kieu-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Tự kiểm tra kiểu Feynman"
+    },
+    {
+     "id": "12-thu-tren-may",
+     "level": 2,
+     "num": "12",
+     "text": "12. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "data",
+   "file": "docs/springboot/springboot_data.md",
+   "title": "Spring Boot Data Layer – Deep Dive",
+   "sections": [
+    {
+     "id": "1-data-layer-gom-nhung-manh-nao",
+     "level": 2,
+     "num": "1",
+     "text": "1. Data layer gồm những mảnh nào"
+    },
+    {
+     "id": "2-pool-ket-noi-hikaricp",
+     "level": 2,
+     "num": "2",
+     "text": "2. Pool kết nối HikariCP"
+    },
+    {
+     "id": "3-transactional-lam-gi",
+     "level": 2,
+     "num": "3",
+     "text": "3. @Transactional làm gì"
+    },
+    {
+     "id": "4-quy-tac-rollback",
+     "level": 2,
+     "num": "4",
+     "text": "4. Quy tắc rollback"
+    },
+    {
+     "id": "5-propagation-va-cai-gia-cua-requires_new",
+     "level": 2,
+     "num": "5",
+     "text": "5. Propagation và cái giá của REQUIRES_NEW"
+    },
+    {
+     "id": "6-isolation-va-readonly",
+     "level": 2,
+     "num": "6",
+     "text": "6. Isolation và readOnly"
+    },
+    {
+     "id": "7-su-kien-sau-commit-transactionaleventlistener",
+     "level": 2,
+     "num": "7",
+     "text": "7. Sự kiện sau commit: @TransactionalEventListener"
+    },
+    {
+     "id": "8-transaction-dai-va-loi-goi-ra-ngoai",
+     "level": 2,
+     "num": "8",
+     "text": "8. Transaction dài và lời gọi ra ngoài"
+    },
+    {
+     "id": "9-open-in-view-mac-inh-giu-ket-noi-suot-request",
+     "level": 2,
+     "num": "9",
+     "text": "9. Open-in-view: mặc định giữ kết nối suốt request"
+    },
+    {
+     "id": "10-hieu-nang-truy-van-jpa-n1-projection-truy-van-ong",
+     "level": 2,
+     "num": "10",
+     "text": "10. Hiệu năng truy vấn JPA: N+1, projection, truy vấn động"
+    },
+    {
+     "id": "11-cache-mac-inh-cua-spring-boot-va-cac-bay",
+     "level": 2,
+     "num": "11",
+     "text": "11. Cache: mặc định của Spring Boot và các bẫy"
+    },
+    {
+     "id": "12-nhieu-datasource-va-tach-ocghi",
+     "level": 2,
+     "num": "12",
+     "text": "12. Nhiều DataSource và tách đọc/ghi"
+    },
+    {
+     "id": "13-migration-schema-flyway-va-liquibase",
+     "level": 2,
+     "num": "13",
+     "text": "13. Migration schema: Flyway và Liquibase"
+    },
+    {
+     "id": "14-r2dbc-truy-cap-du-lieu-reactive",
+     "level": 2,
+     "num": "14",
+     "text": "14. R2DBC: truy cập dữ liệu reactive"
+    },
+    {
+     "id": "15-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "15",
+     "text": "15. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "16-bang-chan-oan",
+     "level": 2,
+     "num": "16",
+     "text": "16. Bảng chẩn đoán"
+    },
+    {
+     "id": "17-tu-kiem-tra-kieu-feynman",
+     "level": 2,
+     "num": "17",
+     "text": "17. Tự kiểm tra kiểu Feynman"
+    },
+    {
+     "id": "18-thu-tren-may",
+     "level": 2,
+     "num": "18",
+     "text": "18. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "messaging",
+   "file": "docs/springboot/springboot_messaging.md",
+   "title": "Spring Boot Messaging (nhắn tin bất đồng bộ) – Deep Dive",
+   "sections": [
+    {
+     "id": "1-ba-kieu-gui-tin-trong-mot-ung-dung-spring-boot",
+     "level": 2,
+     "num": "1",
+     "text": "1. Ba kiểu \"gửi tin\" trong một ứng dụng Spring Boot"
+    },
+    {
+     "id": "2-spring-boot-cau-hinh-san-gi-cho-kafka",
+     "level": 2,
+     "num": "2",
+     "text": "2. Spring Boot cấu hình sẵn gì cho Kafka"
+    },
+    {
+     "id": "3-kafkatemplatesend-ba-cach-that-bai",
+     "level": 2,
+     "num": "3",
+     "text": "3. KafkaTemplate.send(): ba cách thất bại"
+    },
+    {
+     "id": "4-consumer-listener-container-commit-va-retry",
+     "level": 2,
+     "num": "4",
+     "text": "4. Consumer: listener container, commit và retry"
+    },
+    {
+     "id": "41-container-lam-gi",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Container làm gì"
+    },
+    {
+     "id": "42-khi-listener-nem-exception",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Khi listener ném exception"
+    },
+    {
+     "id": "43-retry-lap-lai-tac-dung-phu-a-commit",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 Retry lặp lại tác dụng phụ đã commit"
+    },
+    {
+     "id": "5-concurrency-va-partition",
+     "level": 2,
+     "num": "5",
+     "text": "5. Concurrency và partition"
+    },
+    {
+     "id": "6-ghi-database-roi-gui-message-dual-write",
+     "level": 2,
+     "num": "6",
+     "text": "6. Ghi database rồi gửi message: dual write"
+    },
+    {
+     "id": "7-outbox-ghi-su-kien-vao-database-truoc",
+     "level": 2,
+     "num": "7",
+     "text": "7. Outbox: ghi sự kiện vào database trước"
+    },
+    {
+     "id": "8-rabbitmq-voi-spring-amqp",
+     "level": 2,
+     "num": "8",
+     "text": "8. RabbitMQ với Spring AMQP"
+    },
+    {
+     "id": "9-saga-mot-nghiep-vu-trai-qua-nhieu-service",
+     "level": 2,
+     "num": "9",
+     "text": "9. Saga: một nghiệp vụ trải qua nhiều service"
+    },
+    {
+     "id": "10-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "10",
+     "text": "10. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "11-bang-chan-oan",
+     "level": 2,
+     "num": "11",
+     "text": "11. Bảng chẩn đoán"
+    },
+    {
+     "id": "12-tu-kiem-tra-kieu-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Tự kiểm tra kiểu Feynman"
+    },
+    {
+     "id": "13-thu-tren-may",
+     "level": 2,
+     "num": "13",
+     "text": "13. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "production",
+   "file": "docs/springboot/springboot_production.md",
+   "title": "Spring Boot Production – Deep Dive",
+   "sections": [
+    {
+     "id": "1-ba-cau-hoi-cua-nguoi-van-hanh",
+     "level": 2,
+     "num": "1",
+     "text": "1. Ba câu hỏi của người vận hành"
+    },
+    {
+     "id": "2-actuator-spring-boot-mo-san-nhung-gi",
+     "level": 2,
+     "num": "2",
+     "text": "2. Actuator: Spring Boot mở sẵn những gì"
+    },
+    {
+     "id": "3-health-liveness-khac-readiness",
+     "level": 2,
+     "num": "3",
+     "text": "3. Health: liveness khác readiness"
+    },
+    {
+     "id": "4-metrics-voi-micrometer-va-prometheus",
+     "level": 2,
+     "num": "4",
+     "text": "4. Metrics với Micrometer và Prometheus"
+    },
+    {
+     "id": "41-tag-theo-mau-url-khong-theo-gia-tri",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Tag theo mẫu URL, không theo giá trị"
+    },
+    {
+     "id": "42-mot-tag-theo-id-la-mot-chuoi-theo-id",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Một tag theo ID là một chuỗi theo ID"
+    },
+    {
+     "id": "43-percentile-gop-nhieu-instance-can-histogram",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 Percentile gộp nhiều instance cần histogram"
+    },
+    {
+     "id": "5-tracing-theo-mot-request-qua-nhieu-service",
+     "level": 2,
+     "num": "5",
+     "text": "5. Tracing: theo một request qua nhiều service"
+    },
+    {
+     "id": "6-graceful-shutdown-deploy-khong-mat-request",
+     "level": 2,
+     "num": "6",
+     "text": "6. Graceful shutdown: deploy không mất request"
+    },
+    {
+     "id": "7-ong-goi-jar-co-layer-va-anh-container",
+     "level": 2,
+     "num": "7",
+     "text": "7. Đóng gói: jar có layer và ảnh container"
+    },
+    {
+     "id": "8-khoi-ong-nhanh-hon-cds-aot-cache-native-image",
+     "level": 2,
+     "num": "8",
+     "text": "8. Khởi động nhanh hơn: CDS, AOT cache, native image"
+    },
+    {
+     "id": "9-jvm-thread-va-pool-trong-production",
+     "level": 2,
+     "num": "9",
+     "text": "9. JVM, thread và pool trong production"
+    },
+    {
+     "id": "10-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "10",
+     "text": "10. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "11-bang-chan-oan",
+     "level": 2,
+     "num": "11",
+     "text": "11. Bảng chẩn đoán"
+    },
+    {
+     "id": "12-tu-kiem-tra-kieu-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Tự kiểm tra kiểu Feynman"
+    },
+    {
+     "id": "13-thu-tren-may",
+     "level": 2,
+     "num": "13",
+     "text": "13. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "reasoning-cases",
+   "file": "docs/springboot/springboot_reasoning_cases.md",
+   "title": "Spring Boot: tình huống suy luận và ra quyết định",
+   "sections": [
+    {
+     "id": "tinh-huong-a-database-chap-chon-moi-pod-bi-khoi-ong-lai",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống A: database chập chờn, mọi pod bị khởi động lại"
+    },
+    {
+     "id": "tinh-huong-b-email-xac-nhan-cho-on-khong-ton-tai-co-on-nhan-ba-email",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống B: email xác nhận cho đơn không tồn tại, có đơn nhận ba email"
+    },
+    {
+     "id": "tinh-huong-c-bo-test-tu-6-phut-len-40-phut-va-luc-xanh-luc-o",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống C: bộ test từ 6 phút lên 40 phút, và lúc xanh lúc đỏ"
+    },
+    {
+     "id": "tinh-huong-d-job-nhap-du-lieu-em-ghi-trung-sau-khi-pod-bi-khoi-ong-lai",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống D: job nhập dữ liệu đêm ghi trùng sau khi pod bị khởi động lại"
+    },
+    {
+     "id": "tu-anh-gia",
+     "level": 2,
+     "num": null,
+     "text": "Tự đánh giá"
+    }
+   ]
+  },
+  {
+   "key": "scheduling",
+   "file": "docs/springboot/springboot_scheduling.md",
+   "title": "Spring Boot Scheduling & Batch – Deep Dive",
+   "sections": [
+    {
+     "id": "1-nam-cong-cu-nam-cau-hoi-khac-nhau",
+     "level": 2,
+     "num": "1",
+     "text": "1. Năm công cụ, năm câu hỏi khác nhau"
+    },
+    {
+     "id": "2-scheduled-mot-thread-cho-ca-ung-dung",
+     "level": 2,
+     "num": "2",
+     "text": "2. @Scheduled: một thread cho cả ứng dụng"
+    },
+    {
+     "id": "21-spring-boot-tao-gi",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Spring Boot tạo gì"
+    },
+    {
+     "id": "22-mot-job-cham-lam-tre-moi-job-khac",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Một job chậm làm trễ mọi job khác"
+    },
+    {
+     "id": "23-fixedrate-fixeddelay-va-chay-chong",
+     "level": 3,
+     "num": "2.3",
+     "text": "2.3 fixedRate, fixedDelay và chạy chồng"
+    },
+    {
+     "id": "24-job-nem-exception-van-chay-tiep",
+     "level": 3,
+     "num": "2.4",
+     "text": "2.4 Job ném exception vẫn chạy tiếp"
+    },
+    {
+     "id": "25-cron-6-truong-va-mui-gio",
+     "level": 3,
+     "num": "2.5",
+     "text": "2.5 Cron: 6 trường và múi giờ"
+    },
+    {
+     "id": "26-lich-oi-uoc-luc-chay",
+     "level": 3,
+     "num": "2.6",
+     "text": "2.6 Lịch đổi được lúc chạy"
+    },
+    {
+     "id": "3-async-executor-khong-bao-gio-lon-them",
+     "level": 2,
+     "num": "3",
+     "text": "3. @Async: executor không bao giờ lớn thêm"
+    },
+    {
+     "id": "31-spring-boot-tao-gi",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Spring Boot tạo gì"
+    },
+    {
+     "id": "32-vi-sao-max-size-mot-minh-khong-co-tac-dung",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Vì sao max-size một mình không có tác dụng"
+    },
+    {
+     "id": "33-exception-va-self-invocation",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Exception và self-invocation"
+    },
+    {
+     "id": "4-tat-ung-dung-khi-job-ang-chay",
+     "level": 2,
+     "num": "4",
+     "text": "4. Tắt ứng dụng khi job đang chạy"
+    },
+    {
+     "id": "5-nhieu-instance-moi-instance-eu-chay-job",
+     "level": 2,
+     "num": "5",
+     "text": "5. Nhiều instance: mỗi instance đều chạy job"
+    },
+    {
+     "id": "51-shedlock-lam-gi",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 ShedLock làm gì"
+    },
+    {
+     "id": "52-cac-cach-khac",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Các cách khác"
+    },
+    {
+     "id": "6-quartz-lich-uoc-luu-lai",
+     "level": 2,
+     "num": "6",
+     "text": "6. Quartz: lịch được lưu lại"
+    },
+    {
+     "id": "7-spring-batch-xu-ly-lo-co-iem-khoi-phuc",
+     "level": 2,
+     "num": "7",
+     "text": "7. Spring Batch: xử lý lô có điểm khôi phục"
+    },
+    {
+     "id": "71-bon-khai-niem",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Bốn khái niệm"
+    },
+    {
+     "id": "72-spring-boot-4-hai-loai-job-repository",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 Spring Boot 4: hai loại job repository"
+    },
+    {
+     "id": "73-restart-sau-loi-jdbc-va-trong-bo-nho",
+     "level": 3,
+     "num": "7.3",
+     "text": "7.3 Restart sau lỗi: JDBC và trong bộ nhớ"
+    },
+    {
+     "id": "74-spring-boot-chay-job-ngay-khi-khoi-ong",
+     "level": 3,
+     "num": "7.4",
+     "text": "7.4 Spring Boot chạy job ngay khi khởi động"
+    },
+    {
+     "id": "75-skip-retry-va-chay-song-song",
+     "level": 3,
+     "num": "7.5",
+     "text": "7.5 Skip, retry và chạy song song"
+    },
+    {
+     "id": "8-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "8",
+     "text": "8. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "9-bang-chan-oan",
+     "level": 2,
+     "num": "9",
+     "text": "9. Bảng chẩn đoán"
+    },
+    {
+     "id": "10-tu-kiem-tra-kieu-feynman",
+     "level": 2,
+     "num": "10",
+     "text": "10. Tự kiểm tra kiểu Feynman"
+    },
+    {
+     "id": "11-thu-tren-may",
+     "level": 2,
+     "num": "11",
+     "text": "11. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "testing",
+   "file": "docs/springboot/springboot_testing.md",
+   "title": "Spring Boot Testing – Chiến lược kiểm thử từ Unit đến Production",
+   "sections": [
+    {
+     "id": "1-bon-tang-test-va-cai-gia-cua-moi-tang",
+     "level": 2,
+     "num": "1",
+     "text": "1. Bốn tầng test và cái giá của mỗi tầng"
+    },
+    {
+     "id": "2-unit-test-khong-can-spring",
+     "level": 2,
+     "num": "2",
+     "text": "2. Unit test: không cần Spring"
+    },
+    {
+     "id": "3-context-cache-vi-sao-bo-test-cham",
+     "level": 2,
+     "num": "3",
+     "text": "3. Context cache: vì sao bộ test chậm"
+    },
+    {
+     "id": "4-slice-chi-dung-mot-tang",
+     "level": 2,
+     "num": "4",
+     "text": "4. Slice: chỉ dựng một tầng"
+    },
+    {
+     "id": "5-datajpatest-database-bi-thay-va-transaction-che-loi",
+     "level": 2,
+     "num": "5",
+     "text": "5. @DataJpaTest: database bị thay và transaction che lỗi"
+    },
+    {
+     "id": "6-transactional-trong-test-mockmvc-rollback-cong-that-thi-khong",
+     "level": 2,
+     "num": "6",
+     "text": "6. @Transactional trong test: MockMvc rollback, cổng thật thì không"
+    },
+    {
+     "id": "7-h2-hay-database-that-testcontainers",
+     "level": 2,
+     "num": "7",
+     "text": "7. H2 hay database thật: Testcontainers"
+    },
+    {
+     "id": "8-bien-http-va-broker",
+     "level": 2,
+     "num": "8",
+     "text": "8. Biên HTTP và broker"
+    },
+    {
+     "id": "9-test-spring-security",
+     "level": 2,
+     "num": "9",
+     "text": "9. Test Spring Security"
+    },
+    {
+     "id": "10-chien-luoc-cho-ca-bo-test",
+     "level": 2,
+     "num": "10",
+     "text": "10. Chiến lược cho cả bộ test"
+    },
+    {
+     "id": "11-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "11",
+     "text": "11. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "12-bang-chan-oan",
+     "level": 2,
+     "num": "12",
+     "text": "12. Bảng chẩn đoán"
+    },
+    {
+     "id": "13-tu-kiem-tra-kieu-feynman",
+     "level": 2,
+     "num": "13",
+     "text": "13. Tự kiểm tra kiểu Feynman"
+    },
+    {
+     "id": "14-thu-tren-may",
+     "level": 2,
+     "num": "14",
+     "text": "14. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "web",
+   "file": "docs/springboot/springboot_web.md",
+   "title": "Spring Boot Web Layer – REST, WebFlux, Security và Production",
+   "sections": [
+    {
+     "id": "1-mot-request-i-qua-nhung-au",
+     "level": 2,
+     "num": "1",
+     "text": "1. Một request đi qua những đâu"
+    },
+    {
+     "id": "2-thread-pool-cua-tomcat-bao-nhieu-request-chay-cung-luc",
+     "level": 2,
+     "num": "2",
+     "text": "2. Thread pool của Tomcat: bao nhiêu request chạy cùng lúc"
+    },
+    {
+     "id": "3-thiet-ke-rest-api",
+     "level": 2,
+     "num": "3",
+     "text": "3. Thiết kế REST API"
+    },
+    {
+     "id": "4-loi-tra-ve-cho-client",
+     "level": 2,
+     "num": "4",
+     "text": "4. Lỗi trả về cho client"
+    },
+    {
+     "id": "5-validation-400-hay-500",
+     "level": 2,
+     "num": "5",
+     "text": "5. Validation: 400 hay 500"
+    },
+    {
+     "id": "6-filter-interceptor-va-controlleradvice-ai-thay-exception",
+     "level": 2,
+     "num": "6",
+     "text": "6. Filter, Interceptor và @ControllerAdvice: ai thấy exception"
+    },
+    {
+     "id": "7-spring-mvc-hay-webflux",
+     "level": 2,
+     "num": "7",
+     "text": "7. Spring MVC hay WebFlux"
+    },
+    {
+     "id": "8-goi-http-ra-ngoai",
+     "level": 2,
+     "num": "8",
+     "text": "8. Gọi HTTP ra ngoài"
+    },
+    {
+     "id": "9-nhung-viec-con-lai-cua-mot-api-production",
+     "level": 2,
+     "num": "9",
+     "text": "9. Những việc còn lại của một API production"
+    },
+    {
+     "id": "10-jwt-cors-csrf-chuyen-sang-bai-spring-security",
+     "level": 2,
+     "num": "10",
+     "text": "10. JWT, CORS, CSRF: chuyển sang bài Spring Security"
+    },
+    {
+     "id": "11-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "11",
+     "text": "11. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "12-bang-chan-oan",
+     "level": 2,
+     "num": "12",
+     "text": "12. Bảng chẩn đoán"
+    },
+    {
+     "id": "13-tu-kiem-tra-kieu-feynman",
+     "level": 2,
+     "num": "13",
+     "text": "13. Tự kiểm tra kiểu Feynman"
+    },
+    {
+     "id": "14-thu-tren-may",
+     "level": 2,
+     "num": "14",
+     "text": "14. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  }
+ ],
+ "glossary": [
+  {
+   "term": "Ack mode (Spring Kafka)",
+   "aliases": [
+    "Ack mode"
+   ],
+   "meaning": "Khi nào listener container commit offset",
+   "confuse": "Mặc định BATCH: commit sau cả lô một lần poll(), nên sập giữa lô thì cả lô được giao lại (lab B14)",
+   "link": "#doc-messaging--41-container-lam-gi"
+  },
+  {
+   "term": "Actuator",
+   "aliases": [
+    "Actuator"
+   ],
+   "meaning": "Bộ endpoint vận hành dưới /actuator: health, metrics, env, loggers...",
+   "confuse": "Mặc định chỉ mở health qua HTTP; env, metrics, prometheus trả 404 (lab B18)",
+   "link": "#doc-production--2-actuator-spring-boot-mo-san-nhung-gi"
+  },
+  {
+   "term": "After-commit listener",
+   "aliases": [
+    "After-commit listener"
+   ],
+   "meaning": "@TransactionalEventListener(phase = AFTER_COMMIT): chạy sau khi transaction commit",
+   "confuse": "Ghi dữ liệu trong listener này bị mất nếu thiếu REQUIRES_NEW (lab B11)",
+   "link": "#doc-data--7-su-kien-sau-commit-transactionaleventlistener"
+  },
+  {
+   "term": "AOT cache",
+   "aliases": [
+    "AOT cache"
+   ],
+   "meaning": "Cache của JVM lưu class đã nạp và liên kết từ một lần chạy huấn luyện (JEP 483)",
+   "confuse": "Spring Boot hỗ trợ cho Java 25 trở lên; Java 21 dùng CDS",
+   "link": "#doc-production--8-khoi-ong-nhanh-hon-cds-aot-cache-native-image"
+  },
+  {
+   "term": "Application event",
+   "aliases": [
+    "Application event"
+   ],
+   "meaning": "Sự kiện publish qua ApplicationEventPublisher, nhận bằng @EventListener",
+   "confuse": "Chạy đồng bộ trên thread người phát, trong cùng JVM: không phải messaging",
+   "link": "#doc-messaging--1-ba-kieu-gui-tin-trong-mot-ung-dung-spring-boot"
+  },
+  {
+   "term": "ApplicationContext",
+   "aliases": [
+    "ApplicationContext"
+   ],
+   "meaning": "Container giữ bean, cấu hình, sự kiện của ứng dụng",
+   "confuse": "Trong test, context được cache theo cấu hình; mỗi khác biệt là một context mới (lab B17)",
+   "link": "#doc-spring-core--2-container-khoi-ong-qua-nhung-buoc-nao"
+  },
+  {
+   "term": "Aspect",
+   "aliases": [
+    "Aspect"
+   ],
+   "meaning": "Lớp gom code xuyên ngang (log, transaction, bảo mật) áp vào nhiều method",
+   "confuse": "Chỉ chạy khi lời gọi đi qua proxy",
+   "link": "#doc-spring-aop--5-viet-mot-aspect"
+  },
+  {
+   "term": "@Async",
+   "aliases": [
+    "@Async"
+   ],
+   "meaning": "Đưa lời gọi method sang executor qua proxy, người gọi không chờ",
+   "confuse": "Gọi qua this chạy ngay trên thread người gọi; method void ném exception thì người gọi không biết (lab B15)",
+   "link": "#doc-scheduling--33-exception-va-self-invocation"
+  },
+  {
+   "term": "Auto-configuration",
+   "aliases": [
+    "Auto-configuration"
+   ],
+   "meaning": "Spring Boot tạo bean theo classpath, property và bean có sẵn",
+   "confuse": "Lùi lại khi bạn tự khai báo bean cùng loại; xem lý do bằng condition report (lab B6)",
+   "link": "#doc-core--2-auto-configuration-tu-classpath-en-bean"
+  },
+  {
+   "term": "Availability state",
+   "aliases": [
+    "Availability state"
+   ],
+   "meaning": "Trạng thái liveness (CORRECT/BROKEN) và readiness (ACCEPTING_TRAFFIC/REFUSING_TRAFFIC) Spring Boot quản lý",
+   "confuse": "Chuyển sang REFUSING_TRAFFIC ngay lúc context bắt đầu đóng (lab B19)",
+   "link": "#doc-production--6-graceful-shutdown-deploy-khong-mat-request"
+  },
+  {
+   "term": "BCrypt",
+   "aliases": [
+    "BCrypt"
+   ],
+   "meaning": "Hàm băm mật khẩu có hệ số chi phí, mặc định của DelegatingPasswordEncoder",
+   "confuse": "Chỉ dùng 72 byte đầu; từ bản vá CVE-2025-22228 (Security 6.4.4, 6.3.8) bị từ chối thay vì cắt bớt (lab B10 trên 7.2.1)",
+   "link": "#doc-spring-security--4-xac-thuc-ai-kiem-mat-khau-mat-khau-luu-the-nao"
+  },
+  {
+   "term": "Bean",
+   "aliases": [
+    "Bean"
+   ],
+   "meaning": "Object do container tạo, nối và quản lý vòng đời",
+   "confuse": "Cùng một lớp có thể có nhiều bean khác tên",
+   "link": "#doc-spring-core--4-khai-bao-bean-ba-cach-va-ten-bean"
+  },
+  {
+   "term": "BeanPostProcessor",
+   "aliases": [
+    "BeanPostProcessor"
+   ],
+   "meaning": "Móc của container chạy trước và sau bước khởi tạo của mọi bean",
+   "confuse": "Bản tự viết chạy trước @PostConstruct, vì các post-processor nội bộ được dời xuống cuối (lab B1)",
+   "link": "#doc-spring-core--3-vong-oi-mot-bean-theo-ung-thu-tu-o-uoc"
+  },
+  {
+   "term": "CDS (Class Data Sharing)",
+   "aliases": [
+    "CDS"
+   ],
+   "meaning": "Archive lưu class đã nạp để JVM ánh xạ thẳng vào bộ nhớ ở lần chạy sau",
+   "confuse": "Chỉ có tác dụng với jar đã giải nén: 1722 → 1022 ms; với fat jar thì JVM báo không dùng được archive (lab B20)",
+   "link": "#doc-production--8-khoi-ong-nhanh-hon-cds-aot-cache-native-image"
+  },
+  {
+   "term": "CGLIB proxy",
+   "aliases": [
+    "CGLIB proxy"
+   ],
+   "meaning": "Proxy tạo bằng lớp con của lớp bean; mặc định của Spring Boot",
+   "confuse": "Method final không bị chặn và chạy trên proxy với field null (lab B2)",
+   "link": "#doc-spring-aop--2-hai-loai-proxy-va-loai-nao-uoc-chon"
+  },
+  {
+   "term": "Chunk (Spring Batch)",
+   "aliases": [
+    "Chunk"
+   ],
+   "meaning": "Đọc N mục, xử lý, ghi cả N trong một transaction",
+   "confuse": "Lỗi giữa chunk thì cả chunk rollback: lỗi ở dòng 57 với chunk 10 để lại 50 dòng (lab B16)",
+   "link": "#doc-scheduling--71-bon-khai-niem"
+  },
+  {
+   "term": "Circuit breaker",
+   "aliases": [
+    "Circuit breaker"
+   ],
+   "meaning": "Ngừng gọi dịch vụ đang hỏng khi tỉ lệ lỗi vượt ngưỡng, thử lại sau một lúc",
+   "confuse": "Resilience4j mặc định cần 100 lời gọi trong cửa sổ mới tính tỉ lệ (lab J49)",
+   "link": "#doc-spring-cloud--6-chiu-loi-circuit-breaker-retry-timeout"
+  },
+  {
+   "term": "Condition report",
+   "aliases": [
+    "Condition report"
+   ],
+   "meaning": "Báo cáo auto-configuration nào chạy, nào không, và vì sao",
+   "confuse": "Bật bằng --debug hoặc endpoint conditions",
+   "link": "#doc-core--24-hoi-spring-boot-vi-sao"
+  },
+  {
+   "term": "@ConditionalOnMissingBean",
+   "aliases": [
+    "@ConditionalOnMissingBean"
+   ],
+   "meaning": "Chỉ tạo bean khi chưa có bean cùng loại",
+   "confuse": "Cơ chế giúp auto-configuration lùi lại khi bạn tự khai báo bean",
+   "link": "#doc-core--22-ieu-kien-quyet-inh-cai-nao-chay"
+  },
+  {
+   "term": "@ConfigurationProperties",
+   "aliases": [
+    "@ConfigurationProperties"
+   ],
+   "meaning": "Gom một nhóm property thành một kiểu có kiểm tra",
+   "confuse": "Kiểu record không nhận giá trị mới sau /actuator/refresh, kiểu JavaBean thì có (lab B21)",
+   "link": "#doc-core--41-configurationproperties-nhom-property-thanh-mot-kieu"
+  },
+  {
+   "term": "Connection pool (HikariCP)",
+   "aliases": [
+    "Connection pool"
+   ],
+   "meaning": "Tập kết nối database giữ sẵn để cho mượn",
+   "confuse": "Mặc định 10 kết nối, chờ tối đa 30 giây rồi lỗi (lab B11)",
+   "link": "#doc-data--2-pool-ket-noi-hikaricp"
+  },
+  {
+   "term": "Consumer idempotent",
+   "aliases": [
+    "Consumer idempotent"
+   ],
+   "meaning": "Consumer xử lý cùng một sự kiện nhiều lần mà kết quả như một lần",
+   "confuse": "Khóa chống trùng là ID sự kiện, không phải offset; retry 3 lần giữ 1 dòng (lab B14)",
+   "link": "#doc-messaging--43-retry-lap-lai-tac-dung-phu-a-commit"
+  },
+  {
+   "term": "Context cache (test)",
+   "aliases": [
+    "Context cache"
+   ],
+   "meaning": "Spring TestContext giữ application context đã dựng để dùng lại giữa các lớp test",
+   "confuse": "Khóa gồm cả bean bị mock và property; tối đa 32 context; 15 lớp test dựng 6 context (lab B17)",
+   "link": "#doc-testing--3-context-cache-vi-sao-bo-test-cham"
+  },
+  {
+   "term": "Cron (Spring)",
+   "aliases": [
+    "Cron"
+   ],
+   "meaning": "Biểu thức lịch 6 trường: giây phút giờ ngày tháng thứ",
+   "confuse": "Biểu thức 5 trường kiểu Unix bị từ chối; không ghi zone thì theo múi giờ JVM, container thường UTC (lab B15)",
+   "link": "#doc-scheduling--25-cron-6-truong-va-mui-gio"
+  },
+  {
+   "term": "CSRF",
+   "aliases": [
+    "CSRF"
+   ],
+   "meaning": "Tấn công giả mạo request từ trang khác dùng cookie của nạn nhân",
+   "confuse": "POST thiếu token trả 401 chứ không phải 403 khi /error chưa mở (lab B10)",
+   "link": "#doc-spring-security--6-csrf-va-vi-sao-thieu-token-lai-ra-401"
+  },
+  {
+   "term": "@DataJpaTest",
+   "aliases": [
+    "@DataJpaTest"
+   ],
+   "meaning": "Slice test dựng entity, repository, EntityManager",
+   "confuse": "Mặc định thay database cấu hình sẵn bằng database nhúng, và mỗi test chạy trong transaction che lỗi lazy (lab B17)",
+   "link": "#doc-testing--5-datajpatest-database-bi-thay-va-transaction-che-loi"
+  },
+  {
+   "term": "Dead letter topic",
+   "aliases": [
+    "Dead letter topic"
+   ],
+   "meaning": "Topic nhận message không xử lý được sau hết số lần thử",
+   "confuse": "Không cấu hình thì DefaultErrorHandler bỏ qua message sau 10 lần, offset vẫn commit (lab J43)",
+   "link": "#doc-messaging--42-khi-listener-nem-exception"
+  },
+  {
+   "term": "DefaultErrorHandler",
+   "aliases": [
+    "DefaultErrorHandler"
+   ],
+   "meaning": "Error handler mặc định của Spring Kafka: thử lại tại chỗ rồi bỏ qua",
+   "confuse": "Thử lại lặp lại mọi tác dụng phụ đã commit trước exception (lab B14)",
+   "link": "#doc-messaging--42-khi-listener-nem-exception"
+  },
+  {
+   "term": "@DirtiesContext",
+   "aliases": [
+    "@DirtiesContext"
+   ],
+   "meaning": "Đánh dấu context của test là bẩn, đóng sau lớp hoặc method test",
+   "confuse": "Lớp sau cùng cấu hình phải dựng lại context (lab B17); hay bị dùng sai để chữa dữ liệu lẫn giữa test",
+   "link": "#doc-testing--3-context-cache-vi-sao-bo-test-cham"
+  },
+  {
+   "term": "Dual write",
+   "aliases": [
+    "Dual write"
+   ],
+   "meaning": "Ghi database và gửi message như hai thao tác độc lập",
+   "confuse": "Transaction rollback vẫn để lại message đã gửi: 0 đơn, 1 message (lab B14)",
+   "link": "#doc-messaging--6-ghi-database-roi-gui-message-dual-write"
+  },
+  {
+   "term": "EmbeddedKafkaKraftBroker",
+   "aliases": [
+    "EmbeddedKafkaKraftBroker"
+   ],
+   "meaning": "Broker Kafka KRaft chạy trong JVM của test (spring-kafka-test)",
+   "confuse": "Tự ghi địa chỉ vào thuộc tính hệ thống spring.kafka.bootstrap-servers, đè default properties (lab B14)",
+   "link": "#doc-testing--8-bien-http-va-broker"
+  },
+  {
+   "term": "@EnableMethodSecurity",
+   "aliases": [
+    "@EnableMethodSecurity"
+   ],
+   "meaning": "Bật kiểm quyền theo method (@PreAuthorize...)",
+   "confuse": "Thiếu annotation này thì @PreAuthorize bị bỏ qua hoàn toàn (lab B10)",
+   "link": "#doc-spring-security--7-phan-quyen-theo-method-preauthorize"
+  },
+  {
+   "term": "Executor (applicationTaskExecutor)",
+   "aliases": [
+    "Executor"
+   ],
+   "meaning": "Thread pool Spring Boot tạo cho @Async và request bất đồng bộ của MVC",
+   "confuse": "8 thread, hàng đợi không giới hạn, nên max-size một mình không đổi gì (lab B15)",
+   "link": "#doc-scheduling--32-vi-sao-max-size-mot-minh-khong-co-tac-dung"
+  },
+  {
+   "term": "Externalized configuration",
+   "aliases": [
+    "Externalized configuration"
+   ],
+   "meaning": "Cấu hình đọc từ nhiều nguồn ngoài mã: file, biến môi trường, tham số",
+   "confuse": "File application.properties cạnh jar thắng file profile đóng gói trong jar (lab B7)",
+   "link": "#doc-core--61-ai-thang-khi-mot-property-uoc-at-nhieu-noi"
+  },
+  {
+   "term": "Fat jar (executable jar)",
+   "aliases": [
+    "Fat jar"
+   ],
+   "meaning": "Một jar chứa ứng dụng cùng mọi thư viện, chạy bằng java -jar",
+   "confuse": "Chia 4 layer; layer application chỉ 136 KB trong jar 57,7 MB (lab B20)",
+   "link": "#doc-production--7-ong-goi-jar-co-layer-va-anh-container"
+  },
+  {
+   "term": "Filter chain (Security)",
+   "aliases": [
+    "Filter chain"
+   ],
+   "meaning": "Chuỗi servlet filter của Spring Security đứng trước Spring MVC",
+   "confuse": "Mặc định 16 filter; bảo mật xảy ra trước controller (lab B10)",
+   "link": "#doc-spring-security--2-kien-truc-mot-chuoi-filter-ung-truoc-spring-mvc"
+  },
+  {
+   "term": "fixedRate / fixedDelay",
+   "aliases": [
+    "fixedRate",
+    "fixedDelay"
+   ],
+   "meaning": "Nhịp @Scheduled tính từ lúc bắt đầu / lúc kết thúc lần trước",
+   "confuse": "Với scheduler mặc định, một method không chạy chồng với chính nó trừ khi thêm @Async; bật virtual thread thì fixedRate chạy chồng tới 11 lần (lab B15)",
+   "link": "#doc-scheduling--23-fixedrate-fixeddelay-va-chay-chong"
+  },
+  {
+   "term": "Flyway / Liquibase",
+   "aliases": [
+    "Flyway",
+    "Liquibase"
+   ],
+   "meaning": "Công cụ migration schema có phiên bản",
+   "confuse": "Có công cụ migration thì ddl-auto mặc định none; đổi schema theo kiểu mở rộng rồi thu hẹp vì bản cũ và bản mới chạy song song lúc deploy",
+   "link": "#doc-data--13-migration-schema-flyway-va-liquibase"
+  },
+  {
+   "term": "Graceful shutdown",
+   "aliases": [
+    "Graceful shutdown"
+   ],
+   "meaning": "Khi tắt, server ngừng nhận kết nối mới và chờ request đang chạy",
+   "confuse": "Mặc định từ Boot 3.4; request 2 giây đang chạy vẫn xong, close() 1814 ms (lab B19)",
+   "link": "#doc-production--6-graceful-shutdown-deploy-khong-mat-request"
+  },
+  {
+   "term": "hasRole / hasAuthority",
+   "aliases": [
+    "hasRole",
+    "hasAuthority"
+   ],
+   "meaning": "Kiểm vai trò (thêm tiền tố ROLE_) / kiểm quyền nguyên văn",
+   "confuse": "Người dùng có quyền ADMIN (không tiền tố) bị hasRole(\"ADMIN\") từ chối (lab B10)",
+   "link": "#doc-spring-security--5-phan-quyen-theo-url-quy-tac-au-tien-khop-se-thang"
+  },
+  {
+   "term": "Health group",
+   "aliases": [
+    "Health group"
+   ],
+   "meaning": "Nhóm kiểm tra health có đường dẫn riêng, như liveness, readiness",
+   "confuse": "Mặc định không chứa kiểm tra database hay dịch vụ ngoài (lab B18)",
+   "link": "#doc-production--3-health-liveness-khac-readiness"
+  },
+  {
+   "term": "HealthIndicator",
+   "aliases": [
+    "HealthIndicator"
+   ],
+   "meaning": "Bean kiểm một thành phần và trả UP/DOWN",
+   "confuse": "Một kiểm tra báo DOWN làm /actuator/health tổng thành 503 (lab B18)",
+   "link": "#doc-production--3-health-liveness-khac-readiness"
+  },
+  {
+   "term": "Histogram (metric)",
+   "aliases": [
+    "Histogram"
+   ],
+   "meaning": "Bucket đếm request theo khoảng thời gian, dùng để tính percentile gộp",
+   "confuse": "Mặc định không xuất; bật thêm khoảng 70 chuỗi bucket cho mỗi mẫu URL (lab B18)",
+   "link": "#doc-production--43-percentile-gop-nhieu-instance-can-histogram"
+  },
+  {
+   "term": "HTTP Service Client",
+   "aliases": [
+    "HTTP Service Client"
+   ],
+   "meaning": "Client HTTP khai báo bằng interface @HttpExchange, Spring tạo phần cài đặt",
+   "confuse": "Được khuyên thay OpenFeign; vẫn phải đặt timeout",
+   "link": "#doc-spring-cloud--5-http-client-openfeign-va-http-service-clients"
+  },
+  {
+   "term": "Isolation level",
+   "aliases": [
+    "Isolation level"
+   ],
+   "meaning": "Mức cô lập của transaction: thấy thay đổi của transaction khác tới đâu",
+   "confuse": "Mặc định là của database (SQL Server: READ COMMITTED)",
+   "link": "#doc-data--6-isolation-va-readonly"
+  },
+  {
+   "term": "JobInstance / JobExecution",
+   "aliases": [
+    "JobInstance",
+    "JobExecution"
+   ],
+   "meaning": "Một lần chạy nghiệp vụ (tên job + tham số định danh) / một lần thử của nó",
+   "confuse": "Chạy lại cùng tham số sau khi đã xong thì bị từ chối (JobInstanceAlreadyCompleteException, lab B16)",
+   "link": "#doc-scheduling--71-bon-khai-niem"
+  },
+  {
+   "term": "JobRepository (Spring Batch)",
+   "aliases": [
+    "JobRepository"
+   ],
+   "meaning": "Nơi lưu metadata của job: lần chạy, vị trí đã xử lý",
+   "confuse": "Chỉ có spring-boot-starter-batch thì là kho trong bộ nhớ: restart xử lý lại từ đầu và ghi trùng (lab B16)",
+   "link": "#doc-scheduling--72-spring-boot-4-hai-loai-job-repository"
+  },
+  {
+   "term": "JWT",
+   "aliases": [
+    "JWT"
+   ],
+   "meaning": "Token tự chứa thông tin, ký bởi bên phát, kiểm được không cần gọi lại",
+   "confuse": "Không thu hồi được trước khi hết hạn; dùng resource server, không tự viết filter",
+   "link": "#doc-spring-security--9-session-jwt-hay-opaque-token"
+  },
+  {
+   "term": "Kafka transaction",
+   "aliases": [
+    "Kafka transaction"
+   ],
+   "meaning": "Transaction của Kafka bao các bản ghi gửi đi và offset của consumer",
+   "confuse": "Không bao database: không làm việc ghi database và gửi message thành nguyên tử",
+   "link": "#doc-messaging--6-ghi-database-roi-gui-message-dual-write"
+  },
+  {
+   "term": "KafkaTemplate",
+   "aliases": [
+    "KafkaTemplate"
+   ],
+   "meaning": "API gửi message của Spring Kafka",
+   "confuse": "send() ném ngay với lỗi phía producer, chặn tới max.block.ms khi không có broker, chỉ thất bại trong future với lỗi phía broker (lab B14)",
+   "link": "#doc-messaging--3-kafkatemplatesend-ba-cach-that-bai"
+  },
+  {
+   "term": "Layered jar",
+   "aliases": [
+    "Layered jar"
+   ],
+   "meaning": "Jar chia layer theo tần suất thay đổi để ảnh container dùng lại được cache",
+   "confuse": "Thứ tự: dependencies, spring-boot-loader, snapshot-dependencies, application (lab B20)",
+   "link": "#doc-production--7-ong-goi-jar-co-layer-va-anh-container"
+  },
+  {
+   "term": "Lazy initialization",
+   "aliases": [
+    "Lazy initialization"
+   ],
+   "meaning": "Chỉ tạo bean khi được dùng lần đầu",
+   "confuse": "Bean lỗi không chặn khởi động; lỗi dời sang request đầu tiên (lab B6)",
+   "link": "#doc-core--7-khoi-ong-nhanh-hon-lazy-init-va-cac-lua-chon-khac"
+  },
+  {
+   "term": "LazyInitializationException",
+   "aliases": [
+    "LazyInitializationException"
+   ],
+   "meaning": "Đọc quan hệ lazy khi persistence context đã đóng",
+   "confuse": "Không xảy ra trong @DataJpaTest (có transaction của test) nhưng xảy ra ở service không có transaction (lab B17)",
+   "link": "#doc-testing--5-datajpatest-database-bi-thay-va-transaction-che-loi"
+  },
+  {
+   "term": "Listener container",
+   "aliases": [
+    "Listener container"
+   ],
+   "meaning": "Vòng lặp của Spring Kafka/AMQP: lấy message, gọi listener, commit",
+   "confuse": "Mỗi @KafkaListener một container; concurrency vượt số partition thì consumer thừa ngồi không (lab B14)",
+   "link": "#doc-messaging--41-container-lam-gi"
+  },
+  {
+   "term": "Liveness / readiness probe",
+   "aliases": [
+    "Liveness",
+    "readiness probe"
+   ],
+   "meaning": "Kubernetes hỏi: có cần khởi động lại không / có nên gửi request không",
+   "confuse": "Trỏ liveness vào health tổng thì một dịch vụ ngoài sập làm mọi pod bị khởi động lại (lab B18)",
+   "link": "#doc-production--3-health-liveness-khac-readiness"
+  },
+  {
+   "term": "LoadBalancer (Spring Cloud)",
+   "aliases": [
+    "LoadBalancer"
+   ],
+   "meaning": "Chọn một instance cho mỗi request ngay trong client",
+   "confuse": "Mặc định vòng tròn; instance đã dừng vẫn nhận request nếu danh sách chưa cập nhật (lab B21)",
+   "link": "#doc-spring-cloud--4-tim-service-va-can-bang-tai-phia-client"
+  },
+  {
+   "term": "lockAtMostFor / lockAtLeastFor",
+   "aliases": [
+    "lockAtMostFor",
+    "lockAtLeastFor"
+   ],
+   "meaning": "Thời gian tối đa / tối thiểu ShedLock giữ khóa",
+   "confuse": "lockAtMostFor ngắn hơn thời gian job thì hai instance chạy chồng (lab B15)",
+   "link": "#doc-scheduling--51-shedlock-lam-gi"
+  },
+  {
+   "term": "Management port",
+   "aliases": [
+    "Management port"
+   ],
+   "meaning": "management.server.port: cổng riêng cho actuator",
+   "confuse": "Probe vẫn được trả lời khi thread Tomcat của ứng dụng đã hết",
+   "link": "#doc-production--2-actuator-spring-boot-mo-san-nhung-gi"
+  },
+  {
+   "term": "Micrometer",
+   "aliases": [
+    "Micrometer"
+   ],
+   "meaning": "API đo lường trung lập; Spring Boot đo sẵn HTTP, JVM, pool",
+   "confuse": "Tag uri theo mẫu URL nên 50 mã đơn vẫn 1 chuỗi (lab B18)",
+   "link": "#doc-production--41-tag-theo-mau-url-khong-theo-gia-tri"
+  },
+  {
+   "term": "@MockitoBean",
+   "aliases": [
+    "@MockitoBean"
+   ],
+   "meaning": "Thay một bean trong context test bằng mock Mockito (Spring Framework 6.2+)",
+   "confuse": "Mỗi tổ hợp mock khác nhau là một context mới; @MockBean đã bị gỡ ở Boot 4 (lab B17)",
+   "link": "#doc-testing--3-context-cache-vi-sao-bo-test-cham"
+  },
+  {
+   "term": "MockMvc",
+   "aliases": [
+    "MockMvc"
+   ],
+   "meaning": "Gọi DispatcherServlet trong bộ nhớ, không qua Tomcat",
+   "confuse": "Chạy trên thread của test nên tham gia transaction của test và được rollback (lab B17)",
+   "link": "#doc-testing--6-transactional-trong-test-mockmvc-rollback-cong-that-thi-khong"
+  },
+  {
+   "term": "N+1",
+   "aliases": [
+    "N+1"
+   ],
+   "meaning": "Một truy vấn lấy danh sách cộng N truy vấn lấy quan hệ của từng phần tử",
+   "confuse": "Lazy loading trong vòng lặp; sửa bằng join fetch, entity graph, batch fetch (lab J12)",
+   "link": "#doc-data--10-hieu-nang-truy-van-jpa-n1-projection-truy-van-ong"
+  },
+  {
+   "term": "Native image",
+   "aliases": [
+    "Native image"
+   ],
+   "meaning": "Ứng dụng biên dịch trước thành file chạy được, không cần JVM (GraalVM)",
+   "confuse": "Khởi động mili giây nhưng build lâu, không có JIT, reflection phải khai báo (lab J39)",
+   "link": "#doc-production--8-khoi-ong-nhanh-hon-cds-aot-cache-native-image"
+  },
+  {
+   "term": "Open-in-view",
+   "aliases": [
+    "Open-in-view"
+   ],
+   "meaning": "Giữ persistence context (và kết nối) mở suốt request web",
+   "confuse": "Bật mặc định; 8 request chậm giữ 8 kết nối, tắt đi thì 0 (lab B13)",
+   "link": "#doc-data--9-open-in-view-mac-inh-giu-ket-noi-suot-request"
+  },
+  {
+   "term": "OpenFeign",
+   "aliases": [
+    "OpenFeign"
+   ],
+   "meaning": "Client HTTP khai báo bằng interface của Spring Cloud",
+   "confuse": "Feature-complete từ 2022.0: chỉ sửa lỗi; chuyển sang HTTP Service Clients",
+   "link": "#doc-spring-cloud--5-http-client-openfeign-va-http-service-clients"
+  },
+  {
+   "term": "Outbox",
+   "aliases": [
+    "Outbox"
+   ],
+   "meaning": "Ghi sự kiện vào bảng outbox cùng transaction với dữ liệu, poller gửi sau",
+   "confuse": "Giao ít nhất một lần: poller lỗi sau khi gửi thì có 2 bản (lab B14)",
+   "link": "#doc-messaging--7-outbox-ghi-su-kien-vao-database-truoc"
+  },
+  {
+   "term": "@PreAuthorize",
+   "aliases": [
+    "@PreAuthorize"
+   ],
+   "meaning": "Kiểm quyền bằng biểu thức trước khi chạy method",
+   "confuse": "Bị bỏ qua khi thiếu @EnableMethodSecurity hoặc khi gọi qua this (lab B10)",
+   "link": "#doc-spring-security--7-phan-quyen-theo-method-preauthorize"
+  },
+  {
+   "term": "@Primary / @Priority / @Fallback",
+   "aliases": [
+    "@Primary",
+    "@Priority",
+    "@Fallback"
+   ],
+   "meaning": "Cách phân định khi có nhiều bean cùng kiểu",
+   "confuse": "Thứ tự từ Spring 6.2: @Primary, ứng viên duy nhất không @Fallback, tên tham số, rồi @Priority; tham số smsNotifier nhận bean smsNotifier dù bean kia có @Priority cao hơn, nhưng với hai ứng viên, bean @Fallback thua dù trùng tên (lab B8)",
+   "link": "#doc-spring-core--5-spring-chon-bean-nao-e-tiem"
+  },
+  {
+   "term": "ProblemDetail",
+   "aliases": [
+    "ProblemDetail"
+   ],
+   "meaning": "Body lỗi theo RFC 9457 (type, title, status, detail)",
+   "confuse": "Bật problemdetails chỉ đổi format cho exception của Spring MVC, không cho exception của bạn (lab B9)",
+   "link": "#doc-web--4-loi-tra-ve-cho-client"
+  },
+  {
+   "term": "Profile",
+   "aliases": [
+    "Profile"
+   ],
+   "meaning": "Nhóm cấu hình và bean bật theo môi trường",
+   "confuse": "File profile trong jar thua file application.properties để cạnh jar (lab B7)",
+   "link": "#doc-core--62-profile"
+  },
+  {
+   "term": "Propagation",
+   "aliases": [
+    "Propagation"
+   ],
+   "meaning": "Cách method @Transactional tham gia transaction đang có",
+   "confuse": "REQUIRES_NEW cần kết nối thứ hai: pool 2 với hai luồng thì treo tới hết timeout (lab B11)",
+   "link": "#doc-data--5-propagation-va-cai-gia-cua-requires_new"
+  },
+  {
+   "term": "Prototype scope",
+   "aliases": [
+    "Prototype scope"
+   ],
+   "meaning": "Mỗi lần xin là một bean mới",
+   "confuse": "Tiêm vào singleton thì chỉ tạo một lần; scoped proxy tạo mới cho mỗi lời gọi method (lab B5)",
+   "link": "#doc-spring-core--6-scope-singleton-prototype-va-cai-bay-o-giua"
+  },
+  {
+   "term": "Proxy",
+   "aliases": [
+    "Proxy"
+   ],
+   "meaning": "Object đứng trước bean thật, chặn lời gọi để thêm hành vi",
+   "confuse": "Lời gọi qua this không đi qua proxy",
+   "link": "#doc-spring-aop--2-hai-loai-proxy-va-loai-nao-uoc-chon"
+  },
+  {
+   "term": "Quartz",
+   "aliases": [
+    "Quartz"
+   ],
+   "meaning": "Scheduler lưu Job và Trigger, có thể trong database",
+   "confuse": "Spring Boot mặc định lưu trong bộ nhớ: khởi động lại là mất lịch; misfireThreshold 60 giây",
+   "link": "#doc-scheduling--6-quartz-lich-uoc-luu-lai"
+  },
+  {
+   "term": "RANDOM_PORT",
+   "aliases": [
+    "RANDOM_PORT"
+   ],
+   "meaning": "@SpringBootTest khởi động Tomcat thật trên cổng ngẫu nhiên",
+   "confuse": "Request chạy trên thread của Tomcat, transaction của test không rollback được dữ liệu (lab B17)",
+   "link": "#doc-testing--6-transactional-trong-test-mockmvc-rollback-cong-that-thi-khong"
+  },
+  {
+   "term": "Readiness state",
+   "aliases": [
+    "Readiness state"
+   ],
+   "meaning": "Ứng dụng có đang nhận traffic không (ACCEPTING_TRAFFIC/REFUSING_TRAFFIC)",
+   "confuse": "Readiness thất bại thì Kubernetes gỡ pod khỏi load balancer, không giết pod",
+   "link": "#doc-production--3-health-liveness-khac-readiness"
+  },
+  {
+   "term": "@RefreshScope",
+   "aliases": [
+    "@RefreshScope"
+   ],
+   "meaning": "Bean được tạo lại sau /actuator/refresh",
+   "confuse": "Chỉ bean này (và @ConfigurationProperties JavaBean) thấy giá trị mới; @Value trong singleton giữ giá trị cũ (lab B21)",
+   "link": "#doc-spring-cloud--3-cau-hinh-luc-chay-refresh-khong-toi-moi-bean"
+  },
+  {
+   "term": "Relaxed binding",
+   "aliases": [
+    "Relaxed binding"
+   ],
+   "meaning": "Một property khớp nhiều cách viết: max-attempts, MAX_ATTEMPTS...",
+   "confuse": "Biến môi trường LAB_RETRY_MAXATTEMPTS và LAB_RETRY_MAX_ATTEMPTS đều gán được (lab B7)",
+   "link": "#doc-core--63-bien-moi-truong-va-relaxed-binding"
+  },
+  {
+   "term": "Release train",
+   "aliases": [
+    "Release train"
+   ],
+   "meaning": "BOM gom các module Spring Cloud đã kiểm cùng nhau",
+   "confuse": "Boot 4.2.x đi với 2026.0.x; lệch thì ứng dụng không khởi động",
+   "link": "#doc-spring-cloud--2-release-train-phai-khop-spring-boot"
+  },
+  {
+   "term": "ResourcelessJobRepository",
+   "aliases": [
+    "ResourcelessJobRepository"
+   ],
+   "meaning": "Kho metadata Batch trong bộ nhớ, chỉ giữ một lần chạy",
+   "confuse": "Tài liệu Batch: không dùng khi cần restart; lab B16 ghi trùng 50 dòng sau restart",
+   "link": "#doc-scheduling--73-restart-sau-loi-jdbc-va-trong-bo-nho"
+  },
+  {
+   "term": "Rollback rule",
+   "aliases": [
+    "Rollback rule"
+   ],
+   "meaning": "Exception nào làm transaction rollback",
+   "confuse": "Mặc định chỉ unchecked exception và Error; exception checked vẫn commit (lab B11)",
+   "link": "#doc-data--4-quy-tac-rollback"
+  },
+  {
+   "term": "Saga",
+   "aliases": [
+    "Saga"
+   ],
+   "meaning": "Chuỗi transaction cục bộ qua nhiều service, mỗi bước có hành động bù",
+   "confuse": "Mỗi bước là một bài toán dual write: cần outbox và consumer idempotent",
+   "link": "#doc-messaging--9-saga-mot-nghiep-vu-trai-qua-nhieu-service"
+  },
+  {
+   "term": "Scheduler (TaskScheduler)",
+   "aliases": [
+    "Scheduler"
+   ],
+   "meaning": "Bộ lập lịch chạy các method @Scheduled",
+   "confuse": "Mặc định 1 thread: một job chậm làm trễ mọi job khác (lab B15)",
+   "link": "#doc-scheduling--21-spring-boot-tao-gi"
+  },
+  {
+   "term": "SecurityContext",
+   "aliases": [
+    "SecurityContext"
+   ],
+   "meaning": "Nơi giữ người dùng đã xác thực, mặc định trong ThreadLocal",
+   "confuse": "Không tự sang thread khác: @Async hay executor thấy null (lab B10)",
+   "link": "#doc-spring-security--8-securitycontext-khong-tu-i-sang-thread-khac"
+  },
+  {
+   "term": "Self-invocation",
+   "aliases": [
+    "Self-invocation"
+   ],
+   "meaning": "Method gọi method khác của cùng bean qua this",
+   "confuse": "Bỏ qua proxy: @Transactional, @Async, @Cacheable, @PreAuthorize đều không chạy (lab B3)",
+   "link": "#doc-spring-aop--4-self-invocation-loi-hay-gap-nhat"
+  },
+  {
+   "term": "@ServiceConnection",
+   "aliases": [
+    "@ServiceConnection"
+   ],
+   "meaning": "Spring Boot lấy URL, user, mật khẩu thẳng từ container Testcontainers",
+   "confuse": "Thay cho @DynamicPropertySource; có từ Boot 3.1",
+   "link": "#doc-testing--7-h2-hay-database-that-testcontainers"
+  },
+  {
+   "term": "ShedLock",
+   "aliases": [
+    "ShedLock"
+   ],
+   "meaning": "Khóa dùng chung để chỉ một instance chạy job mỗi lần",
+   "confuse": "Instance không lấy được khóa bỏ qua lần đó, không chạy bù (lab B15)",
+   "link": "#doc-scheduling--51-shedlock-lam-gi"
+  },
+  {
+   "term": "show-values (env)",
+   "aliases": [
+    "show-values"
+   ],
+   "meaning": "Thuộc tính quyết định /actuator/env có hiện giá trị không",
+   "confuse": "Mặc định never từ Boot 3.0: mọi giá trị bị che, kể cả giá trị thường (lab B18)",
+   "link": "#doc-production--2-actuator-spring-boot-mo-san-nhung-gi"
+  },
+  {
+   "term": "Shutdown phase timeout",
+   "aliases": [
+    "Shutdown phase timeout"
+   ],
+   "meaning": "spring.lifecycle.timeout-per-shutdown-phase: thời gian chờ tối đa của mỗi pha khi tắt",
+   "confuse": "Mặc định 30 giây; hết thì request và job đang chạy bị ngắt (lab B15, B19)",
+   "link": "#doc-production--6-graceful-shutdown-deploy-khong-mat-request"
+  },
+  {
+   "term": "SimpleAsyncTaskScheduler",
+   "aliases": [
+    "SimpleAsyncTaskScheduler"
+   ],
+   "meaning": "Scheduler Spring Boot dùng khi bật virtual thread",
+   "confuse": "fixedRate/cron giao mỗi lần cho thread mới mà không chờ lần trước; fixedDelay chung một thread (lab B15)",
+   "link": "#doc-scheduling--22-mot-job-cham-lam-tre-moi-job-khac"
+  },
+  {
+   "term": "Singleton scope",
+   "aliases": [
+    "Singleton scope"
+   ],
+   "meaning": "Một bean cho cả container; mặc định",
+   "confuse": "Không phải singleton của JVM: mỗi context một bản",
+   "link": "#doc-spring-core--6-scope-singleton-prototype-va-cai-bay-o-giua"
+  },
+  {
+   "term": "Slice test",
+   "aliases": [
+    "Slice test"
+   ],
+   "meaning": "Test chỉ dựng một tầng: @WebMvcTest, @DataJpaTest...",
+   "confuse": "Phụ thuộc ngoài tầng phải mock: thiếu thì NoSuchBeanDefinitionException (lab B17)",
+   "link": "#doc-testing--4-slice-chi-dung-mot-tang"
+  },
+  {
+   "term": "SmartLifecycle",
+   "aliases": [
+    "SmartLifecycle"
+   ],
+   "meaning": "Bean có pha start/stop theo thứ tự phase cùng container",
+   "confuse": "Executor và scheduler dùng pha stop để chờ task đang chạy khi tắt (Spring 6.1+)",
+   "link": "#doc-scheduling--4-tat-ung-dung-khi-job-ang-chay"
+  },
+  {
+   "term": "Starter",
+   "aliases": [
+    "Starter"
+   ],
+   "meaning": "Dependency gom các thư viện và auto-configuration cho một công nghệ",
+   "confuse": "Boot 4 đổi tên nhiều starter (spring-boot-starter-webmvc...)",
+   "link": "#doc-core--3-starter-va-tu-viet-auto-configuration"
+  },
+  {
+   "term": "Testcontainers",
+   "aliases": [
+    "Testcontainers"
+   ],
+   "meaning": "Thư viện chạy database, broker thật trong Docker cho test",
+   "confuse": "Chạy trong container trên Docker Desktop cần TESTCONTAINERS_HOST_OVERRIDE; SQL Server trả lời khác H2 (lab B17)",
+   "link": "#doc-testing--7-h2-hay-database-that-testcontainers"
+  },
+  {
+   "term": "Thread pool (Tomcat)",
+   "aliases": [
+    "Thread pool"
+   ],
+   "meaning": "Thread xử lý request của Tomcat",
+   "confuse": "Mặc định 200; bật virtual thread thì threads.max bị bỏ qua (lab B9)",
+   "link": "#doc-web--2-thread-pool-cua-tomcat-bao-nhieu-request-chay-cung-luc"
+  },
+  {
+   "term": "Tracing sampling",
+   "aliases": [
+    "Tracing sampling"
+   ],
+   "meaning": "Tỉ lệ request được ghi trace",
+   "confuse": "Spring Boot mặc định 10% (lab J44 đo cùng tỉ lệ)",
+   "link": "#doc-production--5-tracing-theo-mot-request-qua-nhieu-service"
+  },
+  {
+   "term": "@Transactional",
+   "aliases": [
+    "@Transactional"
+   ],
+   "meaning": "Proxy mở, commit, rollback transaction quanh method",
+   "confuse": "Không có tác dụng qua this, trên method final; exception bị bắt ở tầng trên vẫn làm rollback cả transaction (lab B3, B11)",
+   "link": "#doc-data--3-transactional-lam-gi"
+  },
+  {
+   "term": "@TransactionalEventListener",
+   "aliases": [
+    "@TransactionalEventListener"
+   ],
+   "meaning": "Listener chạy theo pha của transaction (mặc định sau commit)",
+   "confuse": "Không chạy khi transaction rollback (lab B11)",
+   "link": "#doc-data--7-su-kien-sau-commit-transactionaleventlistener"
+  },
+  {
+   "term": "UnexpectedRollbackException",
+   "aliases": [
+    "UnexpectedRollbackException"
+   ],
+   "meaning": "Commit thất bại vì transaction đã bị đánh dấu chỉ được rollback",
+   "confuse": "Method con lỗi, method cha bắt rồi chạy tiếp: mất cả dữ liệu của method cha (lab B11)",
+   "link": "#doc-data--4-quy-tac-rollback"
+  },
+  {
+   "term": "@Validated",
+   "aliases": [
+    "@Validated"
+   ],
+   "meaning": "Bật kiểm tra ràng buộc cho tham số method qua proxy",
+   "confuse": "Đặt lên controller thì tham số sai trả 500 thay vì 400 (lab B9)",
+   "link": "#doc-web--5-validation-400-hay-500"
+  },
+  {
+   "term": "@Value",
+   "aliases": [
+    "@Value"
+   ],
+   "meaning": "Tiêm một property vào field hoặc tham số",
+   "confuse": "Gán một lần lúc tạo bean; không đổi sau refresh nếu bean là singleton (lab B21)",
+   "link": "#doc-core--42-value-hay-configurationproperties"
+  },
+  {
+   "term": "Virtual thread (Spring Boot)",
+   "aliases": [
+    "Virtual thread"
+   ],
+   "meaning": "spring.threads.virtual.enabled=true: Tomcat, @Async, scheduler chạy trên virtual thread",
+   "confuse": "Chỗ nghẽn dời sang pool database; max-size và threads.max không còn tác dụng; job @Scheduled fixedRate chạy chồng chính nó (lab B9, B15)",
+   "link": "#doc-web--2-thread-pool-cua-tomcat-bao-nhieu-request-chay-cung-luc"
+  },
+  {
+   "term": "WebFlux",
+   "aliases": [
+    "WebFlux"
+   ],
+   "meaning": "Ngăn xếp web reactive, không chặn thread",
+   "confuse": "Không nhanh hơn MVC khi code vẫn gọi API chặn; virtual thread thường là lựa chọn đơn giản hơn",
+   "link": "#doc-web--7-spring-mvc-hay-webflux"
+  },
+  {
+   "term": "@WebMvcTest",
+   "aliases": [
+    "@WebMvcTest"
+   ],
+   "meaning": "Slice test chỉ dựng tầng Spring MVC và MockMvc",
+   "confuse": "127 bean so với 234 của context đầy đủ; không có repository, không có DataSource (lab B17)",
+   "link": "#doc-testing--4-slice-chi-dung-mot-tang"
+  }
+ ]
+}

@@ -1,0 +1,114 @@
+{
+ "date": "2026-12-29",
+ "change": "path redaction",
+ "reason": "The repository is public. These files recorded the absolute path of the local checkout inside docker command strings, compose labels or reviewer notes. Every spelling of that path was replaced by '<repo>' (and one quoted folder name by a placeholder). No measured value, check or conclusion changed; only the path text.",
+ "effect_on_reviews": "Review manifests that list these files keep their original hashes. 13 of the 21 files appear in review manifests: for 9 the manifest hash equals sha256_before; for the 4 worklogs (T01 final_sql_execution, runtime_gates, runtime_recheck_gates; T02 batch1_gates) the manifests hashed the CRLF working copy of the same content, which matches sha256_before after converting LF to CRLF. sha256_after is what the repository holds from this commit on.",
+ "files": [
+  {
+   "path": "artifacts/reviews/T11_java/2026-12-25-r3/recheck1_review.json",
+   "sha256_before": "9858b550d32f6c4f8508b38a5a08cf3e042f45092e03f6d64644907b257d2923",
+   "sha256_after": "1e3252e58206abc15a6d3be8b03670068418c9a4124e0e25b2a7d7c9b31fadd9"
+  },
+  {
+   "path": "artifacts/reviews/T11_java/2026-12-25-r3/review.json",
+   "sha256_before": "0f7cf04dd381bfa44d1fa121012aafa9f79abfb1022d241f8b0848dcc23f6f9b",
+   "sha256_after": "366fc02184508e4f5e2e3ad57d86b8f3b04cebb4068e04704c18342cff3e7966"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r1/result.json",
+   "sha256_before": "17f89a504ed08ceada4cf516d781bf507d1c94cdb2f47d7b8135bae248a88423",
+   "sha256_after": "b29cc7cfa0b301a3576f619390f45009f67e50d94dc4327e4ec1c10f460694a8"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r10/result.json",
+   "sha256_before": "304ed63006c502d09dfb0bde610bdedb39fc387d9f2e8135bdbe43bfd540e7e5",
+   "sha256_after": "df797db3b41fc8463a404a067763501561dfd3537585168854e87a633d722660"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r11/result.json",
+   "sha256_before": "3ef987bd81c8711198f989e71d00adb871cd943eafcab033e170cf9fda892ca6",
+   "sha256_after": "02b3808bc1cd23760561a56d01363e11f590a138f67d215296602cdc4c8cda7e"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r12/result.json",
+   "sha256_before": "4da24f0e89645b6cc27ce1333842cf48c4d0469799e66095e217c2403d0d04d1",
+   "sha256_after": "c93e8c05ad5f01a59c211ade02068f39caa50afa44e048a574f79382f8dc7b6d"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r13/result.json",
+   "sha256_before": "856839283ad3d4b7425a48f650dbdffc6e5163d58dc3088dac53c9dd2c03e702",
+   "sha256_after": "97faa47511bce50ee5f7dfc80ec9228f40d8a6ec5de14efe9f720b54cbc250ba"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r14/result.json",
+   "sha256_before": "5a543e41a023106522b65eb60763408a90f3ee447d6a49204a092373f2b88c26",
+   "sha256_after": "85d9ff4d321c7472c909ded34f32d141fd81f1d136b929a52baa69edda987cf7"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r15/result.json",
+   "sha256_before": "a5b307439e3824c6d66dbaa784c4b2c01d8f591e8ab666e50f4ebdb137f510db",
+   "sha256_after": "fde13dc1512b97b0caf5cf3483f7fca271d8c0418a70a3a2b1265e79096ffcb1"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r16/result.json",
+   "sha256_before": "17c7869b150c1e55f0e957b8edec5e59c6636ae08d84ca7ceb208071cabd664c",
+   "sha256_after": "9e49bb34d5e1068f3dc298695bd465f5f66a3c2928bb74b79b2f6437eedb72c0"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r2/result.json",
+   "sha256_before": "1c1e290fceeff057dd4a6d1d9479aa0d9501b4027e51329f4bd77120b242667c",
+   "sha256_after": "10d1b738f0c8228f51ba57df624d3c584d3526ae32e27ece46b356955fba8ae6"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r4/result.json",
+   "sha256_before": "bfc9cc06839127354a8fd88c901437c11a274801595e6da69285189622eb5ffc",
+   "sha256_after": "80f49ca846faa800a8a10309faa2ae64204064c3a6331dc48ce153ee11a2e9c8"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r5/result.json",
+   "sha256_before": "e80946beb7aed2968a3246c50b6b0d49fb686d1852c1700d9a894877a668fa45",
+   "sha256_after": "9f059c445f6f661c901bbc1e4cd515c25011ef698b84e7eb8c7f1780b9bf2b5e"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r6/result.json",
+   "sha256_before": "67dc3b472c6849113241e933dc8a3ff217cea3503baa81f90b65c086dce673e4",
+   "sha256_after": "4382ea719c27552fd8698a4ea802ba3d04a2a0681b8236e5c377743c41b9cd61"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r7/result.json",
+   "sha256_before": "6144abc7a707e5019b70f71270b4f58e444d2c7c8933bd47f0bdf59f9cc2ebde",
+   "sha256_after": "770cdf04f7f0564b665b2f1868392eb93d1ea91e44092782b3f44a2d4a0c971e"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r8/result.json",
+   "sha256_before": "0cb2d7a62408d9be782a21ab97a484d44ceedaf40b0faa4437799186c24009af",
+   "sha256_after": "45db34320c47db679a9bbe3fe5009093ec22ffaa538774652a1778c6ed3ad8ba"
+  },
+  {
+   "path": "artifacts/runs/t11-lab-2026-12-25-r9/result.json",
+   "sha256_before": "7ddf78c720883a51e04cbafd9ab78ec1ad9256a1f879d4b85edb68a2d72c5d8f",
+   "sha256_after": "80482fb8a197ddc8ac7663b8104f7484b420a32294e0b941c4c788d3a34cc01f"
+  },
+  {
+   "path": "artifacts/worklogs/T01_clickhouse/final_sql_execution.json",
+   "sha256_before": "f85919819c32aa31a86e2d6a8929be1340d1d65b41334176db48fc2cbafce684",
+   "sha256_after": "68801ce8e43d96032330e191d866adf8cf8cee72e91ed060829421de995a26a9"
+  },
+  {
+   "path": "artifacts/worklogs/T01_clickhouse/runtime_gates.json",
+   "sha256_before": "199382dc8c2151a1538fd76a1f5af866f4f1372f22c9dba2654e95776fcf2d43",
+   "sha256_after": "949f1bd18ec2eb56a55dba93dfd05e5ad34d9e11e7a582ac3175e8f945a04faa"
+  },
+  {
+   "path": "artifacts/worklogs/T01_clickhouse/runtime_recheck_gates.json",
+   "sha256_before": "0537bacdcba553e3f5d9375e9db3131d83e25e5abd635adffb25389216954bba",
+   "sha256_after": "536722515bddadce313bad16cf739bb6157ab9c1751f2cd3edfb00744f5c91cc"
+  },
+  {
+   "path": "artifacts/worklogs/T02_sqlserver/batch1_gates.json",
+   "sha256_before": "4f9c827898e4c7d024d77a8463298c0829fcfff9543ee6bb5e0388c362fc0e19",
+   "sha256_after": "8b33be434d2629050ddbf85ce73d4ae86016656f7b9fbfb0a2c79d96c0457eef"
+  }
+ ],
+ "hash_basis": "sha256 of the blobs git stores (before: commit 34a26d0; after: this commit), not of working-copy files whose line endings Git may convert on checkout"
+}

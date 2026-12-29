@@ -1,368 +1,237 @@
 ---
 title: "Build Tools: Maven & Gradle (Deep Dive)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: 2026-07-22
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 5
+version_scope: "Apache Maven 3.9.16 (image maven:3.9-eclipse-temurin-21), maven-dependency-plugin 3.8.1, maven-enforcer-plugin 3.5.0; tài liệu Gradle bản hiện hành; số đo lab J40, J25; khung \"Java 11 khác gì\""
+source_count: 10
 ---
+
 # Build Tools: Maven & Gradle (Deep Dive)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Class loader](../jvm/classloader.md), [Errors §linkage](../core/errors.md) · Học tiếp: [Java modules](../modern/java_modules.md), [Testing](../core/testing.md).
 
----
+**Bài này dành cho ai:** người chạy `mvn package` hay `./gradlew build` mỗi ngày nhưng chưa từng đọc cây phụ thuộc, và từng gặp `NoSuchMethodError` trên môi trường thật dù code biên dịch không lỗi.
 
-## What – Build tool là gì & giải quyết gì?
+**Học xong bạn làm được:**
 
-**Build tool** *(công cụ dựng dự án — tự động biến mã nguồn thành sản phẩm có thể kiểm thử và phân phối)* tự động hóa vòng đời build: **compile** *(biên dịch — dịch mã nguồn sang bytecode)* **→ test → package** *(đóng gói thành file JAR/WAR)* **→ quản lý dependency** *(thư viện phụ thuộc)* **→ publish** *(xuất bản lên kho dùng chung)*. Trước Maven, lập trình viên thường tự tải JAR *(file thư viện Java đã đóng gói)* và viết script `javac`/`jar` thủ công, dễ dẫn tới **JAR hell** *(tình trạng thiếu thư viện hoặc xung đột phiên bản)*. Maven và Gradle giảm vấn đề này bằng quy ước cấu trúc dự án, kho artifact và cơ chế giải quyết **transitive dependency** *(phụ thuộc bắc cầu — thư viện mà dependency trực tiếp cần thêm)*.
+1. Giải thích một build tool làm gì: tải phụ thuộc, chạy các bước theo thứ tự, và **chọn một phiên bản** khi nhiều thư viện cần các phiên bản khác nhau.
+2. Đọc cây phụ thuộc, tìm xung đột phiên bản, và sửa đúng cách (biết vì sao `dependencyManagement` đôi khi không có tác dụng).
+3. Chọn giữa Maven và Gradle, và đặt các rào chắn (enforcer, khóa phiên bản, xác minh) cho dự án thật.
 
-> 💡 **Giải thích dễ hiểu:**
-> Hãy hình dung build tool như một **đầu bếp trưởng trong nhà hàng**. Bạn (lập trình viên) chỉ đưa ra công thức (mã nguồn) và bảng nguyên liệu cần dùng (danh sách dependency). Đầu bếp trưởng lo hết phần còn lại: đi lấy đủ nguyên liệu từ kho (tải thư viện), sơ chế (compile), nếm thử (test), bày ra đĩa (package) và mang lên phục vụ (publish). Ngày xưa không có đầu bếp trưởng, mỗi người tự chạy đi lấy từng nguyên liệu — dễ lấy nhầm phiên bản, thiếu món, hoặc hai loại nước sốt "cãi nhau" (JAR hell). Maven và Gradle chính là hai đầu bếp trưởng giỏi, mỗi người một phong cách.
+Tài liệu: Maven [Dependency Mechanism](https://maven.apache.org/guides/introduction/introduction-to-dependency-mechanism.html), [Build Lifecycle](https://maven.apache.org/guides/introduction/introduction-to-the-lifecycle.html), [dependencyConvergence](https://maven.apache.org/enforcer/enforcer-rules/dependencyConvergence.html); Gradle [Graph resolution](https://docs.gradle.org/current/userguide/graph_resolution.html), [Java Library plugin](https://docs.gradle.org/current/userguide/java_library_plugin.html), [Build cache](https://docs.gradle.org/current/userguide/build_cache.html). Số đo lấy từ lab **J40** (`docs/java/labs/mediation/`), lần chạy `t11-lab-2026-12-26-r24`, Maven 3.9.16.
 
-| | Maven | Gradle |
-|--|-------|--------|
-| Ra đời | 2004, XML | 2008, Groovy/Kotlin DSL |
-| Triết lý | Convention over configuration | Flexible, programmable |
-| Cấu hình | `pom.xml` (khai báo) | `build.gradle(.kts)` (script) |
+<span id="what-build-tool-la-gi-giai-quyet-gi"></span>
 
----
+## 1. Build tool giải quyết ba việc
 
-## Phần 1 – Maven
+1. **Lấy phụ thuộc:** bạn khai báo "cần Jackson 2.21.9", build tool tải nó cùng mọi thứ **nó** cần (phụ thuộc bắc cầu) từ kho (Maven Central), lưu vào cache cục bộ (`~/.m2/repository`, `~/.gradle/caches`).
+2. **Chạy các bước theo thứ tự:** biên dịch, chạy test, đóng gói, phát hành.
+3. **Chọn một phiên bản khi có xung đột:** nếu thư viện A cần `util 2.0` mà bạn khai báo `util 1.0`, class path chỉ chứa được **một** bản. Build tool phải chọn, và cách chọn của Maven khác Gradle.
 
-## Components – POM & Coordinates
+Việc thứ ba ít người để ý nhất, nhưng là nguồn của các lỗi khó tìm nhất (§4).
 
-`pom.xml` **(Project Object Model)** *(mô hình đối tượng dự án — file XML mô tả toàn bộ dự án)* mô tả project. Mỗi **artifact** *(sản phẩm build — file jar/war được tạo ra)* định danh bằng **GAV** *(Group-Artifact-Version — bộ 3 tọa độ định danh duy nhất một thư viện)*:
-```xml
-<groupId>org.example</groupId>       <!-- tổ chức/namespace -->
-<artifactId>order-service</artifactId> <!-- tên module -->
-<version>1.2.0-SNAPSHOT</version>     <!-- SNAPSHOT = đang phát triển, RELEASE = ổn định -->
-<packaging>jar</packaging>            <!-- jar/war/pom -->
-```
-> `-SNAPSHOT` *(bản chụp — phiên bản đang phát triển, có thể thay đổi nhưng giữ nguyên chuỗi version)* có thể trỏ tới các bản timestamp mới theo **update policy** *(chính sách kiểm tra cập nhật)* của repository và cache cục bộ. Version không có hậu tố `-SNAPSHOT` thường được xem là bản phát hành; việc cấm publish đè do repository manager áp chính sách, không phải mọi kho đều được Maven tự động ép bất biến.
+<span id="phan-1-maven"></span>
+<span id="components-pom-coordinates"></span>
 
-> 💡 **Giải thích dễ hiểu — GAV và SNAPSHOT:**
-> GAV giống **địa chỉ nhà đầy đủ** của một thư viện: `groupId` là tỉnh/thành (tổ chức), `artifactId` là tên đường/số nhà (tên module), `version` là "lần sửa nhà thứ mấy". Nhờ có địa chỉ này Maven mới biết đi đâu để "gõ cửa" lấy đúng thư viện.
-> Còn `-SNAPSHOT` với bản phát hành giống **bản nháp và bản in chính thức của một cuốn sách**: cùng nhãn bản nháp (`1.2.0-SNAPSHOT`) nhưng nội dung trong kho có thể được cập nhật; bản phát hành (`1.2.0`) nên được khóa và muốn thay đổi phải ra số mới (`1.2.1`). Tuy vậy, Maven còn nhìn vào cache và chính sách cập nhật của kho, nên “SNAPSHOT luôn được tải mới trong mọi build” là cách hiểu quá đơn giản.
+## 2. Maven: tọa độ và vòng đời
 
-## How – Build Lifecycle, Phase, Goal
+Mỗi artifact có **tọa độ** `groupId:artifactId:version` (ví dụ `com.fasterxml.jackson.core:jackson-databind:2.21.9`). File `pom.xml` khai báo tọa độ của dự án, các phụ thuộc và plugin.
 
-Maven có **3 lifecycle** *(vòng đời — chuỗi các giai đoạn build theo trình tự)*: `clean`, `default` (build), `site`. Mỗi lifecycle gồm các **phase** *(giai đoạn — một bước trong vòng đời)* tuần tự; chạy 1 phase = chạy **tất cả phase trước nó**.
+<span id="how-build-lifecycle-phase-goal"></span>
 
-```
-default lifecycle (rút gọn):
-validate → compile → test → package → verify → install → deploy
-                      │        │                  │          │
-              (unit test)  (jar/war)      (~/.m2 local)  (remote repo)
-```
-```bash
-mvn clean install   # clean + build tới install (chạy mọi phase từ validate→install)
-mvn test            # chỉ tới test
-mvn package -DskipTests  # vẫn compile test, nhưng không chạy test
-```
-- **Goal** *(mục tiêu — một tác vụ cụ thể)*: việc cụ thể của 1 **plugin** *(phần cắm thêm — module mở rộng chức năng của Maven)*, ví dụ `compiler:compile`. Plugin **gắn goal vào phase**; goal `surefire:test` thường được gắn vào phase `test`.
-- `install` vs `deploy`: install → repo **local** *(kho cục bộ — thư mục trên máy bạn `~/.m2`)*; deploy → repo **remote** *(kho từ xa — máy chủ chung)* (Nexus/Artifactory) để team dùng chung.
+Maven chạy theo **vòng đời** cố định gồm các **phase**: `validate` → `compile` → `test` → `package` → `verify` → `install` → `deploy`. Gọi `mvn package` là chạy mọi phase **đến** `package`. Mỗi phase gắn một hoặc nhiều **goal** của plugin (ví dụ `compiler:compile` gắn vào `compile`, `surefire:test` gắn vào `test`). Hình dung một dây chuyền: bạn chỉ chọn trạm dừng, các trạm trước luôn chạy.
 
-> 💡 **Giải thích dễ hiểu — lifecycle, phase, goal:**
-> Hãy hình dung vòng đời build như **dây chuyền sản xuất trong nhà máy**. `lifecycle` là cả dây chuyền. `phase` là các trạm theo thứ tự cố định trên dây chuyền: trạm kiểm tra → trạm lắp ráp → trạm đóng gói... Điểm mấu chốt: hàng đi tới trạm nào thì **bắt buộc đã đi qua mọi trạm trước đó** — nên gõ `mvn package` là tự động chạy luôn compile và test trước. `goal` là **thao tác cụ thể một công nhân làm tại trạm** (siết ốc, dán nhãn); một `plugin` là "tổ công nhân" mang các goal tới gắn vào trạm phù hợp.
-> Còn `install` với `deploy`: `install` là cất thành phẩm vào **tủ đồ riêng ở nhà bạn** (`~/.m2`) để tự dùng; `deploy` là gửi lên **kho tổng của công ty** (Nexus/Artifactory) cho cả team lấy về.
+<span id="how-dependency-scopes"></span>
 
-## How – Dependency Scopes
+| Scope | Có lúc biên dịch | Có lúc chạy test | Đóng vào ứng dụng | Ví dụ |
+|---|---|---|---|---|
+| `compile` (mặc định) | Có | Có | Có | Jackson, Spring |
+| `provided` | Có | Có | Không (môi trường chạy cung cấp) | Servlet API khi deploy vào Tomcat ngoài |
+| `runtime` | Không | Có | Có | Driver JDBC |
+| `test` | Chỉ code test | Có | Không | JUnit, Mockito |
 
-**Scope** *(phạm vi — quy định dependency xuất hiện trên classpath nào và có truyền sang project phụ thuộc hay không)* quyết định một thư viện được thấy lúc compile, test hoặc chạy. Scope không đồng nghĩa trực tiếp với “được nhét vào JAR”: JAR chuẩn do `maven-jar-plugin` tạo ra không tự chứa các dependency; fat JAR, WAR hoặc plugin đóng gói mới quyết định nội dung artifact cuối.
+<span id="how-transitive-dependency-mediation"></span>
 
-> 💡 **Giải thích dễ hiểu — dependency scope:**
-> Coi các dependency như **thẻ ra vào từng khu của công trường**. Thẻ `compile` vào được khu thiết kế, kiểm thử và vận hành. Thẻ `provided` vào khu thiết kế/kiểm thử nhưng lúc vận hành phải dùng thiết bị do tòa nhà cung cấp. Thẻ `runtime` không cần khi đọc bản vẽ nhưng phải có khi bật máy. Thẻ `test` chỉ vào khu nghiệm thu. Scope chủ yếu kiểm soát “được vào classpath nào”; việc xếp dụng cụ vào thùng hàng cuối cùng là trách nhiệm của kiểu đóng gói và plugin.
+## 3. Maven chọn phiên bản: "nearest wins"
 
-```xml
-<dependency>
-    <groupId>org.springframework</groupId>
-    <artifactId>spring-context</artifactId>
-    <scope>compile</scope>   <!-- mặc định -->
-</dependency>
+Khi cùng một artifact xuất hiện nhiều lần với phiên bản khác nhau, Maven chọn bản có đường đi **ngắn nhất** từ dự án của bạn trong cây phụ thuộc ("nearest definition"); nếu cùng độ sâu thì bản khai báo trước thắng. **Lab J40** dựng đúng tình huống:
+
+- `app` khai báo trực tiếp `util 1.0` và `lib-a 1.0`.
+- `lib-a` được biên dịch với `util 2.0` và gọi method `Text.title()`, chỉ có từ bản 2.0.
+
+```text
+[INFO] +- lab.mediation:util:jar:1.0:compile
+[INFO] \- lab.mediation:lib-a:jar:1.0:compile
+[INFO]    \- (lab.mediation:util:jar:2.0:compile - omitted for conflict with 1.0)
 ```
 
-| Scope | Compile classpath | Test classpath | Runtime classpath | Truyền sang project phụ thuộc? | Ví dụ |
-|-------|:-----------------:|:--------------:|:-----------------:|:-----------------------------:|-------|
-| `compile` (mặc định) | ✔ | ✔ | ✔ | ✔ | thư viện chính |
-| `provided` | ✔ | ✔ | ✘ | ✘ | Servlet API do container cấp |
-| `runtime` | ✘ | ✔ | ✔ | ✔ | JDBC driver |
-| `test` | ✘ | ✔ | ✘ | ✘ | JUnit, Mockito |
-| `import` | – | – | – | – | chỉ áp dụng cho dependency kiểu `pom` trong `dependencyManagement` |
+`util 1.0` ở độ sâu 1 thắng `util 2.0` ở độ sâu 2. Build **thành công**, không cảnh báo. Lỗi chỉ hiện khi chạy:
 
-## How – Transitive Dependency & Mediation
-
-Maven tự kéo **dependency bắc cầu (transitive)** *(phụ thuộc gián tiếp — thư viện mà thư viện của bạn lại cần)* (A→B→C). Khi 2 đường dẫn cùng artifact khác version, Maven phải **mediation** *(hòa giải — chọn ra một version duy nhất)*:
-- **Mediation "nearest wins"** *(gần nhất thắng)*: version ở **độ sâu nhỏ nhất** trong cây thắng (KHÔNG phải version cao nhất!).
-- Cùng độ sâu → khai báo **đầu tiên** thắng.
-
-> 💡 **Giải thích dễ hiểu — transitive dependency & "nearest wins":**
-> Bạn nhờ một người bạn (thư viện A) đến giúp; người đó lại rủ thêm bạn của họ (thư viện B), rồi B rủ thêm C. Cuối cùng cả một dây chuyền người kéo tới nhà bạn dù bạn chỉ mời một người — đó là **phụ thuộc bắc cầu**.
-> Rắc rối xảy ra khi hai nhánh cùng mang tới **hai phiên bản khác nhau của cùng một thứ** (ví dụ Jackson 2.13 và Jackson 2.15). Maven phải chọn một. Quy tắc của Maven là **"ai đứng gần chủ nhà hơn thì thắng"** — tính theo số bước trong cây phụ thuộc, KHÔNG phải phiên bản nào mới hơn. Đây là điểm cực dễ gây bug: bạn tưởng mình đang dùng bản mới, nhưng một nhánh gần hơn lại kéo về bản cũ. Lệnh `mvn dependency:tree` là "cây gia phả" để bạn soi ra ai đã kéo phiên bản nào về.
-
-```bash
-mvn dependency:tree            # xem cây dependency, chẩn đoán xung đột
-mvn dependency:tree -Dverbose -Dincludes=com.fasterxml.jackson.core:jackson-databind
-```
-```xml
-<!-- Loại bỏ transitive không mong muốn -->
-<dependency>
-    <artifactId>some-lib</artifactId>
-    <exclusions>
-        <exclusion><groupId>commons-logging</groupId><artifactId>commons-logging</artifactId></exclusion>
-    </exclusions>
-</dependency>
+```text
+mediation|util_on_classpath=util-1.0.jar|result=NoSuchMethodError:'java.lang.String lab.util.Text.title(java.lang.String)'
 ```
 
-## How – `dependencyManagement` & BOM (quản lý version tập trung)
+`lib-a` gọi một method không có trong bản `util` đang nằm trên class path. Đây đúng là lỗi liên kết ở [Errors](../core/errors.md) (lab J25), và nguồn gốc của nó là một quyết định im lặng của build tool.
 
-```xml
-<dependencyManagement>
-    <dependencies>
-        <dependency>                <!-- import BOM: ép version đồng bộ cả họ thư viện -->
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-dependencies</artifactId>
-            <version>${spring.boot.version}</version> <!-- pin trong parent/properties của dự án -->
-            <type>pom</type>
-            <scope>import</scope>
-        </dependency>
-    </dependencies>
-</dependencyManagement>
-<!-- Khai báo dependency KHÔNG cần version → lấy từ BOM → đồng nhất, tránh xung đột -->
-<dependencies>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
-</dependencies>
-```
-> `dependencyManagement` *(quản lý phụ thuộc tập trung)* quản lý version/scope và có thể chi phối cả dependency bắc cầu, nhưng **không tự thêm dependency** vào project. **BOM = Bill of Materials** *(bảng kê vật tư — POM tập trung danh sách version của một họ artifact)*. BOM giúp các version đồng bộ; chỉ nên khẳng định chúng đã được kiểm thử tương thích khi nhà phát hành BOM có cam kết đó.
+<span id="how-dependencymanagement-bom-quan-ly-version-tap-trung"></span>
 
-> 💡 **Giải thích dễ hiểu — BOM & dependencyManagement:**
-> BOM giống một **combo/set menu đã được nhà hàng phối sẵn**. Thay vì bạn tự gọi từng món (tự chọn version từng thư viện Spring) và lo chúng "kỵ nhau", bạn gọi nguyên set (`spring-boot-dependencies`) — nhà bếp đã đảm bảo mọi món trong set hợp vị với nhau. Khi khai báo `spring-boot-starter-web` bạn thậm chí không cần ghi version, vì đã lấy từ set. `dependencyManagement` chỉ là "tấm bảng dán giá" — nó quy định *nếu* dùng món này thì version nào, chứ tự nó không gọi món nào cả.
+## 4. Sửa xung đột: cái gì có tác dụng, cái gì không
 
-## How – Multi-module (Reactor)
+Lab J40 thử ba cách:
 
-```xml
-<!-- parent pom.xml -->
-<packaging>pom</packaging>
-<modules>
-    <module>common</module>
-    <module>order-service</module>
-    <module>payment-service</module>
-</modules>
-```
-> **Maven Reactor** *(bộ điều phối build đa module)* thu thập các module trong một lần chạy và sắp xếp thứ tự build theo quan hệ phụ thuộc. Cần phân biệt hai vai trò: **aggregator POM** *(POM tổng hợp)* khai báo `<modules>` để gom build; **parent POM** *(POM cha)* được module con khai báo trong `<parent>` để kế thừa properties, plugin/dependency management. Một POM thường giữ cả hai vai trò, nhưng không bắt buộc.
+| Cách | Bản `util` trên class path | Kết quả |
+|---|---|---|
+| Không làm gì | `util-1.0.jar` | `NoSuchMethodError` |
+| Profile `pinned`: thêm `dependencyManagement` đặt `util` = 2.0 | **`util-1.0.jar`** | Vẫn `NoSuchMethodError` |
+| Profile `upgrade`: đổi chính khai báo trực tiếp thành 2.0 | `util-2.0.jar` | `Hello An` |
 
-> 💡 **Giải thích dễ hiểu — multi-module & Reactor:**
-> Dự án đa module giống việc **lắp ráp một chiếc xe từ nhiều xưởng linh kiện**: xưởng động cơ (`common`), xưởng thân xe (`order-service`), xưởng nội thất (`payment-service`). Không thể lắp thân xe trước khi có khung, nên phải làm đúng thứ tự. **Reactor** chính là quản đốc thông minh: nó tự nhìn ra "món nào cần món nào" rồi xếp lịch build sao cho thứ nào phụ thuộc thứ khác thì được làm sau. Bạn không cần tự sắp lịch — chỉ khai ai phụ thuộc ai, Reactor lo phần còn lại.
+Cách thứ hai **không có tác dụng**, và đây là chỗ nhiều người nhầm. Tài liệu Maven ghi: dependency management "takes precedence over dependency mediation **for transitive dependencies**". Nó áp cho phụ thuộc bắc cầu và cho khai báo **không ghi phiên bản**; một phiên bản ghi thẳng trong `<dependencies>` của chính `pom.xml` đó vẫn thắng.
 
-## How – Profiles & Plugin phổ biến
+!!! warning "Dễ nhầm"
+    "Thêm `dependencyManagement` (hay import một BOM) là khóa được phiên bản." Chỉ đúng khi khai báo trực tiếp **không** ghi phiên bản, hoặc với phụ thuộc bắc cầu. Lab J40: `dependencyManagement` đặt 2.0 nhưng khai báo trực tiếp ghi 1.0, nên class path vẫn có 1.0. Khi dùng BOM (như của Spring Boot), hãy **bỏ** `<version>` ở các khai báo trực tiếp để BOM có tác dụng.
 
-```xml
-<profiles>
-    <profile><id>prod</id><properties><env>production</env></properties></profile>
-</profiles>
-```
-```bash
-mvn package -Pprod
-```
-Plugin hay gặp: `maven-compiler-plugin` (compile), `maven-surefire-plugin` (unit test), `maven-failsafe-plugin` (integration test, thường chạy ở `integration-test`/`verify`), `maven-shade-plugin` hoặc `maven-assembly-plugin` (fat JAR), `spring-boot-maven-plugin` (executable JAR và OCI image). Trong production, nên pin version plugin qua `pluginManagement`; không phụ thuộc ngầm vào version mặc định thay đổi theo Maven hoặc parent POM.
+**BOM** (bill of materials) là một `pom` chỉ chứa `dependencyManagement`, được `import` vào dự án để dùng một bộ phiên bản đã kiểm thử cùng nhau. Spring Boot quản lý phiên bản của hàng trăm thư viện theo cách này (lab `c3app` của repo import BOM của Spring Boot 4.2.1; lab `dataapp` ghi thẳng cùng các phiên bản Jackson và Hibernate Validator mà BOM đó quản lý).
 
----
+**Rào chắn:** quy tắc `dependencyConvergence` của maven-enforcer-plugin làm build **thất bại** khi có xung đột. Lab J40:
 
-## Phần 2 – Gradle
-
-## Components – Build script & Task graph
-
-Gradle dùng **DSL** *(Domain-Specific Language — ngôn ngữ chuyên dụng để viết cấu hình build)* (Groovy `build.gradle` hoặc Kotlin `build.gradle.kts`) và mô hình **task DAG** *(Directed Acyclic Graph — đồ thị có hướng không vòng lặp mô tả các tác vụ và thứ tự)*.
-
-> 💡 **Giải thích dễ hiểu — DSL & task DAG:**
-> Maven cấu hình bằng XML — giống điền vào **một tờ khai form có sẵn ô trống**: rõ ràng, dễ đọc nhưng cứng nhắc. Gradle cấu hình bằng DSL — giống **viết một đoạn kịch bản** có thể chèn logic (if, vòng lặp), linh hoạt hơn nhưng dễ thành "code rối".
-> Còn **task DAG**: hình dung như **sơ đồ nấu một bữa tiệc** — muốn dọn món chính phải nấu xong, muốn nấu phải sơ chế xong. Gradle vẽ ra sơ đồ mũi tên "việc này trước việc kia", đảm bảo không có vòng lặp luẩn quẩn (A chờ B mà B lại chờ A), rồi chạy các nhánh độc lập song song cho nhanh.
-
-```kotlin
-// build.gradle.kts
-plugins {
-    `java-library` // cung cấp api/implementation
-}
-group = "org.example"
-version = "1.2.0-SNAPSHOT"
-
-repositories { mavenCentral() }
-
-dependencies {
-    api(project(":public-model"))
-    implementation(project(":internal-utils"))
-    runtimeOnly(project(":runtime-adapter"))
-    testImplementation(project(":test-support"))
-}
-tasks.test { useJUnitPlatform() }
-```
-```kotlin
-// settings.gradle.kts — khai báo project & module
-rootProject.name = "my-app"
-include("common", "order-service", "payment-service")
+```text
+[INFO] BUILD FAILURE
+[ERROR] Dependency convergence error for lab.mediation:util:jar:1.0 paths to dependency are:
 ```
 
-## How – Configurations (quan trọng nhất: `api` vs `implementation`)
+Lỗi lúc build rẻ hơn nhiều so với `NoSuchMethodError` trên production. Với dự án có nhiều thư viện, quy tắc này có thể báo rất nhiều xung đột vô hại lúc đầu; xử lý dần bằng cách khai báo rõ phiên bản cần dùng.
 
-Gradle không chỉ đổi tên Maven scope. **Configuration** *(cấu hình phụ thuộc — tập dependency/variant phục vụ một mục đích và classpath cụ thể)* tạo thành một đồ thị có thể dùng để khai báo, resolve hoặc công bố dependency. Bảng sau là ánh xạ gần đúng khi dùng `java-library` plugin:
+<span id="how-multi-module-reactor"></span>
+<span id="how-profiles-plugin-pho-bien"></span>
 
-| Configuration | Gần với Maven scope | Consumer compile thấy? | Consumer runtime nhận? |
-|---------------|----------------------|:----------------------:|:----------------------:|
-| `implementation` | `compile` | ✘ | ✔ |
-| `api` | `compile` | ✔ | ✔ |
-| `compileOnly` | `provided` | ✘ | ✘ |
-| `runtimeOnly` | `runtime` | ✘ | ✔ |
-| `testImplementation` | `test` | – | – |
-| `annotationProcessor` | – | – | – |
+## 5. Nhiều module, profile và plugin
 
-### `api` vs `implementation` – tăng tốc build + đóng gói tốt hơn
-```kotlin
-// module "common"
-dependencies {
-    api(libs.guava)                    // alias khai trong Version Catalog; consumer compile thấy
-    implementation(libs.commons.lang3) // ẩn khỏi compile classpath của consumer
-}
-```
-> `api` do `java-library` plugin cung cấp. Dùng `implementation` khi dependency chỉ là chi tiết nội bộ sẽ tránh đưa nó lên **compile classpath** *(đường dẫn thư viện dùng khi biên dịch)* của consumer. Nhờ vậy, một thay đổi chỉ tác động nội bộ thường không buộc các module consumer biên dịch lại. Dùng `api` khi type của dependency xuất hiện trong **public API** *(giao diện công khai — kiểu/hàm module khác nhìn thấy)* hoặc consumer thực sự cần compile trực tiếp với dependency đó.
+- **Multi-module (reactor):** một `pom` cha liệt kê các module con; Maven sắp thứ tự build theo phụ thuộc giữa chúng. Đặt `dependencyManagement` và `pluginManagement` ở `pom` cha để mọi module dùng cùng phiên bản.
+- **Profile:** một khối cấu hình bật theo tên (`-Pnative`), biến môi trường, hệ điều hành. Lab J40 dùng profile `enforce`, `pinned`, `upgrade` để chạy ba biến thể trên cùng một `pom`. Đừng dùng profile để tạo các bản build khác nhau cho các môi trường (dev/prod): cùng một artifact nên chạy được ở mọi nơi, cấu hình đưa vào lúc chạy.
+- **Plugin hay dùng:** `maven-compiler-plugin` (`release`, `-parameters`, xem [Reflection §2](../core/reflection_annotations.md)), `surefire`/`failsafe` (test đơn vị và test tích hợp), `maven-dependency-plugin` (`tree`, `copy-dependencies`, `analyze`), `spring-boot-maven-plugin` (đóng gói jar chạy được).
 
-> 💡 **Giải thích dễ hiểu — `api` vs `implementation`:**
-> Đây là một trong những điểm hay nhất của Gradle. Hình dung module `common` của bạn như một **nhà bếp**, còn các module khác là **thực khách** dùng bếp đó.
-> - `implementation("commons-lang3")` giống nguyên liệu **bếp dùng riêng bên trong** — thực khách không thấy, không đụng tới. Nếu bếp đổi loại gia vị này, thực khách chẳng ảnh hưởng gì (không phải recompile) → build nhanh hơn, và không ai vô tình phụ thuộc vào chi tiết nội bộ của bếp.
-> - `api("guava")` giống **món ăn được bày ra bàn** cho khách — khách nhìn thấy và dùng trực tiếp guava. Chỉ khai `api` khi kiểu dữ liệu của thư viện đó *thò ra* trong hàm công khai của bạn (ví dụ hàm trả về một `com.google.common.collect.Multimap`).
-> Quy tắc vàng: **mặc định luôn dùng `implementation`**, chỉ nâng lên `api` khi buộc phải lộ kiểu ra ngoài. Càng ít `api`, ranh giới module càng kín và build càng nhanh.
+<span id="phan-2-gradle"></span>
+<span id="components-build-script-task-graph"></span>
 
-## How – Vì sao Gradle có thể nhanh hơn Maven?
+## 6. Gradle: đồ thị task và "highest wins"
 
-| Cơ chế | Tác dụng |
-|--------|----------|
-| **Incremental build** *(build tăng dần)* | Chỉ build lại task có input/output thay đổi (up-to-date checking) |
-| **Build cache** *(bộ nhớ đệm build)* | Tái dùng output của task có cache key khớp; remote cache cần được cấu hình |
-| **Gradle Daemon** *(tiến trình nền thường trú)* | JVM thường trú, tránh khởi động lại JVM mỗi lần build |
-| **Configuration cache** *(đệm giai đoạn cấu hình)* | Tái dùng kết quả configuration nếu build/plugin tương thích |
-| **Parallel execution** *(thực thi song song)* | Có thể build các project độc lập song song |
+Gradle không có vòng đời cố định. Script build (Kotlin hoặc Groovy) khai báo các **task** và phụ thuộc giữa chúng; Gradle dựng **đồ thị task** rồi chỉ chạy những task cần cho mục tiêu.
 
-> 💡 **Giải thích dễ hiểu — vì sao Gradle nhanh hơn:**
-> Các cơ chế trên hợp lại như một **quán ăn tối ưu quy trình**:
-> - **Incremental build**: chỉ nấu lại món khách vừa đổi ý, không nấu lại cả mâm.
-> - **Build cache**: món đã nấu y hệt lần trước thì lấy trong tủ giữ nóng ra dùng luôn — thậm chí chia sẻ tủ này giữa nhiều bếp (máy dev và server CI).
-> - **Gradle Daemon**: đầu bếp *ở lại trong bếp* giữa các đơn hàng thay vì đi về rồi quay lại (không phải khởi động lại JVM mỗi lần — vốn là công đoạn tốn vài giây).
-> - **Configuration cache**: giữ lại “sơ đồ phân công” đã tính ở lần trước thay vì họp và chia việc lại từ đầu.
-> - **Parallel execution**: nhiều đầu bếp nấu các món độc lập cùng lúc.
-> Các tối ưu này chỉ hiệu quả khi task khai báo input/output đúng, plugin tương thích cache và cấu trúc project có đủ việc độc lập. Maven cũng có tối ưu ở plugin/CI và có thể chạy module song song; vì vậy cần đo trên chính dự án thay vì xem “Gradle luôn nhanh hơn” là một định luật.
+Khác biệt quan trọng nhất về phụ thuộc: khi có xung đột, Gradle mặc định **chọn phiên bản cao nhất** trong mọi phiên bản được yêu cầu trên cả đồ thị ([Graph resolution](https://docs.gradle.org/current/userguide/graph_resolution.html): "selects the highest version"). Với tình huống ở lab J40, Gradle sẽ chọn `util 2.0`, và lỗi `NoSuchMethodError` không xảy ra. Cái giá ngược lại: code của **bạn** viết cho `util 1.0` có thể chạy với 2.0 mà bạn không chủ động nâng; nếu 2.0 bỏ một method bạn dùng, lỗi chuyển sang phía bạn. (Lab chỉ chạy Maven; hành vi của Gradle lấy từ tài liệu.)
 
-```bash
-./gradlew build --build-cache --parallel
-./gradlew build --scan          # build scan: phân tích thời gian, dependency
-```
+<span id="how-configurations-quan-trong-nhat-api-vs-implementation"></span>
+<span id="api-vs-implementation-tang-toc-build-ong-goi-tot-hon"></span>
 
-## How – Version Catalog & Platform (BOM)
+**`api` và `implementation`** (plugin `java-library`): phụ thuộc khai báo `implementation` **không** lộ ra cho module dùng thư viện của bạn lúc biên dịch; khai báo `api` thì có. Dùng `implementation` mặc định, chỉ dùng `api` khi kiểu của phụ thuộc xuất hiện trong API công khai của bạn. Lợi ích: module dùng thư viện không vô tình phụ thuộc vào phụ thuộc nội bộ của nó, và đổi phụ thuộc `implementation` không bắt các module đó biên dịch lại. Đây là cùng ý tưởng với `requires` và `requires transitive` của module ([Java modules §2](../modern/java_modules.md)).
 
-**Version Catalog** *(danh mục tập trung tên và version dependency)* tạo các alias type-safe dùng chung trong build script. **Platform** *(nền tảng ràng buộc phiên bản)* đưa một tập dependency constraints vào quá trình resolve; Maven BOM có thể được nhập làm Gradle platform.
+<span id="how-vi-sao-gradle-co-the-nhanh-hon-maven"></span>
 
-```toml
-# gradle/libs.versions.toml — quản lý version tập trung, type-safe
-[versions]
-spring-boot = "<version-approved-by-team>" # placeholder: thay bằng version được dự án phê duyệt
-[libraries]
-spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
-spring-web = { module = "org.springframework.boot:spring-boot-starter-web", version.ref = "spring-boot" }
-```
-```kotlin
-dependencies {
-    implementation(platform(libs.spring.boot.bom)) // platform đưa constraints vào graph
-    implementation(libs.spring.web)               // tham chiếu type-safe
-}
-```
+**Vì sao Gradle có thể nhanh hơn:** mỗi task khai báo input và output; nếu không đổi thì task được bỏ qua (incremental build), và kết quả có thể lấy từ **build cache** (cục bộ hoặc chia sẻ cho cả đội, [Build cache](https://docs.gradle.org/current/userguide/build_cache.html)). Thêm một tiến trình nền (daemon) giữ JVM đã chạy nóng giữa các lần build. Maven có các cơ chế tương tự qua extension, nhưng không phải mặc định.
 
-> 💡 **Giải thích dễ hiểu — catalog và platform khác nhau thế nào?**
-> Version Catalog giống **danh bạ món ăn**: cho mỗi tọa độ dependency một tên ngắn, type-safe và gom version về một chỗ. Nó không tự ép kết quả cuối khi có xung đột. Platform/BOM giống **bộ quy tắc phối món** tham gia vào dependency graph bằng constraints. Nếu cần đảm bảo chính xác version đã resolve qua nhiều lần build, hãy dùng thêm dependency locking.
+<span id="how-version-catalog-platform-bom"></span>
+<span id="how-custom-task-wrapper"></span>
 
-## How – Custom task & Wrapper
+**Version catalog và platform:** `libs.versions.toml` gom mọi phiên bản về một file ([Version catalogs](https://docs.gradle.org/current/userguide/version_catalogs.html)); `platform(...)` import một BOM Maven. **Wrapper** (`gradlew`, và `mvnw` cho Maven) ghim phiên bản build tool trong repo để mọi máy và CI dùng cùng một bản.
 
-```kotlin
-tasks.register("hello") { doLast { println("Hello") } }
-// gradlew (Gradle Wrapper): cố định version Gradle, không cần cài Gradle toàn cục
-```
-> **Luôn commit Gradle Wrapper** *(bộ bao bọc — script tải và chạy đúng phiên bản Gradle)* gồm `gradlew`, `gradlew.bat` và `gradle/wrapper/`. Nên kiểm tra cả `distributionSha256Sum` để xác minh bản phân phối được tải. Wrapper chuẩn hóa Gradle version, là một điều kiện quan trọng nhưng **chưa đủ** để tạo **reproducible build** *(build tái lập — cùng đầu vào cho ra artifact tương đương)*.
+<span id="compare-maven-vs-gradle"></span>
+<span id="when-chon-build-tool-nao"></span>
+<span id="trade-offs"></span>
 
-> 💡 **Giải thích dễ hiểu — Gradle Wrapper:**
-> Wrapper giống **tờ giấy dán trên hộp đồ nghề ghi rõ "dùng đúng cờ lê số 14"**, kèm khả năng lấy đúng cây cờ lê nếu máy chưa có. Nó loại bỏ một nguồn sai khác là version Gradle, nhưng chưa kiểm soát JDK, dependency động, timezone hay dữ liệu sinh trong lúc build. Muốn kết quả thật sự tái lập còn phải cố định các đầu vào đó. Maven cũng có Maven Wrapper (`mvnw`, `mvnw.cmd`, `.mvn/wrapper/`) với mục tiêu tương tự.
-
----
-
-## Compare – Maven vs Gradle
+## 7. Chọn Maven hay Gradle
 
 | Tiêu chí | Maven | Gradle |
-|----------|-------|--------|
-| Cú pháp | XML (dài, rõ ràng, dễ đọc máy) | DSL Groovy/Kotlin (gọn, lập trình được) |
-| Hiệu năng | Dễ đoán; hiệu năng phụ thuộc plugin/module | Có nhiều cơ chế cache/incremental; hiệu quả phụ thuộc cách khai báo task |
-| Linh hoạt | Hạn chế (theo convention) | Cao (custom task tùy ý) |
-| Đường cong học | Thoải, dễ đoán | Dốc hơn (DSL + lifecycle phức tạp) |
-| Dependency mediation | Nearest definition; cùng độ sâu thì khai báo trước thắng | Mặc định chọn version cao nhất theo quy tắc sắp thứ tự của Gradle |
-| IDE/tooling | Rất ổn định | Tốt, Kotlin DSL có auto-complete |
-| Chuẩn hóa toolchain | Maven Wrapper + pin plugin/JDK | Gradle Wrapper + pin plugin/JDK |
-| Hệ sinh thái | Rất phổ biến trong Java enterprise | Build system tiêu chuẩn của Android; phổ biến trong JVM ecosystem |
+|---|---|---|
+| Cấu hình | XML khai báo, vòng đời cố định | Script, linh hoạt |
+| Chọn phiên bản khi xung đột | Gần nhất thắng (lab J40) | Cao nhất thắng (tài liệu Gradle) |
+| Tốc độ build lớn | Ổn; tăng tốc qua extension | Incremental, build cache, daemon mặc định |
+| Đọc hiểu cho người mới | Dễ: mọi dự án giống nhau | Khó hơn: mỗi script một kiểu |
+| Hệ sinh thái Spring Boot | Hỗ trợ đầy đủ | Hỗ trợ đầy đủ |
+| Android | Không | Chuẩn |
 
-> ⚠️ Khác biệt mediation dễ gây bug khi migrate: Maven dùng **nearest definition**; Gradle mặc định xét toàn graph và chọn version cao nhất theo quy tắc của nó. Đây chỉ là mặc định: dependency management, platform/constraints, `strictly`, force, resolution rules và lockfile có thể thay đổi hoặc giới hạn kết quả. Dùng `mvn dependency:tree` hoặc `./gradlew dependencyInsight --dependency <name>` để xem lý do version được chọn.
+Quy tắc thực dụng: dự án backend thông thường, đội đã quen Maven → giữ Maven. Monorepo lớn với thời gian build là vấn đề → Gradle. Điều quan trọng hơn chọn tool là **biết tool của bạn chọn phiên bản thế nào** và đặt rào chắn (§4, §8).
 
----
+<span id="real-world-usage"></span>
+<span id="bao-mat-quan-tri-dependency-cho-ca-2"></span>
+<span id="cicd"></span>
+<span id="spring-boot"></span>
 
-## When – Chọn build tool nào?
+## 8. Quản trị phụ thuộc trong dự án thật
 
-| Tình huống | Lựa chọn |
-|-----------|----------|
-| Enterprise Java truyền thống, team quen XML | **Maven** |
-| Android theo toolchain chính thức | **Gradle** với Android Gradle Plugin |
-| Monorepo lớn, build chậm, cần custom logic | **Gradle** (build cache, incremental) |
-| Dự án đơn giản, ưu tiên ổn định/đoán trước | Maven |
-| Cần plugin/automation phức tạp | Gradle |
+- **Xem cây trước khi sửa:** `mvn dependency:tree -Dverbose` (thấy dòng `omitted for conflict`, như lab J40), `./gradlew dependencies` hoặc `dependencyInsight --dependency util`.
+- **Chặn xung đột lúc build:** `dependencyConvergence` (Maven), `failOnVersionConflict()` (Gradle).
+- **Dùng BOM và bỏ `<version>` ở khai báo trực tiếp** để có một nguồn phiên bản duy nhất (§4).
+- **Bảo mật chuỗi cung ứng:** quét lỗ hổng phụ thuộc trong CI; Gradle có xác minh checksum và chữ ký phụ thuộc ([Dependency verification](https://docs.gradle.org/current/userguide/dependency_verification.html)); chỉ dùng kho tin cậy hoặc một proxy nội bộ.
+- **CI tái lập được:** wrapper ghim phiên bản tool, cache thư mục phụ thuộc giữa các lần chạy, build một lần rồi dùng cùng artifact cho mọi môi trường.
+- **Spring Boot:** kế thừa `spring-boot-starter-parent` để có phiên bản đã kiểm thử, cấu hình `-parameters` và plugin đóng gói; chỉ import BOM `spring-boot-dependencies` thì có phiên bản nhưng **không** có `-parameters`, phải tự thêm ([Reflection §2](../core/reflection_annotations.md)). Khi buộc phải đổi phiên bản một thư viện mà BOM quản lý, đổi qua thuộc tính của BOM (ví dụ `<jackson-bom.version>`) thay vì thêm `<version>` rải rác.
 
----
+## 9. Vì sao thiết kế như vậy
 
-## Trade-offs
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Maven: gần nhất thắng | Maven Dependency Mechanism | Khai báo trực tiếp luôn có hiệu lực; đoán được từ `pom` của bạn | Thư viện bắc cầu có thể nhận bản cũ hơn bản nó cần (lab J40: `NoSuchMethodError`) |
+| `dependencyManagement` chỉ áp cho bắc cầu và khai báo không phiên bản | Maven Dependency Mechanism | Khai báo trực tiếp không bị ghi đè ngầm | Thêm `dependencyManagement` mà không bỏ `<version>` thì không có tác dụng (lab J40) |
+| Gradle: cao nhất thắng | Gradle Graph resolution | Thư viện bắc cầu ít khi thiếu method | Code của bạn có thể chạy với bản mới hơn mà không chủ động nâng |
+| Vòng đời cố định (Maven) và đồ thị task (Gradle) | Tài liệu hai tool | Maven: mọi dự án giống nhau. Gradle: chỉ chạy việc cần | Maven: khó tùy biến. Gradle: script khó đọc |
 
-- **Maven**: (+) mô hình khai báo và lifecycle chuẩn hóa, POM dễ so sánh giữa dự án, hệ sinh thái plugin lớn. (−) XML dài; custom logic thường cần plugin; tối ưu build lặp lại ít tích hợp thống nhất hơn Gradle.
-- **Gradle**: (+) linh hoạt, có incremental build/cache/Daemon, variant-aware dependency management và version catalog. (−) model phức tạp hơn; build script dễ thành code khó bảo trì; cache chỉ đáng tin khi task/plugin khai báo input/output đúng.
+## 10. Bảng chẩn đoán
 
----
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| `NoSuchMethodError`/`NoClassDefFoundError` lúc chạy, build không lỗi | Bản thư viện trên class path cũ hơn bản một thư viện khác cần | Lab J40; `mvn dependency:tree -Dverbose`, tìm `omitted for conflict` |
+| Thêm `dependencyManagement`/BOM mà phiên bản không đổi | Khai báo trực tiếp vẫn ghi `<version>` | Lab J40; bỏ `<version>` hoặc đổi chính khai báo đó |
+| Build chạy được trên máy này, lỗi trên máy khác | Khác phiên bản tool, hoặc phạm vi phiên bản (`[1.0,)`), hoặc cache cục bộ | Dùng wrapper; tránh phạm vi phiên bản; build sạch trong CI |
+| Lớp có ở `compile` nhưng thiếu khi chạy trên server | Scope `provided` mà server không cung cấp | Kiểm scope |
+| Test tích hợp không chạy với `mvn test` | Test tích hợp gắn vào `failsafe` ở phase `verify` | `mvn verify` |
+| Build Maven quá chậm với nhiều module | Không dùng incremental/cache | Chạy song song (`-T`), extension build cache, hoặc cân nhắc Gradle |
 
-## Real-world Usage
+## 11. Tự giải thích theo Feynman
 
-### Bảo mật & quản trị dependency (cho cả 2)
-- **Dependency scanning** *(quét phụ thuộc — dò lỗ hổng bảo mật trong các thư viện)*: OWASP `dependency-check`, Snyk, GitHub Dependabot → phát hiện **CVE** *(Common Vulnerabilities and Exposures — mã định danh một lỗ hổng bảo mật đã công bố)* trong transitive deps (vd Log4Shell, gadget chain ở [[core/serialization.md]]). Liên hệ [[security/devsecops/devsecops_pipeline.md]] nếu có.
-- **Kiểm soát version**: Maven dùng dependency/BOM management và có thể thêm Maven Enforcer để cấm graph không hợp lệ; Maven core không cung cấp lockfile tương đương Gradle. Với Gradle, kích hoạt **dependency locking** *(khóa dependency — ghi lại version đã resolve)*, chạy build có `--write-locks`, rồi commit lockfile.
-- **Reproducible build**: cố định dependency và plugin (tránh range/`+`), commit wrapper, pin Java toolchain, kiểm soát nguồn sinh timestamp/random và xác minh checksum của artifact tải về.
+1. Kể ba việc của một build tool, và nói việc nào gây lỗi khó tìm nhất.
+2. `mvn package` chạy những phase nào? Vì sao không cần gọi `compile` trước?
+3. Lab J40: vì sao Maven chọn `util 1.0`, và vì sao lỗi chỉ hiện khi chạy?
+4. Vì sao profile `pinned` (thêm `dependencyManagement` = 2.0) không sửa được lỗi, còn profile `upgrade` thì sửa được?
+5. Gradle chọn phiên bản nào trong tình huống của lab J40, và cái giá của cách chọn đó là gì?
+6. **Dự đoán (chưa chạy trong lab):** bỏ hẳn `<version>` ở khai báo trực tiếp `util` trong `app` và giữ `dependencyManagement` đặt 2.0. Class path chứa bản nào, và `App` in ra gì?
+7. **Phát biểu sai:** "build thành công nghĩa là các thư viện tương thích với nhau". Sửa lại bằng kết quả của lab J40.
+8. **Đổi một dữ kiện:** `app` không khai báo `util` trực tiếp, nhưng có thêm một thư viện `lib-b` (độ sâu 1) phụ thuộc `util 1.0`, khai báo **trước** `lib-a`. Maven chọn bản nào?
 
-### CI/CD
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2 · câu 3 → §3 · câu 4 → §4 · câu 5 → §6 · câu 6 → §4 · câu 7 → §3, §4 · câu 8 → §3.
+
+??? note "Đáp án"
+    1. Lấy phụ thuộc (kể cả bắc cầu), chạy các bước theo thứ tự, chọn một phiên bản khi xung đột. Việc chọn phiên bản gây lỗi khó tìm nhất, vì nó im lặng và lỗi chỉ hiện lúc chạy.
+    2. Mọi phase từ `validate` tới `package`: `validate`, `compile`, `test`, `package` (cùng các phase phụ giữa chúng). Vòng đời là một dây chuyền: chọn trạm dừng thì các trạm trước luôn chạy.
+    3. `util 1.0` khai báo trực tiếp ở độ sâu 1, gần hơn `util 2.0` ở độ sâu 2 (qua `lib-a`), nên thắng ("nearest definition"). Build chỉ biên dịch code của `app`; `lib-a` đã biên dịch sẵn với 2.0, nên chỉ khi `lib-a` thật sự gọi `Text.title()` lúc chạy thì mới ném `NoSuchMethodError` (lab J40).
+    4. `dependencyManagement` chỉ áp cho phụ thuộc bắc cầu và khai báo không ghi phiên bản; khai báo trực tiếp ghi 1.0 vẫn thắng (lab J40: vẫn `util-1.0.jar`). Profile `upgrade` đổi chính khai báo trực tiếp thành 2.0 nên class path có `util-2.0.jar` và chạy đúng.
+    5. Bản cao nhất, `util 2.0`, theo tài liệu Gradle; `lib-a` chạy đúng. Cái giá: code của `app` viết cho 1.0 giờ chạy với 2.0 mà bạn không chủ động nâng; nếu 2.0 bỏ hoặc đổi method `app` dùng, lỗi chuyển sang phía `app`. (Lab chỉ chạy Maven.)
+    6. `util-2.0.jar`, và `App` in `Hello An`: khai báo không có phiên bản lấy phiên bản từ `dependencyManagement`. (Suy luận từ tài liệu Maven và kết quả của hai profile; lab chưa chạy biến thể này.)
+    7. Lab J40: build `app` thành công với `util 1.0`, nhưng `lib-a` cần method của 2.0 nên chạy thì `NoSuchMethodError`. Build chỉ kiểm code của bạn biên dịch được; nó không kiểm thư viện bắc cầu có tìm thấy mọi method nó cần trong bản được chọn. Chỉ có quy tắc như `dependencyConvergence` mới biến xung đột thành lỗi build.
+    8. `util 1.0`: cả hai đường đều ở độ sâu 2 (`app → lib-b → util 1.0` và `app → lib-a → util 2.0`), cùng độ sâu thì khai báo trước thắng, và `lib-b` đứng trước. (Theo quy tắc "first declaration wins" trong tài liệu Maven; lab chưa chạy biến thể này.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (độ sâu, thứ tự khai báo, có hay không `<version>`, Maven hay Gradle) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 12. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r24`):
+
 ```bash
-# CI Maven
-./mvnw -B clean verify       # Wrapper + batch mode (non-interactive)
-# CI Gradle
-./gradlew build              # Gradle khuyến nghị Daemon cả trên CI
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J40
 ```
-> Chỉ dùng `--no-daemon` khi runner/container ngắn hạn chạy một build hoặc chính sách tài nguyên yêu cầu; trên agent tái sử dụng, Daemon thường giúp build nhanh hơn. Có thể cache Maven local repository hoặc Gradle User Home giữa các CI run, nhưng cache key phải chứa thông tin đủ để tránh tái dùng dữ liệu không tương thích. Remote build cache của Gradle cần cấu hình riêng. Build fat JAR/layered JAR rồi đóng Docker image — liên hệ [[docker/production/cicd_integration.md]] nếu có.
 
-### Spring Boot
-- Maven: `spring-boot-maven-plugin` → `mvn spring-boot:run`, build executable jar / OCI image (`build-image`).
-- Gradle: plugin `org.springframework.boot` → `./gradlew bootRun`, `bootJar`, `bootBuildImage`.
+Thư mục `mediation/` có `util-1.0`, `util-2.0`, `lib-a` và `app`. Lab cài ba artifact đầu vào kho Maven cục bộ của container, rồi chạy `app` với cấu hình mặc định và các profile `pinned`, `upgrade`, `enforce`.
 
----
+Tự thử thêm (chưa chạy trong lab): câu 6 và câu 8, và dựng lại tình huống bằng Gradle để thấy "highest wins".
 
-## Ghi chú – Chủ đề tiếp theo
+!!! note "Java 11 khác gì"
+    Maven và Gradle không phụ thuộc phiên bản Java của ứng dụng, nhưng chính chúng cũng cần một JDK để chạy: Maven 3.9 chạy trên Java 8 trở lên; các bản Gradle mới cần Java 17 để chạy chính Gradle (vẫn build được ứng dụng Java 11 qua toolchain). Với dự án Java 11, đặt `maven.compiler.release` (hoặc toolchain của Gradle) là 11 để javac kiểm cả API: biên dịch bằng JDK 21 với `--release 11` sẽ báo lỗi nếu code dùng API chỉ có từ Java 12 trở đi.
 
-> Liên quan: [[modern/java_modules.md]] (JPMS – ranh giới module ở cấp ngôn ngữ; `api`/`implementation` ở cấp build), [[oop/encapsulation.md]] (đóng gói cấp module), [[core/serialization.md]] (CVE trong dependency), [[modern/graalvm_native.md]] (build native qua plugin), [[docker/production/cicd_integration.md]] (đóng gói image), [[security/devsecops/devsecops_pipeline.md]] (dependency scanning).
->
-> Đã hoàn thành 4 cụm bổ sung: Core language completeness, Serialization/JSON/Validation, HTTP & Spring Cloud, Spring features & Build tools.
+<span id="ghi-chu-chu-e-tiep-theo"></span>
+<span id="tai-lieu-chinh-thuc-e-kiem-tra-hanh-vi-theo-phien-ban"></span>
 
-### Tài liệu chính thức để kiểm tra hành vi theo phiên bản
+## 13. Học tiếp
 
-- [Maven dependency mechanism](https://maven.apache.org/guides/introduction/introduction-to-dependency-mechanism.html)
-- [Apache Maven Wrapper](https://maven.apache.org/tools/wrapper/)
-- [Gradle dependency graph resolution](https://docs.gradle.org/current/userguide/graph_resolution.html)
-- [Gradle dependency locking](https://docs.gradle.org/current/userguide/dependency_locking.html)
-- [Gradle Daemon](https://docs.gradle.org/current/userguide/gradle_daemon.html)
-
-*Cập nhật lần cuối: 2026-07-22*
+- [Errors](../core/errors.md): `NoSuchMethodError` và các lỗi liên kết khác.
+- [Java modules](../modern/java_modules.md): phụ thuộc khai báo ở cấp ngôn ngữ.
+- [Testing](../core/testing.md): surefire, failsafe và test tích hợp.

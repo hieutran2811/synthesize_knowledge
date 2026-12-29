@@ -1,0 +1,630 @@
+<h1 id="spring-boot-data-layer-deep-dive">Spring Boot Data Layer – Deep Dive</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">glossary</a> · Đọc trước: <a href="#doc-spring-aop">Spring AOP</a>, <span class="ext" title="Có trong repository: docs/java/data/jdbc.md">JDBC</span>, <span class="ext" title="Có trong repository: docs/java/data/jpa_hibernate.md">JPA/Hibernate</span> · Học tiếp: <span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span>, <a href="#doc-messaging">Spring Boot Messaging</a></p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người viết service có <code>@Transactional</code>, dùng Spring Data JPA và cache trong Spring Boot. Người mới đọc mục 1–4 theo thứ tự. Người đã đi làm đọc mục 4–5 (rollback và propagation), mục 7 (sự kiện sau commit), mục 9 (open-in-view) và mục 11 (cache).</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Đoán đúng một method <code>@Transactional</code> sẽ commit hay rollback khi có exception, kể cả khi exception bị bắt ở tầng trên.</li>
+<li>Tính được pool kết nối tối thiểu để REQUIRES_NEW không làm ứng dụng treo.</li>
+<li>Chọn cấu hình cache và open-in-view phù hợp, và biết cái giá của mặc định.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://docs.spring.io/spring-boot/4.2/reference/data/sql.html" target="_blank" rel="noopener">Spring Boot 4.2 – SQL databases</a>, <a href="https://docs.spring.io/spring-boot/4.2/reference/io/caching.html" target="_blank" rel="noopener">Caching</a>, <a href="https://docs.spring.io/spring-boot/4.2/how-to/data-access.html" target="_blank" rel="noopener">Data access how-to</a>, <a href="https://docs.spring.io/spring-boot/4.2/appendix/application-properties/index.html" target="_blank" rel="noopener">Application properties</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/data-access/transaction/declarative/rolling-back.html" target="_blank" rel="noopener">Spring Framework 7.1 – Rolling back</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/data-access/transaction/declarative/tx-propagation.html" target="_blank" rel="noopener">Transaction propagation</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/data-access/transaction/event.html" target="_blank" rel="noopener">Transaction-bound events</a>, <a href="https://docs.spring.io/spring-framework/docs/7.1.1/javadoc-api/org/springframework/transaction/support/TransactionSynchronization.html" target="_blank" rel="noopener"><code>TransactionSynchronization</code> javadoc</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/integration/cache/annotations.html" target="_blank" rel="noopener">Cache annotations</a>, <a href="https://github.com/brettwooldridge/HikariCP" target="_blank" rel="noopener">HikariCP</a>, <a href="https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing" target="_blank" rel="noopener">HikariCP – About pool sizing</a>. Số đo: lab B11, B12, B13 trong <span class="ext" title="Có trong repository: docs/springboot/labs/run_lab.py">run_lab.py</span> (project <code>labs/webapp</code>, H2 trong bộ nhớ), lần chạy <code>t12-lab-2026-12-28-r5</code>; lab B3 của bài <a href="#doc-spring-aop">Spring AOP</a>; lab J23–J28 của topic Java.</p>
+<hr />
+<h2 id="1-data-layer-gom-nhung-manh-nao">1. Data layer gồm những mảnh nào</h2>
+<p><span id="what-data-layer-la-gi"></span>
+<span id="why-vi-sao-can-thiet-ke-rieng"></span>
+<span id="components-cac-manh-ghep-chinh"></span>
+<span id="when-chon-cong-cu-nao"></span>
+<span id="muc-luc"></span></p>
+<p>Khi bạn thêm <code>spring-boot-starter-data-jpa</code> và một driver database, Spring Boot dựng một chuỗi bốn mảnh. Mỗi mảnh có mặc định riêng, và phần lớn sự cố production nằm ở chỗ nối giữa chúng:</p>
+<table>
+<thead>
+<tr>
+<th>Mảnh</th>
+<th>Spring Boot tạo</th>
+<th>Việc chính</th>
+<th>Mặc định đáng nhớ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DataSource</code></td>
+<td><code>HikariDataSource</code></td>
+<td>Giữ sẵn kết nối tới database, cho mượn và nhận lại</td>
+<td>10 kết nối, chờ tối đa 30 giây (mục 2)</td>
+</tr>
+<tr>
+<td>Transaction manager</td>
+<td><code>JpaTransactionManager</code></td>
+<td>Mở, commit, rollback; gắn kết nối vào thread hiện tại</td>
+<td>Rollback chỉ với unchecked exception (mục 4)</td>
+</tr>
+<tr>
+<td>JPA provider</td>
+<td>Hibernate (<code>EntityManagerFactory</code>)</td>
+<td>Ánh xạ object ↔ bảng, persistence context, dirty checking</td>
+<td>open-in-view bật (mục 9)</td>
+</tr>
+<tr>
+<td>Repository</td>
+<td>Spring Data JPA</td>
+<td>Sinh cài đặt từ interface</td>
+<td>Xem bài <span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span></td>
+</tr>
+</tbody>
+</table>
+<p>Chọn công cụ truy cập dữ liệu theo việc:</p>
+<table>
+<thead>
+<tr>
+<th>Việc</th>
+<th>Công cụ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CRUD trên đồ thị object, nghiệp vụ nhiều quy tắc</td>
+<td>JPA + Spring Data JPA</td>
+</tr>
+<tr>
+<td>Báo cáo, SQL phức tạp, cần kiểm soát từng câu</td>
+<td><code>JdbcClient</code>/<code>JdbcTemplate</code>, hoặc jOOQ</td>
+</tr>
+<tr>
+<td>Nạp hàng loạt lớn</td>
+<td>JDBC batch hoặc bulk copy (<span class="ext" title="Có trong repository: docs/java/data/jdbc.md">JDBC</span>)</td>
+</tr>
+<tr>
+<td>Ứng dụng reactive toàn bộ</td>
+<td>R2DBC (mục 14)</td>
+</tr>
+</tbody>
+</table>
+<p>Hai cách có thể dùng chung trong một ứng dụng và chung một transaction, vì cả hai lấy kết nối gắn trên thread từ cùng một <code>DataSource</code>.</p>
+<h2 id="2-pool-ket-noi-hikaricp">2. Pool kết nối HikariCP</h2>
+<p>Mở kết nối database tốn hàng chục mili giây (TCP, TLS, xác thực). Pool giữ sẵn một số kết nối mở và cho mượn. Lab B11 đọc cấu hình mà Spring Boot tạo:</p>
+<table>
+<thead>
+<tr>
+<th>Thuộc tính (<code>spring.datasource.hikari.*</code>)</th>
+<th>Mặc định (B11, r5)</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>maximum-pool-size</code></td>
+<td>10</td>
+<td>Số kết nối tối đa</td>
+</tr>
+<tr>
+<td><code>minimum-idle</code></td>
+<td>10</td>
+<td>Số kết nối nhàn rỗi giữ sẵn (bằng max: pool cố định)</td>
+</tr>
+<tr>
+<td><code>connection-timeout</code></td>
+<td>30000 ms</td>
+<td>Chờ mượn kết nối bao lâu trước khi báo lỗi</td>
+</tr>
+<tr>
+<td><code>idle-timeout</code></td>
+<td>600000 ms</td>
+<td>Đóng kết nối nhàn rỗi thừa sau 10 phút</td>
+</tr>
+<tr>
+<td><code>max-lifetime</code></td>
+<td>1800000 ms</td>
+<td>Thay kết nối sau 30 phút, kể cả khi đang tốt</td>
+</tr>
+<tr>
+<td><code>keepalive-time</code></td>
+<td>120000 ms</td>
+<td>Kiểm kết nối nhàn rỗi mỗi 2 phút</td>
+</tr>
+<tr>
+<td><code>leak-detection-threshold</code></td>
+<td>0 (tắt)</td>
+<td>Cảnh báo khi một kết nối bị mượn quá lâu</td>
+</tr>
+</tbody>
+</table>
+<p>Bao nhiêu kết nối là đủ? Wiki của HikariCP đưa điểm xuất phát <code>số kết nối ≈ số nhân CPU × 2 + số đĩa hiệu dụng</code> <strong>của máy database</strong>, rồi đo tải thật quanh con số đó. Nhiều kết nối hơn không làm database xử lý nhanh hơn: database chỉ có từng ấy nhân CPU, và thêm kết nối chỉ thêm tranh chấp. Đổi lại, nhớ phép nhân ở phía ứng dụng: 10 instance × 10 kết nối là 100 kết nối tới database, có thể vượt giới hạn của database.</p>
+<p>Pool 10 kết nối đứng sau 200 worker thread của Tomcat (bài <a href="#doc-web">Web</a>), hay hàng nghìn virtual thread, là chuyện bình thường, miễn là mỗi request chỉ giữ kết nối trong thời gian ngắn. Mục 5, 8 và 9 là ba cách làm request giữ kết nối lâu hơn bạn nghĩ.</p>
+<h2 id="3-transactional-lam-gi">3. <code>@Transactional</code> làm gì</h2>
+<p>Một method <code>@Transactional</code> được gọi qua proxy (bài <a href="#doc-spring-aop">Spring AOP</a>). Proxy nhờ transaction manager:</p>
+<ol>
+<li>Mượn một kết nối từ pool, tắt auto-commit, gắn kết nối (và <code>EntityManager</code>) vào thread hiện tại.</li>
+<li>Gọi method thật. Mọi repository và <code>JdbcTemplate</code> trên thread đó dùng chung kết nối đã gắn.</li>
+<li>Method trả về bình thường thì commit; ném exception thì xét quy tắc rollback (mục 4).</li>
+<li>Trả kết nối về pool.</li>
+</ol>
+<p>Vì đi qua proxy nên mọi giới hạn ở bài AOP áp dụng nguyên vẹn: gọi qua <code>this</code> không có transaction mới, method <code>final</code> không được bọc (lab B2, B3).</p>
+<h2 id="4-quy-tac-rollback">4. Quy tắc rollback</h2>
+<p>Lab B11 cho mỗi method lưu một dòng rồi ném exception, sau đó đếm xem dòng còn không:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Exception</th>
+<th>Dòng còn lại (B11, r5)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@Transactional</code></td>
+<td><code>IllegalStateException</code> (unchecked)</td>
+<td>0: rollback</td>
+</tr>
+<tr>
+<td><code>@Transactional</code></td>
+<td><code>Exception</code> tự định nghĩa (checked)</td>
+<td><strong>1: commit</strong></td>
+</tr>
+<tr>
+<td><code>@Transactional(rollbackFor = Exception.class)</code></td>
+<td>Cùng exception checked</td>
+<td>0: rollback</td>
+</tr>
+</tbody>
+</table>
+<p>Mặc định của Spring là <strong>chỉ rollback với <code>RuntimeException</code> và <code>Error</code></strong>. Lý do lịch sử: checked exception được coi là "kết quả nghiệp vụ dự kiến" mà người gọi xử lý được. Hệ quả thực tế: method khai báo <code>throws IOException</code>, ghi dữ liệu một nửa rồi lỗi I/O, vẫn commit nửa đó. Hoặc đặt <code>rollbackFor</code> cho rõ, hoặc dùng exception unchecked cho lỗi nghiệp vụ.</p>
+<p>Bắt exception trong method rồi không ném lại cũng là commit: proxy không thấy exception nào.</p>
+<p><strong>Exception bị bắt ở tầng trên vẫn rollback toàn bộ.</strong> Lab B11: method ngoài (<code>REQUIRED</code>) lưu một dòng, gọi method trong (<code>REQUIRED</code>, cùng transaction) và method trong ném exception, method ngoài bắt exception rồi chạy tiếp:</p>
+<table>
+<thead>
+<tr>
+<th>Ca</th>
+<th>Người gọi nhận</th>
+<th>Dòng của method ngoài</th>
+<th>Dòng của method trong</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Method trong <code>REQUIRED</code></td>
+<td><strong><code>UnexpectedRollbackException</code></strong> lúc commit</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Method trong <code>REQUIRES_NEW</code></td>
+<td>Thành công</td>
+<td>1</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Ở ca đầu, khi exception đi qua proxy của method trong, transaction chung bị đánh dấu "chỉ được rollback". Method ngoài bắt exception và tưởng mọi việc ổn, nhưng lúc commit, Spring thấy dấu đó, rollback hết, và ném <code>UnexpectedRollbackException</code> để báo rằng việc commit bạn yêu cầu đã không xảy ra.</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p><code>try { inner.save(); } catch (Exception e) { log.warn(...); }</code> <strong>không</strong> cô lập lỗi của <code>inner</code> khi hai method chung transaction. Muốn phần của <code>inner</code> lỗi mà phần ngoài vẫn commit, <code>inner</code> phải có transaction riêng (<code>REQUIRES_NEW</code>, xem cái giá ở mục 5), hoặc phải kiểm tra điều kiện trước để không cần ném exception.</p>
+</div>
+<h2 id="5-propagation-va-cai-gia-cua-requires_new">5. Propagation và cái giá của REQUIRES_NEW</h2>
+<p>Propagation quyết định method làm gì khi đã có, hoặc chưa có, transaction trên thread:</p>
+<table>
+<thead>
+<tr>
+<th>Propagation</th>
+<th>Đã có transaction</th>
+<th>Chưa có</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>REQUIRED</code> (mặc định)</td>
+<td>Tham gia</td>
+<td>Mở mới</td>
+</tr>
+<tr>
+<td><code>REQUIRES_NEW</code></td>
+<td><strong>Tạm treo transaction cũ, mở transaction mới với kết nối mới</strong></td>
+<td>Mở mới</td>
+</tr>
+<tr>
+<td><code>NESTED</code></td>
+<td>Savepoint trong transaction cũ. Với <code>JpaTransactionManager</code> phải bật <code>nestedTransactionAllowed</code> (mặc định <code>false</code>), và savepoint chỉ lùi dữ liệu trên kết nối JDBC, không lùi các entity JPA đang nhớ</td>
+<td>Mở mới</td>
+</tr>
+<tr>
+<td><code>SUPPORTS</code></td>
+<td>Tham gia</td>
+<td>Chạy không transaction</td>
+</tr>
+<tr>
+<td><code>MANDATORY</code></td>
+<td>Tham gia</td>
+<td>Ném exception</td>
+</tr>
+<tr>
+<td><code>NOT_SUPPORTED</code></td>
+<td>Tạm treo, chạy không transaction</td>
+<td>Chạy không transaction</td>
+</tr>
+<tr>
+<td><code>NEVER</code></td>
+<td>Ném exception</td>
+<td>Chạy không transaction</td>
+</tr>
+</tbody>
+</table>
+<p><code>REQUIRES_NEW</code> cần <strong>kết nối thứ hai</strong> trong khi kết nối thứ nhất vẫn bị giữ bởi transaction đang tạm treo. Lab B11 cho 2 luồng chạy cùng lúc, mỗi luồng giữ một transaction rồi gọi một method <code>REQUIRES_NEW</code>, <code>connection-timeout</code> đặt 1 giây:</p>
+<table>
+<thead>
+<tr>
+<th>Pool</th>
+<th>Kết quả (B11, r5)</th>
+<th>Thời gian</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2 kết nối</td>
+<td>Cả hai luồng lỗi <code>CannotCreateTransactionException</code> (gốc <code>SQLTransientConnectionException</code>)</td>
+<td>1007 ms</td>
+</tr>
+<tr>
+<td>3 kết nối</td>
+<td>Cả hai thành công</td>
+<td>34 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Với pool 2, mỗi luồng giữ một kết nối và chờ kết nối thứ hai mà không bao giờ có: một dạng deadlock, chỉ được giải khi hết <code>connection-timeout</code>. Với mặc định 30 giây, request treo 30 giây rồi lỗi. Wiki của HikariCP cho công thức tối thiểu để không bao giờ kẹt:</p>
+<pre class="highlight"><code>pool tối thiểu = Tn × (Cm − 1) + 1
+Tn: số thread tối đa cùng dùng database, Cm: số kết nối tối đa một thread giữ cùng lúc</code></pre>
+<p>Lab khớp công thức: Tn = 2, Cm = 2 cho ra 3. Với 200 worker thread của Tomcat và một tầng <code>REQUIRES_NEW</code>, con số là 201, xa hơn mặc định 10. Thực tế thì giới hạn số thread được vào đoạn code đó, hoặc tránh <code>REQUIRES_NEW</code> trên đường xử lý request chính (ví dụ ghi audit sau commit, mục 7).</p>
+<h2 id="6-isolation-va-readonly">6. Isolation và <code>readOnly</code></h2>
+<p><code>@Transactional(isolation = ...)</code> mặc định là <code>DEFAULT</code>, tức mức của database (thường là READ COMMITTED; SQL Server và PostgreSQL đều vậy). Chỉ đổi khi bạn hiểu hiện tượng nào cần chặn; bài <span class="ext" title="Có trong repository: docs/sqlserver/fundamentals/transactions.md">SQL Server: transaction</span> giải thích các mức và cái giá.</p>
+<p><code>readOnly = true</code> là một <strong>gợi ý</strong>, mỗi tầng hiểu theo cách riêng. Với JPA, Spring báo cho Hibernate không flush, nên thay đổi trên entity bị bỏ qua thay vì ghi xuống. Lab J27 của topic Java đo: sửa entity trong transaction <code>readOnly</code> không ghi gì (<span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span>). Nhờ vậy Hibernate bỏ được bước so sánh snapshot, và một số driver hay <code>DataSource</code> định tuyến có thể gửi truy vấn sang bản sao chỉ đọc.</p>
+<h2 id="7-su-kien-sau-commit-transactionaleventlistener">7. Sự kiện sau commit: <code>@TransactionalEventListener</code></h2>
+<p>Bài toán: sau khi đơn hàng được lưu, gửi email hoặc ghi audit, nhưng chỉ khi đơn thực sự commit. <code>@TransactionalEventListener</code> (mặc định pha <code>AFTER_COMMIT</code>) giữ sự kiện lại và chỉ gọi listener sau khi transaction commit. Lab B11:</p>
+<table>
+<thead>
+<tr>
+<th>Tình huống</th>
+<th>Kết quả (B11, r5)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Method phát sự kiện rồi ném exception (rollback)</td>
+<td>Listener <strong>không</strong> được gọi</td>
+</tr>
+<tr>
+<td>Method phát sự kiện và commit</td>
+<td>Listener được gọi 1 lần</td>
+</tr>
+<tr>
+<td>Listener gọi <code>repository.save(audit)</code>, không có annotation transaction</td>
+<td>Listener thấy "có transaction đang hoạt động", <strong>nhưng dòng audit không được lưu</strong> (0 dòng)</td>
+</tr>
+<tr>
+<td>Listener có <code>@Transactional(propagation = REQUIRES_NEW)</code></td>
+<td>Dòng audit được lưu (1 dòng)</td>
+</tr>
+<tr>
+<td>Listener có <code>@Transactional</code> (REQUIRED)</td>
+<td>Ứng dụng <strong>không khởi động</strong>: <code>@TransactionalEventListener method must not be annotated with @Transactional unless when declared as REQUIRES_NEW or NOT_SUPPORTED</code></td>
+</tr>
+</tbody>
+</table>
+<p>Hàng thứ ba là bẫy nguy hiểm nhất, vì không có lỗi nào. Javadoc của <code>TransactionSynchronization.afterCommit</code> giải thích: lúc này transaction <strong>đã commit xong</strong>, nhưng tài nguyên của nó vẫn còn gắn trên thread. Code truy cập dữ liệu sẽ "tham gia" vào transaction cũ, và sẽ không có lần commit nào nữa. Câu lưu nằm trong persistence context rồi biến mất. Javadoc khuyên dùng <code>REQUIRES_NEW</code> cho mọi thao tác transaction trong giai đoạn này, và Spring 6.1+ chặn ngay lúc khởi động cách khai báo <code>REQUIRED</code>.</p>
+<p>Hai giới hạn còn lại của cách này: listener chạy <strong>sau</strong> commit, nên nếu ứng dụng chết giữa chừng thì sự kiện mất; và listener mặc định chạy đồng bộ trên thread của request. Cần độ tin cậy (gửi message ra Kafka, gọi hệ thống khác) thì dùng mẫu outbox: ghi sự kiện vào bảng trong <strong>cùng</strong> transaction, rồi một tiến trình khác gửi đi (<span class="ext" title="Có trong repository: docs/java/core/messaging.md">Messaging</span>).</p>
+<h2 id="8-transaction-dai-va-loi-goi-ra-ngoai">8. Transaction dài và lời gọi ra ngoài</h2>
+<p>Mỗi transaction giữ một kết nối từ lúc bắt đầu tới lúc kết thúc. Gọi HTTP sang dịch vụ khác, gửi email, hay chờ người dùng <strong>bên trong</strong> transaction nghĩa là giữ kết nối (và có thể cả khóa dòng) trong suốt thời gian chờ. Với pool 10, mười request như vậy là đủ để mọi request khác phải chờ.</p>
+<p>Cách làm: đọc dữ liệu cần thiết trong một transaction ngắn, gọi ra ngoài <strong>không</strong> trong transaction, rồi ghi kết quả trong một transaction ngắn khác. Nếu cần nhất quán giữa database và hệ thống ngoài, dùng outbox (mục 7) hoặc thiết kế bù trừ (saga), không kéo dài transaction database.</p>
+<h2 id="9-open-in-view-mac-inh-giu-ket-noi-suot-request">9. Open-in-view: mặc định giữ kết nối suốt request</h2>
+<p>Spring Boot bật <code>spring.jpa.open-in-view=true</code> theo mặc định. Nó mở một <code>EntityManager</code> từ đầu tới cuối mỗi request web, để controller và tầng hiển thị đọc được quan hệ lazy sau khi transaction của service đã xong. Lab B13 đo cái giá của sự tiện lợi đó:</p>
+<table>
+<thead>
+<tr>
+<th>Đo</th>
+<th>open-in-view bật (mặc định)</th>
+<th><code>open-in-view=false</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Controller không có <code>@Transactional</code>, đọc <code>author.books.size()</code> (lazy)</td>
+<td>200, <code>books=2</code></td>
+<td>500 (lab chỉ ghi mã trạng thái; nguyên nhân là lần đọc lazy sau khi persistence context đã đóng, tức <code>LazyInitializationException</code>, suy ra từ cơ chế, không bắt tên exception)</td>
+</tr>
+<tr>
+<td>8 request đồng thời, mỗi request 1 truy vấn nhanh rồi 400 ms việc khác</td>
+<td><strong>8 kết nối bị mượn cùng lúc</strong></td>
+<td>0 kết nối bị mượn trong lúc chờ</td>
+</tr>
+<tr>
+<td>Log lúc khởi động</td>
+<td>WARN: <code>spring.jpa.open-in-view is enabled by default...</code></td>
+<td>Không có</td>
+</tr>
+</tbody>
+</table>
+<p>Hàng thứ hai là lý do nên tắt. Với open-in-view, kết nối bị giữ từ truy vấn đầu tiên cho tới khi response được ghi xong, kể cả 400 ms không đụng database. Mười request chậm như vậy là hết pool mặc định. Spring Boot biết điều này nên in cảnh báo mỗi lần khởi động cho tới khi bạn đặt giá trị tường minh.</p>
+<p>Tắt open-in-view thì phải lấy đủ dữ liệu trong service: trả DTO, dùng <code>join fetch</code> hoặc <code>@EntityGraph</code> cho đúng quan hệ cần. Lỗi <code>LazyInitializationException</code> xuất hiện ngay khi thử, thay vì một vấn đề hiệu năng âm thầm ở production.</p>
+<h2 id="10-hieu-nang-truy-van-jpa-n1-projection-truy-van-ong">10. Hiệu năng truy vấn JPA: N+1, projection, truy vấn động</h2>
+<p><span id="1-jpa-n1-problem-solutions"></span>
+<span id="11-reproduce-n1"></span>
+<span id="12-solution-1-join-fetch-jpql"></span>
+<span id="13-solution-2-entitygraph"></span>
+<span id="14-solution-3-batch-fetching-hibernate"></span>
+<span id="15-solution-4-fetchfetchmodesubselect"></span>
+<span id="16-hibernate-statistics-diagnose"></span>
+<span id="2-projections"></span>
+<span id="21-interface-projection-closed"></span>
+<span id="22-interface-projection-open-dynamic-spel"></span>
+<span id="23-dto-projection-class-based"></span>
+<span id="24-dynamic-projection"></span>
+<span id="25-native-query-projection"></span>
+<span id="3-specifications-querydsl"></span>
+<span id="31-specification-pattern-composable-dynamic-queries"></span>
+<span id="32-querydsl-more-powerful-compile-time-safe"></span></p>
+<p>Phần này đã được viết và đo kỹ trong topic Java (lab J12 dùng Hibernate 6.6.59 trên SQL Server; lab J28 dùng Spring Boot 4.2.1 và Hibernate 7.4.18). Đọc ở đó thay vì lặp lại ở đây:</p>
+<table>
+<thead>
+<tr>
+<th>Chủ đề</th>
+<th>Số đo chính</th>
+<th>Đọc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>N+1 và cách sửa (<code>join fetch</code>, <code>@EntityGraph</code>, batch fetch)</td>
+<td>100 đơn hàng: lazy 101 câu SQL, <code>join fetch</code> 1 câu, batch fetch 25 là 5 câu (lab J12)</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/jpa_hibernate.md">JPA/Hibernate §4</span></td>
+</tr>
+<tr>
+<td><code>save()</code> gọi <code>persist</code> hay <code>merge</code></td>
+<td>Id tự gán: 200 câu SQL cho 100 dòng (lab J28)</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §4</span></td>
+</tr>
+<tr>
+<td>Phân trang <code>Page</code>, <code>Slice</code>, keyset</td>
+<td>Trang cuối: 19,7 / 10,6 / 1,3 ms (lab J28)</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §5</span></td>
+</tr>
+<tr>
+<td>Projection (interface, DTO, động)</td>
+<td>Chỉ lấy cột cần</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §6</span></td>
+</tr>
+<tr>
+<td>Truy vấn động: Specification</td>
+<td>—</td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA §10</span></td>
+</tr>
+</tbody>
+</table>
+<p>Bật thống kê Hibernate (<code>spring.jpa.properties.hibernate.generate_statistics=true</code>) trong test để đếm số câu SQL của một request; đó là cách rẻ nhất để bắt N+1 trước khi lên production.</p>
+<h2 id="11-cache-mac-inh-cua-spring-boot-va-cac-bay">11. Cache: mặc định của Spring Boot và các bẫy</h2>
+<p><span id="4-spring-cache-deep-dive"></span>
+<span id="41-basic-setup"></span>
+<span id="42-cache-annotations"></span>
+<span id="43-redis-cache-configuration-ttl-per-cache"></span>
+<span id="44-multi-level-cache-l1-caffeine-l2-redis"></span>
+<span id="45-cache-key-generation"></span>
+<span id="46-cache-serialization-null-safety"></span></p>
+<p>Spring có một lớp trừu tượng cho cache: đặt <code>@Cacheable("prices")</code> lên method, proxy kiểm cache trước khi gọi method thật, lần sau cùng tham số thì trả giá trị đã lưu. Khóa mặc định tạo từ tham số (<code>SimpleKey</code>). Nhà cung cấp thật (bộ nhớ, Caffeine, Redis) nằm sau interface <code>CacheManager</code>.</p>
+<p>Lab B12 đo với cấu hình Spring Boot chọn khi chỉ có <code>spring-boot-starter-cache</code> và <code>@EnableCaching</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Đo</th>
+<th>Kết quả (B12, r5)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CacheManager</code> Boot chọn</td>
+<td><code>ConcurrentMapCacheManager</code>, mỗi cache là một <code>ConcurrentHashMap</code></td>
+</tr>
+<tr>
+<td>Gọi <code>price(id)</code> với 100.000 id khác nhau</td>
+<td>Cache giữ <strong>100.000</strong> mục: không giới hạn kích thước, không hết hạn</td>
+</tr>
+<tr>
+<td>Gọi hai lần qua proxy / qua <code>this</code></td>
+<td>Method thật chạy 1 lần / <strong>2 lần</strong></td>
+</tr>
+<tr>
+<td>Method trả <code>null</code>, gọi hai lần</td>
+<td>Chạy 1 lần: <strong><code>null</code> được cache</strong>. Thêm <code>unless = "#result == null"</code> thì chạy 2 lần</td>
+</tr>
+<tr>
+<td>Người gọi sửa <code>List</code> nhận từ cache</td>
+<td>Lần gọi sau nhận <strong>chính object đã bị sửa</strong></td>
+</tr>
+<tr>
+<td><code>userName(7)</code> và <code>userAge(7)</code> cùng cache <code>"users"</code></td>
+<td>Lần thứ hai ném <strong><code>ClassCastException</code></strong>: hai method dùng chung khóa <code>7</code></td>
+</tr>
+<tr>
+<td><code>@CacheEvict</code> trên method ném exception</td>
+<td>Không xóa (method thật không chạy lại sau đó). Với <code>beforeInvocation = true</code> thì xóa</td>
+</tr>
+<tr>
+<td>Không có <code>@EnableCaching</code></td>
+<td>Không có proxy, không có <code>CacheManager</code>, method chạy mỗi lần</td>
+</tr>
+</tbody>
+</table>
+<p>Đọc bảng theo từng hệ quả:</p>
+<ul>
+<li><strong>Mặc định không dùng được cho production.</strong> Cache không giới hạn sẽ lớn mãi theo số khóa khác nhau tới khi hết heap, và dữ liệu không bao giờ hết hạn. Thêm Caffeine vào classpath thì Spring Boot chọn Caffeine; đặt <code>spring.cache.caffeine.spec=maximumSize=10000,expireAfterWrite=10m</code>. Chạy nhiều instance cần dữ liệu thống nhất thì dùng Redis, đặt <code>spring.cache.redis.time-to-live</code> (mặc định không bao giờ hết hạn).</li>
+<li><strong>Cache trong bộ nhớ trả về chính object.</strong> Người gọi sửa nó là sửa cho mọi người gọi sau. Trả object bất biến (<code>record</code>, <code>List.copyOf</code>). Redis thì không có vấn đề này vì mỗi lần đọc là một bản giải tuần tự hóa mới, nhưng đổi lại tốn chi phí tuần tự hóa và class phải tương thích qua các lần deploy.</li>
+<li><strong>Tên cache là không gian khóa.</strong> Hai method khác nhau dùng chung tên cache và cùng tham số sẽ ghi đè lên nhau. Mỗi method một tên cache, hoặc đặt <code>key</code> tường minh.</li>
+<li><strong>Self-invocation</strong> giống <code>@Transactional</code>: gọi qua <code>this</code> không qua cache.</li>
+<li><strong>Xóa cache khi cập nhật thất bại</strong>: mặc định chỉ xóa sau khi method thành công, nên dữ liệu cũ vẫn trong cache; thường đó là điều bạn muốn, vì database cũng chưa đổi.</li>
+</ul>
+<p>Cache hai tầng (Caffeine cục bộ trước Redis) giảm độ trễ nhưng thêm bài toán làm mất hiệu lực bản cục bộ trên mọi instance; chỉ dùng khi đã đo được Redis là chỗ nghẽn.</p>
+<h2 id="12-nhieu-datasource-va-tach-ocghi">12. Nhiều DataSource và tách đọc/ghi</h2>
+<p><span id="5-multiple-datasources"></span>
+<span id="51-two-datasources-configuration"></span>
+<span id="52-routing-datasource-readwrite-splitting"></span></p>
+<p>Khi bạn tự khai báo một bean <code>DataSource</code>, auto-configuration của Spring Boot lùi lại (lab B6 của bài <a href="#doc-core">Spring Boot Core</a>). Với hai database, bạn khai báo cả hai, đánh dấu một cái <code>@Primary</code> (cái mà JPA và các bean không chỉ định sẽ dùng), và với mỗi database cần JPA riêng thì khai báo <code>EntityManagerFactory</code> và transaction manager riêng, kèm <code>@EnableJpaRepositories</code> trỏ đúng package. Transaction không tự trải qua hai database; mỗi <code>@Transactional</code> chỉ thuộc về một transaction manager (chỉ định bằng <code>transactionManager = "..."</code>).</p>
+<p>Tách đọc/ghi sang bản sao: <code>AbstractRoutingDataSource</code> chọn <code>DataSource</code> thật theo một khóa (ví dụ transaction có <code>readOnly</code> hay không). Bọc nó trong <code>LazyConnectionDataSourceProxy</code> để việc chọn diễn ra ở câu SQL đầu tiên, khi cờ <code>readOnly</code> đã được đặt, chứ không phải lúc transaction mở. Nhớ độ trễ sao chép: đọc từ bản sao ngay sau khi ghi có thể chưa thấy dữ liệu mới. Lab chưa đo mục này; nội dung theo tài liệu Spring Boot và Spring Framework.</p>
+<h2 id="13-migration-schema-flyway-va-liquibase">13. Migration schema: Flyway và Liquibase</h2>
+<p><span id="6-flyway-liquibase"></span>
+<span id="61-flyway"></span>
+<span id="62-liquibase"></span></p>
+<p>Thêm Flyway hoặc Liquibase vào classpath, Spring Boot chạy migration lúc khởi động, trước khi JPA dùng database. Khi có công cụ migration, <code>spring.jpa.hibernate.ddl-auto</code> mặc định là <code>none</code>; chỉ với database nhúng và không có công cụ migration thì mặc định mới là <code>create-drop</code> (theo tài liệu thuộc tính của Spring Boot). Không dùng <code>ddl-auto=update</code> ở production: Hibernate không xóa cột, không đổi kiểu an toàn, và không có lịch sử thay đổi.</p>
+<p>Ba quy tắc khi deploy không dừng dịch vụ: thay đổi theo kiểu <strong>mở rộng rồi thu hẹp</strong> (thêm cột mới, ghi cả hai, chuyển đọc, rồi mới xóa cột cũ ở một lần deploy sau) vì bản cũ và bản mới chạy song song trong lúc deploy; không sửa file migration đã chạy; và migration dài (thêm index trên bảng lớn) nên chạy riêng, ngoài lúc khởi động ứng dụng, vì nhiều instance cùng khởi động sẽ chờ nhau qua khóa của công cụ migration.</p>
+<h2 id="14-r2dbc-truy-cap-du-lieu-reactive">14. R2DBC: truy cập dữ liệu reactive</h2>
+<p><span id="7-r2dbc-reactive-data"></span>
+<span id="71-setup"></span>
+<span id="72-entity-repository"></span>
+<span id="73-r2dbcentitytemplate-complex-queries"></span>
+<span id="74-reactive-transaction"></span>
+<span id="75-handling-relations-in-r2dbc"></span></p>
+<p>R2DBC là driver non-blocking cho database quan hệ, đi cùng WebFlux. Nó không phải JPA: không có lazy loading, không có persistence context, không tự ánh xạ quan hệ; bạn tự viết truy vấn và tự ghép dữ liệu liên quan. Transaction dùng <code>@Transactional</code> trên method trả <code>Mono</code>/<code>Flux</code> hoặc <code>TransactionalOperator</code>, và chạy theo context reactive chứ không theo thread. Chỉ chọn R2DBC khi cả ứng dụng đã reactive (bài <span class="ext" title="Có trong repository: docs/java/core/reactive.md">Reactive</span>); với Spring MVC, JDBC cộng virtual thread đơn giản hơn nhiều.</p>
+<h2 id="15-vi-sao-thiet-ke-nhu-vay">15. Vì sao thiết kế như vậy</h2>
+<p><span id="compare-trade-offs"></span></p>
+<table>
+<thead>
+<tr>
+<th>Thiết kế</th>
+<th>Vì sao</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Transaction gắn vào thread</td>
+<td>Mọi repository trên thread tự dùng chung kết nối, không phải truyền tham số</td>
+<td>Không sang thread khác; <code>@Async</code> có transaction riêng</td>
+</tr>
+<tr>
+<td>Chỉ rollback với unchecked exception</td>
+<td>Checked exception được coi là kết quả nghiệp vụ dự kiến</td>
+<td>Lỗi I/O khai báo <code>throws</code> vẫn commit phần đã ghi</td>
+</tr>
+<tr>
+<td>Lỗi ở method con đánh dấu cả transaction</td>
+<td>Không commit một nửa đơn vị công việc</td>
+<td>Bắt exception ở tầng trên không cứu được (mục 4)</td>
+</tr>
+<tr>
+<td>REQUIRES_NEW dùng kết nối mới</td>
+<td>Transaction con độc lập thật sự</td>
+<td>Cần pool lớn hơn; dễ kẹt (mục 5)</td>
+</tr>
+<tr>
+<td>Open-in-view bật mặc định</td>
+<td>Người mới không gặp <code>LazyInitializationException</code></td>
+<td>Mỗi request giữ một kết nối tới hết (mục 9)</td>
+</tr>
+<tr>
+<td>Cache mặc định là <code>ConcurrentHashMap</code></td>
+<td>Chạy ngay không cần thư viện</td>
+<td>Không giới hạn, không hết hạn (mục 11)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="16-bang-chan-oan">16. Bảng chẩn đoán</h2>
+<p><span id="production-checklist"></span>
+<span id="bang-quyet-inh-nhanh"></span></p>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nghi phạm</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SQLTransientConnectionException ... request timed out after 30000ms</code></td>
+<td>Pool cạn: transaction dài, open-in-view, REQUIRES_NEW lồng, hoặc rò kết nối</td>
+<td>Metric <code>hikaricp.connections.pending</code> và <code>.active</code>; bật <code>leak-detection-threshold</code> tạm thời</td>
+</tr>
+<tr>
+<td>Ứng dụng treo đúng 30 giây rồi lỗi dưới tải</td>
+<td>REQUIRES_NEW với pool nhỏ (mục 5)</td>
+<td>Thread dump: thread chờ trong <code>HikariPool.getConnection</code> khi đang giữ transaction</td>
+</tr>
+<tr>
+<td><code>UnexpectedRollbackException</code></td>
+<td>Method con chung transaction ném exception, tầng trên bắt</td>
+<td>Tìm <code>catch</code> quanh lời gọi service có <code>@Transactional</code></td>
+</tr>
+<tr>
+<td>Dữ liệu ghi một nửa vẫn commit</td>
+<td>Exception checked, hoặc exception bị nuốt</td>
+<td><code>rollbackFor</code>; tìm <code>catch</code> không ném lại</td>
+</tr>
+<tr>
+<td>Ghi trong listener sau commit không thấy trong database</td>
+<td><code>@TransactionalEventListener</code> thiếu <code>REQUIRES_NEW</code></td>
+<td>Thêm <code>@Transactional(propagation = REQUIRES_NEW)</code></td>
+</tr>
+<tr>
+<td><code>LazyInitializationException</code> sau khi tắt open-in-view</td>
+<td>Controller đọc quan hệ lazy</td>
+<td>Trả DTO, <code>join fetch</code> trong service</td>
+</tr>
+<tr>
+<td>Heap tăng dần, nhiều <code>ConcurrentHashMap</code> lớn</td>
+<td>Cache mặc định không giới hạn</td>
+<td>Heap dump; chuyển sang Caffeine có <code>maximumSize</code></td>
+</tr>
+<tr>
+<td><code>ClassCastException</code> từ method <code>@Cacheable</code></td>
+<td>Hai method chung tên cache và khóa</td>
+<td>Tách tên cache</td>
+</tr>
+<tr>
+<td>Dữ liệu cache "tự đổi"</td>
+<td>Người gọi sửa object lấy từ cache trong bộ nhớ</td>
+<td>Trả object bất biến</td>
+</tr>
+</tbody>
+</table>
+<p>Checklist trước khi lên production: đặt <code>spring.jpa.open-in-view=false</code>; kích thước pool tính theo số thread và độ sâu REQUIRES_NEW; <code>connection-timeout</code> ngắn hơn timeout của request; cache có giới hạn và thời hạn; có test đếm số câu SQL cho các endpoint chính; migration bằng Flyway hoặc Liquibase, không <code>ddl-auto</code>.</p>
+<h2 id="17-tu-kiem-tra-kieu-feynman">17. Tự kiểm tra kiểu Feynman</h2>
+<ol>
+<li>Giải thích bằng lời thường vì sao method <code>@Transactional</code> ném <code>IOException</code> vẫn commit dữ liệu đã ghi.</li>
+<li>Method ngoài bắt exception của method trong (cùng transaction) rồi chạy tiếp. Vì sao người gọi vẫn nhận exception, và dữ liệu nào còn lại?</li>
+<li>Ứng dụng có tối đa 50 thread cùng dùng database, mỗi thread giữ tối đa 2 kết nối cùng lúc do REQUIRES_NEW. Pool tối thiểu bao nhiêu để không bao giờ kẹt?</li>
+<li>Vì sao open-in-view làm pool cạn nhanh hơn, dù số câu SQL không đổi?</li>
+<li>Kể ba lý do cache mặc định của Spring Boot không nên dùng ở production.</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> lab B11, ca pool, nhưng hai luồng gọi method <code>REQUIRES_NEW</code> <strong>không</strong> từ bên trong transaction nào. Với pool 2 kết nối, kết quả thế nào?</li>
+<li><strong>Phát biểu sai:</strong> "Listener <code>@TransactionalEventListener</code> chạy sau commit nên mọi thứ nó ghi đều được lưu." Sửa lại cho đúng.</li>
+<li><strong>Đổi một dữ kiện (chưa chạy trong lab):</strong> lab B12 dùng Redis làm cache thay cho <code>ConcurrentMapCacheManager</code>. Ca "người gọi sửa <code>List</code> từ cache" cho kết quả gì?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1, 2 → mục 4; câu 3, 6 → mục 5; câu 4 → mục 9; câu 5, 8 → mục 11; câu 7 → mục 7.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Spring chỉ rollback mặc định với <code>RuntimeException</code> và <code>Error</code>; <code>IOException</code> là checked exception, được coi là kết quả dự kiến mà người gọi xử lý. Lab B11: method ném exception checked giữ lại 1 dòng; thêm <code>rollbackFor = Exception.class</code> thì 0 dòng. (Đã đo.)</li>
+<li>Exception đi qua proxy của method trong đánh dấu transaction chung là "chỉ được rollback". Method ngoài bắt exception nhưng lúc commit Spring thấy dấu đó, rollback tất cả, và ném <code>UnexpectedRollbackException</code>. Lab B11: cả dòng của method ngoài lẫn method trong đều là 0. (Đã đo.)</li>
+<li>Theo công thức của HikariCP: 50 × (2 − 1) + 1 = 51 kết nối. (Tính theo công thức; lab kiểm công thức ở quy mô Tn = 2, Cm = 2.)</li>
+<li>Open-in-view giữ kết nối từ truy vấn đầu tiên tới khi response ghi xong, kể cả thời gian không dùng database. Lab B13: 8 request, mỗi request một truy vấn nhanh rồi 400 ms việc khác, giữ 8 kết nối cùng lúc; tắt open-in-view thì 0. (Đã đo.)</li>
+<li>Không giới hạn kích thước (lab B12: 100.000 mục cho 100.000 khóa), không hết hạn, và trả về chính object nên người gọi sửa được dữ liệu trong cache. Ngoài ra không chia sẻ giữa các instance. (Ba ý đầu đã đo; ý cuối là tính chất của cache trong bộ nhớ.)</li>
+<li>Suy luận, chưa đo: cả hai thành công. Không có transaction ngoài nên không luồng nào giữ kết nối trong lúc chờ kết nối thứ hai; mỗi luồng chỉ cần một kết nối, pool 2 là đủ. (Suy luận từ công thức với Cm = 1.)</li>
+<li>Lúc <code>AFTER_COMMIT</code>, transaction đã commit nhưng tài nguyên còn gắn trên thread; code ghi dữ liệu "tham gia" transaction đã xong và không có commit nào nữa. Lab B11: listener thấy có transaction đang hoạt động nhưng dòng audit không được lưu; thêm <code>REQUIRES_NEW</code> thì lưu được. (Đã đo.)</li>
+<li>Suy luận, chưa đo: lần gọi sau nhận <code>List</code> chỉ có <code>"a"</code>, không có phần người gọi thêm vào. Redis lưu bản tuần tự hóa, mỗi lần đọc giải tuần tự hóa thành object mới, nên sửa object đã nhận không ảnh hưởng tới cache. (Suy luận từ cách Redis lưu dữ liệu.)</li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 2, 6 hoặc 7, hãy vẽ dòng thời gian của một request: lúc nào mượn kết nối, lúc nào commit, lúc nào trả kết nối, và code của bạn chạy ở điểm nào trên dòng đó.</p>
+<h2 id="18-thu-tren-may">18. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-&lt;ngày&gt;-r1 --only B11,B12,B13</code></pre>
+<p>Kết quả chính (r5): exception checked commit 1 dòng; bắt lỗi của method con <code>REQUIRED</code> cho <code>UnexpectedRollbackException</code> và mất cả hai dòng; pool 2 với REQUIRES_NEW lỗi sau 1007 ms, pool 3 xong trong 34 ms; ghi trong listener sau commit mất nếu thiếu <code>REQUIRES_NEW</code>; cache mặc định giữ 100.000 mục; open-in-view giữ 8 kết nối cho 8 request chậm. Thử thêm: câu 6 ở mục 17.</p>
+<div class="admonition note">
+<p class="admonition-title">Boot 2.7 / 3.x khác gì</p>
+<ul>
+<li><strong>Boot 2.7:</strong> <code>javax.persistence</code>, Hibernate 5.6; <code>spring.jpa.open-in-view</code> cũng bật mặc định kèm cảnh báo; Spring 5.3 cho phép <code>@Transactional</code> (REQUIRED) trên <code>@TransactionalEventListener</code> mà không báo lỗi, nên bẫy ghi mất ở mục 7 xảy ra im lặng.</li>
+<li><strong>Boot 3.0–3.5:</strong> <code>jakarta.persistence</code>, Hibernate 6.x; từ Spring 6.1 (Boot 3.2), khai báo <code>@Transactional</code> REQUIRED trên listener bị chặn lúc khởi động. <code>JdbcClient</code> có từ Spring 6.1.</li>
+<li><strong>Boot 4 (Spring 7, Hibernate 7.x):</strong> module auto-configuration tách riêng (<code>spring-boot-jdbc</code>, <code>spring-boot-hibernate</code>, <code>spring-boot-data-jpa</code>...); HikariCP 7.x. Các mặc định trong bài (pool 10, timeout 30 giây, open-in-view bật, cache <code>ConcurrentMapCacheManager</code>) đo trên 4.2.1.</li>
+</ul>
+</div>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<ul>
+<li><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span>: repository, phân trang, dirty checking, có số đo.</li>
+<li><span class="ext" title="Có trong repository: docs/java/data/jpa_hibernate.md">JPA/Hibernate</span>: persistence context, N+1, khóa.</li>
+<li><a href="#doc-messaging">Spring Boot Messaging</a>: gửi message sau khi ghi dữ liệu.</li>
+</ul>

@@ -1,0 +1,357 @@
+<h1 id="jit-compiler-jvm-performance-deep-dive">JIT Compiler &amp; JVM Performance (Deep Dive)</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-runtime-data-areas">Runtime Data Areas</a> · Học tiếp: <a href="#doc-gc">GC</a>, <a href="#doc-performance-tuning">Performance tuning</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người thấy ứng dụng Java "chậm lúc đầu rồi nhanh dần", hoặc đọc micro-benchmark tự viết ra kết quả vô lý, và muốn hiểu JVM biến bytecode thành mã máy ra sao.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Kể các cấp độ biên dịch của HotSpot (0 tới 4) và khi nào một method lên cấp.</li>
+<li>Giải thích hai tối ưu có tác động lớn nhất: inlining và escape analysis, kèm số đo.</li>
+<li>Tránh ba lỗi kinh điển khi đo hiệu năng Java: không warmup, code bị loại bỏ, đo lẫn lần biên dịch.</li>
+</ol>
+<p>Số đo lấy từ lab <strong>J4</strong> (Temurin 21.0.13.1+2, container 2 CPU / 2 GB); ngưỡng lấy từ <code>-XX:+PrintFlagsFinal</code> và mã nguồn tag <a href="https://github.com/openjdk/jdk21u/tree/jdk-21.0.13+9" target="_blank" rel="noopener"><code>jdk-21.0.13+9</code></a>.</p>
+<p><span id="what-jit-compiler-la-gi"></span></p>
+<h2 id="1-vi-sao-can-jit">1. Vì sao cần JIT</h2>
+<p>JVM bắt đầu bằng cách <strong>thông dịch</strong> bytecode: đọc từng lệnh và làm theo. Đơn giản, khởi động ngay, nhưng chậm. <strong>JIT</strong> (just-in-time compiler) quan sát method nào chạy nhiều, rồi biên dịch riêng những method đó sang mã máy, dựa trên những gì đã thấy lúc chạy (kiểu thật của object, nhánh nào hay đi).</p>
+<p>Ý chính: JIT <strong>đánh cược</strong> dựa trên quan sát. Ví dụ chỉ thấy một kiểu cài đặt của interface, nó biên dịch như thể chỉ có kiểu đó. Nếu sau đó giả định sai, mã máy bị bỏ và method quay về thông dịch (deoptimization, §4).</p>
+<p><span id="how-tiered-compilation-java-7"></span>
+<span id="how-thresholds"></span></p>
+<h2 id="2-nam-cap-o-va-uong-i-thuong-gap">2. Năm cấp độ và đường đi thường gặp</h2>
+<p>Mã nguồn HotSpot (<a href="https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/hotspot/share/compiler/compilationPolicy.hpp" target="_blank" rel="noopener">compilationPolicy.hpp</a>) định nghĩa:</p>
+<table>
+<thead>
+<tr>
+<th>Cấp</th>
+<th>Ai biên dịch</th>
+<th>Đặc điểm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Interpreter</td>
+<td>Thông dịch, có đếm số lần gọi</td>
+</tr>
+<tr>
+<td>1</td>
+<td>C1</td>
+<td>Tối ưu đầy đủ của C1, không thu profile (method tầm thường)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>C1</td>
+<td>Chỉ đếm lời gọi và vòng lặp</td>
+</tr>
+<tr>
+<td>3</td>
+<td>C1</td>
+<td>Thu profile đầy đủ: kiểu thật, nhánh</td>
+</tr>
+<tr>
+<td>4</td>
+<td>C2</td>
+<td>Tối ưu mạnh dựa trên profile</td>
+</tr>
+</tbody>
+</table>
+<p>Đường thường gặp: <strong>0 → 3 → 4</strong>. Method được gọi quá <code>Tier3InvocationThreshold = 200</code> lần (hoặc gọi ít hơn nhưng có vòng lặp nhiều) thì lên cấp 3; quá <code>Tier4InvocationThreshold = 5000</code> lần ở cấp 3 thì lên C2. Các giá trị khác (đếm vòng lặp, ngưỡng tối thiểu) xem bằng <code>-XX:+PrintFlagsFinal</code> (các cờ <code>-XX</code> được mô tả ở <a href="https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html" target="_blank" rel="noopener">trang man của <code>java</code></a>); lab J0 (run r7) ghi <code>Tier3BackEdgeThreshold = 60000</code>, <code>Tier4BackEdgeThreshold = 40000</code>. Ngưỡng thực tế còn co giãn theo độ bận của hàng đợi biên dịch.</p>
+<p><strong>Lab J4,</strong> <code>-XX:+PrintCompilation</code> cho method nóng <code>JitLab::hot</code>:</p>
+<pre class="highlight"><code class="language-text">  81       3       JitLab::hot (17 bytes)                       ← C1, cấp 3
+  84       4       JitLab::hot (17 bytes)                       ← C2, cấp 4
+  81       3       JitLab::hot (17 bytes)   made not entrant    ← bản cấp 3 bị bỏ, từ giờ dùng bản C2</code></pre>
+<p>Container 2 CPU có <code>CICompilerCount = 2</code> thread biên dịch, 4 CPU có 3 (lab J0). Biên dịch chạy ở thread nền, song song với ứng dụng: trên máy ít CPU, giai đoạn warmup tranh CPU với chính ứng dụng.</p>
+<p><span id="6-on-stack-replacement-osr"></span></p>
+<p><strong>On-stack replacement (OSR):</strong> một method chỉ gọi một lần nhưng có vòng lặp chạy hàng triệu vòng (như <code>main</code>) vẫn được biên dịch: JIT thay mã đang chạy <strong>ngay giữa vòng lặp</strong>. Trong <code>PrintCompilation</code>, dòng OSR có dấu <code>%</code>.</p>
+<p><span id="warmup-time"></span></p>
+<p><strong>Warmup:</strong> vì vậy vài chục giây đầu sau khi khởi động, ứng dụng chậm hơn hẳn. Lab J4: vòng đo đầu tiên (10 triệu lời gọi) còn cấp phát 450.792 byte vì method chưa lên C2; từ vòng thứ hai trở đi là 0.</p>
+<p><span id="how-jit-optimizations"></span>
+<span id="1-method-inlining-quan-trong-nhat"></span></p>
+<h2 id="3-hai-toi-uu-quan-trong-nhat">3. Hai tối ưu quan trọng nhất</h2>
+<h3 id="31-inlining-chep-than-method-vao-cho-goi">3.1 Inlining: chép thân method vào chỗ gọi</h3>
+<p>Gọi method tốn chi phí (đẩy frame, nhảy), và quan trọng hơn: nó là bức tường che tầm nhìn của bộ tối ưu. <strong>Inlining</strong> chép thân method được gọi vào chỗ gọi, nhờ đó mọi tối ưu khác thấy được cả hai phía.</p>
+<p>Ngưỡng mặc định (lab J0, run r7, JDK 21): method dưới <strong>35 byte</strong> bytecode được inline ngay (<code>MaxInlineSize</code>); method nóng được inline tới <strong>325 byte</strong> (<code>FreqInlineSize</code>); tối đa <strong>15</strong> tầng lồng nhau (<code>MaxInlineLevel</code>).</p>
+<p><span id="small-methods-de-inline"></span>
+<span id="giu-monomorphic-call-sites"></span>
+<span id="7-devirtualization"></span></p>
+<p><strong>Devirtualization:</strong> <code>list.size()</code> với <code>List</code> là interface. Nếu profile chỉ thấy <code>ArrayList</code> ở chỗ gọi này (<em>monomorphic</em>), C2 inline thẳng <code>ArrayList.size()</code> kèm một phép kiểm tra kiểu rẻ. Hai kiểu (<em>bimorphic</em>) vẫn inline được; nhiều hơn (<em>megamorphic</em>) thì quay về gọi ảo. Đây là lý do getter nhỏ và setter gần như miễn phí, và lý do một chỗ gọi nhận quá nhiều kiểu khác nhau có thể chậm đi bất ngờ.</p>
+<p><span id="2-escape-analysis"></span></p>
+<h3 id="32-escape-analysis-object-khong-thoat-thi-khong-can-cap-phat">3.2 Escape analysis: object không thoát thì không cần cấp phát</h3>
+<p>Nếu C2 chứng minh một object <strong>không thoát</strong> khỏi method (không được trả về, không gán vào field, không truyền cho code không inline được), nó có thể bỏ việc cấp phát và giữ các field trong thanh ghi (<em>scalar replacement</em>).</p>
+<p><strong>Lab J4:</strong> <code>hot(i)</code> tạo <code>new Point(i, i + 1)</code> rồi chỉ đọc hai field. Mỗi vòng đo gồm 10 triệu lời gọi:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Byte cấp phát mỗi vòng (sau warmup)</th>
+<th>Thời gian mỗi vòng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mặc định (<code>DoEscapeAnalysis = true</code>)</td>
+<td><strong>0</strong></td>
+<td>3–4 ms</td>
+</tr>
+<tr>
+<td><code>-XX:-DoEscapeAnalysis</code></td>
+<td><strong>240.000.000</strong> (24 byte × 10 triệu)</td>
+<td>21–29 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Object không bao giờ được tạo ra, nên GC không có gì để dọn. Đổi lại, tối ưu này mong manh: chỉ cần object được đưa vào một collection hay một field, nó thoát, và cấp phát quay lại.</p>
+<p><span id="3-loop-optimizations"></span>
+<span id="4-constant-folding-propagation"></span>
+<span id="5-dead-code-elimination"></span></p>
+<h3 id="33-cac-toi-uu-khac">3.3 Các tối ưu khác</h3>
+<table>
+<thead>
+<tr>
+<th>Tối ưu</th>
+<th>Ý tưởng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gộp hằng số (constant folding)</td>
+<td><code>x * 60 * 60</code> thành <code>x * 3600</code> lúc biên dịch</td>
+</tr>
+<tr>
+<td>Loại code chết</td>
+<td>Kết quả không ai dùng thì không tính</td>
+</tr>
+<tr>
+<td>Tối ưu vòng lặp</td>
+<td>Đưa phép tính không đổi ra ngoài vòng, bỏ kiểm tra biên mảng khi chứng minh được</td>
+</tr>
+<tr>
+<td>Khóa: loại bỏ, gộp</td>
+<td>Lock trên object không thoát thì bỏ; nhiều lock liên tiếp trên cùng object thì gộp</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong> "đưa phép tính không đổi ra ngoài vòng" chính là lý do lab J2 thấy một thread đọc biến không <code>volatile</code> <strong>không bao giờ</strong> thấy giá trị mới: C2 được phép đọc biến một lần rồi lặp mãi (<a href="#doc-memory-model--3-volatile-u-cho-co-khong-u-cho-em">Java Memory Model §3</a>).</p>
+<p><span id="how-deoptimization"></span></p>
+<h2 id="4-deoptimization-khi-cuoc-sai">4. Deoptimization: khi cược sai</h2>
+<p>Mã C2 dựa trên giả định ("chỉ có <code>ArrayList</code>", "nhánh này chưa bao giờ đi"). Khi giả định sai, JVM <strong>bỏ</strong> mã đó (<code>made not entrant</code> trong log), quay về thông dịch hoặc C1, rồi biên dịch lại với profile mới. Một lần thì không sao; lặp đi lặp lại (nạp class mới làm hỏng giả định, chỗ gọi đổi kiểu theo giai đoạn) thì CPU tốn cho biên dịch. Theo dõi bằng <code>-XX:+PrintCompilation</code> hoặc sự kiện <code>jdk.Deoptimization</code> của JFR.</p>
+<p><span id="3-code-cache-exhaustion-warning"></span></p>
+<p><strong>Code cache đầy:</strong> mã máy nằm trong code cache, ngoài heap (<code>ReservedCodeCacheSize</code> = 240 MB, <code>SegmentedCodeCache = true</code>, lab). Khi đầy, JVM ghi cảnh báo <em>"CodeCache is full. Compiler has been disabled"</em>, các method mới phải chạy thông dịch, và ứng dụng chậm hẳn. Hiếm gặp, chủ yếu với ứng dụng rất lớn hoặc sinh code liên tục.</p>
+<p><span id="when-hieu-jit-e-viet-code-hieu-qua-hon"></span>
+<span id="2-jmh-microbenchmark-ung-cach"></span></p>
+<h2 id="5-o-hieu-nang-java-cho-ung">5. Đo hiệu năng Java cho đúng</h2>
+<p>Ba cái bẫy, đều do JIT:</p>
+<table>
+<thead>
+<tr>
+<th>Bẫy</th>
+<th>Chuyện gì xảy ra</th>
+<th>Cách tránh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không warmup</td>
+<td>Đo lúc method còn thông dịch hoặc ở C1</td>
+<td>Chạy vài vòng bỏ đi trước khi đo (lab J4 bỏ vòng đầu)</td>
+</tr>
+<tr>
+<td>Code chết</td>
+<td>Kết quả không dùng tới, C2 bỏ luôn phép tính, thời gian gần 0</td>
+<td>Dùng kết quả (cộng dồn rồi in ra, như <code>sum</code> trong J4); JMH có <code>Blackhole</code></td>
+</tr>
+<tr>
+<td>Đo lẫn biên dịch, GC</td>
+<td>Một vòng chậm bất thường vì JIT hay GC chen vào</td>
+<td>Lặp nhiều vòng, nhìn trung vị; in <code>-Xlog:gc</code> và <code>PrintCompilation</code> kèm theo</td>
+</tr>
+</tbody>
+</table>
+<p>Cho benchmark nghiêm túc, dùng <strong>JMH</strong>: nó lo warmup, fork JVM riêng, chống code chết. Các lab trong topic này không dùng JMH, nên con số thời gian của chúng chỉ đọc như tỉ lệ; con số đếm (byte cấp phát, số lần) mới đáng tin.</p>
+<p><span id="how-jvm-profiling-tools"></span>
+<span id="java-flight-recorder-jfr"></span>
+<span id="async-profiler"></span>
+<span id="jvm-diagnostic-flags"></span></p>
+<h2 id="6-cong-cu-nhin-vao-jit-va-cpu">6. Công cụ nhìn vào JIT và CPU</h2>
+<table>
+<thead>
+<tr>
+<th>Công cụ</th>
+<th>Dùng khi</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-XX:+PrintCompilation</code></td>
+<td>Xem method nào được biên dịch, cấp mấy, có deopt không</td>
+<td>Có sẵn, rẻ</td>
+</tr>
+<tr>
+<td><strong>JFR</strong> (<code>-XX:StartFlightRecording</code>)</td>
+<td>Profile CPU, cấp phát, lock, GC trong production</td>
+<td>Có sẵn trong JDK, overhead thấp, mở bằng JDK Mission Control (<a href="https://docs.oracle.com/en/java/javase/21/jfapi/" target="_blank" rel="noopener">JFR API</a>)</td>
+</tr>
+<tr>
+<td>async-profiler</td>
+<td>Flame graph CPU và cấp phát chính xác, kể cả code native</td>
+<td>Công cụ ngoài, cần quyền perf trên Linux</td>
+</tr>
+<tr>
+<td><code>jcmd &lt;pid&gt; Compiler.codecache</code></td>
+<td>Tình trạng code cache</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><span id="components-graalvm"></span>
+<span id="compare-interpreter-vs-jit-vs-aot"></span></p>
+<h2 id="7-thong-dich-jit-va-aot">7. Thông dịch, JIT và AOT</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Thông dịch</th>
+<th>JIT (HotSpot)</th>
+<th>AOT (GraalVM native image)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Khởi động</td>
+<td>Nhanh</td>
+<td>Nhanh, nhưng chậm trong lúc warmup</td>
+<td>Rất nhanh, không warmup</td>
+</tr>
+<tr>
+<td>Hiệu năng ổn định</td>
+<td>Chậm</td>
+<td>Cao nhất, nhờ profile thật</td>
+<td>Thường thấp hơn JIT đỉnh, trừ khi có profile</td>
+</tr>
+<tr>
+<td>Bộ nhớ</td>
+<td>Thấp</td>
+<td>Cần thêm code cache, thread biên dịch</td>
+<td>Thấp</td>
+</tr>
+<tr>
+<td>Hạn chế</td>
+<td>—</td>
+<td>—</td>
+<td>Reflection, proxy, class sinh lúc chạy phải khai báo trước</td>
+</tr>
+</tbody>
+</table>
+<p>AOT hợp với CLI và serverless (khởi động là chính). Dịch vụ chạy lâu thường được lợi từ JIT. Chi tiết ở <span class="ext" title="Có trong repository: docs/java/modern/graalvm_native.md">GraalVM native</span>.</p>
+<h2 id="8-vi-sao-thiet-ke-nhu-vay">8. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do được công bố</th>
+<th>Suy luận của tác giả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hai trình biên dịch, nhiều cấp</td>
+<td>Mã nguồn compilationPolicy: C1 nhanh để có mã máy sớm, cấp 3 thu profile cho C2</td>
+<td>Có cả khởi động nhanh lẫn hiệu năng đỉnh, đổi lại phức tạp và tốn CPU lúc warmup</td>
+</tr>
+<tr>
+<td>Tối ưu dựa trên quan sát, có deopt</td>
+<td>Mô tả cấp 4: "C2 with full profile guided optimization"</td>
+<td>Tối ưu mạnh hơn trình biên dịch tĩnh được, vì biết kiểu thật lúc chạy</td>
+</tr>
+<tr>
+<td>Escape analysis</td>
+<td>Cờ <code>DoEscapeAnalysis</code> bật mặc định</td>
+<td>Bù cho việc Java bắt mọi object nằm trên heap</td>
+</tr>
+</tbody>
+</table>
+<p><span id="trade-offs"></span></p>
+<h2 id="9-trade-off">9. Trade-off</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Được</th>
+<th>Mất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Để mặc định (tiered)</td>
+<td>Khởi động và hiệu năng đỉnh đều tốt</td>
+<td>Warmup tốn CPU</td>
+</tr>
+<tr>
+<td><code>-XX:TieredStopAtLevel=1</code> (chỉ C1)</td>
+<td>Khởi động nhanh, ít CPU, ít bộ nhớ (hợp tool, test)</td>
+<td>Mất hiệu năng đỉnh của C2</td>
+</tr>
+<tr>
+<td>GraalVM native image</td>
+<td>Khởi động tức thì, bộ nhớ thấp</td>
+<td>Build lâu, hạn chế reflection, hiệu năng đỉnh thường thấp hơn</td>
+</tr>
+<tr>
+<td>Gom logic vào method khổng lồ</td>
+<td>—</td>
+<td>Vượt ngưỡng inline (325 byte), mất tối ưu</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world-usage-production"></span>
+<span id="1-jvm-tuning-cho-low-latency"></span></p>
+<h2 id="10-trong-production">10. Trong production</h2>
+<ul>
+<li><strong>Warmup trước khi nhận tải:</strong> gửi request mẫu trước khi đưa instance vào load balancer, hoặc tăng tải từ từ. Readiness probe báo sẵn sàng ngay khi port mở là để instance lạnh nhận tải đầy đủ.</li>
+<li><strong>Đừng đặt CPU limit quá thấp:</strong> 1 CPU nghĩa là thread biên dịch tranh CPU với request trong suốt warmup (lab J0: <code>CICompilerCount = 2</code> ngay cả khi chỉ có 1 CPU).</li>
+<li><strong>Profile bằng JFR trước khi "tối ưu":</strong> hầu hết method không đáng tối ưu; phần nóng thường ở I/O, khóa và cấp phát.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Java 11 khác gì</p>
+<p>Cơ chế tiered, C1, C2, các cấp 0–4 giống nhau. Java 11 còn có trình biên dịch thử nghiệm Graal JIT (<code>-XX:+UseJVMCICompiler</code>) và AOT thử nghiệm <code>jaotc</code>; cả hai đã bị gỡ khỏi OpenJDK từ JDK 17 (<a href="https://openjdk.org/jeps/410" target="_blank" rel="noopener">JEP 410</a>). Với code thông thường, khác biệt hiệu năng giữa C2 của 11 và 21 nhỏ hơn khác biệt do GC và virtual thread.</p>
+</div>
+<h2 id="11-tu-giai-thich-theo-feynman">11. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Một API chậm trong 30 giây đầu sau mỗi lần deploy rồi bình thường. Giải thích bằng các cấp biên dịch, và nêu hai cách giảm.</li>
+<li>Benchmark tự viết đo một hàm tính toán ra 0,3 ns mỗi lần. Chuyện gì có thể đã xảy ra?</li>
+<li>Vì sao lab J4 với <code>-XX:-DoEscapeAnalysis</code> cấp phát đúng 240 MB cho 10 triệu lời gọi?</li>
+<li>Đồng nghiệp gộp năm method nhỏ thành một method 600 byte "cho đỡ tốn lời gọi". Có nhanh hơn không?</li>
+<li>Log có cảnh báo "CodeCache is full. Compiler has been disabled". Hậu quả và hướng xử lý?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §2 · câu 2 → §5 · câu 3 → §3.2 · câu 4 → §3.1 · câu 5 → §4.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Lúc đầu method chạy thông dịch, rồi lên C1 cấp 3 (thu profile, chậm hơn mã cuối), rồi mới lên C2. Hai cách: warmup bằng request mẫu trước khi nhận tải thật; đảm bảo đủ CPU để thread biên dịch không tranh với request. (Các cách nâng cao hơn: CDS cho ứng dụng để nạp class nhanh, hoặc AOT.)</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Kết quả hàm không được dùng nên C2 loại bỏ luôn phép tính (code chết), hoặc giá trị đầu vào là hằng số nên phép tính được gộp lúc biên dịch. Dùng kết quả (cộng dồn và in ra), cho đầu vào thay đổi, và tốt nhất dùng JMH với <code>Blackhole</code>.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Không có escape analysis, mỗi <code>new Point(x, y)</code> thực sự cấp phát một object 24 byte (header 12 + hai <code>int</code> 8 + đệm 4, xem <a href="#doc-runtime-data-areas--52-mot-object-ton-bao-nhieu-byte">Runtime Data Areas §5.2</a>). 10 triệu × 24 = 240.000.000 byte.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Thường là <strong>chậm hơn</strong>. Method nhỏ vốn được inline miễn phí (dưới 35 byte luôn inline, method nóng tới 325 byte). Method 600 byte vượt ngưỡng nên không được inline vào chỗ gọi, các tối ưu xuyên method mất đi. Viết method nhỏ, rõ ràng; để JIT gộp.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Code cache (240 MB mặc định) đã đầy nên JIT ngừng biên dịch method mới: chúng chạy thông dịch, CPU tăng, độ trễ tăng. Kiểm bằng <code>jcmd &lt;pid&gt; Compiler.codecache</code>; nếu ứng dụng thật sự lớn thì tăng <code>-XX:ReservedCodeCacheSize</code>, còn nếu code cache đầy dần theo thời gian thì tìm nguồn sinh code liên tục (class động, deopt lặp lại).</p>
+</details>
+<h2 id="12-thu-tren-may-cua-ban">12. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only J4
+java -XX:+PrintCompilation -cp . YourMain | grep YourClass</code></pre>
+<h2 id="13-hoc-tiep">13. Học tiếp</h2>
+<ul>
+<li><a href="#doc-gc">GC</a>: object không bị escape analysis loại bỏ sẽ được dọn thế nào.</li>
+<li><a href="#doc-memory-model">Java Memory Model</a>: vì sao tối ưu của JIT làm thay đổi những gì thread khác nhìn thấy.</li>
+<li><a href="#doc-performance-tuning">Performance tuning</a>: quy trình đo và tối ưu ở mức ứng dụng.</li>
+</ul>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>

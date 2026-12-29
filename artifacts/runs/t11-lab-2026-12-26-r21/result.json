@@ -1,0 +1,113 @@
+{
+ "environment": {
+  "date": "2026-12-26T01:29:52+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "java_version": {
+   "eclipse-temurin:21-jdk": [
+    "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+   ],
+   "eclipse-temurin:11-jdk": [
+    "openjdk version \"11.0.33.1\" 2026-11-17",
+    "OpenJDK Runtime Environment Temurin-11.0.33.1+1 (build 11.0.33.1+1)",
+    "OpenJDK 64-Bit Server VM Temurin-11.0.33.1+1 (build 11.0.33.1+1, mixed mode, sharing)"
+   ],
+   "maven:3.9-eclipse-temurin-21": [
+    "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode, sharing)"
+   ]
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J30": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -v <repo>/docs/java/labs/compile_fail:/cf:ro -v <repo>/docs/java/labs/iface_evolution:/ie:ro eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c /tmp/o /tmp/i && cd /ie && javac -d /tmp/i v1/Plugin.java impl/OldPlugin.java && javac -cp /tmp/i -d /tmp/i v2/Plugin.java app/App.java && java -cp /tmp/i App; echo @@main; cd /lab && javac -nowarn -d /tmp/c InheritLab.java && java -cp /tmp/c InheritLab && echo @@compile && cd /cf && echo '@@DefaultDiamond.java'; javac -d /tmp/o DefaultDiamond.java 2>&1; echo \"@@exit=$?\" ; echo '@@WeakerAccess.java'; javac -d /tmp/o WeakerAccess.java 2>&1; echo \"@@exit=$?\" ; echo '@@OverrideTypo.java'; javac -d /tmp/o OverrideTypo.java 2>&1; echo \"@@exit=$?\"",
+    "exit": 0,
+    "stdout": "evolve|name=old|describe=old (default describe)\nevolve|version=AbstractMethodError\n@@main\ncounting|subclass_added=6|subclass_size=3|composition_added=3|composition_size=3\nstack|pop_order_after_add_at_0=2,1,99\nproperties|get=30|getProperty=null\nliskov|rectangle_area=20|square_area=16\ndefaults|class_method_wins=Base.method\n@@compile\n@@DefaultDiamond.java\nDefaultDiamond.java:4: error: types A and B are incompatible;\nclass DefaultDiamond implements A, B { }\n^\n  class DefaultDiamond inherits unrelated defaults for hi() from types A and B\n1 error\n@@exit=1\n@@WeakerAccess.java\nWeakerAccess.java:3: error: name() in WeakerAccess cannot override name() in Base\nclass WeakerAccess extends Base { @Override protected String name() { return \"sub\"; } }\n                                                             ^\n  attempting to assign weaker access privileges; was public\n1 error\n@@exit=1\n@@OverrideTypo.java\nOverrideTypo.java:5: error: method does not override or implement a method from a supertype\n    @Override public boolean equals(OverrideTypo other) { return other != null && other.cents == cents; }\n    ^\n1 error\n@@exit=1\n",
+    "stderr": ""
+   },
+   "interface_evolution": {
+    "name": "old",
+    "describe": "old (default describe)",
+    "version": "AbstractMethodError"
+   },
+   "counting": {
+    "subclass_added": 6,
+    "subclass_size": 3,
+    "composition_added": 3,
+    "composition_size": 3
+   },
+   "stack": {
+    "pop_order_after_add_at_0": "2,1,99"
+   },
+   "properties": {
+    "get": 30,
+    "getProperty": "null"
+   },
+   "liskov": {
+    "rectangle_area": 20,
+    "square_area": 16
+   },
+   "defaults": {
+    "class_method_wins": "Base.method"
+   },
+   "compile_cases": {
+    "DefaultDiamond.java": {
+     "output": [
+      "DefaultDiamond.java:4: error: types A and B are incompatible;",
+      "class DefaultDiamond implements A, B { }",
+      "^",
+      "  class DefaultDiamond inherits unrelated defaults for hi() from types A and B",
+      "1 error"
+     ],
+     "exit": 1
+    },
+    "WeakerAccess.java": {
+     "output": [
+      "WeakerAccess.java:3: error: name() in WeakerAccess cannot override name() in Base",
+      "class WeakerAccess extends Base { @Override protected String name() { return \"sub\"; } }",
+      "                                                             ^",
+      "  attempting to assign weaker access privileges; was public",
+      "1 error"
+     ],
+     "exit": 1
+    },
+    "OverrideTypo.java": {
+     "output": [
+      "OverrideTypo.java:5: error: method does not override or implement a method from a supertype",
+      "    @Override public boolean equals(OverrideTypo other) { return other != null && other.cents == cents; }",
+      "    ^",
+      "1 error"
+     ],
+     "exit": 1
+    }
+   },
+   "checks": {
+    "subclass_double_counts_addAll": true,
+    "composition_counts_correctly": true,
+    "stack_inherits_vector_insert": true,
+    "properties_put_non_string_invisible_to_getProperty": true,
+    "square_breaks_rectangle_expectation": true,
+    "class_method_wins_over_default": true,
+    "old_implementation_gets_new_default_method": true,
+    "old_implementation_throws_AbstractMethodError_for_new_abstract_method": true,
+    "DefaultDiamond.java_rejected_with_expected_error": true,
+    "WeakerAccess.java_rejected_with_expected_error": true,
+    "OverrideTypo.java_rejected_with_expected_error": true
+   },
+   "claim": "A subclass depends on its superclass's self-use; composition does not; javac enforces default-method and override rules"
+  }
+ }
+}

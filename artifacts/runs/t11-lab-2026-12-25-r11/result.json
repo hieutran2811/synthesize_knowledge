@@ -1,0 +1,186 @@
+{
+ "environment": {
+  "date": "2026-12-25T09:53:01+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "eclipse-temurin@sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339"
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J24": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c IoLab && echo @@direct && java -Xmx64m -cp /tmp/c IoLab direct",
+    "exit": 0,
+    "stdout": "read|round=0|bytes=4194304|unbuffered_read_byte_ms=752|buffered_read_byte_ms=49|read_8k_array_ms=8|readAllBytes_ms=9|same=true\nread|round=1|bytes=4194304|unbuffered_read_byte_ms=757|buffered_read_byte_ms=44|read_8k_array_ms=1|readAllBytes_ms=4|same=true\nread|round=2|bytes=4194304|unbuffered_read_byte_ms=757|buffered_read_byte_ms=44|read_8k_array_ms=1|readAllBytes_ms=2|same=true\nwrite|round=0|bytes=1000000|unbuffered_write_byte_ms=592|buffered_write_byte_ms=18\nwrite|round=1|bytes=1000000|unbuffered_write_byte_ms=594|buffered_write_byte_ms=11\nunflushed|written_chars=100|file_size_before_close=0|file_size_after_close=100\nfd_leak|calls=500|open_right_after_loop_without_close=26|open_after_gc=0|added_with_try_with_resources=0\nserial_filter|first=Date|second=rejected|message=filter status: REJECTED\n@@direct\ndirect|max_heap_mb=64\ndirect|allocated_mb=64|error=Cannot reserve 16777216 bytes of direct buffer memory (allocated: 67108864, limit: 67108864)\n",
+    "stderr": ""
+   },
+   "read": [
+    {
+     "round": 0,
+     "bytes": 4194304,
+     "unbuffered_read_byte_ms": 752,
+     "buffered_read_byte_ms": 49,
+     "read_8k_array_ms": 8,
+     "readAllBytes_ms": 9,
+     "same": "true"
+    },
+    {
+     "round": 1,
+     "bytes": 4194304,
+     "unbuffered_read_byte_ms": 757,
+     "buffered_read_byte_ms": 44,
+     "read_8k_array_ms": 1,
+     "readAllBytes_ms": 4,
+     "same": "true"
+    },
+    {
+     "round": 2,
+     "bytes": 4194304,
+     "unbuffered_read_byte_ms": 757,
+     "buffered_read_byte_ms": 44,
+     "read_8k_array_ms": 1,
+     "readAllBytes_ms": 2,
+     "same": "true"
+    }
+   ],
+   "write": [
+    {
+     "round": 0,
+     "bytes": 1000000,
+     "unbuffered_write_byte_ms": 592,
+     "buffered_write_byte_ms": 18
+    },
+    {
+     "round": 1,
+     "bytes": 1000000,
+     "unbuffered_write_byte_ms": 594,
+     "buffered_write_byte_ms": 11
+    }
+   ],
+   "unflushed": {
+    "written_chars": 100,
+    "file_size_before_close": 0,
+    "file_size_after_close": 100
+   },
+   "fd_leak": {
+    "calls": 500,
+    "open_right_after_loop_without_close": 26,
+    "open_after_gc": 0,
+    "added_with_try_with_resources": 0
+   },
+   "serial_filter": {
+    "first": "Date",
+    "second": "rejected",
+    "message": "filter status: REJECTED"
+   },
+   "direct": [
+    {
+     "max_heap_mb": 64
+    },
+    {
+     "allocated_mb": 64,
+     "error": "Cannot reserve 16777216 bytes of direct buffer memory (allocated: 67108864, limit: 67108864)"
+    }
+   ],
+   "fd_limit": {
+    "command": "docker run --rm --cpus=2 --memory=2g --ulimit nofile=128:128 -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c IoLab.java && java -cp /tmp/c IoLab fdlimit; java -cp /tmp/c IoLab fdlimit-close",
+    "exit": 0,
+    "cases": {
+     "leak": {
+      "close": "false",
+      "completed_calls": 122,
+      "error": "FileSystemException:<file>: Too many open files"
+     },
+     "close": {
+      "close": "true",
+      "completed_calls": 2000,
+      "error": "none"
+     }
+    },
+    "stderr": ""
+   },
+   "charset": {
+    "jdk21_default": {
+     "exit": 0,
+     "java": 21,
+     "lc_all": "en_US.UTF-8",
+     "lang": "en_US.UTF-8",
+     "default_charset": "UTF-8",
+     "file_encoding": "UTF-8",
+     "sun_jnu_encoding": "UTF-8",
+     "bytes_written": 14,
+     "read_back_as_utf8_equals": "true",
+     "default_round_trip_equals": "true",
+     "vietnamese_file_name": "created",
+     "stderr": ""
+    },
+    "jdk21_C": {
+     "exit": 0,
+     "java": 21,
+     "lc_all": "C",
+     "lang": "C",
+     "default_charset": "UTF-8",
+     "file_encoding": "UTF-8",
+     "sun_jnu_encoding": "ANSI_X3.4-1968",
+     "bytes_written": 14,
+     "read_back_as_utf8_equals": "true",
+     "default_round_trip_equals": "true",
+     "vietnamese_file_name": "InvalidPathException",
+     "stderr": ""
+    },
+    "jdk11_default": {
+     "exit": 0,
+     "java": 11,
+     "lc_all": "en_US.UTF-8",
+     "lang": "en_US.UTF-8",
+     "default_charset": "UTF-8",
+     "file_encoding": "UTF-8",
+     "sun_jnu_encoding": "UTF-8",
+     "bytes_written": 14,
+     "read_back_as_utf8_equals": "true",
+     "default_round_trip_equals": "true",
+     "vietnamese_file_name": "created",
+     "stderr": ""
+    },
+    "jdk11_C": {
+     "exit": 0,
+     "java": 11,
+     "lc_all": "C",
+     "lang": "C",
+     "default_charset": "US-ASCII",
+     "file_encoding": "ANSI_X3.4-1968",
+     "sun_jnu_encoding": "ANSI_X3.4-1968",
+     "bytes_written": 10,
+     "read_back_as_utf8_equals": "false",
+     "default_round_trip_equals": "false",
+     "vietnamese_file_name": "InvalidPathException",
+     "stderr": ""
+    }
+   },
+   "checks": {
+    "unbuffered_single_byte_read_at_least_10x_slower": true,
+    "unbuffered_single_byte_write_at_least_10x_slower": true,
+    "same_bytes_read": true,
+    "buffered_writer_holds_data_until_close": true,
+    "try_with_resources_adds_no_fds": true,
+    "leaked_lines_hit_128_file_limit": true,
+    "closed_lines_survive_128_file_limit": true,
+    "direct_memory_limit_equals_heap_max": true,
+    "serial_filter_rejects_unlisted_class": true,
+    "jdk11_javac_without_encoding_fails_in_C_locale": false,
+    "jdk21_javac_reads_utf8_in_C_locale": false,
+    "jdk11_C_locale_default_is_ascii": true,
+    "jdk21_default_is_utf8_even_with_C_locale": true,
+    "C_locale_breaks_vietnamese_file_names_on_both": true,
+    "utf8_locale_works_on_both": true
+   },
+   "claim": "Buffering, closing and charset choices decide I/O speed, correctness and resource use"
+  }
+ }
+}

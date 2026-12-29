@@ -1,0 +1,130 @@
+{
+ "review": "T11_java wave B r3, recheck 2: author responses to N1 and the 6 recheck-1 P3 notes",
+ "date": "2026-12-25",
+ "reviewer": "same independent reviewer as r3 and recheck 1; every item checked directly",
+ "verdict": "accepted_docs",
+ "verdict_reason": "N1 is fixed. spring_data_jpa §5.2 and answer 8 now say:\n- keyset is fast when an index follows the sort order and the scan can stop after 20 rows;\n- in the lab, the clustered PK on id provides that (PAID is every 4th row, so about 80 rows are read);\n- the reviewer's no-index run (1,177 vs 1,279 µs) is quoted and attributed correctly;\n- (status, id) matters only for a rare status (0.1% → about 20,000 rows read; the arithmetic is correct);\n- no plan was captured, which the text says.\nThe wrong statements ('Keyset chỉ nhanh khi …', 'quét rồi sắp xếp', the old answer 8) are gone from the docs, the glossary and the roadmap. Four of the six P3 notes are fixed. The other two are deferred with acceptable reasons: runs are append-only, and the glossary links are restored after acceptance. No P0, P1 or P2 remains open across F1-F30 and N1.\nVerdict is accepted_docs, not accepted. These runtime items are still not run, and the docs mark them so:\n- Testcontainers and Spring slice tests (testing);\n- JMH, jcstress and async-profiler (carried over from wave A);\n- the power-loss variant of the io_nio write recipe;\n- the Feynman variants that are labelled as inference.",
+ "hash_check": "32/32 files match recheck2_manifest.json before and after this recheck; mismatches: none. Five files changed relative to recheck 1 (collections.md, errors.md, object_methods.md, spring_data_jpa.md, scripts/tests/test_java_lab.py); git status matches the manifest.",
+ "commands": [
+  {
+   "cmd": ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+   "result": "Ran 101 tests, OK"
+  },
+  {
+   "cmd": ".venv/Scripts/python.exe -m mkdocs build --strict -d <scratch>/rc2/site",
+   "result": "exit 0, 0 warnings"
+  },
+  {
+   "cmd": "build_docs.py {java,clickhouse,sqlserver} <scratch>; diff -r; git diff --quiet 5abfcce -- interactive/clickhouse interactive/sqlserver",
+   "result": "all byte-identical; clickhouse/sqlserver unchanged since 5abfcce"
+  },
+  {
+   "cmd": "JSON compare of interactive/java/docs/index.json glossary vs 5cef492",
+   "result": "equal (90 terms)"
+  },
+  {
+   "cmd": "legacy_anchors_waveB.json vs strict build, duplicate-id scan",
+   "result": "387/387, 0 duplicates"
+  },
+  {
+   "cmd": "grep for the N1 wording in spring_data_jpa.md, glossary.md and roadmap.md",
+   "result": "no leftovers"
+  }
+ ],
+ "responses_verified": [
+  {
+   "id": "N1",
+   "status": "resolved",
+   "verification": "§5.2 (line 150) and answer 8 (line 322) read in full. They match the reviewer's no-index J28 run (keyset_us=1177, first_page_slice_us=1279) and the seed (CHOOSE(n % 4 + 1, …)). The condition is now stated in terms of sort-order index plus selectivity, and the 0.1% example arithmetic (20/0.001 = 20,000 rows) is right. The clustered-PK seek is presented as an explanation while the text says no plan was captured, which is acceptable."
+  },
+  {
+   "id": "P3 errors",
+   "status": "resolved",
+   "verification": "errors.md line 116: 'Khi có JIT, lần thứ hai luôn sâu hơn' no longer conflicts with the -Xint row."
+  },
+  {
+   "id": "P3 collections",
+   "status": "resolved",
+   "verification": "Answer 8 now conditions stability on the same insertion order and says that keys sharing a bucket iterate in insertion order."
+  },
+  {
+   "id": "P3 object_methods",
+   "status": "resolved",
+   "verification": "Answer 6 separates the two cases: Hibernate cannot proxy a final class, so a lazily loaded entity must not be final; the 'final' advice in §2.2 is for value classes."
+  },
+  {
+   "id": "P3 tests",
+   "status": "resolved",
+   "verification": "test_java_lab.py has:\n- source-existence checks for PriceService, PriceClient and StrictStubsTests;\n- J26/J27 check functions re-evaluated on r17 stdout (all pass);\n- a negative case (PotentialStubbingProblem replaced by UnnecessaryStubbingException makes the production-code check fail);\n- REPO == repository root.\ntearDown clears the module-level _LIBAPP cache. 101 tests pass."
+  },
+  {
+   "id": "P3 digests",
+   "status": "accepted as deferred",
+   "verification": "Runs are append-only; r17's java -version lines (21.0.13.1+2, 11.0.33.1+1, maven 21.0.12.1+1) identify the builds. A future run should either fix or drop the digest field."
+  },
+  {
+   "id": "P3 glossary links",
+   "status": "accepted as deferred",
+   "verification": "The three wave A rows stay at their reviewed text while the course depends on them. Restoring the wave B links is a follow-up after this acceptance."
+  }
+ ],
+ "findings": [],
+ "p3_nits": [
+  "Follow-up after acceptance: restore the second links (errors §2.1/§4, spring_data_jpa §8) on the Dirty checking, Humongous object and StackOverflowError glossary rows, then rebuild the course only if the course scope is extended to wave B.",
+  "Follow-up for the next lab run: make environment.images record digests again, or remove the field."
+ ],
+ "safety_check": "No new secrets, names, hosts or local paths in the five changed files. The test file reads r17 from a repository-relative path.",
+ "claims_checked": [
+  {
+   "claim": "Without the status index keyset stays fast (1,177 vs 1,279 µs)",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "reviewer J28 no-index run (recheck 1)",
+   "result": "ok"
+  },
+  {
+   "claim": "PAID is every 4th row, about 80 rows read to collect 20",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "SpringDataLab seed CHOOSE(n % 4 + 1, 'NEW','PAID','SHIPPED','CANCELLED')",
+   "result": "ok"
+  },
+  {
+   "claim": "At 0.1% PAID, walking the PK reads about 20,000 rows for 20 results",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "arithmetic",
+   "result": "ok (inference, labelled by context)"
+  },
+  {
+   "claim": "Hibernate cannot create a proxy for a final class",
+   "file": "core/object_methods.md",
+   "source_or_evidence": "Hibernate proxies are runtime subclasses",
+   "result": "ok"
+  },
+  {
+   "claim": "HashMap keys sharing a bucket iterate in insertion order",
+   "file": "core/collections.md",
+   "source_or_evidence": "HashMap.putVal appends to the bin's list (treeified bins aside)",
+   "result": "ok"
+  },
+  {
+   "claim": "With JIT the second SOE depth is larger; with -Xint equal",
+   "file": "core/errors.md",
+   "source_or_evidence": "r14, r17 soe rows",
+   "result": "ok"
+  }
+ ],
+ "coverage": {
+  "read": [
+   "recheck2_manifest.json",
+   "spring_data_jpa.md §5.2 and Feynman item/answer 8",
+   "errors.md §4 paragraph",
+   "collections.md answer 8",
+   "object_methods.md answer 6",
+   "scripts/tests/test_java_lab.py diff"
+  ],
+  "unchanged_since_recheck1": "The other 27 manifest files have the same hashes as in recheck1_manifest.json, so the recheck 1 verification still applies to them."
+ },
+ "not_checked": [
+  "No lab re-run in this round; N1 rests on the reviewer's recheck-1 no-index J28 run.",
+  "Items already listed as not checked in review.json and recheck1_review.json still apply (JEP pages, some library sources re-fetched only from memory, visual rendering of the course bundle)."
+ ]
+}

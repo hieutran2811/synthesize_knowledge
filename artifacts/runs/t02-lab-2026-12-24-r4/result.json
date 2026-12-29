@@ -1,0 +1,58 @@
+{
+ "date": "2026-12-24",
+ "image": "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04",
+ "image_digest": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+ "container": "knowledge-mssql-lab-t02-lab-2026-12-24-r4",
+ "limits": {
+  "cpus": 4,
+  "memory": "4g"
+ },
+ "experiments": {
+  "L0": {
+   "claim": "Environment and defaults: version, model recovery model, IFI, CPU/memory, key sp_configure defaults",
+   "output": "-\nMicrosoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0.4335.5 (X64) \n\tDec  2 2026 22:26:39 \n\tCopyright (C) 2022 Microsoft Corporation\n\tDeveloper Edition (64-bit) on Linux (Ubuntu 22.04.5 LTS) <X64>\nv|cu|ed\n-|--|--\n16.0.4335.5|CU28|Developer Edition (64-bit)\nname|recovery_model_desc\n----|-------------------\nmodel|FULL\ninstant_file_initialization_enabled\n-----------------------------------\nN\ncpu_count|scheduler_count|mem_mb\n---------|---------------|------\n20|20|3277\nname|value_in_use\n----|------------\ncost threshold for parallelism|5\nmax degree of parallelism|0\nmax server memory (MB)|2147483647\nblocked process threshold (s)|0",
+   "seconds": 0.2
+  },
+  "L11": {
+   "claim": "RANGE default frame uses an on-disk worktable, ROWS does not; temporal ValidFrom = transaction begin time for all rows of the transaction; || not available on 2022; GENERATE_SERIES needs compat 160; NOT IN with a NULL returns nothing",
+   "frames": "-\n200000\nTable 'S'. Scan count 1, logical reads 432, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.\nTable 'Worktable'. Scan count 0, logical reads 0, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.\n \n-\n200000\nTable 'S'. Scan count 1, logical reads 432, physical reads 0, page server reads 0, read-ahead reads 0, page server read-ahead reads 0, lob logical reads 0, lob physical reads 0, lob page server reads 0, lob read-ahead reads 0, lob page server read-ahead reads 0.\nD|range_default|rows_frame\n-|-------------|----------\n2026-01-01|400|1\n2026-01-01|400|2\n2026-01-01|400|3",
+   "worktable": [
+    {
+     "scan_count": 0,
+     "logical_reads": 0
+    }
+   ],
+   "temporal": "first_statement_in_tran\n-----------------------\n1\nId|Price|ValidFrom|ms_after_tran_start\n--|-----|---------|-------------------\n1|110|2026-12-24 13:23:54.548|0\n2|210|2026-12-24 13:23:54.548|0",
+   "concat_pipe": "Msg 102, Level 15, State 1, Server 31b68431f16f, Line 1\nIncorrect syntax near '|'.",
+   "generate_series": {
+    "150": "Msg 208, Level 16, State 1, Server 31b68431f16f, Line 1\nInvalid object name 'GENERATE_SERIES'.",
+    "160": "n\n-\n10"
+   },
+   "not_in": "not_in_rows\n-----------\n0\nnot_exists_rows\n---------------\n2",
+   "seconds": 7.0
+  },
+  "L12": {
+   "claim": "CDC capture is asynchronous (poll interval 5 s); a stopped capture job holds the log even in SIMPLE (REPLICATION); reading below the minimum LSN after cleanup fails (error 313) instead of returning partial data",
+   "setup_jobs": "Update mask evaluation will be disabled in net_changes_function because the CLR configuration option is disabled.\nJob 'cdc.LabCdc_capture' started successfully.\nJob 'cdc.LabCdc_cleanup' started successfully.\njob_id|job_type|job_name|maxtrans|maxscans|continuous|pollinginterval|retention|threshold\n------|--------|--------|--------|--------|----------|---------------|---------|---------\n885BFADE-F743-4A6E-BCBA-59E8B8B48D8A|capture|cdc.LabCdc_capture|500|10|1|5|0|0\n4D8CFFE1-A67A-4F52-B9DD-E8795CF97890|cleanup|cdc.LabCdc_cleanup|0|0|0|0|4320|5000",
+   "commit_to_ct_seconds": [
+    1.08,
+    5.42,
+    5.0,
+    4.96,
+    5.08
+   ],
+   "update_all_update_old": "op|OrderID|Amount\n--|-------|------\n2|1|100\n3|1|100\n4|1|120",
+   "capture_stopped": "name|recovery_model_desc|log_reuse_wait_desc\n----|-------------------|-------------------\nLabCdc|SIMPLE|REPLICATION\nused_pct|log_mb\n--------|------\n93.9|392.0",
+   "capture_restarted": "name|log_reuse_wait_desc\n----|-------------------\nLabCdc|NOTHING\nused_pct\n--------\n5.1",
+   "retention_gap": "state\n-----\nconsumer LSN is below the new minimum\nMsg 313, Level 16, State 3, Server 31b68431f16f, Line 8\nAn insufficient number of arguments were supplied for the procedure or function cdc.fn_cdc_get_all_changes_ ... .",
+   "seconds": 77.1
+  },
+  "L13": {
+   "claim": "Change Tracking collapses multiple changes per row; after cleanup, CHANGETABLE with a version older than the minimum valid version returns an incomplete result without error",
+   "client_version": 1,
+   "before_cleanup": "Id|op|ver\n--|--|---\n1|U|3\n3|D|4",
+   "after_cleanup": "client_version|min_valid_version|current_version\n--------------|-----------------|---------------\n1|0|5\nId|op|ver\n--|--|---\n1|U|3\n2|U|5\n3|D|4",
+   "seconds": 76.6
+  }
+ }
+}

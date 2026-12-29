@@ -1,0 +1,484 @@
+<h1 id="clickhouse-storage-internals-tu-dong-du-lieu-en-part-mark-va-merge">ClickHouse storage internals — từ dòng dữ liệu đến part, mark và merge</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-fundamentals">Fundamentals</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã đọc <a href="#doc-fundamentals">Fundamentals</a>, biết part, granule và sparse index ở mức ý tưởng, và muốn biết chúng nằm trên đĩa thế nào.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Lần từng byte mà một query đọc: từ primary index, qua mark, tới block nén trong file <code>.bin</code>.</li>
+<li>Giải thích một INSERT đi qua những trạng thái nào trước khi reader nhìn thấy, và crash ở từng bước để lại gì.</li>
+<li>Giải thích merge chọn part nào, vì sao, và chi phí của nó; từ đó chẩn đoán "quá nhiều part" hay "đĩa đầy khi merge".</li>
+</ol>
+<p>Bài chịu trách nhiệm I04, I05, I07 và một phần I11 trong <a href="#doc-roadmap">ma trận roadmap</a>. Default lấy từ source <strong>v25.8.1.5101-lts</strong>; trên hệ thống thật hãy kiểm tra bằng <code>system.merge_tree_settings</code>. Phần đọc code theo tag cố định nằm ở <a href="#doc-source-walkthrough">source walkthrough</a>; TTL, mutation và aggregate state nằm ở <a href="#doc-lifecycle-internals">lifecycle</a>.</p>
+<h2 id="1-hinh-dung-mot-kho-ho-so">1. Hình dung: một kho hồ sơ</h2>
+<p>Mỗi đợt nhận hồ sơ, thủ kho xếp theo thứ tự rồi đóng thành một <strong>tập</strong>. Cứ vài chục hồ sơ, thủ kho ghi một dòng vào <strong>mục lục</strong>: "từ đây bắt đầu khách hàng số 7, ngày 24/12". Khi kho có quá nhiều tập mỏng, thủ kho gộp vài tập thành một tập dày hơn, vẫn giữ thứ tự.</p>
+<table>
+<thead>
+<tr>
+<th>Trong kho</th>
+<th>Trong ClickHouse</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một tập hồ sơ đã xếp</td>
+<td><strong>Part</strong></td>
+</tr>
+<tr>
+<td>Một đoạn hồ sơ giữa hai dòng mục lục</td>
+<td><strong>Granule</strong></td>
+</tr>
+<tr>
+<td>Mục lục</td>
+<td><strong>Primary index</strong> (<code>primary.cidx</code>)</td>
+</tr>
+<tr>
+<td>Số trang để lật tới đúng đoạn</td>
+<td><strong>Mark</strong> (<code>*.cmrk2</code>)</td>
+</tr>
+<tr>
+<td>Gộp tập mỏng thành tập dày</td>
+<td><strong>Merge</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Giới hạn của hình ảnh này: một tập hồ sơ giữ nguyên dòng, còn part lại <strong>tách từng cột ra file riêng</strong> (mục 3). Các tập cũng được xếp thứ tự <strong>riêng từng tập</strong>: kho không có một thứ tự chung cho mọi tập.</p>
+<h2 id="2-sau-on-vi-can-phan-biet">2. Sáu đơn vị cần phân biệt</h2>
+<table>
+<thead>
+<tr>
+<th>Đơn vị</th>
+<th>Là gì</th>
+<th>Kích thước điển hình (default 25.8)</th>
+<th>Không phải</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Partition</strong></td>
+<td>Nhóm dữ liệu theo biểu thức <code>PARTITION BY</code></td>
+<td>Do bạn chọn, ví dụ một tháng</td>
+<td>Shard, hay một file</td>
+</tr>
+<tr>
+<td><strong>Part</strong></td>
+<td>Một thư mục chứa dữ liệu đã sort của <strong>một</strong> partition</td>
+<td>Từ vài KB tới hàng trăm GB</td>
+<td>Toàn bộ partition</td>
+</tr>
+<tr>
+<td><strong>Granule</strong></td>
+<td>Một đoạn dòng liên tiếp trong part, đơn vị chọn để đọc</td>
+<td>8.192 dòng, hoặc ít hơn nếu vượt 10 MiB</td>
+<td>Đơn vị byte đọc từ đĩa</td>
+</tr>
+<tr>
+<td><strong>Primary index entry</strong></td>
+<td>Giá trị khóa của dòng đầu mỗi granule</td>
+<td>Mỗi granule một entry</td>
+<td>Con trỏ tới từng dòng</td>
+</tr>
+<tr>
+<td><strong>Mark</strong></td>
+<td>Địa chỉ để nhảy tới đầu một granule trong file của <strong>một cột</strong></td>
+<td>Mỗi granule × mỗi cột một mark</td>
+<td>Giá trị khóa</td>
+</tr>
+<tr>
+<td><strong>Compressed block</strong></td>
+<td>Đơn vị nén/giải nén trong file <code>.bin</code></td>
+<td>64 KiB – 1 MiB trước khi nén</td>
+<td>Granule</td>
+</tr>
+</tbody>
+</table>
+<p>Điểm dễ nhầm nhất là <strong>granule ≠ compressed block</strong>. Granule đếm theo <strong>dòng</strong> và giống nhau cho mọi cột của part. Block nén đếm theo <strong>byte</strong> và mỗi cột tự chia block riêng. Mục 3.2 cho thấy hai đơn vị này khớp với nhau thế nào.</p>
+<h2 id="3-ben-trong-mot-part-lan-tung-byte">3. Bên trong một part: lần từng byte</h2>
+<h3 id="31-tam-dong-bang-tay">3.1 Tám dòng bằng tay</h3>
+<p>Dùng bảng <code>ORDER BY (tenant_id, event_time)</code>. Để vẽ được bằng tay, giả định <strong>mỗi granule có 2 dòng</strong> (default thật là 8.192):</p>
+<pre class="highlight"><code class="language-text">Part 202612_1_1_0, đã sort:
+
+granule   tenant_id   event_time   amount
+G0        1           10:00        10
+          1           10:01        20
+G1        1           10:02        30
+          1           10:03        40
+G2        2           10:00         5
+          2           10:01         6
+G3        2           10:02         7
+          2           10:03         8
+
+primary.cidx:  G0=(1,10:00)  G1=(1,10:02)  G2=(2,10:00)  G3=(2,10:02)</code></pre>
+<p>Query <code>WHERE tenant_id = 2</code>:</p>
+<ol>
+<li>Tìm nhị phân trong primary index. G2 bắt đầu bằng tenant 2. G1 bắt đầu bằng tenant 1, còn granule sau nó (G2) bắt đầu bằng tenant 2, nên G1 <strong>có thể</strong> chứa tenant 2 ở cuối. Vì vậy G1 cũng phải đọc.</li>
+<li>Kết quả chọn: <strong>G1, G2, G3</strong>; G0 bị loại.</li>
+<li>Đọc G1 xong, lọc từng dòng thì không dòng nào khớp. Đây là "đọc thừa" do index thưa: index chỉ chọn <strong>ứng viên</strong>, không bảo đảm mọi dòng trong granule đều khớp.</li>
+</ol>
+<p>Khi granule có 8.192 dòng, phần đọc thừa ở ranh giới tối đa khoảng một granule mỗi đầu. Đó là cái giá của việc index chỉ tốn khoảng 1 MB cho 1 tỷ dòng (xem <a href="#doc-fundamentals--5-index-thua-bo-qua-du-lieu-ma-khong-oc-no">Fundamentals mục 5</a>).</p>
+<h3 id="32-file-bin-chuoi-block-nen">3.2 File <code>.bin</code>: chuỗi block nén</h3>
+<p>File dữ liệu của một cột, ví dụ <code>amount.bin</code>, là một chuỗi block nén nối tiếp nhau. Theo <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Compression/CompressionInfo.h" target="_blank" rel="noopener">CompressionInfo.h</a>, mỗi block có cấu trúc:</p>
+<pre class="highlight"><code class="language-text">┌──────────────────┬────────┬────────────────┬──────────────────┬───────────────┐
+│ checksum 16 byte │ method │ compressed size│ uncompressed size│ dữ liệu nén   │
+│ (CityHash128)    │ 1 byte │ 4 byte         │ 4 byte           │               │
+└──────────────────┴────────┴────────────────┴──────────────────┴───────────────┘
+                     method: 0x82 = LZ4, 0x90 = ZSTD, 0x91 = nhiều codec nối nhau</code></pre>
+<p>Checksum giúp phát hiện block hỏng khi đọc. Kích thước được ghi sẵn để reader biết cần cấp bao nhiêu bộ nhớ khi giải nén.</p>
+<p><strong>Writer quyết định cắt block thế nào?</strong> Đọc <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeDataPartWriterWide.cpp" target="_blank" rel="noopener">MergeTreeDataPartWriterWide.cpp</a> (hàm <code>getCurrentMarksForColumn</code>), có hai quy tắc:</p>
+<ol>
+<li><strong>Ở đầu mỗi granule</strong>, nếu bộ đệm chưa nén đã có từ <code>min_compress_block_size</code> = <strong>64 KiB</strong> trở lên thì đóng block hiện tại và bắt đầu block mới.</li>
+<li>Bộ đệm có giới hạn <code>max_compress_block_size</code> = <strong>1 MiB</strong>. Đầy thì nén và ghi ra, kể cả khi đang ở giữa granule.</li>
+</ol>
+<p>Hệ quả với granule 8.192 dòng:</p>
+<table>
+<thead>
+<tr>
+<th>Cột</th>
+<th>Byte mỗi granule chưa nén</th>
+<th>Quan hệ granule ↔ block</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tenant_id UInt32</code></td>
+<td>8.192 × 4 = 32 KiB</td>
+<td>Chưa đủ 64 KiB, nên <strong>2 granule chung một block</strong></td>
+</tr>
+<tr>
+<td><code>amount Decimal(18,2)</code></td>
+<td>8.192 × 8 = 64 KiB</td>
+<td>Khoảng <strong>1 granule một block</strong></td>
+</tr>
+<tr>
+<td><code>payload String</code> khoảng 1 KB</td>
+<td>khoảng 8 MiB</td>
+<td><strong>Một granule trải qua khoảng 8 block</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Bảng này giải thích vì sao <strong>không thể lấy số granule nhân kích thước để ra số byte đọc</strong>. Đọc 1 granule <code>tenant_id</code> có thể phải giải nén cả block 64 KiB chứa 2 granule.</p>
+<h3 id="33-mark-ba-con-so-cho-moi-granule">3.3 Mark: ba con số cho mỗi granule</h3>
+<p>Mỗi cột có một file mark, ví dụ <code>amount.cmrk2</code>. Mark <strong>trong RAM</strong> là struct <code>MarkInCompressedFile</code> gồm <strong>hai offset</strong> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Formats/MarkInCompressedFile.h" target="_blank" rel="noopener">MarkInCompressedFile.h</a>). File <code>.mrk2</code>/<code>.cmrk2</code> trên đĩa lưu thêm <strong>số dòng của granule</strong>, vì từ khi có adaptive granularity mỗi granule có thể dài ngắn khác nhau (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeMarksLoader.cpp" target="_blank" rel="noopener">MergeTreeMarksLoader.cpp</a>). Vậy mỗi granule trong file có ba số:</p>
+<table>
+<thead>
+<tr>
+<th>Số</th>
+<th>Nghĩa</th>
+<th>Dùng để</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>offset_in_compressed_file</code></td>
+<td>Block nén chứa đầu granule bắt đầu ở byte thứ mấy của <code>.bin</code></td>
+<td>Seek tới block, đọc và giải nén</td>
+</tr>
+<tr>
+<td><code>offset_in_decompressed_block</code></td>
+<td>Sau khi giải nén, granule bắt đầu ở byte thứ mấy</td>
+<td>Bỏ qua phần đầu block thuộc granule trước</td>
+</tr>
+<tr>
+<td>số dòng của granule</td>
+<td>Granule này có bao nhiêu dòng (adaptive granularity)</td>
+<td>Biết đọc tới đâu thì dừng</td>
+</tr>
+</tbody>
+</table>
+<p>Ví dụ với <code>tenant_id</code>, granule G5 nằm ở <strong>nửa sau</strong> của block thứ ba (các offset dưới đây là số minh họa):</p>
+<pre class="highlight"><code class="language-text">mark[G5] = (offset_in_compressed_file = 41.200, offset_in_decompressed_block = 32.768, rows = 8.192)
+→ seek tới byte 41.200 của tenant_id.bin → giải nén block → bỏ 32.768 byte đầu → đọc 8.192 giá trị</code></pre>
+<p>Đuôi <code>.cmrk2</code> có chữ <code>c</code> vì từ 25.8 file mark cũng được nén (<code>compress_marks = true</code>), và primary index cũng vậy (<code>compress_primary_key = true</code>, file <code>primary.cidx</code>). Part ghi bằng bản cũ dùng <code>.mrk2</code> và <code>primary.idx</code>. Reader nhận diện theo đuôi file nên vẫn đọc được cả hai.</p>
+<h3 id="34-mot-cot-co-the-co-nhieu-stream">3.4 Một cột có thể có nhiều stream</h3>
+<p>Kiểu phức tạp được <strong>serialize</strong> (chuyển thành byte) thành nhiều stream, mỗi stream có file <code>.bin</code> và mark riêng:</p>
+<ul>
+<li><code>Nullable(T)</code>: một stream "null map" (dòng nào là NULL) và một stream giá trị.</li>
+<li><code>Array(T)</code>: một stream kích thước mảng và một stream phần tử.</li>
+<li><code>LowCardinality(String)</code>: một stream từ điển và một stream mã tham chiếu.</li>
+</ul>
+<p>Vì thế <code>Nullable</code> không miễn phí: mỗi lần đọc cột phải đọc thêm null map. Đây là lý do trực tiếp của lời khuyên "chỉ dùng Nullable khi NULL có nghĩa nghiệp vụ" ở <a href="#doc-sql">SQL/types</a>.</p>
+<h3 id="35-codec-bien-oi-truoc-khi-nen">3.5 Codec: biến đổi trước khi nén</h3>
+<p>Codec quyết định block được nén thế nào. Self-managed mặc định nén LZ4. Có thể khai báo riêng cho từng cột, ví dụ <code>event_time DateTime CODEC(Delta, ZSTD)</code>: Delta đổi <code>[1000, 1001, 1003]</code> thành <code>[1000, 1, 2]</code> (toàn số nhỏ, lặp nhiều), rồi ZSTD nén chuỗi đó. Kết quả tốt khi dữ liệu đã sort theo thời gian, kém hẳn nếu dữ liệu xáo trộn. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/create/table#column-compression-codecs" target="_blank" rel="noopener">column codecs</a>.</p>
+<p>So sánh codec bằng <code>system.columns</code> (<code>data_compressed_bytes</code>, <code>data_uncompressed_bytes</code>) trên <strong>cùng dữ liệu</strong>. Đổi codec bằng <code>ALTER</code> chỉ áp dụng cho part mới ghi; part cũ giữ codec cũ cho tới khi được merge hoặc materialize lại.</p>
+<h3 id="36-wide-va-compact">3.6 Wide và Compact</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Wide</th>
+<th>Compact</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Khi nào</td>
+<td>Part từ <code>min_bytes_for_wide_part</code> = 10 MiB trở lên (self-managed)</td>
+<td>Part nhỏ hơn</td>
+</tr>
+<tr>
+<td>File</td>
+<td>Mỗi stream một cặp <code>.bin</code> + mark</td>
+<td>Mọi cột chung <code>data.bin</code> + một file mark</td>
+</tr>
+<tr>
+<td>Lý do</td>
+<td>Đọc vài cột không phải đụng cột khác</td>
+<td>Part nhỏ mà mỗi cột một file thì quá nhiều file nhỏ</td>
+</tr>
+</tbody>
+</table>
+<p>Ngưỡng nằm trong <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeSettings.cpp" target="_blank" rel="noopener">MergeTreeSettings.cpp</a>. Bản Cloud dùng 1 GiB.</p>
+<h2 id="4-sorting-key-va-primary-key">4. Sorting key và primary key</h2>
+<p><code>ORDER BY</code> của bảng quyết định thứ tự dòng trong mỗi part. <code>PRIMARY KEY</code> quyết định những cột nào được ghi vào primary index. Không khai báo riêng thì primary key = sorting key. Khai báo riêng thì primary key phải là <strong>tiền tố</strong> của sorting key. Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/mergetree" target="_blank" rel="noopener">MergeTree reference</a>.</p>
+<pre class="highlight"><code class="language-sql">ORDER BY    (tenant_id, event_time, event_id)
+PRIMARY KEY (tenant_id, event_time)</code></pre>
+<p>Lợi ích: dữ liệu vẫn sort theo <code>event_id</code> (tốt cho nén và cho <code>ReplacingMergeTree</code>, vốn dùng toàn bộ sorting key làm danh tính), nhưng primary index nhỏ hơn vì không chứa <code>event_id</code>. Cái giá: lọc theo <code>event_id</code> không dùng được primary index. Không cấu hình nào ở đây làm <code>event_id</code> trở thành duy nhất.</p>
+<p><strong>Thứ tự cột trong key quyết định pruning:</strong></p>
+<ul>
+<li>Lọc theo <strong>cột đầu</strong>: ClickHouse tìm nhị phân trên index.</li>
+<li>Lọc theo <strong>cột sau</strong> mà không có cột đầu: ClickHouse dùng <em>generic exclusion search</em>. Hiệu quả phụ thuộc vào số giá trị khác nhau của cột đứng trước: cột trước ít giá trị thì vẫn loại được nhiều, cột trước nhiều giá trị (như <code>user_id</code>) thì gần như không loại được gì. Nguồn: <a href="https://clickhouse.com/docs/guides/best-practices/sparse-primary-indexes" target="_blank" rel="noopener">sparse primary indexes</a>.</li>
+</ul>
+<p>Vì vậy lời khuyên phổ biến là đặt cột ít giá trị và hay lọc lên trước. Đây là heuristic, không phải định lý: query quan trọng nhất của bạn mới là thứ quyết định.</p>
+<h2 id="5-tu-insert-en-part-ma-reader-nhin-thay">5. Từ INSERT đến part mà reader nhìn thấy</h2>
+<h3 id="51-cac-buoc">5.1 Các bước</h3>
+<pre class="highlight"><code class="language-text">1. Parse dữ liệu         → block cột trong RAM
+2. Chia theo partition   → mỗi partition một block con          (một INSERT có thể thành nhiều part)
+3. Sort theo sorting key → tính hoán vị, sắp lại các cột
+4. Ghi part tạm          → thư mục tmp_insert_&lt;tên&gt;/: .bin, mark, primary index, checksums.txt
+5. Commit                → đổi tên thành tên thật, trạng thái PreActive → Active (dưới khóa)
+6. Trả OK cho client</code></pre>
+<p>Bước 2 làm theo <code>splitBlockIntoParts</code>, bước 4 theo <code>writeTempPart</code> trong <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeDataWriter.cpp" target="_blank" rel="noopener">MergeTreeDataWriter.cpp</a>, bước 5 theo <code>renameTempPartAndAdd</code> và <code>Transaction::commit</code> trong <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeData.cpp" target="_blank" rel="noopener">MergeTreeData.cpp</a>. Đường đi chi tiết theo code nằm ở <a href="#doc-source-walkthrough">source walkthrough</a>.</p>
+<p>Đây là đường của <strong>MergeTree trên một node</strong>. Async insert thêm một bộ đệm trước bước 1. ReplicatedMergeTree thêm bước đăng ký part với Keeper ở bước 5. Hai đường này được giải thích ở <a href="#doc-write-consistency">write path</a>.</p>
+<h3 id="52-vong-oi-trang-thai-cua-part">5.2 Vòng đời trạng thái của part</h3>
+<p>Theo <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeDataPartState.h" target="_blank" rel="noopener">MergeTreeDataPartState.h</a>:</p>
+<pre class="highlight"><code class="language-text">Temporary ──commit──→ PreActive ──→ Active ──bị merge/mutation thay thế──→ Outdated ──→ Deleting ──→ (xóa)
+(đang ghi,            (đã trong danh   (SELECT mới     (chỉ SELECT đang chạy
+ chưa ai thấy)         sách, chưa đọc)   dùng part này)  còn giữ; chờ xóa)</code></pre>
+<p>Hai điều cần nhớ:</p>
+<ul>
+<li><strong>Một SELECT giữ ảnh chụp (snapshot) tập part Active lúc bắt đầu.</strong> Merge hoàn tất giữa chừng không làm query đó đọc sai: part cũ chuyển Outdated nhưng chưa bị xóa khi còn query dùng.</li>
+<li>Part Outdated còn nằm trên đĩa thêm <code>old_parts_lifetime</code> = <strong>480 giây</strong>. Đây là một lý do khiến dung lượng đĩa không giảm ngay sau merge.</li>
+</ul>
+<h3 id="53-vi-sao-nhieu-insert-nho-la-co-hai">5.3 Vì sao nhiều INSERT nhỏ là có hại</h3>
+<p>Cùng 64.000 dòng: ghi 1 lần tạo 1 part, ghi 64 lần (mỗi lần 1.000 dòng) tạo 64 part. 64 part nghĩa là 64 thư mục cùng hàng chục file mỗi thư mục, 64 lần đổi tên và commit, 64 bộ primary index cần nạp, và về sau merge phải đọc rồi ghi lại số dữ liệu đó thêm vài lần. Khi số part Active trong <strong>một partition</strong> vượt <code>parts_to_delay_insert</code> = 1.000, INSERT bị làm chậm. Vượt <code>parts_to_throw_insert</code> = 3.000 thì INSERT bị từ chối. Cách gom batch xem ở <a href="#doc-ingestion-formats">ingestion</a>. Số đo thật (<a href="#doc-measurements--e1-kich-thuoc-batch">E1</a>): cùng 200.000 dòng, batch 100 dòng tạo <strong>2.000 part</strong> và chậm hơn khoảng <strong>36 lần</strong> so với một batch duy nhất.</p>
+<h2 id="6-tu-predicate-en-byte-uoc-oc">6. Từ predicate đến byte được đọc</h2>
+<p><em>Predicate</em> là điều kiện chọn dòng, ví dụ <code>tenant_id = 2</code>.</p>
+<pre class="highlight"><code class="language-text">Snapshot các part Active
+  → 1. Loại part theo partition (minmax của cột partition)       bỏ cả part
+  → 2. Primary index + skip index → danh sách mark range         bỏ granule
+  → 3. Với mỗi cột cần: mark → seek → giải nén block              chỉ đọc cột cần
+  → 4. PREWHERE: đọc cột lọc trước, chỉ đọc cột khác cho granule còn dòng khớp
+  → 5. Lọc từng dòng → chuyển khối cột sang pipeline</code></pre>
+<p><code>PREWHERE</code> (bước 4) tiết kiệm nhiều nhất khi điều kiện lọc loại được <strong>trọn granule</strong> của cột lớn. Nếu 1% dòng khớp nhưng rải đều trên mọi granule, cột <code>payload</code> vẫn phải đọc gần hết. Optimizer tự chuyển điều kiện WHERE phù hợp sang PREWHERE. Xem <a href="https://clickhouse.com/docs/concepts/features/performance/prewhere" target="_blank" rel="noopener">PREWHERE</a>.</p>
+<p>Mô hình chi phí để lập luận, không phải công thức dự đoán latency:</p>
+<pre class="highlight"><code class="language-text">Byte đọc ≈ Σ (theo cột cần đọc) số block nén chạm tới × kích thước block
+         + metadata: primary index và mark của mọi part được xét
+CPU     ≈ giải nén + lọc + phần pipeline phía sau</code></pre>
+<p>Mô hình này cho thấy hai loại query chậm khác hẳn nhau. <strong>Nhiều part nhỏ</strong> làm phần metadata trội lên. <strong>Ít part nhưng pruning kém</strong> làm phần block nén trội lên. Cách sửa của hai trường hợp khác nhau.</p>
+<h2 id="7-merge">7. Merge</h2>
+<h3 id="71-merge-thay-oi-gi">7.1 Merge thay đổi gì</h3>
+<p>Part A có <code>202612_1_1_0</code>, part B có <code>202612_2_2_0</code>, cả hai đã sort. Merge đọc <strong>song song hai luồng đã sort</strong>, trộn như bước cuối của merge sort, rồi ghi part mới:</p>
+<pre class="highlight"><code class="language-text">A: khóa [1, 3]     B: khóa [2, 4]
+          ↓ trộn hai luồng đã sort
+C = 202612_1_2_1: khóa [1, 2, 3, 4]      (min block 1, max block 2, level = max(level nguồn) + 1)
+
+Trước:  A Active, B Active
+Trong:  A, B vẫn Active; C ở thư mục tmp_merge_...
+Sau:    C Active; A, B Outdated → xóa sau old_parts_lifetime</code></pre>
+<p>Với <code>MergeTree</code> thường, merge chỉ sắp lại dữ liệu. Với <code>ReplacingMergeTree</code>, <code>SummingMergeTree</code> v.v., bước trộn còn gộp các dòng cùng khóa theo quy tắc của engine (<a href="#doc-engines">engines</a>).</p>
+<p>Ba hệ quả trực tiếp:</p>
+<ol>
+<li><strong>Merge cần dung lượng tạm</strong> bằng khoảng kích thước part mới, vì A, B và C cùng tồn tại một lúc.</li>
+<li><strong>Merge chỉ xảy ra trong cùng partition.</strong> Partition quá nhỏ thì mỗi partition có ít part để gộp, và tổng số part toàn bảng vẫn cao.</li>
+<li><strong>Merge chỉ gộp các part có số block liền nhau.</strong> Tên <code>1_2</code> nghĩa là C phủ khoảng block 1 đến 2. Không thể gộp part <code>1_1</code> với <code>3_3</code> mà bỏ <code>2_2</code> ở giữa.</li>
+</ol>
+<h3 id="72-chon-part-nao-e-merge">7.2 Chọn part nào để merge</h3>
+<p>Mặc định dùng <code>SimpleMergeSelector</code> (<code>merge_selector_algorithm = SIMPLE</code>). Comment đầu file <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/Compaction/MergeSelectors/SimpleMergeSelector.h" target="_blank" rel="noopener">SimpleMergeSelector.h</a> là <strong>ý định thiết kế do tác giả công bố</strong>. Tóm tắt:</p>
+<ul>
+<li>Selector chọn một <strong>dải part liền nhau</strong> để merge, cân bằng hai mục tiêu ngược nhau:<ul>
+<li><strong>write amplification</strong>: tổng byte ghi ra đĩa (dữ liệu gốc + mọi lần merge) so với dữ liệu gốc;</li>
+<li><strong>số part</strong> tại một thời điểm, vì nhiều part làm SELECT chậm.</li>
+</ul>
+</li>
+<li>Merge sớm, merge nhiều thì ít part nhưng ghi lại dữ liệu nhiều lần. Merge muộn thì ngược lại.</li>
+<li>Nếu "cây merge" cân bằng, tổng công việc tỉ lệ <code>data_size × log(data_size)</code>. Nếu luôn gộp part mới vào một part khổng lồ, tổng công việc tỉ lệ <code>data_size²</code>.</li>
+<li>Tham số chính là <code>base</code>, tức tỉ lệ giữa tổng kích thước các part được gộp và part lớn nhất trong nhóm. <code>base</code> được điều chỉnh theo số part, kích thước và tuổi part. Part nhỏ và part mới được ưu tiên merge.</li>
+<li>Tác giả cũng ghi rằng bài toán này khác LSM của RocksDB: các part độc lập với nhau về dữ liệu, và khoảng khóa của các part có thể chồng lên nhau.</li>
+</ul>
+<p>Hai giới hạn kích thước:</p>
+<ul>
+<li><code>max_bytes_to_merge_at_max_space_in_pool</code> = <strong>150 GiB</strong>: part kết quả không vượt quá cỡ này khi pool merge rảnh.</li>
+<li>Khi pool merge bận (còn ít hơn <code>number_of_free_entries_in_pool_to_lower_max_size_of_merge</code> = 8 slot trống), giới hạn kích thước bị hạ xuống. Mục đích là chừa slot cho các merge nhỏ, để số part không tăng vọt.</li>
+</ul>
+<p>Hệ quả: part đã rất lớn hầu như không còn được merge. Một bảng lâu năm luôn có nhiều part, mỗi part vài chục tới hơn 100 GiB. Đó là trạng thái bình thường, không phải lỗi.</p>
+<h3 id="73-horizontal-va-vertical-merge">7.3 Horizontal và vertical merge</h3>
+<ul>
+<li><strong>Horizontal:</strong> đọc mọi cột của các part nguồn cùng lúc, trộn và ghi. Đơn giản nhưng RAM tỉ lệ với số cột.</li>
+<li><strong>Vertical:</strong> trước hết trộn các cột của sorting key và ghi lại thứ tự dòng, sau đó xử lý <strong>từng cột còn lại</strong> theo thứ tự đó. Tốn ít RAM hơn với bảng rộng.</li>
+</ul>
+<p>Vertical được bật khi tổng số dòng từ <code>vertical_merge_algorithm_min_rows_to_activate</code> = 131.072 (16 × 8.192) và số cột ngoài key từ <code>vertical_merge_algorithm_min_columns_to_activate</code> = 11 trở lên. Theo dõi merge đang chạy bằng <code>system.merges</code> (cột <code>merge_algorithm</code>, <code>progress</code>, <code>memory_usage</code>).</p>
+<h2 id="8-vi-sao-thiet-ke-nhu-vay">8. Vì sao thiết kế như vậy</h2>
+<p>Bảng dưới đặt từng lựa chọn cạnh phương án thay thế. Cột "Nguồn" tách <strong>ý định do tác giả công bố</strong> khỏi <strong>suy luận từ cơ chế</strong> của người viết bài.</p>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Phương án thay thế</th>
+<th>Công việc tiết kiệm</th>
+<th>Chi phí chuyển sang</th>
+<th>Nguồn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mỗi INSERT ghi part mới đã sort</td>
+<td>B-tree: chèn từng dòng vào đúng vị trí</td>
+<td>Ghi tuần tự theo cột, nén cả khối; không khóa trang, không chia trang</td>
+<td>Nhiều part; reader phải đọc nhiều nguồn; merge ghi lại dữ liệu</td>
+<td>Suy luận từ cơ chế</td>
+</tr>
+<tr>
+<td>Index thưa mỗi 8.192 dòng</td>
+<td>Index mỗi dòng</td>
+<td>Index nằm gọn trong RAM (khoảng 1 MB cho 1 tỷ dòng)</td>
+<td>Đọc thừa tới khoảng một granule ở mỗi ranh giới; lookup một dòng không rẻ</td>
+<td>Suy luận + <a href="https://clickhouse.com/docs/guides/best-practices/sparse-primary-indexes" target="_blank" rel="noopener">sparse index guide</a></td>
+</tr>
+<tr>
+<td>Merge nền, chọn bằng <code>SimpleMergeSelector</code></td>
+<td>Merge đồng bộ trước khi trả OK</td>
+<td>INSERT trả nhanh, không chờ tổ chức lại</td>
+<td>Công việc nền tích lũy; tốc độ trả OK không nói lên sức chịu tải bền vững</td>
+<td><strong>Ý định công bố</strong> trong <code>SimpleMergeSelector.h</code></td>
+</tr>
+<tr>
+<td>Block nén 64 KiB – 1 MiB, cắt ở ranh giới granule</td>
+<td>Nén cả file, hoặc nén từng giá trị</td>
+<td>Seek được tới granule mà vẫn có block đủ lớn để nén tốt</td>
+<td>Đọc một granule có thể phải giải nén cả block</td>
+<td>Suy luận từ <code>MergeTreeDataPartWriterWide.cpp</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Khi nào thiết kế này không còn phù hợp:</strong> cần cập nhật từng dòng liên tục với độ trễ thấp, cần tra một dòng theo khóa với tần suất rất cao, hoặc dữ liệu đến thành vô số mẩu nhỏ không gom được. Cả ba trường hợp đều đi ngược ba lựa chọn đầu tiên của bảng. Xem cách chọn giải pháp ở <a href="#doc-reasoning-cases">tình huống phân tích</a>.</p>
+<h2 id="9-bat-bien-va-cach-quan-sat">9. Bất biến và cách quan sát</h2>
+<p><em>Bất biến</em> (invariant) là điều luôn đúng trong phạm vi đã nêu.</p>
+<table>
+<thead>
+<tr>
+<th>Bất biến</th>
+<th>Quan sát bằng</th>
+<th>Hệ quả khi chẩn đoán</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một part chỉ thuộc một partition</td>
+<td><code>system.parts</code>: <code>partition_id</code>, <code>name</code></td>
+<td>INSERT chạm hai tháng tạo ít nhất hai part</td>
+</tr>
+<tr>
+<td>Part không bị sửa tại chỗ; merge/mutation tạo part mới</td>
+<td><code>system.parts</code>: <code>active</code>, <code>level</code>; <code>system.part_log</code></td>
+<td>Đếm dòng logic chỉ cộng part <code>active = 1</code></td>
+</tr>
+<tr>
+<td>Merge chỉ gộp part liền nhau trong cùng partition</td>
+<td>Tên part <code>partition_min_max_level</code></td>
+<td>Partition vụn làm merge kém hiệu quả</td>
+</tr>
+<tr>
+<td>Primary index chọn ứng viên, không chọn đúng dòng</td>
+<td><code>EXPLAIN indexes = 1</code> (<code>Granules: x/y</code>)</td>
+<td>Granule được chọn vẫn có thể chứa dòng không khớp</td>
+</tr>
+<tr>
+<td>Layout có hai dạng</td>
+<td><code>system.parts</code>: <code>part_type</code></td>
+<td>Part nhỏ là Compact, không có file riêng cho từng cột</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-sql">-- Part hiện có, kèm kích thước nén và chưa nén
+SELECT name, partition_id, part_type, active, level, rows, marks,
+       formatReadableSize(data_compressed_bytes)   AS compressed,
+       formatReadableSize(data_uncompressed_bytes) AS uncompressed
+FROM system.parts
+WHERE database = 'knowledge_clickhouse_lab' AND table = 'events_by_tenant'
+ORDER BY active DESC, name;
+
+-- Tỉ lệ nén theo cột
+SELECT name, type, compression_codec,
+       data_compressed_bytes, data_uncompressed_bytes
+FROM system.columns
+WHERE database = 'knowledge_clickhouse_lab' AND table = 'events_by_tenant';
+
+-- Merge đang chạy
+SELECT table, elapsed, progress, num_parts, result_part_name,
+       merge_algorithm, formatReadableSize(memory_usage) AS mem
+FROM system.merges;</code></pre>
+<p>Các cột được mô tả ở <a href="https://clickhouse.com/docs/reference/system-tables/parts" target="_blank" rel="noopener">system.parts</a>. <code>system.part_log</code> ghi lịch sử tạo, merge và xóa part khi được bật, nên có thể phân biệt "sinh nhiều part" với "merge chậm". <code>system.parts</code> chỉ là ảnh chụp tại một thời điểm, không phân biệt được hai trường hợp này.</p>
+<h2 id="10-crash-giua-chung-thi-sao">10. Crash giữa chừng thì sao</h2>
+<table>
+<thead>
+<tr>
+<th>Điểm dừng</th>
+<th>Trạng thái còn lại trên đĩa</th>
+<th>Reader thấy gì</th>
+<th>Khôi phục</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đang ghi thư mục <code>tmp_insert_*</code></td>
+<td>Thư mục tạm dở dang</td>
+<td>Không thấy: thư mục <code>tmp_</code> không bao giờ được nạp như part</td>
+<td>Luồng dọn dẹp xóa thư mục tạm cũ hơn <code>temporary_directories_lifetime</code> (mặc định 86.400 giây). Client không nhận OK nên phải gửi lại</td>
+</tr>
+<tr>
+<td>Đã đổi tên và commit, chưa gửi OK</td>
+<td>Part hoàn chỉnh</td>
+<td>Thấy dữ liệu</td>
+<td>Client timeout nhưng dữ liệu <strong>đã có</strong>. Gửi lại có thể tạo bản trùng: xem dedup ở <a href="#doc-write-consistency">write path</a></td>
+</tr>
+<tr>
+<td>Đã trả OK, mất điện trước khi OS ghi cache xuống đĩa</td>
+<td>Phụ thuộc filesystem: part có thể thiếu hoặc hỏng</td>
+<td>Lúc khởi động: chỉ part thiếu file hoặc sai kích thước bị phát hiện</td>
+<td>Lúc nạp part, server chỉ kiểm tra các file liệt kê trong <code>checksums.txt</code> <strong>có đủ</strong> và <strong>đúng kích thước</strong>. Part thiếu file hay sai kích thước bị chuyển vào <code>detached/</code> với tiền tố <code>broken-on-start</code>. Nội dung bị hỏng mà kích thước không đổi thì <strong>không</strong> bị phát hiện lúc khởi động: nó chỉ lộ ra khi đọc (checksum của từng block nén), hoặc khi chạy <code>CHECK TABLE</code>. Nếu số part nghi hỏng vượt <code>max_suspicious_broken_parts</code> (100), bảng không tự nạp và cần người can thiệp (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/IMergeTreeDataPart.cpp" target="_blank" rel="noopener">IMergeTreeDataPart.cpp</a>, <code>checkConsistencyBase</code>)</td>
+</tr>
+<tr>
+<td>Đang merge</td>
+<td>A, B Active; C dở dang trong <code>tmp_merge_*</code></td>
+<td>Thấy A, B như trước</td>
+<td>Merge chạy lại sau; thư mục tạm bị dọn</td>
+</tr>
+</tbody>
+</table>
+<p>Dòng thứ ba quan trọng hơn vẻ ngoài. Mặc định <code>fsync_after_insert = false</code> và <code>fsync_part_directory = false</code> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Storages/MergeTree/MergeTreeSettings.cpp" target="_blank" rel="noopener">MergeTreeSettings.cpp</a>). Tức là "OK" của một node đơn <strong>không</strong> bảo đảm dữ liệu sống sót qua mất điện. Bảo vệ thường đến từ replication (nhiều máy), không phải từ fsync. Bật fsync thì bền hơn nhưng INSERT chậm hơn; cần đo trên storage thật.</p>
+<p>Đừng xóa hay sửa tay file trong thư mục part trên hệ thống đang chạy. Part <code>Outdated</code> sẽ được server tự dọn. Muốn bỏ part hỏng thì dùng cơ chế <code>detached</code> và runbook ở <a href="#doc-operations">operations</a>.</p>
+<h2 id="11-tu-giai-thich-theo-feynman">11. Tự giải thích theo Feynman</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Vẽ lại tám dòng ở mục 3.1 cùng file <code>tenant_id.bin</code> và <code>tenant_id.cmrk2</code>, rồi giải thích cho một bạn chỉ biết mảng và file: query <code>tenant_id = 2</code> đọc những byte nào.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ bạn không nói được nguyên nhân. Đơn vị dữ liệu ở mục 2, byte trên đĩa ở mục 3, INSERT ở mục 5, merge ở mục 7, crash ở mục 10.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> đổi khóa thành <code>(event_time, tenant_id)</code>. Lọc một tenant trong cả ngày đọc nhiều hơn hay ít hơn, và vì sao?</li>
+<li><strong>Bác bỏ:</strong> "Granule có 8.192 dòng, cột UInt32, nên đọc một granule tốn đúng 32 KiB I/O."</li>
+<li><strong>Dự đoán:</strong> một INSERT 3 triệu dòng, dữ liệu thuộc 2 tháng. Có bao nhiêu part, tối thiểu bao nhiêu?</li>
+<li><strong>Sự cố:</strong> đĩa còn 5% thì merge bắt đầu lỗi. Có nên xóa tay part Outdated không? Cần thu thêm bằng chứng gì?</li>
+<li><strong>Thiết kế:</strong> bảng log có 40 cột, phần lớn query chỉ dùng 3 cột. Merge dùng thuật toán nào, và vì sao điều đó quan trọng cho RAM?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Nhiều hơn.</strong> Với <code>event_time</code> đứng đầu, dữ liệu của tenant 7 rải khắp mọi granule trong ngày, và <code>tenant_id</code> thành cột thứ hai. Index phải dùng generic exclusion search. Khi mỗi granule chứa nhiều tenant (mỗi giây có nhiều tenant ghi), gần như không loại được granule nào. Kiểm chứng: so <code>Granules: x/y</code> của <code>EXPLAIN indexes = 1</code> trên hai layout. <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S01</a> đã đo 17/256 granule với tenant đứng trước, so với 256/256 khi đổi thứ tự.</li>
+<li><strong>Sai, theo hai hướng.</strong> Thứ nhất, block nén của <code>tenant_id</code> thường chứa 2 granule (mục 3.2), nên phải giải nén cả block 64 KiB. Thứ hai, byte đọc từ đĩa là kích thước <strong>sau nén</strong>, có thể chỉ vài KiB. Còn chưa kể page cache có thể khiến không cần I/O nào. Phải phân biệt byte logic, byte nén và byte đọc vật lý.</li>
+<li><strong>Theo bất biến, tối thiểu 2 part</strong> vì có 2 partition. <strong>Với block mặc định, tối thiểu 3 part:</strong> dữ liệu được chia thành các block khoảng 1 triệu dòng (<code>max_insert_block_size</code> = 1.048.449), tức 3 block, mỗi block tạo ít nhất một part. Mỗi block lại tách theo partition. Nếu dữ liệu đã sắp theo ngày, chỉ block chứa ranh giới tháng tách đôi, nên được 4 part. Nếu hai tháng trộn lẫn trong mọi block, được tới 6 part. Kiểm tra bằng <code>system.parts</code> hoặc <code>system.part_log</code> ngay sau INSERT.</li>
+<li><strong>Không.</strong> Part Outdated có thể còn đang bị một SELECT dùng, và server sẽ tự xóa sau 480 giây. Xóa tay có thể làm hỏng query đang chạy hoặc trạng thái bảng. Cần thu: dung lượng thật của part Outdated so với Active (<code>system.parts</code>); merge nào đang chạy và cần bao nhiêu chỗ (<code>system.merges</code>); có mutation nào đang chiếm chỗ không (<code>system.mutations</code>); thư mục <code>detached/</code> có chiếm chỗ không. Hướng xử lý: giảm tốc ghi, đợi part Outdated bị dọn, thêm dung lượng, hoặc <code>DROP PARTITION</code> dữ liệu hết hạn theo chính sách. Nhớ rằng merge cần chỗ trống bằng khoảng kích thước part kết quả.</li>
+<li><strong>Vertical merge</strong> (40 cột vượt ngưỡng 11 cột; giả định part đủ 131.072 dòng). Merge chỉ giữ cột key và thứ tự dòng trong bộ nhớ, rồi xử lý từng cột một, nên RAM không tăng theo 40 cột cùng lúc. Lợi ích này không liên quan tới việc query chỉ dùng 3 cột: query được lợi từ layout Wide (chỉ mở 3 cặp file), còn merge được lợi từ thuật toán vertical.</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại lời giải thích ở Bước 1. Sau đó tự tạo biến thể: thêm cột <code>payload String</code> khoảng 2 KB mỗi dòng. Dự đoán số granule thay đổi thế nào (gợi ý: <code>index_granularity_bytes</code> = 10 MiB) và một granule <code>payload</code> trải qua bao nhiêu block nén.</p>
+</details>
+<h2 id="12-thuc-nghiem-va-buoc-tiep">12. Thực nghiệm và bước tiếp</h2>
+<p><a href="#doc-internals-lab">Lab internals</a> có phép thử đổi sorting key, quan sát part và đọc EXPLAIN, kèm output đã chạy trên 25.8.1.5101. Muốn tự nhìn file part: trên container lab, vào thư mục <code>/var/lib/clickhouse/store/</code> và tìm thư mục bảng; hoặc lấy đường dẫn trong cột <code>path</code> của <code>system.parts</code>. Chỉ làm trên máy lab.</p>
+<p>Học tiếp: <a href="#doc-write-consistency">write path</a> giải thích "OK" nghĩa là gì và dedup khi retry. <a href="#doc-query-execution">Query execution</a> giải thích phần sau khi dữ liệu đã được đọc lên RAM.</p>

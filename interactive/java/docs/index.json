@@ -1,0 +1,2366 @@
+{
+ "source": "docs/java/**/*.md",
+ "docs": [
+  {
+   "key": "collections-internals",
+   "file": "docs/java/core/collections_internals.md",
+   "title": "Collections Internals – Advanced Deep Dive",
+   "sections": [
+    {
+     "id": "1-hashmap-tu-ben-trong",
+     "level": 2,
+     "num": "1",
+     "text": "1. HashMap từ bên trong"
+    },
+    {
+     "id": "11-tu-khoa-toi-bucket",
+     "level": 3,
+     "num": "1.1",
+     "text": "1.1 Từ khóa tới bucket"
+    },
+    {
+     "id": "12-khi-nao-resize",
+     "level": 3,
+     "num": "1.2",
+     "text": "1.2 Khi nào resize"
+    },
+    {
+     "id": "13-bucket-thanh-cay",
+     "level": 3,
+     "num": "1.3",
+     "text": "1.3 Bucket thành cây"
+    },
+    {
+     "id": "14-thu-tu-duyet",
+     "level": 3,
+     "num": "1.4",
+     "text": "1.4 Thứ tự duyệt"
+    },
+    {
+     "id": "2-arraylist-va-linkedlist",
+     "level": 2,
+     "num": "2",
+     "text": "2. ArrayList và LinkedList"
+    },
+    {
+     "id": "21-arraylist-tang-15-lan",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 ArrayList tăng 1,5 lần"
+    },
+    {
+     "id": "22-vi-sao-linkedlist-hau-nhu-khong-bao-gio-ang-dung",
+     "level": 3,
+     "num": "2.2",
+     "text": "2.2 Vì sao LinkedList hầu như không bao giờ đáng dùng"
+    },
+    {
+     "id": "3-iterator-fail-fast-bao-ve-tot-nhat-co-the",
+     "level": 2,
+     "num": "3",
+     "text": "3. Iterator fail-fast: bảo vệ \"tốt nhất có thể\""
+    },
+    {
+     "id": "4-arraydeque-hang-oi-hai-au-bang-mang-vong",
+     "level": 2,
+     "num": "4",
+     "text": "4. ArrayDeque: hàng đợi hai đầu bằng mảng vòng"
+    },
+    {
+     "id": "5-priorityqueue-binary-heap-trong-mang",
+     "level": 2,
+     "num": "5",
+     "text": "5. PriorityQueue: binary heap trong mảng"
+    },
+    {
+     "id": "6-enumset-va-enummap",
+     "level": 2,
+     "num": "6",
+     "text": "6. EnumSet và EnumMap"
+    },
+    {
+     "id": "7-weakhashmap-va-identityhashmap",
+     "level": 2,
+     "num": "7",
+     "text": "7. WeakHashMap và IdentityHashMap"
+    },
+    {
+     "id": "8-collection-bat-bien-listof-mapof",
+     "level": 2,
+     "num": "8",
+     "text": "8. Collection bất biến (List.of, Map.of)"
+    },
+    {
+     "id": "9-spliterator-thu-quyet-inh-parallelstream-co-chia-uoc-khong",
+     "level": 2,
+     "num": "9",
+     "text": "9. Spliterator: thứ quyết định parallelStream có chia được không"
+    },
+    {
+     "id": "10-chon-cau-truc-nao",
+     "level": 2,
+     "num": "10",
+     "text": "10. Chọn cấu trúc nào"
+    },
+    {
+     "id": "11-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "11",
+     "text": "11. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "12-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "13-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "13",
+     "text": "13. Thử trên máy của bạn"
+    },
+    {
+     "id": "14-hoc-tiep",
+     "level": 2,
+     "num": "14",
+     "text": "14. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "concurrency",
+   "file": "docs/java/core/concurrency.md",
+   "title": "Concurrency & Multithreading (Deep Dive)",
+   "sections": [
+    {
+     "id": "1-hai-ly-do-e-dung-nhieu-thread",
+     "level": 2,
+     "num": "1",
+     "text": "1. Hai lý do để dùng nhiều thread"
+    },
+    {
+     "id": "2-tu-thread-toi-executorservice",
+     "level": 2,
+     "num": "2",
+     "text": "2. Từ Thread tới ExecutorService"
+    },
+    {
+     "id": "21-vong-oi-cua-thread",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Vòng đời của thread"
+    },
+    {
+     "id": "3-threadpoolexecutor-pool-khong-chay-nhu-ten-goi",
+     "level": 2,
+     "num": "3",
+     "text": "3. ThreadPoolExecutor: pool không chạy như tên gọi"
+    },
+    {
+     "id": "4-completablefuture-ghep-cac-viec-bat-ong-bo",
+     "level": 2,
+     "num": "4",
+     "text": "4. CompletableFuture: ghép các việc bất đồng bộ"
+    },
+    {
+     "id": "5-bao-ve-du-lieu-dung-chung",
+     "level": 2,
+     "num": "5",
+     "text": "5. Bảo vệ dữ liệu dùng chung"
+    },
+    {
+     "id": "51-synchronized-hay-reentrantlock",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 synchronized hay ReentrantLock"
+    },
+    {
+     "id": "6-collection-cho-nhieu-thread",
+     "level": 2,
+     "num": "6",
+     "text": "6. Collection cho nhiều thread"
+    },
+    {
+     "id": "7-cong-cu-phoi-hop",
+     "level": 2,
+     "num": "7",
+     "text": "7. Công cụ phối hợp"
+    },
+    {
+     "id": "8-deadlock-livelock-starvation",
+     "level": 2,
+     "num": "8",
+     "text": "8. Deadlock, livelock, starvation"
+    },
+    {
+     "id": "9-chon-cong-cu-nao",
+     "level": 2,
+     "num": "9",
+     "text": "9. Chọn công cụ nào"
+    },
+    {
+     "id": "10-bang-chan-oan",
+     "level": 2,
+     "num": "10",
+     "text": "10. Bảng chẩn đoán"
+    },
+    {
+     "id": "11-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "12-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "12",
+     "text": "12. Thử trên máy của bạn"
+    },
+    {
+     "id": "13-hoc-tiep",
+     "level": 2,
+     "num": "13",
+     "text": "13. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "concurrency-advanced",
+   "file": "docs/java/core/concurrency_advanced.md",
+   "title": "Concurrency nâng cao: ForkJoin, lock-free và các mẫu an toàn",
+   "sections": [
+    {
+     "id": "1-ba-cach-e-nhieu-thread-cung-sua-mot-thu",
+     "level": 2,
+     "num": "1",
+     "text": "1. Ba cách để nhiều thread cùng sửa một thứ"
+    },
+    {
+     "id": "2-compare-and-swap",
+     "level": 2,
+     "num": "2",
+     "text": "2. Compare-and-swap"
+    },
+    {
+     "id": "3-longadder-chia-nho-e-het-tranh-chap",
+     "level": 2,
+     "num": "3",
+     "text": "3. LongAdder: chia nhỏ để hết tranh chấp"
+    },
+    {
+     "id": "4-forkjoin-va-work-stealing",
+     "level": 2,
+     "num": "4",
+     "text": "4. ForkJoin và work stealing"
+    },
+    {
+     "id": "41-parallelstream-chay-tren-common-pool",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 parallelStream() chạy trên common pool"
+    },
+    {
+     "id": "5-threadlocal",
+     "level": 2,
+     "num": "5",
+     "text": "5. ThreadLocal"
+    },
+    {
+     "id": "6-thiet-ke-e-khoi-can-khoa",
+     "level": 2,
+     "num": "6",
+     "text": "6. Thiết kế để khỏi cần khóa"
+    },
+    {
+     "id": "7-completablefuture-nang-cao",
+     "level": 2,
+     "num": "7",
+     "text": "7. CompletableFuture nâng cao"
+    },
+    {
+     "id": "8-cong-cu-it-gap",
+     "level": 2,
+     "num": "8",
+     "text": "8. Công cụ ít gặp"
+    },
+    {
+     "id": "9-phong-deadlock-va-gioi-han-tai-nguyen",
+     "level": 2,
+     "num": "9",
+     "text": "9. Phòng deadlock và giới hạn tài nguyên"
+    },
+    {
+     "id": "10-vi-sao-thiet-ke-nhu-vay-va-trade-off",
+     "level": 2,
+     "num": "10",
+     "text": "10. Vì sao thiết kế như vậy, và trade-off"
+    },
+    {
+     "id": "11-bang-chan-oan",
+     "level": 2,
+     "num": "11",
+     "text": "11. Bảng chẩn đoán"
+    },
+    {
+     "id": "12-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "13-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "13",
+     "text": "13. Thử trên máy của bạn"
+    },
+    {
+     "id": "14-hoc-tiep",
+     "level": 2,
+     "num": "14",
+     "text": "14. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "exceptions",
+   "file": "docs/java/core/exceptions.md",
+   "title": "Exception Handling (Deep Dive)",
+   "sections": [
+    {
+     "id": "1-exception-la-gi-va-khi-nao-dung",
+     "level": 2,
+     "num": "1",
+     "text": "1. Exception là gì, và khi nào dùng"
+    },
+    {
+     "id": "2-cay-ke-thua",
+     "level": 2,
+     "num": "2",
+     "text": "2. Cây kế thừa"
+    },
+    {
+     "id": "3-checked-hay-unchecked",
+     "level": 2,
+     "num": "3",
+     "text": "3. Checked hay unchecked"
+    },
+    {
+     "id": "4-try-catch-finally",
+     "level": 2,
+     "num": "4",
+     "text": "4. try, catch, finally"
+    },
+    {
+     "id": "5-try-with-resources-va-suppressed-exception",
+     "level": 2,
+     "num": "5",
+     "text": "5. try-with-resources và suppressed exception"
+    },
+    {
+     "id": "6-boc-exception-ma-khong-mat-nguyen-nhan",
+     "level": 2,
+     "num": "6",
+     "text": "6. Bọc exception mà không mất nguyên nhân"
+    },
+    {
+     "id": "7-exception-tu-inh-nghia",
+     "level": 2,
+     "num": "7",
+     "text": "7. Exception tự định nghĩa"
+    },
+    {
+     "id": "8-exception-ton-bao-nhieu",
+     "level": 2,
+     "num": "8",
+     "text": "8. Exception tốn bao nhiêu"
+    },
+    {
+     "id": "9-exception-trong-lambda-va-stream",
+     "level": 2,
+     "num": "9",
+     "text": "9. Exception trong lambda và Stream"
+    },
+    {
+     "id": "10-anti-pattern",
+     "level": 2,
+     "num": "10",
+     "text": "10. Anti-pattern"
+    },
+    {
+     "id": "11-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "11",
+     "text": "11. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "12-trong-production",
+     "level": 2,
+     "num": "12",
+     "text": "12. Trong production"
+    },
+    {
+     "id": "13-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "13",
+     "text": "13. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "14-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "14",
+     "text": "14. Thử trên máy của bạn"
+    },
+    {
+     "id": "15-hoc-tiep",
+     "level": 2,
+     "num": "15",
+     "text": "15. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "performance-tuning",
+   "file": "docs/java/core/performance_tuning.md",
+   "title": "Java Performance Tuning & Profiling",
+   "sections": [
+    {
+     "id": "1-quy-trinh-truoc-cong-cu-sau",
+     "level": 2,
+     "num": "1",
+     "text": "1. Quy trình trước, công cụ sau"
+    },
+    {
+     "id": "2-jfr-hop-en-co-san-trong-jdk",
+     "level": 2,
+     "num": "2",
+     "text": "2. JFR: hộp đen có sẵn trong JDK"
+    },
+    {
+     "id": "3-cac-cong-cu-khac",
+     "level": 2,
+     "num": "3",
+     "text": "3. Các công cụ khác"
+    },
+    {
+     "id": "4-micro-benchmark-dung-jmh-hoac-ung-tin-con-so",
+     "level": 2,
+     "num": "4",
+     "text": "4. Micro-benchmark: dùng JMH, hoặc đừng tin con số"
+    },
+    {
+     "id": "5-cac-mau-cham-pho-bien-co-so-o",
+     "level": 2,
+     "num": "5",
+     "text": "5. Các mẫu chậm phổ biến, có số đo"
+    },
+    {
+     "id": "6-co-jvm-it-hon-ban-nghi",
+     "level": 2,
+     "num": "6",
+     "text": "6. Cờ JVM: ít hơn bạn nghĩ"
+    },
+    {
+     "id": "7-chon-va-chinh-gc",
+     "level": 2,
+     "num": "7",
+     "text": "7. Chọn và chỉnh GC"
+    },
+    {
+     "id": "8-database-noi-thoi-gian-thuong-nam",
+     "level": 2,
+     "num": "8",
+     "text": "8. Database: nơi thời gian thường nằm"
+    },
+    {
+     "id": "9-vi-sao-lam-nhu-vay",
+     "level": 2,
+     "num": "9",
+     "text": "9. Vì sao làm như vậy"
+    },
+    {
+     "id": "10-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "10",
+     "text": "10. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "11-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "11",
+     "text": "11. Thử trên máy của bạn"
+    },
+    {
+     "id": "12-hoc-tiep",
+     "level": 2,
+     "num": "12",
+     "text": "12. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "jdbc",
+   "file": "docs/java/data/jdbc.md",
+   "title": "JDBC & Connection Pooling",
+   "sections": [
+    {
+     "id": "1-jdbc-la-gi",
+     "level": 2,
+     "num": "1",
+     "text": "1. JDBC là gì"
+    },
+    {
+     "id": "2-ket-noi-cau-lenh-ket-qua",
+     "level": 2,
+     "num": "2",
+     "text": "2. Kết nối, câu lệnh, kết quả"
+    },
+    {
+     "id": "3-preparedstatement-an-toan-va-co-plan-dung-lai",
+     "level": 2,
+     "num": "3",
+     "text": "3. PreparedStatement: an toàn và có plan dùng lại"
+    },
+    {
+     "id": "4-transaction-va-autocommit",
+     "level": 2,
+     "num": "4",
+     "text": "4. Transaction và autocommit"
+    },
+    {
+     "id": "5-ghi-hang-loat-bon-cach-bon-toc-o",
+     "level": 2,
+     "num": "5",
+     "text": "5. Ghi hàng loạt: bốn cách, bốn tốc độ"
+    },
+    {
+     "id": "6-connection-pool-hikaricp",
+     "level": 2,
+     "num": "6",
+     "text": "6. Connection pool (HikariCP)"
+    },
+    {
+     "id": "61-chon-kich-thuoc-pool",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Chọn kích thước pool"
+    },
+    {
+     "id": "62-virtual-thread-pool-ket-noi-thanh-gioi-han-that",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 Virtual thread: pool kết nối thành giới hạn thật"
+    },
+    {
+     "id": "7-loi-sqlexception-va-cach-phan-loai",
+     "level": 2,
+     "num": "7",
+     "text": "7. Lỗi: SQLException và cách phân loại"
+    },
+    {
+     "id": "8-jdbc-thuan-jdbctemplate-hay-orm",
+     "level": 2,
+     "num": "8",
+     "text": "8. JDBC thuần, JdbcTemplate, hay ORM"
+    },
+    {
+     "id": "9-trong-production",
+     "level": 2,
+     "num": "9",
+     "text": "9. Trong production"
+    },
+    {
+     "id": "10-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "10",
+     "text": "10. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "11-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "11",
+     "text": "11. Thử trên máy của bạn"
+    },
+    {
+     "id": "12-hoc-tiep",
+     "level": 2,
+     "num": "12",
+     "text": "12. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "jpa-hibernate",
+   "file": "docs/java/data/jpa_hibernate.md",
+   "title": "JPA & Hibernate",
+   "sections": [
+    {
+     "id": "1-jpa-hibernate-spring-data-ai-la-ai",
+     "level": 2,
+     "num": "1",
+     "text": "1. JPA, Hibernate, Spring Data: ai là ai"
+    },
+    {
+     "id": "2-anh-xa-entity",
+     "level": 2,
+     "num": "2",
+     "text": "2. Ánh xạ entity"
+    },
+    {
+     "id": "3-persistence-context-hibernate-nho-gi-trong-mot-session",
+     "level": 2,
+     "num": "3",
+     "text": "3. Persistence context: Hibernate nhớ gì trong một session"
+    },
+    {
+     "id": "4-n1-van-e-hieu-nang-so-mot",
+     "level": 2,
+     "num": "4",
+     "text": "4. N+1: vấn đề hiệu năng số một"
+    },
+    {
+     "id": "41-lazyinitializationexception-va-bay-proxy",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 LazyInitializationException và bẫy proxy"
+    },
+    {
+     "id": "5-jpql-criteria-sql-thuan",
+     "level": 2,
+     "num": "5",
+     "text": "5. JPQL, Criteria, SQL thuần"
+    },
+    {
+     "id": "6-chen-hang-loat-qua-orm-identity-tat-batching",
+     "level": 2,
+     "num": "6",
+     "text": "6. Chèn hàng loạt qua ORM: IDENTITY tắt batching"
+    },
+    {
+     "id": "7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi",
+     "level": 2,
+     "num": "7",
+     "text": "7. Kiểu tham số chuỗi: Hibernate thực sự gửi gì"
+    },
+    {
+     "id": "8-khoa-lac-quan-va-khoa-bi-quan",
+     "level": 2,
+     "num": "8",
+     "text": "8. Khóa lạc quan và khóa bi quan"
+    },
+    {
+     "id": "9-anh-xa-ke-thua",
+     "level": 2,
+     "num": "9",
+     "text": "9. Ánh xạ kế thừa"
+    },
+    {
+     "id": "10-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "10",
+     "text": "10. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "11-bang-chan-oan",
+     "level": 2,
+     "num": "11",
+     "text": "11. Bảng chẩn đoán"
+    },
+    {
+     "id": "12-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "13-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "13",
+     "text": "13. Thử trên máy của bạn"
+    },
+    {
+     "id": "14-hoc-tiep",
+     "level": 2,
+     "num": "14",
+     "text": "14. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "glossary",
+   "file": "docs/java/glossary.md",
+   "title": "Glossary – Bảng thuật ngữ Java",
+   "sections": [
+    {
+     "id": "a",
+     "level": 2,
+     "num": null,
+     "text": "A"
+    },
+    {
+     "id": "b",
+     "level": 2,
+     "num": null,
+     "text": "B"
+    },
+    {
+     "id": "c",
+     "level": 2,
+     "num": null,
+     "text": "C"
+    },
+    {
+     "id": "d",
+     "level": 2,
+     "num": null,
+     "text": "D"
+    },
+    {
+     "id": "e",
+     "level": 2,
+     "num": null,
+     "text": "E"
+    },
+    {
+     "id": "f",
+     "level": 2,
+     "num": null,
+     "text": "F"
+    },
+    {
+     "id": "g",
+     "level": 2,
+     "num": null,
+     "text": "G"
+    },
+    {
+     "id": "h",
+     "level": 2,
+     "num": null,
+     "text": "H"
+    },
+    {
+     "id": "i",
+     "level": 2,
+     "num": null,
+     "text": "I"
+    },
+    {
+     "id": "j",
+     "level": 2,
+     "num": null,
+     "text": "J"
+    },
+    {
+     "id": "k",
+     "level": 2,
+     "num": null,
+     "text": "K"
+    },
+    {
+     "id": "l",
+     "level": 2,
+     "num": null,
+     "text": "L"
+    },
+    {
+     "id": "m",
+     "level": 2,
+     "num": null,
+     "text": "M"
+    },
+    {
+     "id": "n",
+     "level": 2,
+     "num": null,
+     "text": "N"
+    },
+    {
+     "id": "o",
+     "level": 2,
+     "num": null,
+     "text": "O"
+    },
+    {
+     "id": "p",
+     "level": 2,
+     "num": null,
+     "text": "P"
+    },
+    {
+     "id": "r",
+     "level": 2,
+     "num": null,
+     "text": "R"
+    },
+    {
+     "id": "s",
+     "level": 2,
+     "num": null,
+     "text": "S"
+    },
+    {
+     "id": "t",
+     "level": 2,
+     "num": null,
+     "text": "T"
+    },
+    {
+     "id": "u",
+     "level": 2,
+     "num": null,
+     "text": "U"
+    },
+    {
+     "id": "v",
+     "level": 2,
+     "num": null,
+     "text": "V"
+    },
+    {
+     "id": "w",
+     "level": 2,
+     "num": null,
+     "text": "W"
+    },
+    {
+     "id": "y-z",
+     "level": 2,
+     "num": null,
+     "text": "Y-Z"
+    },
+    {
+     "id": "thuat-ngu-tu-cac-bai-chua-viet-lai-chua-ra-soat",
+     "level": 2,
+     "num": null,
+     "text": "Thuật ngữ từ các bài chưa viết lại (chưa rà soát)"
+    }
+   ]
+  },
+  {
+   "key": "knowledge",
+   "file": "docs/java/java_knowledge.md",
+   "title": "Tổng Hợp Kiến Thức Java",
+   "sections": [
+    {
+     "id": "1-java-chay-the-nao-lan-theo-mot-request",
+     "level": 2,
+     "num": "1",
+     "text": "1. Java chạy thế nào: lần theo một request"
+    },
+    {
+     "id": "2-ban-o-topic",
+     "level": 2,
+     "num": "2",
+     "text": "2. Bản đồ topic"
+    },
+    {
+     "id": "3-muoi-ieu-quan-trong-nhat-moi-ieu-mot-so-o",
+     "level": 2,
+     "num": "3",
+     "text": "3. Mười điều quan trọng nhất, mỗi điều một số đo"
+    },
+    {
+     "id": "4-nang-java-11-len-21-uoc-gi-phai-kiem-gi",
+     "level": 2,
+     "num": "4",
+     "text": "4. Nâng Java 11 lên 21: được gì, phải kiểm gì"
+    },
+    {
+     "id": "5-khi-nao-java-la-lua-chon-tot",
+     "level": 2,
+     "num": "5",
+     "text": "5. Khi nào Java là lựa chọn tốt"
+    },
+    {
+     "id": "6-lo-trinh-hoc",
+     "level": 2,
+     "num": "6",
+     "text": "6. Lộ trình học"
+    },
+    {
+     "id": "7-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "7",
+     "text": "7. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "8-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "8",
+     "text": "8. Thử trên máy của bạn"
+    },
+    {
+     "id": "9-hoc-tiep",
+     "level": 2,
+     "num": "9",
+     "text": "9. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "reasoning-cases",
+   "file": "docs/java/java_reasoning_cases.md",
+   "title": "Java: tình huống suy luận và ra quyết định",
+   "sections": [
+    {
+     "id": "tinh-huong-a-doi-xuong-pod-nho-hon-p99-tang-vot",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống A: dời xuống pod nhỏ hơn, p99 tăng vọt"
+    },
+    {
+     "id": "tinh-huong-b-bat-virtual-thread-throughput-khong-tang",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống B: bật virtual thread, throughput không tăng"
+    },
+    {
+     "id": "tinh-huong-c-job-nap-du-lieu-qua-jpa-chay-3-gio",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống C: job nạp dữ liệu qua JPA chạy 3 giờ"
+    },
+    {
+     "id": "tu-anh-gia",
+     "level": 2,
+     "num": null,
+     "text": "Tự đánh giá"
+    }
+   ]
+  },
+  {
+   "key": "classloader",
+   "file": "docs/java/jvm/classloader.md",
+   "title": "JVM ClassLoader (Deep Dive)",
+   "sections": [
+    {
+     "id": "1-classloader-lam-gi",
+     "level": 2,
+     "num": "1",
+     "text": "1. ClassLoader làm gì"
+    },
+    {
+     "id": "2-ba-buoc-load-link-initialize",
+     "level": 2,
+     "num": "2",
+     "text": "2. Ba bước: load, link, initialize"
+    },
+    {
+     "id": "3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha",
+     "level": 2,
+     "num": "3",
+     "text": "3. Ba loader có sẵn và mô hình ủy quyền cho cha"
+    },
+    {
+     "id": "4-danh-tinh-cua-class-ten-cong-loader",
+     "level": 2,
+     "num": "4",
+     "text": "4. Danh tính của class: tên cộng loader"
+    },
+    {
+     "id": "41-classforname-dung-loader-nao",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Class.forName dùng loader nào"
+    },
+    {
+     "id": "5-khi-nao-class-uoc-do-khoi-bo-nho",
+     "level": 2,
+     "num": "5",
+     "text": "5. Khi nào class được dỡ khỏi bộ nhớ"
+    },
+    {
+     "id": "6-viet-classloader-rieng-khi-nao-ang",
+     "level": 2,
+     "num": "6",
+     "text": "6. Viết classloader riêng: khi nào đáng"
+    },
+    {
+     "id": "7-gap-o-au-trong-thuc-te",
+     "level": 2,
+     "num": "7",
+     "text": "7. Gặp ở đâu trong thực tế"
+    },
+    {
+     "id": "8-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "8",
+     "text": "8. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "9-bang-chan-oan",
+     "level": 2,
+     "num": "9",
+     "text": "9. Bảng chẩn đoán"
+    },
+    {
+     "id": "10-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "10",
+     "text": "10. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "11-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "11",
+     "text": "11. Thử trên máy của bạn"
+    },
+    {
+     "id": "12-hoc-tiep",
+     "level": 2,
+     "num": "12",
+     "text": "12. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "gc",
+   "file": "docs/java/jvm/gc.md",
+   "title": "Garbage Collection (GC) – JVM Memory Management",
+   "sections": [
+    {
+     "id": "1-gc-lam-gi-va-cai-gia-la-gi",
+     "level": 2,
+     "num": "1",
+     "text": "1. GC làm gì, và cái giá là gì"
+    },
+    {
+     "id": "2-ba-cach-don-co-ban",
+     "level": 2,
+     "num": "2",
+     "text": "2. Ba cách dọn cơ bản"
+    },
+    {
+     "id": "21-the-he-vi-sao-chia-heap-lam-hai",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Thế hệ: vì sao chia heap làm hai"
+    },
+    {
+     "id": "3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao",
+     "level": 2,
+     "num": "3",
+     "text": "3. Các collector trong JDK 21, và JVM tự chọn cái nào"
+    },
+    {
+     "id": "4-so-o-mot-tai-bon-collector",
+     "level": 2,
+     "num": "4",
+     "text": "4. Số đo: một tải, bốn collector"
+    },
+    {
+     "id": "5-bon-loai-tham-chieu",
+     "level": 2,
+     "num": "5",
+     "text": "5. Bốn loại tham chiếu"
+    },
+    {
+     "id": "6-oc-gc-log",
+     "level": 2,
+     "num": "6",
+     "text": "6. Đọc GC log"
+    },
+    {
+     "id": "61-g1-hoat-ong-the-nao-o-muc-u-dung",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 G1 hoạt động thế nào, ở mức đủ dùng"
+    },
+    {
+     "id": "7-quy-trinh-chinh-gc",
+     "level": 2,
+     "num": "7",
+     "text": "7. Quy trình chỉnh GC"
+    },
+    {
+     "id": "8-ro-bo-nho-trong-java",
+     "level": 2,
+     "num": "8",
+     "text": "8. Rò bộ nhớ trong Java"
+    },
+    {
+     "id": "9-vi-sao-thiet-ke-nhu-vay-va-trade-off",
+     "level": 2,
+     "num": "9",
+     "text": "9. Vì sao thiết kế như vậy, và trade-off"
+    },
+    {
+     "id": "10-hong-thi-thay-gi",
+     "level": 2,
+     "num": "10",
+     "text": "10. Hỏng thì thấy gì"
+    },
+    {
+     "id": "11-cau-hinh-tham-khao",
+     "level": 2,
+     "num": "11",
+     "text": "11. Cấu hình tham khảo"
+    },
+    {
+     "id": "12-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "13-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "13",
+     "text": "13. Thử trên máy của bạn"
+    },
+    {
+     "id": "14-hoc-tiep",
+     "level": 2,
+     "num": "14",
+     "text": "14. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "memory-model",
+   "file": "docs/java/jvm/java_memory_model.md",
+   "title": "Java Memory Model (JMM)",
+   "sections": [
+    {
+     "id": "1-van-e-mot-thread-ghi-thread-khac-co-thay-khong",
+     "level": 2,
+     "num": "1",
+     "text": "1. Vấn đề: một thread ghi, thread khác có thấy không?"
+    },
+    {
+     "id": "11-vi-sao-ngon-ngu-cho-phep-ieu-o",
+     "level": 3,
+     "num": "1.1",
+     "text": "1.1 Vì sao ngôn ngữ cho phép điều đó"
+    },
+    {
+     "id": "2-happens-before-inh-nghia-va-cac-quy-tac",
+     "level": 2,
+     "num": "2",
+     "text": "2. Happens-before: định nghĩa và các quy tắc"
+    },
+    {
+     "id": "3-volatile-u-cho-co-khong-u-cho-em",
+     "level": 2,
+     "num": "3",
+     "text": "3. volatile: đủ cho cờ, không đủ cho đếm"
+    },
+    {
+     "id": "4-synchronized-loai-tru-lan-nhau-va-nhin-thay",
+     "level": 2,
+     "num": "4",
+     "text": "4. synchronized: loại trừ lẫn nhau và nhìn thấy"
+    },
+    {
+     "id": "5-cong-bo-an-toan-mot-object",
+     "level": 2,
+     "num": "5",
+     "text": "5. Công bố an toàn một object"
+    },
+    {
+     "id": "51-double-checked-locking-vi-sao-can-volatile",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Double-checked locking: vì sao cần volatile"
+    },
+    {
+     "id": "6-field-final",
+     "level": 2,
+     "num": "6",
+     "text": "6. Field final"
+    },
+    {
+     "id": "7-varhandle-kiem-soat-min-hon",
+     "level": 2,
+     "num": "7",
+     "text": "7. VarHandle: kiểm soát mịn hơn"
+    },
+    {
+     "id": "8-bang-tra-cong-cu-nao-cho-bao-am-gi",
+     "level": 2,
+     "num": "8",
+     "text": "8. Bảng tra: công cụ nào cho bảo đảm gì"
+    },
+    {
+     "id": "9-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "9",
+     "text": "9. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "10-bang-chan-oan",
+     "level": 2,
+     "num": "10",
+     "text": "10. Bảng chẩn đoán"
+    },
+    {
+     "id": "11-kiem-thu-code-a-luong",
+     "level": 2,
+     "num": "11",
+     "text": "11. Kiểm thử code đa luồng"
+    },
+    {
+     "id": "12-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "13-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "13",
+     "text": "13. Thử trên máy của bạn"
+    },
+    {
+     "id": "14-hoc-tiep",
+     "level": 2,
+     "num": "14",
+     "text": "14. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "jit-compiler",
+   "file": "docs/java/jvm/jit_compiler.md",
+   "title": "JIT Compiler & JVM Performance (Deep Dive)",
+   "sections": [
+    {
+     "id": "1-vi-sao-can-jit",
+     "level": 2,
+     "num": "1",
+     "text": "1. Vì sao cần JIT"
+    },
+    {
+     "id": "2-nam-cap-o-va-uong-i-thuong-gap",
+     "level": 2,
+     "num": "2",
+     "text": "2. Năm cấp độ và đường đi thường gặp"
+    },
+    {
+     "id": "3-hai-toi-uu-quan-trong-nhat",
+     "level": 2,
+     "num": "3",
+     "text": "3. Hai tối ưu quan trọng nhất"
+    },
+    {
+     "id": "31-inlining-chep-than-method-vao-cho-goi",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Inlining: chép thân method vào chỗ gọi"
+    },
+    {
+     "id": "32-escape-analysis-object-khong-thoat-thi-khong-can-cap-phat",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Escape analysis: object không thoát thì không cần cấp phát"
+    },
+    {
+     "id": "33-cac-toi-uu-khac",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Các tối ưu khác"
+    },
+    {
+     "id": "4-deoptimization-khi-cuoc-sai",
+     "level": 2,
+     "num": "4",
+     "text": "4. Deoptimization: khi cược sai"
+    },
+    {
+     "id": "5-o-hieu-nang-java-cho-ung",
+     "level": 2,
+     "num": "5",
+     "text": "5. Đo hiệu năng Java cho đúng"
+    },
+    {
+     "id": "6-cong-cu-nhin-vao-jit-va-cpu",
+     "level": 2,
+     "num": "6",
+     "text": "6. Công cụ nhìn vào JIT và CPU"
+    },
+    {
+     "id": "7-thong-dich-jit-va-aot",
+     "level": 2,
+     "num": "7",
+     "text": "7. Thông dịch, JIT và AOT"
+    },
+    {
+     "id": "8-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "8",
+     "text": "8. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "9-trade-off",
+     "level": 2,
+     "num": "9",
+     "text": "9. Trade-off"
+    },
+    {
+     "id": "10-trong-production",
+     "level": 2,
+     "num": "10",
+     "text": "10. Trong production"
+    },
+    {
+     "id": "11-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "12-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "12",
+     "text": "12. Thử trên máy của bạn"
+    },
+    {
+     "id": "13-hoc-tiep",
+     "level": 2,
+     "num": "13",
+     "text": "13. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "runtime-data-areas",
+   "file": "docs/java/jvm/runtime_data_areas.md",
+   "title": "JVM Runtime Data Areas & Bytecode",
+   "sections": [
+    {
+     "id": "1-mot-chuong-trinh-java-chay-trong-nhung-vung-nho-nao",
+     "level": 2,
+     "num": "1",
+     "text": "1. Một chương trình Java chạy trong những vùng nhớ nào"
+    },
+    {
+     "id": "2-stack-moi-loi-goi-method-la-mot-frame",
+     "level": 2,
+     "num": "2",
+     "text": "2. Stack: mỗi lời gọi method là một frame"
+    },
+    {
+     "id": "21-kich-thuoc-stack-va-stackoverflowerror",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Kích thước stack và StackOverflowError"
+    },
+    {
+     "id": "3-heap-noi-moi-object-song",
+     "level": 2,
+     "num": "3",
+     "text": "3. Heap: nơi mọi object sống"
+    },
+    {
+     "id": "31-kich-thuoc-heap-mac-inh-trong-container",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Kích thước heap mặc định trong container"
+    },
+    {
+     "id": "32-heap-khong-phai-toan-bo-bo-nho-cua-tien-trinh",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Heap không phải toàn bộ bộ nhớ của tiến trình"
+    },
+    {
+     "id": "4-method-area-metaspace-va-constant-pool",
+     "level": 2,
+     "num": "4",
+     "text": "4. Method area, Metaspace và constant pool"
+    },
+    {
+     "id": "5-bytecode-thu-jvm-thuc-su-chay",
+     "level": 2,
+     "num": "5",
+     "text": "5. Bytecode: thứ JVM thực sự chạy"
+    },
+    {
+     "id": "51-tu-bytecode-toi-ma-may",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Từ bytecode tới mã máy"
+    },
+    {
+     "id": "52-mot-object-ton-bao-nhieu-byte",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Một object tốn bao nhiêu byte"
+    },
+    {
+     "id": "6-oc-stack-trace",
+     "level": 2,
+     "num": "6",
+     "text": "6. Đọc stack trace"
+    },
+    {
+     "id": "7-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "7",
+     "text": "7. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "8-hong-o-vung-nao-thi-thay-gi",
+     "level": 2,
+     "num": "8",
+     "text": "8. Hỏng ở vùng nào thì thấy gì"
+    },
+    {
+     "id": "9-trong-production",
+     "level": 2,
+     "num": "9",
+     "text": "9. Trong production"
+    },
+    {
+     "id": "10-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "10",
+     "text": "10. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "11-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "11",
+     "text": "11. Thử trên máy của bạn"
+    },
+    {
+     "id": "12-hoc-tiep",
+     "level": 2,
+     "num": "12",
+     "text": "12. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "virtual-threads",
+   "file": "docs/java/modern/virtual_threads.md",
+   "title": "Virtual Threads – Project Loom (Java 21)",
+   "sections": [
+    {
+     "id": "1-van-e-thread-at-ma-phan-lon-thoi-gian-chi-ngoi-cho",
+     "level": 2,
+     "num": "1",
+     "text": "1. Vấn đề: thread đắt, mà phần lớn thời gian chỉ ngồi chờ"
+    },
+    {
+     "id": "2-co-che-mount-unmount-carrier",
+     "level": 2,
+     "num": "2",
+     "text": "2. Cơ chế: mount, unmount, carrier"
+    },
+    {
+     "id": "3-tao-virtual-thread",
+     "level": 2,
+     "num": "3",
+     "text": "3. Tạo virtual thread"
+    },
+    {
+     "id": "4-chan-la-binh-thuong-tru-khi-bi-ghim",
+     "level": 2,
+     "num": "4",
+     "text": "4. Chặn là bình thường, trừ khi bị ghim"
+    },
+    {
+     "id": "41-pinning-tren-jdk-21",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Pinning trên JDK 21"
+    },
+    {
+     "id": "5-threadlocal-va-virtual-thread",
+     "level": 2,
+     "num": "5",
+     "text": "5. ThreadLocal và virtual thread"
+    },
+    {
+     "id": "6-structured-concurrency-preview-tren-jdk-21",
+     "level": 2,
+     "num": "6",
+     "text": "6. Structured concurrency (preview trên JDK 21)"
+    },
+    {
+     "id": "7-khi-nao-nen-dung",
+     "level": 2,
+     "num": "7",
+     "text": "7. Khi nào nên dùng"
+    },
+    {
+     "id": "8-bat-virtual-thread-cho-mot-dich-vu-that-nhung-gi-phai-oi",
+     "level": 2,
+     "num": "8",
+     "text": "8. Bật virtual thread cho một dịch vụ thật: những gì phải đổi"
+    },
+    {
+     "id": "9-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "9",
+     "text": "9. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "10-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "10",
+     "text": "10. Thử trên máy của bạn"
+    },
+    {
+     "id": "11-hoc-tiep",
+     "level": 2,
+     "num": "11",
+     "text": "11. Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "roadmap",
+   "file": "docs/java/roadmap.md",
+   "title": "Roadmap Tổng Hợp Kiến Thức Java",
+   "sections": [
+    {
+     "id": "1-uong-hoc",
+     "level": 2,
+     "num": "1",
+     "text": "1. Đường học"
+    },
+    {
+     "id": "2-ma-tran-kien-thuc",
+     "level": 2,
+     "num": "2",
+     "text": "2. Ma trận kiến thức"
+    },
+    {
+     "id": "3-trang-thai-tung-bai",
+     "level": 2,
+     "num": "3",
+     "text": "3. Trạng thái từng bài"
+    },
+    {
+     "id": "4-lab-va-so-o",
+     "level": 2,
+     "num": "4",
+     "text": "4. Lab và số đo"
+    },
+    {
+     "id": "5-ho-so-nghiem-thu",
+     "level": 2,
+     "num": "5",
+     "text": "5. Hồ sơ nghiệm thu"
+    }
+   ]
+  }
+ ],
+ "glossary": [
+  {
+   "term": "ABA problem",
+   "aliases": [
+    "ABA problem"
+   ],
+   "meaning": "Giá trị đổi A→B→A khiến CAS tưởng chưa có gì thay đổi",
+   "confuse": "Vô hại với bộ đếm; nguy hiểm với cấu trúc liên kết tái dùng node",
+   "link": "#doc-concurrency-advanced--2-compare-and-swap"
+  },
+  {
+   "term": "Allocation (cấp phát)",
+   "aliases": [
+    "Allocation"
+   ],
+   "meaning": "Lấy chỗ trên heap cho object mới",
+   "confuse": "JIT có thể bỏ hẳn cấp phát nhờ escape analysis (lab J4: 0 byte)",
+   "link": "#doc-jit-compiler--32-escape-analysis-object-khong-thoat-thi-khong-can-cap-phat"
+  },
+  {
+   "term": "Allocation stall (ZGC)",
+   "aliases": [
+    "Allocation stall"
+   ],
+   "meaning": "Thread ứng dụng phải chờ vì ZGC chưa giải phóng kịp chỗ để cấp phát",
+   "confuse": "Không phải pause nhưng request vẫn đứng: lab J3 kịch bản B, khoảng 4,8 s trong 10 s",
+   "link": "#doc-gc--4-so-o-mot-tai-bon-collector"
+  },
+  {
+   "term": "ArrayDeque",
+   "aliases": [
+    "ArrayDeque"
+   ],
+   "meaning": "Hàng đợi hai đầu bằng mảng vòng",
+   "confuse": "Lựa chọn mặc định cho stack và queue một thread, thay Stack/LinkedList",
+   "link": "#doc-collections-internals--4-arraydeque-hang-oi-hai-au-bang-mang-vong"
+  },
+  {
+   "term": "ArrayList",
+   "aliases": [
+    "ArrayList"
+   ],
+   "meaning": "Danh sách trên mảng, tăng 1,5 lần khi đầy",
+   "confuse": "new ArrayList<>() có dung lượng 0, lần add đầu cấp 10",
+   "link": "#doc-collections-internals--21-arraylist-tang-15-lan"
+  },
+  {
+   "term": "AtomicLong / AtomicInteger",
+   "aliases": [
+    "AtomicLong",
+    "AtomicInteger"
+   ],
+   "meaning": "Biến có thao tác đọc-sửa-ghi nguyên tử",
+   "confuse": "incrementAndGet là lệnh cộng nguyên tử của CPU (một lệnh trên x86); chậm khoảng 3 lần so với LongAdder khi nhiều thread cùng cộng vì tranh dòng cache (lab J9)",
+   "link": "#doc-concurrency-advanced--3-longadder-chia-nho-e-het-tranh-chap"
+  },
+  {
+   "term": "Batch (JDBC)",
+   "aliases": [
+    "Batch"
+   ],
+   "meaning": "Gửi nhiều câu lệnh trong một lượt bằng addBatch/executeBatch",
+   "confuse": "10.000 dòng: khoảng 60 ms so với khoảng 7 s autocommit (lab J11)",
+   "link": "#doc-jdbc--5-ghi-hang-loat-bon-cach-bon-toc-o"
+  },
+  {
+   "term": "Batch fetch",
+   "aliases": [
+    "Batch fetch"
+   ],
+   "meaning": "Hibernate nạp quan hệ LAZY theo nhóm id",
+   "confuse": "default_batch_fetch_size=25: 101 câu SQL thành 5 (lab J12)",
+   "link": "#doc-jpa-hibernate--4-n1-van-e-hieu-nang-so-mot"
+  },
+  {
+   "term": "Bootstrap / platform / app class loader",
+   "aliases": [
+    "Bootstrap",
+    "platform",
+    "app class loader"
+   ],
+   "meaning": "Ba loader dựng sẵn từ JDK 9",
+   "confuse": "String.class.getClassLoader() là null (bootstrap)",
+   "link": "#doc-classloader--3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha"
+  },
+  {
+   "term": "Bucket (HashMap)",
+   "aliases": [
+    "Bucket"
+   ],
+   "meaning": "Ô của mảng table, chứa các node cùng vị trí băm",
+   "confuse": "Thành cây khi vượt 8 node và bảng có ít nhất 64 ô",
+   "link": "#doc-collections-internals--13-bucket-thanh-cay"
+  },
+  {
+   "term": "Bytecode",
+   "aliases": [
+    "Bytecode"
+   ],
+   "meaning": "Lệnh cho máy ảo dùng stack, nội dung của file .class",
+   "confuse": "Không phụ thuộc CPU; tốc độ đến từ JIT",
+   "link": "#doc-runtime-data-areas--5-bytecode-thu-jvm-thuc-su-chay"
+  },
+  {
+   "term": "C1 / C2",
+   "aliases": [],
+   "meaning": "Hai trình biên dịch JIT của HotSpot: C1 nhanh, C2 tối ưu mạnh",
+   "confuse": "Đường thường gặp: thông dịch → C1 cấp 3 → C2 cấp 4",
+   "link": "#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap"
+  },
+  {
+   "term": "Carrier thread",
+   "aliases": [
+    "Carrier thread"
+   ],
+   "meaning": "Platform thread chạy các virtual thread",
+   "confuse": "Mặc định số carrier = số CPU, tối đa 256",
+   "link": "#doc-virtual-threads--2-co-che-mount-unmount-carrier"
+  },
+  {
+   "term": "CAS (compare-and-swap)",
+   "aliases": [
+    "CAS"
+   ],
+   "meaning": "Lệnh CPU: đặt giá trị mới chỉ khi giá trị hiện tại bằng giá trị kỳ vọng",
+   "confuse": "Thất bại thì thử lại; tranh chấp cao thì tốn CPU",
+   "link": "#doc-concurrency-advanced--2-compare-and-swap"
+  },
+  {
+   "term": "CDS (Class Data Sharing)",
+   "aliases": [
+    "CDS"
+   ],
+   "meaning": "Archive dựng sẵn các class JDK, ánh xạ thẳng vào bộ nhớ",
+   "confuse": "java -version nạp 394 class, đều từ CDS (lab J7)",
+   "link": "#doc-classloader--1-classloader-lam-gi"
+  },
+  {
+   "term": "Checked exception",
+   "aliases": [
+    "Checked exception"
+   ],
+   "meaning": "Exception compiler buộc khai báo hoặc bắt",
+   "confuse": "Mọi lớp con của Throwable trừ RuntimeException, Error",
+   "link": "#doc-exceptions--3-checked-hay-unchecked"
+  },
+  {
+   "term": "Code cache",
+   "aliases": [
+    "Code cache"
+   ],
+   "meaning": "Vùng ngoài heap chứa mã máy JIT đã biên dịch",
+   "confuse": "Mặc định dành sẵn 240 MB; đầy thì JIT ngừng biên dịch",
+   "link": "#doc-jit-compiler--4-deoptimization-khi-cuoc-sai"
+  },
+  {
+   "term": "Common pool (ForkJoinPool.commonPool)",
+   "aliases": [
+    "Common pool"
+   ],
+   "meaning": "Pool dùng chung của parallelStream (cùng thread gọi) và của supplyAsync khi pool có hơn 1 thread",
+   "confuse": "Số thread = số CPU − 1, tối thiểu 1 (lab J8, J14)",
+   "link": "#doc-concurrency--4-completablefuture-ghep-cac-viec-bat-ong-bo"
+  },
+  {
+   "term": "CompletableFuture",
+   "aliases": [
+    "CompletableFuture"
+   ],
+   "meaning": "Kết quả bất đồng bộ ghép được (thenCombine, allOf)",
+   "confuse": "Không truyền executor: chạy trên common pool từ 3 CPU, tạo một thread mỗi tác vụ trên 1–2 CPU (lab J14)",
+   "link": "#doc-concurrency--4-completablefuture-ghep-cac-viec-bat-ong-bo"
+  },
+  {
+   "term": "Compressed oops",
+   "aliases": [
+    "Compressed oops"
+   ],
+   "meaning": "Tham chiếu 32-bit trên JVM 64-bit khi heap dưới 32 GB",
+   "confuse": "Bật mặc định; một tham chiếu tốn 4 byte",
+   "link": "#doc-runtime-data-areas--52-mot-object-ton-bao-nhieu-byte"
+  },
+  {
+   "term": "ConcurrentHashMap",
+   "aliases": [
+    "ConcurrentHashMap"
+   ],
+   "meaning": "Map an toàn với thread",
+   "confuse": "Mỗi lời gọi nguyên tử, chuỗi get rồi put thì không (lab J9)",
+   "link": "#doc-concurrency--5-bao-ve-du-lieu-dung-chung"
+  },
+  {
+   "term": "ConcurrentModificationException",
+   "aliases": [
+    "ConcurrentModificationException"
+   ],
+   "meaning": "Iterator phát hiện collection bị sửa trong lúc duyệt",
+   "confuse": "Chỉ \"best-effort\": xóa phần tử áp chót không ném lỗi mà bỏ sót phần tử cuối (lab J10)",
+   "link": "#doc-collections-internals--3-iterator-fail-fast-bao-ve-tot-nhat-co-the"
+  },
+  {
+   "term": "Connection pool",
+   "aliases": [
+    "Connection pool"
+   ],
+   "meaning": "Tập kết nối database mở sẵn để mượn và trả",
+   "confuse": "Với virtual thread, pool là giới hạn đồng thời thật (lab J11)",
+   "link": "#doc-jdbc--6-connection-pool-hikaricp"
+  },
+  {
+   "term": "Data race",
+   "aliases": [
+    "Data race"
+   ],
+   "meaning": "Hai thread truy cập cùng biến, ít nhất một ghi, không có happens-before",
+   "confuse": "Kết quả có thể cũ, lạ, hoặc không bao giờ thấy giá trị mới",
+   "link": "#doc-memory-model--2-happens-before-inh-nghia-va-cac-quy-tac"
+  },
+  {
+   "term": "Deadlock",
+   "aliases": [
+    "Deadlock"
+   ],
+   "meaning": "Các thread giữ khóa và chờ khóa của nhau, không ai thoát được",
+   "confuse": "ThreadMXBean.findDeadlockedThreads tìm ra (lab J9); thread dump in \"Found one Java-level deadlock\"",
+   "link": "#doc-concurrency--8-deadlock-livelock-starvation"
+  },
+  {
+   "term": "Deoptimization",
+   "aliases": [
+    "Deoptimization"
+   ],
+   "meaning": "Bỏ mã JIT khi giả định của nó sai, quay về thông dịch",
+   "confuse": "made not entrant trong PrintCompilation",
+   "link": "#doc-jit-compiler--4-deoptimization-khi-cuoc-sai"
+  },
+  {
+   "term": "Dirty checking",
+   "aliases": [
+    "Dirty checking"
+   ],
+   "meaning": "Hibernate tự phát hiện field entity bị sửa và sinh UPDATE lúc flush",
+   "confuse": "Tốn chi phí so sánh theo số entity trong session",
+   "link": "#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session"
+  },
+  {
+   "term": "Escape analysis",
+   "aliases": [
+    "Escape analysis"
+   ],
+   "meaning": "C2 chứng minh object không thoát khỏi method và bỏ việc cấp phát",
+   "confuse": "Tắt bằng -XX:-DoEscapeAnalysis: 24 byte mỗi lời gọi (lab J4)",
+   "link": "#doc-jit-compiler--32-escape-analysis-object-khong-thoat-thi-khong-can-cap-phat"
+  },
+  {
+   "term": "Fail-fast iterator",
+   "aliases": [
+    "Fail-fast iterator"
+   ],
+   "meaning": "Iterator ném ConcurrentModificationException khi phát hiện sửa đổi",
+   "confuse": "Không phải cơ chế an toàn đa luồng",
+   "link": "#doc-collections-internals--3-iterator-fail-fast-bao-ve-tot-nhat-co-the"
+  },
+  {
+   "term": "Final field",
+   "aliases": [
+    "Final field"
+   ],
+   "meaning": "Field final được bảo đảm thấy đã gán khi constructor không làm lộ this",
+   "confuse": "Bảo đảm chỉ cho chính field, không cho nội dung object nó trỏ tới",
+   "link": "#doc-memory-model--6-field-final"
+  },
+  {
+   "term": "Flush (Hibernate)",
+   "aliases": [
+    "Flush"
+   ],
+   "meaning": "Gửi thay đổi của persistence context thành SQL",
+   "confuse": "persist chưa chắc đã có INSERT",
+   "link": "#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session"
+  },
+  {
+   "term": "ForkJoinPool",
+   "aliases": [
+    "ForkJoinPool"
+   ],
+   "meaning": "Pool cho việc tính toán chia đôi, có work stealing",
+   "confuse": "Không dành cho việc chặn I/O",
+   "link": "#doc-concurrency-advanced--4-forkjoin-va-work-stealing"
+  },
+  {
+   "term": "Full GC",
+   "aliases": [
+    "Full GC"
+   ],
+   "meaning": "Lần dọn dừng toàn bộ cả heap",
+   "confuse": "Xuất hiện khi Old đầy nhanh, ví dụ object sống vừa đủ lâu bị đẩy lên Old (lab J3 kịch bản B)",
+   "link": "#doc-gc--6-oc-gc-log"
+  },
+  {
+   "term": "G1 (Garbage-First)",
+   "aliases": [],
+   "meaning": "GC mặc định trên máy server-class, chia heap thành region",
+   "confuse": "Mục tiêu pause mặc định 200 ms",
+   "link": "#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung"
+  },
+  {
+   "term": "GC log",
+   "aliases": [
+    "GC log"
+   ],
+   "meaning": "Log của mọi lần GC (-Xlog:gc*): loại, heap trước/sau, thời gian dừng",
+   "confuse": "Heap sau GC tăng dần là dấu hiệu rò hoặc dữ liệu sống tăng",
+   "link": "#doc-gc--6-oc-gc-log"
+  },
+  {
+   "term": "GC roots",
+   "aliases": [
+    "GC roots"
+   ],
+   "meaning": "Điểm xuất phát để xác định object còn sống: stack, field static, JNI",
+   "confuse": "Object không tới được từ gốc là rác",
+   "link": "#doc-gc--1-gc-lam-gi-va-cai-gia-la-gi"
+  },
+  {
+   "term": "Generational hypothesis",
+   "aliases": [
+    "Generational hypothesis"
+   ],
+   "meaning": "Phần lớn object chết trẻ",
+   "confuse": "Lý do chia heap thành young và old",
+   "link": "#doc-gc--21-the-he-vi-sao-chia-heap-lam-hai"
+  },
+  {
+   "term": "Happens-before",
+   "aliases": [
+    "Happens-before"
+   ],
+   "meaning": "Quan hệ bảo đảm mọi thứ A ghi được B nhìn thấy",
+   "confuse": "Chỉ được tạo bởi các quy tắc của JLS §17.4.5",
+   "link": "#doc-memory-model--2-happens-before-inh-nghia-va-cac-quy-tac"
+  },
+  {
+   "term": "Heap dump",
+   "aliases": [
+    "Heap dump"
+   ],
+   "meaning": "Ảnh chụp toàn bộ object trên heap",
+   "confuse": "Phân tích bằng Eclipse MAT, dominator tree",
+   "link": "#doc-gc--8-ro-bo-nho-trong-java"
+  },
+  {
+   "term": "Heap",
+   "aliases": [
+    "Heap"
+   ],
+   "meaning": "Vùng nhớ dùng chung chứa mọi object và mảng",
+   "confuse": "Mặc định tối đa 25% giới hạn container (lab J0)",
+   "link": "#doc-runtime-data-areas--3-heap-noi-moi-object-song"
+  },
+  {
+   "term": "HikariCP",
+   "aliases": [
+    "HikariCP"
+   ],
+   "meaning": "Pool kết nối JDBC mặc định của Spring Boot",
+   "confuse": "Pool nhỏ thường nhanh hơn pool lớn",
+   "link": "#doc-jdbc--6-connection-pool-hikaricp"
+  },
+  {
+   "term": "Humongous object (G1)",
+   "aliases": [
+    "Humongous object"
+   ],
+   "meaning": "Object từ nửa region trở lên, cấp phát vào region riêng",
+   "confuse": "Region 1 MB thì mảng 600 KB đã là humongous",
+   "link": "#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung"
+  },
+  {
+   "term": "IDENTITY (id generator)",
+   "aliases": [
+    "IDENTITY"
+   ],
+   "meaning": "Database sinh id khi INSERT",
+   "confuse": "Hibernate tắt chèn theo lô (lab J12: 2.000 câu)",
+   "link": "#doc-jpa-hibernate--6-chen-hang-loat-qua-orm-identity-tat-batching"
+  },
+  {
+   "term": "Inlining",
+   "aliases": [
+    "Inlining"
+   ],
+   "meaning": "Chép thân method được gọi vào chỗ gọi",
+   "confuse": "Method dưới 35 byte luôn inline; method nóng tới 325 byte",
+   "link": "#doc-jit-compiler--31-inlining-chep-than-method-vao-cho-goi"
+  },
+  {
+   "term": "Interrupt",
+   "aliases": [
+    "Interrupt"
+   ],
+   "meaning": "Yêu cầu một thread dừng: đặt cờ và đánh thức method chặn",
+   "confuse": "Bắt InterruptedException mà bỏ qua là mất yêu cầu dừng",
+   "link": "#doc-concurrency--21-vong-oi-cua-thread"
+  },
+  {
+   "term": "JFR (Java Flight Recorder)",
+   "aliases": [
+    "JFR"
+   ],
+   "meaning": "Bộ ghi sự kiện có sẵn trong JDK: CPU, cấp phát, GC, khóa",
+   "confuse": "Cấu hình mặc định tốn vài phần trăm (lab J13)",
+   "link": "#doc-performance-tuning--2-jfr-hop-en-co-san-trong-jdk"
+  },
+  {
+   "term": "JIT (just-in-time compiler)",
+   "aliases": [
+    "JIT"
+   ],
+   "meaning": "Biên dịch method nóng sang mã máy lúc chạy",
+   "confuse": "Lý do của warmup",
+   "link": "#doc-jit-compiler--1-vi-sao-can-jit"
+  },
+  {
+   "term": "JMH",
+   "aliases": [
+    "JMH"
+   ],
+   "meaning": "Thư viện micro-benchmark của OpenJDK",
+   "confuse": "Đo bằng nanoTime tự viết thường sai vì JIT",
+   "link": "#doc-performance-tuning--4-micro-benchmark-dung-jmh-hoac-ung-tin-con-so"
+  },
+  {
+   "term": "JMM (Java Memory Model)",
+   "aliases": [
+    "JMM"
+   ],
+   "meaning": "Hợp đồng về việc thread nào thấy lần ghi nào",
+   "confuse": "Không đổi từ Java 5",
+   "link": "#doc-memory-model--1-van-e-mot-thread-ghi-thread-khac-co-thay-khong"
+  },
+  {
+   "term": "Join fetch",
+   "aliases": [
+    "Join fetch"
+   ],
+   "meaning": "Nạp quan hệ cùng truy vấn bằng JOIN trong JPQL",
+   "confuse": "101 câu SQL thành 1 (lab J12)",
+   "link": "#doc-jpa-hibernate--4-n1-van-e-hieu-nang-so-mot"
+  },
+  {
+   "term": "JVM stack / stack frame",
+   "aliases": [
+    "JVM stack",
+    "stack frame"
+   ],
+   "meaning": "Stack riêng của mỗi thread, một frame cho mỗi lời gọi method",
+   "confuse": "Mặc định 1 MB mỗi thread (lab J0)",
+   "link": "#doc-runtime-data-areas--2-stack-moi-loi-goi-method-la-mot-frame"
+  },
+  {
+   "term": "Lazy loading",
+   "aliases": [
+    "Lazy loading"
+   ],
+   "meaning": "Hoãn nạp quan hệ tới lúc dùng, qua proxy",
+   "confuse": "Gây N+1 và LazyInitializationException khi dùng không chủ đích",
+   "link": "#doc-jpa-hibernate--41-lazyinitializationexception-va-bay-proxy"
+  },
+  {
+   "term": "Load factor",
+   "aliases": [
+    "Load factor"
+   ],
+   "meaning": "Ngưỡng tỉ lệ đầy để HashMap resize, mặc định 0,75",
+   "confuse": "new HashMap<>(200) vẫn resize trước 200 phần tử",
+   "link": "#doc-collections-internals--12-khi-nao-resize"
+  },
+  {
+   "term": "LongAdder",
+   "aliases": [
+    "LongAdder"
+   ],
+   "meaning": "Bộ đếm chia thành nhiều ô để giảm tranh chấp",
+   "confuse": "sum() không phải ảnh chụp nguyên tử",
+   "link": "#doc-concurrency-advanced--3-longadder-chia-nho-e-het-tranh-chap"
+  },
+  {
+   "term": "Lost update / race condition",
+   "aliases": [
+    "Lost update",
+    "race condition"
+   ],
+   "meaning": "Hai thread đọc rồi ghi đè lên nhau",
+   "confuse": "int++ 4 thread mất 7.000–13.000 lần (lab J2)",
+   "link": "#doc-concurrency--5-bao-ve-du-lieu-dung-chung"
+  },
+  {
+   "term": "MaxRAMPercentage",
+   "aliases": [
+    "MaxRAMPercentage"
+   ],
+   "meaning": "Phần trăm giới hạn bộ nhớ dùng làm heap tối đa, mặc định 25",
+   "confuse": "Không có tác dụng khi đã đặt -Xmx",
+   "link": "#doc-runtime-data-areas--32-heap-khong-phai-toan-bo-bo-nho-cua-tien-trinh"
+  },
+  {
+   "term": "Metaspace",
+   "aliases": [
+    "Metaspace"
+   ],
+   "meaning": "Vùng nhớ native chứa thông tin class (thay PermGen từ JDK 8)",
+   "confuse": "Mặc định không có trần",
+   "link": "#doc-runtime-data-areas--4-method-area-metaspace-va-constant-pool"
+  },
+  {
+   "term": "@Nationalized",
+   "aliases": [
+    "@Nationalized"
+   ],
+   "meaning": "Annotation Hibernate đánh dấu cột NVARCHAR, gán bằng setNString",
+   "confuse": "Cần khi sendStringParametersAsUnicode=false (lab J12)",
+   "link": "#doc-jpa-hibernate--7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi"
+  },
+  {
+   "term": "N+1 query",
+   "aliases": [
+    "N+1 query"
+   ],
+   "meaning": "Một truy vấn chính rồi một truy vấn cho mỗi dòng kết quả",
+   "confuse": "Phát hiện bằng Hibernate statistics (lab J12: 101 câu)",
+   "link": "#doc-jpa-hibernate--4-n1-van-e-hieu-nang-so-mot"
+  },
+  {
+   "term": "Native Memory Tracking",
+   "aliases": [
+    "Native Memory Tracking"
+   ],
+   "meaning": "Theo dõi bộ nhớ ngoài heap của JVM (-XX:NativeMemoryTracking)",
+   "confuse": "Dùng trước khi chọn MaxRAMPercentage",
+   "link": "#doc-runtime-data-areas--32-heap-khong-phai-toan-bo-bo-nho-cua-tien-trinh"
+  },
+  {
+   "term": "OmitStackTraceInFastThrow",
+   "aliases": [
+    "OmitStackTraceInFastThrow"
+   ],
+   "meaning": "Tối ưu của HotSpot: ném exception dựng sẵn không stack trace khi chỗ ném đã nóng",
+   "confuse": "Lab J6: 142.658 trên 200.000 NPE không có stack trace, lần đầu khoảng lần thứ 2.000–3.000",
+   "link": "#doc-runtime-data-areas--6-oc-stack-trace"
+  },
+  {
+   "term": "OSR (on-stack replacement)",
+   "aliases": [
+    "OSR"
+   ],
+   "meaning": "Thay mã đang chạy giữa vòng lặp bằng mã JIT",
+   "confuse": "Dấu % trong PrintCompilation",
+   "link": "#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap"
+  },
+  {
+   "term": "Parallel GC",
+   "aliases": [
+    "Parallel GC"
+   ],
+   "meaning": "GC dừng toàn bộ, nhiều thread dọn, ưu tiên thông lượng",
+   "confuse": "Mặc định của Java 8",
+   "link": "#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao"
+  },
+  {
+   "term": "Parent delegation",
+   "aliases": [
+    "Parent delegation"
+   ],
+   "meaning": "Loader hỏi loader cha trước khi tự tìm class",
+   "confuse": "Ứng dụng không thể thay java.lang.String",
+   "link": "#doc-classloader--3-ba-loader-co-san-va-mo-hinh-uy-quyen-cho-cha"
+  },
+  {
+   "term": "Persistence context",
+   "aliases": [
+    "Persistence context"
+   ],
+   "meaning": "Bảng entity được quản lý trong một session Hibernate",
+   "confuse": "Cache cấp 1 và dirty checking",
+   "link": "#doc-jpa-hibernate--3-persistence-context-hibernate-nho-gi-trong-mot-session"
+  },
+  {
+   "term": "Pinning (virtual thread)",
+   "aliases": [
+    "Pinning"
+   ],
+   "meaning": "Virtual thread không unmount được khi chặn, giữ luôn carrier",
+   "confuse": "JDK 21: trong synchronized và code native (lab J5: 10 s so với 100 ms)",
+   "link": "#doc-virtual-threads--41-pinning-tren-jdk-21"
+  },
+  {
+   "term": "Platform thread",
+   "aliases": [
+    "Platform thread"
+   ],
+   "meaning": "Thread Java gắn 1-1 với thread hệ điều hành",
+   "confuse": "Stack mặc định 1 MB",
+   "link": "#doc-virtual-threads--2-co-che-mount-unmount-carrier"
+  },
+  {
+   "term": "PreparedStatement",
+   "aliases": [
+    "PreparedStatement"
+   ],
+   "meaning": "Câu lệnh có tham số, giá trị gửi riêng với SQL",
+   "confuse": "Chống SQL injection và dùng lại plan",
+   "link": "#doc-jdbc--3-preparedstatement-an-toan-va-co-plan-dung-lai"
+  },
+  {
+   "term": "PriorityQueue",
+   "aliases": [
+    "PriorityQueue"
+   ],
+   "meaning": "Binary heap trong mảng",
+   "confuse": "Duyệt for-each không theo thứ tự ưu tiên",
+   "link": "#doc-collections-internals--5-priorityqueue-binary-heap-trong-mang"
+  },
+  {
+   "term": "Proxy (Hibernate)",
+   "aliases": [
+    "Proxy"
+   ],
+   "meaning": "Class con sinh lúc chạy thay cho entity chưa nạp",
+   "confuse": "Đọc field trực tiếp trên proxy ra null (lab J12)",
+   "link": "#doc-jpa-hibernate--41-lazyinitializationexception-va-bay-proxy"
+  },
+  {
+   "term": "Region (G1)",
+   "aliases": [
+    "Region"
+   ],
+   "meaning": "Đơn vị chia heap của G1, cùng kích thước",
+   "confuse": "1 MB với heap 512 MB–2 GB (lab J0)",
+   "link": "#doc-gc--61-g1-hoat-ong-the-nao-o-muc-u-dung"
+  },
+  {
+   "term": "Safe publication",
+   "aliases": [
+    "Safe publication"
+   ],
+   "meaning": "Công bố object sao cho thread khác thấy trạng thái đã khởi tạo",
+   "confuse": "Năm cách: static init, volatile, final, khóa, collection an toàn",
+   "link": "#doc-memory-model--5-cong-bo-an-toan-mot-object"
+  },
+  {
+   "term": "sendStringParametersAsUnicode",
+   "aliases": [
+    "sendStringParametersAsUnicode"
+   ],
+   "meaning": "Thuộc tính mssql-jdbc quyết định gửi chuỗi dạng nvarchar hay varchar",
+   "confuse": "Mặc định true: mọi String thành nvarchar(4000) (lab J12)",
+   "link": "#doc-jpa-hibernate--7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi"
+  },
+  {
+   "term": "SEQUENCE (id generator)",
+   "aliases": [
+    "SEQUENCE"
+   ],
+   "meaning": "Hibernate lấy trước một khối id từ sequence",
+   "confuse": "Cho phép chèn theo lô: 41 câu thay vì 2.000 (lab J12)",
+   "link": "#doc-jpa-hibernate--6-chen-hang-loat-qua-orm-identity-tat-batching"
+  },
+  {
+   "term": "Serial GC",
+   "aliases": [
+    "Serial GC"
+   ],
+   "meaning": "GC dừng toàn bộ, một thread dọn",
+   "confuse": "JVM tự chọn khi dưới 2 CPU hoặc dưới khoảng 1,8 GB (lab J0)",
+   "link": "#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao"
+  },
+  {
+   "term": "Server-class machine",
+   "aliases": [
+    "Server-class machine"
+   ],
+   "meaning": "Máy có ít nhất 2 CPU và 2 GB − 256 MB bộ nhớ",
+   "confuse": "Quyết định G1 hay Serial",
+   "link": "#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao"
+  },
+  {
+   "term": "Shenandoah",
+   "aliases": [
+    "Shenandoah"
+   ],
+   "meaning": "GC pause thấp, dọn song song",
+   "confuse": "Có trong bản Temurin 21",
+   "link": "#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao"
+  },
+  {
+   "term": "StackOverflowError",
+   "aliases": [
+    "StackOverflowError"
+   ],
+   "meaning": "Stack của thread đầy, thường do đệ quy không dừng",
+   "confuse": "Tăng -Xss chỉ che lỗi",
+   "link": "#doc-runtime-data-areas--21-kich-thuoc-stack-va-stackoverflowerror"
+  },
+  {
+   "term": "Suppressed exception",
+   "aliases": [
+    "Suppressed exception"
+   ],
+   "meaning": "Exception từ close() được gắn vào exception chính",
+   "confuse": "Đọc bằng getSuppressed()",
+   "link": "#doc-exceptions--5-try-with-resources-va-suppressed-exception"
+  },
+  {
+   "term": "ThreadLocal",
+   "aliases": [
+    "ThreadLocal"
+   ],
+   "meaning": "Giá trị riêng cho mỗi thread",
+   "confuse": "Rò và lẫn dữ liệu giữa request nếu không remove() trong pool",
+   "link": "#doc-concurrency-advanced--5-threadlocal"
+  },
+  {
+   "term": "ThreadPoolExecutor",
+   "aliases": [
+    "ThreadPoolExecutor"
+   ],
+   "meaning": "Pool thread có core, max, hàng đợi",
+   "confuse": "Chỉ vượt core khi hàng đợi từ chối (lab J8)",
+   "link": "#doc-concurrency--3-threadpoolexecutor-pool-khong-chay-nhu-ten-goi"
+  },
+  {
+   "term": "Tiered compilation",
+   "aliases": [
+    "Tiered compilation"
+   ],
+   "meaning": "Biên dịch theo nhiều cấp 0–4",
+   "confuse": "Ngưỡng cấp 3: 200 lần gọi, cấp 4: 5.000",
+   "link": "#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap"
+  },
+  {
+   "term": "Treeify",
+   "aliases": [
+    "Treeify"
+   ],
+   "meaning": "Bucket HashMap chuyển từ danh sách sang cây đỏ đen",
+   "confuse": "Khóa không Comparable thì cây tra chậm gần 900 lần (lab J1)",
+   "link": "#doc-collections-internals--13-bucket-thanh-cay"
+  },
+  {
+   "term": "try-with-resources",
+   "aliases": [
+    "try-with-resources"
+   ],
+   "meaning": "Tự đóng AutoCloseable theo thứ tự ngược khi khối kết thúc",
+   "confuse": "Lỗi close() không che lỗi chính",
+   "link": "#doc-exceptions--5-try-with-resources-va-suppressed-exception"
+  },
+  {
+   "term": "Virtual thread",
+   "aliases": [
+    "Virtual thread"
+   ],
+   "meaning": "Thread nhẹ do JVM lập lịch trên vài carrier",
+   "confuse": "Giúp việc chờ I/O, không giúp việc tính",
+   "link": "#doc-virtual-threads--2-co-che-mount-unmount-carrier"
+  },
+  {
+   "term": "volatile",
+   "aliases": [
+    "volatile"
+   ],
+   "meaning": "Biến mà mọi lần đọc thấy lần ghi gần nhất",
+   "confuse": "Không làm ++ nguyên tử",
+   "link": "#doc-memory-model--3-volatile-u-cho-co-khong-u-cho-em"
+  },
+  {
+   "term": "Warmup",
+   "aliases": [
+    "Warmup"
+   ],
+   "meaning": "Thời gian đầu chạy chậm khi method còn thông dịch hoặc ở C1",
+   "confuse": "Vòng đo đầu của lab J4 còn cấp phát 450 KB",
+   "link": "#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap"
+  },
+  {
+   "term": "Work stealing",
+   "aliases": [
+    "Work stealing"
+   ],
+   "meaning": "Worker rảnh lấy việc từ hàng đợi của worker khác",
+   "confuse": "Cơ chế của ForkJoinPool",
+   "link": "#doc-concurrency-advanced--4-forkjoin-va-work-stealing"
+  },
+  {
+   "term": "Young / Old generation",
+   "aliases": [
+    "Young",
+    "Old generation"
+   ],
+   "meaning": "Hai thế hệ của heap: object mới và object sống lâu",
+   "confuse": "Tuổi tối đa trước khi lên Old: 15",
+   "link": "#doc-gc--21-the-he-vi-sao-chia-heap-lam-hai"
+  },
+  {
+   "term": "ZGC",
+   "aliases": [
+    "ZGC"
+   ],
+   "meaning": "GC dọn gần như hoàn toàn song song, pause dưới mili giây",
+   "confuse": "JDK 21: phải thêm -XX:+ZGenerational; pause dưới 0,5 ms nhưng có thể allocation stall (lab J3)",
+   "link": "#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao"
+  }
+ ]
+}

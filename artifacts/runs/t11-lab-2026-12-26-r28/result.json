@@ -1,0 +1,96 @@
+{
+ "environment": {
+  "date": "2026-12-26T07:29:03+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+   "ghcr.io/graalvm/native-image-community:21": "sha256:faed0fd6809b138254bdd6c7046e56894f4d9566ecbc7b0952aab43e65e16e0e",
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "rabbitmq:4.4.2": "sha256:adbc4978c0a963c7318bae4ba862473c9ed50d0383c647d27ee22de5af5e13e8"
+  },
+  "java_version": {
+   "eclipse-temurin:21-jdk": [
+    "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+   ],
+   "eclipse-temurin:11-jdk": [
+    "openjdk version \"11.0.33.1\" 2026-11-17",
+    "OpenJDK Runtime Environment Temurin-11.0.33.1+1 (build 11.0.33.1+1)",
+    "OpenJDK 64-Bit Server VM Temurin-11.0.33.1+1 (build 11.0.33.1+1, mixed mode, sharing)"
+   ],
+   "maven:3.9-eclipse-temurin-21": [
+    "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode, sharing)"
+   ]
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J43": {
+   "steps": [
+    {
+     "command": "docker network create sk-mq-a7cb9e57",
+     "exit": 0,
+     "err": ""
+    },
+    {
+     "command": "docker run -d --name sk-kafka-a7cb9e57 --network sk-mq-a7cb9e57 --network-alias kafka --cpus=2 --memory=2g -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 -e KAFKA_NUM_PARTITIONS=1 apache/kafka:4.4.0",
+     "exit": 0,
+     "err": ""
+    },
+    {
+     "command": "docker run -d --name sk-rabbit-a7cb9e57 --network sk-mq-a7cb9e57 --network-alias rabbit --cpus=1 --memory=1g --env-file <tmp>\\rabbit.env rabbitmq:4.4.2",
+     "exit": 0,
+     "err": ""
+    },
+    {
+     "command": "docker run --rm --network sk-mq-a7cb9e57 --env-file <tmp>\\app.env --cpus=2 --memory=3g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/c3app:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J43; java -Dorg.slf4j.simpleLogger.defaultLogLevel=warn -cp \"$CP\" lab.MqLab 2>/tmp/j43.err; echo @@J43ERR; grep -vE '^\\s+at |^SLF4J|INFO' /tmp/j43.err | tail -15",
+     "exit": 0,
+     "err": ""
+    }
+   ],
+   "brokers_ready": {
+    "kafka": true,
+    "rabbit": true
+   },
+   "broker_versions": {
+    "kafka": "4.4.0",
+    "rabbitmq": "4.4.2"
+   },
+   "images": {
+    "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+    "rabbitmq:4.4.2": "sha256:adbc4978c0a963c7318bae4ba862473c9ed50d0383c647d27ee22de5af5e13e8",
+    "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "exit": 0,
+   "stdout": "@@JAVA\nopenjdk version \"21.0.12.1\" 2026-08-18 LTS\n@@J43\nproducer_defaults acks=-1 enable_idempotence=true linger_ms=5 batch_size=16384 max_in_flight=5 delivery_timeout_ms=120000\nconsumer_defaults enable_auto_commit=true auto_commit_interval_ms=5000 auto_offset_reset=latest max_poll_records=500 max_poll_interval_ms=300000 session_timeout_ms=45000 isolation_level=read_uncommitted group_protocol=classic\nordering received=30 partitions=2 per_key_in_order=true global_in_send_order=false first9=2,5,8,11,14,17,20,23,26\noffset_reset already_in_topic=10 new_group_default_latest_got=0 new_group_earliest_got=10\ncommit manual_processed=10 committed_offset=5 next_consumer_got_again=5 | auto_commit_processed=3 of 10 next_consumer_got=0 lost=7\npoll_interval max_poll_interval_ms=3000 processing_ms=6000 commit=CommitFailedException\ntransactions aborted=5 committed=3 default_isolation_read=8 read_committed_read=3\nspring_kafka handler=DefaultErrorHandler() poison_attempts=10 processed=a,b committed_offset=3 dlt_topic=none dlt_records=0\nspring_kafka handler=DLPR+FixedBackOff(0,2) poison_attempts=3 processed=a,b committed_offset=3 dlt_topic=t-poison2-dlt dlt_records=1\nrabbit_defaults prefetch=250 ack_mode=AUTO\nrabbit_poison requeue_rejected=default deliveries_in_3s=18342 left_in_queue=1\nrabbit_poison requeue_rejected=false deliveries_in_3s=1 left_in_queue=0 dlq_messages=1\nrabbit_unacked received=5 acked=2 came_back=3 redelivered_flag=3\nrabbit_unroutable default_send=returned_normally mandatory_returns=1\n@@J43ERR\norg.springframework.amqp.rabbit.support.ListenerExecutionFailedException: Listener threw exception\nCaused by: java.lang.IllegalStateException: bad message\n\t... 10 more\n[not.a.Spring.bean-1] WARN org.springframework.amqp.listener.ConditionalRejectingErrorHandler -  COMMONS-LOGGING Execution of Rabbit message listener failed.\norg.springframework.amqp.rabbit.support.ListenerExecutionFailedException: Listener threw exception\nCaused by: java.lang.IllegalStateException: bad message\n\t... 10 more\n[not.a.Spring.bean-1] WARN org.springframework.amqp.listener.ConditionalRejectingErrorHandler -  COMMONS-LOGGING Execution of Rabbit message listener failed.\norg.springframework.amqp.rabbit.support.ListenerExecutionFailedException: Listener threw exception\nCaused by: java.lang.IllegalStateException: bad message\n\t... 10 more\n[not.a.Spring.bean-1] WARN org.springframework.amqp.listener.ConditionalRejectingErrorHandler -  COMMONS-LOGGING Execution of Rabbit message listener failed.\norg.springframework.amqp.rabbit.support.ListenerExecutionFailedException: Listener threw exception\nCaused by: java.lang.IllegalStateException: bad message\n\t... 10 more\n",
+   "stderr_tail": "org.springframework.amqp.rabbit.support.ListenerExecutionFailedException: Listener threw exception\nCaused by: java.lang.IllegalStateException: bad message\n\t... 10 more\n[not.a.Spring.bean-1] WARN org.springframework.amqp.listener.ConditionalRejectingErrorHandler -  COMMONS-LOGGING Execution of Rabbit message listener failed.\norg.springframework.amqp.rabbit.support.ListenerExecutionFailedException: Listener threw exception\nCaused by: java.lang.IllegalStateException: bad message\n\t... 10 more\n[not.a.Spring.bean-1] WARN org.springframework.amqp.listener.ConditionalRejectingErrorHandler -  COMMONS-LOGGING Execution of Rabbit message listener failed.\norg.springframework.amqp.rabbit.support.ListenerExecutionFailedException: Listener threw exception\nCaused by: java.lang.IllegalStateException: bad message\n\t... 10 more\n[not.a.Spring.bean-1] WARN org.springframework.amqp.listener.ConditionalRejectingErrorHandler -  COMMONS-LOGGING Execution of Rabbit message listener failed.\norg.springframework.amqp.rabbit.support.ListenerExecutionFailedException: Listener threw exception\nCaused by: java.lang.IllegalStateException: bad message\n\t... 10 more\n",
+   "checks": {
+    "producer_defaults_acks_all_idempotent_linger5": true,
+    "consumer_defaults_autocommit_latest_uncommitted": true,
+    "order_kept_per_key_not_globally": true,
+    "new_group_latest_misses_existing": true,
+    "uncommitted_records_delivered_again": true,
+    "autocommit_close_loses_unprocessed": true,
+    "slow_processing_commit_fails": true,
+    "default_isolation_reads_aborted": true,
+    "spring_default_handler_10_attempts_then_skips": true,
+    "dead_letter_recoverer_publishes": true,
+    "rabbit_defaults_prefetch250_auto_ack": true,
+    "rabbit_poison_requeues_in_a_loop": true,
+    "rabbit_no_requeue_goes_to_dlq": true,
+    "rabbit_unacked_redelivered_flagged": true,
+    "rabbit_unroutable_silent_unless_mandatory": true
+   },
+   "claim": "consumer defaults (latest, auto-commit, read_uncommitted) and Spring defaults (skip after 10 tries; requeue forever) lose or repeat messages"
+  }
+ }
+}

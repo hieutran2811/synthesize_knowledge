@@ -1,0 +1,707 @@
+<h1 id="spring-boot-scheduling-batch-deep-dive">Spring Boot Scheduling &amp; Batch – Deep Dive</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">glossary</a> · Đọc trước: <a href="#doc-spring-aop">Spring AOP</a> (proxy, self-invocation), <span class="ext" title="Có trong repository: docs/java/core/concurrency.md">Concurrency</span> (<code>ThreadPoolExecutor</code>) · Học tiếp: <a href="#doc-messaging">Spring Boot Messaging</a> (poller của outbox), <a href="#doc-production">Spring Boot Production</a></p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người cần chạy việc theo lịch, chạy việc nền, hoặc xử lý một khối dữ liệu lớn trong ứng dụng Spring Boot. Bài gồm năm công cụ: <code>@Scheduled</code>, <code>@Async</code>, ShedLock, Quartz và Spring Batch. Người mới đọc mục 1–3. Người đã đi làm đọc mục 2.2 (một job chậm chặn mọi job), mục 3.2 (vì sao tăng <code>max-size</code> không có tác dụng), mục 5 (nhiều instance) và mục 7.2 (Batch không restart được nếu thiếu JDBC).</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Dự đoán job <code>@Scheduled</code> nào sẽ bị trễ, chạy chồng hay chạy trùng, từ cấu hình thread và số instance.</li>
+<li>Cấu hình executor cho <code>@Async</code> sao cho nó thực sự lớn thêm khi tải tăng, và biết exception của việc nền đi đâu.</li>
+<li>Chọn giữa <code>@Scheduled</code> + ShedLock, Quartz và Spring Batch cho một yêu cầu cụ thể, kèm lý do.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://docs.spring.io/spring-boot/4.2/reference/features/task-execution-and-scheduling.html" target="_blank" rel="noopener">Spring Boot 4.2 – Task execution and scheduling</a>, <a href="https://docs.spring.io/spring-boot/4.2/reference/web/graceful-shutdown.html" target="_blank" rel="noopener">Graceful shutdown</a>, <a href="https://docs.spring.io/spring-boot/4.2/reference/io/quartz.html" target="_blank" rel="noopener">Quartz</a>, <a href="https://docs.spring.io/spring-boot/4.2/reference/io/spring-batch.html" target="_blank" rel="noopener">Spring Batch</a>, <a href="https://docs.spring.io/spring-framework/reference/7.1/integration/scheduling.html" target="_blank" rel="noopener">Spring Framework 7.1 – Task execution and scheduling</a>, <a href="https://docs.spring.io/spring-framework/docs/7.1.1/javadoc-api/org/springframework/scheduling/support/CronExpression.html" target="_blank" rel="noopener"><code>CronExpression</code> javadoc</a>, <a href="https://github.com/spring-projects/spring-framework/blob/v7.1.1/spring-context/src/main/java/org/springframework/scheduling/concurrent/ExecutorConfigurationSupport.java" target="_blank" rel="noopener">mã nguồn <code>ExecutorConfigurationSupport</code> 7.1.1</a>, <a href="https://github.com/spring-projects/spring-boot/blob/v4.2.1/core/spring-boot-autoconfigure/src/main/java/org/springframework/boot/autoconfigure/context/LifecycleProperties.java" target="_blank" rel="noopener"><code>LifecycleProperties</code> của Boot 4.2.1</a>, <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html" target="_blank" rel="noopener"><code>ThreadPoolExecutor</code> javadoc (Java 21)</a>, <a href="https://github.com/lukas-krecan/ShedLock" target="_blank" rel="noopener">ShedLock</a>, <a href="https://github.com/quartz-scheduler/quartz/blob/v2.5.2/quartz/src/main/resources/org/quartz/quartz.properties" target="_blank" rel="noopener"><code>quartz.properties</code> 2.5.2</a>, <a href="https://docs.spring.io/spring-batch/reference/domain.html" target="_blank" rel="noopener">Spring Batch – Domain language</a>, <a href="https://docs.spring.io/spring-batch/reference/job/configuring-repository.html" target="_blank" rel="noopener">Configuring a JobRepository</a>, <a href="https://docs.spring.io/spring-batch/reference/step/chunk-oriented-processing/restart.html" target="_blank" rel="noopener">Restart</a>, <a href="https://docs.spring.io/spring-batch/reference/step/chunk-oriented-processing/configuring-skip.html" target="_blank" rel="noopener">Skip</a>, <a href="https://docs.spring.io/spring-batch/reference/scalability.html" target="_blank" rel="noopener">Scaling and parallel processing</a>, <a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/" target="_blank" rel="noopener">Kubernetes – Pod termination</a>. Số đo: lab B15, B16 trong <span class="ext" title="Có trong repository: docs/springboot/labs/run_lab.py">run_lab.py</span> (project <code>labs/asyncapp</code>, H2 trong bộ nhớ), lần chạy <code>t12-lab-2026-12-29-r7</code> (B15; các ca virtual thread ở <code>t12-lab-2026-12-29-r9</code>) và <code>t12-lab-2026-12-29-r6</code> (B16); <a href="https://docs.spring.io/spring-framework/docs/7.1.1/javadoc-api/org/springframework/scheduling/concurrent/SimpleAsyncTaskScheduler.html" target="_blank" rel="noopener">javadoc <code>SimpleAsyncTaskScheduler</code> 7.1.1</a>; lab J8 của topic Java (<code>ThreadPoolExecutor</code>).</p>
+<hr />
+<h2 id="1-nam-cong-cu-nam-cau-hoi-khac-nhau">1. Năm công cụ, năm câu hỏi khác nhau</h2>
+<p><span id="what-scheduling-va-batch-giai-quyet-viec-gi"></span>
+<span id="why-vi-sao-khong-at-moi-viec-vao-mot-cron-method"></span>
+<span id="components-ban-o-lua-chon"></span>
+<span id="when-chon-nhanh"></span>
+<span id="muc-luc"></span></p>
+<p>Các công cụ trong bài này hay bị gộp làm một ("chạy nền"), nhưng mỗi cái trả lời một câu hỏi khác:</p>
+<table>
+<thead>
+<tr>
+<th>Công cụ</th>
+<th>Câu hỏi nó trả lời</th>
+<th>Nhớ được gì sau khi ứng dụng khởi động lại?</th>
+<th>Mặc định cần biết</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@Scheduled</code></td>
+<td><strong>Khi nào</strong> chạy một method</td>
+<td>Không gì cả</td>
+<td>1 thread cho mọi job (mục 2)</td>
+</tr>
+<tr>
+<td><code>@Async</code></td>
+<td>Chạy method này <strong>trên thread khác</strong> để người gọi khỏi chờ</td>
+<td>Không gì cả; việc đang xếp hàng mất khi tắt</td>
+<td>8 thread, hàng đợi không giới hạn (mục 3)</td>
+</tr>
+<tr>
+<td>ShedLock</td>
+<td>Khi có nhiều instance, <strong>instance nào</strong> được chạy lần này</td>
+<td>Chỉ khóa</td>
+<td>Instance không lấy được khóa thì bỏ qua lần đó (mục 5)</td>
+</tr>
+<tr>
+<td>Quartz</td>
+<td>Khi nào chạy, với lịch <strong>lưu trong database</strong>, sửa được lúc chạy</td>
+<td>Lịch, trigger, lần chạy bị lỡ (với JDBC store)</td>
+<td>Lưu trong bộ nhớ nếu không cấu hình (mục 6)</td>
+</tr>
+<tr>
+<td>Spring Batch</td>
+<td><strong>Xử lý</strong> một khối dữ liệu lớn theo từng phần, làm tiếp được sau khi lỗi</td>
+<td>Vị trí đã xử lý tới đâu (với JDBC store)</td>
+<td>Không nhớ gì nếu thiếu starter JDBC (mục 7)</td>
+</tr>
+</tbody>
+</table>
+<p>Ba công cụ đầu kích hoạt việc; Spring Batch là cách làm việc. Một hệ thống thường ghép chúng: <code>@Scheduled</code> + ShedLock gọi một job Spring Batch lúc 2 giờ sáng.</p>
+<h2 id="2-scheduled-mot-thread-cho-ca-ung-dung">2. <code>@Scheduled</code>: một thread cho cả ứng dụng</h2>
+<p><span id="1-scheduled-tac-vu-inh-ky"></span>
+<span id="11-setup"></span>
+<span id="13-thread-pool-cho-scheduling"></span></p>
+<h3 id="21-spring-boot-tao-gi">2.1 Spring Boot tạo gì</h3>
+<p>Đặt <code>@EnableScheduling</code> lên một lớp cấu hình. Spring Boot tạo một <code>TaskScheduler</code>, và mọi method <code>@Scheduled</code> trong ứng dụng chạy trên đó. Lab B15 đọc lại bean thật:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Scheduler</th>
+<th>Thread</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mặc định</td>
+<td><code>ThreadPoolTaskScheduler</code></td>
+<td><strong>1</strong> thread, tên <code>scheduling-1</code></td>
+</tr>
+<tr>
+<td><code>spring.threads.virtual.enabled=true</code></td>
+<td><code>SimpleAsyncTaskScheduler</code></td>
+<td><code>fixedRate</code> và cron: mỗi lần chạy một virtual thread mới; <code>fixedDelay</code>: chung <strong>một</strong> thread của scheduler. Tài liệu Boot ghi rõ scheduler này bỏ qua mọi thuộc tính về pool</td>
+</tr>
+</tbody>
+</table>
+<p>Đổi số thread bằng <code>spring.task.scheduling.pool.size</code>.</p>
+<h3 id="22-mot-job-cham-lam-tre-moi-job-khac">2.2 Một job chậm làm trễ mọi job khác</h3>
+<p>Lab B15 có hai job cùng nhịp 100 ms: một job "báo cáo" mất 1 giây, một job "heartbeat" gần như không tốn gì. Đếm số lần chạy trong 3 giây:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Heartbeat chạy</th>
+<th>Báo cáo chạy</th>
+<th>Báo cáo chạy chồng tối đa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pool.size=1</code> (mặc định), <code>fixedRate</code></td>
+<td><strong>2–3</strong> lần</td>
+<td>3 lần</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>pool.size=2</code>, <code>fixedRate</code></td>
+<td>31 lần</td>
+<td>4 lần</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Virtual thread, <code>fixedRate</code></td>
+<td>31 lần</td>
+<td><strong>31</strong> lần</td>
+<td><strong>11</strong></td>
+</tr>
+<tr>
+<td>Virtual thread, <code>fixedDelay</code></td>
+<td><strong>2</strong> lần</td>
+<td>3 lần</td>
+<td>1</td>
+</tr>
+</tbody>
+</table>
+<p>Với một thread, heartbeat phải xếp hàng sau báo cáo, nên chỉ chạy được khoảng mỗi giây một lần thay vì 10 lần mỗi giây. Nếu heartbeat là việc gia hạn khóa hay gửi tín hiệu "còn sống", hệ thống khác sẽ tưởng ứng dụng đã chết. Quy tắc: số thread scheduler ít nhất bằng số job có thể chạy cùng lúc, hoặc đưa job chậm sang <code>@Async</code> (mục 2.3).</p>
+<p>Bật virtual thread <strong>không</strong> phải cách chữa an toàn. Hai dòng cuối của bảng (lab B15, r9) cho thấy <code>SimpleAsyncTaskScheduler</code> xử lý hai loại nhịp khác hẳn nhau. Với <code>fixedRate</code> (và cron), mỗi lần đến nhịp nó giao việc cho một virtual thread mới mà <strong>không chờ lần trước xong</strong>: heartbeat hết bị chặn, nhưng job báo cáo 1 giây nhịp 100 ms chạy chồng tới 11 lần cùng lúc. Với <code>fixedDelay</code>, mọi job chạy trên <strong>một</strong> thread của scheduler để giữ nghĩa "nghỉ sau khi xong", nên heartbeat vẫn bị chặn như cấu hình mặc định. Javadoc của lớp này ở 7.1.1 ghi đúng hai điều đó: nó "không theo dõi lúc task thực sự xong, chỉ theo dõi lúc giao cho thread", và <code>fixedDelay</code> "chạy trên một thread scheduler duy nhất". Muốn giới hạn số lần chạy cùng lúc, đặt <code>setConcurrencyLimit</code> cho scheduler.</p>
+<h3 id="23-fixedrate-fixeddelay-va-chay-chong">2.3 <code>fixedRate</code>, <code>fixedDelay</code> và chạy chồng</h3>
+<table>
+<thead>
+<tr>
+<th>Kiểu</th>
+<th>Đếm thời gian từ</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fixedDelay = 5000</code></td>
+<td>Lúc lần trước <strong>kết thúc</strong></td>
+<td>Hợp với polling: luôn có 5 giây nghỉ giữa hai lần</td>
+</tr>
+<tr>
+<td><code>fixedRate = 5000</code></td>
+<td>Lúc lần trước <strong>bắt đầu</strong></td>
+<td>Job chạy lâu hơn nhịp thì lần sau bắt đầu muộn, nhưng không chạy chồng (với scheduler mặc định; bật virtual thread thì chạy chồng)</td>
+</tr>
+<tr>
+<td><code>cron = "0 0 2 * * *"</code></td>
+<td>Theo đồng hồ và múi giờ</td>
+<td>Mục 2.5</td>
+</tr>
+<tr>
+<td><code>initialDelay</code></td>
+<td>Chờ trước lần đầu</td>
+<td>Dùng riêng (không kèm nhịp) thì job chỉ chạy một lần</td>
+</tr>
+</tbody>
+</table>
+<p>Lab B15: <code>fixedRate = 200</code>, job chạy 500 ms, scheduler có 4 thread. Trong 2,5 giây job chạy <strong>5</strong> lần và không bao giờ có hai lần cùng lúc, dù còn 3 thread rảnh. Với <code>ThreadPoolTaskScheduler</code> (cấu hình mặc định), một method <code>@Scheduled</code> không bao giờ chạy chồng với chính nó, đúng như hợp đồng của <code>ScheduledExecutorService</code>. Điều này <strong>không</strong> còn đúng khi bật virtual thread: <code>fixedRate</code> và cron chạy chồng (mục 2.2).</p>
+<p>Thêm <code>@Async</code> lên cùng method thì mọi thứ khác đi: scheduler chỉ <strong>nộp</strong> việc cho executor của <code>@Async</code> rồi đi tiếp. Lab B15: <strong>13</strong> lần chạy, tối đa <strong>3</strong> lần cùng lúc. Đó là cách để job chậm không chặn scheduler, nhưng đổi lại các lần chạy có thể chồng nhau; job phải chịu được điều đó.</p>
+<h3 id="24-job-nem-exception-van-chay-tiep">2.4 Job ném exception vẫn chạy tiếp</h3>
+<p>Lab B15: một job <code>fixedDelay = 100</code> lần nào cũng ném exception, chạy <strong>15</strong> lần trong 1,5 giây. Spring ghi log lỗi rồi lên lịch lần sau như bình thường; không có cơ chế dừng hay chờ lâu hơn. Gọi một API đang sập mỗi 100 ms sẽ đẩy thêm tải vào chính API đó. Muốn chờ lâu dần sau lỗi, bạn tự viết (đếm lỗi liên tiếp, bỏ qua vài nhịp) hoặc dùng Resilience4j quanh lời gọi.</p>
+<h3 id="25-cron-6-truong-va-mui-gio">2.5 Cron: 6 trường và múi giờ</h3>
+<p><span id="12-cron-expressions-variants"></span></p>
+<p>Cron của Spring có <strong>6</strong> trường: <code>giây phút giờ ngày-trong-tháng tháng thứ</code>. Lab B15 thử <code>CronExpression.parse</code> của Spring 7.1:</p>
+<table>
+<thead>
+<tr>
+<th>Biểu thức</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0 2 * * *</code> (5 trường kiểu Unix)</td>
+<td><code>IllegalArgumentException</code></td>
+</tr>
+<tr>
+<td><code>0 0 2 * * *</code></td>
+<td>Hợp lệ: 2 giờ sáng mỗi ngày</td>
+</tr>
+<tr>
+<td><code>0 0 2 ? * *</code> (dấu <code>?</code> kiểu Quartz)</td>
+<td>Hợp lệ</td>
+</tr>
+<tr>
+<td><code>0 0 2 * * ? 2027</code> (7 trường kiểu Quartz, có năm)</td>
+<td><code>IllegalArgumentException</code></td>
+</tr>
+<tr>
+<td><code>@daily</code></td>
+<td>Hợp lệ</td>
+</tr>
+<tr>
+<td><code>0 0 0 31 * *</code>, lần kế tiếp sau 31/1/2027</td>
+<td><strong>31/3/2027</strong>: bỏ qua tháng 2 vì không có ngày 31</td>
+</tr>
+<tr>
+<td><code>0 0 0 L * *</code>, lần kế tiếp sau 31/1/2027</td>
+<td>28/2/2027: <code>L</code> là ngày cuối tháng</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Múi giờ.</strong> Không ghi <code>zone</code>, cron dùng múi giờ mặc định của JVM. Container <code>eclipse-temurin</code> trong lab chạy múi giờ <code>Etc/UTC</code>. Từ 0 giờ UTC ngày 29/12/2026, "2 giờ sáng" theo UTC là 02:00Z, còn theo <code>Asia/Ho_Chi_Minh</code> là 19:00Z, tức 2 giờ sáng giờ Việt Nam. Job chạy đúng giờ trên máy dev (giờ Việt Nam) có thể chạy lệch 7 tiếng trên server. Luôn ghi rõ: <code>@Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")</code>.</p>
+<h3 id="26-lich-oi-uoc-luc-chay">2.6 Lịch đổi được lúc chạy</h3>
+<p><span id="14-dynamic-scheduling-runtime"></span></p>
+<p><code>@Scheduled</code> cố định lúc khởi động (giá trị có thể lấy từ cấu hình, như <code>cron = "${report.cron}"</code>, nhưng chỉ đọc một lần). Muốn đổi lịch lúc chạy, cài <code>SchedulingConfigurer</code> và đăng ký task với một <code>Trigger</code> tự tính lần chạy kế tiếp từ database, hoặc gọi thẳng <code>TaskScheduler.schedule(task, trigger)</code> và giữ lại <code>ScheduledFuture</code> để hủy. Khi người dùng cần tạo, sửa, xem lịch qua giao diện và lịch phải còn sau khi khởi động lại, Quartz với JDBC store (mục 6) thường hợp hơn tự viết.</p>
+<h2 id="3-async-executor-khong-bao-gio-lon-them">3. <code>@Async</code>: executor không bao giờ lớn thêm</h2>
+<h3 id="31-spring-boot-tao-gi">3.1 Spring Boot tạo gì</h3>
+<p><code>@EnableAsync</code> cùng <code>@Async</code> trên một method public của bean: lời gọi đi qua proxy, proxy nộp việc cho executor rồi trả về ngay. Lab B15 đọc executor mà Spring Boot tạo (bean <code>applicationTaskExecutor</code>; Spring MVC dùng chính nó cho request bất đồng bộ):</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Executor</th>
+<th>Core</th>
+<th>Max</th>
+<th>Hàng đợi</th>
+<th>Giữ thread rảnh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mặc định</td>
+<td><code>ThreadPoolTaskExecutor</code>, thread <code>task-N</code></td>
+<td>8</td>
+<td>2 147 483 647</td>
+<td>2 147 483 647</td>
+<td>60 giây</td>
+</tr>
+<tr>
+<td><code>spring.threads.virtual.enabled=true</code></td>
+<td><code>SimpleAsyncTaskExecutor</code></td>
+<td>(mỗi việc một virtual thread)</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3 id="32-vi-sao-max-size-mot-minh-khong-co-tac-dung">3.2 Vì sao <code>max-size</code> một mình không có tác dụng</h3>
+<p><code>ThreadPoolExecutor</code> của Java nhận việc mới theo thứ tự: còn dưới <code>core</code> thì tạo thread; đủ <code>core</code> thì <strong>xếp hàng</strong>; hàng đợi đầy mới tạo thêm thread tới <code>max</code>; đủ <code>max</code> và hàng đợi đầy thì <strong>từ chối</strong>. Hàng đợi mặc định gần như vô hạn nên không bao giờ đầy, và pool không bao giờ vượt 8 thread. Lab B15 nộp 40 việc, mỗi việc 200 ms:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Thời gian xong</th>
+<th>Thread chạy cùng lúc tối đa</th>
+<th>Bị từ chối</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mặc định</td>
+<td>1001 ms</td>
+<td>8</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>pool.max-size=16</code></td>
+<td><strong>1001 ms</strong></td>
+<td><strong>8</strong></td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>pool.max-size=16</code>, <code>pool.queue-capacity=10</code></td>
+<td>402 ms</td>
+<td>16</td>
+<td><strong>14</strong></td>
+</tr>
+<tr>
+<td>Virtual thread</td>
+<td>202 ms</td>
+<td>40</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Dòng hai là bẫy: tăng <code>max-size</code> mà không giới hạn hàng đợi thì không đổi gì. Dòng ba: 16 việc chạy, 10 việc xếp hàng, 14 việc còn lại bị từ chối bằng <code>TaskRejectedException</code>, ném ra <strong>ngay tại chỗ gọi</strong> method <code>@Async</code>. Hàng đợi có giới hạn buộc bạn quyết định làm gì khi quá tải; hàng đợi vô hạn chỉ dời vấn đề thành độ trễ tăng dần và bộ nhớ phình ra. Lab J8 của topic Java đo đúng quy tắc này trên <code>ThreadPoolExecutor</code> trần.</p>
+<h3 id="33-exception-va-self-invocation">3.3 Exception và self-invocation</h3>
+<p>Lab B15:</p>
+<table>
+<thead>
+<tr>
+<th>Method <code>@Async</code></th>
+<th>Người gọi</th>
+<th>Exception đi đâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trả về <code>void</code></td>
+<td>Gọi xong bình thường, không biết gì</td>
+<td><code>SimpleAsyncUncaughtExceptionHandler</code> ghi một dòng <code>ERROR</code> vào log, hết</td>
+</tr>
+<tr>
+<td>Trả về <code>CompletableFuture&lt;T&gt;</code></td>
+<td>Gọi xong bình thường</td>
+<td>Nằm trong future: <code>get()</code> ném lại <code>IllegalStateException</code> gốc</td>
+</tr>
+<tr>
+<td>Gọi qua <code>this.inner()</code> từ method khác cùng bean</td>
+<td></td>
+<td>Không có gì bất đồng bộ: <code>inner</code> chạy trên chính thread <code>main</code> của người gọi</td>
+</tr>
+</tbody>
+</table>
+<p>Với method <code>void</code>, cách duy nhất để biết lỗi là cài <code>AsyncUncaughtExceptionHandler</code> riêng qua <code>AsyncConfigurer</code> (đếm lỗi, cảnh báo). Self-invocation bỏ qua proxy, giống hệt <code>@Transactional</code> (<a href="#doc-spring-aop">Spring AOP</a>).</p>
+<p><strong>Thứ không đi theo sang thread mới:</strong> transaction (việc <code>@Async</code> chạy ngoài transaction của người gọi), <code>SecurityContext</code> (bài <a href="#doc-spring-security">Spring Security</a> mục 8 có số đo), MDC của log và trace context. Muốn mang theo, cài <code>TaskDecorator</code> cho executor để chép các giá trị đó sang thread mới.</p>
+<h2 id="4-tat-ung-dung-khi-job-ang-chay">4. Tắt ứng dụng khi job đang chạy</h2>
+<p>Kubernetes gửi <code>SIGTERM</code>, chờ tối đa <code>terminationGracePeriodSeconds</code> (mặc định 30 giây), rồi <code>SIGKILL</code>. Lab B15 đóng context khi một job dài 3 giây mới chạy được 500 ms:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th><code>close()</code> mất</th>
+<th>Job</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mặc định</td>
+<td>2500 ms</td>
+<td><strong>Chạy xong</strong></td>
+</tr>
+<tr>
+<td><code>spring.task.scheduling.shutdown.await-termination=true</code></td>
+<td>2501 ms</td>
+<td>Chạy xong</td>
+</tr>
+<tr>
+<td><code>spring.lifecycle.timeout-per-shutdown-phase=1s</code></td>
+<td>1001 ms</td>
+<td><strong>Bị ngắt</strong> (<code>InterruptedException</code>) ở mốc 1501 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Kết quả dòng đầu trái với điều nhiều bài viết cũ nói ("mặc định ngắt ngay"). Mã nguồn <code>ExecutorConfigurationSupport</code> của Spring 7.1.1 cho thấy từ Spring 6.1, khi context đóng, scheduler làm ba bước: ngừng nhận việc mới (<code>executor.shutdown()</code>); ở pha stop của lifecycle, <strong>chờ các task đang chạy xong</strong>; tới bước destroy mới gọi <code>shutdownNow()</code> để ngắt những gì còn lại. Thời gian chờ ở pha stop bị giới hạn bởi <code>spring.lifecycle.timeout-per-shutdown-phase</code>, mặc định <strong>30 giây</strong> trong <code>LifecycleProperties</code> của Boot 4.2.1. Dòng ba đặt giới hạn 1 giây nên job bị ngắt.</p>
+<p>Các số đo ở bảng trên dùng <code>ThreadPoolTaskScheduler</code> (cấu hình mặc định). Khi bật virtual thread, <code>SimpleAsyncTaskScheduler</code> chỉ ngừng phát nhịp và ngừng task <code>fixedDelay</code> khi tắt, <strong>không</strong> dừng các task đã giao cho thread (javadoc 7.1.1); chờ chúng xong cần đặt <code>setTaskTerminationTimeout</code>. Lab chưa đo trường hợp này.</p>
+<p>Hệ quả thực tế:</p>
+<ul>
+<li>Job ngắn hơn 30 giây thường được chạy xong khi deploy. Job dài hơn sẽ bị ngắt (khi hết pha), hoặc bị Kubernetes giết nếu <code>terminationGracePeriodSeconds</code> ngắn hơn tổng thời gian tắt.</li>
+<li>Job phải chịu được việc bị ngắt giữa chừng: kiểm <code>Thread.interrupted()</code> trong vòng lặp dài, ghi kết quả theo từng phần, và chạy lại được (idempotent).</li>
+<li>Việc <code>@Async</code> đang <strong>xếp hàng</strong> (chưa chạy) không được ghi ở đâu: tắt ứng dụng là mất. Việc không được mất thì đưa vào database hoặc broker, không để trong hàng đợi của executor.</li>
+</ul>
+<h2 id="5-nhieu-instance-moi-instance-eu-chay-job">5. Nhiều instance: mỗi instance đều chạy job</h2>
+<p><span id="2-distributed-scheduling-shedlock"></span>
+<span id="21-why-bai-toan-nhieu-replica"></span></p>
+<p><code>@Scheduled</code> không biết có instance khác. Chạy 3 pod thì job gửi email báo cáo chạy 3 lần. Lab B15 chạy hai instance (hai application context) trên cùng một database, job cron mỗi giây ghi một dòng:</p>
+<table>
+<thead>
+<tr>
+<th>Cách chạy</th>
+<th>Trong 4,5 giây</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không khóa</td>
+<td>10 lần trong 5 nhịp giây</td>
+<td>Mỗi nhịp <strong>cả hai</strong> instance đều chạy (5 lần mỗi bên)</td>
+</tr>
+<tr>
+<td>ShedLock (<code>lockAtLeastFor = 500ms</code>)</td>
+<td>4 lần trong 4 nhịp giây</td>
+<td>Mỗi nhịp đúng <strong>một</strong> instance chạy; lượt chia giữa A và B tùy ai lấy khóa trước</td>
+</tr>
+<tr>
+<td>ShedLock, job 1500 ms nhưng <code>lockAtMostFor = 500ms</code></td>
+<td>7 lần</td>
+<td>Tối đa <strong>2</strong> lần chạy cùng lúc trên hai instance</td>
+</tr>
+</tbody>
+</table>
+<h3 id="51-shedlock-lam-gi">5.1 ShedLock làm gì</h3>
+<p><span id="22-how-shedlock-voi-jdbc"></span></p>
+<p>ShedLock là <strong>khóa dùng chung</strong>, không phải scheduler. Mỗi instance vẫn tự lên lịch như cũ; trước khi chạy, nó thử ghi vào bảng <code>shedlock</code> một dòng "khóa <code>report</code> thuộc về tôi tới thời điểm T". Ghi được thì chạy; không ghi được (instance khác đang giữ) thì <strong>bỏ qua lần này</strong>, không xếp hàng chờ.</p>
+<pre class="highlight"><code class="language-java">@Configuration
+@EnableScheduling
+@EnableSchedulerLock(defaultLockAtMostFor = "10m")
+class SchedulingConfig {
+    @Bean
+    LockProvider lockProvider(DataSource ds) {
+        return new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
+                .withJdbcTemplate(new JdbcTemplate(ds))
+                .usingDbTime()                     // dùng giờ của database, không tin giờ từng máy
+                .build());
+    }
+}
+
+@Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")
+@SchedulerLock(name = "nightlyReport", lockAtLeastFor = "1m", lockAtMostFor = "30m")
+public void nightlyReport() { ... }</code></pre>
+<ul>
+<li><code>lockAtMostFor</code> là lưới an toàn khi instance giữ khóa chết giữa chừng: hết thời gian này khóa tự hết hạn. Nó phải <strong>dài hơn lần chạy lâu nhất</strong> có thể. Dòng ba của bảng cho thấy chuyện gì xảy ra nếu ngắn hơn: khóa hết hạn khi job còn chạy, instance kia lấy khóa và chạy chồng.</li>
+<li><code>lockAtLeastFor</code> giữ khóa thêm một lúc sau khi job xong nhanh, để instance có đồng hồ lệch vài trăm mili giây không chạy lại cùng nhịp đó.</li>
+<li>Bỏ qua lần chạy là bình thường. Nếu "lần 2 giờ sáng không được phép mất", ShedLock không đủ: instance giữ khóa chết thì không ai chạy bù.</li>
+</ul>
+<h3 id="52-cac-cach-khac">5.2 Các cách khác</h3>
+<p><span id="23-other-distributed-scheduling-options"></span></p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Hợp khi</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ShedLock + JDBC</td>
+<td>Đã có database, job vài phút tới vài giờ</td>
+<td>Thêm một bảng; lần bị bỏ qua không được chạy bù</td>
+</tr>
+<tr>
+<td>Quartz cluster (JDBC store)</td>
+<td>Lịch động, cần chạy bù lần bị lỡ</td>
+<td>Hơn chục bảng, cấu hình phức tạp hơn (mục 6)</td>
+</tr>
+<tr>
+<td>Kubernetes CronJob</td>
+<td>Job tách hẳn khỏi web app, chạy trong pod riêng</td>
+<td>Phải đặt <code>concurrencyPolicy: Forbid</code>, deadline, retry; mỗi lần chạy khởi động một JVM</td>
+</tr>
+<tr>
+<td>Chỉ một instance chạy scheduler (cờ cấu hình)</td>
+<td>Rất đơn giản</td>
+<td>Instance đó chết thì không job nào chạy</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-quartz-lich-uoc-luu-lai">6. Quartz: lịch được lưu lại</h2>
+<p><span id="3-quartz-scheduler"></span>
+<span id="31-setup"></span>
+<span id="32-job-definition"></span>
+<span id="33-programmatic-job-scheduling"></span></p>
+<p>Quartz tách <strong>Job</strong> (việc cần làm) khỏi <strong>Trigger</strong> (khi nào làm). Với <code>spring-boot-starter-quartz</code>, Spring Boot tạo <code>Scheduler</code> và tự đăng ký mọi bean <code>JobDetail</code> và <code>Trigger</code>. Ba mặc định quan trọng (tài liệu Boot 4.2 và <code>quartz.properties</code> của Quartz 2.5.2):</p>
+<table>
+<thead>
+<tr>
+<th>Mặc định</th>
+<th>Giá trị</th>
+<th>Hệ quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Job store</td>
+<td><strong>Trong bộ nhớ</strong> (<code>RAMJobStore</code>)</td>
+<td>Khởi động lại là mất mọi lịch tạo lúc chạy; nhiều instance thì mỗi instance một bản lịch riêng, job chạy trùng</td>
+</tr>
+<tr>
+<td>Thread pool</td>
+<td>10 thread</td>
+<td>Tối đa 10 job chạy cùng lúc trên một instance</td>
+</tr>
+<tr>
+<td><code>misfireThreshold</code></td>
+<td>60 giây</td>
+<td>Trigger trễ quá 60 giây (ứng dụng tắt, hết thread) bị coi là <strong>lỡ</strong>, và xử lý theo misfire instruction của trigger</td>
+</tr>
+</tbody>
+</table>
+<p>Muốn lịch còn sau khi khởi động lại và chỉ một instance chạy mỗi lần: <code>spring.quartz.job-store-type=jdbc</code>, <code>spring.quartz.properties.org.quartz.jobStore.isClustered=true</code>, và tạo schema (<code>spring.quartz.jdbc.initialize-schema</code>). <strong>Misfire instruction</strong> quyết định lần bị lỡ: chạy bù ngay một lần, chạy bù tất cả, hay bỏ qua và chờ lần kế tiếp. Không có lựa chọn đúng cho mọi việc: báo cáo cuối ngày thường cần chạy bù, còn lời nhắc "5 phút nữa họp" thì không. Phần này dựa trên tài liệu; lab không đo Quartz.</p>
+<h2 id="7-spring-batch-xu-ly-lo-co-iem-khoi-phuc">7. Spring Batch: xử lý lô có điểm khôi phục</h2>
+<p><span id="4-spring-batch-xu-ly-du-lieu-lon"></span>
+<span id="41-components-core-concepts"></span></p>
+<h3 id="71-bon-khai-niem">7.1 Bốn khái niệm</h3>
+<p>Bài toán: nhập 2 triệu dòng CSV vào database mỗi đêm. Làm trong một transaction thì lỗi ở dòng 1,9 triệu là mất hết. Làm từng dòng một transaction thì chậm, và lỗi giữa chừng không biết làm tiếp từ đâu. Spring Batch chia việc thành:</p>
+<ul>
+<li><strong>Chunk:</strong> đọc N mục, xử lý từng mục, ghi cả N mục trong <strong>một</strong> transaction. Commit xong chunk này mới sang chunk sau.</li>
+<li><strong>Step:</strong> một chuỗi chunk (đọc CSV, ghi bảng). <strong>Job:</strong> một hoặc nhiều step.</li>
+<li><strong>JobInstance:</strong> một lần chạy "về mặt nghiệp vụ", xác định bởi tên job cộng các tham số định danh (ví dụ <code>run.date=2026-12-29</code>). Một JobInstance có thể có nhiều <strong>JobExecution</strong> (lần thử): lần đầu lỗi, lần sau chạy tiếp.</li>
+<li><strong>ExecutionContext:</strong> reader và writer lưu vị trí của mình vào đây sau mỗi chunk (ví dụ "đã đọc 50 dòng"). <code>JobRepository</code> ghi tất cả những thứ này xuống database.</li>
+</ul>
+<p>Restart chạy được là nhờ hai thứ: chunk commit cùng với vị trí đã lưu, và vị trí đó nằm ở nơi còn tồn tại sau khi tiến trình chết.</p>
+<h3 id="72-spring-boot-4-hai-loai-job-repository">7.2 Spring Boot 4: hai loại job repository</h3>
+<p><span id="42-setup"></span></p>
+<p>Spring Boot 4.2 cấu hình được ba loại kho cho metadata của Batch: trong bộ nhớ, JDBC và MongoDB. Bạn chọn bằng starter: <code>spring-boot-starter-batch</code> chỉ có kho trong bộ nhớ; <code>spring-boot-starter-batch-jdbc</code> dùng JDBC. Tài liệu Spring Batch 6.1 mô tả <code>ResourcelessJobRepository</code> (kho trong bộ nhớ) là "không dùng và không lưu metadata", "dành cho trường hợp không cần restart", và chỉ giữ trạng thái của <strong>một</strong> lần chạy.</p>
+<h3 id="73-restart-sau-loi-jdbc-va-trong-bo-nho">7.3 Restart sau lỗi: JDBC và trong bộ nhớ</h3>
+<p><span id="43-complete-example-csv-database-import"></span>
+<span id="44-trigger-job"></span></p>
+<p>Lab B16: CSV 100 dòng, chunk 10, dòng 57 làm processor ném exception. Sau lần lỗi, lab đóng application context và mở context mới trên cùng database (giống tiến trình chết rồi khởi động lại), chạy job với <strong>cùng tham số</strong>, rồi chạy lần thứ ba:</p>
+<table>
+<thead>
+<tr>
+<th>Job repository</th>
+<th>Lần 1</th>
+<th>Lần 2, sau khi "khởi động lại"</th>
+<th>Lần 3, cùng tham số</th>
+<th>Số dòng trong bảng đích</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JDBC (<code>SimpleJobRepository</code>)</td>
+<td>FAILED, ghi 50 dòng</td>
+<td>COMPLETED, chỉ xử lý <strong>50 dòng còn lại</strong></td>
+<td><code>JobInstanceAlreadyCompleteException</code></td>
+<td>100, không trùng</td>
+</tr>
+<tr>
+<td>Trong bộ nhớ (<code>ResourcelessJobRepository</code>)</td>
+<td>FAILED, ghi 50 dòng</td>
+<td>COMPLETED, xử lý lại <strong>cả 100 dòng</strong></td>
+<td><code>JobInstanceAlreadyCompleteException</code></td>
+<td><strong>150</strong>: 50 dòng trùng</td>
+</tr>
+</tbody>
+</table>
+<p>Đọc bảng:</p>
+<ul>
+<li>Lần 1 ghi đúng 50 dòng: 5 chunk đầu commit; chunk thứ sáu (dòng 51–60) rollback khi gặp dòng 57.</li>
+<li>Với JDBC, lần 2 đọc vị trí đã lưu ("đã đọc 50") và bắt đầu từ dòng 51.</li>
+<li>Với kho trong bộ nhớ, tiến trình mới không biết gì về lần chạy trước, nên đọc lại từ dòng 1 và ghi trùng 50 dòng. Lần 3 vẫn bị từ chối vì trong <strong>cùng tiến trình</strong> kho trong bộ nhớ còn nhớ lần chạy cuối; sang tiến trình khác thì nó sẽ chạy lại từ đầu.</li>
+</ul>
+<p>Kết luận: job cần restart thì phải dùng <code>spring-boot-starter-batch-jdbc</code> và một database bền. Writer cũng nên idempotent (upsert theo khóa), vì restart chỉ an toàn ở mức chunk đã commit.</p>
+<h3 id="74-spring-boot-chay-job-ngay-khi-khoi-ong">7.4 Spring Boot chạy job ngay khi khởi động</h3>
+<p>Lab B16: với <code>spring.batch.job.enabled</code> để mặc định (<code>true</code>) và đúng một bean <code>Job</code>, job chạy <strong>trong lúc ứng dụng khởi động</strong>: ngay sau khi <code>run()</code> trả về, bảng đích đã có 100 dòng. Ứng dụng web có kèm job Batch sẽ chạy job mỗi lần deploy hay restart pod. Trong ứng dụng web, đặt <code>spring.batch.job.enabled=false</code> và khởi chạy job có chủ ý qua <code>JobOperator.start(job, params)</code> (Spring Batch 6 dùng <code>JobOperator</code> thay cho <code>JobLauncher</code>), từ <code>@Scheduled</code> + ShedLock hoặc từ một endpoint quản trị.</p>
+<h3 id="75-skip-retry-va-chay-song-song">7.5 Skip, retry và chạy song song</h3>
+<p><span id="45-parallel-steps"></span>
+<span id="46-partitioned-step-xu-ly-song-song-theo-partition"></span></p>
+<ul>
+<li><strong>Skip:</strong> bỏ qua tối đa N mục lỗi thuộc các loại exception chỉ định (dòng CSV sai định dạng), và ghi chúng ra chỗ riêng để kiểm tra. <strong>Retry:</strong> thử lại mục gặp lỗi chớp nhoáng (deadlock, timeout). Lỗi nghiệp vụ không nên retry.</li>
+<li><strong>Song song:</strong> chia một step thành nhiều <strong>partition</strong> (theo khoảng ID, theo ngày), mỗi partition chạy trên một thread hoặc một máy, mỗi partition có ExecutionContext riêng nên restart vẫn đúng. Các step độc lập có thể chạy song song bằng <code>split</code>. Chunk lớn hơn thì ít commit hơn, nhưng mỗi lần rollback mất nhiều việc hơn và giữ khóa lâu hơn.</li>
+</ul>
+<p>Phần này dựa trên tài liệu Spring Batch; lab B16 chỉ đo restart và chạy lúc khởi động.</p>
+<h2 id="8-vi-sao-thiet-ke-nhu-vay">8. Vì sao thiết kế như vậy</h2>
+<p><span id="5-compare-chon-cong-cu-nao"></span>
+<span id="6-trade-offs-cac-anh-oi-quan-trong"></span></p>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do của người thiết kế</th>
+<th>Cái giá bạn trả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scheduler mặc định 1 thread</td>
+<td>Đa số ứng dụng có vài job ngắn; 1 thread tránh hai job tranh nhau tài nguyên</td>
+<td>Một job chậm chặn mọi job khác</td>
+</tr>
+<tr>
+<td><code>@Scheduled</code> không chạy chồng với chính nó (scheduler mặc định)</td>
+<td>Theo hợp đồng của <code>ScheduledExecutorService</code>; đa số job không an toàn khi chạy chồng</td>
+<td>Job chậm làm nhịp thực tế giãn ra</td>
+</tr>
+<tr>
+<td>Scheduler cho virtual thread giao mỗi lần <code>fixedRate</code>/cron cho thread mới</td>
+<td>Không cần đặt kích thước pool; job ngắn không chặn nhau</td>
+<td>Job chậm chạy chồng chính nó; <code>fixedDelay</code> vẫn chung một thread</td>
+</tr>
+<tr>
+<td>Executor <code>@Async</code> có hàng đợi không giới hạn</td>
+<td>Không bao giờ từ chối việc, không bất ngờ ném exception</td>
+<td>Pool không bao giờ vượt 8 thread; quá tải biến thành độ trễ và bộ nhớ</td>
+</tr>
+<tr>
+<td><code>@Async void</code> chỉ log exception</td>
+<td>Không có ai để trả exception về</td>
+<td>Lỗi việc nền dễ bị bỏ qua</td>
+</tr>
+<tr>
+<td>Đóng context chờ task đang chạy, có giới hạn</td>
+<td>Deploy không cắt ngang việc đang làm dở nếu kịp</td>
+<td>Tắt ứng dụng có thể mất tới 30 giây</td>
+</tr>
+<tr>
+<td>ShedLock bỏ qua thay vì xếp hàng</td>
+<td>Khóa đơn giản, không cần hàng đợi phân tán</td>
+<td>Lần bị bỏ qua không được chạy bù</td>
+</tr>
+<tr>
+<td>Batch mặc định không lưu metadata (Boot 4)</td>
+<td>Không bắt mọi job phải có database</td>
+<td>Restart không làm tiếp được, ghi trùng</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Chọn nhanh:</strong> job ngắn, một instance thì dùng <code>@Scheduled</code>. Nhiều instance, chấp nhận lỡ một lần thì thêm ShedLock. Lịch do người dùng sửa, hoặc phải chạy bù thì dùng Quartz JDBC. Khối dữ liệu lớn, cần làm tiếp sau lỗi thì dùng Spring Batch với JDBC, kích hoạt bằng một trong các cách trên.</p>
+<h2 id="9-bang-chan-oan">9. Bảng chẩn đoán</h2>
+<p><span id="7-production-checklist"></span></p>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Job A trễ đúng lúc job B đang chạy</td>
+<td>Scheduler 1 thread (hoặc virtual thread với <code>fixedDelay</code>)</td>
+<td>Tên thread trong log (<code>scheduling-1</code> cho mọi job); tăng <code>pool.size</code></td>
+</tr>
+<tr>
+<td>Sau khi bật virtual thread, một job chạy nhiều bản cùng lúc</td>
+<td><code>SimpleAsyncTaskScheduler</code> không chờ lần <code>fixedRate</code>/cron trước xong</td>
+<td>Đếm số lần chạy đang dở; <code>setConcurrencyLimit</code>, khóa trong job, hoặc đổi sang <code>fixedDelay</code></td>
+</tr>
+<tr>
+<td>Email báo cáo gửi 3 lần mỗi sáng</td>
+<td>3 instance, không có khóa</td>
+<td>Đếm instance; thêm ShedLock</td>
+</tr>
+<tr>
+<td>Hai lần chạy chồng nhau dù đã có ShedLock</td>
+<td><code>lockAtMostFor</code> ngắn hơn thời gian job</td>
+<td>So thời gian job dài nhất với <code>lockAtMostFor</code></td>
+</tr>
+<tr>
+<td>Job chạy lúc 9 giờ sáng thay vì 2 giờ sáng</td>
+<td>Cron theo UTC của container</td>
+<td>Thêm <code>zone</code>; kiểm <code>TimeZone.getDefault()</code></td>
+</tr>
+<tr>
+<td>Job lịch ngày 31 không chạy tháng 2, 4, 6...</td>
+<td><code>31</code> chỉ khớp tháng có ngày 31</td>
+<td>Dùng <code>L</code></td>
+</tr>
+<tr>
+<td>Tăng <code>max-size</code> mà việc nền vẫn chậm</td>
+<td>Hàng đợi không giới hạn</td>
+<td>Đặt <code>queue-capacity</code>; đếm thread <code>task-N</code></td>
+</tr>
+<tr>
+<td><code>TaskRejectedException</code> khi tải cao</td>
+<td>Hàng đợi có giới hạn đã đầy</td>
+<td>Đây là tín hiệu quá tải: giảm tải, tăng pool hoặc dùng broker</td>
+</tr>
+<tr>
+<td>Việc nền lỗi mà không ai biết</td>
+<td><code>@Async void</code>, exception chỉ vào log</td>
+<td>Trả <code>CompletableFuture</code> hoặc cài <code>AsyncUncaughtExceptionHandler</code></td>
+</tr>
+<tr>
+<td>Deploy mất đúng 30 giây</td>
+<td>Pha shutdown chờ job dài</td>
+<td>Job có tôn trọng interrupt không; giảm thời gian mỗi lần chạy</td>
+</tr>
+<tr>
+<td>Job Batch chạy mỗi lần pod khởi động</td>
+<td><code>spring.batch.job.enabled</code> mặc định <code>true</code></td>
+<td>Đặt <code>false</code>, khởi chạy có chủ ý</td>
+</tr>
+<tr>
+<td>Restart job Batch ghi trùng dữ liệu</td>
+<td>Kho metadata trong bộ nhớ</td>
+<td>Có <code>spring-boot-starter-batch-jdbc</code> không; <code>JobRepository</code> là lớp nào</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Checklist trước khi lên production:</strong> số thread scheduler đủ cho các job chạy cùng lúc; nếu bật virtual thread, job <code>fixedRate</code>/cron chịu được chạy chồng hoặc có giới hạn; mọi cron có <code>zone</code>; job chạy trên nhiều instance có ShedLock với <code>lockAtMostFor</code> lớn hơn lần chạy dài nhất; executor <code>@Async</code> có <code>queue-capacity</code> và chính sách khi bị từ chối; exception của việc nền được đếm và cảnh báo; job chịu được bị ngắt và chạy lại; Batch dùng kho JDBC và <code>spring.batch.job.enabled=false</code> trong ứng dụng web.</p>
+<h2 id="10-tu-kiem-tra-kieu-feynman">10. Tự kiểm tra kiểu Feynman</h2>
+<ol>
+<li>Giải thích vì sao một job báo cáo chậm có thể làm hệ thống giám sát báo ứng dụng "chết", dù ứng dụng vẫn phục vụ request bình thường.</li>
+<li>Vì sao đặt <code>spring.task.execution.pool.max-size=50</code> mà ứng dụng vẫn chỉ dùng 8 thread cho <code>@Async</code>? Sửa thế nào?</li>
+<li>ShedLock khác một scheduler phân tán ở điểm nào? Khi nào điều đó thành vấn đề?</li>
+<li>Job Batch lỗi ở dòng 57 với chunk 10. Lần chạy lại với kho JDBC bắt đầu từ dòng nào, và vì sao không phải dòng 57?</li>
+<li>Vì sao job cron chạy đúng giờ trên laptop lại lệch 7 tiếng trên server?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> lab B15, bật virtual thread, nhưng job báo cáo (1 giây) đổi sang <code>cron = "* * * * * *"</code> (mỗi giây) và chạy 5 giây. Có lúc nào hai lần báo cáo chạy cùng lúc không?</li>
+<li><strong>Phát biểu sai:</strong> "Khi ứng dụng tắt, Spring ngắt ngay các job <code>@Scheduled</code> đang chạy." Sửa lại cho đúng với Spring 7.1 và Boot 4.2.</li>
+<li><strong>Đổi một dữ kiện (chưa chạy trong lab):</strong> lab B16, kho JDBC, nhưng lần 2 chạy với <code>run.date=2026-12-30</code> thay vì cùng tham số. Bảng đích có bao nhiêu dòng sau lần 2?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1, 6 → mục 2.2, 2.3; câu 2 → mục 3.2; câu 3 → mục 5; câu 4, 8 → mục 7.1, 7.3; câu 5 → mục 2.5; câu 7 → mục 4.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Mọi job <code>@Scheduled</code> chung một thread scheduler. Job báo cáo chiếm thread thì job heartbeat (gửi tín hiệu còn sống, gia hạn khóa) phải xếp hàng. Lab B15: heartbeat nhịp 100 ms chỉ chạy 3 lần trong 3 giây với 1 thread, 31 lần với 2 thread. Request web chạy trên thread Tomcat nên không bị ảnh hưởng. (Đã đo.)</li>
+<li><code>ThreadPoolExecutor</code> chỉ tạo thread vượt <code>core</code> khi hàng đợi đầy, mà hàng đợi mặc định gần như vô hạn. Phải đặt thêm <code>queue-capacity</code>. Lab B15: <code>max-size=16</code> một mình vẫn 8 thread và 1001 ms cho 40 việc; thêm <code>queue-capacity=10</code> thì 16 thread, 402 ms, và 14 việc bị từ chối. (Đã đo.)</li>
+<li>ShedLock không lên lịch: mỗi instance tự lên lịch, ShedLock chỉ cho một instance chạy mỗi lần, instance khác bỏ qua. Nếu instance giữ khóa chết giữa chừng, lần đó không ai chạy bù; và nếu job dài hơn <code>lockAtMostFor</code>, hai instance chạy chồng. Lab B15: <code>lockAtMostFor</code> 500 ms cho job 1500 ms có lúc 2 lần chạy cùng lúc. (Đã đo phần chạy chồng; phần không chạy bù suy ra từ cách ShedLock hoạt động.)</li>
+<li>Từ dòng 51. Năm chunk đầu (dòng 1–50) đã commit cùng vị trí "đã đọc 50" trong ExecutionContext. Chunk thứ sáu (dòng 51–60) rollback toàn bộ khi gặp dòng 57, nên vị trí đã lưu vẫn là 50. Lab B16: lần 2 xử lý 50 dòng, bảng đích đủ 100 dòng không trùng. (Đã đo.)</li>
+<li>Cron không ghi <code>zone</code> dùng múi giờ mặc định của JVM; container thường chạy UTC. Lab B15: container <code>Etc/UTC</code>, "2 giờ sáng" theo UTC là 02:00Z, còn theo giờ Việt Nam là 19:00Z ngày hôm trước. (Đã đo.)</li>
+<li>Suy luận, chưa đo: có thể có, khi một lần chạy kéo dài quá 1 giây (job 1 giây cộng chút trễ). <code>SimpleAsyncTaskScheduler</code> giao mỗi lần đến nhịp cron cho một thread mới mà không chờ lần trước xong (javadoc 7.1.1), giống <code>fixedRate</code> trong lab B15, nơi job chạy chồng tới 11 lần. Với job cron chạy lâu hơn chu kỳ, chạy chồng là gần như chắc chắn.</li>
+<li>Spring 6.1 trở lên ngừng nhận việc mới, rồi <strong>chờ</strong> task đang chạy xong trong pha stop, tối đa <code>spring.lifecycle.timeout-per-shutdown-phase</code> (mặc định 30 giây); hết thời gian đó mới ngắt. Lab B15: mặc định, job 3 giây chạy xong và <code>close()</code> mất 2500 ms; với giới hạn 1 giây, job bị ngắt ở mốc 1501 ms. (Đã đo.)</li>
+<li>Suy luận, chưa đo: 150 dòng. Tham số khác nghĩa là JobInstance mới, không phải restart; job đọc lại từ dòng 1 và ghi cả 100 dòng, cộng 50 dòng của lần 1. Restart chỉ xảy ra khi chạy lại đúng JobInstance đã lỗi.</li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 1, 2 hoặc 6, hãy vẽ các thread của ứng dụng (Tomcat, <code>scheduling-N</code>, <code>task-N</code>) và đặt từng job lên đúng thread của nó. Phần lớn bẫy trong bài đến từ chỗ hai việc tưởng độc lập lại chung một thread hoặc chung một hàng đợi.</p>
+<h2 id="11-thu-tren-may">11. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-&lt;ngày&gt;-r1 --only B15,B16</code></pre>
+<p>Kết quả chính (B15 ở r7, các ca virtual thread ở r9, B16 ở r6): scheduler 1 thread làm heartbeat chỉ chạy 3 lần trong 3 giây; bật virtual thread thì <code>fixedRate</code> chạy chồng tới 11 lần còn <code>fixedDelay</code> vẫn chặn heartbeat; <code>fixedRate</code> không chạy chồng, thêm <code>@Async</code> thì tới 3 lần cùng lúc; <code>max-size=16</code> một mình không đổi gì, có <code>queue-capacity=10</code> thì 14 việc bị từ chối; đóng context chờ job 3 giây chạy xong; hai instance không khóa chạy 10 lần trong 5 nhịp, ShedLock còn 1 lần mỗi nhịp; Batch với kho JDBC làm tiếp 50 dòng còn lại, kho trong bộ nhớ ghi trùng 50 dòng. Lần chạy r6 có một kiểm tra B15 sai vì runner cắt mất cuối dòng cron (lỗi của runner, không phải của Spring); r7 chạy lại B15 sau khi sửa. Thử thêm: câu 6 và 8 ở mục 10.</p>
+<div class="admonition note">
+<p class="admonition-title">Boot 2.7 / 3.x khác gì</p>
+<ul>
+<li><strong>Boot 2.7:</strong> scheduler mặc định cũng 1 thread; executor <code>@Async</code> cũng 8 thread với hàng đợi không giới hạn. Đóng context gọi <code>shutdown()</code> trên executor, nên task <code>@Scheduled</code> đang chạy bị ngắt (<code>shutdownNow</code>) trừ khi bật <code>await-termination</code> (mã nguồn <code>ExecutorConfigurationSupport</code> 5.3.39: chưa có pha stop của lifecycle; pha này có từ 6.1.0). Spring Batch 4: <code>@EnableBatchProcessing</code> bắt buộc, cần một <code>DataSource</code>.</li>
+<li><strong>Boot 3.0–3.5:</strong> Spring Batch 5 bỏ yêu cầu <code>@EnableBatchProcessing</code> khi dùng auto-configuration; <code>JobBuilderFactory</code> bị loại, dùng <code>new JobBuilder(name, jobRepository)</code>. Từ Spring 6.1 (Boot 3.2): virtual thread cho scheduler và executor; đóng context chờ task đang chạy trong pha stop (mục 4).</li>
+<li><strong>Boot 4 (Spring 7, Batch 6):</strong> starter tách <code>spring-boot-starter-batch</code> (kho trong bộ nhớ) và <code>spring-boot-starter-batch-jdbc</code>; <code>JobOperator</code> thay cho <code>JobLauncher</code>; <code>chunk(int)</code> với <code>.transactionManager(...)</code> thay cho <code>chunk(int, transactionManager)</code>; package <code>org.springframework.batch.infrastructure.item</code> cho reader và writer.</li>
+</ul>
+</div>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<p><span id="8-ghi-chu"></span>
+<span id="9-nguon-tham-khao-chinh-thuc"></span></p>
+<ul>
+<li><a href="#doc-messaging">Spring Boot Messaging</a>: poller của outbox chạy bằng <code>@Scheduled</code> + ShedLock.</li>
+<li><span class="ext" title="Có trong repository: docs/java/core/concurrency.md">Concurrency</span>: <code>ThreadPoolExecutor</code>, hàng đợi, chính sách từ chối.</li>
+<li><a href="#doc-production">Spring Boot Production</a>: graceful shutdown, health check, giám sát job.</li>
+</ul>

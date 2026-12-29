@@ -1,617 +1,295 @@
 ---
 title: "Date/Time API (java.time)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "javadoc java.time, ZonedDateTime, DateTimeFormatter, SimpleDateFormat, Clock, ZoneRules SE 21; JEP 150; HotSpot JDK 21 (Temurin 21.0.13.1+2, tzdata 2026f); số đo lab J23 (run r10; r17 thêm `WeekFields` theo ba locale và chạy lại phép thử `SimpleDateFormat`); khung \"Java 11 khác gì\""
+source_count: 12
 ---
+
 # Date/Time API (java.time)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
-
----
-
-## What – java.time là gì?
-
-**java.time** (Java 8, JSR-310) là Date/Time API *(bộ thư viện xử lý ngày giờ)* hoàn toàn mới, thay thế `java.util.Date` và `java.util.Calendar` vốn rất nhiều vấn đề.
-
-```
-Trước Java 8 (Legacy):                After Java 8 (java.time):
-  java.util.Date      → mutable!        Instant          → machine time (epoch)
-  java.util.Calendar  → mutable!        LocalDate        → date only, no timezone
-  java.sql.Date       → confusion!      LocalTime        → time only, no timezone
-  SimpleDateFormat    → NOT thread-safe! LocalDateTime   → date + time, no timezone
-                                         ZonedDateTime   → date + time + timezone
-                                         OffsetDateTime  → date + time + UTC offset
-                                         Duration        → time-based amount
-                                         Period          → date-based amount
-                                         DateTimeFormatter → thread-safe!
-```
-
-**Thiết kế nguyên tắc:**
-1. **Immutable** *(bất biến — không thể sửa, mọi thao tác trả về object mới)*: mọi operation tạo object mới
-2. **Fluent API** *(gọi nối chuỗi liền mạch)*: method chaining rõ ràng
-3. **Clear separation** *(tách bạch rõ ràng)*: timezone *(múi giờ)* vs no timezone, date vs time vs datetime
-4. **Thread-safe** *(an toàn khi nhiều luồng cùng dùng)*: DateTimeFormatter, không như SimpleDateFormat
-
-> 💡 **Giải thích dễ hiểu — vì sao "immutable" lại quan trọng?**
-> Lớp `Date` cũ giống như **một cuốn lịch để bàn dùng chung**: ai cũng xé, ghi, sửa lên được. Hai người cùng chỉnh một lúc → nội dung loạn (đây là gốc của lỗi thread-safe). `java.time` chọn cách **bất biến (immutable)**: mỗi tờ lịch một khi in ra là cố định, không sửa. Muốn "cộng thêm 1 giờ"? Nó **in cho bạn một tờ mới** thay vì sửa tờ cũ. Nhờ vậy nhiều người cùng cầm một tờ lịch không bao giờ giẫm chân nhau — an toàn tuyệt đối khi chạy đa luồng.
-
----
-
-## How – Instant (Machine Time)
-
-`Instant` *(khoảnh khắc — một điểm thời gian máy tính)* = điểm trên timeline *(trục thời gian)* tuyệt đối, tính từ **Unix epoch** *(mốc 0 của thời gian máy tính: 1970-01-01T00:00:00Z)*.
-
-> 💡 **Giải thích dễ hiểu — `Instant` là "giờ máy":**
-> `Instant` không quan tâm bạn đang ở Hà Nội hay New York — nó là **một cái đồng hồ đếm giây liên tục kể từ đêm giao thừa năm 1970** (mốc epoch). Ví von: giống **số thứ tự tích tắc của vũ trụ**. Cùng một `Instant`, người VN đọc thành "14h" còn người Mỹ đọc thành "2h sáng", nhưng đó vẫn là **đúng một khoảnh khắc**. Vì thế `Instant` là kiểu lý tưởng để ghi log, đánh dấu thời điểm sự kiện, lưu vào DB — không mập mờ theo múi giờ.
-
-```java
-// Tạo Instant
-Instant now = Instant.now();                        // current moment in UTC
-Instant epoch = Instant.EPOCH;                      // 1970-01-01T00:00:00Z
-Instant fromEpoch = Instant.ofEpochSecond(1700000000L);
-Instant fromMilli  = Instant.ofEpochMilli(System.currentTimeMillis());
-Instant parsed = Instant.parse("2024-01-15T10:30:00Z"); // ISO-8601
-
-// Arithmetic
-Instant later = now.plusSeconds(3600);               // + 1 hour
-Instant earlier = now.minus(Duration.ofHours(2));
-
-// Compare
-boolean isBefore = now.isBefore(later);
-boolean isAfter  = now.isAfter(earlier);
-long diffMs = ChronoUnit.MILLIS.between(earlier, now);
-
-// Conversion
-long epochSecond = now.getEpochSecond();
-long epochMilli  = now.toEpochMilli();
-
-// Dùng khi nào: timestamps trong log, event sourcing, API responses
-// Lưu trong DB: TIMESTAMPTZ (PostgreSQL), BIGINT epoch millis
-System.out.println(now); // "2024-01-15T10:30:00.123456789Z" (UTC)
-```
-
----
-
-## How – LocalDate (Date Only)
-
-`LocalDate` = ngày không có time, không có timezone. Dùng cho: sinh nhật, ngày đặt hàng, ngày lễ.
-
-```java
-// Tạo LocalDate
-LocalDate today = LocalDate.now();
-LocalDate date  = LocalDate.of(2024, 1, 15);
-LocalDate date2 = LocalDate.of(2024, Month.JANUARY, 15); // dùng enum
-LocalDate parsed = LocalDate.parse("2024-01-15");        // ISO format (default)
-
-// Components
-int year   = date.getYear();     // 2024
-int month  = date.getMonthValue(); // 1
-Month m    = date.getMonth();    // JANUARY
-int day    = date.getDayOfMonth(); // 15
-DayOfWeek dow = date.getDayOfWeek(); // MONDAY
-int dayOfYear = date.getDayOfYear(); // 15
-boolean isLeap = date.isLeapYear(); // false
-
-// Arithmetic (always immutable – tạo mới)
-LocalDate nextWeek   = date.plusWeeks(1);
-LocalDate lastMonth  = date.minusMonths(1);
-LocalDate nextYear   = date.plus(1, ChronoUnit.YEARS);
-LocalDate firstOfMonth = date.withDayOfMonth(1);
-LocalDate lastOfMonth  = date.with(TemporalAdjusters.lastDayOfMonth());
-
-// Useful TemporalAdjusters
-LocalDate nextMonday = date.with(TemporalAdjusters.next(DayOfWeek.MONDAY));
-LocalDate firstMonday = date.with(TemporalAdjusters.firstInMonth(DayOfWeek.MONDAY));
-
-// Compare
-boolean isBefore = date.isBefore(LocalDate.of(2025, 1, 1));
-boolean isAfter  = date.isAfter(LocalDate.of(2020, 1, 1));
-boolean isEqual  = date.isEqual(today);
-long daysBetween = ChronoUnit.DAYS.between(date, today);
-
-// Range check (business use case)
-boolean isInRange = !date.isBefore(startDate) && !date.isAfter(endDate);
-
-// Date range iteration
-startDate.datesUntil(endDate)              // Stream<LocalDate> (Java 9+)
-    .filter(d -> d.getDayOfWeek() != DayOfWeek.SATURDAY
-              && d.getDayOfWeek() != DayOfWeek.SUNDAY)
-    .forEach(workingDay -> process(workingDay));
-```
-
----
-
-## How – LocalTime (Time Only)
-
-```java
-// Tạo LocalTime
-LocalTime now    = LocalTime.now();
-LocalTime time   = LocalTime.of(14, 30, 45);          // 14:30:45
-LocalTime time2  = LocalTime.of(14, 30, 45, 123456789); // with nanoseconds
-LocalTime parsed = LocalTime.parse("14:30:45");
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Records](../modern/records.md) (các kiểu java.time cũng là lớp giá trị bất biến) · Học tiếp: [JDBC](../data/jdbc.md), [Testing](testing.md).
 
-// Special values
-LocalTime midnight = LocalTime.MIDNIGHT; // 00:00:00
-LocalTime noon     = LocalTime.NOON;     // 12:00:00
-
-// Components
-int hour   = time.getHour();          // 14
-int minute = time.getMinute();        // 30
-int second = time.getSecond();        // 45
-int nano   = time.getNano();          // 0
-
-// Arithmetic
-LocalTime later   = time.plusHours(2);    // 16:30:45
-LocalTime earlier = time.minusMinutes(15); // 14:15:45
-
-// Compare
-boolean isBefore = time.isBefore(LocalTime.of(15, 0));
-long minutesBetween = ChronoUnit.MINUTES.between(time, later);
-
-// Business hours check
-boolean isBusinessHours = !time.isBefore(LocalTime.of(9, 0))
-                       && time.isBefore(LocalTime.of(17, 0));
-```
-
----
-
-## How – LocalDateTime
-
-```java
-// Tạo LocalDateTime
-LocalDateTime now  = LocalDateTime.now();
-LocalDateTime dt   = LocalDateTime.of(2024, 1, 15, 14, 30, 45);
-LocalDateTime dt2  = LocalDateTime.of(LocalDate.of(2024, 1, 15), LocalTime.of(14, 30));
-LocalDateTime parsed = LocalDateTime.parse("2024-01-15T14:30:45");
-
-// Decompose
-LocalDate date = dt.toLocalDate();
-LocalTime time = dt.toLocalTime();
-
-// Arithmetic
-LocalDateTime nextHour = dt.plusHours(1);
-LocalDateTime yesterday = dt.minusDays(1);
-
-// QUAN TRỌNG: LocalDateTime KHÔNG có timezone!
-// Dùng cho: meeting schedules (local time), recurring events, UI display
-// KHÔNG dùng cho: timestamps, cross-timezone operations
-
-// Convert sang ZonedDateTime khi cần timezone
-ZonedDateTime zdt = dt.atZone(ZoneId.of("Asia/Ho_Chi_Minh"));
-```
-
-> 💡 **Giải thích dễ hiểu — `LocalDateTime` là "giờ trên tường":**
-> `LocalDateTime` là **con số bạn thấy trên đồng hồ treo tường**: "9 giờ sáng ngày mùng 1" — nhưng 9 giờ sáng *ở đâu*? Nó không nói. Ví von như câu hẹn "họp lúc 9h sáng": nếu bạn ở VN và đối tác ở Mỹ, hai người cùng nói "9h" nhưng đó là hai khoảnh khắc khác nhau. Vì thiếu múi giờ, `LocalDateTime` hợp cho những thứ "giờ địa phương" (lịch họp hiển thị cho người dùng, báo thức hằng ngày) nhưng **tuyệt đối không dùng để đánh dấu thời điểm tuyệt đối** (dùng `Instant`) hay tính toán giữa các múi giờ (dùng `ZonedDateTime`).
-
----
-
-## How – ZonedDateTime và OffsetDateTime
-
-> 💡 **Giải thích dễ hiểu — `ZonedDateTime` và cái bẫy DST:**
-> `ZonedDateTime` = giờ trên tường + **tên múi giờ đầy đủ** (biết cả quy tắc đổi giờ). **DST** *(Daylight Saving Time — quy ước lùi/tiến giờ theo mùa ở nhiều nước)* là cái bẫy khét tiếng: mỗi năm có một đêm đồng hồ "nhảy cóc" từ 2h lên 3h (mất 1 tiếng) hoặc lặp lại 1h hai lần. Ví von: như **lịch tàu hỏa mùa hè/mùa đông** — cùng chuyến "8h tối" nhưng thực tế lệch nhau 1 tiếng tùy mùa. Nếu bạn tự cộng "24×3600 giây" để sang ngày mai, bạn sẽ **sai đúng 1 tiếng** vào đêm chuyển giờ. `ZonedDateTime.plusDays(1)` biết luật này nên cộng "theo lịch" cho đúng. Đây là lý do luôn dùng **tên vùng** (`Asia/Ho_Chi_Minh`) chứ đừng dùng offset cứng (`+07:00`) — offset có thể đổi theo mùa, tên vùng thì mang sẵn cả cuốn luật.
-
-```java
-// ZonedDateTime = LocalDateTime + ZoneId (timezone rules: DST, historical changes)
-ZoneId vn = ZoneId.of("Asia/Ho_Chi_Minh"); // +07:00
-ZoneId us = ZoneId.of("America/New_York");  // -05:00 (EST) / -04:00 (EDT)
-
-ZonedDateTime vnNow = ZonedDateTime.now(vn);
-ZonedDateTime usNow = ZonedDateTime.now(us);
-
-// Same instant, different representation
-Instant instant = Instant.now();
-ZonedDateTime inVN = instant.atZone(vn); // hiển thị theo giờ VN
-ZonedDateTime inUS = instant.atZone(us); // hiển thị theo giờ NY
-
-// Convert timezone
-ZonedDateTime converted = vnNow.withZoneSameInstant(us); // same moment, NY timezone
-
-// DST pitfall: ngày chuyển giờ
-ZonedDateTime beforeDST = ZonedDateTime.of(2024, 3, 10, 1, 30, 0, 0, us);
-ZonedDateTime afterAdd  = beforeDST.plusHours(1);
-// 1:30 + 1h → 3:30 AM (2:30 không tồn tại vì DST gap)
-// ZonedDateTime xử lý đúng!
-
-// OffsetDateTime = LocalDateTime + fixed UTC offset (không có DST rules)
-// Dùng cho: API contracts, serialization (unambiguous)
-OffsetDateTime odt = OffsetDateTime.now();
-System.out.println(odt); // "2024-01-15T14:30:45.123+07:00"
-
-OffsetDateTime fromInstant = instant.atOffset(ZoneOffset.ofHours(7));
-Instant back = odt.toInstant();
-
-// ZoneId.getAvailableZoneIds() → tất cả timezone names
-// Luôn dùng tên (Asia/Ho_Chi_Minh) thay vì offset (+07:00) vì offset có thể thay đổi
-```
-
----
-
-## How – Duration & Period
-
-> 💡 **Giải thích dễ hiểu — `Duration` vs `Period`:**
-> Hai cái đều là "khoảng cách thời gian" nhưng đo bằng thước khác nhau:
-> - **`Duration`** *(khoảng thời gian máy — giây/nano)*: đo bằng **giây chính xác**, như bấm **đồng hồ bấm giờ**. "2 tiếng 30 phút" là con số cứng, không phụ thuộc lịch.
-> - **`Period`** *(khoảng thời gian theo lịch — năm/tháng/ngày)*: đo bằng **tờ lịch**, như đếm "1 tháng", "1 năm". Mà "1 tháng" thì co giãn: tháng 2 có 28/29 ngày, tháng 3 có 31. Vì thế `Period.ofMonths(1)` cộng vào 31/1 sẽ ra 29/2 (nó tự chỉnh cho khớp cuối tháng), chứ không phải "cộng đúng 30 ngày".
-> Quy tắc: tính **tuổi, thời hạn gói cước** (theo lịch) → dùng `Period`; tính **thời gian trôi qua, timeout** (theo giây) → dùng `Duration`.
-
-```java
-// Duration = time-based amount (seconds, nanoseconds)
-Duration oneHour     = Duration.ofHours(1);
-Duration thirtyMin   = Duration.ofMinutes(30);
-Duration twoAndHalf  = Duration.parse("PT2H30M");   // ISO-8601
-Duration between     = Duration.between(time1, time2);
-
-// Duration arithmetic
-Duration doubled = oneHour.multipliedBy(2);          // PT2H
-Duration half    = oneHour.dividedBy(2);             // PT30M
-Duration total   = oneHour.plus(thirtyMin);          // PT1H30M
-boolean neg = oneHour.isNegative();
-
-// Extract components
-long hours   = oneHour.toHours();         // 1
-long minutes = oneHour.toMinutesPart();   // 0 (minutes part, not total)
-long seconds = oneHour.toSecondsPart();   // 0
-
-// Period = date-based amount (years, months, days)
-Period twoYears  = Period.ofYears(2);
-Period sixMonths = Period.ofMonths(6);
-Period tenDays   = Period.ofDays(10);
-Period complex   = Period.of(1, 6, 15);  // 1 year, 6 months, 15 days
-Period between2  = Period.between(date1, date2);
-
-// Period arithmetic (calendar-aware)
-LocalDate birthday = LocalDate.of(1990, 5, 15);
-LocalDate today    = LocalDate.of(2024, 1, 15);
-Period age = Period.between(birthday, today);
-System.out.printf("Age: %d years, %d months, %d days%n",
-    age.getYears(), age.getMonths(), age.getDays()); // 33 years, 8 months, 0 days
-
-// Period + LocalDate: accounts for different month lengths
-LocalDate lastOfJan = LocalDate.of(2024, 1, 31);
-LocalDate plusOneMonth = lastOfJan.plus(Period.ofMonths(1));
-System.out.println(plusOneMonth); // 2024-02-29 (adjusted for Feb)
-```
-
----
-
-## How – DateTimeFormatter
-
-**Thread-safe** (không như SimpleDateFormat):
-
-```java
-// Predefined formatters
-String iso  = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE); // "2024-01-15"
-String iso2 = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
-
-// Custom patterns
-DateTimeFormatter f1 = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-DateTimeFormatter f2 = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
-DateTimeFormatter f3 = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.ENGLISH);
-
-String formatted = LocalDate.of(2024, 1, 15).format(f1); // "15/01/2024"
-String verbose   = LocalDate.of(2024, 1, 15).format(f3); // "Monday, January 15, 2024"
-
-// Parse
-LocalDate parsed  = LocalDate.parse("15/01/2024", f1);
-LocalDateTime dt  = LocalDateTime.parse("15/01/2024 14:30:00", f2);
-
-// Formatter với timezone
-DateTimeFormatter withZone = DateTimeFormatter
-    .ofPattern("yyyy-MM-dd HH:mm:ss z")
-    .withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
-String result = withZone.format(Instant.now()); // "2024-01-15 14:30:00 ICT"
-
-// Pattern cheat sheet:
-// y=year, M=month, d=day, H=hour(0-23), h=hour(1-12), m=minute, s=second
-// E=day-of-week (Mon), EEEE=full (Monday)
-// MMM=Jan, MMMM=January
-// a=AM/PM
-// z=timezone name (ICT), Z=offset (+0700), X=offset (Z for UTC)
-// S=fraction of second (S=tenth, SS=hundredth, SSS=millisecond, SSSSSS=microsecond)
-
-// FormatStyle (locale-aware)
-DateTimeFormatter localized = DateTimeFormatter
-    .ofLocalizedDate(FormatStyle.LONG)
-    .withLocale(Locale.of("vi", "VN"));
-System.out.println(LocalDate.now().format(localized)); // "15 tháng 1, 2024"
+**Bài này dành cho ai:** người lưu, tính và hiển thị ngày giờ trong ứng dụng thật: hạn thanh toán, báo cáo theo ngày, log, lịch chạy job. Lỗi ngày giờ hiếm khi ném exception; chúng cho ra **một con số lệch** (lệch 7 giờ, lệch một ngày, lệch một năm), thường chỉ vào vài ngày trong năm.
+
+**Học xong bạn làm được:**
+
+1. Chọn đúng kiểu (`Instant`, `LocalDate`, `ZonedDateTime`...) cho từng loại dữ liệu và biết lưu gì xuống database.
+2. Giải thích vì sao "thêm một ngày" khác "thêm 24 giờ", và vì sao `YYYY` in sai năm vào cuối tháng 12.
+3. Tránh các lỗi do múi giờ mặc định của container, do `SimpleDateFormat` dùng chung, và do độ chính xác của đồng hồ.
+
+Đặc tả: [javadoc gói `java.time`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/package-summary.html) ([JEP 150](https://openjdk.org/jeps/150), JSR 310, Java 8). Số đo lấy từ lab **J23** (`docs/java/labs/java/TimeLab.java`), lần chạy `t11-lab-2026-12-25-r10` (phần `WeekFields` ở §5.2 lấy từ lần chạy r17), JDK có dữ liệu múi giờ (tzdata) bản **2026f**.
+
+<span id="what-javatime-la-gi"></span>
+<span id="how-instant-machine-time"></span>
+<span id="how-localdate-date-only"></span>
+<span id="how-localtime-time-only"></span>
+<span id="how-localdatetime"></span>
+
+## 1. Hai loại "thời gian" khác hẳn nhau
+
+Mọi rắc rối bắt đầu từ việc trộn hai khái niệm:
+
+- **Thời điểm:** một điểm trên dòng thời gian, giống nhau ở mọi nơi trên Trái Đất. "Lúc đơn hàng được tạo", "lúc request tới". Trong Java là `Instant`: số giây (và nano giây) kể từ 1970-01-01T00:00Z.
+- **Giờ treo tường:** con số mà con người đọc trên lịch và đồng hồ ở một nơi cụ thể. "Ngày 25/12", "9 giờ sáng". Trong Java là `LocalDate`, `LocalTime`, `LocalDateTime`. Không có múi giờ thì giờ treo tường **không** chỉ ra một thời điểm: 9 giờ sáng ở Hà Nội và 9 giờ sáng ở London cách nhau 7 tiếng.
+
+| Kiểu | Là gì | Ví dụ dùng |
+|---|---|---|
+| `Instant` | Thời điểm | Thời gian tạo, sửa; log; token hết hạn |
+| `LocalDate` | Một ngày trên lịch, không giờ, không múi giờ | Ngày sinh, ngày hóa đơn, ngày lễ |
+| `LocalTime` | Giờ trong ngày | Giờ mở cửa, giờ chạy job hằng ngày |
+| `LocalDateTime` | Ngày + giờ, **không** múi giờ | Lịch hẹn "9h ngày 10/1" khi múi giờ lưu riêng |
+| `ZonedDateTime` | Ngày giờ + một **múi giờ có luật** (`Asia/Ho_Chi_Minh`) | Tính toán lịch, hiển thị cho người dùng |
+| `OffsetDateTime` | Ngày giờ + một **độ lệch cố định** (`+07:00`) | Trao đổi qua API, cột `datetimeoffset` |
+| `Duration` | Lượng thời gian tính bằng giây | Timeout, thời gian xử lý |
+| `Period` | Lượng thời gian tính bằng năm, tháng, ngày | Kỳ hạn, tuổi |
+
+Mọi kiểu trong `java.time` đều **bất biến** và an toàn đa luồng: `plusDays` trả object mới.
+
+<span id="how-zoneddatetime-va-offsetdatetime"></span>
+
+## 2. Múi giờ là một bộ luật, không phải một con số
+
+`ZoneOffset.of("+07:00")` là một độ lệch cố định. `ZoneId.of("Asia/Ho_Chi_Minh")` là một **múi giờ**: bộ luật cho biết độ lệch tại mọi thời điểm trong lịch sử, lấy từ cơ sở dữ liệu múi giờ của [IANA](https://www.iana.org/time-zones) (tzdata) đóng gói sẵn trong JDK.
+
+Lịch sử có ý nghĩa thật. Lab J23 hỏi độ lệch của `Asia/Ho_Chi_Minh` ở ba thời điểm:
+
+| Thời điểm (UTC) | Độ lệch (lab J23) |
+|---|---|
+| 1970-01-01 | **+08:00** |
+| 1976-01-01 | +07:00 |
+| 2026-06-01 | +07:00 |
+
+Miền Nam Việt Nam dùng +08:00 tới năm 1975. Một ngày sinh lưu dạng `Instant` lúc nửa đêm theo giờ địa phương những năm đó, nếu đổi ngược bằng `+07:00` cố định, sẽ lùi về 23 giờ **ngày hôm trước**. Đây là lý do ngày sinh nên lưu bằng `LocalDate`, không lưu bằng thời điểm.
+
+Luật múi giờ thay đổi (các nước đổi giờ mùa hè, đổi múi) và JDK chỉ biết luật trong tzdata đi kèm. Bản JDK của lab có tzdata 2026f; JDK cũ thì tzdata cũ. Cập nhật JDK định kỳ, hoặc dùng công cụ TZUpdater của nhà cung cấp JDK.
+
+**`ZonedDateTime` hay `OffsetDateTime`?** `ZonedDateTime` dùng để **tính** (cộng ngày qua đợt đổi giờ vẫn đúng). `OffsetDateTime` dùng để **trao đổi**: nó không phụ thuộc tzdata của bên nhận, và JSON, ISO 8601, `datetimeoffset` của SQL Server đều lưu độ lệch chứ không lưu tên múi giờ.
+
+## 3. Giờ mùa hè: giờ không tồn tại và giờ có hai lần
+
+Việt Nam hiện không đổi giờ mùa hè (lab J23: `Asia/Ho_Chi_Minh` không có luật chuyển giờ nào cho hiện tại). Nhưng người dùng, đối tác, server ở nước khác thì có. Tại New York, ngày 8/3/2026 đồng hồ nhảy từ 2:00 lên 3:00, và ngày 1/11/2026 lùi từ 2:00 về 1:00:
+
+| Tình huống | Kết quả (lab J23) |
+|---|---|
+| Tạo 02:30 ngày 8/3 (giờ **không tồn tại**) | Thành **03:30-04:00**; số độ lệch hợp lệ là 0 |
+| Tạo 01:30 ngày 1/11 (giờ **xảy ra hai lần**) | Chọn độ lệch sớm hơn, **-04:00**; số độ lệch hợp lệ là 2 |
+| `.withLaterOffsetAtOverlap()` | -05:00 (lần 01:30 thứ hai) |
+
+Javadoc [`ZonedDateTime`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/ZonedDateTime.html) mô tả đúng chiến lược này: rơi vào khoảng trống thì đẩy giờ lên bằng độ dài khoảng trống; rơi vào khoảng trùng thì giữ độ lệch trước đó. Không có exception nào: một job hẹn chạy lúc 02:30 hằng ngày ở New York sẽ chạy lúc 03:30 vào đúng một ngày mỗi năm.
+
+<span id="how-duration-period"></span>
+<span id="how-chronounit-temporaladjusters"></span>
+
+## 4. "Thêm một ngày" khác "thêm 24 giờ"
+
+`Period` đếm theo lịch (năm, tháng, ngày); `Duration` đếm theo đồng hồ (giây). Hầu hết các ngày, hai cách cho cùng kết quả. Ngày đổi giờ thì không. Lab J23, bắt đầu từ trưa 7/3/2026 ở New York:
+
+| Thao tác | Kết quả (lab J23) |
+|---|---|
+| `plusDays(1)` | 2026-03-08T**12:00** (vẫn là trưa) |
+| `plusHours(24)` | 2026-03-08T**13:00** |
+| `Duration.between(trưa 7/3, trưa 8/3)` | **23** giờ |
+
+Chọn theo ý nghĩa nghiệp vụ: "hẹn lại cùng giờ ngày mai" là `plusDays`; "token hết hạn sau 24 giờ" là `plus(Duration.ofHours(24))` trên một `Instant`.
+
+Lịch còn hai điều đáng nhớ (lab J23):
+
+- `LocalDate.of(2026, 1, 31).plusMonths(1)` cho **2026-02-28**: ngày được kẹp về ngày cuối tháng. Suy ra từ đó (lab chỉ cộng một lần): cộng một tháng hai lần từ 31/1 cho 28/3, không phải 31/3.
+- `LocalDate.of(2026, 2, 29)` ném `DateTimeException`: năm 2026 không nhuận. `java.time` từ chối ngày không tồn tại ngay lúc tạo.
+
+`ChronoUnit` đếm khoảng cách (`ChronoUnit.DAYS.between(a, b)`); [`TemporalAdjusters`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/temporal/TemporalAdjusters.html) nhảy tới mốc theo lịch (`lastDayOfMonth()`, `next(DayOfWeek.MONDAY)`, `firstInMonth(...)`).
+
+<span id="how-datetimeformatter"></span>
+
+## 5. Định dạng: `DateTimeFormatter`, và hai bẫy
+
+### 5.1 `SimpleDateFormat` không được dùng chung giữa các thread
+
+Javadoc [`SimpleDateFormat`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/text/SimpleDateFormat.html) ghi: "Date formats are not synchronized". Nó giữ trạng thái tạm (một `Calendar`) bên trong object. Lab J23 cho 8 thread dùng chung **một** formatter, mỗi thread parse một ngày khác nhau 20.000 lần:
+
+| Formatter dùng chung | Kết quả sai | Exception |
+|---|---|---|
+| `SimpleDateFormat` | 72.742 trên 160.000 | 15.748 |
+| `DateTimeFormatter` | 0 | 0 |
+
+Đây là một lần chạy đua giữa các thread, nên con số đổi theo từng lần: lần chạy r17 cho 77.921 kết quả sai và 22.880 exception, một lần chạy lại của reviewer cho 77.383 và 18.137. Điều không đổi là gần một nửa kết quả sai **mà không có exception**: ngày của thread này lẫn sang thread khác. Code kiểu `private static final SimpleDateFormat FMT = ...` trong một service là lỗi chờ tải cao để lộ ra. `DateTimeFormatter` bất biến và an toàn đa luồng: khai báo một hằng `static final` là đúng.
+
+### 5.2 `YYYY` không phải năm
+
+Trong mẫu của [`DateTimeFormatter`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/format/DateTimeFormatter.html), `y` là năm (year-of-era) còn `Y` là **năm theo tuần** (week-based-year): năm mà **tuần** chứa ngày đó thuộc về. Lab J23 với ngày 28/12/2026:
+
+| Mẫu | Kết quả (lab J23) |
+|---|---|
+| `yyyy-MM-dd` | 2026-12-28 |
+| `YYYY-MM-dd` (`Locale.US`) | **2027**-12-28 |
+| `YYYY-MM-dd` (`vi-VN`) | **2027**-12-28 |
+| 31/12/2026 với `YYYY` (`vi-VN`) | **2027**-12-31 |
+
+"Tuần" ở đây theo [`WeekFields.of(locale)`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/temporal/WeekFields.html): ngày nào là đầu tuần, và tuần đầu tiên của năm phải có **tối thiểu bao nhiêu ngày** thuộc năm đó. Lab J23 (lần chạy r17) in `YYYY` của bốn ngày theo ba locale:
+
+| Locale | Đầu tuần | Số ngày tối thiểu | 15/12/2026 | 28/12/2026 | 1/1/2027 | 3/1/2027 |
+|---|---|---|---|---|---|---|
+| `en-US` | Chủ nhật | 1 | 2026 | **2027** | 2027 | 2027 |
+| `vi-VN` | Thứ hai | 1 | 2026 | **2027** | 2027 | 2027 |
+| `en-GB` | Thứ hai | 4 | 2026 | 2026 | **2026** | **2026** |
+
+Với số ngày tối thiểu là 1 (Mỹ, Việt Nam), tuần nào chứa 1/1 cũng là tuần 1 của năm mới, nên những ngày cuối tháng 12 cùng tuần đó in ra năm sau. Với 4 (Anh, và chuẩn ISO 8601), 1/1/2027 rơi vào thứ sáu nên tuần chứa nó chỉ có 3 ngày của năm 2027, chưa đủ 4: cả tuần thuộc tuần 53 của năm 2026, và ngày 1 tới 3/1/2027 in ra **2026**. Lỗi đi theo chiều ngược lại, nhưng vẫn là lỗi. Nó chỉ hiện vào vài ngày cuối tháng 12 hoặc đầu tháng 1, đúng lúc chốt sổ cuối năm. Luôn dùng `yyyy` (hoặc `uuuu`), và tương tự `dd` (ngày trong tháng) chứ không phải `DD` (ngày trong năm).
+
+<span id="how-clock-testability"></span>
+
+## 6. Múi giờ mặc định, và vì sao không nên phụ thuộc vào nó
+
+`LocalDateTime.now()`, `LocalDate.now()`, `new Date().toString()` dùng **múi giờ mặc định của JVM**, lấy từ hệ điều hành (biến `TZ`, `/etc/localtime`) hoặc cờ `-Duser.timezone`. Lab J23:
+
+| Môi trường | `ZoneId.systemDefault()` (lab J23) |
+|---|---|
+| Container `eclipse-temurin:21-jdk`, không đặt gì | **`Etc/UTC`** |
+| Cùng container, `TZ=Asia/Ho_Chi_Minh` | `Asia/Ho_Chi_Minh` |
+
+Cùng một thời điểm, lab J23 in giờ địa phương 9 theo UTC và 16 theo `Asia/Ho_Chi_Minh`. Máy dev ở Việt Nam chạy +07:00, container production chạy UTC: báo cáo "theo ngày" lệch 7 giờ, đơn hàng tạo lúc 6 giờ sáng bị tính vào **ngày hôm trước**.
+
+!!! warning "Dễ nhầm"
+    "Server đặt ở Việt Nam thì múi giờ mặc định là +07:00." Múi giờ mặc định lấy từ cấu hình hệ điều hành bên trong container, không từ nơi đặt máy: image `eclipse-temurin` mặc định là UTC ở bất cứ đâu (lab J23). Đặt `TZ` cho container sửa được triệu chứng, nhưng code vẫn phụ thuộc vào một thứ nằm ngoài nó; truyền `ZoneId` rõ ràng mới là cách chữa.
+
+Ba quy tắc:
+
+1. **Lưu thời điểm bằng `Instant`** (hoặc cột có độ lệch), không lưu `LocalDateTime.now()`.
+2. **Truyền múi giờ rõ ràng** khi đổi sang giờ treo tường: `instant.atZone(ZoneId.of("Asia/Ho_Chi_Minh"))`, lấy từ cấu hình người dùng hoặc công ty, không lấy từ JVM.
+3. **Tiêm một [`Clock`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/Clock.html)** vào code nghiệp vụ (`LocalDate.now(clock)`). Production dùng `Clock.systemUTC()`, test dùng `Clock.fixed(...)` để kiểm "ngày cuối tháng", "giờ đổi giờ mùa hè" mà không phải chờ tới ngày đó.
+
+## 7. Độ chính xác: đồng hồ chính xác hơn cột database
+
+Lab J23 gọi `Instant.now()` 10.000 lần trong container Linux: **9.991** lần có phần lẻ dưới micro giây, tức JDK 21 trên Linux trả thời gian tới nano giây. Cột database thì làm tròn: `datetime2(7)` của SQL Server lưu tới 100 ns ([Microsoft Learn](https://learn.microsoft.com/en-us/sql/t-sql/data-types/datetime2-transact-sql)), `timestamp` của PostgreSQL tới 1 micro giây ([tài liệu PostgreSQL](https://www.postgresql.org/docs/current/datatype-datetime.html)).
+
+Độ chính xác nano giây của đồng hồ hệ thống trên Linux có từ JDK 15 (sửa đổi JDK-8242504 trong hệ thống theo dõi lỗi của OpenJDK); trên JDK 11, `Instant.now()` trên Linux chỉ tới micro giây. Lab chưa đo trên JDK 11.
+
+Hệ quả: lưu một `Instant` rồi đọc lại, giá trị **không bằng** giá trị trong bộ nhớ. Test `assertEquals(saved.getCreatedAt(), loaded.getCreatedAt())` fail ngẫu nhiên, và so sánh để phát hiện thay đổi (optimistic locking theo timestamp, dedup theo thời gian) báo sai. Cắt về độ chính xác của cột trước khi lưu: `Instant.now().truncatedTo(ChronoUnit.MICROS)`.
+
+<span id="how-migration-tu-legacy-datecalendar"></span>
+<span id="why-tai-sao-javautildatecalendar-te"></span>
+
+## 8. `java.util.Date` và `Calendar`: vì sao bị thay thế, và cách chuyển
+
+`Date` có từ Java 1.0 và có những lỗi thiết kế mà `java.time` sửa:
+
+| Vấn đề của API cũ | Bằng chứng | `java.time` |
+|---|---|---|
+| Sửa được (`setTime`) | Lab J23: sửa qua một biến khác làm đổi object gốc | Bất biến |
+| Tên sai: `Date` thật ra là một thời điểm | Javadoc `Date` | Tách `Instant` và `LocalDate` |
+| `toString` dùng múi giờ mặc định | Lab J23: epoch in ra `Thu Jan 01 00:00:00 UTC 1970` trong container UTC | `toString` theo ISO 8601, không phụ thuộc máy |
+| Tháng đánh số từ 0 trong `Calendar` | Javadoc `Calendar.JANUARY = 0` | `Month.JANUARY` = 1 |
+| Formatter không an toàn đa luồng | Lab J23: 72.742 kết quả sai | `DateTimeFormatter` bất biến |
+
+Chuyển đổi ở biên với code cũ: `date.toInstant()`, `Date.from(instant)`, `calendar.toInstant()`, `timestamp.toInstant()` (`java.sql.Timestamp`). JDBC 4.2 đọc ghi trực tiếp `LocalDate`, `LocalDateTime`, `OffsetDateTime` qua `setObject`/`getObject`, nên không cần `java.sql.Date` trong code mới ([JDBC](../data/jdbc.md)).
+
+<span id="components-type-selection-guide"></span>
+
+## 9. Chọn kiểu nào, lưu gì xuống database
+
+| Dữ liệu | Kiểu Java | Cột gợi ý |
+|---|---|---|
+| Thời điểm sự kiện (tạo, sửa, thanh toán) | `Instant` (hoặc `OffsetDateTime` ở UTC) | `datetime2` lưu UTC, hoặc `datetimeoffset`; PostgreSQL `timestamptz` |
+| Ngày theo lịch (ngày sinh, ngày hóa đơn, kỳ báo cáo) | `LocalDate` | `date` |
+| Lịch hẹn theo giờ địa phương trong tương lai | `LocalDateTime` + `ZoneId` lưu riêng | Hai cột |
+| Giờ trong ngày (giờ mở cửa) | `LocalTime` | `time` |
+| Thời lượng | `Duration` | Số giây hoặc mili giây |
+| Kỳ hạn theo lịch | `Period` | Chuỗi ISO (`P1M`) hoặc số tháng |
+
+Lịch hẹn tương lai lưu giờ địa phương cộng tên múi giờ, không lưu `Instant`: nếu luật múi giờ đổi trước ngày hẹn, "9 giờ sáng" vẫn phải là 9 giờ sáng.
+
+<span id="trade-offs"></span>
+
+## 10. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Tách thời điểm và giờ treo tường thành các kiểu khác nhau | JEP 150, javadoc `java.time` | Trình biên dịch bắt lỗi trộn hai khái niệm | Nhiều kiểu phải học |
+| Mọi kiểu bất biến | Javadoc `java.time` | An toàn đa luồng (lab J23: 0 lỗi so với 72.742) | Mỗi phép tính tạo object mới |
+| Giờ không tồn tại được đẩy lên, giờ trùng chọn độ lệch sớm hơn | Javadoc `ZonedDateTime` | Không ném exception giữa lúc chạy job | Kết quả "lặng lẽ" khác (lab J23: 02:30 thành 03:30) |
+| `Period` và `Duration` tách riêng | Javadoc `java.time` | Diễn đạt đúng "một ngày" và "24 giờ" | Phải chọn đúng (lab J23: 12:00 so với 13:00) |
+| Luật múi giờ lấy từ tzdata đóng gói trong JDK | Javadoc `ZoneRules` | Lịch sử đúng (lab J23: +08:00 năm 1970) | Phải cập nhật JDK khi luật đổi |
+| Ngày không tồn tại bị từ chối, cộng tháng thì kẹp ngày | Javadoc `LocalDate` | Không có 30/2 | 31/1 + 1 tháng + 1 tháng là 28/3 |
+
+<span id="real-world-usage-production"></span>
+
+## 11. Bốn mẫu thực tế
+
+<span id="1-cau-hinh-jackson-serializedeserialize-javatime"></span>
+
+**JSON với Jackson.** Jackson đọc ghi `java.time` qua module [`jackson-datatype-jsr310`](https://github.com/FasterXML/jackson-modules-java8) (Spring Boot tự đăng ký). Tắt `WRITE_DATES_AS_TIMESTAMPS` để xuất chuỗi ISO 8601 (`2026-12-25T02:00:00Z`) thay vì mảng số; với API công khai, xuất `Instant` hoặc `OffsetDateTime` để bên nhận không phải đoán múi giờ.
+
+<span id="2-tinh-business-days-ngay-lam-viec"></span>
+
+**Ngày làm việc.** Duyệt `LocalDate` từng ngày, bỏ thứ 7, chủ nhật và các ngày trong bảng ngày nghỉ (lấy từ cấu hình hoặc database, vì Tết âm lịch và ngày nghỉ bù đổi theo năm). Không có API chuẩn nào biết lịch nghỉ của Việt Nam.
+
+<span id="3-scheduling-next-occurrence"></span>
+
+**Lần chạy tiếp theo của job.** Tính bằng `ZonedDateTime` theo múi giờ của nghiệp vụ, không theo JVM: `now.with(LocalTime.of(2, 30))`, nếu đã qua thì `plusDays(1)`. Với múi giờ có đổi giờ mùa hè, nhớ mục 3: 02:30 có thể thành 03:30, và 01:30 có thể xảy ra hai lần.
+
+<span id="4-audit-log-voi-instant"></span>
+
+**Nhật ký kiểm toán.** `Instant` lấy từ một `Clock` được tiêm, cắt về độ chính xác của cột, lưu UTC. Hiển thị đổi sang múi giờ của người xem ở tầng giao diện.
+
+## 12. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Mọi thời gian lệch đúng 7 giờ trên server | Múi giờ mặc định của container là UTC, code dùng `LocalDateTime.now()` | In `ZoneId.systemDefault()` trên server |
+| Báo cáo cuối tháng 12 ra năm sau | Mẫu `YYYY` thay vì `yyyy` | Tìm `YYYY` trong code và template |
+| Ngày parse sai ngẫu nhiên dưới tải, có lúc kèm exception lạ từ bên trong `SimpleDateFormat` | `SimpleDateFormat` dùng chung | Tìm `static ... SimpleDateFormat` |
+| Job chạy lệch một giờ vào một ngày trong năm | Giờ hẹn rơi vào đợt đổi giờ mùa hè | Kiểm `getValidOffsets` ở giờ đó |
+| Test so thời gian sau khi lưu fail ngẫu nhiên | `Instant.now()` có nano giây, cột làm tròn | So giá trị trước và sau lưu; `truncatedTo` |
+| Ngày sinh cũ lệch một ngày | Lưu ngày sinh dạng thời điểm, đổi bằng độ lệch cố định | Kiểm độ lệch lịch sử của múi giờ (lab J23: +08:00 năm 1970) |
+| Ngày đến hạn "31" thành 28 hoặc 30 | `plusMonths` kẹp ngày cuối tháng | Tính từ ngày gốc thay vì cộng dồn |
+
+## 13. Tự giải thích theo Feynman
+
+1. Vì sao "9 giờ sáng ngày 10/1" (`LocalDateTime`) không đủ để biết một thời điểm, còn `Instant` thì đủ?
+2. Lab J23 cho `plusDays(1)` ra 12:00 nhưng `plusHours(24)` ra 13:00. Chuyện gì xảy ra ở giữa?
+3. Vì sao `YYYY` in ra 2027 cho ngày 28/12/2026, mà lại in đúng cho ngày 15/12/2026?
+4. Hơn 45% kết quả của `SimpleDateFormat` dùng chung bị sai mà không có exception. Vì sao lỗi này nguy hiểm hơn một exception?
+5. Code chạy đúng trên máy dev nhưng báo cáo "đơn hàng hôm nay" trên server thiếu các đơn từ 0 giờ tới 7 giờ sáng. Giải thích và sửa.
+6. **Dự đoán:** đổi locale của mẫu `YYYY-MM-dd` từ `Locale.US` sang `Locale.UK`. Ngày 28/12/2026 và ngày 1/1/2027 in ra gì? Ghi dự đoán trước khi đọc đáp án.
+7. **Phát biểu sai, hãy bác bỏ:** "Cả server lẫn người dùng đều ở Việt Nam, nên lưu `LocalDateTime.now()` là đủ."
+8. **Đổi một dữ kiện:** chạy phép thử độ chính xác của `Instant.now()` trong lab J23 trên JDK 11 thay vì JDK 21. Còn khoảng 9.991 trên 10.000 mẫu có phần lẻ dưới micro giây không?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §4 · câu 3 → §5.2 · câu 4 → §5.1 · câu 5 → §6 · câu 6 → §5.2 · câu 7 → §6 · câu 8 → §7.
+
+??? note "Đáp án"
+    1. Giờ treo tường chỉ có nghĩa khi biết đọc ở đâu: 9 giờ sáng ở Hà Nội và ở London cách nhau 7 tiếng, và cùng một múi giờ còn có độ lệch khác nhau theo thời kỳ (lab J23: +08:00 năm 1970). `Instant` là số giây kể từ một mốc chung, giống nhau ở mọi nơi.
+    2. Đêm 7 sang 8/3/2026, New York nhảy từ 2:00 lên 3:00, nên ngày 8/3 chỉ có 23 giờ. `plusDays` giữ giờ treo tường (vẫn là trưa); `plusHours(24)` cộng đúng 24 giờ đồng hồ, tức qua trưa thêm một giờ (lab J23: `Duration.between` là 23 giờ).
+    3. `Y` là năm theo tuần. Với `Locale.US`, tuần nào chứa 1/1 cũng là tuần 1 của năm mới, và tuần chứa 1/1/2027 bắt đầu từ cuối tháng 12/2026, nên các ngày cuối tháng 12 trong tuần đó thuộc năm 2027 theo tuần. Ngày 15/12 nằm ở tuần thuộc hẳn năm 2026 nên hai mẫu cho cùng kết quả (lab J23, r17: cả ba locale đều in 2026 cho 15/12).
+    4. Exception làm request thất bại và hiện lên log, nên được sửa. Kết quả sai mà không lỗi thì được lưu xuống database và đi vào báo cáo, hóa đơn; khi phát hiện thì dữ liệu đã hỏng và khó biết bản ghi nào bị ảnh hưởng (lab J23: 72.742 sai, 15.748 exception).
+    5. Server chạy UTC (lab J23: `Etc/UTC`), nên "hôm nay" theo `LocalDate.now()` bắt đầu lúc 7 giờ sáng giờ Việt Nam; các đơn từ 0 giờ tới 7 giờ thuộc "hôm qua" theo UTC. Sửa: tính khoảng `[đầu ngày, đầu ngày sau)` theo `ZoneId.of("Asia/Ho_Chi_Minh")` (lấy từ cấu hình), đổi ra `Instant` rồi mới truy vấn.
+    6. 28/12/2026 in ra 2026-12-28 (đúng, tình cờ), còn 1/1/2027 in ra **2026**-01-01 (lab J23, r17). `Locale.UK` đòi tuần đầu năm có ít nhất 4 ngày; tuần chứa 1/1/2027 chỉ có 3 ngày của năm mới nên thuộc tuần 53 của 2026. Đổi locale không sửa được lỗi, chỉ dời nó sang mấy ngày đầu tháng 1. Sửa đúng là dùng `yyyy` hoặc `uuuu`.
+    7. Sai vì ba lý do. Container mặc định chạy UTC dù đặt ở đâu (lab J23: `Etc/UTC`), nên `LocalDateTime.now()` lệch 7 giờ so với máy dev. `LocalDateTime` không mang múi giờ, nên ngay khi có một người dùng, đối tác hay server ở nơi khác, giá trị đã lưu không đổi ngược được thành thời điểm. Và chính múi giờ Việt Nam đã đổi trong lịch sử (+08:00 năm 1970). Lưu thời điểm bằng `Instant`, đổi sang giờ địa phương bằng một `ZoneId` lấy từ cấu hình.
+    8. Không: trên JDK 11, `Instant.now()` trên Linux chỉ có độ chính xác micro giây (nano giây có từ JDK 15), nên gần như không mẫu nào có phần lẻ dưới micro giây. Hệ quả tốt cho chuyện so sánh sau khi lưu vào cột micro giây, nhưng khi nâng lên JDK 21, các test từng pass có thể bắt đầu fail ngẫu nhiên (§7). Đây là suy luận, lab chưa đo trên JDK 11.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (locale, múi giờ của container, phiên bản JDK, loại cột) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 14. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-25-r10`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J23
 ```
 
----
+`TimeLab` in: múi giờ mặc định và bản tzdata, giờ không tồn tại và giờ trùng ở New York, `plusDays` so với `plusHours`, `YYYY` so với `yyyy`, phép thử `SimpleDateFormat` dùng chung, độ lệch lịch sử của `Asia/Ho_Chi_Minh`, độ chính xác của `Instant.now()` và `Date` sửa được. Runner chạy lại phần múi giờ với `TZ=Asia/Ho_Chi_Minh`.
 
-## How – ChronoUnit & TemporalAdjusters
+Tự thử thêm (chưa chạy trong lab): lưu `Instant.now()` vào một cột `datetime2(3)` của SQL Server trong lab cơ sở dữ liệu (`run_db_lab.py`), đọc lại và so với giá trị ban đầu.
 
-```java
-// ChronoUnit: mọi unit đo lường time
-long days   = ChronoUnit.DAYS.between(date1, date2);
-long hours  = ChronoUnit.HOURS.between(dt1, dt2);
-long months = ChronoUnit.MONTHS.between(date1, date2);
-long weeks  = ChronoUnit.WEEKS.between(date1, date2);
+!!! note "Java 11 khác gì"
+    `java.time` có từ Java 8 và API hầu như không đổi tới 21; mọi kết quả về giờ mùa hè, `Period`/`Duration`, `YYYY`, `SimpleDateFormat` ở trên áp dụng nguyên cho Java 11. Hai điều khác theo bản JDK: **tzdata** đi kèm mỗi bản cập nhật JDK (JDK 11 cũ mang luật múi giờ cũ); và độ chính xác của `Instant.now()` trên Linux là micro giây trên JDK 11, nano giây từ JDK 15 (JDK-8242504; chưa đo trên JDK 11 trong lab).
 
-// Supported: NANOS, MICROS, MILLIS, SECONDS, MINUTES, HOURS,
-//            HALF_DAYS, DAYS, WEEKS, MONTHS, YEARS, DECADES, CENTURIES, MILLENNIA
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-// TemporalAdjusters: complex date arithmetic
-LocalDate date = LocalDate.of(2024, 1, 15);
+## 15. Học tiếp
 
-// Day adjusters
-LocalDate next = date.with(TemporalAdjusters.next(DayOfWeek.FRIDAY));
-LocalDate prev = date.with(TemporalAdjusters.previous(DayOfWeek.MONDAY));
-LocalDate nextOrSame = date.with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
-
-// Month adjusters
-LocalDate first   = date.with(TemporalAdjusters.firstDayOfMonth()); // 2024-01-01
-LocalDate last    = date.with(TemporalAdjusters.lastDayOfMonth());  // 2024-01-31
-LocalDate firstQ  = date.with(TemporalAdjusters.firstDayOfNextMonth()); // 2024-02-01
-LocalDate firstY  = date.with(TemporalAdjusters.firstDayOfYear());
-
-// Nth occurrence
-LocalDate thirdMonday = date.with(TemporalAdjusters.dayOfWeekInMonth(3, DayOfWeek.MONDAY));
-
-// Custom adjuster
-TemporalAdjuster skipWeekend = temporal -> {
-    DayOfWeek dow = DayOfWeek.from(temporal);
-    if (dow == DayOfWeek.SATURDAY) return temporal.plus(2, ChronoUnit.DAYS);
-    if (dow == DayOfWeek.SUNDAY)   return temporal.plus(1, ChronoUnit.DAYS);
-    return temporal;
-};
-LocalDate nextWorkDay = LocalDate.now().with(skipWeekend);
-```
-
----
-
-## How – Clock (Testability)
-
-> 💡 **Giải thích dễ hiểu — `Clock` giúp test thế nào?**
-> Code gọi `Instant.now()` giống như **nhìn thẳng lên đồng hồ mặt trời**: mỗi lần chạy test lại ra một giờ khác → không thể kiểm tra "đúng chưa". `Clock` *(nguồn cấp thời gian, có thể tráo đổi)* biến đồng hồ thành **một thiết bị cắm rời** mà bạn đưa vào từ ngoài (dependency injection). Khi chạy thật, cắm đồng hồ thật (`Clock.systemUTC()`). Khi test, cắm **đồng hồ giả đứng yên** (`Clock.fixed(...)`) chỉ mãi một giờ cố định → kết quả luôn lặp lại, test đáng tin. Ví von như đạo diễn phim muốn quay cảnh "hoàng hôn": thay vì chờ mặt trời thật, họ dùng đèn giả bật đúng góc — muốn quay lại bao nhiêu lần cũng y hệt.
-
-```java
-// Clock: source of Instant, injectable → testable!
-public class OrderService {
-    private final Clock clock;
-
-    public OrderService(Clock clock) { this.clock = clock; }
-
-    public Order createOrder(OrderRequest req) {
-        Instant now = Instant.now(clock); // sử dụng clock
-        return new Order(req, now);
-    }
-}
-
-// Production: Clock.systemUTC()
-OrderService service = new OrderService(Clock.systemUTC());
-
-// Test: Clock.fixed() → deterministic
-Instant fixedTime = Instant.parse("2024-01-15T10:00:00Z");
-Clock testClock = Clock.fixed(fixedTime, ZoneOffset.UTC);
-OrderService testService = new OrderService(testClock);
-Order order = testService.createOrder(req);
-assertEquals(fixedTime, order.getCreatedAt()); // always passes!
-
-// Clock.offset: simulate future/past
-Clock futureByOneHour = Clock.offset(Clock.systemUTC(), Duration.ofHours(1));
-```
-
----
-
-## How – Migration từ Legacy Date/Calendar
-
-```java
-// java.util.Date ↔ Instant
-Date legacyDate = new Date();
-Instant instant = legacyDate.toInstant();
-Date back = Date.from(instant);
-
-// java.util.Date ↔ LocalDateTime
-LocalDateTime ldt = legacyDate.toInstant()
-    .atZone(ZoneId.systemDefault())
-    .toLocalDateTime();
-Date backFromLdt = Date.from(ldt.atZone(ZoneId.systemDefault()).toInstant());
-
-// java.util.Date ↔ LocalDate
-LocalDate ld = legacyDate.toInstant()
-    .atZone(ZoneId.systemDefault())
-    .toLocalDate();
-
-// java.util.Calendar ↔ ZonedDateTime
-Calendar cal = Calendar.getInstance();
-ZonedDateTime zdt = cal.toInstant().atZone(cal.getTimeZone().toZoneId());
-Calendar backCal = GregorianCalendar.from(zdt);
-
-// java.sql.Date ↔ LocalDate
-java.sql.Date sqlDate = java.sql.Date.valueOf(LocalDate.now());
-LocalDate fromSql = sqlDate.toLocalDate();
-
-// java.sql.Timestamp ↔ LocalDateTime
-java.sql.Timestamp ts = java.sql.Timestamp.valueOf(LocalDateTime.now());
-LocalDateTime fromTs = ts.toLocalDateTime();
-
-// Hibernate/JPA tự động map với Java 8+ (không cần converter):
-@Column(name = "created_at")
-private Instant createdAt;      // → TIMESTAMPTZ
-
-@Column(name = "event_date")
-private LocalDate eventDate;    // → DATE
-
-@Column(name = "scheduled_at")
-private LocalDateTime scheduledAt; // → TIMESTAMP (no timezone!)
-```
-
----
-
-## Components – Type Selection Guide
-
-| Type | Timezone | Use case |
-|------|---------|----------|
-| `Instant` | UTC (absolute) | Timestamps, logging, DB storage |
-| `LocalDate` | None | Birthdays, deadlines, calendar dates |
-| `LocalTime` | None | Business hours, recurring daily times |
-| `LocalDateTime` | None | Calendar events (user's local time) |
-| `ZonedDateTime` | Full rules (DST) | Cross-timezone scheduling |
-| `OffsetDateTime` | Fixed offset | API interchange, serialization |
-| `Duration` | N/A | Elapsed time, timeouts |
-| `Period` | N/A | Age, subscription length (calendar-aware) |
-
----
-
-## Why – Tại sao java.util.Date/Calendar tệ?
-
-```java
-// java.util.Date: mutable → thread-unsafe, kluge API
-Date d = new Date();
-d.setTime(d.getTime() + 3600000); // cộng 1 giờ? Cực kỳ không rõ ràng
-
-// getYear() trả về năm - 1900! getMonth() bắt đầu từ 0!
-Date date = new Date(124, 0, 15); // 2024-01-15 (không ai nhớ nổi)
-
-// Calendar: mutable, verbose
-Calendar cal = Calendar.getInstance();
-cal.set(Calendar.YEAR, 2024);
-cal.set(Calendar.MONTH, 0); // January = 0, vì sao???
-cal.set(Calendar.DAY_OF_MONTH, 15);
-cal.add(Calendar.DAY_OF_MONTH, 30); // 30 ngày sau
-
-// SimpleDateFormat: NOT THREAD-SAFE!
-private static final SimpleDateFormat SDF = new SimpleDateFormat("yyyy-MM-dd");
-// Hai threads gọi SDF.format() cùng lúc → corrupt output!
-// Fix: ThreadLocal<SimpleDateFormat> hoặc... dùng java.time!
-```
-
----
-
-## Trade-offs
-
-| Ưu | Nhược |
-|----|-------|
-| Immutable → thread-safe | Verbosity khi convert với legacy code |
-| Clear separation (date/time/zone) | Learning curve từ legacy |
-| Fluent API, readable | Thêm nhiều types phải nhớ |
-| DateTimeFormatter thread-safe | jackson-datatype-jsr310 cần thêm vào |
-| Clock → testable | |
-
----
-
-## Real-world Usage (Production)
-
-### 1. Cấu hình Jackson serialize/deserialize java.time
-
-```java
-// build.gradle / pom.xml
-// com.fasterxml.jackson.datatype:jackson-datatype-jsr310
-
-@Configuration
-public class JacksonConfig {
-    @Bean
-    public ObjectMapper objectMapper() {
-        return new ObjectMapper()
-            .registerModule(new JavaTimeModule())
-            .configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false);
-            // → serialize Instant/LocalDate thành ISO-8601 strings, không phải số
-    }
-}
-
-// application.yml (Spring Boot)
-spring:
-  jackson:
-    serialization:
-      write-dates-as-timestamps: false
-    deserialization:
-      adjust-dates-to-context-time-zone: false
-
-// Kết quả:
-// Instant   → "2024-01-15T07:30:00.000Z"
-// LocalDate → "2024-01-15"
-// LocalDateTime → "2024-01-15T14:30:00"
-```
-
-### 2. Tính business days (ngày làm việc)
-
-```java
-public class BusinessCalendar {
-    private final Set<LocalDate> holidays;
-
-    public long countBusinessDays(LocalDate start, LocalDate end) {
-        return start.datesUntil(end)
-            .filter(this::isBusinessDay)
-            .count();
-    }
-
-    public LocalDate addBusinessDays(LocalDate from, int days) {
-        LocalDate date = from;
-        int count = 0;
-        while (count < days) {
-            date = date.plusDays(1);
-            if (isBusinessDay(date)) count++;
-        }
-        return date;
-    }
-
-    public boolean isBusinessDay(LocalDate date) {
-        return date.getDayOfWeek() != DayOfWeek.SATURDAY
-            && date.getDayOfWeek() != DayOfWeek.SUNDAY
-            && !holidays.contains(date);
-    }
-}
-```
-
-### 3. Scheduling: Next Occurrence
-
-```java
-// Tính thời điểm chạy tiếp theo của daily job
-public Instant nextRunAt(LocalTime scheduledTime, ZoneId zone) {
-    ZonedDateTime now = ZonedDateTime.now(zone);
-    ZonedDateTime todayAt = now.toLocalDate().atTime(scheduledTime).atZone(zone);
-
-    // Nếu giờ đó hôm nay đã qua → lấy ngày mai
-    if (!now.isBefore(todayAt)) {
-        todayAt = todayAt.plusDays(1);
-    }
-
-    return todayAt.toInstant();
-}
-
-// DST-safe: ZonedDateTime.plusDays(1) cộng theo lịch
-// không phải cộng 24*3600 giây (sai khi DST)
-```
-
-### 4. Audit Log với Instant
-
-```java
-@Entity
-public abstract class AuditableEntity {
-    @Column(name = "created_at", nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @Column(name = "updated_at", nullable = false)
-    private Instant updatedAt;
-
-    @PrePersist
-    void onCreate() {
-        createdAt = updatedAt = Instant.now();
-    }
-
-    @PreUpdate
-    void onUpdate() {
-        updatedAt = Instant.now();
-    }
-}
-
-// API response: serialize Instant → ISO-8601 UTC
-// "createdAt": "2024-01-15T07:30:00.000Z"
-// Frontend display: convert to user's local timezone in browser
-// → "01/15/2024 2:30 PM" (in Ho Chi Minh City)
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: **String – Deep Dive**
->
-> Keyword: String Pool (intern, compile-time constants), String immutability (why), `+` operator compile to StringBuilder (không phải trong loop!), StringBuilder vs StringBuffer, String methods (split/join/strip/repeat/formatted – Java 12+), text blocks (Java 15+), regex (Pattern/Matcher, groups, lookahead/lookbehind), String.format vs MessageFormat vs formatted(), Charset/encoding pitfalls
+- [JDBC](../data/jdbc.md): đọc ghi kiểu `java.time` qua driver.
+- [Testing](testing.md): `Clock` cố định trong test.
+- [Object methods](object_methods.md): các kiểu `java.time` là lớp giá trị, so bằng `equals`.

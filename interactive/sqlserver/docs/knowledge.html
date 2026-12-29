@@ -1,0 +1,549 @@
+<h1 id="tong-hop-kien-thuc-sql-server">Tổng Hợp Kiến Thức SQL Server</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Học tiếp: <a href="#doc-architecture">Architecture</a>, rồi <a href="#doc-transactions">Transactions</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người biết lập trình và SQL cơ bản (<code>SELECT</code>, <code>INSERT</code>, <code>UPDATE</code>, <code>JOIN</code>), chưa từng vận hành SQL Server.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Giải thích bằng lời của mình một <code>UPDATE</code> đi qua những chặng nào trước khi client nhận "OK", và "OK" đó bảo đảm điều gì.</li>
+<li>Nói được bốn ý tưởng nền của SQL Server, và cái giá của từng ý tưởng.</li>
+<li>Nhìn một triệu chứng (log phình, query chậm, session bị chặn) và biết đọc bài nào trước.</li>
+</ol>
+<p>Bài chịu trách nhiệm I01 và một phần I05 (lần theo một UPDATE) trong <a href="#doc-roadmap">ma trận roadmap</a>. Mọi default trong bài là của <strong>SQL Server 2022 (16.x)</strong> và được liên kết tới trang Microsoft Learn bản 2022 (<code>view=sql-server-ver16</code>). SQL Server không công khai mã nguồn engine, nên nguồn chính là tài liệu kiến trúc của Microsoft cộng với những gì quan sát được qua DMV trên lab.</p>
+<p><span id="1-sql-server-la-gi-va-no-phu-hop-o-au"></span></p>
+<h2 id="1-sql-server-giai-bai-toan-gi">1. SQL Server giải bài toán gì?</h2>
+<p>SQL Server là hệ quản trị cơ sở dữ liệu quan hệ (RDBMS) của Microsoft. Ứng dụng nói chuyện với nó bằng T-SQL qua giao thức TDS (cổng mặc định 1433). Bài toán gốc của nó là <strong>OLTP</strong>: rất nhiều transaction nhỏ, mỗi transaction đọc hoặc sửa vài dòng, và mỗi lần trả "OK" phải đúng.</p>
+<p>Hình dung bảng đơn hàng của một hệ thống kế toán:</p>
+<table>
+<thead>
+<tr>
+<th>Cột</th>
+<th>Kiểu</th>
+<th>Kích thước</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OrderID</code></td>
+<td><code>BIGINT</code></td>
+<td>8 byte</td>
+</tr>
+<tr>
+<td><code>TenantID</code></td>
+<td><code>INT</code></td>
+<td>4 byte</td>
+</tr>
+<tr>
+<td><code>Amount</code></td>
+<td><code>DECIMAL(18,2)</code></td>
+<td>9 byte</td>
+</tr>
+<tr>
+<td><code>Status</code></td>
+<td><code>VARCHAR(20)</code></td>
+<td>tới 22 byte</td>
+</tr>
+<tr>
+<td><code>UpdatedAt</code></td>
+<td><code>DATETIME2(3)</code></td>
+<td>7 byte</td>
+</tr>
+</tbody>
+</table>
+<p>Ba yêu cầu xảy ra cùng lúc:</p>
+<ul>
+<li>Hàng trăm người dùng sửa đơn hàng mỗi giây.</li>
+<li>Báo cáo cuối ngày đọc hàng triệu dòng.</li>
+<li>Máy mất điện bất cứ lúc nào, nhưng đơn hàng nào đã báo "OK" thì không được mất.</li>
+</ul>
+<p><strong>Phép tính bằng tay:</strong> mỗi dòng khoảng 50 byte, một page dữ liệu là 8 KiB. Một page chứa được khoảng <strong>150 dòng</strong> (8.060 byte dữ liệu ÷ khoảng 50 byte, trừ phần quản lý mỗi dòng). Bảng 100 triệu đơn hàng cần khoảng 670.000 page, tức khoảng <strong>5 GB</strong>. Nếu máy có 16 GB RAM thì bảng nằm gọn trong bộ nhớ. Nếu bảng to 200 GB thì không, và câu hỏi "page nào đang ở RAM" quyết định tốc độ.</p>
+<p><span id="2-kien-truc-o-muc-ban-o"></span></p>
+<h2 id="2-bon-y-tuong-nen-va-cai-gia-cua-tung-y-tuong">2. Bốn ý tưởng nền, và cái giá của từng ý tưởng</h2>
+<table>
+<thead>
+<tr>
+<th>Ý tưởng</th>
+<th>Nó làm gì</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Page 8 KiB và buffer pool</strong></td>
+<td>Dữ liệu nằm trên đĩa theo page 8 KiB. Page cần dùng được nạp vào RAM (buffer pool) và giữ lại cho lần sau.</td>
+<td>Dữ liệu lớn hơn RAM thì phải đọc đĩa. Mọi dòng, kể cả dòng bạn không cần, đi cùng page của nó.</td>
+</tr>
+<tr>
+<td><strong>Ghi log trước (WAL)</strong></td>
+<td>Mỗi thay đổi được ghi thành log record vào file log trước. Commit chỉ cần log đã xuống đĩa, page dữ liệu ghi sau.</td>
+<td>Mỗi commit bền vững phải chờ một lần ghi log. File log là nút cổ chai khi commit dày.</td>
+</tr>
+<tr>
+<td><strong>Lock (và tùy chọn row version)</strong></td>
+<td>Session ghi giữ lock để người khác không thấy hoặc không đè thay đổi nửa vời.</td>
+<td>Session phải chờ nhau (blocking), có thể vòng chờ nhau (deadlock). Row version thì tốn chỗ lưu.</td>
+</tr>
+<tr>
+<td><strong>Optimizer theo chi phí, plan được cache</strong></td>
+<td>Mỗi câu SQL được biên dịch thành một plan dựa trên thống kê dữ liệu; plan được giữ lại để dùng lại.</td>
+<td>Thống kê sai thì plan sai. Plan tốt cho tham số này có thể tệ cho tham số khác (parameter sniffing).</td>
+</tr>
+</tbody>
+</table>
+<p>Sơ đồ trách nhiệm:</p>
+<pre class="highlight"><code class="language-text">Client (JDBC / ODBC / ADO.NET / sqlcmd)
+   │  TDS trên TCP 1433, có thể bọc TLS
+   ▼
+SQLOS: lập lịch công việc (scheduler, worker, task) và cấp bộ nhớ
+   │
+   ├── Relational Engine: "làm gì"
+   │      Parse → Algebrize → Optimize (dùng thống kê) → Execute
+   │      plan cache, Query Store
+   │
+   └── Storage Engine: "dữ liệu đúng và bền"
+          Access Methods → Buffer Manager → Lock Manager → Log Manager
+                 │                                          │
+                 ▼                                          ▼
+        Data file (.mdf/.ndf), page 8 KiB           Log file (.ldf), ghi tuần tự
+                 │
+                 └── tempdb: bảng tạm, sort/hash tràn ra đĩa, version store</code></pre>
+<p>Đây là bản đồ trách nhiệm, không phải chuỗi gọi hàm thật. Mã nguồn engine không công khai.</p>
+<p><strong>Dễ nhầm:</strong></p>
+<ul>
+<li>Commit thành công <strong>không</strong> có nghĩa page dữ liệu đã nằm trên đĩa. Nó có nghĩa log đã nằm trên đĩa. Page được checkpoint hoặc lazy writer ghi sau.</li>
+<li><code>READ COMMITTED</code> mặc định của SQL Server 2022 (bản cài trên máy) <strong>dùng lock</strong> để đọc, không dùng row version. Azure SQL Database thì bật RCSI sẵn. Hai môi trường này cư xử khác nhau với cùng một đoạn code.</li>
+</ul>
+<h2 id="3-lan-theo-mot-update-tu-au-toi-cuoi">3. Lần theo một UPDATE từ đầu tới cuối</h2>
+<p>Đơn hàng 42 đang có <code>Amount = 100</code>. Ứng dụng gửi:</p>
+<pre class="highlight"><code class="language-sql">UPDATE Sales.Orders SET Amount = 120 WHERE OrderID = 42;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Bước</th>
+<th>Chuyện gì xảy ra</th>
+<th>Nếu máy sập ngay sau bước này</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Câu SQL tới qua TDS. Engine tìm plan trong plan cache; nếu chưa có thì biên dịch.</td>
+<td>Không có gì thay đổi.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Plan đi xuống clustered index theo <code>OrderID</code>: khoảng 3–4 page từ gốc tới lá. Page nào chưa ở RAM thì đọc từ đĩa.</td>
+<td>Không có gì thay đổi.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Lấy lock: U rồi X trên key 42; intent lock (IX) trên page và bảng.</td>
+<td>Không có gì thay đổi.</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Sửa dòng <strong>trong RAM</strong>. Page thành "dirty". Một log record ("dòng 42: 100 → 120") được ghi vào log buffer trong RAM.</td>
+<td>Mất, đúng như mong đợi vì chưa commit.</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Commit. Với chế độ mặc định (fully durable), engine <strong>chờ log buffer được ghi xuống file log</strong>.</td>
+<td>Sau khi khởi động lại, recovery đọc log và làm lại (redo) thay đổi. Dữ liệu là 120.</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Trả "OK" cho client. Nhả lock.</td>
+<td>Như bước 5.</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Một lúc sau, checkpoint ghi page dirty xuống data file.</td>
+<td>Như bước 5, chỉ là recovery có ít việc hơn.</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Nếu database bật CDC, capture job đọc log record và ghi vào change table.</td>
+<td>Change table có thể chưa có dòng này; capture tiếp tục từ log sau khi khởi động.</td>
+</tr>
+</tbody>
+</table>
+<p>Từ bảng này rút ra ba điều:</p>
+<ul>
+<li>Độ bền của "OK" nằm ở <strong>file log</strong>, không nằm ở data file.</li>
+<li>Commit nhanh hay chậm phụ thuộc vào <strong>độ trễ ghi log</strong>. Wait type <code>WRITELOG</code> đo đúng chỗ này.</li>
+<li>CDC, log backup, Always On và replication đều đọc cùng một file log. Nếu một trong số chúng đứng lại, log không được tái dùng và phình ra (xem <code>log_reuse_wait_desc</code> ở <a href="#doc-architecture--72-vlf-va-ly-do-log-khong-uoc-tai-dung">Architecture §7.2</a>).</li>
+</ul>
+<p><span id="lan-mot-thay-oi-xuyen-nguon-va-cdc"></span></p>
+<p><strong>Phép tính bằng tay về commit.</strong> Giả sử mỗi lần ghi log xuống SSD mất 0,5 ms (con số giả định để minh họa, máy thật phải đo). Một session commit tuần tự thì tối đa khoảng 2.000 commit mỗi giây. Nhiều session commit cùng lúc thì engine gom log của chúng vào chung một lần ghi (group commit), nên tổng số commit mỗi giây cao hơn nhiều. Vì thế "gộp nhiều INSERT vào một transaction" giảm số lần chờ log, đổi lại transaction dài hơn và giữ lock lâu hơn.</p>
+<p><strong>Delayed durability</strong> là ngoại lệ có chủ đích. Commit trả "OK" trước khi log xuống đĩa; log buffer được ghi khi đầy hoặc khi có sự kiện flush. Đổi lại, sập máy có thể mất những commit đã báo "OK". Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/logs/control-transaction-durability?view=sql-server-ver16" target="_blank" rel="noopener">Control transaction durability</a>.</p>
+<p>Từ CDC trở đi là một chuỗi mốc khác hẳn: commit, change table có dòng, Debezium đọc được, và hệ đích query thấy dữ liệu đúng. <strong>LSN</strong> (Log Sequence Number) là vị trí trong file log, không phải đồng hồ chung của cả pipeline. Phần này đi tiếp ở <span class="ext" title="Có trong repository: docs/data_pipeline/sqlserver_debezium.md">SQL Server/Debezium</span>. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/track-changes/about-change-data-capture-sql-server?view=sql-server-ver16" target="_blank" rel="noopener">About CDC</a>.</p>
+<h2 id="4-khi-nao-nen-va-khong-nen-chon-sql-server">4. Khi nào nên và không nên chọn SQL Server</h2>
+<table>
+<thead>
+<tr>
+<th>Nhu cầu</th>
+<th>Hợp?</th>
+<th>Lý do theo cơ chế</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OLTP: nhiều transaction nhỏ, cần ràng buộc và ACID</td>
+<td>Rất hợp</td>
+<td>Đúng bài toán gốc: B-tree index, lock theo dòng, log bền</td>
+</tr>
+<tr>
+<td>Hệ sinh thái Microsoft, Windows/AD, .NET; cần HA có sẵn (Always On)</td>
+<td>Hợp</td>
+<td>Tích hợp sẵn; HA/DR nằm trong một sản phẩm</td>
+</tr>
+<tr>
+<td>Báo cáo trên chính dữ liệu OLTP, quy mô vừa</td>
+<td>Được</td>
+<td>Columnstore index và batch mode giúp nhiều; nhưng báo cáo nặng tranh tài nguyên với OLTP</td>
+</tr>
+<tr>
+<td>Phân tích hàng tỷ dòng, nhiều người xem dashboard cùng lúc</td>
+<td>Thường kém hơn</td>
+<td>Hệ cột chuyên dụng (ClickHouse) nén và quét tốt hơn; xem <span class="ext" title="Có trong repository: docs/clickhouse/clickhouse_fundamentals.md">ClickHouse Fundamentals</span></td>
+</tr>
+<tr>
+<td>Ngân sách license thấp, không cần tính năng riêng của Microsoft</td>
+<td>Cân nhắc</td>
+<td>License theo core là chi phí lớn; PostgreSQL miễn phí</td>
+</tr>
+<tr>
+<td>Hàng đợi tin nhắn tốc độ cao, cache</td>
+<td>Không phải việc chính</td>
+<td>Dùng được (mẫu <code>READPAST</code>), nhưng Kafka/RabbitMQ/Redis làm việc này rẻ hơn</td>
+</tr>
+</tbody>
+</table>
+<p><span id="3-ban-o-14-chu-e"></span></p>
+<h2 id="5-ban-o-14-chu-e">5. Bản đồ 14 chủ đề</h2>
+<table>
+<thead>
+<tr>
+<th>Nhóm</th>
+<th>Chủ đề</th>
+<th>Trả lời câu hỏi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Fundamentals</strong></td>
+<td><a href="#doc-architecture">architecture</a></td>
+<td>Page, buffer pool, log và tempdb hoạt động thế nào?</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="#doc-transactions">transactions</a></td>
+<td>Nhiều người đọc ghi cùng lúc thì bảo đảm được gì?</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="#doc-indexing">indexing</a></td>
+<td>Index nào đúng cho query nào, đọc plan thế nào?</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="#doc-tsql-advanced">tsql_advanced</a></td>
+<td>Viết SQL diễn đạt bài toán mà không thành vòng lặp từng dòng?</td>
+</tr>
+<tr>
+<td><strong>Performance</strong></td>
+<td><a href="#doc-query-optimization">query_optimization</a></td>
+<td>Vì sao query này chậm <em>lúc này</em>?</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="#doc-monitoring-troubleshooting">monitoring_troubleshooting</a></td>
+<td>Bình thường là thế nào, giờ khác ở đâu?</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="#doc-partitioning">partitioning</a></td>
+<td>Quản lý bảng hàng tỷ dòng thế nào?</td>
+</tr>
+<tr>
+<td><strong>Administration</strong></td>
+<td><a href="#doc-backup-recovery">backup_recovery</a></td>
+<td>Mất dữ liệu thì lấy lại được không, trong bao lâu?</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="#doc-ha-dr">ha_dr</a></td>
+<td>Mất máy hoặc mất site thì còn chạy không?</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="#doc-security">security</a></td>
+<td>Ai thấy được gì, có bằng chứng không?</td>
+</tr>
+<tr>
+<td><strong>Platform</strong></td>
+<td><a href="#doc-linux-containers">linux_containers</a></td>
+<td>Chạy trên Linux, Docker, Kubernetes thế nào?</td>
+</tr>
+<tr>
+<td><strong>Integration</strong></td>
+<td><a href="#doc-data-movement">data_movement</a></td>
+<td>Dữ liệu vào ra và phát sự kiện (CDC) thế nào?</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="#doc-jdbc-java">jdbc_java</a></td>
+<td>Gọi từ Java/Spring cho đúng thế nào?</td>
+</tr>
+<tr>
+<td><strong>Modern</strong></td>
+<td><a href="#doc-2025">sqlserver_2025</a></td>
+<td>Bản 2025 đổi gì, có đáng nâng cấp?</td>
+</tr>
+</tbody>
+</table>
+<p><span id="4-muoi-ieu-quan-trong-nhat-trong-toan-bo-tai-lieu"></span></p>
+<h2 id="6-muoi-ieu-quan-trong-nhat">6. Mười điều quan trọng nhất</h2>
+<ol>
+<li><strong>"OK" bền vững nằm ở file log.</strong> Fully durable commit chờ log xuống đĩa; data page ghi sau. → <a href="#doc-architecture--7-transaction-log-noi-quyet-inh-o-ben">Architecture §7</a></li>
+<li><strong>Transaction ngắn.</strong> Transaction đang mở giữ lock, giữ log không cho tái dùng, và giữ row version không cho dọn. Đừng gọi HTTP bên trong transaction. → <a href="#doc-transactions--22-transaction-ngan-va-vi-sao">Transactions §2.2</a></li>
+<li><strong>RCSI chỉ đổi cách đọc.</strong> Nó bỏ chuyện người đọc chờ người ghi, nhưng người ghi vẫn khóa nhau, và lost update vẫn xảy ra. → <a href="#doc-transactions--43-rcsi-oc-ban-a-commit-thay-vi-cho-lock">Transactions §4.3</a></li>
+<li><strong>FULL recovery thì phải có lịch <code>BACKUP LOG</code>.</strong> Không có thì log tăng tới khi hết đĩa. → <a href="#doc-architecture--73-recovery-model-quyet-inh-khi-nao-log-uoc-don">Architecture §7.3</a></li>
+<li><strong>Index thiết kế từ hình dạng query</strong>, không từ danh sách cột. → <a href="#doc-indexing">Indexing</a></li>
+<li><strong>Kiểu tham số phải khớp kiểu cột.</strong> Java gửi chuỗi dạng <code>NVARCHAR</code> so với cột <code>VARCHAR</code> có thể làm mất index seek. → <a href="#doc-jdbc-java">JDBC</a></li>
+<li><strong>Retry theo trạng thái transaction.</strong> Deadlock victim, lock timeout và update conflict đều đã rollback; mất response sau commit thì chưa biết kết quả, phải đối soát trước khi gửi lại. → <a href="#doc-transactions--74-retry-chi-an-toan-khi-ca-on-vi-cong-viec-lap-lai-uoc">Transactions §7.4</a></li>
+<li><strong>Đo thời gian restore, không chỉ đo backup.</strong> RTO công bố phải dựa trên lần restore đã đo. → <a href="#doc-backup-recovery">Backup</a></li>
+<li><strong>Always On không thay thế backup.</strong> Lệnh xóa nhầm cũng được sao chép sang replica. → <a href="#doc-ha-dr">HA/DR</a></li>
+<li><strong>Tuning theo tổng thời gian.</strong> Query 5 ms chạy 2.000 lần mỗi giây tốn nhiều hơn query 60 giây chạy một lần. → <a href="#doc-query-optimization">Query optimization</a></li>
+</ol>
+<p><span id="5-bang-tra-su-co-chu-e"></span></p>
+<h2 id="7-bang-tra-su-co-bai-can-oc">7. Bảng tra sự cố → bài cần đọc</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nghi phạm đầu tiên</th>
+<th>Đọc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Query chậm dần theo thời gian</td>
+<td>Thống kê cũ, dữ liệu tăng vượt index</td>
+<td><a href="#doc-indexing">indexing</a>, <a href="#doc-query-optimization">query_optimization</a></td>
+</tr>
+<tr>
+<td>Cùng procedure, tham số này nhanh, tham số kia chậm</td>
+<td>Parameter sniffing</td>
+<td><a href="#doc-query-optimization">query_optimization</a></td>
+</tr>
+<tr>
+<td>"Hôm qua 2 giây, hôm nay 3 phút"</td>
+<td>Plan đổi (plan regression)</td>
+<td><a href="#doc-query-optimization">query_optimization</a></td>
+</tr>
+<tr>
+<td>Nhiều session <code>suspended</code> với wait <code>LCK_M_*</code></td>
+<td>Blocking</td>
+<td><a href="#doc-transactions--5-blocking-tim-root-blocker-roi-moi-sua">transactions §5</a></td>
+</tr>
+<tr>
+<td>Deadlock lặp lại</td>
+<td>Thứ tự truy cập ngược nhau, thiếu index</td>
+<td><a href="#doc-transactions--7-deadlock">transactions §7</a></td>
+</tr>
+<tr>
+<td>File log tăng không dừng</td>
+<td>Thiếu <code>BACKUP LOG</code>, transaction dài, CDC hoặc replica đứng</td>
+<td><a href="#doc-architecture--7-transaction-log-noi-quyet-inh-o-ben">architecture §7</a></td>
+</tr>
+<tr>
+<td>tempdb đầy</td>
+<td>Version store do transaction đọc dài; sort/hash tràn đĩa</td>
+<td><a href="#doc-architecture--8-tempdb-tai-nguyen-dung-chung-de-thanh-iem-nghen">architecture §8</a></td>
+</tr>
+<tr>
+<td>Wait <code>ASYNC_NETWORK_IO</code> cao</td>
+<td>Ứng dụng đọc kết quả chậm</td>
+<td><a href="#doc-jdbc-java">jdbc_java</a></td>
+</tr>
+<tr>
+<td>Rất nhiều query nhỏ giống nhau</td>
+<td>Hibernate N+1</td>
+<td><a href="#doc-jdbc-java">jdbc_java</a></td>
+</tr>
+<tr>
+<td>Xóa dữ liệu cũ mất hàng giờ</td>
+<td>Chưa partition, xóa một lần quá lớn</td>
+<td><a href="#doc-partitioning">partitioning</a></td>
+</tr>
+<tr>
+<td>Container SQL Server bị restart lúc tải cao</td>
+<td>Giới hạn bộ nhớ của SQL Server sát giới hạn container</td>
+<td><a href="#doc-linux-containers">linux_containers</a></td>
+</tr>
+<tr>
+<td>Restore thất bại trên server mới</td>
+<td>Thiếu certificate TDE</td>
+<td><a href="#doc-backup-recovery">backup_recovery</a></td>
+</tr>
+<tr>
+<td>Secondary của AG tụt hậu hàng giờ</td>
+<td>Query dài trên secondary chặn redo</td>
+<td><a href="#doc-ha-dr">ha_dr</a></td>
+</tr>
+<tr>
+<td>Đích nhận CDC thiếu thay đổi</td>
+<td>Cleanup của CDC xóa trước khi consumer đọc</td>
+<td><a href="#doc-data-movement">data_movement</a></td>
+</tr>
+</tbody>
+</table>
+<p><span id="6-checklist-instance-production"></span></p>
+<h2 id="8-checklist-cho-mot-instance-production">8. Checklist cho một instance production</h2>
+<pre class="highlight"><code class="language-text">Cấu hình engine
+□ max server memory đặt rõ, chừa phần cho OS và thành phần ngoài buffer pool
+□ MAXDOP và cost threshold for parallelism chọn theo phần cứng và phép đo
+□ tempdb: nhiều data file bằng nhau, đặt sẵn kích thước, trên đĩa nhanh
+□ Autogrowth theo MB cố định, không theo phần trăm
+
+Độ bền
+□ Recovery model đúng ý định; FULL thì có job BACKUP LOG
+□ PAGE_VERIFY CHECKSUM; backup WITH CHECKSUM
+□ DBCC CHECKDB có lịch và có cảnh báo khi lỗi
+□ Certificate TDE và backup của nó cất ngoài server
+□ Diễn tập restore định kỳ, ghi lại thời gian đo được
+
+Concurrency
+□ Isolation chọn theo bất biến nghiệp vụ, đã thử bằng hai session
+□ Ứng dụng phân biệt lỗi 1205 / 1222 / 3960 và lỗi mất kết nối sau commit
+
+Quan sát
+□ Query Store bật (SQL Server 2022 bật sẵn cho database mới)
+□ Thu baseline wait stats và độ trễ file theo chu kỳ
+□ Extended Events: deadlock và blocked process report ghi ra file
+□ Cảnh báo: backup trễ, log_reuse_wait, transaction mở lâu, suspect_pages
+
+Bảo mật
+□ sa bị tắt; ứng dụng không chạy bằng sysadmin hay db_owner
+□ TLS bắt buộc, client kiểm tra certificate
+□ xp_cmdshell tắt</code></pre>
+<p>Query Store bật mặc định cho database <strong>mới tạo</strong> trên SQL Server 2022; database nâng cấp từ bản cũ giữ cấu hình cũ. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/performance/monitoring-performance-by-using-the-query-store?view=sql-server-ver16" target="_blank" rel="noopener">Query Store</a>.</p>
+<p><span id="7-so-sanh-nhanh-voi-engine-khac"></span></p>
+<h2 id="9-so-sanh-nhanh-voi-engine-khac">9. So sánh nhanh với engine khác</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>SQL Server 2022</th>
+<th>PostgreSQL</th>
+<th>Oracle</th>
+<th>MySQL (InnoDB)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đọc mặc định</td>
+<td>Lock (READ COMMITTED); RCSI phải bật</td>
+<td>MVCC</td>
+<td>MVCC</td>
+<td>MVCC</td>
+</tr>
+<tr>
+<td>Bản cũ của dòng nằm ở</td>
+<td>tempdb (version store), hoặc trong database nếu bật ADR</td>
+<td>Ngay trong bảng, dọn bằng VACUUM</td>
+<td>UNDO tablespace</td>
+<td>Undo log</td>
+</tr>
+<tr>
+<td>Lịch sử plan</td>
+<td>Query Store</td>
+<td><code>pg_stat_statements</code> và extension</td>
+<td>AWR/ASH</td>
+<td>Performance Schema</td>
+</tr>
+<tr>
+<td>HA có sẵn</td>
+<td>Always On AG</td>
+<td>Streaming replication + công cụ ngoài</td>
+<td>Data Guard/RAC</td>
+<td>Group Replication</td>
+</tr>
+<tr>
+<td>License</td>
+<td>Theo core</td>
+<td>Miễn phí</td>
+<td>Cao</td>
+<td>Miễn phí hoặc thương mại</td>
+</tr>
+</tbody>
+</table>
+<p>Khi chuyển ứng dụng giữa các engine, phải thử lại isolation bằng hai session thật. Bật RCSI không biến SQL Server thành PostgreSQL: chi tiết khác nhau ở cách xử lý xung đột ghi.</p>
+<p><span id="8-ghi-chu-phuong-phap-hoc"></span></p>
+<h2 id="10-phuong-phap-hoc">10. Phương pháp học</h2>
+<ol>
+<li><strong>Đo trước, sửa sau.</strong> Ghi <code>logical reads</code>, <code>CPU time</code>, <code>elapsed time</code> trước và sau mỗi thay đổi.</li>
+<li><strong>Sửa một thứ mỗi lần.</strong> Bật ba tính năng cùng lúc thì không biết cái nào có tác dụng.</li>
+<li><strong>Biện pháp tạm phải có ngày gỡ.</strong> Force plan, hint, <code>OPTION (RECOMPILE)</code> đều cần lý do, phép đo và điều kiện gỡ.</li>
+</ol>
+<p>Thứ tự đọc theo vai trò: <a href="#doc-roadmap">roadmap</a>.</p>
+<p><span id="tu-giang-du-oan-va-sua-mo-hinh"></span></p>
+<h2 id="11-tu-giai-thich-theo-feynman">11. Tự giải thích theo Feynman</h2>
+<p>Đóng bài lại, tự trả lời từng câu rồi mới mở đáp án.</p>
+<ol>
+<li>Commit đã trả "OK", page dữ liệu chưa được ghi xuống data file, máy mất điện. Sau khi bật lại, đơn hàng 42 là 100 hay 120?</li>
+<li>Bảng 200 GB, RAM 32 GB. Query A đọc 50 page, query B đọc 50 page. Vì sao A mất 1 ms còn B mất 200 ms?</li>
+<li>Bạn nghe "bật RCSI thì hết blocking". Câu đó đúng phần nào, sai phần nào?</li>
+<li>File log tăng đều 10 GB mỗi ngày dù database chỉ có 5 GB. Liệt kê ba nguyên nhân có thể, và cột nào cho biết nguyên nhân thật.</li>
+<li>Client gửi <code>UPDATE</code>, mạng đứt trước khi nhận "OK". Gửi lại ngay có an toàn không?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §3 · câu 2 → §2 và <a href="#doc-architecture--5-buffer-pool-va-bo-nho">Architecture §5</a> · câu 3 → <a href="#doc-transactions--43-rcsi-oc-ban-a-commit-thay-vi-cho-lock">Transactions §4.3</a> · câu 4 → <a href="#doc-architecture--72-vlf-va-ly-do-log-khong-uoc-tai-dung">Architecture §7.2</a> · câu 5 → <a href="#doc-transactions--74-retry-chi-an-toan-khi-ca-on-vi-cong-viec-lap-lai-uoc">Transactions §7.4</a>.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: nếu database bật delayed durability, câu 1 còn trả lời "120" chắc chắn không, và mất tối đa bao nhiêu?</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p><strong>120.</strong> Fully durable commit chỉ trả "OK" sau khi log record đã nằm trên file log. Khi khởi động lại, recovery đọc log và làm lại (redo) thay đổi trên page. Data file chưa có 120 không quan trọng, vì log mới là nguồn sự thật cho những gì đã commit. Ngoại lệ là delayed durability: "OK" có thể trả trước khi log xuống đĩa, khi đó có thể mất.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Cùng 50 <strong>logical reads</strong> nhưng khác số <strong>physical reads</strong>. Page của A đã nằm trong buffer pool nên chỉ đọc RAM. Page của B không có trong RAM nên phải đọc đĩa. Vì vậy so sánh hai lần chạy nên dùng <code>logical reads</code> (ổn định), còn thời gian chạy thì phụ thuộc cache nóng hay lạnh.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p><strong>Đúng:</strong> với RCSI, câu <code>SELECT</code> dưới READ COMMITTED đọc bản đã commit gần nhất từ version store thay vì chờ lock của người ghi. Người đọc không còn chờ người ghi.</p>
+<p><strong>Sai:</strong> người ghi vẫn lấy lock X và vẫn chặn nhau. Deadlock giữa hai người ghi vẫn xảy ra. Lost update ("đọc 10, tính, ghi 7") vẫn xảy ra vì RCSI không biến đọc-tính-ghi thành một thao tác nguyên tử. Ngoài ra còn chi phí lưu version (tempdb) và 14 byte thêm vào mỗi dòng bị sửa.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Ba nguyên nhân hay gặp: recovery model FULL mà không có <code>BACKUP LOG</code>; một transaction mở rất lâu; một thành phần đọc log bị đứng (CDC capture job, replica của AG, replication). Cột <code>log_reuse_wait_desc</code> trong <code>sys.databases</code> cho biết lý do hiện tại log chưa được tái dùng: <code>LOG_BACKUP</code>, <code>ACTIVE_TRANSACTION</code>, <code>AVAILABILITY_REPLICA</code>, <code>REPLICATION</code>… Log lớn hơn dữ liệu là chuyện bình thường nếu dữ liệu bị sửa đi sửa lại nhiều lần.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p><strong>Chưa chắc.</strong> Có hai khả năng: server chưa commit (an toàn để gửi lại), hoặc server đã commit nhưng "OK" bị mất trên đường về (gửi lại thì làm hai lần). Với <code>SET Amount = 120</code> gửi lại vô hại vì kết quả như nhau. Với <code>SET Amount = Amount + 20</code> gửi lại sẽ cộng hai lần. Cách an toàn: thao tác có định danh (idempotency key) hoặc đọc lại trạng thái để đối soát trước khi gửi lại.</p>
+</details>
+<h2 id="12-thu-tren-may-cua-ban-tuy-chon">12. Thử trên máy của bạn (tùy chọn)</h2>
+<p>Các khẳng định của bộ bài SQL Server được kiểm bằng runner <code>docs/sqlserver/labs/run_lab.py</code> trên image dưới đây (SQL Server 2022 CU28, 16.0.4335.5). Muốn tự thử bằng tay, cần Docker và khoảng 2 GB RAM:</p>
+<pre class="highlight"><code class="language-bash">docker run -d --name mssql-lab -e ACCEPT_EULA=Y -e MSSQL_PID=Developer \
+  -e MSSQL_SA_PASSWORD='&lt;mật-khẩu-đủ-mạnh&gt;' -p 127.0.0.1:1433:1433 \
+  mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04</code></pre>
+<pre class="highlight"><code class="language-sql">CREATE DATABASE Lab;
+GO
+USE Lab;
+CREATE TABLE dbo.Orders (OrderID BIGINT PRIMARY KEY, TenantID INT, Amount DECIMAL(18,2));
+INSERT dbo.Orders SELECT TOP (100000) ROW_NUMBER() OVER (ORDER BY (SELECT 1)), 1, 100
+FROM sys.all_objects a CROSS JOIN sys.all_objects b;
+
+SET STATISTICS IO ON;
+SELECT Amount FROM dbo.Orders WHERE OrderID = 42;        -- dự đoán: 2 logical reads (100.000 dòng cần B-tree 2 tầng, suy từ lab L1)
+SELECT SUM(Amount) FROM dbo.Orders WHERE TenantID = 1;   -- dự đoán: vài trăm logical reads (scan cả bảng)
+
+SELECT name, recovery_model_desc, is_read_committed_snapshot_on, is_query_store_on
+FROM sys.databases WHERE name = 'Lab';                   -- lab L2 trên bản Developer: FULL, 0, 1</code></pre>
+<p>Với bảng lớn hơn, lab L1 đo trên 2 triệu dòng: seek <strong>3</strong> logical reads, scan <strong>9.534</strong>. Câu cuối minh họa các default đáng nhớ. Database mới <strong>thừa hưởng recovery model của database <code>model</code></strong>, nên câu trả lời tùy cấu hình của <code>model</code> trên instance đó; bản Developer thường là FULL, bản Express thường là SIMPLE. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/databases/model-database?view=sql-server-ver16" target="_blank" rel="noopener">model database</a>. RCSI mặc định tắt trên bản cài trên máy.</p>
+<h2 id="13-hoc-tiep">13. Học tiếp</h2>
+<ul>
+<li><a href="#doc-architecture">Architecture</a>: page, buffer pool, log, VLF, tempdb, row format.</li>
+<li><a href="#doc-transactions">Transactions</a>: lock, isolation, RCSI, deadlock, retry.</li>
+<li><a href="#doc-indexing">Indexing</a>: B-tree, seek và scan, thống kê, đọc plan.</li>
+<li>Liên chủ đề: <span class="ext" title="Có trong repository: docs/data_pipeline/sqlserver_debezium.md">SQL Server CDC → Debezium</span> · <span class="ext" title="Có trong repository: docs/clickhouse/clickhouse_fundamentals.md">ClickHouse</span>.</li>
+</ul>

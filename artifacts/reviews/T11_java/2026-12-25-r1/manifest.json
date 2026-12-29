@@ -1,0 +1,231 @@
+{
+  "review": "T11 Java wave A r1 (16 docs, labs, plus cross-topic changes in SQL Server and ClickHouse)",
+  "date": "2026-12-25",
+  "baseline_commit_before_java_work": "629b459",
+  "head": "6a77f6fd1d573defb43cb136b4c957c60467cc1f",
+  "scope_note": "Everything changed since 629b459 except artifacts/ and the generated course bundles (interactive/*/docs, guarded by test_bundled_docs_match_a_fresh_build).",
+  "runs": [
+    "artifacts/runs/t11-lab-2026-12-25-r1..r6",
+    "artifacts/runs/t11-dblab-2026-12-25-r1..r3"
+  ],
+  "worklogs": [
+    "artifacts/worklogs/T11_java/legacy_anchors.json",
+    "artifacts/worklogs/T11_java/batch1_rewrite_claims.json",
+    "batch2_rewrite_claims.json",
+    "batch3_rewrite_claims.json"
+  ],
+  "files": [
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "022d892dacbc61aec352383b758394fad5b761baa092358a8da19729dd56e01a"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_ingestion_formats.md",
+      "sha256": "0552fb9c5434fb9c0fc7990dc21ba964ae3904fbd0c1c0e8a197020e93f1db84"
+    },
+    {
+      "path": "docs/clickhouse/clickhouse_security.md",
+      "sha256": "30782775e6fe40dbb678ed37b3460dcbb579488d05d1fe85a877a8cad38d93e9"
+    },
+    {
+      "path": "docs/java/core/collections_internals.md",
+      "sha256": "1837de942584985cddf8ae1df2abd0d8c24f1b5eac3e6a620764869bd36119fc"
+    },
+    {
+      "path": "docs/java/core/concurrency.md",
+      "sha256": "0076a5a078ac70d438fadc530ff42dfb00e89e7576a717f19480ebc36dd732ee"
+    },
+    {
+      "path": "docs/java/core/concurrency_advanced.md",
+      "sha256": "bfa5288f7d6cb2a60d343d720bd560a6b3fedd7f3b0103069be6ec5ee0d5c031"
+    },
+    {
+      "path": "docs/java/core/exceptions.md",
+      "sha256": "64e98572efdab3443b58488e1e4510c9651b758c56edd4a883b94d2729c66b16"
+    },
+    {
+      "path": "docs/java/core/performance_tuning.md",
+      "sha256": "ef6f312eca87c9a199df6c5a9b64391ec630465966b8f5237fbaea87c21f40f3"
+    },
+    {
+      "path": "docs/java/data/jdbc.md",
+      "sha256": "3a8d648fca1a089bb9c58e41de7041bc59d9115da654c021aaf6fdfe891b189d"
+    },
+    {
+      "path": "docs/java/data/jpa_hibernate.md",
+      "sha256": "8777ed136b84de0963971b7f35737b3b6f3c073bf819d34ab1cf0237564a6804"
+    },
+    {
+      "path": "docs/java/glossary.md",
+      "sha256": "3b088e8339a01bd1bcf96afe6ceb17f32947a207056dcdb5ea79994196b90762"
+    },
+    {
+      "path": "docs/java/java_knowledge.md",
+      "sha256": "31bcd7c6203e5c35eb613d5b55b14716025c47499fdb1d8b3b20fe7c44fa7fb8"
+    },
+    {
+      "path": "docs/java/jvm/classloader.md",
+      "sha256": "c8a277583df654a991ae86ebbb7dc5d60993457df664eb30d6a967cb5d900ac6"
+    },
+    {
+      "path": "docs/java/jvm/gc.md",
+      "sha256": "c5fa3584b0549c6a9deb960fb66d3f33725574b1af81cc395856670bae4f3246"
+    },
+    {
+      "path": "docs/java/jvm/java_memory_model.md",
+      "sha256": "242ec9ebe59d06b11f9b56b056e7983912d8cfb9e739fcf78bbaa26a71773955"
+    },
+    {
+      "path": "docs/java/jvm/jit_compiler.md",
+      "sha256": "b0792cf081142d63b7d323984036dd28b69d611c0564798e94171f8dd1cb6154"
+    },
+    {
+      "path": "docs/java/jvm/runtime_data_areas.md",
+      "sha256": "8c79c534caccc0c2bfd3d963c0c1f4505a4cec3db6b8db76d014e9fb6d2a69bd"
+    },
+    {
+      "path": "docs/java/labs/dbapp/pom.xml",
+      "sha256": "4ba6d9de12fad821d7c705ae146612f7729403b3809eee0dfc724af214c79e75"
+    },
+    {
+      "path": "docs/java/labs/dbapp/src/main/java/lab/Db.java",
+      "sha256": "df090db169b08422581c9244527ae59b2b5e6b4ad0589a8d409c12a23c0bc41d"
+    },
+    {
+      "path": "docs/java/labs/dbapp/src/main/java/lab/HibernateLab.java",
+      "sha256": "048469ee9f2e85294c00e19980e3c01e02caeb137b4bccecf40267a8cc8ce348"
+    },
+    {
+      "path": "docs/java/labs/dbapp/src/main/java/lab/JdbcLab.java",
+      "sha256": "6efdb459e986b3d93d9f501dfdc4aeb24215dd4552c974a90e751d8f8032d3cc"
+    },
+    {
+      "path": "docs/java/labs/java/ClassLoaderLab.java",
+      "sha256": "f0acde925b46add99649e2ffd6ffa39e9d575e7d425461e897b704d6d4b1925f"
+    },
+    {
+      "path": "docs/java/labs/java/CollectionsLab.java",
+      "sha256": "b3a29c0a09f8a0973f6a1027b7cb2e4ee0d9b5a454d955bd55acffdaa8d1e9a4"
+    },
+    {
+      "path": "docs/java/labs/java/ContentionLab.java",
+      "sha256": "99e5f47813d165c1f2dd8f3c76fc6cba076858f3f000bc0e4c4b6feeb01f19c5"
+    },
+    {
+      "path": "docs/java/labs/java/ExceptionLab.java",
+      "sha256": "c1fecbdb24bf0d1061b3c87271d04f22044800a5259c05d367ed749c8388ec5b"
+    },
+    {
+      "path": "docs/java/labs/java/GcLab.java",
+      "sha256": "71d8949a257409f5f7b62468b222472bb18c2bec57f4cbcba04817a8d678bac5"
+    },
+    {
+      "path": "docs/java/labs/java/JitLab.java",
+      "sha256": "b515c8fc311f4824fbcd0f8d5f9caa248d37ddb6a669a95f45e7ed06d87fbdc2"
+    },
+    {
+      "path": "docs/java/labs/java/JmmLab.java",
+      "sha256": "08417c2e04fa8b7b3111651204d808e3d544315ab19014df70d16c0858b9a976"
+    },
+    {
+      "path": "docs/java/labs/java/PoolLab.java",
+      "sha256": "8012422d3db7b9d91656af58f13a95aa042a933f912fbc9cf3adc205ba43e3f6"
+    },
+    {
+      "path": "docs/java/labs/java/TreeifyLab.java",
+      "sha256": "04d876f24cb0a49600d99169d53372d7c852e94c804146441bfb7f29119862fd"
+    },
+    {
+      "path": "docs/java/labs/java/VthreadLab.java",
+      "sha256": "ad97b08e58bf52b017ba18060d99c0061110e819edf08b99e5169e37329612f8"
+    },
+    {
+      "path": "docs/java/labs/run_db_lab.py",
+      "sha256": "0909e635f754df77ba8aa19b22cb9d19935adea87500188092c67264d3894305"
+    },
+    {
+      "path": "docs/java/labs/run_lab.py",
+      "sha256": "e23c9f3b7bf52f4eef939b3f810c68333426b53167aa094b758099a86d11f3c8"
+    },
+    {
+      "path": "docs/java/modern/virtual_threads.md",
+      "sha256": "d741401dc71705a2f6d93bc9ea74eaa61edeb945847e0e5ad4c8ac6c704da656"
+    },
+    {
+      "path": "docs/java/roadmap.md",
+      "sha256": "4709b02df6e9990881154a14233fcafdc7f5cd4645f72148cf64228afaa760ad"
+    },
+    {
+      "path": "docs/sqlserver/administration/backup_recovery.md",
+      "sha256": "4e1a892ce4b7ad45d3838a2ca6c92e11b0239520bbf7fda54cfac275ab34b5ec"
+    },
+    {
+      "path": "docs/sqlserver/administration/ha_dr.md",
+      "sha256": "d82cde0ae16a51247ec6264e35d05491c44dd027c8f5b92bc2c4f8aeb6db2476"
+    },
+    {
+      "path": "docs/sqlserver/administration/security.md",
+      "sha256": "db40ef7a8f67bcd94a099808807d6cffbb94f6364bce2bf0c6954de9a88d684f"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/architecture.md",
+      "sha256": "4cb475b811fb8c61edee620424a3338147e975d0df9dce874b4c071f6035799a"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/indexing.md",
+      "sha256": "c50bc8af948f186790c49816ce40bc82486241f7fb973dbf8eee184d7cc72c57"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/transactions.md",
+      "sha256": "736a5b90bb927e36ee7f1f498d9ebf51a4ffec1869f9e33d08ef8379d223b7e6"
+    },
+    {
+      "path": "docs/sqlserver/fundamentals/tsql_advanced.md",
+      "sha256": "470ada578516e3db3dc8546d32c7cd602b17eabc7574e35981988e10ac789b7a"
+    },
+    {
+      "path": "docs/sqlserver/integration/data_movement.md",
+      "sha256": "e5697a3b44ed16aef8a6509fe0c73c20bba194429adab540e03656004b193d55"
+    },
+    {
+      "path": "docs/sqlserver/integration/jdbc_java.md",
+      "sha256": "f8c1ec71ce32be986ea0eb829a2e50b7d3d8822a08284362df49bd5641d9b678"
+    },
+    {
+      "path": "docs/sqlserver/modern/sqlserver_2025.md",
+      "sha256": "85ab8c77ca70816bfeae588373f3672236c3bbc047da2feb753f31fcd5be6a4b"
+    },
+    {
+      "path": "docs/sqlserver/performance/monitoring_troubleshooting.md",
+      "sha256": "5e287c0ebab68353785c90168c999fc9d4fcb00b0936dc020786dcd416f372c0"
+    },
+    {
+      "path": "docs/sqlserver/performance/partitioning.md",
+      "sha256": "8da286a23121089ca5ecee94944352345c44e8eea940f805c7c672082201bdda"
+    },
+    {
+      "path": "docs/sqlserver/performance/query_optimization.md",
+      "sha256": "9b0e8353bfdf3cc73935fe79d16076a24a27920bda72b4ced4cd600ba5c6a9f1"
+    },
+    {
+      "path": "docs/sqlserver/platform/linux_containers.md",
+      "sha256": "54229321cc492066687435d74ea2babb33ed962825d5dbcb25d348108d0d555d"
+    },
+    {
+      "path": "docs/sqlserver/roadmap.md",
+      "sha256": "ecf644d9c0c5210b47a9e29874ac19eefe9085662377816dd506486ebd6340ba"
+    },
+    {
+      "path": "interactive/sqlserver/chapters/c8-jdbc.js",
+      "sha256": "8f805ecd4b98d6db2b3eb00376e95a9603e19fd85378dc217082b545a7f12291"
+    },
+    {
+      "path": "scripts/tests/test_doc_ids.py",
+      "sha256": "374cf42f8b9ba609c0e314029c4ce05560b1ed72a276645a13244f6355d9f90c"
+    },
+    {
+      "path": "scripts/tests/test_java_lab.py",
+      "sha256": "401e0f6af37eab9a67a815fcb57cb351a0ea0bc2745e9194b422c9d3d97926e7"
+    }
+  ]
+}

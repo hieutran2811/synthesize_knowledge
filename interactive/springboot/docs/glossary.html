@@ -1,0 +1,934 @@
+<h1 id="spring-boot-glossary-bang-thuat-ngu">📖 Spring Boot Glossary – Bảng thuật ngữ</h1>
+<blockquote>
+<p>Đọc cùng: <a href="#doc-roadmap">Roadmap</a> · <a href="#doc-reasoning-cases">Tình huống suy luận</a>.</p>
+</blockquote>
+<p>Mỗi dòng có nghĩa của thuật ngữ, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích trong các bài của topic. Tổng cộng 105 thuật ngữ. Thuật ngữ Java nền (JVM, concurrency, JDBC, JPA) nằm ở <span class="ext" title="Có trong repository: docs/java/glossary.md">glossary Java</span>.</p>
+<h2 id="a">A</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Ack mode (Spring Kafka)</strong></td>
+<td>Khi nào listener container commit offset</td>
+<td>Mặc định <code>BATCH</code>: commit sau cả lô một lần <code>poll()</code>, nên sập giữa lô thì cả lô được giao lại (lab B14)</td>
+<td><a href="#doc-messaging--41-container-lam-gi">Messaging §4.1</a></td>
+</tr>
+<tr>
+<td><strong>Actuator</strong></td>
+<td>Bộ endpoint vận hành dưới <code>/actuator</code>: health, metrics, env, loggers...</td>
+<td>Mặc định chỉ mở <code>health</code> qua HTTP; <code>env</code>, <code>metrics</code>, <code>prometheus</code> trả 404 (lab B18)</td>
+<td><a href="#doc-production--2-actuator-spring-boot-mo-san-nhung-gi">Production §2</a></td>
+</tr>
+<tr>
+<td><strong>After-commit listener</strong></td>
+<td><code>@TransactionalEventListener(phase = AFTER_COMMIT)</code>: chạy sau khi transaction commit</td>
+<td>Ghi dữ liệu trong listener này bị mất nếu thiếu <code>REQUIRES_NEW</code> (lab B11)</td>
+<td><a href="#doc-data--7-su-kien-sau-commit-transactionaleventlistener">Data §7</a></td>
+</tr>
+<tr>
+<td><strong>AOT cache</strong></td>
+<td>Cache của JVM lưu class đã nạp và liên kết từ một lần chạy huấn luyện (JEP 483)</td>
+<td>Spring Boot hỗ trợ cho Java 25 trở lên; Java 21 dùng CDS</td>
+<td><a href="#doc-production--8-khoi-ong-nhanh-hon-cds-aot-cache-native-image">Production §8</a></td>
+</tr>
+<tr>
+<td><strong>Application event</strong></td>
+<td>Sự kiện publish qua <code>ApplicationEventPublisher</code>, nhận bằng <code>@EventListener</code></td>
+<td>Chạy đồng bộ trên thread người phát, trong cùng JVM: không phải messaging</td>
+<td><a href="#doc-messaging--1-ba-kieu-gui-tin-trong-mot-ung-dung-spring-boot">Messaging §1</a></td>
+</tr>
+<tr>
+<td><strong>ApplicationContext</strong></td>
+<td>Container giữ bean, cấu hình, sự kiện của ứng dụng</td>
+<td>Trong test, context được cache theo cấu hình; mỗi khác biệt là một context mới (lab B17)</td>
+<td><a href="#doc-spring-core--2-container-khoi-ong-qua-nhung-buoc-nao">Spring Core §2</a></td>
+</tr>
+<tr>
+<td><strong>Aspect</strong></td>
+<td>Lớp gom code xuyên ngang (log, transaction, bảo mật) áp vào nhiều method</td>
+<td>Chỉ chạy khi lời gọi đi qua proxy</td>
+<td><a href="#doc-spring-aop--5-viet-mot-aspect">Spring AOP §5</a></td>
+</tr>
+<tr>
+<td><strong>@Async</strong></td>
+<td>Đưa lời gọi method sang executor qua proxy, người gọi không chờ</td>
+<td>Gọi qua <code>this</code> chạy ngay trên thread người gọi; method <code>void</code> ném exception thì người gọi không biết (lab B15)</td>
+<td><a href="#doc-scheduling--33-exception-va-self-invocation">Scheduling §3.3</a></td>
+</tr>
+<tr>
+<td><strong>Auto-configuration</strong></td>
+<td>Spring Boot tạo bean theo classpath, property và bean có sẵn</td>
+<td>Lùi lại khi bạn tự khai báo bean cùng loại; xem lý do bằng condition report (lab B6)</td>
+<td><a href="#doc-core--2-auto-configuration-tu-classpath-en-bean">Boot Core §2</a></td>
+</tr>
+<tr>
+<td><strong>Availability state</strong></td>
+<td>Trạng thái liveness (<code>CORRECT</code>/<code>BROKEN</code>) và readiness (<code>ACCEPTING_TRAFFIC</code>/<code>REFUSING_TRAFFIC</code>) Spring Boot quản lý</td>
+<td>Chuyển sang <code>REFUSING_TRAFFIC</code> ngay lúc context bắt đầu đóng (lab B19)</td>
+<td><a href="#doc-production--6-graceful-shutdown-deploy-khong-mat-request">Production §6</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="b">B</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>BCrypt</strong></td>
+<td>Hàm băm mật khẩu có hệ số chi phí, mặc định của <code>DelegatingPasswordEncoder</code></td>
+<td>Chỉ dùng 72 byte đầu; từ bản vá CVE-2025-22228 (Security 6.4.4, 6.3.8) bị từ chối thay vì cắt bớt (lab B10 trên 7.2.1)</td>
+<td><a href="#doc-spring-security--4-xac-thuc-ai-kiem-mat-khau-mat-khau-luu-the-nao">Security §4</a></td>
+</tr>
+<tr>
+<td><strong>Bean</strong></td>
+<td>Object do container tạo, nối và quản lý vòng đời</td>
+<td>Cùng một lớp có thể có nhiều bean khác tên</td>
+<td><a href="#doc-spring-core--4-khai-bao-bean-ba-cach-va-ten-bean">Spring Core §4</a></td>
+</tr>
+<tr>
+<td><strong>BeanPostProcessor</strong></td>
+<td>Móc của container chạy trước và sau bước khởi tạo của mọi bean</td>
+<td>Bản tự viết chạy <strong>trước</strong> <code>@PostConstruct</code>, vì các post-processor nội bộ được dời xuống cuối (lab B1)</td>
+<td><a href="#doc-spring-core--3-vong-oi-mot-bean-theo-ung-thu-tu-o-uoc">Spring Core §3</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="c">C</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CDS (Class Data Sharing)</strong></td>
+<td>Archive lưu class đã nạp để JVM ánh xạ thẳng vào bộ nhớ ở lần chạy sau</td>
+<td>Chỉ có tác dụng với jar đã giải nén: 1722 → 1022 ms; với fat jar thì JVM báo không dùng được archive (lab B20)</td>
+<td><a href="#doc-production--8-khoi-ong-nhanh-hon-cds-aot-cache-native-image">Production §8</a></td>
+</tr>
+<tr>
+<td><strong>CGLIB proxy</strong></td>
+<td>Proxy tạo bằng lớp con của lớp bean; mặc định của Spring Boot</td>
+<td>Method <code>final</code> không bị chặn và chạy trên proxy với field <code>null</code> (lab B2)</td>
+<td><a href="#doc-spring-aop--2-hai-loai-proxy-va-loai-nao-uoc-chon">Spring AOP §2</a></td>
+</tr>
+<tr>
+<td><strong>Chunk (Spring Batch)</strong></td>
+<td>Đọc N mục, xử lý, ghi cả N trong một transaction</td>
+<td>Lỗi giữa chunk thì cả chunk rollback: lỗi ở dòng 57 với chunk 10 để lại 50 dòng (lab B16)</td>
+<td><a href="#doc-scheduling--71-bon-khai-niem">Scheduling §7.1</a></td>
+</tr>
+<tr>
+<td><strong>Circuit breaker</strong></td>
+<td>Ngừng gọi dịch vụ đang hỏng khi tỉ lệ lỗi vượt ngưỡng, thử lại sau một lúc</td>
+<td>Resilience4j mặc định cần 100 lời gọi trong cửa sổ mới tính tỉ lệ (lab J49)</td>
+<td><a href="#doc-spring-cloud--6-chiu-loi-circuit-breaker-retry-timeout">Spring Cloud §6</a></td>
+</tr>
+<tr>
+<td><strong>Condition report</strong></td>
+<td>Báo cáo auto-configuration nào chạy, nào không, và vì sao</td>
+<td>Bật bằng <code>--debug</code> hoặc endpoint <code>conditions</code></td>
+<td><a href="#doc-core--24-hoi-spring-boot-vi-sao">Boot Core §2.4</a></td>
+</tr>
+<tr>
+<td><strong>@ConditionalOnMissingBean</strong></td>
+<td>Chỉ tạo bean khi chưa có bean cùng loại</td>
+<td>Cơ chế giúp auto-configuration lùi lại khi bạn tự khai báo bean</td>
+<td><a href="#doc-core--22-ieu-kien-quyet-inh-cai-nao-chay">Boot Core §2.2</a></td>
+</tr>
+<tr>
+<td><strong>@ConfigurationProperties</strong></td>
+<td>Gom một nhóm property thành một kiểu có kiểm tra</td>
+<td>Kiểu record không nhận giá trị mới sau <code>/actuator/refresh</code>, kiểu JavaBean thì có (lab B21)</td>
+<td><a href="#doc-core--41-configurationproperties-nhom-property-thanh-mot-kieu">Boot Core §4.1</a></td>
+</tr>
+<tr>
+<td><strong>Connection pool (HikariCP)</strong></td>
+<td>Tập kết nối database giữ sẵn để cho mượn</td>
+<td>Mặc định 10 kết nối, chờ tối đa 30 giây rồi lỗi (lab B11)</td>
+<td><a href="#doc-data--2-pool-ket-noi-hikaricp">Data §2</a></td>
+</tr>
+<tr>
+<td><strong>Consumer idempotent</strong></td>
+<td>Consumer xử lý cùng một sự kiện nhiều lần mà kết quả như một lần</td>
+<td>Khóa chống trùng là ID sự kiện, không phải offset; retry 3 lần giữ 1 dòng (lab B14)</td>
+<td><a href="#doc-messaging--43-retry-lap-lai-tac-dung-phu-a-commit">Messaging §4.3</a></td>
+</tr>
+<tr>
+<td><strong>Context cache (test)</strong></td>
+<td>Spring TestContext giữ application context đã dựng để dùng lại giữa các lớp test</td>
+<td>Khóa gồm cả bean bị mock và property; tối đa 32 context; 15 lớp test dựng 6 context (lab B17)</td>
+<td><a href="#doc-testing--3-context-cache-vi-sao-bo-test-cham">Testing §3</a></td>
+</tr>
+<tr>
+<td><strong>Cron (Spring)</strong></td>
+<td>Biểu thức lịch 6 trường: giây phút giờ ngày tháng thứ</td>
+<td>Biểu thức 5 trường kiểu Unix bị từ chối; không ghi <code>zone</code> thì theo múi giờ JVM, container thường UTC (lab B15)</td>
+<td><a href="#doc-scheduling--25-cron-6-truong-va-mui-gio">Scheduling §2.5</a></td>
+</tr>
+<tr>
+<td><strong>CSRF</strong></td>
+<td>Tấn công giả mạo request từ trang khác dùng cookie của nạn nhân</td>
+<td>POST thiếu token trả 401 chứ không phải 403 khi <code>/error</code> chưa mở (lab B10)</td>
+<td><a href="#doc-spring-security--6-csrf-va-vi-sao-thieu-token-lai-ra-401">Security §6</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="d">D</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>@DataJpaTest</strong></td>
+<td>Slice test dựng entity, repository, <code>EntityManager</code></td>
+<td>Mặc định thay database cấu hình sẵn bằng database nhúng, và mỗi test chạy trong transaction che lỗi lazy (lab B17)</td>
+<td><a href="#doc-testing--5-datajpatest-database-bi-thay-va-transaction-che-loi">Testing §5</a></td>
+</tr>
+<tr>
+<td><strong>Dead letter topic</strong></td>
+<td>Topic nhận message không xử lý được sau hết số lần thử</td>
+<td>Không cấu hình thì <code>DefaultErrorHandler</code> bỏ qua message sau 10 lần, offset vẫn commit (lab J43)</td>
+<td><a href="#doc-messaging--42-khi-listener-nem-exception">Messaging §4.2</a></td>
+</tr>
+<tr>
+<td><strong>DefaultErrorHandler</strong></td>
+<td>Error handler mặc định của Spring Kafka: thử lại tại chỗ rồi bỏ qua</td>
+<td>Thử lại lặp lại mọi tác dụng phụ đã commit trước exception (lab B14)</td>
+<td><a href="#doc-messaging--42-khi-listener-nem-exception">Messaging §4.2</a></td>
+</tr>
+<tr>
+<td><strong>@DirtiesContext</strong></td>
+<td>Đánh dấu context của test là bẩn, đóng sau lớp hoặc method test</td>
+<td>Lớp sau cùng cấu hình phải dựng lại context (lab B17); hay bị dùng sai để chữa dữ liệu lẫn giữa test</td>
+<td><a href="#doc-testing--3-context-cache-vi-sao-bo-test-cham">Testing §3</a></td>
+</tr>
+<tr>
+<td><strong>Dual write</strong></td>
+<td>Ghi database và gửi message như hai thao tác độc lập</td>
+<td>Transaction rollback vẫn để lại message đã gửi: 0 đơn, 1 message (lab B14)</td>
+<td><a href="#doc-messaging--6-ghi-database-roi-gui-message-dual-write">Messaging §6</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="e">E</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>EmbeddedKafkaKraftBroker</strong></td>
+<td>Broker Kafka KRaft chạy trong JVM của test (<code>spring-kafka-test</code>)</td>
+<td>Tự ghi địa chỉ vào thuộc tính hệ thống <code>spring.kafka.bootstrap-servers</code>, đè default properties (lab B14)</td>
+<td><a href="#doc-testing--8-bien-http-va-broker">Testing §8</a></td>
+</tr>
+<tr>
+<td><strong>@EnableMethodSecurity</strong></td>
+<td>Bật kiểm quyền theo method (<code>@PreAuthorize</code>...)</td>
+<td>Thiếu annotation này thì <code>@PreAuthorize</code> bị bỏ qua hoàn toàn (lab B10)</td>
+<td><a href="#doc-spring-security--7-phan-quyen-theo-method-preauthorize">Security §7</a></td>
+</tr>
+<tr>
+<td><strong>Executor (<code>applicationTaskExecutor</code>)</strong></td>
+<td>Thread pool Spring Boot tạo cho <code>@Async</code> và request bất đồng bộ của MVC</td>
+<td>8 thread, hàng đợi không giới hạn, nên <code>max-size</code> một mình không đổi gì (lab B15)</td>
+<td><a href="#doc-scheduling--32-vi-sao-max-size-mot-minh-khong-co-tac-dung">Scheduling §3.2</a></td>
+</tr>
+<tr>
+<td><strong>Externalized configuration</strong></td>
+<td>Cấu hình đọc từ nhiều nguồn ngoài mã: file, biến môi trường, tham số</td>
+<td>File <code>application.properties</code> cạnh jar thắng file profile đóng gói trong jar (lab B7)</td>
+<td><a href="#doc-core--61-ai-thang-khi-mot-property-uoc-at-nhieu-noi">Boot Core §6.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="f">F</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Fat jar (executable jar)</strong></td>
+<td>Một jar chứa ứng dụng cùng mọi thư viện, chạy bằng <code>java -jar</code></td>
+<td>Chia 4 layer; layer <code>application</code> chỉ 136 KB trong jar 57,7 MB (lab B20)</td>
+<td><a href="#doc-production--7-ong-goi-jar-co-layer-va-anh-container">Production §7</a></td>
+</tr>
+<tr>
+<td><strong>Filter chain (Security)</strong></td>
+<td>Chuỗi servlet filter của Spring Security đứng trước Spring MVC</td>
+<td>Mặc định 16 filter; bảo mật xảy ra trước controller (lab B10)</td>
+<td><a href="#doc-spring-security--2-kien-truc-mot-chuoi-filter-ung-truoc-spring-mvc">Security §2</a></td>
+</tr>
+<tr>
+<td><strong>fixedRate / fixedDelay</strong></td>
+<td>Nhịp <code>@Scheduled</code> tính từ lúc bắt đầu / lúc kết thúc lần trước</td>
+<td>Với scheduler mặc định, một method không chạy chồng với chính nó trừ khi thêm <code>@Async</code>; bật virtual thread thì <code>fixedRate</code> chạy chồng tới 11 lần (lab B15)</td>
+<td><a href="#doc-scheduling--23-fixedrate-fixeddelay-va-chay-chong">Scheduling §2.3</a></td>
+</tr>
+<tr>
+<td><strong>Flyway / Liquibase</strong></td>
+<td>Công cụ migration schema có phiên bản</td>
+<td>Có công cụ migration thì <code>ddl-auto</code> mặc định <code>none</code>; đổi schema theo kiểu mở rộng rồi thu hẹp vì bản cũ và bản mới chạy song song lúc deploy</td>
+<td><a href="#doc-data--13-migration-schema-flyway-va-liquibase">Data §13</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="g">G</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Graceful shutdown</strong></td>
+<td>Khi tắt, server ngừng nhận kết nối mới và chờ request đang chạy</td>
+<td>Mặc định từ Boot 3.4; request 2 giây đang chạy vẫn xong, <code>close()</code> 1814 ms (lab B19)</td>
+<td><a href="#doc-production--6-graceful-shutdown-deploy-khong-mat-request">Production §6</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="h">H</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>hasRole / hasAuthority</strong></td>
+<td>Kiểm vai trò (thêm tiền tố <code>ROLE_</code>) / kiểm quyền nguyên văn</td>
+<td>Người dùng có quyền <code>ADMIN</code> (không tiền tố) bị <code>hasRole("ADMIN")</code> từ chối (lab B10)</td>
+<td><a href="#doc-spring-security--5-phan-quyen-theo-url-quy-tac-au-tien-khop-se-thang">Security §5</a></td>
+</tr>
+<tr>
+<td><strong>Health group</strong></td>
+<td>Nhóm kiểm tra health có đường dẫn riêng, như <code>liveness</code>, <code>readiness</code></td>
+<td>Mặc định không chứa kiểm tra database hay dịch vụ ngoài (lab B18)</td>
+<td><a href="#doc-production--3-health-liveness-khac-readiness">Production §3</a></td>
+</tr>
+<tr>
+<td><strong>HealthIndicator</strong></td>
+<td>Bean kiểm một thành phần và trả UP/DOWN</td>
+<td>Một kiểm tra báo DOWN làm <code>/actuator/health</code> tổng thành 503 (lab B18)</td>
+<td><a href="#doc-production--3-health-liveness-khac-readiness">Production §3</a></td>
+</tr>
+<tr>
+<td><strong>Histogram (metric)</strong></td>
+<td>Bucket đếm request theo khoảng thời gian, dùng để tính percentile gộp</td>
+<td>Mặc định không xuất; bật thêm khoảng 70 chuỗi bucket cho mỗi mẫu URL (lab B18)</td>
+<td><a href="#doc-production--43-percentile-gop-nhieu-instance-can-histogram">Production §4.3</a></td>
+</tr>
+<tr>
+<td><strong>HTTP Service Client</strong></td>
+<td>Client HTTP khai báo bằng interface <code>@HttpExchange</code>, Spring tạo phần cài đặt</td>
+<td>Được khuyên thay OpenFeign; vẫn phải đặt timeout</td>
+<td><a href="#doc-spring-cloud--5-http-client-openfeign-va-http-service-clients">Spring Cloud §5</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="i">I</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Isolation level</strong></td>
+<td>Mức cô lập của transaction: thấy thay đổi của transaction khác tới đâu</td>
+<td>Mặc định là của database (SQL Server: READ COMMITTED)</td>
+<td><a href="#doc-data--6-isolation-va-readonly">Data §6</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="j">J</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>JobInstance / JobExecution</strong></td>
+<td>Một lần chạy nghiệp vụ (tên job + tham số định danh) / một lần thử của nó</td>
+<td>Chạy lại cùng tham số sau khi đã xong thì bị từ chối (<code>JobInstanceAlreadyCompleteException</code>, lab B16)</td>
+<td><a href="#doc-scheduling--71-bon-khai-niem">Scheduling §7.1</a></td>
+</tr>
+<tr>
+<td><strong>JobRepository (Spring Batch)</strong></td>
+<td>Nơi lưu metadata của job: lần chạy, vị trí đã xử lý</td>
+<td>Chỉ có <code>spring-boot-starter-batch</code> thì là kho trong bộ nhớ: restart xử lý lại từ đầu và ghi trùng (lab B16)</td>
+<td><a href="#doc-scheduling--72-spring-boot-4-hai-loai-job-repository">Scheduling §7.2</a></td>
+</tr>
+<tr>
+<td><strong>JWT</strong></td>
+<td>Token tự chứa thông tin, ký bởi bên phát, kiểm được không cần gọi lại</td>
+<td>Không thu hồi được trước khi hết hạn; dùng resource server, không tự viết filter</td>
+<td><a href="#doc-spring-security--9-session-jwt-hay-opaque-token">Security §9</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="k">K</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Kafka transaction</strong></td>
+<td>Transaction của Kafka bao các bản ghi gửi đi và offset của consumer</td>
+<td>Không bao database: không làm việc ghi database và gửi message thành nguyên tử</td>
+<td><a href="#doc-messaging--6-ghi-database-roi-gui-message-dual-write">Messaging §6</a></td>
+</tr>
+<tr>
+<td><strong>KafkaTemplate</strong></td>
+<td>API gửi message của Spring Kafka</td>
+<td><code>send()</code> ném ngay với lỗi phía producer, chặn tới <code>max.block.ms</code> khi không có broker, chỉ thất bại trong future với lỗi phía broker (lab B14)</td>
+<td><a href="#doc-messaging--3-kafkatemplatesend-ba-cach-that-bai">Messaging §3</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="l">L</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Layered jar</strong></td>
+<td>Jar chia layer theo tần suất thay đổi để ảnh container dùng lại được cache</td>
+<td>Thứ tự: <code>dependencies</code>, <code>spring-boot-loader</code>, <code>snapshot-dependencies</code>, <code>application</code> (lab B20)</td>
+<td><a href="#doc-production--7-ong-goi-jar-co-layer-va-anh-container">Production §7</a></td>
+</tr>
+<tr>
+<td><strong>Lazy initialization</strong></td>
+<td>Chỉ tạo bean khi được dùng lần đầu</td>
+<td>Bean lỗi không chặn khởi động; lỗi dời sang request đầu tiên (lab B6)</td>
+<td><a href="#doc-core--7-khoi-ong-nhanh-hon-lazy-init-va-cac-lua-chon-khac">Boot Core §7</a></td>
+</tr>
+<tr>
+<td><strong>LazyInitializationException</strong></td>
+<td>Đọc quan hệ lazy khi persistence context đã đóng</td>
+<td>Không xảy ra trong <code>@DataJpaTest</code> (có transaction của test) nhưng xảy ra ở service không có transaction (lab B17)</td>
+<td><a href="#doc-testing--5-datajpatest-database-bi-thay-va-transaction-che-loi">Testing §5</a></td>
+</tr>
+<tr>
+<td><strong>Listener container</strong></td>
+<td>Vòng lặp của Spring Kafka/AMQP: lấy message, gọi listener, commit</td>
+<td>Mỗi <code>@KafkaListener</code> một container; <code>concurrency</code> vượt số partition thì consumer thừa ngồi không (lab B14)</td>
+<td><a href="#doc-messaging--41-container-lam-gi">Messaging §4.1</a></td>
+</tr>
+<tr>
+<td><strong>Liveness / readiness probe</strong></td>
+<td>Kubernetes hỏi: có cần khởi động lại không / có nên gửi request không</td>
+<td>Trỏ liveness vào health tổng thì một dịch vụ ngoài sập làm mọi pod bị khởi động lại (lab B18)</td>
+<td><a href="#doc-production--3-health-liveness-khac-readiness">Production §3</a></td>
+</tr>
+<tr>
+<td><strong>LoadBalancer (Spring Cloud)</strong></td>
+<td>Chọn một instance cho mỗi request ngay trong client</td>
+<td>Mặc định vòng tròn; instance đã dừng vẫn nhận request nếu danh sách chưa cập nhật (lab B21)</td>
+<td><a href="#doc-spring-cloud--4-tim-service-va-can-bang-tai-phia-client">Spring Cloud §4</a></td>
+</tr>
+<tr>
+<td><strong>lockAtMostFor / lockAtLeastFor</strong></td>
+<td>Thời gian tối đa / tối thiểu ShedLock giữ khóa</td>
+<td><code>lockAtMostFor</code> ngắn hơn thời gian job thì hai instance chạy chồng (lab B15)</td>
+<td><a href="#doc-scheduling--51-shedlock-lam-gi">Scheduling §5.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="m">M</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Management port</strong></td>
+<td><code>management.server.port</code>: cổng riêng cho actuator</td>
+<td>Probe vẫn được trả lời khi thread Tomcat của ứng dụng đã hết</td>
+<td><a href="#doc-production--2-actuator-spring-boot-mo-san-nhung-gi">Production §2</a></td>
+</tr>
+<tr>
+<td><strong>Micrometer</strong></td>
+<td>API đo lường trung lập; Spring Boot đo sẵn HTTP, JVM, pool</td>
+<td>Tag <code>uri</code> theo mẫu URL nên 50 mã đơn vẫn 1 chuỗi (lab B18)</td>
+<td><a href="#doc-production--41-tag-theo-mau-url-khong-theo-gia-tri">Production §4.1</a></td>
+</tr>
+<tr>
+<td><strong>@MockitoBean</strong></td>
+<td>Thay một bean trong context test bằng mock Mockito (Spring Framework 6.2+)</td>
+<td>Mỗi tổ hợp mock khác nhau là một context mới; <code>@MockBean</code> đã bị gỡ ở Boot 4 (lab B17)</td>
+<td><a href="#doc-testing--3-context-cache-vi-sao-bo-test-cham">Testing §3</a></td>
+</tr>
+<tr>
+<td><strong>MockMvc</strong></td>
+<td>Gọi <code>DispatcherServlet</code> trong bộ nhớ, không qua Tomcat</td>
+<td>Chạy trên thread của test nên tham gia transaction của test và được rollback (lab B17)</td>
+<td><a href="#doc-testing--6-transactional-trong-test-mockmvc-rollback-cong-that-thi-khong">Testing §6</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="n">N</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>N+1</strong></td>
+<td>Một truy vấn lấy danh sách cộng N truy vấn lấy quan hệ của từng phần tử</td>
+<td>Lazy loading trong vòng lặp; sửa bằng <code>join fetch</code>, entity graph, batch fetch (lab J12)</td>
+<td><a href="#doc-data--10-hieu-nang-truy-van-jpa-n1-projection-truy-van-ong">Data §10</a></td>
+</tr>
+<tr>
+<td><strong>Native image</strong></td>
+<td>Ứng dụng biên dịch trước thành file chạy được, không cần JVM (GraalVM)</td>
+<td>Khởi động mili giây nhưng build lâu, không có JIT, reflection phải khai báo (lab J39)</td>
+<td><a href="#doc-production--8-khoi-ong-nhanh-hon-cds-aot-cache-native-image">Production §8</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="o">O</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Open-in-view</strong></td>
+<td>Giữ persistence context (và kết nối) mở suốt request web</td>
+<td>Bật mặc định; 8 request chậm giữ 8 kết nối, tắt đi thì 0 (lab B13)</td>
+<td><a href="#doc-data--9-open-in-view-mac-inh-giu-ket-noi-suot-request">Data §9</a></td>
+</tr>
+<tr>
+<td><strong>OpenFeign</strong></td>
+<td>Client HTTP khai báo bằng interface của Spring Cloud</td>
+<td>Feature-complete từ 2022.0: chỉ sửa lỗi; chuyển sang HTTP Service Clients</td>
+<td><a href="#doc-spring-cloud--5-http-client-openfeign-va-http-service-clients">Spring Cloud §5</a></td>
+</tr>
+<tr>
+<td><strong>Outbox</strong></td>
+<td>Ghi sự kiện vào bảng <code>outbox</code> cùng transaction với dữ liệu, poller gửi sau</td>
+<td>Giao ít nhất một lần: poller lỗi sau khi gửi thì có 2 bản (lab B14)</td>
+<td><a href="#doc-messaging--7-outbox-ghi-su-kien-vao-database-truoc">Messaging §7</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="p">P</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>@PreAuthorize</strong></td>
+<td>Kiểm quyền bằng biểu thức trước khi chạy method</td>
+<td>Bị bỏ qua khi thiếu <code>@EnableMethodSecurity</code> hoặc khi gọi qua <code>this</code> (lab B10)</td>
+<td><a href="#doc-spring-security--7-phan-quyen-theo-method-preauthorize">Security §7</a></td>
+</tr>
+<tr>
+<td><strong>@Primary / @Priority / @Fallback</strong></td>
+<td>Cách phân định khi có nhiều bean cùng kiểu</td>
+<td>Thứ tự từ Spring 6.2: <code>@Primary</code>, ứng viên duy nhất không <code>@Fallback</code>, tên tham số, rồi <code>@Priority</code>; tham số <code>smsNotifier</code> nhận bean <code>smsNotifier</code> dù bean kia có <code>@Priority</code> cao hơn, nhưng với hai ứng viên, bean <code>@Fallback</code> thua dù trùng tên (lab B8)</td>
+<td><a href="#doc-spring-core--5-spring-chon-bean-nao-e-tiem">Spring Core §5</a></td>
+</tr>
+<tr>
+<td><strong>ProblemDetail</strong></td>
+<td>Body lỗi theo RFC 9457 (<code>type</code>, <code>title</code>, <code>status</code>, <code>detail</code>)</td>
+<td>Bật <code>problemdetails</code> chỉ đổi format cho exception của Spring MVC, không cho exception của bạn (lab B9)</td>
+<td><a href="#doc-web--4-loi-tra-ve-cho-client">Web §4</a></td>
+</tr>
+<tr>
+<td><strong>Profile</strong></td>
+<td>Nhóm cấu hình và bean bật theo môi trường</td>
+<td>File profile trong jar thua file <code>application.properties</code> để cạnh jar (lab B7)</td>
+<td><a href="#doc-core--62-profile">Boot Core §6.2</a></td>
+</tr>
+<tr>
+<td><strong>Propagation</strong></td>
+<td>Cách method <code>@Transactional</code> tham gia transaction đang có</td>
+<td><code>REQUIRES_NEW</code> cần kết nối thứ hai: pool 2 với hai luồng thì treo tới hết timeout (lab B11)</td>
+<td><a href="#doc-data--5-propagation-va-cai-gia-cua-requires_new">Data §5</a></td>
+</tr>
+<tr>
+<td><strong>Prototype scope</strong></td>
+<td>Mỗi lần xin là một bean mới</td>
+<td>Tiêm vào singleton thì chỉ tạo một lần; scoped proxy tạo mới cho mỗi lời gọi method (lab B5)</td>
+<td><a href="#doc-spring-core--6-scope-singleton-prototype-va-cai-bay-o-giua">Spring Core §6</a></td>
+</tr>
+<tr>
+<td><strong>Proxy</strong></td>
+<td>Object đứng trước bean thật, chặn lời gọi để thêm hành vi</td>
+<td>Lời gọi qua <code>this</code> không đi qua proxy</td>
+<td><a href="#doc-spring-aop--2-hai-loai-proxy-va-loai-nao-uoc-chon">Spring AOP §2</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="q">Q</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Quartz</strong></td>
+<td>Scheduler lưu Job và Trigger, có thể trong database</td>
+<td>Spring Boot mặc định lưu trong bộ nhớ: khởi động lại là mất lịch; <code>misfireThreshold</code> 60 giây</td>
+<td><a href="#doc-scheduling--6-quartz-lich-uoc-luu-lai">Scheduling §6</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="r">R</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RANDOM_PORT</strong></td>
+<td><code>@SpringBootTest</code> khởi động Tomcat thật trên cổng ngẫu nhiên</td>
+<td>Request chạy trên thread của Tomcat, transaction của test không rollback được dữ liệu (lab B17)</td>
+<td><a href="#doc-testing--6-transactional-trong-test-mockmvc-rollback-cong-that-thi-khong">Testing §6</a></td>
+</tr>
+<tr>
+<td><strong>Readiness state</strong></td>
+<td>Ứng dụng có đang nhận traffic không (<code>ACCEPTING_TRAFFIC</code>/<code>REFUSING_TRAFFIC</code>)</td>
+<td>Readiness thất bại thì Kubernetes gỡ pod khỏi load balancer, không giết pod</td>
+<td><a href="#doc-production--3-health-liveness-khac-readiness">Production §3</a></td>
+</tr>
+<tr>
+<td><strong>@RefreshScope</strong></td>
+<td>Bean được tạo lại sau <code>/actuator/refresh</code></td>
+<td>Chỉ bean này (và <code>@ConfigurationProperties</code> JavaBean) thấy giá trị mới; <code>@Value</code> trong singleton giữ giá trị cũ (lab B21)</td>
+<td><a href="#doc-spring-cloud--3-cau-hinh-luc-chay-refresh-khong-toi-moi-bean">Spring Cloud §3</a></td>
+</tr>
+<tr>
+<td><strong>Relaxed binding</strong></td>
+<td>Một property khớp nhiều cách viết: <code>max-attempts</code>, <code>MAX_ATTEMPTS</code>...</td>
+<td>Biến môi trường <code>LAB_RETRY_MAXATTEMPTS</code> và <code>LAB_RETRY_MAX_ATTEMPTS</code> đều gán được (lab B7)</td>
+<td><a href="#doc-core--63-bien-moi-truong-va-relaxed-binding">Boot Core §6.3</a></td>
+</tr>
+<tr>
+<td><strong>Release train</strong></td>
+<td>BOM gom các module Spring Cloud đã kiểm cùng nhau</td>
+<td>Boot 4.2.x đi với 2026.0.x; lệch thì ứng dụng không khởi động</td>
+<td><a href="#doc-spring-cloud--2-release-train-phai-khop-spring-boot">Spring Cloud §2</a></td>
+</tr>
+<tr>
+<td><strong>ResourcelessJobRepository</strong></td>
+<td>Kho metadata Batch trong bộ nhớ, chỉ giữ một lần chạy</td>
+<td>Tài liệu Batch: không dùng khi cần restart; lab B16 ghi trùng 50 dòng sau restart</td>
+<td><a href="#doc-scheduling--73-restart-sau-loi-jdbc-va-trong-bo-nho">Scheduling §7.3</a></td>
+</tr>
+<tr>
+<td><strong>Rollback rule</strong></td>
+<td>Exception nào làm transaction rollback</td>
+<td>Mặc định chỉ unchecked exception và <code>Error</code>; exception checked vẫn commit (lab B11)</td>
+<td><a href="#doc-data--4-quy-tac-rollback">Data §4</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="s">S</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Saga</strong></td>
+<td>Chuỗi transaction cục bộ qua nhiều service, mỗi bước có hành động bù</td>
+<td>Mỗi bước là một bài toán dual write: cần outbox và consumer idempotent</td>
+<td><a href="#doc-messaging--9-saga-mot-nghiep-vu-trai-qua-nhieu-service">Messaging §9</a></td>
+</tr>
+<tr>
+<td><strong>Scheduler (<code>TaskScheduler</code>)</strong></td>
+<td>Bộ lập lịch chạy các method <code>@Scheduled</code></td>
+<td>Mặc định 1 thread: một job chậm làm trễ mọi job khác (lab B15)</td>
+<td><a href="#doc-scheduling--21-spring-boot-tao-gi">Scheduling §2.1</a></td>
+</tr>
+<tr>
+<td><strong>SecurityContext</strong></td>
+<td>Nơi giữ người dùng đã xác thực, mặc định trong <code>ThreadLocal</code></td>
+<td>Không tự sang thread khác: <code>@Async</code> hay executor thấy <code>null</code> (lab B10)</td>
+<td><a href="#doc-spring-security--8-securitycontext-khong-tu-i-sang-thread-khac">Security §8</a></td>
+</tr>
+<tr>
+<td><strong>Self-invocation</strong></td>
+<td>Method gọi method khác của cùng bean qua <code>this</code></td>
+<td>Bỏ qua proxy: <code>@Transactional</code>, <code>@Async</code>, <code>@Cacheable</code>, <code>@PreAuthorize</code> đều không chạy (lab B3)</td>
+<td><a href="#doc-spring-aop--4-self-invocation-loi-hay-gap-nhat">Spring AOP §4</a></td>
+</tr>
+<tr>
+<td><strong>@ServiceConnection</strong></td>
+<td>Spring Boot lấy URL, user, mật khẩu thẳng từ container Testcontainers</td>
+<td>Thay cho <code>@DynamicPropertySource</code>; có từ Boot 3.1</td>
+<td><a href="#doc-testing--7-h2-hay-database-that-testcontainers">Testing §7</a></td>
+</tr>
+<tr>
+<td><strong>ShedLock</strong></td>
+<td>Khóa dùng chung để chỉ một instance chạy job mỗi lần</td>
+<td>Instance không lấy được khóa bỏ qua lần đó, không chạy bù (lab B15)</td>
+<td><a href="#doc-scheduling--51-shedlock-lam-gi">Scheduling §5.1</a></td>
+</tr>
+<tr>
+<td><strong>show-values (env)</strong></td>
+<td>Thuộc tính quyết định <code>/actuator/env</code> có hiện giá trị không</td>
+<td>Mặc định <code>never</code> từ Boot 3.0: mọi giá trị bị che, kể cả giá trị thường (lab B18)</td>
+<td><a href="#doc-production--2-actuator-spring-boot-mo-san-nhung-gi">Production §2</a></td>
+</tr>
+<tr>
+<td><strong>Shutdown phase timeout</strong></td>
+<td><code>spring.lifecycle.timeout-per-shutdown-phase</code>: thời gian chờ tối đa của mỗi pha khi tắt</td>
+<td>Mặc định 30 giây; hết thì request và job đang chạy bị ngắt (lab B15, B19)</td>
+<td><a href="#doc-production--6-graceful-shutdown-deploy-khong-mat-request">Production §6</a></td>
+</tr>
+<tr>
+<td><strong>SimpleAsyncTaskScheduler</strong></td>
+<td>Scheduler Spring Boot dùng khi bật virtual thread</td>
+<td><code>fixedRate</code>/cron giao mỗi lần cho thread mới mà không chờ lần trước; <code>fixedDelay</code> chung một thread (lab B15)</td>
+<td><a href="#doc-scheduling--22-mot-job-cham-lam-tre-moi-job-khac">Scheduling §2.2</a></td>
+</tr>
+<tr>
+<td><strong>Singleton scope</strong></td>
+<td>Một bean cho cả container; mặc định</td>
+<td>Không phải singleton của JVM: mỗi context một bản</td>
+<td><a href="#doc-spring-core--6-scope-singleton-prototype-va-cai-bay-o-giua">Spring Core §6</a></td>
+</tr>
+<tr>
+<td><strong>Slice test</strong></td>
+<td>Test chỉ dựng một tầng: <code>@WebMvcTest</code>, <code>@DataJpaTest</code>...</td>
+<td>Phụ thuộc ngoài tầng phải mock: thiếu thì <code>NoSuchBeanDefinitionException</code> (lab B17)</td>
+<td><a href="#doc-testing--4-slice-chi-dung-mot-tang">Testing §4</a></td>
+</tr>
+<tr>
+<td><strong>SmartLifecycle</strong></td>
+<td>Bean có pha start/stop theo thứ tự <code>phase</code> cùng container</td>
+<td>Executor và scheduler dùng pha stop để chờ task đang chạy khi tắt (Spring 6.1+)</td>
+<td><a href="#doc-scheduling--4-tat-ung-dung-khi-job-ang-chay">Scheduling §4</a></td>
+</tr>
+<tr>
+<td><strong>Starter</strong></td>
+<td>Dependency gom các thư viện và auto-configuration cho một công nghệ</td>
+<td>Boot 4 đổi tên nhiều starter (<code>spring-boot-starter-webmvc</code>...)</td>
+<td><a href="#doc-core--3-starter-va-tu-viet-auto-configuration">Boot Core §3</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="t">T</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Testcontainers</strong></td>
+<td>Thư viện chạy database, broker thật trong Docker cho test</td>
+<td>Chạy trong container trên Docker Desktop cần <code>TESTCONTAINERS_HOST_OVERRIDE</code>; SQL Server trả lời khác H2 (lab B17)</td>
+<td><a href="#doc-testing--7-h2-hay-database-that-testcontainers">Testing §7</a></td>
+</tr>
+<tr>
+<td><strong>Thread pool (Tomcat)</strong></td>
+<td>Thread xử lý request của Tomcat</td>
+<td>Mặc định 200; bật virtual thread thì <code>threads.max</code> bị bỏ qua (lab B9)</td>
+<td><a href="#doc-web--2-thread-pool-cua-tomcat-bao-nhieu-request-chay-cung-luc">Web §2</a></td>
+</tr>
+<tr>
+<td><strong>Tracing sampling</strong></td>
+<td>Tỉ lệ request được ghi trace</td>
+<td>Spring Boot mặc định 10% (lab J44 đo cùng tỉ lệ)</td>
+<td><a href="#doc-production--5-tracing-theo-mot-request-qua-nhieu-service">Production §5</a></td>
+</tr>
+<tr>
+<td><strong>@Transactional</strong></td>
+<td>Proxy mở, commit, rollback transaction quanh method</td>
+<td>Không có tác dụng qua <code>this</code>, trên method <code>final</code>; exception bị bắt ở tầng trên vẫn làm rollback cả transaction (lab B3, B11)</td>
+<td><a href="#doc-data--3-transactional-lam-gi">Data §3</a></td>
+</tr>
+<tr>
+<td><strong>@TransactionalEventListener</strong></td>
+<td>Listener chạy theo pha của transaction (mặc định sau commit)</td>
+<td>Không chạy khi transaction rollback (lab B11)</td>
+<td><a href="#doc-data--7-su-kien-sau-commit-transactionaleventlistener">Data §7</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="u">U</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>UnexpectedRollbackException</strong></td>
+<td>Commit thất bại vì transaction đã bị đánh dấu chỉ được rollback</td>
+<td>Method con lỗi, method cha bắt rồi chạy tiếp: mất cả dữ liệu của method cha (lab B11)</td>
+<td><a href="#doc-data--4-quy-tac-rollback">Data §4</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="v">V</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>@Validated</strong></td>
+<td>Bật kiểm tra ràng buộc cho tham số method qua proxy</td>
+<td>Đặt lên controller thì tham số sai trả 500 thay vì 400 (lab B9)</td>
+<td><a href="#doc-web--5-validation-400-hay-500">Web §5</a></td>
+</tr>
+<tr>
+<td><strong>@Value</strong></td>
+<td>Tiêm một property vào field hoặc tham số</td>
+<td>Gán một lần lúc tạo bean; không đổi sau refresh nếu bean là singleton (lab B21)</td>
+<td><a href="#doc-core--42-value-hay-configurationproperties">Boot Core §4.2</a></td>
+</tr>
+<tr>
+<td><strong>Virtual thread (Spring Boot)</strong></td>
+<td><code>spring.threads.virtual.enabled=true</code>: Tomcat, <code>@Async</code>, scheduler chạy trên virtual thread</td>
+<td>Chỗ nghẽn dời sang pool database; <code>max-size</code> và <code>threads.max</code> không còn tác dụng; job <code>@Scheduled</code> <code>fixedRate</code> chạy chồng chính nó (lab B9, B15)</td>
+<td><a href="#doc-web--2-thread-pool-cua-tomcat-bao-nhieu-request-chay-cung-luc">Web §2</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="w">W</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>WebFlux</strong></td>
+<td>Ngăn xếp web reactive, không chặn thread</td>
+<td>Không nhanh hơn MVC khi code vẫn gọi API chặn; virtual thread thường là lựa chọn đơn giản hơn</td>
+<td><a href="#doc-web--7-spring-mvc-hay-webflux">Web §7</a></td>
+</tr>
+<tr>
+<td><strong>@WebMvcTest</strong></td>
+<td>Slice test chỉ dựng tầng Spring MVC và <code>MockMvc</code></td>
+<td>127 bean so với 234 của context đầy đủ; không có repository, không có <code>DataSource</code> (lab B17)</td>
+<td><a href="#doc-testing--4-slice-chi-dung-mot-tang">Testing §4</a></td>
+</tr>
+</tbody>
+</table>

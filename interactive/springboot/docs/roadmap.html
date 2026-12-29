@@ -1,0 +1,433 @@
+<h1 id="roadmap-tong-hop-kien-thuc-spring-boot-deep-dive">Roadmap Tổng Hợp Kiến Thức Spring Boot Deep Dive</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Bắt đầu: <a href="#doc-spring-core">Spring Core</a> · Luyện ra quyết định: <a href="#doc-reasoning-cases">Tình huống suy luận</a></p>
+</blockquote>
+<p>Trang này có ba phần: <strong>đường học</strong> (đọc theo thứ tự nào, tự kiểm thế nào), <strong>trạng thái từng bài</strong> của topic, và <strong>bằng chứng</strong> (lab, review) ở cuối cho người bảo trì.</p>
+<p><span id="cau-truc-thu-muc"></span>
+<span id="muc-luc"></span>
+<span id="chu-thich-trang-thai"></span></p>
+<p>Topic này gồm cả Spring Framework (container, AOP, Security, Cloud) và Spring Boot. Theo quyết định ngày 2026-12-24, các bài Spring trước đây nằm ở <code>java/spring/</code> đã chuyển về đây; các file cũ ở <code>java/spring/</code> chỉ còn là trang chuyển hướng, giữ anchor cũ.</p>
+<h2 id="1-uong-hoc">1. Đường học</h2>
+<p>Mỗi bài ghim Spring Boot 4.2.1 / Spring Framework 7.1.1 trên Java 21, có số đo lab và phần tự giải thích kiểu Feynman. Trả lời được câu tự kiểm thì qua mốc. Kiến thức Java cần trước: <span class="ext" title="Có trong repository: docs/java/core/concurrency.md">Concurrency</span>, <span class="ext" title="Có trong repository: docs/java/data/jdbc.md">JDBC</span>, <span class="ext" title="Có trong repository: docs/java/data/jpa_hibernate.md">JPA/Hibernate</span>.</p>
+<p><strong>Chặng 1: container và Spring Boot.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Bài</th>
+<th>Tự kiểm: trả lời được thì qua</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><a href="#doc-spring-core">Spring Core</a></td>
+<td>Vì sao bean <code>@Async</code> nằm trong vòng phụ thuộc trường có thể bị tạo hai lần mà không báo lỗi?</td>
+</tr>
+<tr>
+<td>2</td>
+<td><a href="#doc-spring-aop">Spring AOP</a></td>
+<td>Method <code>@Transactional</code> nào <strong>không</strong> có transaction dù annotation đặt đúng chỗ? Kể ít nhất hai ca</td>
+</tr>
+<tr>
+<td>3</td>
+<td><a href="#doc-core">Spring Boot Core</a></td>
+<td>File <code>application.properties</code> để cạnh jar có thắng file profile trong jar không? <code>timeout=30</code> cho kiểu <code>Duration</code> là bao lâu?</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Chặng 2: web và bảo mật.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Bài</th>
+<th>Tự kiểm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4</td>
+<td><a href="#doc-web">Spring Boot Web</a></td>
+<td>Thêm <code>@Validated</code> lên controller thì tham số sai trả 400 hay 500? Bật virtual thread thì <code>threads.max=4</code> còn tác dụng không?</td>
+</tr>
+<tr>
+<td>5</td>
+<td><a href="#doc-spring-security">Spring Security</a></td>
+<td>Vì sao POST thiếu CSRF token lại trả 401, và quy tắc <code>permitAll</code> viết sau quy tắc rộng hơn thì sao?</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Chặng 3: dữ liệu, message và việc nền.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Bài</th>
+<th>Tự kiểm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6</td>
+<td><a href="#doc-data">Spring Boot Data</a></td>
+<td>Method con ném exception, method cha bắt lại rồi chạy tiếp: dữ liệu nào còn? Pool tối thiểu bao nhiêu để REQUIRES_NEW không treo?</td>
+</tr>
+<tr>
+<td>7</td>
+<td><a href="#doc-messaging">Spring Boot Messaging</a></td>
+<td><code>send()</code> có thể thất bại theo ba đường nào? Vì sao outbox vẫn có thể gửi một sự kiện hai lần?</td>
+</tr>
+<tr>
+<td>8</td>
+<td><a href="#doc-scheduling">Scheduling &amp; Async</a></td>
+<td>Vì sao tăng <code>max-size</code> không làm <code>@Async</code> dùng thêm thread? Job Batch chạy lại sau khi pod khởi động lại có làm tiếp không?</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Chặng 4: kiểm thử, vận hành và hệ phân tán.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Bài</th>
+<th>Tự kiểm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>9</td>
+<td><a href="#doc-testing">Spring Boot Testing</a></td>
+<td>Bộ test 15 lớp dựng bao nhiêu context? Test <code>@Transactional</code> gọi cổng thật có rollback không?</td>
+</tr>
+<tr>
+<td>10</td>
+<td><a href="#doc-production">Spring Boot Production</a></td>
+<td>Liveness có nên kiểm database không? Vì sao CDS không giúp gì khi chạy fat jar?</td>
+</tr>
+<tr>
+<td>11</td>
+<td><a href="#doc-spring-cloud">Spring Cloud</a></td>
+<td>Bean nào <strong>không</strong> nhận giá trị mới sau <code>/actuator/refresh</code>? Instance đã dừng có còn nhận request từ LoadBalancer không?</td>
+</tr>
+<tr>
+<td>12</td>
+<td><a href="#doc-reasoning-cases">Tình huống suy luận</a></td>
+<td>Tự giải bốn tình huống A–D trước khi mở phần đối chiếu, đạt các tiêu chí tự đánh giá</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-ma-tran-kien-thuc">2. Ma trận kiến thức</h2>
+<p>Theo <span class="ext" title="Có trong repository: docs/learning_framework.md">khung chung</span>, mỗi topic phải trả lời 16 câu hỏi I01–I16. Trạng thái theo bốn mức của khung; "đã chạy" là phép kiểm tra lab có kết quả lưu trong <code>artifacts/runs</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Mục</th>
+<th>Bài chịu trách nhiệm</th>
+<th>Bằng chứng</th>
+<th>Trạng thái</th>
+<th>Khoảng trống còn lại</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>I01 bài toán và ranh giới</td>
+<td><a href="#doc-spring-core--1-van-e-ma-container-giai-quyet">Spring Core §1</a>, <a href="#doc-scheduling--1-nam-cong-cu-nam-cau-hoi-khac-nhau">Scheduling §1</a>, <a href="#doc-spring-cloud--9-spring-cloud-kubernetes-hay-service-mesh">Spring Cloud §9</a></td>
+<td>Bảng chọn công cụ trong từng bài</td>
+<td>Có bài + phép kiểm tra (đã chạy: B15, B21)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I02 mô hình và thuật ngữ</td>
+<td><a href="#doc-glossary">Glossary</a></td>
+<td>Mỗi thuật ngữ có link tới mục giải thích</td>
+<td>Có bài + phép kiểm tra</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I03 kiến trúc và trách nhiệm</td>
+<td><a href="#doc-spring-core--2-container-khoi-ong-qua-nhung-buoc-nao">Spring Core §2</a>, <a href="#doc-spring-security--2-kien-truc-mot-chuoi-filter-ung-truoc-spring-mvc">Security §2</a>, <a href="#doc-data--1-data-layer-gom-nhung-manh-nao">Data §1</a></td>
+<td>Lab B1 (thứ tự vòng đời), B10 (16 filter)</td>
+<td>Có bài + phép kiểm tra (đã chạy: B1, B10)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I04 cấu trúc dữ liệu và biểu diễn</td>
+<td><a href="#doc-core--4-oc-cau-hinh-vao-code">Boot Core §4</a>, <a href="#doc-production--4-metrics-voi-micrometer-va-prometheus">Production §4</a></td>
+<td>Lab B7 (binding), B18 (chuỗi metric theo tag)</td>
+<td>Có bài + phép kiểm tra (đã chạy: B7, B18)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I05 đường đi của một yêu cầu</td>
+<td><a href="#doc-web--1-mot-request-i-qua-nhung-au">Web §1</a>, <a href="#doc-messaging--3-kafkatemplatesend-ba-cach-that-bai">Messaging §3</a></td>
+<td>Lab B9 (thứ tự filter, interceptor, advice), B14</td>
+<td>Có bài + phép kiểm tra (đã chạy: B9, B14)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I06 thuật toán và quyết định</td>
+<td><a href="#doc-core--2-auto-configuration-tu-classpath-en-bean">Boot Core §2</a>, <a href="#doc-spring-core--5-spring-chon-bean-nao-e-tiem">Spring Core §5</a>, <a href="#doc-spring-security--5-phan-quyen-theo-url-quy-tac-au-tien-khop-se-thang">Security §5</a></td>
+<td>Lab B6 (condition report), B8, B10 (quy tắc đầu tiên khớp)</td>
+<td>Có bài + phép kiểm tra (đã chạy: B6, B8, B10)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I07 vòng đời và công việc nền</td>
+<td><a href="#doc-spring-core--3-vong-oi-mot-bean-theo-ung-thu-tu-o-uoc">Spring Core §3</a>, <a href="#doc-scheduling">Scheduling</a>, <a href="#doc-production--6-graceful-shutdown-deploy-khong-mat-request">Production §6</a></td>
+<td>Lab B1, B15, B16, B19</td>
+<td>Có bài + phép kiểm tra (đã chạy: B1, B15, B16, B19)</td>
+<td>Quartz và misfire chỉ theo tài liệu, chưa chạy</td>
+</tr>
+<tr>
+<td>I08 đồng thời và tính đúng</td>
+<td><a href="#doc-data--4-quy-tac-rollback">Data §4–§5</a>, <a href="#doc-messaging--43-retry-lap-lai-tac-dung-phu-a-commit">Messaging §4.3</a>, <a href="#doc-scheduling--5-nhieu-instance-moi-instance-eu-chay-job">Scheduling §5</a></td>
+<td>Lab B11, B14 (idempotency), B15 (ShedLock)</td>
+<td>Có bài + phép kiểm tra (đã chạy: B11, B14, B15)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I09 phân tán và giao tiếp</td>
+<td><a href="#doc-messaging--6-ghi-database-roi-gui-message-dual-write">Messaging §6–§9</a>, <a href="#doc-spring-cloud--4-tim-service-va-can-bang-tai-phia-client">Spring Cloud §4</a></td>
+<td>Lab B14 (dual write, outbox), B21 (LoadBalancer)</td>
+<td>Một phần</td>
+<td>Chưa chạy: Kafka Streams, <code>@RetryableTopic</code>, Config Server, Eureka, Gateway, saga; LoadBalancer chỉ đo với danh sách tĩnh</td>
+</tr>
+<tr>
+<td>I10 tài nguyên và hiệu năng</td>
+<td><a href="#doc-web--2-thread-pool-cua-tomcat-bao-nhieu-request-chay-cung-luc">Web §2</a>, <a href="#doc-data--2-pool-ket-noi-hikaricp">Data §2</a>, <a href="#doc-scheduling--3-async-executor-khong-bao-gio-lon-them">Scheduling §3</a>, <a href="#doc-production--8-khoi-ong-nhanh-hon-cds-aot-cache-native-image">Production §8</a></td>
+<td>Lab B9, B11, B13, B15, B20</td>
+<td>Có bài + phép kiểm tra (đã chạy: B9, B11, B13, B15, B20)</td>
+<td>AOT cache (Java 25+) chưa đo</td>
+</tr>
+<tr>
+<td>I11 lỗi và khôi phục</td>
+<td><a href="#doc-data--4-quy-tac-rollback">Data §4</a>, <a href="#doc-scheduling--73-restart-sau-loi-jdbc-va-trong-bo-nho">Scheduling §7.3</a>, <a href="#doc-production--6-graceful-shutdown-deploy-khong-mat-request">Production §6</a></td>
+<td>Lab B11, B16 (restart Batch), B19</td>
+<td>Có bài + phép kiểm tra (đã chạy: B11, B16, B19)</td>
+<td>Spring Batch skip/retry/partition chỉ theo tài liệu</td>
+</tr>
+<tr>
+<td>I12 bảo mật và cách ly</td>
+<td><a href="#doc-spring-security">Spring Security</a>, <a href="#doc-production--2-actuator-spring-boot-mo-san-nhung-gi">Production §2</a></td>
+<td>Lab B10, B18 (che giá trị <code>env</code>)</td>
+<td>Có bài + phép kiểm tra (đã chạy: B10, B18)</td>
+<td>JWT/resource server và OAuth2 chưa chạy</td>
+</tr>
+<tr>
+<td>I13 quan sát và chẩn đoán</td>
+<td><a href="#doc-core--24-hoi-spring-boot-vi-sao">Boot Core §2.4</a>, <a href="#doc-production--3-health-liveness-khac-readiness">Production §3–§5</a>, bảng chẩn đoán cuối mỗi bài</td>
+<td>Lab B6, B18</td>
+<td>Một phần</td>
+<td>Export trace (OTLP, Zipkin) chưa chạy trong lab của topic; dựa vào lab J44 của topic Java</td>
+</tr>
+<tr>
+<td>I14 phiên bản và triển khai</td>
+<td>Khung "Boot 2.7 / 3.x khác gì" trong mỗi bài, <a href="#doc-spring-cloud--2-release-train-phai-khop-spring-boot">Spring Cloud §2</a>, <a href="#doc-production--7-ong-goi-jar-co-layer-va-anh-container">Production §7</a></td>
+<td>Lab B20 (layer, CDS); đối chiếu mã nguồn Spring 5.3 và 6.1 ở <a href="#doc-scheduling--4-tat-ung-dung-khi-job-ang-chay">Scheduling §4</a></td>
+<td>Có bài + phép kiểm tra (đã chạy: B20; đối chiếu mã nguồn ở tag)</td>
+<td>Chưa có Kubernetes thật: probe, <code>preStop</code> và cửa sổ gỡ endpoint mới suy luận từ tài liệu</td>
+</tr>
+<tr>
+<td>I15 tích hợp và đánh đổi</td>
+<td>Bảng "Vì sao thiết kế như vậy" trong mỗi bài, <a href="#doc-testing--7-h2-hay-database-that-testcontainers">Testing §7</a></td>
+<td>Lab B17 (H2 so với SQL Server)</td>
+<td>Có bài + phép kiểm tra (đã chạy: B17)</td>
+<td>WireMock chưa chạy</td>
+</tr>
+<tr>
+<td>I16 thực nghiệm và đọc mã nguồn</td>
+<td>Lab B1–B21 trong <span class="ext" title="Có trong repository: docs/springboot/labs/run_lab.py">run_lab.py</span>, trích dẫn mã nguồn ở tag đã ghim trong từng bài</td>
+<td>Mục 4 dưới đây</td>
+<td>Có bài + phép kiểm tra (đã chạy: B1–B21)</td>
+<td>B17 cần <code>--allow-docker-socket</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-trang-thai-tung-bai">3. Trạng thái từng bài</h2>
+<table>
+<thead>
+<tr>
+<th>Bài</th>
+<th>Trạng thái</th>
+<th>Lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#doc-spring-core">Spring Core</a></td>
+<td>Đã viết lại (đợt S1), chuyển từ <code>java/spring</code></td>
+<td>B1, B4, B5, B8</td>
+</tr>
+<tr>
+<td><a href="#doc-spring-aop">Spring AOP</a></td>
+<td>Đã viết lại (đợt S1), chuyển từ <code>java/spring</code></td>
+<td>B2, B3</td>
+</tr>
+<tr>
+<td><a href="#doc-core">Spring Boot Core</a></td>
+<td>Đã viết lại (đợt S1), gộp <code>java/spring/spring_boot</code></td>
+<td>B6, B7</td>
+</tr>
+<tr>
+<td><a href="#doc-web">Spring Boot Web</a></td>
+<td>Đã viết lại (đợt S2)</td>
+<td>B9</td>
+</tr>
+<tr>
+<td><a href="#doc-spring-security">Spring Security</a></td>
+<td>Đã viết lại (đợt S2), chuyển từ <code>java/spring</code></td>
+<td>B10</td>
+</tr>
+<tr>
+<td><a href="#doc-data">Spring Boot Data</a></td>
+<td>Đã viết lại (đợt S2), gộp transaction và cache từ <code>java/spring</code></td>
+<td>B11, B12, B13</td>
+</tr>
+<tr>
+<td><a href="#doc-messaging">Spring Boot Messaging</a></td>
+<td>Đã viết lại (đợt S3)</td>
+<td>B14</td>
+</tr>
+<tr>
+<td><a href="#doc-scheduling">Scheduling &amp; Async</a></td>
+<td>Đã viết lại (đợt S3), gộp <code>@Async</code> và scheduling từ <code>java/spring</code></td>
+<td>B15, B16</td>
+</tr>
+<tr>
+<td><a href="#doc-testing">Spring Boot Testing</a></td>
+<td>Đã viết lại (đợt S3)</td>
+<td>B17</td>
+</tr>
+<tr>
+<td><a href="#doc-production">Spring Boot Production</a></td>
+<td>Đã viết lại (đợt S4)</td>
+<td>B18, B19, B20</td>
+</tr>
+<tr>
+<td><a href="#doc-spring-cloud">Spring Cloud</a></td>
+<td>Đã viết lại (đợt S4), chuyển từ <code>java/spring</code></td>
+<td>B21</td>
+</tr>
+<tr>
+<td><a href="#doc-reasoning-cases">Tình huống suy luận</a></td>
+<td>Mới</td>
+<td>(dẫn chiếu B1–B21)</td>
+</tr>
+<tr>
+<td><a href="#doc-glossary">Glossary</a></td>
+<td>Viết lại theo các bài trên</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Mọi bài giữ <code>review_status: in_review</code> cho tới khi review độc lập chấp nhận.</p>
+<p><span id="quick-reference-spring-boot-versions"></span></p>
+<p><strong>Phiên bản tham chiếu</strong> (theo trang System requirements của từng bản Spring Boot):</p>
+<table>
+<thead>
+<tr>
+<th>Spring Boot</th>
+<th>Spring Framework</th>
+<th>Java</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2.7.x</td>
+<td>5.3.x</td>
+<td>8+</td>
+<td><code>javax.*</code>; hết hỗ trợ mã nguồn mở</td>
+</tr>
+<tr>
+<td>3.5.x</td>
+<td>6.2.x</td>
+<td>17–25</td>
+<td><code>jakarta.*</code>; nhánh cuối của Boot 3</td>
+</tr>
+<tr>
+<td>4.0.x, 4.1.x</td>
+<td>7.0.x</td>
+<td>17–27</td>
+<td>Module và starter tách nhỏ, Jackson 3, JUnit 6</td>
+</tr>
+<tr>
+<td><strong>4.2.x</strong></td>
+<td><strong>7.1.x</strong></td>
+<td><strong>17–27</strong></td>
+<td>Bản ghim của topic (4.2.1, Java 21); Spring Cloud 2026.0.x</td>
+</tr>
+</tbody>
+</table>
+<p><span id="dependency-map"></span>
+<span id="spring-boot-3x"></span>
+<span id="spring-boot-4x"></span></p>
+<p><strong>Starter đổi tên ở Boot 4</strong> (gặp trong các bài): <code>spring-boot-starter-web</code> thành <code>spring-boot-starter-webmvc</code>; <code>RestClient</code> có <code>spring-boot-starter-restclient</code>; test tách theo công nghệ (<code>spring-boot-starter-webmvc-test</code>, <code>...-data-jpa-test</code>); batch tách <code>spring-boot-starter-batch</code> (kho metadata trong bộ nhớ) và <code>spring-boot-starter-batch-jdbc</code>; Kafka có <code>spring-boot-starter-kafka</code>. Mỗi bài liệt kê thay đổi riêng của nó trong khung "Boot 2.7 / 3.x khác gì".</p>
+<h2 id="4-lab-va-so-o">4. Lab và số đo</h2>
+<table>
+<thead>
+<tr>
+<th>Project</th>
+<th>Thí nghiệm</th>
+<th>Lần chạy</th>
+<th>Điểm chính</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>labs/bootapp</code></td>
+<td>B1 vòng đời bean, B2 proxy, B3 self-invocation, B4 vòng phụ thuộc, B5 scope, B6 auto-configuration, B7 cấu hình ngoài, B8 chọn bean</td>
+<td><code>t12-lab-2026-12-28-r4</code> (r1–r3 giữ lại: giá trị kiểm đặt ở tầng thấp nhất, kiểm tra viết theo dự đoán sai, in nhầm điều kiện)</td>
+<td><code>BeanPostProcessor</code> tự viết chạy trước <code>@PostConstruct</code>; method <code>final</code> chạy trên proxy với field <code>null</code>; file cạnh jar thắng file profile trong jar</td>
+</tr>
+<tr>
+<td><code>labs/webapp</code></td>
+<td>B9 web, B10 Security, B11 transaction, B12 cache, B13 open-in-view</td>
+<td><code>t12-lab-2026-12-28-r5</code></td>
+<td><code>@Validated</code> biến 400 thành 500; CSRF thiếu ra 401; REQUIRES_NEW treo pool 2; cache mặc định không giới hạn</td>
+</tr>
+<tr>
+<td><code>labs/asyncapp</code></td>
+<td>B14 Kafka, B15 scheduling/<code>@Async</code>/ShedLock, B16 Spring Batch</td>
+<td><code>t12-lab-2026-12-29-r6</code> (B14, B16), <code>r7</code> (B15; r6 giữ lại, runner cắt mất cuối dòng cron)</td>
+<td>Dual write gửi message cho transaction đã rollback; scheduler 1 thread; <code>max-size</code> một mình không có tác dụng; kho Batch trong bộ nhớ ghi trùng khi restart</td>
+</tr>
+<tr>
+<td><code>labs/testapp</code></td>
+<td>B17 test bằng Maven Surefire, Testcontainers SQL Server</td>
+<td><code>t12-lab-2026-12-29-r6</code></td>
+<td>6 context cho 15 lớp test; <code>RANDOM_PORT</code> không rollback; SQL Server và H2 trả lời khác nhau</td>
+</tr>
+<tr>
+<td><code>labs/prodapp</code></td>
+<td>B18 Actuator, B19 graceful shutdown, B20 layer và CDS</td>
+<td><code>t12-lab-2026-12-29-r8</code></td>
+<td>Liveness/readiness không chứa kiểm tra ngoài; <code>env</code> che mọi giá trị; CDS 1722 → 1022 ms với jar giải nén</td>
+</tr>
+<tr>
+<td><code>labs/cloudapp</code></td>
+<td>B21 Spring Cloud 2026.0.1</td>
+<td><code>t12-lab-2026-12-29-r8</code></td>
+<td>Record <code>@ConfigurationProperties</code> không nhận giá trị mới sau refresh; instance đã dừng vẫn nhận request</td>
+</tr>
+<tr>
+<td><code>bootapp</code>, <code>asyncapp</code>, <code>prodapp</code></td>
+<td>B8 thêm ca <code>@Priority</code>/<code>@Fallback</code>, B15 thêm ca virtual thread, B19 ghi thời điểm request kết thúc (sau review r1)</td>
+<td><code>t12-lab-2026-12-29-r9</code>; B8 thêm ca <code>@Fallback</code> trùng tên tham số ở <code>r10</code></td>
+<td>Tên tham số thắng <code>@Priority</code>, nhưng với hai ứng viên bean <code>@Fallback</code> thua dù trùng tên; virtual thread làm <code>fixedRate</code> chạy chồng 11 lần còn <code>fixedDelay</code> vẫn chặn job khác; pha shutdown 1 giây cắt request ở mốc 1002 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Mỗi lần chạy lưu ở <code>artifacts/runs/&lt;run-id&gt;/result.json</code> (đường dẫn máy đã được thay bằng <code>&lt;repo&gt;</code>); worklog từng đợt ở <code>artifacts/worklogs/T12_springboot/</code> (<code>batch_s1_claims.json</code> tới <code>batch_s4_claims.json</code>, <code>legacy_anchors.json</code>). B17 mount socket Docker vào container build để Testcontainers chạy SQL Server, chỉ chạy trên máy chấp nhận điều đó.</p>
+<h2 id="5-ho-so-nghiem-thu">5. Hồ sơ nghiệm thu</h2>
+<ul>
+<li><strong>Đợt S1 (2026-12-28, <code>7419877</code>):</strong> Spring Core, Spring AOP, Spring Boot Core; lab B1–B8.</li>
+<li><strong>Đợt S2 (2026-12-28, <code>a53885f</code>):</strong> Web, Security, Data; lab B9–B13.</li>
+<li><strong>Đợt S3 (2026-12-29, <code>3fdbd23</code>):</strong> Messaging, Scheduling &amp; Async, Testing; lab B14–B17.</li>
+<li><strong>Đợt S4 (2026-12-29, <code>b5cdff2</code>):</strong> Production, Spring Cloud; lab B18–B21. Mọi file <code>java/spring/*</code> là trang chuyển hướng.</li>
+<li>Anchor cũ của mọi bài trong topic và của <code>java/spring/*</code> được giữ (<code>artifacts/worklogs/T12_springboot/legacy_anchors.json</code>, 506 id).</li>
+<li><strong>Review độc lập r1 (2026-12-29, <code>artifacts/reviews/T12_springboot/2026-12-29-r1/</code>):</strong> <code>changes_requested</code> với 2 P1 (thứ tự chọn ứng viên đổi từ Spring 6.2: tên tham số trước <code>@Priority</code>; scheduler cho virtual thread làm <code>fixedRate</code> chạy chồng chính nó và không chữa được <code>fixedDelay</code>) và 6 P2 (phiên bản trong khung Boot 2.7/3.x của Security và Cloud, kết luận B19 vượt số đo, ba câu vượt lần chạy đã lưu, phép phân biệt ở tình huống A và giả thuyết thiếu ở tình huống C, cổng management và B17 chạy mặc định, ma trận thiếu cột trạng thái). Đã sửa: thêm ca vào B8, B15, B19 và chạy lại (r9); B17 giờ cần <code>--allow-docker-socket</code>. <strong>Kiểm lại lần 1:</strong> 7/8 đã sửa; F-01 còn một phần (vị trí của <code>@Fallback</code>) và một P2 mới (khung Security ghi Security 6.0 đã gỡ <code>authorizeRequests</code>). <strong>Kiểm lại lần 2:</strong> cả hai đã sửa (B8 thêm ca <code>@Fallback</code> trùng tên tham số, lần chạy r10), kết luận <strong><code>accepted_docs</code></strong>; P2 không chặn (câu về <code>@Fallback</code> chỉ đúng với hai ứng viên) đã sửa trước khi commit.</li>
+<li>Topic ở mức <code>accepted_docs</code>, chưa phải <code>accepted</code>. Phần chưa chạy runtime, ghi rõ trong từng bài: Kubernetes thật (probe, <code>preStop</code>), export trace, AOT cache trên Java 25, Config Server/Eureka/Gateway, Kafka Streams, <code>@RetryableTopic</code>, Quartz, Spring Batch skip/retry/partition, WireMock.</li>
+</ul>
+<hr />

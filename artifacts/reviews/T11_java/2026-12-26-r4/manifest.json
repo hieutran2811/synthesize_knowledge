@@ -1,0 +1,484 @@
+{
+  "review": "T11_java wave C r4",
+  "baseline_commit": "6eda632f67117f591e48bb48a7dace896ebf5cbc",
+  "head_commit": "7353687a8c901f87ac16147676960efb820220fb",
+  "scope": "Java wave C: 26 rewritten docs (oop x6, core/enums, nested_classes, reflection_annotations, serialization, json_jackson, bean_validation, modern/java_modules, graalvm_native, build/build_tools, core/networking_http, grpc_protobuf, messaging, observability, reactive, patterns x6), roadmap stage 3 and matrix, glossary (104 new reviewed terms), java_knowledge topic map, the T11 backlog row, labs J29-J50 (run_lab.py, lab programs under docs/java/labs/, Maven projects dataapp/ and c3app/, fixtures), tests, lab runs r18-r30, worklogs, and the rebuilt Java course bundle (glossary, knowledge, roadmap pages)",
+  "files": [
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r18/result.json",
+      "sha256": "72330593e9927cfb443b83777ebbcfff545529a23dfb90812617aea27b83b74d"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r19/result.json",
+      "sha256": "333698906ec954b37bae6abcd0812dd164fda5b5cd3c7233e16c5fcb1e84a506"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r20/result.json",
+      "sha256": "67f0d7281eddaf143dc0695e2da403049479d21b58bdbe20409cdaf747b87d7f"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r21/result.json",
+      "sha256": "02f24d5e18e01b694ac46597e259d04dc8e36eec86de6811f1a6d912c7ee69ce"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r22/result.json",
+      "sha256": "90081850569c3f1bd05cc42a630197e9dd9fdb0635af438e586ea93a7e1616dc"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r23/result.json",
+      "sha256": "b25324e94bdde9431f5005b5aa2f9356f4dc9cef2b15525cf83e6d9b06889ab4"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r24/result.json",
+      "sha256": "cf1263a64ad1f811046970faca62a3237fdd9deb19d44839fa82bf9fa879e7b1"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r25/result.json",
+      "sha256": "a3c9907a4ff51a39834efd195f6af3f2f402e44032537b880b9ddbf2f94854a7"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r26/result.json",
+      "sha256": "21ac6e977999de8014217fb0fb77ebf1e7bb38f89c95199af2af0db5e63e4ea8"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r27/result.json",
+      "sha256": "38dc5d9435e224fb9449a3450fac5969cc77536cac9df4f0854de04568e8ad59"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r28/result.json",
+      "sha256": "85d6a70940b12118a98d7f57cb1ec0c1a69f81b99139ebfd8aaa00542b3ab886"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r29/result.json",
+      "sha256": "2ca7bce18194fc61b480fc9f74572e6f19627d4abee741e30d8c03bff0643b0d"
+    },
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-26-r30/result.json",
+      "sha256": "ab71ab6f5da8fd8abc2920f18d55aabf003b2edf9717c73f2dc51695e44e53b1"
+    },
+    {
+      "path": "artifacts/worklogs/T11_java/legacy_anchors_waveC.json",
+      "sha256": "d465475a1dc49c1804689d1ed71461f6bfe089a8227dd2355b03f0f20734fdd3"
+    },
+    {
+      "path": "artifacts/worklogs/T11_java/waveC_batch1_claims.json",
+      "sha256": "e1bc7b34cd939698856dd4eabd8aabf3b462959948468a1d6ab2f0db94b428d2"
+    },
+    {
+      "path": "artifacts/worklogs/T11_java/waveC_batch2_claims.json",
+      "sha256": "f16f1c07b1efe71d8740fd13b26f6dea95bc513acd3f4435c107c6519225a3cc"
+    },
+    {
+      "path": "artifacts/worklogs/T11_java/waveC_batch3_claims.json",
+      "sha256": "06448486c8da620883534e62b75f8f302139e0b47d1f25500d53c84d07a956a3"
+    },
+    {
+      "path": "artifacts/worklogs/T11_java/waveC_batch4_claims.json",
+      "sha256": "5e07aae18b816d79c01a786ddc675e559db926e8b456239cd1894509ef2d2f8d"
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "cf5b849e41901b1a794adf50caecd0da0f663665800bc2b6c9e193949175cfb0"
+    },
+    {
+      "path": "docs/java/build/build_tools.md",
+      "sha256": "9130df51e97150dd6f16bff24c42120fdbb17a19c9c22254cdabad80ef879bde"
+    },
+    {
+      "path": "docs/java/core/bean_validation.md",
+      "sha256": "b0eec03f9607bda6246070fbf93e0af22e3fe49dd44b6ac6d9a63f861f71c367"
+    },
+    {
+      "path": "docs/java/core/enums.md",
+      "sha256": "74b50637215d4568bfe36cd26b3a6ee8eb440fa0880d6e0138cf26c0e15d4b8d"
+    },
+    {
+      "path": "docs/java/core/grpc_protobuf.md",
+      "sha256": "d01071b8b516224a85ed2a5820117b7c1fdcf4e3526707bc98aedbb8c67a1be1"
+    },
+    {
+      "path": "docs/java/core/json_jackson.md",
+      "sha256": "41bcd30b7de29a68a7b153a73446ae90bccaf8fc2250472bdd373d64ddebdc28"
+    },
+    {
+      "path": "docs/java/core/messaging.md",
+      "sha256": "1486701ec526a9133818c1fef9b77f90a32d743416684cecb82dce27c4cdf9d3"
+    },
+    {
+      "path": "docs/java/core/nested_classes.md",
+      "sha256": "5cda121320c6e8a5e6f2c01d90c8d1142956002fe9d12536976c72708d4f8362"
+    },
+    {
+      "path": "docs/java/core/networking_http.md",
+      "sha256": "bf3bb4b67a3e867b4f7dc0915f11ff040d77cd0da13eeb568330b96c00106cd1"
+    },
+    {
+      "path": "docs/java/core/observability.md",
+      "sha256": "cfc914470fb8f994c1b6354adeba8ab6b060a086f9e630dcbc8d550b1efdb009"
+    },
+    {
+      "path": "docs/java/core/reactive.md",
+      "sha256": "c4f7149c12946e1196c79ebd385b2a32ed4043546d9374c0b5bdfea2dd65df72"
+    },
+    {
+      "path": "docs/java/core/reflection_annotations.md",
+      "sha256": "67646a5169d526b02e95fcc57dfe9132a9cb823d1b04abdb55bd947ea7d2ffd4"
+    },
+    {
+      "path": "docs/java/core/serialization.md",
+      "sha256": "a860d7ada91e77dd5ca9c9dbd8743f2a058ef66482fe9d6f6e59c25b4b5744b2"
+    },
+    {
+      "path": "docs/java/glossary.md",
+      "sha256": "c28aabceb161775f6f1cd3a197a16f5859f53a025f767b270b80bbf3c12494bf"
+    },
+    {
+      "path": "docs/java/java_knowledge.md",
+      "sha256": "cd60ed94df72a072ee19fc7fa07f63b7872c3e1803c667ba4f394335d720953a"
+    },
+    {
+      "path": "docs/java/labs/c3app/pom.xml",
+      "sha256": "c0504fc78e9a083ec0adb8c9a96e75e1035dcd44e1a9b54b95fe635d69f649cd"
+    },
+    {
+      "path": "docs/java/labs/c3app/src/main/java/lab/GrpcLab.java",
+      "sha256": "5e7046133f504e0fc80ccc10f9264b3a48675988e9813d084c797a320eff3115"
+    },
+    {
+      "path": "docs/java/labs/c3app/src/main/java/lab/MqLab.java",
+      "sha256": "93ff8c672d29fde1df9a611b15f0abe614d2c6c5fbe9016dd7a1d163c0c09708"
+    },
+    {
+      "path": "docs/java/labs/c3app/src/main/java/lab/ObsLab.java",
+      "sha256": "71be79ad275d4df002a7817561ee4f625098f139f65eeb1953987455f8d23524"
+    },
+    {
+      "path": "docs/java/labs/c3app/src/main/java/lab/PatternsLab.java",
+      "sha256": "938cecb8cc53f0fc073d7a28dc7f3ca245a9b49f6221be315311ba55792b0b3c"
+    },
+    {
+      "path": "docs/java/labs/c3app/src/main/java/lab/ReactiveLab.java",
+      "sha256": "3f4352cff635b65ea752d996e95ed444806e96ac598e79954cf4652bf1823614"
+    },
+    {
+      "path": "docs/java/labs/c3app/src/main/proto/order.proto",
+      "sha256": "a527d3b07267536ee1c9716e35e1ac532d25d12785b727ff8e1e109ae4683139"
+    },
+    {
+      "path": "docs/java/labs/compile_fail/DefaultDiamond.java",
+      "sha256": "7e1d6da6e345d7a1e1dde314b52ec94a5271e7cd74b350fabade8ad0a24ef0a5"
+    },
+    {
+      "path": "docs/java/labs/compile_fail/OverrideTypo.java",
+      "sha256": "c969c90165b716b8bc8ace29a93c7329fb1d0b3b655a60693b6bb6a7f42479bf"
+    },
+    {
+      "path": "docs/java/labs/compile_fail/WeakerAccess.java",
+      "sha256": "53331482b8f2724a9a2dc9bb8b24595d791557177d4f148c0e0a50f8e342b5a1"
+    },
+    {
+      "path": "docs/java/labs/dataapp/pom.xml",
+      "sha256": "b96b583a97c6c5a925b213c968f1c8407bc74088660d3fb3a756be8c1c2c3fe6"
+    },
+    {
+      "path": "docs/java/labs/dataapp/src/main/java/lab/JsonLab.java",
+      "sha256": "d338556f0ca0d68f5ec9b1cee69013f33bd3b9ddc8482c4da5d6d6a5a32c4eb0"
+    },
+    {
+      "path": "docs/java/labs/dataapp/src/main/java/lab/ValidationLab.java",
+      "sha256": "4c58e1f0ce718f2bab8dd03011cd6f6bc52a925232b5fd46fc2fe1678f7bca91"
+    },
+    {
+      "path": "docs/java/labs/enum_evolution/app/App.java",
+      "sha256": "830b9b04c1f0486c27cc253ae86860d25eebf5d727e2ca40f16e3ebc5b7a5632"
+    },
+    {
+      "path": "docs/java/labs/enum_evolution/v1/Status.java",
+      "sha256": "df6513f475e069c9152a34ae9e0d4064663c104185cfb223a945a0d00e48b24a"
+    },
+    {
+      "path": "docs/java/labs/enum_evolution/v2/Status.java",
+      "sha256": "392f5a61e64d8528fcd4931ea16c508a5c5456961e6675b9962ddaeaea745e90"
+    },
+    {
+      "path": "docs/java/labs/iface_evolution/app/App.java",
+      "sha256": "c45258e0ebeab45341489409ba478dcd8bb1d3e58c77567e2a9b4f40f0b186c1"
+    },
+    {
+      "path": "docs/java/labs/iface_evolution/impl/OldPlugin.java",
+      "sha256": "7832560a23ca20facdb9623e62e76e821723d69499b210c4574085e78f84e8f7"
+    },
+    {
+      "path": "docs/java/labs/iface_evolution/v1/Plugin.java",
+      "sha256": "4630ae78cfed393ee0d8fdc3d895680a5e53ccd72527d87d787bb342b19a28cd"
+    },
+    {
+      "path": "docs/java/labs/iface_evolution/v2/Plugin.java",
+      "sha256": "a315b4386ca7b73d6356dd9c8425101d0930a86af8df33aa82434b39ea9651d1"
+    },
+    {
+      "path": "docs/java/labs/java/AntiLab.java",
+      "sha256": "0abfbdc789683f79af9dccd1c0917e9e38d168bb70ff6ba43982cfbeb16eeb31"
+    },
+    {
+      "path": "docs/java/labs/java/BehavioralLab.java",
+      "sha256": "084c652751330a23b5bb89f92d66fc58160e3fbaad4c3ff62d51f60597cabd47"
+    },
+    {
+      "path": "docs/java/labs/java/CreationalLab.java",
+      "sha256": "2960fa4561be5272bcb1a1af04d619c4bb6c694f96e0926204a53aa89a925607"
+    },
+    {
+      "path": "docs/java/labs/java/DispatchLab.java",
+      "sha256": "a2a368aca618c1304624b70ff8514a36cf6c425bfbe708cb4aa62d94e1376549"
+    },
+    {
+      "path": "docs/java/labs/java/EncapLab.java",
+      "sha256": "82708fda4a4b732d7ed58b2260447f7fcac7a31fed8b4c14882673ffb884e35d"
+    },
+    {
+      "path": "docs/java/labs/java/EnumLab.java",
+      "sha256": "5e11f502ab9b49a979f740ca8bdaf7d41a8ba285aaa20b0bbdc8a0a77505bbc3"
+    },
+    {
+      "path": "docs/java/labs/java/HttpLab.java",
+      "sha256": "c427ec3c13d58d88de590856694b26f8f4b48b9091dc618a73894f9fdfe80a18"
+    },
+    {
+      "path": "docs/java/labs/java/InheritLab.java",
+      "sha256": "c2c10d5ca53a2e145455a1469615c0feefbbfd38fa77f12d720b92396daaa8c0"
+    },
+    {
+      "path": "docs/java/labs/java/ReflectLab.java",
+      "sha256": "0a07e58eaf02f4c62a5c9ebecc37be018a31e7bbf4703c3a5286402d9b03e48c"
+    },
+    {
+      "path": "docs/java/labs/java/SerialLab.java",
+      "sha256": "36525cf10ec3de9c5f000dd7fa10ca904207188c887615433ee0bcbc03bf2f29"
+    },
+    {
+      "path": "docs/java/labs/java/StructuralLab.java",
+      "sha256": "52589b7a79e3122d16fab91be1f44846f67269b81c6567303e8bd928f5791757"
+    },
+    {
+      "path": "docs/java/labs/java11/InnerLeakLab.java",
+      "sha256": "b49f4d8c6cb346492b8211eedb4bd0d3fb98a31548af5203f3cb905b74834943"
+    },
+    {
+      "path": "docs/java/labs/java11/JdkReflectLab.java",
+      "sha256": "a8ffe4b8e567f3c8fbfa33c926b094bf393a7398bacb96d7ac1d24437900eb8b"
+    },
+    {
+      "path": "docs/java/labs/mediation/app/pom.xml",
+      "sha256": "b4378dfc502871c20c5cdba8e0d6f77bffe909226c850a541962fa2037598adb"
+    },
+    {
+      "path": "docs/java/labs/mediation/app/src/main/java/lab/app/App.java",
+      "sha256": "77c20178077caacbe21107dcbea5b0107d8a8a939022d863eb909e22ea3a7c99"
+    },
+    {
+      "path": "docs/java/labs/mediation/lib-a/pom.xml",
+      "sha256": "217d5d030269bf40fad9a6f27f8a49b3e13c12a06b1bc12ecd88de97258b7680"
+    },
+    {
+      "path": "docs/java/labs/mediation/lib-a/src/main/java/lab/liba/LibA.java",
+      "sha256": "444d477c18db0d5abe0cf825a5329fcd65a139ad8c23f12a88d1804cef507df6"
+    },
+    {
+      "path": "docs/java/labs/mediation/util-1.0/pom.xml",
+      "sha256": "a3abb0ef10321ec41d4154f0f66004b2ff2dcdb708ed232b3495955cd1fd3eaa"
+    },
+    {
+      "path": "docs/java/labs/mediation/util-1.0/src/main/java/lab/util/Text.java",
+      "sha256": "07ac0c658cd25fe08ab761566afdbbd9837d9c15d7e34023ad5cec5387cb7c30"
+    },
+    {
+      "path": "docs/java/labs/mediation/util-2.0/pom.xml",
+      "sha256": "1a974f6ce0afe6a7f121dedd4de0a9642a494cba4e640b7c941e728ddd4afc63"
+    },
+    {
+      "path": "docs/java/labs/mediation/util-2.0/src/main/java/lab/util/Text.java",
+      "sha256": "50c7ea3721ec9195e21c1d373de9097a72a8d334d0bd9c189b8da5135ee25c6a"
+    },
+    {
+      "path": "docs/java/labs/modules/dup/lab.both/lab/both/Both.java",
+      "sha256": "5b6a6441d19b26458ef83730da29a3e999bfa9b70eee3e4096158cfd766e1b2f"
+    },
+    {
+      "path": "docs/java/labs/modules/dup/lab.both/module-info.java",
+      "sha256": "01f201019cf78606dfe434104194db944d54abc24047f6b981b4aa093a67a434"
+    },
+    {
+      "path": "docs/java/labs/modules/dup/lab.dup1/lab/shared/Util1.java",
+      "sha256": "66409c6f6c4015e4b24d6558a9c84de0e2fc622ea59b48ffe9807b1b48929af7"
+    },
+    {
+      "path": "docs/java/labs/modules/dup/lab.dup1/module-info.java",
+      "sha256": "ca2b64cfdfa02884c09cb0b76eeccc8db6b2cde8ef606ab0d0a75bc4f931055a"
+    },
+    {
+      "path": "docs/java/labs/modules/dup/lab.dup2/lab/shared/Util2.java",
+      "sha256": "1b938f5b2d6f4b71faec83e275f2f98d03409c1c51fd8acda55a99c4aee5bffc"
+    },
+    {
+      "path": "docs/java/labs/modules/dup/lab.dup2/module-info.java",
+      "sha256": "27a712fc53557fb57f324161c6c2520225fa4a0c04dc156be53b6e2c8516ebd4"
+    },
+    {
+      "path": "docs/java/labs/modules/fail/lab.peek/lab/peek/Peek.java",
+      "sha256": "71921e35f66368ad3ed59311aadb1537d87d73a895d92983353dccbabc9a8d3a"
+    },
+    {
+      "path": "docs/java/labs/modules/fail/lab.peek/module-info.java",
+      "sha256": "5bbf31f8f4d1eaec0302d0552d141004c67f66c223f3bcb161e027ad84214c2e"
+    },
+    {
+      "path": "docs/java/labs/modules/plain/Uses.java",
+      "sha256": "3a1a7d83b38fa26cc44b04af9fadd773e5e4cf7af286d7dffcbe29d4b7a40a4f"
+    },
+    {
+      "path": "docs/java/labs/modules/src/lab.api/lab/api/Greeter.java",
+      "sha256": "c1f2f24bb9474c2852e632368cdeb54d8263ba26bc7f4f3fcfa7802361f92971"
+    },
+    {
+      "path": "docs/java/labs/modules/src/lab.api/lab/api/internal/Secret.java",
+      "sha256": "e6a037bbfa4afd68b20b7d8ddf46f32cf9e0cfe3fdb0877d86db1da70cb7ceaa"
+    },
+    {
+      "path": "docs/java/labs/modules/src/lab.api/module-info.java",
+      "sha256": "59a80523a33c157ad8605989941d47e3b35304bf9347463811bcace0c12b2135"
+    },
+    {
+      "path": "docs/java/labs/modules/src/lab.app/lab/app/Main.java",
+      "sha256": "1320c61e8a44ba33f5e33aedef65f8200b2c55344f71bf094b0738decd22fb6a"
+    },
+    {
+      "path": "docs/java/labs/modules/src/lab.app/module-info.java",
+      "sha256": "e4e77c9269bc6acb84dc959ada592e036b7957238611b28aabea305f1391c404"
+    },
+    {
+      "path": "docs/java/labs/modules/src/lab.impl/lab/impl/HelloGreeter.java",
+      "sha256": "9fe80d298674690be79c06a37c465a270a709a0b4134adb1703b36055ae7fb8a"
+    },
+    {
+      "path": "docs/java/labs/modules/src/lab.impl/module-info.java",
+      "sha256": "6b0854daf0f578456af14a36ca57253931eaf3ffa42186a29ad1b41c30c98d84"
+    },
+    {
+      "path": "docs/java/labs/native/NativeLab.java",
+      "sha256": "5e11cfee865463e9d980746eea1a2d950a40554d0cedb31db4e2992a0ef6f570"
+    },
+    {
+      "path": "docs/java/labs/native/config/META-INF/native-image/lab/native/reflect-config.json",
+      "sha256": "5d43c8907f2d3665696a775c7169b994dfd81e3e2f62407aa7310b5399b068f5"
+    },
+    {
+      "path": "docs/java/labs/nest/NestAccess.java",
+      "sha256": "9a2743e745073c07cf35eae0d6c99ecbd0c3d55e78895306be1bafab5400b7fd"
+    },
+    {
+      "path": "docs/java/labs/run_lab.py",
+      "sha256": "b2bb4a7621ca3dd3871508cdf0a119c6611073a02788edf9a4012a5d3658c4af"
+    },
+    {
+      "path": "docs/java/labs/serial_evolution/io/Read.java",
+      "sha256": "2bf846e58b9a5421ea8bc4b71fc3c742bf3e3f409c541c43dcd0543f42362bbd"
+    },
+    {
+      "path": "docs/java/labs/serial_evolution/io/Write.java",
+      "sha256": "520abcd8bb6f63e3bde1be50b4d5fa3d554ab32261ca94c5a67ba6ba2e845742"
+    },
+    {
+      "path": "docs/java/labs/serial_evolution/v1/Account.java",
+      "sha256": "ae30df7fe4b9025a71ed483f255c01a8a85e93b1205a04b21269438684e3b0e0"
+    },
+    {
+      "path": "docs/java/labs/serial_evolution/v1uid/Account.java",
+      "sha256": "aeca608a75bcffb9eaf21dad135eae787355347b55dc41465231463108d08beb"
+    },
+    {
+      "path": "docs/java/labs/serial_evolution/v2/Account.java",
+      "sha256": "b32a070600ebedfc033cd3de03969b33fb004c120352f09f1aa821fd9416449d"
+    },
+    {
+      "path": "docs/java/labs/serial_evolution/v2uid/Account.java",
+      "sha256": "7857e3f56b946c031ed2371d375bf146d5f59ead14d566f823ee1e46ed9e92b8"
+    },
+    {
+      "path": "docs/java/modern/graalvm_native.md",
+      "sha256": "bbd2a20d3e03f1db94a1e69f394aeaa44ec26bf57ac2dda6b7a74e7482c81050"
+    },
+    {
+      "path": "docs/java/modern/java_modules.md",
+      "sha256": "6896f013c1b0db4350e2824e57d737ab096b43e3de52058aabc742d8b4cd94f8"
+    },
+    {
+      "path": "docs/java/oop/abstraction.md",
+      "sha256": "26a0d63394cfb6f34eae4dba8f2ea84559e466094d3f7cd2eedec47910e157ba"
+    },
+    {
+      "path": "docs/java/oop/composition.md",
+      "sha256": "42c23ca8004b3fcf2344552d95b71bdbbb660346a590652a2a673da7f28e9906"
+    },
+    {
+      "path": "docs/java/oop/encapsulation.md",
+      "sha256": "0bbd4168e922a608369b10484384bb709aaa217973ce0b5de39846d9eb0128e9"
+    },
+    {
+      "path": "docs/java/oop/inheritance.md",
+      "sha256": "c35d322ec37cfeb7f99b91d2fb84042d26ca7c0106cc940d7ae6342aa73eb2b9"
+    },
+    {
+      "path": "docs/java/oop/polymorphism.md",
+      "sha256": "6b10a21cafd18f477123910b932ec01eba8f303283f41fd926d795d64cdeb9e6"
+    },
+    {
+      "path": "docs/java/oop/solid.md",
+      "sha256": "7328e8eac27edcabe536bce528194977eb1ce99bfa81a4ff718693dee52fcd9d"
+    },
+    {
+      "path": "docs/java/patterns/antipatterns.md",
+      "sha256": "95cb3f8a1ea116e5c71c3e04b94b97e2a6ef8b1c0011894e058a844f8791b7e7"
+    },
+    {
+      "path": "docs/java/patterns/behavioral.md",
+      "sha256": "7b3af692ad3953536ed0035ab21b41c4714a2ccaba07da02b725a6074db4694e"
+    },
+    {
+      "path": "docs/java/patterns/creational.md",
+      "sha256": "26994b2cfdaecb1546ed2cd7b27790354b6a24c2bae34479e83e9a6b342477d2"
+    },
+    {
+      "path": "docs/java/patterns/patterns_enterprise.md",
+      "sha256": "1806817aac64c7adb052a8a8b59f7ee46a4a5d24634f0205dba10d5c6fef2f35"
+    },
+    {
+      "path": "docs/java/patterns/patterns_modern_java.md",
+      "sha256": "24f81ed3ae215461b82ad51e0c4b983c541bfd5a00452c8131411e50e597f247"
+    },
+    {
+      "path": "docs/java/patterns/structural.md",
+      "sha256": "cd203473c9862bc686ab14150cc092053ba1bcfa0f52b57aa6b4a8836296bad7"
+    },
+    {
+      "path": "docs/java/roadmap.md",
+      "sha256": "596b9e81764b8a9c862a5d1cb8dea8063cd08345eceeb33dc9018bc227cd6724"
+    },
+    {
+      "path": "interactive/java/docs/glossary.html",
+      "sha256": "3a1a98ba5af055a582f2f1fb1b7abab1faacee48b8cadefaa3d19064be9e7dc2"
+    },
+    {
+      "path": "interactive/java/docs/knowledge.html",
+      "sha256": "e0bc152d9bfb521b3f46e70c7f6b60a95dc3243676aadc092b4bcb707a081c56"
+    },
+    {
+      "path": "interactive/java/docs/roadmap.html",
+      "sha256": "36cebaaab0ad5e9d87159ccb29c0c99dc85cde770196fe5327f00b842414003b"
+    },
+    {
+      "path": "scripts/tests/test_java_lab.py",
+      "sha256": "337bde9c31205ae7e40b98a69368ef1faa410f074d91cf4be4490886fb85651d"
+    }
+  ]
+}

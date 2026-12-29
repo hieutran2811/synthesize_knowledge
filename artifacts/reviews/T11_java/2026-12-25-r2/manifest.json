@@ -1,0 +1,131 @@
+{
+  "review": "T11_java course r2",
+  "baseline_commit": "254567c70736fc65b0fb4d10ade832e47846697f",
+  "scope": "Interactive course \"Java từ đầu\" (8 chapters) on interactive/engine, plus build_docs include/glossary_until options and the Java course tests",
+  "files": [
+    {
+      "path": "interactive/java/chapters/c1-jvm.js",
+      "sha256": "d0751cb9604e68cf2158305d1e5648e2bd69469ce14912bf5b9c4acfc208a9bb"
+    },
+    {
+      "path": "interactive/java/chapters/c2-gc.js",
+      "sha256": "08551844794ab0ce34d7144a97abe403726dc29bb74df0bcb574a4d739f51c82"
+    },
+    {
+      "path": "interactive/java/chapters/c3-jmm.js",
+      "sha256": "de9c48353a2ca4cfebe4a114fda78fd5e7bddd0b89f77c7ff1efc5dcb5181bcf"
+    },
+    {
+      "path": "interactive/java/chapters/c4-pool.js",
+      "sha256": "83a71fa10f574c0788ea050a73c7757e08191fe92b229d97178cc4299deb0767"
+    },
+    {
+      "path": "interactive/java/chapters/c5-hashmap.js",
+      "sha256": "ae185851b0ee385e34fcc8069e46e70bf6fe0f86f891c7c4565477c42b5fd256"
+    },
+    {
+      "path": "interactive/java/chapters/c6-cost.js",
+      "sha256": "edad1e6981598f93963409033a37609ca2522f2461f8e36845844f8e5e2e293d"
+    },
+    {
+      "path": "interactive/java/chapters/c7-db.js",
+      "sha256": "15aca45a9bfc2a11ab45063aa3a313c01c91f83485e14bd8caa5cf968bf41b0e"
+    },
+    {
+      "path": "interactive/java/chapters/c8-tuning.js",
+      "sha256": "0f34155ed985028f956f0b535c504bf85656994a4b175800d49556c407b781d9"
+    },
+    {
+      "path": "interactive/java/course.js",
+      "sha256": "f7b04bd3fef7b247018ae91834b24d0c34813af00de8cc41779995288277ac24"
+    },
+    {
+      "path": "interactive/java/course.json",
+      "sha256": "68c2ce0310a39a04cd0e38078d3a11b35a54b1073b94e36574f4d736936e79a7"
+    },
+    {
+      "path": "interactive/java/docs/classloader.html",
+      "sha256": "50ec465945ef7b4b1505da9d5e2c4fd710f9c4324cd0a935abad4139c266f768"
+    },
+    {
+      "path": "interactive/java/docs/collections-internals.html",
+      "sha256": "12106d1ed3661939745e707b689c9e41f95daa2506300a35c36d03af81900b39"
+    },
+    {
+      "path": "interactive/java/docs/concurrency-advanced.html",
+      "sha256": "546370666a6026c97aca933cacc5b956632cef6950f3cc6470aee2d20b84e8b9"
+    },
+    {
+      "path": "interactive/java/docs/concurrency.html",
+      "sha256": "2465623652df8085bb2cf572f63c1ae7762cfbb5e465d9b6d4a328efefb43109"
+    },
+    {
+      "path": "interactive/java/docs/exceptions.html",
+      "sha256": "f022e0c6a53057aa705bab05d601915b68a9e588803abfa970af7f56084a4f96"
+    },
+    {
+      "path": "interactive/java/docs/gc.html",
+      "sha256": "ccc35a0c91da3414378d062fbe1747415ef01408f75f2a60e5d186f31242533f"
+    },
+    {
+      "path": "interactive/java/docs/glossary.html",
+      "sha256": "946327c8dfb38ac6ade8f875b523209f4995cc741212f8a055cfc740843c0221"
+    },
+    {
+      "path": "interactive/java/docs/index.json",
+      "sha256": "99dd53128c0461100db0ef3828e17434a007cfd1bd134bf3c990f22860550d16"
+    },
+    {
+      "path": "interactive/java/docs/jdbc.html",
+      "sha256": "1ab768df36467ce8a86054161a1804f016f43ee1d4694b20c8fa020036d379bf"
+    },
+    {
+      "path": "interactive/java/docs/jit-compiler.html",
+      "sha256": "d5392e2125f49f4c8002213625fce19f9ad20cade181047f667111dd78909a9a"
+    },
+    {
+      "path": "interactive/java/docs/jpa-hibernate.html",
+      "sha256": "e9efa64b12473c3b4daed3f2b2af8767f5f04448781a7a8b9e731d88c479283b"
+    },
+    {
+      "path": "interactive/java/docs/knowledge.html",
+      "sha256": "1a82db303f5b2081e487bf16e8b1bce40b3b179c6ad21a306a8b76324a283634"
+    },
+    {
+      "path": "interactive/java/docs/memory-model.html",
+      "sha256": "6da93f8c66b3cf345d434305b5e06d6157e51729410d46f74a0965cee703644d"
+    },
+    {
+      "path": "interactive/java/docs/performance-tuning.html",
+      "sha256": "de3474070daf6bd0c58a45cd9ea28553cec3ca78065df2c5e62b9d493e43721a"
+    },
+    {
+      "path": "interactive/java/docs/reasoning-cases.html",
+      "sha256": "0bd315a8d8df14497bf0cff346cdc17402737767f484d6a2dc35cfc75e14df79"
+    },
+    {
+      "path": "interactive/java/docs/roadmap.html",
+      "sha256": "81cc143e537d84edefe403a166d523704c509176908dcc0359989dfa55c9163c"
+    },
+    {
+      "path": "interactive/java/docs/runtime-data-areas.html",
+      "sha256": "7441e6987df65f05beece00df3ed20187a41689bd4adbbf17562830ed6dc59ef"
+    },
+    {
+      "path": "interactive/java/docs/virtual-threads.html",
+      "sha256": "8ccc629cf4a13f2d55a1fc7e1a364603bf918c8c237e1d31c0acbab8157f33bf"
+    },
+    {
+      "path": "interactive/java/index.html",
+      "sha256": "65c56000f563473c68983caefbab042e037a9fde75756c975c680ccaaf8922ed"
+    },
+    {
+      "path": "interactive/engine/build_docs.py",
+      "sha256": "2c71d5bd85afa07d31dc34034d7798e2bbd9c83c4625b7575c27eb244ec9fe71"
+    },
+    {
+      "path": "scripts/tests/test_interactive_courses.py",
+      "sha256": "bcceee898328b9bb3627ef94a75d6642d00e46d02ab3224b2b1404051ebe0289"
+    }
+  ]
+}

@@ -1,0 +1,183 @@
+<h1 id="sql-server-tinh-huong-suy-luan-va-ra-quyet-inh">SQL Server: tình huống suy luận và ra quyết định</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc sau khi xong mốc 8 của <a href="#doc-roadmap--2-uong-hoc">roadmap</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã đọc các bài nền, muốn luyện bước khó nhất: từ một triệu chứng, dựng nhiều giả thuyết cạnh tranh, chọn phép thử để bác bỏ, rồi ra quyết định có điều kiện.</p>
+<p><strong>Cách dùng:</strong> với mỗi tình huống, <strong>tự viết</strong> ra giấy trước khi mở đáp án: (1) ít nhất ba giả thuyết; (2) với mỗi giả thuyết, một phép đo cho kết quả khác nhau giữa các giả thuyết; (3) quyết định, rủi ro, tiêu chí dừng; (4) điều kiện nào sẽ khiến bạn đổi quyết định. Rồi so với đáp án và ghi lại chỗ lệch.</p>
+<p>Bài chịu trách nhiệm phần "vận dụng" của I06, I08, I11, I13, I15 trong <a href="#doc-roadmap--3-ma-tran-i01i16">ma trận roadmap</a>. Số liệu trong đề là giả định; cơ chế trỏ về các mục đã có lab.</p>
+<h2 id="tinh-huong-a-update-cham-sau-deploy">Tình huống A: UPDATE chậm sau deploy</h2>
+<p><strong>Bối cảnh.</strong> API cập nhật trạng thái đơn hàng chạy ổn định 20 ms (p95) suốt tháng. Sau bản deploy chiều thứ Năm, p95 thành 2 giây, chỉ ở giờ cao điểm. Câu lệnh chính:</p>
+<pre class="highlight"><code class="language-sql">UPDATE Sales.Orders SET Status = @status, UpdatedAt = SYSUTCDATETIME() WHERE OrderCode = @code;</code></pre>
+<p>Bản deploy thay đổi: chuyển từ JdbcTemplate sang Spring Data JPA; thêm một job đối soát chạy mỗi phút; nâng driver JDBC. Cột <code>OrderCode</code> là <code>VARCHAR(20)</code> có index; database dùng <code>SQL_Latin1_General_CP1_CI_AS</code>.</p>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đáp án A: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. Chuyển kiểu ngầm: JPA gửi <code>@code</code> dạng <code>NVARCHAR</code>, với SQL collation mất seek (<a href="#doc-indexing--74-warning-trong-plan-va-cach-xu-ly">Indexing §7.4</a>)</td>
+<td>Mỗi <code>UPDATE</code> quét index (lab L6: 3 → 1.387 page), CPU tăng, lock giữ lâu hơn</td>
+<td>Plan trong Query Store có <code>CONVERT_IMPLICIT</code>; <code>logical_reads</code> mỗi lần thực thi tăng vọt so với trước deploy</td>
+</tr>
+<tr>
+<td>H2. Blocking do job đối soát giữ lock lâu (<a href="#doc-transactions--5-blocking-tim-root-blocker-roi-moi-sua">Transactions §5</a>)</td>
+<td>Wait <code>LCK_M_U</code>/<code>LCK_M_X</code> cao; chậm theo nhịp mỗi phút</td>
+<td><code>sys.dm_exec_requests.blocking_session_id</code> trỏ về session của job; blocked process report</td>
+</tr>
+<tr>
+<td>H3. Lock escalation: job đối soát cập nhật nhiều dòng trong một câu (<a href="#doc-transactions--33-lock-escalation">Transactions §3.3</a>)</td>
+<td>Lock mức OBJECT; mọi <code>UPDATE</code> khác chờ</td>
+<td><code>sys.dm_tran_locks</code> thấy <code>OBJECT X</code>; <code>index_lock_promotion_count</code> tăng</td>
+</tr>
+<tr>
+<td>H4. Plan đổi / parameter sniffing (<a href="#doc-query-optimization--3-parameter-sniffing-van-e-so-mot">Query optimization §3</a>)</td>
+<td>Query Store có plan mới với thời gian lệch</td>
+<td>Hai plan cho cùng <code>query_id</code>, <code>ParameterCompiledValue</code> khác</td>
+</tr>
+<tr>
+<td>H5. Commit dày hơn: JPA flush từng dòng (<a href="#doc-architecture--71-write-ahead-logging">Architecture §7.1</a>)</td>
+<td>Wait <code>WRITELOG</code> cao</td>
+<td>Số commit mỗi giây (counter Transactions/sec) tăng so với trước</td>
+</tr>
+</tbody>
+</table>
+<p>Phép đo đầu tiên nên là <strong>wait của chính request chậm</strong> (<code>sys.query_store_wait_stats</code> theo <code>query_id</code>): <code>LCK_*</code> nghiêng về H2/H3; CPU nghiêng về H1/H4; <code>WRITELOG</code> về H5. Rồi mới mở plan.</p>
+</details>
+<details class="note">
+<summary>Đáp án A: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Nếu H1:</strong> đặt <code>sendStringParametersAsUnicode=false</code> và đánh dấu <code>@Nationalized</code> cho mọi cột <code>NVARCHAR</code> (<a href="#doc-jdbc-java--3-kieu-tham-so-co-index-ma-van-scan">JDBC §3</a>). Chỉ thêm <code>@JdbcTypeCode(SqlTypes.VARCHAR)</code> hay <code>setObject(..., Types.VARCHAR)</code> <strong>không</strong> đủ: lab L17 cho thấy driver vẫn gửi <code>nvarchar</code>. Rủi ro: cột <code>NVARCHAR</code> nào bị sót sẽ mất ký tự tiếng Việt thành <code>?</code> mà không báo lỗi (lab L17); cần test ghi rồi đọc lại trước khi deploy. Tiêu chí đạt: plan seek, <code>logical_reads</code> về mức trước deploy, p95 ≤ 20 ms trong giờ cao điểm.</li>
+<li><strong>Nếu H2/H3:</strong> chia lô job đối soát dưới ngưỡng escalation, rút transaction ngắn; cân nhắc RCSI nếu job chỉ đọc. Rủi ro: RCSI đổi ngữ nghĩa đọc của cả database.</li>
+<li><strong>Tiêu chí dừng điều tra:</strong> một giả thuyết giải thích được <strong>cả</strong> việc chỉ chậm giờ cao điểm <strong>và</strong> thời điểm bắt đầu. H1 giải thích thời điểm (deploy) nhưng nếu không có blocking thì chậm phải xảy ra cả giờ thấp điểm; nếu chỉ giờ cao điểm thì H1 thường đi kèm H2 (scan giữ lock lâu hơn nên va nhau nhiều hơn khi tải cao).</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu database dùng Windows collation (vẫn seek được) thì bỏ H1 sớm; nếu không có blocking và không có <code>WRITELOG</code>, chuyển trọng tâm sang plan (H4).</li>
+</ul>
+</details>
+<h2 id="tinh-huong-b-log-ay-luc-2-gio-sang">Tình huống B: log đầy lúc 2 giờ sáng</h2>
+<p><strong>Bối cảnh.</strong> Database <code>Ledger</code> 80 GB, recovery model FULL, log backup mỗi 15 phút vẫn chạy thành công. Lúc 02:10, ứng dụng báo lỗi 9002 (log đầy); file log 200 GB, ổ đầy. Database bật CDC cho 12 bảng; có AG với một secondary đồng bộ ở cùng site; job rebuild index chạy 01:00–03:00.</p>
+<details class="note">
+<summary>Đáp án B: giả thuyết và phép phân biệt</summary>
+<p><code>log_reuse_wait_desc</code> (<a href="#doc-architecture--72-vlf-va-ly-do-log-khong-uoc-tai-dung">Architecture §7.2</a>) là phép phân biệt chính, vì mỗi giả thuyết cho một giá trị khác nhau:</p>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th><code>log_reuse_wait_desc</code> dự đoán</th>
+<th>Bằng chứng thêm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. CDC capture job (hoặc SQL Agent) dừng (<a href="#doc-data-movement--42-co-che-va-van-hanh">Data movement §4.2</a>)</td>
+<td><code>REPLICATION</code></td>
+<td><code>sys.dm_cdc_log_scan_sessions</code> không có phiên mới; job capture không chạy</td>
+</tr>
+<tr>
+<td>H2. Secondary AG không nhận kịp hoặc bị suspend (<a href="#doc-ha-dr--9-va-loi-voi-ag-gan-nhu-khong-downtime">HA/DR §9</a>)</td>
+<td><code>AVAILABILITY_REPLICA</code></td>
+<td><code>log_send_queue_size</code> lớn</td>
+</tr>
+<tr>
+<td>H3. Transaction dài: rebuild index, offline <strong>hay online đều vậy</strong> (cả thao tác là một transaction ghi log đầy đủ)</td>
+<td><code>ACTIVE_TRANSACTION</code></td>
+<td><code>sys.dm_tran_database_transactions</code> có transaction mở từ 01:00, log đã dùng lớn</td>
+</tr>
+<tr>
+<td>H4. Log backup thất bại hoặc chậm hơn tốc độ sinh log</td>
+<td><code>LOG_BACKUP</code></td>
+<td>Lịch sử <code>msdb.dbo.backupset</code></td>
+</tr>
+</tbody>
+</table>
+<p>Đề nói log backup thành công, nên H4 kém khả năng nhưng chưa loại hẳn: rebuild sinh log nhanh hơn chu kỳ 15 phút có thể làm log phình <strong>giữa</strong> hai lần backup.</p>
+</details>
+<details class="note">
+<summary>Đáp án B: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Giảm thiệt hại trước:</strong> thêm chỗ cho log (file log thứ hai trên ổ khác) để database nhận ghi lại; <strong>không</strong> shrink hay chuyển SIMPLE vội (chuyển SIMPLE làm đứt chuỗi log, mất khả năng khôi phục tới thời điểm, và với H1/H2 thì cũng không giải phóng được log).</li>
+<li><strong>Theo giả thuyết:</strong> H1 → khởi động lại capture/Agent, theo dõi log được tái dùng (lab L12: 93,9% → 5,1% sau khi capture chạy lại); H2 → xem mạng/đĩa secondary; H3 → chuyển sang rebuild <code>RESUMABLE</code> (không cần một transaction lớn nên log được truncate thường xuyên; resumable đi kèm <code>ONLINE = ON</code> nên chỉ có trên Enterprise/Developer, xem <a href="#doc-indexing--91-fragmentation-va-tai-sao-no-bi-noi-qua">Indexing §9.1</a>), hoặc rebuild từng partition; cân nhắc ADR (log được truncate mạnh kể cả khi có transaction dài). <strong>Không</strong> đổi sang <code>ONLINE</code> với hy vọng chữa log: rebuild online cũng ghi log đầy đủ và giữ log tới khi xong; nó chỉ giảm thời gian khóa bảng. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/indexes/guidelines-for-online-index-operations?view=sql-server-ver16" target="_blank" rel="noopener">Guidelines for online index operations</a>, <a href="https://learn.microsoft.com/en-us/sql/relational-databases/accelerated-database-recovery-concepts?view=sql-server-ver16" target="_blank" rel="noopener">ADR</a>.</li>
+<li><strong>Rủi ro:</strong> với H1, consumer của CDC có thể đã chậm; kiểm LSN của consumer so với <code>fn_cdc_get_min_lsn</code> để không mất thay đổi (lỗi 313).</li>
+<li><strong>Điều kiện đổi:</strong> nếu <code>log_reuse_wait_desc</code> đổi giá trị khi bạn xử lý (ví dụ từ <code>ACTIVE_TRANSACTION</code> sang <code>REPLICATION</code>), có <strong>hai</strong> nguyên nhân chồng nhau; xử lý tiếp nguyên nhân mới.</li>
+<li><strong>Phòng ngừa:</strong> cảnh báo khi <code>log_reuse_wait_desc</code> khác <code>NOTHING</code> quá 30 phút, khi job capture dừng, và khi tốc độ sinh log trong cửa sổ rebuild vượt dung lượng còn trống.</li>
+</ul>
+</details>
+<h2 id="tinh-huong-c-bao-cao-o-he-ich-lech-so-voi-sql-server">Tình huống C: báo cáo ở hệ đích lệch số với SQL Server</h2>
+<p><strong>Bối cảnh.</strong> Pipeline SQL Server → CDC → Debezium → Kafka → xử lý luồng → hệ phân tích. Sáng thứ Hai, tổng doanh thu tháng ở hệ phân tích thấp hơn SQL Server 0,3%. Thứ Sáu tuần trước Kafka sự cố 4 ngày; sau đó Debezium chạy lại và không báo lỗi. Mục tiêu độ trễ p95 từ commit tới truy vấn đúng là 10 giây.</p>
+<details class="note">
+<summary>Đáp án C: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. Mất thay đổi vì retention của CDC (mặc định 3 ngày) ngắn hơn thời gian ngừng (<a href="#doc-data-movement--42-co-che-va-van-hanh">Data movement §4.2</a>)</td>
+<td>Thiếu đúng các thay đổi trong khoảng đầu thời gian ngừng</td>
+<td>So LSN offset của connector lúc ngừng với <code>sys.fn_cdc_get_min_lsn</code> hiện tại; log của connector khi khởi động lại; lệch tập trung theo ngày</td>
+</tr>
+<tr>
+<td>H2. Độ trễ bình thường (capture poll 5 giây cộng các chặng sau)</td>
+<td>Lệch nhỏ, tự hết sau vài chục giây</td>
+<td>Đối soát lại sau vài phút: lệch giảm về 0</td>
+</tr>
+<tr>
+<td>H3. Trùng hoặc mất do xử lý ở đích không idempotent (at-least-once)</td>
+<td>Lệch cả hai chiều (thừa và thiếu), rải rác</td>
+<td>Đếm theo khóa: có khóa xuất hiện hai lần ở đích</td>
+</tr>
+<tr>
+<td>H4. Sửa hoặc xóa không được áp đúng (thiếu xử lý <code>__$operation</code> 1/3/4)</td>
+<td>Lệch ở các đơn bị sửa hoặc xóa</td>
+<td>Đối soát theo khóa các đơn có <code>UPDATE</code>/<code>DELETE</code> trong change table</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Vì sao H1 vẫn hợp lý dù connector không báo lỗi?</strong> Đọc change table từ một LSN đã bị cleanup thì lỗi (<a href="#doc-data-movement--11-tu-giai-thich-theo-feynman">Data movement, đáp án 4</a>). Connector chạy lại "êm" chỉ có thể vì nó <strong>không</strong> đọc tiếp từ offset cũ: offset bị xóa hoặc connector đổi tên nên nó chụp snapshot mới (chỉ có trạng thái hiện tại, không có các thay đổi ở giữa), hoặc cấu hình/phiên bản connector cho phép bắt đầu lại từ LSN nhỏ nhất còn lại. Việc đầu tiên là đọc log khởi động của connector để biết nó đã làm gì. Hành vi cụ thể phụ thuộc phiên bản và cấu hình Debezium; lab của topic này chưa kiểm.</p>
+<p>Phép đo quyết định là <strong>đối soát theo khóa và theo khoảng thời gian</strong>, không phải so tổng: tổng chỉ cho biết có lệch, không cho biết lệch kiểu gì.</p>
+</details>
+<details class="note">
+<summary>Đáp án C: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Nếu H1:</strong> dữ liệu trong khoảng đã bị cleanup không lấy lại được từ CDC. Phải snapshot lại (toàn bộ hoặc theo khoảng) từ SQL Server và đối soát. Rủi ro: snapshot tải nặng nguồn; chạy ngoài giờ, theo lô.</li>
+<li><strong>Phòng ngừa:</strong> retention CDC lớn hơn thời gian ngừng tối đa có thể xảy ra của tầng sau (đánh đổi: change table lớn hơn); cảnh báo khi độ trễ của connector tiến gần retention; quy trình nạp lại đã diễn tập.</li>
+<li><strong>Ngân sách độ trễ:</strong> CDC với default đã chiếm khoảng 5 giây (lab L12); nếu đối soát cho thấy H2 thường xuyên vượt 10 giây, cân nhắc giảm <code>pollinginterval</code> của capture, đổi lại capture quét log dày hơn.</li>
+<li><strong>Điều kiện đổi:</strong> nếu lệch có cả thừa lẫn thiếu, H1 không giải thích được phần thừa: chuyển trọng tâm sang H3/H4 ở tầng đích (<span class="ext" title="Có trong repository: docs/data_pipeline/pipeline_contracts.md">pipeline</span>).</li>
+</ul>
+</details>
+<h2 id="tu-anh-gia">Tự đánh giá</h2>
+<table>
+<thead>
+<tr>
+<th>Tiêu chí</th>
+<th>Đạt khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Giả thuyết</td>
+<td>Ít nhất ba, mỗi cái dẫn tới một <strong>dự đoán khác nhau</strong> đo được</td>
+</tr>
+<tr>
+<td>Phép đo</td>
+<td>Chọn phép đo phân biệt được giả thuyết, không phải phép đo chỉ xác nhận một cái</td>
+</tr>
+<tr>
+<td>Quyết định</td>
+<td>Có rủi ro, tiêu chí đạt, và điều kiện khiến bạn đổi hướng</td>
+</tr>
+<tr>
+<td>Dẫn chứng</td>
+<td>Mỗi lập luận trỏ về một cơ chế trong bộ bài (và số đo lab nếu có)</td>
+</tr>
+</tbody>
+</table>

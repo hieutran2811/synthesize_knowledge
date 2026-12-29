@@ -1,0 +1,88 @@
+{
+ "batch": "T12 Spring Boot, batch S1 (spring_core and spring_aop moved from docs/java/spring and rewritten; springboot_core rewritten and merged with docs/java/spring/spring_boot.md; the three java/spring files are now redirect pages keeping their legacy ids)",
+ "date": "2026-12-28",
+ "lab_run": "artifacts/runs/t12-lab-2026-12-28-r4 (B1-B8, all checks pass). Kept: r1 (B7 invalid value set through setDefaultProperties, the lowest layer, so it never reached the binder; B4 async cycle check written as a guess), r2 (plain-Spring async cycle check expected a startup failure; it starts after creating the bean twice), r3 (B6 printed the first condition outcome instead of the failing one)",
+ "versions": "Spring Boot 4.2.1 (Spring Framework 7.1.1, spring-aop/tx/context 7.1.1, AspectJ 1.9.27, H2 2.5.252), maven:3.9-eclipse-temurin-21 (Temurin 21.0.12.1)",
+ "lab_fixes": [
+  "B7 r1: invalid max-attempts=0 passed through SpringApplication.setDefaultProperties lost to application.properties; now a --arg; the mistake became the measured 'defaults' case",
+  "B4: the @Async cycle started on Spring Boot; probe stack trace showed preInstantiateSingleton swallowing the raw-version BeanCurrentlyInCreationException and the bean being created again; added a plain-Spring case in its own JVM that records instance and destroy counts and the INFO log line",
+  "B6 r3: printed the first ConditionAndOutcome (a matching AnyNestedCondition) instead of the failing @ConditionalOnMissingBean"
+ ],
+ "claims": [
+  {
+   "doc": "spring_core.md",
+   "claim": "Order: constructor, @Autowired setter, setBeanName, setBeanFactory, setApplicationContext, PriorityOrdered BPP before, plain BPP before, @PostConstruct, afterPropertiesSet, initMethod, PriorityOrdered BPP after (raw), plain BPP after (proxy)",
+   "evidence": "B1 r4; AbstractAutowireCapableBeanFactory.initializeBean/invokeAwareMethods, ApplicationContextAwareProcessor, PostProcessorRegistrationDelegate re-registers internal (MergedBeanDefinitionPostProcessor) BPPs last, AopConfigUtils order HIGHEST_PRECEDENCE, all at v7.1.1"
+  },
+  {
+   "doc": "spring_core.md",
+   "claim": "Shutdown: ContextClosedEvent, SmartLifecycle.stop, inferred close() of a @Bean, @PreDestroy, DisposableBean.destroy, destroyMethod, dependency destroyed last; prototypes never destroyed",
+   "evidence": "B1 r4, B5 r4"
+  },
+  {
+   "doc": "spring_core.md",
+   "claim": "Two candidates: NoUniqueBeanDefinitionException; parameter name selects the bean only with javac -parameters (plain javac build fails); @Primary; @Qualifier beats @Primary; List by @Order, Map keyed by bean name; @Import registers fully qualified class names",
+   "evidence": "B8 r4 (with and without -parameters), B4 error messages"
+  },
+  {
+   "doc": "spring_core.md",
+   "claim": "Prototype injected into singleton is one instance; ObjectProvider gives a new one; prototype scoped proxy creates one instance per method call (add then size = 0)",
+   "evidence": "B5 r4"
+  },
+  {
+   "doc": "spring_core.md",
+   "claim": "Constructor cycle fails with allow-circular-references false and true; field cycle fails by default, starts when allowed; @Lazy parameter injects a CGLIB proxy; @Transactional bean in a field cycle gives B the early proxy; @Async cycle starts on Spring 7.1 after creating the bean twice (constructor order AA,AB,AB,AA, 2 instances, 1 @PreDestroy) with INFO 'currently initialized by other thread - skipping it in mainline thread'",
+   "evidence": "B4 r4; DefaultListableBeanFactory.preInstantiateSingleton catch at v7.1.1; the catch exists from v6.2.3 (absent in v6.2.0-v6.2.2, v6.1.21, 5.3.39)"
+  },
+  {
+   "doc": "spring_core.md",
+   "claim": "javax.annotation.PostConstruct recognized by Spring 6.1-6.2 when present, not by 6.0 or 7.x",
+   "evidence": "CommonAnnotationBeanPostProcessor at v6.0.0, v6.1.0, v6.2.10, v7.0.0, v7.1.1"
+  },
+  {
+   "doc": "spring_aop.md",
+   "claim": "Spring Boot proxies with CGLIB by default; spring.aop.proxy-target-class=false gives a JDK proxy for a bean with an interface and getBean(implementation class) throws NoSuchBeanDefinitionException; a class without interface stays CGLIB",
+   "evidence": "B2 r4; DefaultAopProxyFactory, AopAutoConfiguration matchIfMissing at v7.1.1 / v4.2.1"
+  },
+  {
+   "doc": "spring_aop.md",
+   "claim": "@Transactional intercepted on public, protected and package-private methods (CGLIB); final method runs on the proxy with null fields and no transaction; self-call not intercepted; final class fails 'Cannot subclass final class'",
+   "evidence": "B2 r4; AbstractTransactionManagementConfiguration uses AnnotationTransactionAttributeSource(false) at v7.1.1, ProxyTransactionManagementConfiguration at v6.0.0"
+  },
+  {
+   "doc": "spring_aop.md",
+   "claim": "REQUIRES_NEW through this joins the caller's transaction; self proxy, another bean and AopContext (with exposeProxy) start a new one; AopContext without exposeProxy throws IllegalStateException",
+   "evidence": "B3 r4 (H2, DataSourceTransactionManager)"
+  },
+  {
+   "doc": "spring_aop.md",
+   "claim": "Advice precedence inside one aspect and undefined order across aspects with equal order; CGLIB class names $$EnhancerBySpringCGLIB$$ (5.3) vs $$SpringCGLIB$$ (6+)",
+   "evidence": "Spring 7.1 reference 'Declaring advice'; SpringNamingPolicy at v5.3.39 and v6.0.0"
+  },
+  {
+   "doc": "springboot_core.md",
+   "claim": "26 auto-configuration candidates with four dependencies; 75 evaluated sources (42 matched, 33 not); user DataSource makes PooledDataSourceConfiguration not match on @ConditionalOnMissingBean; exclusion drops bean definitions 97 -> 64",
+   "evidence": "B6 r4"
+  },
+  {
+   "doc": "springboot_core.md",
+   "claim": "Lazy init: 0 of 300 beans at startup, 1 after one getBean; failing bean blocks eager startup, fails at first use when lazy",
+   "evidence": "B6 r4"
+  },
+  {
+   "doc": "springboot_core.md",
+   "claim": "Property layers: defaultProperties < classpath application < classpath profile < file next to app (beats classpath profile) < env < -D < --arg; LAB_RETRY_MAXATTEMPTS and LAB_RETRY_MAX_ATTEMPTS both bind; Duration without unit = ms; @Min violation -> BindValidationException; missing @Value -> PlaceholderResolutionException",
+   "evidence": "B7 r4; Spring Boot 4.2 reference 'Externalized configuration'"
+  },
+  {
+   "doc": "springboot_core.md",
+   "claim": "Application events order Starting, EnvironmentPrepared, ContextInitialized, Prepared, (beans), ContextRefreshed, Started, Liveness CORRECT, ApplicationRunner/CommandLineRunner by @Order, Ready, Readiness ACCEPTING_TRAFFIC, run() returns",
+   "evidence": "B1 r4"
+  },
+  {
+   "doc": "springboot_core.md",
+   "claim": "Boot 4 module/starter renames (web -> webmvc, aop -> aspectj), classic starters; DataSourceAutoConfiguration shape",
+   "evidence": "Spring Boot 4.0 Migration Guide; spring-boot-jdbc DataSourceAutoConfiguration at v4.2.1; Boot 4.2.1 BOM"
+  }
+ ]
+}

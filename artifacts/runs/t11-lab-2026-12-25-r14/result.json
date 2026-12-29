@@ -1,0 +1,197 @@
+{
+ "environment": {
+  "date": "2026-12-25T10:23:57+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "eclipse-temurin@sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339"
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J25": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && cd /tmp/c && java -Xmx32m ErrorLab heap 1024; java -Xmx32m ErrorLab heap 256; java -XX:+UseParallelGC -Xmx32m ErrorLab heap 1024; java -XX:+UseParallelGC -Xmx64m ErrorLab gc_overhead; java -XX:+UseG1GC -Xmx64m ErrorLab gc_overhead; java -XX:MaxMetaspaceSize=32m ErrorLab metaspace; java -Xmx256m ErrorLab array; java -Xmx64m ErrorLab survive; java -Xmx32m -XX:+ExitOnOutOfMemoryError ErrorLab heap 1024 >/dev/null 2>&1; echo \"exit_on_oom|exit=$?\"; java -Xmx32m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/d.hprof ErrorLab heap 1024 >/dev/null 2>&1; echo \"heap_dump|bytes=$(stat -c %s /tmp/d.hprof 2>/dev/null || echo 0)\"; java ErrorLab init; java ErrorLab executor; java ErrorLab soe | sed 's/^soe|/soe|xss=default|/'; java -Xss256k ErrorLab soe | sed 's/^soe|/soe|xss=256k|/'",
+    "exit": 0,
+    "stdout": "oom|kind=heap|chunk_kb=1024|kb_before_error=15360|max_heap_kb=32768|error=OutOfMemoryError:Java heap space\noom|kind=heap|chunk_kb=256|kb_before_error=23552|max_heap_kb=32768|error=OutOfMemoryError:Java heap space\noom|kind=heap|chunk_kb=1024|kb_before_error=28672|max_heap_kb=31744|error=OutOfMemoryError:Java heap space\noom|kind=gc_overhead|entries=552830|error=OutOfMemoryError:Java heap space\noom|kind=gc_overhead|entries=576364|error=OutOfMemoryError:Java heap space\noom|kind=metaspace|classes=16180|error=OutOfMemoryError:Metaspace\noom|kind=array|error=OutOfMemoryError:Requested array size exceeds VM limit\nuncaught|thread=worker|error=OutOfMemoryError:Java heap space\nsurvive|worker_alive=false|uncaught_handler_calls=1|main_allocated_8mb_after=true|jvm_still_running=true\nexit_on_oom|exit=3\nheap_dump|bytes=19186948\ninit|first_access=ExceptionInInitializerError:null/cause:NumberFormatException|second_access=NoClassDefFoundError:Could not initialize class ErrorLab$Bad|second_cause=ExceptionInInitializerError\nexecutor|uncaught_after_submit=0|uncaught_after_execute=1|uncaught_after_runAsync=0|submit_future_done=true|runAsync_completed_exceptionally=true|future_get=ExecutionException/cause:AssertionError\nsoe|xss=default|depth=21735|caught=true\nsoe|xss=default|second_depth=59024|thread_usable_after=true\nsoe|xss=256k|depth=2420|caught=true\nsoe|xss=256k|second_depth=3950|thread_usable_after=true\n",
+    "stderr": ""
+   },
+   "oom": [
+    {
+     "kind": "heap",
+     "chunk_kb": 1024,
+     "kb_before_error": 15360,
+     "max_heap_kb": 32768,
+     "error": "OutOfMemoryError:Java heap space"
+    },
+    {
+     "kind": "heap",
+     "chunk_kb": 256,
+     "kb_before_error": 23552,
+     "max_heap_kb": 32768,
+     "error": "OutOfMemoryError:Java heap space"
+    },
+    {
+     "kind": "heap",
+     "chunk_kb": 1024,
+     "kb_before_error": 28672,
+     "max_heap_kb": 31744,
+     "error": "OutOfMemoryError:Java heap space"
+    },
+    {
+     "kind": "gc_overhead",
+     "entries": 552830,
+     "error": "OutOfMemoryError:Java heap space"
+    },
+    {
+     "kind": "gc_overhead",
+     "entries": 576364,
+     "error": "OutOfMemoryError:Java heap space"
+    },
+    {
+     "kind": "metaspace",
+     "classes": 16180,
+     "error": "OutOfMemoryError:Metaspace"
+    },
+    {
+     "kind": "array",
+     "error": "OutOfMemoryError:Requested array size exceeds VM limit"
+    }
+   ],
+   "survive": {
+    "worker_alive": "false",
+    "uncaught_handler_calls": 1,
+    "main_allocated_8mb_after": "true",
+    "jvm_still_running": "true"
+   },
+   "exit_on_oom": {
+    "exit": 3
+   },
+   "heap_dump": {
+    "bytes": 19186948
+   },
+   "init": {
+    "first_access": "ExceptionInInitializerError:null/cause:NumberFormatException",
+    "second_access": "NoClassDefFoundError:Could not initialize class ErrorLab$Bad",
+    "second_cause": "ExceptionInInitializerError"
+   },
+   "executor": {
+    "uncaught_after_submit": 0,
+    "uncaught_after_execute": 1,
+    "uncaught_after_runAsync": 0,
+    "submit_future_done": "true",
+    "runAsync_completed_exceptionally": "true",
+    "future_get": "ExecutionException/cause:AssertionError"
+   },
+   "soe": [
+    {
+     "xss": "default",
+     "depth": 21735,
+     "caught": "true"
+    },
+    {
+     "xss": "default",
+     "second_depth": 59024,
+     "thread_usable_after": "true"
+    },
+    {
+     "xss": "256k",
+     "depth": 2420,
+     "caught": "true"
+    },
+    {
+     "xss": "256k",
+     "second_depth": 3950,
+     "thread_usable_after": "true"
+    }
+   ],
+   "threads": {
+    "command": "docker run --rm --cpus=2 --memory=2g --pids-limit=200 -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c ErrorLab.java && java -cp /tmp/c ErrorLab threads",
+    "exit": 0,
+    "result": {
+     "kind": "threads",
+     "started": 181,
+     "error": "OutOfMemoryError:unable to create native thread: possibly out of memory or process/resource limits reached"
+    },
+    "stderr": ""
+   },
+   "linkage": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/linkage:/link:ro -w /link eclipse-temurin:21-jdk sh -c mkdir -p /tmp/v1 /tmp/v2 /tmp/app && javac -d /tmp/v1 v1/Greeter.java && javac -d /tmp/v2 v2/Greeter.java && javac -cp /tmp/v2 -d /tmp/app app/App.java && echo @@v2 && java -cp /tmp/app:/tmp/v2 App; echo @@v1 && java -cp /tmp/app:/tmp/v1 App; echo @@none && java -cp /tmp/app App",
+    "exit": 0,
+    "cases": {
+     "v2": [
+      {
+       "step": "started"
+      },
+      {
+       "step": "hello",
+       "value": "hello_from_v2"
+      },
+      {
+       "step": "hi",
+       "value": "hi_from_v2"
+      },
+      {
+       "step": "forName",
+       "error": "ClassNotFoundException"
+      }
+     ],
+     "v1": [
+      {
+       "step": "started"
+      },
+      {
+       "step": "hello",
+       "value": "hello_from_v1"
+      },
+      {
+       "step": "hi",
+       "error": "NoSuchMethodError:'java.lang.String_Greeter.hi()'"
+      },
+      {
+       "step": "forName",
+       "error": "ClassNotFoundException"
+      }
+     ],
+     "none": [
+      {
+       "step": "started"
+      },
+      {
+       "step": "hello",
+       "error": "NoClassDefFoundError:Greeter"
+      },
+      {
+       "step": "forName",
+       "error": "ClassNotFoundException"
+      }
+     ]
+    },
+    "stderr": ""
+   },
+   "checks": {
+    "g1_humongous_1mb_chunks_fill_under_60_percent": true,
+    "smaller_chunks_fill_more_of_g1_heap": true,
+    "parallel_gc_fills_over_80_percent_with_1mb_chunks": true,
+    "gc_overhead_attempts_end_in_java_heap_space": true,
+    "metaspace_oom_message": true,
+    "array_limit_message": true,
+    "native_thread_oom_under_pids_limit": true,
+    "jvm_survives_worker_oom": true,
+    "exit_on_oom_exits_with_3": true,
+    "heap_dump_written": true,
+    "failed_static_init_then_noclassdeffound": true,
+    "submit_and_runAsync_swallow_errors_execute_does_not": true,
+    "smaller_stack_lower_depth": true,
+    "nosuchmethod_only_when_the_call_runs": true,
+    "missing_class_is_noclassdeffound_forname_is_cnfe": true,
+    "v2_runs_cleanly": true
+   },
+   "claim": "Each Error kind has its own message and cause; the JVM keeps running after OOM unless told to exit; linkage errors appear at first use"
+  }
+ }
+}

@@ -1,0 +1,937 @@
+<h1 id="sql-server-transactions-locking-isolation">SQL Server Transactions, Locking &amp; Isolation</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-architecture">Architecture</a> · Học tiếp: <a href="#doc-indexing">Indexing</a>, <a href="#doc-query-optimization">Query optimization</a>, <a href="#doc-jdbc-java">JDBC</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã hiểu page và log ở <a href="#doc-architecture">Architecture</a>, cần viết code ghi dữ liệu đồng thời cho đúng và xử lý được blocking, deadlock.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Vẽ timeline hai session và dự đoán ai chờ ai dưới từng isolation level.</li>
+<li>Chọn giữa ghi tương đối, khóa trước (<code>UPDLOCK</code>) và optimistic (<code>ROWVERSION</code>) cho một bất biến nghiệp vụ.</li>
+<li>Tìm root blocker, đọc deadlock graph, và viết retry chỉ lặp lại những gì lặp được.</li>
+</ol>
+<p>Bài chịu trách nhiệm I08 và một phần I09 (retry, kết quả không rõ sau commit) trong <a href="#doc-roadmap">ma trận roadmap</a>. Default và hành vi lấy từ Microsoft Learn bản <strong>SQL Server 2022 (16.x)</strong>, chủ yếu từ <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16" target="_blank" rel="noopener">Locking and row versioning guide</a> và <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-deadlocks-guide?view=sql-server-ver16" target="_blank" rel="noopener">Deadlocks guide</a>.</p>
+<h2 id="1-van-e-that-hai-nguoi-ghi-cung-luc">1. Vấn đề thật: hai người ghi cùng lúc</h2>
+<p>Tồn kho sản phẩm 1 là 10. Hai nhân viên bán hàng cùng lúc:</p>
+<pre class="highlight"><code class="language-text">Session A: đọc Stock = 10        Session B: đọc Stock = 10
+Session A: ghi Stock = 10 - 3    Session B: ghi Stock = 10 - 5
+Kết quả: 5. Đúng ra phải là 2. Thay đổi của A bị mất.</code></pre>
+<p>Đây là <strong>lost update</strong>. Mỗi câu <code>UPDATE</code> riêng lẻ đều đúng, đều có lock. Lỗi nằm ở khoảng giữa đọc và ghi. Transaction và isolation tồn tại để trả lời: <em>khi nhiều session đọc ghi cùng dữ liệu, điều gì được bảo đảm, và điều gì không?</em></p>
+<table>
+<thead>
+<tr>
+<th>Thuộc tính ACID</th>
+<th>Nghĩa</th>
+<th>SQL Server bảo đảm bằng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Atomicity</strong></td>
+<td>Tất cả hoặc không gì cả</td>
+<td>Log và rollback (hoặc PVS nếu bật ADR)</td>
+</tr>
+<tr>
+<td><strong>Consistency</strong></td>
+<td>Từ trạng thái hợp lệ sang trạng thái hợp lệ</td>
+<td>Constraint, trigger, và logic ứng dụng</td>
+</tr>
+<tr>
+<td><strong>Isolation</strong></td>
+<td>Không thấy trạng thái nửa vời của nhau</td>
+<td>Lock, hoặc row version, tùy isolation level</td>
+</tr>
+<tr>
+<td><strong>Durability</strong></td>
+<td>Đã "OK" thì không mất khi sập</td>
+<td>Log xuống đĩa trước khi trả "OK" (fully durable)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong> "Consistency" ở đây <strong>không</strong> có nghĩa là số liệu nghiệp vụ đúng. Lost update ở trên thỏa mọi constraint, nên SQL Server coi là hợp lệ. Bảo vệ bất biến nghiệp vụ là việc của bạn (mục 6).</p>
+<h2 id="2-ieu-khien-transaction-trong-t-sql">2. Điều khiển transaction trong T-SQL</h2>
+<pre class="highlight"><code class="language-sql">-- Autocommit (mặc định): mỗi câu lệnh là một transaction
+UPDATE Sales.Orders SET Status = 'PAID' WHERE OrderID = 1;
+
+-- Explicit: nhiều câu lệnh cùng thành công hoặc cùng thất bại
+BEGIN TRANSACTION;
+    UPDATE Finance.Accounts SET Balance = Balance - @amt WHERE AccountID = @from;
+    UPDATE Finance.Accounts SET Balance = Balance + @amt WHERE AccountID = @to;
+COMMIT TRANSACTION;
+
+SELECT @@TRANCOUNT AS Depth, XACT_STATE() AS State;
+-- XACT_STATE(): 1 = commit được, -1 = đã hỏng (chỉ rollback được), 0 = không có transaction</code></pre>
+<p><span id="21-begin-tran-long-nhau-khong-phai-nested-transaction"></span></p>
+<h3 id="21-begin-tran-long-nhau-khong-tao-transaction-con">2.1 <code>BEGIN TRAN</code> lồng nhau không tạo transaction con</h3>
+<pre class="highlight"><code class="language-sql">BEGIN TRAN;          -- @@TRANCOUNT = 1: transaction thật bắt đầu
+    BEGIN TRAN;      -- @@TRANCOUNT = 2: KHÔNG có transaction mới
+    COMMIT;          -- @@TRANCOUNT = 1: KHÔNG commit gì cả
+COMMIT;              -- @@TRANCOUNT = 0: giờ mới thật sự commit
+
+BEGIN TRAN;
+    BEGIN TRAN;
+    ROLLBACK;        -- @@TRANCOUNT = 0 ngay: rollback TOÀN BỘ, kể cả tầng ngoài
+COMMIT;              -- lỗi 3902: không còn transaction để commit</code></pre>
+<p>Vì vậy: <strong>chỉ một tầng quyết định commit</strong>, thường là ứng dụng hoặc procedure ngoài cùng. Procedure con chỉ tham gia transaction có sẵn:</p>
+<pre class="highlight"><code class="language-sql">CREATE OR ALTER PROCEDURE Sales.usp_AddOrderItem @OrderID BIGINT, @Sku VARCHAR(50), @Qty INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;            -- lỗi runtime thì hủy cả transaction, không để nửa vời
+    DECLARE @ownTran BIT = 0;
+    IF @@TRANCOUNT = 0 BEGIN BEGIN TRAN; SET @ownTran = 1; END
+    BEGIN TRY
+        INSERT INTO Sales.OrderItems (OrderID, Sku, Qty) VALUES (@OrderID, @Sku, @Qty);
+        IF @ownTran = 1 COMMIT;
+    END TRY
+    BEGIN CATCH
+        IF @ownTran = 1 AND XACT_STATE() &lt;&gt; 0 ROLLBACK;
+        THROW;
+    END CATCH
+END</code></pre>
+<p><span id="22-nguyen-tac-transaction-ngan"></span></p>
+<h3 id="22-transaction-ngan-va-vi-sao">2.2 Transaction ngắn, và vì sao</h3>
+<p>Một transaction đang mở giữ ba thứ:</p>
+<ol>
+<li><strong>Lock:</strong> người khác phải chờ.</li>
+<li><strong>Log:</strong> phần log từ lúc nó bắt đầu không được tái dùng (<code>ACTIVE_TRANSACTION</code>), trừ khi bật ADR.</li>
+<li><strong>Row version:</strong> nếu có RCSI/SNAPSHOT, các bản cũ mà nó có thể cần không được dọn.</li>
+</ol>
+<pre class="highlight"><code class="language-text">✗ BEGIN TRAN → đọc → gọi API bên ngoài (2 giây) → ghi → COMMIT
+✓ đọc → gọi API bên ngoài → BEGIN TRAN → kiểm tra lại và ghi → COMMIT</code></pre>
+<p>Nếu đọc và ghi phải nhất quán, giải pháp không phải mở transaction dài, mà là <strong>ghi có điều kiện</strong> (mục 6).</p>
+<p><span id="3-lock-co-che-mac-inh-cua-sql-server"></span></p>
+<h2 id="3-lock-co-che-mac-inh-cua-sql-server-2022">3. Lock: cơ chế mặc định của SQL Server 2022</h2>
+<p><span id="31-lock-mode"></span></p>
+<h3 id="31-cac-mode-lock">3.1 Các mode lock</h3>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Tên</th>
+<th>Ai xin</th>
+<th>Tương thích với</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>S</strong></td>
+<td>Shared</td>
+<td>Người đọc dưới READ COMMITTED trở lên</td>
+<td>S, IS, U</td>
+</tr>
+<tr>
+<td><strong>U</strong></td>
+<td>Update</td>
+<td>Bước "tìm dòng để sửa"</td>
+<td>S, IS (không tương thích U khác)</td>
+</tr>
+<tr>
+<td><strong>X</strong></td>
+<td>Exclusive</td>
+<td>Người ghi</td>
+<td>Không gì cả</td>
+</tr>
+<tr>
+<td><strong>IS / IX / SIX</strong></td>
+<td>Intent</td>
+<td>Đặt trên page và bảng, báo "bên dưới có lock"</td>
+<td>Theo ma trận intent</td>
+</tr>
+<tr>
+<td><strong>Sch-S / Sch-M</strong></td>
+<td>Schema stability / modification</td>
+<td>Query đang chạy / DDL</td>
+<td>Sch-S tương thích mọi thứ trừ Sch-M</td>
+</tr>
+<tr>
+<td><strong>Range</strong></td>
+<td>Key-range</td>
+<td>SERIALIZABLE</td>
+<td>Chặn chèn vào khoảng khóa</td>
+</tr>
+</tbody>
+</table>
+<p><strong>U lock chống một loại deadlock.</strong> Nếu hai session cùng giữ S rồi cùng muốn nâng lên X, cả hai chờ nhau mãi. Với U, chỉ một session được vào bước "sẽ sửa"; session kia chờ ngay từ đầu.</p>
+<p><span id="32-he-thong-phan-cap-va-intent-lock"></span></p>
+<h3 id="32-phan-cap-va-intent-lock">3.2 Phân cấp và intent lock</h3>
+<pre class="highlight"><code class="language-text">Database
+   └── Table (IS / IX / S / X / Sch-S / Sch-M)
+         └── Page (IS / IX / S / X)
+               └── Row hoặc Key (S / U / X, và key-range)</code></pre>
+<p>Intent lock cho phép engine biết "bên dưới có ai đang lock" mà không phải duyệt từng dòng, nhờ đó lock mức bảng xung đột được phát hiện ngay. Một chuyện khác hay gặp khi deploy là <strong>schema lock</strong>: <code>ALTER TABLE</code> cần Sch-M, không tương thích với Sch-S mà mọi query đang chạy giữ, nên bị một <code>SELECT</code> dài chặn, và khi đã xếp hàng chờ Sch-M thì mọi query mới vào bảng cũng phải chờ sau nó. Deploy schema giữa giờ cao điểm hay vấp đúng chỗ này.</p>
+<h3 id="33-lock-escalation">3.3 Lock escalation</h3>
+<p>Khi <strong>một câu lệnh</strong> giữ <strong>ít nhất 5.000 lock</strong> trên một bảng hoặc index (hoặc một partition nếu <code>LOCK_ESCALATION = AUTO</code>), engine thử đổi chúng thành một lock trên cả bảng. Nếu bị chặn, nó thử lại mỗi khi câu lệnh lấy thêm 1.250 lock. Áp lực bộ nhớ lock cũng có thể kích hoạt escalation. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16" target="_blank" rel="noopener">Locking guide, lock escalation</a>.</p>
+<p><strong>Số đo (lab L4b, SQL Server 2022 CU28):</strong> một câu <code>UPDATE</code> trên một bảng, đếm lock trong transaction và đếm <code>index_lock_promotion_count</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Số dòng bị sửa (mỗi dòng 1 key lock)</th>
+<th>Có escalate?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4.000</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>6.000</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>6.200</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>6.249 trở lên</td>
+<td><strong>Có</strong>: còn đúng một lock X mức OBJECT</td>
+</tr>
+<tr>
+<td>6.000 và 20.000 với hint <code>ROWLOCK</code></td>
+<td>Như không có hint: 6.000 không, 20.000 có</td>
+</tr>
+</tbody>
+</table>
+<p>Escalation thực tế xảy ra khi câu lệnh giữ khoảng <strong>6.250 lock</strong> (khoảng 6.235 key lock, cộng page lock và lock bảng), trùng mốc 5.000 + 1.250. Số đo này <strong>khớp tài liệu</strong>: engine chỉ kiểm tra khả năng escalate ở mỗi 1.250 lock mới, và escalate khi câu lệnh đã giữ ít nhất 5.000 lock trên một tham chiếu bảng (<a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16" target="_blank" rel="noopener">Locking guide</a>). Lần kiểm ở mốc 5.000 lock chưa đủ (một phần lock là page và bảng), lần kế tiếp ở khoảng 6.250 thì đủ. Hai điều cần nhớ: "5.000" là ngưỡng tối thiểu chứ không phải điểm escalate chính xác, và <strong><code>ROWLOCK</code> không ngăn escalation</strong>.</p>
+<p>Hậu quả của escalation: blocking cục bộ thành blocking cả bảng.</p>
+<pre class="highlight"><code class="language-sql">ALTER TABLE Sales.Orders SET (LOCK_ESCALATION = TABLE);     -- mặc định
+ALTER TABLE Sales.Orders SET (LOCK_ESCALATION = AUTO);      -- bảng partition: escalate theo partition
+ALTER TABLE Sales.Orders SET (LOCK_ESCALATION = DISABLE);   -- chỉ khi hiểu rủi ro tốn bộ nhớ lock</code></pre>
+<p>Cách phòng tốt hơn cấu hình: <strong>chia lô</strong>. Xóa 5 triệu dòng thành nhiều lần <code>DELETE TOP (4000)</code>, mỗi lần một transaction ngắn, giữ dưới ngưỡng 5.000 với khoảng an toàn.</p>
+<h3 id="34-quan-sat-lock">3.4 Quan sát lock</h3>
+<pre class="highlight"><code class="language-sql">SELECT tl.request_session_id AS Spid, tl.resource_type,
+       CASE WHEN tl.resource_type = 'OBJECT'
+            THEN OBJECT_NAME(tl.resource_associated_entity_id, tl.resource_database_id)
+            ELSE (SELECT OBJECT_NAME(p.object_id) FROM sys.partitions p
+                  WHERE p.hobt_id = tl.resource_associated_entity_id) END AS ObjectName,
+       tl.request_mode, tl.request_status,
+       wt.wait_duration_ms, wt.blocking_session_id
+FROM sys.dm_tran_locks tl
+LEFT JOIN sys.dm_os_waiting_tasks wt ON tl.lock_owner_address = wt.resource_address
+WHERE tl.resource_type IN ('OBJECT', 'PAGE', 'KEY', 'RID')
+ORDER BY tl.request_session_id;</code></pre>
+<h2 id="4-isolation-level-bang-quyet-inh-quan-trong-nhat">4. Isolation level: bảng quyết định quan trọng nhất</h2>
+<h3 id="41-ba-hien-tuong-can-ngan">4.1 Ba hiện tượng cần ngăn</h3>
+<table>
+<thead>
+<tr>
+<th>Hiện tượng</th>
+<th>Nghĩa</th>
+<th>Ví dụ hậu quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Dirty read</strong></td>
+<td>Đọc dữ liệu chưa commit</td>
+<td>Báo cáo tính cả transaction mà sau đó bị rollback</td>
+</tr>
+<tr>
+<td><strong>Non-repeatable read</strong></td>
+<td>Đọc cùng dòng hai lần, ra hai giá trị</td>
+<td>Kiểm tra tồn kho, rồi trừ kho trên số đã đổi</td>
+</tr>
+<tr>
+<td><strong>Phantom</strong></td>
+<td>Đọc cùng điều kiện hai lần, số dòng khác</td>
+<td>Tính tổng rồi kiểm tra lại, có dòng mới chen vào</td>
+</tr>
+</tbody>
+</table>
+<h3 id="42-sau-muc-trong-sql-server">4.2 Sáu mức trong SQL Server</h3>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Dirty</th>
+<th>Non-repeatable</th>
+<th>Phantom</th>
+<th>Người đọc chờ người ghi?</th>
+<th>Cơ chế</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>READ UNCOMMITTED</td>
+<td>Có</td>
+<td>Có</td>
+<td>Có</td>
+<td>Không</td>
+<td>Không xin S lock</td>
+</tr>
+<tr>
+<td><strong>READ COMMITTED</strong> (mặc định)</td>
+<td>Không</td>
+<td>Có</td>
+<td>Có</td>
+<td><strong>Có</strong></td>
+<td>S lock, nhả ngay sau khi đọc xong dòng</td>
+</tr>
+<tr>
+<td><strong>RCSI</strong> (READ COMMITTED + <code>READ_COMMITTED_SNAPSHOT ON</code>)</td>
+<td>Không</td>
+<td>Có</td>
+<td>Có</td>
+<td>Không</td>
+<td>Row version, ảnh chụp theo <strong>câu lệnh</strong></td>
+</tr>
+<tr>
+<td>REPEATABLE READ</td>
+<td>Không</td>
+<td>Không</td>
+<td>Có</td>
+<td>Có</td>
+<td>Giữ S lock tới hết transaction</td>
+</tr>
+<tr>
+<td>SNAPSHOT</td>
+<td>Không</td>
+<td>Không</td>
+<td>Không</td>
+<td>Không</td>
+<td>Row version, ảnh chụp theo <strong>transaction</strong></td>
+</tr>
+<tr>
+<td>SERIALIZABLE</td>
+<td>Không</td>
+<td>Không</td>
+<td>Không</td>
+<td>Có, mạnh nhất</td>
+<td>Key-range lock</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-sql">SET TRANSACTION ISOLATION LEVEL READ COMMITTED;   -- mặc định
+SET TRANSACTION ISOLATION LEVEL SNAPSHOT;         -- cần ALLOW_SNAPSHOT_ISOLATION ON
+
+-- RCSI không phải lệnh SET: nó đổi hành vi của READ COMMITTED cho cả database
+ALTER DATABASE SalesDB SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;</code></pre>
+<p><strong>Dễ nhầm:</strong> <code>WITH ROLLBACK IMMEDIATE</code> <strong>hủy mọi transaction đang mở</strong> trong database để lấy được quyền đổi cấu hình. Chỉ chạy trong cửa sổ bảo trì.</p>
+<p><span id="43-rcsi-thay-oi-cau-hinh-co-gia-tri-nhat"></span>
+<span id="43-rcsi-oi-co-che-oc-va-kiem-tra-semantics"></span></p>
+<h3 id="43-rcsi-oc-ban-a-commit-thay-vi-cho-lock">4.3 RCSI: đọc bản đã commit thay vì chờ lock</h3>
+<p>Với RCSI, một câu <code>SELECT</code> dưới READ COMMITTED đọc <strong>bản đã commit gần nhất tại lúc câu lệnh bắt đầu</strong>, lấy từ version store, thay vì xin S lock và chờ người ghi.</p>
+<p>Lần một timeline. Dòng 42 có <code>Amount = 100</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Thời điểm</th>
+<th>Session W (ghi)</th>
+<th>Session R (đọc) dưới READ COMMITTED</th>
+<th>Session R dưới RCSI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>t1</td>
+<td><code>BEGIN TRAN; UPDATE ... SET Amount = 120</code> (giữ X)</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>t2</td>
+<td></td>
+<td><code>SELECT Amount</code> → <strong>chờ</strong> X của W</td>
+<td><code>SELECT Amount</code> → <strong>100</strong> ngay</td>
+</tr>
+<tr>
+<td>t3</td>
+<td><code>COMMIT</code></td>
+<td>nhận <strong>120</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>t4</td>
+<td></td>
+<td></td>
+<td><code>SELECT Amount</code> lần nữa → <strong>120</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Cái giá:</p>
+<table>
+<thead>
+<tr>
+<th>Chi phí</th>
+<th>Chi tiết</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Version store</td>
+<td>Mỗi lần sửa phải chép bản cũ: vào tempdb, hoặc vào PVS nếu database bật ADR</td>
+</tr>
+<tr>
+<td>Tới 14 byte mỗi dòng</td>
+<td>Thông tin version gắn vào cuối dòng khi dòng bị sửa (<a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16" target="_blank" rel="noopener">nguồn</a>); có thể gây page split</td>
+</tr>
+<tr>
+<td>Đổi ngữ nghĩa</td>
+<td>Code từng dựa vào "đọc phải chờ người ghi" giờ đọc bản cũ</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong></p>
+<ul>
+<li><strong>RCSI chỉ đổi phần đọc.</strong> Người ghi vẫn lấy U/X và vẫn chặn nhau. Deadlock giữa hai người ghi vẫn xảy ra.</li>
+<li>RCSI <strong>không</strong> sửa lost update ở mục 1: hai session vẫn đọc 10, vẫn ghi đè nhau.</li>
+<li>Tên isolation ở client vẫn là READ COMMITTED; nhìn code không biết đang chạy RCSI hay không. Kiểm tra <code>is_read_committed_snapshot_on</code> trong <code>sys.databases</code>.</li>
+</ul>
+<h3 id="44-snapshot-va-xung-ot-ghi">4.4 SNAPSHOT và xung đột ghi</h3>
+<pre class="highlight"><code class="language-sql">ALTER DATABASE SalesDB SET ALLOW_SNAPSHOT_ISOLATION ON;
+
+-- Session A
+SET TRANSACTION ISOLATION LEVEL SNAPSHOT;
+BEGIN TRAN;
+    SELECT Balance FROM Finance.Accounts WHERE AccountID = 1;   -- ảnh chụp bắt đầu ở lần đọc dữ liệu ĐẦU TIÊN, không phải ở BEGIN TRAN
+    -- Session B: UPDATE cùng dòng rồi COMMIT
+    UPDATE Finance.Accounts SET Balance = Balance - 100 WHERE AccountID = 1;
+    -- → Lỗi 3960: Snapshot isolation transaction aborted due to update conflict
+COMMIT;</code></pre>
+<p>SNAPSHOT cho một góc nhìn nhất quán suốt transaction, và <strong>tự phát hiện</strong> khi bạn định ghi đè dòng đã bị người khác sửa sau ảnh chụp. Đổi lại, ứng dụng phải bắt lỗi 3960 và làm lại cả transaction.</p>
+<p><span id="45-nolock-vi-sao-ay-la-anti-pattern"></span></p>
+<h3 id="45-nolock-vi-sao-la-anti-pattern">4.5 <code>NOLOCK</code>: vì sao là anti-pattern</h3>
+<p><code>WITH (NOLOCK)</code> tương đương READ UNCOMMITTED cho bảng đó. Nó không chỉ "đọc dữ liệu chưa commit":</p>
+<table>
+<thead>
+<tr>
+<th>Rủi ro</th>
+<th>Chi tiết</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dirty read</td>
+<td>Đọc dữ liệu sau đó bị rollback</td>
+</tr>
+<tr>
+<td><strong>Đọc trùng hoặc bỏ sót dòng</strong></td>
+<td>Page split giữa lúc quét có thể làm một dòng xuất hiện hai lần hoặc biến mất</td>
+</tr>
+<tr>
+<td>Lỗi 601</td>
+<td>"Could not continue scan with NOLOCK due to data movement": query hỏng giữa chừng</td>
+</tr>
+</tbody>
+</table>
+<p>Điểm thứ hai khiến <code>NOLOCK</code> không chấp nhận được cho số liệu dùng để ra quyết định: kết quả có thể <strong>sai mà không phát hiện được</strong>. Nếu người đọc bị chặn, cân nhắc RCSI, sửa index, hoặc rút ngắn transaction của người ghi.</p>
+<p><span id="5-blocking-chan-oan-va-xu-ly"></span></p>
+<h2 id="5-blocking-tim-root-blocker-roi-moi-sua">5. Blocking: tìm root blocker rồi mới sửa</h2>
+<h3 id="51-tim-chuoi-blocking">5.1 Tìm chuỗi blocking</h3>
+<pre class="highlight"><code class="language-sql">-- Ai đang chặn ai
+SELECT blocked.session_id AS BlockedSpid, blocked.blocking_session_id AS BlockerSpid,
+       blocked.wait_type, blocked.wait_time / 1000.0 AS WaitSec, blocked.resource_description,
+       SUBSTRING(bt.text, (blocked.statement_start_offset / 2) + 1, 300) AS BlockedSql,
+       SUBSTRING(kt.text, 1, 300) AS BlockerLastSql,
+       ks.status AS BlockerStatus, ks.open_transaction_count, ks.program_name
+FROM sys.dm_exec_requests blocked
+JOIN sys.dm_exec_sessions ks ON blocked.blocking_session_id = ks.session_id
+CROSS APPLY sys.dm_exec_sql_text(blocked.sql_handle) bt
+OUTER APPLY sys.dm_exec_sql_text(ks.most_recent_sql_handle) kt
+WHERE blocked.blocking_session_id &lt;&gt; 0;</code></pre>
+<p><strong>Root blocker</strong> là session ở đầu chuỗi, bản thân không chờ ai. Dấu hiệu hay gặp: <code>status = sleeping</code> mà <code>open_transaction_count &gt; 0</code>. Ứng dụng đã mở transaction rồi đi làm việc khác, hoặc quên commit (thường do lỗi bị nuốt mà không rollback).</p>
+<pre class="highlight"><code class="language-sql">-- Transaction mở lâu, kèm lượng log đã dùng
+SELECT s.session_id, s.login_name, s.program_name, s.status,
+       DATEDIFF(SECOND, at.transaction_begin_time, SYSDATETIME()) AS OpenSec,
+       dt.database_transaction_log_bytes_used / 1024 AS LogKB
+FROM sys.dm_tran_active_transactions at
+JOIN sys.dm_tran_session_transactions st ON at.transaction_id = st.transaction_id
+JOIN sys.dm_exec_sessions s ON st.session_id = s.session_id
+LEFT JOIN sys.dm_tran_database_transactions dt ON at.transaction_id = dt.transaction_id
+WHERE DATEDIFF(SECOND, at.transaction_begin_time, SYSDATETIME()) &gt; 30
+ORDER BY OpenSec DESC;</code></pre>
+<h3 id="52-lock-timeout-thay-vi-cho-vo-han">5.2 Lock timeout thay vì chờ vô hạn</h3>
+<pre class="highlight"><code class="language-sql">SET LOCK_TIMEOUT 5000;   -- mili giây; mặc định -1 = chờ mãi
+-- Hết hạn: lỗi 1222 "Lock request time out period exceeded"</code></pre>
+<p><strong>Dễ nhầm:</strong> lỗi 1222 chỉ hủy <strong>câu lệnh</strong> đang chờ, không tự rollback transaction. Nếu không bật <code>XACT_ABORT</code> và không rollback, transaction vẫn mở và vẫn giữ lock cũ. Ở Java, <code>queryTimeout</code> của JDBC là một cơ chế khác (client hủy câu lệnh); xem <a href="#doc-jdbc-java">JDBC</a>.</p>
+<h3 id="53-hang-oi-trong-bang-readpast">5.3 Hàng đợi trong bảng: <code>READPAST</code></h3>
+<pre class="highlight"><code class="language-sql">-- Nhiều worker cùng lấy việc, mỗi việc chỉ một worker nhận
+UPDATE TOP (10) q
+SET Status = 'PROCESSING', ClaimedBy = @worker, ClaimedAt = SYSUTCDATETIME()
+OUTPUT inserted.MessageID, inserted.Payload
+FROM Queue.Messages q WITH (ROWLOCK, UPDLOCK, READPAST)
+WHERE q.Status = 'READY';</code></pre>
+<p><code>UPDLOCK</code> giữ quyền sửa, <code>ROWLOCK</code> xin lock theo dòng, <code>READPAST</code> <strong>bỏ qua dòng đang bị worker khác lock</strong> thay vì chờ. Cần index trên <code>Status</code> để không phải quét cả bảng.</p>
+<p><span id="6-lost-update-va-optimistic-concurrency"></span></p>
+<h2 id="6-lost-update-va-cach-bao-ve-bat-bien">6. Lost update và cách bảo vệ bất biến</h2>
+<p><span id="61-lost-update-xay-ra-the-nao"></span></p>
+<h3 id="61-ba-cach-chua-lost-update">6.1 Ba cách chữa lost update</h3>
+<p>Ví dụ tồn kho ở mục 1 không được READ COMMITTED hay RCSI ngăn, vì hai câu đọc không giữ lock tới lúc ghi. Ba cách chữa khác nhau về bản chất:</p>
+<pre class="highlight"><code class="language-sql">-- (1) Ghi tương đối: để engine tính, kiểm tra điều kiện ngay trong câu ghi
+UPDATE Catalog.Products SET Stock = Stock - @qty WHERE ProductID = @id AND Stock &gt;= @qty;
+IF @@ROWCOUNT = 0 THROW 50020, 'Insufficient stock', 1;
+
+-- (2) Khóa trước (pessimistic): giữ quyền sửa ngay từ lúc đọc
+BEGIN TRAN;
+    SELECT Stock FROM Catalog.Products WITH (UPDLOCK, ROWLOCK) WHERE ProductID = @id;
+    -- tính toán
+    UPDATE Catalog.Products SET Stock = @newStock WHERE ProductID = @id;
+COMMIT;
+
+-- (3) Optimistic: phát hiện xung đột bằng version token (mục 6.2)</code></pre>
+<p>Cách (1) nên là mặc định: không giữ lock giữa hai bước, và điều kiện nghiệp vụ nằm ngay trong câu ghi.</p>
+<p><span id="62-rowversion-optimistic-concurrency-ung-cach"></span></p>
+<h3 id="62-rowversion-optimistic-concurrency">6.2 <code>ROWVERSION</code>: optimistic concurrency</h3>
+<pre class="highlight"><code class="language-sql">CREATE TABLE Catalog.Products (
+    ProductID INT PRIMARY KEY,
+    Stock     INT NOT NULL,
+    RowVer    ROWVERSION            -- 8 byte, engine tự tăng mỗi lần dòng bị sửa
+);
+
+-- Đọc: mang RowVer về ứng dụng
+SELECT ProductID, Stock, RowVer FROM Catalog.Products WHERE ProductID = @id;
+
+-- Ghi: chỉ thành công nếu chưa ai sửa từ lúc đọc
+UPDATE Catalog.Products SET Stock = @newStock
+WHERE ProductID = @id AND RowVer = @rowVerFromRead;
+IF @@ROWCOUNT = 0 THROW 50021, 'Row was modified by another user', 1;</code></pre>
+<p><code>ROWVERSION</code> là số nhị phân tăng dần trong phạm vi database, <strong>không phải thời gian</strong>. Trong JPA/Hibernate, map bằng <code>@Version</code> để provider tự sinh <code>UPDATE ... WHERE RowVer = ?</code> (<a href="#doc-jdbc-java">JDBC</a>).</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Ghi tương đối</th>
+<th>Khóa trước (<code>UPDLOCK</code>)</th>
+<th>Optimistic (<code>ROWVERSION</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Giữ lock giữa đọc và ghi</td>
+<td>Không</td>
+<td>Có</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Ứng dụng phải làm lại khi xung đột</td>
+<td>Không</td>
+<td>Không</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Hợp với web stateless</td>
+<td>Rất hợp</td>
+<td>Kém</td>
+<td>Rất hợp</td>
+</tr>
+<tr>
+<td>Diễn đạt được logic phức tạp giữa đọc và ghi</td>
+<td>Hạn chế</td>
+<td>Có</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Rủi ro chính</td>
+<td>Không diễn đạt được mọi logic</td>
+<td>Blocking, deadlock</td>
+<td>Xung đột nhiều thì làm lại nhiều</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong> bất biến <strong>nhiều dòng</strong> (ví dụ "tổng số dư hai tài khoản không âm") không được bảo vệ chỉ bằng cách khóa từng dòng mình sửa. Hai transaction có thể sửa hai dòng khác nhau, mỗi bên kiểm tra trên ảnh chụp cũ, và cùng thành công (write skew). Cần khóa cả phạm vi liên quan, hoặc dùng SERIALIZABLE, hoặc gom bất biến vào một dòng.</p>
+<h2 id="7-deadlock">7. Deadlock</h2>
+<h3 id="71-ban-chat-va-cach-engine-xu-ly">7.1 Bản chất và cách engine xử lý</h3>
+<pre class="highlight"><code class="language-text">Session A: giữ X trên Orders(1)  → xin X trên Items(1)
+Session B: giữ X trên Items(1)   → xin X trên Orders(1)
+→ vòng chờ. Không ai tự thoát được.</code></pre>
+<p>Một thread nền (lock monitor) dò vòng chờ <strong>mỗi 5 giây</strong> theo mặc định. Lab L10: hai session cập nhật hai bảng theo thứ tự ngược nhau, mỗi session chờ 2 giây trước bước thứ hai; một session nhận lỗi 1205 và tổng thời gian là 6,7 giây, tức khoảng 4 giây chờ dò ra deadlock. Khi tìm thấy deadlock, chu kỳ dò rút xuống, có thể <strong>còn 100 ms</strong> nếu deadlock xảy ra dày. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-deadlocks-guide?view=sql-server-ver16" target="_blank" rel="noopener">Deadlocks guide</a>.</p>
+<p>Chọn nạn nhân (victim), theo thứ tự:</p>
+<ol>
+<li>Session có <code>DEADLOCK_PRIORITY</code> thấp hơn (mặc định NORMAL = 0, dải -10 tới 10).</li>
+<li>Cùng priority: transaction <strong>rẻ nhất để rollback</strong>.</li>
+<li>Vẫn bằng nhau: chọn ngẫu nhiên.</li>
+</ol>
+<p>Victim bị rollback và nhận lỗi <strong>1205</strong>. Hệ quả: một deadlock có thể làm hai session đứng tới khoảng 5 giây trước khi được gỡ.</p>
+<h3 id="72-oc-deadlock-graph">7.2 Đọc deadlock graph</h3>
+<pre class="highlight"><code class="language-sql">-- Deadlock gần đây từ phiên Extended Events system_health (bật sẵn)
+SELECT xed.value('@timestamp', 'datetime2') AS DeadlockTime,
+       xed.query('.') AS DeadlockGraph
+FROM (SELECT CAST(t.target_data AS XML) AS td
+      FROM sys.dm_xe_session_targets t
+      JOIN sys.dm_xe_sessions s ON s.address = t.event_session_address
+      WHERE s.name = 'system_health' AND t.target_name = 'ring_buffer') d
+CROSS APPLY d.td.nodes('//RingBufferTarget/event[@name="xml_deadlock_report"]') AS x(xed)
+ORDER BY DeadlockTime DESC;</code></pre>
+<p>Ba thông tin quyết định trong graph:</p>
+<ol>
+<li><code>&lt;resource-list&gt;</code>: <strong>bảng và index nào</strong> bị tranh. Nếu là một index cụ thể, có thể chỉ cần sửa index.</li>
+<li><code>&lt;inputbuf&gt;</code> của từng process: câu lệnh thật.</li>
+<li>Thứ tự lấy lock của hai bên: ngược nhau thì sửa thứ tự truy cập.</li>
+</ol>
+<p><strong>Dễ nhầm:</strong> ring buffer chỉ giữ dữ liệu gần đây và mất khi restart. Muốn điều tra deadlock thưa, đọc file <code>.xel</code> của <code>system_health</code> hoặc tạo phiên Extended Events riêng ghi ra file.</p>
+<h3 id="73-phong-ngua-theo-thu-tu-hieu-qua">7.3 Phòng ngừa, theo thứ tự hiệu quả</h3>
+<table>
+<thead>
+<tr>
+<th>Biện pháp</th>
+<th>Vì sao hiệu quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Truy cập bảng theo cùng một thứ tự</strong> ở mọi đường code</td>
+<td>Phá điều kiện vòng chờ; đây là biện pháp gốc</td>
+</tr>
+<tr>
+<td><strong>Transaction ngắn</strong></td>
+<td>Ít cơ hội giao nhau</td>
+</tr>
+<tr>
+<td><strong>Index phù hợp</strong></td>
+<td>Lock ít dòng hơn; nhiều deadlock biến mất chỉ nhờ một index</td>
+</tr>
+<tr>
+<td><strong>Ghi trong một câu lệnh</strong></td>
+<td>Không có khoảng trống giữa đọc và ghi</td>
+</tr>
+<tr>
+<td><strong>RCSI</strong></td>
+<td>Bỏ được deadlock giữa người đọc và người ghi; không bỏ được deadlock giữa hai người ghi</td>
+</tr>
+<tr>
+<td><code>UPDLOCK</code> khi đọc-để-ghi</td>
+<td>Tránh deadlock chuyển đổi S→X; vẫn deadlock nếu thứ tự truy cập ngược nhau</td>
+</tr>
+<tr>
+<td><code>DEADLOCK_PRIORITY</code></td>
+<td>Chỉ chọn <strong>ai</strong> bị hy sinh, không giảm số deadlock</td>
+</tr>
+</tbody>
+</table>
+<p><span id="74-retry-la-bat-buoc-khong-phai-tuy-chon"></span>
+<span id="74-retry-theo-trang-thai-va-kha-nang-lap-an-toan"></span></p>
+<h3 id="74-retry-chi-an-toan-khi-ca-on-vi-cong-viec-lap-lai-uoc">7.4 Retry chỉ an toàn khi cả đơn vị công việc lặp lại được</h3>
+<table>
+<thead>
+<tr>
+<th>Lỗi</th>
+<th>Transaction còn không?</th>
+<th>Làm lại được không?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1205 deadlock victim</td>
+<td>Đã bị rollback</td>
+<td>Có, làm lại <strong>từ đầu cả transaction</strong></td>
+</tr>
+<tr>
+<td>3960 snapshot update conflict</td>
+<td>Đã bị rollback</td>
+<td>Có, đọc lại rồi làm lại</td>
+</tr>
+<tr>
+<td>1222 lock timeout</td>
+<td><strong>Có thể vẫn mở</strong> nếu không bật <code>XACT_ABORT</code></td>
+<td>Rollback trước, rồi mới làm lại</td>
+</tr>
+<tr>
+<td>Mất kết nối khi đang commit</td>
+<td><strong>Không biết</strong> đã commit hay chưa</td>
+<td>Đối soát trước (idempotency key, đọc lại trạng thái)</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-sql">DECLARE @attempt INT = 0, @maxAttempt INT = 3;
+WHILE 1 = 1
+BEGIN
+    BEGIN TRY
+        BEGIN TRAN;
+            -- ... công việc, không có tác dụng phụ ra ngoài database ...
+        COMMIT;
+        BREAK;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() &lt;&gt; 0 ROLLBACK;
+        SET @attempt += 1;
+        IF ERROR_NUMBER() NOT IN (1205, 1222, 3960) OR @attempt &gt;= @maxAttempt THROW;
+        WAITFOR DELAY '00:00:00.100';   -- ở ứng dụng nên tăng dần và thêm ngẫu nhiên (jitter)
+    END CATCH
+END</code></pre>
+<p><strong>Dễ nhầm:</strong> nếu trong transaction có gửi email, gọi API hay ghi Kafka, làm lại cả transaction sẽ gửi lại lần nữa. Retry chỉ an toàn cho phần nằm trọn trong database. Ở Java/Spring, vòng retry phải nằm <strong>ngoài</strong> <code>@Transactional</code>, để mỗi lần thử là một transaction mới.</p>
+<p><span id="8-version-store-va-tempdb"></span></p>
+<h2 id="8-version-store-cho-o-va-khi-no-ay">8. Version store: chỗ ở, và khi nó đầy</h2>
+<p>Bản cũ của dòng (cho RCSI, SNAPSHOT, trigger, online index rebuild) nằm ở:</p>
+<ul>
+<li><strong>tempdb</strong>, nếu database không bật ADR.</li>
+<li><strong>PVS trong chính database</strong>, nếu database bật ADR.</li>
+</ul>
+<p>Bản cũ chỉ được dọn khi không còn transaction nào có thể cần nó. Một báo cáo SNAPSHOT chạy 2 giờ giữ lại mọi bản cũ phát sinh trong 2 giờ đó.</p>
+<pre class="highlight"><code class="language-sql">SELECT SUM(version_store_reserved_page_count) * 8 / 1024 AS VersionStoreMB
+FROM tempdb.sys.dm_db_file_space_usage;
+
+SELECT TOP 10 s.session_id, s.login_name, s.program_name,
+       snap.elapsed_time_seconds, snap.is_snapshot
+FROM sys.dm_tran_active_snapshot_database_transactions snap
+JOIN sys.dm_exec_sessions s ON snap.session_id = s.session_id
+ORDER BY snap.elapsed_time_seconds DESC;</code></pre>
+<p>Khi hết chỗ, hành vi khác nhau theo nơi lưu. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16" target="_blank" rel="noopener">Locking and row versioning guide</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Nơi lưu</th>
+<th>Khi đầy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tempdb</td>
+<td>Engine ép thu nhỏ version store: các transaction chạy lâu nhất <strong>chưa sinh version</strong> bị đánh dấu là victim (lỗi 3967 trong error log). Victim mà cần đọc version sẽ nhận lỗi <strong>3966</strong> và bị rollback.</td>
+</tr>
+<tr>
+<td>PVS (ADR)</td>
+<td>Đọc vẫn thành công. <strong>Ghi có sinh version</strong> (<code>UPDATE</code>, <code>DELETE</code>) thất bại. <code>INSERT</code> vẫn thành công nếu database còn chỗ.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong> câu "tempdb đầy thì mọi lệnh ghi lỗi" không đúng. Người lãnh hậu quả trước là các <strong>transaction đọc chạy lâu</strong>.</p>
+<h2 id="9-optimized-locking-sql-server-2025">9. Optimized Locking (SQL Server 2025)</h2>
+<p>Mục này chỉ áp dụng cho <strong>SQL Server 2025 (17.x)</strong>. Trên 2025, tính năng mặc định <strong>tắt</strong> và chỉ bật được trên database đã bật ADR. Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/performance/optimized-locking?view=sql-server-ver17" target="_blank" rel="noopener">Optimized locking</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Thành phần</th>
+<th>Làm gì</th>
+<th>Điều kiện</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TID locking</strong></td>
+<td>Giữ lock trên <strong>ID transaction</strong> thay vì giữ X trên từng dòng tới hết transaction</td>
+<td>ADR</td>
+</tr>
+<tr>
+<td><strong>Lock after qualification (LAQ)</strong></td>
+<td>Đánh giá điều kiện <code>WHERE</code> trên bản đã commit mới nhất <strong>không lấy lock</strong>, chỉ lock dòng thật sự khớp</td>
+<td>ADR <strong>và RCSI</strong></td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-sql">ALTER DATABASE SalesDB SET ACCELERATED_DATABASE_RECOVERY = ON;
+ALTER DATABASE SalesDB SET OPTIMIZED_LOCKING = ON;
+SELECT DATABASEPROPERTYEX(DB_NAME(), 'IsOptimizedLockingOn') AS IsOptimizedLockingOn;</code></pre>
+<p>Hệ quả thực tế: <code>UPDATE ... WHERE &lt;điều kiện quét nhiều dòng&gt;</code> trước đây lock mọi dòng phải xét; với LAQ chỉ lock dòng khớp. Số lock giảm, escalation hiếm hơn.</p>
+<p><strong>Dễ nhầm:</strong> không bật RCSI thì chỉ có TID locking, không có LAQ. Code dựa vào hành vi lock cụ thể (ví dụ dùng <code>UPDLOCK</code> để tuần tự hóa) phải kiểm thử lại trước khi bật.</p>
+<h2 id="10-in-memory-oltp-concurrency-khong-co-lock">10. In-Memory OLTP: concurrency không có lock</h2>
+<p>Bảng memory-optimized dùng row version hoàn toàn, không có S/X lock. Xung đột được phát hiện lúc kiểm tra (validation) hoặc lúc ghi, và ứng dụng phải làm lại:</p>
+<table>
+<thead>
+<tr>
+<th>Lỗi</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>41302</td>
+<td>Dòng đã bị transaction khác sửa sau khi transaction này bắt đầu</td>
+</tr>
+<tr>
+<td>41305</td>
+<td>Kiểm tra repeatable read thất bại</td>
+</tr>
+<tr>
+<td>41325</td>
+<td>Kiểm tra serializable thất bại</td>
+</tr>
+<tr>
+<td>41301</td>
+<td>Transaction mà mình phụ thuộc đã bị hủy</td>
+</tr>
+</tbody>
+</table>
+<p>Đổi blocking lấy nghĩa vụ retry. Hợp với point lookup tần suất rất cao (session, counter, cache); với query phức tạp nhiều join thì các giới hạn của tính năng thường lấn át lợi ích.</p>
+<p><span id="11-trade-offs"></span></p>
+<h2 id="11-trade-off">11. Trade-off</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Được</th>
+<th>Mất</th>
+<th>Khi nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>READ COMMITTED (mặc định)</td>
+<td>Đơn giản, không tốn version store</td>
+<td>Người đọc chờ người ghi</td>
+<td>Ít tranh chấp đọc ghi</td>
+</tr>
+<tr>
+<td><strong>RCSI</strong></td>
+<td>Người đọc không chờ người ghi</td>
+<td>Version store, 14 byte mỗi dòng, đổi ngữ nghĩa đọc</td>
+<td>Ảnh chụp theo câu lệnh là đủ, đã thử bằng hai session</td>
+</tr>
+<tr>
+<td>SNAPSHOT</td>
+<td>Nhất quán suốt transaction, tự phát hiện ghi đè</td>
+<td>Lỗi 3960 phải làm lại, giữ version lâu</td>
+<td>Báo cáo hoặc tính toán dài cần một góc nhìn</td>
+</tr>
+<tr>
+<td>SERIALIZABLE</td>
+<td>Chặn cả phantom</td>
+<td>Blocking và deadlock nhiều nhất</td>
+<td>Bất biến chặt, ví dụ chống đặt trùng chỗ</td>
+</tr>
+<tr>
+<td><code>NOLOCK</code></td>
+<td>Không chờ</td>
+<td>Đọc sai không phát hiện được</td>
+<td>Gần như không bao giờ</td>
+</tr>
+<tr>
+<td>Ghi tương đối</td>
+<td>Không lock giữa bước, không retry</td>
+<td>Không diễn đạt được mọi logic</td>
+<td>Mặc định cho cộng trừ có điều kiện</td>
+</tr>
+<tr>
+<td><code>ROWVERSION</code></td>
+<td>Không giữ lock qua request</td>
+<td>Phải làm lại khi xung đột</td>
+<td>Ứng dụng web, xung đột thưa</td>
+</tr>
+<tr>
+<td><code>UPDLOCK</code></td>
+<td>Tuần tự hóa vùng nhỏ</td>
+<td>Blocking, deadlock</td>
+<td>Vùng tranh chấp nhỏ và ngắn</td>
+</tr>
+<tr>
+<td>Optimized locking (2025)</td>
+<td>Ít lock, ít escalation</td>
+<td>Cần ADR (và RCSI cho LAQ), phải thử lại</td>
+<td><code>UPDATE</code> quét rộng trên bảng lớn</td>
+</tr>
+</tbody>
+</table>
+<p><span id="12-real-world-runbook-su-co-blocking"></span></p>
+<h2 id="12-runbook-khi-co-blocking">12. Runbook khi có blocking</h2>
+<pre class="highlight"><code class="language-text">Phút 0–2: Xác định phạm vi
+□ Bao nhiêu session bị chặn? Root blocker là ai, đang ở trạng thái nào?
+   - sleeping + open_transaction_count &gt; 0 → ứng dụng quên commit hoặc đang chờ bên ngoài
+   - running + query nặng                   → vấn đề hiệu năng query
+   - suspended chờ IO                       → nghẽn đĩa, xem Architecture §14
+
+Phút 2–5: Giảm thiệt hại
+□ Ghi lại bằng chứng TRƯỚC: câu lệnh, session, wait, thời điểm
+□ Root blocker là job hoặc ad-hoc không quan trọng → KILL &lt;spid&gt;
+□ Là ứng dụng quan trọng → cân nhắc: KILL sẽ rollback, có thể rất lâu
+
+Phút 5–30: Tìm nguyên nhân
+□ Câu lệnh của root blocker chậm vì thiếu index?
+□ Transaction có bao trọn một lời gọi bên ngoài?
+□ Có lock escalation (lock mức OBJECT)?
+□ Lô quá lớn? → chia lô dưới 5.000 lock
+
+Sau sự cố
+□ Cảnh báo: session bị chặn &gt; 30 giây, transaction mở &gt; 5 phút
+□ Bật blocked process report ghi ra file</code></pre>
+<pre class="highlight"><code class="language-sql">EXEC sp_configure 'show advanced options', 1; RECONFIGURE;
+EXEC sp_configure 'blocked process threshold (s)', 20; RECONFIGURE;
+
+CREATE EVENT SESSION [BlockedProcess] ON SERVER
+ADD EVENT sqlserver.blocked_process_report
+ADD TARGET package0.event_file (SET filename = N'blocked_process.xel', max_file_size = 64)
+WITH (STARTUP_STATE = ON);
+ALTER EVENT SESSION [BlockedProcess] ON SERVER STATE = START;</code></pre>
+<p>Một công cụ ít dùng nhưng hữu ích khi cần "chỉ một instance của job được chạy":</p>
+<pre class="highlight"><code class="language-sql">BEGIN TRAN;
+    DECLARE @rc INT;
+    EXEC @rc = sp_getapplock @Resource = 'nightly-settlement', @LockMode = 'Exclusive',
+                             @LockOwner = 'Transaction', @LockTimeout = 0;
+    IF @rc &lt; 0 BEGIN ROLLBACK; THROW 50030, 'Another instance is running', 1; END
+    -- ... công việc ...
+COMMIT;   -- lock tự nhả khi transaction kết thúc</code></pre>
+<p><span id="14-feynman-hai-session-va-mot-invariant"></span></p>
+<h2 id="13-tu-giai-thich-theo-feynman">13. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Tồn kho 10. A đọc 10, B đọc 10, A ghi 7 và commit, B ghi 5 và commit. Bật RCSI có sửa được không? Viết lại câu ghi để không mất thay đổi.</li>
+<li>Session đọc dưới READ COMMITTED (không RCSI) bị chặn bởi một <code>UPDATE</code> chưa commit. Bật RCSI thì session đọc thấy giá trị nào, và khi nào thấy giá trị mới?</li>
+<li>Một job xóa 2 triệu dòng cũ trong một câu <code>DELETE</code>. Cả bảng bị khóa 3 phút. Giải thích bằng cơ chế, và sửa thế nào?</li>
+<li>Ứng dụng nhận lỗi 1222, ghi log rồi chạy tiếp câu lệnh kế. Vài phút sau một loạt session khác bị chặn. Vì sao?</li>
+<li>Hai tài khoản phải luôn có tổng số dư không âm. Mỗi transaction đọc cả hai dưới SNAPSHOT, rồi trừ tiền <strong>một</strong> tài khoản khác nhau. Cả hai cùng commit thành công và tổng âm. Vì sao SNAPSHOT không chặn được?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §6.1 · câu 2 → §4.3 · câu 3 → §3.3 · câu 4 → §5.2, §7.4 · câu 5 → §6.2.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: làm lại câu 2 với isolation SNAPSHOT thay vì RCSI: lần đọc thứ hai trong cùng transaction thấy giá trị nào?</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p><strong>Không.</strong> RCSI chỉ đổi cách đọc; hai câu đọc vẫn thấy 10 và hai câu ghi vẫn ghi đè nhau. Sửa bằng ghi tương đối có điều kiện:</p>
+<pre class="highlight"><code class="language-sql">UPDATE Catalog.Products SET Stock = Stock - 3 WHERE ProductID = 1 AND Stock &gt;= 3;</code></pre>
+<p>Câu này đọc và ghi trong cùng một thao tác giữ X lock, nên hai session lần lượt trừ 3 và 5, kết quả 2. Hoặc dùng <code>ROWVERSION</code>: câu ghi của B không khớp version cũ, nhận 0 dòng và phải đọc lại.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Dưới RCSI, câu <code>SELECT</code> thấy <strong>bản đã commit gần nhất tại lúc câu lệnh bắt đầu</strong>, tức giá trị cũ, và <strong>không chờ</strong>. Nó thấy giá trị mới ở <strong>câu lệnh kế tiếp</strong> bắt đầu sau khi người ghi commit. Ảnh chụp tính theo câu lệnh, không theo transaction; muốn ảnh chụp theo transaction thì dùng SNAPSHOT.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Một câu lệnh giữ vài nghìn lock trên một bảng nên engine <strong>escalate</strong> thành lock cả bảng (lab đo được điểm escalate khoảng 6.250 lock; tài liệu nêu ngưỡng tối thiểu 5.000). Từ đó mọi người khác phải chờ hết 3 phút. Sửa: xóa theo lô nhỏ, mỗi lô một transaction ngắn, giữ dưới ngưỡng:</p>
+<pre class="highlight"><code class="language-sql">WHILE 1 = 1
+BEGIN
+    DELETE TOP (4000) FROM dbo.Events WHERE CreatedAt &lt; @cutoff;
+    IF @@ROWCOUNT = 0 BREAK;
+END</code></pre>
+<p>Cần index trên <code>CreatedAt</code> để mỗi lô không phải quét cả bảng. Về lâu dài, partition theo thời gian và bỏ cả partition.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Lỗi 1222 chỉ hủy <strong>câu lệnh</strong> đang chờ lock, <strong>không</strong> rollback transaction (khi <code>XACT_ABORT</code> tắt). Transaction vẫn mở và vẫn giữ các lock đã lấy trước đó. Ứng dụng chạy tiếp và giữ lock ngày càng lâu, nên các session khác bị chặn. Sửa: bật <code>SET XACT_ABORT ON</code>, hoặc luôn rollback khi bắt được lỗi, rồi mới quyết định làm lại.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Đây là <strong>write skew</strong>. SNAPSHOT chỉ báo xung đột (3960) khi hai transaction <strong>ghi cùng một dòng</strong>. Ở đây mỗi bên ghi một dòng khác nhau, nên không có xung đột nào để phát hiện; mỗi bên kiểm tra bất biến trên ảnh chụp cũ và thấy hợp lệ. Cách chữa: khóa cả hai dòng trước khi kiểm tra (<code>UPDLOCK</code> trên cả hai, theo cùng thứ tự), dùng SERIALIZABLE, hoặc đổi thiết kế để bất biến nằm trên một dòng (một dòng tổng được cập nhật cùng lúc).</p>
+</details>
+<h2 id="14-thu-tren-may-cua-ban-tuy-chon">14. Thử trên máy của bạn (tùy chọn)</h2>
+<p>Các thí nghiệm hai session đã chạy trong <code>docs/sqlserver/labs/run_lab.py</code> trên SQL Server 2022 CU28:</p>
+<table>
+<thead>
+<tr>
+<th>Thí nghiệm</th>
+<th>Kết quả đo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L5: người ghi giữ X 6 giây; người đọc đặt <code>LOCK_TIMEOUT 2000</code></td>
+<td>READ COMMITTED: người đọc chờ <strong>2,26 giây</strong> rồi nhận lỗi <strong>1222</strong>. RCSI: người đọc trả <strong>100</strong> sau <strong>0,19 giây</strong>; đọc lại sau khi commit thấy 120</td>
+</tr>
+<tr>
+<td>L4b: lock escalation</td>
+<td>Bảng ở mục 3.3</td>
+</tr>
+<tr>
+<td>L10: deadlock hai bảng</td>
+<td>Victim nhận lỗi 1205, tổng 6,7 giây</td>
+</tr>
+</tbody>
+</table>
+<p>Muốn tự làm bằng tay, mở <strong>hai cửa sổ</strong> <code>sqlcmd</code> trên container ở <a href="#doc-knowledge--12-thu-tren-may-cua-ban-tuy-chon">Tổng quan §12</a>:</p>
+<pre class="highlight"><code class="language-sql">-- Cửa sổ 1
+USE Lab;
+BEGIN TRAN;
+UPDATE dbo.Orders SET Amount = 120 WHERE OrderID = 42;
+-- chưa commit
+
+-- Cửa sổ 2
+USE Lab;
+SELECT Amount FROM dbo.Orders WHERE OrderID = 42;
+-- treo, vì RCSI đang tắt (lab L5)
+
+-- Cửa sổ 1: ROLLBACK. Bật RCSI (không còn transaction mở), rồi lặp lại hai bước trên.
+-- Thoát cửa sổ 2 trước: đổi RCSI cần không còn kết nối nào khác vào database (hoặc dùng WITH ROLLBACK IMMEDIATE)
+ALTER DATABASE Lab SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;
+-- cửa sổ 2 trả 100 ngay; sau khi cửa sổ 1 COMMIT, chạy lại thì trả 120 (lab L5)</code></pre>
+<h2 id="15-hoc-tiep">15. Học tiếp</h2>
+<p><span id="13-ghi-chu-chu-e-tiep-theo"></span></p>
+<ul>
+<li><a href="#doc-indexing">Indexing</a>: index phù hợp làm giảm số dòng bị lock.</li>
+<li><a href="#doc-query-optimization">Query optimization</a>: plan, parameter sniffing, Query Store.</li>
+<li><a href="#doc-monitoring-troubleshooting">Monitoring</a>: Extended Events, baseline.</li>
+<li><a href="#doc-jdbc-java">JDBC</a>: isolation, retry, <code>@Version</code>, timeout từ phía Java.</li>
+</ul>

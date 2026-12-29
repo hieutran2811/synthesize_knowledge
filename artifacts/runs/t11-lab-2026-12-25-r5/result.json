@@ -1,0 +1,234 @@
+{
+ "environment": {
+  "date": "2026-12-25T03:37:54+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "eclipse-temurin@sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339"
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J8": {
+   "run": {
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c PoolLab",
+    "exit": 0,
+    "stdout": "pool|queue=LinkedBlockingQueue_unbounded|tasks=50|core=2|max=10|threads_after_submit=2|largest=2|queued_after_submit=48|rejected=0|ms=5005\npool|queue=ArrayBlockingQueue_10|tasks=50|core=2|max=10|threads_after_submit=10|largest=10|queued_after_submit=10|rejected=30|ms=402\npool|queue=SynchronousQueue|tasks=50|core=2|max=10|threads_after_submit=10|largest=10|queued_after_submit=0|rejected=40|ms=201\ncommon|available_processors=4|common_pool_parallelism=3|supplyAsync_thread=ForkJoinPool.commonPool-worker-1\n",
+    "stderr": ""
+   },
+   "pools": {
+    "LinkedBlockingQueue_unbounded": {
+     "queue": "LinkedBlockingQueue_unbounded",
+     "tasks": 50,
+     "core": 2,
+     "max": 10,
+     "threads_after_submit": 2,
+     "largest": 2,
+     "queued_after_submit": 48,
+     "rejected": 0,
+     "ms": 5005
+    },
+    "ArrayBlockingQueue_10": {
+     "queue": "ArrayBlockingQueue_10",
+     "tasks": 50,
+     "core": 2,
+     "max": 10,
+     "threads_after_submit": 10,
+     "largest": 10,
+     "queued_after_submit": 10,
+     "rejected": 30,
+     "ms": 402
+    },
+    "SynchronousQueue": {
+     "queue": "SynchronousQueue",
+     "tasks": 50,
+     "core": 2,
+     "max": 10,
+     "threads_after_submit": 10,
+     "largest": 10,
+     "queued_after_submit": 0,
+     "rejected": 40,
+     "ms": 201
+    }
+   },
+   "common": [
+    {
+     "available_processors": 4,
+     "common_pool_parallelism": 3,
+     "supplyAsync_thread": "ForkJoinPool.commonPool-worker-1"
+    }
+   ],
+   "limits": [
+    "--cpus=4",
+    "--memory=2g"
+   ],
+   "checks": {
+    "unbounded_queue_never_exceeds_core": true,
+    "unbounded_queue_runs_50x200ms_on_2_threads_about_5s": true,
+    "bounded_queue_grows_to_max_then_rejects": true,
+    "synchronous_queue_grows_to_max_then_rejects": true,
+    "common_pool_is_cpus_minus_1": true
+   },
+   "claim": "ThreadPoolExecutor adds threads beyond core only when the queue refuses a task; commonPool parallelism = CPUs - 1"
+  },
+  "J9": {
+   "run": {
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c ContentionLab",
+    "exit": 0,
+    "stdout": "counter|round=0|threads=8|per_thread=5000000|atomiclong_ms=697|longadder_ms=221|synchronized_ms=1662|values_ok=true\ncounter|round=1|threads=8|per_thread=5000000|atomiclong_ms=539|longadder_ms=184|synchronized_ms=1491|values_ok=true\ncounter|round=2|threads=8|per_thread=5000000|atomiclong_ms=519|longadder_ms=185|synchronized_ms=358|values_ok=true\nchm|round=0|keys=2000|threads=8|computeIfAbsent_creations=2000|get_then_put_creations=3168\nchm|round=1|keys=2000|threads=8|computeIfAbsent_creations=2000|get_then_put_creations=3861\nchm|round=2|keys=2000|threads=8|computeIfAbsent_creations=2000|get_then_put_creations=3243\ndeadlock|detected_threads=2|t1_state=BLOCKED|t2_state=BLOCKED\n",
+    "stderr": ""
+   },
+   "counters": [
+    {
+     "round": 0,
+     "threads": 8,
+     "per_thread": 5000000,
+     "atomiclong_ms": 697,
+     "longadder_ms": 221,
+     "synchronized_ms": 1662,
+     "values_ok": "true"
+    },
+    {
+     "round": 1,
+     "threads": 8,
+     "per_thread": 5000000,
+     "atomiclong_ms": 539,
+     "longadder_ms": 184,
+     "synchronized_ms": 1491,
+     "values_ok": "true"
+    },
+    {
+     "round": 2,
+     "threads": 8,
+     "per_thread": 5000000,
+     "atomiclong_ms": 519,
+     "longadder_ms": 185,
+     "synchronized_ms": 358,
+     "values_ok": "true"
+    }
+   ],
+   "chm": [
+    {
+     "round": 0,
+     "keys": 2000,
+     "threads": 8,
+     "computeIfAbsent_creations": 2000,
+     "get_then_put_creations": 3168
+    },
+    {
+     "round": 1,
+     "keys": 2000,
+     "threads": 8,
+     "computeIfAbsent_creations": 2000,
+     "get_then_put_creations": 3861
+    },
+    {
+     "round": 2,
+     "keys": 2000,
+     "threads": 8,
+     "computeIfAbsent_creations": 2000,
+     "get_then_put_creations": 3243
+    }
+   ],
+   "deadlock": [
+    {
+     "detected_threads": 2,
+     "t1_state": "BLOCKED",
+     "t2_state": "BLOCKED"
+    }
+   ],
+   "limits": [
+    "--cpus=4",
+    "--memory=2g"
+   ],
+   "checks": {
+    "all_counters_exact": true,
+    "longadder_faster_than_atomiclong_under_contention": true,
+    "computeIfAbsent_creates_once_per_key": true,
+    "get_then_put_creates_duplicates": true,
+    "deadlock_detected": true
+   },
+   "claim": "LongAdder spreads contention; computeIfAbsent is atomic per key on ConcurrentHashMap, get-then-put is not; ThreadMXBean finds monitor deadlocks"
+  },
+  "J10": {
+   "run": {
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java --add-opens java.base/java.util=ALL-UNNAMED -cp /tmp/c CollectionsLab",
+    "exit": 0,
+    "stdout": "arraylist|capacities=0,10,15,22,33,49,73,109,163,244\nhashmap|resizes=size1->table16,size13->table32,size25->table64,size49->table128,size97->table256,size193->table512\nhashmap_presized|requested=267|table_after_200=512|table_before=0\ncme|thrown=true\ncme_silent|list=[1;2;4]\nlist|round=0|n=100000|arraylist_get_middle_x2000_us=166|linkedlist_get_middle_x2000_us=100098|arraylist_iterate_us=983|linkedlist_iterate_us=1214|s=10199900000\nlist|round=1|n=100000|arraylist_get_middle_x2000_us=6|linkedlist_get_middle_x2000_us=93945|arraylist_iterate_us=415|linkedlist_iterate_us=5030|s=10199900000\nlist|round=2|n=100000|arraylist_get_middle_x2000_us=84|linkedlist_get_middle_x2000_us=103600|arraylist_iterate_us=489|linkedlist_iterate_us=510|s=10199900000\n",
+    "stderr": ""
+   },
+   "arraylist": [
+    {
+     "capacities": "0,10,15,22,33,49,73,109,163,244"
+    }
+   ],
+   "hashmap": [
+    {
+     "resizes": "size1->table16,size13->table32,size25->table64,size49->table128,size97->table256,size193->table512"
+    }
+   ],
+   "hashmap_presized": [
+    {
+     "requested": 267,
+     "table_after_200": 512,
+     "table_before": 0
+    }
+   ],
+   "cme": [
+    {
+     "thrown": "true"
+    }
+   ],
+   "cme_silent": [
+    {
+     "list": "[1;2;4]"
+    }
+   ],
+   "lists": [
+    {
+     "round": 0,
+     "n": 100000,
+     "arraylist_get_middle_x2000_us": 166,
+     "linkedlist_get_middle_x2000_us": 100098,
+     "arraylist_iterate_us": 983,
+     "linkedlist_iterate_us": 1214,
+     "s": 10199900000
+    },
+    {
+     "round": 1,
+     "n": 100000,
+     "arraylist_get_middle_x2000_us": 6,
+     "linkedlist_get_middle_x2000_us": 93945,
+     "arraylist_iterate_us": 415,
+     "linkedlist_iterate_us": 5030,
+     "s": 10199900000
+    },
+    {
+     "round": 2,
+     "n": 100000,
+     "arraylist_get_middle_x2000_us": 84,
+     "linkedlist_get_middle_x2000_us": 103600,
+     "arraylist_iterate_us": 489,
+     "linkedlist_iterate_us": 510,
+     "s": 10199900000
+    }
+   ],
+   "limits": [
+    "--cpus=4",
+    "--memory=2g"
+   ],
+   "checks": {
+    "arraylist_grows_by_half": true,
+    "hashmap_resizes_after_threshold_075": true,
+    "foreach_remove_throws_cme": true,
+    "remove_second_to_last_skips_last_silently": true,
+    "linkedlist_get_middle_much_slower": true
+   },
+   "claim": "ArrayList grows by 1.5x; HashMap doubles when size exceeds capacity x 0.75; iterators are fail-fast only on a best-effort basis"
+  }
+ }
+}

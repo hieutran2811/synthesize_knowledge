@@ -1,919 +1,262 @@
 ---
 title: "Enterprise & Architectural Patterns"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: advanced
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "Resilience4j 2.4.0; Spring Data JPA và Spring Framework theo Spring Boot 4.2.1; JDK 21 (Temurin 21.0.12.1 trong image Maven); số đo lab J49, J28, J43; khung \"Java 11 khác gì\""
+source_count: 23
 ---
+
 # Enterprise & Architectural Patterns
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Spring Data JPA](../data/spring_data_jpa.md), [Messaging](../core/messaging.md) · Học tiếp: [Anti-patterns](antipatterns.md), [SQL Server: Data movement](../../sqlserver/integration/data_movement.md).
 
-## Tổng quan
+**Bài này dành cho ai:** người thiết kế service có database, gọi dịch vụ khác và phát sự kiện; người được đề xuất dùng CQRS, event sourcing hay saga và cần biết cái giá trước khi đồng ý.
 
-Enterprise patterns giải quyết vấn đề ở tầng kiến trúc — không chỉ object design. Chúng xử lý: persistence abstraction, domain complexity, distributed consistency, fault tolerance.
+**Học xong bạn làm được:**
 
-> 💡 **Giải thích dễ hiểu — pattern enterprise là cách phối hợp nhiều sổ sách và dịch vụ:**
-> Khi hệ thống vượt khỏi một process và một transaction, vấn đề không còn chỉ là class nào gọi class nào. Ta phải quản lý state ở đâu, thay đổi nào commit cùng nhau, event có bị mất không và lỗi của một dịch vụ có kéo sập dịch vụ khác không. Mỗi pattern dưới đây giải một lực cản cụ thể và đồng thời thêm chi phí vận hành riêng.
+1. Giải thích repository và unit of work làm gì trong Spring Data JPA, và vì sao "sửa entity mà không gọi `save()`" vẫn ghi xuống database.
+2. Nói rõ khi nào **không** nên dùng CQRS, event sourcing hay saga.
+3. Cấu hình circuit breaker, retry và bulkhead với số liệu thật thay vì dùng mặc định.
 
----
+Nguồn: [Fowler: Repository](https://martinfowler.com/eaaCatalog/repository.html), [Unit of Work](https://martinfowler.com/eaaCatalog/unitOfWork.html), [CQRS](https://martinfowler.com/bliki/CQRS.html), [Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html), [Circuit Breaker](https://martinfowler.com/bliki/CircuitBreaker.html); [microservices.io: Saga](https://microservices.io/patterns/data/saga.html), [Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html); [Azure: Bulkhead](https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead); [Resilience4j: CircuitBreaker](https://resilience4j.readme.io/docs/circuitbreaker), [Retry](https://resilience4j.readme.io/docs/retry), [Bulkhead](https://resilience4j.readme.io/docs/bulkhead). Số đo lấy từ lab **J49** (`docs/java/labs/c3app/src/main/java/lab/PatternsLab.java`, Resilience4j 2.4.0), lần chạy `t11-lab-2026-12-26-r30`; phần JPA dẫn lab J28, phần messaging dẫn lab J43.
 
-## 1. Repository Pattern
+<span id="tong-quan"></span>
 
-### What
-Repository tạo ra một abstraction layer giữa domain layer và data access layer. Domain code làm việc với `Collection<Entity>` interface — không biết gì về SQL, JPA, hay HTTP.
+## 1. Tám pattern, ba nhóm vấn đề
 
-> 💡 **Giải thích dễ hiểu — Repository là “kho domain”, không phải tên mới của mọi DAO:**
-> Domain hỏi `findActiveUsers()` hoặc `save(order)` bằng ngôn ngữ nghiệp vụ, giống làm việc với một collection các aggregate. Repository giấu cách lấy/lưu aggregate và thường đặt ranh giới quanh aggregate root. DAO gần database hơn, có thể thao tác table, row hoặc câu CRUD. Một dự án CRUD đơn giản có thể dùng Spring Data repository như data-access abstraction mà không cần dựng thêm domain repository riêng.
-
-### How
-```java
-// Domain interface — không import gì từ JPA/JDBC
-interface UserRepository {
-    Optional<User> findById(UserId id);
-    List<User> findByEmail(Email email);
-    List<User> findActiveUsers();
-    void save(User user);
-    void delete(UserId id);
-}
-
-// Domain model — pure Java, no annotations
-class User {
-    private final UserId id;
-    private Email email;
-    private UserStatus status;
-    private final Instant createdAt;
-
-    // business methods
-    void activate() {
-        if (status == UserStatus.BANNED) throw new DomainException("Banned user cannot activate");
-        this.status = UserStatus.ACTIVE;
-    }
-    void ban(String reason) { this.status = UserStatus.BANNED; }
-    boolean isActive() { return status == UserStatus.ACTIVE; }
-}
-
-// JPA implementation — infrastructure layer
-@Repository
-class JpaUserRepository implements UserRepository {
-    private final EntityManager em;
-
-    @Override
-    public Optional<User> findById(UserId id) {
-        UserEntity entity = em.find(UserEntity.class, id.value());
-        return Optional.ofNullable(entity).map(UserMapper::toDomain);
-    }
-
-    @Override
-    public List<User> findActiveUsers() {
-        return em.createQuery(
-                "SELECT u FROM UserEntity u WHERE u.status = 'ACTIVE'", UserEntity.class)
-            .getResultList()
-            .stream()
-            .map(UserMapper::toDomain)
-            .toList();
-    }
-
-    @Override
-    public void save(User user) {
-        UserEntity entity = UserMapper.toEntity(user);
-        em.merge(entity);
-    }
-}
-
-// In-memory implementation — dùng cho tests
-class InMemoryUserRepository implements UserRepository {
-    private final Map<UserId, User> store = new ConcurrentHashMap<>();
-
-    @Override public Optional<User> findById(UserId id) { return Optional.ofNullable(store.get(id)); }
-    @Override public void save(User user) { store.put(user.getId(), user); }
-    @Override public void delete(UserId id) { store.remove(id); }
-    @Override public List<User> findByEmail(Email email) {
-        return store.values().stream().filter(u -> u.getEmail().equals(email)).toList();
-    }
-    @Override public List<User> findActiveUsers() {
-        return store.values().stream().filter(User::isActive).toList();
-    }
-}
-
-// Application service uses interface — không biết implementation
-@Service
-class UserService {
-    private final UserRepository userRepo;  // DI — JPA in prod, InMemory in test
-
-    void activateUser(UserId id) {
-        User user = userRepo.findById(id)
-            .orElseThrow(() -> new UserNotFoundException(id));
-        user.activate();
-        userRepo.save(user);
-    }
-}
-```
-
-### Repository vs DAO
-
-| | Repository | DAO |
+| Nhóm vấn đề | Pattern | Có sẵn ở đâu |
 |---|---|---|
-| Abstraction | Domain concepts | Database operations |
-| Return type | Domain objects | DTOs / ResultSet |
-| Language | Business terms | CRUD terms |
-| Scope | Aggregate root | Any table |
-| Layer | Domain | Infrastructure |
+| Đọc ghi database mà không trộn SQL vào nghiệp vụ | Repository, Unit of Work | Spring Data JPA, `EntityManager` |
+| Một mô hình dữ liệu không phục vụ tốt cả đọc lẫn ghi, hay cần lịch sử | CQRS, Event Sourcing | Tự thiết kế; thư viện chuyên dụng |
+| Nhiều dịch vụ, không có giao dịch chung, dịch vụ khác có thể chậm hay chết | Saga, Outbox, Circuit Breaker, Bulkhead | Tự thiết kế; Resilience4j; Debezium |
 
-```java
-// DAO — database-centric
-interface UserDao {
-    UserDto selectById(long id);
-    int insertUser(UserDto dto);
-    int updateStatus(long id, String status);
-}
+Ba pattern đầu nhóm hai là **quyết định kiến trúc lớn**, đắt để thêm và rất đắt để gỡ. Bốn pattern nhóm ba thì gần như bắt buộc khi đã có nhiều dịch vụ, và rẻ hơn nhiều so với hậu quả khi thiếu.
 
-// Repository — domain-centric
-interface UserRepository {
-    Optional<User> findById(UserId id);
-    void save(User user);  // insert or update decided internally
-    List<User> findActiveUsers();  // domain query, not SQL
-}
+<span id="1-repository-pattern"></span>
+<span id="what"></span>
+<span id="how"></span>
+<span id="repository-vs-dao"></span>
+
+## 2. Repository: một collection giả của entity
+
+Repository cho nghiệp vụ một interface giống một collection trong bộ nhớ (`findById`, `save`, `findByCustomer`), và giấu SQL, ánh xạ phía sau ([Fowler: Repository](https://martinfowler.com/eaaCatalog/repository.html)). Spring Data sinh cài đặt từ interface ([Spring Data JPA](../data/spring_data_jpa.md)).
+
+DAO và repository thường bị dùng lẫn. Khác biệt hữu ích khi đọc code: DAO hướng theo **bảng** (một DAO một bảng, method thẳng vào câu lệnh), còn repository hướng theo **aggregate** của nghiệp vụ (một `OrderRepository` lưu cả đơn hàng lẫn các dòng của nó).
+
+Cái giá của sự "giống collection": collection trong bộ nhớ không có N+1, không có giao dịch, không có độ trễ mạng, còn repository thì có. Lab J28 đếm câu SQL thật: `save()` với id tự gán tốn 200 câu cho 100 dòng (mỗi dòng một `SELECT` rồi một `INSERT`), và `deleteAll()` tốn 101 câu cho 100 dòng ([Spring Data JPA](../data/spring_data_jpa.md)).
+
+<span id="2-unit-of-work-pattern"></span>
+<span id="what_1"></span>
+<span id="how-jpa-entitymanager-la-unit-of-work"></span>
+
+## 3. Unit of Work: ghi lại những gì đã đổi, ghi xuống một lần
+
+Unit of Work theo dõi mọi object đã đọc, thêm, sửa, xóa trong một phiên làm việc, rồi ghi tất cả xuống database khi phiên kết thúc ([Fowler: Unit of Work](https://martinfowler.com/eaaCatalog/unitOfWork.html)). Trong JPA, `EntityManager` cùng persistence context **chính là** unit of work: nó giữ bản chụp của mỗi entity đã nạp, và lúc flush so bản hiện tại với bản chụp để sinh `UPDATE` ([JPA & Hibernate §3](../data/jpa_hibernate.md)).
+
+Hệ quả đo được ở lab J28: sửa một entity đã nạp trong giao dịch mà **không gọi `save()`** thì thay đổi vẫn được ghi; còn với giao dịch `readOnly` thì không ([Spring Data JPA §8](../data/spring_data_jpa.md)). `save()` không phải lệnh "ghi ngay". Nó chỉ đưa entity vào unit of work nếu entity chưa ở đó.
+
+<span id="custom-unit-of-work-non-jpa"></span>
+
+Ngoài JPA (JDBC thuần, `JdbcTemplate`), không có unit of work tự động: mỗi câu lệnh chạy ngay, và giao dịch Spring chỉ gom chúng vào cùng một commit. Tự viết một unit of work hiếm khi đáng công; dùng giao dịch và gọi ghi tường minh là đủ.
+
+<span id="3-cqrs-command-query-responsibility-segregation"></span>
+<span id="what_2"></span>
+<span id="implementation"></span>
+
+## 4. CQRS: tách mô hình đọc khỏi mô hình ghi
+
+CQRS dùng **hai mô hình**: mô hình ghi giữ quy tắc nghiệp vụ và tính nhất quán; mô hình đọc là dữ liệu dựng sẵn theo đúng hình dạng màn hình cần ([Fowler: CQRS](https://martinfowler.com/bliki/CQRS.html)). Mô hình đọc có thể nằm ở bảng khác, database khác (ví dụ một kho phân tích dạng cột), cập nhật từ sự kiện của mô hình ghi.
+
+<span id="khi-dung-cqrs"></span>
+<span id="khi-khong-dung-cqrs"></span>
+
+| Nên dùng khi | Không nên dùng khi |
+|---|---|
+| Truy vấn đọc khác hẳn cấu trúc ghi (báo cáo tổng hợp nhiều bảng, tìm kiếm toàn văn) | Màn hình chủ yếu là thêm, sửa, xem từng bản ghi |
+| Tải đọc lớn gấp nhiều lần tải ghi và cần mở rộng riêng | Người dùng cần thấy ngay điều mình vừa ghi |
+| Đã có sẵn luồng sự kiện để cập nhật mô hình đọc | Nhóm chưa vận hành được luồng sự kiện và đối soát |
+
+Cái giá lớn nhất là **mô hình đọc luôn trễ** so với mô hình ghi. Người dùng lưu xong, quay lại danh sách, không thấy bản ghi của mình. Mọi hệ thống CQRS cần trả lời: trễ tối đa bao lâu, đo thế nào, và khi luồng cập nhật mất sự kiện thì đối soát lại ra sao ([Messaging](../core/messaging.md): consumer có thể mất hoặc lặp message).
+
+<span id="4-event-sourcing"></span>
+<span id="what_3"></span>
+<span id="implementation_1"></span>
+<span id="event-store-jdbc-implementation"></span>
+<span id="snapshot-pattern-performance"></span>
+
+## 5. Event Sourcing: lưu sự kiện thay vì lưu trạng thái
+
+Event sourcing không lưu "số dư hiện tại = 500" mà lưu chuỗi sự kiện `Deposited(1000)`, `Withdrawn(500)`, và trạng thái hiện tại là kết quả cộng dồn chuỗi đó ([Fowler: Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html)). Bảng sự kiện chỉ thêm, không sửa, không xóa.
+
+| Được | Mất |
+|---|---|
+| Lịch sử đầy đủ, kiểm toán được từng thay đổi | Truy vấn "mọi tài khoản có số dư > 1 triệu" cần mô hình đọc riêng (gần như bắt buộc đi kèm CQRS) |
+| Dựng lại trạng thái tại một thời điểm bất kỳ | Đổi cấu trúc sự kiện là việc khó: sự kiện cũ nằm đó mãi, mọi phiên bản phải đọc được |
+| Sự kiện là nguồn để phát ra ngoài | Xóa dữ liệu cá nhân khi khách hàng yêu cầu mâu thuẫn với "không bao giờ xóa" |
+
+Chuỗi sự kiện dài làm việc dựng trạng thái chậm; cách xử lý là lưu **snapshot** định kỳ rồi chỉ cộng các sự kiện sau snapshot. Sealed interface và record hợp để mô tả các loại sự kiện ([Patterns với Java hiện đại](patterns_modern_java.md)).
+
+<span id="5-saga-pattern-distributed-transactions"></span>
+<span id="what_4"></span>
+<span id="choreography-saga-event-driven-decentralized"></span>
+<span id="orchestration-saga-centralized-coordinator"></span>
+
+## 6. Saga: giao dịch dài qua nhiều dịch vụ
+
+Đặt hàng chạm ba dịch vụ: đơn hàng, kho, thanh toán, mỗi cái một database. Không có giao dịch chung. Saga thay giao dịch lớn bằng **một chuỗi giao dịch cục bộ**, mỗi bước có một **bước bù** (compensation) để đảo kết quả nếu bước sau thất bại ([microservices.io: Saga](https://microservices.io/patterns/data/saga.html)):
+
+```text
+Tạo đơn (PENDING) → Giữ hàng → Trừ tiền → Xác nhận đơn
+                                 └ thất bại → Trả hàng về kho → Hủy đơn
 ```
 
----
+| Kiểu | Cách điều phối | Hợp khi | Khó ở đâu |
+|---|---|---|---|
+| Choreography | Mỗi dịch vụ nghe sự kiện của bước trước rồi phát sự kiện của mình | 2–3 bước, ít nhánh | Không ai nắm toàn cảnh; luồng nằm rải rác trong nhiều dịch vụ |
+| Orchestration | Một bộ điều phối gọi lần lượt và giữ trạng thái của saga | Nhiều bước, nhiều nhánh bù | Bộ điều phối là một dịch vụ phải vận hành, và giữ trạng thái bền vững |
 
-## 2. Unit of Work Pattern
+Ba điều saga **không** cho bạn: tính cô lập (dịch vụ khác thấy đơn PENDING, thấy hàng đã giữ trước khi saga xong), đảo ngược tuyệt đối (email đã gửi không thu hồi được, bước bù chỉ gửi thêm email "đã hủy"), và miễn phí khỏi lặp (mọi bước và bước bù phải idempotent vì message có thể đến hai lần, [Messaging](../core/messaging.md)).
 
-### What
-Tracks tất cả changes trong một business transaction, batches chúng lại và commit một lần — tránh multiple round trips và đảm bảo consistency.
+<span id="6-outbox-pattern-reliable-event-publishing"></span>
+<span id="problem"></span>
+<span id="solution-write-event-to-db-in-same-transaction-outbox-table"></span>
+<span id="outbox-table-schema"></span>
+<span id="debezium-cdc-production-alternative"></span>
 
-> 💡 **Giải thích dễ hiểu — Unit of Work là phiếu theo dõi thay đổi trong một ca làm:**
-> Trong transaction, nó ghi entity nào mới, bẩn hoặc bị xóa rồi flush theo một đơn vị commit/rollback. Điều quan trọng là **ranh giới nhất quán**, không phải lời hứa mọi SQL chỉ cần một round trip; ORM vẫn có thể phát nhiều statement, dù batching có thể giảm số chuyến mạng. Giữ Unit of Work quá lâu cũng làm persistence context phình và dữ liệu stale.
+## 7. Outbox: ghi DB và phát sự kiện mà không mất
 
-### How — JPA EntityManager là Unit of Work
-```java
-// JPA persistence context = Unit of Work implementation
-@Service
-@Transactional
-class OrderService {
-    private final EntityManager em;
+Mỗi bước saga phải vừa ghi database của mình vừa phát sự kiện, và hai việc đó không chung giao dịch. Outbox ghi sự kiện vào một bảng trong **cùng giao dịch** với dữ liệu nghiệp vụ, rồi một tiến trình khác chuyển bảng đó ra broker ([microservices.io: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html)). Vấn đề "ghi xong mà gửi chưa xong" được giải thích ở [Messaging §8](../core/messaging.md). Cách làm đúng trên SQL Server, gồm CDC với Debezium và những chỗ dễ sai, nằm ở [SQL Server: Outbox pattern](../../sqlserver/integration/data_movement.md#7-outbox-pattern-khi-can-su-kien-nghiep-vu); bài này không lặp lại.
 
-    void placeOrder(PlaceOrderCommand cmd) {
-        // UoW tracks all loaded entities
-        Order order = new Order(cmd.userId(), cmd.items());
-        em.persist(order);  // registered as "new"
+<span id="7-circuit-breaker-pattern"></span>
+<span id="what_5"></span>
+<span id="manual-implementation"></span>
 
-        User user = em.find(User.class, cmd.userId());
-        user.incrementOrderCount();  // tracked as "dirty"
+## 8. Circuit breaker: ngừng gọi một dịch vụ đang hỏng
 
-        Inventory inventory = em.find(Inventory.class, cmd.productId());
-        inventory.reserve(cmd.quantity());  // tracked as "dirty"
+Khi dịch vụ đích hỏng, cứ tiếp tục gọi thì mỗi lời gọi tốn trọn timeout, giữ thread và kết nối, và dịch vụ đích không có thời gian hồi phục. Circuit breaker đếm kết quả gần đây và chuyển giữa ba trạng thái ([Fowler: Circuit Breaker](https://martinfowler.com/bliki/CircuitBreaker.html)):
 
-        // On transaction commit → UoW flushes all changes:
-        // INSERT INTO orders ...
-        // UPDATE users SET order_count = ...
-        // UPDATE inventory SET reserved = ...
-        // All in one transaction
-    }
-}
+```text
+CLOSED (gọi bình thường) ──tỷ lệ lỗi ≥ ngưỡng──▶ OPEN (từ chối ngay)
+      ▲                                             │ hết thời gian chờ
+      └──── các lời gọi thử thành công ── HALF_OPEN ◀┘ (cho vài lời gọi thử)
 ```
 
-### Custom Unit of Work (non-JPA)
-```java
-class UnitOfWork {
-    private final Map<Object, Object> newObjects = new LinkedHashMap<>();
-    private final Map<Object, Object> dirtyObjects = new LinkedHashMap<>();
-    private final Set<Object> deletedObjects = new LinkedHashSet<>();
+<span id="resilience4j-production"></span>
 
-    void registerNew(Object entity) { newObjects.put(getId(entity), entity); }
-    void registerDirty(Object entity) {
-        if (!newObjects.containsKey(getId(entity))) {
-            dirtyObjects.put(getId(entity), entity);
-        }
-    }
-    void registerDeleted(Object entity) {
-        newObjects.remove(getId(entity));
-        dirtyObjects.remove(getId(entity));
-        deletedObjects.add(entity);
-    }
+Mặc định của Resilience4j 2.4.0 ([`CircuitBreakerConfig`](https://github.com/resilience4j/resilience4j/blob/v2.4.0/resilience4j-circuitbreaker/src/main/java/io/github/resilience4j/circuitbreaker/CircuitBreakerConfig.java)), lab J49 đọc lại:
 
-    void commit(DataSource ds) throws SQLException {
-        try (Connection conn = ds.getConnection()) {
-            conn.setAutoCommit(false);
-            try {
-                for (Object obj : newObjects.values()) insert(conn, obj);
-                for (Object obj : dirtyObjects.values()) update(conn, obj);
-                for (Object obj : deletedObjects) delete(conn, obj);
-                conn.commit();
-            } catch (SQLException e) {
-                conn.rollback();
-                throw e;
-            }
-        }
-    }
-}
+| Tham số | Mặc định |
+|---|---|
+| Ngưỡng tỷ lệ lỗi | 50% |
+| Kiểu cửa sổ, kích thước | Đếm theo số lời gọi, 100 lời gọi gần nhất |
+| **Số lời gọi tối thiểu trước khi tính tỷ lệ** | **100** |
+| Thời gian ở OPEN | 60 giây |
+| Số lời gọi thử ở HALF_OPEN | 10 |
+| Ngưỡng lời gọi chậm | 60 giây |
+
+Hệ quả của dòng in đậm, lab J49 với breaker mặc định và mọi lời gọi đều lỗi:
+
+| Sau | Trạng thái |
+|---|---|
+| 10 lời gọi lỗi liên tiếp | Vẫn **CLOSED** |
+| Lời gọi lỗi thứ 100 | OPEN |
+| Lời gọi tiếp theo | Bị từ chối ngay (`CallNotPermittedException`) |
+
+!!! warning "Dễ nhầm"
+    "Có circuit breaker thì đích hỏng sẽ bị chặn ngay". Với mặc định của Resilience4j 2.4.0, breaker chỉ tính tỷ lệ lỗi khi đã có 100 lời gọi trong cửa sổ: lab J49 thấy 10 lỗi liên tiếp vẫn `CLOSED`, tới lời gọi lỗi thứ 100 mới mở. Breaker mặc định cũng gần như không bao giờ mở vì **chậm** (ngưỡng 60 giây), và retry mặc định thử lại mọi exception. Cấu hình theo lưu lượng thật, đặt ngưỡng chậm theo mục tiêu độ trễ, và luôn kèm timeout.
+
+Một dịch vụ nhận 5 request mỗi phút cho một đích nào đó sẽ cần 20 phút lỗi liên tục trước khi breaker mặc định mở. Cấu hình theo lưu lượng thật: lab J49 với cửa sổ 10, tối thiểu 10, chờ 500 ms, 3 lời gọi thử, cho 10 lời gọi mà 5 lỗi chuyển trạng thái đúng chuỗi `CLOSED → OPEN → HALF_OPEN → CLOSED`. Lời gọi trong lúc OPEN bị từ chối, và lời gọi đầu tiên sau thời gian chờ được cho qua để thử.
+
+Ngưỡng lời gọi chậm mặc định 60 giây nghĩa là breaker mặc định gần như không bao giờ mở vì **chậm**, chỉ vì **lỗi**. Dịch vụ đích treo mà client có timeout dài là đúng kiểu sự cố breaker mặc định không bắt được. Đặt `slowCallDurationThreshold` theo mục tiêu độ trễ thật, và luôn kèm timeout ([Networking & HTTP §5](../core/networking_http.md)).
+
+**Retry đi cùng breaker.** Mặc định Resilience4j Retry ([`RetryConfig`](https://github.com/resilience4j/resilience4j/blob/v2.4.0/resilience4j-retry/src/main/java/io/github/resilience4j/retry/RetryConfig.java)) thử **3 lần**, mỗi lần cách **500 ms**, và thử lại với **mọi** exception. Lab J49: một lời gọi luôn ném `IllegalArgumentException` (số hóa đơn sai) bị thử đủ 3 lần, mất 1.001 ms, rồi mới báo lỗi: thử lại một lỗi dữ liệu không bao giờ thành công. Liệt kê rõ exception được thử lại (`retryExceptions` hoặc `retryOnException`), chỉ thử lại thao tác idempotent, và nhớ rằng retry nhân số lời gọi tới một đích đang khó khăn.
+
+<span id="8-bulkhead-pattern"></span>
+<span id="what_6"></span>
+
+## 9. Bulkhead: một đích chậm không được chiếm hết tài nguyên
+
+Tên lấy từ vách ngăn trong thân tàu: một khoang thủng không làm chìm cả tàu ([Azure: Bulkhead](https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead)). Trong service, bulkhead giới hạn số lời gọi đồng thời tới **mỗi** đích, để một đích treo không giữ hết thread hay kết nối của bạn.
+
+Mặc định Resilience4j Bulkhead ([`BulkheadConfig`](https://github.com/resilience4j/resilience4j/blob/v2.4.0/resilience4j-bulkhead/src/main/java/io/github/resilience4j/bulkhead/BulkheadConfig.java)): tối đa **25** lời gọi đồng thời, chờ **0** ms. Lab J49 cho 30 lời gọi cùng lúc, mỗi lời gọi mất 300 ms: **25** được nhận, **5** bị từ chối ngay bằng `BulkheadFullException`. Từ chối ngay là có chủ ý: chờ thì lại giữ thread, đúng điều bulkhead muốn tránh.
+
+TimeLimiter của Resilience4j mặc định cắt sau 1 giây (lab J49 đọc lại giá trị này). Thứ tự ghép khi dùng nhiều lớp là một quyết định thiết kế (retry bên ngoài breaker thì mỗi lần thử được breaker đếm; ngược lại thì không), như mọi decorator ([Structural §3](structural.md)).
+
+<span id="so-sanh-enterprise-patterns"></span>
+
+## 10. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Unit of work ghi theo thay đổi đã theo dõi | Fowler, JPA | Không phải gọi ghi từng chỗ | Ghi cả thay đổi bạn không định ghi (lab J28) |
+| CQRS: mô hình đọc riêng | Fowler | Truy vấn đọc nhanh, mở rộng riêng | Đọc luôn trễ, cần đối soát |
+| Event sourcing: chỉ thêm sự kiện | Fowler | Lịch sử đầy đủ | Truy vấn trạng thái cần mô hình đọc; khó xóa dữ liệu |
+| Saga thay giao dịch phân tán | microservices.io | Mỗi dịch vụ giữ database riêng | Không cô lập; bước bù không đảo được mọi thứ |
+| Breaker cần 100 lời gọi tối thiểu | Resilience4j | Không mở vì vài lỗi ngẫu nhiên | Lưu lượng thấp thì gần như không bao giờ mở (lab J49) |
+| Retry mặc định thử mọi exception | Resilience4j | Dùng ngay không cần cấu hình | Thử lại lỗi dữ liệu vô ích, tốn thời gian (lab J49: 1.001 ms) |
+| Bulkhead không chờ | Resilience4j | Không giữ thread khi đầy | Đợt tăng tải ngắn bị từ chối (lab J49: 5/30) |
+
+<span id="ghi-chu"></span>
+
+## 11. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Thay đổi được ghi dù không gọi `save()` | Unit of work flush entity đã sửa | Lab J28; `readOnly` hoặc tách DTO |
+| Người dùng lưu xong không thấy bản ghi trong danh sách | Mô hình đọc CQRS trễ | Đo độ trễ cập nhật mô hình đọc |
+| Đích hỏng nhiều phút mà breaker vẫn CLOSED | `minimumNumberOfCalls = 100` với lưu lượng thấp | Lab J49; đặt theo lưu lượng thật |
+| Đích treo, breaker không mở | Ngưỡng lời gọi chậm 60 giây, timeout dài | Lab J49 (`slow_call_threshold_s=60`); đặt ngưỡng chậm và timeout |
+| Lỗi dữ liệu mất thêm 1 giây mới trả về | Retry mặc định thử lại mọi exception | Lab J49; giới hạn exception được thử lại |
+| `BulkheadFullException` lúc cao điểm | Mặc định 25 lời gọi, không chờ | Lab J49; tính lại theo số thread và độ trễ đích |
+| Đơn hàng kẹt ở trạng thái PENDING | Saga mất sự kiện hoặc bước bù lỗi | Tìm theo mã saga trong log và outbox |
+| Sự kiện của giao dịch đã rollback vẫn được phát | Gửi sự kiện trong giao dịch thay vì qua outbox | [Messaging §8](../core/messaging.md) |
+
+## 12. Tự giải thích theo Feynman
+
+1. Repository khác DAO ở đâu? Vì sao "repository giống collection" là một phép so sánh có giới hạn?
+2. Giải thích vì sao sửa một entity đã nạp mà không gọi `save()` vẫn ghi xuống database.
+3. Nêu hai tình huống không nên dùng CQRS.
+4. Saga không cho bạn ba thứ mà giao dịch database cho. Đó là gì?
+5. Vì sao circuit breaker mặc định của Resilience4j vẫn CLOSED sau 10 lỗi liên tiếp?
+6. **Dự đoán (chưa chạy trong lab):** một service gọi dịch vụ thanh toán 5 lần mỗi phút, dùng breaker mặc định. Dịch vụ thanh toán trả lỗi 100% từ 10 giờ sáng. Khoảng mấy giờ breaker mở?
+7. **Phát biểu sai:** "Retry mặc định của Resilience4j an toàn vì chỉ thử lại lỗi mạng". Sửa lại.
+8. **Đổi một dữ kiện:** trong thí nghiệm bulkhead của lab J49, đặt `maxWaitDuration` = 400 ms (mỗi lời gọi vẫn mất 300 ms). Bao nhiêu trong 30 lời gọi được nhận?
+
+**Sai câu nào thì đọc lại:** câu 1 → §2 · câu 2 → §3 · câu 3 → §4 · câu 4 → §6 · câu 5 → §8 · câu 6 → §8 · câu 7 → §8 · câu 8 → §9.
+
+??? note "Đáp án"
+    1. DAO hướng theo bảng và câu lệnh; repository hướng theo aggregate nghiệp vụ và cho interface giống collection. Phép so sánh có giới hạn vì collection trong bộ nhớ không có N+1, giao dịch hay độ trễ mạng; lab J28 cho thấy `save()` với id tự gán tốn 200 câu SQL cho 100 dòng.
+    2. Persistence context là unit of work: nó giữ bản chụp của entity đã nạp và lúc flush (trước commit) so sánh để sinh `UPDATE`. `save()` chỉ đưa entity vào unit of work; entity đã ở đó thì không cần (lab J28). Với giao dịch `readOnly`, Hibernate không flush nên thay đổi bị bỏ.
+    3. Màn hình chủ yếu thêm, sửa, xem từng bản ghi; người dùng cần thấy ngay điều vừa ghi; nhóm chưa vận hành được luồng sự kiện và đối soát.
+    4. Cô lập (dịch vụ khác thấy trạng thái trung gian), đảo ngược tuyệt đối (bước bù không thu hồi được email hay thông báo đã gửi), và việc mỗi bước chạy đúng một lần (message có thể lặp, nên mọi bước phải idempotent).
+    5. Breaker chỉ tính tỷ lệ lỗi khi đã có ít nhất `minimumNumberOfCalls` = 100 lời gọi trong cửa sổ (lab J49: mở ở lời gọi thứ 100). Trước đó, dù 100% lỗi, nó vẫn CLOSED.
+    6. Khoảng 10 giờ 20 phút: cần 100 lời gọi lỗi, với 5 lời gọi mỗi phút là 20 phút. Suốt 20 phút đó mỗi lời gọi vẫn tốn trọn timeout. (Suy luận từ hành vi đo ở lab J49; lab không chạy theo thời gian thực.)
+    7. Retry mặc định thử lại **mọi** exception (`DEFAULT_RECORD_FAILURE_PREDICATE` luôn trả true trong mã nguồn 2.4.0), kể cả lỗi dữ liệu. Lab J49: `IllegalArgumentException` bị thử 3 lần, mất 1.001 ms. Phải liệt kê exception được thử lại và chỉ thử thao tác idempotent.
+    8. 30: 25 lời gọi chạy ngay; 5 lời gọi còn lại chờ, và sau 300 ms có 25 chỗ được trả, nằm trong 400 ms chờ, nên cả 5 đều được nhận. (Suy luận từ cách bulkhead dùng semaphore có thời gian chờ; lab J49 chỉ chạy mặc định 0 ms.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện (lưu lượng, ngưỡng tối thiểu, exception được thử lại, thời gian chờ) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 13. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r30`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J49
 ```
 
----
+`PatternsLab` nằm trong project `c3app/` (Resilience4j 2.4.0 khai báo thẳng vì Spring Boot không quản lý thư viện này). Nó đọc lại cấu hình mặc định bằng `ofDefaults()`, đếm số lời gọi tới khi breaker mở, ghi lại các lần chuyển trạng thái qua event publisher của breaker, và cho 30 virtual thread cùng gọi qua bulkhead.
 
-## 3. CQRS (Command Query Responsibility Segregation)
+Tự thử thêm (chưa chạy trong lab): câu 8; breaker với cửa sổ theo thời gian (`TIME_BASED`) và lời gọi chậm; thứ tự ghép retry bên trong hay bên ngoài breaker.
 
-### What
-Tách model đọc (Query) và model ghi (Command) thành hai path riêng biệt. Không phải event sourcing — CQRS có thể dùng với traditional DB.
+!!! note "Java 11 khác gì"
+    Resilience4j 2.x cần Java 17 ([Resilience4j: getting started](https://resilience4j.readme.io/docs/getting-started)); dự án Java 11 dùng dòng 1.7.x, với cùng các khái niệm và phần lớn cùng mặc định, nhưng nên đọc lại cấu hình của đúng bản đang dùng. Các pattern còn lại (repository, unit of work, CQRS, saga, outbox) không phụ thuộc phiên bản JDK. Thí nghiệm bulkhead trong lab dùng virtual thread, chỉ có từ JDK 21; trên Java 11 dùng thread thường cho cùng kết quả.
 
-> 💡 **Giải thích dễ hiểu — quầy nhập liệu và quầy tra cứu dùng mẫu khác nhau:**
-> Phía ghi cần domain model bảo vệ invariant; phía đọc thường cần DTO phẳng, join và index tối ưu cho màn hình. CQRS chỉ yêu cầu tách trách nhiệm/model, không bắt buộc hai service, hai database hay event sourcing. Nếu cả hai path vẫn dùng chung database và transaction, hệ thống vẫn có thể nhất quán tức thời; eventual consistency xuất hiện khi read model được đồng bộ bất đồng bộ.
+## 14. Học tiếp
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                    API Controller                        │
-└───────────┬─────────────────────────┬───────────────────┘
-            │ Command                 │ Query
-            ▼                         ▼
-   ┌─────────────────┐       ┌─────────────────┐
-   │  Command Bus    │       │   Query Bus     │
-   └────────┬────────┘       └────────┬────────┘
-            │                         │
-            ▼                         ▼
-   ┌─────────────────┐       ┌─────────────────┐
-   │ Command Handler │       │  Query Handler  │
-   │ (Domain logic)  │       │ (Read-optimized)│
-   └────────┬────────┘       └────────┬────────┘
-            │                         │
-            ▼                         ▼
-   ┌─────────────────┐       ┌─────────────────┐
-   │   Write Model   │       │   Read Model    │
-   │ (Domain objects)│       │ (DTOs/views)    │
-   └────────┬────────┘       └────────┬────────┘
-            │                         │
-            └──────────┬──────────────┘
-                       │
-              ┌────────▼────────┐
-              │    Database     │
-              │ (same or diff)  │
-              └─────────────────┘
-```
-
-### Implementation
-```java
-// Commands — immutable value objects (sealed + records)
-sealed interface Command permits PlaceOrder, CancelOrder, UpdateShippingAddress {}
-record PlaceOrder(String userId, List<OrderItem> items) implements Command {}
-record CancelOrder(String orderId, String reason) implements Command {}
-
-// Queries
-sealed interface Query permits GetOrder, GetUserOrders, GetOrderSummary {}
-record GetOrder(String orderId) implements Query {}
-record GetUserOrders(String userId, int page, int size) implements Query {}
-
-// Command handler — domain logic
-@Service
-class OrderCommandHandler {
-    private final OrderRepository orderRepo;
-    private final EventBus eventBus;
-
-    @Transactional
-    void handle(PlaceOrder cmd) {
-        Order order = Order.place(cmd.userId(), cmd.items());
-        orderRepo.save(order);
-        eventBus.publish(new OrderPlaced(order.getId(), cmd.userId()));
-    }
-
-    @Transactional
-    void handle(CancelOrder cmd) {
-        Order order = orderRepo.findById(cmd.orderId()).orElseThrow();
-        order.cancel(cmd.reason());
-        orderRepo.save(order);
-    }
-}
-
-// Query handler — optimized for reading (flat DTOs, no domain objects)
-@Service
-class OrderQueryHandler {
-    private final JdbcTemplate jdbc;  // bypass JPA for performance
-
-    OrderDTO handle(GetOrder q) {
-        return jdbc.queryForObject(
-            """
-            SELECT o.id, o.status, o.total_amount, u.email,
-                   COUNT(oi.id) as item_count
-            FROM orders o
-            JOIN users u ON o.user_id = u.id
-            JOIN order_items oi ON oi.order_id = o.id
-            WHERE o.id = ?
-            GROUP BY o.id, o.status, o.total_amount, u.email
-            """,
-            (rs, _) -> new OrderDTO(
-                rs.getString("id"),
-                rs.getString("status"),
-                rs.getBigDecimal("total_amount"),
-                rs.getString("email"),
-                rs.getInt("item_count")
-            ),
-            q.orderId()
-        );
-    }
-
-    Page<OrderSummaryDTO> handle(GetUserOrders q) {
-        // Optimized query with pagination — không load domain objects
-        List<OrderSummaryDTO> items = jdbc.query(
-            "SELECT id, status, total_amount, created_at FROM orders WHERE user_id = ? LIMIT ? OFFSET ?",
-            (rs, _) -> new OrderSummaryDTO(rs.getString("id"), rs.getString("status"),
-                rs.getBigDecimal("total_amount"), rs.getTimestamp("created_at").toInstant()),
-            q.userId(), q.size(), q.page() * q.size()
-        );
-        int total = jdbc.queryForObject("SELECT COUNT(*) FROM orders WHERE user_id = ?",
-            Integer.class, q.userId());
-        return new PageImpl<>(items, PageRequest.of(q.page(), q.size()), total);
-    }
-}
-
-// Command/Query bus — dispatcher
-@Component
-class CommandBus {
-    private final ApplicationContext ctx;
-
-    @SuppressWarnings("unchecked")
-    <C extends Command> void dispatch(C command) {
-        // Find handler by convention or registry
-        String handlerName = command.getClass().getSimpleName() + "Handler";
-        // or use Map<Class<?>, CommandHandler<?>> registry
-    }
-}
-```
-
-### Khi dùng CQRS
-- Read/Write load asymmetric (đọc 10x nhiều hơn ghi)
-- Read model cần join nhiều table → optimized projection
-- Write model complex (domain rules) nhưng read model đơn giản
-
-### Khi KHÔNG dùng CQRS
-- CRUD apps đơn giản — over-engineering
-- Team nhỏ, deadline gấp
-- Read và Write model gần giống nhau
-
----
-
-## 4. Event Sourcing
-
-### What
-Thay vì lưu current state, lưu **sequence of events** dẫn đến state đó. State = fold over events.
-
-> 💡 **Giải thích dễ hiểu — lưu sổ giao dịch thay vì chỉ lưu số dư:**
-> Số dư 750 không kể được nó hình thành thế nào; chuỗi Opened, Deposited, Withdrawn thì có thể replay để dựng lại state và audit lịch sử. Đổi lại, event đã lưu trở thành dữ liệu lâu dài: schema event cần versioning/upcasting, handler replay phải deterministic và side effect không được chạy lại tùy tiện.
-
-```
-Traditional:     DB stores: { balance: 750 }
-Event Sourcing:  DB stores:
-                   [AccountOpened(1000), Deposited(500), Withdrawn(750)]
-                 State = 1000 + 500 - 750 = 750  ← computed
-```
-
-### Implementation
-```java
-// Event store interface
-interface EventStore {
-    void append(String aggregateId, long expectedVersion, List<DomainEvent> events);
-    List<DomainEvent> load(String aggregateId);
-    List<DomainEvent> loadFrom(String aggregateId, long fromVersion);
-}
-
-// Aggregate base class
-abstract class AggregateRoot {
-    private final List<DomainEvent> uncommittedEvents = new ArrayList<>();
-    private long version = 0;
-
-    protected void apply(DomainEvent event) {
-        handleEvent(event);  // update in-memory state
-        uncommittedEvents.add(event);
-        version++;
-    }
-
-    protected abstract void handleEvent(DomainEvent event);
-
-    // Reconstruction from event history
-    void replayEvents(List<DomainEvent> events) {
-        events.forEach(e -> {
-            handleEvent(e);
-            version++;
-        });
-    }
-
-    List<DomainEvent> getUncommittedEvents() { return Collections.unmodifiableList(uncommittedEvents); }
-    void markEventsCommitted() { uncommittedEvents.clear(); }
-    long getVersion() { return version; }
-}
-
-// Bank account aggregate
-class BankAccount extends AggregateRoot {
-    private String accountId;
-    private BigDecimal balance;
-    private boolean closed;
-
-    // Reconstruction constructor
-    static BankAccount reconstitute(List<DomainEvent> events) {
-        BankAccount acc = new BankAccount();
-        acc.replayEvents(events);
-        return acc;
-    }
-
-    // Business commands — produce events
-    void open(String id, BigDecimal initialBalance) {
-        if (initialBalance.compareTo(BigDecimal.ZERO) < 0)
-            throw new DomainException("Initial balance cannot be negative");
-        apply(new AccountOpened(id, initialBalance, Instant.now()));
-    }
-
-    void deposit(BigDecimal amount) {
-        if (closed) throw new DomainException("Account is closed");
-        if (amount.compareTo(BigDecimal.ZERO) <= 0) throw new DomainException("Amount must be positive");
-        apply(new MoneyDeposited(accountId, amount, Instant.now()));
-    }
-
-    void withdraw(BigDecimal amount) {
-        if (closed) throw new DomainException("Account is closed");
-        if (balance.compareTo(amount) < 0) throw new DomainException("Insufficient funds");
-        apply(new MoneyWithdrawn(accountId, amount, Instant.now()));
-    }
-
-    // Event handlers — update state only (no business logic)
-    @Override
-    protected void handleEvent(DomainEvent event) {
-        switch (event) {
-            case AccountOpened e  -> { accountId = e.accountId(); balance = e.initialBalance(); closed = false; }
-            case MoneyDeposited e -> balance = balance.add(e.amount());
-            case MoneyWithdrawn e -> balance = balance.subtract(e.amount());
-            case AccountClosed e  -> closed = true;
-            default -> throw new IllegalArgumentException("Unknown event: " + event.getClass());
-        }
-    }
-}
-
-// Repository với event store
-@Repository
-class BankAccountRepository {
-    private final EventStore eventStore;
-
-    BankAccount load(String id) {
-        List<DomainEvent> events = eventStore.load(id);
-        if (events.isEmpty()) throw new EntityNotFoundException(id);
-        return BankAccount.reconstitute(events);
-    }
-
-    void save(BankAccount account) {
-        List<DomainEvent> events = account.getUncommittedEvents();
-        if (events.isEmpty()) return;
-        eventStore.append(account.getId(), account.getVersion() - events.size(), events);
-        account.markEventsCommitted();
-    }
-}
-```
-
-### Event Store — JDBC implementation
-```java
-@Repository
-class JdbcEventStore implements EventStore {
-    private final JdbcTemplate jdbc;
-    private final ObjectMapper mapper;
-
-    @Override
-    @Transactional
-    public void append(String aggregateId, long expectedVersion, List<DomainEvent> events) {
-        // Optimistic locking — check current version
-        Long currentVersion = jdbc.queryForObject(
-            "SELECT MAX(version) FROM domain_events WHERE aggregate_id = ?",
-            Long.class, aggregateId);
-
-        if (currentVersion == null) currentVersion = -1L;
-        if (!currentVersion.equals(expectedVersion)) {
-            throw new OptimisticLockingException(
-                "Expected version " + expectedVersion + " but got " + currentVersion);
-        }
-
-        long version = expectedVersion + 1;
-        for (DomainEvent event : events) {
-            jdbc.update(
-                "INSERT INTO domain_events (aggregate_id, version, event_type, payload, occurred_at) VALUES (?,?,?,?::jsonb,?)",
-                aggregateId, version++,
-                event.getClass().getSimpleName(),
-                serialize(event),
-                event.occurredAt()
-            );
-        }
-    }
-}
-```
-
-### Snapshot Pattern (performance)
-
-> 💡 **Giải thích dễ hiểu — snapshot là điểm lưu nhanh, event log vẫn là sự thật:**
-> Thay vì phát lại 100.000 event từ đầu, aggregate bắt đầu từ ảnh chụp ở version 99.000 rồi replay phần còn lại. Snapshot có thể xóa và tạo lại vì source of truth vẫn là event log. Cần gắn version để không ghép snapshot với sai đoạn lịch sử.
-```java
-// Rebuild state từ 1000 events = slow → snapshot every N events
-class SnapshotStore {
-    void save(String aggregateId, long version, Object state);
-    Optional<Snapshot> loadLatest(String aggregateId);
-}
-
-BankAccount load(String id) {
-    Optional<Snapshot> snapshot = snapshotStore.loadLatest(id);
-    if (snapshot.isPresent()) {
-        BankAccount acc = deserialize(snapshot.get().state());
-        List<DomainEvent> remaining = eventStore.loadFrom(id, snapshot.get().version() + 1);
-        acc.replayEvents(remaining);
-        return acc;
-    }
-    return BankAccount.reconstitute(eventStore.load(id));
-}
-```
-
----
-
-## 5. Saga Pattern (Distributed Transactions)
-
-### What
-Quản lý distributed transactions qua chuỗi local transactions, mỗi step có compensating transaction khi fail.
-
-> 💡 **Giải thích dễ hiểu — Saga là chuỗi hành động có cách bù, không phải rollback xuyên dịch vụ:**
-> Sau khi Payment đã commit, database của Order không thể quay ngược transaction đó. Saga chạy một hành động nghiệp vụ khác như refund hoặc release stock để **bù** hậu quả. Compensation cũng có thể thất bại, đến muộn hoặc chạy lặp, nên từng step cần idempotency, retry, trạng thái bền vững và khả năng can thiệp thủ công.
-
-```
-┌──────────┐  ✅ Order    ┌──────────┐  ✅ Payment  ┌──────────┐  ✅ Stock    ┌──────────┐
-│ Order    │──────────────▶│ Payment  │──────────────▶│ Inventory│──────────────▶│ Shipping │
-│ Service  │              │ Service  │               │ Service  │               │ Service  │
-└──────────┘              └──────────┘               └──────────┘               └──────────┘
-                                                           ❌ FAIL
-                                ◀──────────────────────────────────────────────────
-                          Cancel Payment (compensating transaction)
-◀──────────────────────────
-Cancel Order (compensating transaction)
-```
-
-### Choreography Saga (event-driven, decentralized)
-```java
-// Order Service — step 1
-@Service
-class OrderService {
-    @Transactional
-    public void placeOrder(PlaceOrderCmd cmd) {
-        Order order = Order.create(cmd);
-        orderRepo.save(order);
-        eventBus.publish(new OrderCreated(order.getId(), cmd.userId(), cmd.items(), order.totalAmount()));
-    }
-
-    // Compensating transaction
-    @EventListener
-    @Transactional
-    public void on(PaymentFailed event) {
-        Order order = orderRepo.findByPaymentId(event.paymentId()).orElseThrow();
-        order.cancel("Payment failed: " + event.reason());
-        orderRepo.save(order);
-        log.info("Order {} cancelled due to payment failure", order.getId());
-    }
-}
-
-// Payment Service — step 2, listens to OrderCreated
-@Service
-class PaymentService {
-    @EventListener
-    @Transactional
-    public void on(OrderCreated event) {
-        try {
-            Payment payment = paymentGateway.charge(event.userId(), event.amount());
-            eventBus.publish(new PaymentSucceeded(event.orderId(), payment.getId()));
-        } catch (PaymentException e) {
-            eventBus.publish(new PaymentFailed(event.orderId(), e.getMessage()));
-        }
-    }
-
-    // Compensating transaction
-    @EventListener
-    @Transactional
-    public void on(StockReservationFailed event) {
-        paymentGateway.refund(event.paymentId());
-        eventBus.publish(new PaymentRefunded(event.orderId()));
-    }
-}
-
-// Inventory Service — step 3
-@Service
-class InventoryService {
-    @EventListener
-    @Transactional
-    public void on(PaymentSucceeded event) {
-        try {
-            inventory.reserve(event.orderId(), event.items());
-            eventBus.publish(new StockReserved(event.orderId(), event.paymentId()));
-        } catch (InsufficientStockException e) {
-            eventBus.publish(new StockReservationFailed(event.orderId(), event.paymentId(), e.getMessage()));
-        }
-    }
-}
-```
-
-### Orchestration Saga (centralized coordinator)
-```java
-@Service
-class OrderSagaOrchestrator {
-    enum Step { ORDER_CREATED, PAYMENT_PROCESSED, STOCK_RESERVED, SHIPPING_ARRANGED, COMPLETED, FAILED }
-
-    @Transactional
-    public void execute(PlaceOrderCmd cmd) {
-        SagaState saga = sagaRepo.create(cmd.orderId());
-
-        try {
-            // Step 1
-            orderService.create(cmd);
-            saga.advance(Step.ORDER_CREATED);
-
-            // Step 2
-            Payment payment = paymentService.charge(cmd.userId(), cmd.totalAmount());
-            saga.advance(Step.PAYMENT_PROCESSED, payment.getId());
-
-            // Step 3
-            inventory.reserve(cmd.orderId(), cmd.items());
-            saga.advance(Step.STOCK_RESERVED);
-
-            // Step 4
-            shipping.arrange(cmd.orderId(), cmd.address());
-            saga.advance(Step.COMPLETED);
-
-        } catch (PaymentException e) {
-            compensate(saga, Step.PAYMENT_PROCESSED, cmd);
-        } catch (InsufficientStockException e) {
-            compensate(saga, Step.STOCK_RESERVED, cmd);
-        }
-    }
-
-    private void compensate(SagaState saga, Step failedAt, PlaceOrderCmd cmd) {
-        saga.markFailed(failedAt);
-        // Run compensating transactions in reverse order
-        switch (failedAt) {
-            case STOCK_RESERVED   -> paymentService.refund(saga.getPaymentId());
-            case PAYMENT_PROCESSED -> {}  // nothing to undo
-            default -> log.error("Unexpected failure at {}", failedAt);
-        }
-        orderService.cancel(cmd.orderId(), "Saga failed at " + failedAt);
-    }
-}
-```
-
----
-
-## 6. Outbox Pattern (Reliable Event Publishing)
-
-### Problem
-```java
-@Transactional
-void placeOrder(PlaceOrderCmd cmd) {
-    orderRepo.save(order);         // DB commit ✅
-    eventBus.publish(orderPlaced); // Kafka publish ❌ (crash between these two!)
-    // → Order saved but event NOT published → inconsistency
-}
-```
-
-### Solution: Write event to DB in same transaction (Outbox table)
-
-> 💡 **Giải thích dễ hiểu — ghi đơn hàng và “phiếu gửi thư” vào cùng két:**
-> Transaction bảo đảm hoặc cả order lẫn outbox row cùng tồn tại, hoặc cả hai cùng rollback; crash không còn làm mất ý định phát event. Relay có thể publish thành công rồi crash trước `markPublished`, nên cùng event có thể được gửi lại. Outbox cung cấp **at-least-once**, không phải exactly-once end-to-end: event cần ID ổn định và consumer phải idempotent/deduplicate.
-```java
-@Transactional
-void placeOrder(PlaceOrderCmd cmd) {
-    Order order = Order.create(cmd);
-    orderRepo.save(order);  // writes to orders table
-
-    // Write event to outbox in SAME transaction
-    OutboxEvent outboxEvent = OutboxEvent.of(
-        "OrderPlaced",
-        new OrderPlaced(order.getId(), cmd.userId()),
-        "orders"
-    );
-    outboxRepo.save(outboxEvent);  // same DB transaction → atomic!
-}
-
-// Separate process: poll outbox and publish to Kafka
-@Scheduled(fixedDelay = 1000)
-@Transactional
-void processOutbox() {
-    List<OutboxEvent> pending = outboxRepo.findPending(100);
-    for (OutboxEvent event : pending) {
-        try {
-            kafkaTemplate.send(event.topic(), event.payload()).get(5, SECONDS);
-            outboxRepo.markPublished(event.id());
-        } catch (Exception e) {
-            outboxRepo.incrementRetryCount(event.id());
-            log.error("Failed to publish event {}", event.id(), e);
-        }
-    }
-}
-```
-
-### Outbox table schema
-```sql
-CREATE TABLE outbox_events (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    event_type  VARCHAR(100) NOT NULL,
-    topic       VARCHAR(100) NOT NULL,
-    payload     JSONB NOT NULL,
-    status      VARCHAR(20) DEFAULT 'PENDING',  -- PENDING, PUBLISHED, FAILED
-    retry_count INT DEFAULT 0,
-    created_at  TIMESTAMP DEFAULT NOW(),
-    published_at TIMESTAMP
-);
-CREATE INDEX idx_outbox_pending ON outbox_events(status, created_at) WHERE status = 'PENDING';
-```
-
-### Debezium CDC (production alternative)
-```
-DB WAL (Write-Ahead Log) → Debezium Connector → Kafka → Consumers
-```
-Debezium reads DB transaction log → no polling needed, minimal latency.
-
----
-
-## 7. Circuit Breaker Pattern
-
-### What
-Prevent cascading failures: nếu downstream service fail liên tục → stop calling it → fail fast → allow recovery.
-
-> 💡 **Giải thích dễ hiểu — cầu dao ngắt thử tải để hệ thống có thời gian hồi phục:**
-> CLOSED cho request đi qua và đo lỗi; OPEN từ chối nhanh để không dồn thêm tải; HALF_OPEN cho một số request thăm dò. Circuit breaker không thay timeout, retry hay bulkhead: retry sai cách còn có thể nhân tải. Implementation thủ công bên dưới chỉ minh họa state machine; production cần xử lý đồng thời, sliding window và metrics cẩn thận như thư viện Resilience4j.
-
-```
-CLOSED ──[failures > threshold]──▶ OPEN ──[timeout elapsed]──▶ HALF-OPEN
-  ◀──[success]───────────────────────────────────────────────── (test calls)
-                                   ◀──[still failing]────────── OPEN again
-```
-
-### Manual Implementation
-```java
-class CircuitBreaker {
-    enum State { CLOSED, OPEN, HALF_OPEN }
-
-    private volatile State state = State.CLOSED;
-    private final AtomicInteger failureCount = new AtomicInteger(0);
-    private volatile Instant openedAt;
-
-    private final int failureThreshold;
-    private final Duration resetTimeout;
-    private final int successThreshold;
-    private final AtomicInteger halfOpenSuccesses = new AtomicInteger(0);
-
-    CircuitBreaker(int failureThreshold, Duration resetTimeout, int successThreshold) {
-        this.failureThreshold = failureThreshold;
-        this.resetTimeout = resetTimeout;
-        this.successThreshold = successThreshold;
-    }
-
-    <T> T execute(Supplier<T> action) throws Exception {
-        return switch (state) {
-            case OPEN -> {
-                if (Duration.between(openedAt, Instant.now()).compareTo(resetTimeout) > 0) {
-                    state = State.HALF_OPEN;
-                    halfOpenSuccesses.set(0);
-                    yield execute(action);
-                }
-                throw new CircuitOpenException("Circuit breaker is OPEN");
-            }
-            case HALF_OPEN, CLOSED -> {
-                try {
-                    T result = action.get();
-                    onSuccess();
-                    yield result;
-                } catch (Exception e) {
-                    onFailure();
-                    throw e;
-                }
-            }
-        };
-    }
-
-    private synchronized void onSuccess() {
-        if (state == State.HALF_OPEN) {
-            if (halfOpenSuccesses.incrementAndGet() >= successThreshold) {
-                state = State.CLOSED;
-                failureCount.set(0);
-                log.info("Circuit breaker CLOSED");
-            }
-        } else {
-            failureCount.set(0);
-        }
-    }
-
-    private synchronized void onFailure() {
-        int failures = failureCount.incrementAndGet();
-        if (state == State.HALF_OPEN || failures >= failureThreshold) {
-            state = State.OPEN;
-            openedAt = Instant.now();
-            log.warn("Circuit breaker OPENED after {} failures", failures);
-        }
-    }
-}
-
-// Usage
-CircuitBreaker cb = new CircuitBreaker(5, Duration.ofSeconds(30), 2);
-
-try {
-    User user = cb.execute(() -> externalUserService.getUser(id));
-} catch (CircuitOpenException e) {
-    // Fallback — cache, default, or error
-    return userCache.get(id).orElse(User.anonymous());
-}
-```
-
-### Resilience4j (production)
-```java
-@Bean
-CircuitBreakerConfig circuitBreakerConfig() {
-    return CircuitBreakerConfig.custom()
-        .failureRateThreshold(50)                    // 50% fail → OPEN
-        .slowCallRateThreshold(100)                  // 100% slow → OPEN
-        .slowCallDurationThreshold(Duration.ofSeconds(2))
-        .waitDurationInOpenState(Duration.ofSeconds(30))
-        .permittedNumberOfCallsInHalfOpenState(3)
-        .slidingWindowType(SlidingWindowType.COUNT_BASED)
-        .slidingWindowSize(10)
-        .build();
-}
-
-@Service
-class PaymentService {
-    private final CircuitBreaker cb;
-
-    BigDecimal charge(String userId, BigDecimal amount) {
-        return cb.executeSupplier(() -> externalGateway.charge(userId, amount));
-    }
-}
-```
-
----
-
-## 8. Bulkhead Pattern
-
-### What
-Isolate failures — như bulkhead trong tàu: một khoang bị nước không ảnh hưởng khoang khác.
-
-> 💡 **Giải thích dễ hiểu — chia ngân sách tài nguyên theo khoang:**
-> Nếu mọi downstream dùng chung một thread pool/connection pool, Payment treo có thể chiếm sạch tài nguyên khiến Inventory khỏe mạnh cũng đứng. Bulkhead cấp quota riêng bằng pool, semaphore hoặc giới hạn connection. Cách ly tăng khả năng sống sót nhưng quota quá nhỏ làm lãng phí, quá lớn lại mất tác dụng; cần đo saturation và rejection để chỉnh.
-
-```java
-// Separate thread pools per downstream service
-ExecutorService paymentPool   = Executors.newFixedThreadPool(10);  // max 10 concurrent
-ExecutorService inventoryPool = Executors.newFixedThreadPool(5);
-ExecutorService emailPool     = Executors.newFixedThreadPool(3);
-
-// Payment failure doesn't exhaust inventory threads
-CompletableFuture<Payment> paymentFuture = CompletableFuture
-    .supplyAsync(() -> paymentService.charge(amount), paymentPool)
-    .orTimeout(5, SECONDS);
-
-CompletableFuture<Void> inventoryFuture = CompletableFuture
-    .runAsync(() -> inventory.reserve(items), inventoryPool)
-    .orTimeout(3, SECONDS);
-
-// Semaphore-based bulkhead
-class SemaphoreBulkhead {
-    private final Semaphore semaphore;
-    SemaphoreBulkhead(int maxConcurrency) { this.semaphore = new Semaphore(maxConcurrency); }
-
-    <T> T execute(Supplier<T> action) {
-        if (!semaphore.tryAcquire()) throw new BulkheadFullException("Bulkhead full");
-        try { return action.get(); }
-        finally { semaphore.release(); }
-    }
-}
-```
-
----
-
-## So sánh Enterprise Patterns
-
-| Pattern | Problem | Solution | Consistency |
-|---------|---------|----------|-------------|
-| Repository | Domain coupled to DB | Abstraction layer | N/A |
-| Unit of Work | Multiple round trips | Batch commits | Local ACID |
-| CQRS | Read/Write coupling | Separate models | Strong hoặc eventual, tùy cách đồng bộ read model |
-| Event Sourcing | State mutation tracking | Event log | Strong (per aggregate) |
-| Saga | Distributed transactions | Compensations | Eventual |
-| Outbox | Dual write problem | Atomic outbox | At-least-once |
-| Circuit Breaker | Cascading failures | Fail fast | N/A |
-| Bulkhead | Resource starvation | Isolation pools | N/A |
-
----
-
-## Ghi chú
-
-**Khi chọn patterns:**
-- **CRUD app**: Repository + Unit of Work (JPA) là đủ
-- **Complex domain**: CQRS giúp tách read/write logic
-- **Audit trail required**: Event Sourcing (nhưng phức tạp — chỉ dùng khi thực sự cần)
-- **Microservices**: Saga + Outbox để handle distributed transactions
-- **Third-party dependencies**: Circuit Breaker + Bulkhead
-
-**Sai lầm phổ biến:**
-- Dùng Event Sourcing cho mọi thứ → over-engineering
-- Choreography Saga quá phức tạp → khó debug, dùng Orchestration khi team nhỏ
-- Outbox không có idempotent consumer → duplicate events gây bugs
-
-**Tiếp theo:** `patterns/antipatterns.md` — Anti-patterns phổ biến và cách refactor
+- [Anti-patterns](antipatterns.md): những lỗi thiết kế lặp đi lặp lại.
+- [Messaging](../core/messaging.md): mất và lặp message, nền tảng của saga và outbox.
+- [SQL Server: Data movement](../../sqlserver/integration/data_movement.md): CDC, Debezium và outbox trên SQL Server.
+- [Networking & HTTP](../core/networking_http.md): timeout, thứ phải có trước khi nói tới circuit breaker.

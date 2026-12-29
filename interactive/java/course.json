@@ -1,0 +1,9 @@
+{"src": "docs/java", "prefix": "java_",
+ "include": ["java_knowledge.md", "roadmap.md", "glossary.md", "java_reasoning_cases.md",
+             "jvm/runtime_data_areas.md", "jvm/classloader.md", "jvm/jit_compiler.md", "jvm/gc.md", "jvm/java_memory_model.md",
+             "core/concurrency.md", "core/concurrency_advanced.md", "modern/virtual_threads.md",
+             "core/collections_internals.md", "core/exceptions.md", "core/performance_tuning.md",
+             "data/jdbc.md", "data/jpa_hibernate.md"],
+ "glossary_until": "## Thuật ngữ từ các bài chưa viết lại",
+ "glossary_bundled_only": true,
+ "note": "Popovers may show only glossary rows whose section is in a bundled (reviewed) document; rows of reviewed documents keep their reviewed text until a later review accepts a change. The bundled glossary page itself marks the wave B terms as pending review."}

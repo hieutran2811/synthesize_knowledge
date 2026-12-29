@@ -1,0 +1,470 @@
+<h1 id="clickhouse-query-execution-internals-troubleshooting">ClickHouse Query Execution Internals &amp; Troubleshooting</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-storage-internals">Storage internals</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã biết dữ liệu được đọc từ đĩa thế nào (<a href="#doc-storage-internals">storage</a>), giờ muốn biết sau khi đọc lên RAM thì query được xử lý ra sao, và vì sao một query trả về một dòng mà vẫn tốn 20 GB RAM.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Lần một query <code>GROUP BY</code> qua pipeline: ai đọc, ai tính, ai gộp, mỗi bước giữ gì trong RAM.</li>
+<li>Dự đoán RAM của <code>GROUP BY</code> và <code>JOIN</code> từ số nhóm và kích thước bảng, rồi chọn cách giảm (spill, đổi thuật toán, đổi dạng query).</li>
+<li>Dùng <code>EXPLAIN</code> và <code>system.query_log</code> để phân biệt "đọc quá nhiều" với "xử lý quá nặng".</li>
+</ol>
+<p>Bài chịu trách nhiệm I05, I06, I10, I13 và điểm vào I16 trong <a href="#doc-roadmap">ma trận roadmap</a>. Default lấy từ <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Core/Settings.cpp" target="_blank" rel="noopener">Settings.cpp ở v25.8.1.5101-lts</a>. Phần đọc source theo tag cố định nằm ở <a href="#doc-source-walkthrough">source walkthrough</a>.</p>
+<h2 id="1-tu-sql-toi-cac-buoc-thuc-thi">1. Từ SQL tới các bước thực thi</h2>
+<h3 id="11-bon-giai-oan">1.1 Bốn giai đoạn</h3>
+<pre class="highlight"><code class="language-sql">SELECT tenant_id, sum(amount) AS total
+FROM events
+WHERE event_time &gt;= today()
+GROUP BY tenant_id;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Giai đoạn</th>
+<th>Đầu vào → đầu ra</th>
+<th>Ví dụ việc cụ thể</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Parse</strong></td>
+<td>Chuỗi SQL → cây cú pháp (AST)</td>
+<td>Nhận ra đây là SELECT có WHERE và GROUP BY</td>
+</tr>
+<tr>
+<td><strong>Analyze</strong></td>
+<td>AST → cây truy vấn đã giải quyết tên và kiểu</td>
+<td><code>amount</code> là <code>Decimal(18,2)</code>, nên <code>sum</code> trả <code>Decimal(38,2)</code>. Analyzer mới là mặc định từ 24.3</td>
+</tr>
+<tr>
+<td><strong>Plan và optimize</strong></td>
+<td>Cây truy vấn → query plan (các bước logic)</td>
+<td>Đẩy <code>event_time &gt;= today()</code> xuống bước đọc, chuyển thành PREWHERE (<code>optimize_move_to_prewhere = true</code>)</td>
+</tr>
+<tr>
+<td><strong>Pipeline</strong></td>
+<td>Plan → đồ thị processor chạy song song</td>
+<td>N luồng đọc, N luồng aggregate cục bộ, 1 bước gộp</td>
+</tr>
+</tbody>
+</table>
+<p>Xem từng giai đoạn bằng <code>EXPLAIN AST</code>, <code>EXPLAIN QUERY TREE</code>, <code>EXPLAIN PLAN</code>, <code>EXPLAIN PIPELINE</code>. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/explain" target="_blank" rel="noopener">EXPLAIN</a>.</p>
+<h3 id="12-pipeline-mot-day-chuyen-co-nhanh">1.2 Pipeline: một dây chuyền có nhánh</h3>
+<p>Hình dung một dây chuyền: nhiều công nhân lấy hàng song song, mỗi người tự cộng nhẩm theo khách hàng, cuối cùng một người cộng gộp các tờ nháp.</p>
+<pre class="highlight"><code class="language-text">           ┌─ Read(part ranges 1) → Filter → Aggregate(partial) ─┐
+Parts ─────┼─ Read(part ranges 2) → Filter → Aggregate(partial) ─┼─→ Merge aggregates → Output
+           └─ Read(part ranges N) → Filter → Aggregate(partial) ─┘
+                  ← tối đa max_threads nhánh song song →</code></pre>
+<ul>
+<li><strong>Processor</strong> là một bước xử lý có cổng vào và cổng ra, ví dụ <code>Filter</code> hay <code>Aggregating</code>. Nó nhận một <strong>chunk</strong> (khối cột, tối đa <code>max_block_size</code> = 65.409 dòng), xử lý rồi đẩy sang processor sau. Nguồn: <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Processors/IProcessor.h" target="_blank" rel="noopener">IProcessor.h</a>.</li>
+<li><strong>Executor</strong> có một nhóm thread, liên tục tìm processor nào đang sẵn sàng (<code>Ready</code>) để chạy. Processor không sở hữu thread riêng.</li>
+<li><strong>Backpressure:</strong> processor phía sau chưa nhận thêm thì cổng ra phía trước báo <code>PortFull</code>, và phía trước dừng. Nhờ vậy dữ liệu không dồn vô hạn trong RAM giữa các bước.</li>
+<li><strong><code>max_threads</code></strong> mặc định <code>0</code>, nghĩa là tự chọn theo số nhân CPU. Đây là số luồng tối đa cho <strong>cùng một giai đoạn</strong> chạy song song, không phải số thread chắc chắn được dùng. Bước gộp cuối thường chỉ chạy trên ít luồng.</li>
+</ul>
+<p>Chunk trong RAM là một đơn vị khác hẳn granule (trên đĩa, 8.192 dòng) và block nén (byte). Ba đơn vị này không trùng nhau.</p>
+<h3 id="13-vectorized-execution">1.3 Vectorized execution</h3>
+<p>Thay vì gọi hàm <code>+</code> một tỷ lần cho một tỷ dòng, ClickHouse gọi hàm <code>+</code> <strong>một lần cho mỗi chunk</strong>, truyền vào cả mảng 65.409 giá trị. Có hai lợi ích:</p>
+<ul>
+<li>Chi phí gọi hàm và kiểm tra kiểu chỉ trả mỗi chunk một lần.</li>
+<li>Vòng lặp trên mảng liên tục cho phép compiler sinh lệnh <strong>SIMD</strong>: một lệnh CPU xử lý 4, 8 hay 16 giá trị cùng lúc, tùy kiểu dữ liệu và tập lệnh (SSE, AVX2, AVX-512).</li>
+</ul>
+<p>Cột trong RAM là mảng liên tục (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Columns/IColumn.h" target="_blank" rel="noopener">IColumn.h</a>). <code>ColumnUInt64</code> chỉ là một <code>vector&lt;UInt64&gt;</code>. <code>ColumnString</code> là một mảng byte nối liền cùng một mảng offset đánh dấu chỗ kết thúc của từng chuỗi. Vì thế xử lý chuỗi luôn đắt hơn xử lý số: thêm một tầng gián tiếp, và độ dài mỗi giá trị khác nhau.</p>
+<h2 id="2-group-by-ben-trong-hash-table-chuyen-biet">2. GROUP BY bên trong: hash table chuyên biệt</h2>
+<h3 id="21-aggregate-state">2.1 Aggregate state</h3>
+<p>Mỗi nhóm cần một <strong>aggregate state</strong>: thông tin tạm đủ để tính kết quả cuối.</p>
+<table>
+<thead>
+<tr>
+<th>Hàm</th>
+<th>State mỗi nhóm</th>
+<th>Kích thước</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>count()</code></td>
+<td>Một bộ đếm</td>
+<td>8 byte</td>
+</tr>
+<tr>
+<td><code>sum(x)</code></td>
+<td>Tổng tạm</td>
+<td>8–32 byte</td>
+</tr>
+<tr>
+<td><code>avg(x)</code></td>
+<td>Tổng <strong>và</strong> số lượng</td>
+<td>16+ byte</td>
+</tr>
+<tr>
+<td><code>uniq(x)</code></td>
+<td>Một cấu trúc ước lượng, lớn dần tới vài KB</td>
+<td>Thay đổi</td>
+</tr>
+<tr>
+<td><code>uniqExact(x)</code></td>
+<td>Tập mọi giá trị phân biệt</td>
+<td>Tỉ lệ với số giá trị phân biệt</td>
+</tr>
+<tr>
+<td><code>groupArray(x)</code></td>
+<td>Mọi giá trị</td>
+<td>Tỉ lệ với số dòng</td>
+</tr>
+</tbody>
+</table>
+<p>Vì sao <code>avg</code> phải giữ hai số: luồng 1 thấy trung bình 10 trên 100 dòng, luồng 2 thấy trung bình 90 trên 1 dòng. Lấy trung bình của hai trung bình cho 50, nhưng đúng là <code>(1000 + 90) / 101 ≈ 10,8</code>. Muốn gộp đúng thì phải giữ <code>(tổng, số lượng)</code>.</p>
+<h3 id="22-hash-table-uoc-chon-theo-kieu-khoa">2.2 Hash table được chọn theo kiểu khóa</h3>
+<p><code>Aggregator</code> chọn biến thể hash table theo kiểu của khóa <code>GROUP BY</code> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Interpreters/AggregatedDataVariants.h" target="_blank" rel="noopener">AggregatedDataVariants.h</a>):</p>
+<table>
+<thead>
+<tr>
+<th>Khóa</th>
+<th>Biến thể</th>
+<th>Ý nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một cột <code>UInt8</code> / <code>UInt16</code></td>
+<td><code>key8</code>, <code>key16</code></td>
+<td>Mảng tra trực tiếp, không cần hash</td>
+</tr>
+<tr>
+<td>Một cột <code>UInt32</code> / <code>UInt64</code></td>
+<td><code>key32</code>, <code>key64</code></td>
+<td>Hash table khóa số</td>
+</tr>
+<tr>
+<td>Một cột <code>String</code></td>
+<td><code>key_string</code></td>
+<td>Hash chuỗi; chuỗi được copy vào <strong>arena</strong> (vùng nhớ cấp phát theo khối lớn, giải phóng một lần khi query xong)</td>
+</tr>
+<tr>
+<td>Nhiều cột kích thước cố định, tổng ≤ 2 / 4 / 8 / 16 / 32 byte</td>
+<td><code>keys16</code>, <code>keys32</code>, <code>keys64</code>, <code>keys128</code>, <code>keys256</code></td>
+<td>Ghép các cột thành một khóa cố định rồi hash</td>
+</tr>
+<tr>
+<td>Trường hợp còn lại</td>
+<td><code>serialized</code></td>
+<td>Serialize mọi cột khóa thành byte, chậm nhất</td>
+</tr>
+</tbody>
+</table>
+<p>Hệ quả thực tế: <code>GROUP BY tenant_id</code> (UInt32) nhanh hơn <code>GROUP BY toString(tenant_id)</code>. Gộp hai cột <code>UInt32</code> (tổng 8 byte) đi đường <code>keys64</code> (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Interpreters/Aggregator.cpp" target="_blank" rel="noopener">Aggregator.cpp</a>), còn thêm một cột <code>String</code> sẽ đẩy query sang đường chậm hơn.</p>
+<h3 id="23-two-level-chia-256-ngan-e-gop-song-song">2.3 Two-level: chia 256 ngăn để gộp song song</h3>
+<p>Mỗi luồng tự xây hash table riêng. Cuối cùng phải gộp N hash table lại. Gộp một hash table khổng lồ trên một luồng thì chậm. Vì vậy, khi số nhóm vượt <code>group_by_two_level_threshold</code> = <strong>100.000</strong> hoặc state vượt <code>group_by_two_level_threshold_bytes</code> = <strong>50 MB</strong>, hash table chuyển sang dạng <strong>two-level</strong>: <strong>256 bảng con</strong>, chia theo vài bit của hash (<a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/src/Common/HashTable/TwoLevelHashTable.h" target="_blank" rel="noopener">TwoLevelHashTable.h</a>).</p>
+<pre class="highlight"><code class="language-text">Luồng 1: [ngăn 0][ngăn 1]...[ngăn 255]
+Luồng 2: [ngăn 0][ngăn 1]...[ngăn 255]
+                ↓ gộp ngăn k của mọi luồng, các ngăn độc lập nhau
+Thread pool: gộp ngăn 0 ‖ gộp ngăn 1 ‖ ... ‖ gộp ngăn 255   (song song)</code></pre>
+<p>Hai khóa giống nhau luôn có cùng hash, nên luôn rơi vào cùng ngăn. Vì thế gộp ngăn 0 không cần biết gì về ngăn 1. Đây cũng là nền cho external aggregation: có thể đổ từng ngăn ra đĩa rồi gộp lại sau.</p>
+<h3 id="24-mo-hinh-ram-va-spill">2.4 Mô hình RAM và spill</h3>
+<pre class="highlight"><code class="language-text">RAM GROUP BY ≈ Σ (theo từng luồng) số nhóm MÀ LUỒNG ĐÓ THẤY
+               × (kích thước khóa + kích thước state + overhead hash table)</code></pre>
+<p>Điều kiện quan trọng nằm ở chữ "mà luồng đó thấy". Nếu khóa rải đều trong dữ liệu, mỗi luồng thấy gần hết các nhóm, và RAM tăng gần tỉ lệ với số luồng. Nếu mỗi luồng đọc một vùng dữ liệu có tập khóa riêng (ví dụ dữ liệu đã sort theo khóa GROUP BY), tổng số nhóm giữ trong RAM gần như không đổi theo số luồng.</p>
+<p>Ví dụ: 10 triệu tenant, khóa 4 byte, <code>sum</code> 16 byte, overhead hash table khoảng gấp đôi, tức khoảng 40 byte mỗi nhóm. Mỗi luồng cần khoảng 400 MB; 16 luồng mà mỗi luồng đều thấy gần hết các nhóm thì cần khoảng 6,4 GB. Kết quả cuối có 10 triệu dòng nhưng chỉ khoảng 200 MB. Đây là mô hình để lập luận, không phải đo đạc.</p>
+<p><strong>Số đo</strong> (<a href="#doc-measurements--e4-group-by-so-nhom-va-spill">E4</a>, <a href="#doc-measurements--e4b-mo-hinh-ram-theo-so-luong-o-tren-mergetree">E4b</a>): 30 triệu dòng, 1.000 nhóm tốn khoảng 2 MB; 1 triệu nhóm 350–600 MB; 10 triệu nhóm khoảng 1,35 GB (lần đầu có thể tới 2,4 GB). Kiểm mô hình luồng trên hai bảng MergeTree cùng 10 triệu khóa: bảng <strong>sort theo khóa</strong> tốn khoảng 680 MB với cả 8 và 2 luồng; bảng <strong>khóa rải</strong> tốn khoảng 1,35 GB với 8 luồng, <strong>gấp đôi</strong> 2 luồng. Mô hình đúng về chiều (khóa rải thì RAM tăng theo luồng), nhưng mức tăng thấp hơn tỉ lệ số luồng, và RAM đỉnh dao động mạnh giữa các lần chạy.</p>
+<p>Khi RAM không đủ:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default 25.8</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_memory_usage</code></td>
+<td>0 (không giới hạn riêng cho query)</td>
+<td>Server vẫn có giới hạn tổng theo RAM máy</td>
+</tr>
+<tr>
+<td><code>max_bytes_ratio_before_external_group_by</code></td>
+<td><strong>0,5</strong></td>
+<td>GROUP BY dùng tới 50% RAM khả dụng thì bắt đầu <strong>spill</strong>: ghi các ngăn ra đĩa</td>
+</tr>
+<tr>
+<td><code>max_bytes_before_external_group_by</code></td>
+<td>0</td>
+<td>Ngưỡng tuyệt đối bằng byte; 0 = dùng ngưỡng tỉ lệ ở trên</td>
+</tr>
+<tr>
+<td><code>max_bytes_ratio_before_external_sort</code></td>
+<td>0,5</td>
+<td>Tương tự cho ORDER BY</td>
+</tr>
+</tbody>
+</table>
+<p>Spill đổi RAM lấy I/O đĩa, và query chậm hơn. Spill không cứu được nếu đĩa tạm đầy. <strong>Đừng mặc định spill sẽ giảm RAM đỉnh:</strong> trong <a href="#doc-measurements--e4-group-by-so-nhom-va-spill">E4</a>, ép spill với ngưỡng 100 MB cho 10 triệu nhóm làm query chậm khoảng 2,5 lần, ghi khoảng 252 MB ra đĩa, nhưng RAM đỉnh lại <strong>cao hơn</strong> khi không spill (2,8–3,2 GB so với 1,35 GB). Đây là quan sát, nguyên nhân chưa được kiểm chứng. Hãy đo trên query thật trước khi dựa vào spill. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/select/group-by#group-by-in-external-memory" target="_blank" rel="noopener">GROUP BY in external memory</a>.</p>
+<p><strong>Cách giảm RAM, xếp theo hiệu quả thường gặp:</strong> giảm số nhóm (lọc trước, GROUP BY ở mức thô hơn); thay state lớn bằng state nhỏ (<code>uniq</code> thay <code>uniqExact</code> nếu chấp nhận kết quả xấp xỉ); giảm <code>max_threads</code> cho query đó; cuối cùng mới tới spill. Nếu dữ liệu đã sort theo khóa GROUP BY, <code>optimize_aggregation_in_order = 1</code> cho phép gộp xong từng nhóm rồi bỏ nó khỏi RAM, nhưng mất bớt độ song song.</p>
+<h2 id="3-prewhere-oc-cot-loc-truoc">3. PREWHERE: đọc cột lọc trước</h2>
+<pre class="highlight"><code class="language-sql">SELECT sum(length(payload))
+FROM events
+WHERE tenant_id = 7 AND event_type = 'error';</code></pre>
+<p>Không có PREWHERE: đọc cả ba cột <code>tenant_id</code>, <code>event_type</code>, <code>payload</code> cho mọi granule ứng viên, rồi mới lọc. Có PREWHERE (optimizer tự chuyển điều kiện, <code>optimize_move_to_prewhere = true</code>):</p>
+<ol>
+<li>Đọc <code>tenant_id</code> và <code>event_type</code> của granule ứng viên, rồi tính điều kiện.</li>
+<li>Granule <strong>không còn dòng nào</strong> khớp thì <strong>bỏ qua</strong>, không đọc <code>payload</code>.</li>
+<li>Granule còn dòng khớp thì mới đọc <code>payload</code> của granule đó.</li>
+</ol>
+<p>Lợi ích lớn khi cột còn lại to, và dòng khớp <strong>tập trung</strong> trong ít granule. Nếu 1% dòng khớp nhưng rải đều trên mọi granule, mọi granule vẫn còn dòng khớp, nên vẫn phải đọc gần hết <code>payload</code>. Nguồn: <a href="https://clickhouse.com/docs/concepts/features/performance/prewhere" target="_blank" rel="noopener">PREWHERE</a>.</p>
+<p>Từ bản 25.x còn có <strong>lazy materialization</strong> (<code>query_plan_optimize_lazy_materialization = true</code>): với <code>ORDER BY ... LIMIT</code>, các cột lớn chỉ được đọc cho những dòng lọt vào kết quả cuối. Mặc định chỉ áp dụng khi <code>LIMIT</code> ≤ 10 (<code>query_plan_max_limit_for_lazy_materialization = 10</code>). Kiểm tra bằng <code>EXPLAIN</code> xem bước lazy materialization có xuất hiện không.</p>
+<h2 id="4-join">4. JOIN</h2>
+<h3 id="41-hash-join-mac-inh">4.1 Hash join: mặc định</h3>
+<pre class="highlight"><code class="language-sql">SELECT o.id, c.name
+FROM orders AS o
+JOIN customers AS c ON o.customer_id = c.id;</code></pre>
+<pre class="highlight"><code class="language-text">1. Build: đọc toàn bộ một phía (build side) → dựng hash table: id → dòng customer
+2. Probe: đọc phía còn lại theo luồng → với mỗi dòng order, tra hash table → xuất dòng ghép</code></pre>
+<p>RAM ≈ kích thước <strong>phía build</strong> (cùng overhead hash table), không phụ thuộc phía probe. Vì vậy phía nào làm build side là quyết định quan trọng nhất của một JOIN.</p>
+<p><strong>Số đo</strong> (<a href="#doc-measurements--e9-join-build-side-va-thuat-toan">E9</a>): bảng 10.000 dòng JOIN bảng 5 triệu dòng. Để bảng lớn làm build side tốn khoảng <strong>670 MB</strong> và 263 ms; để bảng nhỏ làm build side chỉ tốn khoảng <strong>4,4 MB</strong> và 13 ms. Grace hash giảm RAM khoảng 3 lần và chậm hơn khoảng 2,3 lần.</p>
+<ul>
+<li>Truyền thống trong ClickHouse: <strong>bảng bên phải</strong> là build side.</li>
+<li>Bản 25.8 có <code>query_plan_join_swap_table = 'auto'</code>: planner có thể tự đổi để bảng nhỏ hơn làm build side. Chỉ áp dụng cho <code>ALL ... JOIN ON</code>. Kiểm tra bằng <code>EXPLAIN</code> thay vì đoán.</li>
+</ul>
+<h3 id="42-chon-thuat-toan">4.2 Chọn thuật toán</h3>
+<p><code>join_algorithm</code> mặc định là <code>'direct,parallel_hash,hash'</code>: thử theo thứ tự đó, dùng cái đầu tiên áp dụng được cho loại JOIN và engine của bảng.</p>
+<table>
+<thead>
+<tr>
+<th>Thuật toán</th>
+<th>Cách làm</th>
+<th>Khi nào hợp</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>direct</code></td>
+<td>Tra thẳng vào bảng/dictionary dạng key-value</td>
+<td>Phía phải là Dictionary hoặc engine <code>Join</code>/<code>EmbeddedRocksDB</code></td>
+<td>Chỉ một số loại JOIN; freshness theo nguồn tra</td>
+</tr>
+<tr>
+<td><code>parallel_hash</code></td>
+<td>Chia build side thành nhiều hash table, dựng song song</td>
+<td>Build side vừa RAM, cần nhanh</td>
+<td>RAM như hash, thêm chút overhead</td>
+</tr>
+<tr>
+<td><code>hash</code></td>
+<td>Một hash table</td>
+<td>Build side vừa RAM</td>
+<td>Dựng tuần tự</td>
+</tr>
+<tr>
+<td><code>grace_hash</code></td>
+<td>Chia hai phía thành bucket theo hash; giữ một bucket trong RAM, còn lại ra đĩa</td>
+<td>Build side lớn hơn RAM</td>
+<td>Thêm I/O; số bucket tăng khi hash table vượt <code>max_bytes_in_join</code></td>
+</tr>
+<tr>
+<td><code>full_sorting_merge</code></td>
+<td>Sort hai phía theo khóa rồi trộn</td>
+<td>Hai phía đã sort theo khóa JOIN, hoặc cả hai đều lớn</td>
+<td>Sort tốn CPU/RAM nếu chưa sort sẵn</td>
+</tr>
+<tr>
+<td><code>partial_merge</code></td>
+<td>Sort theo khối, giữ ít RAM</td>
+<td>RAM rất hạn chế</td>
+<td>Chậm</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://clickhouse.com/docs/concepts/features/operations/select/joining-tables" target="_blank" rel="noopener">JOIN algorithms</a>, mô tả <code>grace_hash</code> trong Settings.cpp.</p>
+<h3 id="43-bay-ve-nghia-truoc-bay-ve-toc-o">4.3 Bẫy về nghĩa, trước bẫy về tốc độ</h3>
+<ul>
+<li><strong>Khóa build bị trùng làm nở kết quả.</strong> Có 2 dòng <code>customers</code> cùng <code>id=5</code> thì mỗi order của khách 5 xuất hiện 2 lần, và <code>sum(amount)</code> gấp đôi. Đổi thuật toán không sửa được lỗi này.</li>
+<li><strong><code>ANY JOIN</code></strong> chỉ lấy một dòng khớp: tránh nở, nhưng <strong>không</strong> chọn dòng mới nhất hay đúng thời điểm. <a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S04</a> dùng 1 dòng fact (amount 100) JOIN 2 dòng dimension cùng khóa: <code>ALL</code> cho 2 dòng, <code>sum(amount) = 200</code>; <code>ANY</code> cho 1 dòng, <code>sum(amount) = 100</code>.</li>
+<li><strong><code>LEFT JOIN</code> không khớp</strong> thì cột bên phải nhận <strong>giá trị mặc định của kiểu</strong> (0, chuỗi rỗng) chứ không phải NULL, vì <code>join_use_nulls = 0</code>. Tenant thật có id 0 sẽ bị nhầm với "không khớp".</li>
+</ul>
+<h2 id="5-query-phan-tan-in-va-join-qua-nhieu-shard">5. Query phân tán: IN và JOIN qua nhiều shard</h2>
+<p>Bảng <code>events</code> là Distributed trên 2 shard, chia theo <code>user_id</code>. Danh sách VIP nằm trong bảng <code>vip_users</code>, cũng Distributed.</p>
+<pre class="highlight"><code class="language-sql">SELECT count() FROM events WHERE user_id IN (SELECT user_id FROM vip_users);</code></pre>
+<table>
+<thead>
+<tr>
+<th>Chế độ</th>
+<th>Cách chạy</th>
+<th>Đúng khi</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>distributed_product_mode = 'deny'</code> (default)</td>
+<td>Từ chối subquery Distributed lồng trong query Distributed</td>
+<td>—</td>
+<td>Buộc người viết chọn rõ cách chạy</td>
+</tr>
+<tr>
+<td><code>local</code></td>
+<td>Mỗi shard chạy subquery trên <code>vip_users</code> <strong>local</strong> của mình</td>
+<td>Hai bảng <strong>cùng sharding key</strong>: VIP của user X nằm cùng shard với event của user X</td>
+<td>Sai, thiếu dòng, nếu không colocate</td>
+</tr>
+<tr>
+<td><code>GLOBAL IN</code></td>
+<td>Initiator chạy subquery một lần, <strong>gửi kết quả</strong> tới mọi shard</td>
+<td>Luôn đúng</td>
+<td>Kết quả subquery đi qua mạng tới mọi shard và nằm trong RAM mỗi shard</td>
+</tr>
+</tbody>
+</table>
+<p>Ví dụ thiếu dòng: user 7 có event ở shard A, nhưng bản ghi VIP của user 7 lại ở shard B. Shard A tra <code>vip_users</code> local thì không thấy user 7, nên bỏ qua event. Không có lỗi, chỉ có số sai. Nguồn: <a href="https://clickhouse.com/docs/sql-reference/operators/in" target="_blank" rel="noopener">IN operators</a>, <a href="https://clickhouse.com/docs/reference/engines/table-engines/special/distributed" target="_blank" rel="noopener">Distributed</a>.</p>
+<h2 id="6-query-cache">6. Query cache</h2>
+<p><code>use_query_cache = false</code> mặc định. Bật lên thì <strong>kết quả</strong> query được lưu và trả lại cho query giống hệt trong <code>query_cache_ttl</code> = <strong>60 giây</strong>. Cache này <strong>không</strong> bị xóa khi bảng có dữ liệu mới: dashboard có thể thấy số liệu cũ tới 60 giây. Nguồn: <a href="https://clickhouse.com/docs/operations/query-cache" target="_blank" rel="noopener">query cache</a>.</p>
+<p>Đây là cache kết quả, khác hẳn với page cache của OS, mark cache hay uncompressed cache (cache byte giúp đọc nhanh hơn). Khi benchmark, phải biết đang trúng cache nào. Bật query cache rồi thấy nhanh hơn không chứng minh sorting key tốt hơn.</p>
+<h2 id="7-chan-oan-oc-nhieu-hay-xu-ly-nang">7. Chẩn đoán: đọc nhiều hay xử lý nặng?</h2>
+<h3 id="71-hai-cau-hoi-au-tien">7.1 Hai câu hỏi đầu tiên</h3>
+<pre class="highlight"><code class="language-sql">-- (1) Kế hoạch đọc: bỏ được bao nhiêu?
+EXPLAIN indexes = 1
+SELECT tenant_id, sum(amount) FROM events WHERE tenant_id = 7 GROUP BY tenant_id;
+
+-- (2) Thực tế đã làm gì?
+SELECT query_id, query_duration_ms, read_rows, formatReadableSize(read_bytes) AS read,
+       result_rows, formatReadableSize(memory_usage) AS mem,
+       ProfileEvents['SelectedMarks'] AS marks,
+       ProfileEvents['OSReadBytes']   AS disk_bytes
+FROM system.query_log
+WHERE type = 'QueryFinish' AND event_date = today()
+ORDER BY event_time DESC LIMIT 10;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Quan sát</th>
+<th>Kết luận</th>
+<th>Hướng sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>read_rows</code> gần bằng số dòng bảng, <code>Granules: x/y</code> với x ≈ y</td>
+<td><strong>Đọc quá nhiều</strong>: pruning kém</td>
+<td>Đổi sorting key, thêm skip index hoặc projection (<a href="#doc-performance">performance</a>)</td>
+</tr>
+<tr>
+<td><code>read_rows</code> nhỏ, <code>memory_usage</code> lớn</td>
+<td><strong>Xử lý nặng</strong>: GROUP BY hoặc JOIN</td>
+<td>Giảm số nhóm hoặc build side, đổi thuật toán (mục 2, 4)</td>
+</tr>
+<tr>
+<td><code>read_bytes</code> lớn, <code>OSReadBytes</code> gần 0</td>
+<td>Dữ liệu đã nằm trong page cache</td>
+<td>Đo lại khi cache lạnh trước khi kết luận</td>
+</tr>
+<tr>
+<td>Thời gian dài, CPU thấp</td>
+<td>Chờ I/O hoặc mạng</td>
+<td>Xem <code>ProfileEvents</code> về I/O, mạng của query phân tán</td>
+</tr>
+</tbody>
+</table>
+<p><code>system.query_log</code> ghi bất đồng bộ (vài giây sau query) và chỉ có trên node đã chạy query. Với query phân tán, mỗi shard có log riêng. Nhớ lọc thêm <code>type = 'ExceptionWhileProcessing'</code> để thấy cả query lỗi. Nguồn: <a href="https://clickhouse.com/docs/reference/system-tables/query_log" target="_blank" rel="noopener">query_log</a>.</p>
+<h3 id="72-bang-trieu-chung">7.2 Bảng triệu chứng</h3>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Giả thuyết A</th>
+<th>Giả thuyết B</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trả ít dòng nhưng chậm</td>
+<td>Đọc nhiều granule</td>
+<td>GROUP BY/JOIN nặng</td>
+<td><code>read_rows</code> so với <code>memory_usage</code></td>
+</tr>
+<tr>
+<td><code>MEMORY_LIMIT_EXCEEDED</code></td>
+<td>Nhiều nhóm / build side lớn</td>
+<td>Nhiều query nặng chạy cùng lúc</td>
+<td>Chạy riêng query đó; xem <code>system.processes</code> lúc lỗi</td>
+</tr>
+<tr>
+<td>Tăng <code>max_threads</code> không nhanh hơn</td>
+<td>Bottleneck ở bước gộp cuối</td>
+<td>Đĩa đã bão hòa</td>
+<td><code>EXPLAIN PIPELINE</code>; <code>OSReadBytes</code> theo thời gian</td>
+</tr>
+<tr>
+<td>Đổi sort key không thấy nhanh</td>
+<td>Predicate không dùng key</td>
+<td>Dữ liệu nhỏ, cache che mất khác biệt</td>
+<td>So <code>SelectedMarks</code> trước khi so latency</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-vi-sao-thiet-ke-nhu-vay">8. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Phương án thay thế</th>
+<th>Được gì</th>
+<th>Trả giá</th>
+<th>Loại phát biểu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vectorized theo chunk</td>
+<td>Volcano: mỗi dòng gọi <code>next()</code> qua mọi toán tử</td>
+<td>Ít lần gọi hàm, dùng được SIMD, cache CPU tốt</td>
+<td>Phải giữ cả chunk trong RAM; độ trễ dòng đầu tiên kém hơn</td>
+<td>Theo <a href="https://clickhouse.com/docs/resources/develop-contribute/introduction/architecture" target="_blank" rel="noopener">architecture overview</a></td>
+</tr>
+<tr>
+<td>Hash table chuyên biệt theo kiểu khóa</td>
+<td>Một hash table chung</td>
+<td>Khóa số không phải hash qua serialize</td>
+<td>Code phức tạp; khóa chuỗi hoặc hỗn hợp chậm hơn rõ</td>
+<td>Suy luận từ <code>AggregatedDataVariants.h</code></td>
+</tr>
+<tr>
+<td>Two-level 256 ngăn</td>
+<td>Gộp một bảng lớn trên một luồng</td>
+<td>Gộp song song; spill theo ngăn</td>
+<td>Thêm overhead khi số nhóm nhỏ (vì vậy mới có ngưỡng 100.000)</td>
+<td>Suy luận từ source</td>
+</tr>
+<tr>
+<td>Hash join trong RAM mặc định</td>
+<td>Sort-merge mặc định</td>
+<td>Nhanh khi build side nhỏ, đây là trường hợp phổ biến với dimension</td>
+<td>Build side lớn thì OOM, cần đổi thuật toán</td>
+<td>Suy luận</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-tu-giai-thich-theo-feynman">9. Tự giải thích theo Feynman</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Vẽ pipeline cho <code>SELECT tenant_id, avg(amount) FROM events GROUP BY tenant_id</code> với 4 luồng, và ghi rõ mỗi luồng giữ gì trong RAM.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. Pipeline ở mục 1, GROUP BY ở mục 2, JOIN ở mục 4, phân tán ở mục 5.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> tăng <code>max_threads</code> từ 2 lên 8. Query có nhanh gấp 4 không? RAM thay đổi thế nào?</li>
+<li><strong>Bác bỏ:</strong> "Query trả 1 dòng thì chỉ giữ 1 dòng trong RAM."</li>
+<li><strong>Đổi điều kiện:</strong> giữ nguyên 1 tỷ event nhưng số tenant tăng từ 1.000 lên 100 triệu. GROUP BY thay đổi gì?</li>
+<li><strong>Dự đoán:</strong> <code>orders</code> có 1 tỷ dòng, <code>customers</code> có 1 triệu dòng. Viết <code>FROM customers JOIN orders</code>. Điều gì có thể xảy ra khi planner không tự đổi phía, và trên 25.8 với setting mặc định?</li>
+<li><strong>Chẩn đoán:</strong> query báo cáo trên cluster 2 shard trả tổng <strong>thấp hơn</strong> khi chạy trên một node. Không có lỗi nào. Hai giả thuyết?</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Không chắc.</strong> Phần đọc và aggregate cục bộ có thể song song tốt hơn. Nhưng bước gộp cuối, đĩa đã bão hòa, hay số part/granule quá ít để chia việc đều giới hạn mức tăng tốc. RAM <strong>có thể</strong> tăng: mỗi luồng có hash table riêng, nên khi khóa rải đều, mỗi luồng giữ nhiều nhóm. <a href="#doc-measurements--e4b-mo-hinh-ram-theo-so-luong-o-tren-mergetree">E4b</a> đo được: bảng khóa rải, 8 luồng tốn khoảng <strong>gấp đôi</strong> 2 luồng (không phải gấp 4); bảng sort theo khóa thì RAM <strong>không đổi</strong> và 8 luồng nhanh hơn rõ (282 so với 492 ms). Đo cả <code>query_duration_ms</code> và <code>memory_usage</code>, đừng đoán.</li>
+<li><strong>Sai.</strong> <code>SELECT count(DISTINCT user_id)</code> trả 1 dòng nhưng <code>uniqExact</code> giữ mọi <code>user_id</code> phân biệt trong RAM. <code>SELECT max(x)</code> trả 1 dòng mà vẫn đọc mọi dòng. Kích thước kết quả không nói gì về công việc và RAM.</li>
+<li>Số state tăng từ 1.000 lên 100 triệu, hash table chuyển sang two-level (vượt 100.000), RAM tăng mạnh: khoảng 40 byte × 100 triệu × số luồng. Có thể vượt 50% RAM, bắt đầu spill, và chậm hẳn. Kết quả trả về cũng có 100 triệu dòng. Cân nhắc: có thật cần GROUP BY ở mức tenant không, hay chỉ cần top N tenant?</li>
+<li><strong>Khi planner không đổi phía</strong> (bản cũ chưa có <code>query_plan_join_swap_table</code>, hoặc setting đặt <code>false</code>): bảng bên phải (<code>orders</code>, 1 tỷ dòng) làm build side, nên dựng hash table 1 tỷ dòng và rất có thể <code>MEMORY_LIMIT_EXCEEDED</code>. <strong>Trên 25.8</strong>, với <code>ALL JOIN ... ON</code> và <code>query_plan_join_swap_table = 'auto'</code>, planner có thể tự đổi để <code>customers</code> làm build side. Không được trông vào điều này: kiểm tra bằng <code>EXPLAIN</code>, và cách an toàn là viết bảng nhỏ bên phải. Với <code>ANY</code>, <code>SEMI</code> hoặc <code>USING</code>, swap có thể không áp dụng.</li>
+<li><strong>Giả thuyết A:</strong> IN hoặc JOIN chạy local trên từng shard (<code>distributed_product_mode = 'local'</code>, hoặc query gọi bảng local) trong khi dữ liệu không colocate. Mỗi shard chỉ thấy một phần danh sách, nên thiếu dòng (mục 5). <strong>Giả thuyết B:</strong> <code>skip_unavailable_shards = 1</code> và một shard đang lỗi, nên query bỏ shard đó mà không báo. Phân biệt: kiểm tra settings của query trong <code>system.query_log</code> (cột <code>Settings</code>), chạy lại với <code>GLOBAL IN</code>, và đếm theo <code>_shard_num</code> để thấy shard nào thiếu.</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại sơ đồ ở Bước 1. Sau đó đổi <code>avg</code> thành <code>uniqExact(user_id)</code> và dự đoán RAM thay đổi thế nào, rồi kiểm chứng bằng <code>memory_usage</code> trong <code>system.query_log</code>.</p>
+</details>
+<h2 id="10-thuc-nghiem-va-hoc-tiep">10. Thực nghiệm và học tiếp</h2>
+<p><a href="#doc-internals-lab">Lab</a> đã chạy <code>EXPLAIN indexes = 1</code>, so projection và so <code>ALL</code>/<code>ANY</code> JOIN (S04) trên 25.8.1.5101. Lab <strong>chưa</strong> đo spill, two-level aggregation hay grace hash dưới tải thật. Muốn tự thử: tạo bảng 10 triệu dòng như <a href="#doc-fundamentals--11-thu-tren-may-cua-ban-tuy-chon">Fundamentals mục 11</a>, chạy <code>GROUP BY</code> theo khóa có 1.000 rồi 5 triệu giá trị, so <code>memory_usage</code>.</p>
+<p>Học tiếp: <a href="#doc-performance">performance</a> (skip index, projection, MV). Phần đọc source của <code>ReadFromMergeTree</code>, <code>IProcessor</code> và <code>QueryPlan</code> theo tag cố định nằm ở <a href="#doc-source-walkthrough">source walkthrough</a>.</p>

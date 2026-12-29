@@ -1,0 +1,280 @@
+<h1 id="exception-handling-deep-dive">Exception Handling (Deep Dive)</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-runtime-data-areas--6-oc-stack-trace">Runtime Data Areas §6</a> · Học tiếp: <span class="ext" title="Có trong repository: docs/java/core/errors.md">Errors</span>, <span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging</span>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người viết service Java và muốn exception thực sự giúp được lúc sự cố: biết ném gì, bắt ở đâu, bọc thế nào, và không làm mất nguyên nhân gốc hay tài nguyên.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Phân biệt checked và unchecked exception, và quyết định dùng loại nào cho một lỗi cụ thể.</li>
+<li>Viết <code>try-with-resources</code> đúng, đọc được suppressed exception và chuỗi <code>Caused by</code>.</li>
+<li>Biết exception tốn bao nhiêu và phần nào tốn, để không dùng nó làm luồng điều khiển thông thường.</li>
+</ol>
+<p>Đặc tả: <a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-11.html" target="_blank" rel="noopener">JLS SE 21 chương 11</a>. Số đo lấy từ lab <strong>J6</strong> (<code>docs/java/labs/java/ExceptionLab.java</code>, Temurin 21.0.13.1+2).</p>
+<p><span id="what-exception-handling-la-gi"></span></p>
+<h2 id="1-exception-la-gi-va-khi-nao-dung">1. Exception là gì, và khi nào dùng</h2>
+<p>Exception là cách một method nói "tôi không làm được việc đã hứa" mà không phải trả mã lỗi qua giá trị trả về. Khi ném, JVM bỏ dần các frame trên stack cho tới khi gặp <code>catch</code> phù hợp (<a href="#doc-runtime-data-areas--2-stack-moi-loi-goi-method-la-mot-frame">Runtime Data Areas §2</a>).</p>
+<p>Quy tắc dùng: exception cho <strong>tình huống bất thường</strong>, không cho luồng nghiệp vụ dự kiến. "Không tìm thấy khách hàng theo ID người dùng gõ vào" thường là kết quả bình thường (trả <code>Optional</code>); "không kết nối được database" là bất thường (exception).</p>
+<p><span id="how-exception-hierarchy"></span></p>
+<h2 id="2-cay-ke-thua">2. Cây kế thừa</h2>
+<pre class="highlight"><code class="language-text">Throwable
+├── Error                      lỗi của JVM hoặc môi trường: OutOfMemoryError, StackOverflowError
+│                              → thường không bắt (trừ để log rồi thoát)
+└── Exception                  checked: compiler buộc khai báo hoặc bắt (IOException, SQLException)
+    └── RuntimeException       unchecked: lỗi lập trình hoặc lỗi không cứu được tại chỗ
+                               (NullPointerException, IllegalArgumentException, IllegalStateException)</code></pre>
+<p><span id="how-checked-vs-unchecked"></span>
+<span id="checked-exception-ngoai-le-uoc-compiler-kiem-tra"></span>
+<span id="unchecked-exception-ngoai-le-khong-bi-compiler-bat-buoc-xu-ly-runtimeexception"></span>
+<span id="when-checked-hay-unchecked"></span></p>
+<h2 id="3-checked-hay-unchecked">3. Checked hay unchecked</h2>
+<p>Theo <a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-11.html#jls-11.1.1" target="_blank" rel="noopener">JLS §11.1.1</a>, <em>checked exception</em> là mọi lớp con của <code>Throwable</code> trừ <code>RuntimeException</code>, <code>Error</code> và các lớp con của chúng; compiler buộc method khai báo <code>throws</code> hoặc bắt chúng.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Checked</th>
+<th>Unchecked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compiler kiểm tra</td>
+<td>Có</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Ý nghĩa</td>
+<td>Phía gọi <strong>có thể làm gì đó</strong> khi lỗi (thử lại, dùng nguồn khác)</td>
+<td>Lỗi lập trình, hoặc phía gọi gần nhất không cứu được</td>
+</tr>
+<tr>
+<td>Ví dụ</td>
+<td><code>FileNotFoundException</code> khi người dùng chọn file</td>
+<td><code>IllegalArgumentException</code> khi tham số sai</td>
+</tr>
+<tr>
+<td>Nhược điểm</td>
+<td>Lan <code>throws</code> qua mọi tầng; không dùng được trong lambda của Stream</td>
+<td>Dễ quên xử lý</td>
+</tr>
+</tbody>
+</table>
+<p>Thực tế ở tầng ứng dụng (Spring, service web): phần lớn lỗi được ném dạng unchecked và xử lý tập trung ở rìa (handler trả HTTP 4xx/5xx). Checked có giá trị khi phía gọi trực tiếp thực sự có lựa chọn khác.</p>
+<p><span id="how-try-catch-finally"></span>
+<span id="5-finally-va-return"></span></p>
+<h2 id="4-try-catch-finally">4. <code>try</code>, <code>catch</code>, <code>finally</code></h2>
+<p><code>finally</code> luôn chạy, dù khối <code>try</code> kết thúc bình thường, <code>return</code> hay ném exception. Hai cái bẫy:</p>
+<pre class="highlight"><code class="language-java">int f() {
+    try { throw new IllegalStateException("x"); }
+    finally { return 1; }          // nuốt mất exception: f() trả 1, không ai biết đã có lỗi
+}</code></pre>
+<ul>
+<li><code>return</code> (hoặc <code>throw</code>) trong <code>finally</code> <strong>thay thế</strong> kết quả của <code>try</code>, kể cả exception đang bay (<a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20.2" target="_blank" rel="noopener">JLS §14.20.2</a>). Không bao giờ <code>return</code> trong <code>finally</code>.</li>
+<li>Exception ném ra từ <code>finally</code> (ví dụ <code>close()</code> lỗi) cũng thay thế exception gốc. Đó là lý do có <code>try-with-resources</code>.</li>
+</ul>
+<p><span id="how-multi-catch-java-7"></span></p>
+<p><strong>Multi-catch</strong> (<code>catch (IOException | SQLException e)</code>) gộp các nhánh xử lý giống nhau; biến <code>e</code> là <code>final</code> ngầm định.</p>
+<p><span id="how-try-with-resources-java-7"></span>
+<span id="compare-finally-vs-try-with-resources"></span>
+<span id="suppressed-exceptions-ngoai-le-bi-inh-kem"></span></p>
+<h2 id="5-try-with-resources-va-suppressed-exception">5. <code>try-with-resources</code> và suppressed exception</h2>
+<pre class="highlight"><code class="language-java">try (Connection c = ds.getConnection();
+     PreparedStatement ps = c.prepareStatement(sql)) {
+    ...
+}   // đóng ps rồi mới đóng c, theo thứ tự NGƯỢC với lúc mở</code></pre>
+<p>Theo <a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.20.3" target="_blank" rel="noopener">JLS §14.20.3</a>, tài nguyên (mọi <code>AutoCloseable</code>) được đóng tự động theo thứ tự ngược lúc khai báo, kể cả khi khối ném exception. Nếu khối ném exception A <strong>và</strong> <code>close()</code> ném exception B, thì A được ném ra, còn B được gắn vào A dưới dạng <strong>suppressed</strong>, đọc bằng <code>A.getSuppressed()</code> (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Throwable.html" target="_blank" rel="noopener"><code>Throwable</code></a>). Trong stack trace, B hiện ở mục <code>Suppressed:</code>.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>finally</code> tự viết</th>
+<th><code>try-with-resources</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đóng nhiều tài nguyên</td>
+<td>Phải lồng nhau, dễ quên</td>
+<td>Tự đóng theo thứ tự ngược</td>
+</tr>
+<tr>
+<td><code>close()</code> lỗi khi khối đã lỗi</td>
+<td>Lỗi của <code>close()</code> <strong>che</strong> lỗi gốc</td>
+<td>Lỗi gốc giữ nguyên, lỗi <code>close()</code> thành suppressed</td>
+</tr>
+</tbody>
+</table>
+<p><span id="how-exception-chaining-wrapping"></span></p>
+<h2 id="6-boc-exception-ma-khong-mat-nguyen-nhan">6. Bọc exception mà không mất nguyên nhân</h2>
+<p>Khi chuyển lỗi qua ranh giới tầng (DAO → service), bọc lại bằng exception có ý nghĩa ở tầng trên <strong>và truyền nguyên nhân</strong>:</p>
+<pre class="highlight"><code class="language-java">try { return jdbc.query(...); }
+catch (SQLException e) {
+    throw new OrderRepositoryException("load order " + id, e);   // e thành "Caused by:"
+}</code></pre>
+<p>Mất tham số <code>e</code> là mất stack trace gốc: log chỉ còn "load order 42" mà không biết vì sao. Khi đọc log, nguyên nhân thật thường ở khối <code>Caused by:</code> <strong>cuối cùng</strong> (<a href="#doc-runtime-data-areas--6-oc-stack-trace">Runtime Data Areas §6</a>).</p>
+<p><span id="how-custom-exception-best-practices"></span></p>
+<h2 id="7-exception-tu-inh-nghia">7. Exception tự định nghĩa</h2>
+<ul>
+<li>Đặt tên theo <strong>chuyện gì đã sai</strong> (<code>InsufficientStockException</code>), không theo nơi xảy ra.</li>
+<li>Mang dữ liệu cần để xử lý hoặc chẩn đoán (mã sản phẩm, số lượng yêu cầu, số lượng còn), không chỉ một chuỗi.</li>
+<li>Có constructor nhận <code>cause</code>.</li>
+<li>Không tạo một lớp cho mỗi lỗi nhỏ; một lớp với mã lỗi thường đủ cho rìa HTTP.</li>
+</ul>
+<h2 id="8-exception-ton-bao-nhieu">8. Exception tốn bao nhiêu</h2>
+<p>Phần đắt nhất của một exception là <strong>chụp stack trace</strong> (<code>fillInStackTrace</code>), không phải lệnh <code>throw</code>. <strong>Lab J6,</strong> ném rồi bắt từ độ sâu 50 frame, 200.000 lần mỗi kiểu, ba lần đo:</p>
+<table>
+<thead>
+<tr>
+<th>Kiểu exception</th>
+<th>ns mỗi lần (3 lần đo)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RuntimeException</code> thường (có stack trace)</td>
+<td>2.331 / 2.265 / 2.263</td>
+</tr>
+<tr>
+<td>Exception tạo với <code>writableStackTrace = false</code></td>
+<td>839 / 868 / 895</td>
+</tr>
+</tbody>
+</table>
+<p>Chụp stack trace làm mỗi lần ném đắt khoảng <strong>2,6 lần</strong> ở độ sâu này; số frame càng nhiều càng đắt. Constructor <code>Throwable(String, Throwable, boolean enableSuppression, boolean writableStackTrace)</code> cho phép tắt việc chụp (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Throwable.html" target="_blank" rel="noopener"><code>Throwable</code></a>); chỉ đáng làm cho exception dùng ở đường nóng mà bạn chắc không cần stack trace.</p>
+<p>Bài học thực tế: vài micro giây mỗi lần là không đáng kể cho lỗi thật, nhưng <strong>đáng kể</strong> khi exception thành luồng điều khiển (parse số bằng cách bắt <code>NumberFormatException</code> cho mỗi dòng của file triệu dòng, kiểm tra tồn tại bằng cách bắt exception).</p>
+<p><strong>JVM tự tối ưu một số exception:</strong> khi cùng một chỗ ném <code>NullPointerException</code> hay <code>ArithmeticException</code> đủ nhiều lần, HotSpot ném exception dựng sẵn <strong>không có stack trace</strong> (<code>OmitStackTraceInFastThrow</code>). Lab J6: 142.658 trên 200.000 lần NPE không có stack trace; lần đầu không có stack trace là lần thứ 3.073 (run r1 in chỉ số đếm từ 0: <code>first_empty_at=3072</code>); sau đó phần lớn (không phải tất cả) lần ném không có stack trace (<a href="#doc-runtime-data-areas--6-oc-stack-trace">Runtime Data Areas §6</a>).</p>
+<p><span id="how-exception-trong-lambda-stream"></span></p>
+<h2 id="9-exception-trong-lambda-va-stream">9. Exception trong lambda và Stream</h2>
+<p><code>Function</code>, <code>Consumer</code> không khai báo <code>throws</code>, nên lambda trong Stream không ném được checked exception. Ba cách, theo thứ tự nên dùng:</p>
+<ol>
+<li>Tách việc có thể lỗi ra khỏi Stream (vòng <code>for</code> thường khi cần xử lý lỗi từng phần tử).</li>
+<li>Bọc thành unchecked <strong>kèm nguyên nhân</strong> (<code>UncheckedIOException</code> có sẵn cho <code>IOException</code>).</li>
+<li>Trả kết quả kiểu "thành công hoặc lỗi" cho từng phần tử, rồi xử lý sau.</li>
+</ol>
+<p><span id="components-anti-patterns"></span>
+<span id="1-exception-swallowing-nuot-exception"></span>
+<span id="2-pokemon-exception-catch-em-all"></span>
+<span id="3-return-null-thay-vi-throw"></span>
+<span id="4-log-va-re-throw-double-logging"></span></p>
+<h2 id="10-anti-pattern">10. Anti-pattern</h2>
+<table>
+<thead>
+<tr>
+<th>Anti-pattern</th>
+<th>Hậu quả</th>
+<th>Thay bằng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>catch (Exception e) {}</code> (nuốt)</td>
+<td>Lỗi biến mất, dữ liệu sai lặng lẽ</td>
+<td>Xử lý thật, hoặc ném tiếp</td>
+</tr>
+<tr>
+<td><code>catch (Exception e)</code> cho mọi thứ</td>
+<td>Bắt cả lỗi lập trình (NPE) lẫn <code>InterruptedException</code></td>
+<td>Bắt đúng kiểu cần xử lý</td>
+</tr>
+<tr>
+<td><code>return null</code> thay vì ném</td>
+<td>NPE ở chỗ khác, xa nguyên nhân</td>
+<td><code>Optional</code> cho "không có", exception cho lỗi</td>
+</tr>
+<tr>
+<td>Log rồi ném lại ở mọi tầng</td>
+<td>Một lỗi in ra năm lần trong log</td>
+<td>Log <strong>một lần</strong>, ở nơi xử lý cuối cùng</td>
+</tr>
+<tr>
+<td><code>return</code> trong <code>finally</code></td>
+<td>Nuốt exception (§4)</td>
+<td>Không bao giờ làm</td>
+</tr>
+<tr>
+<td>Bắt <code>InterruptedException</code> rồi bỏ qua</td>
+<td>Mất yêu cầu dừng thread</td>
+<td>Gọi lại <code>Thread.currentThread().interrupt()</code> (<a href="#doc-concurrency--21-vong-oi-cua-thread">Concurrency §2.1</a>)</td>
+</tr>
+</tbody>
+</table>
+<p><span id="trade-offs"></span></p>
+<h2 id="11-vi-sao-thiet-ke-nhu-vay">11. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do được công bố</th>
+<th>Suy luận của tác giả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Có checked exception</td>
+<td>JLS §11: compiler bảo đảm lỗi có thể xảy ra được xử lý hoặc khai báo</td>
+<td>Hợp với lỗi phía gọi có thể phản ứng; gây lan <code>throws</code> khi lạm dụng</td>
+</tr>
+<tr>
+<td>Suppressed exception (Java 7)</td>
+<td>Javadoc <code>Throwable</code>: giữ exception từ việc đóng tài nguyên mà không mất exception chính</td>
+<td>Sửa đúng lỗi kinh điển của <code>finally</code></td>
+</tr>
+<tr>
+<td>Stack trace chụp lúc tạo</td>
+<td>Javadoc <code>Throwable.fillInStackTrace</code></td>
+<td>Có thông tin chẩn đoán đầy đủ, đổi lại chi phí (lab J6)</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world-usage-production"></span>
+<span id="1-global-exception-handler-spring"></span>
+<span id="2-resilient-service-voi-retry"></span></p>
+<h2 id="12-trong-production">12. Trong production</h2>
+<ul>
+<li><strong>Xử lý tập trung ở rìa:</strong> một handler chung (trong Spring là <code>@RestControllerAdvice</code>) đổi exception thành phản hồi HTTP và log đúng một lần, kèm mã tương quan của request.</li>
+<li><strong>Phân loại để retry:</strong> chỉ thử lại lỗi tạm thời (timeout, mất kết nối, deadlock của database) và chỉ khi thao tác <strong>lặp lại được an toàn</strong>; không thử lại lỗi dữ liệu (<code>IllegalArgumentException</code>).</li>
+<li><strong>Đọc log đúng cách:</strong> tìm lần xuất hiện <strong>đầu tiên</strong> của một lỗi (stack trace đầy đủ, trước khi <code>OmitStackTraceInFastThrow</code> tác động), và đọc khối <code>Caused by:</code> cuối cùng.</li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Java 11 khác gì</p>
+<p>Cơ chế exception giống nhau. Khác biệt dễ thấy nhất là <em>helpful NullPointerExceptions</em> (<a href="https://openjdk.org/jeps/358" target="_blank" rel="noopener">JEP 358</a>). Lab J0 (run r7) đo trong container: JDK 21 có <code>ShowCodeDetailsInExceptionMessages = true</code> và in <code>Cannot invoke "String.length()" because "&lt;local1&gt;" is null</code>; JDK 11 chỉ in <code>java.lang.NullPointerException</code>, phải suy từ số dòng. Tên biến hiện thành <code>&lt;local1&gt;</code> khi class được biên dịch không kèm bảng tên biến cục bộ (<code>javac</code> không có <code>-g</code>); build có thông tin debug thì thấy tên thật.</p>
+</div>
+<h2 id="13-tu-giai-thich-theo-feynman">13. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Một method <code>finally { return 0; }</code> và khối <code>try</code> ném <code>IllegalStateException</code>. Phía gọi nhận được gì?</li>
+<li>Khối <code>try-with-resources</code> ném <code>SQLException</code> A, rồi <code>close()</code> ném B. Exception nào bay ra, B ở đâu?</li>
+<li>Vì sao bọc <code>throw new ServiceException("failed")</code> mà không truyền <code>e</code> là sai?</li>
+<li>Code parse một file CSV 10 triệu dòng, mỗi dòng lỗi định dạng thì bắt <code>NumberFormatException</code>. File có 30% dòng lỗi và chạy rất chậm. Vì sao?</li>
+<li>Log production có hàng nghìn dòng <code>java.lang.NullPointerException</code> không kèm stack trace. Giải thích và cách tìm chỗ lỗi.</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §4 · câu 2 → §5 · câu 3 → §6 · câu 4 → §8 · câu 5 → §8, §12.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Nhận <strong>0</strong>, không có exception nào. <code>return</code> trong <code>finally</code> thay thế mọi kết quả của <code>try</code>, kể cả exception đang bay (JLS §14.20.2). Lỗi biến mất hoàn toàn.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p><strong>A</strong> bay ra. B được gắn vào A dưới dạng suppressed, đọc bằng <code>A.getSuppressed()</code>, và hiện ở mục <code>Suppressed:</code> trong stack trace (JLS §14.20.3).</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Mất nguyên nhân: stack trace gốc (tên bảng, lỗi SQL, dòng code thật) không còn, log chỉ có "failed". Luôn truyền <code>e</code> làm <code>cause</code>, để log có khối <code>Caused by:</code>.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>3 triệu lần tạo exception, mỗi lần chụp stack trace (lab J6: khoảng 2,3 µs ở độ sâu 50 frame, còn tùy độ sâu thật), cộng chi phí unwind. Exception đang được dùng làm luồng điều khiển cho một tình huống <strong>dự kiến</strong>. Kiểm tra định dạng trước khi parse (regex, <code>Character.isDigit</code>), hoặc dùng API trả kết quả thay vì ném.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p><code>OmitStackTraceInFastThrow</code>: sau khi chỗ ném đã nóng, HotSpot ném NPE dựng sẵn không có stack trace (lab J6: lần đầu ở lần thứ 3.073, sau đó phần lớn các lần ném). Tìm lần xuất hiện đầu tiên trong log (còn stack trace đầy đủ), hoặc tạm chạy với <code>-XX:-OmitStackTraceInFastThrow</code>.</p>
+</details>
+<h2 id="14-thu-tren-may-cua-ban">14. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only J6</code></pre>
+<h2 id="15-hoc-tiep">15. Học tiếp</h2>
+<ul>
+<li><span class="ext" title="Có trong repository: docs/java/core/errors.md">Errors</span>: <code>Error</code> và các lỗi của JVM.</li>
+<li><span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging</span>: log exception một lần, đủ ngữ cảnh.</li>
+<li><a href="#doc-concurrency">Concurrency</a>: <code>InterruptedException</code> và dừng thread đúng cách.</li>
+</ul>
+<p><span id="ghi-chu-chu-e-lien-quan"></span></p>

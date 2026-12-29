@@ -1,0 +1,185 @@
+{
+ "date": "2026-12-25",
+ "images": {
+  "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+  "maven:3.9-eclipse-temurin-21": "maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+ },
+ "experiments": {
+  "J11": {
+   "stdout": "\ninsert|round=0|mode=autocommit_row_by_row|rows=10000|ms=6653\ninsert|round=0|mode=one_transaction_row_by_row|rows=10000|ms=1201\ninsert|round=0|mode=batch_1000|rows=10000|ms=68\ninsert|round=0|mode=bulkcopy_batch_1000|rows=10000|ms=137\ninsert|round=1|mode=autocommit_row_by_row|rows=10000|ms=7425\ninsert|round=1|mode=one_transaction_row_by_row|rows=10000|ms=1076\ninsert|round=1|mode=batch_1000|rows=10000|ms=58\ninsert|round=1|mode=bulkcopy_batch_1000|rows=10000|ms=57\npool|size=10|connection_timeout_ms=30000|tasks=100|ok=100|timed_out=0|max_wait_ms=2032|total_ms=2238\npool|size=10|connection_timeout_ms=500|tasks=100|ok=24|timed_out=76|max_wait_ms=498|total_ms=699\n",
+   "insert": [
+    {
+     "round": 0,
+     "mode": "autocommit_row_by_row",
+     "rows": 10000,
+     "ms": 6653
+    },
+    {
+     "round": 0,
+     "mode": "one_transaction_row_by_row",
+     "rows": 10000,
+     "ms": 1201
+    },
+    {
+     "round": 0,
+     "mode": "batch_1000",
+     "rows": 10000,
+     "ms": 68
+    },
+    {
+     "round": 0,
+     "mode": "bulkcopy_batch_1000",
+     "rows": 10000,
+     "ms": 137
+    },
+    {
+     "round": 1,
+     "mode": "autocommit_row_by_row",
+     "rows": 10000,
+     "ms": 7425
+    },
+    {
+     "round": 1,
+     "mode": "one_transaction_row_by_row",
+     "rows": 10000,
+     "ms": 1076
+    },
+    {
+     "round": 1,
+     "mode": "batch_1000",
+     "rows": 10000,
+     "ms": 58
+    },
+    {
+     "round": 1,
+     "mode": "bulkcopy_batch_1000",
+     "rows": 10000,
+     "ms": 57
+    }
+   ],
+   "pool": [
+    {
+     "size": 10,
+     "connection_timeout_ms": 30000,
+     "tasks": 100,
+     "ok": 100,
+     "timed_out": 0,
+     "max_wait_ms": 2032,
+     "total_ms": 2238
+    },
+    {
+     "size": 10,
+     "connection_timeout_ms": 500,
+     "tasks": 100,
+     "ok": 24,
+     "timed_out": 76,
+     "max_wait_ms": 498,
+     "total_ms": 699
+    }
+   ],
+   "checks": {
+    "all_inserts_complete": true,
+    "batch_faster_than_row_by_row_transaction": true,
+    "one_transaction_faster_than_autocommit": true,
+    "pool_of_10_serializes_100_queries_into_waves": true,
+    "callers_time_out_waiting_for_a_connection": true
+   }
+  },
+  "J12": {
+   "stdout": "\nDec 25, 2026 4:00:57 AM org.hibernate.Version logVersion\nINFO: HHH000412: Hibernate ORM core version 6.6.59.Final\nDec 25, 2026 4:00:57 AM org.hibernate.cache.internal.RegionFactoryInitiator initiateService\nINFO: HHH000026: Second-level cache disabled\nDec 25, 2026 4:00:57 AM org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProviderImpl configure\nWARN: HHH10001002: Using built-in connection pool (not intended for production use)\nDec 25, 2026 4:00:57 AM org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator logConnectionInfo\nINFO: HHH10001005: Database info:\n\tDatabase JDBC URL [jdbc:sqlserver://localhost:1433;databaseName=LabJava;encrypt=true;trustServerCertificate=true]\n\tDatabase driver: com.microsoft.sqlserver.jdbc.SQLServerDriver\n\tDatabase version: 16.0\n\tAutocommit mode: false\n\tIsolation level: undefined/unknown\n\tMinimum pool size: 1\n\tMaximum pool size: 20\nDec 25, 2026 4:00:57 AM org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformInitiator initiateService\nINFO: HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)\nDec 25, 2026 4:00:57 AM org.hibernate.resource.transaction.backend.jdbc.internal.DdlTransactionIsolatorNonJtaImpl getIsolatedConnection\nINFO: HHH10001501: Connection obtained from JdbcConnectionAccess [org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator$ConnectionProviderJdbcConnectionAccess@61bb1e4d] for (non-JTA) DDL execution was not in auto-commit mode; the Connection 'local transaction' will be committed and the Connection will be set into auto-commit mode.\nDec 25, 2026 4:00:57 AM org.hibernate.tool.schema.internal.ExceptionHandlerLoggedImpl handleException\nWARN: GenerationTarget encountered exception accepting command : Error executing DDL \"alter table PurchaseOrder drop constraint if exists FK68gr19aoguvqe1dgy15md8qmw\" via JDBC [Cannot find the object \"PurchaseOrder\" because it does not exist or you do not have permissions.]\norg.hibernate.tool.schema.spi.CommandAcceptanceException: Error executing DDL \"alter table PurchaseOrder drop constraint if exists FK68gr19aoguvqe1dgy15md8qmw\" via JDBC [Cannot find the object \"PurchaseOrder\" because it does not exist or you do not have permissions.]\n\tat org.hibernate.tool.schema.internal.exec.GenerationTargetToDatabase.accept(GenerationTargetToDatabase.java:94)\n\tat org.hibernate.tool.schema.internal.Helper.applySqlString(Helper.java:233)\n\tat org.hibernate.tool.schema.internal.Helper.applySqlStrings(Helper.java:217)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.applyConstraintDropping(SchemaDropperImpl.java:479)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.dropConstraintsTablesSequences(SchemaDropperImpl.java:245)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.dropFromMetadata(SchemaDropperImpl.java:218)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.performDrop(SchemaDropperImpl.java:186)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.doDrop(SchemaDropperImpl.java:156)\n\tat org.hibernate.tool.schema.internal.SchemaDropperImpl.doDrop(SchemaDropperImpl.java:116)\n\tat org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator.performDatabaseAction(SchemaManagementToolCoordinator.java:238)\n\tat org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator.lambda$process$5(SchemaManagementToolCoordinator.java:144)\n\tat java.base/java.util.HashMap.forEach(HashMap.java:1429)\n\tat org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator.process(SchemaManagementToolCoordinator.java:141)\n\tat org.hibernate.boot.internal.SessionFactoryObserverForSchemaExport.sessionFactoryCreated(SessionFactoryObserverForSchemaExport.java:37)\n\tat org.hibernate.internal.SessionFactoryObserverChain.sessionFactoryCreated(SessionFactoryObserverChain.java:35)\n\tat org.hibernate.internal.SessionFactoryImpl.<init>(SessionFactoryImpl.java:324)\n\tat org.hibernate.boot.internal.SessionFactoryBuilderImpl.build(SessionFactoryBuilderImpl.java:463)\n\tat org.hibernate.cfg.Configuration.buildSessionFactory(Configuration.java:980)\n\tat org.hibernate.cfg.Configuration.buildSessionFactory(Configuration.java:999)\n\tat lab.HibernateLab.factory(HibernateLab.java:54)\n\tat lab.HibernateLab.main(HibernateLab.java:83)\nCaused by: com.microsoft.sqlserver.jdbc.SQLServerException: Cannot find the object \"PurchaseOrder\" because it does not exist or you do not have permissions.\n\tat com.microsoft.sqlserver.jdbc.SQLServerException.makeFromDatabaseError(SQLServerException.java:278)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.getNextResult(SQLServerStatement.java:1787)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.doExecuteStatement(SQLServerStatement.java:975)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement$StmtExecCmd.doExecute(SQLServerStatement.java:869)\n\tat com.microsoft.sqlserver.jdbc.TDSCommand.execute(IOBuffer.java:7745)\n\tat com.microsoft.sqlserver.jdbc.SQLServerConnection.executeCommand(SQLServerConnection.java:4706)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.executeCommand(SQLServerStatement.java:321)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.executeStatement(SQLServerStatement.java:253)\n\tat com.microsoft.sqlserver.jdbc.SQLServerStatement.execute(SQLServerStatement.java:842)\n\tat org.hibernate.tool.schema.internal.exec.GenerationTargetToDatabase.accept(GenerationTargetToDatabase.java:80)\n\t... 20 more\n\nDec 25, 2026 4:00:57 AM org.hibernate.resource.transaction.backend.jdbc.internal.DdlTransactionIsolatorNonJtaImpl getIsolatedConnection\nINFO: HHH10001501: Connection obtained from JdbcConnectionAccess [org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator$ConnectionProviderJdbcConnectionAccess@21de60a7] for (non-JTA) DDL execution was not in auto-commit mode; the Connection 'local transaction' will be committed and the Connection will be set into auto-commit mode.\nDec 25, 2026 4:00:58 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    549207 nanoseconds spent acquiring 1 JDBC connections;\n    188003 nanoseconds spent releasing 1 JDBC connections;\n    43638546 nanoseconds spent preparing 1500 JDBC statements;\n    282870646 nanoseconds spent executing 1500 JDBC statements;\n    0 nanoseconds spent executing 0 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    400352174 nanoseconds spent executing 1 flushes (flushing a total of 1500 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nproxy|field_access_name=null|getter_name=Khách 1|proxy_class_is_subclass=true\nDec 25, 2026 4:00:58 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    714017 nanoseconds spent acquiring 2 JDBC connections;\n    791144 nanoseconds spent releasing 2 JDBC connections;\n    871797 nanoseconds spent preparing 2 JDBC statements;\n    4917346 nanoseconds spent executing 2 JDBC statements;\n    0 nanoseconds spent executing 0 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    0 nanoseconds spent executing 0 flushes (flushing a total of 0 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nDec 25, 2026 4:00:58 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    13759217 nanoseconds spent acquiring 101 JDBC connections;\n    15290406 nanoseconds spent releasing 101 JDBC connections;\n    14611097 nanoseconds spent preparing 101 JDBC statements;\n    18225967 nanoseconds spent executing 101 JDBC statements;\n    0 nanoseconds spent executing 0 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    0 nanoseconds spent executing 0 flushes (flushing a total of 0 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nnplus1|variant=lazy_default|orders=100|distinct_customers=100|statements=101\nDec 25, 2026 4:00:58 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    363800 nanoseconds spent acquiring 1 JDBC connections;\n    357343 nanoseconds spent releasing 1 JDBC connections;\n    548196 nanoseconds spent preparing 1 JDBC statements;\n    3767332 nanoseconds spent executing 1 JDBC statements;\n    0 nanoseconds spent executing 0 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    0 nanoseconds spent executing 0 flushes (flushing a total of 0 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nnplus1|variant=join_fetch|orders=100|distinct_customers=100|statements=1\nDec 25, 2026 4:00:58 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    1050211 nanoseconds spent acquiring 6 JDBC connections;\n    983487 nanoseconds spent releasing 6 JDBC connections;\n    1198386 nanoseconds spent preparing 6 JDBC statements;\n    5959241 nanoseconds spent executing 6 JDBC statements;\n    0 nanoseconds spent executing 0 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    0 nanoseconds spent executing 0 flushes (flushing a total of 0 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nparam|unicode=true|mapping=plain_String|declared=(@P0 nvarchar(4000))select pp1_0.id,pp1_0.code from ProductP\nparam|unicode=true|mapping=JdbcTypeCode_VARCHAR|declared=(@P0 nvarchar(4000))select pt1_0.id,pt1_0.code from ProductT\nDec 25, 2026 4:00:58 AM org.hibernate.cache.internal.RegionFactoryInitiator initiateService\nINFO: HHH000026: Second-level cache disabled\nDec 25, 2026 4:00:58 AM org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProviderImpl configure\nWARN: HHH10001002: Using built-in connection pool (not intended for production use)\nDec 25, 2026 4:00:58 AM org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator logConnectionInfo\nINFO: HHH10001005: Database info:\n\tDatabase JDBC URL [jdbc:sqlserver://localhost:1433;databaseName=LabJava;encrypt=true;trustServerCertificate=true]\n\tDatabase driver: com.microsoft.sqlserver.jdbc.SQLServerDriver\n\tDatabase version: 16.0\n\tAutocommit mode: false\n\tIsolation level: undefined/unknown\n\tMinimum pool size: 1\n\tMaximum pool size: 20\nDec 25, 2026 4:00:58 AM org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformInitiator initiateService\nINFO: HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)\nDec 25, 2026 4:00:58 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    1040589 nanoseconds spent acquiring 5 JDBC connections;\n    1037528 nanoseconds spent releasing 5 JDBC connections;\n    1154752 nanoseconds spent preparing 5 JDBC statements;\n    2951328 nanoseconds spent executing 5 JDBC statements;\n    0 nanoseconds spent executing 0 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    0 nanoseconds spent executing 0 flushes (flushing a total of 0 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nnplus1|variant=batch_fetch_size_25|orders=100|distinct_customers=100|statements=5\nDec 25, 2026 4:00:58 AM org.hibernate.cache.internal.RegionFactoryInitiator initiateService\nINFO: HHH000026: Second-level cache disabled\nDec 25, 2026 4:00:58 AM org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProviderImpl configure\nWARN: HHH10001002: Using built-in connection pool (not intended for production use)\nDec 25, 2026 4:00:58 AM org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator logConnectionInfo\nINFO: HHH10001005: Database info:\n\tDatabase JDBC URL [jdbc:sqlserver://localhost:1433;databaseName=LabJava;encrypt=true;trustServerCertificate=true]\n\tDatabase driver: com.microsoft.sqlserver.jdbc.SQLServerDriver\n\tDatabase version: 16.0\n\tAutocommit mode: false\n\tIsolation level: undefined/unknown\n\tMinimum pool size: 1\n\tMaximum pool size: 20\nDec 25, 2026 4:00:58 AM org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformInitiator initiateService\nINFO: HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)\nDec 25, 2026 4:00:59 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    428468 nanoseconds spent acquiring 1 JDBC connections;\n    259401 nanoseconds spent releasing 1 JDBC connections;\n    8565560 nanoseconds spent preparing 2000 JDBC statements;\n    325338923 nanoseconds spent executing 2000 JDBC statements;\n    0 nanoseconds spent executing 0 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    2655145 nanoseconds spent executing 1 flushes (flushing a total of 2000 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nbatch|id=identity|round=0|rows=2000|batch_size=50|statements=2000|ms=463\nDec 25, 2026 4:00:59 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    423929 nanoseconds spent acquiring 1 JDBC connections;\n    148870 nanoseconds spent releasing 1 JDBC connections;\n    7334669 nanoseconds spent preparing 2000 JDBC statements;\n    319663340 nanoseconds spent executing 2000 JDBC statements;\n    0 nanoseconds spent executing 0 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    1769766 nanoseconds spent executing 1 flushes (flushing a total of 2000 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nbatch|id=identity|round=1|rows=2000|batch_size=50|statements=2000|ms=410\nDec 25, 2026 4:00:59 AM org.hibernate.cache.internal.RegionFactoryInitiator initiateService\nINFO: HHH000026: Second-level cache disabled\nDec 25, 2026 4:00:59 AM org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProviderImpl configure\nWARN: HHH10001002: Using built-in connection pool (not intended for production use)\nDec 25, 2026 4:00:59 AM org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator logConnectionInfo\nINFO: HHH10001005: Database info:\n\tDatabase JDBC URL [jdbc:sqlserver://localhost:1433;databaseName=LabJava;encrypt=true;trustServerCertificate=true]\n\tDatabase driver: com.microsoft.sqlserver.jdbc.SQLServerDriver\n\tDatabase version: 16.0\n\tAutocommit mode: false\n\tIsolation level: undefined/unknown\n\tMinimum pool size: 1\n\tMaximum pool size: 20\nDec 25, 2026 4:00:59 AM org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformInitiator initiateService\nINFO: HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)\nDec 25, 2026 4:00:59 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    339338 nanoseconds spent acquiring 1 JDBC connections;\n    195796 nanoseconds spent releasing 1 JDBC connections;\n    327061 nanoseconds spent preparing 42 JDBC statements;\n    6472202 nanoseconds spent executing 41 JDBC statements;\n    20939762 nanoseconds spent executing 40 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    36150752 nanoseconds spent executing 1 flushes (flushing a total of 2000 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nbatch|id=sequence|round=0|rows=2000|batch_size=50|statements=42|ms=51\nDec 25, 2026 4:00:59 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    180954 nanoseconds spent acquiring 1 JDBC connections;\n    203982 nanoseconds spent releasing 1 JDBC connections;\n    190391 nanoseconds spent preparing 41 JDBC statements;\n    6173758 nanoseconds spent executing 40 JDBC statements;\n    16565081 nanoseconds spent executing 40 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    24439905 nanoseconds spent executing 1 flushes (flushing a total of 2000 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nbatch|id=sequence|round=1|rows=2000|batch_size=50|statements=41|ms=37\nDec 25, 2026 4:00:59 AM org.hibernate.cache.internal.RegionFactoryInitiator initiateService\nINFO: HHH000026: Second-level cache disabled\nDec 25, 2026 4:00:59 AM org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProviderImpl configure\nWARN: HHH10001002: Using built-in connection pool (not intended for production use)\nDec 25, 2026 4:00:59 AM org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator logConnectionInfo\nINFO: HHH10001005: Database info:\n\tDatabase JDBC URL [jdbc:sqlserver://localhost:1433;databaseName=LabJava;encrypt=true;trustServerCertificate=true;sendStringParametersAsUnicode=false]\n\tDatabase driver: com.microsoft.sqlserver.jdbc.SQLServerDriver\n\tDatabase version: 16.0\n\tAutocommit mode: false\n\tIsolation level: undefined/unknown\n\tMinimum pool size: 1\n\tMaximum pool size: 20\nDec 25, 2026 4:00:59 AM org.hibernate.engine.transaction.jta.platform.internal.JtaPlatformInitiator initiateService\nINFO: HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)\nDec 25, 2026 4:00:59 AM org.hibernate.engine.internal.StatisticalLoggingSessionEventListener end\nINFO: Session Metrics {\n    746691 nanoseconds spent acquiring 4 JDBC connections;\n    760430 nanoseconds spent releasing 4 JDBC connections;\n    766867 nanoseconds spent preparing 5 JDBC statements;\n    3652259 nanoseconds spent executing 5 JDBC statements;\n    0 nanoseconds spent executing 0 JDBC batches;\n    0 nanoseconds spent performing 0 L2C puts;\n    0 nanoseconds spent performing 0 L2C hits;\n    0 nanoseconds spent performing 0 L2C misses;\n    1092908 nanoseconds spent executing 1 flushes (flushing a total of 3 entities and 0 collections);\n    0 nanoseconds spent executing 0 pre-partial-flushes;\n    0 nanoseconds spent executing 0 partial-flushes (flushing a total of 0 entities and 0 collections)\n}\nparam|unicode=false|mapping=plain_String|declared=(@P0 varchar(8000))select pp1_0.id,pp1_0.code from ProductPl\nroundtrip|unicode=false|nationalized_equal=true|unmarked_nvarchar_equal=false|unmarked_question_marks=3\nversions|hibernate=6.6.59.Final|java=21.0.12.1\n",
+   "nplus1": {
+    "lazy_default": 101,
+    "join_fetch": 1,
+    "batch_fetch_size_25": 5
+   },
+   "params": [
+    {
+     "unicode": "true",
+     "mapping": "plain_String",
+     "declared": "(@P0 nvarchar(4000))select pp1_0.id,pp1_0.code from ProductP"
+    },
+    {
+     "unicode": "true",
+     "mapping": "JdbcTypeCode_VARCHAR",
+     "declared": "(@P0 nvarchar(4000))select pt1_0.id,pt1_0.code from ProductT"
+    },
+    {
+     "unicode": "false",
+     "mapping": "plain_String",
+     "declared": "(@P0 varchar(8000))select pp1_0.id,pp1_0.code from ProductPl"
+    }
+   ],
+   "batch": [
+    {
+     "id": "identity",
+     "round": 0,
+     "rows": 2000,
+     "batch_size": 50,
+     "statements": 2000,
+     "ms": 463
+    },
+    {
+     "id": "identity",
+     "round": 1,
+     "rows": 2000,
+     "batch_size": 50,
+     "statements": 2000,
+     "ms": 410
+    },
+    {
+     "id": "sequence",
+     "round": 0,
+     "rows": 2000,
+     "batch_size": 50,
+     "statements": 42,
+     "ms": 51
+    },
+    {
+     "id": "sequence",
+     "round": 1,
+     "rows": 2000,
+     "batch_size": 50,
+     "statements": 41,
+     "ms": 37
+    }
+   ],
+   "roundtrip": [
+    {
+     "unicode": "false",
+     "nationalized_equal": "true",
+     "unmarked_nvarchar_equal": "false",
+     "unmarked_question_marks": 3
+    }
+   ],
+   "proxy": [
+    {
+     "field_access_name": "null",
+     "getter_name": "Khách 1",
+     "proxy_class_is_subclass": "true"
+    }
+   ],
+   "versions": [
+    {
+     "hibernate": "6.6.59.Final",
+     "java": "21.0.12.1"
+    }
+   ],
+   "checks": {
+    "field_access_on_lazy_proxy_reads_null": true,
+    "lazy_default_is_1_plus_n": true,
+    "join_fetch_is_one_statement": true,
+    "batch_fetch_25_is_1_plus_4": true,
+    "plain_string_sends_nvarchar_by_default": true,
+    "jdbctypecode_varchar_still_sends_nvarchar": true,
+    "unicode_false_plain_string_sends_varchar": true,
+    "nationalized_keeps_vietnamese_with_unicode_false": true,
+    "unmarked_nvarchar_loses_vietnamese_with_unicode_false": true,
+    "sequence_batches_faster_than_identity": true
+   }
+  }
+ },
+ "seconds": 29.0,
+ "build_output": "\n",
+ "exit": 0,
+ "stderr_tail": ""
+}

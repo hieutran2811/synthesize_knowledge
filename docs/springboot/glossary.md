@@ -2,330 +2,234 @@
 title: "📖 Spring Boot Glossary – Bảng thuật ngữ"
 topic: springboot
 level: mixed
-review_status: needs_review
-content_updated: null
+review_status: in_review
+content_updated: 2026-12-29
 last_verified: null
-version_scope: "unspecified"
+version_scope: "Thuật ngữ của các bài Spring Boot đã viết lại (Spring Boot 4.2.1, Spring Framework 7.1.1, Java 21); số đo lab B1–B21"
 source_count: 0
 ---
 # 📖 Spring Boot Glossary – Bảng thuật ngữ
 
-> Tra cứu nhanh thuật ngữ Spring Boot bằng tiếng Việt. Thuật ngữ tiếng Anh được giữ nguyên để dễ đối chiếu code, cấu hình và tài liệu chính thức.
+> Đọc cùng: [Roadmap](roadmap.md) · [Tình huống suy luận](springboot_reasoning_cases.md).
 
----
+Mỗi dòng có nghĩa của thuật ngữ, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích trong các bài của topic. Tổng cộng 105 thuật ngữ. Thuật ngữ Java nền (JVM, concurrency, JDBC, JPA) nằm ở [glossary Java](../java/glossary.md).
 
 ## A
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Acknowledgment (ack)** | Xác nhận đã xử lý | Tín hiệu consumer/listener gửi để broker biết message có thể commit offset hoặc loại khỏi queue theo semantics đã chọn. |
-| **Actuator** | Bộ endpoint vận hành Spring Boot | Cung cấp health, metrics, info và endpoint quản trị; phải giới hạn exposure và bảo vệ như control plane. |
-| **AMQP (Advanced Message Queuing Protocol)** | Giao thức hàng đợi message | Wire protocol trung lập cho message broker; Spring AMQP thường dùng RabbitMQ làm implementation. |
-| **AOT (Ahead-of-Time)** | Xử lý trước khi chạy | Phân tích ứng dụng ở build time để tạo metadata/code cần thiết, giảm công việc lúc startup và hỗ trợ native image. |
-| **AOT Cache** | Cache tối ưu startup của JVM | Cơ chế Spring Boot/JDK tạo cache training để giảm startup và footprint trên JVM; khác với native image. |
-| **ApplicationContext** | Ngữ cảnh ứng dụng | IoC container giữ bean, dependency, event, resource và cấu hình của ứng dụng Spring. |
-| **ApplicationEvent** | Sự kiện trong ứng dụng | Thông điệp nội bộ được publish trong `ApplicationContext`; mặc định không phải message broker và thường chạy đồng bộ. |
-| **ApplicationRunner** | Tác vụ sau startup | Callback chạy sau khi context đã khởi tạo, nhận đối số đã được Spring phân tích thành `ApplicationArguments`. |
-| **@Async** | Thực thi bất đồng bộ | Annotation đưa method qua proxy và chạy bằng `TaskExecutor`; không tự tạo độ bền, retry hoặc transaction phân tán. |
-| **Authentication** | Xác thực danh tính | Quá trình chứng minh client/user là ai bằng credential như password, session hoặc token. |
-| **Authorization** | Cấp quyền | Quyết định principal đã xác thực được phép thực hiện action nào trên resource nào. |
-| **Auto-configuration** | Tự động cấu hình | Spring Boot tạo bean dựa trên classpath, property và bean hiện có; thường back off khi ứng dụng tự khai báo bean phù hợp. |
-| **AutoConfiguration.imports** | File đăng ký auto-configuration | Resource trong `META-INF/spring` liệt kê các auto-configuration class để Spring Boot nạp. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **Ack mode (Spring Kafka)** | Khi nào listener container commit offset | Mặc định `BATCH`: commit sau cả lô một lần `poll()`, nên sập giữa lô thì cả lô được giao lại (lab B14) | [Messaging §4.1](springboot_messaging.md#41-container-lam-gi) |
+| **Actuator** | Bộ endpoint vận hành dưới `/actuator`: health, metrics, env, loggers... | Mặc định chỉ mở `health` qua HTTP; `env`, `metrics`, `prometheus` trả 404 (lab B18) | [Production §2](springboot_production.md#2-actuator-spring-boot-mo-san-nhung-gi) |
+| **After-commit listener** | `@TransactionalEventListener(phase = AFTER_COMMIT)`: chạy sau khi transaction commit | Ghi dữ liệu trong listener này bị mất nếu thiếu `REQUIRES_NEW` (lab B11) | [Data §7](springboot_data.md#7-su-kien-sau-commit-transactionaleventlistener) |
+| **AOT cache** | Cache của JVM lưu class đã nạp và liên kết từ một lần chạy huấn luyện (JEP 483) | Spring Boot hỗ trợ cho Java 25 trở lên; Java 21 dùng CDS | [Production §8](springboot_production.md#8-khoi-ong-nhanh-hon-cds-aot-cache-native-image) |
+| **Application event** | Sự kiện publish qua `ApplicationEventPublisher`, nhận bằng `@EventListener` | Chạy đồng bộ trên thread người phát, trong cùng JVM: không phải messaging | [Messaging §1](springboot_messaging.md#1-ba-kieu-gui-tin-trong-mot-ung-dung-spring-boot) |
+| **ApplicationContext** | Container giữ bean, cấu hình, sự kiện của ứng dụng | Trong test, context được cache theo cấu hình; mỗi khác biệt là một context mới (lab B17) | [Spring Core §2](spring_core.md#2-container-khoi-ong-qua-nhung-buoc-nao) |
+| **Aspect** | Lớp gom code xuyên ngang (log, transaction, bảo mật) áp vào nhiều method | Chỉ chạy khi lời gọi đi qua proxy | [Spring AOP §5](spring_aop.md#5-viet-mot-aspect) |
+| **@Async** | Đưa lời gọi method sang executor qua proxy, người gọi không chờ | Gọi qua `this` chạy ngay trên thread người gọi; method `void` ném exception thì người gọi không biết (lab B15) | [Scheduling §3.3](springboot_scheduling.md#33-exception-va-self-invocation) |
+| **Auto-configuration** | Spring Boot tạo bean theo classpath, property và bean có sẵn | Lùi lại khi bạn tự khai báo bean cùng loại; xem lý do bằng condition report (lab B6) | [Boot Core §2](springboot_core.md#2-auto-configuration-tu-classpath-en-bean) |
+| **Availability state** | Trạng thái liveness (`CORRECT`/`BROKEN`) và readiness (`ACCEPTING_TRAFFIC`/`REFUSING_TRAFFIC`) Spring Boot quản lý | Chuyển sang `REFUSING_TRAFFIC` ngay lúc context bắt đầu đóng (lab B19) | [Production §6](springboot_production.md#6-graceful-shutdown-deploy-khong-mat-request) |
 
 ## B
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Back-off** | Tự nhường cấu hình | Auto-configuration không tạo bean mặc định khi phát hiện ứng dụng đã cung cấp bean hoặc điều kiện thay thế. |
-| **Backpressure** | Điều tiết ngược | Consumer báo tốc độ có thể xử lý để publisher không đẩy dữ liệu nhanh hơn khả năng downstream. |
-| **Baseline-on-migrate** | Đánh dấu baseline khi migrate | Tùy chọn Flyway tạo mốc lịch sử cho database đã tồn tại; dùng sai có thể bỏ qua schema chưa được kiểm chứng. |
-| **Batch fetching** | Tải association theo lô | Hibernate gom nhiều lazy association/proxy vào query `IN` để giảm N+1 mà không fetch join toàn bộ collection. |
-| **Batch processing** | Xử lý dữ liệu theo lô | Xử lý tập dữ liệu hữu hạn theo job/step, thường có chunk, metadata và khả năng restart thay vì giữ request chờ đến khi hoàn tất. |
-| **Bean lifecycle** | Vòng đời bean | Các bước tạo instance, inject dependency, callback khởi tạo, sử dụng và hủy bean trong container. |
-| **Bean Validation** | Kiểm tra ràng buộc bean | Chuẩn Jakarta Validation dùng annotation như `@NotNull`, `@Size` và `@Valid` để kiểm tra input/object. |
-| **Binder** | Bộ ánh xạ cấu hình | Thành phần chuyển property từ `Environment` thành field/constructor của `@ConfigurationProperties`. |
-| **Broker** | Máy chủ trung gian message | Hệ thống nhận, lưu/định tuyến và giao message như Kafka broker hoặc RabbitMQ node. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **BCrypt** | Hàm băm mật khẩu có hệ số chi phí, mặc định của `DelegatingPasswordEncoder` | Chỉ dùng 72 byte đầu; từ bản vá CVE-2025-22228 (Security 6.4.4, 6.3.8) bị từ chối thay vì cắt bớt (lab B10 trên 7.2.1) | [Security §4](spring_security.md#4-xac-thuc-ai-kiem-mat-khau-mat-khau-luu-the-nao) |
+| **Bean** | Object do container tạo, nối và quản lý vòng đời | Cùng một lớp có thể có nhiều bean khác tên | [Spring Core §4](spring_core.md#4-khai-bao-bean-ba-cach-va-ten-bean) |
+| **BeanPostProcessor** | Móc của container chạy trước và sau bước khởi tạo của mọi bean | Bản tự viết chạy **trước** `@PostConstruct`, vì các post-processor nội bộ được dời xuống cuối (lab B1) | [Spring Core §3](spring_core.md#3-vong-oi-mot-bean-theo-ung-thu-tu-o-uoc) |
 
 ## C
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Cache abstraction** | Lớp trừu tượng cache | API Spring như `@Cacheable`, `@CachePut`, `@CacheEvict` tách code nghiệp vụ khỏi cache provider cụ thể. |
-| **Cache stampede** | Dồn tải khi cache miss | Nhiều request đồng thời cùng miss một key và cùng truy vấn nguồn, gây spike tải; cần sync/single-flight hoặc phân tán phù hợp. |
-| **Caffeine** | Cache trong bộ nhớ | Thư viện local cache hiệu năng cao, phù hợp cache trên từng instance nhưng không tự chia sẻ state giữa nhiều pod. |
-| **Cardinality** | Số lượng tổ hợp label khác nhau | Cardinality metric quá cao làm tăng memory/storage và chi phí truy vấn; tránh dùng user ID/request ID làm label. |
-| **Carrier thread** | Platform thread mang virtual thread | JVM mount virtual thread lên carrier để chạy; blocking trong vùng pinning có thể giữ carrier và giảm scalability. |
-| **CDS (Class Data Sharing)** | Chia sẻ metadata class | Cơ chế JVM lưu metadata class đã load vào archive để giảm startup và memory giữa các JVM tương thích. |
-| **Choreography** | Saga phân tán theo sự kiện | Mỗi service phản ứng với event và phát event tiếp theo, không có coordinator trung tâm. |
-| **Chunk** | Khối item trong Spring Batch | Nhóm item được read–process–write rồi commit trong một transaction; kích thước chunk cân bằng throughput với chi phí làm lại khi lỗi. |
-| **Circuit breaker** | Cầu dao ngắt lỗi | Tạm ngừng gọi downstream đang lỗi để tránh khuếch đại sự cố, sau đó thăm dò phục hồi theo trạng thái. |
-| **Closed projection** | Projection đóng | Interface projection chỉ dùng accessor trực tiếp, cho phép Spring Data tối ưu cột cần select tốt hơn. |
-| **Cloud Native Buildpacks** | Công cụ build OCI image | Phân tích ứng dụng và tạo container image theo layer mà không cần tự viết Dockerfile cho mọi chi tiết. |
-| **CommandLineRunner** | Tác vụ dòng lệnh sau startup | Callback chạy sau khi context sẵn sàng và nhận trực tiếp mảng `String` argument. |
-| **Compensating transaction** | Giao dịch bù | Hành động nghiệp vụ đảo hoặc giảm tác động của bước Saga đã thành công khi bước sau thất bại. |
-| **CompletableFuture** | Kết quả bất đồng bộ có thể ghép | Java API biểu diễn computation hoàn thành trong tương lai; executor, timeout và exception phải được quản lý rõ. |
-| **@ConditionalOnClass** | Điều kiện có class | Chỉ kích hoạt auto-configuration khi class yêu cầu tồn tại trên classpath. |
-| **@ConditionalOnMissingBean** | Điều kiện thiếu bean | Chỉ tạo bean mặc định khi container chưa có bean phù hợp, tạo cơ chế back-off. |
-| **ConditionEvaluationReport** | Báo cáo điều kiện cấu hình | Báo cáo cho biết auto-configuration nào được áp dụng hoặc bị loại và nguyên nhân của từng condition. |
-| **Config Data** | Hệ thống nạp cấu hình | Cơ chế Spring Boot nạp `application.*`, profile document và import như file/config tree theo thứ tự xác định. |
-| **Configuration metadata** | Metadata cấu hình | Mô tả property, type, default và documentation để IDE autocomplete và validation tốt hơn. |
-| **@ConfigurationProperties** | Ánh xạ cấu hình có kiểu | Bind một nhóm property vào object Java, hỗ trợ type conversion, validation và metadata. |
-| **ConnectionFactory** | Nhà máy kết nối reactive | Abstraction R2DBC tạo connection không blocking, tương tự vai trò `DataSource` trong JDBC. |
-| **Constructor binding** | Bind qua constructor | Tạo object configuration bất biến bằng constructor/record thay vì setter; là mặc định tự nhiên cho một constructor. |
-| **Consumer group** | Nhóm consumer chia việc | Các consumer cùng group phối hợp để mỗi partition/message được giao cho một member theo cơ chế broker tương ứng. |
-| **Content negotiation** | Thương lượng định dạng | Chọn representation như JSON/XML dựa trên `Accept`, `Content-Type` và message converter. |
-| **Context cache** | Cache Spring test context | Tái sử dụng `ApplicationContext` giữa các test có cấu hình tương đương để giảm thời gian suite. |
-| **Context propagation** | Truyền context qua thread/reactive boundary | Chuyển trace, observation hoặc security context khi execution đổi thread; không nên giả định `ThreadLocal` tự đi theo. |
-| **Contract test** | Kiểm thử hợp đồng | Xác minh producer và consumer thống nhất request/response hoặc message contract mà không cần chạy toàn hệ thống. |
-| **@ControllerAdvice** | Xử lý controller dùng chung | Component áp dụng exception handler, binder hoặc model attribute cho nhiều controller. |
-| **CORS (Cross-Origin Resource Sharing)** | Chia sẻ tài nguyên khác origin | Cơ chế trình duyệt cho phép hoặc chặn JavaScript gọi API từ origin khác dựa trên header HTTP. |
-| **Cron** | Biểu thức lịch định kỳ | Chuỗi field mô tả thời điểm kích hoạt; cú pháp và số field phụ thuộc scheduler nên cần kiểm tra theo chính framework đang dùng. |
-| **CSRF (Cross-Site Request Forgery)** | Giả mạo request liên site | Tấn công lợi dụng credential tự gửi của trình duyệt; đặc biệt cần phòng vệ với session/cookie authentication. |
-| **Custom starter** | Starter tự xây dựng | Module đóng gói dependency và auto-configuration dùng chung cho nhiều ứng dụng. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **CDS (Class Data Sharing)** | Archive lưu class đã nạp để JVM ánh xạ thẳng vào bộ nhớ ở lần chạy sau | Chỉ có tác dụng với jar đã giải nén: 1722 → 1022 ms; với fat jar thì JVM báo không dùng được archive (lab B20) | [Production §8](springboot_production.md#8-khoi-ong-nhanh-hon-cds-aot-cache-native-image) |
+| **CGLIB proxy** | Proxy tạo bằng lớp con của lớp bean; mặc định của Spring Boot | Method `final` không bị chặn và chạy trên proxy với field `null` (lab B2) | [Spring AOP §2](spring_aop.md#2-hai-loai-proxy-va-loai-nao-uoc-chon) |
+| **Chunk (Spring Batch)** | Đọc N mục, xử lý, ghi cả N trong một transaction | Lỗi giữa chunk thì cả chunk rollback: lỗi ở dòng 57 với chunk 10 để lại 50 dòng (lab B16) | [Scheduling §7.1](springboot_scheduling.md#71-bon-khai-niem) |
+| **Circuit breaker** | Ngừng gọi dịch vụ đang hỏng khi tỉ lệ lỗi vượt ngưỡng, thử lại sau một lúc | Resilience4j mặc định cần 100 lời gọi trong cửa sổ mới tính tỉ lệ (lab J49) | [Spring Cloud §6](spring_cloud.md#6-chiu-loi-circuit-breaker-retry-timeout) |
+| **Condition report** | Báo cáo auto-configuration nào chạy, nào không, và vì sao | Bật bằng `--debug` hoặc endpoint `conditions` | [Boot Core §2.4](springboot_core.md#24-hoi-spring-boot-vi-sao) |
+| **@ConditionalOnMissingBean** | Chỉ tạo bean khi chưa có bean cùng loại | Cơ chế giúp auto-configuration lùi lại khi bạn tự khai báo bean | [Boot Core §2.2](springboot_core.md#22-ieu-kien-quyet-inh-cai-nao-chay) |
+| **@ConfigurationProperties** | Gom một nhóm property thành một kiểu có kiểm tra | Kiểu record không nhận giá trị mới sau `/actuator/refresh`, kiểu JavaBean thì có (lab B21) | [Boot Core §4.1](springboot_core.md#41-configurationproperties-nhom-property-thanh-mot-kieu) |
+| **Connection pool (HikariCP)** | Tập kết nối database giữ sẵn để cho mượn | Mặc định 10 kết nối, chờ tối đa 30 giây rồi lỗi (lab B11) | [Data §2](springboot_data.md#2-pool-ket-noi-hikaricp) |
+| **Consumer idempotent** | Consumer xử lý cùng một sự kiện nhiều lần mà kết quả như một lần | Khóa chống trùng là ID sự kiện, không phải offset; retry 3 lần giữ 1 dòng (lab B14) | [Messaging §4.3](springboot_messaging.md#43-retry-lap-lai-tac-dung-phu-a-commit) |
+| **Context cache (test)** | Spring TestContext giữ application context đã dựng để dùng lại giữa các lớp test | Khóa gồm cả bean bị mock và property; tối đa 32 context; 15 lớp test dựng 6 context (lab B17) | [Testing §3](springboot_testing.md#3-context-cache-vi-sao-bo-test-cham) |
+| **Cron (Spring)** | Biểu thức lịch 6 trường: giây phút giờ ngày tháng thứ | Biểu thức 5 trường kiểu Unix bị từ chối; không ghi `zone` thì theo múi giờ JVM, container thường UTC (lab B15) | [Scheduling §2.5](springboot_scheduling.md#25-cron-6-truong-va-mui-gio) |
+| **CSRF** | Tấn công giả mạo request từ trang khác dùng cookie của nạn nhân | POST thiếu token trả 401 chứ không phải 403 khi `/error` chưa mở (lab B10) | [Security §6](spring_security.md#6-csrf-va-vi-sao-thieu-token-lai-ra-401) |
 
 ## D
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **DataSource** | Nguồn kết nối JDBC | Abstraction tạo connection blocking tới database, thường được pool bởi HikariCP. |
-| **Dead Letter Topic/Queue (DLT/DLQ)** | Nơi giữ message lỗi | Topic hoặc queue nhận message không thể xử lý sau retry hữu hạn để điều tra và replay có kiểm soát. |
-| **Debezium CDC** | Thu thập thay đổi database | Connector đọc transaction log rồi phát insert/update/delete thành event, thường dùng chuyển outbox row sang broker. |
-| **DefaultErrorHandler** | Error handler của Spring Kafka | Điều phối seek/retry/recover cho listener exception và có thể chuyển record sang DLT bằng recoverer. |
-| **@DirtiesContext** | Đánh dấu context test bị bẩn | Yêu cầu Spring đóng và không tái sử dụng test context; hữu ích khi test thay đổi global state nhưng làm suite chậm hơn. |
-| **Dirty checking** | Phát hiện entity thay đổi | Persistence provider so sánh managed entity và phát SQL update khi flush, dù code không gọi repository `save()` lại. |
-| **DispatcherServlet** | Bộ điều phối request MVC | Front controller nhận request Servlet, tìm handler, gọi controller và render response. |
-| **Distributed lock** | Khóa dùng chung giữa nhiều node | Cơ chế cho phép một node giữ quyền thực hiện critical section; không tự tạo retry, durability hoặc idempotency cho nghiệp vụ. |
-| **Distributed tracing** | Truy vết phân tán | Liên kết span qua nhiều service bằng trace context để tìm đường đi và điểm chậm/lỗi của một request. |
-| **DTO (Data Transfer Object)** | Object truyền dữ liệu | Model dành cho boundary API/service, giúp tách contract bên ngoài khỏi entity và persistence model. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **@DataJpaTest** | Slice test dựng entity, repository, `EntityManager` | Mặc định thay database cấu hình sẵn bằng database nhúng, và mỗi test chạy trong transaction che lỗi lazy (lab B17) | [Testing §5](springboot_testing.md#5-datajpatest-database-bi-thay-va-transaction-che-loi) |
+| **Dead letter topic** | Topic nhận message không xử lý được sau hết số lần thử | Không cấu hình thì `DefaultErrorHandler` bỏ qua message sau 10 lần, offset vẫn commit (lab J43) | [Messaging §4.2](springboot_messaging.md#42-khi-listener-nem-exception) |
+| **DefaultErrorHandler** | Error handler mặc định của Spring Kafka: thử lại tại chỗ rồi bỏ qua | Thử lại lặp lại mọi tác dụng phụ đã commit trước exception (lab B14) | [Messaging §4.2](springboot_messaging.md#42-khi-listener-nem-exception) |
+| **@DirtiesContext** | Đánh dấu context của test là bẩn, đóng sau lớp hoặc method test | Lớp sau cùng cấu hình phải dựng lại context (lab B17); hay bị dùng sai để chữa dữ liệu lẫn giữa test | [Testing §3](springboot_testing.md#3-context-cache-vi-sao-bo-test-cham) |
+| **Dual write** | Ghi database và gửi message như hai thao tác độc lập | Transaction rollback vẫn để lại message đã gửi: 0 đơn, 1 message (lab B14) | [Messaging §6](springboot_messaging.md#6-ghi-database-roi-gui-message-dual-write) |
 
 ## E
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **EntityGraph** | Đồ thị fetch entity | Cách khai báo association cần tải trong một query để kiểm soát lazy/eager fetch và giảm N+1. |
-| **Environment** | Môi trường cấu hình | Tập hợp property source và profile active mà Spring dùng để tra giá trị cấu hình. |
-| **Error budget** | Ngân sách lỗi | Phần mức lỗi/không sẵn sàng được phép trong SLO window, dùng để cân bằng tốc độ thay đổi với độ tin cậy. |
-| **Event envelope** | Vỏ metadata của event | Cấu trúc chung chứa `eventId`, type, version, timestamp, trace/correlation và payload nghiệp vụ. |
-| **Event loop** | Vòng lặp xử lý sự kiện | Một số ít thread xử lý nhiều I/O non-blocking; tác vụ blocking trên event loop có thể làm nghẽn toàn bộ luồng. |
-| **Event Publication Registry** | Sổ theo dõi event publication | Cơ chế Spring Modulith ghi publication và trạng thái listener để phát hiện/hoàn thành event delivery chưa xong. |
-| **Exactly-Once Semantics (EOS)** | Ngữ nghĩa đúng một lần | Trong Kafka transaction, read–process–write Kafka có thể commit nguyên tử; không tự bao phủ DB/API bên ngoài. |
-| **ExecutionContext** | Trạng thái restart của Batch | Kho key/value được Spring Batch lưu cùng job/step execution để reader hoặc tasklet tiếp tục từ checkpoint sau khi dừng. |
-| **Executor / ThreadPoolTaskExecutor** | Bộ thực thi tác vụ | Quản lý thread, queue, rejection và context cho `@Async`; cần sizing và shutdown theo workload. |
-| **Expand–migrate–contract** | Mở rộng–chuyển dữ liệu–thu hẹp | Chiến lược migration tương thích ngược: thêm cấu trúc mới, chuyển code/data, rồi mới xóa cấu trúc cũ. |
-| **Externalized configuration** | Cấu hình bên ngoài ứng dụng | Đưa config ra file, environment variable, command line hoặc secret store để một artifact chạy ở nhiều môi trường. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **EmbeddedKafkaKraftBroker** | Broker Kafka KRaft chạy trong JVM của test (`spring-kafka-test`) | Tự ghi địa chỉ vào thuộc tính hệ thống `spring.kafka.bootstrap-servers`, đè default properties (lab B14) | [Testing §8](springboot_testing.md#8-bien-http-va-broker) |
+| **@EnableMethodSecurity** | Bật kiểm quyền theo method (`@PreAuthorize`...) | Thiếu annotation này thì `@PreAuthorize` bị bỏ qua hoàn toàn (lab B10) | [Security §7](spring_security.md#7-phan-quyen-theo-method-preauthorize) |
+| **Executor (`applicationTaskExecutor`)** | Thread pool Spring Boot tạo cho `@Async` và request bất đồng bộ của MVC | 8 thread, hàng đợi không giới hạn, nên `max-size` một mình không đổi gì (lab B15) | [Scheduling §3.2](springboot_scheduling.md#32-vi-sao-max-size-mot-minh-khong-co-tac-dung) |
+| **Externalized configuration** | Cấu hình đọc từ nhiều nguồn ngoài mã: file, biến môi trường, tham số | File `application.properties` cạnh jar thắng file profile đóng gói trong jar (lab B7) | [Boot Core §6.1](springboot_core.md#61-ai-thang-khi-mot-property-uoc-at-nhieu-noi) |
 
 ## F
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Fetch join** | Join và tải association | JPQL/HQL join đồng thời nạp relation trong cùng query, thường dùng để tránh N+1 theo use case cụ thể. |
-| **Filter** | Bộ lọc request/response | Thành phần chạy quanh request ở tầng Servlet hoặc WebFlux, phù hợp concern thấp như correlation ID hoặc security chain. |
-| **Flaky test** | Test lúc đậu lúc rớt | Test cho kết quả không ổn định do timing, shared state, network, clock hoặc race condition thay vì thay đổi code. |
-| **Flux** | Luồng reactive 0..N phần tử | Publisher Reactor có thể phát không, một hoặc nhiều phần tử và tín hiệu hoàn tất/lỗi. |
-| **Flyway** | Công cụ migration database | Quản lý thay đổi schema bằng migration có version/repeatable và bảng lịch sử. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **Fat jar (executable jar)** | Một jar chứa ứng dụng cùng mọi thư viện, chạy bằng `java -jar` | Chia 4 layer; layer `application` chỉ 136 KB trong jar 57,7 MB (lab B20) | [Production §7](springboot_production.md#7-ong-goi-jar-co-layer-va-anh-container) |
+| **Filter chain (Security)** | Chuỗi servlet filter của Spring Security đứng trước Spring MVC | Mặc định 16 filter; bảo mật xảy ra trước controller (lab B10) | [Security §2](spring_security.md#2-kien-truc-mot-chuoi-filter-ung-truoc-spring-mvc) |
+| **fixedRate / fixedDelay** | Nhịp `@Scheduled` tính từ lúc bắt đầu / lúc kết thúc lần trước | Với scheduler mặc định, một method không chạy chồng với chính nó trừ khi thêm `@Async`; bật virtual thread thì `fixedRate` chạy chồng tới 11 lần (lab B15) | [Scheduling §2.3](springboot_scheduling.md#23-fixedrate-fixeddelay-va-chay-chong) |
+| **Flyway / Liquibase** | Công cụ migration schema có phiên bản | Có công cụ migration thì `ddl-auto` mặc định `none`; đổi schema theo kiểu mở rộng rồi thu hẹp vì bản cũ và bản mới chạy song song lúc deploy | [Data §13](springboot_data.md#13-migration-schema-flyway-va-liquibase) |
 
 ## G
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **GraalVM Native Image** | Binary native biên dịch trước | Biên dịch ứng dụng Java thành executable native để startup nhanh/footprint thấp, đổi lại build và reflection/resource config phức tạp hơn. |
-| **Graceful shutdown** | Dừng ứng dụng có trật tự | Ngừng nhận request mới, chờ request/task đang chạy trong thời hạn rồi đóng resource và process. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **Graceful shutdown** | Khi tắt, server ngừng nhận kết nối mới và chờ request đang chạy | Mặc định từ Boot 3.4; request 2 giây đang chạy vẫn xong, `close()` 1814 ms (lab B19) | [Production §6](springboot_production.md#6-graceful-shutdown-deploy-khong-mat-request) |
 
 ## H
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **HandlerInterceptor** | Bộ chặn handler MVC | Hook trước/sau controller trong Spring MVC, thường dùng cho logging, locale hoặc authorization bổ sung. |
-| **HealthIndicator** | Thành phần đóng góp health | Kiểm tra một dependency/component và đóng góp trạng thái/detail vào health endpoint/group. |
-| **Heap** | Bộ nhớ object của JVM | Vùng bộ nhớ GC quản lý cho object; sizing phải chừa RAM cho metaspace, thread stack, direct buffer và page cache. |
-| **HikariCP** | Pool kết nối JDBC | Connection pool mặc định phổ biến trong Spring Boot, cần sizing theo database và workload thay vì số thread tùy ý. |
-| **Histogram** | Phân phối metric theo bucket | Cấu trúc ghi phân bố latency/size để tính percentile phía backend, đổi lại tăng time series và chi phí. |
-| **HTTP Service Client** | HTTP client từ interface | Khai báo interface bằng HTTP exchange annotation rồi Spring tạo proxy client dựa trên `RestClient` hoặc `WebClient`. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **hasRole / hasAuthority** | Kiểm vai trò (thêm tiền tố `ROLE_`) / kiểm quyền nguyên văn | Người dùng có quyền `ADMIN` (không tiền tố) bị `hasRole("ADMIN")` từ chối (lab B10) | [Security §5](spring_security.md#5-phan-quyen-theo-url-quy-tac-au-tien-khop-se-thang) |
+| **Health group** | Nhóm kiểm tra health có đường dẫn riêng, như `liveness`, `readiness` | Mặc định không chứa kiểm tra database hay dịch vụ ngoài (lab B18) | [Production §3](springboot_production.md#3-health-liveness-khac-readiness) |
+| **HealthIndicator** | Bean kiểm một thành phần và trả UP/DOWN | Một kiểm tra báo DOWN làm `/actuator/health` tổng thành 503 (lab B18) | [Production §3](springboot_production.md#3-health-liveness-khac-readiness) |
+| **Histogram (metric)** | Bucket đếm request theo khoảng thời gian, dùng để tính percentile gộp | Mặc định không xuất; bật thêm khoảng 70 chuỗi bucket cho mỗi mẫu URL (lab B18) | [Production §4.3](springboot_production.md#43-percentile-gop-nhieu-instance-can-histogram) |
+| **HTTP Service Client** | Client HTTP khai báo bằng interface `@HttpExchange`, Spring tạo phần cài đặt | Được khuyên thay OpenFeign; vẫn phải đặt timeout | [Spring Cloud §5](spring_cloud.md#5-http-client-openfeign-va-http-service-clients) |
 
 ## I
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Idempotency key** | Khóa chống xử lý lặp | ID ổn định giúp server nhận biết request retry và tránh tạo hiệu ứng nghiệp vụ trùng. |
-| **Inbox pattern** | Hộp thư chống xử lý trùng | Consumer ghi `eventId` đã xử lý trong cùng transaction nghiệp vụ để duplicate delivery không tạo hiệu ứng lặp. |
-| **ItemProcessor** | Bộ biến đổi item của Batch | Nhận item từ reader, kiểm tra/biến đổi rồi trả item cho writer; trả `null` có nghĩa filter item chứ không phải skip lỗi. |
-| **ItemReader** | Bộ đọc item của Batch | Cung cấp từng item từ file, database hoặc nguồn khác; reader restartable phải lưu vị trí đọc trong `ExecutionContext`. |
-| **ItemWriter** | Bộ ghi item của Batch | Ghi một chunk item ra database, file hoặc hệ thống ngoài; cần xét transaction và idempotency khi retry/restart. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **Isolation level** | Mức cô lập của transaction: thấy thay đổi của transaction khác tới đâu | Mặc định là của database (SQL Server: READ COMMITTED) | [Data §6](springboot_data.md#6-isolation-va-readonly) |
 
 ## J
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Job** | Định nghĩa công việc Batch | Luồng gồm một hoặc nhiều step, mô tả cách xử lý nhưng không đại diện cho một lần chạy cụ thể. |
-| **JobExecution** | Một lần thử chạy job | Bản ghi trạng thái, thời gian, lỗi và kết quả của một lần chạy `JobInstance`; một instance có thể có nhiều execution khi restart. |
-| **JobInstance** | Phiên bản nghiệp vụ của job | Được xác định bởi job name và identifying `JobParameters`; dùng cùng identity để restart công việc thất bại. |
-| **JobOperator** | API vận hành Spring Batch | Facade dùng để start, stop, restart và truy vấn job operation; hướng API chính trong Spring Batch 6. |
-| **JobParameters** | Tham số nhận diện/làm input cho job | Giá trị truyền vào lúc launch; identifying parameter tham gia xác định `JobInstance`, non-identifying parameter thì không. |
-| **JobRepository** | Kho metadata Spring Batch | Lưu job/step execution, status và execution context để kiểm soát concurrency và hỗ trợ restart. |
-| **JPA (Jakarta Persistence)** | Chuẩn ánh xạ object–relational | Specification định nghĩa entity, persistence context, query và transaction; Hibernate là một implementation phổ biến. |
-| **JVM** | Máy ảo Java | Runtime chạy bytecode, quản lý heap/GC/thread/JIT; container limit và workload quyết định cách tuning thực tế. |
-| **JWK Set** | Tập khóa JSON Web Key | Endpoint/tài liệu chứa public key để resource server xác minh chữ ký JWT và xoay khóa theo `kid`. |
-| **JWT (JSON Web Token)** | Token JSON có chữ ký | Chuỗi claim được ký để resource server xác minh tính toàn vẹn; không tự mã hóa nội dung và cần kiểm tra issuer/audience/expiry. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **JobInstance / JobExecution** | Một lần chạy nghiệp vụ (tên job + tham số định danh) / một lần thử của nó | Chạy lại cùng tham số sau khi đã xong thì bị từ chối (`JobInstanceAlreadyCompleteException`, lab B16) | [Scheduling §7.1](springboot_scheduling.md#71-bon-khai-niem) |
+| **JobRepository (Spring Batch)** | Nơi lưu metadata của job: lần chạy, vị trí đã xử lý | Chỉ có `spring-boot-starter-batch` thì là kho trong bộ nhớ: restart xử lý lại từ đầu và ghi trùng (lab B16) | [Scheduling §7.2](springboot_scheduling.md#72-spring-boot-4-hai-loai-job-repository) |
+| **JWT** | Token tự chứa thông tin, ký bởi bên phát, kiểm được không cần gọi lại | Không thu hồi được trước khi hết hạn; dùng resource server, không tự viết filter | [Security §9](spring_security.md#9-session-jwt-hay-opaque-token) |
 
 ## K
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **@KafkaListener** | Listener nhận record Kafka | Annotation tạo listener container, poll record và gọi method theo group, topic, ack/error configuration. |
-| **Kafka partition** | Phân vùng Kafka | Đơn vị ordering, parallelism và assignment; thứ tự chỉ được bảo đảm trong từng partition. |
-| **KafkaTemplate** | Client gửi Kafka của Spring | Abstraction producer bất đồng bộ để serialize và gửi record, hỗ trợ callback và Kafka transaction khi cấu hình. |
-| **Kubernetes probe** | Probe sức khỏe cho Kubernetes | Liveness quyết định restart, readiness quyết định route traffic; startup probe bảo vệ ứng dụng khởi động chậm. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **Kafka transaction** | Transaction của Kafka bao các bản ghi gửi đi và offset của consumer | Không bao database: không làm việc ghi database và gửi message thành nguyên tử | [Messaging §6](springboot_messaging.md#6-ghi-database-roi-gui-message-dual-write) |
+| **KafkaTemplate** | API gửi message của Spring Kafka | `send()` ném ngay với lỗi phía producer, chặn tới `max.block.ms` khi không có broker, chỉ thất bại trong future với lỗi phía broker (lab B14) | [Messaging §3](springboot_messaging.md#3-kafkatemplatesend-ba-cach-that-bai) |
 
 ## L
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **L1 cache** | Cache cấp một | Persistence-context cache gắn với một `EntityManager`/transaction; luôn tồn tại trong JPA. |
-| **L2 cache** | Cache cấp hai | Cache tùy chọn dùng chung giữa nhiều persistence context; cần chiến lược invalidation và consistency phù hợp. |
-| **Layered JAR** | JAR chia layer | Sắp dependency, loader và application class thành layer để container cache phần ít thay đổi giữa các build. |
-| **Lazy initialization** | Khởi tạo bean khi cần | Trì hoãn tạo bean đến lần sử dụng đầu để giảm startup, đổi lại lỗi cấu hình có thể xuất hiện muộn. |
-| **Liquibase** | Công cụ migration database | Quản lý schema bằng changelog XML/YAML/JSON/SQL, hỗ trợ changeset, checksum và rollback có khai báo. |
-| **Liveness probe** | Kiểm tra tiến trình còn sống | Tín hiệu cho orchestrator biết ứng dụng bị kẹt và có nên restart; không nên phụ thuộc downstream dễ lỗi. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **Layered jar** | Jar chia layer theo tần suất thay đổi để ảnh container dùng lại được cache | Thứ tự: `dependencies`, `spring-boot-loader`, `snapshot-dependencies`, `application` (lab B20) | [Production §7](springboot_production.md#7-ong-goi-jar-co-layer-va-anh-container) |
+| **Lazy initialization** | Chỉ tạo bean khi được dùng lần đầu | Bean lỗi không chặn khởi động; lỗi dời sang request đầu tiên (lab B6) | [Boot Core §7](springboot_core.md#7-khoi-ong-nhanh-hon-lazy-init-va-cac-lua-chon-khac) |
+| **LazyInitializationException** | Đọc quan hệ lazy khi persistence context đã đóng | Không xảy ra trong `@DataJpaTest` (có transaction của test) nhưng xảy ra ở service không có transaction (lab B17) | [Testing §5](springboot_testing.md#5-datajpatest-database-bi-thay-va-transaction-che-loi) |
+| **Listener container** | Vòng lặp của Spring Kafka/AMQP: lấy message, gọi listener, commit | Mỗi `@KafkaListener` một container; `concurrency` vượt số partition thì consumer thừa ngồi không (lab B14) | [Messaging §4.1](springboot_messaging.md#41-container-lam-gi) |
+| **Liveness / readiness probe** | Kubernetes hỏi: có cần khởi động lại không / có nên gửi request không | Trỏ liveness vào health tổng thì một dịch vụ ngoài sập làm mọi pod bị khởi động lại (lab B18) | [Production §3](springboot_production.md#3-health-liveness-khac-readiness) |
+| **LoadBalancer (Spring Cloud)** | Chọn một instance cho mỗi request ngay trong client | Mặc định vòng tròn; instance đã dừng vẫn nhận request nếu danh sách chưa cập nhật (lab B21) | [Spring Cloud §4](spring_cloud.md#4-tim-service-va-can-bang-tai-phia-client) |
+| **lockAtMostFor / lockAtLeastFor** | Thời gian tối đa / tối thiểu ShedLock giữ khóa | `lockAtMostFor` ngắn hơn thời gian job thì hai instance chạy chồng (lab B15) | [Scheduling §5.1](springboot_scheduling.md#51-shedlock-lam-gi) |
 
 ## M
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Micrometer** | Facade metric/observation | API instrumentation trung lập backend mà Spring Boot dùng cho metric và observation. |
-| **Misfire policy** | Chính sách xử lý lịch bị lỡ | Quyết định scheduler làm gì khi trigger đáng lẽ chạy trong lúc ứng dụng dừng hoặc không đủ tài nguyên. |
-| **@MockitoBean** | Thay bean bằng Mockito mock trong test | Annotation Spring Framework ghi đè bean trong test context; là hướng thay thế hiện đại cho `@MockBean`. |
-| **MockMvc** | Test Spring MVC không mở socket | Gửi request giả lập qua `DispatcherServlet` và filter chain trong test context. |
-| **Mono** | Luồng reactive 0..1 phần tử | Publisher Reactor phát tối đa một value hoặc chỉ tín hiệu hoàn tất/lỗi. |
-| **Multi-datasource** | Nhiều nguồn dữ liệu | Ứng dụng cấu hình nhiều `DataSource`/repository/transaction manager cho database hoặc workload khác nhau. |
-| **Multi-level cache** | Cache nhiều tầng | Kết hợp local L1 tốc độ cao với distributed L2; cần đồng bộ invalidation và tránh mỗi tầng giữ TTL/serialization mâu thuẫn. |
-| **MultipleBagFetchException** | Lỗi fetch nhiều bag | Hibernate từ chối join-fetch đồng thời nhiều collection dạng bag vì tích Descartes không thể ghép phần tử đáng tin cậy. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **Management port** | `management.server.port`: cổng riêng cho actuator | Probe vẫn được trả lời khi thread Tomcat của ứng dụng đã hết | [Production §2](springboot_production.md#2-actuator-spring-boot-mo-san-nhung-gi) |
+| **Micrometer** | API đo lường trung lập; Spring Boot đo sẵn HTTP, JVM, pool | Tag `uri` theo mẫu URL nên 50 mã đơn vẫn 1 chuỗi (lab B18) | [Production §4.1](springboot_production.md#41-tag-theo-mau-url-khong-theo-gia-tri) |
+| **@MockitoBean** | Thay một bean trong context test bằng mock Mockito (Spring Framework 6.2+) | Mỗi tổ hợp mock khác nhau là một context mới; `@MockBean` đã bị gỡ ở Boot 4 (lab B17) | [Testing §3](springboot_testing.md#3-context-cache-vi-sao-bo-test-cham) |
+| **MockMvc** | Gọi `DispatcherServlet` trong bộ nhớ, không qua Tomcat | Chạy trên thread của test nên tham gia transaction của test và được rollback (lab B17) | [Testing §6](springboot_testing.md#6-transactional-trong-test-mockmvc-rollback-cong-that-thi-khong) |
 
 ## N
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **N+1 query problem** | Lỗi truy vấn 1 cộng N | Một query tải danh sách rồi phát sinh thêm một query cho từng phần tử, làm latency và tải database tăng mạnh. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **N+1** | Một truy vấn lấy danh sách cộng N truy vấn lấy quan hệ của từng phần tử | Lazy loading trong vòng lặp; sửa bằng `join fetch`, entity graph, batch fetch (lab J12) | [Data §10](springboot_data.md#10-hieu-nang-truy-van-jpa-n1-projection-truy-van-ong) |
+| **Native image** | Ứng dụng biên dịch trước thành file chạy được, không cần JVM (GraalVM) | Khởi động mili giây nhưng build lâu, không có JIT, reflection phải khai báo (lab J39) | [Production §8](springboot_production.md#8-khoi-ong-nhanh-hon-cds-aot-cache-native-image) |
 
 ## O
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **OAuth 2.0** | Khung ủy quyền | Protocol framework cấp access token để client truy cập resource theo scope; không phải format token cụ thể. |
-| **OAuth2 Resource Server** | Server bảo vệ tài nguyên | API xác minh access token dạng JWT hoặc opaque token rồi áp authorization. |
-| **Opaque token** | Token không tự mô tả | Chuỗi token cần introspection tại authorization server hoặc cache an toàn để biết claim và trạng thái active. |
-| **OpenAPI** | Đặc tả API HTTP | Mô tả endpoint, schema, parameter, response và security để sinh tài liệu/client hoặc kiểm tra contract. |
-| **Open projection** | Projection mở | Projection dùng SpEL/default computation; có thể buộc framework lấy nhiều dữ liệu hơn và khó tối ưu SQL. |
-| **Orchestration** | Saga có bộ điều phối | Coordinator ra lệnh cho từng bước, theo dõi state/timeout và kích hoạt compensation khi cần. |
-| **OSIV (Open Session in View)** | Mở persistence context tới web view | Giữ session qua tầng web để lazy load sau service; tiện nhưng dễ che N+1 và phát query ngoài transaction nghiệp vụ. |
-| **OTLP (OpenTelemetry Protocol)** | Giao thức xuất telemetry | Giao thức HTTP/gRPC để gửi trace, metric hoặc log tới OpenTelemetry Collector/backend. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **Open-in-view** | Giữ persistence context (và kết nối) mở suốt request web | Bật mặc định; 8 request chậm giữ 8 kết nối, tắt đi thì 0 (lab B13) | [Data §9](springboot_data.md#9-open-in-view-mac-inh-giu-ket-noi-suot-request) |
+| **OpenFeign** | Client HTTP khai báo bằng interface của Spring Cloud | Feature-complete từ 2022.0: chỉ sửa lỗi; chuyển sang HTTP Service Clients | [Spring Cloud §5](spring_cloud.md#5-http-client-openfeign-va-http-service-clients) |
+| **Outbox** | Ghi sự kiện vào bảng `outbox` cùng transaction với dữ liệu, poller gửi sau | Giao ít nhất một lần: poller lỗi sau khi gửi thì có 2 bản (lab B14) | [Messaging §7](springboot_messaging.md#7-outbox-ghi-su-kien-vao-database-truoc) |
 
 ## P
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Partitioning** | Chia một step thành nhiều phần | Manager tạo các `ExecutionContext` không giao nhau để nhiều worker step xử lý song song và theo dõi trạng thái từng phần. |
-| **Persistence context** | Ngữ cảnh quản lý entity | Theo dõi identity và thay đổi của entity; flush đồng bộ thay đổi xuống database trong transaction phù hợp. |
-| **Pinning** | Virtual thread bị ghim vào carrier | Một số vùng synchronized/native giữ virtual thread trên carrier khi blocking, làm giảm lợi ích concurrency. |
-| **Preflight request** | Request kiểm tra CORS | Request `OPTIONS` do trình duyệt gửi trước để hỏi server có cho phép method/header/origin dự kiến hay không. |
-| **ProblemDetail** | Mô hình lỗi HTTP chuẩn | Kiểu Spring biểu diễn RFC 9457 với `type`, `title`, `status`, `detail`, `instance` và extension fields. |
-| **Profile** | Nhóm cấu hình theo môi trường | Điều kiện kích hoạt bean/config cho môi trường hoặc use case; không nên dùng để giấu mọi biến thể nghiệp vụ. |
-| **Profile group** | Nhóm profile | Tên profile logic kích hoạt nhiều profile con cùng lúc. |
-| **Projection** | Hình chiếu dữ liệu | Chỉ lấy các field cần thiết vào interface/DTO thay vì luôn materialize toàn bộ entity. |
-| **Prometheus** | Hệ thống metric time-series | Scrape metric endpoint, lưu time series và đánh giá rule/alert; label cardinality phải được kiểm soát. |
-| **PropertySource** | Nguồn property | Nguồn key/value có thứ tự ưu tiên trong `Environment`, như file, system property, environment variable hoặc command line. |
-| **Publisher Confirm/Return** | Xác nhận publish RabbitMQ | Confirm cho biết broker nhận publish; return báo message mandatory không route được tới queue. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **@PreAuthorize** | Kiểm quyền bằng biểu thức trước khi chạy method | Bị bỏ qua khi thiếu `@EnableMethodSecurity` hoặc khi gọi qua `this` (lab B10) | [Security §7](spring_security.md#7-phan-quyen-theo-method-preauthorize) |
+| **@Primary / @Priority / @Fallback** | Cách phân định khi có nhiều bean cùng kiểu | Thứ tự từ Spring 6.2: `@Primary`, ứng viên duy nhất không `@Fallback`, tên tham số, rồi `@Priority`; tham số `smsNotifier` nhận bean `smsNotifier` dù bean kia có `@Priority` cao hơn, nhưng với hai ứng viên, bean `@Fallback` thua dù trùng tên (lab B8) | [Spring Core §5](spring_core.md#5-spring-chon-bean-nao-e-tiem) |
+| **ProblemDetail** | Body lỗi theo RFC 9457 (`type`, `title`, `status`, `detail`) | Bật `problemdetails` chỉ đổi format cho exception của Spring MVC, không cho exception của bạn (lab B9) | [Web §4](springboot_web.md#4-loi-tra-ve-cho-client) |
+| **Profile** | Nhóm cấu hình và bean bật theo môi trường | File profile trong jar thua file `application.properties` để cạnh jar (lab B7) | [Boot Core §6.2](springboot_core.md#62-profile) |
+| **Propagation** | Cách method `@Transactional` tham gia transaction đang có | `REQUIRES_NEW` cần kết nối thứ hai: pool 2 với hai luồng thì treo tới hết timeout (lab B11) | [Data §5](springboot_data.md#5-propagation-va-cai-gia-cua-requires_new) |
+| **Prototype scope** | Mỗi lần xin là một bean mới | Tiêm vào singleton thì chỉ tạo một lần; scoped proxy tạo mới cho mỗi lời gọi method (lab B5) | [Spring Core §6](spring_core.md#6-scope-singleton-prototype-va-cai-bay-o-giua) |
+| **Proxy** | Object đứng trước bean thật, chặn lời gọi để thêm hành vi | Lời gọi qua `this` không đi qua proxy | [Spring AOP §2](spring_aop.md#2-hai-loai-proxy-va-loai-nao-uoc-chon) |
 
 ## Q
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Quartz** | Scheduler có trạng thái | Thư viện lập lịch hỗ trợ job/trigger động, calendar, misfire và JDBC job store cho môi trường cluster. |
-| **Querydsl** | DSL truy vấn có kiểu | Thư viện tạo query type-safe bằng metamodel sinh từ entity, hữu ích cho điều kiện động phức tạp. |
-| **Quorum queue** | Queue nhân bản theo quorum | Loại RabbitMQ queue dùng Raft để replicate và failover, đổi lại tốn tài nguyên hơn classic queue. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **Quartz** | Scheduler lưu Job và Trigger, có thể trong database | Spring Boot mặc định lưu trong bộ nhớ: khởi động lại là mất lịch; `misfireThreshold` 60 giây | [Scheduling §6](springboot_scheduling.md#6-quartz-lich-uoc-luu-lai) |
 
 ## R
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **R2DBC** | Kết nối database reactive | SPI truy cập relational database theo mô hình non-blocking; không phải JPA reactive. |
-| **R2dbcEntityTemplate** | Template dữ liệu R2DBC | API Spring Data R2DBC cho query/update mapping có kiểu khi repository method không đủ linh hoạt. |
-| **RabbitTemplate / @RabbitListener** | API gửi/nhận RabbitMQ | `RabbitTemplate` publish message; `@RabbitListener` tạo consumer container nhận từ queue. |
-| **Rate limiting** | Giới hạn tốc độ | Hạn chế request theo user/client/key và khoảng thời gian để bảo vệ capacity và fairness. |
-| **Reactive programming** | Lập trình luồng bất đồng bộ | Mô hình xử lý signal/data stream không blocking, có composition và backpressure. |
-| **Reactive transaction** | Giao dịch theo Reactor context | Transaction gắn với subscription/context thay vì `ThreadLocal`; publisher phải nằm trong cùng reactive chain. |
-| **Readiness probe** | Kiểm tra sẵn sàng nhận traffic | Tín hiệu cho orchestrator biết instance có nên nằm trong load balancer hay tạm thời bị loại. |
-| **Read/write split** | Tách luồng đọc và ghi | Gửi write tới primary và một phần read tới replica; phải chấp nhận replication lag và read-after-write inconsistency. |
-| **RED method** | Phương pháp quan sát request | Theo dõi Rate, Errors và Duration cho request-driven service để phát hiện tải, lỗi và latency. |
-| **@RefreshScope** | Scope tái tạo bean khi refresh | Cơ chế Spring Cloud cho phép một số bean nhận config mới; không tương thích mọi kiểu bean/AOT và không tự bảo đảm consistency. |
-| **Relaxed binding** | Bind tên linh hoạt | Cho phép nhiều cách viết property như kebab-case, camelCase và environment variable ánh xạ về cùng field. |
-| **Replica lag** | Độ trễ bản sao database | Khoảng thời gian/LSN replica chậm hơn primary, khiến read replica có thể chưa thấy write vừa commit. |
-| **Repository** | Abstraction truy cập dữ liệu | Interface Spring Data cung cấp CRUD/query composition và được framework tạo implementation khi chạy. |
-| **REST** | Phong cách kiến trúc tài nguyên HTTP | Thiết kế API quanh resource, representation, stateless interaction và semantics chuẩn của HTTP. |
-| **RestClient** | HTTP client đồng bộ | Fluent synchronous client của Spring Framework dành cho luồng imperative. |
-| **RFC 9457** | Chuẩn Problem Details | Chuẩn mô tả response lỗi HTTP có cấu trúc thống nhất cho client và server. |
-| **Routing DataSource** | DataSource định tuyến | Chọn datasource tại runtime theo context read/write/tenant; quyết định route phải xảy ra trước khi lấy connection/transaction. |
-| **Runtime hints / reachability metadata** | Metadata cho native image | Khai báo reflection, resource, proxy và serialization mà static analysis không tự suy ra. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **RANDOM_PORT** | `@SpringBootTest` khởi động Tomcat thật trên cổng ngẫu nhiên | Request chạy trên thread của Tomcat, transaction của test không rollback được dữ liệu (lab B17) | [Testing §6](springboot_testing.md#6-transactional-trong-test-mockmvc-rollback-cong-that-thi-khong) |
+| **Readiness state** | Ứng dụng có đang nhận traffic không (`ACCEPTING_TRAFFIC`/`REFUSING_TRAFFIC`) | Readiness thất bại thì Kubernetes gỡ pod khỏi load balancer, không giết pod | [Production §3](springboot_production.md#3-health-liveness-khac-readiness) |
+| **@RefreshScope** | Bean được tạo lại sau `/actuator/refresh` | Chỉ bean này (và `@ConfigurationProperties` JavaBean) thấy giá trị mới; `@Value` trong singleton giữ giá trị cũ (lab B21) | [Spring Cloud §3](spring_cloud.md#3-cau-hinh-luc-chay-refresh-khong-toi-moi-bean) |
+| **Relaxed binding** | Một property khớp nhiều cách viết: `max-attempts`, `MAX_ATTEMPTS`... | Biến môi trường `LAB_RETRY_MAXATTEMPTS` và `LAB_RETRY_MAX_ATTEMPTS` đều gán được (lab B7) | [Boot Core §6.3](springboot_core.md#63-bien-moi-truong-va-relaxed-binding) |
+| **Release train** | BOM gom các module Spring Cloud đã kiểm cùng nhau | Boot 4.2.x đi với 2026.0.x; lệch thì ứng dụng không khởi động | [Spring Cloud §2](spring_cloud.md#2-release-train-phai-khop-spring-boot) |
+| **ResourcelessJobRepository** | Kho metadata Batch trong bộ nhớ, chỉ giữ một lần chạy | Tài liệu Batch: không dùng khi cần restart; lab B16 ghi trùng 50 dòng sau restart | [Scheduling §7.3](springboot_scheduling.md#73-restart-sau-loi-jdbc-va-trong-bo-nho) |
+| **Rollback rule** | Exception nào làm transaction rollback | Mặc định chỉ unchecked exception và `Error`; exception checked vẫn commit (lab B11) | [Data §4](springboot_data.md#4-quy-tac-rollback) |
 
 ## S
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Saga** | Giao dịch phân tán bằng chuỗi bước | Mỗi service commit local transaction và dùng compensation khi bước sau lỗi thay vì một ACID transaction xuyên service. |
-| **SBOM (Software Bill of Materials)** | Danh mục thành phần phần mềm | Liệt kê dependency/component và version trong artifact/image để quản trị lỗ hổng và chuỗi cung ứng. |
-| **Scheduler** | Bộ kích hoạt công việc theo thời gian | Thành phần quyết định khi nào gọi tác vụ; không đồng nghĩa với engine xử lý Batch hoặc workflow bền vững. |
-| **Schema evolution** | Tiến hóa schema message | Thay đổi cấu trúc event theo compatibility rule và version để producer/consumer có thể deploy độc lập. |
-| **Schema migration** | Di trú schema database | Thay đổi database theo version có lịch sử, thứ tự và quy trình deploy/rollback được kiểm soát. |
-| **Server-Sent Events (SSE)** | Luồng sự kiện một chiều qua HTTP | Server giữ kết nối HTTP và liên tục đẩy text event xuống browser/client; client không gửi message ngược trên cùng stream. |
-| **Service connection** | Kết nối dịch vụ cho test/dev | Spring Boot lấy connection detail từ container hoặc development service và tự cấu hình client/DataSource tương ứng. |
-| **Servlet stack** | Ngăn xếp web Servlet | Mô hình request-per-thread/blocking phổ biến của Spring MVC trên Servlet container. |
-| **ShedLock** | Khóa cho scheduled task | Thư viện phối hợp qua shared storage để chỉ một node thực hiện một lượt; node không lấy được khóa thường bỏ qua lượt đó. |
-| **SLO (Service Level Objective)** | Mục tiêu mức dịch vụ | Mục tiêu đo được cho availability/latency/correctness trong một time window, làm cơ sở alert và error budget. |
-| **SmartLifecycle** | Lifecycle có phase | Contract cho component cần auto-start/stop theo thứ tự phase khi context khởi động hoặc đóng. |
-| **Smoke test** | Kiểm thử khói | Bộ test nhỏ xác nhận đường đi quan trọng nhất hoạt động sau build/deploy trước khi chạy kiểm tra sâu hơn. |
-| **Span** | Một đoạn công việc trong trace | Ghi thời gian, status, attribute và quan hệ cha-con của một operation trong distributed trace. |
-| **Specification** | Đặc tả điều kiện truy vấn | Spring Data JPA abstraction đóng gói predicate Criteria để tái sử dụng và kết hợp query động. |
-| **SPI (Service Provider Interface)** | Giao diện mở rộng framework | Contract và cơ chế đăng ký để thư viện cung cấp implementation mà framework phát hiện khi chạy. |
-| **SpringApplication** | Bộ khởi động Spring Boot | Chuẩn bị environment, tạo context, chạy lifecycle event và runner cho ứng dụng Boot. |
-| **Spring Boot starter** | Gói dependency theo mục đích | Dependency descriptor gom các thư viện tương thích cho một capability như web, data hoặc security. |
-| **Spring MVC** | Web framework Servlet | Framework web blocking dựa trên Servlet API, `DispatcherServlet`, controller và message converter. |
-| **Step** | Một giai đoạn của Batch job | Đơn vị xử lý tuần tự hoặc song song, thường là chunk-oriented step hoặc tasklet step. |
-| **StepExecution** | Một lần thử chạy step | Metadata trạng thái, read/write/filter/skip count và context của một step trong một `JobExecution`. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **Saga** | Chuỗi transaction cục bộ qua nhiều service, mỗi bước có hành động bù | Mỗi bước là một bài toán dual write: cần outbox và consumer idempotent | [Messaging §9](springboot_messaging.md#9-saga-mot-nghiep-vu-trai-qua-nhieu-service) |
+| **Scheduler (`TaskScheduler`)** | Bộ lập lịch chạy các method `@Scheduled` | Mặc định 1 thread: một job chậm làm trễ mọi job khác (lab B15) | [Scheduling §2.1](springboot_scheduling.md#21-spring-boot-tao-gi) |
+| **SecurityContext** | Nơi giữ người dùng đã xác thực, mặc định trong `ThreadLocal` | Không tự sang thread khác: `@Async` hay executor thấy `null` (lab B10) | [Security §8](spring_security.md#8-securitycontext-khong-tu-i-sang-thread-khac) |
+| **Self-invocation** | Method gọi method khác của cùng bean qua `this` | Bỏ qua proxy: `@Transactional`, `@Async`, `@Cacheable`, `@PreAuthorize` đều không chạy (lab B3) | [Spring AOP §4](spring_aop.md#4-self-invocation-loi-hay-gap-nhat) |
+| **@ServiceConnection** | Spring Boot lấy URL, user, mật khẩu thẳng từ container Testcontainers | Thay cho `@DynamicPropertySource`; có từ Boot 3.1 | [Testing §7](springboot_testing.md#7-h2-hay-database-that-testcontainers) |
+| **ShedLock** | Khóa dùng chung để chỉ một instance chạy job mỗi lần | Instance không lấy được khóa bỏ qua lần đó, không chạy bù (lab B15) | [Scheduling §5.1](springboot_scheduling.md#51-shedlock-lam-gi) |
+| **show-values (env)** | Thuộc tính quyết định `/actuator/env` có hiện giá trị không | Mặc định `never` từ Boot 3.0: mọi giá trị bị che, kể cả giá trị thường (lab B18) | [Production §2](springboot_production.md#2-actuator-spring-boot-mo-san-nhung-gi) |
+| **Shutdown phase timeout** | `spring.lifecycle.timeout-per-shutdown-phase`: thời gian chờ tối đa của mỗi pha khi tắt | Mặc định 30 giây; hết thì request và job đang chạy bị ngắt (lab B15, B19) | [Production §6](springboot_production.md#6-graceful-shutdown-deploy-khong-mat-request) |
+| **SimpleAsyncTaskScheduler** | Scheduler Spring Boot dùng khi bật virtual thread | `fixedRate`/cron giao mỗi lần cho thread mới mà không chờ lần trước; `fixedDelay` chung một thread (lab B15) | [Scheduling §2.2](springboot_scheduling.md#22-mot-job-cham-lam-tre-moi-job-khac) |
+| **Singleton scope** | Một bean cho cả container; mặc định | Không phải singleton của JVM: mỗi context một bản | [Spring Core §6](spring_core.md#6-scope-singleton-prototype-va-cai-bay-o-giua) |
+| **Slice test** | Test chỉ dựng một tầng: `@WebMvcTest`, `@DataJpaTest`... | Phụ thuộc ngoài tầng phải mock: thiếu thì `NoSuchBeanDefinitionException` (lab B17) | [Testing §4](springboot_testing.md#4-slice-chi-dung-mot-tang) |
+| **SmartLifecycle** | Bean có pha start/stop theo thứ tự `phase` cùng container | Executor và scheduler dùng pha stop để chờ task đang chạy khi tắt (Spring 6.1+) | [Scheduling §4](springboot_scheduling.md#4-tat-ung-dung-khi-job-ang-chay) |
+| **Starter** | Dependency gom các thư viện và auto-configuration cho một công nghệ | Boot 4 đổi tên nhiều starter (`spring-boot-starter-webmvc`...) | [Boot Core §3](springboot_core.md#3-starter-va-tu-viet-auto-configuration) |
 
 ## T
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Tasklet** | Tác vụ một bước của Spring Batch | Mô hình step thực hiện một đơn vị công việc như gọi procedure, xóa file hoặc chạy script thay vì read–process–write item. |
-| **Testcontainers** | Thư viện chạy dependency bằng container | Khởi động database/broker thật trong container cho integration test với lifecycle và isolation có kiểm soát. |
-| **TestContext** | Hạ tầng context của Spring Test | Quản lý việc nạp, cache, inject dependency và listener cho test sử dụng Spring context. |
-| **Test double** | Đối tượng thay thế khi test | Tên chung cho dummy, fake, stub, spy và mock dùng để thay dependency thật theo mục tiêu test. |
-| **Test fidelity** | Mức giống production của test | Mức environment/dependency/behavior trong test phản ánh hệ thống thực tế; fidelity cao thường tốn thời gian hơn. |
-| **Test pyramid** | Kim tự tháp kiểm thử | Phân bổ nhiều test nhỏ nhanh ở đáy và ít test tích hợp/E2E đắt hơn ở trên. |
-| **Test slice** | Lát cắt kiểm thử | Chỉ nạp bean/auto-configuration của một tầng như MVC hoặc JPA để test nhanh và cô lập hơn full context. |
-| **Token bucket** | Thuật toán xô token | Mỗi request tiêu một token; token được nạp lại theo tốc độ định trước để cho phép burst nhỏ nhưng giới hạn tải dài hạn. |
-| **Transaction** | Giao dịch | Ranh giới atomicity/consistency cho thao tác dữ liệu; proxy Spring quản lý theo propagation và rollback rule. |
-| **@TransactionalEventListener** | Listener gắn với transaction phase | Chạy listener theo phase như AFTER_COMMIT; không tự biến việc gọi API/message broker thành delivery bền vững. |
-| **TransactionalOperator** | Toán tử transaction reactive | Bao một reactive chain trong transaction R2DBC mà không dựa vào thread-bound transaction. |
-| **Transactional outbox** | Outbox giao dịch | Ghi dữ liệu nghiệp vụ và event vào cùng database transaction rồi relay/CDC phát event ra broker. |
-| **Trigger** | Điều kiện kích hoạt scheduler | Mô tả thời điểm hoặc lịch làm một job được fire; trong Quartz, trigger tách biệt khỏi định nghĩa `JobDetail`. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **Testcontainers** | Thư viện chạy database, broker thật trong Docker cho test | Chạy trong container trên Docker Desktop cần `TESTCONTAINERS_HOST_OVERRIDE`; SQL Server trả lời khác H2 (lab B17) | [Testing §7](springboot_testing.md#7-h2-hay-database-that-testcontainers) |
+| **Thread pool (Tomcat)** | Thread xử lý request của Tomcat | Mặc định 200; bật virtual thread thì `threads.max` bị bỏ qua (lab B9) | [Web §2](springboot_web.md#2-thread-pool-cua-tomcat-bao-nhieu-request-chay-cung-luc) |
+| **Tracing sampling** | Tỉ lệ request được ghi trace | Spring Boot mặc định 10% (lab J44 đo cùng tỉ lệ) | [Production §5](springboot_production.md#5-tracing-theo-mot-request-qua-nhieu-service) |
+| **@Transactional** | Proxy mở, commit, rollback transaction quanh method | Không có tác dụng qua `this`, trên method `final`; exception bị bắt ở tầng trên vẫn làm rollback cả transaction (lab B3, B11) | [Data §3](springboot_data.md#3-transactional-lam-gi) |
+| **@TransactionalEventListener** | Listener chạy theo pha của transaction (mặc định sau commit) | Không chạy khi transaction rollback (lab B11) | [Data §7](springboot_data.md#7-su-kien-sau-commit-transactionaleventlistener) |
+
+## U
+
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **UnexpectedRollbackException** | Commit thất bại vì transaction đã bị đánh dấu chỉ được rollback | Method con lỗi, method cha bắt rồi chạy tiếp: mất cả dữ liệu của method cha (lab B11) | [Data §4](springboot_data.md#4-quy-tac-rollback) |
 
 ## V
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **Validation** | Kiểm tra dữ liệu | Xác nhận input/config thỏa constraint trước khi đi sâu vào xử lý nghiệp vụ. |
-| **Vault** | Kho bí mật | Hệ thống quản lý secret tập trung, có policy, audit và khả năng cấp credential động. |
-| **Virtual thread** | Luồng ảo | Thread nhẹ do JVM quản lý, giúp code blocking đạt concurrency cao hơn nhưng không làm I/O trở thành non-blocking. |
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **@Validated** | Bật kiểm tra ràng buộc cho tham số method qua proxy | Đặt lên controller thì tham số sai trả 500 thay vì 400 (lab B9) | [Web §5](springboot_web.md#5-validation-400-hay-500) |
+| **@Value** | Tiêm một property vào field hoặc tham số | Gán một lần lúc tạo bean; không đổi sau refresh nếu bean là singleton (lab B21) | [Boot Core §4.2](springboot_core.md#42-value-hay-configurationproperties) |
+| **Virtual thread (Spring Boot)** | `spring.threads.virtual.enabled=true`: Tomcat, `@Async`, scheduler chạy trên virtual thread | Chỗ nghẽn dời sang pool database; `max-size` và `threads.max` không còn tác dụng; job `@Scheduled` `fixedRate` chạy chồng chính nó (lab B9, B15) | [Web §2](springboot_web.md#2-thread-pool-cua-tomcat-bao-nhieu-request-chay-cung-luc) |
 
 ## W
 
-| Thuật ngữ | Nghĩa tiếng Việt | Giải thích ngắn |
-|-----------|------------------|-----------------|
-| **WebClient** | HTTP client reactive | Client non-blocking của Spring WebFlux, trả `Mono`/`Flux` và vẫn có thể dùng trong ứng dụng Spring MVC. |
-| **WebFlux** | Web framework reactive | Framework web non-blocking của Spring dựa trên Reactive Streams, hỗ trợ annotated và functional endpoint. |
-| **WebTestClient** | Client kiểm thử WebFlux/MVC | Fluent test client có thể bind trực tiếp application context hoặc gọi live server qua HTTP. |
-| **WireMock** | HTTP stub server | Server giả lập HTTP để kiểm soát response, verify request và mô phỏng lỗi/latency của downstream. |
-
----
-
-> Glossary được dùng chung cho toàn bộ nhóm tài liệu Spring Boot và sẽ tiếp tục được mở rộng khi xuất hiện thuật ngữ mới.
+| Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
+|---|---|---|---|
+| **WebFlux** | Ngăn xếp web reactive, không chặn thread | Không nhanh hơn MVC khi code vẫn gọi API chặn; virtual thread thường là lựa chọn đơn giản hơn | [Web §7](springboot_web.md#7-spring-mvc-hay-webflux) |
+| **@WebMvcTest** | Slice test chỉ dựng tầng Spring MVC và `MockMvc` | 127 bean so với 234 của context đầy đủ; không có repository, không có `DataSource` (lab B17) | [Testing §4](springboot_testing.md#4-slice-chi-dung-mot-tang) |

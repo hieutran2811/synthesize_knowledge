@@ -1,565 +1,347 @@
 ---
 title: "SQL Server High Availability & Disaster Recovery"
 topic: sqlserver
-level: mixed
-review_status: needs_review
-content_updated: 2026-07-30
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-24
 last_verified: null
-version_scope: "SQL Server 2022 (16"
-source_count: 0
+version_scope: "SQL Server 2022 (16.x) self-managed; Always On trên Windows (WSFC) và Linux (Pacemaker, CLUSTER_TYPE EXTERNAL/NONE); chưa có lab Availability Group: các con số RTO là kinh nghiệm, không phải số đo"
+source_count: 3
 ---
+
 # SQL Server High Availability & Disaster Recovery
 
-> Mục tiêu phiên bản: **SQL Server 2022 (16.x)** và **SQL Server 2025 (17.x)**. Contained AG là tính năng của 2022; Always On trên Linux dùng Pacemaker thay cho WSFC.
->
-> Tra cứu nhanh: [SQL Server Glossary](../glossary.md). Nên đọc trước: [Backup & Recovery](backup_recovery.md), [Architecture](../fundamentals/architecture.md) mục 7. Đọc tiếp: [Security](security.md).
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Backup](backup_recovery.md), [Architecture §7](../fundamentals/architecture.md#7-transaction-log-trai-tim-cua-durability) · Học tiếp: [Security](security.md).
 
----
+**Bài này dành cho ai:** người thiết kế hoặc vận hành hệ thống cần chạy tiếp khi mất máy, mất site.
+
+**Học xong bạn làm được:**
+
+1. Phân biệt HA và DR, và chọn công nghệ từ RPO/RTO cùng ngân sách.
+2. Đọc hai hàng đợi của Availability Group và biết mỗi cái ảnh hưởng tới RPO hay RTO.
+3. Chuẩn bị đủ những thứ AG không tự sao chép, để failover không thành sự cố thứ hai.
+
+Bài chịu trách nhiệm I09 và một phần I11 trong [ma trận roadmap](../roadmap.md). Nguồn chính: [Always On availability groups overview](https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/overview-of-always-on-availability-groups-sql-server?view=sql-server-ver16). Bài **chưa có lab** dựng Availability Group; mọi con số thời gian failover là kinh nghiệm thường gặp, phải đo trên hệ của bạn.
 
 ## 1. HA và DR trả lời hai câu hỏi khác nhau
 
 | | HA (High Availability) | DR (Disaster Recovery) |
 |---|---|---|
-| Bảo vệ khỏi | Mất một node, patch, lỗi phần cứng đơn lẻ | Mất cả datacenter/region, ransomware, thảm họa |
-| Phạm vi | Trong một site, độ trễ mạng thấp | Site khác, độ trễ cao hơn |
-| Mục tiêu | RTO giây, RPO 0 | RTO phút–giờ, RPO giây–phút |
-| Cơ chế điển hình | Always On sync, FCI | Always On async, log shipping, backup ở ngoài site |
-| Tự động failover | Có | Thường không (quyết định của người) |
+| Bảo vệ khỏi | Mất một máy, vá lỗi, hỏng phần cứng đơn lẻ | Mất cả datacenter, ransomware, thảm họa |
+| Phạm vi | Một site, mạng độ trễ thấp | Site khác, độ trễ cao hơn |
+| Mục tiêu điển hình | RPO 0, RTO giây | RPO giây tới phút, RTO phút tới giờ |
+| Cơ chế | AG đồng bộ, FCI | AG bất đồng bộ, log shipping, backup ngoài site |
 
-Một điều phải nói rõ ngay: **replication đồng bộ không phải backup**. Mọi thứ Always On bảo vệ đều là "mất hạ tầng". Một câu `DELETE` sai được replicate sang secondary trong vài mili giây. Vì vậy [backup_recovery.md](backup_recovery.md) và tài liệu này là hai lớp bảo vệ khác nhau, đều bắt buộc.
+**Sao chép đồng bộ không phải backup.** Một câu `DELETE` sai được sao sang secondary trong vài mili giây. [Backup](backup_recovery.md) và bài này là hai lớp bảo vệ khác nhau, cần cả hai.
 
-Ba câu hỏi cần trả lời **trước** khi chọn công nghệ:
+Ba câu hỏi phải trả lời **trước** khi chọn công nghệ:
 
-1. RPO và RTO thật là bao nhiêu — do nghiệp vụ quyết định, có con số?
-2. Ngân sách cho phép mấy bản sao dữ liệu, và edition nào (Standard vs Enterprise)?
-3. Có yêu cầu đọc trên secondary (báo cáo, backup offload) không?
-
----
+1. RPO và RTO thật là bao nhiêu, do nghiệp vụ đưa ra bằng con số?
+2. Ngân sách cho mấy bản sao dữ liệu, edition nào (Standard hay Enterprise)?
+3. Có cần đọc trên secondary (báo cáo, chạy backup) không?
 
 ## 2. Always On Availability Groups
 
-### 2.1 Kiến trúc
+<span id="21-kien-truc"></span>
 
-```text
-Availability Group "AG_SALES"  (cluster: WSFC trên Windows, Pacemaker trên Linux)
-
-  SQL1 (PRIMARY)        ── synchronous ──► SQL2 (SECONDARY, auto-failover, readable)
-   │                                        cùng datacenter, RPO = 0
-   └──────────────────── asynchronous ────► SQL3 (SECONDARY, DR site, manual failover)
-                                            RPO = giây
-
-  AG Listener "sales-listener" (virtual name + IP)
-     ├── ApplicationIntent=ReadWrite  → PRIMARY
-     └── ApplicationIntent=ReadOnly   → theo read-only routing list
-```
-
-Điểm cần hiểu về cách dữ liệu chảy:
+### 2.1 Dữ liệu chảy thế nào
 
 ```text
 Primary: transaction ghi log record
-   → gửi log block sang secondary (log transport)
-   → secondary "harden" log (ghi log xuống disk)  → gửi ack về primary
-   → SYNCHRONOUS: primary chỉ COMMIT sau khi nhận ack  ⇒ RPO = 0
-     ASYNCHRONOUS: primary COMMIT ngay, không chờ      ⇒ RPO > 0
-   → secondary redo log vào data file (redo thread) — bước này ĐỘC LẬP với commit
+  → gửi khối log sang secondary
+  → secondary ghi log xuống đĩa ("harden") → báo lại primary
+  → ĐỒNG BỘ: primary chỉ trả "OK" commit sau khi nhận báo lại   ⇒ RPO = 0
+    BẤT ĐỒNG BỘ: primary trả "OK" ngay, không chờ                ⇒ RPO > 0
+  → secondary "redo" log vào data file (luồng redo) – ĐỘC LẬP với commit
 ```
 
-Hệ quả rất quan trọng và hay bị hiểu sai: ở chế độ synchronous, **"đồng bộ" nghĩa là log đã bền trên secondary, không phải dữ liệu đã hiện ra trên secondary**. Redo có thể tụt hậu, nên một readable secondary vẫn có thể trả về dữ liệu cũ hơn primary vài giây. Không mất dữ liệu, nhưng không real-time.
+**Dễ nhầm:** ở chế độ đồng bộ, "đồng bộ" nghĩa là **log đã bền trên secondary**, không phải dữ liệu đã hiện ra trên secondary. Redo có thể chậm hơn, nên secondary đọc được vẫn trả dữ liệu cũ hơn primary. Không mất dữ liệu, nhưng không tức thời.
+
+**Phép tính bằng tay về độ trễ ghi:** mỗi commit đồng bộ thêm một lượt khứ hồi mạng cộng thời gian secondary ghi log. Cùng datacenter (khoảng 0,5 ms) thì gần như không thấy. Hai site cách 1.000 km (khoảng 10–20 ms khứ hồi) thì một ứng dụng commit tuần tự tối đa khoảng 50–100 commit mỗi giây cho mỗi luồng. Vì vậy replica ở site xa thường để bất đồng bộ.
 
 ### 2.2 Tạo AG
 
 ```sql
--- Điều kiện: cluster đã sẵn, AlwaysOn đã bật trên từng instance,
--- database ở FULL recovery model và đã có full backup
-
+-- Điều kiện: cluster sẵn sàng, Always On bật trên từng instance, database ở FULL và đã có full backup
 CREATE AVAILABILITY GROUP [AG_SALES]
-WITH (
-    AUTOMATED_BACKUP_PREFERENCE = SECONDARY,
-    FAILURE_CONDITION_LEVEL     = 3,      -- 1..5, càng cao càng dễ failover
-    HEALTH_CHECK_TIMEOUT        = 30000,
-    DB_FAILOVER                 = ON,     -- failover khi một database mất khả năng, không chỉ khi instance chết
-    DTC_SUPPORT                 = NONE,
-    REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT = 1,
-    CLUSTER_TYPE                = WSFC    -- EXTERNAL cho Pacemaker/Linux, NONE cho read-scale AG
-)
-FOR DATABASE [SalesDB], [InventoryDB]
+WITH (AUTOMATED_BACKUP_PREFERENCE = SECONDARY, DB_FAILOVER = ON,
+      REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT = 1, CLUSTER_TYPE = WSFC)   -- EXTERNAL cho Pacemaker, NONE cho read-scale
+FOR DATABASE [SalesDB]
 REPLICA ON
-    N'SQL1' WITH (
-        ENDPOINT_URL         = N'TCP://sql1.corp.local:5022',
-        AVAILABILITY_MODE    = SYNCHRONOUS_COMMIT,
-        FAILOVER_MODE        = AUTOMATIC,
-        SEEDING_MODE         = AUTOMATIC,
-        BACKUP_PRIORITY      = 30,
-        SECONDARY_ROLE (ALLOW_CONNECTIONS = READ_ONLY,
-                        READ_ONLY_ROUTING_URL = N'TCP://sql1.corp.local:1433'),
-        PRIMARY_ROLE   (ALLOW_CONNECTIONS = READ_WRITE,
-                        READ_ONLY_ROUTING_LIST = (N'SQL2', N'SQL3'))
-    ),
-    N'SQL2' WITH (
-        ENDPOINT_URL         = N'TCP://sql2.corp.local:5022',
-        AVAILABILITY_MODE    = SYNCHRONOUS_COMMIT,
-        FAILOVER_MODE        = AUTOMATIC,
-        SEEDING_MODE         = AUTOMATIC,
-        BACKUP_PRIORITY      = 50,
-        SECONDARY_ROLE (ALLOW_CONNECTIONS = READ_ONLY,
-                        READ_ONLY_ROUTING_URL = N'TCP://sql2.corp.local:1433'),
-        PRIMARY_ROLE   (ALLOW_CONNECTIONS = READ_WRITE,
-                        READ_ONLY_ROUTING_LIST = (N'SQL1', N'SQL3'))
-    ),
-    N'SQL3' WITH (
-        ENDPOINT_URL         = N'TCP://sql3-dr.corp.local:5022',
-        AVAILABILITY_MODE    = ASYNCHRONOUS_COMMIT,
-        FAILOVER_MODE        = MANUAL,
-        SEEDING_MODE         = AUTOMATIC,
-        BACKUP_PRIORITY      = 10,
-        SECONDARY_ROLE (ALLOW_CONNECTIONS = READ_ONLY,
-                        READ_ONLY_ROUTING_URL = N'TCP://sql3-dr.corp.local:1433')
-    );
-
--- Listener
-ALTER AVAILABILITY GROUP [AG_SALES]
-ADD LISTENER N'sales-listener' (
-    WITH IP ((N'10.10.1.50', N'255.255.255.0')), PORT = 1433
-);
-
--- Trên từng secondary
-ALTER AVAILABILITY GROUP [AG_SALES] JOIN WITH (CLUSTER_TYPE = WSFC);
-ALTER AVAILABILITY GROUP [AG_SALES] GRANT CREATE ANY DATABASE;   -- cho automatic seeding
+  N'SQL1' WITH (ENDPOINT_URL = N'TCP://sql1.corp.local:5022', AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
+                FAILOVER_MODE = AUTOMATIC, SEEDING_MODE = AUTOMATIC, SECONDARY_ROLE (ALLOW_CONNECTIONS = READ_ONLY)),
+  N'SQL2' WITH (ENDPOINT_URL = N'TCP://sql2.corp.local:5022', AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
+                FAILOVER_MODE = AUTOMATIC, SEEDING_MODE = AUTOMATIC, SECONDARY_ROLE (ALLOW_CONNECTIONS = READ_ONLY)),
+  N'SQL3' WITH (ENDPOINT_URL = N'TCP://sql3-dr.corp.local:5022', AVAILABILITY_MODE = ASYNCHRONOUS_COMMIT,
+                FAILOVER_MODE = MANUAL, SEEDING_MODE = AUTOMATIC, SECONDARY_ROLE (ALLOW_CONNECTIONS = READ_ONLY));
+ALTER AVAILABILITY GROUP [AG_SALES] ADD LISTENER N'sales-listener' (WITH IP ((N'10.10.1.50', N'255.255.255.0')), PORT = 1433);
 ```
-
-Ba tham số đáng dừng lại:
 
 | Tham số | Ý nghĩa thực tế |
 |---|---|
-| `REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT` | Số secondary sync phải ack trước khi commit. `1` bảo vệ tốt hơn `0`, nhưng nếu secondary đó chết thì **primary dừng nhận write** cho đến khi có secondary sync khác. Đây là đánh đổi availability vs durability rất thật. |
-| `SEEDING_MODE = AUTOMATIC` | Engine tự stream database sang secondary, không cần backup/restore thủ công. Rất tiện, nhưng dùng băng thông và không nén (mặc định tùy version) — cân nhắc với database nhiều TB qua WAN. |
-| `DB_FAILOVER = ON` | Failover khi một database trong AG mất khả năng (ví dụ hết chỗ, file offline), không chỉ khi cả instance chết. Nên bật. |
+| `REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT = 1` | Mỗi commit phải có ít nhất 1 secondary đồng bộ xác nhận. Secondary đó chết thì **primary ngừng nhận ghi** cho tới khi có secondary đồng bộ khác: đổi availability lấy độ bền |
+| `SEEDING_MODE = AUTOMATIC` | Engine tự truyền database sang secondary, không cần backup/restore tay; tốn băng thông, chậm với database nhiều TB qua WAN |
+| `DB_FAILOVER = ON` | Failover khi một database mất khả năng hoạt động, không chỉ khi cả instance chết |
 
-### 2.3 Giám sát AG
+<span id="23-giam-sat-ag"></span>
 
-```sql
--- Trạng thái tổng quan
-SELECT
-    ag.name                                AS AgName,
-    ar.replica_server_name,
-    ars.role_desc, ars.operational_state_desc,
-    ars.connected_state_desc, ars.synchronization_health_desc,
-    ar.availability_mode_desc, ar.failover_mode_desc,
-    drs.database_name, drs.synchronization_state_desc,
-    drs.is_commit_participant,
-    drs.log_send_queue_size / 1024.0        AS LogSendQueueMB,   -- chưa gửi → ảnh hưởng RPO
-    drs.log_send_rate / 1024.0              AS LogSendRateMBps,
-    drs.redo_queue_size / 1024.0            AS RedoQueueMB,      -- chưa apply → ảnh hưởng RTO & độ mới khi đọc
-    drs.redo_rate / 1024.0                  AS RedoRateMBps,
-    drs.last_commit_time,
-    drs.secondary_lag_seconds                                     -- 2016+
-FROM sys.availability_groups ag
-JOIN sys.availability_replicas ar                 ON ag.group_id = ar.group_id
-JOIN sys.dm_hadr_availability_replica_states ars  ON ar.replica_id = ars.replica_id
-JOIN sys.dm_hadr_database_replica_states drs      ON ar.replica_id = drs.replica_id
-ORDER BY ag.name, ars.role_desc DESC, ar.replica_server_name;
-```
-
-Hai hàng đợi, hai ý nghĩa khác nhau — đây là điều cần nhớ khi đọc dashboard:
-
-| Chỉ số | Đo cái gì | Ảnh hưởng |
-|---|---|---|
-| `log_send_queue_size` | Log đã sinh ở primary nhưng chưa gửi/chưa ack ở secondary | **RPO**: mất bao nhiêu nếu primary chết ngay lúc này |
-| `redo_queue_size` | Log đã bền ở secondary nhưng chưa apply vào data file | **RTO** (phải redo hết trước khi lên primary) và độ mới của readable secondary |
+### 2.3 Giám sát: hai hàng đợi, hai ý nghĩa
 
 ```sql
--- Ước lượng RPO và thời gian catch-up
-SELECT ar.replica_server_name, drs.database_name,
-       drs.log_send_queue_size / NULLIF(drs.log_send_rate, 0) AS EstSecToSend,
-       drs.redo_queue_size     / NULLIF(drs.redo_rate, 0)     AS EstSecToRedo,
-       DATEDIFF(SECOND, drs.last_commit_time,
-                (SELECT MAX(last_commit_time) FROM sys.dm_hadr_database_replica_states
-                 WHERE is_primary_replica = 1 AND database_name = drs.database_name)) AS BehindPrimarySec
+SELECT ar.replica_server_name, ars.role_desc, drs.database_name, drs.synchronization_state_desc,
+       drs.log_send_queue_size / 1024.0 AS LogSendQueueMB, drs.log_send_rate / 1024.0 AS LogSendRateMBps,
+       drs.redo_queue_size / 1024.0 AS RedoQueueMB, drs.redo_rate / 1024.0 AS RedoRateMBps,
+       drs.secondary_lag_seconds
 FROM sys.dm_hadr_database_replica_states drs
 JOIN sys.availability_replicas ar ON drs.replica_id = ar.replica_id
-WHERE drs.is_primary_replica = 0;
+JOIN sys.dm_hadr_availability_replica_states ars ON ar.replica_id = ars.replica_id;
 ```
 
-`HADR_SYNC_COMMIT` là wait cần theo dõi ở primary: nó cho biết bao nhiêu thời gian commit đang bị dành cho việc chờ secondary. Tăng đột biến nghĩa là mạng hoặc log disk của secondary có vấn đề — và nó ảnh hưởng trực tiếp tới độ trễ ghi của ứng dụng.
-
-### 2.4 Readable secondary – lợi ích và ba cái bẫy
-
-```sql
--- Ứng dụng chỉ đọc: connection string thêm ApplicationIntent
--- jdbc:sqlserver://sales-listener:1433;databaseName=SalesDB;applicationIntent=ReadOnly
-```
-
-| Bẫy | Chi tiết | Xử lý |
+| Chỉ số | Đo cái gì | Ảnh hưởng tới |
 |---|---|---|
-| **Mọi query trên secondary chạy dưới snapshot isolation** | Engine tự chuyển; hint isolation bị bỏ qua | Chấp nhận; và biết rằng nó dùng version store trong **tempdb của secondary** |
-| **Dữ liệu tụt hậu theo redo queue** | Không phải real-time, dù là sync replica | Đặt SLA về độ mới; giám sát `secondary_lag_seconds` |
-| **Redo có thể bị block bởi query đang đọc** | Query dài trên secondary giữ schema stability lock, chặn redo của một DDL | Giới hạn thời gian query trên secondary |
+| `log_send_queue_size` | Log đã sinh ở primary, chưa tới secondary | **RPO**: mất bao nhiêu nếu primary chết lúc này |
+| `redo_queue_size` | Log đã bền ở secondary, chưa áp vào data file | **RTO** (phải redo xong mới lên primary) và độ mới khi đọc trên secondary |
 
-Bẫy thứ ba là nguyên nhân thật của sự cố "secondary tụt hậu hàng giờ": một report chạy 2 tiếng trên secondary, primary có một `ALTER TABLE`, redo thread đứng chờ, và cả AG tụt hậu.
+**Phép tính bằng tay:** `redo_queue_size` 6 GB, `redo_rate` 50 MB/s. Failover sang replica này phải redo khoảng 120 giây trước khi database mở. RTO thật là thời gian phát hiện sự cố cộng 2 phút đó, không phải "vài giây".
 
-Statistics trên readable secondary cũng là điểm cần biết: secondary là read-only nên không tạo được statistics mới — engine lưu chúng dưới dạng **temporary statistics trong tempdb**, và chúng mất khi failover hoặc restart. Query trên secondary do đó có thể có plan khác primary.
+Wait `HADR_SYNC_COMMIT` ở primary cho biết thời gian commit đang chờ secondary; tăng đột biến nghĩa là mạng hoặc đĩa log của secondary có vấn đề, và ứng dụng chậm ghi theo.
+
+<span id="24-readable-secondary-loi-ich-va-ba-cai-bay"></span>
+
+### 2.4 Readable secondary: lợi ích và bốn cái bẫy
+
+```text
+jdbc:sqlserver://sales-listener:1433;databaseName=SalesDB;applicationIntent=ReadOnly
+```
+
+| Bẫy | Chi tiết |
+|---|---|
+| **Truy vấn trên secondary chạy dưới snapshot isolation** | Engine tự chuyển, hint isolation bị bỏ qua; version store nằm ở tempdb của secondary |
+| **Primary cũng tốn thêm** | Khi bật đọc trên secondary, các dòng bị sửa ở **primary** cũng được gắn thông tin row version (tới 14 byte mỗi dòng), giống khi bật RCSI ([Transactions §4.3](../fundamentals/transactions.md#43-rcsi-oc-ban-a-commit-thay-vi-cho-lock)) |
+| **Dữ liệu trễ theo redo** | Không tức thời, kể cả replica đồng bộ; theo dõi `secondary_lag_seconds` |
+| **Truy vấn dài chặn redo** | Truy vấn trên secondary giữ lock Sch-S; primary chạy DDL thì luồng redo chờ, cả AG trễ dần |
+
+Bẫy cuối là nguyên nhân thật của sự cố "secondary trễ hàng giờ": báo cáo chạy 2 giờ trên secondary, primary chạy `ALTER TABLE`, redo đứng chờ. Thống kê mà truy vấn trên secondary cần được tạo dạng tạm trong tempdb và mất khi failover hoặc restart, nên plan trên secondary có thể khác primary.
 
 ### 2.5 Failover
 
 ```sql
--- Failover có kế hoạch, không mất dữ liệu (chạy TRÊN secondary sẽ thành primary)
-ALTER AVAILABILITY GROUP [AG_SALES] FAILOVER;
-
--- Failover cưỡng chế sang async secondary: CÓ THỂ MẤT DỮ LIỆU
-ALTER AVAILABILITY GROUP [AG_SALES] FORCE_FAILOVER_ALLOW_DATA_LOSS;
+ALTER AVAILABILITY GROUP [AG_SALES] FAILOVER;                         -- có kế hoạch, không mất dữ liệu (chạy TRÊN node đích)
+ALTER AVAILABILITY GROUP [AG_SALES] FORCE_FAILOVER_ALLOW_DATA_LOSS;   -- sang replica bất đồng bộ: CÓ THỂ MẤT DỮ LIỆU
 ```
 
-`FORCE_FAILOVER_ALLOW_DATA_LOSS` là quyết định nghiệp vụ, không phải quyết định kỹ thuật. Trước khi chạy, phải trả lời được: mất bao nhiêu dữ liệu (xem `log_send_queue_size` và `last_commit_time`), và ai chấp nhận việc đó. Sau khi chạy, AG cũ có thể cần reseed hoặc xử lý phân nhánh dữ liệu.
+`FORCE_FAILOVER_ALLOW_DATA_LOSS` là **quyết định nghiệp vụ**: trước khi chạy phải biết mất bao nhiêu (`log_send_queue_size`, `last_commit_time`) và ai chấp nhận.
 
-Quy trình chuyển đổi có kế hoạch giữa hai datacenter:
+Chuyển có kế hoạch giữa hai site:
 
 ```text
-1. Đổi DR replica từ ASYNCHRONOUS sang SYNCHRONOUS_COMMIT
-2. Chờ synchronization_state_desc = 'SYNCHRONIZED' và redo_queue ≈ 0
-3. ALTER AVAILABILITY GROUP ... FAILOVER (từ node đích)
-4. Đổi replica cũ về ASYNCHRONOUS nếu cần
-5. Xác nhận ứng dụng kết nối qua listener và hoạt động
+1. Đổi replica đích từ ASYNCHRONOUS sang SYNCHRONOUS_COMMIT
+2. Chờ SYNCHRONIZED và redo_queue gần 0
+3. FAILOVER từ node đích
+4. Đổi replica cũ về ASYNCHRONOUS nếu cần; kiểm tra ứng dụng qua listener
 ```
 
-```sql
-ALTER AVAILABILITY GROUP [AG_SALES]
-MODIFY REPLICA ON N'SQL3' WITH (AVAILABILITY_MODE = SYNCHRONOUS_COMMIT);
-```
+<span id="26-nhung-gi-ag-khong-replicate"></span>
 
-### 2.6 Những gì AG **không** replicate
+### 2.6 Những gì AG không sao chép
 
-Đây là danh sách gây sự cố sau failover nhiều nhất, vì AG chỉ replicate nội dung database người dùng:
+AG chỉ sao chép **nội dung database người dùng**. Danh sách gây sự cố sau failover nhiều nhất:
 
-| Không được replicate | Cách xử lý |
+| Không được sao chép | Cách xử lý |
 |---|---|
-| Login ở mức instance (`master`) | Script hóa login + SID, đồng bộ sang mọi replica; hoặc dùng **contained AG** (2022+) |
-| SQL Agent job | Script hóa và deploy lên mọi node; job phải tự kiểm tra mình có đang ở primary |
-| Linked server, credential, server-level config | Script hóa, quản lý bằng IaC |
-| Certificate/khóa trong `master` (TDE) | Tạo cùng certificate trên mọi replica |
-| Nội dung `msdb` (lịch sử backup, job) | Chấp nhận, hoặc tập trung hóa monitoring |
-| Server-level audit, trigger, alert | Deploy lên mọi node |
-
-Mẫu để job chỉ chạy trên primary:
+| Login mức instance (`master`) | Script hóa login **kèm SID**, đồng bộ mọi replica; hoặc contained AG (2022) |
+| SQL Agent job | Deploy lên mọi node; job tự kiểm tra mình đang ở primary |
+| Linked server, credential, cấu hình server | Quản lý bằng script/IaC |
+| Certificate TDE trong `master` | Tạo cùng certificate trên mọi replica |
+| `msdb` (lịch sử backup, job) | Giám sát tập trung |
 
 ```sql
-IF sys.fn_hadr_backup_is_preferred_replica('SalesDB') = 0
-BEGIN
-    PRINT 'Không phải replica ưu tiên, bỏ qua.';
-    RETURN;
-END
--- ... công việc backup ...
+-- Job chỉ chạy trên replica được chọn để backup
+IF sys.fn_hadr_backup_is_preferred_replica('SalesDB') = 0 RETURN;
 ```
 
-```sql
--- Hoặc kiểm tra vai trò trực tiếp
-IF EXISTS (
-    SELECT 1 FROM sys.dm_hadr_availability_replica_states rs
-    JOIN sys.availability_databases_cluster adc ON adc.group_id = rs.group_id
-    WHERE adc.database_name = 'SalesDB' AND rs.is_local = 1 AND rs.role_desc = 'PRIMARY'
-)
-BEGIN
-    -- công việc chỉ chạy ở primary
-END
-```
+### 2.7 Contained Availability Group (SQL Server 2022)
 
-### 2.7 Contained Availability Group (SQL Server 2022+)
+Contained AG có `master` và `msdb` riêng ở phạm vi AG, nên login, job và metadata đi cùng AG khi failover. Nguồn: [Contained AG](https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/contained-availability-groups-overview?view=sql-server-ver16). Đọc kỹ giới hạn trước khi chuyển AG đang chạy sang mô hình này.
 
-Contained AG giải quyết đúng vấn đề ở mục 2.6: AG có **`master` và `msdb` riêng ở phạm vi AG**, nên login, job, và metadata đi cùng AG khi failover.
+<span id="28-distributed-ag-va-read-scale-ag"></span>
 
-```sql
-CREATE AVAILABILITY GROUP [AG_SALES_CONTAINED]
-WITH (CLUSTER_TYPE = WSFC, CONTAINED)      -- từ khóa CONTAINED
-FOR DATABASE [SalesDB]
-REPLICA ON ...;
-```
+### 2.8 Read-scale AG và Distributed AG
 
-Đây là cải tiến vận hành đáng kể cho môi trường nhiều AG trên cùng instance, vì trước đây login/job phải đồng bộ thủ công và là nguồn lỗi thường xuyên sau failover. Cần đọc kỹ giới hạn trước khi chuyển AG hiện có sang mô hình này.
-
-### 2.8 Distributed AG và read-scale AG
-
-```sql
--- Read-scale AG: không cần cluster, không auto-failover — chỉ để nhân bản đọc
-CREATE AVAILABILITY GROUP [AG_ReadScale]
-WITH (CLUSTER_TYPE = NONE)
-FOR DATABASE [SalesDB]
-REPLICA ON ... ;   -- FAILOVER_MODE phải là MANUAL
-
--- Distributed AG: nối hai AG (thường ở hai region, hoặc Windows ↔ Linux)
-CREATE AVAILABILITY GROUP [DAG_SALES]
-WITH (DISTRIBUTED)
-AVAILABILITY GROUP ON
-    'AG_SALES_HN' WITH (LISTENER_URL = 'TCP://hn-listener:5022',
-                        AVAILABILITY_MODE = ASYNCHRONOUS_COMMIT, FAILOVER_MODE = MANUAL,
-                        SEEDING_MODE = AUTOMATIC),
-    'AG_SALES_SG' WITH (LISTENER_URL = 'TCP://sg-listener:5022',
-                        AVAILABILITY_MODE = ASYNCHRONOUS_COMMIT, FAILOVER_MODE = MANUAL,
-                        SEEDING_MODE = AUTOMATIC);
-```
-
-Distributed AG là công cụ chuẩn cho hai bài toán: **DR đa region** (mỗi region có HA riêng, nối với nhau) và **migration giữa OS/version** (AG cũ trên Windows 2019, AG mới trên Linux/SQL 2025, cắt chuyển khi sẵn sàng).
-
----
+- **Read-scale AG** (`CLUSTER_TYPE = NONE`): không cần cluster manager, không tự failover; để nhân bản đọc, hoặc chạy trong Kubernetes.
+- **Distributed AG**: nối hai AG (thường ở hai region, hoặc Windows với Linux), dùng cho DR đa region và chuyển đổi hệ điều hành hay phiên bản.
 
 ## 3. Failover Cluster Instance (FCI)
 
 ```text
 Node A ─┐
-         ├── shared storage (SAN / Azure shared disk / S2D)
+        ├── shared storage (SAN, S2D, shared disk)
 Node B ─┘
-Một SQL Server instance, di chuyển giữa các node. Dữ liệu chỉ có một bản.
-```
-
-```sql
-SELECT NodeName, status_description, is_current_owner FROM sys.dm_os_cluster_nodes;
-SELECT cluster_name, quorum_type_desc, quorum_state_desc FROM sys.dm_hadr_cluster;
+Một instance di chuyển giữa các node. Dữ liệu chỉ có một bản.
 ```
 
 | Đặc điểm | Ý nghĩa |
 |---|---|
-| Bảo vệ ở mức instance | Toàn bộ instance chuyển node: login, job, msdb đi theo — không có vấn đề ở mục 2.6 |
-| Không nhân bản dữ liệu | Shared storage là single point of failure cho dữ liệu |
-| Không có readable secondary | Không offload đọc được |
-| Ứng dụng không cần đổi gì | Kết nối theo virtual network name |
-| RTO | 30–90 giây (thời gian instance khởi động và recovery database) |
+| Bảo vệ mức instance | Login, job, `msdb` đi theo; không có vấn đề ở mục 2.6 |
+| Không nhân bản dữ liệu | Shared storage là điểm hỏng duy nhất cho dữ liệu |
+| Không có secondary để đọc | Không giảm tải đọc được |
+| Thời gian chuyển | Bằng thời gian instance khởi động và recovery database; thường vài chục giây tới vài phút (kinh nghiệm) |
 
-FCI thường được kết hợp với AG: FCI cho HA trong site (dùng chung storage), AG async sang site khác cho DR. Khi đó FCI là một "replica" trong AG.
-
----
+FCI hay được kết hợp với AG: FCI cho HA trong site, AG bất đồng bộ sang site khác cho DR.
 
 ## 4. Log Shipping
 
 ```sql
--- Primary
-EXEC master.dbo.sp_add_log_shipping_primary_database
-    @database = N'SalesDB',
-    @backup_directory = N'\\fileserver\logship\SalesDB',
-    @backup_share     = N'\\fileserver\logship\SalesDB',
-    @backup_job_name  = N'LSBackup_SalesDB',
-    @backup_retention_period = 4320,          -- phút (3 ngày)
-    @backup_threshold = 60,                   -- alert nếu không có backup trong 60 phút
-    @threshold_alert_enabled = 1;
-
--- Secondary
 EXEC master.dbo.sp_add_log_shipping_secondary_database
-    @secondary_database = N'SalesDB',
-    @primary_server = N'SQL-PRIMARY', @primary_database = N'SalesDB',
-    @restore_delay = 60,        -- TRỄ 60 phút: lá chắn chống lỗi logic/ransomware
-    @restore_mode = 1,          -- 0 = NORECOVERY, 1 = STANDBY (đọc được giữa các lần restore)
-    @restore_all = 1, @disconnect_users = 1;
-
--- Trạng thái
-SELECT primary_server, primary_database, secondary_database,
-       last_restored_file, last_restored_date,
-       DATEDIFF(MINUTE, last_restored_date, GETDATE()) AS MinutesBehind
-FROM msdb.dbo.log_shipping_secondary_databases;
+    @secondary_database = N'SalesDB', @primary_server = N'SQL-PRIMARY', @primary_database = N'SalesDB',
+    @restore_delay = 60,     -- TRỄ 60 phút có chủ đích
+    @restore_mode = 1,       -- STANDBY: đọc được giữa các lần restore
+    @disconnect_users = 1;
 ```
 
-Log shipping là công nghệ cũ nhưng vẫn có hai chỗ đứng không thay thế được:
+Công nghệ cũ nhưng còn hai chỗ đứng không thay được:
 
-1. **`@restore_delay`** — secondary cố tình tụt hậu 1 giờ. Khi ai đó `DROP TABLE` hoặc ransomware bắt đầu mã hóa, bạn có một bản dữ liệu "trước sự cố" đang sống, không phải chờ restore. Always On **không** làm được điều này.
-2. **Cross-version / cross-edition** — restore log lên version cao hơn được, hữu ích cho migration.
+1. **`@restore_delay`**: secondary cố tình trễ 1 giờ. Khi ai đó `DROP TABLE` hay ransomware bắt đầu mã hóa, bạn có một bản "trước sự cố" đang chạy, không phải chờ restore. Always On **không** làm được điều này.
+2. **Khác phiên bản**: restore log lên phiên bản cao hơn được, hữu ích khi chuyển đổi.
 
-Nhược điểm: không auto-failover, RPO bằng tần suất log backup, và chuyển đổi phải làm tay.
+Nhược điểm: không tự failover, RPO bằng tần suất log backup.
 
----
+<span id="5-cac-co-che-nhan-ban-khac"></span>
 
-## 5. Các cơ chế nhân bản khác
+## 5. Các cơ chế khác
 
-| Cơ chế | Mục đích chính | Ghi chú |
+| Cơ chế | Mục đích | Ghi chú |
 |---|---|---|
-| **Transactional replication** | Nhân bản một phần dữ liệu (subset bảng/cột) tới nhiều subscriber | Không phải HA; dùng cho phân phối dữ liệu — xem [data_movement.md](../integration/data_movement.md) |
-| **Merge replication** | Đồng bộ hai chiều, client offline | Phức tạp, cần giải quyết conflict |
-| **Database Mirroring** | HA thế hệ trước AG | Deprecated, không dùng cho hệ mới |
-| **Azure SQL Managed Instance** | PaaS, HA sẵn có | Business Critical tier có replica đọc được |
-| **Auto-failover group (Azure SQL)** | DR đa region cho PaaS | Một endpoint, failover tự động |
-| **Azure Arc-enabled SQL Server** | Quản lý instance on-prem từ Azure | Không phải HA, nhưng cho backup/monitoring tập trung |
+| Transactional replication | Phân phối một phần dữ liệu tới nhiều đích | Không phải HA ([Data movement](../integration/data_movement.md)) |
+| Database Mirroring | HA thế hệ trước AG | Deprecated, không dùng cho hệ mới |
+| Azure SQL Managed Instance | HA có sẵn | Dịch vụ quản lý |
 
----
+<span id="6-compare-chon-cong-nghe-theo-yeu-cau"></span>
 
-## 6. Compare – chọn công nghệ theo yêu cầu
+## 6. Chọn công nghệ theo yêu cầu
 
-| | AG sync | AG async | FCI | Log shipping | Chỉ backup |
+Điều kiện edition theo [Editions and supported features of SQL Server 2022](https://learn.microsoft.com/en-us/sql/sql-server/editions-and-components-of-sql-server-2022?view=sql-server-ver16); kiểm lại trên bảng đó trước khi chọn.
+
+| | AG đồng bộ | AG bất đồng bộ | FCI | Log shipping | Chỉ backup |
 |---|---|---|---|---|---|
-| RPO | 0 | Giây | 0 | Phút (theo tần suất log) | Phút |
-| RTO | 10–30 giây (auto) | Phút (manual) | 30–90 giây | 30–60 phút | Giờ |
-| Auto failover | Có | Không | Có | Không | – |
-| Readable secondary | Có | Có | Không | Có (STANDBY, giữa các restore) | Không |
-| Cần shared storage | Không | Không | Có | Không | Không |
-| Cross-datacenter | Không nên (độ trễ) | Có | Không | Có | Có |
-| Bảo vệ khỏi lỗi logic | Không | Không | Không | **Có** (nếu có restore_delay) | **Có** |
-| Số bản dữ liệu | 2+ | 2+ | 1 | 2 | 2+ |
-| Edition | Enterprise (Standard: Basic AG, hạn chế) | Enterprise | Standard/Enterprise | Mọi edition | Mọi edition |
-| Độ phức tạp vận hành | Cao | Cao | Trung bình | Thấp | Thấp |
+| RPO | 0 | Giây | 0 | Phút | Phút |
+| RTO (kinh nghiệm) | Giây tới phút (tự động) | Phút (thủ công) | Chục giây tới phút | Chục phút | Giờ |
+| Tự failover | Có | Không | Có | Không | – |
+| Đọc trên secondary | Có | Có | Không | Có (STANDBY) | Không |
+| Bảo vệ khỏi lỗi logic | Không | Không | Không | **Có** (với restore delay) | **Có** |
+| Edition (2022) | Enterprise (Standard: Basic AG giới hạn) | Enterprise | Standard/Enterprise | Enterprise, Standard, Web; **không có trên Express** | Mọi edition |
 
-Kiến trúc tham chiếu đầy đủ cho hệ thống quan trọng:
+Kiến trúc tham chiếu cho hệ quan trọng, bốn lớp cho bốn loại sự cố:
 
 ```text
-Site chính (HN)
-  SQL1 (primary) ←sync→ SQL2 (secondary, auto-failover, readable cho báo cáo)
-        │
-        └─async→ Site DR (SG): SQL3 (manual failover, readable)
-        │
-        └─log shipping với restore_delay 60 phút → SQL4 (lá chắn lỗi logic)
-        │
-        └─backup: full/diff/log → NAS tại chỗ + object storage immutable ở ngoài site
+SQL1 (primary) ←đồng bộ→ SQL2 (cùng site, tự failover)       → mất máy
+      └─bất đồng bộ→ SQL3 (site DR, failover thủ công)          → mất site
+      └─log shipping, restore_delay 60 phút → SQL4               → lỗi logic, ransomware
+      └─backup full/diff/log → tại chỗ + object storage không ghi đè được  → mất tất cả
 ```
-
-Bốn lớp này bảo vệ bốn loại sự cố khác nhau: mất node, mất site, lỗi logic/ransomware, và mất tất cả.
-
----
 
 ## 7. Always On trên Linux và trong Kubernetes
 
-Trên Linux, Always On không dùng WSFC mà dùng **Pacemaker + Corosync**, với `CLUSTER_TYPE = EXTERNAL`:
+Trên Linux, AG dùng **Pacemaker** thay WSFC (`CLUSTER_TYPE = EXTERNAL`, `FAILOVER_MODE = EXTERNAL`). Trong Kubernetes, cách phổ biến nhất là StatefulSet + PersistentVolume, để Kubernetes tái tạo pod khi node chết; thời gian phục hồi gồm phát hiện node chết, gắn lại volume, khởi động và recovery database ([Linux và container](../platform/linux_containers.md)).
 
-```sql
-CREATE AVAILABILITY GROUP [AG_SALES]
-WITH (CLUSTER_TYPE = EXTERNAL)
-FOR DATABASE [SalesDB]
-REPLICA ON
-  N'sql1' WITH (ENDPOINT_URL = N'TCP://sql1:5022', AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
-                FAILOVER_MODE = EXTERNAL, SEEDING_MODE = AUTOMATIC),
-  N'sql2' WITH (ENDPOINT_URL = N'TCP://sql2:5022', AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
-                FAILOVER_MODE = EXTERNAL, SEEDING_MODE = AUTOMATIC);
+<span id="8-ung-dung-phai-lam-gi-e-failover-that-su-trong-suot"></span>
 
--- Login mà Pacemaker dùng để điều phối
-CREATE LOGIN pacemaker WITH PASSWORD = '<strong>';
-ALTER SERVER ROLE [sysadmin] ADD MEMBER pacemaker;   -- hoặc quyền hạn hẹp hơn theo tài liệu
-GRANT ALTER, CONTROL, VIEW DEFINITION ON AVAILABILITY GROUP::[AG_SALES] TO pacemaker;
-```
-
-Trong Kubernetes, cách tiếp cận phổ biến là **StatefulSet + PersistentVolume**: dựa vào K8s để tái tạo pod khi node chết, thay vì dựng cluster manager bên trong. RTO khi đó là thời gian pod khởi động + database recovery — thường 30–120 giây, chấp nhận được cho nhiều hệ. Chi tiết ở [linux_containers.md](../platform/linux_containers.md).
-
----
-
-## 8. Ứng dụng phải làm gì để failover thật sự trong suốt
-
-Failover ở tầng database không tự làm ứng dụng liền mạch. Từ phía Java/JDBC:
+## 8. Ứng dụng phải làm gì để failover trong suốt
 
 ```properties
-# Kết nối qua listener, không qua tên server cụ thể
-jdbc:sqlserver://sales-listener:1433;databaseName=SalesDB;
-  encrypt=true;trustServerCertificate=false;
-  multiSubnetFailover=true;        # rất quan trọng khi listener có nhiều IP (multi-subnet)
-  loginTimeout=15;
-  applicationIntent=ReadWrite
+jdbc:sqlserver://sales-listener:1433;databaseName=SalesDB;encrypt=true;multiSubnetFailover=true;loginTimeout=15
 ```
 
-| Việc cần làm | Vì sao |
+| Việc | Vì sao |
 |---|---|
-| `multiSubnetFailover=true` | Thử song song mọi IP của listener; không có nó, kết nối chờ timeout từng IP |
-| Retry ở tầng ứng dụng cho lỗi kết nối tạm | Trong lúc failover, kết nối bị đứt và pool phải xây lại |
-| Validate connection khi lấy từ pool | Kết nối "cũ" tới primary đã mất là kết nối chết |
-| `loginTimeout` ngắn | Để retry nhanh thay vì treo |
-| Transaction phải idempotent hoặc có retry an toàn | Một transaction đang bay lúc failover sẽ bị rollback |
-| Tách datasource cho read-only workload | Dùng `applicationIntent=ReadOnly` để tận dụng secondary |
+| Kết nối qua listener, `multiSubnetFailover=true` | Thử song song mọi IP của listener; không có nó, kết nối chờ timeout từng IP |
+| Retry lỗi kết nối tạm thời | Lúc failover kết nối bị đứt, pool phải dựng lại |
+| Transaction đang chạy lúc failover bị rollback | Ứng dụng phải xử lý như "không biết đã commit chưa" ([JDBC §7.3](../integration/jdbc_java.md#73-retry-cho-deadlock-va-lock-timeout)) |
 
-Chi tiết cấu hình HikariCP và mẫu retry: [jdbc_java.md](../integration/jdbc_java.md).
+<span id="9-bao-tri-voi-ag-patch-khong-downtime-gan-nhu"></span>
 
----
-
-## 9. Bảo trì với AG – patch không downtime (gần như)
+## 9. Vá lỗi với AG gần như không downtime
 
 ```text
-1. Kiểm tra AG healthy, mọi secondary SYNCHRONIZED, redo_queue ≈ 0
-2. Trên secondary A: ALTER DATABASE ... SET HADR SUSPEND (tùy chọn, cho patch dài)
-3. Patch secondary A, restart, chờ SYNCHRONIZED lại
-4. Failover sang secondary A (đã patch) — downtime = thời gian failover (giây)
-5. Patch primary cũ (giờ là secondary), chờ đồng bộ
-6. Failover về nếu chính sách yêu cầu primary ở node cụ thể
+1. AG khỏe, mọi secondary SYNCHRONIZED, redo_queue gần 0
+2. Vá secondary A, restart, chờ đồng bộ lại
+3. Failover sang A – downtime bằng thời gian failover
+4. Vá primary cũ (giờ là secondary), chờ đồng bộ, failover về nếu cần
 ```
 
-```sql
--- Tạm dừng / tiếp tục đồng bộ cho một database
-ALTER DATABASE SalesDB SET HADR SUSPEND;
-ALTER DATABASE SalesDB SET HADR RESUME;
+**Dễ nhầm:** trong lúc một secondary bị `SET HADR SUSPEND`, log ở primary **không được tái dùng** (`log_reuse_wait_desc = AVAILABILITY_REPLICA`). Suspend qua đêm trên hệ ghi nhiều có thể làm log đầy, đúng cơ chế như CDC dừng ([Data movement §4.2](../integration/data_movement.md#42-co-che-va-van-hanh)).
 
--- Kiểm tra đã catch-up chưa trước khi failover
-SELECT ar.replica_server_name, drs.database_name, drs.synchronization_state_desc,
-       drs.redo_queue_size, drs.log_send_queue_size
-FROM sys.dm_hadr_database_replica_states drs
-JOIN sys.availability_replicas ar ON drs.replica_id = ar.replica_id;
-```
+Backup trên secondary: full phải là `COPY_ONLY`, log backup bình thường, không có differential.
 
-Lưu ý khi suspend: log ở primary **không truncate được** trong lúc secondary bị suspend (`log_reuse_wait_desc = 'AVAILABILITY_REPLICA'`). Suspend qua đêm trên hệ ghi nhiều có thể làm log đầy — đây là sự cố hay xảy ra trong cửa sổ bảo trì.
+<span id="10-trade-offs"></span>
 
-Backup từ secondary:
-
-```sql
--- Trên secondary: full backup phải là COPY_ONLY; log backup thì bình thường
-BACKUP DATABASE SalesDB TO DISK = '/backup/full/SalesDB.bak' WITH COPY_ONLY, COMPRESSION, CHECKSUM;
-BACKUP LOG      SalesDB TO DISK = '/backup/log/SalesDB.trn'  WITH COMPRESSION, CHECKSUM;
-```
-
-Với `AUTOMATED_BACKUP_PREFERENCE = SECONDARY` và `BACKUP_PRIORITY` đã đặt, job dùng `sys.fn_hadr_backup_is_preferred_replica` (mục 2.6) sẽ tự chọn đúng node.
-
----
-
-## 10. Trade-offs
+## 10. Trade-off
 
 | Quyết định | Được | Mất | Khi nào |
 |---|---|---|---|
-| Synchronous commit | RPO = 0 | Mỗi commit chờ round-trip mạng | Cùng site, độ trễ < 1–2ms |
-| Asynchronous commit | Không ảnh hưởng độ trễ ghi | RPO > 0, có thể mất dữ liệu khi force failover | Cross-datacenter |
-| `REQUIRED_SYNCHRONIZED_...= 1` | Đảm bảo có bản sao bền | Secondary chết → primary dừng nhận write | Khi durability quan trọng hơn availability |
-| Auto failover | RTO giây, không cần người | Có thể failover vì lý do tạm thời | HA trong site với sync replica |
-| Readable secondary | Offload báo cáo, backup | tempdb secondary chịu tải; dữ liệu tụt hậu; redo có thể bị block | Có báo cáo nặng và chấp nhận độ trễ |
-| Automatic seeding | Không cần backup/restore tay | Tốn băng thông, chậm với DB rất lớn qua WAN | DB vừa, mạng tốt |
-| Contained AG (2022+) | Login/job đi cùng AG | Mô hình mới, cần đọc kỹ giới hạn | Môi trường nhiều AG |
-| Log shipping có `restore_delay` | Lá chắn lỗi logic/ransomware | Không auto failover, tụt hậu có chủ đích | Bổ sung cho AG, không thay thế |
-| FCI | Không có vấn đề login/job | Shared storage là SPOF cho dữ liệu | HA đơn giản trong site |
-
----
+| Commit đồng bộ | RPO 0 | Mỗi commit chờ một lượt mạng | Cùng site, mạng độ trễ thấp |
+| Commit bất đồng bộ | Không ảnh hưởng độ trễ ghi | Có thể mất dữ liệu khi ép failover | Khác site |
+| `REQUIRED_SYNCHRONIZED_... = 1` | Luôn có bản sao bền | Secondary chết thì primary ngừng nhận ghi | Độ bền quan trọng hơn availability |
+| Đọc trên secondary | Giảm tải báo cáo, backup | Row version trên primary, dữ liệu trễ, có thể chặn redo | Có báo cáo nặng chấp nhận trễ |
+| Log shipping có delay | Lá chắn lỗi logic | Không tự failover | Bổ sung cho AG |
+| FCI | Không có vấn đề login/job | Storage dùng chung là điểm hỏng duy nhất | HA đơn giản trong site |
 
 ## 11. Runbook failover
 
 ```text
-[Trước - đã chuẩn bị sẵn]
-□ Sơ đồ topology, tên listener, IP, port endpoint được ghi tài liệu
-□ Login/job/linked server đã script hóa và đồng bộ mọi node (hoặc dùng contained AG)
-□ Certificate TDE đã có trên mọi replica
-□ Alert: sync health, log send queue, redo queue, secondary lag
-□ Runbook đã được diễn tập ít nhất một lần mỗi quý
+[Chuẩn bị sẵn]
+□ Login (kèm SID), job, linked server, certificate TDE có trên mọi replica (hoặc contained AG)
+□ Cảnh báo: sync health, log send queue, redo queue, secondary lag
+□ Đã diễn tập ít nhất mỗi quý; có số đo thời gian failover thật
 
-[Failover có kế hoạch]
-□ Kiểm tra AG healthy, mọi sync replica SYNCHRONIZED
-□ Kiểm tra redo_queue_size ≈ 0 trên node đích
-□ Thông báo cho các bên liên quan, mở cửa sổ
-□ ALTER AVAILABILITY GROUP ... FAILOVER (chạy TỪ node đích)
-□ Xác nhận role_desc = PRIMARY trên node mới
-□ Xác nhận ứng dụng kết nối được qua listener
-□ Kiểm tra SQL Agent job đang chạy ở node mới
-□ Ghi lại thời gian downtime thực tế
+[Có kế hoạch]
+□ SYNCHRONIZED, redo_queue gần 0 trên node đích → FAILOVER từ node đích
+□ Kiểm tra role mới, ứng dụng qua listener, job chạy ở node mới; ghi thời gian downtime
 
-[Failover khẩn cấp - primary mất]
-□ Xác nhận primary thật sự mất (không phải mất mạng tạm)
-□ Nếu có sync secondary healthy → FAILOVER (không mất dữ liệu)
-□ Nếu chỉ còn async secondary:
-    - ĐO log_send_queue_size và last_commit_time → lượng dữ liệu sẽ mất
-    - Xin quyết định của nghiệp vụ
-    - FORCE_FAILOVER_ALLOW_DATA_LOSS
-    - Ghi lại chính xác điểm mất dữ liệu để đối soát sau
-□ Kiểm tra ứng dụng, job, monitoring
-□ Xử lý primary cũ: có thể cần reseed thay vì rejoin
-
-[Sau failover]
-□ Root cause của sự cố gốc
-□ Đối soát dữ liệu nếu đã force failover
-□ Cập nhật runbook theo những gì thực tế đã vấp
+[Khẩn cấp: primary mất]
+□ Xác nhận primary mất thật (không phải mạng chập chờn)
+□ Còn secondary đồng bộ khỏe → FAILOVER (không mất dữ liệu)
+□ Chỉ còn bất đồng bộ → đo lượng sẽ mất, xin quyết định nghiệp vụ, FORCE_FAILOVER_ALLOW_DATA_LOSS,
+  ghi chính xác điểm mất dữ liệu để đối soát
 ```
 
----
+## 12. Tự giải thích theo Feynman
 
-## 12. Ghi chú – chủ đề tiếp theo
+1. AG đồng bộ, đọc ngay trên secondary sau khi primary commit thì không thấy dòng mới. Có phải lỗi không?
+2. `log_send_queue_size` = 0, `redo_queue_size` = 8 GB. Primary chết. Mất dữ liệu không? Mất thời gian không?
+3. Đặt `REQUIRED_SYNCHRONIZED_SECONDARIES_TO_COMMIT = 1` với đúng một secondary đồng bộ. Secondary đó hỏng đĩa. Chuyện gì xảy ra với ứng dụng?
+4. Đội muốn bỏ backup vì "đã có AG 3 replica". Phản biện bằng một kịch bản cụ thể.
+5. Sau failover, ứng dụng báo "Login failed". Database vẫn khỏe. Vì sao?
 
-- [security.md](security.md): TDE trên nhiều replica, đồng bộ login, audit.
-- [backup_recovery.md](backup_recovery.md): backup từ secondary, và vì sao AG không thay thế backup.
-- [linux_containers.md](../platform/linux_containers.md): Pacemaker, K8s StatefulSet, Azure Arc.
-- [jdbc_java.md](../integration/jdbc_java.md): connection string, retry, read-only routing từ Java.
-- [monitoring_troubleshooting.md](../performance/monitoring_troubleshooting.md): alert cho AG.
+**Sai câu nào thì đọc lại:** câu 1 → §2.1 · câu 2 → §2.3 · câu 3 → §2.2 · câu 4 → §1 · câu 5 → §2.6.
 
-Từ khóa mở rộng: WSFC quorum (node majority, file share witness, cloud witness), `sys.dm_hadr_cluster_members`, AG với DTC, `sys.availability_read_only_routing_lists`, load-balanced read-only routing (nhóm replica trong ngoặc), Basic AG trên Standard Edition, snapshot backup trên secondary.
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: ở câu 2, nếu `log_send_queue_size` là 500 MB thay vì 0, khi primary chết bạn mất gì, và ai quyết định có ép failover không?
 
----
+??? note "Đáp án 1"
 
-*Cập nhật lần cuối: 2026-07-30*
+    Không phải lỗi. Đồng bộ chỉ bảo đảm **log đã bền** trên secondary trước khi primary trả "OK". Việc áp log vào data file (redo) chạy sau, độc lập với commit. Dòng mới hiện ra trên secondary khi redo tới đó. Đọc ngay sau khi ghi thì phải đọc ở primary.
+
+??? note "Đáp án 2"
+
+    **Không mất dữ liệu**: log send queue bằng 0 nghĩa là mọi log đã tới secondary. **Mất thời gian**: 8 GB log phải được redo trước khi database mở trên node mới; với redo rate 50 MB/s là gần 3 phút. RTO thật dài hơn nhiều so với "vài giây".
+
+??? note "Đáp án 3"
+
+    Primary **ngừng nhận ghi**: commit không có secondary đồng bộ nào xác nhận nên không hoàn tất, ứng dụng thấy ghi treo hoặc lỗi cho tới khi secondary hồi phục hoặc cấu hình được đổi. Đây là lựa chọn có chủ đích: đổi availability lấy bảo đảm luôn có bản sao bền. Muốn tránh thì cần ít nhất hai secondary đồng bộ, hoặc đặt giá trị 0 và chấp nhận rủi ro.
+
+??? note "Đáp án 4"
+
+    Một nhân viên chạy `DELETE FROM Orders` thiếu `WHERE` lúc 10:00. Lệnh được sao sang cả 3 replica trong vài mili giây. Cả 3 bản đều không còn đơn hàng. Chỉ backup (khôi phục tới 09:59) hoặc log shipping có restore delay mới lấy lại được. Ransomware mã hóa dữ liệu qua SQL cũng vậy. AG bảo vệ khỏi mất **hạ tầng**, không bảo vệ khỏi mất **dữ liệu do thao tác**.
+
+??? note "Đáp án 5"
+
+    Login nằm ở `master` của từng instance, AG không sao chép. Login chưa được tạo trên node mới, hoặc được tạo với **SID khác**, nên user trong database không khớp login (orphaned user). Sửa: tạo login trên mọi replica với cùng SID (và hash mật khẩu), hoặc dùng contained database user, hoặc contained AG.
+
+<span id="12-ghi-chu-chu-e-tiep-theo"></span>
+
+## 13. Học tiếp
+
+- [Backup](backup_recovery.md): backup trên secondary, và vì sao AG không thay backup.
+- [Security](security.md): TDE trên nhiều replica, đồng bộ login.
+- [Linux và container](../platform/linux_containers.md): Pacemaker, Kubernetes.
+- [JDBC](../integration/jdbc_java.md): chuỗi kết nối, retry, định tuyến đọc.

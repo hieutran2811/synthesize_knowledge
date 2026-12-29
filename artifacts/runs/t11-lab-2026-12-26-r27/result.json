@@ -1,0 +1,392 @@
+{
+ "environment": {
+  "date": "2026-12-26T07:26:10+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+   "ghcr.io/graalvm/native-image-community:21": "sha256:faed0fd6809b138254bdd6c7046e56894f4d9566ecbc7b0952aab43e65e16e0e",
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "rabbitmq:4.4.2": "sha256:adbc4978c0a963c7318bae4ba862473c9ed50d0383c647d27ee22de5af5e13e8"
+  },
+  "java_version": {
+   "eclipse-temurin:21-jdk": [
+    "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+   ],
+   "eclipse-temurin:11-jdk": [
+    "openjdk version \"11.0.33.1\" 2026-11-17",
+    "OpenJDK Runtime Environment Temurin-11.0.33.1+1 (build 11.0.33.1+1)",
+    "OpenJDK 64-Bit Server VM Temurin-11.0.33.1+1 (build 11.0.33.1+1, mixed mode, sharing)"
+   ],
+   "maven:3.9-eclipse-temurin-21": [
+    "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode, sharing)"
+   ]
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J41": {
+   "jdk21": {
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && echo @@nodelay; java -Dsun.net.httpserver.nodelay=true -cp /tmp/c HttpLab; echo @@nagle; java -cp /tmp/c HttpLab",
+    "exit": 0,
+    "stdout": "@@nodelay\njava_version=21.0.13.1 server_nodelay=true\nhttpclient_autocloseable=true\nshared_sequential requests=20 connections=1 ms=89 version=HTTP_1_1 h2c_upgrade_requests=20 default_version=HTTP_2 connect_timeout_set=false redirect=NEVER first6_ms=68,1,1,1,1,1\nclient_per_request requests=20 connections=20 ms=111\nconcurrent_50 connections=50 server_peak_inflight=50 ms=381\nredirect default_status=302 normal_status=200\nread_timeout none_waited_ms=3001 with_500ms=HttpTimeoutException after_ms=501\nconnect_timeout fillers_connected=2 none=still_waiting after_ms=4000 with_1s=HttpConnectTimeoutException after_ms=1001\nhttpurlconnection connect_timeout_ms=0 read_timeout_ms=0\n@@nagle\njava_version=21.0.13.1 server_nodelay=false\nhttpclient_autocloseable=true\nshared_sequential requests=20 connections=1 ms=1007 version=HTTP_1_1 h2c_upgrade_requests=20 default_version=HTTP_2 connect_timeout_set=false redirect=NEVER first6_ms=53,43,50,49,50,49\nclient_per_request requests=20 connections=20 ms=87\nconcurrent_50 connections=50 server_peak_inflight=50 ms=387\nredirect default_status=302 normal_status=200\nread_timeout none_waited_ms=3001 with_500ms=HttpTimeoutException after_ms=501\nconnect_timeout fillers_connected=2 none=still_waiting after_ms=4000 with_1s=HttpConnectTimeoutException after_ms=1003\nhttpurlconnection connect_timeout_ms=0 read_timeout_ms=0\n",
+    "stderr": "Note: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\n"
+   },
+   "jdk11": {
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro eclipse-temurin:11-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c /lab/HttpLab.java && java -Dsun.net.httpserver.nodelay=true -cp /tmp/c HttpLab",
+    "exit": 0,
+    "stdout": "java_version=11.0.33.1 server_nodelay=true\nhttpclient_autocloseable=false\nshared_sequential requests=20 connections=1 ms=94 version=HTTP_1_1 h2c_upgrade_requests=20 default_version=HTTP_2 connect_timeout_set=false redirect=NEVER first6_ms=74,1,1,1,1,1\nclient_per_request requests=20 connections=20 ms=111\nconcurrent_50 connections=50 server_peak_inflight=50 ms=366\nredirect default_status=302 normal_status=200\nread_timeout none_waited_ms=3008 with_500ms=HttpTimeoutException after_ms=503\nconnect_timeout fillers_connected=2 none=still_waiting after_ms=4000 with_1s=HttpConnectTimeoutException after_ms=1002\nhttpurlconnection connect_timeout_ms=0 read_timeout_ms=0\n",
+    "stderr": ""
+   },
+   "jdk21_nodelay": {
+    "java_version=": {},
+    "shared_sequential": {
+     "requests": 20,
+     "connections": 1,
+     "ms": 89,
+     "version": "HTTP_1_1",
+     "h2c_upgrade_requests": 20,
+     "default_version": "HTTP_2",
+     "connect_timeout_set": "false",
+     "redirect": "NEVER",
+     "first6_ms": "68,1,1,1,1,1"
+    },
+    "client_per_request": {
+     "requests": 20,
+     "connections": 20,
+     "ms": 111
+    },
+    "concurrent_50": {
+     "connections": 50,
+     "server_peak_inflight": 50,
+     "ms": 381
+    },
+    "redirect": {
+     "default_status": 302,
+     "normal_status": 200
+    },
+    "read_timeout": {
+     "none_waited_ms": 3001,
+     "with_500ms": "HttpTimeoutException",
+     "after_ms": 501
+    },
+    "connect_timeout": {
+     "fillers_connected": 2,
+     "none": "still_waiting",
+     "after_ms": 4000,
+     "with_1s": "HttpConnectTimeoutException",
+     "after_ms_2": 1001
+    },
+    "httpurlconnection": {
+     "connect_timeout_ms": 0,
+     "read_timeout_ms": 0
+    },
+    "autocloseable": true
+   },
+   "jdk21_nagle": {
+    "java_version=": {},
+    "shared_sequential": {
+     "requests": 20,
+     "connections": 1,
+     "ms": 1007,
+     "version": "HTTP_1_1",
+     "h2c_upgrade_requests": 20,
+     "default_version": "HTTP_2",
+     "connect_timeout_set": "false",
+     "redirect": "NEVER",
+     "first6_ms": "53,43,50,49,50,49"
+    },
+    "client_per_request": {
+     "requests": 20,
+     "connections": 20,
+     "ms": 87
+    },
+    "concurrent_50": {
+     "connections": 50,
+     "server_peak_inflight": 50,
+     "ms": 387
+    },
+    "redirect": {
+     "default_status": 302,
+     "normal_status": 200
+    },
+    "read_timeout": {
+     "none_waited_ms": 3001,
+     "with_500ms": "HttpTimeoutException",
+     "after_ms": 501
+    },
+    "connect_timeout": {
+     "fillers_connected": 2,
+     "none": "still_waiting",
+     "after_ms": 4000,
+     "with_1s": "HttpConnectTimeoutException",
+     "after_ms_2": 1003
+    },
+    "httpurlconnection": {
+     "connect_timeout_ms": 0,
+     "read_timeout_ms": 0
+    },
+    "autocloseable": true
+   },
+   "jdk11_nodelay": {
+    "java_version=": {},
+    "shared_sequential": {
+     "requests": 20,
+     "connections": 1,
+     "ms": 94,
+     "version": "HTTP_1_1",
+     "h2c_upgrade_requests": 20,
+     "default_version": "HTTP_2",
+     "connect_timeout_set": "false",
+     "redirect": "NEVER",
+     "first6_ms": "74,1,1,1,1,1"
+    },
+    "client_per_request": {
+     "requests": 20,
+     "connections": 20,
+     "ms": 111
+    },
+    "concurrent_50": {
+     "connections": 50,
+     "server_peak_inflight": 50,
+     "ms": 366
+    },
+    "redirect": {
+     "default_status": 302,
+     "normal_status": 200
+    },
+    "read_timeout": {
+     "none_waited_ms": 3008,
+     "with_500ms": "HttpTimeoutException",
+     "after_ms": 503
+    },
+    "connect_timeout": {
+     "fillers_connected": 2,
+     "none": "still_waiting",
+     "after_ms": 4000,
+     "with_1s": "HttpConnectTimeoutException",
+     "after_ms_2": 1002
+    },
+    "httpurlconnection": {
+     "connect_timeout_ms": 0,
+     "read_timeout_ms": 0
+    },
+    "autocloseable": false
+   },
+   "checks": {
+    "jdk21_defaults_as_documented": true,
+    "jdk11_same_defaults": true,
+    "close_only_on_21": true,
+    "nagle_on_server_adds_tens_of_ms_per_kept_alive_request": true,
+    "with_nodelay_kept_alive_requests_take_a_few_ms": true
+   },
+   "claim": "HttpClient has no connect or request timeout and no per-host connection cap by default; redirects are not followed"
+  },
+  "J42": {
+   "build": {
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/c3app:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J42; java -cp \"$CP\" lab.GrpcLab 2>/tmp/j42.err; echo @@J42ERR; grep -E 'SEVERE|IllegalStateException' /tmp/j42.err | head -4; echo @@J44; java -Xmx1g -cp \"$CP\" lab.ObsLab; echo @@J45; java -cp \"$CP\" lab.ReactiveLab",
+    "exit": 0,
+    "stderr": "",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "unknown_fields v2_bytes=16 v1_sees_id=42 v1_unknown_field_count=2 after_v1_roundtrip_qty=5 coupon=SALE\npresence qty0_bytes=2 qty_unset_bytes=2 equal=true coupon_unset_has=false coupon_empty_has=true\nreused_number broken_id='' note=gift unknown_field_count=1\njson_mapping {\"id\":\"9007199254740993\"} protobuf_bytes=9 json_bytes=25\ndeadline none_waited_ms=2002 with_300ms=DEADLINE_EXCEEDED desc=CallOptions_deadline_exceeded_after_0.299962100s after_ms=303 server_finished_work_after_cancel=1\ndeadline_propagation front_deadline_ms=1000 backend_saw_left_ms=999 without_deadline_backend_saw=-1\nerrors uncaught=UNKNOWN desc=Application_error_processing_RPC explicit=UNAVAILABLE desc=try_again\nretry no_policy=UNAVAILABLE desc=try_again server_attempts=1 with_policy=OK server_attempts=3\nmax_message reply_3MiB=OK reply_5MiB=RESOURCE_EXHAUSTED desc=gRPC_message_exceeds_maximum_size_4194304:_5242896 reply_5MiB_raised=OK\nchannel shared_us_per_call=686 new_channel_us_per_call=1673\n",
+   "server_log": "SEVERE: Exception while executing runnable io.grpc.internal.ServerImpl$JumpToApplicationThreadServerStreamListener$1HalfClosed@701993cd\njava.lang.IllegalStateException: db password=hunter2 rejected\n",
+   "rows": {
+    "unknown_fields": {
+     "v2_bytes": 16,
+     "v1_sees_id": 42,
+     "v1_unknown_field_count": 2,
+     "after_v1_roundtrip_qty": 5,
+     "coupon": "SALE"
+    },
+    "presence": {
+     "qty0_bytes": 2,
+     "qty_unset_bytes": 2,
+     "equal": "true",
+     "coupon_unset_has": "false",
+     "coupon_empty_has": "true"
+    },
+    "reused_number": {
+     "broken_id": "''",
+     "note": "gift",
+     "unknown_field_count": 1
+    },
+    "json_mapping": {
+     "protobuf_bytes": 9,
+     "json_bytes": 25
+    },
+    "deadline": {
+     "none_waited_ms": 2002,
+     "with_300ms": "DEADLINE_EXCEEDED",
+     "desc": "CallOptions_deadline_exceeded_after_0.299962100s",
+     "after_ms": 303,
+     "server_finished_work_after_cancel": 1
+    },
+    "deadline_propagation": {
+     "front_deadline_ms": 1000,
+     "backend_saw_left_ms": 999,
+     "without_deadline_backend_saw": -1
+    },
+    "errors": {
+     "uncaught": "UNKNOWN",
+     "desc": "Application_error_processing_RPC",
+     "explicit": "UNAVAILABLE",
+     "desc_2": "try_again"
+    },
+    "retry": {
+     "no_policy": "UNAVAILABLE",
+     "desc": "try_again",
+     "server_attempts": 1,
+     "with_policy": "OK",
+     "server_attempts_2": 3
+    },
+    "max_message": {
+     "reply_3MiB": "OK",
+     "reply_5MiB": "RESOURCE_EXHAUSTED",
+     "desc": "gRPC_message_exceeds_maximum_size_4194304:_5242896",
+     "reply_5MiB_raised": "OK"
+    },
+    "channel": {
+     "shared_us_per_call": 686,
+     "new_channel_us_per_call": 1673
+    }
+   },
+   "json_line": "json_mapping {\"id\":\"9007199254740993\"} protobuf_bytes=9 json_bytes=25",
+   "checks": {
+    "old_reader_keeps_unknown_fields": true,
+    "zero_and_unset_scalar_identical": true,
+    "optional_tracks_presence": true,
+    "reused_number_with_other_type_dropped_silently": true,
+    "json_int64_as_string_and_defaults_omitted": true,
+    "no_deadline_waits_for_server": true,
+    "deadline_exceeded_near_300ms": true,
+    "server_kept_working_after_client_gave_up": true,
+    "deadline_propagates_to_backend": true,
+    "uncaught_exception_is_UNKNOWN_without_message": true,
+    "no_retry_without_policy": true,
+    "retry_policy_retries": true,
+    "default_inbound_limit_4MiB": true,
+    "new_channel_per_call_slower": true
+   },
+   "claim": "proto3 keeps unknown fields but cannot tell 0 from unset; gRPC has no default deadline and no retry without a policy"
+  },
+  "J43": {
+   "steps": [
+    {
+     "command": "docker network create sk-mq-b98fec20",
+     "exit": 0,
+     "err": ""
+    },
+    {
+     "command": "docker run -d --name sk-kafka-b98fec20 --network sk-mq-b98fec20 --network-alias kafka --cpus=2 --memory=2g -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 -e KAFKA_NUM_PARTITIONS=1 apache/kafka:4.4.0",
+     "exit": 0,
+     "err": ""
+    },
+    {
+     "command": "docker run -d --name sk-rabbit-b98fec20 --network sk-mq-b98fec20 --network-alias rabbit --cpus=1 --memory=1g --env-file <tmp>\\rabbit.env rabbitmq:4.4.2",
+     "exit": 0,
+     "err": ""
+    },
+    {
+     "command": "docker run --rm --network sk-mq-b98fec20 --env-file <tmp>\\app.env --cpus=2 --memory=3g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/c3app:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J43; java -cp \"$CP\" lab.MqLab 2>/tmp/j43.err; echo @@J43ERR; grep -vE '^\\s+at |^SLF4J|INFO' /tmp/j43.err | tail -15",
+     "exit": 0,
+     "err": ""
+    }
+   ],
+   "brokers_ready": {
+    "kafka": true,
+    "rabbit": true
+   },
+   "broker_versions": {
+    "kafka": "4.4.0",
+    "rabbitmq": "4.4.2"
+   },
+   "images": {
+    "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+    "rabbitmq:4.4.2": "sha256:adbc4978c0a963c7318bae4ba862473c9ed50d0383c647d27ee22de5af5e13e8",
+    "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "exit": 0,
+   "stdout": "@@JAVA\nopenjdk version \"21.0.12.1\" 2026-08-18 LTS\n@@J43\nproducer_defaults acks=-1 enable_idempotence=true linger_ms=5 batch_size=16384 max_in_flight=5 delivery_timeout_ms=120000\nconsumer_defaults enable_auto_commit=true auto_commit_interval_ms=5000 auto_offset_reset=latest max_poll_records=500 max_poll_interval_ms=300000 session_timeout_ms=45000 isolation_level=read_uncommitted group_protocol=classic\nordering received=30 partitions=2 per_key_in_order=true global_in_send_order=false first9=2,5,8,11,14,17,20,23,26\noffset_reset already_in_topic=10 new_group_default_latest_got=0 new_group_earliest_got=10\ncommit manual_processed=10 committed_offset=5 next_consumer_got_again=5 | auto_commit_processed=3 of 10 next_consumer_got=0 lost=7\npoll_interval max_poll_interval_ms=3000 processing_ms=6000 commit=CommitFailedException\ntransactions aborted=5 committed=3 default_isolation_read=8 read_committed_read=3\n@@J43ERR\n\tssl.truststore.location = null\n\tssl.truststore.password = null\n\tssl.truststore.type = JKS\n\tvalue.deserializer = class org.apache.kafka.common.serialization.StringDeserializer\n\n****************************************************************\n* The consumer rebalance protocol (KIP-848) is production-ready!\n* Set the consumer configuration group.protocol=consumer to try it out.\n* See https://kafka.apache.org/documentation/#consumer_rebalance_protocol\n****************************************************************\n[noBeanNameSet-C-1] ERROR org.springframework.kafka.listener.DefaultErrorHandler -  COMMONS-LOGGING Backoff FixedBackOffExecution[interval=0, currentAttempts=10, maxAttempts=9] exhausted for t-poison-0@1\norg.springframework.kafka.listener.ListenerExecutionFailedException: Listener failed\nCaused by: java.lang.IllegalStateException: bad record\n\t... 10 more\nException in thread \"main\" java.lang.IllegalArgumentException: Invalid negative offset\n",
+   "stderr_tail": "\tssl.truststore.location = null\n\tssl.truststore.password = null\n\tssl.truststore.type = JKS\n\tvalue.deserializer = class org.apache.kafka.common.serialization.StringDeserializer\n\n****************************************************************\n* The consumer rebalance protocol (KIP-848) is production-ready!\n* Set the consumer configuration group.protocol=consumer to try it out.\n* See https://kafka.apache.org/documentation/#consumer_rebalance_protocol\n****************************************************************\n[noBeanNameSet-C-1] ERROR org.springframework.kafka.listener.DefaultErrorHandler -  COMMONS-LOGGING Backoff FixedBackOffExecution[interval=0, currentAttempts=10, maxAttempts=9] exhausted for t-poison-0@1\norg.springframework.kafka.listener.ListenerExecutionFailedException: Listener failed\nCaused by: java.lang.IllegalStateException: bad record\n\t... 10 more\nException in thread \"main\" java.lang.IllegalArgumentException: Invalid negative offset\n",
+   "checks": {
+    "producer_defaults_acks_all_idempotent_linger5": false,
+    "consumer_defaults_autocommit_latest_uncommitted": true,
+    "order_kept_per_key_not_globally": true,
+    "new_group_latest_misses_existing": true,
+    "uncommitted_records_delivered_again": true,
+    "autocommit_close_loses_unprocessed": true,
+    "slow_processing_commit_fails": true,
+    "default_isolation_reads_aborted": true,
+    "spring_default_handler_10_attempts_then_skips": false,
+    "dead_letter_recoverer_publishes": false,
+    "rabbit_defaults_prefetch250_auto_ack": false,
+    "rabbit_poison_requeues_in_a_loop": false,
+    "rabbit_no_requeue_goes_to_dlq": false,
+    "rabbit_unacked_redelivered_flagged": false,
+    "rabbit_unroutable_silent_unless_mandatory": false
+   },
+   "claim": "consumer defaults (latest, auto-commit, read_uncommitted) and Spring defaults (skip after 10 tries; requeue forever) lose or repeat messages"
+  },
+  "J44": {
+   "build": {
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/c3app:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J42; java -cp \"$CP\" lab.GrpcLab 2>/tmp/j42.err; echo @@J42ERR; grep -E 'SEVERE|IllegalStateException' /tmp/j42.err | head -4; echo @@J44; java -Xmx1g -cp \"$CP\" lab.ObsLab; echo @@J45; java -cp \"$CP\" lab.ReactiveLab",
+    "exit": 0,
+    "stderr": "",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "prometheus_names http_server_requests_seconds_count{status=\"200\",uri=\"/orders\"}=1 | http_server_requests_seconds_sum{status=\"200\",uri=\"/orders\"}=0.025 | http_server_requests_seconds_max{status=\"200\",uri=\"/orders\"}=0.025\ncardinality distinct_user_tags=100000 meters=100000 heap_mb=63 scrape_kb=3309\ncardinality_capped meters=100 scrape_kb=3\npercentiles instance_a_p95_ms=10.0 instance_b_p95_ms=973.1 average_of_p95_ms=491.5 true_combined_p95_ms=1006.1 summed_buckets_p95_upper_ms=1073.7 buckets=60\ntag_key_mismatch second_registration=registered jobs_total_lines_in_scrape=2 meters=2\notel_default_sampler ParentBased{root:AlwaysOnSampler,remoteParentSampled:AlwaysOnSampler,remoteParentNotSampled:AlwaysOffSampler,localParentSampled:AlwaysOnSampler,localParentNotSampled:AlwaysOffSampler}\ntraceparent 00-abd6ae9582b2e2ef9c33289218510b69-c8cea666c6c134be-03 parent_trace=abd6ae9582b2e2ef9c33289218510b69\notel_context completable_future=new_trace plain_executor=new_trace same_thread=same_trace virtual_thread=new_trace wrapped_executor=same_trace\nsampling ratio=0.1 roots=10000 sampled_roots=979 exported_spans=1958 children_of_unsampled=9021 of_which_sampled=0\n",
+   "checks": {
+    "timer_becomes_seconds_count_sum_max": true,
+    "one_meter_per_tag_value": true,
+    "average_of_p95_far_from_true_p95": true,
+    "summed_buckets_recover_p95": true,
+    "different_tag_keys_accepted_in_1_18": true,
+    "default_sampler_parent_based_always_on": true,
+    "traceparent_carries_trace_id": true,
+    "context_lost_across_plain_executor": true,
+    "context_kept_with_task_wrapping": true,
+    "ratio_sampler_near_10_percent": true,
+    "children_follow_unsampled_parent": true
+   },
+   "claim": "every tag value is a time series; client-side percentiles cannot be averaged; OTel context does not cross threads unless wrapped"
+  },
+  "J45": {
+   "build": {
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/c3app:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J42; java -cp \"$CP\" lab.GrpcLab 2>/tmp/j42.err; echo @@J42ERR; grep -E 'SEVERE|IllegalStateException' /tmp/j42.err | head -4; echo @@J44; java -Xmx1g -cp \"$CP\" lab.ObsLab; echo @@J45; java -cp \"$CP\" lab.ReactiveLab",
+    "exit": 0,
+    "stderr": "",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "reactor_defaults parallel_threads=4 bounded_elastic_threads=40 flatmap_concurrency=256 cpus=4\nlaziness just_calls_before_subscribe=1 fromCallable_calls_before_subscribe=0 after_two_subscribes=2 eager_value_reused=1\nresubscribe retry2_result=charged charge_calls=3 cache_three_subscribers_runs=1\nthreads map1@boundedElastic-1 map2@parallel-1\nblock_in_parallel value_ready=allowed must_wait=IllegalStateException:block()/blockFirst()/blockLast()_are_blocking,_which_is_not_supported_in_thread_parallel-3\nblocking_100x100ms parallel_ms=2506 bounded_elastic_ms=303 non_blocking_delay_ms=102\nordering flatMap=[6, 5, 4, 3, 2, 1] concatMap=[1, 2, 3, 4, 5, 6] flatMap_peak_concurrent_inner=256\nrequests plain=[9223372036854775807] publishOn_first4=[256, 192, 192, 192] publishOn_count=6 limitRate10_first4=[10, 8, 8, 8]\noverflow interval_with_slow_consumer=OverflowException:Could_not_emit_tick_16 with_onBackpressureDrop_dropped=440 last_kept_tick=372\nerrors onErrorResume=[-5, -10] onErrorContinue=[-5, -10, 10, 5]\nvirtual_time one_hour_delay_test_ms=9\nconcurrency_10000x100ms reactive_ms=241 peak_platform_threads=52 | virtual_ms=128 peak_platform_threads=57 | pool200_ms=5033 peak_platform_threads=257\n",
+   "checks": {
+    "defaults_parallel_cpus_elastic_10x_flatmap_256": true,
+    "just_is_eager_fromCallable_lazy": true,
+    "retry_repeats_side_effect_cache_does_not": true,
+    "subscribeOn_source_publishOn_downstream": true,
+    "block_rejected_only_when_it_would_wait": true,
+    "blocking_on_parallel_serializes": true,
+    "flatMap_interleaves_concatMap_orders": true,
+    "flatMap_caps_inner_at_256": true,
+    "publishOn_prefetch_256_replenish_192": true,
+    "timer_overflows_slow_consumer": true,
+    "error_terminates_sequence": true,
+    "virtual_time_skips_the_hour": true,
+    "reactive_and_virtual_threads_both_fast_pool_slow": true
+   },
+   "claim": "Reactor does nothing until subscribe, retry re-runs the source, blocking on parallel threads stalls everything, and an error ends a Flux"
+  }
+ }
+}

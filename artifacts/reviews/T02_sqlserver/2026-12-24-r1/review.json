@@ -1,0 +1,48 @@
+{
+  "schema": "independent-content-review-v1",
+  "topic": "T02_sqlserver",
+  "round": 1,
+  "date": "2026-12-24",
+  "reviewer": "independent subagent (fresh context)",
+  "manifest": "artifacts/reviews/T02_sqlserver/2026-12-24-r1/manifest.json",
+  "hash_check": {"files": 36, "matched": 36, "mismatched": []},
+  "coverage": {
+    "files_read_fully": 17,
+    "ixx": {"I01": "covered", "I02": "covered", "I03": "covered", "I04": "covered", "I05": "covered", "I06": "partial(F02)", "I07": "covered", "I08": "covered", "I09": "partial(no AG lab, declared)", "I10": "covered", "I11": "covered", "I12": "covered_with_error(F01)", "I13": "covered(no lab)", "I14": "covered", "I15": "covered", "I16": "runner_with_detector_flaws(F06)"}
+  },
+  "claims_checked": 50,
+  "claims_summary": {"confirmed": 41, "refuted": 5, "unclear": 4},
+  "refuted": ["security DENY wins at every level", "indexing L8 'below auto-update threshold'", "partitioning NEXT USED required before SPLIT (ALL TO)", "backup TDE needs MAXTRANSFERSIZE>65536 on 2022", "ha_dr log shipping all editions"],
+  "findings": [
+    {"id": "F01", "severity": "P1", "location": "administration/security.md §3.2; glossary DENY, error 230", "rule": "correct security mechanism", "evidence": "Learn GRANT object permissions: table-level DENY does not take precedence over column-level GRANT", "fix": "state exception; add lab case"},
+    {"id": "F02", "severity": "P1", "location": "fundamentals/indexing.md §8.3, Feynman A5; glossary CE", "rule": "interpretation within data", "evidence": "sqrt(1000*1e6)=31,623 < 50,000 modifications at compat>=130 -> stats likely auto-updated before compile; runner did not record stats_date", "fix": "rerun L8 with stats properties and AUTO_UPDATE_STATISTICS OFF variant; rewrite"},
+    {"id": "F03", "severity": "P1", "location": "all Feynman sections; topic", "rule": "rule.md DoD + learning_framework §9 + Feynman cycle", "evidence": "no reasoning case / competing hypotheses in docs/sqlserver (present pre-rewrite); answers lack re-read pointers and rewrite step", "fix": "add reasoning case(s); link each answer to sections; add rewrite+variant prompt"},
+    {"id": "F04", "severity": "P1", "location": "ha_dr §6; backup §3.1; partitioning §5.4; linux §2.3", "rule": "version/default claims need sources", "evidence": "Learn editions (Express no log shipping); backup compression (2019 CU5 auto 128K); CREATE PARTITION SCHEME (ALL keeps NEXT USED); Linux perf (swappiness 1)", "fix": "correct and cite"},
+    {"id": "F05", "severity": "P2", "location": "transactions §3.3; roadmap §5", "evidence": "locking guide: checks every 1,250 locks; measurement consistent", "fix": "cite, reclassify"},
+    {"id": "F06", "severity": "P2", "location": "docs/sqlserver/labs/run_lab.py", "evidence": "L3 backup to /dev/null fails; stale claim strings L4/L11; truncated plan XML L6/L7; L9 flags non-discriminating; r7 not reproducible", "fix": "xml() for plans, error assertions, per-claim verdict, parser tests"},
+    {"id": "F07", "severity": "P2", "location": "run_lab.py docstring/lifecycle", "evidence": "stopped containers retain MSSQL_SA_PASSWORD and data; contributed to C: full", "fix": "--rm/docker rm, disk check, fix docstring"},
+    {"id": "F08", "severity": "P2", "location": "roadmap §3, §5", "evidence": "non-standard matrix statuses; incomplete not-run list", "fix": "use 4 statuses, per-row gaps, complete not-run list"},
+    {"id": "F09", "severity": "P2", "location": "tsql_advanced §3.2", "evidence": "batch mode not measured; edition-dependent", "fix": "mark as inference"},
+    {"id": "F10", "severity": "P2", "location": "glossary SESSION_CONTEXT; security §5.2; jdbc §10", "evidence": "pool reset behaviour driver-dependent", "fix": "conditional wording"},
+    {"id": "F11", "severity": "P2", "location": "transactions §3.2; glossary Intent lock", "evidence": "blocking is Sch-S vs Sch-M", "fix": "reword"},
+    {"id": "F12", "severity": "P2", "location": "transactions §14", "evidence": "ALTER DATABASE SET options: no other connections allowed", "fix": "ROLLBACK IMMEDIATE or disconnect"},
+    {"id": "F13", "severity": "P2", "location": "data_movement §2.4", "evidence": "label JDBC §15 -> '16. Học tiếp'", "fix": "fix label"},
+    {"id": "F14", "severity": "P2", "location": "indexing §4.2", "evidence": "'never used' vs RECOMPILE fix", "fix": "reword"},
+    {"id": "F15", "severity": "P2", "location": "partitioning §5.3", "evidence": "SWITCH into last partition contradicts own rule", "fix": "split extra boundary"},
+    {"id": "F16", "severity": "P2", "location": "data_movement §4.2", "evidence": "Learn text 1000 tx/scan vs lab 500/10; latency phase-locked", "fix": "clarify source, describe 0-5 s distribution"}
+  ],
+  "commands": [
+    "hashlib check: 36/36 OK",
+    "mkdocs build --strict -d scratch: exit 0",
+    "unittest discover scripts/tests: 47 OK",
+    "anchor->heading mapping on built site: 108 links, 0 missing, glossary 52/52 relevant",
+    "curl 40 Microsoft Learn pages: all 200",
+    "run_lab.py own container knowledge-mssql-review-r1: L0-L2 reproduced r1 exactly; aborted at L3b (host C: full, Docker Engine 500)",
+    "docker inspect author r1 (count only): SA password env present; no published ports"
+  ],
+  "runtime_not_verified": ["rerun L3b-L11, L15", "custom checks: table DENY vs column GRANT, L8 confound, ALL TO SPLIT, XACT_ABORT+1222, MSSQL_SA_PASSWORD_FILE, RCSI ALTER with idle connection, 100k-row seek prediction", "AG/FCI/log shipping", "CES/REST/model", "Java side", "CT expired version", "Test-Docs.ps1"],
+  "environment_incident": "Host C: drive full (~100 MB free); Docker Desktop Engine returning 500; reviewer container knowledge-mssql-review-r1 could not be stopped/removed",
+  "conclusion": "changes_requested",
+  "reason": "P1 F01-F04 block DoD; runtime recheck incomplete due to environment failure",
+  "note": "Saved by the author from the reviewer's hand-back (JSON block verbatim)."
+}

@@ -1,0 +1,75 @@
+{
+  "schema": "independent-recheck-v1",
+  "round": "8-recheck",
+  "date": "2026-12-24",
+  "hash_check": {
+    "manifest": "artifacts/reviews/T01_clickhouse/2026-12-24-r8/recheck_manifest.json",
+    "matched": 43,
+    "total": 43,
+    "mismatched": []
+  },
+  "finding_status": {
+    "F01": "resolved",
+    "F02": "resolved",
+    "F03": "resolved",
+    "F04": "resolved",
+    "F05": "resolved",
+    "F06": "resolved",
+    "F07": "resolved",
+    "F08": "resolved",
+    "F09": "resolved",
+    "F10": "resolved",
+    "F11": "resolved",
+    "F12": "resolved",
+    "F13": "resolved",
+    "F14": "resolved",
+    "F15": "resolved",
+    "F16": "resolved",
+    "F17": "resolved",
+    "F18": "resolved",
+    "F19": "resolved"
+  },
+  "new_findings": [
+    {
+      "id": "N1",
+      "severity": "P1",
+      "location": "clickhouse_production.md §9 capstone answer 5",
+      "summary": "argMaxState(amount, lsn) alternative ignores is_deleted; deleted payments counted in revenue",
+      "fix": "argMaxState(tuple(amount,is_deleted,event_hour), lsn), filter is_deleted=0 after merge, then sum"
+    },
+    {
+      "id": "N2",
+      "severity": "P2",
+      "location": "write_consistency §6.2, Q5; cluster §5.3, Q5",
+      "summary": "insert_quorum_parallel=0 rejects concurrent INSERTs with exception, not queued",
+      "fix": "state rejection; client serializes or retries with dedup"
+    },
+    {
+      "id": "N3",
+      "severity": "P2",
+      "location": "roadmap §6",
+      "summary": "status text stale vs r8 and lab changes",
+      "fix": "record r8 outcome and link dossier"
+    }
+  ],
+  "commands_run": [
+    "hash check 43/43",
+    "grep/sed of author_response locations; 18 sampled anchors correct",
+    "source re-check at tag (Settings.cpp L6163, MergeTreeSettings L749-L752, IMergeTreeDataPart L2536-L2541)",
+    "source_count matches 19 files",
+    "mkdocs build --strict: exit 0",
+    "unittest: 30 OK"
+  ],
+  "not_verified": [
+    "full re-read of 19 docs (only author_response locations and surroundings)",
+    "Test-Docs.ps1 -Strict (no pwsh)",
+    "runtime C04-C07, p95"
+  ],
+  "verdict": "changes_requested",
+  "verdict_reason": "F01-F19 resolved; new P1 N1 introduced by F02 fix",
+  "author_response": {
+    "N1": "production §9 answer 5: tuple(amount, is_deleted, event_hour), argMaxMerge per payment_id, filter is_deleted=0, then sum per hour; cost note",
+    "N2": "write_consistency §6.2 paragraph and Q5; cluster §5.3 row and Q5: concurrent INSERT rejected with exception, client serializes or retries with dedup (Settings.cpp insert_quorum_parallel docstring)",
+    "N3": "roadmap §6 status bullets updated with r8 outcome, N1-N3, dossier path"
+  }
+}

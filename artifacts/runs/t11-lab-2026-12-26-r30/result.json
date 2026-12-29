@@ -1,0 +1,200 @@
+{
+ "environment": {
+  "date": "2026-12-26T07:57:29+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+   "ghcr.io/graalvm/native-image-community:21": "sha256:faed0fd6809b138254bdd6c7046e56894f4d9566ecbc7b0952aab43e65e16e0e",
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "rabbitmq:4.4.2": "sha256:adbc4978c0a963c7318bae4ba862473c9ed50d0383c647d27ee22de5af5e13e8"
+  },
+  "java_version": {
+   "eclipse-temurin:21-jdk": [
+    "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)"
+   ],
+   "eclipse-temurin:11-jdk": [
+    "openjdk version \"11.0.33.1\" 2026-11-17",
+    "OpenJDK Runtime Environment Temurin-11.0.33.1+1 (build 11.0.33.1+1)",
+    "OpenJDK 64-Bit Server VM Temurin-11.0.33.1+1 (build 11.0.33.1+1, mixed mode, sharing)"
+   ],
+   "maven:3.9-eclipse-temurin-21": [
+    "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)",
+    "OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode, sharing)"
+   ]
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J46": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c CreationalLab",
+    "exit": 0,
+    "stdout": "java_version=21.0.13.1\nholder_lazy log_after_touch=Holder.touch log_after_get=Holder.touch,Inner.<clinit>,Holder() same=true\nsingleton_reflection holder=created_second_instance guarded=blocked_by_constructor:IllegalStateException enum=IllegalArgumentException:Cannot_reflectively_create_enum_objects\nsingleton_serialization holder_same=false guarded_readResolve_same=true enum_same=true\nprototype clone_shares_list=true original_after_clone_edit=[a, b] copy_shares_list=false\nstatic_factory integer_127_same=true integer_128_same=false list_of_empty_same=true empty_list_same=true optional_empty_same=true new_arraylist_same=false\n",
+    "stderr": "Note: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\n"
+   },
+   "stdout": "java_version=21.0.13.1\nholder_lazy log_after_touch=Holder.touch log_after_get=Holder.touch,Inner.<clinit>,Holder() same=true\nsingleton_reflection holder=created_second_instance guarded=blocked_by_constructor:IllegalStateException enum=IllegalArgumentException:Cannot_reflectively_create_enum_objects\nsingleton_serialization holder_same=false guarded_readResolve_same=true enum_same=true\nprototype clone_shares_list=true original_after_clone_edit=[a, b] copy_shares_list=false\nstatic_factory integer_127_same=true integer_128_same=false list_of_empty_same=true empty_list_same=true optional_empty_same=true new_arraylist_same=false\n",
+   "checks": {
+    "holder_created_on_first_get_only": true,
+    "reflection_creates_second_holder": true,
+    "constructor_guard_blocks_reflection": true,
+    "enum_cannot_be_created_reflectively": true,
+    "serialization_breaks_holder_not_readResolve_or_enum": true,
+    "clone_shares_mutable_list": true,
+    "static_factories_return_cached_instances": true
+   },
+   "claim": "only an enum singleton survives both reflection and serialization without extra code; clone() copies references"
+  },
+  "J47": {
+   "jdk21": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c StructuralLab",
+    "exit": 0,
+    "stdout": "java_version=21.0.13.1\nproxy intercepted_after_place=place intercepted_after_audit=place,audit class=$Proxy0 is_impl=false\nproxy_of_class IllegalArgumentException:StructuralLab$OrderServiceImpl_is_not_an_interface\nflyweight boxes=1000000 cached_range_bytes=792 outside_cache_bytes=16000792 distinct_values=100\ndecorator_order trim_then_upper_then_tag='[VAT]' tag_then_trim='[  vat ]' compose_runs_argument_first='[vat]'\n",
+    "stderr": "Note: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\n"
+   },
+   "jdk11": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro eclipse-temurin:11-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c /lab/StructuralLab.java && java -cp /tmp/c StructuralLab",
+    "exit": 0,
+    "stdout": "java_version=11.0.33.1\nproxy intercepted_after_place=place intercepted_after_audit=place,audit class=$Proxy0 is_impl=false\nproxy_of_class IllegalArgumentException:StructuralLab$OrderServiceImpl_is_not_an_interface\nflyweight boxes=1000000 cached_range_bytes=816 outside_cache_bytes=16000816 distinct_values=100\ndecorator_order trim_then_upper_then_tag='[VAT]' tag_then_trim='[  vat ]' compose_runs_argument_first='[vat]'\n",
+    "stderr": ""
+   },
+   "view21": {
+    "proxy": {
+     "intercepted_after_place": "place",
+     "intercepted_after_audit": "place,audit",
+     "class": "$Proxy0",
+     "is_impl": "false"
+    },
+    "proxy_of_class": {},
+    "flyweight": {
+     "boxes": 1000000,
+     "cached_range_bytes": 792,
+     "outside_cache_bytes": 16000792,
+     "distinct_values": 100
+    },
+    "decorator_order": {
+     "trim_then_upper_then_tag": "'[VAT]'",
+     "tag_then_trim": "'[",
+     "compose_runs_argument_first": "'[vat]'"
+    },
+    "ok": true
+   },
+   "view11": {
+    "proxy": {
+     "intercepted_after_place": "place",
+     "intercepted_after_audit": "place,audit",
+     "class": "$Proxy0",
+     "is_impl": "false"
+    },
+    "proxy_of_class": {},
+    "flyweight": {
+     "boxes": 1000000,
+     "cached_range_bytes": 816,
+     "outside_cache_bytes": 16000816,
+     "distinct_values": 100
+    },
+    "decorator_order": {
+     "trim_then_upper_then_tag": "'[VAT]'",
+     "tag_then_trim": "'[",
+     "compose_runs_argument_first": "'[vat]'"
+    },
+    "ok": true
+   },
+   "checks": {
+    "jdk21_as_documented": true,
+    "jdk11_same": true,
+    "self_invocation_not_intercepted": true
+   },
+   "claim": "a proxy only sees calls that go through it; JDK proxies need interfaces; Integer.valueOf caches -128..127"
+  },
+  "J48": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c BehavioralLab; echo @@javap; javap -c -p -cp /tmp/c BehavioralLab | grep -c 'typeSwitch'",
+    "exit": 0,
+    "stdout": "observer_leak screens=50 alive_after_dropping_refs=50 alive_after_unsubscribe_handles_kept=50 alive_after_handles_dropped=0\nweak_listeners screens_still_referenced=50 delivered_before_gc=39 delivered_after_gc=0\nlistener_failure ran=A,B publisher_saw=IllegalStateException\ndispatch switch_first_ns=0.32 switch_last_ns=1.14 switch_mixed_ns=7.49 virtual_first_ns=1.32 virtual_last_ns=1.15 virtual_mixed_ns=11.65\n@@javap\n1\n",
+    "stderr": "Note: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\n"
+   },
+   "stdout": "observer_leak screens=50 alive_after_dropping_refs=50 alive_after_unsubscribe_handles_kept=50 alive_after_handles_dropped=0\nweak_listeners screens_still_referenced=50 delivered_before_gc=39 delivered_after_gc=0\nlistener_failure ran=A,B publisher_saw=IllegalStateException\ndispatch switch_first_ns=0.32 switch_last_ns=1.14 switch_mixed_ns=7.49 virtual_first_ns=1.32 virtual_last_ns=1.15 virtual_mixed_ns=11.65\n@@javap\n1\n",
+   "rows": {
+    "observer_leak": {
+     "screens": 50,
+     "alive_after_dropping_refs": 50,
+     "alive_after_unsubscribe_handles_kept": 50,
+     "alive_after_handles_dropped": 0
+    },
+    "weak_listeners": {
+     "screens_still_referenced": 50,
+     "delivered_before_gc": 39,
+     "delivered_after_gc": 0
+    },
+    "listener_failure": {
+     "ran": "A,B",
+     "publisher_saw": "IllegalStateException"
+    },
+    "dispatch": {
+     "switch_first_ns": 0.32,
+     "switch_last_ns": 1.14,
+     "switch_mixed_ns": 7.49,
+     "virtual_first_ns": 1.32,
+     "virtual_last_ns": 1.15,
+     "virtual_mixed_ns": 11.65
+    }
+   },
+   "checks": {
+    "strong_listeners_keep_screens_alive": true,
+    "kept_unsubscribe_handles_still_leak": true,
+    "weak_method_references_are_collected": true,
+    "throwing_listener_stops_the_rest": true,
+    "pattern_switch_uses_typeSwitch_indy": true,
+    "later_case_costs_more_than_first_when_monomorphic": true
+   },
+   "claim": "a listener list keeps listeners alive; weakly held lambdas vanish; a sealed switch tests cases in order"
+  },
+  "J49": {
+   "build": {
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/c3app:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@JAVA; java -version 2>&1 | head -1; echo @@J42; java -cp \"$CP\" lab.GrpcLab 2>/tmp/j42.err; echo @@J42ERR; grep -E 'SEVERE|IllegalStateException' /tmp/j42.err | head -4; echo @@J44; java -Xmx1g -cp \"$CP\" lab.ObsLab; echo @@J45; java -cp \"$CP\" lab.ReactiveLab; echo @@J49; java -Dorg.slf4j.simpleLogger.defaultLogLevel=warn -cp \"$CP\" lab.PatternsLab 2>/dev/null",
+    "exit": 0,
+    "stderr": "",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+   },
+   "stdout": "spring_events publisher_thread=main ran=audit@main,email publisher_saw=IllegalStateException\ncb_defaults failure_rate_threshold=50.0 minimum_calls=100 sliding_window=100 window_type=COUNT_BASED half_open_calls=10 slow_call_threshold_s=60\ncb_default_all_failing state_after_10_failures=CLOSED calls_until_open=100 next_call=rejected failure_rate=100.0\ncb_small_window states=CLOSED_TO_OPEN,OPEN_TO_HALF_OPEN,HALF_OPEN_TO_CLOSED call_while_open=rejected first_call_after_wait=ok final_state=CLOSED\nretry_defaults max_attempts=3 attempts_for_IllegalArgumentException=3 elapsed_ms=1001 outcome=IllegalArgumentException timelimiter_default_timeout_ms=1000\nbulkhead_defaults max_concurrent=25 max_wait_ms=0 callers=30 accepted=25 rejected=5\n",
+   "checks": {
+    "spring_listeners_run_on_publisher_thread": true,
+    "listener_exception_reaches_publisher_and_stops_later": true,
+    "cb_defaults_50pct_100_calls": true,
+    "cb_stays_closed_after_10_failures": true,
+    "cb_small_window_open_half_open_closed": true,
+    "retry_3_attempts_any_exception_500ms": true,
+    "bulkhead_25_no_wait": true,
+    "timelimiter_default_1s": true
+   },
+   "claim": "Spring events are synchronous by default; Resilience4j needs 100 calls before a breaker can open and retries every exception"
+  },
+  "J50": {
+   "run": {
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c AntiLab",
+    "exit": 0,
+    "stdout": "wrong_lock expected=4000000 new_object_each_time=3070875 boxed_integer_field=2697490 synchronized_method_per_instance=3114051 one_shared_lock=4000000\nswallowed NullPointerException cause=null message=Cannot_invoke_\"String.length()\"_because_\"<local9>\"_is_null\n",
+    "stderr": "Note: Some input files use or override a deprecated API.\nNote: Recompile with -Xlint:deprecation for details.\n"
+   },
+   "stdout": "wrong_lock expected=4000000 new_object_each_time=3070875 boxed_integer_field=2697490 synchronized_method_per_instance=3114051 one_shared_lock=4000000\nswallowed NullPointerException cause=null message=Cannot_invoke_\"String.length()\"_because_\"<local9>\"_is_null\n",
+   "checks": {
+    "new_object_lock_loses_updates": true,
+    "boxed_field_lock_loses_updates": true,
+    "per_instance_synchronized_loses_updates": true,
+    "one_shared_lock_is_exact": true,
+    "swallowed_exception_leaves_npe_without_cause": true
+   },
+   "claim": "synchronized protects nothing unless every thread locks the same object; swallowing turns an I/O error into a cause-less NPE"
+  }
+ }
+}

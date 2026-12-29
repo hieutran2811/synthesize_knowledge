@@ -1,379 +1,231 @@
 ---
 title: "Java Serialization & Insecure Deserialization (Deep Dive)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: 2026-07-22
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 3
+version_scope: "Java Object Serialization Specification SE 21; JDK 21 API (Serializable, ObjectInputStream, ObjectInputFilter); JEP 290, JEP 415; HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J35, J24, J18, J32; khung \"Java 11 khác gì\""
+source_count: 12
 ---
+
 # Java Serialization & Insecure Deserialization (Deep Dive)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [I/O §8](io_nio.md), [Records](../modern/records.md) · Học tiếp: [Jackson](json_jackson.md), [Reflection](reflection_annotations.md).
 
----
+**Bài này dành cho ai:** người gặp `implements Serializable` trong code cũ, trong session web, trong cache, và muốn biết khi nào nó an toàn, khi nào nó làm hỏng dữ liệu sau một lần nâng phiên bản, và vì sao nó đứng sau nhiều lỗ hổng chạy lệnh từ xa.
 
-## What – Serialization là gì?
+**Học xong bạn làm được:**
 
-**Serialization** *(tuần tự hóa — biến object thành chuỗi byte)*: biến một object (và toàn bộ **object graph** *(đồ thị object — object cùng mọi object nó tham chiếu, nối nhau như mạng lưới)* nó tham chiếu) thành **chuỗi byte** để lưu xuống file/DB hoặc truyền qua mạng.
-**Deserialization** *(giải tuần tự hóa — dựng lại object từ chuỗi byte)*: dựng lại object từ chuỗi byte đó.
+1. Giải thích bằng số đo vì sao giải tuần tự hóa (deserialization) là một "constructor ẩn" bỏ qua kiểm tra dữ liệu.
+2. Giữ được dữ liệu đã ghi khi lớp thay đổi (`serialVersionUID`), và biết khi nào không giữ được.
+3. Quyết định có dùng Java serialization hay chuyển sang JSON/Protobuf, và nếu buộc phải dùng thì phòng thủ thế nào.
 
-Java có cơ chế serialization **built-in** *(tích hợp sẵn)* qua marker interface *(interface đánh dấu)* `java.io.Serializable`. Bản thân việc ghi object không phải lỗ hổng; rủi ro nghiêm trọng xuất hiện khi ứng dụng giải tuần tự dữ liệu mà bên không đáng tin có thể tạo hoặc sửa. OWASP xếp insecure deserialization vào nhóm A08:2021 – Software and Data Integrity Failures.
+Đặc tả: [Java Object Serialization Specification](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/serial-arch.html), mục [lớp và `serialVersionUID`](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/class.html), mục [đọc object](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/input.html); javadoc [`Serializable`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/Serializable.html), [`ObjectInputFilter`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/io/ObjectInputFilter.html). Số đo lấy từ lab **J35** (`docs/java/labs/java/SerialLab.java` và `serial_evolution/`), lần chạy `t11-lab-2026-12-26-r24`, cùng **J24**, **J18**, **J32**.
 
-```java
-class User implements Serializable { String name; int age; }
+<span id="what-serialization-la-gi"></span>
 
-// Serialize
-try (var oos = new ObjectOutputStream(new FileOutputStream("user.ser"))) {
-    oos.writeObject(new User());
-}
-// Deserialize
-try (var ois = new ObjectInputStream(new FileInputStream("user.ser"))) {
-    User u = (User) ois.readObject();  // ⚠️ điểm nguy hiểm
-}
+## 1. Serialization là ghi cả đồ thị object thành byte
+
+Java serialization biến một object, **cùng mọi object nó trỏ tới**, thành một dãy byte (`ObjectOutputStream.writeObject`), và dựng lại từ dãy byte đó (`ObjectInputStream.readObject`). Nó được thiết kế năm 1997 cho RMI (gọi method từ xa) để gửi object qua mạng mà không phải viết code chuyển đổi.
+
+Tiện lợi đó có giá. Dãy byte không chỉ chứa **dữ liệu** mà còn chứa **tên lớp** của từng object: lab J35 tìm thấy chuỗi `SerialLab$Line` ngay trong byte của một đơn hàng. Bên đọc dựng lại object của **bất kỳ lớp nào được ghi trong byte**. Mọi vấn đề lớn của Java serialization đều bắt nguồn từ hai điểm này.
+
+<span id="how-co-che-hoat-ong"></span>
+<span id="object-graph-rule-lan-truyen"></span>
+<span id="transient-loai-field-khoi-serialization"></span>
+
+## 2. Ghi gì, đọc lại thế nào
+
+Khi ghi, `ObjectOutputStream` đi qua đồ thị: object gốc, các field của nó, object mà field trỏ tới, và cứ thế. Mỗi object chỉ ghi một lần; lần gặp lại được ghi bằng một tham chiếu ngược, nên vòng tham chiếu không làm lặp vô hạn. Mọi lớp trên đường đi phải `implements Serializable`, nếu không thì ném `NotSerializableException`.
+
+Khi đọc, có một điều bất ngờ. **Lab J35**:
+
+```text
+fields|transient_after=null|static_after=changed after write|lo=1|hi=2
+ctor|range_ctor_calls_during_read=0|base_ctor_calls_during_read=1
 ```
 
-> 💡 **Giải thích dễ hiểu:**
-> Serialization giống đóng băng cả một mô hình Lego thành kiện hàng byte; deserialization mở kiện và dựng lại các mảnh cùng liên kết. Nguy hiểm nằm ở chỗ một kiện hàng do người lạ chuẩn bị có thể yêu cầu hệ thống dựng cả những “mảnh máy” có hành vi ngoài dự kiến, không chỉ dữ liệu `User` mà lập trình viên mong đợi.
+- Field `transient` không được ghi: đọc lại ra `null`. Field `static` thuộc về lớp, không thuộc object, nên cũng không được ghi (đọc lại thấy giá trị hiện tại trong JVM, `changed after write`).
+- **Constructor của lớp `Range` không chạy** khi đọc (0 lần). Thay vào đó, JVM chạy constructor không tham số của lớp cha **đầu tiên không** `Serializable` (ở đây là `Base`: 1 lần), rồi điền thẳng các field từ byte vào object ([đặc tả, mục đọc object](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/input.html)).
 
----
+## 3. Một constructor ẩn bỏ qua kiểm tra
 
-## How – Cơ chế hoạt động
+Constructor của `Range` từ chối `lo > hi`. Nhưng deserialization không gọi constructor đó, nên nó tin vào bất cứ giá trị nào có trong byte. **Lab J35** ghi một `Range(1, 2)` hợp lệ, rồi sửa 4 byte cuối của dãy byte (vị trí của field `lo`):
 
-### Object graph & rule lan truyền
-- `writeObject` duyệt các non-static, non-transient field và ghi object **cùng các object reachable** *(có thể đi tới qua reference)*. Cơ chế **handle** *(mã nhận diện object trong stream)* giữ lại shared reference và xử lý vòng tham chiếu mà không ghi lặp vô hạn.
-- Mọi object được chạm tới theo đường này cũng phải `Serializable`; nếu không, quá trình ghi ném `NotSerializableException`.
-- Khi đọc, constructor của các class `Serializable` trong chuỗi kế thừa **không được gọi**. Tuy nhiên, constructor không tham số của superclass gần nhất **không** implement `Serializable` vẫn được gọi và phải truy cập được từ subclass.
-- Vì constructor của class cần khôi phục bị bỏ qua, validation đặt duy nhất trong constructor có thể bị bypass *(đi vòng qua)*. Field được nạp từ stream phải được xem là input chưa tin cậy.
-
-> 💡 **Giải thích dễ hiểu:**
-> Object graph giống sơ đồ giao hàng: handle là mã kiện giúp hai địa chỉ cùng trỏ về đúng một kiện, thay vì sao chép thành hai kiện khác nhau. Khi mở hàng, Java dựng “tầng móng” không serializable bằng constructor, còn các tầng serializable phía trên được lắp từ dữ liệu stream nên cửa kiểm tra ở constructor của chúng không chạy.
-
-### `transient` – loại field khỏi serialization
-```java
-class Session implements Serializable {
-    String user;
-    transient String password;        // KHÔNG serialize (giá trị → default null/0)
-    transient Connection conn;         // resource không serialize được
-}
+```text
+forged|lo=100|hi=2|invariant_holds=false
+forged_checked|result=InvalidObjectException:lo > hi
 ```
 
-`transient` chỉ loại field khỏi **default serialization** *(tuần tự hóa mặc định)*; custom `writeObject()` vẫn có thể chủ động ghi nó. Sau default deserialization, field transient mang default value (`null`, `0`, `false`...) cho đến khi code khôi phục lại.
+- Lớp `Range` thường: đọc ra object `lo=100, hi=2`, một object mà constructor **không bao giờ** cho tạo.
+- Lớp `CheckedRange` có `readObject` tự kiểm lại ràng buộc sau `defaultReadObject()`: dữ liệu sửa bị từ chối.
 
-### `serialVersionUID` – version của class
-```java
-class User implements Serializable {
-    private static final long serialVersionUID = 1L; // KHAI BÁO TƯỜNG MINH
-}
-```
-- Là "vân tay" version. Khi deserialize, nếu UID trong byte stream **khác** UID của class hiện tại → `InvalidClassException`.
-- Nếu **không khai báo**, serialization runtime tự tính UID từ nhiều chi tiết cấu trúc class. Một thay đổi tưởng nhỏ như thêm method không private có thể làm UID đổi và **vỡ tương thích** với dữ liệu cũ.
-- **Quy tắc:** với class Serializable thông thường có serial form cần duy trì, hãy khai báo tường minh `serialVersionUID`. Dùng `serialver` tool hoặc IDE để sinh. Record có quy tắc UID riêng như phần sau.
+Bài học: với mọi lớp `Serializable`, **byte là một đường tạo object thứ hai**. Mọi kiểm tra trong constructor phải được lặp lại ở `readObject`, hoặc dùng các cách ở §5 để bắt dữ liệu đi qua constructor.
 
-> 💡 **Giải thích dễ hiểu:**
-> `serialVersionUID` giống số phiên bản trên khuôn lắp ráp. Nếu kiện hàng nói “khuôn 1” nhưng nhà máy chỉ còn “khuôn 2”, Java từ chối thay vì cố ghép sai. Giữ nguyên UID chỉ cho phép Java thử đọc; nó không tự biến mọi thay đổi schema thành tương thích.
+!!! warning "Dễ nhầm"
+    "Field `final` và constructor kiểm tra nên object của tôi luôn hợp lệ." Không, với lớp `Serializable`: deserialization điền field `final` trực tiếp mà không qua constructor (lab J35: `lo=100, hi=2`). Ngoại lệ là record và enum: record đi qua constructor chuẩn (lab J18), enum được tra theo tên (lab J32).
 
----
+<span id="serialversionuid-version-cua-class"></span>
 
-## How – Tùy biến quá trình serialization
+## 4. `serialVersionUID`: khi lớp thay đổi
 
-### `writeObject` / `readObject` – hook tùy biến
-```java
-class CustomData implements Serializable {
-    private static final long serialVersionUID = 1L;
-    private transient int[] cache;       // không serialize trực tiếp
-    private int seed;
+Mỗi lớp serializable có một số phiên bản 64 bit, `serialVersionUID`. Khi đọc, số trong byte phải bằng số của lớp hiện tại, nếu không thì ném `InvalidClassException`. Nếu bạn không khai báo, JVM **tự tính** từ hình dạng của lớp: tên, modifier, interface, field, constructor, method ([đặc tả, mục 4.6](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/class.html)).
 
-    private void writeObject(ObjectOutputStream out) throws IOException {
-        out.defaultWriteObject();        // ghi field non-transient
-        out.writeInt(cache == null ? 0 : cache.length); // tự ghi thêm
-    }
-    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
-        in.defaultReadObject();          // đọc field non-transient
-        int len = in.readInt();
-        if (len < 0 || len > 10_000) {    // chặn allocation/CPU quá mức trước khi dùng len
-            throw new InvalidObjectException("invalid cache length: " + len);
-        }
-        this.cache = recompute(seed, len);
-        validate();                      // kiểm tra invariant sau khi khôi phục
-    }
-}
-```
+**Lab J35** ghi một `Account` bản 1 ra file, rồi đọc bằng bản 2 (thêm field `currency`):
 
-`readObject` là hook chính để kiểm tra lại **invariant** *(điều kiện luôn phải đúng của object)* khi dùng default serial form. Ngoài ra còn có serialization proxy, `readResolve()` và `ObjectInputValidation`; vì vậy đây không phải “nơi duy nhất”. Quan trọng nhất là kiểm tra kích thước và giá trị **trước** khi allocation hoặc thực hiện công việc tốn kém.
+| Bản 1 → bản 2 | Kết quả |
+|---|---|
+| Không khai báo `serialVersionUID` | `InvalidClassException: local class incompatible: stream classdesc serialVersionUID = 2499488923309753672, local class serialVersionUID = -5449989612384644210` |
+| Cả hai khai báo `serialVersionUID = 1L` | Đọc được; field mới `currency = null` |
 
-> 💡 **Giải thích dễ hiểu:**
-> `readObject` giống quầy kiểm hàng nhập khẩu. Không chỉ kiểm tra món hàng sau khi đã đưa vào kho; số lượng khai báo phải được chặn trước, nếu không kẻ xấu có thể ghi “một tỷ món” để buộc ứng dụng cấp phát bộ nhớ rồi mới báo sai.
+Thêm một field là đủ để số tự tính thay đổi, và mọi dữ liệu cũ (session lưu trên đĩa, cache, hàng đợi) không đọc được nữa. Javadoc của `Serializable` "strongly recommended" khai báo số này, vì cách tính mặc định "highly sensitive to class details that may vary depending on compiler implementations".
 
-### `Externalizable` – kiểm soát hoàn toàn
-```java
-class FastData implements Externalizable {
-    private static final long serialVersionUID = 1L;
+Khai báo `serialVersionUID` cố định không làm mọi thay đổi trở nên an toàn. Thêm field thì được (giá trị mặc định), thêm một lớp vào cây kế thừa cũng được; nhưng đổi kiểu một field, chuyển một lớp lên hay xuống trong cây kế thừa, hay xóa `Serializable` khỏi một lớp trong đồ thị vẫn làm hỏng việc đọc ([đặc tả, mục 5.6](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/version.html)).
 
-    public FastData() {}                 // BẮT BUỘC có constructor public no-arg
-    @Override
-    public void writeExternal(ObjectOutput out) throws IOException { /* tự ghi 100% */ }
-    @Override
-    public void readExternal(ObjectInput in) throws IOException, ClassNotFoundException {
-        /* tự đọc 100%, kiểm tra trước khi cấp phát */
-    }
-}
-```
+<span id="how-tuy-bien-qua-trinh-serialization"></span>
+<span id="writeobject-readobject-hook-tuy-bien"></span>
+<span id="externalizable-kiem-soat-hoan-toan"></span>
+<span id="writereplace-readresolve-trao-object"></span>
+<span id="serialization-proxy-pattern-buoc-du-lieu-i-qua-constructor"></span>
+<span id="how-record-serialization-java-16"></span>
 
-| | `Serializable` | `Externalizable` |
-|--|----------------|------------------|
-| Cơ chế | Reflection tự động | Tự code 100% |
-| Constructor khi deserialize | Constructor của class Serializable bị bỏ qua; constructor superclass không Serializable vẫn chạy | **Gọi** public no-arg constructor |
-| Hiệu năng/kích thước | Có metadata; phụ thuộc object graph | Có thể tối ưu hơn, nhưng không được bảo đảm |
-| Công sức | Ít | Nhiều, dễ sai |
+## 5. Các cách tùy biến, xếp theo độ an toàn
 
-`Externalizable` không tự ghi field nào: thứ tự, versioning, validation và giới hạn tài nguyên đều do ứng dụng chịu trách nhiệm. Public no-arg constructor cũng chạy trước `readExternal()`, nên không đặt side effect nguy hiểm trong constructor đó.
+| Cách | Làm gì | Dùng khi |
+|---|---|---|
+| `readObject` / `writeObject` (`private`) | Gọi `defaultReadObject()` rồi tự kiểm hoặc tự ghi thêm | Kiểm lại ràng buộc (§3), bỏ qua field nhạy cảm |
+| `writeReplace` / `readResolve` | Thay object được ghi hoặc được đọc bằng object khác | Singleton (lab J32: lớp có `readResolve` đọc lại ra đúng instance) |
+| **Serialization proxy** | `writeReplace` ghi một lớp nhỏ chỉ chứa dữ liệu; `readResolve` của lớp nhỏ gọi **constructor thật** | Muốn mọi object được tạo qua constructor |
+| `Externalizable` | Tự ghi và đọc toàn bộ; cần constructor `public` không tham số | Hiếm khi cần: dễ sai hơn các cách trên |
+| **Record** | Luôn đọc qua constructor chuẩn | Lớp dữ liệu mới (lab J18) |
+| **Enum** | Chỉ ghi tên, đọc lại bằng `valueOf` | Hằng số (lab J32) |
 
-### `writeReplace` / `readResolve` – tráo object
-```java
-// readResolve: bảo toàn singleton khi deserialize (nếu không sẽ tạo instance MỚI!)
-class Singleton implements Serializable {
-    private static final long serialVersionUID = 1L;
-    static final Singleton INSTANCE = new Singleton();
-    private Singleton() {}
-    private Object readResolve() { return INSTANCE; }  // trả về instance gốc
-}
-```
+Serialization proxy là cách viết tay của điều record làm sẵn: dữ liệu đọc từ byte phải đi qua constructor, nên kiểm tra không bị bỏ qua.
 
-> 💡 **Giải thích dễ hiểu:**
-> `writeReplace` đổi kiện hàng trước khi gửi; `readResolve` đổi vật vừa mở thành instance chuẩn trước khi giao cho caller. Với singleton, nó giống quầy nhận bản sao rồi trả lại đúng chiếc chìa khóa duy nhất của tòa nhà.
+<span id="insecure-deserialization-rui-ro-dan-toi-rce-nghiem-trong"></span>
+<span id="vi-sao-deserialize-du-lieu-khong-tin-cay-rce"></span>
+<span id="gadget-chain-kinh-ien"></span>
+<span id="noi-lo-hong-hay-an-nau"></span>
 
-Đây là một lý do **enum singleton** ít lỗi hơn (xem [enums.md](enums.md)): enum được ghi bằng `name` và ánh xạ về constant có sẵn khi đọc, thay vì tạo instance enum mới.
+## 6. Vì sao đọc byte không tin cậy dẫn tới chạy lệnh từ xa
 
-### Serialization Proxy Pattern – buộc dữ liệu đi qua constructor
+Ghép hai điểm ở §1 lại: **bên gửi chọn lớp nào được tạo**, và việc tạo object chạy code. Khi đọc, JVM gọi `readObject` của các lớp đó; khi đưa object vào `HashMap` để dựng lại đồ thị, nó gọi `hashCode` và `equals`. Kẻ tấn công không cần đưa code mới vào. Họ chỉ cần **sắp xếp các lớp đã có trên classpath** (của JDK, của các thư viện phổ biến) sao cho chuỗi lời gọi đó, mỗi bước vô hại, cuối cùng gọi tới một method chạy lệnh hệ điều hành. Chuỗi đó gọi là **gadget chain**.
 
-```java
-final class RangeValue implements Serializable {
-    private static final long serialVersionUID = 1L;
-    private final int lo;
-    private final int hi;
+Năm 2015, các chuỗi dùng lớp có sẵn của Apache Commons Collections cho thấy hàng loạt máy chủ ứng dụng Java (đọc byte serialization qua RMI, JMX, HTTP) bị chạy lệnh từ xa mà không cần đăng nhập. Điểm cần nhớ: lỗ hổng **không** nằm trong code của bạn hay của thư viện; nó nằm ở chỗ bạn đọc byte từ nguồn không tin cậy.
 
-    RangeValue(int lo, int hi) {
-        if (lo > hi) throw new IllegalArgumentException("lo > hi");
-        this.lo = lo;
-        this.hi = hi;
-    }
+Những chỗ hay ẩn việc đọc byte serialization:
 
-    private Object writeReplace() {
-        return new SerializationProxy(this);
-    }
+- Session web lưu sang Redis hoặc đĩa bằng bộ chuyển đổi mặc định của JDK.
+- Cache phân tán và hàng đợi tin nhắn (ví dụ `ObjectMessage` của JMS) dùng Java serialization.
+- RMI, JMX từ xa, các giao thức gọi từ xa cũ dựa trên `ObjectInputStream`.
+- Cookie hay tham số ẩn chứa object đã mã hóa base64.
 
-    // Từ chối stream cố dựng thẳng RangeValue để bypass proxy
-    private void readObject(ObjectInputStream in) throws InvalidObjectException {
-        throw new InvalidObjectException("proxy required");
-    }
+<span id="how-phong-thu-insecure-deserialization"></span>
+<span id="1-tot-nhat-khong-deserialize-du-lieu-khong-tin-cay"></span>
+<span id="2-jep-290-serialization-filter-java-9-backport-8u121"></span>
+<span id="3-look-ahead-deserialization-kiem-tra-class-truoc-khi-dung-giai-phap-cu"></span>
+<span id="4-phong-thu-chieu-sau"></span>
 
-    private static final class SerializationProxy implements Serializable {
-        private static final long serialVersionUID = 1L;
-        private final int lo;
-        private final int hi;
+## 7. Phòng thủ
 
-        SerializationProxy(RangeValue value) {
-            this.lo = value.lo;
-            this.hi = value.hi;
-        }
+1. **Không đọc Java serialization từ nguồn không tin cậy.** Dùng JSON hoặc Protobuf với **kiểu đích do bạn chỉ định** ([Jackson](json_jackson.md)). Đây là biện pháp duy nhất loại bỏ cả lớp lỗ hổng.
+2. **Nếu buộc phải dùng: bộ lọc danh sách cho phép.** Từ Java 9 ([JEP 290](https://openjdk.org/jeps/290)), `ObjectInputFilter` kiểm từng lớp **trước khi** tạo object. Lab J24 đọc với bộ lọc `java.util.Date;!*`: `Date` được nhận, `StringBuilder` bị từ chối (`filter status: REJECTED`), xem [I/O §8](io_nio.md). Java 17 ([JEP 415](https://openjdk.org/jeps/415)) thêm bộ lọc theo ngữ cảnh cho toàn JVM. Đặt bộ lọc cho cả JVM bằng thuộc tính `jdk.serialFilter`, và giới hạn độ sâu, số object, kích thước mảng.
+3. **Kỹ thuật cũ "look-ahead"** (lớp con của `ObjectInputStream` override `resolveClass` để từ chối lớp lạ) là tiền thân của bộ lọc; với Java 9+ hãy dùng `ObjectInputFilter`.
+4. **Phòng thủ nhiều lớp:** gỡ thư viện không dùng khỏi classpath (bớt gadget), chạy với quyền tối thiểu, và theo dõi bản vá của thư viện.
 
-        private Object readResolve() {
-            return new RangeValue(lo, hi); // chạy lại validation trong constructor
-        }
-    }
-}
+<span id="when-khi-nao-dung-java-serialization"></span>
+<span id="compare-java-serialization-vs-cac-inh-dang-khac"></span>
+<span id="trade-offs"></span>
+
+## 8. So với các định dạng khác
+
+Lab J35 ghi cùng một đơn hàng (3 dòng) theo hai cách:
+
+```text
+size|java_serialization_bytes=308|json_bytes=178|stream_mentions_class_names=true
 ```
 
-**Serialization Proxy Pattern** *(mẫu object đại diện cho dạng tuần tự)* tách serial form khỏi internal field layout. Khi đọc, proxy gọi public/domain constructor để tái lập invariant; đổi lại pattern này thêm code và không phù hợp với class được thiết kế cho inheritance tùy ý.
+| Tiêu chí | Java serialization | JSON (Jackson) | Protobuf |
+|---|---|---|---|
+| Kích thước (lab J35) | 308 byte | 178 byte | (chưa đo) |
+| Chứa tên lớp Java | Có | Không (trừ khi bật kiểu đa hình theo tên lớp) | Không |
+| Bên đọc chọn kiểu đích | Không: byte chọn | Có | Có (từ file `.proto`) |
+| Đọc được từ ngôn ngữ khác | Không | Có | Có |
+| Đổi lớp mà vẫn đọc dữ liệu cũ | Khó (§4) | Dễ (bỏ qua field lạ tùy cấu hình) | Dễ (theo số thứ tự field) |
+| Viết thêm code | Không | Ít | Cần file `.proto` |
 
----
+Java serialization chỉ còn hợp lý khi cả hai đầu là cùng một ứng dụng Java, dữ liệu không đến từ bên ngoài, và không cần sống qua nhiều phiên bản (ví dụ: sao chép object sâu trong bộ nhớ, dù copy constructor vẫn rõ ràng hơn).
 
-## How – Record serialization (Java 16+)
+<span id="real-world-usage"></span>
 
-Record có cơ chế serialization giúp bảo vệ invariant tốt hơn class Serializable thông thường:
-- Serialize dựa trên **các component** (không phải field reflection).
-- Deserialize **gọi canonical constructor** → mọi validation trong compact constructor được chạy → không bypass invariant.
-- Các hook `writeObject`, `readObject`, `readObjectNoData`, `writeExternal` và `readExternal` bị bỏ qua.
-- `writeReplace` và `readResolve` **vẫn có thể được áp dụng** để thay object. Với record, yêu cầu UID ở hai phía phải khớp cũng được miễn.
+Ví dụ thực tế: cấu hình Spring Session hoặc cache Redis dùng bộ chuyển đổi JSON thay cho bộ chuyển đổi JDK mặc định, vừa tránh rủi ro ở §6 vừa tránh lỗi `InvalidClassException` sau mỗi lần sửa lớp ở §4.
 
-```java
-record Range(int lo, int hi) implements Serializable {
-    Range {  // compact constructor – validation NÀY được chạy cả khi deserialize
-        if (lo > hi) throw new IllegalArgumentException("lo > hi");
-    }
-}
+## 9. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Ghi tên lớp vào byte, bên đọc tạo đúng lớp đó | Đặc tả serialization | Dựng lại đồ thị object bất kỳ không cần code | Bên gửi chọn lớp được tạo: gốc của gadget chain (§6) |
+| Không gọi constructor của lớp serializable | Đặc tả, mục đọc object | Tạo được object không có constructor không tham số | Bỏ qua kiểm tra dữ liệu (lab J35) |
+| `serialVersionUID` tự tính khi thiếu | Đặc tả, mục 4.6 | Phát hiện lớp đã đổi | Thêm một field là không đọc được dữ liệu cũ (lab J35) |
+| Bộ lọc thay vì cấm | JEP 290, JEP 415 | Giữ tương thích cho hệ thống cũ | Phải tự liệt kê lớp được phép; sai là vẫn hở |
+
+## 10. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| `InvalidClassException: local class incompatible` sau khi phát hành | Lớp đổi hình dạng, không khai báo `serialVersionUID` | Lab J35; so hai số trong thông báo |
+| `NotSerializableException` | Một object trong đồ thị không `Serializable` | Tên lớp có trong thông báo; đánh dấu field đó `transient` nếu không cần ghi |
+| Field ra `null` sau khi đọc lại | Field `transient` hoặc mới thêm | Lab J35 |
+| Object không hợp lệ xuất hiện dù constructor kiểm tra | Dữ liệu đến qua deserialization | Lab J35; thêm `readObject` kiểm lại hoặc dùng record |
+| `InvalidClassException: filter status: REJECTED` | Bộ lọc chặn một lớp | Lab J24; thêm lớp đó vào danh sách nếu thật sự cần |
+| Công cụ quét bảo mật cảnh báo "unsafe deserialization" | Có `ObjectInputStream.readObject` trên dữ liệu từ ngoài | Tìm mọi chỗ đọc; chuyển sang JSON hoặc đặt bộ lọc |
+
+## 11. Tự giải thích theo Feynman
+
+1. Hai điểm nào ở §1 là gốc của mọi vấn đề lớn của Java serialization?
+2. Lab J35: khi đọc lại một `Range`, constructor nào chạy, constructor nào không? Vì sao?
+3. Kể lại thí nghiệm sửa byte ở §3 và giải thích vì sao `CheckedRange` chặn được còn `Range` thì không.
+4. Vì sao thêm một field làm hỏng việc đọc dữ liệu cũ khi không khai báo `serialVersionUID`?
+5. Gadget chain là gì? Vì sao lỗ hổng không cần code của kẻ tấn công nằm trên máy chủ?
+6. **Dự đoán (chưa chạy trong lab):** trong lab J35, bản 2 của `Account` (có `serialVersionUID = 1L`) đổi field `balance` từ `long` sang `String`. Đọc dữ liệu bản 1 thì sao?
+7. **Phát biểu sai:** "khai báo `serialVersionUID` là đủ để mọi thay đổi lớp đều tương thích". Sửa lại bằng số đo và đặc tả.
+8. **Đổi một dữ kiện:** thay `Range` bằng `record Range(int lo, int hi)` với compact constructor kiểm `lo <= hi`, rồi làm lại thí nghiệm sửa byte. Kết quả khác thế nào?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2 · câu 3 → §3 · câu 4 → §4 · câu 5 → §6 · câu 6 → §4 · câu 7 → §4 · câu 8 → §3, §5.
+
+??? note "Đáp án"
+    1. Byte chứa tên lớp của từng object, và bên đọc tạo object của bất kỳ lớp nào được ghi trong byte.
+    2. Constructor của `Range` không chạy (0 lần); constructor không tham số của `Base`, lớp cha đầu tiên không `Serializable`, chạy 1 lần. Đặc tả cho JVM tạo object rồi điền field từ byte, chỉ chạy constructor của phần không serializable (lab J35).
+    3. Ghi một `Range(1, 2)` hợp lệ, sửa 4 byte cuối (field `lo`) thành 100, đọc lại: `Range` cho `lo=100, hi=2` vì không có gì kiểm; `CheckedRange` có `readObject` kiểm lại sau `defaultReadObject()` nên ném `InvalidObjectException` (lab J35).
+    4. Khi thiếu khai báo, JVM tính `serialVersionUID` từ hình dạng lớp (gồm danh sách field). Thêm field làm số thay đổi, nên số trong byte cũ khác số của lớp mới: `InvalidClassException` (lab J35).
+    5. Một chuỗi các lớp có sẵn trên classpath mà khi được tạo và dựng lại (qua `readObject`, `hashCode`, `equals`) gọi nhau thành một hành động nguy hiểm. Kẻ tấn công chỉ gửi byte chọn và sắp xếp các lớp đó; code chạy là code có sẵn.
+    6. Đọc thất bại với `InvalidClassException` báo kiểu field không khớp, dù `serialVersionUID` giống nhau: đặc tả coi đổi kiểu field nguyên thủy là thay đổi không tương thích. (Suy luận từ đặc tả, mục 5.6; lab chưa chạy biến thể này.)
+    7. `serialVersionUID` chỉ cho phép thử đọc; thay đổi phải nằm trong danh sách "tương thích" của đặc tả. Lab J35: thêm field thì được (giá trị mặc định `null`). Đổi kiểu field, chuyển lớp lên hay xuống trong cây kế thừa, bỏ `Serializable` vẫn không tương thích; thêm lớp vào cây kế thừa thì đặc tả xếp vào loại tương thích.
+    8. Byte sửa bị từ chối: record được đọc qua constructor chuẩn, nên compact constructor chạy và ném `IllegalArgumentException` (thường được bọc thành `InvalidObjectException`). Lab J18 đã đo việc constructor chuẩn được gọi khi đọc record; lab chưa chạy thí nghiệm sửa byte trên record.
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (lớp thường hay record, có hay không `readObject`, có hay không `serialVersionUID`, loại thay đổi của lớp) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 12. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r24`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J35
 ```
 
-Record không biến native deserialization thành an toàn tuyệt đối: component của nó vẫn có thể kéo theo object nguy hiểm, và filter vẫn cần thiết tại **trust boundary** *(ranh giới giữa nguồn đáng tin và không đáng tin)*. Ngoài ra, vòng tham chiếu trong đó một component trỏ ngược trực tiếp hoặc gián tiếp về chính record không được bảo toàn do component phải được đọc trước khi canonical constructor chạy.
+- `SerialLab` in field `transient`/`static`, số lần constructor chạy, kết quả sửa byte, và kích thước so với JSON.
+- `serial_evolution/` ghi `Account` bản 1 rồi đọc bằng bản 2, với và không có `serialVersionUID`.
 
-> 💡 **Giải thích dễ hiểu:**
-> Record giống mẫu đơn bắt buộc đi qua quầy kiểm tra chính thức (canonical constructor) khi được dựng lại, nên khó lách quy tắc `lo <= hi`. Nhưng các món đính kèm trong hồ sơ vẫn phải soi; một phong bì hợp lệ không làm nội dung bên trong tự động đáng tin.
+Tự thử thêm (chưa chạy trong lab): câu 6 và câu 8.
 
-Xem thêm [records.md](../modern/records.md) và [Java Object Serialization Specification của Oracle](https://docs.oracle.com/en/java/javase/21/docs/specs/serialization/).
+!!! note "Java 11 khác gì"
+    Cơ chế serialization giống nhau trên Java 11. Java 11 đã có bộ lọc `ObjectInputFilter` và `jdk.serialFilter` (Java 9, [JEP 290](https://openjdk.org/jeps/290)); bộ lọc theo ngữ cảnh cho toàn JVM ([JEP 415](https://openjdk.org/jeps/415)) cần Java 17. Record (đọc qua constructor chuẩn) cần Java 16, nên trên Java 11 phải dùng serialization proxy hoặc `readObject` để có cùng bảo đảm.
 
----
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-## ⚠️ Insecure Deserialization – Rủi ro dẫn tới RCE nghiêm trọng
+## 13. Học tiếp
 
-### Vì sao deserialize dữ liệu không tin cậy = RCE?
-
-`ObjectInputStream.readObject()` để nội dung stream quyết định các serializable class/proxy có sẵn trên classpath cần được resolve và các object nào được dựng. Trong quá trình đó, callback như `readObject`, `readResolve`, `readExternal`, public no-arg constructor của `Externalizable`, constructor của superclass không Serializable hoặc hành vi khi khôi phục collection có thể chạy **trước khi caller nhận kết quả**.
-
-Kẻ tấn công có thể ghép các class sẵn có thành **gadget** *(mảnh code có hành vi hữu ích cho tấn công)* và nối chúng thành **gadget chain** *(chuỗi gadget)*. Nếu classpath và điều kiện phù hợp, chuỗi này có thể dẫn tới **RCE** *(thực thi mã từ xa)* hoặc các tác động khác như đọc file, gọi mạng và **denial of service (DoS)** *(từ chối dịch vụ)*.
-
-```
-Bytes độc hại → readObject() → kích hoạt gadget chain → Runtime.getRuntime().exec("rm -rf /")
-                                (KHÔNG cần cast, RCE xảy ra TRƯỚC dòng (User) cast)
-```
-
-> 💡 **Giải thích dễ hiểu:**
-> Cast `(User)` giống nhân viên kiểm tên người nhận ở cửa ra. Gadget đã chạy trong kho trước khi kiện hàng tới cửa đó, nên kiểm kiểu sau `readObject()` không phải hàng rào bảo mật.
-
-### Gadget chain kinh điển
-- **Apache Commons Collections** (`InvokerTransformer`, `ChainedTransformer`) – họ gadget nổi tiếng được công bố rộng rãi năm 2015 và ảnh hưởng nhiều sản phẩm Java khi endpoint deserialization có thể bị tiếp cận.
-- Spring, Groovy, Hibernate, BeanShell... đều từng có gadget.
-- Công cụ tạo payload: **ysoserial**.
-
-```java
-// ❌ CỰC KỲ NGUY HIỂM: deserialize dữ liệu từ user/network/cache
-public Object handle(byte[] untrustedBytes) throws Exception {
-    try (var ois = new ObjectInputStream(new ByteArrayInputStream(untrustedBytes))) {
-        return ois.readObject(); // có thể bị khai thác nếu classpath chứa gadget phù hợp
-    }
-}
-```
-
-### Nơi lỗ hổng hay ẩn náu
-Endpoint RMI/JMX hoặc `T3`/IIOP cũ hay cấu hình sai, cache phân tán legacy, HTTP session lưu serialized object, message queue truyền Java object và viewstate là các vị trí cần kiểm kê. “Nội bộ” không đồng nghĩa “đáng tin”: SSRF, máy đã bị chiếm quyền hoặc quyền ghi vào cache vẫn có thể đưa payload tới điểm đọc.
-
----
-
-## How – Phòng thủ Insecure Deserialization
-
-### 1. Tốt nhất: KHÔNG deserialize dữ liệu không tin cậy
-Dùng schema/DTO nhỏ với JSON, Protobuf hoặc định dạng dữ liệu phù hợp thay vì khôi phục một object graph Java tùy ý. Các định dạng này giảm bề mặt gadget, nhưng parser vẫn phải giới hạn kích thước/độ sâu; với Jackson cần tránh **polymorphic typing** *(chọn subtype dựa trên dữ liệu đầu vào)* quá rộng và chỉ cho phép subtype dự kiến. Xem [json_jackson.md](json_jackson.md).
-
-### 2. JEP 290 – Serialization Filter (Java 9+, backport 8u121+)
-
-[JEP 290](https://openjdk.org/jeps/290) cung cấp `ObjectInputFilter` để tạo **allowlist** *(danh sách class được phép)* hoặc **reject-list** *(danh sách class bị cấm)*, đồng thời giới hạn độ sâu, số reference, byte đã đọc và kích thước array. Filter **không được bật sẵn**; ứng dụng phải cấu hình theo stream hoặc toàn JVM trước khi gọi `readObject()`.
-
-```java
-// Ví dụ DTO chỉ chứa dữ liệu đơn giản: allowlist tối thiểu + giới hạn tài nguyên
-var filter = ObjectInputFilter.Config.createFilter(
-    "maxdepth=10;maxrefs=1000;maxbytes=1048576;maxarray=10000;" +
-    "com.myapp.dto.CommandDto;java.base/java.lang.String;!*"
-);
-try (ObjectInputStream ois = new ObjectInputStream(in)) {
-    ois.setObjectInputFilter(filter);   // phải set trước lần readObject đầu tiên
-    CommandDto command = (CommandDto) ois.readObject();
-}
-
-// Hoặc filter toàn JVM
-// -Djdk.serialFilter="maxdepth=10;maxrefs=1000;com.myapp.dto.CommandDto;!*"
-```
-
-Pattern được xét từ trái sang phải; whitespace có ý nghĩa. Filter class không kiểm tra invariant của field, vì vậy vẫn phải validate dữ liệu sau khi đọc. Cũng không nên allow toàn bộ `java.base/*` nếu use case chỉ cần vài type cụ thể.
-
-> 💡 **Giải thích dễ hiểu:**
-> Filter vừa là danh sách khách mời, vừa là giới hạn sức chứa tòa nhà. Allowlist chặn người lạ; `maxdepth`, `maxrefs` và `maxarray` chặn khách hợp lệ mang theo một đoàn hoặc kiện hàng khổng lồ để làm cạn tài nguyên.
-
-**[JEP 415](https://openjdk.org/jeps/415) (Java 17)** bổ sung filter factory toàn JVM để chọn hoặc kết hợp filter theo từng ngữ cảnh deserialization. Điều này hữu ích khi thư viện tạo `ObjectInputStream` bên trong và ứng dụng không trực tiếp gọi `setObjectInputFilter()`.
-
-### 3. Look-ahead deserialization *(kiểm tra class trước khi dựng — giải pháp cũ)*
-Override `resolveClass` để chặn class không cho phép, hoặc dùng Apache Commons IO `ValidatingObjectInputStream`. Cách này không cung cấp đầy đủ metric về graph/array như `ObjectInputFilter`, cần xử lý proxy class riêng và không nên là lựa chọn mới mặc định.
-
-### 4. Phòng thủ chiều sâu
-- Cập nhật thư viện (loại gadget đã biết), chạy `dependency-check`.
-- Xác thực **trước khi deserialize** bằng chữ ký/MAC hoặc authenticated encryption *(mã hóa có xác thực)* khi có mô hình quản lý khóa đáng tin. Biện pháp này chứng minh nguồn và tính toàn vẹn, nhưng không làm payload từ một producer bị xâm nhập trở nên an toàn; filter vẫn cần thiết. Xem [crypto_fundamentals.md](../../security/crypto/crypto_fundamentals.md).
-- Chạy với quyền tối thiểu, network egress filtering.
-
----
-
-## When – Khi nào dùng Java Serialization?
-
-| Tình huống | Khuyến nghị |
-|-----------|-------------|
-| API mới, dữ liệu qua mạng/lưu trữ | ❌ **Tránh** → dùng JSON/Protobuf |
-| Trao đổi với hệ thống Java legacy bắt buộc | Xác thực nguồn, có filter JEP 290/415 và giới hạn tài nguyên |
-| Cache nội bộ, RMI nội bộ | Cân nhắc thay bằng định dạng khác |
-| Deep copy object trong bộ nhớ | Dùng copy constructor (xem [object_methods.md](object_methods.md)), không serialize |
-
-> **Effective Java – Item 85:** "Prefer alternatives to Java serialization." Item 86–90: nếu buộc phải dùng, hãy cực kỳ cẩn thận.
-
----
-
-## Compare – Java Serialization vs các định dạng khác
-
-| | Java Serialization | JSON (Jackson) | Protobuf | Avro |
-|--|--------------------|----------------|----------|------|
-| Cross-language | Không (chỉ Java) | Có | Có | Có |
-| Bề mặt deserialization | Cao: dựng object graph Java + callback | Thấp hơn nếu bind DTO; polymorphic config vẫn rủi ro | Thấp hơn nhờ schema; vẫn phải giới hạn input | Thấp hơn nhờ schema; vẫn phải giới hạn input |
-| Kích thước | Thường lớn do metadata | Thường trung bình do text | Thường nhỏ nhờ binary schema | Thường nhỏ nhờ binary schema |
-| Human-readable | Không | Có | Không | Không |
-| Schema evolution | Mong manh, cần quản lý serial form/UID | Linh hoạt nhưng cần contract | Tốt nếu giữ field number đúng quy tắc | Tốt với writer/reader schema |
-| Hiệu năng | Phụ thuộc graph/metadata | Phụ thuộc parser và payload text | Thường gọn/nhanh | Thường gọn/nhanh |
-
-Các nhận xét kích thước và hiệu năng là xu hướng, không phải bảo đảm. Cần benchmark với schema, payload, thư viện và cấu hình thật; chọn định dạng trước hết theo contract, khả năng evolution và trust boundary.
-
-> 💡 **Giải thích dễ hiểu:**
-> Java Serialization gửi cả “bản thiết kế nhà Java”, còn JSON gửi văn bản và Protobuf/Avro gửi dữ liệu theo mẫu đã thống nhất. Mẫu càng chặt thì bên nhận càng ít phải đoán, nhưng bất kỳ xe hàng nào cũng cần giới hạn kích thước để tránh làm đầy kho.
-
----
-
-## Trade-offs
-
-- (+) Java Serialization: tích hợp sẵn, giữ được đồ thị object phức tạp, ít code.
-- (−) **Bề mặt tấn công lớn** (có thể dẫn tới RCE), khớp version mong manh (`serialVersionUID`), chỉ Java và làm lộ chi tiết triển khai qua serial form; chi phí metadata/duyệt graph cần được đo trên payload thực tế.
-- (+) JEP 290 filter giảm rủi ro nhưng **không loại bỏ hoàn toàn** — vẫn cần allowlist chặt.
-- Kết luận chuyên gia: **mặc định không dùng** Java native serialization cho dữ liệu vượt ranh giới tin cậy.
-
----
-
-## Real-world Usage
-
-```java
-// DTO legacy buộc phải dùng native serialization; đây chỉ là một lớp phòng thủ
-public final class CommandDto implements Serializable {
-    private static final long serialVersionUID = 1L;
-    private static final Set<String> ALLOWED_ACTIONS = Set.of("START", "STOP");
-    private final String action;
-    private CommandDto(String a) { this.action = Objects.requireNonNull(a); }
-
-    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
-        in.defaultReadObject();
-        if (action == null || !ALLOWED_ACTIONS.contains(action)) {
-            throw new InvalidObjectException("unsupported action"); // re-validate
-        }
-    }
-}
-
-static CommandDto readCommand(InputStream in) throws IOException, ClassNotFoundException {
-    var filter = ObjectInputFilter.Config.createFilter(
-        "maxdepth=5;maxrefs=50;maxbytes=65536;maxarray=1000;" +
-        "com.myapp.dto.CommandDto;java.base/java.lang.String;!*"
-    );
-    try (var ois = new ObjectInputStream(in)) {
-        ois.setObjectInputFilter(filter);
-        return (CommandDto) ois.readObject();
-    }
-}
-```
-
-Filter giới hạn loại/cấu trúc, còn `readObject()` giới hạn giá trị nghiệp vụ. Hai lớp giải quyết hai câu hỏi khác nhau và không thay thế xác thực nguồn dữ liệu.
-
-- Với Spring Session, có thể cấu hình JSON serializer để tránh phụ thuộc JDK serial form; vẫn phải khóa chặt polymorphic type và giới hạn dữ liệu đầu vào.
-- Kafka: dùng JSON/Avro/Protobuf serializer có contract, không tự xây serializer bằng `ObjectOutputStream` cho message vượt trust boundary. Xem [messaging.md](messaging.md).
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Liên quan: [json_jackson.md](json_jackson.md) (giải pháp thay thế), [enums.md](enums.md) (enum singleton và serialization), [records.md](../modern/records.md) (record serialization), [object_methods.md](object_methods.md) (deep copy), [owasp_top10.md](../../security/web/owasp_top10.md) (A08), [messaging.md](messaging.md) (serializer cho Kafka).
->
-> Keyword cho topic kế: **Jackson/JSON** – ObjectMapper, `@JsonProperty`, custom serializer/deserializer, polymorphic typing, default typing RCE.
-
-*Cập nhật lần cuối: 2026-07-22*
+- [Jackson](json_jackson.md): định dạng thay thế, và chỗ JSON cũng có rủi ro tương tự (kiểu đa hình theo tên lớp).
+- [Records](../modern/records.md): serialization đi qua constructor chuẩn.
+- [Enums](enums.md): serialization chỉ ghi tên.

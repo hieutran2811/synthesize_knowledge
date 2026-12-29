@@ -1,0 +1,431 @@
+{
+ "review": "T11_java wave B r3, recheck 1: author responses to F1-F30 and the 41 P3 nits, new lab run r17 (J23-J27), lab and runner changes, Feynman additions in all 15 docs, glossary and course bundle",
+ "date": "2026-12-25",
+ "reviewer": "same independent reviewer as r3 (fresh context relative to the authors; the r3 batch sub-reviewers were not used for this recheck — every response, the new Feynman text and the new measurements were checked directly by this reviewer)",
+ "verdict": "changes_requested",
+ "verdict_reason": "All 5 P1 and 24 of 25 P2 findings are fixed. The fixes were checked against the docs, r17 result.json, the lab code and sources, and several new answers were checked by execution. One new P2 (N1) blocks acceptance. The F24 fix added a hard requirement ('keyset only fast with an index on (filter, sort key)') and a Feynman answer ('without the status index keyset is no longer fast'). A reviewer run of J28 with the status index removed contradicts both: keyset took 1.18 ms against 1.28 ms for the first page. This is a factually wrong condition in a decision-driving place and in an answer key, so it must be fixed before accepted_docs. It is a one-paragraph edit; the reviewer's own F24 wording contributed to it. Six P3 nits remain, none blocking. Gates pass. Bundles are correct, and the course popovers equal 5cef492. Once N1 is fixed, accepted_docs is expected. 'accepted' would still need the runtime items already listed as not run (Testcontainers, Spring slice tests, JMH/jcstress/async-profiler from wave A).",
+ "hash_check": "31/31 files match recheck1_manifest.json before the recheck and again at the end (base 5abfcce; changes uncommitted). git status shows exactly the manifest's modified and new files plus the untracked review folder. The r3 manifest's 78 files are not re-hashed against r3 because many changed by design; the recheck manifest covers every changed file.",
+ "commands": [
+  {
+   "cmd": ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+   "result": "Ran 98 tests, OK"
+  },
+  {
+   "cmd": ".venv/Scripts/python.exe -m mkdocs build --strict -d <scratch>/rc1/site",
+   "result": "exit 0, 0 warnings"
+  },
+  {
+   "cmd": "build_docs.py {java,clickhouse,sqlserver} <scratch>; diff -r vs interactive/<topic>/docs; git diff --quiet 5abfcce -- interactive/clickhouse interactive/sqlserver",
+   "result": "all three byte-identical to the working tree; clickhouse and sqlserver unchanged since 5abfcce; java 17 docs / 90 terms"
+  },
+  {
+   "cmd": "JSON compare interactive/java/docs/index.json glossary vs 5cef492",
+   "result": "equal (90 terms)"
+  },
+  {
+   "cmd": "legacy_anchors_waveB.json ids against the strict build + duplicate-id scan",
+   "result": "387/387 resolve, 0 duplicates (testing H1 rename covered by the kept span)"
+  },
+  {
+   "cmd": "per-doc count of Feynman items (prediction, changed condition, false statement, 'Sai câu nào' map, 'đổi một dữ kiện' prompt, Dễ nhầm)",
+   "result": "15/15 docs have all five Feynman elements; Dễ nhầm present in all 15"
+  },
+  {
+   "cmd": "docker run eclipse-temurin:21-jdk (scratch copy of labs/java plus a probe class): javap/run generics item 6, javac --release 11 for item 7, java -Xint LambdaLab, ErrorLab heap 1024 with -XX:G1HeapRegionSize=4m, (a+)+\\1b timing",
+   "result": "all five new answers confirmed (see claims_checked)"
+  },
+  {
+   "cmd": "python <scratch>/labcopy/run_db_lab.py --run --output <scratch>/rc1-noindex --docker-data D:/ --only J28 (springapp copy without @Index on status)",
+   "result": "11/11 checks pass; keyset 1,177 µs, first page 1,279 µs, last page Slice 9,953 µs / Page 18,132 µs -> N1. Containers removed; nothing written in the repo."
+  }
+ ],
+ "responses_verified": [
+  {
+   "id": "F1",
+   "status": "resolved",
+   "verification": "io_nio §5 now separates the two guarantees: rename = readers never see a partial file; force before rename (plus directory force on Linux) = survives power loss. The snippet is correct (FileChannel.force(true) on the temp file, ATOMIC_MOVE, then FileChannel.open(dir, READ).force on Linux; this is the pattern Lucene uses). REPLACE_EXISTING is now described as ignored with ATOMIC_MOVE, matching the Files.move javadoc. §9 row and §10 updated. Marked as not run in the lab."
+  },
+  {
+   "id": "F2",
+   "status": "resolved",
+   "verification": "generics §7, §5.1 row, §8 cell, the Java 11 box and the glossary row now state the Java 16 rule (JLS §15.20.2, JEP 394). Reviewer verified with javac 21.0.13 and `--release 11`: `c instanceof List<String>` with c:Collection<String> compiles on 21; with --release 11 it fails with 'reifiable types in instanceof are not supported in -source 11', the exact text the new answer 7 quotes."
+  },
+  {
+   "id": "F3",
+   "status": "resolved",
+   "verification": "J27 now calls through PriceClient, which lives in its own source file. r17 strict_stubs: otherArgumentCalledFromProductionCode=FAILED:PotentialStubbingProblem; otherArgumentCalledInTestFile=FAILED:UnnecessaryStubbingException; same_file_call_returned=0. The §3.2 table, the diagnosis table (new PotentialStubbingProblem row), answer 4 and the glossary row match. The same-file rule is explained."
+  },
+  {
+   "id": "F4",
+   "status": "resolved",
+   "verification": "errors: 'một kịch bản … trên Parallel và trên G1; cả hai lần' (r14; r17 has 2 gc_overhead rows, both heap space). Region size is now measured: r17 g1_init 'Heap Region Size: 1M'. datetime: 15/12 measured in r17 week_fields for en-US, vi-VN and en-GB (all 2026); the 'month added twice' bullet is now labelled as derived. testing: the return value 0 is recorded (same_file_call_returned=0)."
+  },
+  {
+   "id": "F5",
+   "status": "resolved",
+   "verification": "All 15 docs now have a prediction item, a changed-condition item, a false statement to refute, the 'Sai câu nào thì đọc lại' map and the 'đổi một dữ kiện' prompt (counted per doc). 'Dễ nhầm' is added to the 7 docs that lacked one. Each new answer says whether it was measured or is inference. The reviewer checked each answer's reasoning; five were checked by execution (see claims_checked). One new answer is wrong (N1)."
+  },
+  {
+   "id": "F6",
+   "status": "resolved",
+   "verification": "records §4 and the exercise: InvalidObjectException with the IAE as cause, citing ObjectInputStream.readRecord."
+  },
+  {
+   "id": "F7",
+   "status": "resolved",
+   "verification": "sealed §2 and §7 cite JLS §8.1.6 and §9.1.4; version_scope updated."
+  },
+  {
+   "id": "F8",
+   "status": "resolved",
+   "verification": "records decision table: '@Value: không (class thành final); @Data: có'."
+  },
+  {
+   "id": "F9",
+   "status": "resolved",
+   "verification": "streams §5 now shows 48 B = two 24-byte Longs, '≥10×' with the source-shape confounder, and the reviewer re-run. §7 and answer 5 say the loss fraction varies (57–66% vs 63–74%). Glossary rows updated."
+  },
+  {
+   "id": "F10",
+   "status": "resolved",
+   "verification": "streams §9 recommends an explicit executor and labels the custom-ForkJoinPool trick as unspecified and not run."
+  },
+  {
+   "id": "F11",
+   "status": "resolved",
+   "verification": "collections §4.2: the salt picks the iterator start slot and direction; positions are unchanged; the five orders are explained as rotations or reversals. Matches ImmutableCollections lines 84-86, 1270, 1328."
+  },
+  {
+   "id": "F12",
+   "status": "resolved",
+   "verification": "datetime §5.2 explains WeekFields. The r17 table matches result.json: en-GB first day MONDAY, minimal days 4, prints 2026 for 28/12/2026, 1/1/2027 and 3/1/2027; en-US and vi-VN print 2027 from 28/12."
+  },
+  {
+   "id": "F13",
+   "status": "resolved",
+   "verification": "datetime §7 and the Java 11 box: nanosecond clock on Linux from JDK 15 (JDK-8242504), microseconds on 11; marked not measured on 11."
+  },
+  {
+   "id": "F14",
+   "status": "resolved",
+   "verification": "strings §3, §9 table, the Java 11 box and the glossary row now cover dedup for Serial, Parallel and ZGC from JDK 18 (link to the JDK 18 release notes), G1-only on 11."
+  },
+  {
+   "id": "F15",
+   "status": "resolved",
+   "verification": "strings §4 and §7.2: timings labelled single-shot without warm-up, r10 values quoted, the builder column explained as JIT warm-up, the 40-char figure labelled as an extrapolation (2,854 ms × 4^7 ≈ 13 h, 'hơn mười giờ')."
+  },
+  {
+   "id": "F16",
+   "status": "resolved",
+   "verification": "io_nio §3: warm page cache stated, '20–40×' with the 1 ms resolution limit, r17 values quoted (718–720 / 42–43 / 1 / 2–3 ms, matching result.json). Diagnosis symptom is now high system CPU with strace -c / perf."
+  },
+  {
+   "id": "F17",
+   "status": "resolved",
+   "verification": "io_nio and strings Java 11 boxes now describe the JEP 400 upgrade direction, -Dfile.encoding=COMPAT, native.encoding and the audit of charset-less APIs."
+  },
+  {
+   "id": "F18",
+   "status": "resolved",
+   "verification": "run_lab.py J24 greps the first 'unmappable character' line, and the check requires it. r17 jdk11_C first_error = 'unmappable character (0xE1) for encoding US-ASCII'. java -version is recorded per image (11.0.33.1+1 and 21.0.13.1+2)."
+  },
+  {
+   "id": "F19",
+   "status": "resolved",
+   "verification": "errors §2 and the Java 11 box: G1 GC-overhead check from 21.0.12. The JDK 11 statement relies on the batch-3 sub-reviewer's reading of jdk11u, which this reviewer did not re-fetch."
+  },
+  {
+   "id": "F20",
+   "status": "resolved",
+   "verification": "errors §4 shows r14 and r17 side by side; r17 has the -Xint control (10,731 both times), and the variation is left explicitly unexplained. All numbers match result.json. A small wording nit remains (P3)."
+  },
+  {
+   "id": "F21",
+   "status": "resolved",
+   "verification": "LogLab has a warm-up, two rounds in different orders and a CountingAsyncAppender that overrides isDiscardable. Because append() short-circuits on isQueueBelowDiscardingThreshold() first, isDiscardable is only called below the threshold, so the count is exactly the threshold drops. r17 numbers in §6 match result.json (default 207/358, neverBlock 317/256, discarded 1,793/1,642 and 1,683/1,744, lost_other 0; discardingThreshold=0: 1,633/1,656 ms). The explanation follows AsyncAppenderBase 1.6.8, and production drop counting is described."
+  },
+  {
+   "id": "F22",
+   "status": "resolved",
+   "verification": "spring_data_jpa §5.1, §15 row and glossary: Page skips the count when the page is partial (first page short, or a later non-empty page short), as PageableExecutionUtils.getPage does. Link pinned to 4.2.1."
+  },
+  {
+   "id": "F23",
+   "status": "resolved",
+   "verification": "spring_data_jpa §4: Persistable/@Version turn an existing key into a primary-key violation at flush instead of a silent merge; condition for use stated; labelled as inference."
+  },
+  {
+   "id": "F24",
+   "status": "partly resolved; new error introduced (N1)",
+   "verification": "Timings are labelled one-machine medians with the re-run quoted, and the no-plan caveat is added. But the new index condition is stated too strongly and is contradicted by measurement; see N1. The reviewer's own F24 suggestion ('index on (filter, sort key) is required') was imprecise and invited this."
+  },
+  {
+   "id": "F25",
+   "status": "resolved",
+   "verification": "spring_data_jpa §7, §13, the diagnosis table and new item 6 cover a to-many @EntityGraph with Pageable (in-memory pagination, HHH90003004, fail_on_pagination_over_collection_fetch) and the alternatives (ids first, batch fetch)."
+  },
+  {
+   "id": "F26",
+   "status": "resolved",
+   "verification": "spring_data_jpa intro defines the metric as prepared statements (equal to round trips only without batching); the batch exercise now points to datasource-proxy, Hibernate batch logging or Extended Events."
+  },
+  {
+   "id": "F27",
+   "status": "resolved",
+   "verification": "errors §7 has the scheduled-executor case with a new r17 measurement (scheduled: bare_runs_in_500ms=3, guarded_runs_in_500ms=26, uncaught=0). It states that execute() does not help on a scheduled pool (ScheduledThreadPoolExecutor wraps every task in a ScheduledFutureTask). Answer 5 is qualified and new item 8 added."
+  },
+  {
+   "id": "F28",
+   "status": "resolved",
+   "verification": "testing retitled to JUnit 6, with the old H1 id kept as a span (legacy anchors 387/387). §2 lists the 6.0 migration changes and Vintage deprecation with a link to the 6.0.0 release notes."
+  },
+  {
+   "id": "F29",
+   "status": "resolved",
+   "verification": "roadmap lab row and I14 now say J19 compiles with javac 21 and --release 11/17. J14 is listed among the JDK 11 runs (r7 ran J14 on 11 and 21)."
+  },
+  {
+   "id": "F30",
+   "status": "resolved",
+   "verification": "interactive/java/docs/index.json glossary array equals 5cef492 exactly (90 terms, JSON equality checked by the reviewer). The three rows are restored to wave A text in glossary.md. course.json has a note. The glossary intro now says wave B terms are author-checked and pending independent review. Fresh rebuilds of java, clickhouse and sqlserver are byte-identical to the working-tree bundles, and the clickhouse/sqlserver bundles are unchanged since 5abfcce."
+  }
+ ],
+ "findings": [
+  {
+   "id": "N1",
+   "severity": "P2",
+   "file": "docs/java/data/spring_data_jpa.md",
+   "location": "§5.2, paragraph starting 'Keyset chỉ nhanh khi có index khớp' (line 150); Feynman answer 8 (line 322); item 8",
+   "claim": "'Keyset chỉ nhanh khi có index khớp (cột lọc, cột sắp xếp) … Không có index như vậy, id > lastId vẫn phải quét rồi sắp xếp.' Answer 8 says that after dropping the status index, keyset is no longer close to first-page speed ('Không … thời gian tiến về phía các cách dùng OFFSET').",
+   "evidence": "The reviewer ran J28 from a scratch copy of springapp with `indexes = @Index(columnList = \"status\")` removed from PurchaseOrder (everything else unchanged; output outside the repo). Result: keyset_us=1177, first_page_slice_us=1279, last_page_slice_us=9953, last_page_page_us=18132, same_rows=true. With the index (dblab r5 / reviewer re-run): keyset 1,275 / 1,260 µs. So keyset stays as fast without the status index. Mechanism: the query is `findTop20ByStatusAndIdGreaterThanOrderByIdAsc`. The clustered primary key is on id, so SQL Server can seek to id > lastId, read rows in id order, filter status, and stop after 20 matches. PAID is every 4th row (CHOOSE(n % 4 + 1, …)), so it reads about 80 rows and does not sort.",
+   "why_it_matters": "The new text states a hard requirement and an answer key that the lab's own data contradicts. A learner would add composite indexes that are not needed, or conclude keyset is useless without one. The real condition is selectivity: an index ordered by the sort key is enough when the filter is dense; an index on (filter, sort key) matters when the filter is rare, because otherwise the ordered scan reads many non-matching rows before it finds 20.",
+   "suggested_fix": "State the condition as: keyset needs an index whose order matches the sort key so the engine can seek to the boundary and stop after N rows. Here the clustered PK on id is enough because PAID is 25% of rows. A (status, id) index becomes necessary when the filtered value is rare. Fix answer 8 accordingly, and cite the measurement: without the status index, keyset 1.18 ms, reviewer run, not a repository run. If you want it in the record, add a J28 variant that drops the index and one with a rare status. Do not repeat 'vì index sắp theo (status, id)' as the cause of the measured speed: no plan was captured, and the no-index run shows it is not needed."
+  }
+ ],
+ "p3_nits": [
+  "errors §4: 'Lần thứ hai luôn sâu hơn' is contradicted two sentences later by the -Xint row (10,731 both times). Write 'khi JIT bật, lần thứ hai sâu hơn'.",
+  "collections answer 8 ('cùng khóa, cùng dung lượng cho cùng thứ tự'): true for the a..h example (no collisions), but within a bucket the order follows insertion order. Copying from Map.of, whose order varies per JVM, can then change the order of colliding keys. Add 'khi không có khóa trùng bucket'.",
+  "object_methods answer 6: the parenthetical 'kèm class final cho lớp giá trị' sits awkwardly next to a Hibernate proxy. Hibernate cannot create a lazy proxy for a final entity class, and value objects (embeddables) are never proxied. Separate the value-class advice from the entity advice.",
+  "r17 environment.images records empty digests ('') for both images. The reviewer's own re-run with the 5abfcce runner also got ''. r16 still had digests, so this is environmental or Windows-quoting related, not new in recheck 1. The java -version lines now recorded per image compensate, but the digest field should either work or be removed.",
+  "scripts/tests/test_java_lab.py was not extended for the new J24/J25/J26/J27 checks (e.g. a parser test for the 'javac|first_error=' line or the strict_stubs mapping). Not required by the rules, but the runner changed substantially.",
+  "glossary: reverting the three wave A rows also removed their links to errors §2.1/§4 and spring_data_jpa §8. That is acceptable until wave B is accepted; restore the second links afterwards (the course popovers only use the first link)."
+ ],
+ "p3_from_r3": "Spot-checked about 20 of the 41 r3 nits in the diff (generics line 24, @SafeVarargs scope, §8 inference label; lambda diamond, Object-method rule, attempts guard, JFR JDK 16; streams limit/findAny, groupingBy, Optional wording, sources column; records Locale.ROOT; pattern/sealed when-true and §6.3.2, case Object o; object_methods hash-before-equals, setScale RoundingMode, Java 1.0; strings char[] scope and KB units; collections asList cells and addFirst on TreeSet; datetime race counts; io_nio maxMemory and ulimit; errors humongous logging and OOM victim; logging Throwable placeholder, ASYNC_FILE definition, fluent variance; testing @DataJpaTest module and Testcontainers 2 package; spring 51=distinct customers, IgnoreCase collation, password path; roadmap I12; runner '<repo>' path and java -version). All present and correct. r17 has no host path (grep '<checkout folder name>' = 0).",
+ "engine_check": {
+  "glossary_bundled_only": "unchanged and working",
+  "java_course": "popovers equal 5cef492; course.json gains a 'note' key that build_docs ignores (cfg.get), rebuild identical; the bundled glossary page labels wave B terms as pending review"
+ },
+ "safety_check": "r17 result.json contains no host path (runner writes '<repo>'), no secrets. The new lab sources (PriceClient, PriceService, LogLab, TestLab, StrictStubsTests, ErrorLab, TimeLab) contain no names, hosts or credentials. The spring doc now describes the password path accurately (stdin plus a temporary env-file visible to docker inspect while running). The reviewer's scratch DB run left no containers and its result does not contain the generated password.",
+ "claims_checked": [
+  {
+   "claim": "javac 21 inserts checkcast to the assignment target (CharSequence, Comparable), so only the CharSequence line throws (generics new item 6)",
+   "file": "core/generics.md",
+   "source_or_evidence": "reviewer javap + run in eclipse-temurin:21-jdk: 'checkcast java/lang/CharSequence', 'checkcast java/lang/Comparable'; cs|CCE, cmp|ok 42",
+   "result": "ok (executed)"
+  },
+  {
+   "claim": "c instanceof List<String> (c: Collection<String>) compiles on 21; with --release 11: 'reifiable types in instanceof are not supported in -source 11'",
+   "file": "core/generics.md",
+   "source_or_evidence": "reviewer javac run",
+   "result": "ok (executed)"
+  },
+  {
+   "claim": "Capturing local lambda under -Xint allocates 16,000,000 B per 1M evaluations (lambda item 7)",
+   "file": "core/lambda.md",
+   "source_or_evidence": "reviewer: java -Xint LambdaLab, capturing_local_bytes=16000000 in rounds 0-3",
+   "result": "ok (executed)"
+  },
+  {
+   "claim": "(a+)+\\1b on 26 'a' takes seconds and grows exponentially (strings item 6)",
+   "file": "core/strings.md",
+   "source_or_evidence": "reviewer: 4/15/34/129/521/2124 ms for n=16..26",
+   "result": "ok (executed)"
+  },
+  {
+   "claim": "G1HeapRegionSize=4m lets a 32 MB heap hold more than 15 MB of 1 MB arrays, near 23 MB or more (errors item 6)",
+   "file": "core/errors.md",
+   "source_or_evidence": "reviewer: ErrorLab heap 1024 with -Xmx32m -XX:G1HeapRegionSize=4m -> kb_before_error=24576; 'Heap Region Size: 4M'",
+   "result": "ok (executed)"
+  },
+  {
+   "claim": "Without the status index, keyset is no longer fast (spring_data_jpa §5.2, item 8)",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "reviewer J28 run without @Index: keyset 1,177 µs vs first page 1,279 µs",
+   "result": "wrong (N1)"
+  },
+  {
+   "claim": "Strict stubs: production-code mismatch -> PotentialStubbingProblem; same-file mismatch returns 0 then UnnecessaryStubbingException",
+   "file": "core/testing.md",
+   "source_or_evidence": "r17 J27 strict_stubs; StrictStubsTests/PriceClient code",
+   "result": "ok"
+  },
+  {
+   "claim": "LENIENT: all four strict-stub tests pass (testing item 6)",
+   "file": "core/testing.md",
+   "source_or_evidence": "StrictStubsTests: the mismatch tests assert nothing, stubUsed asserts 100; Strictness javadoc",
+   "result": "ok (inference consistent with the code)"
+  },
+  {
+   "claim": "AsyncAppender r17: default 207/358, neverBlock 317/256, all losses by threshold; discardingThreshold=0 1,633/1,656 ms",
+   "file": "core/logging.md",
+   "source_or_evidence": "r17 J26 async",
+   "result": "ok"
+  },
+  {
+   "claim": "queueSize 4096: no drops for 2,020 events (logging item 6)",
+   "file": "core/logging.md",
+   "source_or_evidence": "threshold = 4096/5 ≈ 819 remaining, i.e. drops start above ≈3,277 queued; 2,020 < 3,277",
+   "result": "ok (inference)"
+  },
+  {
+   "claim": "Disabled debug with String args allocates ~nothing (logging item 8)",
+   "file": "core/logging.md",
+   "source_or_evidence": "Logback Logger.filterAndLog_2 builds the Object[] only after the level check, and getTurboFilterChainDecision_2 only when turbo filters exist",
+   "result": "ok (inference, from source as remembered)"
+  },
+  {
+   "claim": "Scheduled task stops after one throw: 3 runs, 0 uncaught; guarded 26 runs",
+   "file": "core/errors.md",
+   "source_or_evidence": "r17 J25 scheduled",
+   "result": "ok"
+  },
+  {
+   "claim": "-Xint SOE depth 10,731 both times; default 22,460/22,476 then 23,610; 256k 2,501/3,950",
+   "file": "core/errors.md",
+   "source_or_evidence": "r17 J25 soe",
+   "result": "ok"
+  },
+  {
+   "claim": "Heap Region Size: 1M printed by J25",
+   "file": "core/errors.md",
+   "source_or_evidence": "r17 J25 g1_init",
+   "result": "ok"
+  },
+  {
+   "claim": "WeekFields table (US/vi/GB × 15/12, 28/12, 1/1, 3/1)",
+   "file": "core/datetime.md",
+   "source_or_evidence": "r17 J23 week_fields",
+   "result": "ok"
+  },
+  {
+   "claim": "SimpleDateFormat r17: 77,921 wrong / 22,880 threw",
+   "file": "core/datetime.md",
+   "source_or_evidence": "r17 J23 shared_formatter",
+   "result": "ok"
+  },
+  {
+   "claim": "JDK 11 javac under LC_ALL=C: 'unmappable character (0xE1) for encoding US-ASCII'",
+   "file": "core/io_nio.md",
+   "source_or_evidence": "r17 J24 charset.jdk11_C.first_error",
+   "result": "ok"
+  },
+  {
+   "claim": "read 4 MB r17: 718–720 / 42–43 / 1 / 2–3 ms",
+   "file": "core/io_nio.md",
+   "source_or_evidence": "r17 J24 read rounds 1-2",
+   "result": "ok"
+  },
+  {
+   "claim": "Direct buffer limit 67,108,864 B with -Xmx64m (G1); smaller with Parallel (io_nio item 8)",
+   "file": "core/io_nio.md",
+   "source_or_evidence": "r17 J24 direct; Parallel maxMemory excludes one survivor space",
+   "result": "ok (measured part) / inference (Parallel part)"
+  },
+  {
+   "claim": "Cold-cache ratio ≈9× instead of 17× (io_nio item 6)",
+   "file": "core/io_nio.md",
+   "source_or_evidence": "arithmetic on measured 720/43 ms plus an assumed 40 ms disk read",
+   "result": "ok (labelled inference)"
+  },
+  {
+   "claim": "TreeSet(CASE_INSENSITIVE_ORDER) with An/an/AN: size 1, keeps 'An' (collections item 6)",
+   "file": "core/collections.md",
+   "source_or_evidence": "TreeMap.put keeps the existing key",
+   "result": "ok (inference)"
+  },
+  {
+   "claim": "Fail-fast is best effort; removing the second-to-last element in for-each skips the last silently (collections item 7)",
+   "file": "core/collections.md",
+   "source_or_evidence": "ArrayList.Itr.hasNext (cursor != size); lab J10 (wave A)",
+   "result": "ok"
+  },
+  {
+   "claim": "record Money(BigDecimal) equals false for 1.0 vs 1.00 (records item 6)",
+   "file": "modern/records.md",
+   "source_or_evidence": "Record.equals uses component equals; r10 J21 bigdecimal equals=false (ObjectLab uses 1.0 / 1.00)",
+   "result": "ok"
+  },
+  {
+   "claim": "Compact constructor cannot assign fields (records Dễ nhầm)",
+   "file": "modern/records.md",
+   "source_or_evidence": "JLS §8.10.4",
+   "result": "ok"
+  },
+  {
+   "claim": "Non-sealed Square with subclass Cube: switch on Circle/Square compiles, Cube goes to Square (sealed item 6)",
+   "file": "modern/sealed_classes.md",
+   "source_or_evidence": "Shape permits Circle, Square (doc line 33); JLS 14.11.1.1",
+   "result": "ok (inference)"
+  },
+  {
+   "claim": "switch with case Object o and null selector throws NPE (pattern item 6)",
+   "file": "modern/pattern_matching.md",
+   "source_or_evidence": "JEP 441 / JLS 14.11.3: no case null -> NPE",
+   "result": "ok"
+  },
+  {
+   "claim": "--release 17 rejects switch patterns with 'patterns in switch statements are not supported in -source 17'",
+   "file": "modern/pattern_matching.md",
+   "source_or_evidence": "r9 J19 SwitchPatternOn17 output",
+   "result": "ok"
+  },
+  {
+   "claim": "Page skips count when the page is partial",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "PageableExecutionUtils.getPage logic (as remembered; link pinned to 4.2.1)",
+   "result": "ok"
+  },
+  {
+   "claim": "save() via merge returns a different, managed instance (spring Dễ nhầm)",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "EntityManager.merge semantics; CrudRepository.save javadoc",
+   "result": "ok"
+  },
+  {
+   "claim": "To-many @EntityGraph + Pageable -> in-memory pagination, HHH90003004 (spring item 6)",
+   "file": "data/spring_data_jpa.md",
+   "source_or_evidence": "Hibernate behaviour (not executed)",
+   "result": "ok (inference)"
+  },
+  {
+   "claim": "Java course popovers equal 5cef492",
+   "file": "interactive/java/docs/index.json",
+   "source_or_evidence": "JSON equality of the glossary arrays",
+   "result": "ok"
+  },
+  {
+   "claim": "J26–J28 ran on Temurin 21.0.12.1 (maven image)",
+   "file": "logging/testing/spring_data_jpa version_scope",
+   "source_or_evidence": "r17 environment.java_version maven:3.9-eclipse-temurin-21 = 21.0.12.1+1",
+   "result": "ok"
+  }
+ ],
+ "coverage": {
+  "read_fully": [
+   "git diff (working tree vs 5abfcce) of all 15 docs, roadmap.md, glossary.md, MAINTENANCE_BACKLOG.md, run_lab.py, ErrorLab.java, TimeLab.java, LogLab.java, TestLab.java, StrictStubsTests.java, course.json",
+   "new files PriceClient.java, PriceService.java",
+   "artifacts/runs/t11-lab-2026-12-25-r17/result.json (environment, J23 week_fields/shared_formatter, J24 charset/read/direct, J25 oom/soe/scheduled/g1_init/checks, J26 async/disabled_debug/mdc, J27 strict_stubs)",
+   "recheck1_manifest.json responses, p3, other_changes"
+  ],
+  "feynman_items": "All 45 new items (6-8 in 15 docs) and their answers were read. Because the questions and answers arrive in the same diff, the reviewer could not reliably predict before seeing each answer; instead each answer's reasoning was checked independently. Five were checked by execution and one was found wrong (N1); the others were checked against source or spec (claims_checked).",
+  "other_changes": "Temurin 21.0.12.1 for J26-J28 confirmed by r17 environment.java_version. The streams J14 thread-name claim is absent; the §9 table now cites J14 only for the thread count, which matches r7."
+ },
+ "not_checked": [
+  "JDK 11 G1 lacking the GC-overhead check (F19 Java 11 part): taken from the r3 sub-reviewer's jdk11u reading, not re-fetched.",
+  "JUnit 6.0.0 release notes, the Testcontainers 2.0.5 jar contents and Spring Data Commons 4.2.1 PageableExecutionUtils source were not re-fetched; the doc statements match the reviewer's knowledge of these.",
+  "The MethodOrderer.Random seed-logging statement (testing answer 8) was not verified against the JUnit 6.1.3 guide.",
+  "J23-J27 were not re-run by the reviewer after the lab changes; r17 output and the lab code were read. Five new Feynman variants and a J28 no-index variant were executed instead.",
+  "Visual rendering of the rebuilt course bundle."
+ ]
+}

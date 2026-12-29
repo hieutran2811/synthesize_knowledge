@@ -1,0 +1,62 @@
+{
+  "schema": "independent-delta-review-v1",
+  "round": 9,
+  "date": "2026-12-24",
+  "hash_check": {
+    "manifest": "artifacts/reviews/T01_clickhouse/2026-12-24-r9/manifest.json",
+    "matched": 18,
+    "total": 18,
+    "mismatched": []
+  },
+  "summary": "All numbers match result.json r1; E8 JSON-numeric null claim confirmed by source (JSONUtils.cpp L276-L298, SerializationNumber.cpp L72-L81) and reviewer reproduction. Two P1 interpretation errors.",
+  "findings": [
+    {
+      "id": "R9-F01",
+      "severity": "P1",
+      "location": "measurements E7, Q2, summary; performance E7 note; run_bench.py drop caches",
+      "summary": "use_query_condition_cache (default true, Settings.cpp L4995) not dropped; repeated runs read 5 granules; latency interpretation wrong (cache off: no index 2442 marks ~31 ms vs index 67 marks ~7 ms)"
+    },
+    {
+      "id": "R9-F02",
+      "severity": "P1",
+      "location": "measurements E4 + Q1; query §2.4 'Số đo' + Q1; roadmap",
+      "summary": "premise 'each thread reads contiguous numbers' false: numbers_mt interleaves blocks (ReadFromSystemNumbersStep.cpp L605-L624); cityHash key also shows little RAM difference; peaks noisy; E4 used to confirm model"
+    },
+    {
+      "id": "R9-F03",
+      "severity": "P2",
+      "location": "measurements E4/E5/E6/E7 tables + summary; functions; engines",
+      "summary": "time is median but RAM/granules from run 1; ratios skewed"
+    },
+    {
+      "id": "R9-F04",
+      "severity": "P2",
+      "location": "engines §3.2 FINAL row",
+      "summary": "'FINAL thường rẻ hơn argMax' over-generalized from one synthetic dataset"
+    },
+    {
+      "id": "R9-F05",
+      "severity": "P2",
+      "location": "measurements E2; write §4.3 note",
+      "summary": "single sequential client with wait=1 not measured"
+    },
+    {
+      "id": "R9-F06",
+      "severity": "P2",
+      "location": "test_clickhouse_bench.py; run_bench.py docker run",
+      "summary": "test did not check saved file; password in docker run argv"
+    }
+  ],
+  "commands_run": [
+    "hash check 18/18",
+    "git diff d11189d9",
+    "source checks at tag",
+    "reproduced E7/E8 in new container (removed after)",
+    "E7 with use_query_condition_cache=0",
+    "GROUP BY numbers_mt mod/cityHash x threads 8/2/1",
+    "mkdocs strict ok",
+    "unittest 35 OK"
+  ],
+  "verdict": "changes_requested",
+  "author_response": "see recheck_manifest.json"
+}

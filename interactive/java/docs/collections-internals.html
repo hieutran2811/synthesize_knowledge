@@ -1,0 +1,354 @@
+<h1 id="collections-internals-advanced-deep-dive">Collections Internals – Advanced Deep Dive</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <span class="ext" title="Có trong repository: docs/java/core/collections.md">Collections</span> · Học tiếp: <a href="#doc-concurrency">Concurrency</a>, <a href="#doc-performance-tuning">Performance tuning</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người dùng <code>HashMap</code>, <code>ArrayList</code> hằng ngày, muốn biết bên trong chúng làm gì để chọn đúng cấu trúc, khởi tạo đúng kích thước, và hiểu những hiện tượng lạ như <code>ConcurrentModificationException</code> hay map chậm hẳn đi.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Mô tả <code>HashMap</code> từ hash tới bucket tới cây đỏ đen, và tính khi nào nó resize.</li>
+<li>Giải thích vì sao <code>ArrayList</code> gần như luôn thắng <code>LinkedList</code>, có số đo.</li>
+<li>Chọn đúng cấu trúc cho hàng đợi, ưu tiên, tập enum, cache yếu, và collection bất biến.</li>
+</ol>
+<p>Hằng số lấy từ mã nguồn tag <a href="https://github.com/openjdk/jdk21u/tree/jdk-21.0.13+9" target="_blank" rel="noopener"><code>jdk-21.0.13+9</code></a>; số đo từ lab <strong>J1</strong> (HashMap treeify) và <strong>J10</strong> (tăng trưởng, resize, iterator, list), Temurin 21.0.13.</p>
+<p><span id="internals"></span></p>
+<h2 id="1-hashmap-tu-ben-trong">1. <code>HashMap</code> từ bên trong</h2>
+<h3 id="11-tu-khoa-toi-bucket">1.1 Từ khóa tới bucket</h3>
+<p><code>HashMap</code> giữ một mảng <code>table</code> có độ dài là <strong>lũy thừa của 2</strong>. Đặt <code>put(k, v)</code>:</p>
+<ol>
+<li>Tính <code>h = k.hashCode()</code>, rồi <strong>trộn</strong> nửa cao vào nửa thấp: <code>h ^ (h &gt;&gt;&gt; 16)</code> (<a href="https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/util/HashMap.java" target="_blank" rel="noopener">HashMap.java</a>, method <code>hash</code>).</li>
+<li>Vị trí bucket = <code>h &amp; (table.length - 1)</code>, tức lấy các bit thấp. Vì độ dài là lũy thừa của 2, phép AND này thay cho phép chia lấy dư.</li>
+<li>Bucket trống thì đặt node vào; có rồi thì so <code>equals</code> với từng node trong bucket.</li>
+</ol>
+<p>Bước trộn tồn tại vì bước 2 chỉ dùng <strong>bit thấp</strong>: hai <code>hashCode</code> khác nhau chỉ ở bit cao sẽ rơi vào cùng bucket nếu không trộn.</p>
+<h3 id="12-khi-nao-resize">1.2 Khi nào resize</h3>
+<p>Hằng số: dung lượng mặc định <strong>16</strong>, hệ số tải <strong>0,75</strong> (<a href="https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/util/HashMap.java" target="_blank" rel="noopener">HashMap.java</a>). Khi số phần tử vượt <code>dung lượng × 0,75</code>, bảng <strong>gấp đôi</strong> và mọi node được chia lại.</p>
+<p><strong>Lab J10,</strong> thêm 200 khóa <code>Integer</code> vào <code>new HashMap&lt;&gt;()</code>:</p>
+<pre class="highlight"><code class="language-text">size1-&gt;table16, size13-&gt;table32, size25-&gt;table64, size49-&gt;table128, size97-&gt;table256, size193-&gt;table512</code></pre>
+<p>Phần tử thứ 13 vượt ngưỡng 16 × 0,75 = 12 nên bảng lên 32, và cứ thế. Bảng được tạo <strong>lười</strong>: <code>new HashMap&lt;&gt;()</code> chưa cấp mảng, lần <code>put</code> đầu tiên mới tạo bảng 16.</p>
+<p><strong>Khởi tạo đúng kích thước</strong> để tránh resize: cần chứa n phần tử thì dung lượng phải lớn hơn n / 0,75. Với 200 phần tử, bảng 256 chỉ chứa được 192 trước khi resize, nên cần 512; lab J10 tạo <code>new HashMap&lt;&gt;(267)</code> và nhận đúng bảng 512, không resize lần nào. Từ JDK 19 có <code>HashMap.newHashMap(n)</code> làm sẵn phép tính này (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html" target="_blank" rel="noopener">HashMap javadoc</a>).</p>
+<p><strong>Dễ nhầm:</strong> <code>new HashMap&lt;&gt;(200)</code> <strong>không</strong> chứa được 200 phần tử mà không resize: 200 được làm tròn lên 256, và 256 × 0,75 = 192.</p>
+<h3 id="13-bucket-thanh-cay">1.3 Bucket thành cây</h3>
+<p>Khi nhiều khóa rơi vào một bucket (hash xấu, hoặc bị tấn công bằng khóa cố tình trùng hash), bucket từ danh sách liên kết thành <strong>cây đỏ đen</strong>, đưa tìm kiếm từ O(n) về O(log n). Hằng số: <code>TREEIFY_THRESHOLD = 8</code>, <code>UNTREEIFY_THRESHOLD = 6</code>, <code>MIN_TREEIFY_CAPACITY = 64</code>.</p>
+<p><strong>Lab J1,</strong> mọi khóa có cùng <code>hashCode</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Số khóa trong bucket</th>
+<th>Bảng (map mặc định)</th>
+<th>Kiểu node</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1–8</td>
+<td>16</td>
+<td><code>Node</code> (danh sách)</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>32</strong> (resize thay vì thành cây)</td>
+<td><code>Node</code></td>
+</tr>
+<tr>
+<td>10</td>
+<td><strong>64</strong> (resize lần nữa)</td>
+<td><code>Node</code></td>
+</tr>
+<tr>
+<td>11</td>
+<td>64</td>
+<td><strong><code>TreeNode</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>Map khởi tạo sẵn 64 ô thì thành cây ngay ở khóa thứ 9. Quy tắc: bucket thành cây khi <strong>vượt 8 node và bảng có ít nhất 64 ô</strong>; bảng nhỏ hơn thì resize trước, vì trùng bucket ở bảng nhỏ thường là do bảng nhỏ, không phải do hash xấu.</p>
+<p>Cây chỉ sắp được hiệu quả khi khóa <code>Comparable</code>. <strong>Lab J1,</strong> 20.000 khóa cùng hash, tra 20.000 lần: khóa <code>Comparable</code> mất khoảng <strong>1,3 ms</strong>; khóa không <code>Comparable</code> (cây phải dò cả hai nhánh) mất khoảng <strong>1.100 ms</strong>, chậm gần 900 lần.</p>
+<p><strong>Dễ nhầm:</strong> <code>hashCode()</code> trả về hằng số vẫn "đúng" theo hợp đồng (bằng nhau khi <code>equals</code>), nhưng biến map thành một bucket duy nhất. Sửa <code>equals</code> mà quên <code>hashCode</code> thì tệ hơn: map <strong>không tìm thấy</strong> khóa vừa <code>put</code> (<span class="ext" title="Có trong repository: docs/java/core/object_methods.md">Object methods</span>).</p>
+<h3 id="14-thu-tu-duyet">1.4 Thứ tự duyệt</h3>
+<p><code>HashMap</code> không giữ thứ tự chèn, và thứ tự có thể đổi sau một lần resize. Cần thứ tự chèn thì dùng <code>LinkedHashMap</code>; cần sắp theo khóa thì <code>TreeMap</code>.</p>
+<h2 id="2-arraylist-va-linkedlist">2. <code>ArrayList</code> và <code>LinkedList</code></h2>
+<h3 id="21-arraylist-tang-15-lan">2.1 <code>ArrayList</code> tăng 1,5 lần</h3>
+<p><code>ArrayList</code> là một mảng <code>elementData</code> cộng một biến <code>size</code>. Khi đầy, mảng mới lớn hơn <strong>một nửa</strong> (<code>oldCapacity &gt;&gt; 1</code>, <a href="https://github.com/openjdk/jdk21u/blob/jdk-21.0.13+9/src/java.base/share/classes/java/util/ArrayList.java" target="_blank" rel="noopener">ArrayList.java</a>). <strong>Lab J10,</strong> thêm 200 phần tử vào <code>new ArrayList&lt;&gt;()</code>, dung lượng lần lượt:</p>
+<pre class="highlight"><code class="language-text">0, 10, 15, 22, 33, 49, 73, 109, 163, 244</code></pre>
+<p>Danh sách mới tạo có dung lượng 0; lần <code>add</code> đầu cấp 10 (<code>DEFAULT_CAPACITY</code>). Mỗi lần tăng là một lần chép cả mảng, nhưng vì tăng theo cấp số nhân, chi phí trung bình mỗi <code>add</code> vẫn là hằng số. Biết trước kích thước thì <code>new ArrayList&lt;&gt;(n)</code> bỏ được mọi lần chép.</p>
+<h3 id="22-vi-sao-linkedlist-hau-nhu-khong-bao-gio-ang-dung">2.2 Vì sao <code>LinkedList</code> hầu như không bao giờ đáng dùng</h3>
+<p><strong>Lab J10,</strong> 100.000 phần tử, lấy phần tử giữa 2.000 lần:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>ArrayList</code></th>
+<th><code>LinkedList</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get(n/2)</code> × 2.000</td>
+<td>6–166 µs</td>
+<td><strong>94.000–104.000 µs</strong></td>
+</tr>
+<tr>
+<td>Duyệt cả danh sách</td>
+<td>415–983 µs</td>
+<td>510–5.030 µs</td>
+</tr>
+</tbody>
+</table>
+<p><code>get(i)</code> của <code>LinkedList</code> phải đi từng node từ đầu hoặc cuối gần nhất: O(n). Ngay cả duyệt tuần tự (O(n) cho cả hai) <code>LinkedList</code> cũng không nhanh hơn, vì node rải rác trên heap trong khi mảng nằm liền nhau và hợp với cache của CPU. Mỗi node <code>LinkedList</code> còn tốn thêm một object với hai con trỏ.</p>
+<p><code>LinkedList</code> chỉ có lợi khi chèn, xóa <strong>tại một iterator đang đứng</strong> ở giữa danh sách rất dài; trường hợp hàng đợi hai đầu thì <code>ArrayDeque</code> tốt hơn (§4).</p>
+<p><span id="how-collections-utility-class-deep-dive"></span></p>
+<h2 id="3-iterator-fail-fast-bao-ve-tot-nhat-co-the">3. Iterator fail-fast: bảo vệ "tốt nhất có thể"</h2>
+<p>Iterator của <code>ArrayList</code>, <code>HashMap</code> đếm số lần collection bị sửa cấu trúc (<code>modCount</code>). Phát hiện bị sửa trong lúc duyệt mà không qua iterator thì ném <code>ConcurrentModificationException</code>.</p>
+<p><strong>Lab J10:</strong></p>
+<pre class="highlight"><code class="language-java">for (Integer x : list) if (x == 2) list.remove(x);   // [1,2,3,4] → ConcurrentModificationException
+for (Integer x : list) if (x == 3) list.remove(x);   // [1,2,3,4] → không lỗi, kết quả [1,2,4]</code></pre>
+<p>Trường hợp thứ hai <strong>không ném lỗi</strong> và <strong>bỏ qua phần tử 4</strong>: xóa phần tử áp chót làm <code>size</code> giảm đúng bằng vị trí con trỏ, vòng lặp tưởng đã hết danh sách. Javadoc nói rõ fail-fast chỉ là "best-effort" và không được dựa vào nó để đúng (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ConcurrentModificationException.html" target="_blank" rel="noopener"><code>ConcurrentModificationException</code></a>).</p>
+<p>Cách đúng: <code>list.removeIf(x -&gt; x == 3)</code>, hoặc dùng <code>Iterator.remove()</code>. <code>ConcurrentModificationException</code> cũng <strong>không</strong> phải cơ chế phát hiện lỗi đa luồng: hai thread sửa một <code>ArrayList</code> có thể làm hỏng dữ liệu mà không ném gì; dùng collection của <code>java.util.concurrent</code> (<a href="#doc-concurrency--6-collection-cho-nhieu-thread">Concurrency §6</a>).</p>
+<p><span id="how-arraydeque-internals-circular-buffer"></span>
+<span id="circular-buffer"></span>
+<span id="how-deque-vs-queue-interface-methods"></span></p>
+<h2 id="4-arraydeque-hang-oi-hai-au-bang-mang-vong">4. <code>ArrayDeque</code>: hàng đợi hai đầu bằng mảng vòng</h2>
+<p><code>ArrayDeque</code> giữ một mảng và hai chỉ số đầu, đuôi chạy vòng quanh mảng (mảng vòng). Thêm, bớt ở cả hai đầu đều O(1) và không tạo object node. Đây là lựa chọn mặc định cho stack (thay <code>Stack</code>, vốn đồng bộ hóa không cần thiết) và hàng đợi đơn luồng (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayDeque.html" target="_blank" rel="noopener"><code>ArrayDeque</code></a>). Không chứa được <code>null</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Thao tác</th>
+<th>Ném exception khi thất bại</th>
+<th>Trả giá trị đặc biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thêm</td>
+<td><code>add</code>, <code>addFirst</code></td>
+<td><code>offer</code>, <code>offerFirst</code> (trả <code>false</code>)</td>
+</tr>
+<tr>
+<td>Lấy và bỏ</td>
+<td><code>remove</code>, <code>removeFirst</code></td>
+<td><code>poll</code>, <code>pollFirst</code> (trả <code>null</code>)</td>
+</tr>
+<tr>
+<td>Xem</td>
+<td><code>element</code>, <code>getFirst</code></td>
+<td><code>peek</code>, <code>peekFirst</code> (trả <code>null</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><span id="how-priorityqueue-internals-binary-heap"></span>
+<span id="java-priorityqueue"></span>
+<span id="binary-heap-array"></span>
+<span id="offer-sift-up-swim"></span>
+<span id="poll-sift-down-sink"></span></p>
+<h2 id="5-priorityqueue-binary-heap-trong-mang">5. <code>PriorityQueue</code>: binary heap trong mảng</h2>
+<p><code>PriorityQueue</code> là một <strong>binary heap</strong> lưu trong mảng: phần tử ở vị trí i có con ở 2i+1 và 2i+2; cha luôn nhỏ hơn hoặc bằng con, nên phần tử nhỏ nhất ở vị trí 0 (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/PriorityQueue.html" target="_blank" rel="noopener"><code>PriorityQueue</code></a>).</p>
+<table>
+<thead>
+<tr>
+<th>Thao tác</th>
+<th>Cách làm</th>
+<th>Chi phí</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>offer</code></td>
+<td>Đặt cuối mảng, đổi chỗ với cha khi nhỏ hơn (sift up)</td>
+<td>O(log n)</td>
+</tr>
+<tr>
+<td><code>poll</code></td>
+<td>Lấy gốc, đưa phần tử cuối lên gốc, đổi chỗ với con nhỏ hơn (sift down)</td>
+<td>O(log n)</td>
+</tr>
+<tr>
+<td><code>peek</code></td>
+<td>Đọc vị trí 0</td>
+<td>O(1)</td>
+</tr>
+<tr>
+<td><code>remove(Object)</code>, <code>contains</code></td>
+<td>Dò tuyến tính</td>
+<td>O(n)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong> duyệt <code>PriorityQueue</code> bằng for-each <strong>không</strong> theo thứ tự ưu tiên, chỉ theo thứ tự trong mảng. Muốn theo thứ tự thì <code>poll</code> lần lượt.</p>
+<p><span id="1-dijkstras-shortest-path-voi-priorityqueue"></span></p>
+<p>Ứng dụng kinh điển: thuật toán Dijkstra, lấy top-k (giữ heap kích thước k), hàng đợi việc theo hạn chót.</p>
+<p><span id="how-enumset-bit-vector"></span>
+<span id="how-enummap-array-based"></span>
+<span id="2-enummap-cho-state-machine"></span></p>
+<h2 id="6-enumset-va-enummap">6. <code>EnumSet</code> và <code>EnumMap</code></h2>
+<p><code>EnumSet</code> lưu tập hợp enum dưới dạng <strong>bit vector</strong>: enum tối đa 64 hằng số dùng một <code>long</code>, mỗi bit một hằng số; <code>contains</code>, <code>add</code> là một phép toán bit (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/EnumSet.html" target="_blank" rel="noopener"><code>EnumSet</code></a>). <code>EnumMap</code> là một mảng đánh chỉ số theo <code>ordinal()</code> (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/EnumMap.html" target="_blank" rel="noopener"><code>EnumMap</code></a>). Cả hai nhanh và gọn hơn <code>HashSet</code>/<code>HashMap</code> với khóa enum, và duyệt theo thứ tự khai báo. Hợp cho máy trạng thái: <code>EnumMap&lt;Status, Set&lt;Status&gt;&gt;</code> mô tả các chuyển trạng thái hợp lệ.</p>
+<p><span id="how-weakhashmap"></span>
+<span id="3-weakhashmap-cho-metadata-cache"></span>
+<span id="how-identityhashmap"></span></p>
+<h2 id="7-weakhashmap-va-identityhashmap">7. <code>WeakHashMap</code> và <code>IdentityHashMap</code></h2>
+<table>
+<thead>
+<tr>
+<th>Map</th>
+<th>So khóa bằng</th>
+<th>Khóa bị dọn khi</th>
+<th>Dùng cho</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WeakHashMap</code></td>
+<td><code>equals</code></td>
+<td>Không còn tham chiếu mạnh nào tới khóa (<a href="#doc-gc--5-bon-loai-tham-chieu">GC §5</a>)</td>
+<td>Gắn metadata vào object mà không giữ object sống</td>
+</tr>
+<tr>
+<td><code>IdentityHashMap</code></td>
+<td><code>==</code></td>
+<td>—</td>
+<td>Thuật toán duyệt đồ thị object (serialization, deep copy)</td>
+</tr>
+</tbody>
+</table>
+<p><code>WeakHashMap</code> <strong>không</strong> phải cache theo giá trị: khóa là <code>String</code> literal hay <code>Integer</code> nhỏ (luôn có tham chiếu mạnh từ pool/cache) thì không bao giờ bị dọn; và giá trị tham chiếu ngược lại khóa thì khóa không bao giờ chết (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/WeakHashMap.html" target="_blank" rel="noopener"><code>WeakHashMap</code></a>). Cần cache thật thì dùng thư viện cache có giới hạn.</p>
+<p><span id="how-java-9-immutable-collections"></span>
+<span id="4-immutable-collections-cho-configuration"></span></p>
+<h2 id="8-collection-bat-bien-listof-mapof">8. Collection bất biến (<code>List.of</code>, <code>Map.of</code>)</h2>
+<p>Từ JDK 9, <code>List.of</code>, <code>Set.of</code>, <code>Map.of</code> và từ JDK 10 <code>List.copyOf</code> tạo collection <strong>không sửa được</strong> (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html" target="_blank" rel="noopener"><code>List</code></a>, mục "Unmodifiable Lists"):</p>
+<ul>
+<li>Gọi <code>add</code>, <code>remove</code>, <code>set</code> ném <code>UnsupportedOperationException</code>.</li>
+<li><strong>Không chấp nhận <code>null</code></strong> (cả phần tử lẫn khi tra <code>contains(null)</code> ở một số cài đặt): dữ liệu từ nguồn ngoài có <code>null</code> sẽ lỗi ngay lúc tạo.</li>
+<li>Thứ tự duyệt của <code>Set.of</code>, <code>Map.of</code> là không xác định và có thể khác giữa các lần chạy JVM: đừng viết test phụ thuộc vào nó.</li>
+</ul>
+<p><code>Collections.unmodifiableList(list)</code> thì khác: chỉ là <strong>khung nhìn</strong> chỉ đọc, list gốc đổi thì khung nhìn đổi theo.</p>
+<p><span id="how-spliterator-parallel-stream-engine"></span></p>
+<h2 id="9-spliterator-thu-quyet-inh-parallelstream-co-chia-uoc-khong">9. Spliterator: thứ quyết định <code>parallelStream</code> có chia được không</h2>
+<p><code>parallelStream</code> chia dữ liệu bằng <code>Spliterator</code> của nguồn (<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Spliterator.html" target="_blank" rel="noopener"><code>Spliterator</code></a>). <code>ArrayList</code> và mảng biết chính xác kích thước, chia đôi bằng chỉ số: chia tốt. <code>LinkedList</code> phải đi từng node để chia: chia kém. Đây là một lý do nữa để không đặt <code>LinkedList</code> làm nguồn của <code>parallelStream</code> (<a href="#doc-concurrency-advanced--41-parallelstream-chay-tren-common-pool">Concurrency nâng cao §4.1</a>).</p>
+<p><span id="components-collection-selection-guide-expanded"></span>
+<span id="trade-offs"></span></p>
+<h2 id="10-chon-cau-truc-nao">10. Chọn cấu trúc nào</h2>
+<table>
+<thead>
+<tr>
+<th>Cần</th>
+<th>Chọn</th>
+<th>Tránh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Danh sách theo chỉ số</td>
+<td><code>ArrayList</code></td>
+<td><code>LinkedList</code></td>
+</tr>
+<tr>
+<td>Stack, hàng đợi một thread</td>
+<td><code>ArrayDeque</code></td>
+<td><code>Stack</code>, <code>LinkedList</code></td>
+</tr>
+<tr>
+<td>Hàng đợi ưu tiên</td>
+<td><code>PriorityQueue</code></td>
+<td>Sắp lại list sau mỗi lần thêm</td>
+</tr>
+<tr>
+<td>Map tra theo khóa</td>
+<td><code>HashMap</code> (khởi tạo đúng cỡ khi biết trước)</td>
+<td><code>Hashtable</code></td>
+</tr>
+<tr>
+<td>Giữ thứ tự chèn</td>
+<td><code>LinkedHashMap</code></td>
+<td>Phụ thuộc thứ tự của <code>HashMap</code></td>
+</tr>
+<tr>
+<td>Khóa là enum</td>
+<td><code>EnumMap</code>, <code>EnumSet</code></td>
+<td><code>HashMap&lt;Enum, …&gt;</code></td>
+</tr>
+<tr>
+<td>Dữ liệu cấu hình, hằng số</td>
+<td><code>List.of</code>, <code>Map.of</code></td>
+<td>Collection sửa được truyền ra ngoài</td>
+</tr>
+<tr>
+<td>Nhiều thread</td>
+<td><code>ConcurrentHashMap</code>, hàng đợi blocking (<a href="#doc-concurrency--6-collection-cho-nhieu-thread">Concurrency §6</a>)</td>
+<td>Collection thường kèm khóa tự làm</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world-usage-production"></span></p>
+<h2 id="11-vi-sao-thiet-ke-nhu-vay">11. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do được công bố</th>
+<th>Suy luận của tác giả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bảng <code>HashMap</code> là lũy thừa của 2, trộn hash</td>
+<td>Chú thích trong HashMap.java: lấy chỉ số bằng AND, trộn bit cao để bù</td>
+<td>Nhanh hơn chia lấy dư; đổi lại phụ thuộc vào chất lượng bit thấp</td>
+</tr>
+<tr>
+<td>Treeify chỉ khi bảng ≥ 64</td>
+<td>Chú thích của <code>MIN_TREEIFY_CAPACITY</code></td>
+<td>Bảng nhỏ thì resize rẻ hơn và đúng hướng hơn dựng cây</td>
+</tr>
+<tr>
+<td><code>ArrayList</code> tăng 1,5 lần</td>
+<td>Mã nguồn <code>grow</code></td>
+<td>Cân bằng giữa số lần chép và bộ nhớ thừa</td>
+</tr>
+<tr>
+<td>Fail-fast chỉ "best-effort"</td>
+<td>Javadoc <code>ConcurrentModificationException</code></td>
+<td>Kiểm tra chắc chắn sẽ tốn chi phí cho mọi thao tác</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Java 11 khác gì</p>
+<p>Hằng số và thuật toán của <code>HashMap</code>, <code>ArrayList</code> giống nhau trên 11 và 21. Java 21 thêm <code>HashMap.newHashMap(n)</code> (JDK 19) và <em>sequenced collections</em> (<a href="https://openjdk.org/jeps/431" target="_blank" rel="noopener">JEP 431</a>): <code>getFirst()</code>, <code>getLast()</code>, <code>reversed()</code> có chung trên <code>List</code>, <code>Deque</code>, <code>LinkedHashMap</code>, <code>LinkedHashSet</code>. Code Java 11 dùng <code>list.get(list.size() - 1)</code> để lấy phần tử cuối.</p>
+</div>
+<h2 id="12-tu-giai-thich-theo-feynman">12. Tự giải thích theo Feynman</h2>
+<ol>
+<li><code>new HashMap&lt;&gt;(1000)</code> nhận đúng 1.000 phần tử. Có resize không? Dung lượng bảng cuối là bao nhiêu?</li>
+<li>Lab J1: vì sao khóa thứ 9 và thứ 10 cùng bucket làm bảng resize thay vì thành cây?</li>
+<li>Vì sao <code>LinkedList</code> duyệt tuần tự cũng không nhanh hơn <code>ArrayList</code>, dù cả hai đều O(n)?</li>
+<li>Vòng for-each xóa phần tử áp chót không ném <code>ConcurrentModificationException</code>. Vì sao đó vẫn là lỗi?</li>
+<li>Dịch vụ nhận JSON có trường <code>tags</code> có thể là <code>null</code> trong mảng, rồi gọi <code>List.copyOf(tags)</code>. Chuyện gì xảy ra?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §1.2 · câu 2 → §1.3 · câu 3 → §2.2 · câu 4 → §3 · câu 5 → §8.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>1.000 được làm tròn lên 1.024; ngưỡng là 1.024 × 0,75 = 768. Phần tử thứ 769 làm bảng lên <strong>2.048</strong>: có một lần resize. Muốn không resize thì yêu cầu dung lượng lớn hơn 1.000 / 0,75 ≈ 1.334 (làm tròn thành 2.048 ngay từ đầu), hoặc dùng <code>HashMap.newHashMap(1000)</code>.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>Bucket thành cây chỉ khi <strong>vượt 8 node và bảng có ít nhất 64 ô</strong>. Bảng lúc đó mới 16 rồi 32, nên <code>HashMap</code> resize thay vì dựng cây, vì ở bảng nhỏ, trùng bucket thường do bảng nhỏ. Tới khi bảng đạt 64, khóa thứ 11 làm bucket thành cây.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Phần tử <code>ArrayList</code> nằm liền nhau trong một mảng, CPU đọc trước được và tận dụng cache. Node <code>LinkedList</code> là các object rải rác trên heap, mỗi bước là một lần nhảy con trỏ, thường trượt cache. Cùng O(n) nhưng hằng số khác nhau nhiều (lab J10).</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Phần tử cuối <strong>bị bỏ qua</strong> mà không có lỗi nào: xóa áp chót làm <code>size</code> giảm đúng bằng vị trí của con trỏ, iterator tưởng đã hết (lab J10: <code>[1,2,3,4]</code> thành <code>[1,2,4]</code>, phần tử 4 không được duyệt). Fail-fast chỉ là best-effort. Dùng <code>removeIf</code> hoặc <code>Iterator.remove()</code>.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p><code>List.copyOf</code> ném <code>NullPointerException</code> vì collection bất biến không chấp nhận <code>null</code>. Lọc <code>null</code> trước, hoặc quyết định rõ ràng <code>null</code> trong dữ liệu đầu vào nghĩa là gì.</p>
+</details>
+<h2 id="13-thu-tren-may-cua-ban">13. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only J1,J10</code></pre>
+<h2 id="14-hoc-tiep">14. Học tiếp</h2>
+<ul>
+<li><a href="#doc-concurrency">Concurrency</a>: collection cho nhiều thread.</li>
+<li><a href="#doc-performance-tuning">Performance tuning</a>: đo cấp phát và chi phí của cấu trúc dữ liệu bằng JFR.</li>
+</ul>
+<p><span id="ghi-chu-chu-e-lien-quan"></span></p>

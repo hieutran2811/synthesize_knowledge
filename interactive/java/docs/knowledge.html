@@ -1,0 +1,420 @@
+<h1 id="tong-hop-kien-thuc-java">Tổng Hợp Kiến Thức Java</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Lộ trình: <a href="#doc-roadmap">Roadmap</a> · Bắt đầu đi sâu: <a href="#doc-runtime-data-areas">Runtime Data Areas</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người mới vào topic Java của repo này, hoặc người đã viết Java nhiều năm nhưng muốn một bức tranh có hệ thống về những gì xảy ra bên dưới code, để ra quyết định kỹ thuật (cấu hình JVM, chọn thread model, thiết kế truy cập database) bằng số đo thay vì kinh nghiệm truyền miệng.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Lần theo một request Java từ mã nguồn tới mã máy, bộ nhớ và database, và chỉ ra mỗi chặng thuộc bài nào.</li>
+<li>Kể mười điều quan trọng nhất về JVM và thư viện chuẩn, mỗi điều kèm một số đo.</li>
+<li>Biết nâng Java 11 lên 21 được gì và phải kiểm gì.</li>
+</ol>
+<p>Topic này lấy <strong>JDK 21 LTS</strong> làm chuẩn, kèm khung "Java 11 khác gì" ở từng bài. Mọi con số trong bài đến từ lab của topic: <span class="ext" title="Có trong repository: docs/java/labs/run_lab.py"><code>run_lab.py</code></span> (JVM, J0–J10, J13, J14) và <span class="ext" title="Có trong repository: docs/java/labs/run_db_lab.py"><code>run_db_lab.py</code></span> (JDBC và Hibernate trên SQL Server, J11–J12).</p>
+<p><span id="1-java-overview"></span>
+<span id="what-java-la-gi"></span>
+<span id="why-tai-sao-dung-java"></span>
+<span id="components-jdk-jre-jvm"></span>
+<span id="compare-java-vs-cac-ngon-ngu-khac"></span>
+<span id="how-hoat-ong"></span></p>
+<h2 id="1-java-chay-the-nao-lan-theo-mot-request">1. Java chạy thế nào: lần theo một request</h2>
+<p>Một dịch vụ Spring nhận request "lấy 100 đơn hàng của khách X":</p>
+<table>
+<thead>
+<tr>
+<th>Chặng</th>
+<th>Chuyện gì xảy ra</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Biên dịch</td>
+<td><code>javac</code> biến <code>.java</code> thành bytecode trong <code>.class</code>, đóng gói vào jar</td>
+<td><a href="#doc-runtime-data-areas--5-bytecode-thu-jvm-thuc-su-chay">Runtime Data Areas §5</a></td>
+</tr>
+<tr>
+<td>2. Khởi động</td>
+<td>JVM đọc giới hạn của container và tự chọn GC, cỡ heap (2 CPU / 2 GB → G1, heap tối đa 512 MB)</td>
+<td><a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a></td>
+</tr>
+<tr>
+<td>3. Nạp class</td>
+<td>ClassLoader nạp class khi lần đầu cần; class của JDK đến từ CDS archive</td>
+<td><a href="#doc-classloader">ClassLoader</a></td>
+</tr>
+<tr>
+<td>4. Chạy</td>
+<td>Bytecode được thông dịch, method nóng được C1 rồi C2 biên dịch sang mã máy</td>
+<td><a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2</a></td>
+</tr>
+<tr>
+<td>5. Thread</td>
+<td>Tomcat giao request cho một thread (platform, hoặc virtual trên Java 21)</td>
+<td><a href="#doc-virtual-threads">Virtual threads</a></td>
+</tr>
+<tr>
+<td>6. Bộ nhớ</td>
+<td>Biến cục bộ nằm trên stack của thread; object nằm trên heap</td>
+<td><a href="#doc-runtime-data-areas--1-mot-chuong-trinh-java-chay-trong-nhung-vung-nho-nao">Runtime Data Areas §1</a></td>
+</tr>
+<tr>
+<td>7. Database</td>
+<td>Mượn kết nối từ HikariCP, Hibernate sinh SQL, driver gửi qua mạng</td>
+<td><a href="#doc-jdbc">JDBC</a>, <a href="#doc-jpa-hibernate">JPA</a></td>
+</tr>
+<tr>
+<td>8. Dọn dẹp</td>
+<td>Object tạm của request thành rác, GC dọn ở lần dọn young kế tiếp</td>
+<td><a href="#doc-gc--21-the-he-vi-sao-chia-heap-lam-hai">GC §2.1</a></td>
+</tr>
+</tbody>
+</table>
+<p>Hai chặng thường quyết định độ trễ nhất là 7 (database) và 5 (thread chờ I/O); chặng 4 (JIT) quyết định vì sao vài chục giây đầu sau khi khởi động chậm hơn.</p>
+<h2 id="2-ban-o-topic">2. Bản đồ topic</h2>
+<p>Topic có 65 bài. Bảng dưới chia theo lớp kiến thức; cột trạng thái cho biết bài đã được viết lại theo chuẩn hiện tại (nguồn ghim phiên bản, số đo, phần tự kiểm tra) hay chưa. Chi tiết theo từng bài ở <a href="#doc-roadmap">Roadmap</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Lớp</th>
+<th>Bài chính</th>
+<th>Trạng thái</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JVM bên trong</td>
+<td><a href="#doc-runtime-data-areas">Runtime Data Areas</a>, <a href="#doc-classloader">ClassLoader</a>, <a href="#doc-jit-compiler">JIT</a>, <a href="#doc-gc">GC</a>, <a href="#doc-memory-model">Java Memory Model</a></td>
+<td>Đã viết lại, đã review (làn sóng A)</td>
+</tr>
+<tr>
+<td>Đồng thời</td>
+<td><a href="#doc-concurrency">Concurrency</a>, <a href="#doc-concurrency-advanced">Concurrency nâng cao</a>, <a href="#doc-virtual-threads">Virtual threads</a></td>
+<td>Đã viết lại, đã review (làn sóng A)</td>
+</tr>
+<tr>
+<td>Thư viện lõi</td>
+<td><a href="#doc-collections-internals">Collections internals</a>, <a href="#doc-exceptions">Exceptions</a></td>
+<td>Đã viết lại, đã review (làn sóng A)</td>
+</tr>
+<tr>
+<td></td>
+<td><span class="ext" title="Có trong repository: docs/java/core/collections.md">Collections</span>, <span class="ext" title="Có trong repository: docs/java/core/strings.md">Strings</span>, <span class="ext" title="Có trong repository: docs/java/core/object_methods.md">equals/hashCode</span>, <span class="ext" title="Có trong repository: docs/java/core/generics.md">Generics</span>, <span class="ext" title="Có trong repository: docs/java/core/lambda.md">Lambda</span>, <span class="ext" title="Có trong repository: docs/java/core/streams.md">Streams</span>, <span class="ext" title="Có trong repository: docs/java/core/io_nio.md">IO/NIO</span>, <span class="ext" title="Có trong repository: docs/java/core/datetime.md">Date/time</span>, <span class="ext" title="Có trong repository: docs/java/core/errors.md">Error</span>, <span class="ext" title="Có trong repository: docs/java/core/logging.md">Logging</span>, <span class="ext" title="Có trong repository: docs/java/core/testing.md">Testing</span></td>
+<td>Đã viết lại, đã review (làn sóng B)</td>
+</tr>
+<tr>
+<td></td>
+<td><span class="ext" title="Có trong repository: docs/java/core/enums.md">Enums</span>, <span class="ext" title="Có trong repository: docs/java/core/nested_classes.md">Nested classes</span>, <span class="ext" title="Có trong repository: docs/java/core/reflection_annotations.md">Reflection</span>, <span class="ext" title="Có trong repository: docs/java/core/serialization.md">Serialization</span>, <span class="ext" title="Có trong repository: docs/java/core/json_jackson.md">Jackson</span>, <span class="ext" title="Có trong repository: docs/java/core/bean_validation.md">Bean Validation</span></td>
+<td>Đã viết lại, đã review (làn sóng C)</td>
+</tr>
+<tr>
+<td>Hiệu năng</td>
+<td><a href="#doc-performance-tuning">Performance tuning</a></td>
+<td>Đã viết lại, đã review (làn sóng A)</td>
+</tr>
+<tr>
+<td>Truy cập dữ liệu</td>
+<td><a href="#doc-jdbc">JDBC</a>, <a href="#doc-jpa-hibernate">JPA/Hibernate</a></td>
+<td>Đã viết lại, đã review (làn sóng A)</td>
+</tr>
+<tr>
+<td></td>
+<td><span class="ext" title="Có trong repository: docs/java/data/spring_data_jpa.md">Spring Data JPA</span></td>
+<td>Đã viết lại, đã review (làn sóng B)</td>
+</tr>
+<tr>
+<td>Tích hợp và vận hành</td>
+<td><span class="ext" title="Có trong repository: docs/java/core/networking_http.md">HTTP client</span>, <span class="ext" title="Có trong repository: docs/java/core/grpc_protobuf.md">gRPC</span>, <span class="ext" title="Có trong repository: docs/java/core/messaging.md">Messaging</span>, <span class="ext" title="Có trong repository: docs/java/core/observability.md">Observability</span>, <span class="ext" title="Có trong repository: docs/java/core/reactive.md">Reactive</span></td>
+<td>Đã viết lại, đã review (làn sóng C)</td>
+</tr>
+<tr>
+<td>OOP và mẫu thiết kế</td>
+<td><span class="ext" title="Có trong repository: docs/java/oop/abstraction.md">OOP</span> (6 bài), <span class="ext" title="Có trong repository: docs/java/oop/solid.md">SOLID</span>, <span class="ext" title="Có trong repository: docs/java/patterns/creational.md">Patterns</span> (6 bài), <span class="ext" title="Có trong repository: docs/java/patterns/antipatterns.md">Anti-patterns</span></td>
+<td>Đã viết lại, đã review (làn sóng C)</td>
+</tr>
+<tr>
+<td>Java hiện đại</td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/records.md">Records</span>, <span class="ext" title="Có trong repository: docs/java/modern/sealed_classes.md">Sealed classes</span>, <span class="ext" title="Có trong repository: docs/java/modern/pattern_matching.md">Pattern matching</span></td>
+<td>Đã viết lại, đã review (làn sóng B)</td>
+</tr>
+<tr>
+<td></td>
+<td><span class="ext" title="Có trong repository: docs/java/modern/java_modules.md">Modules</span>, <span class="ext" title="Có trong repository: docs/java/modern/graalvm_native.md">GraalVM</span>, <span class="ext" title="Có trong repository: docs/java/build/build_tools.md">Build tools</span></td>
+<td>Đã viết lại, đã review (làn sóng C)</td>
+</tr>
+<tr>
+<td>Vận dụng</td>
+<td><a href="#doc-reasoning-cases">Tình huống suy luận</a></td>
+<td>Mới, đã review (làn sóng A)</td>
+</tr>
+<tr>
+<td>Spring Framework</td>
+<td>thư mục <code>spring/</code></td>
+<td>Sẽ chuyển sang topic Spring Boot</td>
+</tr>
+</tbody>
+</table>
+<p><span id="1-encapsulation-ong-goi"></span>
+<span id="10-stream-api"></span>
+<span id="11-concurrency-multithreading"></span>
+<span id="12-io-nio"></span>
+<span id="13-design-patterns"></span>
+<span id="14-java-memory-model-garbage-collection"></span>
+<span id="2-inheritance-ke-thua"></span>
+<span id="2-oop"></span>
+<span id="3-data-types-variables"></span>
+<span id="3-polymorphism-a-hinh"></span>
+<span id="4-abstraction-truu-tuong"></span>
+<span id="4-control-flow"></span>
+<span id="5-arrays-strings"></span>
+<span id="6-collections-framework"></span>
+<span id="7-exception-handling"></span>
+<span id="8-generics"></span>
+<span id="9-lambda-functional-interface"></span>
+<span id="adapter"></span>
+<span id="arrays"></span>
+<span id="builder"></span>
+<span id="compare-abstract-class-vs-interface"></span>
+<span id="compare-checked-vs-unchecked"></span>
+<span id="compare-io-vs-nio"></span>
+<span id="compare-stream-vs-loop"></span>
+<span id="compare-string-vs-stringbuilder-vs-stringbuffer"></span>
+<span id="compare-switch-expression-vs-switch-statement"></span>
+<span id="compare-var-java-10-local-variable-type-inference"></span>
+<span id="components-hierarchy"></span>
+<span id="components-hierarchy_1"></span>
+<span id="components-race-condition-deadlock"></span>
+<span id="decorator"></span>
+<span id="factory-method-abstract-factory"></span>
+<span id="ghi-chu-chu-e-tiep-theo"></span>
+<span id="ghi-chu-chu-e-tiep-theo_1"></span>
+<span id="ghi-chu-chu-e-tiep-theo_2"></span>
+<span id="ghi-chu-chu-e-tiep-theo_3"></span>
+<span id="ghi-chu-chu-e-tiep-theo_4"></span>
+<span id="how"></span>
+<span id="how-4-tinh-chat-oop"></span>
+<span id="how-ac-iem"></span>
+<span id="how-autoboxing-unboxing"></span>
+<span id="how-behavioral-hanh-vi"></span>
+<span id="how-break-continue-return"></span>
+<span id="how-cac-cau-truc-quan-trong"></span>
+<span id="how-cac-operation-quan-trong"></span>
+<span id="how-cau-lenh-ieu-kien"></span>
+<span id="how-closure-effectively-final"></span>
+<span id="how-collectors"></span>
+<span id="how-concurrent-collections"></span>
+<span id="how-creational-tao-oi-tuong"></span>
+<span id="how-cu-phap"></span>
+<span id="how-cu-phap_1"></span>
+<span id="how-custom-exception"></span>
+<span id="how-executor-framework"></span>
+<span id="how-functional-interface"></span>
+<span id="how-garbage-collection-process"></span>
+<span id="how-gc-algorithms-java-11-21"></span>
+<span id="how-immutability"></span>
+<span id="how-io-streams"></span>
+<span id="how-jmm-happens-before"></span>
+<span id="how-jvm-memory-areas"></span>
+<span id="how-locks-javautilconcurrentlocks"></span>
+<span id="how-memory-leaks-trong-java"></span>
+<span id="how-nio2-javaniofile-java-7"></span>
+<span id="how-optional"></span>
+<span id="how-parallel-stream"></span>
+<span id="how-pipeline"></span>
+<span id="how-primitive-types"></span>
+<span id="how-string-pool"></span>
+<span id="how-structural-cau-truc"></span>
+<span id="how-synchronization"></span>
+<span id="how-tao-thread"></span>
+<span id="how-thread-states"></span>
+<span id="how-type-erasure"></span>
+<span id="how-variable-scopes"></span>
+<span id="how-vong-lap"></span>
+<span id="how-wildcard"></span>
+<span id="how_1"></span>
+<span id="javautilconcurrentatomic"></span>
+<span id="list-thu-tu-cho-phep-trung"></span>
+<span id="map-key-value-key-khong-trung"></span>
+<span id="observer"></span>
+<span id="proxy"></span>
+<span id="queue-deque"></span>
+<span id="real-world-usage"></span>
+<span id="real-world-usage_1"></span>
+<span id="real-world-usage_2"></span>
+<span id="real-world-usage_3"></span>
+<span id="real-world-usage_4"></span>
+<span id="real-world-usage_5"></span>
+<span id="real-world-usage_6"></span>
+<span id="real-world-usage_7"></span>
+<span id="real-world-usage_8"></span>
+<span id="real-world-usage_9"></span>
+<span id="set-khong-trung-thu-tu-tuy"></span>
+<span id="singleton"></span>
+<span id="strategy"></span>
+<span id="strings"></span>
+<span id="synchronized-keyword"></span>
+<span id="template-method"></span>
+<span id="trade-offs"></span>
+<span id="trade-offs_1"></span>
+<span id="trade-offs_10"></span>
+<span id="trade-offs_11"></span>
+<span id="trade-offs_2"></span>
+<span id="trade-offs_3"></span>
+<span id="trade-offs_4"></span>
+<span id="trade-offs_5"></span>
+<span id="trade-offs_6"></span>
+<span id="trade-offs_7"></span>
+<span id="trade-offs_8"></span>
+<span id="trade-offs_9"></span>
+<span id="volatile-keyword"></span>
+<span id="what"></span>
+<span id="what-oop-la-gi"></span>
+<span id="what_1"></span>
+<span id="what_10"></span>
+<span id="what_11"></span>
+<span id="what_12"></span>
+<span id="what_2"></span>
+<span id="what_3"></span>
+<span id="what_4"></span>
+<span id="what_5"></span>
+<span id="what_6"></span>
+<span id="what_7"></span>
+<span id="what_8"></span>
+<span id="what_9"></span>
+<span id="why"></span>
+<span id="why-tai-sao-dung-oop"></span>
+<span id="why_1"></span>
+<span id="why_2"></span>
+<span id="why_3"></span></p>
+<h2 id="3-muoi-ieu-quan-trong-nhat-moi-ieu-mot-so-o">3. Mười điều quan trọng nhất, mỗi điều một số đo</h2>
+<ol>
+<li><strong>JVM tự chọn cấu hình theo container, và chọn khá dè dặt.</strong> Heap tối đa mặc định chỉ 25% giới hạn bộ nhớ; dưới 2 CPU hoặc dưới khoảng 1,8 GB thì GC là Serial (lab J0, giống nhau trên Java 11 và 21). → <a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a></li>
+<li><strong>Heap không phải toàn bộ bộ nhớ.</strong> Metaspace, code cache (dành sẵn 240 MB), stack 1 MB mỗi thread cũng nằm trong giới hạn container; <code>-Xmx</code> bằng giới hạn là đường tới OOMKilled. → <a href="#doc-runtime-data-areas--32-heap-khong-phai-toan-bo-bo-nho-cua-tien-trinh">Runtime Data Areas §3.2</a></li>
+<li><strong>Object sống vừa đủ lâu làm khổ mọi collector, kể cả ZGC.</strong> Object sống khoảng 60 ms với tốc độ cấp phát cao: Serial, Parallel, G1 dừng khoảng 7 trên 10 giây; ZGC không có pause dài nhưng thread ứng dụng bị allocation stall khoảng 4,8 giây (lab J3). Heap ở đây vẫn gấp 3,8 lần dữ liệu sống. → <a href="#doc-gc--4-so-o-mot-tai-bon-collector">GC §4</a></li>
+<li><strong>JIT làm cả tối ưu lẫn "phép màu" khó hiểu.</strong> Escape analysis đưa cấp phát về 0 byte (lab J4); cùng cơ chế tối ưu đó làm một thread không bao giờ thấy cờ không <code>volatile</code> (lab J2). → <a href="#doc-jit-compiler--3-hai-toi-uu-quan-trong-nhat">JIT §3</a>, <a href="#doc-memory-model--1-van-e-mot-thread-ghi-thread-khac-co-thay-khong">JMM §1</a></li>
+<li><strong>Một lần chạy đúng không chứng minh code đa luồng đúng.</strong> <code>int++</code> từ 4 thread mất 7.000–13.000 trên 4 triệu lần cộng; <code>computeIfAbsent</code> đúng, kiểm-rồi-ghi trên <code>ConcurrentHashMap</code> thì sai (lab J2, J9). → <a href="#doc-concurrency--5-bao-ve-du-lieu-dung-chung">Concurrency §5</a></li>
+<li><strong>Thread pool không chạy như tên gọi.</strong> Hàng đợi không giới hạn làm pool không bao giờ vượt <code>core</code> thread (lab J8). → <a href="#doc-concurrency--3-threadpoolexecutor-pool-khong-chay-nhu-ten-goi">Concurrency §3</a></li>
+<li><strong>Virtual thread giải bài toán chờ, không giải bài toán tính.</strong> 10.000 tác vụ chờ 100 ms: 5 giây trên pool 200 thread, 141 ms trên virtual thread; nhưng <code>synchronized</code> quanh I/O trên JDK 21 ghim carrier (10 giây so với 100 ms, lab J5). → <a href="#doc-virtual-threads">Virtual threads</a></li>
+<li><strong>Phần lớn thời gian của dịch vụ nằm ở database.</strong> Chèn 10.000 dòng: khoảng 7 giây bằng autocommit, khoảng 60 ms bằng batch (lab J11); một trang 100 dòng có thể chạy 101 câu SQL (N+1, lab J12). → <a href="#doc-jdbc--5-ghi-hang-loat-bon-cach-bon-toc-o">JDBC §5</a>, <a href="#doc-jpa-hibernate--4-n1-van-e-hieu-nang-so-mot">JPA §4</a></li>
+<li><strong>Annotation không phải lúc nào cũng làm điều bạn nghĩ.</strong> <code>@JdbcTypeCode(VARCHAR)</code> vẫn gửi <code>nvarchar(4000)</code>; id IDENTITY tắt chèn theo lô của Hibernate (lab J12). → <a href="#doc-jpa-hibernate--7-kieu-tham-so-chuoi-hibernate-thuc-su-gui-gi">JPA §6, §7</a></li>
+<li><strong>Đo trước khi tối ưu, và đo đúng cách.</strong> JFR bật với cấu hình mặc định tốn khoảng vài phần trăm (lab J13); micro-benchmark tự viết bị JIT làm sai lệch, nên tin con số đếm hơn con số thời gian. → <a href="#doc-performance-tuning">Performance tuning</a></li>
+</ol>
+<h2 id="4-nang-java-11-len-21-uoc-gi-phai-kiem-gi">4. Nâng Java 11 lên 21: được gì, phải kiểm gì</h2>
+<table>
+<thead>
+<tr>
+<th>Thay đổi</th>
+<th>Từ bản</th>
+<th>Ý nghĩa thực tế</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Virtual thread (<a href="https://openjdk.org/jeps/444" target="_blank" rel="noopener">JEP 444</a>)</td>
+<td>21</td>
+<td>Hàng nghìn tác vụ chờ I/O mà không cần pool lớn hay code bất đồng bộ</td>
+</tr>
+<tr>
+<td>ZGC thế hệ (<a href="https://openjdk.org/jeps/439" target="_blank" rel="noopener">JEP 439</a>)</td>
+<td>21 (phải bật)</td>
+<td>Pause dưới mili giây cho dịch vụ nhạy độ trễ</td>
+</tr>
+<tr>
+<td>Record (<a href="https://openjdk.org/jeps/395" target="_blank" rel="noopener">JEP 395</a>), sealed class (<a href="https://openjdk.org/jeps/409" target="_blank" rel="noopener">JEP 409</a>), pattern matching cho <code>instanceof</code> (<a href="https://openjdk.org/jeps/394" target="_blank" rel="noopener">JEP 394</a>) và <code>switch</code> (<a href="https://openjdk.org/jeps/441" target="_blank" rel="noopener">JEP 441</a>), record pattern (<a href="https://openjdk.org/jeps/440" target="_blank" rel="noopener">JEP 440</a>)</td>
+<td>16–21</td>
+<td>Mô hình dữ liệu bất biến gọn hơn, kiểm tra đủ trường hợp lúc biên dịch</td>
+</tr>
+<tr>
+<td>Switch expression (<a href="https://openjdk.org/jeps/361" target="_blank" rel="noopener">JEP 361</a>), text block (<a href="https://openjdk.org/jeps/378" target="_blank" rel="noopener">JEP 378</a>)</td>
+<td>14, 15</td>
+<td>Code gọn hơn</td>
+</tr>
+<tr>
+<td>Sequenced collections (<a href="https://openjdk.org/jeps/431" target="_blank" rel="noopener">JEP 431</a>)</td>
+<td>21</td>
+<td><code>getFirst()</code>, <code>getLast()</code>, <code>reversed()</code> chung cho list, deque, linked map/set</td>
+</tr>
+<tr>
+<td>Helpful NullPointerException (<a href="https://openjdk.org/jeps/358" target="_blank" rel="noopener">JEP 358</a>)</td>
+<td>Bật mặc định trên 21 (đo được), không có trên 11</td>
+<td>Thông báo NPE nói rõ biến nào <code>null</code> (<a href="#doc-exceptions">Exceptions</a>)</td>
+</tr>
+<tr>
+<td>UTF-8 mặc định (<a href="https://openjdk.org/jeps/400" target="_blank" rel="noopener">JEP 400</a>)</td>
+<td>18</td>
+<td><strong>Phải kiểm:</strong> code đọc ghi file không chỉ định charset từng dựa vào charset của hệ điều hành</td>
+</tr>
+</tbody>
+</table>
+<p>Không đổi: cách JVM tự chọn GC và heap trong container (lab J0 cho kết quả giống hệt), Java Memory Model, cơ chế của <code>HashMap</code>, <code>ThreadPoolExecutor</code>. Phần lớn thư viện phổ biến chạy trên cả hai; Hibernate 6 và Spring Boot 3 đòi namespace <code>jakarta.*</code> thay <code>javax.*</code> (<a href="#doc-jpa-hibernate">JPA</a>), đó thường là phần tốn công nhất khi nâng cấp cả nền tảng.</p>
+<h2 id="5-khi-nao-java-la-lua-chon-tot">5. Khi nào Java là lựa chọn tốt</h2>
+<table>
+<thead>
+<tr>
+<th>Hợp</th>
+<th>Lý do</th>
+<th>Cân nhắc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dịch vụ chạy lâu, logic nghiệp vụ nhiều, nhiều người cùng làm</td>
+<td>JIT cho hiệu năng ổn định cao, hệ sinh thái lớn (Spring, Hibernate, công cụ quan sát như JFR)</td>
+<td>Warmup sau mỗi lần khởi động (<a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2</a>)</td>
+</tr>
+<tr>
+<td>Nhiều tác vụ chờ I/O</td>
+<td>Virtual thread trên Java 21</td>
+<td>Pinning trên 21, pool kết nối là giới hạn mới (<a href="#doc-jdbc--62-virtual-thread-pool-ket-noi-thanh-gioi-han-that">JDBC §6.2</a>)</td>
+</tr>
+<tr>
+<td>CLI, serverless khởi động lạnh thường xuyên</td>
+<td>—</td>
+<td>Khởi động và warmup là điểm yếu; cân nhắc GraalVM native image: khởi động 1–5 ms so với 41–46 ms, nhưng phải build với <code>--no-fallback</code> và khai báo reflection (lab J39, <span class="ext" title="Có trong repository: docs/java/modern/graalvm_native.md">GraalVM</span>, <a href="#doc-jit-compiler--7-thong-dich-jit-va-aot">JIT §7</a>)</td>
+</tr>
+<tr>
+<td>Môi trường bộ nhớ rất hạn chế</td>
+<td>—</td>
+<td>JVM cần thêm bộ nhớ ngoài heap; đo bằng Native Memory Tracking</td>
+</tr>
+</tbody>
+</table>
+<h2 id="6-lo-trinh-hoc">6. Lộ trình học</h2>
+<p>Thứ tự khuyên dùng cho phần đã viết lại: Runtime Data Areas → ClassLoader → JIT → GC → Java Memory Model → Concurrency → Concurrency nâng cao → Virtual threads → Collections internals → Exceptions → JDBC → JPA/Hibernate → Performance tuning → Tình huống suy luận. Sau đó là chặng 2 (thư viện lõi và Java hiện đại, làn sóng B) và chặng 3 (OOP, nền tảng, tích hợp, design pattern, làn sóng C). Mỗi mốc có câu tự kiểm ở <a href="#doc-roadmap--1-uong-hoc">Roadmap §1</a>.</p>
+<h2 id="7-tu-giai-thich-theo-feynman">7. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Lần theo bảng §1: một request chậm 2 giây ngay sau khi deploy nhưng 50 ms sau đó. Những chặng nào có thể giải thích?</li>
+<li>Pod 1 CPU, 2 GB, không cấu hình JVM. Kể ba điều bạn biết về JVM đó mà không cần đo.</li>
+<li>Vì sao "chạy test 100 lần đều đúng" không chứng minh một class đa luồng là đúng?</li>
+<li>Bật virtual thread cho dịch vụ gọi database có làm database nhận nhiều truy vấn đồng thời hơn không? Điều gì giới hạn?</li>
+<li>Nâng một dịch vụ từ Java 11 lên 21: kể hai thứ phải kiểm và hai thứ được lợi.</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §1, <a href="#doc-jit-compiler--2-nam-cap-o-va-uong-i-thuong-gap">JIT §2</a> · câu 2 → §3 · câu 3 → <a href="#doc-memory-model--1-van-e-mot-thread-ghi-thread-khac-co-thay-khong">JMM §1</a> · câu 4 → <a href="#doc-jdbc--62-virtual-thread-pool-ket-noi-thanh-gioi-han-that">JDBC §6.2</a> · câu 5 → §4.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Chặng 4: method còn thông dịch hoặc ở C1, chưa lên C2 (warmup). Chặng 3: nạp class lần đầu (kể cả class sinh lúc chạy của proxy, Hibernate). Chặng 7: pool kết nối mới tạo, kết nối đầu tiên phải bắt tay. Cách giảm: warmup trước khi nhận tải, đủ CPU cho thread biên dịch.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>GC là <strong>Serial</strong> (1 CPU không đạt server-class); heap tối đa <strong>512 MB</strong> (25% của 2 GB); có 2 thread biên dịch JIT tranh 1 CPU với ứng dụng trong lúc warmup. Common pool chỉ có 1 worker, nên <code>supplyAsync</code> không truyền executor sẽ tạo một thread mới cho mỗi tác vụ (lab J14), còn <code>parallelStream</code> chạy 2 luồng (thread gọi + 1 worker).</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Lỗi đa luồng phụ thuộc thời điểm, số nhân và việc JIT đã tối ưu chưa. Lab J2 chỉ thấy cờ không <code>volatile</code> bị "kẹt" khi có JIT; với trình thông dịch thì chạy đúng. Tính đúng phải lập luận bằng happens-before, không bằng số lần chạy thử.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Ứng dụng sẽ có nhiều request <strong>muốn</strong> truy vấn đồng thời hơn, nhưng pool kết nối (ví dụ 10) vẫn giới hạn số truy vấn thực sự chạy cùng lúc. Lab J11: 100 virtual thread qua pool 10 kết nối chạy thành 10 đợt, và với timeout 500 ms thì 76 lời gọi bị timeout chờ kết nối.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Phải kiểm: charset mặc định đổi thành UTF-8 (JEP 400); <code>synchronized</code> quanh I/O nếu bật virtual thread (pinning); và nếu nâng cả Spring Boot 3 / Hibernate 6 thì namespace <code>jakarta.*</code>. Được lợi: virtual thread, ZGC thế hệ, record và pattern matching, thông báo NPE chi tiết.</p>
+</details>
+<h2 id="8-thu-tren-may-cua-ban">8. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_lab.py                     # xem các thí nghiệm JVM
+python docs/java/labs/run_db_lab.py                  # xem các thí nghiệm database</code></pre>
+<h2 id="9-hoc-tiep">9. Học tiếp</h2>
+<ul>
+<li><a href="#doc-roadmap">Roadmap</a>: lộ trình chi tiết và trạng thái từng bài.</li>
+<li><a href="#doc-runtime-data-areas">Runtime Data Areas</a>: bài đầu tiên của lộ trình.</li>
+</ul>

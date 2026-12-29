@@ -1,0 +1,294 @@
+{
+ "review": "T12_springboot r1, recheck 1",
+ "reviewer": "same independent reviewer agent as r1 (Claude Opus 5.5)",
+ "date": "2026-12-29",
+ "scope": "recheck1_manifest.json: 100 files of the working tree (HEAD 8191268, uncommitted), 17 changed since r1, new run t12-lab-2026-12-29-r9 (B8, B15, B19); verification of F-01..F-08 and regressions in the changed files",
+ "manifest_check": {
+  "files": 100,
+  "sha256_mismatches": 0,
+  "missing": 0,
+  "changed_since_r1": 17,
+  "git_status": "16 modified tracked files + untracked r9 run and review dir; matches the manifest's changed set"
+ },
+ "commands_run": [
+  "python: recompute SHA-256 of the 100 recheck manifest files",
+  "git diff of all 16 modified files",
+  "python docs/springboot/labs/run_lab.py --run --output <scratch>/rev2 --only B8,B15,B19",
+  "python docs/springboot/labs/run_lab.py --run --output <scratch>/guard1 --only B17 (expected refusal); dry run plan",
+  ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+  ".venv/Scripts/python.exe -m mkdocs build --strict -d <scratch>/site2",
+  "python <scratch>/anchors.py on site2 (legacy ids, duplicate ids, internal anchor links)",
+  "curl -L status of the 2 new external links (118 total; the other 116 were 200 in r1)",
+  "curl spring-framework DefaultListableBeanFactory v7.1.1 (determinePrimaryCandidate/determineDefaultCandidate); spring-security 6.0.0/6.1.0/6.5.0/7.0.0 HttpSecurity, EnableGlobalMethodSecurity, AbstractRequestMatcherRegistry",
+  "docker run on a scratch copy of labs/asyncapp: reviewer programs FallbackOrder (@Fallback vs name and @Priority) and CronVt (cron each second, 1 s job, virtual threads)"
+ ],
+ "tests": {
+  "result": "exit 0, OK",
+  "note": "new tests: B17 opt-in, r9 all checks, mutation tests for B8 priority, B15 virtual overlap, B19 cut time, r9 no local paths"
+ },
+ "build": {
+  "result": "mkdocs --strict exit 0 (17.5 s); only the Material team banner, no build warnings"
+ },
+ "lab_rerun": {
+  "command": "run_lab.py --run --output <scratch>/rev2 --only B8,B15,B19",
+  "result": "checks failed: none",
+  "comparison": "B8 priority_vs_parameter_name sms_priority5 (without -parameters email_priority1), priority_only email_priority1, fallback sms = r9. B15 fixedRate pool1 heartbeat 3 (r9 2), pool2 31, virtual fixedRate heartbeat 31 slow 31 max 11, virtual fixedDelay heartbeat 3 (r9 2) slow 3 max 1. B19 graceful 200 ended 1772 ms close 1813; immediate IOException close 22; phase 1 s IOException ended 1005 ms close 1011 (r9 1002/1007).",
+  "extra_experiments": [
+   {
+    "name": "FallbackOrder",
+    "what": "Spring 7.1.1: emailNotifier bean definition with fallback=true, smsNotifier normal; (a) constructor parameter 'emailNotifier'; (b) email @Priority(1)+fallback vs sms @Priority(5), parameter 'notifier'",
+    "result": "(a) sms; (b) sms(@Priority 5)",
+    "supports": "F-01 residual"
+   },
+   {
+    "name": "CronVt",
+    "what": "@Scheduled(cron='* * * * * *'), 1000 ms job, 5 s, virtual threads off/on",
+    "result": "virtual=false runs=3 max_concurrent=1; virtual=true runs=5 max_concurrent=2",
+    "supports": "new scheduling Q6 answer"
+   }
+  ],
+  "location": "scratch directory under the system temp folder; nothing written to artifacts/runs"
+ },
+ "anchors_check": {
+  "legacy_anchors": "506/506 present",
+  "duplicate_ids": "none in 21 pages",
+  "internal_anchor_links": "822 checked, 0 broken"
+ },
+ "links_check": {
+  "external_links": 118,
+  "new_links": 2,
+  "new_links_status": "200, 200",
+  "note": "other 116 returned 200 in r1 and are unchanged"
+ },
+ "structure_check": {
+  "front_matter": "unchanged statuses (in_review, last_verified null); source_count updated where links were added (spring_core 6, scheduling 18)",
+  "feynman": "scheduling Q6 replaced by a new prediction that keeps the prediction/answer split; spring_core answer 4 updated",
+  "roadmap": "matrix now has state and gap columns; §4 r9 row; §5 records review r1",
+  "glossary": "105 rows, matches the stated count and the backlog row"
+ },
+ "claims_checked": 21,
+ "claims_sample": [
+  {
+   "file": "spring_core.md",
+   "claim": "§5 step 4: parameter name before @Priority on 7.1.1; without -parameters @Priority decides",
+   "source": "DefaultListableBeanFactory v7.1.1 lines 2036-2066; r9 B8 priority_vs_parameter_name sms_priority5 / B8NP email_priority1; reviewer re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§5 step 4: '@Priority (smaller wins)'; priority_only -> email_priority1",
+   "source": "r9 and re-run B8 priority_only",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§5 step 4: 'cuối cùng, nếu chỉ một ứng viên không gắn @Fallback, chọn ứng viên đó' (i.e. after name and @Priority)",
+   "source": "determinePrimaryCandidate v7.1.1 lines 2090-2124 (second pass picks the unique non-fallback candidate before name/@Priority are looked at); doResolveDependency line 1704 skips the name shortcut for a fallback bean; reviewer scratch experiment: emailNotifier @Fallback + parameter 'emailNotifier' -> sms; emailNotifier @Fallback @Priority(1) vs smsNotifier @Priority(5) -> sms",
+   "result": "WRONG (F-01 residual)"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "box: until 6.1 primary -> priority -> name; from 6.2 primary -> name -> priority, plus @Fallback",
+   "source": "DLBF v6.1.0 lines 1711-1731, v6.2.0 Step 2a/Step 3, v7.1.1",
+   "result": "verified (does not place @Fallback, so no error there)"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§2.1/§2.2: virtual threads -> SimpleAsyncTaskScheduler; fixedRate overlaps (31 runs, 11 concurrent, heartbeat 31); fixedDelay one thread (heartbeat 2-3)",
+   "source": "r9 B15 blocking; reviewer re-run: 31/11/31 and fixedDelay heartbeat 3, slow 3, max 1; SimpleAsyncTaskScheduler javadoc 7.1.1",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§2.3 invariant scoped to ThreadPoolTaskScheduler",
+   "source": "r7/r9 overlap max_concurrent=1; source",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§4: SimpleAsyncTaskScheduler stops trigger firing and fixed-delay tasks on shutdown but not handed-off tasks; setTaskTerminationTimeout for graceful wait (not measured)",
+   "source": "SimpleAsyncTaskScheduler javadoc 7.1.1 lines 49-50, 73-79",
+   "result": "verified against source; marked unmeasured"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "new Q6 answer: cron every second with a 1 s job on virtual threads can overlap",
+   "source": "reviewer scratch experiment: virtual=true runs=5 max_concurrent=2; virtual=false runs=3 max_concurrent=1",
+   "result": "verified"
+  },
+  {
+   "file": "glossary.md",
+   "claim": "rows fixedRate/fixedDelay, Virtual thread, SimpleAsyncTaskScheduler, @Primary/@Priority/@Fallback, BCrypt; 105 terms",
+   "source": "r9 B8/B15; BCrypt.java 6.4.3 vs 6.4.4; row count 105",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "§4/box: >72-byte rejection from the CVE fix 6.4.4/6.3.8; authorizeHttpRequests 5.5, @EnableMethodSecurity 5.6 usable on Boot 2.7",
+   "source": "BCrypt.java 6.4.4 line 615; EnableMethodSecurity @since 5.6",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "box Boot 3.0: Security 6.0 'bỏ hẳn ... authorizeRequests, antMatchers và @EnableGlobalMethodSecurity'",
+   "source": "spring-security 6.0.0: HttpSecurity.authorizeRequests present; EnableGlobalMethodSecurity.java present with @Deprecated; 6.1.0 marks authorizeRequests '@deprecated For removal in 7.0'; 7.0.0 HttpSecurity has no authorizeRequests; antMatchers absent from 6.0.0",
+   "result": "WRONG for authorizeRequests and @EnableGlobalMethodSecurity (new finding N1)"
+  },
+  {
+   "file": "spring_cloud.md",
+   "claim": "box: @LoadBalanced RestClient.Builder and Gateway Web MVC from 2023.0 (Boot 3.2)",
+   "source": "LoadBalancerRestClientBuilderBeanPostProcessor @since 4.1.0; gateway server-mvc at v4.1.0",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "§6 phase 1 s: in-flight POST cut with IOException at 1002 ms, close 1007 ms; r8 GET reported ConnectException (retry inferred)",
+   "source": "r9 B19; reviewer re-run 1005 / 1011 ms IOException; GracefulLab now POST + end time",
+   "result": "verified (retry explanation marked as inference)"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "§2 management port: not isolated by itself; conditions listed",
+   "source": "Boot docs/K8s networking (reasoning)",
+   "result": "consistent"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "§4.2 25 KB run described as histogram on, no id tag",
+   "source": "r8 B18 metrics",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_data.md",
+   "claim": "§9 500 cause marked as inferred",
+   "source": "r5 B13 lazy_mentions_lazyinit=false",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_testing.md",
+   "claim": "§7 Ryuk anecdote marked as unrecorded trial runs; runner sets TESTCONTAINERS_HOST_OVERRIDE",
+   "source": "run_lab.py EXTRA_ARGS; batch_s3_claims.json",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_reasoning_cases.md",
+   "claim": "case A: discriminator conditioned on fast refusal; second discriminator health vs liveness; case C: H6 stopped container",
+   "source": "DataSourceHealthIndicator behaviour; Testing §7",
+   "result": "consistent"
+  },
+  {
+   "file": "run_lab.py",
+   "claim": "B17 refused without --allow-docker-socket; default --only excludes B17",
+   "source": "reviewer ran '--run --output <scratch>/guard1 --only B17': exit 2 with the message, no output dir created; dry-run plan lists no B17",
+   "result": "verified"
+  },
+  {
+   "file": "run_lab.py",
+   "claim": "b8/b15/b19 new checks match the new lab output fields and pass on r9; earlier runs replay as documented",
+   "source": "r9 checks all pass (B8 9/9, B15 22/22, B19 5/5); reviewer re-run all pass; unit tests pass",
+   "result": "verified"
+  },
+  {
+   "file": "roadmap.md",
+   "claim": "§2 matrix with state and gap columns; §4 r9 row; §5 review r1 record",
+   "source": "learning_framework §2-3",
+   "result": "verified"
+  }
+ ],
+ "finding_status": {
+  "F-01": {
+   "status": "partly",
+   "note": "Name-before-@Priority order, box line, §10 row, Feynman answer 4 and B8 cases are correct and reproduced (r9 and reviewer re-run). Remaining error in the same step 4: '@Fallback' is placed last ('cuối cùng'), but in 7.1.1 the unique non-@Fallback candidate is chosen inside determinePrimaryCandidate (lines 2090-2124), i.e. before the name match and @Priority, and the name shortcut skips fallback beans (line 1704). Reviewer experiment: emailNotifier @Fallback with parameter 'emailNotifier' -> sms; emailNotifier @Fallback @Priority(1) vs smsNotifier @Priority(5) -> sms; the doc's order predicts email in both. The new B8 'fallback' case uses ByType (parameter 'notifier'), so it cannot detect the position. Severity of the residual: P1 (mechanism at the pinned version).",
+   "fix": "Step 4: '@Primary; nếu không có @Primary và chỉ một ứng viên không gắn @Fallback thì chọn nó; rồi tên tham số/field (và tên @Qualifier gợi ý); rồi @Priority; rồi ứng viên defaultCandidate duy nhất'. Add a B8 case with the @Fallback bean matching the parameter name (and one with a higher @Priority)."
+  },
+  "F-02": {
+   "status": "fixed",
+   "note": "§2.1 table, §2.2 table and paragraph, §2.3 scoped invariant, §4 note (unmeasured, source-backed), §8 row, §9 row, checklist, new Q6 and answer, glossary rows. Lab B15 cases measure it; r9 and reviewer re-run: fixedRate virtual 31 runs / 11 concurrent / heartbeat 31; fixedDelay virtual heartbeat 2-3. New Q6 answer checked by a reviewer experiment (cron each second, 1 s job: 2 concurrent with virtual threads)."
+  },
+  "F-03": {
+   "status": "fixed",
+   "note": "BCrypt dating (§4, box, glossary), Security 5.5/5.6 availability on Boot 2.7, Spring Cloud 2023.0 items all correct now. The rewritten Boot 3.0 box line introduced a new error (N1)."
+  },
+  "F-04": {
+   "status": "fixed",
+   "note": "GracefulLab uses POST and records the end time; r9 1002 ms / reviewer 1005 ms IOException; the r8 ConnectException is explained and marked as inference; checker asserts the end time when present."
+  },
+  "F-05": {
+   "status": "fixed",
+   "note": "Data §9 cause marked as inferred; Testing §7 anecdote marked as unrecorded trial runs; Production §4.2 baseline described correctly."
+  },
+  "F-06": {
+   "status": "fixed",
+   "note": "Case A states the condition for the 503/timeout split and adds a health-vs-liveness discriminator plus thread dump; case C adds H6 and separates data errors from connection errors."
+  },
+  "F-07": {
+   "status": "fixed",
+   "note": "Management-port text gives the isolation conditions; runner refuses B17 without --allow-docker-socket and leaves it out of the default list (tested by reviewer and by a unit test); testing §14 command updated."
+  },
+  "F-08": {
+   "status": "fixed",
+   "note": "All 16 rows have state (framework's four levels, with executed runs) and remaining gaps; §5 records review r1. Minor, non-blocking: I04 'Không' gap is generous (container in-memory structures only briefly described)."
+  }
+ },
+ "findings": [
+  {
+   "id": "F-01",
+   "severity": "P1",
+   "status": "partly",
+   "residual": "Name-before-@Priority order, box line, §10 row, Feynman answer 4 and B8 cases are correct and reproduced (r9 and reviewer re-run). Remaining error in the same step 4: '@Fallback' is placed last ('cuối cùng'), but in 7.1.1 the unique non-@Fallback candidate is chosen inside determinePrimaryCandidate (lines 2090-2124), i.e. before the name match and @Priority, and the name shortcut skips fallback beans (line 1704). Reviewer experiment: emailNotifier @Fallback with parameter 'emailNotifier' -> sms; emailNotifier @Fallback @Priority(1) vs smsNotifier @Priority(5) -> sms; the doc's order predicts email in both. The new B8 'fallback' case uses ByType (parameter 'notifier'), so it cannot detect the position. Severity of the residual: P1 (mechanism at the pinned version).",
+   "fix": "Step 4: '@Primary; nếu không có @Primary và chỉ một ứng viên không gắn @Fallback thì chọn nó; rồi tên tham số/field (và tên @Qualifier gợi ý); rồi @Priority; rồi ứng viên defaultCandidate duy nhất'. Add a B8 case with the @Fallback bean matching the parameter name (and one with a higher @Priority)."
+  },
+  {
+   "id": "N1",
+   "severity": "P2",
+   "file": "docs/springboot/spring_security.md",
+   "location": "'Boot 2.7 / 3.x khác gì' box, Boot 3.0 line (rewritten in this round)",
+   "claim": "Security 6.0 removed WebSecurityConfigurerAdapter, authorizeRequests, antMatchers and @EnableGlobalMethodSecurity (only authorizeHttpRequests, requestMatchers, @EnableMethodSecurity remain).",
+   "evidence": "spring-security 6.0.0: HttpSecurity still has authorizeRequests (6.1.0 marks it '@deprecated For removal in 7.0'; absent at 7.0.0); EnableGlobalMethodSecurity.java exists at 6.0.0 with @Deprecated ('Use EnableMethodSecurity instead'). Removed in 6.0: WebSecurityConfigurerAdapter and antMatchers/mvcMatchers (antMatchers absent from AbstractRequestMatcherRegistry at 6.0.0).",
+   "impact": "Upgrade guidance overstates the 6.0 break: authorizeRequests and @EnableGlobalMethodSecurity still compile on Boot 3.x (deprecated), and the real removal of authorizeRequests happens in Security 7 / Boot 4, which the Boot 4 line does not mention.",
+   "fix": "Boot 3.0 line: remove WebSecurityConfigurerAdapter and antMatchers/mvcMatchers; authorizeRequests and @EnableGlobalMethodSecurity deprecated (authorizeRequests deprecated for removal from 6.1). Boot 4 line: authorizeRequests removed in Security 7."
+  }
+ ],
+ "new_findings": [
+  {
+   "id": "N1",
+   "severity": "P2",
+   "file": "docs/springboot/spring_security.md",
+   "location": "'Boot 2.7 / 3.x khác gì' box, Boot 3.0 line (rewritten in this round)",
+   "claim": "Security 6.0 removed WebSecurityConfigurerAdapter, authorizeRequests, antMatchers and @EnableGlobalMethodSecurity (only authorizeHttpRequests, requestMatchers, @EnableMethodSecurity remain).",
+   "evidence": "spring-security 6.0.0: HttpSecurity still has authorizeRequests (6.1.0 marks it '@deprecated For removal in 7.0'; absent at 7.0.0); EnableGlobalMethodSecurity.java exists at 6.0.0 with @Deprecated ('Use EnableMethodSecurity instead'). Removed in 6.0: WebSecurityConfigurerAdapter and antMatchers/mvcMatchers (antMatchers absent from AbstractRequestMatcherRegistry at 6.0.0).",
+   "impact": "Upgrade guidance overstates the 6.0 break: authorizeRequests and @EnableGlobalMethodSecurity still compile on Boot 3.x (deprecated), and the real removal of authorizeRequests happens in Security 7 / Boot 4, which the Boot 4 line does not mention.",
+   "fix": "Boot 3.0 line: remove WebSecurityConfigurerAdapter and antMatchers/mvcMatchers; authorizeRequests and @EnableGlobalMethodSecurity deprecated (authorizeRequests deprecated for removal from 6.1). Boot 4 line: authorizeRequests removed in Security 7."
+  }
+ ],
+ "feynman_check": {
+  "results": "Re-solved scheduling Q6 (new) before reading the answer: predicted overlap is possible because hand-off does not wait; the answer holds and a reviewer experiment shows 2 concurrent runs. spring_core Q4 answer now correct for name vs @Priority.",
+  "counter_conditions_found": [
+   "spring_core §5: with a @Fallback bean whose name matches the parameter, the doc's order predicts the fallback bean but 7.1.1 injects the other one (experiment).",
+   "scheduling Q6: without virtual threads the same cron job does not overlap but skips seconds (3 runs in 5 s), which the answer does not need but is worth knowing."
+  ]
+ },
+ "coverage": {
+  "files_read_fully": "all 16 diffs in full; the changed sections of spring_core §5/§10/§12/box, springboot_scheduling §2.1-§2.3/§4/§8-§11/box, glossary changed rows, spring_security §4/box, spring_cloud box, springboot_production §2/§4.2/§6/§12, springboot_data §9, springboot_testing §7/§14, reasoning cases A/C, roadmap §2/§4/§5, run_lab.py changes, InjectLab, TaskLab, GracefulLab changes, test diff outline",
+  "unchanged_files": "83 manifest files unchanged since r1 (hashes equal the r1 manifest) and not re-reviewed",
+  "I01-I16": "unchanged from r1 except I06 (F-01 residual) and I07 (F-02 fixed); roadmap matrix now states coverage per row"
+ },
+ "not_checked": [
+  "B1-B7, B9-B14, B16-B18, B20, B21 not re-run in this round (unchanged code; re-run in r1 except B1-B8 and B17)",
+  "B17 not run (opt-in; only the refusal path was tested)",
+  "Boot property for SimpleAsyncTaskScheduler termination timeout not looked up (doc only names setTaskTerminationTimeout)"
+ ],
+ "safety_check": {
+  "local_paths": "none in r9 result.json or changed files",
+  "docker_socket": "B17 now opt-in via --allow-docker-socket, excluded from default list; verified",
+  "guidance_risks": "no new risk; management-port wording now safe"
+ },
+ "verdict": "changes_requested",
+ "verdict_reason": "Seven of eight findings are fixed and verified (F-02..F-08), and the fixes reproduce in my re-run of B8, B15 and B19. F-01 is only partly fixed: the name-before-@Priority order is now right, but the rewritten step 4 puts @Fallback last, while Spring 7.1.1 picks the unique non-@Fallback candidate before the name and @Priority (source lines 2090-2124 and a reviewer experiment), so the stated mechanism at the pinned version is still wrong (P1). The rewrite of the Security box introduced N1 (P2): Security 6.0 deprecated, not removed, authorizeRequests and @EnableGlobalMethodSecurity. Gates pass: tests, strict build, 506 legacy anchors, 822 internal and 118 external links.",
+ "finding_counts": {
+  "open_P0": 0,
+  "open_P1": 1,
+  "open_P2": 1,
+  "fixed": 7
+ }
+}

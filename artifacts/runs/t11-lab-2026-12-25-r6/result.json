@@ -1,0 +1,56 @@
+{
+ "environment": {
+  "date": "2026-12-25T04:01:29+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "eclipse-temurin@sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339"
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J13": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && for i in 1 2; do java -cp /tmp/c -Xms768m -Xmx768m GcLab 8 50000; done; echo ---DEFAULT---; for i in 1 2; do java -cp /tmp/c -Xms768m -Xmx768m -XX:StartFlightRecording=filename=/tmp/d$i.jfr,settings=default GcLab 8 50000 2>/dev/null; done; echo ---PROFILE---; for i in 1 2; do java -cp /tmp/c -Xms768m -Xmx768m -XX:StartFlightRecording=filename=/tmp/p$i.jfr,settings=profile GcLab 8 50000 2>/dev/null; done; echo ---ALLOC---; jfr print --events jdk.ObjectAllocationSample /tmp/p1.jfr | grep -E 'objectClass' | sed -E 's/ *objectClass = //; s/ \\(classLoader.*//' | sort | uniq -c | sort -rn | head -5; echo ---EXEC---; jfr print --events jdk.ExecutionSample --stack-depth 1 /tmp/p1.jfr | grep -A1 'stackTrace = \\[' | grep -vE 'stackTrace|--' | sed -E 's/ line:.*//; s/^ +//' | sort | uniq -c | sort -rn | head -5; echo ---SIZE---; ls -l /tmp/d1.jfr /tmp/p1.jfr | awk '{print $5}'",
+    "exit": 0,
+    "stdout": "gc|ops=99744000|seconds=8|ops_per_s=12468000\ngc|ops=99131000|seconds=8|ops_per_s=12391375\n---DEFAULT---\n[0.252s][info][jfr,startup] Started recording 1. No limit specified, using maxsize=250MB as default.\n[0.252s][info][jfr,startup] \n[0.252s][info][jfr,startup] Use jcmd 65 JFR.dump name=1 to copy recording data to file.\ngc|ops=98974000|seconds=8|ops_per_s=12371750\n[0.212s][info][jfr,startup] Started recording 1. No limit specified, using maxsize=250MB as default.\n[0.212s][info][jfr,startup] \n[0.212s][info][jfr,startup] Use jcmd 88 JFR.dump name=1 to copy recording data to file.\ngc|ops=90881000|seconds=8|ops_per_s=11360125\n---PROFILE---\n[0.256s][info][jfr,startup] Started recording 1. No limit specified, using maxsize=250MB as default.\n[0.256s][info][jfr,startup] \n[0.256s][info][jfr,startup] Use jcmd 111 JFR.dump name=1 to copy recording data to file.\ngc|ops=92232000|seconds=8|ops_per_s=11529000\n[0.271s][info][jfr,startup] Started recording 1. No limit specified, using maxsize=250MB as default.\n[0.271s][info][jfr,startup] \n[0.271s][info][jfr,startup] Use jcmd 134 JFR.dump name=1 to copy recording data to file.\ngc|ops=94035000|seconds=8|ops_per_s=11754375\n---ALLOC---\n   2325 byte[]\n      1 char[]\n---EXEC---\n    310 GcLab.main(String[])\n---SIZE---\n3782203\n4189514\n",
+    "stderr": ""
+   },
+   "ops_per_s": {
+    "no_jfr": [
+     12468000,
+     12391375
+    ],
+    "jfr_default": [
+     12371750,
+     11360125
+    ],
+    "jfr_profile": [
+     11529000,
+     11754375
+    ]
+   },
+   "top_allocation_samples": [
+    "2325 byte[]",
+    "1 char[]"
+   ],
+   "top_execution_samples": [
+    "310 GcLab.main(String[])"
+   ],
+   "recording_bytes": [
+    3782203,
+    4189514
+   ],
+   "checks": {
+    "recordings_contain_allocation_samples": true,
+    "recordings_contain_execution_samples": true,
+    "default_profile_costs_under_10_percent": true
+   },
+   "claim": "JFR shows where allocation and CPU go; the default settings are cheap enough to leave on"
+  }
+ }
+}

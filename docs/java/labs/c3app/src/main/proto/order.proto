@@ -1,0 +1,44 @@
+// J42: one service and three versions of the same message, to show what the wire format keeps and loses.
+syntax = "proto3";
+package lab;
+option java_package = "lab.proto";
+option java_multiple_files = true;
+
+// What an old client was compiled with.
+message OrderV1 {
+  int64 id = 1;
+  string note = 2;
+}
+
+// The same message one release later: two new fields.
+message OrderV2 {
+  int64 id = 1;
+  string note = 2;
+  int32 qty = 3;              // plain proto3 scalar: 0 and "not set" look the same
+  optional string coupon = 4; // "optional" adds hasCoupon()
+}
+
+// A careless edit: field 1 reused for a different type.
+message OrderBroken {
+  string id = 1;
+  string note = 2;
+}
+
+message Work {
+  int64 sleep_ms = 1;   // how long the server works
+  int32 fail_first = 2; // fail with UNAVAILABLE this many times for one key before succeeding
+  string key = 3;
+  int32 reply_bytes = 4;
+  bool crash = 5;       // throw a plain RuntimeException
+  bool call_backend = 6;
+}
+
+message Done {
+  int64 server_ms = 1;
+  int64 deadline_left_ms = 2; // what the backend saw, -1 when it had no deadline
+  bytes payload = 3;
+}
+
+service Worker {
+  rpc Run (Work) returns (Done);
+}

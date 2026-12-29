@@ -1,0 +1,44 @@
+{
+ "batch": "T11 review r1 fixes",
+ "date": "2026-12-25",
+ "runs": {
+  "t11-lab-2026-12-25-r7": "J0 (adds JIT/ZGC flags, helpful NPE, exact builds), J3 (counts allocation stalls, heap after full GC), J14 (CompletableFuture/parallelStream by CPU count, JDK 21 and 11)"
+ },
+ "claims": [
+  {
+   "doc": "gc",
+   "claim": "Scenario B: ZGC pauses <0.2 ms but 1,043-1,164 allocation stalls, 4.8-4.9 s total, max 66-68 ms; scenario A: 0 stalls; live ~200 MB (heap after full GC 198-200 MB)",
+   "evidence": "J3 r7"
+  },
+  {
+   "doc": "concurrency",
+   "claim": "runAsync without executor: 20 tasks -> 20 new threads on 1 and 2 CPUs (JDK 21 and 11); 3 common-pool workers on 4 CPUs",
+   "evidence": "J14 r7; CompletableFuture.java lines 430-445"
+  },
+  {
+   "doc": "concurrency_advanced",
+   "claim": "parallelStream: main + 1 worker on 1-2 CPUs (2,002 ms for 20x200 ms), main + 3 on 4 CPUs (1,001 ms)",
+   "evidence": "J14 r7"
+  },
+  {
+   "doc": "concurrency_advanced",
+   "claim": "AtomicLong.incrementAndGet = Unsafe.getAndAddLong, @IntrinsicCandidate",
+   "evidence": "AtomicLong.java, Unsafe.java at jdk-21.0.13+9"
+  },
+  {
+   "doc": "jdbc",
+   "claim": "SQLServerException extends java.sql.SQLException (final)",
+   "evidence": "javap on mssql-jdbc-12.10.2.jre11.jar"
+  },
+  {
+   "doc": "jdbc",
+   "claim": "J11 numbers from dblab r3",
+   "evidence": "t11-dblab-2026-12-25-r3"
+  },
+  {
+   "doc": "all",
+   "claim": "exact builds 21.0.13.1+2, 11.0.33.1+1, db lab Java 21.0.12.1",
+   "evidence": "J0 r7 java.runtime.version; db lab versions line"
+  }
+ ]
+}

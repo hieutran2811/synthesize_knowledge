@@ -1,0 +1,394 @@
+<h1 id="clickhouse-operations">ClickHouse Operations</h1>
+<p><span id="muc-luc"></span>
+<span id="ghi-chu-keywords-tiep-theo"></span></p>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · <a href="#doc-roadmap">Roadmap</a> · Đọc trước: <a href="#doc-cluster-internals">cluster internals</a>, <a href="#doc-lifecycle-internals">lifecycle</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người trực vận hành ClickHouse: nhận cảnh báo, chẩn đoán sự cố, làm backup và restore, nâng cấp phiên bản.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Với một cảnh báo (replica trễ, too many parts, readonly), chạy đúng query chẩn đoán và phân biệt ít nhất hai nguyên nhân.</li>
+<li>Thiết kế backup đạt RPO/RTO và <strong>chứng minh</strong> được bằng một lần restore thật.</li>
+<li>Lập kế hoạch nâng cấp có đường quay lại, và biết vì sao "đổi lại tag image" chưa chắc là rollback.</li>
+</ol>
+<p>Bài chịu trách nhiệm I11, I13, I14 trong <a href="#doc-roadmap">ma trận roadmap</a>. Metric và default lấy từ source <strong>v25.8.1.5101-lts</strong>.</p>
+<p>Hai thuật ngữ:</p>
+<ul>
+<li><strong>RPO</strong> (Recovery Point Objective): được phép mất tối đa bao nhiêu dữ liệu, tính theo thời gian. RPO 1 giờ nghĩa là chấp nhận mất dữ liệu của tối đa 1 giờ gần nhất.</li>
+<li><strong>RTO</strong> (Recovery Time Objective): phải khôi phục xong trong bao lâu, tính tới lúc dịch vụ <strong>chạy đúng</strong>, không phải lúc process khởi động.</li>
+</ul>
+<p>Ba tín hiệu thường bị nhầm là một: "replica còn sống", "query trả kết quả" và "backup tạo xong". Không tín hiệu nào chứng minh hai tín hiệu kia.</p>
+<h2 id="1-replication-replicatedmergetree">1. Replication – ReplicatedMergeTree</h2>
+<h3 id="11-how-replication-works">1.1 How Replication Works</h3>
+<p>Cơ chế nằm ở <a href="#doc-cluster-internals">cluster internals</a> và <a href="#doc-write-consistency--6-replication-uong-i-qua-keeper">write path mục 6</a>. Nguyên tắc khi có sự cố: <strong>ghi lại hiện trạng trước khi hành động</strong>. Lưu <code>system.replicas</code>, <code>system.replication_queue</code> và log lỗi, rồi mới restart. Restart xóa mất bằng chứng về trạng thái queue và session.</p>
+<h3 id="12-replicatedmergetree-setup">1.2 ReplicatedMergeTree Setup</h3>
+<pre class="highlight"><code class="language-sql">CREATE TABLE events ON CLUSTER prod
+(
+    tenant_id UInt32, event_time DateTime('UTC'), amount Decimal(18,2)
+)
+ENGINE = ReplicatedMergeTree('/clickhouse/tables/{shard}/events', '{replica}')
+PARTITION BY toYYYYMM(event_time)
+ORDER BY (tenant_id, event_time);</code></pre>
+<ul>
+<li>Tham số 1 là <strong>đường dẫn trong Keeper</strong>. Mọi replica của <strong>cùng shard</strong> phải dùng cùng đường dẫn; <code>{shard}</code> được thay bằng macro trên từng server.</li>
+<li>Tham số 2 là <strong>tên replica</strong>, khác nhau trên mỗi server (<code>{replica}</code>).</li>
+<li>Hai bảng <strong>khác nhau</strong> không được dùng chung đường dẫn Keeper, dù schema giống hệt.</li>
+</ul>
+<p>Lưu lại cho mỗi cluster: DDL, macros, cấu hình <code>remote_servers</code>, địa chỉ Keeper, và effective settings. Nguồn: <a href="https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replication" target="_blank" rel="noopener">replication reference</a>. Môi trường thử nghiệm: <span class="ext" title="Có trong repository: docs/clickhouse/labs/compose.yaml">compose lab</span>.</p>
+<h3 id="13-replication-status-lag">1.3 Replication Status &amp; Lag</h3>
+<pre class="highlight"><code class="language-sql">-- Mỗi bảng replicated trên node này
+SELECT database, table, is_readonly, is_session_expired,
+       queue_size, inserts_in_queue, merges_in_queue,
+       absolute_delay, active_replicas, total_replicas
+FROM system.replicas
+ORDER BY absolute_delay DESC;
+
+-- Việc đang chờ, và vì sao lỗi
+SELECT database, table, type, create_time, num_tries, last_exception, postpone_reason
+FROM system.replication_queue
+ORDER BY create_time
+LIMIT 30;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Quan sát</th>
+<th>Nguyên nhân thường gặp</th>
+<th>Hướng xử lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inserts_in_queue</code> cao, <code>last_exception</code> lỗi mạng</td>
+<td>Không fetch được part từ replica khác</td>
+<td>Kiểm tra mạng, cổng interserver 9009, DNS</td>
+</tr>
+<tr>
+<td><code>merges_in_queue</code> cao, đĩa bận</td>
+<td>Merge không theo kịp</td>
+<td>Giảm tải ghi; kiểm tra I/O</td>
+</tr>
+<tr>
+<td><code>num_tries</code> rất lớn ở một entry</td>
+<td>Một part hỏng hoặc thiếu ở mọi nơi</td>
+<td>Đọc <code>last_exception</code>; có thể cần xử lý part đó riêng</td>
+</tr>
+<tr>
+<td><code>is_session_expired = 1</code></td>
+<td>Mất session Keeper</td>
+<td>Xem mục 1.4</td>
+</tr>
+</tbody>
+</table>
+<p><code>absolute_delay</code> đo độ trễ <strong>giữa các replica</strong>. Nó không đo độ trễ từ lúc commit ở SQL Server tới lúc query thấy được. Queue rỗng cũng không chứng minh nguồn vẫn đang gửi đủ dữ liệu. Nguồn: <a href="https://clickhouse.com/docs/reference/system-tables/replicas" target="_blank" rel="noopener">system.replicas</a>, <a href="https://clickhouse.com/docs/reference/system-tables/replication_queue" target="_blank" rel="noopener">system.replication_queue</a>.</p>
+<h3 id="14-handling-readonly-mode">1.4 Handling Readonly Mode</h3>
+<p>Bảng chuyển <code>is_readonly = 1</code> khi mất session Keeper (<a href="#doc-cluster-internals--4-mat-session-keeper-bang-chuyen-readonly">cluster mục 4</a>). Thứ tự chẩn đoán:</p>
+<ol>
+<li><strong>Keeper có majority không?</strong> Kiểm tra leader và follower trên từng node Keeper.</li>
+<li><strong>Server này có kết nối được Keeper không?</strong> Xem mạng, DNS, TLS và log lỗi Keeper của server.</li>
+<li><strong>Đĩa có đầy không?</strong> Đĩa đầy cũng có thể làm bảng không ghi được.</li>
+<li><strong>Metadata có bị mất không?</strong> Chỉ khi Keeper <strong>thật sự mất</strong> metadata của bảng (ví dụ ensemble được dựng lại từ đầu) thì mới dùng <code>SYSTEM RESTORE REPLICA</code>.</li>
+</ol>
+<p><strong>Không</strong> xóa part local hay cây thư mục trong Keeper để "chữa" readonly. Làm vậy có thể khiến replica quên lịch sử part, hoặc tải lại toàn bộ dữ liệu từ replica khác.</p>
+<h2 id="2-sharding-distributed-tables">2. Sharding &amp; Distributed Tables</h2>
+<p><span id="21-distributed-engine"></span>
+<span id="22-sharding-key-design"></span>
+<span id="23-insert-behavior"></span></p>
+<p>Cơ chế định tuyến và ghi qua Distributed nằm ở <a href="#doc-cluster-internals--5-oc-phan-tan-u-du-lieu-va-moi-toi-au">cluster mục 5–6</a>. Phần vận hành:</p>
+<pre class="highlight"><code class="language-sql">-- Topology đang hiệu lực (sau khi merge config)
+SELECT cluster, shard_num, replica_num, host_name, port, is_local
+FROM system.clusters WHERE cluster = 'prod';
+
+-- Hàng đợi ghi chưa gửi tới shard (trên initiator)
+SELECT database, table, data_files, formatReadableSize(data_compressed_bytes) AS pending,
+       error_count, last_exception
+FROM system.distribution_queue;
+
+-- So số dòng giữa các node
+SELECT hostName() AS node, table, sum(rows) AS physical_rows
+FROM clusterAllReplicas('prod', system.parts)
+WHERE active AND database = 'analytics'
+GROUP BY node, table ORDER BY table, node;</code></pre>
+<ul>
+<li><code>physical_rows</code> là số dòng vật lý. Với <code>ReplacingMergeTree</code> thì con số này không bằng số entity mới nhất.</li>
+<li><code>distribution_queue</code> có dữ liệu nghĩa là INSERT đã OK nhưng shard chưa nhận (<a href="#doc-write-consistency--7-ghi-qua-bang-distributed">write path mục 7</a>).</li>
+<li><strong>Thiết kế sharding key:</strong> <code>rand()</code> chia đều nhưng mất khả năng JOIN local. Khóa nghiệp vụ (<code>tenant_id</code>, <code>user_id</code>) giữ dữ liệu liên quan cùng shard, nhưng tenant lớn tạo shard nóng. Một cách phổ biến là <code>cityHash64(tenant_id, user_id)</code>.</li>
+</ul>
+<h2 id="3-on-cluster-distributed-ddl">3. ON CLUSTER – Distributed DDL</h2>
+<pre class="highlight"><code class="language-sql">SELECT entry, host, port, status, exception_code, query_create_time
+FROM system.distributed_ddl_queue
+WHERE query_create_time &gt; now() - INTERVAL 1 HOUR
+ORDER BY query_create_time DESC;</code></pre>
+<p>Initiator chờ tối đa 180 giây (<code>distributed_ddl_task_timeout</code>). Timeout <strong>không</strong> phải rollback: host chưa xong vẫn tiếp tục ở nền (<a href="#doc-cluster-internals--62-on-cluster-khong-phai-ong-thoi">cluster mục 6.2</a>). Nguồn: <a href="https://clickhouse.com/docs/reference/system-tables/distributed_ddl_queue" target="_blank" rel="noopener">distributed_ddl_queue</a>.</p>
+<p><strong>Khi DDL timeout:</strong> (1) lưu <code>entry</code> (ID của task); (2) xem host nào đã xong, host nào lỗi, host nào còn chạy; (3) với host lỗi, đọc <code>exception_code</code>; (4) kiểm tra schema thật trên từng node bằng <code>SHOW CREATE TABLE</code> qua <code>clusterAllReplicas</code>. Chạy lại một DDL không idempotent (ví dụ <code>RENAME</code>) có thể tạo lỗi mới. <code>IF NOT EXISTS</code> giúp chạy lại an toàn hơn, nhưng không chứng minh mọi node đã có <strong>cùng</strong> schema.</p>
+<h2 id="4-backup-recovery">4. Backup &amp; Recovery</h2>
+<h3 id="41-backup-restore-v224">4.1 BACKUP / RESTORE (v22.4+)</h3>
+<p>Tên mục giữ để các liên kết cũ không gãy. Baseline của topic là 25.8.</p>
+<pre class="highlight"><code class="language-sql">-- Backup đầy đủ
+BACKUP TABLE analytics.events TO S3('https://bucket.s3.amazonaws.com/ch/events_full', '&lt;key&gt;', '&lt;secret&gt;');
+
+-- Backup gia tăng: chỉ lưu part mới so với bản full
+BACKUP TABLE analytics.events TO S3('https://bucket.s3.amazonaws.com/ch/events_inc_1', '&lt;key&gt;', '&lt;secret&gt;')
+SETTINGS base_backup = S3('https://bucket.s3.amazonaws.com/ch/events_full', '&lt;key&gt;', '&lt;secret&gt;');
+
+-- Restore sang tên KHÁC để đối soát, không ghi đè bảng đang chạy
+RESTORE TABLE analytics.events AS analytics.events_restored
+FROM S3('https://bucket.s3.amazonaws.com/ch/events_inc_1', '&lt;key&gt;', '&lt;secret&gt;');
+
+-- Tiến độ và lỗi
+SELECT id, name, status, error, start_time, end_time FROM system.backups ORDER BY start_time DESC;</code></pre>
+<p><strong>Backup gồm gì:</strong> part dữ liệu (đọc từ snapshot các part đang Active) và DDL. Part bất biến, nên backup không cần dừng ghi. Dữ liệu insert <strong>sau</strong> thời điểm backup lấy danh sách part sẽ không có trong backup. Nguồn: <a href="https://clickhouse.com/docs/concepts/features/backup-restore/overview" target="_blank" rel="noopener">backup overview</a>, <a href="https://clickhouse.com/docs/concepts/features/backup-restore/local-disk" target="_blank" rel="noopener">backup to disk</a>.</p>
+<p><strong>Backup gia tăng là một chuỗi.</strong> Bản <code>inc_3</code> cần <code>inc_2</code>, <code>inc_1</code> và bản <code>full</code>. Mất bản full, hoặc mất khóa truy cập bucket, thì cả chuỗi vô dụng. Chính sách giữ backup phải giữ trọn chuỗi.</p>
+<p><strong>Backup không tự chứa:</strong> user và quyền (phải backup riêng, hoặc dùng <code>BACKUP ... ALL</code> theo hỗ trợ của phiên bản), cấu hình server, vị trí đọc của Kafka/CDC tại cùng thời điểm. Muốn restore rồi replay tiếp từ Kafka, phải ghi lại <strong>offset nguồn tương ứng</strong> với thời điểm backup.</p>
+<p><a href="#doc-internals-lab--quan-sat-that-ngay-2026-12-10">Lab S06</a> trên 25.8.1.5101 (<span class="ext" title="Có trong repository: docs/clickhouse/labs/06_backup.sql">06_backup.sql</span>): restore sang bảng mới ra 2 dòng, tổng 30, trong khi bảng live đã đổi thành 120. Kết quả đúng tại thời điểm backup.</p>
+<p><strong>Quy trình chứng minh RTO:</strong></p>
+<pre class="highlight"><code class="language-text">1. Ghi lại phiên bản, DDL, thời điểm backup, offset nguồn
+2. Backup → kiểm tra status = BACKUP_CREATED; lưu kích thước, thời gian
+3. Restore vào môi trường RIÊNG → đo thời gian
+4. Đối soát: số dòng, tổng tiền theo ngày, quyền truy cập, MV và dictionary phụ thuộc
+5. Replay nguồn từ offset đã ghi → đối soát với nguồn
+6. RTO = tổng thời gian bước 3–5. Chỉ chuyển traffic khi bước 4–5 đạt</code></pre>
+<p>Backup nằm <strong>cùng đĩa hoặc cùng máy</strong> với dữ liệu thì không bảo vệ khỏi mất máy. Đích backup phải ở vùng lỗi (failure domain) khác.</p>
+<h3 id="42-freeze-hardlink-snapshot">4.2 FREEZE – Hardlink Snapshot</h3>
+<p><code>ALTER TABLE events FREEZE PARTITION 202612</code> tạo <strong>hardlink</strong> của các part vào thư mục <code>shadow/</code>. Lệnh xong gần như ngay lập tức, không tốn dung lượng thêm lúc đầu. Nhưng nó:</p>
+<ul>
+<li>Nằm <strong>cùng đĩa</strong>: mất đĩa thì mất cả snapshot.</li>
+<li>Không tự upload đi đâu.</li>
+<li>Không có DDL, user hay cấu hình.</li>
+<li>Giữ part cũ sống mãi tới khi xóa <code>shadow/</code>, nên đĩa đầy dần khi part gốc bị merge.</li>
+</ul>
+<p>FREEZE là <strong>nguyên liệu</strong> cho một công cụ backup (copy <code>shadow/</code> đi nơi khác), không phải backup hoàn chỉnh. Nguồn: <a href="https://clickhouse.com/docs/reference/statements/alter/partition" target="_blank" rel="noopener">FREEZE PARTITION</a>.</p>
+<h3 id="43-clickhouse-backup-tool">4.3 clickhouse-backup Tool</h3>
+<p><code>clickhouse-backup</code> là công cụ mã nguồn mở bên ngoài, dựa trên FREEZE, có upload và retention. Nếu dùng: ghim phiên bản công cụ, đọc tương thích với phiên bản ClickHouse, và <strong>thử restore định kỳ</strong>. Lab của topic chỉ kiểm chứng backup native (mục 4.1); công cụ ngoài chưa có bằng chứng chạy thật.</p>
+<h3 id="44-replica-khong-phai-backup">4.4 Replica không phải backup</h3>
+<table>
+<thead>
+<tr>
+<th>Sự cố</th>
+<th>Replica cứu được?</th>
+<th>Backup cứu được?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một máy chết</td>
+<td><strong>Có</strong></td>
+<td>Có, nhưng chậm hơn</td>
+</tr>
+<tr>
+<td><code>DROP TABLE ... ON CLUSTER</code>, <code>TRUNCATE</code>, <code>DROP PARTITION</code> nhầm</td>
+<td><strong>Không</strong>: lệnh được thực hiện hoặc sao chép trên mọi replica</td>
+<td>Có</td>
+</tr>
+<tr>
+<td><code>DROP TABLE</code> thường trên <strong>một</strong> node</td>
+<td>Có: chỉ node đó mất bảng, replica khác còn dữ liệu (mục 8, câu 1)</td>
+<td>Có</td>
+</tr>
+<tr>
+<td><code>DELETE</code> sai điều kiện</td>
+<td>Không</td>
+<td>Có</td>
+</tr>
+<tr>
+<td>Pipeline ghi dữ liệu sai 3 ngày</td>
+<td>Không</td>
+<td>Có, nếu backup đủ cũ, cộng replay có chọn lọc</td>
+</tr>
+<tr>
+<td>Ransomware hoặc mất cả datacenter</td>
+<td>Không, nếu cùng nơi</td>
+<td>Có, nếu backup ở nơi khác và không bị xóa theo</td>
+</tr>
+</tbody>
+</table>
+<h2 id="5-alter-mutations">5. ALTER &amp; Mutations</h2>
+<p><span id="51-schema-changes"></span>
+<span id="52-mutations-updatedelete"></span>
+<span id="53-column-codec-changes"></span></p>
+<p>Lệnh nào chỉ đổi metadata, lệnh nào viết lại dữ liệu, và các giới hạn mutation nằm ở <a href="#doc-lifecycle-internals--3-mutation-alter-update-va-alter-delete">lifecycle mục 3</a>. Phần vận hành:</p>
+<pre class="highlight"><code class="language-sql">-- Mutation đang chạy hoặc lỗi
+SELECT database, table, mutation_id, command, parts_to_do, is_done, latest_fail_reason
+FROM system.mutations WHERE NOT is_done;
+
+-- Dừng một mutation (part đã viết lại thì giữ nguyên, không hoàn tác)
+KILL MUTATION WHERE database = 'analytics' AND mutation_id = '0000000042';</code></pre>
+<p><strong>Dự trù dung lượng trước thay đổi lớn:</strong></p>
+<pre class="highlight"><code class="language-text">Đỉnh dung lượng ≈ dữ liệu hiện tại
+                + part mới đang viết (tới cỡ phần bị mutation chạm tới)
+                + part Outdated chờ dọn (tới 8 phút)
+                + snapshot shadow/ hoặc backup local (nếu có)
+                + dữ liệu mới ghi vào trong lúc chạy</code></pre>
+<p>Bảng 1 TB mà đổi kiểu một cột chiếm 30% dung lượng thì có thể cần thêm khoảng 300 GB <strong>trong lúc chạy</strong>. Đặt điều kiện dừng trước (ví dụ đĩa còn dưới 15% thì <code>KILL MUTATION</code>), và có sẵn bản DDL và dữ liệu gốc để dựng lại.</p>
+<h2 id="6-system-tables-observability">6. System Tables – Observability</h2>
+<table>
+<thead>
+<tr>
+<th>Câu hỏi</th>
+<th>Bảng chính</th>
+<th>Lưu ý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Query nào chậm, đọc gì, dùng bao nhiêu RAM?</td>
+<td><code>system.query_log</code> (<code>ProfileEvents</code>)</td>
+<td>Ghi trễ vài giây; mỗi node một log</td>
+</tr>
+<tr>
+<td>Đang chạy gì ngay lúc này?</td>
+<td><code>system.processes</code></td>
+<td>Mất khi query xong</td>
+</tr>
+<tr>
+<td>Part có quá nhiều không?</td>
+<td><code>system.parts</code>, <code>system.part_log</code></td>
+<td><code>part_log</code> bật sẵn trong <code>config.xml</code> mặc định; kiểm tra lại nếu dùng config tùy chỉnh</td>
+</tr>
+<tr>
+<td>Merge và mutation đang làm gì?</td>
+<td><code>system.merges</code>, <code>system.mutations</code></td>
+<td></td>
+</tr>
+<tr>
+<td>Replica trễ không?</td>
+<td><code>system.replicas</code>, <code>system.replication_queue</code></td>
+<td></td>
+</tr>
+<tr>
+<td>Async insert có lỗi không?</td>
+<td><code>system.asynchronous_insert_log</code></td>
+<td>Lỗi khi <code>wait=0</code> chỉ thấy ở đây</td>
+</tr>
+<tr>
+<td>Lỗi nào hay xảy ra?</td>
+<td><code>system.errors</code></td>
+<td>Đếm theo mã lỗi từ lúc server khởi động</td>
+</tr>
+<tr>
+<td>Backup ra sao?</td>
+<td><code>system.backups</code></td>
+<td></td>
+</tr>
+<tr>
+<td>DDL phân tán tới đâu?</td>
+<td><code>system.distributed_ddl_queue</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Mẫu ghi sự cố:</strong> query ID hoặc event ID; thời gian kèm múi giờ; node và phiên bản; phạm vi (một bảng, một shard hay toàn hệ thống); hai giả thuyết và phép thử phân biệt; hành động và kết quả. Chi tiết chẩn đoán query nằm ở <a href="#doc-query-execution--7-chan-oan-oc-nhieu-hay-xu-ly-nang">query execution mục 7</a>. Thiết kế giám sát chung nằm ở topic <span class="ext" title="Có trong repository: docs/prometheus_grafana/roadmap.md">observability</span>.</p>
+<h2 id="7-monitoring-prometheus-grafana">7. Monitoring – Prometheus &amp; Grafana</h2>
+<p><span id="71-prometheus-exporter"></span>
+<span id="72-key-metrics-to-alert-on"></span>
+<span id="73-useful-queries-for-dashboard"></span></p>
+<h3 id="bat-endpoint">Bật endpoint</h3>
+<p>ClickHouse có sẵn endpoint Prometheus, nhưng <strong>tắt theo mặc định</strong> (khối <code>&lt;prometheus&gt;</code> bị comment trong <a href="https://github.com/ClickHouse/ClickHouse/blob/v25.8.1.5101-lts/programs/server/config.xml" target="_blank" rel="noopener">config.xml</a>). Bật bằng:</p>
+<pre class="highlight"><code class="language-xml">&lt;prometheus&gt;
+    &lt;endpoint&gt;/metrics&lt;/endpoint&gt;
+    &lt;port&gt;9363&lt;/port&gt;
+    &lt;metrics&gt;true&lt;/metrics&gt;                     &lt;!-- system.metrics: giá trị tức thời --&gt;
+    &lt;events&gt;true&lt;/events&gt;                       &lt;!-- system.events: bộ đếm tăng dần --&gt;
+    &lt;asynchronous_metrics&gt;true&lt;/asynchronous_metrics&gt;
+&lt;/prometheus&gt;</code></pre>
+<p>Cổng này không có xác thực riêng. Giới hạn truy cập bằng mạng hoặc firewall.</p>
+<h3 id="metric-nen-canh-bao">Metric nên cảnh báo</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Nguồn</th>
+<th>Ý nghĩa</th>
+<th>Gợi ý cảnh báo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MaxPartCountForPartition</code></td>
+<td>asynchronous_metrics</td>
+<td>Số part lớn nhất trong một partition</td>
+<td>Tiến gần <code>parts_to_delay_insert</code> (1.000)</td>
+</tr>
+<tr>
+<td><code>DelayedInserts</code></td>
+<td>metrics</td>
+<td>Số INSERT đang bị làm chậm</td>
+<td>&gt; 0 kéo dài</td>
+</tr>
+<tr>
+<td><code>RejectedInserts</code></td>
+<td>events (bộ đếm)</td>
+<td>INSERT bị từ chối vì too many parts</td>
+<td><code>rate</code> &gt; 0</td>
+</tr>
+<tr>
+<td><code>ReadonlyReplica</code></td>
+<td>metrics</td>
+<td>Số bảng replicated đang readonly</td>
+<td>&gt; 0</td>
+</tr>
+<tr>
+<td><code>ReplicasMaxAbsoluteDelay</code></td>
+<td>asynchronous_metrics</td>
+<td>Độ trễ replica lớn nhất (giây)</td>
+<td>Vượt ngưỡng freshness của bạn</td>
+</tr>
+<tr>
+<td><code>ReplicasMaxQueueSize</code></td>
+<td>asynchronous_metrics</td>
+<td>Hàng đợi replication lớn nhất</td>
+<td>Tăng liên tục</td>
+</tr>
+<tr>
+<td><code>NumberOfDetachedParts</code></td>
+<td>asynchronous_metrics</td>
+<td>Part bị tách ra (thường do hỏng)</td>
+<td>&gt; 0 thì cần xem</td>
+</tr>
+<tr>
+<td><code>DistributedFilesToInsert</code></td>
+<td>metrics</td>
+<td>File chờ gửi qua Distributed</td>
+<td>Tăng liên tục</td>
+</tr>
+<tr>
+<td><code>DuplicatedInsertedBlocks</code></td>
+<td>events</td>
+<td>Block bị dedup khi retry</td>
+<td>Tăng đột biến: có thể đang retry nhiều</td>
+</tr>
+</tbody>
+</table>
+<p>Tên metric lấy từ source (<code>CurrentMetrics.cpp</code>, <code>ProfileEvents.cpp</code>, <code>ServerAsynchronousMetrics.cpp</code> ở tag v25.8.1.5101-lts).</p>
+<p><strong>Đặt ngưỡng từ baseline.</strong> Đo một tuần bình thường trước, rồi đặt ngưỡng theo yêu cầu freshness và tốc độ ghi. "Queue &gt; 100 là sự cố" không có nghĩa gì nếu không biết bình thường queue bao nhiêu. Ngoài metric hệ thống, nên có <strong>probe đúng dữ liệu</strong>: định kỳ ghi một dòng có đánh dấu rồi đo thời gian tới lúc query thấy được.</p>
+<h3 id="upgrade-va-uong-quay-lai">Upgrade và đường quay lại</h3>
+<p><strong>Trước khi nâng cấp:</strong></p>
+<ol>
+<li>Ghim phiên bản nguồn và đích. Đọc changelog của <strong>mọi</strong> bản ở giữa: các mục "Backward Incompatible Change" và setting đổi default.</li>
+<li>Đặt <code>compatibility = '&lt;phiên bản cũ&gt;'</code> (ví dụ <code>'24.8'</code>) trong profile để bản mới giữ các default của bản cũ, rồi gỡ dần sau khi đã kiểm tra.</li>
+<li>Thử trên bản sao: restore backup, chạy query thật, so kết quả; kiểm tra MV, projection và aggregate state đọc được.</li>
+</ol>
+<p><strong>Khi nâng cấp cuốn chiếu (rolling):</strong> có giai đoạn các node chạy hai phiên bản khác nhau. Nâng cấp từng replica một, chờ replica đó bắt kịp (<code>absolute_delay</code> về 0), rồi mới sang replica tiếp. Nguồn: <a href="https://clickhouse.com/docs/operations/update" target="_blank" rel="noopener">upgrade guidance</a>.</p>
+<p><strong>Rollback không đơn giản.</strong> Bản mới có thể ghi part hoặc metadata theo định dạng bản cũ không đọc được. "Đổi lại tag image" chỉ an toàn nếu chưa có dữ liệu nào được ghi bằng định dạng mới. Nếu chưa chứng minh được downgrade, đường quay lại thật sự là: restore backup đã chụp <strong>trước</strong> khi nâng cấp sang cluster bản cũ, rồi replay nguồn từ offset tương ứng. Đo RPO/RTO của đường này trước khi bắt đầu.</p>
+<h2 id="8-tu-giang-va-tinh-huong-moi">8. Tự giảng và tình huống mới</h2>
+<p><strong>Bước 1.</strong> Đóng bài. Giải thích cho đồng nghiệp vì sao "có 3 replica" không thay được backup, dùng bảng ở mục 4.4.</p>
+<p><strong>Bước 2.</strong> Gạch dưới chỗ chưa nói được nguyên nhân. Replica ở mục 1, backup ở mục 4, mutation ở mục 5, giám sát ở mục 7.</p>
+<p><strong>Bước 3.</strong> Trả lời trước rồi mới mở đối chiếu:</p>
+<ol>
+<li><strong>Dự đoán:</strong> một kỹ sư chạy <code>DROP TABLE events</code> trên một replica của bảng <code>ReplicatedMergeTree</code>. Replica còn lại có cứu được dữ liệu không?</li>
+<li><strong>Bác bỏ:</strong> "<code>system.backups</code> báo <code>BACKUP_CREATED</code>, nên RTO đã đạt."</li>
+<li><strong>Đổi điều kiện:</strong> backup local lưu trên đĩa thứ hai của cùng máy. Máy cháy nguồn. RPO thực tế là bao nhiêu?</li>
+<li><strong>Chẩn đoán:</strong> cảnh báo <code>ReplicasMaxAbsoluteDelay</code> tăng dần trong lúc một mutation lớn đang chạy. Hai giả thuyết và cách phân biệt?</li>
+<li><strong>Quyết định:</strong> cần nâng cấp từ 24.8 lên 25.8 cho cluster 2 shard × 2 replica. Lập kế hoạch có điều kiện dừng.</li>
+</ol>
+<details class="note">
+<summary>Đối chiếu sau khi tự làm</summary>
+<ol>
+<li><strong>Tùy cách drop.</strong> <code>DROP TABLE</code> trên một replica chỉ xóa bảng ở <strong>node đó</strong>, và xóa replica đó khỏi metadata Keeper; replica kia vẫn còn dữ liệu. Nhưng <code>DROP TABLE ... ON CLUSTER</code>, <code>TRUNCATE</code> hay <code>DELETE</code> thì được sao chép sang mọi replica, và chỉ backup mới cứu được. Bài học: phân quyền DDL chặt và luôn có backup, không trông vào replica.</li>
+<li><strong>Sai.</strong> <code>BACKUP_CREATED</code> chỉ chứng minh file backup đã ghi xong. RTO chỉ được chứng minh khi <strong>restore</strong> vào môi trường riêng, <strong>đối soát</strong> dữ liệu, quyền truy cập và phụ thuộc, và <strong>đo thời gian</strong> toàn bộ quy trình. Backup chưa từng restore thử thì xem như chưa có.</li>
+<li>Backup cháy cùng máy, nên RPO là <strong>toàn bộ dữ liệu của node đó</strong>, trừ khi replica ở máy khác còn sống. Nếu đó là node duy nhất thì mất hết. Backup phải nằm ở failure domain khác: object storage ở vùng khác, hoặc tối thiểu là máy khác.</li>
+<li><strong>Giả thuyết A:</strong> mutation chiếm I/O đĩa, nên fetch và merge của replication bị chậm. Bằng chứng: <code>system.merges</code> có mutation lớn đang chạy, <code>OSWriteBytes</code> cao, và <code>replication_queue</code> có entry <code>GET_PART</code> chờ với <code>postpone_reason</code> liên quan tới tài nguyên. <strong>Giả thuyết B:</strong> vấn đề ở Keeper hoặc mạng. Bằng chứng: <code>last_exception</code> có lỗi Keeper hay timeout mạng, <code>is_session_expired</code>. Phân biệt: nếu tạm dừng mutation (<code>KILL MUTATION</code>, chấp nhận chạy lại sau) mà độ trễ giảm thì là A. Điều kiện dừng: độ trễ vượt SLA freshness, hoặc đĩa còn dưới 15%.</li>
+<li>Kế hoạch gợi ý: (a) đọc changelog 24.9 tới 25.8, liệt kê thay đổi không tương thích và default đổi; (b) backup đầy đủ, ghi offset nguồn; (c) restore sang cluster thử, nâng cấp, chạy bộ query hồi quy, so kết quả; (d) đặt <code>compatibility = '24.8'</code> trong profile lúc đầu; (e) nâng cấp <strong>một replica mỗi shard</strong>, chờ <code>absolute_delay</code> về 0 và kiểm tra query, rồi tới replica còn lại; (f) điều kiện dừng: lỗi query mới, độ trễ vượt SLA, <code>ReadonlyReplica</code> &gt; 0; (g) đường lui: nếu dừng khi mới nâng một replica, đưa traffic về replica cũ; nếu đã nâng hết, đường lui là restore backup bước (b) sang cluster bản cũ rồi replay từ offset. Đo thời gian đường lui này trên môi trường thử trước.</li>
+</ol>
+<p><strong>Bước 4.</strong> Viết lại kế hoạch backup cho hệ thống của bạn: đích, chuỗi gia tăng, khóa truy cập, offset nguồn, và lịch restore thử. Sau đó thêm một biến thể: đổi schema giữa hai lần backup. Tìm xem restore còn thiếu bước nào.</p>
+</details>
+<p><strong>Bài quyết định:</strong> query vẫn chạy nhưng replication queue tăng trong lúc một mutation lớn chạy. So các phương án: dừng mutation, giảm tải ghi, giảm số query đồng thời, hoặc thêm tài nguyên. Nêu tác động lên freshness và tính đúng, bằng chứng phân biệt I/O với vấn đề điều phối, và tiêu chí dừng hoặc đối soát. Không restart toàn cluster trước khi đo.</p>

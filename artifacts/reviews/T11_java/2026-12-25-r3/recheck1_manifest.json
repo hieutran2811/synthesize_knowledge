@@ -1,0 +1,166 @@
+{
+  "review": "T11_java wave B r3, recheck 1",
+  "reviewer_agent_id": "a7aa3fd9c6b890fec",
+  "base_commit": "5abfcce",
+  "new_lab_run": "artifacts/runs/t11-lab-2026-12-25-r17 (J23-J27, all checks pass)",
+  "responses": {
+    "F1": "io_nio §5 split into two guarantees (readers never see a partial file vs survives power loss); recipe with FileChannel.force before the rename and directory force on Linux; REPLACE_EXISTING ignored with ATOMIC_MOVE per Files.move javadoc; §9 row and §10 config reload updated; marked not run in the lab.",
+    "F2": "generics §7 rewritten (array creation still needs reifiable; instanceof accepts parameterized types since Java 16 when the cast is checked, JLS §15.20.2 / JEP 394); §5.1 row, §8 cell, Java 11 box and glossary row fixed. Author checked with javac 21.0.13 and --release 11 (exact error texts quoted); not added to J19.",
+    "F3": "J27 changed: PriceService/PriceClient in their own files; StrictStubsTests now has otherArgumentCalledInTestFile and otherArgumentCalledFromProductionCode and records the returned value. r17: production call -> PotentialStubbingProblem, same-file call -> returns 0 then UnnecessaryStubbingException. §3.2 table, diagnosis table, answer 4, glossary row updated; same-file rule explained.",
+    "F4": "errors: one scenario on Parallel and G1 (two runs); region size line now measured in r17 (-Xlog:gc+init: Heap Region Size: 1M). datetime: 15/12 now measured in r17 for three locales. testing: return value 0 now recorded (same-file case).",
+    "F5": "All 15 docs: added a prediction item, a changed-condition item, a false statement to refute in the 9 docs that lacked one, the \"Sai câu nào thì đọc lại\" map and the wave A \"đổi một dữ kiện\" prompt; answers say which are measured and which are inference. \"Dễ nhầm\" notes added to object_methods, datetime, errors, logging, testing, records, spring_data_jpa.",
+    "F6": "records §4 and exercise: InvalidObjectException with the IAE as cause, citing ObjectInputStream.readRecord at the pinned tag (line 2390 checked).",
+    "F7": "sealed: JLS §8.1.6 and §9.1.4 for the module/package rule (anchors checked), version_scope updated.",
+    "F8": "records decision table: @Value makes the class final; @Data allows inheritance.",
+    "F9": "streams §5: 48 B = two 24-byte Longs shown; timing ≥10x (12–61x in r9, reviewer re-run quoted) with the source-shape confounder stated; §7 and answer 5 say the loss fraction varies (57–66% vs 63–74%). Glossary rows updated.",
+    "F10": "streams §9: recommends an explicit executor; custom-ForkJoinPool trick labelled unspecified and not run.",
+    "F11": "collections §4.2: salt chooses the iterator start slot and direction, positions unchanged; five orders explained as rotations/reversals.",
+    "F12": "datetime §5.2: WeekFields (first day, minimal days) explained; r17 measures en-US, vi-VN, en-GB for 15/12, 28/12, 1/1, 3/1; UK prints 2026 for 1–3 Jan 2027. New prediction item 6 uses it.",
+    "F13": "datetime §7 and Java 11 box: nanosecond clock on Linux from JDK 15 (JDK-8242504), microsecond on 11; not measured on 11. JBS returned 403, so cited by ID without link.",
+    "F14": "strings §3, §9 table, Java 11 box, glossary: dedup with Serial/Parallel/ZGC from JDK 18 (JDK 18 release notes, linked and checked), G1-only on 11.",
+    "F15": "strings §4 and §7.2: timings labelled single-shot without warm-up, r10 values quoted, 40-char figure labelled extrapolation, builder column explained as JIT warm-up.",
+    "F16": "io_nio §3: warm page cache stated, ~20–40x with the 1 ms resolution limit, r17 values quoted; diagnosis symptom changed to high system CPU with strace/perf.",
+    "F17": "io_nio and strings Java 11 boxes: JEP 400 upgrade direction, -Dfile.encoding=COMPAT, native.encoding, audit of charset-less APIs.",
+    "F18": "J24 runner captures the first javac error (r17: \"unmappable character (0xE1) for encoding US-ASCII\") and java -version per image; check now requires the message. Doc table and diagnosis cite it.",
+    "F19": "errors §2 and Java 11 box: G1 GC-overhead check from 21.0.12 (reviewer source reading adopted), none in JDK 11 G1.",
+    "F20": "errors §4: r14 and r17 depths shown side by side, -Xint control added in r17 (10,731 both times); JIT stated as the influence on depth, the run-to-run variation of the second depth left unexplained.",
+    "F21": "LogLab: warm-up pass, two rounds in different orders, CountingAsyncAppender (isDiscardable override) counts threshold drops. r17: default 207/358, neverBlock 317/256 INFO kept, all losses by threshold, lost_other 0. logging §6 rewritten from AsyncAppenderBase 1.6.8 source (discard before put, drainTo); how to count drops in production; answer 5 and §9 row updated.",
+    "F22": "spring_data_jpa §5.1, §15 row, glossary: Page skips the count when the page is partial (PageableExecutionUtils.getPage in Spring Data Commons 4.2.1 read and linked).",
+    "F23": "spring_data_jpa §4: Persistable/@Version turn an existing key into a primary-key violation instead of a silent merge; when to use.",
+    "F24": "spring_data_jpa §5.2: (filter, sort key) index requirement, SQL Server nonclustered index carries the clustered key, no plan captured, timings one machine with the reviewer re-run quoted.",
+    "F25": "spring_data_jpa §7, §13 and diagnosis: to-many @EntityGraph with Pageable paginates in memory (HHH90003004, fail_on_pagination_over_collection_fetch), alternatives; new prediction item 6.",
+    "F26": "spring_data_jpa intro: metric defined as prepared statements, equal to round trips only without batching; batch exercise now points to datasource-proxy, Hibernate batch logging or Extended Events.",
+    "F27": "errors §7: scheduled-executor trap with a new r17 measurement (periodic task stops after the 3rd run, 0 uncaught, guarded task runs 26 times); execute() does not help there; answer 5 qualified; new item 8.",
+    "F28": "testing retitled JUnit 6 (old H1 id kept as a span; roadmap rows updated); §2 lists the 6.0 migration changes from the 6.0.0 release notes (linked and checked), Vintage deprecated.",
+    "F29": "roadmap lab row and I14: J19 runs javac 21 with --release 11/17; J14 named among JDK 11 runs.",
+    "F30": "Dirty checking, Humongous object (G1), StackOverflowError rows restored to their 5cef492 text; Heap dump/Heap order restored; Java course popovers now equal 5cef492 exactly (90 terms, checked by comparing JSON). Glossary intro marks wave B terms as pending review; course.json note added."
+  },
+  "p3": "P3 nits: all 41 handled. 1-2: run_lab.py writes \"<repo>\" instead of the host path and records java -version for each image (r17); 3: glossary intro and backlog wording; 4: raw strings in J13; 5-7 generics; 8-11 lambda; 12-15 streams; 16 records Locale.ROOT; 17-19 pattern/sealed; 20-22 object_methods; 23-24 strings; 25-26 collections; 27-28 datetime; 29-30 io_nio; 31-32 errors; 33-35 logging; 36-37 testing (Boot 4 @DataJpaTest module; Testcontainers 2 package checked with javap on the 2.0.5 jar); 38-40 spring_data_jpa (password path now described as stdin plus a temporary env-file); 41 roadmap I12.",
+  "other_changes": "Also found while fixing: J26-J28 ran in maven:3.9-eclipse-temurin-21, which is Temurin 21.0.12.1 (recorded in r17); logging, testing and spring_data_jpa version_scope now say so. A claim I added in streams (thread names observed in J14) was not supported by r7 and was corrected before this recheck.",
+  "files": [
+    {
+      "path": "artifacts/runs/t11-lab-2026-12-25-r17/result.json",
+      "sha256": "ed0167399c07a45aeff68582fbe60a55a209a01b7935e382c605de1b2fda2c40"
+    },
+    {
+      "path": "docs/MAINTENANCE_BACKLOG.md",
+      "sha256": "df17eedc0fa6e0d295e400cb3d02672485fced78937808f5040c8275de281221"
+    },
+    {
+      "path": "docs/java/core/collections.md",
+      "sha256": "062d472b781e8c62addfbdda0d1a58a3ab1ac162015178b850c78c7adbeaa073"
+    },
+    {
+      "path": "docs/java/core/datetime.md",
+      "sha256": "980ac88aca76512ef75d89dd6b7fdbf48b8f07618d42cb577fcea00b88c257f9"
+    },
+    {
+      "path": "docs/java/core/errors.md",
+      "sha256": "296e15fefcdebbb3682b61ff3134f25f56512de81c00a5444812a1c3400e26c8"
+    },
+    {
+      "path": "docs/java/core/generics.md",
+      "sha256": "1fd4c9795484e674245b91eb244600c770d341f5acbffd92ab4a37a5508f3c10"
+    },
+    {
+      "path": "docs/java/core/io_nio.md",
+      "sha256": "791f9dfb19715206605d65143150aeab661f5e43f96a4aa800ca3f15b9e0a9ac"
+    },
+    {
+      "path": "docs/java/core/lambda.md",
+      "sha256": "c5241e039f9fbcb378dca8bd233f74541af03607fdd35af1bf60b86aa379de99"
+    },
+    {
+      "path": "docs/java/core/logging.md",
+      "sha256": "750090f0ae86aa923a3a1db516266dd757acf7ebb2d91b3833eec3f168a193a0"
+    },
+    {
+      "path": "docs/java/core/object_methods.md",
+      "sha256": "6d594ae90be8f95fac3108e0e1bb296f30f8892e190f457491d2e982884dd1ac"
+    },
+    {
+      "path": "docs/java/core/streams.md",
+      "sha256": "8e025de27ac99172a833f22e4ec8064e3c891232f18e1312b14414b5d7065142"
+    },
+    {
+      "path": "docs/java/core/strings.md",
+      "sha256": "9f0a1e618baca2db2ca070a493ff259d21b451cb8394481677a8518d09213bc1"
+    },
+    {
+      "path": "docs/java/core/testing.md",
+      "sha256": "30421592c9e38d8aa0a11103aa73801fe7bdcbd8381286b131945076edf0b295"
+    },
+    {
+      "path": "docs/java/data/spring_data_jpa.md",
+      "sha256": "48a0cbd131af4532a31fbc862d569eeea60332818d02600ecc1df5f29ce96cb8"
+    },
+    {
+      "path": "docs/java/glossary.md",
+      "sha256": "948363a46422eb3c8939e36886131a0d9a59a5991b2e223d7d2a516902d5baef"
+    },
+    {
+      "path": "docs/java/labs/java/ErrorLab.java",
+      "sha256": "449007b73111bccabb3e826883506ce0bdf958d232450e31d21a32367bb42768"
+    },
+    {
+      "path": "docs/java/labs/java/TimeLab.java",
+      "sha256": "cf6d8afad3022b2d2e051d62b87d3c98a89d0de993ccd0204c086c9593178b87"
+    },
+    {
+      "path": "docs/java/labs/libapp/src/main/java/lab/LogLab.java",
+      "sha256": "94e269894a64f69d1c02a885137eded6040263db0bd16f79c415e7677f39301c"
+    },
+    {
+      "path": "docs/java/labs/libapp/src/main/java/lab/PriceClient.java",
+      "sha256": "47b72092c593aa6fdb2aef2466bf66ee961e25a22bae07b19e195b26fe952e3e"
+    },
+    {
+      "path": "docs/java/labs/libapp/src/main/java/lab/PriceService.java",
+      "sha256": "f50cf9c3b0b2eea1464ca199fa3e4c40ca24a7871f5164354d06241d41642a33"
+    },
+    {
+      "path": "docs/java/labs/libapp/src/main/java/lab/TestLab.java",
+      "sha256": "bd98412abe169312be82bf0ea2086827f3be3e9c8ebdebbc8fbb9fb260acfde5"
+    },
+    {
+      "path": "docs/java/labs/libapp/src/main/java/lab/tests/StrictStubsTests.java",
+      "sha256": "585b392f9fd76c3f5d55fcc828047b992c78be445e4c32f073cb7a95d7add803"
+    },
+    {
+      "path": "docs/java/labs/run_lab.py",
+      "sha256": "5db54e789f2f6caf2fe9fb68e7d46679eb93d5ccc048c6d90bb06cdda8f32541"
+    },
+    {
+      "path": "docs/java/modern/pattern_matching.md",
+      "sha256": "31382b7836ed336bba6aa921526108ac4fba740d691dd99790a29cd89edda375"
+    },
+    {
+      "path": "docs/java/modern/records.md",
+      "sha256": "545cacf4fb3c8d9f477b0a60f32572edf7d2af284629fadf21c31e7c46b7140d"
+    },
+    {
+      "path": "docs/java/modern/sealed_classes.md",
+      "sha256": "af311106637f774dcd3d94e6f7c599f586de4e1c2ffd3954903cdfa63a2f1111"
+    },
+    {
+      "path": "docs/java/roadmap.md",
+      "sha256": "1c332f803500ba1ff4d7780d1a3b0ce870e4d0979a8c18ea81a0d04c09e58e94"
+    },
+    {
+      "path": "interactive/java/course.json",
+      "sha256": "d2136a2e0d410aae9cb6955890d6efd48e1f2b0b04bda696d92bb930fbcb1830"
+    },
+    {
+      "path": "interactive/java/docs/glossary.html",
+      "sha256": "96f4882bfee2103b37addbea641e84f664af0b35d7886a96960e3091d71f6768"
+    },
+    {
+      "path": "interactive/java/docs/index.json",
+      "sha256": "79c5906959c72d207cfa65eb442d506ec12ecffa09816717703475e979ccc38d"
+    },
+    {
+      "path": "interactive/java/docs/roadmap.html",
+      "sha256": "88acc7cfecfb4bb16c1bf5b60019080962bc545f75b6d0e47733778b2e97de52"
+    }
+  ]
+}

@@ -1,0 +1,509 @@
+<h1 id="sql-server-security">SQL Server Security</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-backup-recovery">Backup</a>, <a href="#doc-ha-dr">HA/DR</a> · Học tiếp: <a href="#doc-linux-containers">Linux và container</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người thiết kế quyền truy cập, multi-tenant và mã hóa cho một hệ dùng SQL Server.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Ứng với mỗi mối đe dọa, chọn đúng lớp bảo vệ, và biết lớp nào <strong>không</strong> chặn được nó.</li>
+<li>Dựng Row-Level Security đúng cách: có cả FILTER và BLOCK, context không đổi được.</li>
+<li>Giải thích vì sao Dynamic Data Masking không phải biện pháp bảo mật, bằng một câu <code>WHERE</code>.</li>
+</ol>
+<p>Bài chịu trách nhiệm I12 trong <a href="#doc-roadmap">ma trận roadmap</a>. Hành vi ghi "lab L15" đã chạy bằng <code>docs/sqlserver/labs/run_lab.py</code> trên <strong>SQL Server 2022 CU28</strong> (kết quả ở <code>artifacts/runs/t02-lab-2026-12-24-r5</code>).</p>
+<p><span id="1-mo-hinh-phong-thu-nhieu-lop"></span></p>
+<h2 id="1-phong-thu-nhieu-lop-ban-ang-phong-ai">1. Phòng thủ nhiều lớp: bạn đang phòng ai?</h2>
+<pre class="highlight"><code class="language-text">Mạng          : ai tới được cổng 1433?            → firewall, network policy
+Kênh truyền   : dữ liệu trên đường có bị đọc?     → TLS
+Xác thực      : ai được đăng nhập?                → Windows/Entra ID/SQL login
+Phân quyền    : đăng nhập rồi được làm gì?        → role, GRANT/DENY
+Dòng          : thấy được dòng nào?               → Row-Level Security
+Cột           : thấy giá trị thật hay bị che?     → Dynamic Data Masking (không phải bảo mật thật)
+Mã hóa        : lấy được file có đọc được không?  → TDE, Always Encrypted
+Toàn vẹn      : có bằng chứng lịch sử không bị sửa? → Ledger
+Bằng chứng    : ai đã làm gì, khi nào?            → SQL Server Audit</code></pre>
+<table>
+<thead>
+<tr>
+<th>Mối đe dọa</th>
+<th>Lớp đúng</th>
+<th>Lớp <strong>không</strong> chặn được</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kẻ lấy được file <code>.mdf</code>/<code>.bak</code></td>
+<td>TDE, backup encryption</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Kẻ nghe lén trên mạng</td>
+<td>TLS (có xác minh certificate)</td>
+<td><code>trustServerCertificate=true</code></td>
+</tr>
+<tr>
+<td>DBA tò mò dữ liệu cá nhân</td>
+<td>Always Encrypted</td>
+<td>TDE (DBA đọc bình thường)</td>
+</tr>
+<tr>
+<td>SQL injection</td>
+<td>Tham số hóa + quyền tối thiểu</td>
+<td>DDM</td>
+</tr>
+<tr>
+<td>Tenant A xem dữ liệu tenant B</td>
+<td>RLS + kiểm soát ở ứng dụng</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Sửa lịch sử giao dịch</td>
+<td>Ledger</td>
+<td>Temporal table, audit lưu cùng máy</td>
+</tr>
+</tbody>
+</table>
+<p><span id="2-authentication"></span></p>
+<h2 id="2-xac-thuc">2. Xác thực</h2>
+<h3 id="21-cac-phuong-thuc">2.1 Các phương thức</h3>
+<table>
+<thead>
+<tr>
+<th>Phương thức</th>
+<th>Khi nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows / Kerberos</td>
+<td>Mặc định tốt nhất trong môi trường AD; không có mật khẩu trong ứng dụng</td>
+</tr>
+<tr>
+<td>Microsoft Entra ID</td>
+<td>Cloud/hybrid; on-prem cần Azure Arc (2022)</td>
+</tr>
+<tr>
+<td>SQL login</td>
+<td>Ứng dụng ngoài AD, container, Linux không join domain</td>
+</tr>
+<tr>
+<td>Contained database user</td>
+<td>Xác thực trong database; đi theo database khi failover hoặc restore</td>
+</tr>
+</tbody>
+</table>
+<p><span id="22-xu-ly-orphaned-user"></span></p>
+<h3 id="22-orphaned-user">2.2 Orphaned user</h3>
+<p>User trong database nối với login qua <strong>SID</strong>, không qua tên. Restore hoặc failover sang server có login cùng tên nhưng khác SID thì user thành "mồ côi" và đăng nhập lỗi.</p>
+<pre class="highlight"><code class="language-sql">SELECT dp.name AS DbUser FROM sys.database_principals dp
+LEFT JOIN sys.server_principals sp ON dp.sid = sp.sid
+WHERE dp.type IN ('S','U','G') AND dp.principal_id &gt; 4 AND sp.sid IS NULL;
+ALTER USER app_sales WITH LOGIN = app_sales;     -- nối lại
+-- Phòng gốc: tạo login trên mọi instance với CÙNG SID (và hash mật khẩu)
+CREATE LOGIN app_sales WITH PASSWORD = 0x0200... HASHED, SID = 0x1A2B...;</code></pre>
+<p><span id="23-cung-hoa-authentication"></span></p>
+<h3 id="23-cung-hoa-xac-thuc">2.3 Cứng hóa xác thực</h3>
+<pre class="highlight"><code class="language-sql">CREATE LOGIN app_sales WITH PASSWORD = '&lt;sinh ngẫu nhiên, lưu ở kho bí mật&gt;', CHECK_POLICY = ON;
+ALTER LOGIN sa DISABLE;    -- không xóa được sa; tắt và đổi tên</code></pre>
+<p><span id="3-authorization"></span></p>
+<h2 id="3-phan-quyen">3. Phân quyền</h2>
+<p><span id="31-ba-tang-principal"></span></p>
+<h3 id="31-cap-cho-role-khong-cap-cho-user">3.1 Cấp cho role, không cấp cho user</h3>
+<pre class="highlight"><code class="language-sql">CREATE ROLE role_app_sales;
+GRANT SELECT, INSERT, UPDATE ON SCHEMA::Sales TO role_app_sales;
+GRANT EXECUTE ON SCHEMA::Sales TO role_app_sales;
+DENY  DELETE ON SCHEMA::Sales TO role_app_sales;     -- xóa phải qua procedure
+ALTER ROLE role_app_sales ADD MEMBER app_sales;</code></pre>
+<p>Cấp thẳng cho user tạo ra mê cung không rà soát được sau vài năm.</p>
+<p><span id="32-thu-tu-uu-tien-deny-thang-grant"></span></p>
+<h3 id="32-deny-thang-grant">3.2 DENY thắng GRANT</h3>
+<p><strong>Số đo (lab L15):</strong> user có <code>GRANT SELECT</code> trên bảng, thêm <code>DENY SELECT</code> trên một cột. Đọc cột đó: <strong>lỗi 230</strong> "The SELECT permission was denied on the column 'CreditLimit'".</p>
+<p>Thường thì <code>DENY</code> thắng <code>GRANT</code>, với hai ngoại lệ phải nhớ:</p>
+<ol>
+<li>Thành viên <code>sysadmin</code> bỏ qua mọi kiểm tra quyền, nên danh sách <code>sysadmin</code> phải rất ngắn và được audit.</li>
+<li><strong><code>DENY</code> ở mức bảng không thắng <code>GRANT</code> ở mức cột.</strong> Tài liệu ghi rõ đây là điểm không nhất quán được giữ lại vì tương thích ngược (<a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/grant-object-permissions-transact-sql?view=sql-server-ver16" target="_blank" rel="noopener">GRANT object permissions</a>). <code>DENY SELECT ON dbo.Customers</code> cộng <code>GRANT SELECT ON dbo.Customers(Email)</code> thì người dùng <strong>vẫn đọc được cột Email</strong>. Muốn chặn, <code>DENY</code> theo đúng cột, hoặc thu hồi <code>GRANT</code> theo cột.</li>
+</ol>
+<p><strong>Số đo (lab L15, lần chạy r10):</strong> <code>DENY SELECT ON dbo.Customers</code> cho user, rồi <code>GRANT SELECT ON dbo.Customers(Name)</code>. <code>SELECT Name FROM dbo.Customers</code> <strong>trả đủ 3 dòng</strong>; <code>SELECT CreditLimit FROM dbo.Customers</code> bị <strong>lỗi 230</strong>. Ngoại lệ đúng như tài liệu: GRANT mức cột thắng DENY mức bảng, nhưng chỉ cho đúng cột được GRANT. Chú ý: nếu query nhắc tới cột khác (kể cả trong <code>WHERE</code>), nó vẫn lỗi 230 ở cột đó.</p>
+<h3 id="33-ownership-chaining-va-execute-as">3.3 Ownership chaining và <code>EXECUTE AS</code></h3>
+<pre class="highlight"><code class="language-sql">CREATE OR ALTER PROCEDURE Sales.usp_CancelOrder @OrderID BIGINT AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE Sales.Orders SET Status = 'CANCELLED' WHERE OrderID = @OrderID AND Status = 'PENDING';
+    IF @@ROWCOUNT = 0 THROW 50040, 'Order not cancellable', 1;
+END
+GO
+GRANT EXECUTE ON Sales.usp_CancelOrder TO role_app_sales;   -- không cần GRANT UPDATE trên bảng</code></pre>
+<p>Procedure và bảng cùng owner thì quyền trên bảng không bị kiểm lại (ownership chaining). Ứng dụng chỉ gọi được những thao tác đã định nghĩa, kể cả khi có lỗ SQL injection. Khi phải mượn quyền (<code>EXECUTE AS OWNER</code>), dùng <code>ORIGINAL_LOGIN()</code> để audit vẫn ghi được người gọi thật.</p>
+<h3 id="34-ra-soat-quyen">3.4 Rà soát quyền</h3>
+<pre class="highlight"><code class="language-sql">SELECT dp.name AS Principal, p.class_desc, OBJECT_NAME(p.major_id) AS ObjectName, p.permission_name, p.state_desc
+FROM sys.database_permissions p JOIN sys.database_principals dp ON p.grantee_principal_id = dp.principal_id
+WHERE dp.principal_id &gt; 4 ORDER BY Principal;</code></pre>
+<h2 id="4-tls-cho-kenh-truyen">4. TLS cho kênh truyền</h2>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Server không bắt buộc, client không yêu cầu</td>
+<td>Chỉ gói đăng nhập được mã hóa</td>
+</tr>
+<tr>
+<td>Client <code>encrypt=true;trustServerCertificate=true</code></td>
+<td>Mã hóa, nhưng <strong>không xác minh server</strong>: vẫn bị chặn giữa đường</td>
+</tr>
+<tr>
+<td>Client <code>encrypt=true;trustServerCertificate=false</code> + certificate hợp lệ</td>
+<td>Mã hóa <strong>và</strong> xác minh: mức đúng cho production</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-bash"># Linux: cấu hình certificate qua mssql-conf
+sudo /opt/mssql/bin/mssql-conf set network.tlscert /etc/ssl/certs/mssql.pem
+sudo /opt/mssql/bin/mssql-conf set network.tlskey  /etc/ssl/private/mssql.key
+sudo /opt/mssql/bin/mssql-conf set network.forceencryption 1</code></pre>
+<p><code>SELECT encrypt_option FROM sys.dm_exec_connections</code> cho biết kết nối nào đang mã hóa.</p>
+<h2 id="5-row-level-security-rls">5. Row-Level Security (RLS)</h2>
+<pre class="highlight"><code class="language-sql">CREATE FUNCTION Security.fn_TenantAccess (@TenantID INT)
+RETURNS TABLE WITH SCHEMABINDING AS
+RETURN SELECT 1 AS ok WHERE @TenantID = CAST(SESSION_CONTEXT(N'TenantID') AS INT);
+GO
+CREATE SECURITY POLICY Security.TenantIsolation
+ADD FILTER PREDICATE Security.fn_TenantAccess(TenantID) ON Sales.Orders,
+ADD BLOCK  PREDICATE Security.fn_TenantAccess(TenantID) ON Sales.Orders AFTER INSERT,
+ADD BLOCK  PREDICATE Security.fn_TenantAccess(TenantID) ON Sales.Orders AFTER UPDATE
+WITH (STATE = ON);
+-- Ứng dụng đặt tenant ngay sau khi lấy kết nối
+EXEC sys.sp_set_session_context @key = N'TenantID', @value = 42, @read_only = 1;</code></pre>
+<p><span id="51-filter-vs-block"></span></p>
+<h3 id="51-filter-va-block">5.1 FILTER và BLOCK</h3>
+<p><strong>Số đo (lab L15):</strong> bảng có 2 dòng tenant 1 và 1 dòng tenant 2. Người dùng đặt context <code>TenantID = 1</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình policy</th>
+<th>Hành động</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chỉ FILTER</td>
+<td><code>SELECT COUNT(*)</code></td>
+<td>2 (chỉ tenant 1)</td>
+</tr>
+<tr>
+<td>Chỉ FILTER</td>
+<td><code>INSERT</code> một dòng <code>TenantID = 2</code></td>
+<td><strong>Thành công, không báo gì</strong>; dòng biến mất khỏi tầm nhìn của người chèn</td>
+</tr>
+<tr>
+<td>FILTER + BLOCK <code>AFTER INSERT</code></td>
+<td><code>INSERT</code> một dòng <code>TenantID = 2</code></td>
+<td><strong>Lỗi 33504</strong> (vi phạm block predicate)</td>
+</tr>
+</tbody>
+</table>
+<p>Chỉ có FILTER là một lỗ hổng: người dùng ghi được vào dữ liệu của tenant khác mà không ai biết (<a href="https://learn.microsoft.com/en-us/sql/relational-databases/security/row-level-security?view=sql-server-ver16" target="_blank" rel="noopener">Row-level security</a>). <strong>Luôn cặp FILTER với BLOCK.</strong></p>
+<p><span id="52-hieu-nang-va-gioi-han-cua-rls"></span></p>
+<h3 id="52-ba-ieu-lab-cho-thay-ve-rls">5.2 Ba điều lab cho thấy về RLS</h3>
+<table>
+<thead>
+<tr>
+<th>Điều</th>
+<th>Số đo (lab L15)</th>
+<th>Hệ quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RLS áp cả với <code>sysadmin</code></td>
+<td><code>sa</code> (sysadmin) chỉ thấy 2 dòng của tenant đang đặt trong context, không thấy cả bảng</td>
+<td>Đúng như mong muốn; muốn quản trị thấy tất cả thì predicate phải tự cho phép (ví dụ <code>IS_MEMBER(...)</code>)</td>
+</tr>
+<tr>
+<td><code>read_only</code> chặn đổi context</td>
+<td>Đặt lần hai: <strong>lỗi 15664</strong> "The key has been set as read_only"</td>
+<td>Một lỗ SQL injection không đổi được tenant</td>
+</tr>
+<tr>
+<td>Context <strong>sống qua <code>REVERT</code></strong></td>
+<td>Context đặt trong <code>EXECUTE AS USER</code> vẫn còn sau <code>REVERT</code></td>
+<td>Context thuộc <strong>session</strong>, không thuộc danh tính đang mượn. Nếu pool/driver không reset kết nối khi trả về pool (ví dụ HikariCP với DataSource của mssql-jdbc mặc định), kết nối dùng lại vẫn mang context cũ (<a href="#doc-jdbc-java--10-multi-tenant-voi-rls-va-session-context">JDBC §10</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>Giới hạn khác: predicate được thêm vào mọi truy vấn, nên cần index có <code>TenantID</code> đứng đầu và hàm predicate phải rất nhẹ. Có kênh phụ suy luận được sự tồn tại của dòng bị ẩn (ví dụ lỗi trùng khóa unique). RLS là lớp phòng thủ thứ hai, không thay kiểm soát ở ứng dụng.</p>
+<h2 id="6-dynamic-data-masking-ddm">6. Dynamic Data Masking (DDM)</h2>
+<pre class="highlight"><code class="language-sql">CREATE TABLE Sales.Customers (
+    CustomerID INT PRIMARY KEY,
+    Email NVARCHAR(200) MASKED WITH (FUNCTION = 'email()'),
+    CreditLimit INT MASKED WITH (FUNCTION = 'default()'));
+GRANT UNMASK ON Sales.Customers(Email) TO role_support;    -- 2022: UNMASK theo từng cột</code></pre>
+<p><strong>Số đo (lab L15):</strong> ba khách có <code>CreditLimit</code> 1.000, 50.000, 90.000. Người dùng chỉ có <code>SELECT</code>, không có <code>UNMASK</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Câu lệnh</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SELECT CreditLimit</code></td>
+<td><code>0, 0, 0</code> (đã che)</td>
+</tr>
+<tr>
+<td><code>SELECT COUNT(*) WHERE CreditLimit &gt; 40000</code></td>
+<td><strong>2</strong></td>
+</tr>
+<tr>
+<td><code>SELECT Id WHERE CreditLimit BETWEEN 89999 AND 90001</code></td>
+<td><strong>Id 3</strong>: lộ chính xác giá trị</td>
+</tr>
+</tbody>
+</table>
+<p>DDM chỉ che ở <strong>tầng trả kết quả</strong> (<a href="https://learn.microsoft.com/en-us/sql/relational-databases/security/dynamic-data-masking?view=sql-server-ver16" target="_blank" rel="noopener">Dynamic data masking</a>); điều kiện <code>WHERE</code> vẫn so trên giá trị thật. Ai có <code>SELECT</code> đều dò ra được bằng tìm kiếm nhị phân. DDM giảm <strong>phơi nhiễm tình cờ</strong> (nhân viên hỗ trợ không vô tình thấy dữ liệu trên màn hình), không chống người có ý đồ. Dữ liệu thật sự nhạy cảm cần Always Encrypted.</p>
+<p><span id="7-tde-ma-hoa-du-lieu-tai-cho-nghi"></span></p>
+<p><span id="71-extensible-key-management-ekm"></span></p>
+<h2 id="7-tde-ma-hoa-du-lieu-khi-luu">7. TDE: mã hóa dữ liệu khi lưu</h2>
+<pre class="highlight"><code class="language-sql">USE master;
+CREATE MASTER KEY ENCRYPTION BY PASSWORD = '&lt;strong&gt;';
+CREATE CERTIFICATE TDE_SalesDB WITH SUBJECT = 'TDE for SalesDB';
+BACKUP CERTIFICATE TDE_SalesDB TO FILE = '/secure/TDE_SalesDB.cer'
+WITH PRIVATE KEY (FILE = '/secure/TDE_SalesDB.pvk', ENCRYPTION BY PASSWORD = '&lt;strong2&gt;');   -- làm NGAY
+USE SalesDB;
+CREATE DATABASE ENCRYPTION KEY WITH ALGORITHM = AES_256 ENCRYPTION BY SERVER CERTIFICATE TDE_SalesDB;
+ALTER DATABASE SalesDB SET ENCRYPTION ON;</code></pre>
+<table>
+<thead>
+<tr>
+<th>Bảo vệ</th>
+<th>Không bảo vệ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Data file, log file, backup bị chép đi</td>
+<td>Dữ liệu trên đường truyền (cần TLS)</td>
+</tr>
+<tr>
+<td>Ổ đĩa bị tháo mang đi</td>
+<td>Người có quyền <code>SELECT</code>, kể cả DBA</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dễ nhầm:</strong></p>
+<ul>
+<li>Bật TDE trên <strong>bất kỳ</strong> database nào cũng mã hóa <strong>tempdb</strong> của cả instance.</li>
+<li>Với Always On, <strong>mọi replica cần cùng certificate</strong>.</li>
+<li>Mất certificate là mất dữ liệu (<a href="#doc-backup-recovery--4-backup-encryption-va-tde">Backup §4</a>).</li>
+</ul>
+<p><span id="8-always-encrypted-ma-hoa-ma-server-khong-thay-plaintext"></span></p>
+<h2 id="8-always-encrypted-server-khong-thay-plaintext">8. Always Encrypted: server không thấy plaintext</h2>
+<pre class="highlight"><code class="language-text">Column Master Key: nằm NGOÀI SQL Server (kho certificate, Key Vault, HSM)
+  └── mã hóa Column Encryption Key → mã hóa dữ liệu cột
+Driver phía client mã hóa và giải mã; SQL Server chỉ thấy ciphertext.</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>DETERMINISTIC</th>
+<th>RANDOMIZED</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cùng giá trị → cùng ciphertext</td>
+<td>Có</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>So sánh bằng, JOIN, GROUP BY</td>
+<td>Được</td>
+<td>Không</td>
+</tr>
+<tr>
+<td><code>LIKE</code>, so sánh khoảng, tính toán</td>
+<td>Không</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Rủi ro suy luận từ tần suất giá trị</td>
+<td>Có</td>
+<td>Không</td>
+</tr>
+</tbody>
+</table>
+<p>Giới hạn phải tính trước: truy vấn phải tham số hóa; không <code>LIKE</code>, không so sánh khoảng (trừ khi dùng secure enclave); đổi khóa phải ghi lại toàn bộ cột. TDE phòng kẻ lấy file; Always Encrypted phòng cả người vận hành database. Nhiều hệ dùng cả hai.</p>
+<p><span id="9-ledger-table-sql-server-2022"></span></p>
+<h2 id="9-ledger-sql-server-2022">9. Ledger (SQL Server 2022)</h2>
+<pre class="highlight"><code class="language-sql">CREATE TABLE Finance.Balance (AccountID INT PRIMARY KEY, Amount DECIMAL(19,4) NOT NULL) WITH (LEDGER = ON);
+CREATE TABLE Finance.Journal (EntryID BIGINT IDENTITY PRIMARY KEY, Amount DECIMAL(19,4) NOT NULL)
+    WITH (LEDGER = ON (APPEND_ONLY = ON));</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Temporal table</th>
+<th>Audit</th>
+<th>Ledger</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trả lời</td>
+<td>Dữ liệu lúc đó trông thế nào</td>
+<td>Ai làm gì, khi nào</td>
+<td>Lịch sử có bị sửa không</td>
+</tr>
+<tr>
+<td>Người quyền cao sửa được?</td>
+<td>Có</td>
+<td>Có (nếu lưu cùng máy)</td>
+<td><strong>Không phát hiện được thì không</strong>: digest lưu ngoài sẽ lộ ra</td>
+</tr>
+</tbody>
+</table>
+<p>Nguồn: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/security/ledger/ledger-overview?view=sql-server-ver16" target="_blank" rel="noopener">Ledger overview</a>.</p>
+<h2 id="10-sql-server-audit">10. SQL Server Audit</h2>
+<pre class="highlight"><code class="language-sql">CREATE SERVER AUDIT SalesAudit TO FILE (FILEPATH = '/var/opt/mssql/audit/', MAXSIZE = 256MB, MAX_ROLLOVER_FILES = 40)
+WITH (QUEUE_DELAY = 1000, ON_FAILURE = CONTINUE);
+ALTER SERVER AUDIT SalesAudit WITH (STATE = ON);
+CREATE SERVER AUDIT SPECIFICATION SrvSpec FOR SERVER AUDIT SalesAudit
+ADD (FAILED_LOGIN_GROUP), ADD (SERVER_ROLE_MEMBER_CHANGE_GROUP), ADD (AUDIT_CHANGE_GROUP) WITH (STATE = ON);</code></pre>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Đánh đổi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ON_FAILURE = SHUTDOWN</code></td>
+<td>Không hành động nào thoát audit, nhưng đĩa audit đầy là instance dừng</td>
+</tr>
+<tr>
+<td>Audit <code>SELECT</code> trên bảng nóng</td>
+<td>Khối lượng khổng lồ; chỉ cho bảng nhạy cảm</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Audit phải được chuyển ra khỏi server</strong> (SIEM). Audit nằm trên máy bị xâm nhập là audit kẻ tấn công xóa được. <code>AUDIT_CHANGE_GROUP</code> để phát hiện ai đã cố tắt audit.</p>
+<p><span id="11-cung-hoa-be-mat-tan-cong"></span></p>
+<h2 id="11-thu-hep-be-mat-tan-cong">11. Thu hẹp bề mặt tấn công</h2>
+<pre class="highlight"><code class="language-sql">EXEC sp_configure 'show advanced options', 1; RECONFIGURE;
+EXEC sp_configure 'xp_cmdshell', 0; RECONFIGURE;
+EXEC sp_configure 'Ole Automation Procedures', 0; RECONFIGURE;
+EXEC sp_configure 'Ad Hoc Distributed Queries', 0; RECONFIGURE;</code></pre>
+<p><code>xp_cmdshell</code> là mục tiêu số một khi kẻ tấn công có <code>sysadmin</code>: nó chạy lệnh hệ điều hành. Linked server kèm credential lưu sẵn là bề mặt hay bị quên; kiểm kê định kỳ qua <code>sys.servers</code> và <code>sys.linked_logins</code>.</p>
+<p><span id="12-trade-offs"></span></p>
+<h2 id="12-trade-off">12. Trade-off</h2>
+<table>
+<thead>
+<tr>
+<th>Biện pháp</th>
+<th>Được</th>
+<th>Mất</th>
+<th>Khi nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows/Entra ID</td>
+<td>Không mật khẩu trong ứng dụng, MFA</td>
+<td>Cần AD/Entra</td>
+<td>Mặc định nếu môi trường cho phép</td>
+</tr>
+<tr>
+<td>Chỉ cho gọi procedure</td>
+<td>Quyền tối thiểu thật</td>
+<td>Nhiều procedure phải viết</td>
+<td>Đường đi nghiệp vụ quan trọng</td>
+</tr>
+<tr>
+<td>RLS (FILTER + BLOCK)</td>
+<td>Cách ly ở engine</td>
+<td>Thêm điều kiện vào mọi truy vấn, cần index</td>
+<td>Multi-tenant</td>
+</tr>
+<tr>
+<td>DDM</td>
+<td>Nhanh, không sửa ứng dụng</td>
+<td>Dò được bằng <code>WHERE</code></td>
+<td>Giảm phơi nhiễm tình cờ</td>
+</tr>
+<tr>
+<td>TDE</td>
+<td>Bảo vệ file và backup</td>
+<td>Mã hóa cả tempdb; mất certificate là mất dữ liệu</td>
+<td>Production</td>
+</tr>
+<tr>
+<td>Always Encrypted</td>
+<td>DBA không đọc được</td>
+<td>Mất <code>LIKE</code>, khoảng, tổng hợp; khóa phức tạp</td>
+<td>Vài cột nhạy cảm nhất</td>
+</tr>
+<tr>
+<td>Ledger</td>
+<td>Bằng chứng chống sửa lịch sử</td>
+<td>Chi phí ghi, digest lưu ngoài</td>
+<td>Dữ liệu cần chứng minh với bên thứ ba</td>
+</tr>
+</tbody>
+</table>
+<p><span id="13-checklist-bao-mat"></span></p>
+<h2 id="13-checklist">13. Checklist</h2>
+<pre class="highlight"><code class="language-text">□ sa tắt; ứng dụng không chạy bằng sysadmin hay db_owner
+□ Quyền cấp cho role; rà soát sysadmin mỗi quý
+□ Login trên mọi replica cùng SID; không có orphaned user
+□ TLS bắt buộc; client trustServerCertificate=false
+□ TDE bật; certificate đã backup ra nơi khác, mật khẩu ở kho bí mật
+□ RLS có cả FILTER và BLOCK; session context đặt với @read_only = 1
+□ DDM không được coi là biện pháp bảo mật chính
+□ xp_cmdshell, OLE Automation, Ad Hoc Distributed Queries tắt
+□ Audit sự kiện quyền hạn và bảng nhạy cảm; log chuyển ra SIEM</code></pre>
+<h2 id="14-tu-giai-thich-theo-feynman">14. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Hệ multi-tenant dùng RLS chỉ có FILTER. Một lỗi ở ứng dụng gán nhầm <code>TenantID</code> khi chèn. Chuyện gì xảy ra, và ai phát hiện?</li>
+<li>Đội bảo mật nói "cột lương đã được che bằng DDM, an toàn rồi". Chứng minh sai bằng một truy vấn.</li>
+<li>Đã bật TDE. Một DBA nghỉ việc mang theo bản dump bảng khách hàng chạy bằng <code>SELECT</code>. TDE có ngăn được không?</li>
+<li>Sau khi restore database sang server mới, ứng dụng báo đăng nhập lỗi, dù login cùng tên đã tồn tại. Vì sao?</li>
+<li>Vì sao <code>sp_set_session_context</code> phải có <code>@read_only = 1</code>, và cái giá của nó với connection pool là gì?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §5.1 · câu 2 → §6 · câu 3 → §7 · câu 4 → §2.2 · câu 5 → §5.2.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi thử biến thể: nếu bảng có <code>DENY SELECT</code> mức bảng cho một role nhưng ai đó cấp <code>GRANT SELECT</code> cho một cột, role đó đọc được cột đó không (xem §3.2)?</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Dòng được chèn với <code>TenantID</code> sai <strong>thành công mà không báo lỗi</strong>, rồi biến mất khỏi tầm nhìn của tenant đã chèn (lab L15). Tenant bị gán nhầm thấy một đơn hàng lạ; tenant đúng thấy đơn của mình "mất". Rất khó phát hiện. Thêm <code>BLOCK PREDICATE ... AFTER INSERT</code> (và <code>AFTER UPDATE</code>) thì lệnh chèn sai bị từ chối ngay (lỗi 33504).</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p><code>SELECT COUNT(*) FROM HR.Employees WHERE Salary &gt; 50000000;</code> rồi thu hẹp dần khoảng (<code>BETWEEN</code>) như tìm kiếm nhị phân. DDM chỉ che giá trị trả về; điều kiện <code>WHERE</code> vẫn chạy trên giá trị thật (lab L15: <code>BETWEEN 89999 AND 90001</code> trả đúng khách hàng có hạn mức 90.000).</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p><strong>Không.</strong> TDE mã hóa dữ liệu khi <strong>lưu trên đĩa</strong> (data file, log, backup). Người có quyền <code>SELECT</code> đọc dữ liệu đã giải mã như bình thường. Phòng trường hợp này cần quyền tối thiểu, audit truy cập bảng nhạy cảm, và Always Encrypted cho các cột quan trọng nhất.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>User trong database nối với login bằng <strong>SID</strong>, không bằng tên. Login cùng tên trên server mới có SID khác, nên user thành orphaned. Sửa nhanh: <code>ALTER USER ... WITH LOGIN = ...</code>. Phòng gốc: tạo login trên mọi server với cùng SID, hoặc dùng contained database user.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Không có <code>@read_only = 1</code>, một lỗ SQL injection có thể chạy <code>sp_set_session_context</code> để đổi <code>TenantID</code> và đọc dữ liệu tenant khác qua RLS. Có <code>@read_only = 1</code> thì đổi lại báo lỗi 15664 (lab L15). Cái giá: context thuộc <strong>session</strong> và còn nguyên khi kết nối quay về pool, nên kết nối đó không thể dùng cho tenant khác. Phải bỏ kết nối khỏi pool sau mỗi lần dùng, hoặc pool riêng theo tenant, hoặc chấp nhận không dùng <code>read_only</code> và đặt lại context ở một chỗ bắt buộc.</p>
+</details>
+<h2 id="15-thu-tren-may-cua-ban">15. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/sqlserver/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only L15</code></pre>
+<p><span id="14-ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="16-hoc-tiep">16. Học tiếp</h2>
+<ul>
+<li><a href="#doc-linux-containers">Linux và container</a>: bí mật và TLS trong container.</li>
+<li><a href="#doc-jdbc-java">JDBC</a>: TLS, session context, Always Encrypted từ Java.</li>
+<li><a href="#doc-backup-recovery">Backup</a>: certificate và backup encryption.</li>
+<li><span class="ext" title="Có trong repository: docs/security/roadmap.md">Security (chủ đề chung)</span>.</li>
+</ul>

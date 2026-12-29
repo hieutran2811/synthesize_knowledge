@@ -1,441 +1,293 @@
 ---
 title: "Lambda & Functional Interface (Deep Dive)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: null
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-25
 last_verified: null
-version_scope: "unspecified"
-source_count: 0
+version_scope: "JLS SE 21 §9.8, §15.13, §15.27; javadoc java.util.function và LambdaMetafactory SE 21; HotSpot JDK 21 (Temurin 21.0.13.1+2); số đo lab J16, J19; khung \"Java 11 khác gì\""
+source_count: 9
 ---
+
 # Lambda & Functional Interface (Deep Dive)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Generics](generics.md), [JIT §3.2](../jvm/jit_compiler.md#32-escape-analysis-object-khong-thoat-thi-khong-can-cap-phat) · Học tiếp: [Stream API](streams.md).
 
----
+**Bài này dành cho ai:** người đã viết `list.forEach(x -> ...)` và muốn biết lambda thực sự là gì lúc chạy: nó có tạo object không, vì sao biến bên ngoài phải "effectively final", và khi nào hai lambda giống nhau lại không bằng nhau.
 
-## What – Lambda & Functional Interface là gì?
+**Học xong bạn làm được:**
 
-**Functional Interface** *(interface hàm — interface chỉ có đúng một phương thức trừu tượng)*: interface có **đúng 1 abstract method** *(phương thức trừu tượng — chỉ khai báo, chưa có thân)* (SAM – Single Abstract Method *(một phương thức trừu tượng duy nhất)*). Có thể có nhiều `default` và `static` method.
+1. Đọc và viết lambda, method reference, và chọn đúng interface trong `java.util.function`.
+2. Giải thích JVM biến một lambda thành object như thế nào, và khi nào việc đó tốn cấp phát.
+3. Tránh ba bẫy: dựa vào danh tính của lambda, sửa biến bị capture, và nhầm nghĩa của `this`.
 
-**Lambda Expression** *(biểu thức lambda — cách viết gọn một hàm không tên)*: cú pháp ngắn gọn để tạo **instance của Functional Interface** — một anonymous function *(hàm vô danh — hàm không cần đặt tên)*.
+Đặc tả: [JLS SE 21 §15.27](https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.27). Số đo lấy từ lab **J16** (`docs/java/labs/java/LambdaLab.java`) và **J19**, lần chạy `t11-lab-2026-12-25-r9`.
 
-> 💡 **Giải thích dễ hiểu:**
-> Trước đây, muốn "đưa một hành động cho ai đó chạy sau", bạn phải viết cả một lớp ẩn danh dài dòng (anonymous class). Lambda cho phép **gói gọn hành động đó thành một dòng**.
-> Ví von: giống việc **để lại lời nhắn cho người giúp việc**. Thay vì viết cả bản hợp đồng công việc kèm chức danh (anonymous class), bạn chỉ dán một tờ giấy nhớ ngắn: "tưới cây lúc 6h" (`() -> tuoiCay()`). "Functional Interface" chính là **cái khung tờ giấy nhớ chỉ cho phép ghi đúng MỘT việc** — vì chỉ có một việc nên người nhận không bao giờ nhầm phải làm việc gì.
+<span id="what-lambda-functional-interface-la-gi"></span>
+
+## 1. Lambda là một giá trị có thể gọi
+
+Lambda là cách viết ngắn cho "một đoạn code được truyền đi như dữ liệu". Thay vì tạo một class chỉ để chứa một method:
 
 ```java
-// Anonymous class (trước Java 8)
-Runnable r1 = new Runnable() {
-    @Override
-    public void run() { System.out.println("Running"); }
+Comparator<String> byLength = new Comparator<String>() { // trước Java 8: lớp vô danh
+    @Override public int compare(String a, String b) { return Integer.compare(a.length(), b.length()); }
 };
-
-// Lambda (Java 8+)
-Runnable r2 = () -> System.out.println("Running");
+Comparator<String> byLength2 = (a, b) -> Integer.compare(a.length(), b.length());   // lambda
 ```
 
----
+Một lambda luôn có **kiểu đích** là một **functional interface**: interface có đúng **một** method trừu tượng ([JLS §9.8](https://docs.oracle.com/javase/specs/jls/se21/html/jls-9.html#jls-9.8)). Method `default` và `static` không tính, và các method public của `Object` được khai báo lại cũng không tính: `Comparator` khai báo `boolean equals(Object)` trừu tượng mà vẫn là functional interface. Thân lambda trở thành phần cài đặt của method trừu tượng đó. Cùng một lambda `x -> x.isEmpty()` có thể là `Predicate<String>` hay `Function<String, Boolean>` tùy chỗ gán.
 
-## How – Cú pháp Lambda
+`@FunctionalInterface` không bắt buộc. Nó nhờ trình biên dịch báo lỗi nếu ai đó thêm method trừu tượng thứ hai và vô tình phá mọi lambda đang dùng interface.
+
+<span id="how-cu-phap-lambda"></span>
+<span id="how-method-references-4-loai"></span>
+<span id="1-static-method-reference-classnamestaticmethod"></span>
+<span id="2-instance-method-cua-particular-object-instancemethod"></span>
+<span id="3-instance-method-cua-arbitrary-object-of-type-classnameinstancemethod"></span>
+<span id="4-constructor-reference-classnamenew"></span>
+
+## 2. Cú pháp và method reference
 
 ```java
-// Dạng đầy đủ
-(String a, String b) -> { return a.compareTo(b); }
-
-// Infer type (compiler tự suy)
-(a, b) -> { return a.compareTo(b); }
-
-// Expression body (không cần return nếu chỉ 1 expression)
-(a, b) -> a.compareTo(b)
-
-// 1 parameter: không cần ngoặc
-name -> name.toUpperCase()
-
-// 0 parameter
-() -> System.out.println("hello")
-
-// Nhiều dòng: dùng block body
-(x, y) -> {
-    int sum = x + y;
-    System.out.println("Sum: " + sum);
-    return sum;
-}
+Runnable r = () -> System.out.println("hi");          // không tham số
+Function<String, Integer> len = s -> s.length();       // một tham số, bỏ được ngoặc
+BinaryOperator<Integer> add = (a, b) -> a + b;          // nhiều tham số
+Function<String, String> trim = (String s) -> {         // ghi kiểu, thân nhiều lệnh
+    String t = s.strip();
+    return t.isEmpty() ? null : t;
+};
 ```
 
----
+**Method reference** là lambda chỉ gọi một method có sẵn ([JLS §15.13](https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.13)). Có bốn dạng:
 
-## How – Method References (4 loại)
+| Dạng | Ví dụ | Tương đương |
+|---|---|---|
+| Method static | `Integer::parseInt` | `s -> Integer.parseInt(s)` |
+| Method của một object cụ thể | `System.out::println` | `x -> System.out.println(x)` |
+| Method của object là tham số đầu | `String::toUpperCase` | `s -> s.toUpperCase()` |
+| Constructor | `ArrayList::new` | `() -> new ArrayList<>()` |
 
-Method reference *(tham chiếu phương thức — cách viết tắt của lambda)* = cú pháp ngắn hơn khi lambda chỉ gọi 1 method.
+**Dễ nhầm:** `System.out::println` đánh giá `System.out` **một lần**, lúc tạo reference; lambda `x -> System.out.println(x)` đọc `System.out` mỗi lần gọi. Khác biệt chỉ lộ ra khi biểu thức bên trái thay đổi hoặc là `null`: `obj::method` với `obj` null ném `NullPointerException` ngay khi tạo, không đợi tới lúc gọi.
 
-> 💡 **Giải thích dễ hiểu — method reference:**
-> Nếu lambda của bạn **chỉ đơn thuần gọi một method có sẵn** (`s -> Integer.parseInt(s)`), thì viết lambda vẫn hơi thừa. Method reference (`Integer::parseInt`) là cách nói tắt: "đừng viết lại, cứ dùng thẳng cái method kia".
-> Ví von: thay vì dặn "khi có thư đến, hãy cầm thư lên rồi bỏ vào hộp" (lambda mô tả từng bước), bạn chỉ cần chỉ tay vào cái hộp có sẵn và nói "**bỏ vào đây**" (`::`). Dấu `::` giống như **ngón tay chỉ thẳng vào method cần gọi**.
+<span id="how-built-in-functional-interfaces-javautilfunction"></span>
+<span id="core-4"></span>
+<span id="variants"></span>
+<span id="how-composing-functions"></span>
+<span id="function-composition"></span>
+<span id="predicate-composition"></span>
+<span id="consumer-chaining"></span>
 
-### 1. Static Method Reference: `ClassName::staticMethod`
+## 3. Các interface có sẵn trong `java.util.function`
+
+Gói [`java.util.function`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/function/package-summary.html) có 43 interface. Chỉ cần nhớ bốn interface gốc, phần còn lại là biến thể:
+
+| Interface | Method | Nhận → trả | Dùng cho |
+|---|---|---|---|
+| `Supplier<T>` | `get()` | () → T | Tạo giá trị khi cần (lazy) |
+| `Consumer<T>` | `accept(T)` | T → () | Làm gì đó với giá trị |
+| `Function<T, R>` | `apply(T)` | T → R | Biến đổi |
+| `Predicate<T>` | `test(T)` | T → boolean | Điều kiện |
+
+Biến thể theo ba hướng:
+
+- **Hai tham số:** `BiFunction<T, U, R>`, `BiConsumer`, `BiPredicate`.
+- **Cùng kiểu vào ra:** `UnaryOperator<T>` (là `Function<T, T>`), `BinaryOperator<T>`.
+- **Kiểu nguyên thủy:** `IntPredicate`, `ToLongFunction<T>`, `IntUnaryOperator`... Chúng tồn tại vì generics không nhận `int` ([Generics §5.1](generics.md#51-nhung-gi-erasure-khong-cho-lam)): `Function<Integer, Integer>` phải đóng gói mỗi giá trị thành object, `IntUnaryOperator` thì không.
+
+**Ghép hàm:** các method `default` cho phép nối lambda mà không viết lambda mới.
+
 ```java
-// Lambda
-Function<String, Integer> parse = s -> Integer.parseInt(s);
-// Method reference
-Function<String, Integer> parse = Integer::parseInt;
-
-// Lambda
-Predicate<String> isEmpty = s -> s.isEmpty();
-// Static nếu có: StringUtils::isEmpty hoặc dùng instance method reference
+Function<String, String> clean = String::strip;
+Function<String, Integer> lengthAfterClean = clean.andThen(String::length);   // strip rồi length
+Predicate<String> blank = String::isBlank;
+Predicate<String> hasText = blank.negate();
+Predicate<Order> big = o -> o.total() > 1_000_000;
+Predicate<Order> urgent = big.and(o -> o.dueInDays() < 2);
 ```
 
-### 2. Instance Method của Particular Object: `instance::method`
+`f.andThen(g)` là "f trước, g sau"; `f.compose(g)` là "g trước, f sau".
+
+<span id="how-lambda-vs-anonymous-class"></span>
+
+## 4. Bên trong: lambda thành object như thế nào
+
+Lambda không được biên dịch thành một file `.class` riêng như lớp vô danh. Javac làm hai việc:
+
+1. Chuyển thân lambda thành một method `private static` (hoặc instance, nếu dùng `this`) trong chính class đó.
+2. Ở chỗ lambda xuất hiện, sinh lệnh **`invokedynamic`**. Lần đầu lệnh đó chạy, JVM gọi [`LambdaMetafactory`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/invoke/LambdaMetafactory.html) để sinh **lúc chạy** một class cài functional interface và gọi sang method ở bước 1. Từ JDK 15, class đó là một *hidden class* ([JEP 371](https://openjdk.org/jeps/371)).
+
+**Lab J16** quan sát kết quả:
+
+```text
+identity|noncapturing_same=true|capturing_same=false
+class|hidden=true|synthetic=true|name_has_lambda=true
+```
+
+- Lambda **không capture** gì (`() -> "x"`) được đánh giá hai lần trả về **cùng một object**: JVM tạo một instance rồi dùng lại.
+- Lambda **có capture** (`() -> v`, với `v` là tham số) trả về **object mới** mỗi lần: mỗi object giữ giá trị `v` riêng của nó.
+
+### 4.1 Cái giá cấp phát, và escape analysis
+
+Lab J16 đếm byte cấp phát cho một triệu lần đánh giá, sau warmup:
+
+| Trường hợp | Byte mỗi triệu lần (mặc định) | Với `-XX:-DoEscapeAnalysis` |
+|---|---|---|
+| Không capture, object thoát ra ngoài (gán vào field) | **0** | 0 |
+| Có capture, object thoát ra ngoài | **16.000.000** (16 byte mỗi lần) | 16.000.000 |
+| Có capture, chỉ dùng tại chỗ (`capturing(k).getAsInt()`) | **0** | 16.000.000 |
+
+16 byte là một object nhỏ: header 12 byte cộng một `int` 4 byte ([Runtime Data Areas §5.2](../jvm/runtime_data_areas.md#52-mot-object-ton-bao-nhieu-byte)). Dòng cuối là escape analysis ([JIT §3.2](../jvm/jit_compiler.md#32-escape-analysis-object-khong-thoat-thi-khong-can-cap-phat)): khi lambda được tạo và gọi ngay mà không thoát, C2 bỏ hẳn việc tạo object; tắt tối ưu đó thì cấp phát quay lại. Ở vòng đo đầu tiên (chưa warmup), trường hợp cuối vẫn cấp phát khoảng 1,7 MB.
+
+Bài học thực tế: lambda không capture gần như miễn phí; lambda capture trong vòng lặp nóng có thể tốn cấp phát nếu nó được lưu lại (vào list, field, hàng đợi). Đừng tối ưu sớm: chỉ đáng để ý khi profiler cấp phát (JFR, [Performance tuning §2](performance_tuning.md#2-jfr-hop-en-co-san-trong-jdk)) chỉ vào đó.
+
+### 4.2 Đừng dựa vào danh tính của lambda
+
+Đặc tả nói rõ: đánh giá một lambda có thể tạo object mới **hoặc** dùng lại object cũ, nên danh tính của kết quả "không đoán trước được" ([JLS §15.27.4](https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.27.4)). Lab J16 cho thấy cả hai khả năng cùng xảy ra trong một chương trình.
+
+Hậu quả hay gặp:
+
 ```java
-String prefix = "Hello, ";
-Function<String, String> greet = name -> prefix.concat(name);
-// Method reference
-Function<String, String> greet = prefix::concat;
+bus.register(event -> log(event));
+bus.unregister(event -> log(event));   // lambda khác, object khác: không gỡ được gì
+```
 
-// Thường dùng với this:
-public class Printer {
-    private String format;
-    public String formatMessage(String msg) { return format + msg; }
+Cần gỡ đăng ký thì giữ tham chiếu: `Consumer<Event> h = this::log; bus.register(h); ... bus.unregister(h);`. Tương tự, không dùng lambda làm khóa của `synchronized` hay phần tử của `Set` dựa trên danh tính.
 
-    public void printAll(List<String> messages) {
-        messages.forEach(this::formatMessage); // instance::method
+### 4.3 Lambda khác lớp vô danh ở đâu
+
+| | Lambda | Lớp vô danh |
+|---|---|---|
+| `this` | Là object của class bao quanh | Là chính object của lớp vô danh |
+| Biến cùng tên với biến bên ngoài | Lỗi biên dịch | Được phép, che biến ngoài |
+| Class | Sinh lúc chạy (hidden class), không có file `.class` | Một file `Outer$1.class` lúc biên dịch |
+| Object mỗi lần đánh giá | Không capture: dùng lại; có capture: mới (lab J16) | Luôn mới |
+| Interface có nhiều method trừu tượng, hoặc class trừu tượng | Không được | Được |
+
+<span id="how-closure-effectively-final"></span>
+
+## 5. Capture và "effectively final"
+
+Lambda dùng được biến cục bộ của method bao quanh, với điều kiện biến đó **final hoặc effectively final** (không bị gán lại sau khi khởi tạo). Lab J19, javac 21:
+
+```java
+int count = 0;
+count++;
+return () -> count;
+```
+
+```text
+EffectivelyFinal.java:7: error: local variables referenced from a lambda expression must be final or effectively final
+```
+
+Lý do nằm ở §4: lambda capture **giá trị** của biến lúc tạo, chép vào object của nó, không giữ tham chiếu tới biến. Biến cục bộ sống trên stack của thread gọi và biến mất khi method trả về ([Runtime Data Areas §2](../jvm/runtime_data_areas.md#2-stack-moi-loi-goi-method-la-mot-frame)), trong khi lambda có thể sống lâu hơn và chạy ở thread khác. Nếu cho phép sửa biến, người đọc code sẽ tưởng lambda thấy giá trị mới.
+
+Field của object thì không bị giới hạn này: lambda truy cập field qua `this`, nên luôn thấy giá trị hiện tại.
+
+**Dễ nhầm:** "lách" bằng mảng một phần tử hay `AtomicInteger` biên dịch được, nhưng nếu lambda chạy ở thread khác (trong parallel stream, `CompletableFuture`), bạn vừa tạo dữ liệu dùng chung giữa các thread. Mảng không có bảo đảm nhìn thấy ([Java Memory Model §1](../jvm/java_memory_model.md#1-van-e-mot-thread-ghi-thread-khac-co-thay-khong)); `AtomicInteger` thì có, nhưng thường cách đúng hơn là trả về kết quả thay vì sửa biến bên ngoài.
+
+**Exception kiểm tra trong lambda:** method trong `java.util.function` không khai báo `throws`, nên lambda gọi code ném checked exception không biên dịch được. Cách xử lý ở [Exceptions §9](exceptions.md#9-exception-trong-lambda-va-stream).
+
+<span id="how-currying-partial-application"></span>
+<span id="why-tai-sao-dung-lambda-functional-interface"></span>
+<span id="when-khi-nao-dung-lambda-khi-nao-dung-anonymous-class"></span>
+<span id="real-world-usage-production"></span>
+<span id="1-event-handling-spring"></span>
+<span id="2-retry-logic-voi-function-composition"></span>
+<span id="3-validation-chain"></span>
+<span id="4-configuration-voi-consumer"></span>
+
+## 6. Dùng lambda trong code thật
+
+Ba mẫu thường gặp:
+
+```java
+// 1. Truyền hành vi thay vì kế thừa: retry chung cho mọi thao tác
+static <T> T withRetry(int attempts, Supplier<T> action) {
+    if (attempts < 1) throw new IllegalArgumentException("attempts must be >= 1");
+    RuntimeException last = null;
+    for (int i = 0; i < attempts; i++) {
+        try { return action.get(); } catch (RuntimeException e) { last = e; }
     }
+    throw last;
 }
+Order o = withRetry(3, () -> client.fetchOrder(id));
+
+// 2. Tạo giá trị khi cần: java.util.logging chỉ gọi Supplier nếu mức FINE được bật
+logger.fine(() -> "state = " + expensiveDump());
+
+// 3. Cấu hình bằng Consumer (build là method của bạn, nhận Consumer<HttpClient.Builder>)
+HttpClient client = build(b -> b.connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NORMAL));
 ```
 
-### 3. Instance Method của Arbitrary Object of Type: `ClassName::instanceMethod`
-```java
-// Lambda: đối số đầu tiên là "receiver" của method
-Function<String, String> upper = s -> s.toUpperCase();
-// Method reference: compiler hiểu s là receiver
-Function<String, String> upper = String::toUpperCase;
+Áp dụng một phần tham số (*partial application*) cũng chỉ là lambda trả về lambda: `Function<Integer, IntUnaryOperator> plus = a -> b -> a + b;`. Dùng được, nhưng trong code nghiệp vụ Java nó thường khó đọc hơn một method có tên.
 
-// BiFunction: s1 là receiver, s2 là argument
-BiFunction<String, String, Boolean> startsWith = (s1, s2) -> s1.startsWith(s2);
-BiFunction<String, String, Boolean> startsWith = String::startsWith;
+Khi nào **không** dùng lambda: thân dài quá vài dòng (đặt thành method có tên rồi dùng method reference), cần trạng thái riêng (dùng class), hoặc cần `this` là chính object đó (lớp vô danh).
 
-// Comparator
-Comparator<String> comp = (a, b) -> a.compareTo(b);
-Comparator<String> comp = String::compareTo;
+## 7. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Lambda có kiểu là functional interface, không có kiểu hàm riêng | JLS §9.8, §15.27 | Dùng ngay với API sẵn có (`Runnable`, `Comparator`) mà không đổi hệ thống kiểu | Cần nhiều interface cho từng hình dạng, kể cả biến thể kiểu nguyên thủy (43 interface) |
+| Sinh class lúc chạy qua `invokedynamic` + `LambdaMetafactory` | Javadoc của `LambdaMetafactory` mô tả nó là bootstrap method cho lambda | Không có file `.class` cho mỗi lambda; lambda không capture dùng chung một instance (lab J16) | Lần chạy đầu tiên ở mỗi chỗ có lambda tốn thêm bước liên kết |
+| Danh tính kết quả không xác định | JLS §15.27.4 | JVM tự do dùng lại hay tạo mới để tối ưu | Không dùng được `==`, `synchronized`, gỡ listener bằng lambda mới |
+| Chỉ capture biến effectively final | JLS §15.27.2 | Không có câu hỏi "lambda thấy giá trị nào" | Phải viết lại code muốn cộng dồn vào biến ngoài |
+
+Dòng thứ hai có phần suy luận: lợi ích "không cần file `.class`" là điều quan sát được (lab J16 thấy hidden class), còn chi phí liên kết lần đầu là hệ quả của `invokedynamic`, lab chưa đo.
+
+## 8. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| Listener không gỡ được, vẫn nhận sự kiện | Gỡ bằng một lambda mới (danh tính khác) | So `==` giữa lambda đăng ký và lambda gỡ |
+| "local variables referenced from a lambda expression must be final or effectively final" | Biến bị gán lại sau khi khởi tạo | Đưa giá trị vào biến mới trước lambda, hoặc trả về kết quả |
+| `NullPointerException` ngay ở dòng tạo method reference | `obj::method` với `obj` null | Stack trace chỉ vào dòng tạo, không phải dòng gọi |
+| Profiler cấp phát chỉ vào class tên `...$$Lambda...` | Lambda capture được lưu lại trong vòng lặp nóng | JFR `jdk.ObjectAllocationSample` (JDK 16 trở lên); đưa lambda ra ngoài vòng lặp nếu giá trị capture không đổi |
+| `this` trong lambda không phải thứ bạn nghĩ | `this` là object bao quanh | Dùng lớp vô danh nếu cần `this` riêng |
+
+## 9. Tự giải thích theo Feynman
+
+1. Vì sao `() -> "x"` đánh giá hai lần cho cùng một object, còn `() -> v` thì không?
+2. Một lambda capture được tạo một triệu lần trong vòng lặp. Khi nào nó tốn 16 MB, khi nào tốn 0 byte?
+3. Vì sao Java bắt biến bị capture phải effectively final, trong khi field thì không?
+4. Đồng nghiệp viết `button.removeListener(e -> handle(e))` và thấy listener vẫn chạy. Giải thích và sửa.
+5. Một phát biểu sai: "lambda chỉ là cú pháp ngắn của lớp vô danh". Chỉ ra hai điểm khác nhau có hậu quả thật.
+6. **Dự đoán (chưa chạy trong lab):** một lambda không dùng biến cục bộ nào nhưng đọc một field của object, `() -> this.count`. Đánh giá nó hai lần có ra cùng một object như `() -> "x"` không? Ghi dự đoán trước khi đọc đáp án.
+7. **Đổi một dữ kiện:** chạy trường hợp "có capture, chỉ dùng tại chỗ" của lab J16 với `-Xint` (chỉ thông dịch, không có JIT). Một triệu lần đánh giá cấp phát bao nhiêu byte?
+
+**Sai câu nào thì đọc lại:** câu 1 → §4 · câu 2 → §4.1 · câu 3 → §5 · câu 4 → §4.2 · câu 5 → §4.3 · câu 6 → §4, §5 · câu 7 → §4.1.
+
+??? note "Đáp án"
+    1. Lambda không capture không giữ trạng thái nào, nên JVM tạo một instance rồi dùng lại. Lambda capture phải giữ giá trị `v` riêng, nên mỗi lần đánh giá là một object mới (lab J16: `noncapturing_same=true`, `capturing_same=false`).
+    2. Tốn 16 MB (16 byte mỗi object) khi object thoát ra ngoài, ví dụ được lưu vào field hay list. Tốn 0 byte khi lambda được tạo rồi gọi ngay tại chỗ, sau warmup, vì escape analysis của C2 bỏ việc tạo object; tắt escape analysis thì lại 16 MB (lab J16).
+    3. Lambda chép giá trị biến cục bộ vào object của nó; biến cục bộ nằm trên stack và có thể đã biến mất khi lambda chạy, có khi ở thread khác. Cho phép sửa sẽ khiến người đọc tưởng lambda thấy giá trị mới. Field được truy cập qua `this`, nên lambda luôn đọc giá trị hiện tại của field.
+    4. `e -> handle(e)` ở dòng gỡ là một object khác với lambda đã đăng ký, và danh tính của lambda không xác định theo JLS §15.27.4. Giữ tham chiếu: `Consumer<Event> h = this::handle;` dùng cho cả đăng ký lẫn gỡ.
+    5. Ví dụ: `this` trong lambda là object bao quanh, trong lớp vô danh là chính nó; lambda không capture được dùng lại, lớp vô danh luôn tạo object mới; lambda không cài được interface nhiều method trừu tượng.
+    6. Không. Đọc field nghĩa là lambda dùng `this`, và `this` là một giá trị bị capture như mọi biến khác: mỗi lần đánh giá phải tạo object mới giữ tham chiếu tới object bao quanh. Chỉ lambda không capture gì, kể cả `this`, mới được dùng lại. Đây là suy luận từ cơ chế ở §4; lab J16 chỉ đo lambda capture một tham số.
+    7. Khoảng 16.000.000 byte, như khi tắt escape analysis. Bỏ cấp phát là việc của C2; với `-Xint` không có C2, nên mỗi lần đánh giá đều tạo object 16 byte. (Suy luận, chưa chạy biến thể này.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (có hay không capture, JIT bật hay tắt, object thoát hay không) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 10. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-25-r9`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J16,J19
 ```
 
-### 4. Constructor Reference: `ClassName::new`
-```java
-// Lambda
-Supplier<ArrayList<String>> listFactory = () -> new ArrayList<>();
-// Constructor reference
-Supplier<ArrayList<String>> listFactory = ArrayList::new;
+- **J16** chạy `LambdaLab` hai lần, mặc định và với `-XX:-DoEscapeAnalysis`, in danh tính, loại class và byte cấp phát theo từng vòng.
+- **J19** biên dịch `EffectivelyFinal.java` và kiểm thông báo lỗi ở §5.
 
-// Với argument
-Function<String, StringBuilder> sbFactory = s -> new StringBuilder(s);
-Function<String, StringBuilder> sbFactory = StringBuilder::new;
+Tự thử thêm (chưa chạy trong lab): chạy `java -Djdk.invoke.LambdaMetafactory.dumpProxyClassFiles` hoặc `-Xlog:class+load` với một chương trình có vài lambda để thấy các class được sinh lúc chạy.
 
-// Dùng trong stream
-List<String> names = List.of("Alice", "Bob");
-List<StringBuilder> sbs = names.stream()
-    .map(StringBuilder::new)
-    .collect(Collectors.toList());
-```
+!!! note "Java 11 khác gì"
+    Cú pháp lambda và `java.util.function` giống nhau. Hidden class có từ JDK 15 ([JEP 371](https://openjdk.org/jeps/371)), và JEP đó nêu `LambdaMetafactory` là một nơi dùng nó; trên JDK 11, class của lambda được sinh bằng cơ chế cũ hơn. Lab J16 chỉ chạy trên JDK 21, nên kết quả "hidden class" và phần đo cấp phát ở §4.1 chưa được kiểm trên 11. `var` cho tham số lambda (`(var x) -> ...`) có từ Java 11 ([JEP 323](https://openjdk.org/jeps/323)). JFR trên JDK 11 chưa có sự kiện `jdk.ObjectAllocationSample` (có từ JDK 16); dùng `jdk.ObjectAllocationInNewTLAB` và `jdk.ObjectAllocationOutsideTLAB`.
 
----
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-## How – Built-in Functional Interfaces (java.util.function)
+## 11. Học tiếp
 
-### Core 4
-
-```java
-// Supplier<T>: () → T  (không nhận, trả về T)
-Supplier<List<String>> listSupplier = ArrayList::new;
-Supplier<LocalDate> today = LocalDate::now;
-
-// Consumer<T>: T → void  (nhận T, không trả)
-Consumer<String> print = System.out::println;
-Consumer<User> saveUser = repo::save;
-
-// Function<T, R>: T → R  (transform)
-Function<String, Integer> length = String::length;
-Function<User, UserDto> toDto = UserDto::from;
-
-// Predicate<T>: T → boolean  (test/filter)
-Predicate<String> isBlank = String::isBlank;
-Predicate<Integer> isPositive = n -> n > 0;
-```
-
-### Variants
-
-| Interface | Signature | Ví dụ dùng |
-|-----------|----------|-----------|
-| `BiFunction<T,U,R>` | `(T,U) → R` | `(firstName, lastName) -> firstName + " " + lastName` |
-| `BiConsumer<T,U>` | `(T,U) → void` | `map.forEach(BiConsumer)` |
-| `BiPredicate<T,U>` | `(T,U) → boolean` | `String::startsWith` |
-| `UnaryOperator<T>` | `T → T` | `String::toUpperCase` |
-| `BinaryOperator<T>` | `(T,T) → T` | `Integer::sum`, `String::concat` |
-| `IntSupplier` | `() → int` | tránh boxing *(đóng hộp — chuyển kiểu nguyên thủy `int` thành object `Integer`, tốn bộ nhớ và thời gian)* |
-| `IntFunction<R>` | `int → R` | `size -> new int[size]` |
-| `ToIntFunction<T>` | `T → int` | `String::length` |
-
----
-
-## How – Composing Functions
-
-### Function Composition
-```java
-Function<String, String> trim = String::trim;
-Function<String, String> upper = String::toUpperCase;
-Function<String, Integer> length = String::length;
-
-// andThen: f.andThen(g) = g(f(x))
-Function<String, String> trimThenUpper = trim.andThen(upper);
-trimThenUpper.apply("  hello  "); // "HELLO"
-
-// compose: f.compose(g) = f(g(x)) (ngược với andThen)
-Function<String, Integer> trimThenLength = length.compose(trim);
-trimThenLength.apply("  hi  "); // 2
-```
-
-### Predicate Composition
-```java
-Predicate<String> notEmpty = s -> !s.isEmpty();
-Predicate<String> notBlank = s -> !s.isBlank();
-Predicate<String> longEnough = s -> s.length() >= 3;
-
-// and, or, negate
-Predicate<String> valid = notEmpty.and(notBlank).and(longEnough);
-Predicate<String> invalid = valid.negate();
-Predicate<String> emailOrPhone = isEmail.or(isPhone);
-
-// Dùng với stream
-users.stream()
-    .filter(notEmpty.and(longEnough))
-    .collect(Collectors.toList());
-```
-
-### Consumer Chaining
-```java
-Consumer<String> log = s -> System.out.println("LOG: " + s);
-Consumer<String> audit = s -> auditService.record(s);
-Consumer<String> notify = s -> notificationService.send(s);
-
-// andThen: thực hiện tuần tự
-Consumer<String> pipeline = log.andThen(audit).andThen(notify);
-pipeline.accept("Order placed");
-```
-
----
-
-## How – Lambda vs Anonymous Class
-
-| Khía cạnh | Lambda | Anonymous Class |
-|----------|--------|----------------|
-| Syntax | Ngắn gọn | Verbose |
-| `this` | Refer đến **enclosing class** | Refer đến **anonymous class itself** |
-| Scope | Không tạo scope mới | Tạo scope mới |
-| Type | Functional Interface | Bất kỳ interface/class |
-| Capture | Effectively final | Effectively final |
-| State | Stateless (best practice) | Có thể có state |
-| Compile | Invokedynamic *(lệnh JVM tạo lambda linh hoạt lúc chạy, không đẻ ra file class riêng)* | Bytecode class file |
-
-```java
-public class Outer {
-    String name = "Outer";
-
-    void demo() {
-        // Anonymous class: this = anonymous instance
-        Runnable anon = new Runnable() {
-            String name = "Anonymous";
-            @Override
-            public void run() {
-                System.out.println(this.name);    // "Anonymous"
-                System.out.println(Outer.this.name); // "Outer"
-            }
-        };
-
-        // Lambda: không có this riêng → this = Outer instance
-        Runnable lambda = () -> {
-            System.out.println(this.name); // "Outer"
-            // Không có this.name của lambda riêng
-        };
-    }
-}
-```
-
----
-
-## How – Closure & Effectively Final
-
-Lambda có thể **capture** *(bắt/giữ lại)* biến từ enclosing scope *(phạm vi bao quanh — nơi lambda được viết ra)*, nhưng biến đó phải **effectively final** *(bất biến trên thực tế — khai báo xong không gán lại giá trị)* (không được reassign *(gán lại)* sau khi khai báo):
-
-> 💡 **Giải thích dễ hiểu — closure & "effectively final":**
-> **Closure** *(bao đóng — lambda "mang theo" các biến của môi trường nơi nó sinh ra)* nghĩa là lambda có thể dùng các biến ở bên ngoài nó. Nhưng lambda có thể chạy **muộn hơn rất nhiều** so với lúc nó được tạo (ví dụ được cất vào một hàng đợi rồi chạy sau). Lúc đó cái method sinh ra nó có thể đã kết thúc, biến local đã biến mất. Nên Java **chụp lại một bản sao giá trị** của biến ngay lúc tạo lambda — và để bản sao này không lệch với bản gốc, Java bắt buộc biến **không được đổi giá trị** (effectively final).
-> Ví von: như **chụp ảnh màn hình một con số** rồi gửi kèm lời nhắn. Người nhận sẽ đọc con số trong ảnh (bản sao), chứ không nhìn màn hình gốc. Nếu Java cho phép bạn vừa gửi ảnh vừa liên tục sửa con số trên màn hình gốc, thì "con số trong ảnh" và "con số thật" sẽ mâu thuẫn → gây bug khó lường. Vì thế Java cấm: đã chụp thì cấm sửa gốc.
-
-```java
-void example() {
-    String prefix = "Hello"; // effectively final
-    int count = 10;          // effectively final
-
-    Function<String, String> greet = name -> prefix + ", " + name;
-    // prefix = "Hi"; // LỖI! Phá vỡ effectively final, lambda bị invalid
-
-    // Workaround với counter (dùng array hoặc AtomicInteger)
-    int[] counter = {0}; // array là effectively final (reference), content thay đổi được
-    Runnable r = () -> counter[0]++; // OK
-    // Nhưng KHÔNG thread-safe!
-
-    AtomicInteger atomicCounter = new AtomicInteger(0); // thread-safe
-    Runnable safe = () -> atomicCounter.incrementAndGet();
-}
-```
-
-**Tại sao cần effectively final?**
-- Lambda có thể sống lâu hơn method stack frame
-- Nếu biến thay đổi sau khi lambda được tạo → hành vi không xác định (giống bug trong closures của ngôn ngữ khác)
-- Java chọn "effectively final" để tránh vấn đề này mà không cần từ khóa `final` tường minh
-
----
-
-## How – Currying & Partial Application
-
-> 💡 **Giải thích dễ hiểu — currying & partial application:**
-> **Currying** *(chia hàm nhiều tham số thành chuỗi hàm một tham số)*: thay vì một hàm nhận cả 2 tham số cùng lúc `add(a, b)`, ta biến nó thành "hàm nhận `a`, rồi trả về một hàm khác nhận `b`" → `add(a)(b)`.
-> **Partial Application** *(áp dụng từng phần — cố định sẵn một vài tham số)*: điền trước một tham số, để dành phần còn lại điền sau.
-> Ví von bằng **máy pha cà phê**: hàm gốc cần 2 nút "loại hạt" + "lượng đường". Partial application giống như bạn **bấm sẵn nút 'hạt Arabica' và dán băng keo giữ nó**, tạo ra một cái máy mới chỉ còn chờ chọn lượng đường. Currying là thiết kế máy sao cho **bấm từng nút một theo thứ tự**, mỗi lần bấm lại cho ra một cái máy "đã nhớ" lựa chọn trước đó. Cả hai đều giúp tái sử dụng: định nghĩa `add5` một lần từ `add`, rồi cộng 5 cho mọi số về sau.
-
-```java
-// Currying: biến đổi f(a,b) thành f(a)(b)
-Function<Integer, Function<Integer, Integer>> add = a -> b -> a + b;
-Function<Integer, Integer> add5 = add.apply(5);
-int result = add5.apply(3); // 8
-
-// Partial Application: cố định một số argument
-BiFunction<String, Integer, String> repeat = (s, n) -> s.repeat(n);
-Function<Integer, String> repeatHello = n -> repeat.apply("Hello", n);
-repeatHello.apply(3); // "HelloHelloHello"
-
-// Dùng trong pipeline
-List<String> words = List.of("apple", "banana", "cherry");
-words.stream()
-    .map(add.apply("Fruit: ")::concat) // partial application
-    .forEach(System.out::println);
-```
-
----
-
-## Why – Tại sao dùng Lambda & Functional Interface?
-
-1. **Ngắn gọn**: giảm boilerplate của anonymous class
-2. **Behavior as data**: truyền behavior như tham số (Strategy pattern đơn giản)
-3. **Lazy evaluation**: lambda chỉ execute khi được gọi → tối ưu performance
-4. **Composability**: tạo pipeline xử lý từ các function nhỏ
-5. **Stream API**: nền tảng của toàn bộ Stream API
-
----
-
-## When – Khi nào dùng lambda, khi nào dùng anonymous class?
-
-| Tình huống | Dùng |
-|-----------|------|
-| Functional Interface, logic đơn giản | Lambda |
-| Cần `this` refer đến instance của class | Anonymous class |
-| Functional Interface, nhiều dòng | Lambda với block body |
-| Non-functional interface (nhiều abstract method) | Anonymous class |
-| Cần state nội bộ (field) | Anonymous class hoặc class riêng |
-| Method reference đủ ngắn | Method reference |
-
----
-
-## Real-world Usage (Production)
-
-### 1. Event Handling (Spring)
-```java
-@EventListener
-public Consumer<OrderCreatedEvent> handleOrderCreated() {
-    return event -> {
-        notificationService.notifyCustomer(event.getOrder());
-        inventoryService.reserve(event.getOrder().getItems());
-    };
-}
-```
-
-### 2. Retry Logic với Function composition
-```java
-public class RetryPolicy {
-    public static <T> Supplier<T> withRetry(Supplier<T> operation, int maxRetries) {
-        return () -> {
-            Exception lastException = null;
-            for (int i = 0; i < maxRetries; i++) {
-                try { return operation.get(); }
-                catch (Exception e) { lastException = e; }
-            }
-            throw new RuntimeException("All retries failed", lastException);
-        };
-    }
-}
-
-Supplier<User> fetchUser = RetryPolicy.withRetry(
-    () -> userService.findById(userId),
-    3
-);
-User user = fetchUser.get();
-```
-
-### 3. Validation Chain
-```java
-public class Validator<T> {
-    private final List<Predicate<T>> rules = new ArrayList<>();
-    private final List<String> messages = new ArrayList<>();
-
-    public Validator<T> addRule(Predicate<T> rule, String message) {
-        rules.add(rule);
-        messages.add(message);
-        return this;
-    }
-
-    public List<String> validate(T value) {
-        List<String> errors = new ArrayList<>();
-        for (int i = 0; i < rules.size(); i++) {
-            if (!rules.get(i).test(value)) errors.add(messages.get(i));
-        }
-        return errors;
-    }
-}
-
-Validator<String> emailValidator = new Validator<String>()
-    .addRule(s -> s != null, "Email must not be null")
-    .addRule(s -> !s.isBlank(), "Email must not be blank")
-    .addRule(s -> s.contains("@"), "Email must contain @")
-    .addRule(s -> s.length() <= 255, "Email too long");
-
-List<String> errors = emailValidator.validate("invalid-email");
-```
-
-### 4. Configuration với Consumer
-```java
-// Builder-like API sử dụng Consumer
-public class HttpClientConfig {
-    private int timeout = 30;
-    private int maxConnections = 100;
-    private boolean followRedirects = true;
-
-    public static HttpClient create(Consumer<HttpClientConfig> configurer) {
-        HttpClientConfig config = new HttpClientConfig();
-        configurer.accept(config);
-        return new HttpClient(config);
-    }
-}
-
-HttpClient client = HttpClientConfig.create(config -> {
-    config.timeout = 60;
-    config.maxConnections = 200;
-});
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: **Stream API** (deep dive)
->
-> Keyword: Stream pipeline (source → intermediate → terminal), lazy evaluation cơ chế, short-circuit operations, stateful vs stateless intermediate ops, spliterator, parallel stream (ForkJoinPool, work stealing, splittability), Collectors (groupingBy, partitioningBy, teeing Java 12), Optional API, primitive streams (IntStream, LongStream, DoubleStream)
+- [Stream API](streams.md): lambda là đối số của mọi thao tác stream; ở đó cái giá boxing lớn hơn nhiều.
+- [Exceptions §9](exceptions.md#9-exception-trong-lambda-va-stream): checked exception trong lambda.
+- [Concurrency §4](concurrency.md#4-completablefuture-ghep-cac-viec-bat-ong-bo): lambda chạy ở thread khác.

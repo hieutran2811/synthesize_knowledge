@@ -1,394 +1,270 @@
 ---
 title: "JSON Processing với Jackson (Deep Dive)"
 topic: java
-level: mixed
-review_status: needs_review
-content_updated: 2026-07-22
+level: intermediate
+review_status: in_review
+content_updated: 2026-12-26
 last_verified: null
-version_scope: "unspecified"
-source_count: 5
+version_scope: "Jackson 2.21.9 (com.fasterxml.jackson) và 3.1.9 (tools.jackson), annotations 2.21, các bản Spring Boot 4.2.1 quản lý; JSTEP-2 (thay đổi mặc định của Jackson 3); Spring Boot 3.5 và 4 (cấu hình mapper tự động); JDK 21 (Temurin 21.0.12.1 trong image Maven); số đo lab J36, J34; khung \"Java 11 khác gì\""
+source_count: 12
 ---
+
 # JSON Processing với Jackson (Deep Dive)
 
-> Phương pháp: What – How – Why – Components – When – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+> Thuật ngữ: [Glossary](../glossary.md) · Đọc trước: [Reflection](reflection_annotations.md), [Records](../modern/records.md) · Học tiếp: [Bean Validation](bean_validation.md), [Serialization](serialization.md).
 
----
+**Bài này dành cho ai:** người đọc và ghi JSON hằng ngày qua Spring hay `ObjectMapper`, chuẩn bị nâng lên Spring Boot 4 (Jackson 3), và muốn biết những chỗ hành vi **đổi mà không báo lỗi**.
 
-## What – Jackson là gì?
+**Học xong bạn làm được:**
 
-**Jackson** là hệ sinh thái thư viện xử lý **JSON (JavaScript Object Notation)** *(định dạng văn bản biểu diễn dữ liệu có cấu trúc)* rất phổ biến trong Java. Khi Jackson có trên **classpath** *(danh sách thư viện JVM có thể nạp)* và được framework chọn làm JSON converter, Spring có thể dùng nó để chuyển đổi hai chiều giữa Java object và JSON qua **data binding** *(ánh xạ dữ liệu tự động giữa object và JSON)*.
+1. Giải thích Jackson biến một object thành JSON và ngược lại như thế nào, và vì sao phải dùng chung một `ObjectMapper`.
+2. Liệt kê các mặc định khác nhau giữa Jackson 2 và Jackson 3, kèm hậu quả cụ thể, trước khi nâng cấp.
+3. Đọc JSON không tin cậy an toàn: giới hạn tài nguyên, kiểu đa hình theo tên logic, số tiền không mất chính xác.
 
-JSON không mang sẵn hành vi Java như **native serialization** *(cơ chế tuần tự hóa object graph riêng của Java)*, nên thường phù hợp hơn cho API và giao tiếp liên hệ thống. Tuy nhiên, Jackson không mặc nhiên “an toàn”: cấu hình **polymorphic typing** *(ánh xạ đa hình dựa trên thông tin type)* quá rộng, **custom deserializer** *(bộ đọc JSON tự viết cho một type)* thiếu kiểm tra hoặc payload không giới hạn vẫn có thể tạo lỗ hổng. Đây cũng không phải thay thế tương thích trực tiếp cho mọi use case của Java native serialization (xem [serialization.md](serialization.md)).
+Nguồn: [Jackson 3.0 release notes](https://github.com/FasterXML/jackson/wiki/Jackson-Release-3.0), [JSTEP-2](https://github.com/FasterXML/jackson-future-ideas/wiki/JSTEP-2) (danh sách mặc định đổi ở 3.0 và lý do), [Deserialization Features](https://github.com/FasterXML/jackson-databind/wiki/Deserialization-Features), [`StreamReadConstraints` 2.21](https://github.com/FasterXML/jackson-core/blob/2.21/src/main/java/com/fasterxml/jackson/core/StreamReadConstraints.java), [Spring Boot: JSON](https://docs.spring.io/spring-boot/reference/features/json.html). Số đo lấy từ lab **J36** (`docs/java/labs/dataapp/src/main/java/lab/JsonLab.java`), lần chạy `t11-lab-2026-12-26-r24` (các dòng enum, thứ tự property, token thừa và mapper dựng theo Spring Boot 3: lần chạy `r32`; lần `r31` giữ lại vì kiểm tra enum in nhầm `toString`): cùng một input chạy qua Jackson 2.21.9 và 3.1.9 với cấu hình mặc định.
 
-> 💡 **Giải thích dễ hiểu:**
-> Jackson giống một **phiên dịch viên giữa phiếu giao hàng và kho Java**: nó đọc tờ JSON rồi xếp dữ liệu vào đúng object, hoặc làm chiều ngược lại. Phiên dịch viên không mang cả “máy móc biết chạy” qua biên giới như native serialization, nhưng vẫn phải kiểm tra người gửi, loại hàng và kích thước kiện hàng.
+<span id="what-jackson-la-gi"></span>
+<span id="components-3-module-loi"></span>
 
-> ℹ️ Các ví dụ API trong file chủ yếu dùng tên package của Jackson 2.x (`com.fasterxml.jackson...`). Jackson 3 thay đổi package/API cấu hình và làm mapper bất biến hơn; hãy dùng BOM hoặc dependency management của framework để giữ các module cùng dòng version, rồi xem migration guide trước khi nâng major version.
+## 1. Jackson gồm ba tầng
 
----
+| Tầng | Artifact (2.x / 3.x) | Làm gì |
+|---|---|---|
+| Đọc/ghi token | `jackson-core` (`com.fasterxml.jackson.core` / `tools.jackson.core`) | Tách JSON thành token (`{`, tên field, số, chuỗi...) và ngược lại |
+| Annotation | `jackson-annotations` (`com.fasterxml.jackson.annotation`, **dùng chung** cho cả 2.x và 3.x) | `@JsonProperty`, `@JsonTypeInfo`... |
+| Ánh xạ object | `jackson-databind` (`com.fasterxml.jackson.databind` / `tools.jackson.databind`) | Dùng reflection để nối token với field/constructor của lớp Java |
 
-## Components – 3 module lõi
+Jackson 3 đổi tên package (trừ annotation), nên Jackson 2 và 3 chạy được **cùng lúc** trong một ứng dụng; lab J36 làm đúng như vậy để so hai bản. Spring Boot 4.2.1 quản lý cả hai (2.21.9 và 3.1.9) và mặc định dùng Jackson 3 ([Spring Boot: JSON](https://docs.spring.io/spring-boot/reference/features/json.html)).
 
-| Module | Vai trò |
-|--------|---------|
-| `jackson-core` | **Streaming API** *(API xử lý tuần tự từng token)*: `JsonParser` (đọc), `JsonGenerator` (ghi) – tầng thấp nhất |
-| `jackson-databind` | `ObjectMapper` – data binding **POJO** *(Plain Old Java Object — object Java thông thường)* ↔ JSON, **tree model** *(mô hình cây JSON trong bộ nhớ)* bằng `JsonNode` |
-| `jackson-annotations` | Các annotation `@JsonProperty`, `@JsonIgnore`... |
+<span id="how-3-cach-xu-ly-json"></span>
+<span id="1-data-binding-pho-bien-nhat-pojo-json"></span>
+<span id="2-tree-model-jsonnode-khi-cau-truc-ongkhong-biet-truoc"></span>
+<span id="3-streaming-api-kiem-soat-token-va-dung-it-bo-nho-file-json-lon"></span>
 
-Trong Jackson 2.x, module mở rộng phổ biến gồm `jackson-datatype-jsr310` (Java Time), `jackson-module-parameter-names`, `jackson-datatype-jdk8` (`Optional`) và các dataformat cho XML/YAML/CSV. Thành phần/module có thể đổi giữa major version; không trộn tùy tiện các minor version của core và extension module.
+## 2. Ba cách xử lý JSON
 
----
+1. **Data binding** (`mapper.readValue(json, Order.class)`): JSON thành object Java có kiểu. Cách phổ biến nhất.
+2. **Cây** (`mapper.readTree(json)` trả `JsonNode`): khi cấu trúc chưa biết trước hoặc chỉ cần vài field.
+3. **Streaming** (`JsonParser` đọc từng token): khi file JSON lớn hơn bộ nhớ, ví dụ một mảng hàng triệu dòng. Bạn chỉ giữ một phần tử mỗi lúc.
 
-## How – 3 cách xử lý JSON
+Data binding chạy thế nào: lần đầu gặp lớp `Order`, Jackson dùng reflection đọc bản mô tả lớp (field, getter, constructor, annotation) và dựng một **bộ chuyển đổi** cho lớp đó, rồi lưu lại. Các lần sau chỉ dùng bộ chuyển đổi đã lưu. Đây là cùng nguyên tắc "tìm một lần, lưu lại" ở [Reflection §5](reflection_annotations.md).
 
-### 1. Data Binding (phổ biến nhất) – POJO ↔ JSON
-```java
-ObjectMapper mapper = JsonMapper.builder().build();
+<span id="how-objectmapper-cau-hinh-thread-safety"></span>
 
-// Serialize (Java → JSON)
-String json = mapper.writeValueAsString(user);          // {"name":"An","age":30}
+## 3. Dùng chung một `ObjectMapper`
 
-// Deserialize (JSON → Java)
-User u = mapper.readValue(json, User.class);
+Bộ chuyển đổi ở §2 được lưu **trong mapper**. Tạo mapper mới cho mỗi lần gọi là vứt bỏ chúng và dựng lại từ đầu. **Lab J36**, ghi một record nhỏ 20.000 lần (vòng thứ 3; µs mỗi lần ghi):
 
-// Generic type (List, Map) → TypeReference giữ thông tin type tại runtime
-List<User> users = mapper.readValue(json, new TypeReference<List<User>>() {});
+| | Mapper dùng chung | Mapper mới mỗi lần |
+|---|---|---|
+| Jackson 2 | 0,2 | 11,4 |
+| Jackson 3 | 0,6 | 18,1 |
+
+Chậm hơn khoảng 30–60 lần. `ObjectMapper` an toàn khi nhiều thread dùng chung **sau khi** đã cấu hình xong. Jackson 3 làm điều này chặt hơn: mapper được tạo bằng builder (`JsonMapper.builder()...build()`) và không đổi cấu hình được sau đó. Trong Spring, hãy inject mapper do framework tạo thay vì `new ObjectMapper()`.
+
+<span id="unknown-field-strict-hay-tolerant"></span>
+<span id="how-java-time-optional-bay-thuong-gap"></span>
+
+## 4. Mặc định khác nhau giữa Jackson 2 và 3
+
+Đây là phần cần đọc trước khi nâng cấp. **Lab J36**, cấu hình mặc định, cùng input:
+
+| Input | Jackson 2.21.9 | Jackson 3.1.9 |
+|---|---|---|
+| JSON có field lạ `"extra":2` | `UnrecognizedPropertyException` | Bỏ qua, đọc được `Item[id=1, name=a]` |
+| `{"qty":null}` vào field `int qty` | `qty = 0` | `MismatchedInputException` |
+| `{}` vào field `int qty` (thiếu field) | `qty = 0` | `qty = 0` |
+| Ghi `LocalDate`, `Instant` không cấu hình gì | `InvalidDefinitionException` (cần module `jsr310`) | `{"day":"2026-12-26","at":"2026-12-26T01:02:03Z"}` |
+| Ghi `LocalDate`, `Instant` với module `jsr310` | `{"day":[2026,12,26],"at":1798246923.000000000}` | (như trên) |
+
+Lab J36 (lần chạy `t11-lab-2026-12-26-r32`) đo thêm ba thay đổi ít người để ý:
+
+| Input | Jackson 2.21.9 | Jackson 3.1.9 |
+|---|---|---|
+| Ghi enum `PAID` có `toString()` trả `"paid-status"` | `"PAID"` (theo tên) | `"paid-status"` (theo `toString`) |
+| Đọc `"PAID"` vào enum đó | `PAID` | `InvalidFormatException` |
+| Ghi class có field khai báo `zeta` rồi `alpha` | `{"zeta":1,"alpha":2}` | `{"alpha":2,"zeta":1}` (sắp theo chữ cái) |
+| Đọc `{"id":1,"name":"a"} {"id":2}` (thừa token phía sau) | Đọc object đầu, bỏ phần sau | `MismatchedInputException` |
+
+Các thay đổi này khớp với danh sách trong [JSTEP-2](https://github.com/FasterXML/jackson-future-ideas/wiki/JSTEP-2): `FAIL_ON_UNKNOWN_PROPERTIES` thành `false` ("JSON producers and consumers often evolve independently"), `FAIL_ON_NULL_FOR_PRIMITIVES` thành `true`, `WRITE_DATES_AS_TIMESTAMPS` thành `false` (ghi ngày giờ dạng chuỗi ISO-8601), cùng `READ_ENUMS_USING_TO_STRING`/`WRITE_ENUMS_USING_TO_STRING`, `SORT_PROPERTIES_ALPHABETICALLY` và `FAIL_ON_TRAILING_TOKENS` thành `true`.
+
+**Bảng trên là mapper "trần"** (`new ObjectMapper()`, `JsonMapper.builder().build()`). Hậu quả khi nâng cấp phụ thuộc mapper nào ứng dụng thật sự dùng:
+
+Cột trái theo lab J36; cột phải theo tài liệu Spring Boot 3.5 và 4 (mã nguồn `JacksonAutoConfiguration` của Boot 4.2.1 giữ mặc định của Jackson 3 trừ khi bật `use-jackson2-defaults`), không phải số đo của lab.
+
+| Đổi gì khi lên Jackson 3 | Code tự tạo mapper trần | Mapper Spring Boot tự cấu hình (Boot 3 → Boot 4) |
+|---|---|---|
+| Field lạ bị bỏ qua | **Đổi**: lỗi gõ sai của bên gọi không còn bị bắt | Không đổi: Boot 3 đã tắt `FAIL_ON_UNKNOWN_PROPERTIES` ([Spring Boot 3.5](https://docs.spring.io/spring-boot/3.5/how-to/spring-mvc.html)) |
+| Ngày giờ ghi chuỗi ISO | **Đổi**: client parse mảng/số cũ sẽ hỏng | Không đổi: Boot 3 đã tắt `WRITE_DATES_AS_TIMESTAMPS` và đăng ký module `jsr310` |
+| `null` cho kiểu nguyên thủy | **Đổi**, có báo lỗi (`MismatchedInputException`) | **Đổi**, có báo lỗi |
+| Enum ghi và đọc theo `toString` | **Đổi, không báo gì** khi ghi; đọc tên cũ thì lỗi | **Đổi**, như cột trái |
+| Property sắp theo chữ cái | **Đổi, không báo gì** | **Đổi, không báo gì** |
+| Thừa token phía sau | **Đổi**, có báo lỗi | **Đổi**, có báo lỗi |
+
+Lab J36 dựng thêm một mapper Jackson 2 theo đúng mô tả của tài liệu Boot 3.5 (tắt hai tính năng trên, đăng ký `JavaTimeModule`): nó đọc được JSON có field lạ và ghi ngày `"2026-12-26"`, giống Jackson 3; còn `null` cho `int` vẫn thành 0 (lần chạy r32). Spring Boot 4 có thuộc tính `spring.jackson.use-jackson2-defaults=true` để dùng các mặc định "gần nhất có thể" với những gì Boot đã dùng cho Jackson 2 ([Spring Boot: Jackson](https://docs.spring.io/spring-boot/how-to/spring-mvc.html)). Mapper ứng dụng dùng có thể đã bị cấu hình thêm ở chỗ khác; cách chắc chắn là in giá trị thật (`mapper.isEnabled(...)`), không đoán.
+
+!!! warning "Dễ nhầm"
+    "Nâng Spring Boot lên 4 thì field lạ bắt đầu bị bỏ qua và ngày giờ đổi định dạng." Với mapper Boot tự cấu hình, hai điều đó **đã đúng từ Boot 3**. Thứ đổi thật khi lên Boot 4 là enum theo `toString` và thứ tự property: cả hai **không báo lỗi gì**, ứng dụng chạy nhưng JSON ra khác đi (lab J36, r32). Còn code tự `new ObjectMapper()` thì đổi theo mọi dòng của bảng đầu. Viết test so khớp JSON của các API quan trọng trên cả hai bản trước khi nâng.
+
+<span id="how-cac-annotation-cot-loi"></span>
+<span id="object-bat-bien-record"></span>
+
+## 5. Annotation hay dùng và record
+
+| Annotation | Làm gì |
+|---|---|
+| `@JsonProperty("order_id")` | Tên field trong JSON khác tên trong Java |
+| `@JsonIgnore` | Không ghi, không đọc field này |
+| `@JsonInclude(NON_NULL)` | Không ghi field có giá trị `null` |
+| `@JsonFormat(pattern = ...)` | Định dạng ngày giờ, số |
+| `@JsonCreator` | Chỉ constructor/factory dùng để tạo object khi đọc |
+
+**Record** được hỗ trợ sẵn ở cả hai bản: lab J36 ghi rồi đọc lại `Item[id=7, name=b]` không cần annotation nào. Jackson đọc qua constructor chuẩn của record, nên kiểm tra trong compact constructor chạy khi đọc JSON. Đây là cách tốt để làm DTO bất biến ([Records](../modern/records.md)).
+
+<span id="how-custom-serializer-deserializer"></span>
+
+Khi một kiểu không ánh xạ thẳng được (tiền tệ tự viết, định dạng ngày đặc biệt của đối tác), viết `JsonSerializer`/`JsonDeserializer` riêng (Jackson 3 đổi tên thành `ValueSerializer`/`ValueDeserializer`) và đăng ký qua module. Giữ chúng nhỏ và có test.
+
+## 6. Số: tiền, số lớn, số thực
+
+**Lab J36**:
+
+```text
+float_into_object|j2=Double|j3=Double
+bigdecimal_scale|j2={"amount":1.10}|j3={"amount":1.10}
+big_long|j2={"id":9007199254740993}|j3={"id":9007199254740993}
 ```
 
-### 2. Tree Model – `JsonNode` (khi cấu trúc động/không biết trước)
-```java
-JsonNode root = mapper.readTree(json);
-String name = root.path("user").path("name").asText(null);
-int age = root.path("age").asInt(0);
+- Đọc số thực vào kiểu không rõ (`Map`, `Object`) cho ra `Double`: `0.1` đã thành số nhị phân gần đúng. Với tiền, luôn đọc vào field kiểu `BigDecimal` (hoặc bật `USE_BIG_DECIMAL_FOR_FLOATS`).
+- `BigDecimal("1.10")` được ghi giữ nguyên số chữ số thập phân (`1.10`).
+- Số `long` 9007199254740993 được ghi đúng là số. Nhưng JavaScript lưu mọi số bằng `double`, chỉ chính xác tới 2⁵³ (9007199254740992): trình duyệt đọc số này thành 9007199254740992. ID 64 bit gửi cho frontend nên ghi dạng chuỗi.
 
-if (root instanceof ObjectNode object) {
-    object.put("active", true);                           // chỉ object node mới put được field
-}
+<span id="how-polymorphic-typing-va-rui-ro-bao-mat"></span>
+<span id="default-typing-lo-hong-rce"></span>
+
+## 7. Kiểu đa hình: dùng tên logic, không dùng tên lớp
+
+Khi field có kiểu là interface (`Payment`) và JSON có thể là `Card` hoặc `Bank`, Jackson cần một trường chỉ loại. **Lab J36** với `@JsonTypeInfo(use = Id.NAME, property = "type")` và danh sách `@JsonSubTypes`:
+
+```text
+poly_written|j2={"type":"card","last4":"1111"}|j3={"type":"card","last4":"1111"}
+poly_known|j2=Card[last4:4242]|j3=Card[last4:4242]
+poly_unknown|j2=InvalidTypeIdException|j3=InvalidTypeIdException
 ```
 
-`path()` trả `MissingNode` khi không tìm thấy nên có thể nối nhiều bước mà không ném `NullPointerException`; tham số của `asText(null)`/`asInt(0)` là giá trị mặc định. Ngược lại, `get()` có thể trả Java `null`, vì vậy phải kiểm tra trước khi gọi tiếp. Giá trị mặc định cũng có thể che mất dữ liệu bắt buộc, nên hãy validate DTO/schema thay vì coi `0` hay `null` luôn hợp lệ.
+Tên `"card"` do bạn đặt, và chỉ những tên trong danh sách được chấp nhận: `"wire"` bị từ chối.
 
-### 3. Streaming API – kiểm soát token và dùng ít bộ nhớ (file JSON lớn)
-```java
-try (JsonParser p = mapper.getFactory().createParser(file)) {
-    while (p.nextToken() != null) {
-        if (p.currentToken() == JsonToken.FIELD_NAME && "email".equals(p.currentName())) {
-            JsonToken valueToken = p.nextToken();
-            if (valueToken == JsonToken.VALUE_STRING) {
-                process(p.getText());
-            }
-        }
-    }
-}
+Cách nguy hiểm là để JSON mang **tên lớp Java** (`Id.CLASS`) hoặc bật "default typing" cho mọi kiểu `Object`. Khi đó dữ liệu đầu vào chọn lớp nào được tạo, giống hệt vấn đề của Java serialization ([Serialization §6](serialization.md)). Nhiều lỗ hổng của Jackson 2 đến từ cấu hình này với một lớp "gadget" nằm sẵn trên classpath. Từ 2.10, cấu hình default typing phải kèm một `PolymorphicTypeValidator` liệt kê kiểu được phép, vì cách chặn theo danh sách cấm "has proven insufficient" ([Jackson 2.10 release notes](https://github.com/FasterXML/jackson/wiki/Jackson-Release-2.10)). Quy tắc: dùng `Id.NAME` với danh sách đóng; nếu kiểu cha là sealed interface, danh sách đó trùng với `permits`.
+
+<span id="how-gioi-han-tai-nguyen-khi-oc-json-khong-tin-cay"></span>
+
+## 8. Giới hạn tài nguyên khi đọc JSON không tin cậy
+
+Một request JSON có thể được viết để làm cạn bộ nhớ hoặc CPU: một số dài hàng triệu chữ số (parse `BigDecimal` rất tốn), một chuỗi khổng lồ, hay mảng lồng nhau hàng chục nghìn tầng (tràn stack). Từ 2.15, Jackson có `StreamReadConstraints` với giới hạn mặc định. **Lab J36** đọc các giá trị mặc định và thử vượt chúng:
+
+| Giới hạn | Jackson 2.21.9 | Jackson 3.1.9 |
+|---|---|---|
+| Độ dài một số (chữ số) | 1.000 | 1.000 |
+| Độ dài một chuỗi (ký tự) | 20.000.000 | 100.000.000 |
+| Độ sâu lồng nhau | 1.000 | **500** |
+| Độ dài cả tài liệu | không giới hạn (`-1`) | không giới hạn (`-1`) |
+
+Số 1.001 chữ số và mảng lồng 1.001 tầng bị cả hai bản từ chối (`StreamConstraintsException`). Mảng lồng **501** tầng: Jackson 2 đọc được, Jackson 3 từ chối. Dữ liệu hợp lệ của bạn hiếm khi sâu như vậy, nhưng nếu có (cây danh mục, JSON sinh tự động), nâng cấp sẽ làm nó lỗi.
+
+Không có giới hạn mặc định cho cả tài liệu: hãy giới hạn kích thước body ở tầng web server/gateway.
+
+<span id="compare-jackson-vs-cac-thu-vien-khac"></span>
+<span id="when-chon-cach-xu-ly-nao"></span>
+<span id="trade-offs"></span>
+
+## 9. Chọn cách nào
+
+| Tình huống | Chọn | Vì sao |
+|---|---|---|
+| API REST, DTO biết trước | Data binding với record | Kiểu rõ, ít code |
+| JSON lạ, chỉ cần vài field | `JsonNode` | Không phải viết lớp cho cả cấu trúc |
+| File hoặc response hàng trăm MB | Streaming `JsonParser` | Bộ nhớ không phụ thuộc kích thước |
+| Thư viện nhỏ, không cần Jackson | Gson, JSON-B (Yasson) | Ít phụ thuộc hơn; mặc định và tính năng khác Jackson |
+| Hiệu năng cực cao | Sinh code lúc biên dịch (ví dụ DSL-JSON) | Không dùng reflection lúc chạy |
+
+<span id="real-world-usage"></span>
+
+Ví dụ thực tế:
+
+- **Nâng Spring Boot 3 lên 4:** viết test so khớp JSON vào/ra của các endpoint chính chạy trên cả hai bản; quyết định rõ cho các mặc định đổi ở bảng thứ hai của §4 (enum, thứ tự property, `null` cho kiểu nguyên thủy, token thừa), hoặc bật `spring.jackson.use-jackson2-defaults` trong giai đoạn chuyển; tìm cả những chỗ code tự tạo mapper trần.
+- **Tích hợp với đối tác gửi thêm field mới:** mặc định của Jackson 3 (bỏ qua field lạ) giúp không gãy khi đối tác thêm field; nhưng hãy log hoặc đếm field lạ nếu cần phát hiện thay đổi hợp đồng.
+- **Tiền và ID:** `BigDecimal` cho tiền, chuỗi cho ID 64 bit gửi tới JavaScript.
+
+## 10. Vì sao thiết kế như vậy
+
+| Lựa chọn | Nguồn | Được gì | Mất gì |
+|---|---|---|---|
+| Lưu bộ chuyển đổi theo lớp trong mapper | Kiến trúc databind | Nhanh sau lần đầu | Mapper mới mỗi lần thì chậm 30–60 lần (lab J36) |
+| Jackson 3 bỏ qua field lạ | JSTEP-2 | Không gãy khi bên gửi thêm field | Lỗi gõ sai tên field không bị bắt |
+| Jackson 3 từ chối `null` cho primitive | JSTEP-2 | Không âm thầm biến `null` thành 0 | Client cũ gửi `null` bị lỗi |
+| Jackson 3 ghi ngày giờ dạng ISO | JSTEP-2 | Dễ đọc, đúng chuẩn | Client parse số/mảng cũ bị hỏng |
+| Giới hạn đọc mặc định (2.15+) | `StreamReadConstraints` | Chống JSON được viết để làm cạn tài nguyên | Dữ liệu hợp lệ quá sâu/dài bị từ chối (lab J36) |
+
+## 11. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Cách xác nhận |
+|---|---|---|
+| `UnrecognizedPropertyException` | Jackson 2 với field lạ (mặc định) | Lab J36; `@JsonIgnoreProperties(ignoreUnknown = true)` hoặc cấu hình mapper |
+| Sau khi nâng cấp, field gõ sai không còn bị báo lỗi | Jackson 3 bỏ qua field lạ (với mapper trần; mapper Boot đã bỏ qua từ Boot 3) | Lab J36; bật lại `FAIL_ON_UNKNOWN_PROPERTIES` nếu cần |
+| Sau khi lên Spring Boot 4, enum trong JSON đổi giá trị hoặc thứ tự field đổi | Jackson 3 dùng `toString` cho enum và sắp property theo chữ cái | Lab J36 (r32); `spring.jackson.use-jackson2-defaults` hoặc cấu hình lại hai tính năng |
+| `MismatchedInputException` khi field `int` nhận `null` | Jackson 3, `FAIL_ON_NULL_FOR_PRIMITIVES = true` | Lab J36; dùng `Integer` hoặc sửa client |
+| `InvalidDefinitionException: Java 8 date/time type ... not supported` | Jackson 2 thiếu module `jsr310` | Lab J36; đăng ký `JavaTimeModule` |
+| Frontend đọc sai ngày giờ sau nâng cấp | Mapper trần đổi từ số/mảng sang ISO | Lab J36; so response trước và sau |
+| `StreamConstraintsException` | Số, chuỗi hoặc độ sâu vượt giới hạn | Lab J36; kiểm dữ liệu, chỉ nới giới hạn khi chắc chắn |
+| CPU cao trong `ObjectMapper.<init>` hoặc tạo serializer | Tạo mapper mỗi lần gọi | Lab J36; dùng chung một mapper |
+| Đọc JSON ra `LinkedHashMap` thay vì đối tượng | Truyền `List.class`, mất kiểu generic | `TypeReference<List<Order>>` ([Reflection §2](reflection_annotations.md)) |
+
+## 12. Tự giải thích theo Feynman
+
+1. Kể ba tầng của Jackson và nói tầng nào dùng chung giữa bản 2 và bản 3.
+2. Vì sao tạo `ObjectMapper` mới cho mỗi lần gọi chậm hơn hàng chục lần? Trả lời bằng chữ "bộ chuyển đổi".
+3. Liệt kê ba mặc định đổi giữa Jackson 2 và 3, mỗi cái kèm một hậu quả thực tế.
+4. Vì sao không nên đọc số tiền vào `Map` hay `Object`?
+5. `@JsonTypeInfo(use = Id.NAME)` khác `Id.CLASS` thế nào về an toàn?
+6. **Dự đoán (chưa chạy trong lab):** một client gửi `{"id":1,"name":"a","nmae":"b"}` (gõ sai) tới một API Spring Boot 4 dùng Jackson 3 mặc định, với DTO là record `Item(long id, String name)`. API nhận được gì? Còn với Spring Boot 3 (Jackson 2) và mapper mặc định của thư viện?
+7. **Phát biểu sai:** "Jackson 3 an toàn hơn Jackson 2 ở mọi giới hạn đọc". Sửa lại bằng bảng ở §8.
+8. **Đổi một dữ kiện:** field `qty` trong lab J36 đổi từ `int` sang `Integer`. Kết quả của dòng `{"qty":null}` trên Jackson 3 thay đổi thế nào?
+
+**Sai câu nào thì đọc lại:** câu 1 → §1 · câu 2 → §2, §3 · câu 3 → §4 · câu 4 → §6 · câu 5 → §7 · câu 6 → §4 · câu 7 → §8 · câu 8 → §4.
+
+??? note "Đáp án"
+    1. `jackson-core` (token), `jackson-annotations` (annotation), `jackson-databind` (ánh xạ object). `jackson-annotations` dùng chung, vẫn ở package `com.fasterxml.jackson.annotation`.
+    2. Mapper lưu bộ chuyển đổi dựng bằng reflection cho mỗi lớp. Mapper mới phải dựng lại từ đầu mỗi lần (lab J36: 11,4 so với 0,2 µs với Jackson 2; 18,1 so với 0,6 µs với Jackson 3).
+    3. Field lạ: 2 báo lỗi, 3 bỏ qua (lỗi gõ sai không bị bắt). `null` cho primitive: 2 cho 0, 3 báo lỗi (client cũ gửi `null` bị hỏng). Ngày giờ: 2 với module ghi số/mảng, 3 ghi chuỗi ISO (client parse định dạng cũ bị hỏng). Tất cả đo ở lab J36.
+    4. Số thực vào kiểu không rõ thành `Double` (lab J36), một số nhị phân gần đúng: `0.1` không biểu diễn chính xác được. Đọc vào `BigDecimal` để giữ đúng giá trị.
+    5. `Id.NAME` chỉ chấp nhận các tên trong danh sách bạn khai báo (lab J36: `"wire"` bị từ chối). `Id.CLASS` để JSON mang tên lớp Java, nên dữ liệu đầu vào chọn lớp được tạo, mở đường cho gadget như Java serialization.
+    6. Spring Boot 4 / Jackson 3: field `nmae` bị bỏ qua, API nhận `Item[id=1, name=a]` mà không báo gì. Spring Boot 3: **cũng bỏ qua**, vì mapper Boot tự cấu hình đã tắt `FAIL_ON_UNKNOWN_PROPERTIES`. Chỉ mapper trần của Jackson 2 mới ném `UnrecognizedPropertyException`. (Suy luận từ lab J36, r24 và r32: mapper trần và mapper dựng theo tài liệu Boot 3.5; lab chưa chạy qua Spring MVC.)
+    7. Jackson 3 chặt hơn ở độ sâu lồng nhau (500 so với 1.000) nhưng **lỏng hơn** ở độ dài chuỗi (100 triệu so với 20 triệu ký tự); giới hạn số giống nhau (1.000), và cả hai không giới hạn kích thước tài liệu (lab J36).
+    8. Với `Integer`, `null` là giá trị hợp lệ: Jackson 3 đọc được và `qty = null`, không ném lỗi. `FAIL_ON_NULL_FOR_PRIMITIVES` chỉ áp cho kiểu nguyên thủy. (Suy luận từ tên và mô tả của tính năng trong JSTEP-2; lab chưa chạy biến thể này.)
+
+**Sau khi đối chiếu:** viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (Jackson 2 hay 3, kiểu nguyên thủy hay đối tượng, tên logic hay tên lớp) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.
+
+## 13. Thử trên máy của bạn
+
+Lab đã chạy (lần chạy `t11-lab-2026-12-26-r24`, phần mở rộng ở `r32`):
+
+```bash
+python docs/java/labs/run_lab.py --run --output artifacts/runs/<run-id> --only J36
 ```
 
-> So sánh nhanh: Data binding ưu tiên tiện lợi; Tree ưu tiên cấu trúc động/chỉnh sửa; Streaming ưu tiên kiểm soát và không giữ cả document trong RAM. Hiệu năng thực tế vẫn phải đo theo payload và logic xử lý.
+Project Maven `dataapp/` được build trong image `maven:3.9-eclipse-temurin-21` (JDK 21.0.12.1). `JsonLab` in mỗi dòng theo dạng `j2=...|j3=...`, rồi đo mapper dùng chung và mapper mới trong ba vòng.
 
-> 💡 **Giải thích dễ hiểu — ba mô hình:**
-> Data binding giống nhận **nguyên kiện hàng đã phân loại** thành `User`; Tree giống mở kiện rồi giữ toàn bộ sơ đồ ngăn hộp để sửa linh hoạt; Streaming giống đứng bên băng chuyền, đọc từng món rồi xử lý ngay. Streaming thường dùng ít bộ nhớ nhất vì không cần giữ cả cây/object graph, nhưng code phải tự quản token và trạng thái cẩn thận hơn.
+Tự thử thêm (chưa chạy trong lab): câu 6 qua một controller Spring Boot thật, và câu 8.
 
----
+!!! note "Java 11 khác gì"
+    Jackson 2.x chạy trên Java 8 trở lên, nên dự án Java 11 dùng Jackson 2 với các mặc định ở cột trái của bảng §4. Jackson 3 cần Java 17 ([Jackson 3.0 release notes](https://github.com/FasterXML/jackson/wiki/Jackson-Release-3.0)), Spring Boot 4 cũng vậy: nâng lên Spring Boot 4 nghĩa là đồng thời rời Java 11 và đổi các mặc định JSON. Record (DTO bất biến đọc qua constructor) cần Java 16.
 
-## How – ObjectMapper: cấu hình & thread-safety
+<span id="ghi-chu-chu-e-tiep-theo"></span>
+<span id="tai-lieu-chinh-thuc-e-kiem-tra-theo-majorminor-version"></span>
 
-Với Jackson 2.x, `ObjectMapper` có thể dùng đồng thời giữa nhiều thread nếu toàn bộ cấu hình hoàn tất **trước lần đọc/ghi đầu tiên** và không bị thay đổi trong lúc chạy. Mapper còn giữ cache serializer/deserializer, vì vậy thông thường nên tạo một instance đã cấu hình cho mỗi bộ quy tắc JSON và tái sử dụng qua **dependency injection** *(truyền dependency đã cấu hình từ bên ngoài)*. Không `new ObjectMapper()` trong mỗi request.
+## 14. Học tiếp
 
-Jackson 3 xây mapper theo builder và làm mapper bất biến; chi tiết API khác 2.x. Dù ở major version nào, tránh lấy một mapper đang phục vụ request rồi gọi `registerModule()`, `enable()` hoặc `disable()` động.
-
-> 💡 **Giải thích dễ hiểu — cấu hình rồi mới dùng:**
-> `ObjectMapper` giống **bộ quy chuẩn đóng gói của một kho hàng**. Hãy thống nhất nhãn, đơn vị đo và cách ghi ngày trước khi mở cửa kho. Nếu vừa giao hàng cho nhiều xe vừa thay quy chuẩn, mỗi xe có thể nhận kết quả khác nhau. `ObjectReader`/`ObjectWriter` là những “phiếu hướng dẫn đã chốt” cho từng loại hàng.
-
-```java
-ObjectMapper mapper = JsonMapper.builder()
-    // Serialize: bỏ field null
-    .serializationInclusion(JsonInclude.Include.NON_NULL)
-    // Ngày: ghi dạng ISO-8601 string, KHÔNG ghi timestamp số
-    .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-    // snake_case ↔ camelCase
-    .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
-    .addModule(new JavaTimeModule())            // Java Time support
-    .build();
-
-// Reader/Writer là immutable, reusable và có cấu hình riêng theo type/use case
-ObjectReader reader = mapper.readerFor(User.class);
-ObjectWriter writer = mapper.writerFor(User.class);
-
-// Chỉ nới lỏng ở boundary cần tương thích với response của upstream
-ObjectReader tolerantReader = mapper.readerFor(UpstreamUser.class)
-    .without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-```
-
-### Unknown field: strict hay tolerant?
-
-- **Strict** *(nghiêm ngặt)*: giữ `FAIL_ON_UNKNOWN_PROPERTIES` để phát hiện client gõ sai field hoặc contract bị lệch. Thường phù hợp với command/request nội bộ cần kiểm soát chặt.
-- **Tolerant reader** *(bộ đọc dung sai)*: bỏ qua field lạ khi đọc response từ dịch vụ bên ngoài có thể bổ sung field theo thời gian. Nên giới hạn ở DTO/boundary cụ thể thay vì tắt toàn cục không suy nghĩ.
-
-> 💡 **Giải thích dễ hiểu — field lạ:**
-> Chế độ strict giống **nhân viên nhập kho đối chiếu đủ từng dòng trên hóa đơn**: thấy món không có trong hợp đồng thì dừng lại. Chế độ tolerant giống kho nhận hàng từ đối tác lâu dài: món mới chưa dùng thì tạm bỏ qua để chuyến hàng cũ vẫn chạy. Một chính sách áp cho mọi cửa kho sẽ hoặc quá cứng, hoặc che mất lỗi chính tả nguy hiểm.
-
----
-
-## How – Các annotation cốt lõi
-
-```java
-public class User {
-    @JsonProperty("user_name")            // đổi tên field trong JSON
-    private String name;
-
-    @JsonIgnore                            // không serialize/deserialize field này
-    private String password;
-
-    @JsonFormat(pattern = "yyyy-MM-dd")    // định dạng ngày
-    private LocalDate birthday;
-
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)  // bỏ nếu rỗng
-    private List<String> roles;
-
-    @JsonAlias({"email", "e_mail"})        // chấp nhận nhiều tên khi đọc
-    private String emailAddress;
-
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) // nhận khi đọc, không ghi ra JSON
-    private String secret;
-}
-
-@JsonIgnoreProperties(ignoreUnknown = true)   // cấp class: bỏ qua field lạ
-public class ApiResponse { ... }
-```
-
-| Annotation | Mục đích |
-|-----------|---------|
-| `@JsonProperty` | Đổi tên / quyền truy cập (READ_ONLY/WRITE_ONLY) |
-| `@JsonIgnore` / `@JsonIgnoreProperties` | Loại field |
-| `@JsonInclude` | Điều kiện include (NON_NULL/NON_EMPTY/NON_DEFAULT) |
-| `@JsonCreator` + `@JsonProperty` | Chỉ rõ constructor/factory và tên tham số cho object bất biến thông thường |
-| `@JsonValue` | Serialize cả object bằng 1 method (vd enum) |
-| `@JsonFormat` | Định dạng ngày/số/enum |
-| `@JsonNaming` | Naming strategy cấp class |
-| `@JsonManagedReference`/`@JsonBackReference` | Biểu diễn quan hệ cha–con hai chiều và không serialize chiều back-reference |
-
-### Object bất biến / Record
-```java
-public record CreateUserRequest(
-    @JsonProperty("user_name") String userName,
-    String email
-) {}  // Jackson 2.12+ có hỗ trợ trực tiếp canonical constructor của record
-```
-
-Jackson 2.12+ có hỗ trợ record trực tiếp và dùng **canonical constructor** *(constructor nhận đủ record component theo đúng thứ tự)*; record đơn giản không cần `ParameterNamesModule` chỉ để nhận ra tên component. `@JsonProperty` vẫn hữu ích khi tên JSON khác tên component. Với class bất biến không phải record, `@JsonCreator` và `@JsonProperty` hoặc module/metadata tên tham số có thể vẫn cần tùy thiết kế và version.
-
-`@JsonManagedReference`/`@JsonBackReference` phù hợp một số quan hệ cha–con, nhưng không phải giải pháp tổng quát cho mọi object graph. Với API, DTO phẳng thường rõ contract hơn; nếu cần giữ identity trong graph, cân nhắc `@JsonIdentityInfo` sau khi đánh giá định dạng JSON tạo ra.
-
-> 💡 **Giải thích dễ hiểu — record và vòng tham chiếu:**
-> Record giống **mẫu đơn có sẵn danh sách ô bắt buộc**, nên Jackson biết phải đưa từng giá trị vào canonical constructor nào. Quan hệ hai chiều lại giống hai tấm danh thiếp cùng chỉ vào nhau: nếu cứ chụp tiếp danh thiếp được trỏ tới, việc serialize không bao giờ dừng. Back-reference bảo Jackson “chiều quay về này chỉ là liên kết, đừng chụp lại”.
-
----
-
-## How – Custom Serializer / Deserializer
-
-Khi cần kiểm soát hoàn toàn cách map một type:
-```java
-public class MoneySerializer extends StdSerializer<Money> {
-    public MoneySerializer() { super(Money.class); }
-    @Override public void serialize(Money m, JsonGenerator gen, SerializerProvider sp) throws IOException {
-        gen.writeString(m.amount() + " " + m.currency());   // "100 USD"
-    }
-}
-public class MoneyDeserializer extends StdDeserializer<Money> {
-    public MoneyDeserializer() { super(Money.class); }
-    @Override public Money deserialize(JsonParser p, DeserializationContext ctx) throws IOException {
-        if (!p.hasToken(JsonToken.VALUE_STRING)) {
-            throw JsonMappingException.from(p, "Money phải là chuỗi '<amount> <currency>'");
-        }
-
-        String raw = p.getText().trim();
-        String[] parts = raw.split("\\s+", 2);
-        if (parts.length != 2 || !parts[1].matches("[A-Z]{3}")) {
-            throw JsonMappingException.from(p, "Money không đúng định dạng '<amount> <ISO currency>'");
-        }
-
-        try {
-            return new Money(Long.parseLong(parts[0]), parts[1]);
-        } catch (NumberFormatException ex) {
-            throw JsonMappingException.from(p, "Money amount không phải số nguyên hợp lệ", ex);
-        }
-    }
-}
-// Đăng ký module trước khi mapper được dùng
-SimpleModule m = new SimpleModule();
-m.addSerializer(Money.class, new MoneySerializer());
-m.addDeserializer(Money.class, new MoneyDeserializer());
-ObjectMapper moneyMapper = JsonMapper.builder().addModule(m).build();
-```
-
-Ví dụ trên giả định `amount` là số nguyên theo domain (chẳng hạn minor unit); hệ thống dùng số thập phân phải chọn `BigDecimal`, scale và rounding rule rõ ràng. Deserializer cần kiểm tra token, shape, độ dài, miền giá trị và currency hợp lệ; parse được cú pháp chưa có nghĩa dữ liệu hợp lệ về nghiệp vụ.
-
-> 💡 **Giải thích dễ hiểu — custom deserializer:**
-> Custom deserializer giống **nhân viên hải quan tự viết quy trình nhập một loại hàng đặc biệt**. Nếu chỉ tách chuỗi rồi tin ngay, kiện hàng sai nhãn hoặc quá khổ sẽ lọt vào kho. Cần kiểm tra cả hình thức (`"100 USD"`) lẫn quy tắc nghiệp vụ (currency được hỗ trợ, amount trong giới hạn).
-
----
-
-## How – Polymorphic Typing (và rủi ro bảo mật)
-
-Khi thuộc tính khai báo bằng interface/abstract class nhưng JSON phải tạo đúng subtype, Jackson cần **type metadata** *(thông tin nhận diện kiểu cụ thể)*:
-```java
-@JsonTypeInfo(
-    use = JsonTypeInfo.Id.NAME,
-    include = JsonTypeInfo.As.PROPERTY,
-    property = "type"
-)
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = Dog.class, name = "dog"),
-    @JsonSubTypes.Type(value = Cat.class, name = "cat")
-})
-public sealed interface Animal permits Dog, Cat {}
-// JSON: {"type":"dog","name":"Rex"}
-```
-`Id.NAME` dùng logical name như `dog`, không nhận trực tiếp tên class Java từ payload. `@JsonSubTypes` tạo **allowlist** *(danh sách subtype được phép)* tường minh; sealed hierarchy giúp compiler giới hạn subtype trong code nhưng không tự thay thế cấu hình type id của Jackson ở mọi version.
-
-Cách này giảm mạnh rủi ro class injection so với `Id.CLASS`/default typing, nhưng không tạo bảo đảm an toàn tuyệt đối. Vẫn phải validate field của subtype, giữ subtype không có side effect nguy hiểm khi khởi tạo và giới hạn tài nguyên parser.
-
-> 💡 **Giải thích dễ hiểu — type id:**
-> Interface `Animal` giống nhãn chung **“động vật” trên thùng vận chuyển**; chỉ nhãn đó chưa cho kho biết phải chuẩn bị chuồng chó hay mèo. Field `type: "dog"` là mã hàng ngắn, còn allowlist là bảng tra chỉ chấp nhận các mã kho đã đăng ký. Cho người gửi ghi thẳng tên class giống cho họ tự điền địa chỉ bất kỳ trong toàn bộ nhà kho.
-
-### ⚠️ Default Typing – lỗ hổng RCE
-```java
-// ❌ Jackson 2.x: validator này cho phép quá rộng; không dùng với dữ liệu không tin cậy
-mapper.activateDefaultTyping(
-    LaissezFaireSubTypeValidator.instance,
-    ObjectMapper.DefaultTyping.NON_FINAL
-);
-```
-
-Rủi ro **RCE (Remote Code Execution)** *(thực thi mã từ xa)* không xuất hiện chỉ vì gọi `readValue()`. Kịch bản nguy hiểm thường cần đồng thời: dữ liệu do attacker kiểm soát, type id dựa trên tên class, validator/cấu hình cho phép quá rộng, và một **gadget class** *(class có chuỗi hành vi bị lợi dụng khi khởi tạo/gán thuộc tính)* phù hợp trên classpath. API `enableDefaultTyping()` cũ đã bị deprecate trong Jackson 2.x và không nên dùng làm mẫu mới.
-
-Phòng thủ theo nhiều lớp:
-
-- Không bật default typing cho payload không tin cậy; tránh `Id.CLASS`/`Id.MINIMAL_CLASS` ở public API.
-- Ưu tiên `Id.NAME` với tập subtype nhỏ, base type cụ thể và type id ổn định theo contract.
-- Nếu use case nội bộ thực sự cần default typing, dùng `PolymorphicTypeValidator` chỉ cho phép type/package tối thiểu cần thiết; không dùng validator laissez-faire.
-- Cập nhật đồng bộ các Jackson component, validate dữ liệu sau binding và giới hạn kích thước/độ sâu đầu vào. Liên hệ [serialization.md](serialization.md).
-
-> 💡 **Giải thích dễ hiểu — default typing:**
-> Default typing rộng giống trao cho người gửi **chìa khóa chọn bất kỳ phòng nào theo tên đầy đủ**. Chỉ khi kho có một căn phòng nguy hiểm và hệ thống thực sự mở theo nhãn giả thì sự cố mới xảy ra, nhưng hậu quả có thể rất lớn. Allowlist hẹp giống quầy lễ tân chỉ phát vé cho vài phòng đã duyệt.
-
-## How – Giới hạn tài nguyên khi đọc JSON không tin cậy
-
-Với Jackson 2.15+ trong dòng 2.x, `StreamReadConstraints` cho phép đặt giới hạn phù hợp với contract thay vì dựa hoàn toàn vào default thay đổi theo version:
-
-```java
-StreamReadConstraints limits = StreamReadConstraints.builder()
-    .maxNestingDepth(100)
-    .maxStringLength(1_000_000)
-    .maxNumberLength(1_000)
-    .build();
-
-JsonFactory factory = JsonFactory.builder()
-    .streamReadConstraints(limits)
-    .build();
-
-ObjectMapper boundedMapper = JsonMapper.builder(factory)
-    .addModule(new JavaTimeModule())
-    .build();
-```
-
-Các con số trên chỉ minh họa; phải chọn từ kích thước payload hợp lệ của hệ thống. Parser limits cần đi cùng giới hạn HTTP/message size, timeout, authentication/authorization và validation nghiệp vụ. Chúng giúp giảm **DoS (Denial of Service)** *(từ chối dịch vụ do làm cạn CPU/bộ nhớ)* từ chuỗi cực dài, số khổng lồ hoặc JSON lồng quá sâu, nhưng không thay thế các lớp bảo vệ khác.
-
----
-
-## How – Java Time & Optional (bẫy thường gặp)
-
-```java
-// Jackson 2.x: đăng ký module trước khi build/use mapper
-ObjectMapper javaTypesMapper = JsonMapper.builder()
-    .addModule(new JavaTimeModule()) // Instant, LocalDate, OffsetDateTime...
-    .addModule(new Jdk8Module())     // Optional và các JDK 8 types liên quan
-    .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-    .build();
-```
-
-Trong Jackson 2.x, thiếu module tương ứng có thể khiến Java Time/`Optional` bị từ chối hoặc biểu diễn ngoài mong đợi. Jackson 3 tích hợp một số hỗ trợ JDK trước đây nằm ở module riêng, nên hãy theo migration guide của major version đang dùng.
-
-Spring Boot thường auto-configure các Jackson module được hỗ trợ khi chúng có trên classpath. Nên tùy chỉnh mapper do framework quản lý qua `spring.jackson.*` hoặc cơ chế customizer phù hợp với phiên bản, thay vì tạo mapper thứ hai làm REST API dùng cấu hình khác. `Optional` thích hợp cho return type nhưng trong DTO field có thể làm mờ khác biệt giữa field bị thiếu và field có giá trị `null`; hãy định nghĩa contract rõ ràng. Liên hệ [datetime.md](datetime.md), [spring_boot.md](../spring/spring_boot.md).
-
----
-
-## Compare – Jackson vs các thư viện khác
-
-| | Jackson | Gson | JSON-B (Yasson) | org.json |
-|--|---------|------|------------------|----------|
-| Nhà phát triển | FasterXML | Google | Jakarta EE chuẩn | – |
-| Hiệu năng | Có data binding/tree/streaming; cần benchmark theo workload | Có object mapping và `JsonReader`/`JsonWriter` streaming | Phụ thuộc implementation/provider | Chủ yếu tree API; giữ cấu trúc trong bộ nhớ |
-| Tính năng | Rất phong phú | Vừa đủ, đơn giản | Chuẩn hóa | Cơ bản |
-| Tích hợp Spring | Thường được auto-configure khi có trên classpath | Cần chọn converter/cấu hình | Cần chọn provider/converter | Không phải lựa chọn tích hợp chính |
-| Streaming API | `JsonParser`/`JsonGenerator` | `JsonReader`/`JsonWriter` | JSON-B tập trung binding; dùng JSON-P cho streaming | Không có streaming API tương đương |
-| Hệ sinh thái module | Lớn (XML/YAML/CSV/...) | Nhỏ | Nhỏ | – |
-
-> Không có thư viện “nhanh nhất” cho mọi payload. Kết quả phụ thuộc kích thước dữ liệu, allocation, adapter/module, chế độ streaming/data binding và JVM; hãy benchmark với dữ liệu thật. Trong Spring, ưu tiên converter mà framework đang quản lý nếu không có yêu cầu khác. Với Jakarta, JSON-B cung cấp API chuẩn nhưng hành vi/hiệu năng còn phụ thuộc provider.
-
----
-
-## When – Chọn cách xử lý nào?
-
-| Tình huống | Cách dùng |
-|-----------|----------|
-| REST API thông thường (POJO/DTO) | Data binding + annotation |
-| Cấu trúc JSON động, không có schema | Tree model `JsonNode` |
-| File JSON GB-scale, ETL | Streaming `JsonParser` |
-| Object bất biến/record | Record support; class thường dùng `@JsonCreator`/`@JsonProperty` khi cần |
-| Type đặc biệt (Money, custom) | Custom (de)serializer + module |
-| Đa hình | `@JsonTypeInfo(Id.NAME)` + allowlist |
-
----
-
-## Trade-offs
-
-- (+) Nhiều mô hình xử lý, hệ annotation/module phong phú, tích hợp tốt với nhiều framework và không buộc payload mang object graph Java như native serialization.
-- (−) Nhiều tùy chọn làm contract khó đoán nếu mỗi service cấu hình khác nhau; polymorphic typing rộng là bề mặt tấn công đáng chú ý.
-- (−) Data binding thường dùng introspection/reflection và cache metadata; nên tái sử dụng mapper. Với GraalVM Native, framework hoặc ứng dụng có thể cần reflection metadata/hints phù hợp (xem [graalvm_native.md](../modern/graalvm_native.md)).
-- (−) Đa hình + generic + lazy (Hibernate proxy) dễ phát sinh lỗi serialize (LazyInitializationException, vòng lặp) → dùng DTO thay vì serialize Entity trực tiếp.
-
----
-
-## Real-world Usage
-
-```java
-// Spring: dùng bean ObjectMapper có sẵn, KHÔNG tự new
-@Service
-class UserService {
-    private final ObjectMapper mapper;          // inject bean cấu hình sẵn
-    UserService(ObjectMapper mapper) { this.mapper = mapper; }
-}
-
-// Request DTO: giữ unknown-field policy nghiêm ngặt, không serialize password
-public record CreateUserRequest(
-    @JsonProperty("user_name") String userName,
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String password
-) {}
-
-// DTO đọc response của đối tác: chủ động dung sai khi đối tác thêm field
-@JsonIgnoreProperties(ignoreUnknown = true)
-public record PartnerUserResponse(String id, String displayName) {}
-```
-- Anti-pattern: serialize trực tiếp JPA Entity ra API → lộ field, lazy-loading lỗi, vòng lặp quan hệ. **Best practice:** map sang DTO. Liên hệ [jpa_hibernate.md](../data/jpa_hibernate.md), [antipatterns.md](../patterns/antipatterns.md).
-- `WRITE_ONLY` chỉ ngăn Jackson ghi property đó ra JSON; nó không che dữ liệu khỏi `toString()`, debugger, log, metrics hoặc exception message. Không log toàn bộ request chứa credential và không tái sử dụng request DTO làm response DTO.
-- Kafka/messaging dùng Jackson serializer cho JSON payload. Liên hệ [messaging.md](messaging.md).
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Liên quan: [serialization.md](serialization.md) (so sánh JSON với Java native serialization; rủi ro type metadata), [records.md](../modern/records.md) (record + Jackson), [sealed_classes.md](../modern/sealed_classes.md) (polymorphic typing), [spring_boot.md](../spring/spring_boot.md) (auto-config Jackson), [datetime.md](datetime.md) (JavaTimeModule), [graalvm_native.md](../modern/graalvm_native.md) (reflection hints).
->
-> Keyword cho topic kế: **Bean Validation** – `@Valid`/`@Validated`, `@NotNull`/`@Size`, custom `ConstraintValidator`, validation groups.
-
-### Tài liệu chính thức để kiểm tra theo major/minor version
-
-- [FasterXML Jackson Databind](https://github.com/FasterXML/jackson-databind)
-- [Jackson 3 migration guide](https://github.com/FasterXML/jackson/blob/main/jackson3/MIGRATING_TO_JACKSON_3.md)
-- [Jackson polymorphic type handling](https://github.com/FasterXML/jackson-docs/wiki/JacksonPolymorphicDeserialization)
-- [Jackson polymorphic deserialization CVE criteria](https://github.com/FasterXML/jackson/wiki/Jackson-Polymorphic-Deserialization-CVE-Criteria)
-- [Jackson 2.15 processing limits](https://github.com/FasterXML/jackson/wiki/Jackson-Release-2.15)
-
-*Cập nhật lần cuối: 2026-07-22*
+- [Bean Validation](bean_validation.md): kiểm dữ liệu sau khi Jackson đã đọc xong.
+- [Serialization](serialization.md): vì sao kiểu đa hình theo tên lớp nguy hiểm.
+- [Reflection](reflection_annotations.md): type token và chi phí của reflection.
+- Tài liệu chính thức theo phiên bản: [jackson-docs](https://github.com/FasterXML/jackson-docs).

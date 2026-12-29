@@ -1,0 +1,29 @@
+{
+  "review": "T02 r2 recheck 1",
+  "date": "2026-12-25",
+  "verdict": "changes_requested",
+  "hash_check": "25/25 match recheck1_manifest",
+  "blocking": [
+    {
+      "id": "N1",
+      "severity": "P2",
+      "what": "Bundled interactive/sqlserver/docs/roadmap.html stale: roadmap.md saved after the build and after the gates; unittest gave 70 run, 1 failure (test_bundled_docs_match_a_fresh_build). The author's 'unittest 70 OK' did not hold for the hashed state."
+    }
+  ],
+  "fixed_verified": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7 (with two P3 gaps)",
+    "all P3 items"
+  ],
+  "p3": [
+    "c8 step 6 drawing still labels @Nationalized without 'inferred'",
+    "F7 gaps: need src not scanned; 'Bước N' not checked against step count",
+    "backlog T02 cell: 4 VLF without small-log condition; says course awaits review"
+  ],
+  "statement": "After rebuild and green unit tests, accepted_docs without further content review; runtime_pending unchanged incl. real Hibernate."
+}

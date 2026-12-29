@@ -1,0 +1,424 @@
+{
+ "environment": {
+  "date": "2026-12-29T03:08:41+00:00",
+  "docker": "27.5.1",
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=4",
+   "--memory=4g"
+  ]
+ },
+ "experiments": {
+  "B18": {
+   "cases": {
+    "cases": {
+     "defaults": {
+      "case": "defaults",
+      "actuator_links": "health,health-path,self",
+      "health_status": 200,
+      "health_body": "{\"groups\":[\"liveness\",\"readiness\"],\"status\":\"UP\"}",
+      "liveness": 200,
+      "env": 404,
+      "metrics": 404,
+      "prometheus": 404
+     },
+     "health_up": {
+      "case": "health_up",
+      "health_status": 200,
+      "components": "db,diskSpace,livenessState,readinessState,paymentHealth,ping,ssl",
+      "liveness": "200:UP",
+      "readiness": "200:UP"
+     },
+     "payment_down": {
+      "case": "payment_down",
+      "health": "503:DOWN",
+      "liveness": "200:UP",
+      "readiness": "200:UP",
+      "details_shown": "false"
+     },
+     "readiness_includes_payment": {
+      "case": "readiness_includes_payment",
+      "liveness": "200:UP",
+      "readiness": "503:DOWN"
+     },
+     "env": {
+      "case": "env",
+      "status": 200,
+      "password_visible": "false",
+      "password_masked": "true",
+      "plain_value_visible": "false",
+      "plain_value_masked": "true"
+     }
+    },
+    "metrics": {
+     "false": {
+      "histogram": "false",
+      "orders_count_series": 1,
+      "orders_series_use_template": "true",
+      "orders_bucket_lines": 0,
+      "viewed_series": 1000,
+      "prometheus_bytes": 53115
+     },
+     "true": {
+      "histogram": "true",
+      "orders_count_series": 1,
+      "orders_series_use_template": "true",
+      "orders_bucket_lines": 69,
+      "viewed_series": 0,
+      "prometheus_bytes": 25500
+     }
+    }
+   },
+   "checks": {
+    "only_health_exposed_by_default": true,
+    "probes_on_by_default_outside_kubernetes": true,
+    "default_health_has_no_details": true,
+    "boot_adds_db_disk_ping_ssl_checks": true,
+    "failing_check_makes_health_503": true,
+    "liveness_and_readiness_ignore_other_checks": true,
+    "readiness_group_can_include_a_check": true,
+    "env_masks_every_value": true,
+    "uri_tag_is_the_template": true,
+    "no_histogram_buckets_by_default": true,
+    "id_tag_creates_one_series_per_id": true
+   },
+   "claim": "only health is exposed; probes ignore other checks; every env value is masked; tags decide series",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "micrometer-core-1.18.1.jar",
+     "micrometer-registry-prometheus-1.18.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-boot-actuator-4.2.1.jar",
+     "spring-boot-health-4.2.1.jar",
+     "tomcat-embed-core-11.0.30.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/prodapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@PJAVA; java -version 2>&1 | head -1; echo @@PBOOT; ls target/dependency | grep -E '^(spring-boot|spring-boot-actuator|spring-boot-health|micrometer-core|micrometer-registry-prometheus|tomcat-embed-core)-[0-9]' ; echo @@B18; java -cp \"$CP\" lab.b18.ActuatorLab 2>&1 | grep -E '^B18 ' | cut -c1-600; echo @@B19; java -cp \"$CP\" lab.b19.GracefulLab 2>&1 | grep -E '^B19 ' | cut -c1-900; echo @@B20; J=/tmp/app/target/prodapp-1.jar; echo \"B20 jar bytes=$(stat -c %s $J)\"; echo \"B20 layers names=$(java -Djarmode=tools -jar $J list-layers | tr '\\n' ',' | sed 's/,$//')\"; java -Djarmode=tools -jar $J extract --layers --launcher --destination /tmp/layers >/dev/null 2>&1; for d in /tmp/layers/*; do echo \"B20 layer name=$(basename $d) kb=$(du -sk $d | cut -f1)\"; done; java -Djarmode=tools -jar $J extract --destination /tmp/ex >/dev/null 2>&1; st(){ s=$(date +%s%N); java $2 -Dspring.context.exit=onRefresh -jar $1 --server.port=0 >/tmp/st.log 2>&1; c=$?; e=$(date +%s%N); echo \"wall_ms=$(( (e - s) / 1000000 )) exit=$c context_ready=$(grep -c 'initialization completed' /tmp/st.log) archive_unusable=$(grep -c 'Unable to use shared archive' /tmp/st.log)\"; }; sh_count(){ java $2 -Xlog:class+load:file=/tmp/cl.txt -Dspring.context.exit=onRefresh -jar $1 --server.port=0 >/dev/null 2>&1; echo \"loaded=$(grep -c 'source:' /tmp/cl.txt) shared=$(grep -c 'shared objects file' /tmp/cl.txt)\"; }; for i in 1 2 3 4 5; do echo \"B20 startup mode=fat_jar run=$i $(st $J)\"; done; cd /tmp/ex; for i in 1 2 3 4 5; do echo \"B20 startup mode=extracted run=$i $(st prodapp-1.jar)\"; done; java -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar prodapp-1.jar --server.port=0 >/dev/null 2>&1; echo \"B20 cds archive_bytes=$(stat -c %s app.jsa)\"; for i in 1 2 3 4 5; do echo \"B20 startup mode=extracted_cds run=$i $(st prodapp-1.jar -XX:SharedArchiveFile=app.jsa)\"; done; echo \"B20 classes mode=extracted $(sh_count prodapp-1.jar)\"; echo \"B20 classes mode=extracted_cds $(sh_count prodapp-1.jar -XX:SharedArchiveFile=app.jsa)\"; cd /tmp/app; echo \"B20 startup mode=fat_jar_with_archive run=1 $(st $J -XX:SharedArchiveFile=/tmp/ex/app.jsa)\"; echo \"B20 classes mode=fat_jar_with_archive $(sh_count $J -XX:SharedArchiveFile=/tmp/ex/app.jsa)\""
+   }
+  },
+  "B19": {
+   "cases": {
+    "modes": {
+     "graceful_default": {
+      "mode": "graceful_default",
+      "inflight_request": "200:done",
+      "close_ms": 1814,
+      "new_request_during_shutdown": "ConnectException(null)",
+      "new_request_ms": 2,
+      "readiness": "ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms"
+     },
+     "immediate": {
+      "mode": "immediate",
+      "inflight_request": "IOException(HTTP/1.1_header_parser_received_no_bytes)",
+      "close_ms": 24,
+      "new_request_during_shutdown": "ConnectException(null)",
+      "new_request_ms": 1,
+      "readiness": "ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms"
+     },
+     "graceful_phase_1s": {
+      "mode": "graceful_phase_1s",
+      "inflight_request": "ConnectException(null)",
+      "close_ms": 1008,
+      "new_request_during_shutdown": "ConnectException(null)",
+      "new_request_ms": 1,
+      "readiness": "ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms"
+     }
+    }
+   },
+   "checks": {
+    "graceful_completes_inflight_request": true,
+    "new_requests_refused_during_shutdown": true,
+    "immediate_cuts_inflight_request": true,
+    "phase_timeout_cuts_inflight_request": true,
+    "readiness_refusing_traffic_at_close": true
+   },
+   "claim": "graceful shutdown (default) lets in-flight requests finish within the shutdown phase",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "micrometer-core-1.18.1.jar",
+     "micrometer-registry-prometheus-1.18.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-boot-actuator-4.2.1.jar",
+     "spring-boot-health-4.2.1.jar",
+     "tomcat-embed-core-11.0.30.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/prodapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@PJAVA; java -version 2>&1 | head -1; echo @@PBOOT; ls target/dependency | grep -E '^(spring-boot|spring-boot-actuator|spring-boot-health|micrometer-core|micrometer-registry-prometheus|tomcat-embed-core)-[0-9]' ; echo @@B18; java -cp \"$CP\" lab.b18.ActuatorLab 2>&1 | grep -E '^B18 ' | cut -c1-600; echo @@B19; java -cp \"$CP\" lab.b19.GracefulLab 2>&1 | grep -E '^B19 ' | cut -c1-900; echo @@B20; J=/tmp/app/target/prodapp-1.jar; echo \"B20 jar bytes=$(stat -c %s $J)\"; echo \"B20 layers names=$(java -Djarmode=tools -jar $J list-layers | tr '\\n' ',' | sed 's/,$//')\"; java -Djarmode=tools -jar $J extract --layers --launcher --destination /tmp/layers >/dev/null 2>&1; for d in /tmp/layers/*; do echo \"B20 layer name=$(basename $d) kb=$(du -sk $d | cut -f1)\"; done; java -Djarmode=tools -jar $J extract --destination /tmp/ex >/dev/null 2>&1; st(){ s=$(date +%s%N); java $2 -Dspring.context.exit=onRefresh -jar $1 --server.port=0 >/tmp/st.log 2>&1; c=$?; e=$(date +%s%N); echo \"wall_ms=$(( (e - s) / 1000000 )) exit=$c context_ready=$(grep -c 'initialization completed' /tmp/st.log) archive_unusable=$(grep -c 'Unable to use shared archive' /tmp/st.log)\"; }; sh_count(){ java $2 -Xlog:class+load:file=/tmp/cl.txt -Dspring.context.exit=onRefresh -jar $1 --server.port=0 >/dev/null 2>&1; echo \"loaded=$(grep -c 'source:' /tmp/cl.txt) shared=$(grep -c 'shared objects file' /tmp/cl.txt)\"; }; for i in 1 2 3 4 5; do echo \"B20 startup mode=fat_jar run=$i $(st $J)\"; done; cd /tmp/ex; for i in 1 2 3 4 5; do echo \"B20 startup mode=extracted run=$i $(st prodapp-1.jar)\"; done; java -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar prodapp-1.jar --server.port=0 >/dev/null 2>&1; echo \"B20 cds archive_bytes=$(stat -c %s app.jsa)\"; for i in 1 2 3 4 5; do echo \"B20 startup mode=extracted_cds run=$i $(st prodapp-1.jar -XX:SharedArchiveFile=app.jsa)\"; done; echo \"B20 classes mode=extracted $(sh_count prodapp-1.jar)\"; echo \"B20 classes mode=extracted_cds $(sh_count prodapp-1.jar -XX:SharedArchiveFile=app.jsa)\"; cd /tmp/app; echo \"B20 startup mode=fat_jar_with_archive run=1 $(st $J -XX:SharedArchiveFile=/tmp/ex/app.jsa)\"; echo \"B20 classes mode=fat_jar_with_archive $(sh_count $J -XX:SharedArchiveFile=/tmp/ex/app.jsa)\""
+   }
+  },
+  "B20": {
+   "cases": {
+    "jar_bytes": 57729028,
+    "layer_names": "dependencies,spring-boot-loader,snapshot-dependencies,application",
+    "layers_kb": {
+     "application": 136,
+     "dependencies": 56292,
+     "snapshot-dependencies": 4,
+     "spring-boot-loader": 700
+    },
+    "startup": {
+     "fat_jar": [
+      {
+       "mode": "fat_jar",
+       "run": 1,
+       "wall_ms": 1859,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "fat_jar",
+       "run": 2,
+       "wall_ms": 1751,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "fat_jar",
+       "run": 3,
+       "wall_ms": 2035,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "fat_jar",
+       "run": 4,
+       "wall_ms": 1914,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "fat_jar",
+       "run": 5,
+       "wall_ms": 1839,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      }
+     ],
+     "extracted": [
+      {
+       "mode": "extracted",
+       "run": 1,
+       "wall_ms": 1771,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "extracted",
+       "run": 2,
+       "wall_ms": 1722,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "extracted",
+       "run": 3,
+       "wall_ms": 1767,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "extracted",
+       "run": 4,
+       "wall_ms": 1711,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "extracted",
+       "run": 5,
+       "wall_ms": 1436,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      }
+     ],
+     "extracted_cds": [
+      {
+       "mode": "extracted_cds",
+       "run": 1,
+       "wall_ms": 999,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "extracted_cds",
+       "run": 2,
+       "wall_ms": 1067,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "extracted_cds",
+       "run": 3,
+       "wall_ms": 1135,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "extracted_cds",
+       "run": 4,
+       "wall_ms": 1022,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      },
+      {
+       "mode": "extracted_cds",
+       "run": 5,
+       "wall_ms": 967,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 0
+      }
+     ],
+     "fat_jar_with_archive": [
+      {
+       "mode": "fat_jar_with_archive",
+       "run": 1,
+       "wall_ms": 1972,
+       "exit": 0,
+       "context_ready": 1,
+       "archive_unusable": 1
+      }
+     ]
+    },
+    "median_wall_ms": {
+     "fat_jar": 1859,
+     "extracted": 1722,
+     "extracted_cds": 1022,
+     "fat_jar_with_archive": 1972
+    },
+    "archive_bytes": 75923456,
+    "classes": {
+     "extracted": {
+      "mode": "extracted",
+      "loaded": 12948,
+      "shared": 1279
+     },
+     "extracted_cds": {
+      "mode": "extracted_cds",
+      "loaded": 12770,
+      "shared": 12234
+     },
+     "fat_jar_with_archive": {
+      "mode": "fat_jar_with_archive",
+      "loaded": 13097,
+      "shared": 1282
+     }
+    }
+   },
+   "checks": {
+    "four_layers_in_order": true,
+    "application_layer_is_tiny": true,
+    "all_startups_reached_ready_context": true,
+    "cds_loads_most_classes_from_archive": true,
+    "cds_starts_faster_than_extracted": true,
+    "archive_unusable_with_fat_jar": true
+   },
+   "claim": "the application layer is tiny; a CDS archive cuts startup only for the extracted jar",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "micrometer-core-1.18.1.jar",
+     "micrometer-registry-prometheus-1.18.1.jar",
+     "spring-boot-4.2.1.jar",
+     "spring-boot-actuator-4.2.1.jar",
+     "spring-boot-health-4.2.1.jar",
+     "tomcat-embed-core-11.0.30.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/prodapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@PJAVA; java -version 2>&1 | head -1; echo @@PBOOT; ls target/dependency | grep -E '^(spring-boot|spring-boot-actuator|spring-boot-health|micrometer-core|micrometer-registry-prometheus|tomcat-embed-core)-[0-9]' ; echo @@B18; java -cp \"$CP\" lab.b18.ActuatorLab 2>&1 | grep -E '^B18 ' | cut -c1-600; echo @@B19; java -cp \"$CP\" lab.b19.GracefulLab 2>&1 | grep -E '^B19 ' | cut -c1-900; echo @@B20; J=/tmp/app/target/prodapp-1.jar; echo \"B20 jar bytes=$(stat -c %s $J)\"; echo \"B20 layers names=$(java -Djarmode=tools -jar $J list-layers | tr '\\n' ',' | sed 's/,$//')\"; java -Djarmode=tools -jar $J extract --layers --launcher --destination /tmp/layers >/dev/null 2>&1; for d in /tmp/layers/*; do echo \"B20 layer name=$(basename $d) kb=$(du -sk $d | cut -f1)\"; done; java -Djarmode=tools -jar $J extract --destination /tmp/ex >/dev/null 2>&1; st(){ s=$(date +%s%N); java $2 -Dspring.context.exit=onRefresh -jar $1 --server.port=0 >/tmp/st.log 2>&1; c=$?; e=$(date +%s%N); echo \"wall_ms=$(( (e - s) / 1000000 )) exit=$c context_ready=$(grep -c 'initialization completed' /tmp/st.log) archive_unusable=$(grep -c 'Unable to use shared archive' /tmp/st.log)\"; }; sh_count(){ java $2 -Xlog:class+load:file=/tmp/cl.txt -Dspring.context.exit=onRefresh -jar $1 --server.port=0 >/dev/null 2>&1; echo \"loaded=$(grep -c 'source:' /tmp/cl.txt) shared=$(grep -c 'shared objects file' /tmp/cl.txt)\"; }; for i in 1 2 3 4 5; do echo \"B20 startup mode=fat_jar run=$i $(st $J)\"; done; cd /tmp/ex; for i in 1 2 3 4 5; do echo \"B20 startup mode=extracted run=$i $(st prodapp-1.jar)\"; done; java -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar prodapp-1.jar --server.port=0 >/dev/null 2>&1; echo \"B20 cds archive_bytes=$(stat -c %s app.jsa)\"; for i in 1 2 3 4 5; do echo \"B20 startup mode=extracted_cds run=$i $(st prodapp-1.jar -XX:SharedArchiveFile=app.jsa)\"; done; echo \"B20 classes mode=extracted $(sh_count prodapp-1.jar)\"; echo \"B20 classes mode=extracted_cds $(sh_count prodapp-1.jar -XX:SharedArchiveFile=app.jsa)\"; cd /tmp/app; echo \"B20 startup mode=fat_jar_with_archive run=1 $(st $J -XX:SharedArchiveFile=/tmp/ex/app.jsa)\"; echo \"B20 classes mode=fat_jar_with_archive $(sh_count $J -XX:SharedArchiveFile=/tmp/ex/app.jsa)\""
+   }
+  },
+  "B21": {
+   "cases": {
+    "refresh": {
+     "before": {
+      "phase": "before",
+      "value_singleton": "hello",
+      "refresh_scope": "hello",
+      "properties_javabean": "hello",
+      "properties_record": "hello",
+      "environment": "hello"
+     },
+     "file_changed_no_refresh": {
+      "phase": "file_changed_no_refresh",
+      "value_singleton": "hello",
+      "refresh_scope": "hello",
+      "properties_javabean": "hello",
+      "properties_record": "hello",
+      "environment": "hello"
+     },
+     "after_refresh": {
+      "phase": "after_refresh",
+      "refresh_status": 200,
+      "changed_keys": "[\"app.greeting\"]",
+      "value_singleton": "hello",
+      "refresh_scope": "bonjour",
+      "properties_javabean": "bonjour",
+      "properties_record": "hello",
+      "environment": "bonjour"
+     }
+    },
+    "load_balancer": {
+     "balancer": "RoundRobinLoadBalancer",
+     "two_up_6_calls": "A:3,B:3",
+     "instance_B_stopped_6_calls": "A:3,error_ClosedChannelException:3"
+    }
+   },
+   "checks": {
+    "nothing_changes_without_refresh": true,
+    "refresh_reports_changed_keys": true,
+    "value_singleton_stays_stale": true,
+    "refresh_scope_and_javabean_properties_update": true,
+    "record_properties_stay_stale": true,
+    "round_robin_by_default": true,
+    "stopped_instance_still_gets_traffic": true
+   },
+   "claim": "refresh reaches @RefreshScope and JavaBean properties only; a static instance list keeps a dead instance",
+   "build": {
+    "exit": 0,
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+    "artifacts": [
+     "spring-boot-4.2.1.jar",
+     "spring-cloud-commons-5.1.1.jar",
+     "spring-cloud-context-5.1.1.jar",
+     "spring-cloud-loadbalancer-5.1.1.jar"
+    ],
+    "image": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+    "stderr": "",
+    "command": "docker run --rm --cpus=4 --memory=4g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/springboot/labs/cloudapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; CP='/tmp/app/target/classes:/tmp/app/target/dependency/*'; echo @@CJAVA; java -version 2>&1 | head -1; echo @@CBOOT; ls target/dependency | grep -E '^(spring-boot|spring-cloud-context|spring-cloud-commons|spring-cloud-loadbalancer)-[0-9]' ; echo @@B21; java -cp \"$CP\" lab.b21.CloudLab 2>&1 | grep -E '^B21 ' | cut -c1-700"
+   }
+  }
+ },
+ "raw_output": {
+  "PJAVA": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+  "PBOOT": "micrometer-core-1.18.1.jar\nmicrometer-registry-prometheus-1.18.1.jar\nspring-boot-4.2.1.jar\nspring-boot-actuator-4.2.1.jar\nspring-boot-health-4.2.1.jar\ntomcat-embed-core-11.0.30.jar\n",
+  "B18": "B18 case=defaults actuator_links=health,health-path,self health_status=200 health_body={\"groups\":[\"liveness\",\"readiness\"],\"status\":\"UP\"} liveness=200 env=404 metrics=404 prometheus=404\nB18 case=health_up health_status=200 components=db,diskSpace,livenessState,readinessState,paymentHealth,ping,ssl liveness=200:UP readiness=200:UP\nB18 case=payment_down health=503:DOWN liveness=200:UP readiness=200:UP details_shown=false\nB18 case=readiness_includes_payment liveness=200:UP readiness=503:DOWN\nB18 case=env status=200 password_visible=false password_masked=true plain_value_visible=false plain_value_masked=true\nB18 case=metrics histogram=false orders_count_series=1 orders_series_use_template=true orders_bucket_lines=0 viewed_series=1000 prometheus_bytes=53115\nB18 case=metrics histogram=true orders_count_series=1 orders_series_use_template=true orders_bucket_lines=69 viewed_series=0 prometheus_bytes=25500\n",
+  "B19": "B19 mode=graceful_default inflight_request=200:done close_ms=1814 new_request_during_shutdown=ConnectException(null) new_request_ms=2 readiness=ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms\nB19 mode=immediate inflight_request=IOException(HTTP/1.1_header_parser_received_no_bytes) close_ms=24 new_request_during_shutdown=ConnectException(null) new_request_ms=1 readiness=ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms\nB19 mode=graceful_phase_1s inflight_request=ConnectException(null) close_ms=1008 new_request_during_shutdown=ConnectException(null) new_request_ms=1 readiness=ACCEPTING_TRAFFIC@start,REFUSING_TRAFFIC@0ms\n",
+  "B20": "B20 jar bytes=57729028\nB20 layers names=dependencies,spring-boot-loader,snapshot-dependencies,application\nB20 layer name=application kb=136\nB20 layer name=dependencies kb=56292\nB20 layer name=snapshot-dependencies kb=4\nB20 layer name=spring-boot-loader kb=700\nB20 startup mode=fat_jar run=1 wall_ms=1859 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=fat_jar run=2 wall_ms=1751 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=fat_jar run=3 wall_ms=2035 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=fat_jar run=4 wall_ms=1914 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=fat_jar run=5 wall_ms=1839 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted run=1 wall_ms=1771 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted run=2 wall_ms=1722 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted run=3 wall_ms=1767 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted run=4 wall_ms=1711 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted run=5 wall_ms=1436 exit=0 context_ready=1 archive_unusable=0\nB20 cds archive_bytes=75923456\nB20 startup mode=extracted_cds run=1 wall_ms=999 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted_cds run=2 wall_ms=1067 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted_cds run=3 wall_ms=1135 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted_cds run=4 wall_ms=1022 exit=0 context_ready=1 archive_unusable=0\nB20 startup mode=extracted_cds run=5 wall_ms=967 exit=0 context_ready=1 archive_unusable=0\nB20 classes mode=extracted loaded=12948 shared=1279\nB20 classes mode=extracted_cds loaded=12770 shared=12234\nB20 startup mode=fat_jar_with_archive run=1 wall_ms=1972 exit=0 context_ready=1 archive_unusable=1\nB20 classes mode=fat_jar_with_archive loaded=13097 shared=1282\n",
+  "CJAVA": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+  "CBOOT": "spring-boot-4.2.1.jar\nspring-cloud-commons-5.1.1.jar\nspring-cloud-context-5.1.1.jar\nspring-cloud-loadbalancer-5.1.1.jar\n",
+  "B21": "B21 refresh phase=before value_singleton=hello refresh_scope=hello properties_javabean=hello properties_record=hello environment=hello\nB21 refresh phase=file_changed_no_refresh value_singleton=hello refresh_scope=hello properties_javabean=hello properties_record=hello environment=hello\nB21 refresh phase=after_refresh refresh_status=200 changed_keys=[\"app.greeting\"] value_singleton=hello refresh_scope=bonjour properties_javabean=bonjour properties_record=hello environment=bonjour\nB21 lb balancer=RoundRobinLoadBalancer two_up_6_calls=A:3,B:3 instance_B_stopped_6_calls=A:3,error_ClosedChannelException:3\n"
+ }
+}

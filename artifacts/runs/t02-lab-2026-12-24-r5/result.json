@@ -1,0 +1,38 @@
+{
+ "date": "2026-12-24",
+ "image": "mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04",
+ "image_digest": "mcr.microsoft.com/mssql/server@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff",
+ "container": "knowledge-mssql-lab-t02-lab-2026-12-24-r5",
+ "limits": {
+  "cpus": 4,
+  "memory": "4g"
+ },
+ "experiments": {
+  "L0": {
+   "claim": "Environment and defaults: version, model recovery model, IFI, CPU/memory, key sp_configure defaults",
+   "output": "-\nMicrosoft SQL Server 2022 (RTM-CU28-GDR) (KB5133578) - 16.0.4335.5 (X64) \n\tDec  2 2026 22:26:39 \n\tCopyright (C) 2022 Microsoft Corporation\n\tDeveloper Edition (64-bit) on Linux (Ubuntu 22.04.5 LTS) <X64>\nv|cu|ed\n-|--|--\n16.0.4335.5|CU28|Developer Edition (64-bit)\nname|recovery_model_desc\n----|-------------------\nmodel|FULL\ninstant_file_initialization_enabled\n-----------------------------------\nN\ncpu_count|scheduler_count|mem_mb\n---------|---------------|------\n20|20|3277\nname|value_in_use\n----|------------\ncost threshold for parallelism|5\nmax degree of parallelism|0\nmax server memory (MB)|2147483647\nblocked process threshold (s)|0",
+   "seconds": 0.2
+  },
+  "L14": {
+   "claim": "FULL without a first full backup behaves like SIMPLE (log reused); after it, LOG_BACKUP; PITR with STOPAT recovers a dropped table; COPY_ONLY does not become the differential base",
+   "before_first_full": "recovery_model_desc|log_reuse_wait_desc\n-------------------|-------------------\nFULL|NOTHING\nused_pct|log_mb\n--------|------\n.6|136.0",
+   "full_backup": "Processed 3256 pages for database 'LabBk', file 'LabBk' on file 1.\nProcessed 2 pages for database 'LabBk', file 'LabBk_log' on file 1.\nBACKUP DATABASE successfully processed 3258 pages in 0.052 seconds (489.408 MB/sec).",
+   "after_first_full": "recovery_model_desc|log_reuse_wait_desc\n-------------------|-------------------\nFULL|LOG_BACKUP\nused_pct|log_mb\n--------|------\n77.0|200.0",
+   "pitr_setup": "rows_before_drop\n----------------\n80002\nstopat\n------\n2026-12-24T13:50:29.133\nProcessed 4 pages for database 'LabBk', file 'LabBk_log' on file 1.\nBACKUP LOG successfully processed 4 pages in 0.003 seconds (9.114 MB/sec).",
+   "stopat": "2026-12-24T13:50:29.133",
+   "restore": "Processed 3256 pages for database 'LabBk_R', file 'LabBk' on file 1.\nProcessed 2 pages for database 'LabBk_R', file 'LabBk_log' on file 1.\nRESTORE DATABASE successfully processed 3258 pages in 0.202 seconds (125.986 MB/sec).\nProcessed 0 pages for database 'LabBk_R', file 'LabBk' on file 1.\nProcessed 19630 pages for database 'LabBk_R', file 'LabBk_log' on file 1.\nRESTORE LOG successfully processed 19630 pages in 0.813 seconds (188.629 MB/sec).\nProcessed 0 pages for database 'LabBk_R', file 'LabBk' on file 1.\nProcessed 4 pages for database 'LabBk_R', file 'LabBk_log' on file 1.\nRESTORE LOG successfully processed 4 pages in 0.006 seconds (4.557 MB/sec).\nrows_after_pitr\n---------------\n80002",
+   "restore_seconds": 2.96,
+   "copy_only_and_diff": "Processed 456 pages for database 'LabBk', file 'LabBk' on file 1.\nProcessed 2 pages for database 'LabBk', file 'LabBk_log' on file 1.\nBACKUP DATABASE successfully processed 458 pages in 0.045 seconds (79.427 MB/sec).\nProcessed 224 pages for database 'LabBk', file 'LabBk' on file 1.\nProcessed 2 pages for database 'LabBk', file 'LabBk_log' on file 1.\nBACKUP DATABASE WITH DIFFERENTIAL successfully processed 226 pages in 0.022 seconds (80.078 MB/sec).\ntype|is_copy_only|first_lsn|diff_base_lsn|size_mb|compressed_mb\n----|------------|---------|-------------|-------|-------------\nD|0|50000000056000001|NULL|27.1|.9\nL|0|50000000056000001|NULL|153.6|153.6\nL|0|63000000356000001|NULL|.1|.1\nD|1|63000000408800001|NULL|5.1|5.1\nI|0|63000000416000001|50000000056000001|3.1|3.1\nThe backup set on file 1 is valid.",
+   "seconds": 12.1
+  },
+  "L15": {
+   "claim": "FILTER-only RLS lets a user insert another tenant's row; BLOCK stops it; RLS also filters for sysadmin; read_only session context cannot be changed; DDM values can be inferred with WHERE; column DENY beats table GRANT",
+   "filter_only": "visible_rows_tenant1\n--------------------\n2\nvisible_after_cross_insert\n--------------------------\n2\nsa_visible_no_context\n---------------------\n2\ni_am_sysadmin\n-------------\n1",
+   "with_block": "Msg 33504, Level 16, State 1, Server 202be3b36f2e, Line 4\nThe attempted operation failed because the target object 'LabSec.dbo.Orders' has a block predicate that conflicts with this operation. If the operation is performed on a view, the block predicate might be enforced on the underlying table. Modify the operation to target only the rows that are allowed by the block predicate.\nThe statement has been terminated.",
+   "readonly_context": "Msg 15664, Level 16, State 1, Server 202be3b36f2e, Procedure sys.sp_set_session_context, Line 1\nCannot set key 'TenantID' in the session context. The key has been set as read_only for this session.\ntenant_now\n----------\n1",
+   "ddm_inference": "Id|CreditLimit\n--|-----------\n1|0\n2|0\n3|0\nrows_with_limit_over_40000\n--------------------------\n2\nId\n--\n3",
+   "column_deny": "Msg 230, Level 14, State 1, Server 202be3b36f2e, Line 4\nThe SELECT permission was denied on the column 'CreditLimit' of the object 'Customers', database 'LabSec', schema 'dbo'.",
+   "seconds": 2.0
+  }
+ }
+}

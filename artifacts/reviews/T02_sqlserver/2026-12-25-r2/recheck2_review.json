@@ -1,0 +1,24 @@
+{
+  "review": "T02 r2 recheck 2",
+  "date": "2026-12-25",
+  "verdict": "accepted_docs",
+  "hash_check": "25/25 match recheck2_manifest; 4 changed since recheck1",
+  "gates_by_reviewer": [
+    "unittest 70 OK",
+    "sqlserver bundle rebuilt byte-identical",
+    "smoke sqlserver 147 links NO ERRORS",
+    "smoke clickhouse NO ERRORS (baseline-identical)",
+    "mutation 'Bước 17' caught by smoke"
+  ],
+  "remaining_findings": [],
+  "runtime_pending": [
+    "real Hibernate run",
+    "Debezium after offset expiry",
+    "AG/FCI/log shipping",
+    "Test-Docs.ps1 -Strict (PowerShell 7)"
+  ],
+  "not_run": [
+    "visual.js",
+    "mkdocs --strict (author reports 0 warnings)"
+  ]
+}

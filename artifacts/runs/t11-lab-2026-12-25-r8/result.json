@@ -1,0 +1,562 @@
+{
+ "environment": {
+  "date": "2026-12-25T07:56:13+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "eclipse-temurin:21-jdk": "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d",
+   "eclipse-temurin:11-jdk": "eclipse-temurin@sha256:a03ee444ecf147b139b84f7b920ce004a4197a3fae368c7a9ddf01e76e0ed339"
+  },
+  "host_cpus": 20,
+  "limits": [
+   "--cpus=2",
+   "--memory=2g"
+  ]
+ },
+ "experiments": {
+  "J15": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c GenericsLab",
+    "exit": 0,
+    "stdout": "erasure|same_class=true|class=java.util.ArrayList\npollution|size_after_raw_add=1\npollution|read_as_object_ok=true|value=42\npollution|cce_at_read=true|at=main:27|msg=class java.lang.Integer cannot be cast to class java.lang.String (java.lang.Integer and java.lang.String are in module java.base of loader 'bootstrap')\nbridge|param=Money|bridge=false|synthetic=false\nbridge|param=Object|bridge=true|synthetic=true\narray|array_store_exception=true|msg=java.lang.Integer\nsignature|field_generic_type=java.util.List<java.lang.String>\n",
+    "stderr": ""
+   },
+   "erasure": [
+    {
+     "same_class": "true",
+     "class": "java.util.ArrayList"
+    }
+   ],
+   "pollution": [
+    {
+     "size_after_raw_add": 1
+    },
+    {
+     "read_as_object_ok": "true",
+     "value": 42
+    },
+    {
+     "cce_at_read": "true",
+     "at": "main:27",
+     "msg": "class java.lang.Integer cannot be cast to class java.lang.String (java.lang.Integer and java.lang.String are in module java.base of loader 'bootstrap')"
+    }
+   ],
+   "bridge": [
+    {
+     "param": "Money",
+     "bridge": "false",
+     "synthetic": "false"
+    },
+    {
+     "param": "Object",
+     "bridge": "true",
+     "synthetic": "true"
+    }
+   ],
+   "array": [
+    {
+     "array_store_exception": "true",
+     "msg": "java.lang.Integer"
+    }
+   ],
+   "signature": [
+    {
+     "field_generic_type": "java.util.List<java.lang.String>"
+    }
+   ],
+   "checks": {
+    "list_of_string_and_integer_share_one_class": true,
+    "raw_add_succeeds_then_cast_fails_at_read": true,
+    "read_as_object_does_not_fail": true,
+    "compiler_generates_bridge_method": true,
+    "arrays_check_stores_at_run_time": true,
+    "declared_generic_signature_kept": true
+   },
+   "claim": "Type arguments are erased; the compiler inserts casts at use sites, so heap pollution fails where the value is read"
+  },
+  "J16": {
+   "cases": {
+    "default": {
+     "run": {
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c LambdaLab",
+      "exit": 0,
+      "stdout": "identity|noncapturing_same=true|capturing_same=false\nclass|hidden=true|synthetic=true|name_has_lambda=true\nalloc|round=0|calls=1000000|noncapturing_escaping_bytes=152|capturing_escaping_bytes=16000000|capturing_local_bytes=2097136|sum=499999500000\nalloc|round=1|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=0|sum=499999500000\nalloc|round=2|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=0|sum=499999500000\nalloc|round=3|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=0|sum=499999500000\n",
+      "stderr": ""
+     },
+     "identity": [
+      {
+       "noncapturing_same": "true",
+       "capturing_same": "false"
+      }
+     ],
+     "class": [
+      {
+       "hidden": "true",
+       "synthetic": "true",
+       "name_has_lambda": "true"
+      }
+     ],
+     "alloc": [
+      {
+       "round": 0,
+       "calls": 1000000,
+       "noncapturing_escaping_bytes": 152,
+       "capturing_escaping_bytes": 16000000,
+       "capturing_local_bytes": 2097136,
+       "sum": 499999500000
+      },
+      {
+       "round": 1,
+       "calls": 1000000,
+       "noncapturing_escaping_bytes": 0,
+       "capturing_escaping_bytes": 16000000,
+       "capturing_local_bytes": 0,
+       "sum": 499999500000
+      },
+      {
+       "round": 2,
+       "calls": 1000000,
+       "noncapturing_escaping_bytes": 0,
+       "capturing_escaping_bytes": 16000000,
+       "capturing_local_bytes": 0,
+       "sum": 499999500000
+      },
+      {
+       "round": 3,
+       "calls": 1000000,
+       "noncapturing_escaping_bytes": 0,
+       "capturing_escaping_bytes": 16000000,
+       "capturing_local_bytes": 0,
+       "sum": 499999500000
+      }
+     ]
+    },
+    "no_escape_analysis": {
+     "run": {
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -XX:-DoEscapeAnalysis -cp /tmp/c LambdaLab",
+      "exit": 0,
+      "stdout": "identity|noncapturing_same=true|capturing_same=false\nclass|hidden=true|synthetic=true|name_has_lambda=true\nalloc|round=0|calls=1000000|noncapturing_escaping_bytes=152|capturing_escaping_bytes=16000000|capturing_local_bytes=16000000|sum=499999500000\nalloc|round=1|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=16000000|sum=499999500000\nalloc|round=2|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=16000000|sum=499999500000\nalloc|round=3|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=16000000|sum=499999500000\n",
+      "stderr": ""
+     },
+     "identity": [
+      {
+       "noncapturing_same": "true",
+       "capturing_same": "false"
+      }
+     ],
+     "class": [
+      {
+       "hidden": "true",
+       "synthetic": "true",
+       "name_has_lambda": "true"
+      }
+     ],
+     "alloc": [
+      {
+       "round": 0,
+       "calls": 1000000,
+       "noncapturing_escaping_bytes": 152,
+       "capturing_escaping_bytes": 16000000,
+       "capturing_local_bytes": 16000000,
+       "sum": 499999500000
+      },
+      {
+       "round": 1,
+       "calls": 1000000,
+       "noncapturing_escaping_bytes": 0,
+       "capturing_escaping_bytes": 16000000,
+       "capturing_local_bytes": 16000000,
+       "sum": 499999500000
+      },
+      {
+       "round": 2,
+       "calls": 1000000,
+       "noncapturing_escaping_bytes": 0,
+       "capturing_escaping_bytes": 16000000,
+       "capturing_local_bytes": 16000000,
+       "sum": 499999500000
+      },
+      {
+       "round": 3,
+       "calls": 1000000,
+       "noncapturing_escaping_bytes": 0,
+       "capturing_escaping_bytes": 16000000,
+       "capturing_local_bytes": 16000000,
+       "sum": 499999500000
+      }
+     ]
+    }
+   },
+   "checks": {
+    "noncapturing_lambda_is_one_shared_instance": true,
+    "capturing_lambda_is_new_per_evaluation": true,
+    "lambda_class_is_hidden": true,
+    "noncapturing_allocates_nothing_after_warmup": true,
+    "escaping_capturing_lambda_16_bytes_per_call": true,
+    "escape_analysis_removes_local_capturing_lambda": true,
+    "without_escape_analysis_local_lambda_allocates": true
+   },
+   "claim": "A non-capturing lambda is a cached singleton; a capturing lambda allocates per evaluation unless escape analysis removes it"
+  },
+  "J17": {
+   "run": {
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c StreamLab",
+    "exit": 0,
+    "stdout": "lazy|elements=1000000|map_calls=7|result=12\nlazy_sorted|elements=1000000|map_calls=1000000|result=12\nboxing|round=0|n=10000000|boxed_ms=154|boxed_bytes=480019464|primitive_ms=7|primitive_bytes=9176|loop_ms=9|loop_bytes=592|same=true\nboxing|round=1|n=10000000|boxed_ms=49|boxed_bytes=479996832|primitive_ms=4|primitive_bytes=240|loop_ms=20|loop_bytes=0|same=true\nboxing|round=2|n=10000000|boxed_ms=45|boxed_bytes=479996832|primitive_ms=1|primitive_bytes=240|loop_ms=2|loop_bytes=0|same=true\nboxing|round=3|n=10000000|boxed_ms=46|boxed_bytes=479996832|primitive_ms=1|primitive_bytes=240|loop_ms=2|loop_bytes=0|same=true\ntomap|illegal_state=true|msg=Duplicate key a (attempted merging values 1 and 1)\ntolist|stream_toList_mutable=false|collectors_toList_class=ArrayList\nparallel_side_effect|round=0|expected=100000|foreach_add=size_31425|collect=100000\nparallel_side_effect|round=1|expected=100000|foreach_add=size_32561|collect=100000\nparallel_side_effect|round=2|expected=100000|foreach_add=size_27683|collect=100000\nparallel_side_effect|round=3|expected=100000|foreach_add=size_30775|collect=100000\nparallel_side_effect|round=4|expected=100000|foreach_add=ArrayIndexOutOfBoundsException|collect=100000\nparallel_speed|size=1000|round=0|seq_us=2642|par_us=363|cpus=4|close=true\nparallel_speed|size=1000|round=1|seq_us=31|par_us=110|cpus=4|close=true\nparallel_speed|size=1000|round=2|seq_us=25|par_us=111|cpus=4|close=true\nparallel_speed|size=10000000|round=0|seq_us=42442|par_us=12495|cpus=4|close=true\nparallel_speed|size=10000000|round=1|seq_us=42582|par_us=11173|cpus=4|close=true\nparallel_speed|size=10000000|round=2|seq_us=45057|par_us=11161|cpus=4|close=true\n",
+    "stderr": ""
+   },
+   "lazy": [
+    {
+     "elements": 1000000,
+     "map_calls": 7,
+     "result": 12
+    }
+   ],
+   "lazy_sorted": [
+    {
+     "elements": 1000000,
+     "map_calls": 1000000,
+     "result": 12
+    }
+   ],
+   "boxing": [
+    {
+     "round": 0,
+     "n": 10000000,
+     "boxed_ms": 154,
+     "boxed_bytes": 480019464,
+     "primitive_ms": 7,
+     "primitive_bytes": 9176,
+     "loop_ms": 9,
+     "loop_bytes": 592,
+     "same": "true"
+    },
+    {
+     "round": 1,
+     "n": 10000000,
+     "boxed_ms": 49,
+     "boxed_bytes": 479996832,
+     "primitive_ms": 4,
+     "primitive_bytes": 240,
+     "loop_ms": 20,
+     "loop_bytes": 0,
+     "same": "true"
+    },
+    {
+     "round": 2,
+     "n": 10000000,
+     "boxed_ms": 45,
+     "boxed_bytes": 479996832,
+     "primitive_ms": 1,
+     "primitive_bytes": 240,
+     "loop_ms": 2,
+     "loop_bytes": 0,
+     "same": "true"
+    },
+    {
+     "round": 3,
+     "n": 10000000,
+     "boxed_ms": 46,
+     "boxed_bytes": 479996832,
+     "primitive_ms": 1,
+     "primitive_bytes": 240,
+     "loop_ms": 2,
+     "loop_bytes": 0,
+     "same": "true"
+    }
+   ],
+   "tomap": [
+    {
+     "illegal_state": "true",
+     "msg": "Duplicate key a (attempted merging values 1 and 1)"
+    }
+   ],
+   "tolist": [
+    {
+     "stream_toList_mutable": "false",
+     "collectors_toList_class": "ArrayList"
+    }
+   ],
+   "parallel_side_effect": [
+    {
+     "round": 0,
+     "expected": 100000,
+     "foreach_add": "size_31425",
+     "collect": 100000
+    },
+    {
+     "round": 1,
+     "expected": 100000,
+     "foreach_add": "size_32561",
+     "collect": 100000
+    },
+    {
+     "round": 2,
+     "expected": 100000,
+     "foreach_add": "size_27683",
+     "collect": 100000
+    },
+    {
+     "round": 3,
+     "expected": 100000,
+     "foreach_add": "size_30775",
+     "collect": 100000
+    },
+    {
+     "round": 4,
+     "expected": 100000,
+     "foreach_add": "ArrayIndexOutOfBoundsException",
+     "collect": 100000
+    }
+   ],
+   "parallel_speed": [
+    {
+     "size": 1000,
+     "round": 0,
+     "seq_us": 2642,
+     "par_us": 363,
+     "cpus": 4,
+     "close": "true"
+    },
+    {
+     "size": 1000,
+     "round": 1,
+     "seq_us": 31,
+     "par_us": 110,
+     "cpus": 4,
+     "close": "true"
+    },
+    {
+     "size": 1000,
+     "round": 2,
+     "seq_us": 25,
+     "par_us": 111,
+     "cpus": 4,
+     "close": "true"
+    },
+    {
+     "size": 10000000,
+     "round": 0,
+     "seq_us": 42442,
+     "par_us": 12495,
+     "cpus": 4,
+     "close": "true"
+    },
+    {
+     "size": 10000000,
+     "round": 1,
+     "seq_us": 42582,
+     "par_us": 11173,
+     "cpus": 4,
+     "close": "true"
+    },
+    {
+     "size": 10000000,
+     "round": 2,
+     "seq_us": 45057,
+     "par_us": 11161,
+     "cpus": 4,
+     "close": "true"
+    }
+   ],
+   "limits": [
+    "--cpus=4",
+    "--memory=2g"
+   ],
+   "checks": {
+    "findFirst_stops_after_a_few_elements": true,
+    "sorted_forces_every_element": true,
+    "boxed_stream_allocates_tens_of_bytes_per_element": true,
+    "primitive_stream_allocates_almost_nothing": true,
+    "same_results": true,
+    "toMap_duplicate_key_throws": true,
+    "stream_toList_is_unmodifiable": true,
+    "parallel_forEach_add_loses_or_fails": true,
+    "parallel_collect_is_exact": true,
+    "parallel_slower_for_1000_elements": true,
+    "parallel_faster_for_10M_elements": true
+   },
+   "claim": "Streams are lazy except at barriers like sorted(); boxing allocates per element; side effects in parallel streams lose data"
+  },
+  "J18": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c ModernLab",
+    "exit": 0,
+    "stdout": "record|equals=true|same_hash=true|toString=Point[x=1, y=2]\nrecord|compact_ctor_rejects=true|msg=lo > hi: 5 > 1\nrecord_array|equals=false|arrays_equal=true\nrecord_array|mutated_through_accessor=changed\nrecord_serial|ctor_calls_write_then_read=2|back=Range[lo=1, hi=5]\nsealed|is_sealed=true|permitted=[Circle, Square]\nswitch|area_square_2=4.0\nswitch|null_without_case_null=NullPointerException\npattern|diagonal point 3|point 1,2|string of 3|null|other\nreflect|components=[int x, int y]|is_final=true|super=Record\n",
+    "stderr": ""
+   },
+   "record": [
+    {
+     "equals": "true",
+     "same_hash": "true",
+     "toString": "Point[x=1, y=2]"
+    },
+    {
+     "compact_ctor_rejects": "true",
+     "msg": "lo > hi: 5 > 1"
+    }
+   ],
+   "record_array": [
+    {
+     "equals": "false",
+     "arrays_equal": "true"
+    },
+    {
+     "mutated_through_accessor": "changed"
+    }
+   ],
+   "record_serial": [
+    {
+     "ctor_calls_write_then_read": 2,
+     "back": "Range[lo=1, hi=5]"
+    }
+   ],
+   "sealed": [
+    {
+     "is_sealed": "true",
+     "permitted": "[Circle, Square]"
+    }
+   ],
+   "switch": [
+    {
+     "area_square_2": "4.0"
+    },
+    {
+     "null_without_case_null": "NullPointerException"
+    }
+   ],
+   "pattern_line": [
+    "pattern|diagonal point 3|point 1,2|string of 3|null|other"
+   ],
+   "reflect": [
+    {
+     "components": "[int x, int y]",
+     "is_final": "true",
+     "super": "Record"
+    }
+   ],
+   "checks": {
+    "generated_equals_hashcode_tostring": true,
+    "compact_constructor_validates": true,
+    "array_component_compared_by_reference": true,
+    "array_component_mutable_through_accessor": true,
+    "deserialization_calls_canonical_constructor": true,
+    "sealed_permits_listed": true,
+    "switch_without_case_null_throws_npe": true,
+    "record_pattern_guard_and_case_null_work": true,
+    "record_is_final_and_extends_Record": true
+   },
+   "claim": "Records generate accessors/equals/hashCode/toString and deserialize through the canonical constructor; sealed switches are exhaustive"
+  },
+  "J19": {
+   "run": {
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/compile_fail:/cf:ro -w /cf ...",
+    "exit": 0,
+    "stderr": ""
+   },
+   "cases": {
+    "SealedMissing.java": {
+     "release": 21,
+     "output": [
+      "SealedMissing.java:8: error: the switch expression does not cover all possible input values",
+      "        return switch (s) {",
+      "               ^",
+      "1 error"
+     ],
+     "exit": 1
+    },
+    "Dominated.java": {
+     "release": 21,
+     "output": [
+      "Dominated.java:6: error: this case label is dominated by a preceding case label",
+      "            case String s -> \"string\";",
+      "                 ^",
+      "1 error"
+     ],
+     "exit": 1
+    },
+    "RecordField.java": {
+     "release": 21,
+     "output": [
+      "RecordField.java:3: error: field declaration must be static",
+      "    private int cache;",
+      "                ^",
+      "  (consider replacing field with record component)",
+      "1 error"
+     ],
+     "exit": 1
+    },
+    "Invariance.java": {
+     "release": 21,
+     "output": [
+      "Invariance.java:5: error: incompatible types: ArrayList<String> cannot be converted to List<Object>",
+      "    List<Object> objects = new ArrayList<String>();",
+      "                           ^",
+      "1 error"
+     ],
+     "exit": 1
+    },
+    "EffectivelyFinal.java": {
+     "release": 21,
+     "output": [
+      "EffectivelyFinal.java:7: error: local variables referenced from a lambda expression must be final or effectively final",
+      "        return () -> count;",
+      "                     ^",
+      "1 error"
+     ],
+     "exit": 1
+    },
+    "RecordOn11.java": {
+     "release": 11,
+     "output": [
+      "RecordOn11.java:2: error: records are not supported in -source 11",
+      "public record RecordOn11(int x) {}",
+      "       ^",
+      "  (use -source 16 or higher to enable records)",
+      "1 error"
+     ],
+     "exit": 1
+    },
+    "ToListOn11.java": {
+     "release": 11,
+     "output": [
+      "ToListOn11.java:5: error: cannot find symbol",
+      "    List<String> f() { return Stream.of(\"a\").toList(); }",
+      "                                            ^",
+      "  symbol:   method toList()",
+      "  location: interface Stream<String>",
+      "1 error"
+     ],
+     "exit": 1
+    },
+    "SwitchPatternOn17.java": {
+     "release": 17,
+     "output": [
+      "SwitchPatternOn17.java:5: error: patterns in switch statements are not supported in -source 17",
+      "            case String s -> \"string\";",
+      "                 ^",
+      "  (use -source 21 or higher to enable patterns in switch statements)",
+      "1 error"
+     ],
+     "exit": 1
+    },
+    "control_SwitchPatternOn17_on_21": {
+     "release": 21,
+     "output": [],
+     "exit": 0
+    }
+   },
+   "checks": {
+    "SealedMissing.java_rejected_with_expected_error": true,
+    "Dominated.java_rejected_with_expected_error": true,
+    "RecordField.java_rejected_with_expected_error": true,
+    "Invariance.java_rejected_with_expected_error": true,
+    "EffectivelyFinal.java_rejected_with_expected_error": true,
+    "RecordOn11.java_rejected_with_expected_error": true,
+    "ToListOn11.java_rejected_with_expected_error": true,
+    "SwitchPatternOn17.java_rejected_with_expected_error": true,
+    "switch_pattern_compiles_on_21": true
+   },
+   "claim": "javac enforces exhaustiveness, pattern dominance, record shape, generic invariance and effectively-final captures; --release 11/17 lack these features"
+  }
+ }
+}

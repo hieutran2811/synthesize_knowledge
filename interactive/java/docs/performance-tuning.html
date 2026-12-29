@@ -1,0 +1,282 @@
+<h1 id="java-performance-tuning-profiling">Java Performance Tuning &amp; Profiling</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc trước: <a href="#doc-gc">GC</a>, <a href="#doc-jit-compiler">JIT</a> · Học tiếp: <a href="#doc-jdbc">JDBC</a>, <a href="#doc-concurrency">Concurrency</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người được giao "làm cho dịch vụ nhanh hơn" hoặc đang điều tra độ trễ, CPU, bộ nhớ của một ứng dụng Java, và muốn một quy trình có bằng chứng thay vì đổi cờ JVM theo bài viết trên mạng.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Đi theo quy trình đo → giả thuyết → sửa một thứ → đo lại, và biết dừng ở đâu.</li>
+<li>Dùng JFR để thấy CPU và cấp phát đi đâu, và biết nó tốn bao nhiêu.</li>
+<li>Nhận ra các mẫu chậm phổ biến nhất, mỗi mẫu có số đo từ lab của topic này.</li>
+</ol>
+<p><span id="muc-luc"></span></p>
+<h2 id="1-quy-trinh-truoc-cong-cu-sau">1. Quy trình trước, công cụ sau</h2>
+<ol>
+<li><strong>Đặt mục tiêu bằng số:</strong> "p99 dưới 300 ms ở 200 request/giây", không phải "nhanh hơn".</li>
+<li><strong>Đo hiện trạng dưới tải giống thật.</strong> Ghi lại CPU, bộ nhớ, GC log, độ trễ theo phân vị.</li>
+<li><strong>Tìm nơi thời gian thực sự đi:</strong> chờ I/O (database, API), chờ khóa, CPU, hay GC. Mỗi loại có công cụ riêng (§2).</li>
+<li><strong>Sửa một thứ</strong>, đo lại cùng tải. Ghi kết quả, kể cả khi không cải thiện.</li>
+<li><strong>Dừng</strong> khi đạt mục tiêu.</li>
+</ol>
+<p>Trong dịch vụ thông thường, phần lớn thời gian nằm ở <strong>I/O và cách gọi database</strong>, không ở mã Java. Lab của topic cho thấy độ lớn: chèn 10.000 dòng bằng autocommit tốn khoảng 7 giây, bằng batch khoảng 60 ms (J11); một trang danh sách 100 dòng có thể chạy 101 câu SQL thay vì 1 (J12). Tối ưu vòng lặp Java hiếm khi cho chênh lệch cỡ đó.</p>
+<p><span id="3-jfr-jmc-java-flight-recorder"></span>
+<span id="31-java-flight-recorder"></span>
+<span id="32-analyzing-jfr-with-jcmdcode"></span></p>
+<h2 id="2-jfr-hop-en-co-san-trong-jdk">2. JFR: hộp đen có sẵn trong JDK</h2>
+<p>Java Flight Recorder ghi sự kiện từ bên trong JVM: mẫu CPU theo method, mẫu cấp phát theo class, GC, khóa, I/O, thread. Có sẵn trong JDK, không cần agent.</p>
+<pre class="highlight"><code class="language-bash">java -XX:StartFlightRecording=filename=rec.jfr,settings=profile -jar app.jar   # ghi từ lúc khởi động
+jcmd &lt;pid&gt; JFR.start duration=60s filename=/tmp/rec.jfr                        # ghi trên tiến trình đang chạy
+jfr print --events jdk.ExecutionSample rec.jfr                                 # đọc bằng dòng lệnh</code></pre>
+<p>Công cụ <code>jfr</code> đọc file ghi (<a href="https://docs.oracle.com/en/java/javase/21/docs/specs/man/jfr.html" target="_blank" rel="noopener">tài liệu jfr, JDK 21</a>); JDK Mission Control mở cùng file bằng giao diện.</p>
+<p><strong>Lab J13,</strong> ghi JFR trên tải cấp phát của lab GC (heap rộng), mỗi cấu hình hai lần:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Thông lượng (triệu thao tác/giây)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không JFR</td>
+<td>12,47 / 12,39</td>
+</tr>
+<tr>
+<td><code>settings=default</code></td>
+<td>12,37 / 11,36</td>
+</tr>
+<tr>
+<td><code>settings=profile</code> (lấy mẫu dày hơn)</td>
+<td>11,53 / 11,75</td>
+</tr>
+</tbody>
+</table>
+<p>Bản ghi 8 giây nặng khoảng 4 MB. Đọc từ bản ghi <code>profile</code>: <strong>2.325</strong> mẫu cấp phát là <code>byte[]</code> (đúng thứ chương trình tạo ra), và mẫu CPU chỉ vào <code>GcLab.main</code>. Overhead đo được là khoảng 1–9% với <code>default</code>, 5–8% với <code>profile</code>, trên một tải cấp phát dày đặc; tải thông thường thường nhẹ hơn. <code>default</code> đủ rẻ để bật liên tục với file ghi vòng; <code>profile</code> dùng khi đang điều tra.</p>
+<p><span id="4-async-profiler-cpu-memory-profiling"></span>
+<span id="42-jcmd-jvm-diagnostics"></span></p>
+<h2 id="3-cac-cong-cu-khac">3. Các công cụ khác</h2>
+<table>
+<thead>
+<tr>
+<th>Công cụ</th>
+<th>Trả lời câu hỏi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>jcmd &lt;pid&gt; Thread.print</code></td>
+<td>Thread đang chờ gì? Có deadlock không? (<a href="#doc-concurrency--8-deadlock-livelock-starvation">Concurrency §8</a>)</td>
+</tr>
+<tr>
+<td><code>jcmd &lt;pid&gt; GC.heap_dump</code> + Eclipse MAT</td>
+<td>Ai giữ phần lớn heap? (<a href="#doc-gc--8-ro-bo-nho-trong-java">GC §8</a>)</td>
+</tr>
+<tr>
+<td><code>jcmd &lt;pid&gt; VM.native_memory summary</code></td>
+<td>Bộ nhớ ngoài heap đi đâu? (cần <code>-XX:NativeMemoryTracking=summary</code>)</td>
+</tr>
+<tr>
+<td><code>-Xlog:gc*</code></td>
+<td>Pause bao lâu, GC chiếm bao nhiêu thời gian?</td>
+</tr>
+<tr>
+<td>async-profiler</td>
+<td>Flame graph CPU, cấp phát, khóa, kể cả code native</td>
+</tr>
+</tbody>
+</table>
+<p><span id="5-jmh-microbenchmarking"></span>
+<span id="51-setup-basic-benchmark"></span>
+<span id="52-benchmark-modes"></span>
+<span id="53-jmh-pitfalls"></span></p>
+<h2 id="4-micro-benchmark-dung-jmh-hoac-ung-tin-con-so">4. Micro-benchmark: dùng JMH, hoặc đừng tin con số</h2>
+<p>Đo một đoạn code nhỏ bằng <code>System.nanoTime()</code> gần như luôn sai vì JIT: chưa warmup, code chết bị loại bỏ, hằng số bị gộp (<a href="#doc-jit-compiler--5-o-hieu-nang-java-cho-ung">JIT §5</a>). <a href="https://openjdk.org/projects/code-tools/jmh/" target="_blank" rel="noopener">JMH</a> lo warmup, chạy fork riêng, chống loại bỏ code chết (<code>Blackhole</code>), và có nhiều chế độ (thông lượng, thời gian trung bình, thời gian từng lần). Các lab của topic này <strong>không</strong> dùng JMH: con số thời gian của chúng chỉ đọc như tỉ lệ; con số đếm (byte cấp phát, số câu SQL, số lần mất cập nhật) mới đáng tin.</p>
+<p><span id="6-common-performance-anti-patterns"></span>
+<span id="61-memory-allocation"></span>
+<span id="62-collection-usage"></span>
+<span id="63-synchronization"></span></p>
+<h2 id="5-cac-mau-cham-pho-bien-co-so-o">5. Các mẫu chậm phổ biến, có số đo</h2>
+<table>
+<thead>
+<tr>
+<th>Mẫu</th>
+<th>Số đo trong topic</th>
+<th>Cách sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ghi database từng dòng, autocommit</td>
+<td>6,7–7,4 s so với 58–68 ms bằng batch (J11)</td>
+<td>Transaction + batch (<a href="#doc-jdbc--5-ghi-hang-loat-bon-cach-bon-toc-o">JDBC §5</a>)</td>
+</tr>
+<tr>
+<td>N+1 qua ORM</td>
+<td>101 câu so với 1 câu (J12)</td>
+<td><code>join fetch</code>, batch fetch (<a href="#doc-jpa-hibernate--4-n1-van-e-hieu-nang-so-mot">JPA §4</a>)</td>
+</tr>
+<tr>
+<td>Id IDENTITY khi chèn hàng loạt qua Hibernate</td>
+<td>2.000 câu, 410–463 ms so với 41–42 câu, 37–51 ms với SEQUENCE (J12)</td>
+<td>SEQUENCE (<a href="#doc-jpa-hibernate--6-chen-hang-loat-qua-orm-identity-tat-batching">JPA §6</a>)</td>
+</tr>
+<tr>
+<td>Tham số chuỗi <code>nvarchar</code> trên cột <code>VARCHAR</code></td>
+<td>Mất seek trên SQL Server (<span class="ext" title="Có trong repository: docs/sqlserver/integration/jdbc_java.md">SQL Server từ Java</span>)</td>
+<td>Cấu hình driver + <code>@Nationalized</code></td>
+</tr>
+<tr>
+<td>Exception làm luồng điều khiển</td>
+<td>Khoảng 2,3 µs mỗi lần ném ở độ sâu 50 frame (J6)</td>
+<td>Kiểm tra trước khi làm</td>
+</tr>
+<tr>
+<td><code>LinkedList.get(i)</code></td>
+<td>Chậm từ vài trăm tới hàng chục nghìn lần so với <code>ArrayList</code> (J10: 603–15.657 lần; mẫu số rất nhỏ nên dao động)</td>
+<td><code>ArrayList</code></td>
+</tr>
+<tr>
+<td>Bộ đếm <code>AtomicLong</code> bị tranh chấp</td>
+<td>Chậm khoảng 3 lần so với <code>LongAdder</code> (J9)</td>
+<td><code>LongAdder</code></td>
+</tr>
+<tr>
+<td>Pool với hàng đợi không giới hạn</td>
+<td>Không bao giờ vượt <code>core</code> thread (J8)</td>
+<td>Hàng đợi có giới hạn</td>
+</tr>
+<tr>
+<td><code>synchronized</code> quanh I/O trên virtual thread (JDK 21)</td>
+<td>10 s so với 100 ms (J5)</td>
+<td><code>ReentrantLock</code></td>
+</tr>
+<tr>
+<td>Nhiều object sống vừa đủ lâu, cấp phát nhanh</td>
+<td>Khoảng 70% thời gian là pause với Serial/Parallel/G1; khoảng 4,8 s allocation stall với ZGC (J3)</td>
+<td>Giảm cấp phát và object sống vừa; thêm heap</td>
+</tr>
+</tbody>
+</table>
+<p><span id="8-memory-optimization-patterns"></span></p>
+<p><strong>Cấp phát:</strong> giảm cấp phát thường cải thiện cả CPU lẫn GC. Ba nguồn hay gặp: boxing (<code>List&lt;Integer&gt;</code>, <code>Map&lt;Long, ...&gt;</code>: mỗi phần tử là một object, xem <a href="#doc-runtime-data-areas--52-mot-object-ton-bao-nhieu-byte">Runtime Data Areas §5.2</a>), chuỗi được tạo rồi bỏ trong vòng lặp, và mảng hay buffer tạm cấp phát lại cho mỗi request. JIT đã tự loại bỏ một phần cấp phát nhờ escape analysis (lab J4: 0 byte sau warmup), nên hãy dùng JFR để thấy cấp phát còn lại thực sự ở đâu trước khi sửa.</p>
+<p><span id="1-jvm-tuning-key-flags"></span>
+<span id="11-memory-flags"></span>
+<span id="12-diagnostic-flags"></span>
+<span id="13-production-recommended-jvm-flags"></span></p>
+<h2 id="6-co-jvm-it-hon-ban-nghi">6. Cờ JVM: ít hơn bạn nghĩ</h2>
+<p>Trên JDK 21, phần lớn cờ "tuning" cũ không còn cần. Những cờ đáng đặt có chủ đích:</p>
+<table>
+<thead>
+<tr>
+<th>Cờ</th>
+<th>Vì sao</th>
+<th>Số đo liên quan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-XX:MaxRAMPercentage=&lt;n&gt;</code> (hoặc <code>-Xmx</code>)</td>
+<td>Mặc định heap chỉ 25% giới hạn container</td>
+<td>J0</td>
+</tr>
+<tr>
+<td>Chọn GC rõ ràng khi container dưới 2 CPU hoặc dưới khoảng 1,8 GB</td>
+<td>Nếu không, JVM tự chọn Serial</td>
+<td>J0 (<a href="#doc-gc--3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao">GC §3</a>)</td>
+</tr>
+<tr>
+<td><code>-Xlog:gc*:file=...</code></td>
+<td>Có GC log khi sự cố xảy ra</td>
+<td>J3</td>
+</tr>
+<tr>
+<td><code>-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=...</code></td>
+<td>Có heap dump khi OOM</td>
+<td></td>
+</tr>
+<tr>
+<td><code>-XX:StartFlightRecording=...,settings=default</code> (tùy chọn)</td>
+<td>Có dữ liệu để xem lại sau sự cố</td>
+<td>J13: overhead nhỏ</td>
+</tr>
+</tbody>
+</table>
+<p>Cờ chỉnh nhỏ của GC và JIT (ngưỡng biên dịch, kích thước vùng...) chỉ nên đổi khi có số đo cho thấy cần, và đổi từng cờ một.</p>
+<p><span id="2-gc-tuning-garbage-collector-selection"></span>
+<span id="21-gc-selection-guide"></span>
+<span id="22-gc-tuning-workflow"></span></p>
+<h2 id="7-chon-va-chinh-gc">7. Chọn và chỉnh GC</h2>
+<p>Tóm tắt từ <a href="#doc-gc--4-so-o-mot-tai-bon-collector">GC §4, §7</a>: để G1 mặc định cho dịch vụ thông thường; cần pause dưới mili giây thì thử ZGC thế hệ (<code>-XX:+UseZGC -XX:+ZGenerational</code> trên JDK 21; lab J3: pause dưới 0,5 ms) và theo dõi cả <code>Allocation Stall</code>, vì khi object sống vừa đủ lâu với tốc độ cấp phát cao, độ trễ của ZGC quay lại dưới dạng stall (lab J3: khoảng 4,8 s trong 10 s). Trường hợp đó không collector nào chữa được; phải giảm cấp phát.</p>
+<p><span id="7-hikaricp-database-performance"></span></p>
+<h2 id="8-database-noi-thoi-gian-thuong-nam">8. Database: nơi thời gian thường nằm</h2>
+<p>Trước khi tối ưu mã Java, kiểm tra theo thứ tự: số câu SQL mỗi request (N+1), cách ghi (batch, transaction), thời gian chờ lấy kết nối từ pool, kiểu tham số, rồi mới tới plan của từng truy vấn. Pool kết nối và virtual thread ở <a href="#doc-jdbc--6-connection-pool-hikaricp">JDBC §6</a>; plan và index ở topic SQL Server.</p>
+<h2 id="9-vi-sao-lam-nhu-vay">9. Vì sao làm như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Nguyên tắc</th>
+<th>Lý do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đo trước khi sửa</td>
+<td>Trực giác về điểm nóng thường sai; JFR rẻ (J13)</td>
+</tr>
+<tr>
+<td>Sửa một thứ mỗi lần</td>
+<td>Không thì không biết thay đổi nào có tác dụng</td>
+</tr>
+<tr>
+<td>Ưu tiên I/O và database</td>
+<td>Chênh lệch ở đó là cỡ 10–100 lần (J11, J12)</td>
+</tr>
+<tr>
+<td>Tin con số đếm hơn con số thời gian của micro-benchmark tự viết</td>
+<td>JIT làm sai lệch phép đo thời gian (<a href="#doc-jit-compiler--5-o-hieu-nang-java-cho-ung">JIT §5</a>)</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition note">
+<p class="admonition-title">Java 11 khác gì</p>
+<p>JFR có sẵn và miễn phí từ JDK 11 (<a href="https://openjdk.org/jeps/328" target="_blank" rel="noopener">JEP 328</a>), nên quy trình trong bài áp dụng cho cả Java 11. Khác biệt chính là lựa chọn: Java 21 có virtual thread và ZGC thế hệ, hai thay đổi có thể đổi hẳn cách giải một bài toán độ trễ.</p>
+</div>
+<p><span id="ghi-chu-keywords"></span></p>
+<h2 id="10-tu-giai-thich-theo-feynman">10. Tự giải thích theo Feynman</h2>
+<ol>
+<li>Dịch vụ chậm; đồng nghiệp đề xuất đổi GC sang ZGC ngay. Bạn làm gì trước?</li>
+<li>Vì sao một micro-benchmark tự viết bằng <code>nanoTime</code> cho kết quả 0,3 ns mỗi lần gọi là không đáng tin?</li>
+<li>Có nên bật JFR liên tục trên production không? Dựa vào số đo nào?</li>
+<li>Một job nạp dữ liệu chạy 2 giờ. Ba câu hỏi đầu tiên bạn kiểm tra là gì?</li>
+<li>Container 1 CPU, 2 GB, không cấu hình JVM. Hai điều gì về heap và GC bạn biết ngay mà không cần đo?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → §1 · câu 2 → §4 · câu 3 → §2 · câu 4 → §5, §8 · câu 5 → §6.</p>
+<p><strong>Sau khi đối chiếu:</strong> viết lại bằng lời của bạn lời giải cho câu đã sai, rồi đổi một dữ kiện của câu hỏi (số CPU, phiên bản JDK, cấu hình) và dự đoán kết quả thay đổi thế nào trước khi đọc lại bài.</p>
+<details class="note">
+<summary>Đáp án 1</summary>
+<p>Đo thời gian đi đâu: GC log (GC chiếm bao nhiêu, pause bao lâu), JFR (CPU, khóa, I/O), metric pool kết nối và số câu SQL mỗi request. Chỉ đổi GC nếu bằng chứng cho thấy pause là vấn đề; nếu GC bận vì object sống vừa đủ lâu và cấp phát nhanh thì đổi GC không cứu được: lab J3 thấy ZGC chuyển pause thành khoảng 4,8 s allocation stall.</p>
+</details>
+<details class="note">
+<summary>Đáp án 2</summary>
+<p>JIT có thể đã loại bỏ phép tính (kết quả không dùng tới) hoặc gộp nó thành hằng số; phép đo còn có thể rơi vào lúc code chưa được biên dịch. Dùng JMH, hoặc ít nhất dùng kết quả và cho dữ liệu đầu vào thay đổi.</p>
+</details>
+<details class="note">
+<summary>Đáp án 3</summary>
+<p>Thường là nên, với <code>settings=default</code> và file ghi có giới hạn. Lab J13 đo overhead khoảng 1–9% với <code>default</code> trên một tải cấp phát rất dày đặc (thường nhẹ hơn trên tải thật), đổi lại có dữ liệu để xem lại ngay sau sự cố.</p>
+</details>
+<details class="note">
+<summary>Đáp án 4</summary>
+<p>Ghi có theo batch và trong transaction không (lab J11: khoảng 100 lần chênh lệch)? Nếu qua Hibernate, id có phải IDENTITY không (lab J12: tắt batching) và session có giữ quá nhiều entity không? Có đọc hay ghi từng dòng theo kiểu N+1 không? Sau đó mới tới plan truy vấn và mã Java.</p>
+</details>
+<details class="note">
+<summary>Đáp án 5</summary>
+<p>Heap tối đa là 512 MB (25% của 2 GB), và GC là <strong>Serial</strong> vì 1 CPU không đạt server-class (lab J0). Nếu cần G1, cấp ít nhất 2 CPU hoặc chỉ định <code>-XX:+UseG1GC</code>; đặt <code>-XX:MaxRAMPercentage</code> theo lượng bộ nhớ ngoài heap.</p>
+</details>
+<h2 id="11-thu-tren-may-cua-ban">11. Thử trên máy của bạn</h2>
+<pre class="highlight"><code class="language-bash">python docs/java/labs/run_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --only J13
+python docs/java/labs/run_db_lab.py --run --output artifacts/runs/&lt;thư-mục-mới&gt; --docker-data D:/</code></pre>
+<h2 id="12-hoc-tiep">12. Học tiếp</h2>
+<ul>
+<li><a href="#doc-gc">GC</a>, <a href="#doc-jit-compiler">JIT</a>: cơ chế đằng sau các cờ.</li>
+<li><a href="#doc-jdbc">JDBC</a>, <a href="#doc-jpa-hibernate">JPA/Hibernate</a>: nơi phần lớn thời gian nằm.</li>
+</ul>
