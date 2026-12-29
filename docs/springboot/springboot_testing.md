@@ -204,7 +204,7 @@ class CustomerRepoSqlServerTest {
 1. Mount socket Docker vào container chạy test để Testcontainers tạo được container anh em.
 2. Chỉ cho Testcontainers cách tới cổng của container anh em.
 
-Lab B17 trên Docker Desktop: lần đầu, Testcontainers kết nối tới cổng của container Ryuk qua `172.17.0.1` và bị từ chối (`Connection refused`). Đặt `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` thì chạy được. Testcontainers còn chạy thêm container `testcontainers/ryuk`; container này dọn các container test khi JVM kết thúc, kể cả khi test bị giết giữa chừng. Mount socket Docker cho container chạy test nghĩa là trao cho nó quyền điều khiển Docker engine, nên chỉ làm trên máy hoặc runner CI dành riêng cho việc build.
+Khi dựng lab B17 trên Docker Desktop (các lần chạy thử trước r6, không lưu kết quả; worklog `batch_s3_claims.json` ghi lại), Testcontainers kết nối tới cổng của container Ryuk qua `172.17.0.1` và bị từ chối (`Connection refused`). Đặt `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` thì chạy được, và runner của lab đặt sẵn biến này. Testcontainers còn chạy thêm container `testcontainers/ryuk`; container này dọn các container test khi JVM kết thúc, kể cả khi test bị giết giữa chừng. Mount socket Docker cho container chạy test nghĩa là trao cho nó quyền điều khiển Docker engine, nên chỉ làm trên máy hoặc runner CI dành riêng cho việc build.
 
 ## 8. Biên HTTP và broker
 
@@ -337,10 +337,10 @@ Những điểm test hay bỏ sót, đều có số đo ở bài [Spring Securit
 ## 14. Thử trên máy
 
 ```bash
-python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-<ngày>-r1 --only B17
+python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-<ngày>-r1 --only B17 --allow-docker-socket
 ```
 
-B17 cần Docker và mount socket Docker vào container build (Testcontainers khởi động SQL Server 2022 bên cạnh). Kết quả chính (r6): 15 lớp test dựng 6 context đầy đủ; MockMvc rollback, cổng thật để lại dữ liệu; lazy loading chạy trong `@DataJpaTest`, nổ ngoài transaction; slice thiếu mock báo `NoSuchBeanDefinitionException`, có mock thì 127 bean và không có `DataSource`; `@DataJpaTest` không dùng database cấu hình sẵn; SQL Server tìm thấy `ALICE` và `alice `, H2 thì không. Lớp D1 cố ý lỗi để ghi lại thông báo, nên Maven báo 1 lỗi trên 17 test. Thử thêm: câu 6 và 8 ở mục 13.
+B17 cần Docker và mount socket Docker vào container build (Testcontainers khởi động SQL Server 2022 bên cạnh), nên runner chỉ chạy nó khi có cờ `--allow-docker-socket`. Kết quả chính (r6): 15 lớp test dựng 6 context đầy đủ; MockMvc rollback, cổng thật để lại dữ liệu; lazy loading chạy trong `@DataJpaTest`, nổ ngoài transaction; slice thiếu mock báo `NoSuchBeanDefinitionException`, có mock thì 127 bean và không có `DataSource`; `@DataJpaTest` không dùng database cấu hình sẵn; SQL Server tìm thấy `ALICE` và `alice `, H2 thì không. Lớp D1 cố ý lỗi để ghi lại thông báo, nên Maven báo 1 lỗi trên 17 test. Thử thêm: câu 6 và 8 ở mục 13.
 
 !!! note "Boot 2.7 / 3.x khác gì"
     - **Boot 2.7:** JUnit 5; `@MockBean` của Spring Boot (thay bean bằng mock, cũng làm đổi khóa cache); Testcontainers 1.x, nối database bằng `@DynamicPropertySource` vì chưa có `@ServiceConnection`.

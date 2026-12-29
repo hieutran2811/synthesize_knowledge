@@ -1,0 +1,899 @@
+{
+ "review": "T12_springboot r1 (independent review, round 1)",
+ "reviewer": "independent reviewer agent (Claude Opus 5.5, fresh context; did not author T12)",
+ "date": "2026-12-29",
+ "scope": "As in manifest.json: 11 rewritten docs in docs/springboot, springboot_reasoning_cases.md, glossary.md, roadmap.md; 7 redirect pages in docs/java/spring; labs B1-B21 (run_lab.py and Maven projects bootapp, webapp, asyncapp, testapp, prodapp, cloudapp); scripts/tests/test_springboot_lab.py; runs t12-lab-2026-12-28-r1..r5 and 2026-12-29-r6..r8; worklogs artifacts/worklogs/T12_springboot; T12 row of docs/MAINTENANCE_BACKLOG.md. Head commit 8191268.",
+ "manifest_check": {
+  "files": 99,
+  "sha256_mismatches": 0,
+  "missing": 0,
+  "git_head": "819126867b32cecbfe7a5be555e60c57b0a1f19f (matches manifest head_commit)",
+  "working_tree": "only untracked artifacts/reviews/T12_springboot/ (no change to reviewed files)"
+ },
+ "commands_run": [
+  "python: recompute SHA-256 of all 99 manifest files",
+  ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+  ".venv/Scripts/python.exe -m mkdocs build --strict -d <scratch>/site",
+  ".venv/Scripts/python.exe docs/springboot/labs/run_lab.py --run --output <scratch>/rev1 --only B9,B10,B11,B12,B13,B18,B19,B20,B21,B14,B15,B16",
+  "python <scratch>/anchors.py: legacy ids from legacy_anchors.json in built pages, duplicate ids per page, every in-page/cross-page anchor link in docs/springboot and docs/java/spring",
+  "git show 86df3d9:<file> for the 16 baseline files: heading/span counts versus legacy_anchors.json",
+  "curl -L status check of 116 external links in docs/springboot/*.md and docs/java/spring/*.md (outside code blocks)",
+  "curl raw.githubusercontent.com sources at tags: spring-framework v6.0.0/v6.0.15/v6.1.0/v6.2.0/v6.2.2/v6.2.3/v6.2.10/v7.0.0/v7.1.1, v5.3.39; spring-boot v4.2.1; spring-kafka v3.2.0/v3.3.0/v4.2.1; spring-security 6.4.3/6.4.4/7.2.1; spring-cloud-commons v5.1.1; Maven Central spring-boot-dependencies 2.7.0/2.7.18 and spring-cloud-dependencies metadata",
+  "docker run (read-only m2 volume) jar xf/jar tf on Boot 4.2.1, Batch 6.1.1, Testcontainers 2.0.5 jars: configuration metadata and package names",
+  "docker run maven:3.9-eclipse-temurin-21 on a scratch copy of labs/asyncapp: reviewer programs VtSched (virtual-thread scheduler) and PrioName (@Priority versus parameter name)",
+  "WebFetch: spring.io/projects/spring-cloud, spring.io/security/cve-2025-22228, docs.spring.io/spring-cloud-openfeign/reference, docs.spring.io/spring-boot/reference/io/spring-batch.html"
+ ],
+ "tests": {
+  "command": ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+  "result": "exit 0, OK",
+  "note": "test_springboot_lab.py replays checkers on r1..r8 and mutates raw output to show each check can fail; it does not prove runtime behaviour"
+ },
+ "build": {
+  "command": ".venv/Scripts/python.exe -m mkdocs build --strict -d <scratch>/site",
+  "result": "exit 0, built in 18.2 s; strict mode with validation.links.anchors=warn produced no warnings"
+ },
+ "lab_rerun": {
+  "command": "run_lab.py --run --output <scratch>/rev1 --only B9,B10,B11,B12,B13,B18,B19,B20,B21,B14,B15,B16 (B1-B8 and B17 not re-run; B17 skipped to avoid the Docker-socket mount)",
+  "date": "2026-12-29T03:52:38Z",
+  "environment": "Docker 27.5.1, maven:3.9-eclipse-temurin-21 sha256:99e61abc..., Temurin 21.0.12.1, --cpus=4 --memory=4g, all builds exit 0",
+  "result": "checks failed: none (B9 10/10, B10 10/10, B11 8/8, B12 7/7, B13 4/4, B14 14/14, B15 20/20, B16 5/5, B18 11/11, B19 5/5, B20 6/6, B21 7/7)",
+  "comparison": "All values cited in the docs reproduced: B9 375/1207/305 ms (doc 361/1208/304); B10 BCrypt 43 ms (46); B11 pool 2 fails after 1006 ms, pool 3 34 ms; B13 8 vs 0 connections; B14 4/3002/11 ms (3/3002/14), dual write 0/1, outbox 0/1/2, retry 3 vs 1; B15 heartbeat 2 vs 31 (3 vs 31), async 1001/1001/405/202 ms with 14 rejected, shutdown 2500/2500/1001 ms, replicas 10/4/7; B16 identical; B18 identical (53 111 / 25 499 bytes); B19 1813/24/1009 ms, phase-1s in-flight result ConnectException as in r8; B20 medians 1841/1686/1006/1816 ms, same class counts; B21 identical.",
+  "extra_experiments": [
+   {
+    "name": "VtSched (virtual-thread scheduler)",
+    "what": "RateApp: @Scheduled(fixedRate=100) 1000 ms job + fixedRate heartbeat; DelayApp: same with fixedDelay; 3 s each; spring.threads.virtual.enabled false/true; Boot 4.2.1",
+    "result": "virtual=false fixedRate slow_runs=3 slow_max_concurrent=1 heartbeat_runs=2 | fixedDelay slow_runs=3 heartbeat_runs=2; virtual=true fixedRate slow_runs=31 slow_max_concurrent=11 heartbeat_runs=31 | fixedDelay slow_runs=3 heartbeat_runs=2",
+    "supports": "F-02"
+   },
+   {
+    "name": "PrioName (@Priority versus parameter name)",
+    "what": "AnnotationConfigApplicationContext with EmailNotifier @Priority(1), SmsNotifier @Priority(5), Client(Notifier smsNotifier), compiled with -parameters",
+    "result": "spring=7.1.1 injected=sms(@Priority 5) parameters_flag=true",
+    "supports": "F-01"
+   }
+  ],
+  "location": "scratch directory under the system temp folder; nothing written to artifacts/runs"
+ },
+ "anchors_check": {
+  "legacy_anchors": "16 files, 506 ids, 0 missing in the built page of the same file",
+  "legacy_list_completeness": "for every baseline file (86df3d9) the number of headings equals the listed ids (+5 explicit spans in springboot_messaging); the two remaining id= matches in baseline spring_core/springboot_data are inside code blocks; no baseline .md file in docs/springboot or docs/java/spring is missing from the list",
+  "duplicate_ids": "none in the 21 built pages of docs/springboot and docs/java/spring",
+  "internal_anchor_links": "819 checked, 0 broken"
+ },
+ "links_check": {
+  "external_links": 116,
+  "status_200_after_redirects": 116,
+  "non_200": 0,
+  "note": "docs.spring.io/spring-boot/4.2/... currently redirects (302) to the unversioned page, which states 4.2.0. Several sources (Spring Kafka, Spring Batch, Spring Cloud, Spring Security test) are unversioned reference pages; version-specific claims there are backed by tagged source links in most cases."
+ },
+ "structure_check": {
+  "front_matter": "all 14 topic docs have review_status in_review, last_verified null (consistent with the rule; no premature 'verified'); redirect pages deprecated",
+  "glossary_link": "every article links glossary at the top",
+  "feynman_sections": "each of the 11 docs has self-explanation questions, a prediction, a false statement, a changed-condition question, collapsed answers (??? note), re-read pointers and a rewrite instruction; answers mark measured versus inferred",
+  "boot_2_7_3x_boxes": "present in all 11 docs; issues in F-01 (missing change) and F-03",
+  "reasoning_cases": "4 cases A-D with collapsed hypotheses/decision blocks and a self-assessment rubric; issues in F-06",
+  "roadmap": "learning path 12 milestones, I01-I16 matrix, status table, lab table, acceptance record; matrix lacks states/gaps (F-08)",
+  "redirects": "7 pages map every legacy id of the old page to a section of the new docs; build confirms all targets resolve",
+  "backlog": "T12 row describes S1-S4, runs and 'Còn review độc lập', consistent with the files"
+ },
+ "claims_checked": 107,
+ "claims_sample": [
+  {
+   "file": "spring_core.md",
+   "claim": "§3 B1 callback order (constructor, @Autowired setter, Aware, priorityBpp.before, plainBpp.before, @PostConstruct, afterPropertiesSet, initMethod, priorityBpp.after raw, plainBpp.after proxy)",
+   "source": "r4 raw_output.B1 seq 5-16",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§3.1 shutdown order incl. inferred close(), dependency destroyed last; 35 steps",
+   "source": "r4 raw_output.B1 seq 29-35",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§3 Ý 3: AOP auto-proxy creator is Ordered with HIGHEST_PRECEDENCE",
+   "source": "AopConfigUtils v7.1.1 line 128",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§3.1/§6 prototypes: 6 created, 0 destroyed; scoped proxy add then size = 0",
+   "source": "r4 raw_output.B5",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§5 B8 table: two candidates fail, param name -> sms, javac without -parameters fails, @Primary, @Qualifier beats @Primary, List by @Order, Map keys",
+   "source": "r4 raw_output.B8 and B8NP",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§5 step 4: @Primary, then @Priority, then bean name vs parameter/field name",
+   "source": "DefaultListableBeanFactory v7.1.1 lines 1694-1710 (Step 3 name shortcut) and 2036-2066 (Step 2a/2b name before Step 3 priority); v6.1.0 lines 1711-1731 had priority first; reviewer scratch experiment on 7.1.1: @Priority(1) email vs @Priority(5) sms, parameter smsNotifier -> injected sms",
+   "result": "WRONG for 7.1.1 (finding F-01)"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§7 B4 cycle table (constructor cycle fails with false/true, field cycle needs true, @Lazy cglib, @Transactional early proxy, @Async AA,AB,AB,AA, 2 instances / 1 destroy)",
+   "source": "r4 raw_output.B4",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§7 and box: from 6.2.3 preInstantiateSingleton catches BeanCurrentlyInCreationException and logs 'skipping it in mainline thread'; 6.0-6.2.2 fail",
+   "source": "DefaultListableBeanFactory v6.2.2 (no catch) vs v6.2.3 lines 1123-1125; v7.1.1 lines 1189-1191",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "box: javax.annotation.PostConstruct tolerated in 6.1-6.2, not 6.0 or 7.x",
+   "source": "CommonAnnotationBeanPostProcessor at v6.0.0, v6.1.0 (lines 199-201), v6.2.10, v7.0.0, v7.1.1",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "box/§5: LocalVariableTableParameterNameDiscoverer removed in 6.1",
+   "source": "file present at v6.0.0, absent at v6.1.0",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§4 @Import registers fully qualified class name (lab.b4.CycleLab$CA)",
+   "source": "r4 raw_output.B4 error messages",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "Q8 answer: B created first -> AB,AA once (Spring Boot case)",
+   "source": "r4 B4 field_cycle_async_b_first created=AB,AA",
+   "result": "verified"
+  },
+  {
+   "file": "spring_aop.md",
+   "claim": "§2 DefaultAopProxyFactory: CGLIB if proxyTargetClass or no user interfaces, unless target is interface/Proxy/lambda",
+   "source": "DefaultAopProxyFactory v7.1.1 lines 50-57",
+   "result": "verified"
+  },
+  {
+   "file": "spring_aop.md",
+   "claim": "§2 Boot defaults proxy-target-class=true (matchIfMissing)",
+   "source": "AopAutoConfiguration v4.2.1 lines 52,61",
+   "result": "verified"
+  },
+  {
+   "file": "spring_aop.md",
+   "claim": "§2 B2: CGLIB class name, jdk.proxy2.$Proxy54, NoSuchBeanDefinitionException by class",
+   "source": "r4 raw_output.B2",
+   "result": "verified"
+  },
+  {
+   "file": "spring_aop.md",
+   "claim": "§3 table: protected/package-private intercepted, final method active:false helper null, self-call not, final class 'Cannot subclass final class'",
+   "source": "r4 raw_output.B2",
+   "result": "verified"
+  },
+  {
+   "file": "spring_aop.md",
+   "claim": "§3/box: Spring 6.0 creates AnnotationTransactionAttributeSource(false); 5.3 public only",
+   "source": "ProxyTransactionManagementConfiguration v5.3.39 line 59 vs v6.0.0 line 62",
+   "result": "verified"
+  },
+  {
+   "file": "spring_aop.md",
+   "claim": "§4 B3 self-invocation table incl. AopContext IllegalStateException without exposeProxy",
+   "source": "r4 raw_output.B3",
+   "result": "verified"
+  },
+  {
+   "file": "spring_aop.md",
+   "claim": "§6 advice precedence and undefined order for equal-order advisors",
+   "source": "Spring Framework 7.1 reference 'Advice Ordering' (consistent with reviewer knowledge of the page; page not re-fetched)",
+   "result": "consistent, not re-fetched"
+  },
+  {
+   "file": "spring_aop.md",
+   "claim": "§5/box: Boot 4 starter renamed to spring-boot-starter-aspectj",
+   "source": "m2 volume has spring-boot-starter-aspectj 4.2.1; bootapp pom",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_core.md",
+   "claim": "§2.2 DataSourceAutoConfiguration annotations (before=DataSourceInitializationAutoConfiguration, ConditionalOnClass, ConditionalOnMissingBean r2dbc, PooledDataSourceCondition)",
+   "source": "DataSourceAutoConfiguration v4.2.1 lines 46-93",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_core.md",
+   "claim": "§2.1/§2.3/§2.4 B6: 26 candidates; 75/42/33/7; 97/93/64 bean definitions; not_matched reason text",
+   "source": "r4 raw_output.B6",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_core.md",
+   "claim": "§4.1 Duration without unit = ms (PT0.01S), @DurationUnit -> PT10S, @Min fails with BindValidationException",
+   "source": "r4 raw_output.B7",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_core.md",
+   "claim": "§6.1 B7 layer table and order cli,sysprop,env,file,classpath; file next to jar beats packaged profile file",
+   "source": "r4 raw_output.B7",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_core.md",
+   "claim": "§6.3 relaxed binding LAB_RETRY_MAXATTEMPTS=7 and LAB_RETRY_MAX_ATTEMPTS=9",
+   "source": "r4 raw_output.B7",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_core.md",
+   "claim": "§5 B1 SpringApplication event order and runners between ApplicationStartedEvent and ApplicationReadyEvent",
+   "source": "r4 raw_output.B1 seq 1-26",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_core.md",
+   "claim": "§7 lazy-init: 300/0/1 widgets, broken bean moves failure to first use, 62 vs 41 ms",
+   "source": "r4 raw_output.B6",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_core.md",
+   "claim": "Q6: SPRING_APPLICATION_JSON above system properties",
+   "source": "Boot externalized-config ordering (SpringApplicationJsonEnvironmentPostProcessor adds before systemProperties)",
+   "result": "consistent"
+  },
+  {
+   "file": "springboot_core.md",
+   "claim": "box: Boot 3.0 stopped reading auto-configurations from spring.factories; 2.7 introduced AutoConfiguration.imports",
+   "source": "Boot 2.7/3.0 release notes (reviewer knowledge)",
+   "result": "consistent, not re-fetched"
+  },
+  {
+   "file": "springboot_web.md",
+   "claim": "§2 Tomcat defaults 200/10/100/8192/60000",
+   "source": "r5 raw_output.B9; reviewer re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_web.md",
+   "claim": "§2 16x300 ms: 361 / 1208 / 304 ms; maxThreads=-1 with VirtualThreadExecutor",
+   "source": "r5 B9; re-run 375 / 1207 / 305 ms",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_web.md",
+   "claim": "§4 error table default vs problemdetails (application exception still Boot JSON, 404 becomes problem+json)",
+   "source": "r5 raw_output.B9 errors",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_web.md",
+   "claim": "§5 @Validated on controller -> 500, without -> 400",
+   "source": "r5 B9 param_constraint(_validated_class)",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_web.md",
+   "claim": "§5 spring.validation.method.adapt-constraint-violations default false",
+   "source": "spring-boot-validation-4.2.1.jar metadata",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_web.md",
+   "claim": "§6 filter/interceptor/advice traces for 409 and 500",
+   "source": "r5 raw_output.B9 order",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_web.md",
+   "claim": "§9/box: server.request.header.forwarded.strategy in 4.2; server.forward-headers-strategy deprecated",
+   "source": "spring-boot-web-server-4.2.1.jar metadata ('@deprecated since 4.2.0 for removal in 4.4.0')",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_web.md",
+   "claim": "box: server.error.* -> spring.web.error.*",
+   "source": "spring-boot-autoconfigure-4.2.1 metadata has spring.web.error.include-message; server.error.include-message deprecated",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_web.md",
+   "claim": "§8/box: RestTemplate deprecated in 7.1",
+   "source": "RestTemplate.java v7.1.1 line 94 @Deprecated(since = \"7.1\", forRemoval = true)",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_web.md",
+   "claim": "§12 tomcat.threads.busy needs server.tomcat.mbeanregistry.enabled (default false)",
+   "source": "spring-boot-tomcat-4.2.1 metadata",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_web.md",
+   "claim": "Q6/Q8 answers (controller-created virtual thread does not free Tomcat worker; @ResponseStatus resolver -> afterCompletion ex=null)",
+   "source": "reasoning from DispatcherServlet.processDispatchResult",
+   "result": "plausible, not measured (doc says so)"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "§2 default chain 16 filters, CsrfFilter before BasicAuthenticationFilter, AuthorizationFilter last",
+   "source": "r5 raw_output.B10 filters; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "§3 defaults: generated 36-char password, 401 with Basic challenge, POST without CSRF 401",
+   "source": "r5 B10 defaults",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "§4 BCrypt {bcrypt}$2a$10$, 46 ms, 73 bytes rejected, no prefix -> IllegalArgumentException",
+   "source": "r5 B10 passwords; re-run 43 ms",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "§4 CVE-2025-22228 affected ranges",
+   "source": "spring.io/security/cve-2025-22228 (fetched)",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "§4/box/glossary: rejection of >72 bytes is a Security 7 / Boot 4 change",
+   "source": "BCrypt.java: absent at 6.4.3, present at 6.4.4 line 615 (CVE fix), 7.2.1 line 616",
+   "result": "WRONG as version history (finding F-03a)"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "§5 BroadFirst/SpecificFirst/hasRole vs authorities table; requestMatchers after anyRequest fails",
+   "source": "r5 B10 rules",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "§6 CSRF 401 vs 403 with /error open",
+   "source": "r5 B10 rules ErrorOpen post_carol_without_csrf=403",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "§7 @PreAuthorize ignored without @EnableMethodSecurity (proxy=plain), via this not enforced",
+   "source": "r5 B10 method",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "§8 SecurityContext null in new thread/pool, alice via DelegatingSecurityContextExecutor",
+   "source": "r5 B10 threads",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "box: AuthorizationDeniedException from 6.3",
+   "source": "AuthorizationDeniedException.java @since 6.3",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "box: @EnableMethodSecurity / authorizeHttpRequests presented as Security 6.0 changes",
+   "source": "EnableMethodSecurity @since 5.6 (available in Boot 2.7 / Security 5.7)",
+   "result": "partly correct (finding F-03b)"
+  },
+  {
+   "file": "springboot_data.md",
+   "claim": "§2 Hikari defaults 10/10/30000/600000/1800000/120000/0",
+   "source": "r5 raw_output.B11 hikari; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_data.md",
+   "claim": "§4 rollback rules and UnexpectedRollbackException table",
+   "source": "r5 B11 rollback/nested",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_data.md",
+   "claim": "§5 pool 2 REQUIRES_NEW fails after 1007 ms, pool 3 ok in 34 ms; formula Tn*(Cm-1)+1",
+   "source": "r5 B11 pool; re-run 1006/34 ms; HikariCP wiki About Pool Sizing (link 200)",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_data.md",
+   "claim": "§7 after-commit listener table incl. startup failure for REQUIRED",
+   "source": "r5 B11 events/required_listener",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_data.md",
+   "claim": "§7/box: restriction on @Transactional(REQUIRED) listener since 6.1",
+   "source": "RestrictedTransactionalEventListenerFactory absent at v6.0.15, @since 6.1 at v6.1.0",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_data.md",
+   "claim": "§9 open-in-view: 8 connections held vs 0; WARN line",
+   "source": "r5 B13; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_data.md",
+   "claim": "§9 open-in-view=false -> 500 (LazyInitializationException)",
+   "source": "r5 B13 lazy_status=500 but lazy_mentions_lazyinit=false: cause not captured",
+   "result": "partly correct (finding F-05a)"
+  },
+  {
+   "file": "springboot_data.md",
+   "claim": "§11 cache table (ConcurrentMapCacheManager, 100000 entries, self-call, null cached, mutable, ClassCastException, evict)",
+   "source": "r5 raw_output.B12",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_data.md",
+   "claim": "§5 NESTED needs nestedTransactionAllowed (false) on JpaTransactionManager",
+   "source": "JpaTransactionManager javadoc (reviewer knowledge)",
+   "result": "consistent, not re-fetched"
+  },
+  {
+   "file": "springboot_messaging.md",
+   "claim": "§2 B14 defaults (BATCH, concurrency 1, error handler null, auto.offset.reset/acks absent, max.block.ms 60000, max.request.size 1048576)",
+   "source": "r6 raw_output.B14 defaults",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_messaging.md",
+   "claim": "§3 three send() failure paths 3 ms / 3002 ms / future after 14 ms; LoggingProducerListener lines",
+   "source": "r6 B14; re-run 4 / 3002 / 11 ms",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_messaging.md",
+   "claim": "§3 KafkaTemplate 4.2.1 lines 856-865 throw KafkaException when the future is already done",
+   "source": "KafkaTemplate.java v4.2.1 lines 855-866",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_messaging.md",
+   "claim": "§4.2/box: default DLT suffix '-dlt' from Spring Kafka 3.3, '.DLT' before",
+   "source": "DeadLetterPublishingRecoverer v3.2.0 line 78 '.DLT', v3.3.0 line 79 '-dlt', v4.2.1 line 65",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_messaging.md",
+   "claim": "§4.3 retry 3 runs -> 3 ledger rows; idempotent -> 1",
+   "source": "r6 B14 retry; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_messaging.md",
+   "claim": "§5 concurrency 6 on 3 partitions -> 1,1,1,0,0,0",
+   "source": "r6 B14 concurrency",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_messaging.md",
+   "claim": "§6/§7 dual write 0 orders/1 message; outbox 0/1/2, ~150 ms",
+   "source": "r6 B14 dual_write/outbox; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_messaging.md",
+   "claim": "box: Boot 2.7 manages Spring Kafka 2.8.11",
+   "source": "spring-boot-dependencies-2.7.18.pom (Maven Central)",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_messaging.md",
+   "claim": "box: EmbeddedKafkaKraftBroker sets spring.kafka.bootstrap-servers (lines 118, 267)",
+   "source": "EmbeddedKafkaKraftBroker.java v4.2.1 lines 117 and 267; r6 B14 embedded",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§2.1/§3.1 defaults: ThreadPoolTaskScheduler 1 thread; executor core 8, max/queue MAX, keep-alive 60 s; virtual -> SimpleAsync*",
+   "source": "r7 raw_output.B15 defaults",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§2.2 heartbeat 3 vs 31 runs",
+   "source": "r7 B15 blocking; re-run 2 vs 31",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§2.2/§2.3/§8/Q6/glossary: virtual threads fix starvation; an @Scheduled method never overlaps itself",
+   "source": "SimpleAsyncTaskScheduler v7.1.1 javadoc lines 43-46, 73-79 and scheduledTask()/taskOnSchedulerThread() lines 221-228; reviewer scratch experiment: virtual=true fixedRate slow job 31 runs, max 11 concurrent; fixedDelay heartbeat still 2 runs",
+   "result": "WRONG under virtual threads (finding F-02)"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§2.3 fixedRate 200/job 500 ms: 5 runs max 1; with @Async 13 runs max 3",
+   "source": "r7 B15 overlap; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§3.2 40 tasks: 1001/1001/402/202 ms, 14 rejected",
+   "source": "r7 B15 async; re-run 1001/1001/405/202",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§2.5 cron table and zone instants",
+   "source": "r7 B15 cron",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§4 shutdown 2500 / 2501 / 1001 ms, interrupted at 1501 ms; ExecutorConfigurationSupport stop-phase wait; 30 s default",
+   "source": "r7 B15 shutdown; ExecutorConfigurationSupport v7.1.1 initiateShutdown/stop/shutdown; LifecycleProperties v4.2.1 line 25",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "box: Spring 5.3 default shutdownNow unless waitForTasksToCompleteOnShutdown",
+   "source": "ExecutorConfigurationSupport v5.3.39 lines 227-231",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§5 replicas: 10 runs/5 ticks, ShedLock 4/4, short lock max 2 concurrent",
+   "source": "r7 B15 replicas; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§7.2 Boot 4.2 auto-configures in-memory, JDBC and MongoDB job repositories; job.enabled runs single Job on startup",
+   "source": "docs.spring.io/spring-boot/reference/io/spring-batch.html (fetched, 4.2.0)",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "§7.3/§7.4 B16 restart JDBC 50 remaining vs memory 150 rows; 100 rows at startup",
+   "source": "r6 raw_output.B16; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_scheduling.md",
+   "claim": "box: Batch 6 package org.springframework.batch.infrastructure.item; JobOperator",
+   "source": "spring-batch-infrastructure-6.1.1.jar, spring-batch-core-6.1.1.jar class listing",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_testing.md",
+   "claim": "§3 context cache table A1-A6 (1.99 s, 0.008 s, ...), 6 contexts, 234 beans",
+   "source": "r6 raw_output.B17 B17CTX/B17XML",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_testing.md",
+   "claim": "§4 @WebMvcTest without mock NoSuchBeanDefinitionException; with mock 127 beans, no repository/DataSource",
+   "source": "r6 B17SLICE/B17CAUSE",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_testing.md",
+   "claim": "§5/§6/§7 lazy, MockMvc vs RANDOM_PORT, EmbeddedDataSourceProxy, H2 0/0 vs SQL Server 1/1",
+   "source": "r6 B17LAZY/B17TX/B17DB/B17CASE (not re-run by reviewer: Docker socket)",
+   "result": "verified against record only"
+  },
+  {
+   "file": "springboot_testing.md",
+   "claim": "box: WebMvcTest package org.springframework.boot.webmvc.test.autoconfigure; testcontainers-mssqlserver package org.testcontainers.mssqlserver",
+   "source": "jar listings in m2 volume",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_testing.md",
+   "claim": "§7 Ryuk 172.17.0.1 refused, fixed by TESTCONTAINERS_HOST_OVERRIDE",
+   "source": "batch_s3_claims.json: 'trial runs before r6' only",
+   "result": "partly correct: not in a recorded run (finding F-05b)"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "§2 only health exposed; health body; liveness 200 outside Kubernetes; env masks all values",
+   "source": "r8 raw_output.B18; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "box/§2: probes enabled by default in Boot 4",
+   "source": "spring-boot-health-4.2.1 metadata management.endpoint.health.probes.enabled default true",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "§3 payment DOWN -> health 503, liveness/readiness 200; readiness include -> 503",
+   "source": "r8 B18; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "§4 uri template 1 series; 1000 series for id tag; 0 vs 69 buckets",
+   "source": "r8 B18 metrics",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "§4.2 '53 KB instead of about 25 KB'",
+   "source": "r8: 25 500 bytes is the histogram=true run (viewed_series=0 plus 69 bucket lines), not a clean baseline",
+   "result": "roughly right, baseline imprecise (F-05c)"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "§6 B19 graceful 200 in 1814 ms; immediate IOException 24 ms; readiness REFUSING_TRAFFIC@0ms",
+   "source": "r8 B19; re-run 1813 / 24 ms",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "§6 phase 1 s: in-flight request 'cut when 1 s expires'",
+   "source": "r8 and re-run: inflight_request=ConnectException(null); timing of failure not recorded",
+   "result": "partly correct (finding F-04)"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "§7 jar 57.7 MB, layers 56292/700/4/136 KB",
+   "source": "r8 B20",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "§8 CDS medians 1859/1722/1022/1972 ms; 1279/12948, 12234/12770, 1282/13097 classes; archive 76 MB",
+   "source": "r8 B20; re-run 1841/1686/1006/1816 ms, same class counts",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_production.md",
+   "claim": "HealthIndicator package org.springframework.boot.health.contributor in Boot 4",
+   "source": "spring-boot-health-4.2.1.jar listing",
+   "result": "verified"
+  },
+  {
+   "file": "spring_cloud.md",
+   "claim": "§2 release-train table (4.0/4.1 -> 2025.1.x, 3.5 -> 2025.0, 3.4 -> 2024.0, 2.6/2.7 -> 2021.0); 4.2 -> 2026.0.x",
+   "source": "spring.io/projects/spring-cloud (fetched; no 2026.0 row yet); Maven Central has 2026.0.1; cloudapp runs on Boot 4.2.1 without disabling the compatibility verifier",
+   "result": "verified (2026.0 row by lab only)"
+  },
+  {
+   "file": "spring_cloud.md",
+   "claim": "§3 refresh table: Environment/RefreshScope/JavaBean bonjour, @Value singleton and record hello, changed keys",
+   "source": "r8 B21; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "spring_cloud.md",
+   "claim": "§3 ConfigurationPropertiesRebinder destroyBean + initializeBean on the same instance",
+   "source": "ConfigurationPropertiesRebinder v5.1.1 lines 237-252",
+   "result": "verified"
+  },
+  {
+   "file": "spring_cloud.md",
+   "claim": "§4 RoundRobin 3/3; stopped instance 3 errors ClosedChannelException",
+   "source": "r8 B21 lb; re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "spring_cloud.md",
+   "claim": "§5 OpenFeign feature-complete since 2022.0",
+   "source": "docs.spring.io/spring-cloud-openfeign/reference (fetched)",
+   "result": "verified"
+  },
+  {
+   "file": "spring_cloud.md",
+   "claim": "box: @LoadBalanced RestClient.Builder and Gateway Web MVC listed as Boot 4 changes",
+   "source": "LoadBalancerRestClientBuilderBeanPostProcessor @since 4.1.0 (train 2023.0, Boot 3.2); spring-cloud-gateway-server-mvc exists at v4.1.0",
+   "result": "WRONG as version history (finding F-03c)"
+  },
+  {
+   "file": "glossary.md",
+   "claim": "103 terms, each linking to a section",
+   "source": "row count 103; all 819 anchor links in docs/springboot and docs/java/spring resolve",
+   "result": "verified"
+  },
+  {
+   "file": "glossary.md",
+   "claim": "fixedRate/fixedDelay: never overlaps itself unless @Async; Virtual thread row",
+   "source": "see F-02",
+   "result": "WRONG"
+  },
+  {
+   "file": "glossary.md",
+   "claim": "BCrypt: Spring Security 7 rejects >72 bytes",
+   "source": "see F-03a",
+   "result": "partly correct"
+  },
+  {
+   "file": "springboot_reasoning_cases.md",
+   "claim": "Case A-D lab references (B13 8 vs 0, B14 0/1 and 2 copies, B15 10 runs, B16 50/150, B17 0/1 rows, B18 503 vs 200)",
+   "source": "r5, r6, r7, r8",
+   "result": "verified"
+  },
+  {
+   "file": "springboot_reasoning_cases.md",
+   "claim": "Case A: 503 vs probe timeout separates H1 from H2",
+   "source": "DataSourceHealthIndicator borrows a connection; during failover getConnection can block up to connection-timeout 30 s > probe timeoutSeconds (default 1 s)",
+   "result": "partly correct (finding F-06)"
+  }
+ ],
+ "findings": [
+  {
+   "id": "F-01",
+   "severity": "P1",
+   "file": "docs/springboot/spring_core.md",
+   "location": "§5 'Spring chọn bean nào để tiêm', lines 135-141 (step 4); also §10 last row and the 'Boot 2.7 / 3.x khác gì' box (lines 279-284), which omit the change",
+   "claim": "With several candidates Spring picks @Primary, then @Priority, then compares bean name with parameter/field name.",
+   "evidence": "DefaultListableBeanFactory v7.1.1: doResolveDependency 'Step 3: shortcut for declared dependency name or qualifier-suggested name matching target bean name' (lines 1694-1710) resolves by name before collecting candidates when there is no @Primary conflict; determineAutowireCandidate (lines 2036-2066) checks Step 1 primary, Step 2a declared dependency name, Step 2b qualifier-suggested name, Step 3 @Priority, Step 4 default candidate (@Fallback). v6.1.0 (lines 1711-1731) had primary -> priority -> name; the order changed in 6.2.0. Reviewer scratch experiment on Spring 7.1.1 (copy of asyncapp, outside repo): EmailNotifier @Priority(1), SmsNotifier @Priority(5), constructor parameter 'smsNotifier' compiled with -parameters -> injected sms; the doc's rule predicts email.",
+   "impact": "The mechanism stated for the pinned version is the Spring 6.1 rule. Readers will mispredict which bean is injected when @Priority and parameter names disagree, and upgraders from Boot 3.3 to 3.4+/4 get no warning that injection results can change. Violates rule 'Sai cơ chế/version' (P1).",
+   "fix": "Rewrite step 4 for 7.1: name/qualifier-suggested-name shortcut unless a @Primary bean conflicts; then @Primary; then name match; then @Priority; then the single non-@Fallback candidate. Add a 'Spring 6.2 (Boot 3.4)' line to the box (name match moved before @Priority; @Fallback added). Ideally add a B8 case with @Priority versus parameter name."
+  },
+  {
+   "id": "F-02",
+   "severity": "P1",
+   "file": "docs/springboot/springboot_scheduling.md (+ glossary.md)",
+   "location": "§2.1 table row virtual threads (line 60); §2.2 last sentence 'hoặc bật virtual thread' (line 73); §2.3 'Một method @Scheduled không bao giờ chạy chồng với chính nó' (line 84); §8 row '@Scheduled không chạy chồng với chính nó'; §10 Q6 answer (line 354); glossary rows 'fixedRate / fixedDelay' (line 82) and 'Virtual thread (Spring Boot)' (line 226)",
+   "claim": "Enabling virtual threads makes every scheduled run use its own virtual thread so a slow job no longer delays others, and an @Scheduled method never overlaps itself (unless @Async).",
+   "evidence": "With spring.threads.virtual.enabled=true Boot uses SimpleAsyncTaskScheduler (r7 B15 defaults). Its v7.1.1 javadoc: 'Scheduling with a fixed delay enforces execution on a single scheduler thread' and 'does not track the actual completion of tasks but rather just the hand-off to an execution thread'; scheduleAtFixedRate wraps the task in scheduledTask() = execute(...) on a new thread per firing (lines 226-228, 284-298), fixed delay uses taskOnSchedulerThread (lines 221-224, 307-323). Reviewer scratch experiment (B15 SlowFastApp pattern: 1000 ms job and heartbeat every 100 ms, 3 s window, Boot 4.2.1): virtual=false fixedRate slow_runs=3 max_concurrent=1 heartbeat=2; virtual=true fixedRate slow_runs=31 max_concurrent=11 heartbeat=31; virtual=true fixedDelay slow_runs=3 heartbeat=2.",
+   "impact": "The doc recommends virtual threads as a fix for starvation. Under that setting fixed-rate and cron jobs silently run concurrently with themselves (11 overlapping runs measured), which breaks jobs that are not safe to overlap (double processing, double emails, races on shared rows), while fixed-delay jobs are not helped at all. The stated invariant is false for a configuration the doc itself suggests; the Q6 answer reports ~30 heartbeat runs but not the ~30 overlapping report runs. Correctness guarantee stated wrongly (P1; borders on P0).",
+   "fix": "Scope the 'never overlaps itself' invariant to ThreadPoolTaskScheduler; explain SimpleAsyncTaskScheduler semantics (fixed-rate/cron hand-off without completion tracking, fixed-delay on one scheduler thread, setConcurrencyLimit); correct Q6 answer and glossary rows; warn in §2.2 and the checklist; add a virtual-thread case to B15 measuring max concurrency for fixedRate and heartbeat runs for fixedDelay."
+  },
+  {
+   "id": "F-03",
+   "severity": "P2",
+   "file": "docs/springboot/spring_security.md, spring_cloud.md, glossary.md",
+   "location": "(a) spring_security.md §4 line 105 'Spring Security 7.2 từ chối thay vì cắt bớt', box line 266, glossary 'BCrypt' line 36; (b) spring_security.md box lines 263-264; (c) spring_cloud.md box line 227",
+   "claim": "(a) Rejecting passwords over 72 bytes is a Security 7 / Boot 4 change. (b) authorizeHttpRequests and @EnableMethodSecurity arrive with Security 6.0 / Boot 3.0. (c) @LoadBalanced RestClient.Builder and the Gateway Web MVC variant are Boot 4 changes.",
+   "evidence": "(a) BCrypt.java has 'password cannot be more than 72 bytes' at spring-security 6.4.4 (line 615) and not at 6.4.3: it came with the CVE-2025-22228 fix (also 6.3.8), so Boot 3.4.4+/3.5 reject too. (b) EnableMethodSecurity @since 5.6 (available in Boot 2.7 / Security 5.7.x); authorizeHttpRequests exists since 5.5. (c) LoadBalancerRestClientBuilderBeanPostProcessor @since 4.1.0 (release train 2023.0, Boot 3.2); spring-cloud-gateway-server-mvc exists at gateway v4.1.0.",
+   "impact": "Version-history boxes are meant for upgrade decisions; these lines tell Boot 3.x users that they lack behaviours/features they already have (or that BCrypt still truncates on 3.5).",
+   "fix": "Move each item to the version that introduced it (6.4.4/6.3.8 CVE fix; Security 5.5/5.6 with 6.0 making them the default/only way; Spring Cloud 2023.0)."
+  },
+  {
+   "id": "F-04",
+   "severity": "P2",
+   "file": "docs/springboot/springboot_production.md",
+   "location": "§6 table row 3 (line 194) and Q6 answer (line 381)",
+   "claim": "With timeout-per-shutdown-phase=1s the in-flight request is cut when the 1 s expires.",
+   "evidence": "r8 raw_output.B19 and reviewer re-run: mode=graceful_phase_1s inflight_request=ConnectException(null) close_ms=1008/1009, unlike immediate mode (IOException 'header parser received no bytes'). The lab records neither when the request failed nor why the client reports a connect failure (likely the JDK HttpClient retrying the GET on a new connection after the server closed it); b19_checks only asserts 'not 200'.",
+   "impact": "The timing and mechanism go beyond what was measured; readers comparing client-side errors will see ConnectException, not a cut response.",
+   "fix": "Report the observed client error and mark '1 s' as inferred from close_ms, or record the in-flight request end time and disable client retry in GracefulLab."
+  },
+  {
+   "id": "F-05",
+   "severity": "P2",
+   "file": "springboot_data.md, springboot_testing.md, springboot_production.md",
+   "location": "(a) springboot_data.md §9 table line 174; (b) springboot_testing.md §7 line 207; (c) springboot_production.md §4.2 line 133",
+   "claim": "(a) open-in-view=false gives 500 '(LazyInitializationException ở server)'. (b) 'Lab B17 trên Docker Desktop: lần đầu ... 172.17.0.1 ... Connection refused'. (c) '53 KB thay vì khoảng 25 KB'.",
+   "evidence": "(a) r5 B13 lazy_mentions_lazyinit=false: only status 500 was observed, the exception class was not captured. (b) batch_s3_claims.json gives 'trial runs before r6' as evidence; no recorded run contains it. (c) 25 500 bytes is the histogram=true run, which has no 1 000 id series but adds 69 bucket lines, so it is not the baseline of the same app without the id tag.",
+   "impact": "Small overstatements of what the labs show; conclusions remain directionally right.",
+   "fix": "Mark (a) and (b) as inferred or capture the evidence (log the exception; keep a run log); describe (c) as 'about 25 KB with histogram on and no id tag' or measure a clean baseline."
+  },
+  {
+   "id": "F-06",
+   "severity": "P2",
+   "file": "docs/springboot/springboot_reasoning_cases.md",
+   "location": "Case A 'Đối chiếu A: giả thuyết' closing paragraph (line 41); Case C hypotheses table (lines 94-100)",
+   "claim": "A: the probe failure reason (503 versus timeout) separates H1 (liveness on aggregate health with db) from H2 (Tomcat threads exhausted). C: five hypotheses cover the slowdown and flakiness.",
+   "evidence": "During a failover where connects hang, DataSourceHealthIndicator blocks in getConnection up to connection-timeout (30 s by default, B11) while Kubernetes' probe timeoutSeconds defaults to 1 s, so H1 also shows up as a probe timeout; the discriminator only works when the database refuses connections quickly. For C, Testing §7 itself warns that a per-class static @Container is stopped while the cached context still points at it, which directly explains 'red in the full suite, green alone' after the switch to per-class containers, but it is not among the hypotheses.",
+   "impact": "The worked answer teaches a discriminating measurement that can fail in exactly the described incident, and misses one competing hypothesis.",
+   "fix": "State the condition for the 503/timeout split and add a second discriminator (latency of /actuator/health versus /actuator/health/liveness, thread dump of probe requests); add the stopped-container/cached-context hypothesis to case C with its test (connection errors in the failing class, container ids)."
+  },
+  {
+   "id": "F-07",
+   "severity": "P2",
+   "file": "docs/springboot/springboot_production.md; docs/springboot/labs/run_lab.py",
+   "location": "production §2 'Cổng riêng cho actuator' (line 62); run_lab.py main(), default --only = all experiments (line 883)",
+   "claim": "management.server.port: 'Cổng này không mở ra ngoài cluster'. Runner: B17 mounts the Docker socket; docs say run it only where acceptable.",
+   "evidence": "A separate management port is not unexposed by itself: any pod in the cluster can reach it, and a Service/Ingress or hostNetwork can expose it; isolation needs NetworkPolicy/Service config or management.server.address. In the runner, `--run --output X` without --only runs B17 and mounts /var/run/docker.sock with only a docstring warning (the docs' commands pass --only, so they are safe).",
+   "impact": "A reader may expose env/heapdump/loggers on a port they believe is private; a learner running the whole lab grants a build container control of the Docker engine without an explicit opt-in.",
+   "fix": "Reword to 'chỉ an toàn khi không đưa cổng này vào Service/Ingress và có NetworkPolicy'; make B17 opt-in (e.g. --allow-docker-socket) or exclude it from the default --only."
+  },
+  {
+   "id": "F-08",
+   "severity": "P2",
+   "file": "docs/springboot/roadmap.md",
+   "location": "§2 'Ma trận kiến thức' (lines 52-69)",
+   "claim": "The I01-I16 matrix lists the responsible article and evidence per row.",
+   "evidence": "learning_framework.md §2-3 requires each row to record the main article, evidence and the specific gap, with one of four states (Thiếu / Một phần / Có bài + phép kiểm tra / Không áp dụng) and whether checks were run; rule.md DoD: 'Roadmap ghi riêng độ bao phủ, kiểm chứng nguồn và việc đã/chưa chạy thực nghiệm'. The matrix has no state or gap columns; not-run items appear only globally in §5.",
+   "impact": "Maintainers cannot see per dimension what is still missing (e.g. I09 only static-list LoadBalancer, I11 no Kubernetes runtime).",
+   "fix": "Add state and gap columns per row, mapping §5's runtime_pending items to their Ixx rows."
+  }
+ ],
+ "feynman_check": {
+  "method": "For each article I answered the 'Tự kiểm tra' questions and the four cases before opening the collapsed answers, then compared.",
+  "results": "Answers hold for all 11 docs except: spring_core §5-dependent reasoning (Q4 holds, but the stated selection order is wrong, F-01); springboot_scheduling Q6 (heartbeat count right, but misses the self-overlap of the report job and the fixed-delay case, F-02).",
+  "counter_conditions_found": [
+   "spring_security Q8 ('null' on a virtual-thread-per-task executor): false under SecurityContextHolder MODE_INHERITABLETHREADLOCAL, because virtual threads inherit InheritableThreadLocal values and newVirtualThreadPerTaskExecutor creates a fresh thread per task (not a pool), so the doc's 'inheritable mode does not apply to pools' reasoning does not cover it.",
+   "springboot_scheduling §2.3 / glossary 'never overlaps itself': false with spring.threads.virtual.enabled=true for fixedRate/cron (measured 11 concurrent runs).",
+   "springboot_scheduling Q6: if the jobs were fixedDelay, virtual threads give no improvement (measured heartbeat 2 runs).",
+   "springboot_testing Q6 (A7 like A3 reuses A3's context): holds only while the cache has not evicted context #2 (limit 32) and A7 declares the same override set (same bean type/qualifier).",
+   "spring_cloud Q8 (2 of 6 calls fail with 3 instances): holds for RoundRobin over a static list; with HealthCheckServiceInstanceListSupplier or a discovery source that has removed the instance, 0 fail.",
+   "reasoning case A: the 503-versus-timeout discriminator fails when DB connects hang (DataSourceHealthIndicator blocks up to connection-timeout 30 s > probe timeout 1 s) (F-06).",
+   "reasoning case D: with the JDBC job repository the second pod launching the same JobInstance concurrently gets JobExecutionAlreadyRunningException, so 'two runs at 2:00' becomes one even without ShedLock; the answer's H1 holds only for the in-memory repository described."
+  ],
+  "my_attempts_before_answers": "A: liveness on aggregate health + Hikari 30 s waits starving Tomcat threads + crash-loop backoff (matches H1-H3; I additionally predicted probe timeouts for H1, see F-06). B: dual write, non-idempotent consumer retried while the provider is slow, @Scheduled on 3 pods (matches H1, H2, H4). C: context-cache fragmentation, RANDOM_PORT without rollback, per-class containers and cached contexts pointing at stopped containers (the last is missing in the answer, F-06). D: no lock on 2 pods, job.enabled=true on startup, in-memory repository, non-idempotent writer (matches H1-H4)."
+ },
+ "coverage": {
+  "files_read_fully": [
+   "docs/rule.md",
+   "docs/contributing.md",
+   "docs/learning_framework.md",
+   "docs/springboot/roadmap.md",
+   "docs/springboot/spring_core.md",
+   "docs/springboot/spring_aop.md",
+   "docs/springboot/springboot_core.md",
+   "docs/springboot/springboot_web.md",
+   "docs/springboot/spring_security.md",
+   "docs/springboot/springboot_data.md",
+   "docs/springboot/springboot_messaging.md",
+   "docs/springboot/springboot_scheduling.md",
+   "docs/springboot/springboot_testing.md",
+   "docs/springboot/springboot_production.md",
+   "docs/springboot/spring_cloud.md",
+   "docs/springboot/springboot_reasoning_cases.md",
+   "docs/springboot/glossary.md",
+   "docs/java/spring/spring_aop.md",
+   "docs/java/spring/spring_boot.md",
+   "docs/java/spring/spring_cache_scheduling.md",
+   "docs/java/spring/spring_cloud.md",
+   "docs/springboot/labs/run_lab.py",
+   "docs/springboot/labs/prodapp/src/main/java/lab/b19/GracefulLab.java",
+   "T12 row of docs/MAINTENANCE_BACKLOG.md"
+  ],
+  "files_read_partially": {
+   "docs/java/spring/spring_core.md, spring_mvc_transaction.md, spring_security.md": "structure and anchor tables checked by script (all legacy ids present, all links resolve); text skimmed",
+   "asyncapp/src/main/java/lab/b15/TaskLab.java": "declarations, SlowFastApp, overlap/shutdown/replica cases",
+   "webapp/src/main/java/lab/b13/OsivLab.java": "measurement lines",
+   "other lab Java programs and pom.xml files": "verified through hashes, checker functions, recorded raw output and the reviewer re-run (B9-B16, B18-B21); not read line by line",
+   "scripts/tests/test_springboot_lab.py": "test outline and replay/mutation tests",
+   "artifacts/runs r1..r8 result.json": "checks, raw_output of every experiment cited by the docs",
+   "artifacts/worklogs/T12_springboot/*.json": "structure, claims and evidence fields; legacy_anchors.json fully (by script)"
+  },
+  "I01-I16": {
+   "I01": "Spring Core §1, Scheduling §1, Cloud §1/§9 - covered with tool-choice tables",
+   "I02": "glossary (103 terms, links resolve) + definitions in each article - covered",
+   "I03": "Spring Core §2, Security §2, Data §1, Web §1 - covered; B1, B10",
+   "I04": "Boot Core §4 (binding), Production §4 (series by tag), Data §11 (cache map) - partial: in-memory structures of the container (bean definition registry, singleton caches) only described briefly in Spring Core §2/§7",
+   "I05": "Web §1/§6, Messaging §3 - covered; B9, B14",
+   "I06": "Boot Core §2, Spring Core §5, Security §5 - covered, but Spring Core §5 order is wrong for 7.1 (F-01)",
+   "I07": "Spring Core §3, Scheduling §2-§4/§7, Production §6 - covered; B1, B15, B16, B19; virtual-thread scheduler semantics wrong (F-02)",
+   "I08": "Data §4-§7, Messaging §4.3/§7, Scheduling §5 - covered; B11, B14, B15",
+   "I09": "Messaging §6-§9, Cloud §3-§4 - partial: LoadBalancer measured only with a static list; Eureka/Config Server/Gateway not run (stated)",
+   "I10": "Web §2, Data §2/§5/§9, Scheduling §3, Production §8 - covered; B9, B11, B13, B15, B20",
+   "I11": "Data §4, Scheduling §4/§7.3, Production §6, Messaging §7 - covered at JVM level; Kubernetes runtime not run (stated)",
+   "I12": "Security (whole), Production §2 - covered; B10, B18; wording issue on management port (F-07)",
+   "I13": "Boot Core §2.4, Production §3-§5, diagnosis tables - covered; tracing not measured in T12 (points to Java lab J44)",
+   "I14": "'Boot 2.7 / 3.x khác gì' boxes in all 11 docs, Cloud §2 - covered; several misattributions (F-03) and a missing Spring 6.2 change (F-01)",
+   "I15": "'Vì sao thiết kế như vậy' tables, Testing §7 - covered; B17",
+   "I16": "Labs B1-B21 with checkers and replay tests; source citations at tags - covered; reviewer re-ran B9-B16, B18-B21"
+  }
+ },
+ "not_checked": [
+  "B1-B8 and B17 not re-run (B17 skipped deliberately: Docker-socket mount); their numbers checked only against recorded runs r4 and r6",
+  "Lab Java programs other than TaskLab (parts), OsivLab (parts) and GracefulLab not read line by line; trust rests on checkers, recorded raw output and the re-run",
+  "Kubernetes runtime (probes, preStop), tracing export, AOT cache on Java 25, Config Server/Eureka/Gateway, Kafka Streams, @RetryableTopic, Quartz, Batch skip/retry/partition, WireMock: not run by the author (stated in docs) nor by the reviewer",
+  "Cross-topic numbers cited from the Java topic (J0, J5, J8, J12, J27, J28, J39, J41, J43, J44, J47, J49) and the Reactive 241/128 ms figure were not re-verified in this review",
+  "Spring Framework reference pages for advice ordering, JpaTransactionManager nestedTransactionAllowed javadoc and Boot 2.6/2.7/3.0 release notes were not re-fetched (claims consistent with reviewer knowledge)",
+  "Spring Cloud 2026.0.x row: the official compatibility page does not list it yet; compatibility evidenced only by the lab running with the verifier enabled",
+  "Proxy class naming in Spring 5.3 ($$EnhancerBySpringCGLIB$$) not checked at the tag",
+  "Readability/pedagogy for beginners judged qualitatively only"
+ ],
+ "safety_check": {
+  "local_paths": "none in the 99 manifest files; result.json files replace the checkout path with <repo>; only generic '--docker-data D:/' examples in docs and runner usage",
+  "secrets": "none; 'hunter2-secret' is a dummy value in ActuatorLab used to show env masking",
+  "docker_socket": "B17 mounts /var/run/docker.sock (EXTRA_ARGS testapp only, unit test asserts this); warnings in run_lab.py docstring, roadmap §4, testing §7 and §14; the default --only includes B17 so a bare --run mounts it without opt-in (F-07)",
+  "containers": "runner uses --rm, CPU/memory limits, read-only source mount, refuses to overwrite an output dir; my re-run left no containers",
+  "guidance_risks": "no P0 found; graceful-shutdown, env masking, exposure, CSRF and include-message guidance are correct; management-port wording could lead to exposing actuator (F-07, P2); the virtual-thread scheduler guidance can cause duplicate side effects (F-02, P1)"
+ },
+ "verdict": "changes_requested",
+ "verdict_reason": "Two P1 findings block the Definition of Done: F-01 states the Spring 6.1 candidate-selection order as the 7.1.1 mechanism (source at the tag and a reviewer experiment show the parameter name now wins over @Priority), and F-02 states that @Scheduled methods never overlap themselves and recommends virtual threads as the starvation fix, while on Boot 4.2.1 with virtual threads fixed-rate/cron jobs overlap (11 concurrent runs measured) and fixed-delay jobs still starve. Six P2 findings should be fixed in the same round where they touch version boxes (F-03), lab-scope statements (F-04, F-05), the reasoning cases (F-06), safety wording/opt-in (F-07) and the roadmap matrix (F-08). Everything else checked holds: manifest hashes, tests, strict build, 506 legacy anchors, 819 internal and 116 external links, and every lab number cited in the docs exists in the cited run; the reviewer re-run of B9-B16 and B18-B21 reproduced them.",
+ "finding_counts": {
+  "P0": 0,
+  "P1": 2,
+  "P2": 6
+ }
+}

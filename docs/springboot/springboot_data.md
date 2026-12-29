@@ -171,7 +171,7 @@ Spring Boot bật `spring.jpa.open-in-view=true` theo mặc định. Nó mở m�
 
 | Đo | open-in-view bật (mặc định) | `open-in-view=false` |
 |---|---|---|
-| Controller không có `@Transactional`, đọc `author.books.size()` (lazy) | 200, `books=2` | 500 (`LazyInitializationException` ở server) |
+| Controller không có `@Transactional`, đọc `author.books.size()` (lazy) | 200, `books=2` | 500 (lab chỉ ghi mã trạng thái; nguyên nhân là lần đọc lazy sau khi persistence context đã đóng, tức `LazyInitializationException`, suy ra từ cơ chế, không bắt tên exception) |
 | 8 request đồng thời, mỗi request 1 truy vấn nhanh rồi 400 ms việc khác | **8 kết nối bị mượn cùng lúc** | 0 kết nối bị mượn trong lúc chờ |
 | Log lúc khởi động | WARN: `spring.jpa.open-in-view is enabled by default...` | Không có |
 

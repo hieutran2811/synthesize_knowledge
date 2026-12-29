@@ -9,7 +9,8 @@ scheduling and @Async, ShedLock 7.13, Spring Batch 6.1), labs/testapp (B17: `mvn
 and Testcontainers 2.0.5), labs/prodapp (B18-B20: Actuator, Micrometer 1.18 with Prometheus, graceful shutdown, the
 repackaged jar) and labs/cloudapp (B21: Spring Cloud 2026.0.1). B17 mounts the Docker socket into its build container so that Testcontainers can start a
 SQL Server 2022 container next to it (and Testcontainers' own Ryuk container, which removes it afterwards): that
-container can control the local Docker engine, so run B17 only on a machine where that is acceptable. The result
+container can control the local Docker engine, so B17 is opt-in: it is left out of the default list and runs only with
+--allow-docker-socket. The result
 records the raw output, the parsed values and `checks` (True = what the docs state was observed).
 
   B1  bean lifecycle: callback order for one bean (injection, Aware, BeanPostProcessors, init), application events,
@@ -25,7 +26,7 @@ records the raw output, the parsed values and `checks` (True = what the docs sta
   B7  externalized configuration: which layer wins (classpath, profile, file next to the app, env, -D, --arg),
       relaxed binding from environment variables, Duration units, failing validation and a missing @Value
   B8  injection by type: two candidates, parameter name (with and without javac -parameters), @Primary,
-      @Qualifier, List and Map order
+      @Qualifier, List and Map order, @Priority against the parameter name, @Priority alone, @Fallback
   B9  web layer: Tomcat's worker pool (16 concurrent slow requests, default pool, threads.max=4, virtual threads),
       error responses with Boot's default body and with ProblemDetail, @Validated on a controller, and the order in
       which a Filter, a HandlerInterceptor and a @RestControllerAdvice see an exception
@@ -42,7 +43,8 @@ records the raw output, the parsed values and `checks` (True = what the docs sta
       an outbox with a poller (and a poller that fails after sending), retries repeating a committed side effect and
       an idempotent consumer, listener concurrency above the partition count
   B15 scheduling and @Async: Boot's scheduler (1 thread) and executor (8 threads, unbounded queue), a slow job delaying
-      the others, fixedRate overlap with and without @Async, a job that throws, max-size without a bounded queue,
+      the others (1 and 2 threads, and virtual threads with fixedRate and with fixedDelay), fixedRate overlap with and
+      without @Async, a job that throws, max-size without a bounded queue,
       rejection, virtual threads, exceptions from @Async methods, cron parsing and time zones, context close during a
       run, two instances on one database without a lock, with ShedLock and with a too short lockAtMostFor
   B16 Spring Batch: a CSV import failing on line 57, restarted after a "process restart" with the JDBC and with the
@@ -62,6 +64,7 @@ records the raw output, the parsed values and `checks` (True = what the docs sta
 Usage:
   python docs/springboot/labs/run_lab.py                       # dry run: print the plan
   python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-<date>-r1 [--only B1,B9] [--docker-data D:/]
+  python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-<date>-r2 --only B17 --allow-docker-socket
 """
 
 import argparse
@@ -441,7 +444,15 @@ def b8_checks(text, text_np):
         "without_parameters_flag_name_match_fails": n.get("compiler", {}).get("parameter_names_present") == "false"
                                                      and n.get("by_parameter_name", {}).get("failed") == "NoUniqueBeanDefinitionException",
         "primary_and_qualifier": c.get("primary", {}).get("got") == "primary_email" and c.get("qualifier", {}).get("got") == "sms",
-        "list_follows_order_map_keys_are_names": c.get("collections", {}).get("got") == "list:sms,email;map_keys:emailNotifier,smsNotifier"}
+        "list_follows_order_map_keys_are_names": c.get("collections", {}).get("got") == "list:sms,email;map_keys:emailNotifier,smsNotifier",
+        # Spring 6.2+: the parameter name is checked before @Priority; without parameter names @Priority decides
+        "parameter_name_beats_priority": c.get("priority_vs_parameter_name", {}).get("got") == "sms_priority5"
+                                         and n.get("priority_vs_parameter_name", {}).get("got") == "email_priority1",
+        "priority_decides_without_name": c.get("priority_only", {}).get("got") == "email_priority1",
+        "fallback_bean_loses": c.get("fallback", {}).get("got") == "sms",
+        # the single non-@Fallback candidate is chosen before the parameter name (determinePrimaryCandidate, second pass)
+        "fallback_loses_even_with_matching_name": c.get("fallback_vs_parameter_name", {}).get("got") == "email"
+                                                  and n.get("fallback_vs_parameter_name", {}).get("got") == "email"}
 
 
 def b8():
@@ -647,7 +658,9 @@ def b14():
 
 def b15_checks(text):
     df = by(text, "B15 defaults", "virtual")
-    bl, ov = by(text, "B15 blocking", "pool"), by(text, "B15 overlap", "async")
+    # runs before r9 have no trigger key: they only had fixedRate with 1 and 2 threads
+    bl = {f"{r.get('trigger', 'fixedRate')}/{r.get('pool')}": r for r in kv_space(text, "B15 blocking")}
+    ov = by(text, "B15 overlap", "async")
     fl, ae, cr = one(text, "B15 failing"), one(text, "B15 async_errors"), one(text, "B15 cron")
     ap, sd, rp = by(text, "B15 async", "mode"), by(text, "B15 shutdown", "mode"), by(text, "B15 replicas", "mode")
     off, on = df.get("false", {}), df.get("true", {})
@@ -657,7 +670,15 @@ def b15_checks(text):
         "scheduler_one_thread_executor_8_unbounded": off.get("scheduler_pool") == 1 and off.get("core") == 8
                                                      and off.get("max") == 2147483647 and off.get("queue") == 2147483647,
         "virtual_threads_switch_to_simple_async": on.get("scheduler") == "SimpleAsyncTaskScheduler" and on.get("executor") == "SimpleAsyncTaskExecutor",
-        "slow_job_starves_others_on_one_thread": bl.get("1", {}).get("heartbeat_runs", 99) <= 6 and bl.get("2", {}).get("heartbeat_runs", 0) >= 20,
+        "slow_job_starves_others_on_one_thread": bl.get("fixedRate/1", {}).get("heartbeat_runs", 99) <= 6
+                                                 and bl.get("fixedRate/2", {}).get("heartbeat_runs", 0) >= 20,
+        # virtual threads (SimpleAsyncTaskScheduler): fixedRate hands each firing to a new thread without waiting for the
+        # previous one, so the job overlaps itself; fixedDelay stays on the single scheduler thread
+        "virtual_fixed_rate_overlaps_itself": bl.get("fixedRate/virtual", {}).get("scheduler") == "SimpleAsyncTaskScheduler"
+                                              and bl.get("fixedRate/virtual", {}).get("slow_max_concurrent", 0) >= 3
+                                              and bl.get("fixedRate/virtual", {}).get("heartbeat_runs", 0) >= 20,
+        "virtual_fixed_delay_still_starves": bl.get("fixedDelay/virtual", {}).get("heartbeat_runs", 99) <= 6
+                                             and bl.get("fixedDelay/virtual", {}).get("slow_max_concurrent") == 1,
         "fixed_rate_never_overlaps_itself": ov.get("false", {}).get("max_concurrent") == 1,
         "async_scheduled_method_overlaps": ov.get("true", {}).get("max_concurrent", 0) >= 2,
         "failing_job_keeps_running": fl.get("runs", 0) >= 10,
@@ -791,7 +812,9 @@ def b19_checks(text):
         "graceful_completes_inflight_request": g.get("inflight_request") == "200:done" and 1200 <= g.get("close_ms", 0) <= 2500,
         "new_requests_refused_during_shutdown": all(str(x.get("new_request_during_shutdown", "")).startswith("ConnectException") for x in (g, i, p)),
         "immediate_cuts_inflight_request": not str(i.get("inflight_request", "")).startswith("200") and i.get("close_ms", 9999) < 500,
-        "phase_timeout_cuts_inflight_request": not str(p.get("inflight_request", "")).startswith("200") and 900 <= p.get("close_ms", 0) <= 1500,
+        "phase_timeout_cuts_inflight_request": not str(p.get("inflight_request", "")).startswith("200") and 900 <= p.get("close_ms", 0) <= 1500
+                                               # runs from r9 on record when the in-flight request ended (about 1 s after close())
+                                               and 900 <= p.get("inflight_ended_ms_after_close_start", 1000) <= 1500,
         "readiness_refusing_traffic_at_close": all("REFUSING_TRAFFIC@0ms" in str(x.get("readiness", "")) for x in (g, i, p))}
 
 
@@ -856,6 +879,7 @@ def meta(d):
             "command": d["command"]}
 
 
+SOCKET_EXPERIMENTS = {"B17"}      # need --allow-docker-socket
 EXPERIMENTS = {"B1": b1, "B2": b2, "B3": b3, "B4": b4, "B5": b5, "B6": b6, "B7": b7, "B8": b8,
                "B9": b9, "B10": b10, "B11": b11, "B12": b12, "B13": b13,
                "B14": b14, "B15": b15, "B16": b16, "B17": b17,
@@ -880,10 +904,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--output")
-    ap.add_argument("--only", default=",".join(EXPERIMENTS))
+    ap.add_argument("--only", default=",".join(k for k in EXPERIMENTS if k not in SOCKET_EXPERIMENTS))
+    ap.add_argument("--allow-docker-socket", action="store_true",
+                    help="allow B17, which mounts the Docker socket into its build container for Testcontainers")
     ap.add_argument("--docker-data", action="append", default=[], help="extra path to check for free space (Docker data disk)")
     a = ap.parse_args()
     only = [x.strip() for x in a.only.split(",") if x.strip()]
+    if a.run and not a.allow_docker_socket and SOCKET_EXPERIMENTS & set(only):
+        ap.error("B17 mounts the Docker socket into its build container; add --allow-docker-socket to run it")
     if not a.run:
         print("Plan (dry run):")
         for k in only:

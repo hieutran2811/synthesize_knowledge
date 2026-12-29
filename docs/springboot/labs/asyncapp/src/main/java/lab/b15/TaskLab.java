@@ -49,8 +49,10 @@ public class TaskLab {
     public static void main(String[] args) throws Exception {
         defaults(false);
         defaults(true);
-        blocking(1);
-        blocking(2);
+        blocking(1, false);
+        blocking(2, false);
+        blocking(1, true);
+        blockingDelayVirtual();
         overlap(false);
         overlap(true);
         failing();
@@ -104,13 +106,21 @@ public class TaskLab {
     static class SlowFastApp {
         static final AtomicInteger FAST = new AtomicInteger();
         static final AtomicInteger SLOW = new AtomicInteger();
+        static final AtomicInteger SLOW_RUNNING = new AtomicInteger();
+        static final AtomicInteger SLOW_PEAK = new AtomicInteger();
         static final Set<String> THREADS = ConcurrentHashMap.newKeySet();
+
+        static void slowBody() {
+            SLOW.incrementAndGet();
+            SLOW_PEAK.accumulateAndGet(SLOW_RUNNING.incrementAndGet(), Math::max);
+            THREADS.add(Thread.currentThread().getName());
+            Lab.sleep(1000);
+            SLOW_RUNNING.decrementAndGet();
+        }
 
         @Scheduled(fixedRate = 100)
         void slowReport() {
-            SLOW.incrementAndGet();
-            THREADS.add(Thread.currentThread().getName());
-            Lab.sleep(1000);
+            slowBody();
         }
 
         @Scheduled(fixedRate = 100)
@@ -120,17 +130,55 @@ public class TaskLab {
         }
     }
 
-    static void blocking(int pool) {
+    /** The same two jobs with fixedDelay instead of fixedRate. */
+    @SpringBootConfiguration
+    @EnableAutoConfiguration
+    @EnableScheduling
+    static class SlowFastDelayApp {
+        @Scheduled(fixedDelay = 100)
+        void slowReport() {
+            SlowFastApp.slowBody();
+        }
+
+        @Scheduled(fixedDelay = 100)
+        void heartbeat() {
+            SlowFastApp.FAST.incrementAndGet();
+            SlowFastApp.THREADS.add(Thread.currentThread().getName());
+        }
+    }
+
+    static void resetSlowFast() {
         SlowFastApp.FAST.set(0);
         SlowFastApp.SLOW.set(0);
+        SlowFastApp.SLOW_RUNNING.set(0);
+        SlowFastApp.SLOW_PEAK.set(0);
         SlowFastApp.THREADS.clear();
-        ConfigurableApplicationContext ctx = Lab.start("B15 blocking", Lab.app(SlowFastApp.class, db("block" + pool),
-                "spring.task.scheduling.pool.size=" + pool));
+    }
+
+    static void blocking(int pool, boolean virtual) {
+        resetSlowFast();
+        ConfigurableApplicationContext ctx = Lab.start("B15 blocking", Lab.app(SlowFastApp.class, db("block" + pool + virtual),
+                "spring.task.scheduling.pool.size=" + pool, "spring.threads.virtual.enabled=" + virtual));
         if (ctx == null) return;
+        String scheduler = ctx.getBean("taskScheduler").getClass().getSimpleName();
         Lab.sleep(3000);
         ctx.close();
-        System.out.println("B15 blocking pool=" + pool + " window_ms=3000 heartbeat_runs=" + SlowFastApp.FAST.get()
-                + " slow_runs=" + SlowFastApp.SLOW.get() + " threads=" + SlowFastApp.THREADS.size());
+        System.out.println("B15 blocking trigger=fixedRate pool=" + (virtual ? "virtual" : String.valueOf(pool)) + " scheduler=" + scheduler
+                + " window_ms=3000 heartbeat_runs=" + SlowFastApp.FAST.get() + " slow_runs=" + SlowFastApp.SLOW.get()
+                + " slow_max_concurrent=" + SlowFastApp.SLOW_PEAK.get() + " threads=" + SlowFastApp.THREADS.size());
+    }
+
+    static void blockingDelayVirtual() {
+        resetSlowFast();
+        ConfigurableApplicationContext ctx = Lab.start("B15 blocking", Lab.app(SlowFastDelayApp.class, db("blockdelay"),
+                "spring.threads.virtual.enabled=true"));
+        if (ctx == null) return;
+        String scheduler = ctx.getBean("taskScheduler").getClass().getSimpleName();
+        Lab.sleep(3000);
+        ctx.close();
+        System.out.println("B15 blocking trigger=fixedDelay pool=virtual scheduler=" + scheduler
+                + " window_ms=3000 heartbeat_runs=" + SlowFastApp.FAST.get() + " slow_runs=" + SlowFastApp.SLOW.get()
+                + " slow_max_concurrent=" + SlowFastApp.SLOW_PEAK.get() + " threads=" + SlowFastApp.THREADS.size());
     }
 
     // ---------------------------------------------------------------- (3) fixedRate overlap

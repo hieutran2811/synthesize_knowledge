@@ -223,8 +223,8 @@ Kết quả chính (r8): sau refresh, `Environment`, `@RefreshScope` và `@Confi
 
 !!! note "Boot 2.7 / 3.x khác gì"
     - **Boot 2.7 (release train 2021.0.x):** Spring Cloud Sleuth cho tracing; Netflix Ribbon đã bị loại từ 2020.0, thay bằng Spring Cloud LoadBalancer; OpenFeign còn phát triển tính năng; refresh hoạt động như mục 3.
-    - **Boot 3.0–3.5 (2022.0.x tới 2025.0.x):** Sleuth bị bỏ, dùng Micrometer Tracing; OpenFeign thành feature-complete từ 2022.0; Spring Framework 6 có HTTP interface client (`@HttpExchange`).
-    - **Boot 4 (2025.1.x cho 4.0–4.1, 2026.0.x cho 4.2):** module bên trong mang số 5.x; `RestClient` là client chặn được khuyên dùng, `@LoadBalanced` áp dụng được cho `RestClient.Builder`; Spring Cloud Gateway có cả biến thể WebFlux và Web MVC.
+    - **Boot 3.0–3.5 (2022.0.x tới 2025.0.x):** Sleuth bị bỏ, dùng Micrometer Tracing; OpenFeign thành feature-complete từ 2022.0; Spring Framework 6 có HTTP interface client (`@HttpExchange`). Từ release train 2023.0 (Boot 3.2), `@LoadBalanced` áp dụng được cho `RestClient.Builder` (Spring Cloud Commons 4.1.0) và Spring Cloud Gateway có biến thể Web MVC.
+    - **Boot 4 (2025.1.x cho 4.0–4.1, 2026.0.x cho 4.2):** module bên trong mang số 5.x; `RestClient` là client chặn được khuyên dùng (`RestTemplate` deprecated từ Spring Framework 7.1); lab B21 đo `@LoadBalanced RestClient.Builder` trên 2026.0.1.
 
 ## Học tiếp
 

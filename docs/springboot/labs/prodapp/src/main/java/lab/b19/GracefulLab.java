@@ -25,7 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * B19: shutting down while a 2-second request is in flight. A request starts, the context is closed 300 ms later, a new
  * request is attempted 300 ms after that. Graceful (Boot 4 default), immediate, and graceful with a 1-second shutdown
- * phase. Readiness state changes are recorded with their time.
+ * phase. The in-flight request is a POST (the JDK client does not retry it on a new connection, unlike a GET), and the
+ * time it ends is recorded relative to the start of close(). Readiness state changes are recorded with their time.
  */
 public class GracefulLab {
     static final List<String> READINESS = new CopyOnWriteArrayList<>();
@@ -47,7 +48,7 @@ public class GracefulLab {
 
     @RestController
     public static class Slow {
-        @GetMapping("/slow")
+        @org.springframework.web.bind.annotation.PostMapping("/slow")
         public String slow() throws InterruptedException {
             Thread.sleep(2000);
             return "done";
@@ -60,10 +61,15 @@ public class GracefulLab {
     }
 
     static String call(String url, int timeoutMs) {
+        return call(url, timeoutMs, false);
+    }
+
+    static String call(String url, int timeoutMs, boolean post) {
         try {
             HttpClient c = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofMillis(timeoutMs)).build();
-            HttpResponse<String> r = c.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMillis(timeoutMs)).build(),
-                    HttpResponse.BodyHandlers.ofString());
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMillis(timeoutMs));
+            if (post) b.POST(HttpRequest.BodyPublishers.noBody());
+            HttpResponse<String> r = c.send(b.build(), HttpResponse.BodyHandlers.ofString());
             return r.statusCode() + ":" + r.body();
         } catch (Exception e) {
             return e.getClass().getSimpleName() + "(" + Lab.oneLine(String.valueOf(e.getMessage())) + ")";
@@ -85,7 +91,12 @@ public class GracefulLab {
         if (ctx == null) return;
         String base = "http://localhost:" + Lab.port(ctx);
         ExecutorService ex = Executors.newFixedThreadPool(3);
-        Future<String> inflight = ex.submit(() -> call(base + "/slow", 10_000));
+        long[] inflightEnd = new long[1];
+        Future<String> inflight = ex.submit(() -> {
+            String r = call(base + "/slow", 10_000, true);
+            inflightEnd[0] = System.nanoTime();
+            return r;
+        });
         Thread.sleep(300);
         t0 = System.nanoTime();
         Future<Long> closer = ex.submit(() -> {
@@ -100,7 +111,8 @@ public class GracefulLab {
         long closeMs = closer.get();
         String first = inflight.get();
         ex.shutdown();
-        System.out.println("B19 mode=" + mode + " inflight_request=" + first.replace(' ', '_') + " close_ms=" + closeMs
+        System.out.println("B19 mode=" + mode + " inflight_request=" + first.replace(' ', '_')
+                + " inflight_ended_ms_after_close_start=" + (inflightEnd[0] - t0) / 1_000_000 + " close_ms=" + closeMs
                 + " new_request_during_shutdown=" + late.replace(' ', '_') + " new_request_ms=" + lateMs
                 + " readiness=" + String.join(",", READINESS));
     }

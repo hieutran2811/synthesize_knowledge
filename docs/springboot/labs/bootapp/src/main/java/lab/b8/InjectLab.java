@@ -7,14 +7,19 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Fallback;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
+import jakarta.annotation.Priority;
 import lab.Lab;
 
-/** B8: two beans of one type: by type alone, by parameter name (needs javac -parameters), @Primary, @Qualifier, List and Map. */
+/**
+ * B8: two beans of one type: by type alone, by parameter name (needs javac -parameters), @Primary, @Qualifier, List and
+ * Map; @Priority against the parameter name, @Priority alone, and @Fallback (the order changed in Spring 6.2).
+ */
 public class InjectLab {
 
     public static void main(String[] args) {
@@ -30,6 +35,10 @@ public class InjectLab {
         run("primary", PrimaryApp.class);
         run("qualifier", QualifierApp.class);
         run("collections", CollectionsApp.class);
+        run("priority_vs_parameter_name", PriorityVsNameApp.class);
+        run("priority_only", PriorityOnlyApp.class);
+        run("fallback", FallbackApp.class);
+        run("fallback_vs_parameter_name", FallbackVsNameApp.class);
     }
 
     static void run(String label, Class<?> app) {
@@ -72,4 +81,21 @@ public class InjectLab {
     public static class QualifierApp {}
     @SpringBootConfiguration @EnableAutoConfiguration @Import({EmailNotifier.class, SmsNotifier.class, ByCollections.class})
     public static class CollectionsApp {}
+
+    // the same two bean names, now with @Priority (lower value = higher priority): email 1, sms 5
+    @Component("emailNotifier") @Priority(1) public static class PriorityEmail implements Notifier { public String name() { return "email_priority1"; } }
+    @Component("smsNotifier") @Priority(5) public static class PrioritySms implements Notifier { public String name() { return "sms_priority5"; } }
+    @SpringBootConfiguration @EnableAutoConfiguration @Import({PriorityEmail.class, PrioritySms.class, ByName.class})
+    public static class PriorityVsNameApp {}
+    @SpringBootConfiguration @EnableAutoConfiguration @Import({PriorityEmail.class, PrioritySms.class, ByType.class})
+    public static class PriorityOnlyApp {}
+
+    @Component("emailNotifier") @Fallback public static class FallbackEmail implements Notifier { public String name() { return "email_fallback"; } }
+    @SpringBootConfiguration @EnableAutoConfiguration @Import({FallbackEmail.class, SmsNotifier.class, ByType.class})
+    public static class FallbackApp {}
+
+    // the @Fallback bean is the one whose name matches the parameter "smsNotifier"
+    @Component("smsNotifier") @Fallback public static class FallbackSms implements Notifier { public String name() { return "sms_fallback"; } }
+    @SpringBootConfiguration @EnableAutoConfiguration @Import({EmailNotifier.class, FallbackSms.class, ByName.class})
+    public static class FallbackVsNameApp {}
 }

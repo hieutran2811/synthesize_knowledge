@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-29
 last_verified: null
 version_scope: "Spring Boot 4.2.1, Spring Framework 7.1.1, Spring Batch 6.1.1, ShedLock 7.13.0, Quartz 2.5.2, Java 21; gồm cả @Async; có khung Boot 2.7 / 3.x khác gì"
-source_count: 17
+source_count: 18
 ---
 # Spring Boot Scheduling & Batch – Deep Dive
 
@@ -20,7 +20,7 @@ source_count: 17
 2. Cấu hình executor cho `@Async` sao cho nó thực sự lớn thêm khi tải tăng, và biết exception của việc nền đi đâu.
 3. Chọn giữa `@Scheduled` + ShedLock, Quartz và Spring Batch cho một yêu cầu cụ thể, kèm lý do.
 
-**Nguồn:** [Spring Boot 4.2 – Task execution and scheduling](https://docs.spring.io/spring-boot/4.2/reference/features/task-execution-and-scheduling.html), [Graceful shutdown](https://docs.spring.io/spring-boot/4.2/reference/web/graceful-shutdown.html), [Quartz](https://docs.spring.io/spring-boot/4.2/reference/io/quartz.html), [Spring Batch](https://docs.spring.io/spring-boot/4.2/reference/io/spring-batch.html), [Spring Framework 7.1 – Task execution and scheduling](https://docs.spring.io/spring-framework/reference/7.1/integration/scheduling.html), [`CronExpression` javadoc](https://docs.spring.io/spring-framework/docs/7.1.1/javadoc-api/org/springframework/scheduling/support/CronExpression.html), [mã nguồn `ExecutorConfigurationSupport` 7.1.1](https://github.com/spring-projects/spring-framework/blob/v7.1.1/spring-context/src/main/java/org/springframework/scheduling/concurrent/ExecutorConfigurationSupport.java), [`LifecycleProperties` của Boot 4.2.1](https://github.com/spring-projects/spring-boot/blob/v4.2.1/core/spring-boot-autoconfigure/src/main/java/org/springframework/boot/autoconfigure/context/LifecycleProperties.java), [`ThreadPoolExecutor` javadoc (Java 21)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html), [ShedLock](https://github.com/lukas-krecan/ShedLock), [`quartz.properties` 2.5.2](https://github.com/quartz-scheduler/quartz/blob/v2.5.2/quartz/src/main/resources/org/quartz/quartz.properties), [Spring Batch – Domain language](https://docs.spring.io/spring-batch/reference/domain.html), [Configuring a JobRepository](https://docs.spring.io/spring-batch/reference/job/configuring-repository.html), [Restart](https://docs.spring.io/spring-batch/reference/step/chunk-oriented-processing/restart.html), [Skip](https://docs.spring.io/spring-batch/reference/step/chunk-oriented-processing/configuring-skip.html), [Scaling and parallel processing](https://docs.spring.io/spring-batch/reference/scalability.html), [Kubernetes – Pod termination](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/). Số đo: lab B15, B16 trong [run_lab.py](labs/run_lab.py) (project `labs/asyncapp`, H2 trong bộ nhớ), lần chạy `t12-lab-2026-12-29-r7` (B15) và `t12-lab-2026-12-29-r6` (B16); lab J8 của topic Java (`ThreadPoolExecutor`).
+**Nguồn:** [Spring Boot 4.2 – Task execution and scheduling](https://docs.spring.io/spring-boot/4.2/reference/features/task-execution-and-scheduling.html), [Graceful shutdown](https://docs.spring.io/spring-boot/4.2/reference/web/graceful-shutdown.html), [Quartz](https://docs.spring.io/spring-boot/4.2/reference/io/quartz.html), [Spring Batch](https://docs.spring.io/spring-boot/4.2/reference/io/spring-batch.html), [Spring Framework 7.1 – Task execution and scheduling](https://docs.spring.io/spring-framework/reference/7.1/integration/scheduling.html), [`CronExpression` javadoc](https://docs.spring.io/spring-framework/docs/7.1.1/javadoc-api/org/springframework/scheduling/support/CronExpression.html), [mã nguồn `ExecutorConfigurationSupport` 7.1.1](https://github.com/spring-projects/spring-framework/blob/v7.1.1/spring-context/src/main/java/org/springframework/scheduling/concurrent/ExecutorConfigurationSupport.java), [`LifecycleProperties` của Boot 4.2.1](https://github.com/spring-projects/spring-boot/blob/v4.2.1/core/spring-boot-autoconfigure/src/main/java/org/springframework/boot/autoconfigure/context/LifecycleProperties.java), [`ThreadPoolExecutor` javadoc (Java 21)](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html), [ShedLock](https://github.com/lukas-krecan/ShedLock), [`quartz.properties` 2.5.2](https://github.com/quartz-scheduler/quartz/blob/v2.5.2/quartz/src/main/resources/org/quartz/quartz.properties), [Spring Batch – Domain language](https://docs.spring.io/spring-batch/reference/domain.html), [Configuring a JobRepository](https://docs.spring.io/spring-batch/reference/job/configuring-repository.html), [Restart](https://docs.spring.io/spring-batch/reference/step/chunk-oriented-processing/restart.html), [Skip](https://docs.spring.io/spring-batch/reference/step/chunk-oriented-processing/configuring-skip.html), [Scaling and parallel processing](https://docs.spring.io/spring-batch/reference/scalability.html), [Kubernetes – Pod termination](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/). Số đo: lab B15, B16 trong [run_lab.py](labs/run_lab.py) (project `labs/asyncapp`, H2 trong bộ nhớ), lần chạy `t12-lab-2026-12-29-r7` (B15; các ca virtual thread ở `t12-lab-2026-12-29-r9`) và `t12-lab-2026-12-29-r6` (B16); [javadoc `SimpleAsyncTaskScheduler` 7.1.1](https://docs.spring.io/spring-framework/docs/7.1.1/javadoc-api/org/springframework/scheduling/concurrent/SimpleAsyncTaskScheduler.html); lab J8 của topic Java (`ThreadPoolExecutor`).
 
 ---
 
@@ -57,7 +57,7 @@ Ba công cụ đầu kích hoạt việc; Spring Batch là cách làm việc. M�
 | Cấu hình | Scheduler | Thread |
 |---|---|---|
 | Mặc định | `ThreadPoolTaskScheduler` | **1** thread, tên `scheduling-1` |
-| `spring.threads.virtual.enabled=true` | `SimpleAsyncTaskScheduler` | Mỗi lần chạy một virtual thread; tài liệu Boot ghi rõ scheduler này bỏ qua mọi thuộc tính về pool |
+| `spring.threads.virtual.enabled=true` | `SimpleAsyncTaskScheduler` | `fixedRate` và cron: mỗi lần chạy một virtual thread mới; `fixedDelay`: chung **một** thread của scheduler. Tài liệu Boot ghi rõ scheduler này bỏ qua mọi thuộc tính về pool |
 
 Đổi số thread bằng `spring.task.scheduling.pool.size`.
 
@@ -65,23 +65,27 @@ Ba công cụ đầu kích hoạt việc; Spring Batch là cách làm việc. M�
 
 Lab B15 có hai job cùng nhịp 100 ms: một job "báo cáo" mất 1 giây, một job "heartbeat" gần như không tốn gì. Đếm số lần chạy trong 3 giây:
 
-| `pool.size` | Heartbeat chạy | Báo cáo chạy |
-|---|---|---|
-| 1 (mặc định) | **3** lần | 3 lần |
-| 2 | 31 lần | 4 lần |
+| Cấu hình | Heartbeat chạy | Báo cáo chạy | Báo cáo chạy chồng tối đa |
+|---|---|---|---|
+| `pool.size=1` (mặc định), `fixedRate` | **2–3** lần | 3 lần | 1 |
+| `pool.size=2`, `fixedRate` | 31 lần | 4 lần | 1 |
+| Virtual thread, `fixedRate` | 31 lần | **31** lần | **11** |
+| Virtual thread, `fixedDelay` | **2** lần | 3 lần | 1 |
 
-Với một thread, heartbeat phải xếp hàng sau báo cáo, nên chỉ chạy được khoảng mỗi giây một lần thay vì 10 lần mỗi giây. Nếu heartbeat là việc gia hạn khóa hay gửi tín hiệu "còn sống", hệ thống khác sẽ tưởng ứng dụng đã chết. Quy tắc: số thread scheduler ít nhất bằng số job có thể chạy cùng lúc, hoặc đưa job chậm sang `@Async` (mục 2.3), hoặc bật virtual thread.
+Với một thread, heartbeat phải xếp hàng sau báo cáo, nên chỉ chạy được khoảng mỗi giây một lần thay vì 10 lần mỗi giây. Nếu heartbeat là việc gia hạn khóa hay gửi tín hiệu "còn sống", hệ thống khác sẽ tưởng ứng dụng đã chết. Quy tắc: số thread scheduler ít nhất bằng số job có thể chạy cùng lúc, hoặc đưa job chậm sang `@Async` (mục 2.3).
+
+Bật virtual thread **không** phải cách chữa an toàn. Hai dòng cuối của bảng (lab B15, r9) cho thấy `SimpleAsyncTaskScheduler` xử lý hai loại nhịp khác hẳn nhau. Với `fixedRate` (và cron), mỗi lần đến nhịp nó giao việc cho một virtual thread mới mà **không chờ lần trước xong**: heartbeat hết bị chặn, nhưng job báo cáo 1 giây nhịp 100 ms chạy chồng tới 11 lần cùng lúc. Với `fixedDelay`, mọi job chạy trên **một** thread của scheduler để giữ nghĩa "nghỉ sau khi xong", nên heartbeat vẫn bị chặn như cấu hình mặc định. Javadoc của lớp này ở 7.1.1 ghi đúng hai điều đó: nó "không theo dõi lúc task thực sự xong, chỉ theo dõi lúc giao cho thread", và `fixedDelay` "chạy trên một thread scheduler duy nhất". Muốn giới hạn số lần chạy cùng lúc, đặt `setConcurrencyLimit` cho scheduler.
 
 ### 2.3 `fixedRate`, `fixedDelay` và chạy chồng
 
 | Kiểu | Đếm thời gian từ | Ghi chú |
 |---|---|---|
 | `fixedDelay = 5000` | Lúc lần trước **kết thúc** | Hợp với polling: luôn có 5 giây nghỉ giữa hai lần |
-| `fixedRate = 5000` | Lúc lần trước **bắt đầu** | Job chạy lâu hơn nhịp thì lần sau bắt đầu muộn, nhưng không chạy chồng |
+| `fixedRate = 5000` | Lúc lần trước **bắt đầu** | Job chạy lâu hơn nhịp thì lần sau bắt đầu muộn, nhưng không chạy chồng (với scheduler mặc định; bật virtual thread thì chạy chồng) |
 | `cron = "0 0 2 * * *"` | Theo đồng hồ và múi giờ | Mục 2.5 |
 | `initialDelay` | Chờ trước lần đầu | Dùng riêng (không kèm nhịp) thì job chỉ chạy một lần |
 
-Lab B15: `fixedRate = 200`, job chạy 500 ms, scheduler có 4 thread. Trong 2,5 giây job chạy **5** lần và không bao giờ có hai lần cùng lúc, dù còn 3 thread rảnh. Một method `@Scheduled` không bao giờ chạy chồng với chính nó, đúng như hợp đồng của `ScheduledExecutorService`.
+Lab B15: `fixedRate = 200`, job chạy 500 ms, scheduler có 4 thread. Trong 2,5 giây job chạy **5** lần và không bao giờ có hai lần cùng lúc, dù còn 3 thread rảnh. Với `ThreadPoolTaskScheduler` (cấu hình mặc định), một method `@Scheduled` không bao giờ chạy chồng với chính nó, đúng như hợp đồng của `ScheduledExecutorService`. Điều này **không** còn đúng khi bật virtual thread: `fixedRate` và cron chạy chồng (mục 2.2).
 
 Thêm `@Async` lên cùng method thì mọi thứ khác đi: scheduler chỉ **nộp** việc cho executor của `@Async` rồi đi tiếp. Lab B15: **13** lần chạy, tối đa **3** lần cùng lúc. Đó là cách để job chậm không chặn scheduler, nhưng đổi lại các lần chạy có thể chồng nhau; job phải chịu được điều đó.
 
@@ -162,6 +166,8 @@ Kubernetes gửi `SIGTERM`, chờ tối đa `terminationGracePeriodSeconds` (m�
 | `spring.lifecycle.timeout-per-shutdown-phase=1s` | 1001 ms | **Bị ngắt** (`InterruptedException`) ở mốc 1501 ms |
 
 Kết quả dòng đầu trái với điều nhiều bài viết cũ nói ("mặc định ngắt ngay"). Mã nguồn `ExecutorConfigurationSupport` của Spring 7.1.1 cho thấy từ Spring 6.1, khi context đóng, scheduler làm ba bước: ngừng nhận việc mới (`executor.shutdown()`); ở pha stop của lifecycle, **chờ các task đang chạy xong**; tới bước destroy mới gọi `shutdownNow()` để ngắt những gì còn lại. Thời gian chờ ở pha stop bị giới hạn bởi `spring.lifecycle.timeout-per-shutdown-phase`, mặc định **30 giây** trong `LifecycleProperties` của Boot 4.2.1. Dòng ba đặt giới hạn 1 giây nên job bị ngắt.
+
+Các số đo ở bảng trên dùng `ThreadPoolTaskScheduler` (cấu hình mặc định). Khi bật virtual thread, `SimpleAsyncTaskScheduler` chỉ ngừng phát nhịp và ngừng task `fixedDelay` khi tắt, **không** dừng các task đã giao cho thread (javadoc 7.1.1); chờ chúng xong cần đặt `setTaskTerminationTimeout`. Lab chưa đo trường hợp này.
 
 Hệ quả thực tế:
 
@@ -303,7 +309,8 @@ Phần này dựa trên tài liệu Spring Batch; lab B16 chỉ đo restart và 
 | Quyết định | Lý do của người thiết kế | Cái giá bạn trả |
 |---|---|---|
 | Scheduler mặc định 1 thread | Đa số ứng dụng có vài job ngắn; 1 thread tránh hai job tranh nhau tài nguyên | Một job chậm chặn mọi job khác |
-| `@Scheduled` không chạy chồng với chính nó | Theo hợp đồng của `ScheduledExecutorService`; đa số job không an toàn khi chạy chồng | Job chậm làm nhịp thực tế giãn ra |
+| `@Scheduled` không chạy chồng với chính nó (scheduler mặc định) | Theo hợp đồng của `ScheduledExecutorService`; đa số job không an toàn khi chạy chồng | Job chậm làm nhịp thực tế giãn ra |
+| Scheduler cho virtual thread giao mỗi lần `fixedRate`/cron cho thread mới | Không cần đặt kích thước pool; job ngắn không chặn nhau | Job chậm chạy chồng chính nó; `fixedDelay` vẫn chung một thread |
 | Executor `@Async` có hàng đợi không giới hạn | Không bao giờ từ chối việc, không bất ngờ ném exception | Pool không bao giờ vượt 8 thread; quá tải biến thành độ trễ và bộ nhớ |
 | `@Async void` chỉ log exception | Không có ai để trả exception về | Lỗi việc nền dễ bị bỏ qua |
 | Đóng context chờ task đang chạy, có giới hạn | Deploy không cắt ngang việc đang làm dở nếu kịp | Tắt ứng dụng có thể mất tới 30 giây |
@@ -318,7 +325,8 @@ Phần này dựa trên tài liệu Spring Batch; lab B16 chỉ đo restart và 
 
 | Triệu chứng | Nguyên nhân hay gặp | Kiểm tra |
 |---|---|---|
-| Job A trễ đúng lúc job B đang chạy | Scheduler 1 thread | Tên thread trong log (`scheduling-1` cho mọi job); tăng `pool.size` |
+| Job A trễ đúng lúc job B đang chạy | Scheduler 1 thread (hoặc virtual thread với `fixedDelay`) | Tên thread trong log (`scheduling-1` cho mọi job); tăng `pool.size` |
+| Sau khi bật virtual thread, một job chạy nhiều bản cùng lúc | `SimpleAsyncTaskScheduler` không chờ lần `fixedRate`/cron trước xong | Đếm số lần chạy đang dở; `setConcurrencyLimit`, khóa trong job, hoặc đổi sang `fixedDelay` |
 | Email báo cáo gửi 3 lần mỗi sáng | 3 instance, không có khóa | Đếm instance; thêm ShedLock |
 | Hai lần chạy chồng nhau dù đã có ShedLock | `lockAtMostFor` ngắn hơn thời gian job | So thời gian job dài nhất với `lockAtMostFor` |
 | Job chạy lúc 9 giờ sáng thay vì 2 giờ sáng | Cron theo UTC của container | Thêm `zone`; kiểm `TimeZone.getDefault()` |
@@ -330,7 +338,7 @@ Phần này dựa trên tài liệu Spring Batch; lab B16 chỉ đo restart và 
 | Job Batch chạy mỗi lần pod khởi động | `spring.batch.job.enabled` mặc định `true` | Đặt `false`, khởi chạy có chủ ý |
 | Restart job Batch ghi trùng dữ liệu | Kho metadata trong bộ nhớ | Có `spring-boot-starter-batch-jdbc` không; `JobRepository` là lớp nào |
 
-**Checklist trước khi lên production:** số thread scheduler đủ cho các job chạy cùng lúc; mọi cron có `zone`; job chạy trên nhiều instance có ShedLock với `lockAtMostFor` lớn hơn lần chạy dài nhất; executor `@Async` có `queue-capacity` và chính sách khi bị từ chối; exception của việc nền được đếm và cảnh báo; job chịu được bị ngắt và chạy lại; Batch dùng kho JDBC và `spring.batch.job.enabled=false` trong ứng dụng web.
+**Checklist trước khi lên production:** số thread scheduler đủ cho các job chạy cùng lúc; nếu bật virtual thread, job `fixedRate`/cron chịu được chạy chồng hoặc có giới hạn; mọi cron có `zone`; job chạy trên nhiều instance có ShedLock với `lockAtMostFor` lớn hơn lần chạy dài nhất; executor `@Async` có `queue-capacity` và chính sách khi bị từ chối; exception của việc nền được đếm và cảnh báo; job chịu được bị ngắt và chạy lại; Batch dùng kho JDBC và `spring.batch.job.enabled=false` trong ứng dụng web.
 
 ## 10. Tự kiểm tra kiểu Feynman
 
@@ -339,11 +347,11 @@ Phần này dựa trên tài liệu Spring Batch; lab B16 chỉ đo restart và 
 3. ShedLock khác một scheduler phân tán ở điểm nào? Khi nào điều đó thành vấn đề?
 4. Job Batch lỗi ở dòng 57 với chunk 10. Lần chạy lại với kho JDBC bắt đầu từ dòng nào, và vì sao không phải dòng 57?
 5. Vì sao job cron chạy đúng giờ trên laptop lại lệch 7 tiếng trên server?
-6. **Dự đoán (chưa chạy trong lab):** lab B15, ca hai job (báo cáo 1 giây, heartbeat), nhưng bật `spring.threads.virtual.enabled=true` thay vì tăng `pool.size`. Heartbeat chạy khoảng bao nhiêu lần trong 3 giây?
+6. **Dự đoán (chưa chạy trong lab):** lab B15, bật virtual thread, nhưng job báo cáo (1 giây) đổi sang `cron = "* * * * * *"` (mỗi giây) và chạy 5 giây. Có lúc nào hai lần báo cáo chạy cùng lúc không?
 7. **Phát biểu sai:** "Khi ứng dụng tắt, Spring ngắt ngay các job `@Scheduled` đang chạy." Sửa lại cho đúng với Spring 7.1 và Boot 4.2.
 8. **Đổi một dữ kiện (chưa chạy trong lab):** lab B16, kho JDBC, nhưng lần 2 chạy với `run.date=2026-12-30` thay vì cùng tham số. Bảng đích có bao nhiêu dòng sau lần 2?
 
-**Sai câu nào thì đọc lại:** câu 1, 6 → mục 2.2; câu 2 → mục 3.2; câu 3 → mục 5; câu 4, 8 → mục 7.1, 7.3; câu 5 → mục 2.5; câu 7 → mục 4.
+**Sai câu nào thì đọc lại:** câu 1, 6 → mục 2.2, 2.3; câu 2 → mục 3.2; câu 3 → mục 5; câu 4, 8 → mục 7.1, 7.3; câu 5 → mục 2.5; câu 7 → mục 4.
 
 ??? note "Đáp án"
     1. Mọi job `@Scheduled` chung một thread scheduler. Job báo cáo chiếm thread thì job heartbeat (gửi tín hiệu còn sống, gia hạn khóa) phải xếp hàng. Lab B15: heartbeat nhịp 100 ms chỉ chạy 3 lần trong 3 giây với 1 thread, 31 lần với 2 thread. Request web chạy trên thread Tomcat nên không bị ảnh hưởng. (Đã đo.)
@@ -351,7 +359,7 @@ Phần này dựa trên tài liệu Spring Batch; lab B16 chỉ đo restart và 
     3. ShedLock không lên lịch: mỗi instance tự lên lịch, ShedLock chỉ cho một instance chạy mỗi lần, instance khác bỏ qua. Nếu instance giữ khóa chết giữa chừng, lần đó không ai chạy bù; và nếu job dài hơn `lockAtMostFor`, hai instance chạy chồng. Lab B15: `lockAtMostFor` 500 ms cho job 1500 ms có lúc 2 lần chạy cùng lúc. (Đã đo phần chạy chồng; phần không chạy bù suy ra từ cách ShedLock hoạt động.)
     4. Từ dòng 51. Năm chunk đầu (dòng 1–50) đã commit cùng vị trí "đã đọc 50" trong ExecutionContext. Chunk thứ sáu (dòng 51–60) rollback toàn bộ khi gặp dòng 57, nên vị trí đã lưu vẫn là 50. Lab B16: lần 2 xử lý 50 dòng, bảng đích đủ 100 dòng không trùng. (Đã đo.)
     5. Cron không ghi `zone` dùng múi giờ mặc định của JVM; container thường chạy UTC. Lab B15: container `Etc/UTC`, "2 giờ sáng" theo UTC là 02:00Z, còn theo giờ Việt Nam là 19:00Z ngày hôm trước. (Đã đo.)
-    6. Suy luận, chưa đo: khoảng 30 lần, gần như ngang với `pool.size=2`. `SimpleAsyncTaskScheduler` chạy mỗi lần trên một virtual thread mới, nên job báo cáo không giữ chân job heartbeat.
+    6. Suy luận, chưa đo: có thể có, khi một lần chạy kéo dài quá 1 giây (job 1 giây cộng chút trễ). `SimpleAsyncTaskScheduler` giao mỗi lần đến nhịp cron cho một thread mới mà không chờ lần trước xong (javadoc 7.1.1), giống `fixedRate` trong lab B15, nơi job chạy chồng tới 11 lần. Với job cron chạy lâu hơn chu kỳ, chạy chồng là gần như chắc chắn.
     7. Spring 6.1 trở lên ngừng nhận việc mới, rồi **chờ** task đang chạy xong trong pha stop, tối đa `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30 giây); hết thời gian đó mới ngắt. Lab B15: mặc định, job 3 giây chạy xong và `close()` mất 2500 ms; với giới hạn 1 giây, job bị ngắt ở mốc 1501 ms. (Đã đo.)
     8. Suy luận, chưa đo: 150 dòng. Tham số khác nghĩa là JobInstance mới, không phải restart; job đọc lại từ dòng 1 và ghi cả 100 dòng, cộng 50 dòng của lần 1. Restart chỉ xảy ra khi chạy lại đúng JobInstance đã lỗi.
 
@@ -363,7 +371,7 @@ Phần này dựa trên tài liệu Spring Batch; lab B16 chỉ đo restart và 
 python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-<ngày>-r1 --only B15,B16
 ```
 
-Kết quả chính (B15 ở r7, B16 ở r6): scheduler 1 thread làm heartbeat chỉ chạy 3 lần trong 3 giây; `fixedRate` không chạy chồng, thêm `@Async` thì tới 3 lần cùng lúc; `max-size=16` một mình không đổi gì, có `queue-capacity=10` thì 14 việc bị từ chối; đóng context chờ job 3 giây chạy xong; hai instance không khóa chạy 10 lần trong 5 nhịp, ShedLock còn 1 lần mỗi nhịp; Batch với kho JDBC làm tiếp 50 dòng còn lại, kho trong bộ nhớ ghi trùng 50 dòng. Lần chạy r6 có một kiểm tra B15 sai vì runner cắt mất cuối dòng cron (lỗi của runner, không phải của Spring); r7 chạy lại B15 sau khi sửa. Thử thêm: câu 6 và 8 ở mục 10.
+Kết quả chính (B15 ở r7, các ca virtual thread ở r9, B16 ở r6): scheduler 1 thread làm heartbeat chỉ chạy 3 lần trong 3 giây; bật virtual thread thì `fixedRate` chạy chồng tới 11 lần còn `fixedDelay` vẫn chặn heartbeat; `fixedRate` không chạy chồng, thêm `@Async` thì tới 3 lần cùng lúc; `max-size=16` một mình không đổi gì, có `queue-capacity=10` thì 14 việc bị từ chối; đóng context chờ job 3 giây chạy xong; hai instance không khóa chạy 10 lần trong 5 nhịp, ShedLock còn 1 lần mỗi nhịp; Batch với kho JDBC làm tiếp 50 dòng còn lại, kho trong bộ nhớ ghi trùng 50 dòng. Lần chạy r6 có một kiểm tra B15 sai vì runner cắt mất cuối dòng cron (lỗi của runner, không phải của Spring); r7 chạy lại B15 sau khi sửa. Thử thêm: câu 6 và 8 ở mục 10.
 
 !!! note "Boot 2.7 / 3.x khác gì"
     - **Boot 2.7:** scheduler mặc định cũng 1 thread; executor `@Async` cũng 8 thread với hàng đợi không giới hạn. Đóng context gọi `shutdown()` trên executor, nên task `@Scheduled` đang chạy bị ngắt (`shutdownNow`) trừ khi bật `await-termination` (mã nguồn `ExecutorConfigurationSupport` 5.3.39: chưa có pha stop của lifecycle; pha này có từ 6.1.0). Spring Batch 4: `@EnableBatchProcessing` bắt buộc, cần một `DataSource`.

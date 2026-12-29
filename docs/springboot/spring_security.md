@@ -102,7 +102,7 @@ Filter xác thực (Basic, form, bearer token) không tự kiểm mật khẩu. 
 
 46 ms là cố ý: kẻ trộm được bảng hash cũng phải tốn 46 ms cho mỗi lần đoán. Hệ quả cho bạn: **mỗi request có Basic auth tốn 46 ms CPU chỉ để kiểm mật khẩu**. Basic auth cho API gọi liên tục là lựa chọn đắt; dùng token (mục 9) để chỉ kiểm mật khẩu một lần lúc đăng nhập.
 
-Giới hạn 72 byte là của thuật toán BCrypt. Spring Security 7.2 từ chối thay vì cắt bớt. Các bản cũ có lỗi CVE-2025-22228: `matches` trả `true` cho mật khẩu dài hơn 72 ký tự miễn là 72 ký tự đầu giống nhau (ảnh hưởng 6.4.0–6.4.3, 6.3.0–6.3.7 và các dòng cũ hơn, theo thông báo của Spring). Tiếng Việt có dấu tốn 2–3 byte mỗi ký tự trong UTF-8, nên 72 byte có thể chỉ là khoảng 30 ký tự.
+Giới hạn 72 byte là của thuật toán BCrypt. Từ bản vá CVE-2025-22228 (Spring Security 6.4.4 và 6.3.8, mã nguồn `BCrypt.java`), Spring Security từ chối thay vì cắt bớt; 7.2 giữ hành vi đó. Các bản trước bản vá có lỗi: `matches` trả `true` cho mật khẩu dài hơn 72 ký tự miễn là 72 ký tự đầu giống nhau (ảnh hưởng 6.4.0–6.4.3, 6.3.0–6.3.7 và các dòng cũ hơn, theo thông báo của Spring). Tiếng Việt có dấu tốn 2–3 byte mỗi ký tự trong UTF-8, nên 72 byte có thể chỉ là khoảng 30 ký tự.
 
 ## 5. Phân quyền theo URL: quy tắc đầu tiên khớp sẽ thắng
 
@@ -260,10 +260,10 @@ python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-<ng
 Kết quả chính (r5): chain mặc định 16 filter với `CsrfFilter` đứng trước `BasicAuthenticationFilter`; BroadFirst trả 401 cho `/admin/public`, SpecificFirst trả 200; `bob` với `authorities("ADMIN")` bị 403; `@PreAuthorize` bị bỏ qua khi thiếu `@EnableMethodSecurity` và khi gọi qua `this`; `POST` thiếu CSRF ra 401, mở `/error` thì ra 403. Thử thêm: câu 6 ở mục 13.
 
 !!! note "Boot 2.7 / 3.x khác gì"
-    - **Boot 2.7 (Security 5.7/5.8):** `WebSecurityConfigurerAdapter` đã deprecated, thay bằng bean `SecurityFilterChain`; `authorizeRequests` và `antMatchers`; `@EnableGlobalMethodSecurity(prePostEnabled = true)`. Dispatch `ERROR` mặc định không bị phân quyền.
-    - **Boot 3.0 (Security 6.0):** bỏ hẳn `WebSecurityConfigurerAdapter`; `authorizeHttpRequests` và `requestMatchers`; `@EnableMethodSecurity` (mặc định bật `prePostEnabled`); phân quyền mọi loại dispatch; lambda DSL là cách viết chính. Từ Security 6.3, method security từ chối bằng `AuthorizationDeniedException` (lớp con của `AccessDeniedException`).
-    - **Spring Security 6.4.0–6.4.3, 6.3.0–6.3.7 và các dòng cũ hơn:** dính CVE-2025-22228 nếu dùng BCrypt; nâng lên bản vá.
-    - **Boot 4 (Security 7):** starter OAuth2 đổi tên thành `spring-boot-starter-security-oauth2-*`; BCrypt từ chối mật khẩu trên 72 byte (lab B10).
+    - **Boot 2.7 (Security 5.7/5.8):** `WebSecurityConfigurerAdapter` đã deprecated, thay bằng bean `SecurityFilterChain`. Cách viết phổ biến là `authorizeRequests` với `antMatchers` và `@EnableGlobalMethodSecurity(prePostEnabled = true)`, nhưng `authorizeHttpRequests` (có từ Security 5.5) và `@EnableMethodSecurity` (từ 5.6) đã dùng được. Dispatch `ERROR` mặc định không bị phân quyền.
+    - **Boot 3.0 (Security 6.0):** bỏ hẳn `WebSecurityConfigurerAdapter` và `antMatchers` (thay bằng `requestMatchers`); `authorizeRequests` và `@EnableGlobalMethodSecurity` vẫn còn nhưng bị đánh dấu deprecated, cách viết được khuyên là `authorizeHttpRequests` và `@EnableMethodSecurity` (với `prePostEnabled` bật sẵn); phân quyền mọi loại dispatch; lambda DSL là cách viết chính. Từ Security 6.3, method security từ chối bằng `AuthorizationDeniedException` (lớp con của `AccessDeniedException`).
+    - **Spring Security 6.4.0–6.4.3, 6.3.0–6.3.7 và các dòng cũ hơn:** dính CVE-2025-22228 nếu dùng BCrypt; bản vá 6.4.4 và 6.3.8 (Boot 3.4.4 trở lên) bắt đầu từ chối mật khẩu trên 72 byte.
+    - **Boot 4 (Security 7):** `authorizeRequests` bị gỡ từ Security 7.0 (`@EnableGlobalMethodSecurity` tới 7.2.1 vẫn còn, deprecated); starter OAuth2 đổi tên thành `spring-boot-starter-security-oauth2-*`; BCrypt vẫn từ chối mật khẩu trên 72 byte như từ bản vá 6.4.4 (lab B10 đo trên 7.2.1).
 
 ## Học tiếp
 

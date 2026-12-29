@@ -6,7 +6,7 @@ review_status: in_review
 content_updated: 2026-12-28
 last_verified: null
 version_scope: "Spring Framework 7.1.1 (Spring Boot 4.2.1), Java 21; có khung Boot 2.7 / 3.x khác gì"
-source_count: 5
+source_count: 6
 ---
 # Spring Core – IoC & Dependency Injection
 
@@ -20,7 +20,7 @@ source_count: 5
 2. Đoán được Spring chọn bean nào khi có hai ứng viên cùng kiểu, và vì sao việc chọn theo tên tham số phụ thuộc cờ `-parameters` của javac.
 3. Nhận ra ba lỗi hay gặp: prototype bị "đóng băng" trong singleton, vòng phụ thuộc, và bean bị tạo hai lần âm thầm.
 
-**Nguồn:** [Spring Framework 7.1 – Customizing the nature of a bean](https://docs.spring.io/spring-framework/reference/7.1/core/beans/factory-nature.html), [Container extension points](https://docs.spring.io/spring-framework/reference/7.1/core/beans/factory-extension.html), [Bean scopes](https://docs.spring.io/spring-framework/reference/7.1/core/beans/factory-scopes.html), mã nguồn `AbstractAutowireCapableBeanFactory`, `PostProcessorRegistrationDelegate`, `DefaultListableBeanFactory` ở tag [v7.1.1](https://github.com/spring-projects/spring-framework/tree/v7.1.1). Số đo: lab B1, B4, B5, B8 trong [run_lab.py](labs/run_lab.py), lần chạy `t12-lab-2026-12-28-r4` (Spring Boot 4.2.1, Temurin 21.0.12.1).
+**Nguồn:** [Spring Framework 7.1 – Customizing the nature of a bean](https://docs.spring.io/spring-framework/reference/7.1/core/beans/factory-nature.html), [Container extension points](https://docs.spring.io/spring-framework/reference/7.1/core/beans/factory-extension.html), [Bean scopes](https://docs.spring.io/spring-framework/reference/7.1/core/beans/factory-scopes.html), mã nguồn `AbstractAutowireCapableBeanFactory`, `PostProcessorRegistrationDelegate`, `DefaultListableBeanFactory` ở tag [v7.1.1](https://github.com/spring-projects/spring-framework/tree/v7.1.1). Số đo: lab B1, B4, B5, B8 trong [run_lab.py](labs/run_lab.py), lần chạy `t12-lab-2026-12-28-r4` (Spring Boot 4.2.1, Temurin 21.0.12.1); các ca `@Priority` và `@Fallback` của B8 ở `t12-lab-2026-12-29-r9`, ca `@Fallback` trùng tên tham số ở `t12-lab-2026-12-29-r10`. Thứ tự chọn ứng viên: [mã nguồn `DefaultListableBeanFactory` 7.1.1](https://github.com/spring-projects/spring-framework/blob/v7.1.1/spring-beans/src/main/java/org/springframework/beans/factory/support/DefaultListableBeanFactory.java).
 
 ---
 
@@ -137,12 +137,14 @@ Với một điểm tiêm kiểu `Notifier`, `DefaultListableBeanFactory` làm n
 1. Tìm mọi bean có kiểu khớp `Notifier`.
 2. Lọc theo `@Qualifier` nếu điểm tiêm có.
 3. Còn một ứng viên: dùng nó.
-4. Còn nhiều: chọn bean `@Primary`; nếu không có thì chọn theo `@Priority`; nếu vẫn không được thì so **tên bean với tên tham số hoặc tên field**.
+4. Còn nhiều: chọn bean `@Primary`; nếu không có `@Primary` mà chỉ đúng **một** ứng viên không gắn `@Fallback`, chọn ứng viên đó; nếu chưa được thì so **tên bean với tên tham số hoặc tên field** (và với tên mà `@Qualifier` gợi ý); lối tắt theo tên chạy trước mọi bước khác bỏ qua bean `@Fallback`, nhưng lần so tên ở bước này thì không, nên với từ ba ứng viên trở lên một bean `@Fallback` trùng tên tham số vẫn có thể được chọn; nếu vẫn không được thì chọn theo `@Priority` (giá trị nhỏ hơn thắng).
 5. Vẫn không chọn được: `NoUniqueBeanDefinitionException`.
+
+Thứ tự ở bước 4 lấy từ `DefaultListableBeanFactory` ở tag 7.1.1: `determinePrimaryCandidate` xét `@Primary` rồi tới ứng viên duy nhất không `@Fallback`; sau đó `determineAutowireCandidate` xét tên rồi `@Priority`; lối tắt theo tên trong `doResolveDependency` bỏ qua bean `@Fallback`. Tên tham số đứng **trước** `@Priority` từ Spring Framework 6.2; ở 6.1 trở về trước, `@Priority` đứng trước tên.
 
 Lab B8 có hai bean `emailNotifier`, `smsNotifier`:
 
-| Điểm tiêm | Kết quả (B8, r4) |
+| Điểm tiêm | Kết quả (B8, r4; ba dòng `@Priority`/`@Fallback` ở r9, dòng cuối ở r10) |
 |---|---|
 | `ByType(Notifier notifier)` | Lỗi khởi động `NoUniqueBeanDefinitionException: expected single matching bean but found 2` |
 | `ByName(Notifier smsNotifier)` – build bằng Maven | Nhận `sms` |
@@ -150,6 +152,10 @@ Lab B8 có hai bean `emailNotifier`, `smsNotifier`:
 | Thêm bean `@Primary` | Nhận bean `@Primary` |
 | `@Qualifier("smsNotifier")` khi có `@Primary` | `@Qualifier` thắng, nhận `sms` |
 | `List<Notifier>` / `Map<String, Notifier>` | List theo `@Order` (`sms` order 1, `email` order 2); key của Map là tên bean |
+| `emailNotifier` có `@Priority(1)`, `smsNotifier` có `@Priority(5)`; điểm tiêm `ByName(Notifier smsNotifier)` | **Nhận `sms`**: tên tham số thắng `@Priority`. Biên dịch không có `-parameters` thì nhận `email` (`@Priority` quyết định) |
+| Cùng hai bean `@Priority`; điểm tiêm `ByType(Notifier notifier)` (tên không khớp bean nào) | Nhận `email`, giá trị `@Priority` nhỏ hơn |
+| `emailNotifier` gắn `@Fallback`, `smsNotifier` bình thường; điểm tiêm `ByType` | Nhận `sms` |
+| `smsNotifier` gắn `@Fallback`, `emailNotifier` bình thường; điểm tiêm `ByName(Notifier smsNotifier)` | **Nhận `email`**: với hai ứng viên, bean `@Fallback` thua dù tên khớp tham số (ứng viên duy nhất không `@Fallback` được chọn trước bước so tên) |
 
 Dòng thứ ba là bẫy khi build ngoài Maven/Gradle chuẩn. Tên tham số chỉ tồn tại trong file `.class` khi javac chạy với `-parameters`; `spring-boot-starter-parent` bật cờ này cho bạn. Từ Spring Framework 6.1, Spring bỏ hẳn cách đọc tên tham số từ thông tin debug (`LocalVariableTableParameterNameDiscoverer`). Vì thế project tự cấu hình compiler, hoặc IDE build khác với Maven, sẽ gặp lỗi chỉ ở một máy.
 
@@ -226,7 +232,7 @@ Sau đó, khi tạo B, Spring tạo A **lại từ đầu**: thứ tự construc
 | Mọi annotation xử lý bằng `BeanPostProcessor` | Thêm tính năng mà không sửa container | Thứ tự callback phụ thuộc thứ tự xếp BPP, khó đoán (mục 3) |
 | Tạo hết singleton lúc khởi động | Lỗi lộ sớm, request đầu không chậm | Khởi động lâu hơn; lazy-init đổi điều này (xem [Spring Boot Core, mục 7](springboot_core.md#7-khoi-ong-nhanh-hon-lazy-init-va-cac-lua-chon-khac)) |
 | Proxy thay vì sửa bytecode | Không cần agent hay bước build đặc biệt | Self-call, method `final`, class `final` không được bọc |
-| Chọn ứng viên theo tên khi có nhiều bean | Đỡ phải viết `@Qualifier` | Phụ thuộc `-parameters`; đổi tên tham số là đổi bean được tiêm |
+| Chọn ứng viên theo tên khi có nhiều bean, trước cả `@Priority` | Đỡ phải viết `@Qualifier`; tên ở điểm tiêm là ý định rõ nhất | Phụ thuộc `-parameters`; đổi tên tham số là đổi bean được tiêm, kể cả khi bean kia có `@Priority` cao hơn |
 
 ## 11. Bảng chẩn đoán
 
@@ -258,7 +264,7 @@ Sau đó, khi tạo B, Spring tạo A **lại từ đầu**: thứ tự construc
     1. Trong constructor, object chưa tồn tại thì Spring chưa thể tiêm field; chỉ có những gì truyền qua tham số. Tiêm field xảy ra ở `populateBean`, sau constructor và trước mọi callback init. Lab B1 đo được thứ tự constructor → setter `@Autowired` → `Aware` → `@PostConstruct`. (Đã đo.)
     2. **Trước.** Lab B1 đo được `plainBpp.before` ở vị trí 6, `@PostConstruct` ở vị trí 7. Lý do: `@PostConstruct` được gọi từ `postProcessBeforeInitialization` của `CommonAnnotationBeanPostProcessor`, mà loại post-processor nội bộ này bị đăng ký lại ở cuối chuỗi. (Đã đo; cơ chế đọc từ `PostProcessorRegistrationDelegate`.)
     3. **Một** instance, vì tiêm một lần lúc tạo `Shop`. Dùng `ObjectProvider<Cart>` và gọi `getObject()` mỗi lần cần, sẽ ra instance mới. Không dùng scoped proxy cho prototype: lab B5 cho thấy `add` rồi `size` ra 0. (Đã đo.)
-    4. Không có `@Primary`/`@Priority` nào phân định được, và class được biên dịch với `-parameters` để tên `smsNotifier` có trong bytecode. Lab B8: build Maven thì nhận `sms`; javac không có `-parameters` thì lỗi `NoUniqueBeanDefinitionException`. (Đã đo.)
+    4. Không có `@Primary`, và class được biên dịch với `-parameters` để tên `smsNotifier` có trong bytecode; trên Spring 6.2 trở lên tên được xét trước cả `@Priority`. Lab B8: build Maven thì nhận `sms`, kể cả khi `emailNotifier` có `@Priority` cao hơn; javac không có `-parameters` thì lỗi `NoUniqueBeanDefinitionException` (hoặc nhận bean `@Priority` cao hơn nếu có). (Đã đo.)
     5. Với field, Spring tạo được A bằng constructor rỗng rồi đưa tham chiếu sớm của A cho B. Với constructor, A không thể tồn tại trước khi có B, nên không có gì để đưa trước. Lab B4: constructor cycle lỗi ở cả `false` lẫn `true`, field cycle chạy khi `true`. (Đã đo.)
     6. Suy luận, chưa đo: BPP loại `Ordered` được xếp chung nhóm với bộ tạo proxy AOP, cũng là `Ordered` và có order `HIGHEST_PRECEDENCE`. Khi hai cái có cùng giá trị order, thứ tự giữa chúng phụ thuộc thứ tự đăng ký, nên không nên dựa vào. Muốn chắc chắn thấy bean thật thì dùng `PriorityOrdered`; muốn chắc chắn thấy proxy thì không cài thứ tự nào. (Suy luận từ cách `registerBeanPostProcessors` xếp nhóm.)
     7. Container gọi `@PreDestroy` cho singleton (và bean scope web khi scope kết thúc), **không** gọi cho prototype. Lab B5: 6 prototype được tạo, 0 lần destroy. Thứ tự hủy singleton là ngược với phụ thuộc: bean phụ thuộc vào `Dep` bị hủy trước `Dep` (lab B1). (Đã đo.)
@@ -280,6 +286,7 @@ Mở `result.json`, xem `raw_output.B1` để thấy 35 bước theo thứ tự.
     - **Vòng phụ thuộc:** cấm theo mặc định từ Spring Boot 2.6. Spring Framework thuần (không Boot) vẫn cho phép theo mặc định.
     - **Bean bị tạo hai lần:** trên Spring Framework 5.3 (Boot 2.7) và 6.0–6.2.2, vòng phụ thuộc có `@Async` làm ứng dụng **không khởi động** với lỗi "raw version". Hành vi nuốt lỗi rồi tạo lại chỉ có từ 6.2.3. Đã kiểm trên mã nguồn từng tag; không chạy lab trên các bản cũ.
     - **Tên tham số:** Spring 5.3 còn đọc tên tham số từ thông tin debug, nên code biên dịch không có `-parameters` vẫn chọn được bean theo tên. Spring 6.1 bỏ cách này.
+    - **Thứ tự chọn ứng viên:** tới Spring 6.1 (Boot 3.3) là `@Primary`, rồi `@Priority`, rồi tên. Từ Spring 6.2 (Boot 3.4): `@Primary`, rồi ứng viên duy nhất không `@Fallback` (annotation mới), rồi tên, rồi `@Priority`. Một bean `@Priority` cao hơn có thể không còn được tiêm sau khi nâng lên Boot 3.4 nếu tên tham số khớp bean khác. Đã kiểm trên mã nguồn `DefaultListableBeanFactory` ở tag 6.1.0 và 7.1.1, và lab B8 (r9) trên 7.1.1.
     - **Annotation vòng đời:** Boot 2.7 dùng `javax.annotation.PostConstruct`; Boot 3+ dùng `jakarta.annotation.PostConstruct`. Spring Framework 6.1–6.2 (Boot 3.2–3.5) vẫn nhận bản `javax` nếu thư viện `javax.annotation-api` có trên classpath; Spring 6.0 và 7.x thì không. Trên Boot 4, một `@PostConstruct` còn import `javax` sẽ **lặng lẽ không chạy**. Đã kiểm trên mã nguồn `CommonAnnotationBeanPostProcessor` ở các tag 6.0.0, 6.1.0, 6.2.10, 7.0.0, 7.1.1.
     - **`@Transactional` trên method `protected` / package-private:** chỉ có tác dụng với proxy CGLIB từ Spring 6.0 (xem [Spring AOP](spring_aop.md)).
 

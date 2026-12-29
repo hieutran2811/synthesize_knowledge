@@ -1,0 +1,513 @@
+{
+ "review": "T12_springboot r1 final",
+ "verdict": "accepted_docs",
+ "accepted_manifest": "artifacts/reviews/T12_springboot/2026-12-29-r1/recheck2_manifest.json",
+ "changes_after_acceptance": "N2 (P2, non-blocking): the @Fallback statement in spring_core §5 (step 4 and the B8 table row), the glossary row and the roadmap lab row are limited to the two-candidate case, as the reviewer proposed; roadmap §5 and the backlog T12 row record the review outcome. No mechanism or lab change.",
+ "files": [
+  {
+   "path": "artifacts/runs/t12-lab-2026-12-28-r1/result.json",
+   "sha256": "3ee5b887de403754e4759c6ce8b9b81a6f0d34bcb3b4ee9a40d3369a6e47efe1",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/runs/t12-lab-2026-12-28-r2/result.json",
+   "sha256": "6dfaa6cfe437431f1a4d1a217b9997a1eebeb78828f418607c5545f45d361ae3",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/runs/t12-lab-2026-12-28-r3/result.json",
+   "sha256": "fed56f61b44fba8b6c716396c4607a15ba42f7f9de5da778541678b584a7e7de",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/runs/t12-lab-2026-12-28-r4/result.json",
+   "sha256": "f797bbcd015e9cab42fd1b51326dd5a2ef1ce21c833cdbc408734fdd3ff40db1",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/runs/t12-lab-2026-12-28-r5/result.json",
+   "sha256": "4a91da2e81d49edc40f4ebadb39a7d7ab50d86115c2267951afc96888119fdb3",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/runs/t12-lab-2026-12-29-r10/result.json",
+   "sha256": "7ac3561acc13c4895c43604fc090cb239cf0abe7ec4a95604ff6b67a6476b7d5",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/runs/t12-lab-2026-12-29-r6/result.json",
+   "sha256": "1899c2646fa092d2d88dcbdf78515f79c72cd2fb75727013e9c53b2a0618e868",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/runs/t12-lab-2026-12-29-r7/result.json",
+   "sha256": "6a7e5a48359d0bc688e30e06d271ca04ea0602a4a4b973a2dbc5fe25e042207f",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/runs/t12-lab-2026-12-29-r8/result.json",
+   "sha256": "29f2c009679d1af0b0cb87033b522dae7e2669a58b8391f77efd77c06f1d73de",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/runs/t12-lab-2026-12-29-r9/result.json",
+   "sha256": "18565f7c2dfd4f4d2033023aaa9494bab9667f2242d13f7b325f5c1543a4492f",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/worklogs/T12_springboot/batch_s1_claims.json",
+   "sha256": "4e49c07b34a4d76465a6cb11841bf4adcfdc22e2f4adc8f62f6ae6aa745c09e9",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/worklogs/T12_springboot/batch_s2_claims.json",
+   "sha256": "20506148e422d42fb5c96a3704da07295a9a1f54ea0ee6d5cd04d735c636f925",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/worklogs/T12_springboot/batch_s3_claims.json",
+   "sha256": "9b361b73f190cdd9a74a208fbcc5b64ca44f7ff6a1bda676c6cbc2246d4e2285",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/worklogs/T12_springboot/batch_s4_claims.json",
+   "sha256": "1753bd861db1a9beeb0ad22ff24ed56182a0054c4afd415be38c9ae84aafcdb1",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "artifacts/worklogs/T12_springboot/legacy_anchors.json",
+   "sha256": "244921124295fd434569afc5c43ac70aaaae9b58e7a9bbc7009e60c0813bd51a",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/MAINTENANCE_BACKLOG.md",
+   "sha256": "b5b46052c3d7a2947e957d2a8aeed7bb93459529f662ddf700c94278f08be396",
+   "changed_after_acceptance": true
+  },
+  {
+   "path": "docs/java/spring/spring_aop.md",
+   "sha256": "0f06082f108be471fa11275beab0d37735d694108a50d805a84dc521d4663d3e",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/java/spring/spring_boot.md",
+   "sha256": "7245ed251cba805f96a5768d069877369268632f0e97d32afdecc5c9adc688e6",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/java/spring/spring_cache_scheduling.md",
+   "sha256": "531ed9bfcab31accd2607c2fe8a12df45bc1fbcf3104129c6c840ef9fd4a08b9",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/java/spring/spring_cloud.md",
+   "sha256": "e6c42c202afba32b12ccd74e25cd07d2b6bf78793ae182c262d5d3531984f108",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/java/spring/spring_core.md",
+   "sha256": "c01d8dced45c2f6685e5eae36d013f102ea7b4721e0c968b435e851bee27cda3",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/java/spring/spring_mvc_transaction.md",
+   "sha256": "9d96c7ae6318fa525b154f596cac35d6a8fc17962fd21bcd212e1a478cac1ab2",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/java/spring/spring_security.md",
+   "sha256": "e11fe94e40bd3f70a8c37900bb740ed15dffc56776cea408ed819d7eefb02050",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/glossary.md",
+   "sha256": "fbab4d4b2173b73f0a90d48d6d8cf9faa8b969369d0e745554700fb64c90f3eb",
+   "changed_after_acceptance": true
+  },
+  {
+   "path": "docs/springboot/labs/asyncapp/pom.xml",
+   "sha256": "777dd1cf94fd6e83ded33ff9db19856e3d8114bb06b4bc2a9aa004943a13b566",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/asyncapp/src/main/java/lab/Lab.java",
+   "sha256": "4262f52bd391eda50a6628a46b7d1fe91de225828c5b5e0670853b67dd052f6a",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/asyncapp/src/main/java/lab/b14/MessagingLab.java",
+   "sha256": "8e194cedca3bf50b3993c2294b604b8e284c61e706e85e82107bc6fc39a21a5a",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/asyncapp/src/main/java/lab/b15/TaskLab.java",
+   "sha256": "4c9aecf3c2cd5c098d7b3b6eb695617637b0e4e56bfcce770f5f8939f46b3da4",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/asyncapp/src/main/java/lab/b16/BatchLab.java",
+   "sha256": "a35bedb5c470143fabad6498d35295a8e484f45c502e7c279c08f847bbfca349",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/asyncapp/src/main/resources/b14.sql",
+   "sha256": "4d94f3f42e05a92be75ceb13025bfaf2a89673dfaebe28f5fcdbd726d09221ef",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/asyncapp/src/main/resources/b15.sql",
+   "sha256": "74784cfeb13b4565de71560c00032ba9ff99b7d1e8963719058a1555065051b2",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/asyncapp/src/main/resources/b16.sql",
+   "sha256": "f75097ffe679a7775be7433ff8377344eee79adca40790b689c8cf122dd99942",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/pom.xml",
+   "sha256": "73b3fa05af0cc99e16502e351d188d2f5e1194756d61ca32043896205b2a7e4f",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/java/lab/Lab.java",
+   "sha256": "f306780322a076ec1aeac379bf0f09ac580b5ecae11ed9a4f79952b2f026d748",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/java/lab/b1/LifecycleLab.java",
+   "sha256": "bdeebe15a89917c6c35e70494b6690b6a65b59652b8da39abe52589597247da9",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/java/lab/b2/ProxyLab.java",
+   "sha256": "5f9a7669c01b6e66b7ab79a8844763e18fc085145d0710e009f90b472daad1d2",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/java/lab/b2fin/FinalApp.java",
+   "sha256": "a02d1c5ecb771012ae0191c0d9fadff4c5003342808f09bf33cbec8f760356ff",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/java/lab/b3/TxSelfLab.java",
+   "sha256": "f85a853d008c476f0bc9ce6ec93f67c2258377650261daf6678be4726fbf59a4",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/java/lab/b4/CycleLab.java",
+   "sha256": "87a2db9134d8f664cd6b625306ca485cc8eacdec2b840e57e1817651a6c211dd",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/java/lab/b5/ScopeLab.java",
+   "sha256": "8019d22c0c629240f9419193318c744830edc7bdf79cd4fb7728cd386051157d",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/java/lab/b6/AutoConfigLab.java",
+   "sha256": "4aec02811a7108fec81eaf797b36248d60f1f08055c7be6196e84d0f10f4c78f",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/java/lab/b7/ConfigLab.java",
+   "sha256": "06fcc5a89ad324af441b6c3a9c624c47dc72bf2dcd10d7274a6e8b3b9a762d4f",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/java/lab/b8/InjectLab.java",
+   "sha256": "afbe64460b2b72e18a3c25dbca6679c4421202d37cd222e92e931aaae9d0cf9f",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/resources/application-prod.properties",
+   "sha256": "92d8e32414e8b5b8c467a97713038daa77e1a5a17ef44348738be0dbfa68feea",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/bootapp/src/main/resources/application.properties",
+   "sha256": "c7944460b49c5d8ce966b8b67997c0cdbd26cc9ffc95671ac85fb77be795eaa6",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/cloudapp/pom.xml",
+   "sha256": "570dac4eca94a5fea99b0362209a87967c6a1eb08c68da071fe6b732ab800ce3",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/cloudapp/src/main/java/lab/Lab.java",
+   "sha256": "639a8f01e2e70c31860cbdfc8b525fa02bf2bb51073b18e76bc53caefc1612ca",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/cloudapp/src/main/java/lab/b21/CloudLab.java",
+   "sha256": "d60410d261510cc7505cbdc88d79ac1fae7efea11180e5d7f5d9f6ef3f71b74c",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/prodapp/pom.xml",
+   "sha256": "82a911144ae95751096f3690ad70c68dc45f9edb6a72959edc9c8430bddf77d9",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/prodapp/src/main/java/lab/Lab.java",
+   "sha256": "639a8f01e2e70c31860cbdfc8b525fa02bf2bb51073b18e76bc53caefc1612ca",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/prodapp/src/main/java/lab/b18/ActuatorLab.java",
+   "sha256": "593c2c4be8035c006a739468455765b2492540616757905c7032db34913b107a",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/prodapp/src/main/java/lab/b19/GracefulLab.java",
+   "sha256": "f37de087660bcade41b4c059a7156c1639568fab1249041c5805f1447a67c573",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/prodapp/src/main/java/lab/b20/StartApp.java",
+   "sha256": "784625011690c0969a6fb7d10337a5e2e1b4c628ef0016ea37612d8b9da77dbb",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/run_lab.py",
+   "sha256": "d15ee35280b8266dfe28ebec221fee2470e1b14497088bfaa39725d1ff9187a1",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/pom.xml",
+   "sha256": "9973e3df9560dd2371d4a4c0765f8b5a0fa928758fbb0eb464c4e4393450fd87",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/main/java/app/App.java",
+   "sha256": "c9ae6b57460225897d5d8bc1ebd390190db8103d7d3d85571ca2cf86fac2046e",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/main/java/app/AuthorRepo.java",
+   "sha256": "d3dee19de02c53a0621086be8d94b9536a160c9a74a49e9216dc6490cdc96e20",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/main/java/app/BookRepo.java",
+   "sha256": "cc92f969a2839dd6bd3c14526632d741363d3fa88a081bcd13382fb367bc7142",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/main/java/app/ContextCounter.java",
+   "sha256": "d090f597cde0bf1dc04ce8501725b5eab15d14bb415bf4d79f4226d954118e55",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/main/java/app/CustomerController.java",
+   "sha256": "7f3571019fbce4c98b937aac74865842d168a2363c98b5a67ed3feef233ca292",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/main/java/app/CustomerRepo.java",
+   "sha256": "cf8677530e4e8fbd604c924944f9bb35513c543a8bb7cc824bc8e9f7d18aa920",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/main/java/app/CustomerService.java",
+   "sha256": "da00c50befe7e874fd0c2659c1b40ba3a2598c9aa22915a3c0673ee65bb22aba",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/main/java/app/LibraryService.java",
+   "sha256": "16d6abcd846e644369859bbb20277b4dbfa7782f59fbd3e499df81e799225277",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/main/resources/application.properties",
+   "sha256": "efa2ed5177d93996feb882ac73ab47e6fb33f7d88b94d5327ea3330f54551479",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/A1CtxSameTest.java",
+   "sha256": "41d32e98db39f2a1fac6e6bc1ae466f519cfa338d7ecc3f064dc7e50aa6884be",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/A2CtxSameTest.java",
+   "sha256": "9c981da6830347b0c541b1a9d97509f6e481632b23022b87ba2ac93a6cbd54d9",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/A3CtxMockTest.java",
+   "sha256": "fe2702efe38664a86e4d82877a997739680eb566167f49bdeafe2f71e20ec6b7",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/A4CtxPropTest.java",
+   "sha256": "62a1c4e08fe8a6e868817bdaac7a8049cdd6f574370414d1262cd364a6f35c9a",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/A5CtxDirtyTest.java",
+   "sha256": "e484ba3f37a87ee5c5864167e0796b7873089655da60bf873cea867b1d6780a2",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/A6CtxSameAgainTest.java",
+   "sha256": "f953a27da17ec9bdb238e16d28ecf03f017e24f39342cee527776b32cdd095c3",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/B1TxMockMvcTest.java",
+   "sha256": "a2bb2881d99248689db1da5165756f3659aeffb4d4dcd97928dddeab34a3dc1a",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/B2TxRandomPortTest.java",
+   "sha256": "684e8d45e0f1de5e0832c24cf0f4790420abba79dac493444421ac0e5e06bdd3",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/C1LazyDataJpaTest.java",
+   "sha256": "6229a518d482bd1f558be58075e97c29074aeacd97c749b6337491020bbef993",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/C2LazyServiceTest.java",
+   "sha256": "cb82ec4f91a08a23e0cf9893701258034ed2c1cc66ef57d34878dd08c85f4341",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/D1SliceMissingBeanTest.java",
+   "sha256": "9a6da07b0491f7ce0280be315f38432f319a1438df0dab72cc83a8e3fa15c3c8",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/D2SliceMockTest.java",
+   "sha256": "62bdeb9d53be8c095aeaca6913b8182b19732172d72bfe5bf572379d27bf6b38",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/D3DataJpaDbTest.java",
+   "sha256": "b81d3e40d49d213f594f71e9dc22a3b35b7788511bdf496d17b5fa496299b6de",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/E1H2CaseTest.java",
+   "sha256": "21d4c0eb101b8761c96c5bfc9c87c4920f4e157727a06ed7da8ea8b623ab3f63",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/java/app/E2SqlServerCaseTest.java",
+   "sha256": "b613c84d652465bcfded1df23e73bc71ab8bf1e73f4293c9b803dac118c95851",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/testapp/src/test/resources/application.properties",
+   "sha256": "c34493932126d818619ff6ff98a520b94bc62a76ecc437edd77d2b169e615f51",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/webapp/pom.xml",
+   "sha256": "969e6d3831c6d7f6b928423b7678d82b12ff956ac558b24036b2e5d7854e5fb6",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/webapp/src/main/java/lab/Lab.java",
+   "sha256": "639a8f01e2e70c31860cbdfc8b525fa02bf2bb51073b18e76bc53caefc1612ca",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/webapp/src/main/java/lab/b10/SecurityLab.java",
+   "sha256": "8c1afa2bf6cb6bbc42bc421a9ede5d1cb908cc089cc6d87dd467aec9e3693f40",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/webapp/src/main/java/lab/b11/TxLab.java",
+   "sha256": "b46df493c5362913612abb756d3a67d868ec78721565fdb30f3b45f8334e7549",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/webapp/src/main/java/lab/b12/CacheLab.java",
+   "sha256": "9f9998208b55a1986ae2c6dc448a7940659a2a4c20525579278969349f72a2d2",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/webapp/src/main/java/lab/b13/OsivLab.java",
+   "sha256": "1a9dc8af6e306a6c1bb1be343b84f5057b35cb5e0e65f0625af76f53027b2806",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/labs/webapp/src/main/java/lab/b9/WebLab.java",
+   "sha256": "76c9eeea5d9dd758b1011afc1989150d4b51944316689465c2dfdb4a2171a0e0",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/roadmap.md",
+   "sha256": "a295970a1b33ee57f7ff48c5a18329fe1279af8f7957d94c3254e95f5c9c671c",
+   "changed_after_acceptance": true
+  },
+  {
+   "path": "docs/springboot/spring_aop.md",
+   "sha256": "1d9fcfb8b7cce6f74f535c5a23650b63f84da62455d8a38d8e6949bb8b940133",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/spring_cloud.md",
+   "sha256": "1e3b4cfb1d8ce9929bc2b0ed422cc125a442c913854431a949a69c2d719e5982",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/spring_core.md",
+   "sha256": "2aeb2f75835875ed34e9d8405896672f09db23230aa24a7a86133ebebdb670cb",
+   "changed_after_acceptance": true
+  },
+  {
+   "path": "docs/springboot/spring_security.md",
+   "sha256": "cfb86811949ccc99d1282f179138fc17441a00ec96f1840070331ff1880768c6",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/springboot_core.md",
+   "sha256": "21fab72502b5a862a745232f1a11acf70af491b9670c9c8712fe70cd0daee2bb",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/springboot_data.md",
+   "sha256": "4f36ed8287fe48718a9277e62a8a396128bbd3b4da6a5cc4e700ddde288f73ea",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/springboot_messaging.md",
+   "sha256": "361a653fe0ee0110b00c3129f0f15ac4db4e4095f1c97e81168441f9fbeaec5d",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/springboot_production.md",
+   "sha256": "ae71c9d9f797d3bc9399de39847509a4d62632e082225fb3e692549eb566b3b9",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/springboot_reasoning_cases.md",
+   "sha256": "fb071bef08d809f9b4fccc2613c186a26636218962fdff302eda836ef882bcdb",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/springboot_scheduling.md",
+   "sha256": "46a43da321e0fa56b94c796344c627265f717dd1b94b28451c37c88dc105e3a1",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/springboot_testing.md",
+   "sha256": "f96ffe685151451c29216f3050ac73ffa96647b26b1f803a6613b85aa64ec067",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "docs/springboot/springboot_web.md",
+   "sha256": "d82b71ce2e6d33c01a4428df7f56c87993ae6a1d784f2a7d645661dc5a261450",
+   "changed_after_acceptance": false
+  },
+  {
+   "path": "scripts/tests/test_springboot_lab.py",
+   "sha256": "b70a5bb3ab40ec6b858cab5760b2b3c2a2ebd31fbe223bde13dbff764aa2bced",
+   "changed_after_acceptance": false
+  }
+ ]
+}

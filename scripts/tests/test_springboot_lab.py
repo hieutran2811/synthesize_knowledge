@@ -51,6 +51,17 @@ class ParserTests(unittest.TestCase):
             self.assertTrue((labs / f"{p}.java").is_file(), p)
         self.assertIn("<spring-cloud.version>2026.0.1</spring-cloud.version>", (labs / "cloudapp" / "pom.xml").read_text(encoding="utf-8"))
 
+    def test_b17_is_opt_in(self):
+        self.assertEqual(lab.SOCKET_EXPERIMENTS, {"B17"})
+        import subprocess, sys
+        r = subprocess.run([sys.executable, str(ROOT / "docs" / "springboot" / "labs" / "run_lab.py"), "--run", "--output",
+                            str(ROOT / "artifacts" / "runs" / "never-created-by-test"), "--only", "B17"], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--allow-docker-socket", r.stderr)
+        self.assertFalse((ROOT / "artifacts" / "runs" / "never-created-by-test").exists())
+        dry = subprocess.run([sys.executable, str(ROOT / "docs" / "springboot" / "labs" / "run_lab.py")], capture_output=True, text=True)
+        self.assertNotIn("B17:", dry.stdout)
+
     def test_only_testapp_mounts_the_docker_socket(self):
         self.assertEqual(set(lab.EXTRA_ARGS), {"testapp"})
         self.assertIn("/var/run/docker.sock:/var/run/docker.sock", lab.EXTRA_ARGS["testapp"])
@@ -85,7 +96,9 @@ class ReplayTests(unittest.TestCase):
             "B4": lab.b4_checks(r["B4"])[1], "B5": lab.b5_checks(r["B5"])[1], "B6": lab.b6_checks(r["B6"])[1],
             "B7": lab.b7_checks(r["B7"])[1], "B8": lab.b8_checks(r["B8"], r["B8NP"])[1]}
         failed = [f"{k}.{c}" for k, v in results.items() for c, ok in v.items() if not ok]
-        self.assertEqual(failed, [])
+        # r4 predates the @Priority/@Fallback cases added after review r1 (they are in r9)
+        self.assertEqual(failed, ["B8.parameter_name_beats_priority", "B8.priority_decides_without_name", "B8.fallback_bean_loses",
+                                  "B8.fallback_loses_even_with_matching_name"])
 
     def test_r1_kept_with_invalid_value_set_in_the_lowest_layer(self):
         self.assertFalse(lab.b7_checks(raw("t12-lab-2026-12-28-r1")["B7"])[1]["invalid_value_fails_startup"])
@@ -170,7 +183,7 @@ class ReplayAsyncAndTestTests(unittest.TestCase):
     """B14, B16, B17 on r6; B15 on r7 (r6 kept: the runner cut the cron line, one B15 check failed)."""
 
     def test_all_checks_pass(self):
-        for run, keys in (("t12-lab-2026-12-29-r6", ("B14", "B16", "B17")), ("t12-lab-2026-12-29-r7", ("B15",))):
+        for run, keys in (("t12-lab-2026-12-29-r6", ("B14", "B16", "B17")), ("t12-lab-2026-12-29-r9", ("B15",))):
             r = raw(run)
             for k in keys:
                 checks = getattr(lab, f"{k.lower()}_checks")(r[k])[1]
@@ -178,7 +191,12 @@ class ReplayAsyncAndTestTests(unittest.TestCase):
 
     def test_r6_b15_failed_only_because_the_line_was_cut(self):
         checks = lab.b15_checks(raw("t12-lab-2026-12-29-r6")["B15"])[1]
-        self.assertEqual([c for c, ok in checks.items() if not ok], ["cron_day31_skips_short_months"])
+        self.assertEqual([c for c, ok in checks.items() if not ok],
+                         ["virtual_fixed_rate_overlaps_itself", "virtual_fixed_delay_still_starves", "cron_day31_skips_short_months"])
+
+    def test_r7_b15_lacks_only_the_virtual_thread_cases(self):
+        checks = lab.b15_checks(raw("t12-lab-2026-12-29-r7")["B15"])[1]
+        self.assertEqual([c for c, ok in checks.items() if not ok], ["virtual_fixed_rate_overlaps_itself", "virtual_fixed_delay_still_starves"])
 
     def test_b14_detects_message_not_sent_after_rollback(self):
         r = raw("t12-lab-2026-12-29-r6")["B14"].replace("order_rows=0 messages_received=1", "order_rows=0 messages_received=0")
@@ -257,5 +275,43 @@ class ReplayProductionTests(unittest.TestCase):
         self.assertFalse(lab.b21_checks(r)[1]["stopped_instance_still_gets_traffic"])
 
     def test_r8_has_no_local_paths(self):
+        text = (RUNS / self.RUN / "result.json").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"[A-Za-z]:[/\\]+Users[/\\]", text))
+
+
+class ReplayReviewR1Tests(unittest.TestCase):
+    """B8, B15, B19 on r9 (cases added after review r1)."""
+    RUN = "t12-lab-2026-12-29-r9"
+
+    def test_all_checks_pass_on_r9(self):
+        r = raw(self.RUN)
+        results = {"B8": lab.b8_checks(r["B8"], r["B8NP"])[1], "B15": lab.b15_checks(r["B15"])[1], "B19": lab.b19_checks(r["B19"])[1]}
+        failed = [f"{k}.{c}" for k, v in results.items() for c, ok in v.items() if not ok]
+        # the @Fallback-versus-name case was added after recheck 1 (run r10)
+        self.assertEqual(failed, ["B8.fallback_loses_even_with_matching_name"])
+
+    def test_all_b8_checks_pass_on_r10(self):
+        r = raw("t12-lab-2026-12-29-r10")
+        checks = lab.b8_checks(r["B8"], r["B8NP"])[1]
+        self.assertTrue(all(checks.values()), [c for c, ok in checks.items() if not ok])
+        bad = r["B8"].replace("case=fallback_vs_parameter_name started=true got=email", "case=fallback_vs_parameter_name started=true got=sms_fallback")
+        self.assertFalse(lab.b8_checks(bad, r["B8NP"])[1]["fallback_loses_even_with_matching_name"])
+        text = (RUNS / "t12-lab-2026-12-29-r10" / "result.json").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"[A-Za-z]:[/\\\\]+Users[/\\\\]", text))
+
+    def test_b8_detects_priority_beating_the_name(self):
+        r = raw(self.RUN)
+        b8 = r["B8"].replace("case=priority_vs_parameter_name started=true got=sms_priority5", "case=priority_vs_parameter_name started=true got=email_priority1")
+        self.assertFalse(lab.b8_checks(b8, r["B8NP"])[1]["parameter_name_beats_priority"])
+
+    def test_b15_detects_virtual_fixed_rate_not_overlapping(self):
+        r = re.sub(r"(trigger=fixedRate pool=virtual .*?) slow_max_concurrent=\d+", r"\1 slow_max_concurrent=1", raw(self.RUN)["B15"])
+        self.assertFalse(lab.b15_checks(r)[1]["virtual_fixed_rate_overlaps_itself"])
+
+    def test_b19_detects_phase_cut_at_the_wrong_time(self):
+        r = raw(self.RUN)["B19"].replace("inflight_ended_ms_after_close_start=1002", "inflight_ended_ms_after_close_start=2")
+        self.assertFalse(lab.b19_checks(r)[1]["phase_timeout_cuts_inflight_request"])
+
+    def test_r9_has_no_local_paths(self):
         text = (RUNS / self.RUN / "result.json").read_text(encoding="utf-8")
         self.assertIsNone(re.search(r"[A-Za-z]:[/\\]+Users[/\\]", text))

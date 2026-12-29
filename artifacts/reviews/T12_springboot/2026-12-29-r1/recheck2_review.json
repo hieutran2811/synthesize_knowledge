@@ -1,0 +1,212 @@
+{
+ "review": "T12_springboot r1, recheck 2",
+ "reviewer": "same independent reviewer agent as r1 and recheck 1 (Claude Opus 5.5)",
+ "date": "2026-12-29",
+ "scope": "recheck2_manifest.json: 101 files (HEAD 8191268, uncommitted), 8 changed since recheck 1 (spring_core, spring_security, glossary, roadmap, InjectLab, run_lab.py, test_springboot_lab.py, new run t12-lab-2026-12-29-r10); verification of F-01 and N1 and regressions in those files",
+ "manifest_check": {
+  "files": 101,
+  "sha256_mismatches": 0,
+  "missing": 0,
+  "changed_since_recheck1": "8 (flagged set equals the set whose hash differs from recheck1_manifest.json)"
+ },
+ "commands_run": [
+  "python: recompute SHA-256 of the 101 manifest files and compare with recheck1_manifest.json",
+  "read spring_core §5/§10/§12/box, spring_security box, glossary row, roadmap §4 row, InjectLab, b8_checks, test diff",
+  "python docs/springboot/labs/run_lab.py --run --output <scratch>/rev3 --only B8",
+  ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+  ".venv/Scripts/python.exe -m mkdocs build --strict -d <scratch>/site3",
+  "python <scratch>/anchors.py on site3",
+  "docker run on a scratch copy of labs/asyncapp: reviewer program Fallback3 (three candidates, @Fallback bean named like the parameter)"
+ ],
+ "tests": {
+  "result": "Ran 172 tests, OK (exit 0)"
+ },
+ "build": {
+  "result": "mkdocs --strict exit 0"
+ },
+ "lab_rerun": {
+  "command": "run_lab.py --run --output <scratch>/rev3 --only B8",
+  "result": "checks failed: none; fallback_vs_parameter_name got=email (with and without -parameters), other @Priority/@Fallback cases identical to r9/r10",
+  "extra_experiments": [
+   {
+    "name": "Fallback3",
+    "what": "Spring 7.1.1, beans aNotifier, bNotifier, cNotifier(fallback=true), constructor parameter 'cNotifier'",
+    "result": "injected=c(@Fallback)",
+    "supports": "N2"
+   }
+  ],
+  "location": "scratch directory under the system temp folder; nothing written to artifacts/runs"
+ },
+ "anchors_check": {
+  "legacy_anchors": "506/506 present",
+  "duplicate_ids": "none",
+  "internal_anchor_links": "822 checked, 0 broken"
+ },
+ "links_check": {
+  "note": "no new external links in the changed files; earlier checks (118 links, all 200) stand"
+ },
+ "structure_check": {
+  "spring_core": "table header and source line cite r9/r10 correctly; box consistent with §5",
+  "security_box": "consistent with source",
+  "roadmap": "lab row cites r10",
+  "glossary": "105 rows unchanged in count"
+ },
+ "claims_checked": 9,
+ "claims_sample": [
+  {
+   "file": "spring_core.md",
+   "claim": "§5 step 4: @Primary, then the single non-@Fallback candidate, then name, then @Priority",
+   "source": "DefaultListableBeanFactory v7.1.1 determinePrimaryCandidate (lines 2090-2124) and determineAutowireCandidate (2036-2066); r10 B8; reviewer re-run",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§5 step 4 clause: 'bean @Fallback không được chọn theo tên'; source sentence: name shortcut in doResolveDependency skips @Fallback beans",
+   "source": "doResolveDependency line 1704 checks !isFallback (shortcut only); determineAutowireCandidate Step 2a (matchesBeanName loop) has no fallback check; reviewer experiment with beans aNotifier, bNotifier and @Fallback cNotifier, parameter 'cNotifier' -> injected c(@Fallback)",
+   "result": "shortcut sentence verified; the general clause is WRONG with 3+ candidates (N2)"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "§5 table: smsNotifier @Fallback, parameter smsNotifier -> email (with and without -parameters)",
+   "source": "r10 B8/B8NP fallback_vs_parameter_name got=email; reviewer re-run identical",
+   "result": "verified"
+  },
+  {
+   "file": "spring_core.md",
+   "claim": "box: from 6.2: @Primary, single non-@Fallback candidate (new annotation), name, @Priority",
+   "source": "source v6.2.0/v7.1.1; @Fallback introduced in 6.2",
+   "result": "verified"
+  },
+  {
+   "file": "glossary.md",
+   "claim": "@Primary/@Priority/@Fallback row: order and '@Fallback bean thua dù trùng tên'",
+   "source": "as above",
+   "result": "order verified; 'thua dù trùng tên' holds only with exactly two candidates (N2)"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "box Boot 3.0: 6.0 removes WebSecurityConfigurerAdapter and antMatchers; authorizeRequests and @EnableGlobalMethodSecurity remain deprecated",
+   "source": "spring-security 6.0.0 HttpSecurity has authorizeRequests; EnableGlobalMethodSecurity @Deprecated at 6.0.0; antMatchers absent from AbstractRequestMatcherRegistry at 6.0.0",
+   "result": "verified"
+  },
+  {
+   "file": "spring_security.md",
+   "claim": "box Boot 4: authorizeRequests removed in 7.0; @EnableGlobalMethodSecurity still present (deprecated) at 7.2.1",
+   "source": "7.0.0 HttpSecurity has no authorizeRequests; EnableGlobalMethodSecurity.java at 7.0.0 @Deprecated (checked in recheck 1); 7.2.1 presence per author, consistent with 7.0.0",
+   "result": "verified (7.2.1 presence not separately fetched)"
+  },
+  {
+   "file": "run_lab.py",
+   "claim": "b8 check fallback_loses_even_with_matching_name requires email with and without -parameters",
+   "source": "r10 passes; reviewer re-run passes; mutation test in test_springboot_lab.py",
+   "result": "verified"
+  },
+  {
+   "file": "roadmap.md",
+   "claim": "§4 lab row cites r10 for the @Fallback-with-matching-name case",
+   "source": "r10 result.json",
+   "result": "verified"
+  }
+ ],
+ "finding_status": {
+  "F-01": {
+   "status": "fixed",
+   "note": "The reported residual is fixed: step 4 now places the single non-@Fallback candidate right after @Primary and before the name and @Priority, matching determinePrimaryCandidate/determineAutowireCandidate at 7.1.1; the box and §10/answer 4 are consistent; B8 fallback_vs_parameter_name (r10, reviewer re-run: email with and without -parameters) measures it. One clause added in this round over-generalises (N2, P2)."
+  },
+  "F-02": {
+   "status": "fixed",
+   "note": "unchanged since recheck 1"
+  },
+  "F-03": {
+   "status": "fixed",
+   "note": "unchanged since recheck 1"
+  },
+  "F-04": {
+   "status": "fixed",
+   "note": "unchanged"
+  },
+  "F-05": {
+   "status": "fixed",
+   "note": "unchanged"
+  },
+  "F-06": {
+   "status": "fixed",
+   "note": "unchanged"
+  },
+  "F-07": {
+   "status": "fixed",
+   "note": "unchanged"
+  },
+  "F-08": {
+   "status": "fixed",
+   "note": "unchanged (r10 added to the lab row)"
+  },
+  "N1": {
+   "status": "fixed",
+   "note": "Security box now says 6.0 removed WebSecurityConfigurerAdapter and antMatchers while authorizeRequests and @EnableGlobalMethodSecurity remain deprecated; Boot 4 line notes authorizeRequests removed in 7.0. Matches source at 6.0.0, 6.1.0 and 7.0.0."
+  }
+ },
+ "findings": [
+  {
+   "id": "N2",
+   "severity": "P2",
+   "file": "docs/springboot/spring_core.md; docs/springboot/glossary.md",
+   "location": "spring_core §5 step 4 clause 'trong đó bean @Fallback không được chọn theo tên'; glossary row '@Primary / @Priority / @Fallback' ('bean @Fallback thua dù trùng tên')",
+   "claim": "A @Fallback bean is never selected by name / loses even when its name matches the parameter.",
+   "evidence": "Only the doResolveDependency name shortcut skips fallback beans (v7.1.1 line 1704). determineAutowireCandidate Step 2a (matchesBeanName loop, lines ~2043-2050) has no isFallback check, and determinePrimaryCandidate only picks a non-fallback bean when it is the single one. Reviewer experiment on 7.1.1: aNotifier and bNotifier (normal) plus cNotifier (@Fallback), constructor parameter 'cNotifier' -> injected c(@Fallback). With exactly two candidates (the lab's case) the statement holds because the single non-fallback bean wins first.",
+   "impact": "Minor: with three or more candidates the doc predicts the wrong bean; the two-candidate cases in the doc and lab are right.",
+   "fix": "Replace the clause with: 'lối tắt theo tên bỏ qua bean @Fallback; khi có từ hai ứng viên không @Fallback trở lên, bean @Fallback trùng tên tham số vẫn được chọn theo tên'; adjust the glossary row the same way (or restrict it to 'khi chỉ có một bean khác')."
+  }
+ ],
+ "new_findings": [
+  {
+   "id": "N2",
+   "severity": "P2",
+   "file": "docs/springboot/spring_core.md; docs/springboot/glossary.md",
+   "location": "spring_core §5 step 4 clause 'trong đó bean @Fallback không được chọn theo tên'; glossary row '@Primary / @Priority / @Fallback' ('bean @Fallback thua dù trùng tên')",
+   "claim": "A @Fallback bean is never selected by name / loses even when its name matches the parameter.",
+   "evidence": "Only the doResolveDependency name shortcut skips fallback beans (v7.1.1 line 1704). determineAutowireCandidate Step 2a (matchesBeanName loop, lines ~2043-2050) has no isFallback check, and determinePrimaryCandidate only picks a non-fallback bean when it is the single one. Reviewer experiment on 7.1.1: aNotifier and bNotifier (normal) plus cNotifier (@Fallback), constructor parameter 'cNotifier' -> injected c(@Fallback). With exactly two candidates (the lab's case) the statement holds because the single non-fallback bean wins first.",
+   "impact": "Minor: with three or more candidates the doc predicts the wrong bean; the two-candidate cases in the doc and lab are right.",
+   "fix": "Replace the clause with: 'lối tắt theo tên bỏ qua bean @Fallback; khi có từ hai ứng viên không @Fallback trở lên, bean @Fallback trùng tên tham số vẫn được chọn theo tên'; adjust the glossary row the same way (or restrict it to 'khi chỉ có một bean khác')."
+  }
+ ],
+ "feynman_check": {
+  "results": "spring_core Feynman answer 4 consistent with the new order (two candidates, no @Fallback).",
+  "counter_conditions_found": [
+   "spring_core §5 / glossary: with three or more candidates a @Fallback bean whose name matches the parameter is injected (experiment), contradicting 'không được chọn theo tên'."
+  ]
+ },
+ "coverage": {
+  "files_read_fully": "all changed sections of the 7 changed files and r10 result.json",
+  "unchanged_files": "93 files unchanged since recheck 1, not re-reviewed",
+  "I01-I16": "I06 now correct except the N2 edge case"
+ },
+ "not_checked": [
+  "EnableGlobalMethodSecurity presence at 7.2.1 not fetched separately (present and deprecated at 7.0.0)",
+  "other experiments not re-run (code unchanged since recheck 1)"
+ ],
+ "safety_check": {
+  "local_paths": "none in r10 result.json or changed files",
+  "docker_socket": "unchanged: B17 opt-in",
+  "guidance_risks": "none new"
+ },
+ "verdict": "accepted_docs",
+ "verdict_reason": "F-01 and N1 are fixed and verified against source at the tags, r10 and a reviewer re-run of B8; all r1 findings are now fixed, so no P0/P1 remains. One new P2 (N2): the added clause that a @Fallback bean is never chosen by name is true only with two candidates (reviewer experiment shows the opposite with three); it does not block the Definition of Done but should be corrected (fix given). Gates pass: 172 tests, strict build, 506 legacy anchors, 822 internal links. Status is accepted_docs rather than accepted because runtime items stay pending as recorded in roadmap §5 (Kubernetes probes/preStop, trace export, AOT cache on Java 25, Config Server/Eureka/Gateway, Kafka Streams, @RetryableTopic, Quartz, Batch skip/retry/partition, WireMock) and B17 was not re-run by the reviewer.",
+ "runtime_pending": [
+  "Kubernetes probes and preStop",
+  "trace export (OTLP/Zipkin)",
+  "AOT cache on Java 25+",
+  "Config Server, Eureka, Gateway",
+  "Kafka Streams, @RetryableTopic",
+  "Quartz",
+  "Spring Batch skip/retry/partition",
+  "WireMock",
+  "B17 re-run by reviewer (Docker socket)"
+ ],
+ "finding_counts": {
+  "open_P0": 0,
+  "open_P1": 0,
+  "open_P2": 1,
+  "fixed": 9
+ }
+}

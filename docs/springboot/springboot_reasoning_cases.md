@@ -38,7 +38,7 @@ Số liệu trong đề là giả định; cơ chế trỏ về các mục đã 
     | H3. Pod khởi động lại trong lúc database còn chưa ổn nên khởi động thất bại hoặc chậm, bị liveness giết lần nữa | Lần khởi động lại thứ hai; log có lỗi kết nối lúc khởi động | Event của pod: `Back-off restarting`, thời gian từ lúc khởi động tới lúc bị giết |
     | H4. Open-in-view giữ kết nối suốt request, làm pool cạn nhanh hơn khi truy vấn chậm ([Data §9](springboot_data.md#9-open-in-view-mac-inh-giu-ket-noi-suot-request)) | Số kết nối active bằng số request đang chạy, kể cả request đang làm việc không dính database | Lab B13: 8 request chậm giữ 8 kết nối với open-in-view, 0 khi tắt. So `hikaricp_connections_active` với số request đang xử lý |
 
-    Phép đo đầu tiên nên là **event của Kubernetes cùng mốc thời gian**: lý do giết pod (`Liveness probe failed` với 503 hay timeout) phân biệt H1 (503 do kiểm tra `db`) với H2 (probe hết thời gian chờ vì không còn thread Tomcat để trả lời probe).
+    Phép đo đầu tiên nên là **event của Kubernetes cùng mốc thời gian**: lý do giết pod (`Liveness probe failed` với 503 hay timeout). Phép đo này chỉ phân biệt được H1 với H2 khi database **từ chối** kết nối nhanh: kiểm tra `db` trả DOWN ngay, probe nhận 503 (H1), còn timeout thì nghiêng về H2. Trong lúc failover, kết nối thường **treo**: kiểm tra `db` chờ trong `getConnection` tới `connection-timeout` (30 giây, lab B11), vượt xa `timeoutSeconds` mặc định 1 giây của probe, nên H1 cũng hiện ra dưới dạng timeout. Khi đó cần phép đo thứ hai: gọi thẳng `/actuator/health` và `/actuator/health/liveness` trên một pod. Nếu chỉ health tổng chậm hay lỗi, đó là H1. Nếu cả hai cùng chậm, thread Tomcat đã cạn (H2); thread dump của request probe thấy nó xếp hàng chờ thread.
 
 ??? note "Đối chiếu A: quyết định, rủi ro, điều kiện đổi"
 
@@ -98,8 +98,9 @@ Số liệu trong đề là giả định; cơ chế trỏ về các mục đã 
     | H3. Test qua cổng thật không rollback, dữ liệu ở lại và lẫn giữa các test ([Testing §6](springboot_testing.md#6-transactional-trong-test-mockmvc-rollback-cong-that-thi-khong)) | Test đỏ tùy thứ tự chạy; số dòng trong bảng tăng dần qua các test | Lab B17: `@Transactional` + `RANDOM_PORT` để lại 1 dòng ở test kế tiếp, `MockMvc` để lại 0 |
     | H4. Mỗi lớp test khởi động container SQL Server riêng ([Testing §7](springboot_testing.md#7-h2-hay-database-that-testcontainers)) | Thời gian tăng khoảng vài giây cho mỗi lớp repository | Lab B17: lớp test SQL Server mất 5,3 giây, phần lớn là khởi động container. Đếm container được tạo trong một lần chạy CI |
     | H5. Vượt giới hạn 32 context của cache, context bị đóng rồi dựng lại | Context dựng lại cho cấu hình đã từng gặp | Log `DefaultContextCache` (mức DEBUG) báo eviction; tổng số tổ hợp cấu hình vượt 32 |
+    | H6. Container `static` của một lớp test bị dừng khi lớp đó xong, nhưng context trong cache vẫn trỏ tới nó ([Testing §7](springboot_testing.md#7-h2-hay-database-that-testcontainers)) | Lớp test chạy sau, cùng cấu hình, lỗi kết nối database khi chạy cả bộ; chạy riêng thì xanh | Lỗi của lớp đỏ là lỗi kết nối (`Connection refused` tới cổng của container cũ); so container ID lúc dựng context với container đang chạy |
 
-    H3 giải thích cả "lúc xanh lúc đỏ" lẫn việc người ta đã thêm `@DirtiesContext` (H2) để chữa nó, tức là hai giả thuyết nối nhau. Đo đầu tiên: số context được dựng trong một lần chạy (H1, H2, H5), rồi số container được tạo (H4).
+    "Lúc xanh lúc đỏ" có hai ứng viên phân biệt được bằng loại lỗi: H3 cho lỗi dữ liệu (thấy dòng của test khác), H6 cho lỗi kết nối. H3 còn giải thích vì sao người ta đã thêm `@DirtiesContext` (H2) để chữa nó, tức là hai giả thuyết nối nhau. Đo đầu tiên: số context được dựng trong một lần chạy (H1, H2, H5), rồi số container được tạo (H4).
 
 ??? note "Đối chiếu C: quyết định, rủi ro, điều kiện đổi"
 

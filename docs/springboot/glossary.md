@@ -12,7 +12,7 @@ source_count: 0
 
 > Đọc cùng: [Roadmap](roadmap.md) · [Tình huống suy luận](springboot_reasoning_cases.md).
 
-Mỗi dòng có nghĩa của thuật ngữ, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích trong các bài của topic. Tổng cộng 103 thuật ngữ. Thuật ngữ Java nền (JVM, concurrency, JDBC, JPA) nằm ở [glossary Java](../java/glossary.md).
+Mỗi dòng có nghĩa của thuật ngữ, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích trong các bài của topic. Tổng cộng 105 thuật ngữ. Thuật ngữ Java nền (JVM, concurrency, JDBC, JPA) nằm ở [glossary Java](../java/glossary.md).
 
 ## A
 
@@ -33,7 +33,7 @@ Mỗi dòng có nghĩa của thuật ngữ, chỗ dễ nhầm (thường kèm s�
 
 | Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
 |---|---|---|---|
-| **BCrypt** | Hàm băm mật khẩu có hệ số chi phí, mặc định của `DelegatingPasswordEncoder` | Chỉ dùng 72 byte đầu; Spring Security 7 từ chối mật khẩu dài hơn (lab B10) | [Security §4](spring_security.md#4-xac-thuc-ai-kiem-mat-khau-mat-khau-luu-the-nao) |
+| **BCrypt** | Hàm băm mật khẩu có hệ số chi phí, mặc định của `DelegatingPasswordEncoder` | Chỉ dùng 72 byte đầu; từ bản vá CVE-2025-22228 (Security 6.4.4, 6.3.8) bị từ chối thay vì cắt bớt (lab B10 trên 7.2.1) | [Security §4](spring_security.md#4-xac-thuc-ai-kiem-mat-khau-mat-khau-luu-the-nao) |
 | **Bean** | Object do container tạo, nối và quản lý vòng đời | Cùng một lớp có thể có nhiều bean khác tên | [Spring Core §4](spring_core.md#4-khai-bao-bean-ba-cach-va-ten-bean) |
 | **BeanPostProcessor** | Móc của container chạy trước và sau bước khởi tạo của mọi bean | Bản tự viết chạy **trước** `@PostConstruct`, vì các post-processor nội bộ được dời xuống cuối (lab B1) | [Spring Core §3](spring_core.md#3-vong-oi-mot-bean-theo-ung-thu-tu-o-uoc) |
 
@@ -79,7 +79,7 @@ Mỗi dòng có nghĩa của thuật ngữ, chỗ dễ nhầm (thường kèm s�
 |---|---|---|---|
 | **Fat jar (executable jar)** | Một jar chứa ứng dụng cùng mọi thư viện, chạy bằng `java -jar` | Chia 4 layer; layer `application` chỉ 136 KB trong jar 57,7 MB (lab B20) | [Production §7](springboot_production.md#7-ong-goi-jar-co-layer-va-anh-container) |
 | **Filter chain (Security)** | Chuỗi servlet filter của Spring Security đứng trước Spring MVC | Mặc định 16 filter; bảo mật xảy ra trước controller (lab B10) | [Security §2](spring_security.md#2-kien-truc-mot-chuoi-filter-ung-truoc-spring-mvc) |
-| **fixedRate / fixedDelay** | Nhịp `@Scheduled` tính từ lúc bắt đầu / lúc kết thúc lần trước | Một method không bao giờ chạy chồng với chính nó, trừ khi thêm `@Async` (lab B15) | [Scheduling §2.3](springboot_scheduling.md#23-fixedrate-fixeddelay-va-chay-chong) |
+| **fixedRate / fixedDelay** | Nhịp `@Scheduled` tính từ lúc bắt đầu / lúc kết thúc lần trước | Với scheduler mặc định, một method không chạy chồng với chính nó trừ khi thêm `@Async`; bật virtual thread thì `fixedRate` chạy chồng tới 11 lần (lab B15) | [Scheduling §2.3](springboot_scheduling.md#23-fixedrate-fixeddelay-va-chay-chong) |
 | **Flyway / Liquibase** | Công cụ migration schema có phiên bản | Có công cụ migration thì `ddl-auto` mặc định `none`; đổi schema theo kiểu mở rộng rồi thu hẹp vì bản cũ và bản mới chạy song song lúc deploy | [Data §13](springboot_data.md#13-migration-schema-flyway-va-liquibase) |
 
 ## G
@@ -160,6 +160,7 @@ Mỗi dòng có nghĩa của thuật ngữ, chỗ dễ nhầm (thường kèm s�
 | Thuật ngữ | Nghĩa | Dễ nhầm với | Đọc ở |
 |---|---|---|---|
 | **@PreAuthorize** | Kiểm quyền bằng biểu thức trước khi chạy method | Bị bỏ qua khi thiếu `@EnableMethodSecurity` hoặc khi gọi qua `this` (lab B10) | [Security §7](spring_security.md#7-phan-quyen-theo-method-preauthorize) |
+| **@Primary / @Priority / @Fallback** | Cách phân định khi có nhiều bean cùng kiểu | Thứ tự từ Spring 6.2: `@Primary`, ứng viên duy nhất không `@Fallback`, tên tham số, rồi `@Priority`; tham số `smsNotifier` nhận bean `smsNotifier` dù bean kia có `@Priority` cao hơn, nhưng với hai ứng viên, bean `@Fallback` thua dù trùng tên (lab B8) | [Spring Core §5](spring_core.md#5-spring-chon-bean-nao-e-tiem) |
 | **ProblemDetail** | Body lỗi theo RFC 9457 (`type`, `title`, `status`, `detail`) | Bật `problemdetails` chỉ đổi format cho exception của Spring MVC, không cho exception của bạn (lab B9) | [Web §4](springboot_web.md#4-loi-tra-ve-cho-client) |
 | **Profile** | Nhóm cấu hình và bean bật theo môi trường | File profile trong jar thua file `application.properties` để cạnh jar (lab B7) | [Boot Core §6.2](springboot_core.md#62-profile) |
 | **Propagation** | Cách method `@Transactional` tham gia transaction đang có | `REQUIRES_NEW` cần kết nối thứ hai: pool 2 với hai luồng thì treo tới hết timeout (lab B11) | [Data §5](springboot_data.md#5-propagation-va-cai-gia-cua-requires_new) |
@@ -196,6 +197,7 @@ Mỗi dòng có nghĩa của thuật ngữ, chỗ dễ nhầm (thường kèm s�
 | **ShedLock** | Khóa dùng chung để chỉ một instance chạy job mỗi lần | Instance không lấy được khóa bỏ qua lần đó, không chạy bù (lab B15) | [Scheduling §5.1](springboot_scheduling.md#51-shedlock-lam-gi) |
 | **show-values (env)** | Thuộc tính quyết định `/actuator/env` có hiện giá trị không | Mặc định `never` từ Boot 3.0: mọi giá trị bị che, kể cả giá trị thường (lab B18) | [Production §2](springboot_production.md#2-actuator-spring-boot-mo-san-nhung-gi) |
 | **Shutdown phase timeout** | `spring.lifecycle.timeout-per-shutdown-phase`: thời gian chờ tối đa của mỗi pha khi tắt | Mặc định 30 giây; hết thì request và job đang chạy bị ngắt (lab B15, B19) | [Production §6](springboot_production.md#6-graceful-shutdown-deploy-khong-mat-request) |
+| **SimpleAsyncTaskScheduler** | Scheduler Spring Boot dùng khi bật virtual thread | `fixedRate`/cron giao mỗi lần cho thread mới mà không chờ lần trước; `fixedDelay` chung một thread (lab B15) | [Scheduling §2.2](springboot_scheduling.md#22-mot-job-cham-lam-tre-moi-job-khac) |
 | **Singleton scope** | Một bean cho cả container; mặc định | Không phải singleton của JVM: mỗi context một bản | [Spring Core §6](spring_core.md#6-scope-singleton-prototype-va-cai-bay-o-giua) |
 | **Slice test** | Test chỉ dựng một tầng: `@WebMvcTest`, `@DataJpaTest`... | Phụ thuộc ngoài tầng phải mock: thiếu thì `NoSuchBeanDefinitionException` (lab B17) | [Testing §4](springboot_testing.md#4-slice-chi-dung-mot-tang) |
 | **SmartLifecycle** | Bean có pha start/stop theo thứ tự `phase` cùng container | Executor và scheduler dùng pha stop để chờ task đang chạy khi tắt (Spring 6.1+) | [Scheduling §4](springboot_scheduling.md#4-tat-ung-dung-khi-job-ang-chay) |
@@ -223,7 +225,7 @@ Mỗi dòng có nghĩa của thuật ngữ, chỗ dễ nhầm (thường kèm s�
 |---|---|---|---|
 | **@Validated** | Bật kiểm tra ràng buộc cho tham số method qua proxy | Đặt lên controller thì tham số sai trả 500 thay vì 400 (lab B9) | [Web §5](springboot_web.md#5-validation-400-hay-500) |
 | **@Value** | Tiêm một property vào field hoặc tham số | Gán một lần lúc tạo bean; không đổi sau refresh nếu bean là singleton (lab B21) | [Boot Core §4.2](springboot_core.md#42-value-hay-configurationproperties) |
-| **Virtual thread (Spring Boot)** | `spring.threads.virtual.enabled=true`: Tomcat, `@Async`, scheduler chạy trên virtual thread | Chỗ nghẽn dời sang pool database; `max-size` và `threads.max` không còn tác dụng (lab B9, B15) | [Web §2](springboot_web.md#2-thread-pool-cua-tomcat-bao-nhieu-request-chay-cung-luc) |
+| **Virtual thread (Spring Boot)** | `spring.threads.virtual.enabled=true`: Tomcat, `@Async`, scheduler chạy trên virtual thread | Chỗ nghẽn dời sang pool database; `max-size` và `threads.max` không còn tác dụng; job `@Scheduled` `fixedRate` chạy chồng chính nó (lab B9, B15) | [Web §2](springboot_web.md#2-thread-pool-cua-tomcat-bao-nhieu-request-chay-cung-luc) |
 
 ## W
 
