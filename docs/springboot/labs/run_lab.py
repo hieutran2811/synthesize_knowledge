@@ -5,8 +5,9 @@ One fresh container per Maven project (maven:3.9-eclipse-temurin-21, removed whe
 program: labs/bootapp (B1-B8: Spring Boot 4.2.1, Spring Framework 7.1.1, H2 in memory), labs/webapp (B9-B13: the
 same plus Spring MVC on Tomcat 11, Spring Security 7.2, Spring Data JPA with Hibernate 7.4 and HikariCP 7.1, the cache
 abstraction), labs/asyncapp (B14-B16: Spring Kafka 4.2 on an embedded Kafka 4.4 KRaft broker inside the lab JVM,
-scheduling and @Async, ShedLock 7.13, Spring Batch 6.1) and labs/testapp (B17: `mvn test` with JUnit 6.1, Mockito 5.24
-and Testcontainers 2.0.5). B17 mounts the Docker socket into its build container so that Testcontainers can start a
+scheduling and @Async, ShedLock 7.13, Spring Batch 6.1), labs/testapp (B17: `mvn test` with JUnit 6.1, Mockito 5.24
+and Testcontainers 2.0.5), labs/prodapp (B18-B20: Actuator, Micrometer 1.18 with Prometheus, graceful shutdown, the
+repackaged jar) and labs/cloudapp (B21: Spring Cloud 2026.0.1). B17 mounts the Docker socket into its build container so that Testcontainers can start a
 SQL Server 2022 container next to it (and Testcontainers' own Ryuk container, which removes it afterwards): that
 container can control the local Docker engine, so run B17 only on a machine where that is acceptable. The result
 records the raw output, the parsed values and `checks` (True = what the docs state was observed).
@@ -49,6 +50,14 @@ records the raw output, the parsed values and `checks` (True = what the docs sta
   B17 tests (Maven Surefire): context cache hits and misses, @Transactional with MockMvc and with RANDOM_PORT, lazy
       loading inside @DataJpaTest and outside a transaction, @WebMvcTest without and with @MockitoBean, the database
       @DataJpaTest really uses, the same repository query on H2 and on SQL Server (Testcontainers, @ServiceConnection)
+  B18 Actuator: what is exposed by default, health components, a failing custom check versus the liveness and readiness
+      groups, /actuator/env masking, Prometheus output (URI template tag, histogram buckets, a high-cardinality tag)
+  B19 graceful shutdown: a 2-second request in flight when the context closes (graceful default, immediate, graceful
+      with a 1-second phase), a new request during shutdown, readiness state changes
+  B20 the executable jar: layers and their sizes, startup time of the fat jar, the extracted jar and the extracted jar
+      with a CDS archive (Java 21), classes loaded from the shared archive
+  B21 Spring Cloud: /actuator/refresh and @Value, @RefreshScope, @ConfigurationProperties (JavaBean and record);
+      a @LoadBalanced RestClient over two instances when one stops
 
 Usage:
   python docs/springboot/labs/run_lab.py                       # dry run: print the plan
@@ -71,6 +80,8 @@ APP_DIR = HERE / "bootapp"
 WEB_DIR = HERE / "webapp"
 ASYNC_DIR = HERE / "asyncapp"
 TEST_DIR = HERE / "testapp"
+PROD_DIR = HERE / "prodapp"
+CLOUD_DIR = HERE / "cloudapp"
 BUILD_IMAGE = "maven:3.9-eclipse-temurin-21"
 M2_VOLUME = "sk-java-lab-m2"        # shared with the Java topic labs (same Spring Boot 4.2.1 artifacts)
 LIMITS = ["--cpus=4", "--memory=4g"]
@@ -203,8 +214,48 @@ def test_script():
             "grep -E 'Tests run:.*Fail' /tmp/mvn.log | tail -1")
 
 
+def prod_script():
+    # spring.context.exit=onRefresh stops the JVM right after the context refresh (before "Started ..." is logged):
+    # wall time of the whole process, and whether the web context finished initializing
+    start = ("st(){ s=$(date +%s%N); java $2 -Dspring.context.exit=onRefresh -jar $1 --server.port=0 >/tmp/st.log 2>&1; c=$?; e=$(date +%s%N); "
+             "echo \"wall_ms=$(( (e - s) / 1000000 )) exit=$c context_ready=$(grep -c 'initialization completed' /tmp/st.log) "
+             "archive_unusable=$(grep -c 'Unable to use shared archive' /tmp/st.log)\"; }; ")
+    shared = ("sh_count(){ java $2 -Xlog:class+load:file=/tmp/cl.txt -Dspring.context.exit=onRefresh -jar $1 --server.port=0 >/dev/null 2>&1; "
+              "echo \"loaded=$(grep -c 'source:' /tmp/cl.txt) shared=$(grep -c 'shared objects file' /tmp/cl.txt)\"; }; ")
+    return ("cp -r /src /tmp/app && cd /tmp/app && "
+            "mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; "
+            f"CP='{CP}'; echo @@PJAVA; java -version 2>&1 | head -1; "
+            "echo @@PBOOT; ls target/dependency | grep -E '^(spring-boot|spring-boot-actuator|spring-boot-health|micrometer-core|micrometer-registry-prometheus|tomcat-embed-core)-[0-9]' ; "
+            "echo @@B18; java -cp \"$CP\" lab.b18.ActuatorLab 2>&1 | grep -E '^B18 ' | cut -c1-600; "
+            "echo @@B19; java -cp \"$CP\" lab.b19.GracefulLab 2>&1 | grep -E '^B19 ' | cut -c1-900; "
+            "echo @@B20; J=/tmp/app/target/prodapp-1.jar; echo \"B20 jar bytes=$(stat -c %s $J)\"; "
+            "echo \"B20 layers names=$(java -Djarmode=tools -jar $J list-layers | tr '\\n' ',' | sed 's/,$//')\"; "
+            "java -Djarmode=tools -jar $J extract --layers --launcher --destination /tmp/layers >/dev/null 2>&1; "
+            "for d in /tmp/layers/*; do echo \"B20 layer name=$(basename $d) kb=$(du -sk $d | cut -f1)\"; done; "
+            "java -Djarmode=tools -jar $J extract --destination /tmp/ex >/dev/null 2>&1; "
+            + start + shared +
+            "for i in 1 2 3 4 5; do echo \"B20 startup mode=fat_jar run=$i $(st $J)\"; done; "
+            "cd /tmp/ex; for i in 1 2 3 4 5; do echo \"B20 startup mode=extracted run=$i $(st prodapp-1.jar)\"; done; "
+            "java -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar prodapp-1.jar --server.port=0 >/dev/null 2>&1; "
+            "echo \"B20 cds archive_bytes=$(stat -c %s app.jsa)\"; "
+            "for i in 1 2 3 4 5; do echo \"B20 startup mode=extracted_cds run=$i $(st prodapp-1.jar -XX:SharedArchiveFile=app.jsa)\"; done; "
+            "echo \"B20 classes mode=extracted $(sh_count prodapp-1.jar)\"; "
+            "echo \"B20 classes mode=extracted_cds $(sh_count prodapp-1.jar -XX:SharedArchiveFile=app.jsa)\"; "
+            "cd /tmp/app; echo \"B20 startup mode=fat_jar_with_archive run=1 $(st $J -XX:SharedArchiveFile=/tmp/ex/app.jsa)\"; "
+            "echo \"B20 classes mode=fat_jar_with_archive $(sh_count $J -XX:SharedArchiveFile=/tmp/ex/app.jsa)\"")
+
+
+def cloud_script():
+    return ("cp -r /src /tmp/app && cd /tmp/app && "
+            "mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -40 /tmp/mvn.log; exit 3; }; "
+            f"CP='{CP}'; echo @@CJAVA; java -version 2>&1 | head -1; "
+            "echo @@CBOOT; ls target/dependency | grep -E '^(spring-boot|spring-cloud-context|spring-cloud-commons|spring-cloud-loadbalancer)-[0-9]' ; "
+            "echo @@B21; java -cp \"$CP\" lab.b21.CloudLab 2>&1 | grep -E '^B21 ' | cut -c1-700")
+
+
 PROJECTS = {"bootapp": (APP_DIR, build_script, "JAVA", "BOOT"), "webapp": (WEB_DIR, web_script, "WJAVA", "WBOOT"),
-            "asyncapp": (ASYNC_DIR, async_script, "AJAVA", "ABOOT"), "testapp": (TEST_DIR, test_script, "TJAVA", "TBOOT")}
+            "asyncapp": (ASYNC_DIR, async_script, "AJAVA", "ABOOT"), "testapp": (TEST_DIR, test_script, "TJAVA", "TBOOT"),
+            "prodapp": (PROD_DIR, prod_script, "PJAVA", "PBOOT"), "cloudapp": (CLOUD_DIR, cloud_script, "CJAVA", "CBOOT")}
 # B17: Testcontainers starts sibling containers through the host's Docker engine and reaches their ports via the host
 EXTRA_ARGS = {"testapp": ["-v", "/var/run/docker.sock:/var/run/docker.sock", "-e", "TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal",
                           "--add-host=host.docker.internal:host-gateway"]}
@@ -699,6 +750,107 @@ def b17():
             "testcontainers_left_running_right_after": leftover, "build": meta(d)}
 
 
+def median(xs):
+    xs = sorted(xs)
+    return xs[len(xs) // 2] if xs else None
+
+
+def b18_checks(text):
+    c = {r.get("case"): r for r in kv_space(text, "B18") if r.get("case") != "metrics"}
+    m = by(text, "B18 case=metrics", "histogram")
+    d, up, down, rg, env = c.get("defaults", {}), c.get("health_up", {}), c.get("payment_down", {}), c.get("readiness_includes_payment", {}), c.get("env", {})
+    off, on = m.get("false", {}), m.get("true", {})
+    return {"cases": c, "metrics": m}, {
+        "only_health_exposed_by_default": d.get("actuator_links") == "health,health-path,self" and d.get("env") == 404
+                                          and d.get("metrics") == 404 and d.get("prometheus") == 404,
+        "probes_on_by_default_outside_kubernetes": d.get("liveness") == 200,
+        "default_health_has_no_details": d.get("health_body") == '{"groups":["liveness","readiness"],"status":"UP"}',
+        "boot_adds_db_disk_ping_ssl_checks": all(k in str(up.get("components", "")).split(",") for k in ("db", "diskSpace", "ping", "ssl", "paymentHealth")),
+        "failing_check_makes_health_503": down.get("health") == "503:DOWN",
+        "liveness_and_readiness_ignore_other_checks": down.get("liveness") == "200:UP" and down.get("readiness") == "200:UP",
+        "readiness_group_can_include_a_check": rg.get("readiness") == "503:DOWN" and rg.get("liveness") == "200:UP",
+        "env_masks_every_value": env.get("password_visible") == "false" and env.get("plain_value_visible") == "false"
+                                 and env.get("plain_value_masked") == "true",
+        "uri_tag_is_the_template": off.get("orders_count_series") == 1 and off.get("orders_series_use_template") == "true",
+        "no_histogram_buckets_by_default": off.get("orders_bucket_lines") == 0 and on.get("orders_bucket_lines", 0) > 10,
+        "id_tag_creates_one_series_per_id": off.get("viewed_series") == 1000}
+
+
+def b18():
+    """Actuator: exposure, health and probes, env masking, Prometheus output."""
+    d = output("prodapp")
+    c, checks = b18_checks(d["parts"].get("B18", ""))
+    return {"cases": c, "checks": checks, "claim": "only health is exposed; probes ignore other checks; every env value is masked; tags decide series",
+            "build": meta(d)}
+
+
+def b19_checks(text):
+    r = by(text, "B19", "mode")
+    g, i, p = r.get("graceful_default", {}), r.get("immediate", {}), r.get("graceful_phase_1s", {})
+    return {"modes": r}, {
+        "graceful_completes_inflight_request": g.get("inflight_request") == "200:done" and 1200 <= g.get("close_ms", 0) <= 2500,
+        "new_requests_refused_during_shutdown": all(str(x.get("new_request_during_shutdown", "")).startswith("ConnectException") for x in (g, i, p)),
+        "immediate_cuts_inflight_request": not str(i.get("inflight_request", "")).startswith("200") and i.get("close_ms", 9999) < 500,
+        "phase_timeout_cuts_inflight_request": not str(p.get("inflight_request", "")).startswith("200") and 900 <= p.get("close_ms", 0) <= 1500,
+        "readiness_refusing_traffic_at_close": all("REFUSING_TRAFFIC@0ms" in str(x.get("readiness", "")) for x in (g, i, p))}
+
+
+def b19():
+    """Graceful shutdown with a request in flight."""
+    d = output("prodapp")
+    c, checks = b19_checks(d["parts"].get("B19", ""))
+    return {"cases": c, "checks": checks, "claim": "graceful shutdown (default) lets in-flight requests finish within the shutdown phase", "build": meta(d)}
+
+
+def b20_checks(text):
+    layers = {r.get("name"): r.get("kb") for r in kv_space(text, "B20 layer")}
+    names = one(text, "B20 layers").get("names", "")
+    runs = {}
+    for r in kv_space(text, "B20 startup"):
+        runs.setdefault(r.get("mode"), []).append(r)
+    med = {k: median([x.get("wall_ms") for x in v if x.get("exit") == 0 and x.get("context_ready") == 1]) for k, v in runs.items()}
+    cls = by(text, "B20 classes", "mode")
+    ex, cds, fat = cls.get("extracted", {}), cls.get("extracted_cds", {}), cls.get("fat_jar_with_archive", {})
+    return {"jar_bytes": one(text, "B20 jar").get("bytes"), "layer_names": names, "layers_kb": layers, "startup": runs, "median_wall_ms": med,
+            "archive_bytes": one(text, "B20 cds").get("archive_bytes"), "classes": cls}, {
+        "four_layers_in_order": names == "dependencies,spring-boot-loader,snapshot-dependencies,application",
+        "application_layer_is_tiny": layers.get("application", 10**9) * 100 < layers.get("dependencies", 0),
+        "all_startups_reached_ready_context": all(x.get("exit") == 0 and x.get("context_ready") == 1 for v in runs.values() for x in v),
+        "cds_loads_most_classes_from_archive": cds.get("shared", 0) > 0.9 * cds.get("loaded", 1) and ex.get("shared", 10**9) < 0.2 * ex.get("loaded", 1),
+        "cds_starts_faster_than_extracted": (med.get("extracted_cds") or 10**9) < 0.8 * (med.get("extracted") or 0),
+        "archive_unusable_with_fat_jar": runs.get("fat_jar_with_archive", [{}])[0].get("archive_unusable", 0) >= 1
+                                         and fat.get("shared", 10**9) < 0.2 * fat.get("loaded", 1)}
+
+
+def b20():
+    """The repackaged jar: layers, startup time with and without CDS."""
+    d = output("prodapp")
+    c, checks = b20_checks(d["parts"].get("B20", ""))
+    return {"cases": c, "checks": checks, "claim": "the application layer is tiny; a CDS archive cuts startup only for the extracted jar", "build": meta(d)}
+
+
+def b21_checks(text):
+    r = by(text, "B21 refresh", "phase")
+    lb = one(text, "B21 lb")
+    before, nochg, after = r.get("before", {}), r.get("file_changed_no_refresh", {}), r.get("after_refresh", {})
+    return {"refresh": r, "load_balancer": lb}, {
+        "nothing_changes_without_refresh": nochg.get("environment") == "hello" and nochg.get("refresh_scope") == "hello",
+        "refresh_reports_changed_keys": after.get("refresh_status") == 200 and after.get("changed_keys") == '["app.greeting"]',
+        "value_singleton_stays_stale": after.get("value_singleton") == "hello",
+        "refresh_scope_and_javabean_properties_update": after.get("refresh_scope") == "bonjour" and after.get("properties_javabean") == "bonjour",
+        "record_properties_stay_stale": after.get("properties_record") == "hello" and after.get("environment") == "bonjour",
+        "round_robin_by_default": lb.get("balancer") == "RoundRobinLoadBalancer" and lb.get("two_up_6_calls") == "A:3,B:3",
+        "stopped_instance_still_gets_traffic": str(lb.get("instance_B_stopped_6_calls", "")).startswith("A:3,error_")}
+
+
+def b21():
+    """Spring Cloud: runtime refresh and client-side load balancing."""
+    d = output("cloudapp")
+    c, checks = b21_checks(d["parts"].get("B21", ""))
+    return {"cases": c, "checks": checks, "claim": "refresh reaches @RefreshScope and JavaBean properties only; a static instance list keeps a dead instance",
+            "build": meta(d)}
+
+
 def meta(d):
     return {"exit": d["exit"], "java_version": d["java_version"], "artifacts": d["artifacts"], "image": d["image"], "stderr": d["stderr"][-1500:],
             "command": d["command"]}
@@ -706,7 +858,8 @@ def meta(d):
 
 EXPERIMENTS = {"B1": b1, "B2": b2, "B3": b3, "B4": b4, "B5": b5, "B6": b6, "B7": b7, "B8": b8,
                "B9": b9, "B10": b10, "B11": b11, "B12": b12, "B13": b13,
-               "B14": b14, "B15": b15, "B16": b16, "B17": b17}
+               "B14": b14, "B15": b15, "B16": b16, "B17": b17,
+               "B18": b18, "B19": b19, "B20": b20, "B21": b21}
 
 
 def image_digests(images):

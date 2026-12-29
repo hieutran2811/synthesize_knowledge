@@ -2,1329 +2,405 @@
 title: "Spring Boot Production – Deep Dive"
 topic: springboot
 level: mixed
-review_status: needs_review
-content_updated: 2026-12-10
+review_status: in_review
+content_updated: 2026-12-29
 last_verified: null
-version_scope: "Ví dụ mặc định nhắm tới Spring Boot 3"
-source_count: 8
+version_scope: "Spring Boot 4.2.1, Spring Framework 7.1.1, Micrometer 1.18.1, Tomcat 11.0.30, Java 21 (Temurin 21.0.12.1); có khung Boot 2.7 / 3.x khác gì"
+source_count: 18
 ---
 # Spring Boot Production – Deep Dive
 
-Tài liệu này nối các mảnh ghép cần thiết để đưa một ứng dụng Spring Boot lên **production (môi trường thật)**: quan sát được, dừng an toàn, đóng gói hiệu quả và chịu tải có kiểm soát. Các con số cấu hình chỉ là điểm bắt đầu; kết luận cuối cùng phải dựa trên **SLO (Service Level Objective – mục tiêu mức dịch vụ)**, tải thực tế và giới hạn của hệ thống phụ thuộc.
+> Thuật ngữ: [glossary](glossary.md) · Đọc trước: [Spring Boot Core](springboot_core.md), [Spring Boot Web](springboot_web.md), [Observability trong Java](../java/core/observability.md) · Học tiếp: [Spring Cloud](spring_cloud.md), [Scheduling & Async](springboot_scheduling.md) (job khi tắt ứng dụng)
 
-> 💡 **Giải thích dễ hiểu:** Đưa ứng dụng lên production giống như vận hành một nhà hàng, không chỉ là nấu được món ăn. Actuator là bảng kiểm tra thiết bị, metric là đồng hồ đo, trace là camera lần theo một đơn hàng, còn probe và graceful shutdown giúp nhà hàng mở/đóng cửa mà không bỏ rơi khách.
+**Bài này dành cho ai:** người đưa ứng dụng Spring Boot lên server hay Kubernetes và chịu trách nhiệm cho nó chạy ổn. Bài trả lời ba câu hỏi người vận hành luôn hỏi: ứng dụng còn sống và sẵn sàng không, nó đang làm gì, và tắt hay deploy lại có làm mất request không. Người mới đọc mục 1–3. Người đã đi làm đọc mục 3 (liveness khác readiness), mục 4.2 (tag làm nổ số chuỗi thời gian), mục 6 (graceful shutdown) và mục 8 (khởi động nhanh hơn với CDS).
 
-> **Phạm vi phiên bản:** Ví dụ mặc định nhắm tới Spring Boot **3.5.x** trên Java 21. Các hộp “Boot 4.1” nêu khác biệt đáng chú ý khi nâng cấp. Luôn kiểm tra release notes và configuration metadata của đúng patch version đang chạy.
+**Học xong bạn làm được:**
 
-Xem thêm: [Thuật ngữ Spring Boot](glossary.md).
+1. Cấu hình liveness và readiness probe sao cho một dịch vụ phía sau bị sập không làm Kubernetes khởi động lại hàng loạt pod.
+2. Thiết kế metric có tag đúng, đo được percentile gộp nhiều instance mà không làm Prometheus quá tải.
+3. Deploy không mất request, và biết cái giá thời gian của từng lựa chọn đóng gói và khởi động.
 
-## Cách tư duy trước khi cấu hình
+**Nguồn:** [Spring Boot 4.2 – Endpoints](https://docs.spring.io/spring-boot/4.2/reference/actuator/endpoints.html), [Metrics](https://docs.spring.io/spring-boot/4.2/reference/actuator/metrics.html), [Tracing](https://docs.spring.io/spring-boot/4.2/reference/actuator/tracing.html), [Observability](https://docs.spring.io/spring-boot/4.2/reference/actuator/observability.html), [Graceful shutdown](https://docs.spring.io/spring-boot/4.2/reference/web/graceful-shutdown.html), [Efficient deployments](https://docs.spring.io/spring-boot/4.2/reference/packaging/efficient.html), [AOT cache và CDS](https://docs.spring.io/spring-boot/4.2/reference/packaging/aot-cache.html), [Efficient container images](https://docs.spring.io/spring-boot/4.2/reference/packaging/container-images/efficient-images.html), [Dockerfiles](https://docs.spring.io/spring-boot/4.2/reference/packaging/container-images/dockerfiles.html), [Deploying to the cloud](https://docs.spring.io/spring-boot/4.2/how-to/deployment/cloud.html), [GraalVM native images](https://docs.spring.io/spring-boot/4.2/reference/packaging/native-image/introducing-graalvm-native-images.html), [Kubernetes – Probes](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/), [Pod lifecycle](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/), [Prometheus – Naming](https://prometheus.io/docs/practices/naming/), [Histograms and summaries](https://prometheus.io/docs/practices/histograms/), [Micrometer – Naming meters](https://docs.micrometer.io/micrometer/reference/concepts/naming.html), [JEP 350: Dynamic CDS archives](https://openjdk.org/jeps/350), [JEP 483: AOT class loading](https://openjdk.org/jeps/483). Số đo: lab B18, B19, B20 trong [run_lab.py](labs/run_lab.py) (project `labs/prodapp`), lần chạy `t12-lab-2026-12-29-r8`; lab J0, J39, J44 của topic Java; lab B9, B11 của topic này.
 
-| Câu hỏi | Ý nghĩa trong production |
+---
+
+## 1. Ba câu hỏi của người vận hành
+
+<span id="cach-tu-duy-truoc-khi-cau-hinh"></span>
+<span id="muc-luc"></span>
+
+Chạy trên máy dev, bạn nhìn log và biết ngay chuyện gì xảy ra. Trên production có 6 pod sau một load balancer; không ai đọc log từng pod. Người vận hành và nền tảng (Kubernetes, Prometheus) cần ứng dụng tự trả lời:
+
+| Câu hỏi | Công cụ của Spring Boot | Mục |
+|---|---|---|
+| Còn sống không? Có nhận request được không? | Actuator health, liveness và readiness probe | 2, 3 |
+| Đang làm gì, nhanh hay chậm, lỗi bao nhiêu? | Micrometer metrics, tracing | 4, 5 |
+| Tắt hay deploy lại có làm mất request không? | Graceful shutdown, trạng thái readiness | 6 |
+| Ảnh build to bao nhiêu, khởi động mất bao lâu? | Jar có layer, CDS, AOT cache, native image | 7, 8 |
+
+## 2. Actuator: Spring Boot mở sẵn những gì
+
+<span id="1-actuator-endpoint-va-health"></span>
+<span id="what-how-why-components"></span>
+<span id="11-cau-hinh-nen-tang"></span>
+
+Thêm `spring-boot-starter-actuator`, ứng dụng có thêm các endpoint dưới `/actuator`. Lab B18 gọi chúng với cấu hình mặc định:
+
+| Gọi | Kết quả |
 |---|---|
-| **What** | Thành phần đang đo, bảo vệ hoặc tối ưu điều gì? |
-| **How** | Luồng dữ liệu/tín hiệu đi qua những thành phần nào? |
-| **Why** | Nó giảm rủi ro hay cải thiện SLO nào? |
-| **When** | Khi nào nên dùng, và khi nào sự phức tạp chưa đáng? |
-| **Trade-off** | Đổi lấy chi phí CPU, RAM, độ trễ, bảo mật hay vận hành nào? |
+| `GET /actuator` | Danh sách link: chỉ `health`, `health-path`, `self` |
+| `GET /actuator/health` | 200, `{"groups":["liveness","readiness"],"status":"UP"}`: không có chi tiết |
+| `GET /actuator/health/liveness` | 200: probe có sẵn **dù không chạy trên Kubernetes** |
+| `GET /actuator/env`, `/actuator/metrics`, `/actuator/prometheus` | 404: có trong ứng dụng nhưng không mở qua HTTP |
 
-```text
-Request → Spring Boot → DB/API/queue
-   │            │
-   ├─ log       ├─ health/readiness → Kubernetes
-   ├─ metric    └─ trace → OTLP Collector
-   └────────────────────→ Prometheus/Grafana/alert
-```
+Mặc định chỉ `health` được mở qua HTTP và JMX. Mở thêm bằng `management.endpoints.web.exposure.include=health,info,prometheus`. Đừng dùng `*` ở production: `env`, `configprops`, `heapdump`, `threaddump`, `loggers` cho kẻ tấn công biết nhiều thứ, và `loggers` còn cho đổi mức log từ xa.
 
-## Mục lục
+<span id="14-bao-mat-actuator"></span>
 
-1. [Actuator – Endpoint và Health](#1-actuator-endpoint-va-health)
-2. [Micrometer và Prometheus](#2-micrometer-va-prometheus)
-3. [OpenTelemetry Tracing](#3-opentelemetry-tracing)
-4. [GraalVM Native Image](#4-graalvm-native-image)
-5. [Docker Layered JAR](#5-docker-layered-jar)
-6. [Kubernetes Probe và Graceful Shutdown](#6-kubernetes-probe-va-graceful-shutdown)
-7. [Virtual Thread](#7-virtual-thread-spring-boot-32)
-8. [Tuning JVM và HikariCP](#8-tuning-jvm-va-hikaricp)
+**`/actuator/env` che mọi giá trị.** Lab B18 mở `env` rồi đọc hai thuộc tính: `app.db-password=hunter2-secret` và `app.region=hanoi`. **Cả hai** đều hiện `******`. Từ Spring Boot 3, `show-values` mặc định là `never`: mọi giá trị đều bị che, không chỉ những khóa có chữ "password". Muốn xem, đặt `management.endpoint.env.show-values=when-authorized` kèm vai trò, và đặt endpoint sau Spring Security.
 
----
+**Cổng riêng cho actuator.** `management.server.port=8081` đưa mọi endpoint actuator sang cổng khác cổng ứng dụng. Cổng này không mở ra ngoài cluster, chỉ để Kubernetes và Prometheus gọi vào. Cách này đơn giản hơn viết quy tắc Spring Security cho từng endpoint.
 
-## 1. Actuator – Endpoint và Health
+<span id="13-endpoint-actuator-tuy-chinh"></span>
 
-**Spring Boot Actuator (bộ endpoint vận hành)** cung cấp trạng thái sức khỏe, thông tin build, metric và các thao tác quản trị. Nó trả lời “ứng dụng còn sống không?” và “ứng dụng đã sẵn sàng nhận traffic chưa?”, nhưng không thay thế hệ thống monitoring.
+**Endpoint của riêng bạn.** `@Endpoint(id = "feature-flags")` với method `@ReadOperation` tạo `/actuator/feature-flags`, đi theo cùng cơ chế mở endpoint và bảo mật. Bản thân Boot có endpoint `sbom`, trả danh sách thư viện (Software Bill of Materials) để quét lỗ hổng.
 
-### What / How / Why / Components
+## 3. Health: liveness khác readiness
 
-- `HealthIndicator` đóng góp trạng thái cho `/actuator/health`.
-- **Liveness (khả năng còn sống)** cho biết tiến trình có mắc lỗi nội bộ không thể tự phục hồi hay không.
-- **Readiness (khả năng sẵn sàng)** cho biết instance có nên nhận request mới hay không.
-- Endpoint quản trị có thể đọc hoặc thay đổi trạng thái runtime, vì vậy phải coi nó như một control plane nhạy cảm.
+<span id="12-health-indicator-tuy-chinh"></span>
+<span id="khi-dung-va-quy-tac-thiet-ke-health-check"></span>
+<span id="so-sanh-va-trade-off"></span>
+<span id="production-note"></span>
+<span id="6-kubernetes-probe-va-graceful-shutdown"></span>
+<span id="61-what-how-why-components"></span>
+<span id="62-cau-hinh-probe"></span>
 
-> 💡 **Giải thích dễ hiểu:** Liveness giống nhịp tim: mất nhịp thì cần cấp cứu/restart. Readiness giống biển “đang phục vụ”: bếp vẫn hoạt động nhưng có thể tạm ngừng nhận khách khi nguyên liệu chưa sẵn sàng.
+Kubernetes hỏi hai câu khác nhau, và phản ứng khác nhau:
 
-### 1.1 Cấu hình nền tảng
-
-```yaml
-management:
-  endpoints:
-    web:
-      exposure:
-        # Least privilege: chỉ mở endpoint thật sự cần.
-        include: health, info, prometheus
-      base-path: /actuator
-  endpoint:
-    health:
-      show-details: when-authorized   # never | always | when-authorized
-      show-components: when-authorized
-      roles: ACTUATOR_ADMIN
-      probes:
-        enabled: true   # /actuator/health/liveness, /actuator/health/readiness
-        add-additional-paths: true    # /livez và /readyz trên cổng ứng dụng
-    info:
-      enabled: true
-  health:
-    livenessstate:
-      enabled: true
-    readinessstate:
-      enabled: true
-    db:
-      enabled: true
-    redis:
-      enabled: true
-    kafka:
-      enabled: true
-  info:
-    env:
-      enabled: true
-    git:
-      enabled: true
-      mode: simple
-    build:
-      enabled: true
-```
-
-`/env`, `/configprops`, `/loggers`, heap dump và endpoint có thao tác ghi không nên được mở chỉ vì “tiện debug”. Nếu buộc phải dùng, hãy đặt management server sau mạng quản trị riêng, xác thực chặt và ghi audit.
-
-> **Ghi chú Boot 3.5/4.1:** Cả hai dòng đều quản lý `LivenessState`/`ReadinessState` và hỗ trợ `management.endpoint.health.probes.add-additional-paths=true`. Cấu hình này đặc biệt quan trọng khi management server dùng cổng riêng: probe trên cổng quản trị có thể vẫn xanh trong khi cổng phục vụ request đã hỏng.
-
-### 1.2 Health Indicator tùy chỉnh
-
-```java
-// Custom health check
-@Component
-public class ExternalServiceHealthIndicator implements HealthIndicator {
-
-    private final ExternalServiceClient client;
-
-    ExternalServiceHealthIndicator(ExternalServiceClient client) {
-        this.client = client;
-    }
-
-    @Override
-    public Health health() {
-        try {
-            // ExternalServiceClient phải có connect/read timeout ngắn.
-            ExternalServiceStatus status = client.ping();
-            if (status.isUp()) {
-                return Health.up()
-                    .withDetail("service", "external-payment")
-                    .withDetail("latencyMs", status.getLatencyMs())
-                    .withDetail("version", status.getVersion())
-                    .build();
-            } else {
-                return Health.down()
-                    .withDetail("service", "external-payment")
-                    .withDetail("reason", "dependency-not-ready")
-                    .build();
-            }
-        } catch (Exception e) {
-            return Health.down()
-                .withDetail("service", "external-payment")
-                .withDetail("error", e.getClass().getSimpleName())
-                .build();
-        }
-    }
-}
-
-// Reactive health indicator
-@Component
-public class ReactiveDbHealthIndicator implements ReactiveHealthIndicator {
-
-    private final DatabaseClient databaseClient;
-
-    ReactiveDbHealthIndicator(DatabaseClient databaseClient) {
-        this.databaseClient = databaseClient;
-    }
-
-    @Override
-    public Mono<Health> health() {
-        return databaseClient.sql("SELECT 1")
-            .fetch()
-            .one()
-            .timeout(Duration.ofSeconds(2))
-            .map(result -> Health.up().withDetail("db", "reactive-postgres").build())
-            .onErrorReturn(Health.down().withDetail("error", "DB unreachable").build());
-    }
-}
-
-// Boot tự chuyển sang ACCEPTING_TRAFFIC sau khi runner hoàn tất.
-// Chỉ cần publish thủ công cho trạng thái nghiệp vụ như maintenance.
-@Component
-public class MaintenanceAvailability {
-
-    private final ApplicationContext context;
-
-    MaintenanceAvailability(ApplicationContext context) {
-        this.context = context;
-    }
-
-    public void startMaintenance() {
-        AvailabilityChangeEvent.publish(context, ReadinessState.REFUSING_TRAFFIC);
-    }
-
-    public void finishMaintenance() {
-        AvailabilityChangeEvent.publish(context, ReadinessState.ACCEPTING_TRAFFIC);
-    }
-}
-```
-
-### Khi dùng và quy tắc thiết kế health check
-
-- Không đưa DB, Redis, Kafka hay API ngoài vào **liveness**. Một dependency chung bị lỗi có thể khiến Kubernetes restart đồng loạt mọi pod và tạo cascading failure.
-- Readiness có thể kiểm tra dependency thiết yếu, nhưng phải có timeout ngắn, bulkhead/circuit breaker và tốt nhất là cache kết quả. Health endpoint không được trở thành nguồn tải mới lên dependency đang yếu.
-- Không trả stack trace, URL nội bộ, credential hoặc message lỗi thô trong health detail.
-- Boot mặc định không tự thêm mọi indicator vào nhóm readiness/liveness. Hãy include có chủ đích, ví dụ `readinessState,externalService`.
-
-**Khi dùng:** health check phù hợp để quyết định routing hoặc hỗ trợ vận hành. **Không dùng:** nó không phải truy vấn chẩn đoán sâu, synthetic test toàn hệ thống hay bằng chứng rằng mọi nghiệp vụ đều đúng.
-
-### 1.3 Endpoint Actuator tùy chỉnh
-
-```java
-@Component
-@Endpoint(id = "featureflags")
-public class FeatureFlagEndpoint {
-
-    private final FeatureFlagService featureFlagService;
-
-    FeatureFlagEndpoint(FeatureFlagService featureFlagService) {
-        this.featureFlagService = featureFlagService;
-    }
-
-    @ReadOperation
-    public Map<String, Boolean> getFlags() {
-        return featureFlagService.getAllFlags();
-    }
-
-    @WriteOperation
-    public void setFlag(@Selector String flagName, boolean enabled) {
-        featureFlagService.setFlag(flagName, enabled);
-    }
-
-    @DeleteOperation
-    public void resetFlag(@Selector String flagName) {
-        featureFlagService.reset(flagName);
-    }
-}
-
-// Access:
-// GET  /actuator/featureflags
-// POST /actuator/featureflags/dark-mode  {"enabled": true}
-// DELETE /actuator/featureflags/dark-mode
-```
-
-Mỗi endpoint chỉ nên có một operation cho mỗi loại read/write/delete. Một endpoint thay đổi feature flag là thao tác production có ảnh hưởng thật: yêu cầu phân quyền, audit, idempotency và quy trình rollback; thường một hệ thống feature-flag chuyên dụng phù hợp hơn.
-
-Muốn gọi endpoint trên qua HTTP phải thêm `featureflags` vào exposure include. Chỉ làm vậy trên management network đã bảo vệ; định nghĩa `@Endpoint` không đồng nghĩa endpoint tự động được public.
-
-### 1.4 Bảo mật Actuator
-
-```java
-@Configuration
-public class ActuatorSecurityConfig {
-
-    @Bean
-    @Order(1)
-    public SecurityFilterChain actuatorSecurityChain(HttpSecurity http) throws Exception {
-        return http
-            .securityMatcher(EndpointRequest.toAnyEndpoint())
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers(EndpointRequest.to(HealthEndpoint.class, InfoEndpoint.class)).permitAll()
-                .requestMatchers(EndpointRequest.to(PrometheusEndpoint.class))
-                    .hasRole("METRICS_READER")
-                .requestMatchers(EndpointRequest.toAnyEndpoint()).hasRole("ACTUATOR_ADMIN")
-                .anyRequest().denyAll()
-            )
-            .httpBasic(Customizer.withDefaults())
-            .build();
-    }
-}
-```
-
-Đừng nhầm `permitAll()` cho health với việc công khai health detail. `show-details: when-authorized` và `roles` vẫn phải được cấu hình đúng. Nếu dùng cookie/session, xử lý CSRF cho endpoint ghi một cách có chủ đích; không tắt CSRF cho toàn ứng dụng chỉ để POST vào Actuator.
-
-### So sánh và trade-off
-
-| Lựa chọn | Ưu điểm | Rủi ro / chi phí |
+| Probe | Câu hỏi | Trả lời "không" thì Kubernetes làm gì |
 |---|---|---|
-| Health tối giản | Nhanh, ổn định, ít side effect | Ít thông tin chẩn đoán |
-| Readiness kiểm tra dependency | Ngừng nhận traffic khi không thể phục vụ | Có thể loại toàn bộ pod nếu dependency chung hỏng |
-| Management cùng cổng | Đơn giản, probe đúng web stack chính | Cần chặn endpoint nhạy cảm trên ingress |
-| Management cổng riêng | Tách mạng/quyền truy cập | Probe có thể xanh giả; nên thêm `/livez`, `/readyz` ở cổng chính |
+| Liveness | Tiến trình có bị kẹt không, có cần khởi động lại không? | **Giết container và khởi động lại** |
+| Readiness | Lúc này có nên gửi request tới pod này không? | Bỏ pod khỏi danh sách nhận traffic, giữ pod chạy |
 
-### Production note
+Spring Boot gom các kiểm tra vào `/actuator/health` (mỗi kiểm tra là một `HealthIndicator`). Lab B18 bật hiện các thành phần và thêm một kiểm tra tự viết cho dịch vụ thanh toán:
 
-Mục tiêu của health endpoint là quyết định tự động thật nhanh và ổn định. Chẩn đoán sâu nên đi qua metric, trace, log và runbook có quyền truy cập phù hợp.
-
----
-
-## 2. Micrometer và Prometheus
-
-**Micrometer (lớp facade cho metric)** chuẩn hóa cách ứng dụng tạo counter, gauge, timer; **Prometheus (hệ thống time-series pull-based)** định kỳ scrape các mẫu đó. Metric trả lời “hệ thống đang có xu hướng gì?”, không kể lại toàn bộ một request như trace.
-
-### What / How / Why / Components
-
-```text
-Business code / Spring instrumentation
-          ↓ record
-      MeterRegistry
-          ↓ expose
- /actuator/prometheus ← scrape ← Prometheus ← query/alert ← Grafana
-```
-
-> 💡 **Giải thích dễ hiểu:** Metric giống bảng đồng hồ ô tô: biết tốc độ, nhiệt độ và mức nhiên liệu với chi phí thấp. Nó không ghi lại video của từng chuyến đi, nên muốn điều tra một request cụ thể phải dùng trace/log.
-
-### 2.1 Dependency
-
-```xml
-<dependency>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-actuator</artifactId>
-</dependency>
-<dependency>
-    <groupId>io.micrometer</groupId>
-    <artifactId>micrometer-registry-prometheus</artifactId>
-</dependency>
-```
-
-### 2.2 Metric nghiệp vụ tùy chỉnh
-
-```java
-@Service
-public class OrderMetricsService {
-
-    private final Counter orderCreatedCounter;
-    private final Counter orderFailedCounter;
-    private final Timer orderProcessingTimer;
-    private final DistributionSummary orderAmountSummary;
-    private final AtomicInteger pendingOrdersGauge;
-    private final MeterRegistry registry;
-
-    public OrderMetricsService(MeterRegistry registry) {
-        this.registry = registry;
-        this.orderCreatedCounter = Counter.builder("orders.created")
-            .description("Total orders created")
-            .tag("type", "business")
-            .register(registry);
-
-        this.orderFailedCounter = Counter.builder("orders.failed")
-            .description("Total orders failed")
-            .register(registry);
-
-        this.orderProcessingTimer = Timer.builder("orders.processing.time")
-            .description("Order processing duration")
-            .publishPercentiles(0.5, 0.95, 0.99)   // p50, p95, p99
-            .publishPercentileHistogram()
-            .serviceLevelObjectives(
-                Duration.ofMillis(100),
-                Duration.ofMillis(500),
-                Duration.ofSeconds(1))
-            .register(registry);
-
-        this.orderAmountSummary = DistributionSummary.builder("orders.amount")
-            .description("Order amount distribution")
-            .baseUnit("USD")
-            .publishPercentiles(0.5, 0.95, 0.99)
-            .register(registry);
-
-        // Gauge — tracks current value
-        this.pendingOrdersGauge = registry.gauge("orders.pending",
-            new AtomicInteger(0));
-    }
-
-    public Order processOrder(CreateOrderRequest req) {
-        return orderProcessingTimer.record(() -> {
-            try {
-                Order order = doProcessOrder(req);
-                orderCreatedCounter.increment();
-                orderAmountSummary.record(order.getTotal().doubleValue());
-                return order;
-            } catch (Exception e) {
-                orderFailedCounter.increment();
-                throw e;
-            }
-        });
-    }
-
-    // Tag-based counters (dimensional metrics)
-    public void recordOrderByStatus(OrderStatus status, String region) {
-        registry.counter("orders.by.status",
-            "status", status.name(),
-            "region", region
-        ).increment();
-    }
-}
-```
-
-**Cardinality (số lượng tổ hợp nhãn)** phải hữu hạn. `status` và danh sách `region` kiểm soát được là tag tốt; `userId`, `orderId`, email, exception message hay URL thô là tag xấu vì có thể tạo hàng triệu time series và làm Prometheus quá tải. Giữ strong reference cho object đứng sau gauge; field `pendingOrdersGauge` ở trên làm đúng điều đó.
-
-### 2.3 `@Timed` / `@Counted` qua AOP
-
-```java
-// Enable Micrometer AOP
-@Configuration
-@EnableAspectJAutoProxy
-public class MetricsConfig {
-    @Bean
-    public TimedAspect timedAspect(MeterRegistry registry) {
-        return new TimedAspect(registry);
-    }
-
-    @Bean
-    public CountedAspect countedAspect(MeterRegistry registry) {
-        return new CountedAspect(registry);
-    }
-}
-
-// Usage on methods
-@Service
-public class ProductService {
-
-    @Timed(value = "product.find", description = "Time to find product",
-           percentiles = {0.5, 0.95, 0.99}, histogram = true)
-    public Product findById(Long id) { ... }
-
-    @Counted(value = "product.create", description = "Products created")
-    public Product create(Product product) { ... }
-}
-```
-
-**AOP (Aspect-Oriented Programming – lập trình hướng khía cạnh)** ở đây dựa trên Spring proxy: self-invocation trong cùng bean không đi qua proxy, và annotate controller/repository vốn đã được Spring instrument có thể sinh metric trùng. Với observability mới, có thể ưu tiên `@Observed` và bật `management.observations.annotations.enabled=true`.
-
-> **Ghi chú Boot 3.5/4.1:** Boot 3.5 thường dùng `spring-boot-starter-aop`; tài liệu Boot 4.1 dùng `spring-boot-starter-aspectj`. Tên starter và auto-configuration là điểm cần kiểm tra khi nâng major version.
-
-### 2.4 Prometheus + Grafana Setup
-
-```yaml
-# prometheus.yml
-scrape_configs:
-  - job_name: 'spring-boot-app'
-    metrics_path: '/actuator/prometheus'
-    scrape_interval: 15s
-    static_configs:
-      - targets: ['app:8080']
-    basic_auth:
-      username: 'prometheus'
-      password: 'secret'
-```
-
-```promql
-# Grafana dashboard query examples (PromQL)
-# Request rate per second
-sum(rate(http_server_requests_seconds_count{
-  job="spring-boot-app", uri!~"/actuator.*"
-}[5m]))
-
-# P99 toàn service; giữ le khi aggregate bucket
-histogram_quantile(
-  0.99,
-  sum by (le) (rate(http_server_requests_seconds_bucket{
-    job="spring-boot-app", uri!~"/actuator.*"
-  }[5m]))
-)
-
-# Tỷ lệ lỗi; clamp_min tránh chia cho 0 khi không có traffic
-sum(rate(http_server_requests_seconds_count{
-  job="spring-boot-app", uri!~"/actuator.*", status=~"5.."
-}[5m]))
-  / clamp_min(sum(rate(http_server_requests_seconds_count{
-      job="spring-boot-app", uri!~"/actuator.*"
-    }[5m])), 1e-9)
-
-# JVM heap usage
-sum(jvm_memory_used_bytes{job="spring-boot-app", area="heap"})
-  / clamp_min(sum(jvm_memory_max_bytes{job="spring-boot-app", area="heap"}), 1)
-
-# HikariCP pool usage theo instance/pool
-max by (instance, pool) (
-  hikaricp_connections_active{job="spring-boot-app"}
-)
-  / clamp_min(max by (instance, pool) (
-      hikaricp_connections_max{job="spring-boot-app"}
-    ), 1)
-```
-
-### 2.5 Alerting Rules
-
-```yaml
-# alerting-rules.yml
-groups:
-  - name: spring-boot-alerts
-    rules:
-      - alert: HighErrorRate
-        expr: |
-          sum(rate(http_server_requests_seconds_count{
-            job="spring-boot-app", uri!~"/actuator.*", status=~"5.."
-          }[5m]))
-          / clamp_min(sum(rate(http_server_requests_seconds_count{
-              job="spring-boot-app", uri!~"/actuator.*"
-            }[5m])), 1e-9) > 0.05
-        for: 2m
-        labels:
-          severity: critical
-        annotations:
-          summary: "Error rate {{ $value | humanizePercentage }} on {{ $labels.instance }}"
-
-      - alert: SlowP99Latency
-        expr: |
-          histogram_quantile(
-            0.99,
-            sum by (le) (rate(http_server_requests_seconds_bucket{
-              job="spring-boot-app", uri!~"/actuator.*"
-            }[5m]))
-          ) > 2
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "P99 latency {{ $value }}s — degraded performance"
-
-      - alert: HikariPoolExhausted
-        expr: |
-          max by (instance, pool) (
-            hikaricp_connections_pending{job="spring-boot-app"}
-          ) > 0
-        for: 1m
-        labels:
-          severity: critical
-        annotations:
-          summary: "HikariCP connection pool exhausted on {{ $labels.instance }}"
-```
-
-### Khi dùng, so sánh và trade-off
-
-| Cơ chế | Tốt cho | Không tốt cho | Chi phí chính |
+| Tình huống | `/actuator/health` | `/actuator/health/liveness` | `/actuator/health/readiness` |
 |---|---|---|---|
-| Counter | Tổng số event tăng dần; dùng `rate()` | Giá trị có thể tăng/giảm | Thấp |
-| Gauge | Trạng thái tức thời như queue depth | Đếm event bị bỏ lỡ giữa hai lần scrape | Thấp |
-| Histogram/Timer | Phân phối latency, percentile gộp nhiều instance | Tag cardinality cao | Nhiều time series theo bucket |
-| Client-side percentile | Xem percentile của từng instance | Không aggregate chính xác giữa instance | CPU/RAM tại app |
+| Mọi thứ ổn; thành phần: `db`, `diskSpace`, `ping`, `ssl`, `livenessState`, `readinessState`, `paymentHealth` | 200 UP | 200 UP | 200 UP |
+| Kiểm tra thanh toán báo DOWN | **503 DOWN** | **200 UP** | **200 UP** |
+| Như trên, nhưng nhóm readiness có thêm `paymentHealth` | | 200 UP | **503 DOWN** |
 
-### Production note
+Dòng hai là mặc định đúng, và là lý do phải tách hai probe. Nhóm liveness và readiness mặc định chỉ chứa trạng thái của chính ứng dụng (`livenessState`, `readinessState`), không chứa kiểm tra database hay dịch vụ ngoài. Nếu trỏ liveness probe vào `/actuator/health` tổng, thì khi dịch vụ thanh toán sập, **mọi pod** cùng trả 503, Kubernetes khởi động lại tất cả, mà khởi động lại không chữa được dịch vụ bên ngoài. Kết quả là một sự cố nhỏ thành sự cố toàn hệ thống.
 
-Ngưỡng `5%`, `2s` và khoảng `[5m]` ở trên chỉ minh họa. Production nên alert theo SLO/error budget, có `for` đủ dài để tránh nhiễu, và thử alert trong staging. Tên metric có thể thay đổi theo Micrometer/Prometheus client; luôn đối chiếu dữ liệu thật tại `/actuator/prometheus`.
+Quy tắc thiết kế:
 
----
-
-## 3. OpenTelemetry Tracing
-
-**Distributed tracing (truy vết phân tán)** nối các **span (chặng xử lý)** của cùng một request thành trace xuyên qua nhiều service. Spring Boot dùng Micrometer Observation/Tracing làm API chính; OpenTelemetry là một implementation/export path, còn **OTLP (OpenTelemetry Protocol – giao thức xuất telemetry)** chuyển dữ liệu tới collector/backend.
-
-### What / How / Why / Components
-
-```text
-HTTP request → server span → service span → HTTP/DB/message span
-                    │ traceId chung
-                    └→ OTLP Collector → Tempo/Jaeger/vendor backend
-```
-
-> 💡 **Giải thích dễ hiểu:** Trace giống mã vận đơn. Mỗi kho ghi lại một chặng bằng `span`, còn `traceId` giúp ghép tất cả chặng thành hành trình của đúng kiện hàng.
-
-### 3.1 Auto-configuration trên Spring Boot 3.5
-
-```xml
-<!-- Cần thêm spring-boot-starter-actuator nếu dự án chưa có -->
-<dependency>
-    <groupId>io.micrometer</groupId>
-    <artifactId>micrometer-tracing-bridge-otel</artifactId>
-</dependency>
-<dependency>
-    <groupId>io.opentelemetry</groupId>
-    <artifactId>opentelemetry-exporter-otlp</artifactId>
-</dependency>
-<!-- Chỉ cần khi dùng annotation như @NewSpan/@Observed ở ví dụ dưới -->
-<dependency>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-aop</artifactId>
-</dependency>
-```
+- **Liveness:** không bao giờ phụ thuộc thứ gì bên ngoài tiến trình. Dùng `/actuator/health/liveness`.
+- **Readiness:** chỉ thêm kiểm tra cho thứ mà thiếu nó pod **này** không phục vụ được gì (dòng ba của bảng), qua `management.endpoint.health.group.readiness.include`. Nếu mọi pod đều phụ thuộc cùng một database, đưa database vào readiness nghĩa là database sập thì mọi pod rời khỏi load balancer, và người dùng nhận lỗi kết nối thay vì một trang lỗi có nghĩa. Thường tốt hơn là để pod nhận request và trả lỗi rõ ràng.
+- **Kiểm tra phải nhanh và rẻ:** probe chạy vài giây một lần trên mọi pod. Một `HealthIndicator` gọi API chậm làm probe hết thời gian chờ.
+- **Khởi động chậm:** readiness tự trả "chưa sẵn sàng" cho tới khi context khởi động xong; nếu khởi động lâu hơn `initialDelaySeconds + failureThreshold × periodSeconds` của liveness, thêm `startupProbe`.
 
 ```yaml
-management:
-  observations:
-    annotations:
-      enabled: true
-  tracing:
-    enabled: true
-    sampling:
-      probability: ${TRACING_PROBABILITY:0.1}
-  otlp:
-    tracing:
-      endpoint: http://otel-collector:4318/v1/traces
-
-# Boot tự thêm correlation ID; mẫu này chỉ dùng khi muốn tùy biến.
-logging:
-  pattern:
-    correlation: "[${spring.application.name:},%X{traceId:-},%X{spanId:-}] "
-  include-application-name: false
+livenessProbe:
+  httpGet: { path: /actuator/health/liveness, port: 8081 }
+  periodSeconds: 10
+  failureThreshold: 3
+readinessProbe:
+  httpGet: { path: /actuator/health/readiness, port: 8081 }
+  periodSeconds: 5
+  failureThreshold: 2
 ```
 
-`1.0` hữu ích khi debug môi trường ít tải, nhưng có thể quá đắt trong production. Chọn sampling theo lưu lượng, chi phí backend và khả năng điều tra SLO; cân nhắc tail-based sampling tại collector nếu cần giữ lỗi/trace chậm.
+Chi tiết từng thành phần (`show-details`, `show-components`) mặc định là `never`: lab B18 không thấy lý do `timeout` của kiểm tra thanh toán trong body. Bật `when-authorized` để người vận hành xem được mà người ngoài không thấy.
 
-> **Ghi chú Boot 4.1:** Cách tiếp cận vẫn là Micrometer Tracing + OpenTelemetry, nhưng namespace OTLP trace đổi sang `management.opentelemetry.tracing.export.otlp.*`, ví dụ `management.opentelemetry.tracing.export.otlp.endpoint`. Boot 4.1 map một tập biến `OTEL_*` sang property Spring; không giả định mọi biến OTEL SDK đều được hỗ trợ. Khi nâng major version, không copy nguyên `management.otlp.tracing.*` của 3.5.
+## 4. Metrics với Micrometer và Prometheus
 
-### 3.2 Span tùy chỉnh
+<span id="2-micrometer-va-prometheus"></span>
+<span id="what-how-why-components_1"></span>
+<span id="21-dependency"></span>
+<span id="observability"></span>
+
+Spring Boot đo sẵn request HTTP, JVM (heap, GC, thread), pool kết nối HikariCP, executor, cache. Thêm `micrometer-registry-prometheus` và mở endpoint `prometheus` thì Prometheus đọc được tất cả qua `/actuator/prometheus`. Cơ chế của Micrometer (meter, tag, percentile) và cách đọc sai p95 đã có số đo ở bài [Observability trong Java](../java/core/observability.md). Mục này nói về những gì Spring Boot sinh ra.
+
+### 4.1 Tag theo mẫu URL, không theo giá trị
+
+Lab B18 gọi `/orders/1` tới `/orders/50`. Prometheus chỉ có **một** chuỗi `http_server_requests_seconds_count`, với tag `uri="/orders/{id}"`: Spring Boot dùng mẫu URL trong `@GetMapping`, không dùng URL thật. Nhờ vậy 50 hay 50 triệu đơn hàng vẫn là một chuỗi.
+
+### 4.2 Một tag theo ID là một chuỗi theo ID
+
+<span id="22-metric-nghiep-vu-tuy-chinh"></span>
+<span id="23-timed-counted-qua-aop"></span>
+
+Lab B18 có endpoint đếm lượt xem bằng `registry.counter("orders.viewed", "order", id)`, tức tag theo mã đơn. Gọi với 1 000 mã khác nhau: Prometheus có **1 000** chuỗi `orders_viewed_total`, và output của `/actuator/prometheus` nặng 53 KB thay vì khoảng 25 KB. Mỗi chuỗi Prometheus giữ trong bộ nhớ và trên đĩa; tag theo user ID, order ID hay email nhanh chóng tạo hàng triệu chuỗi, làm Prometheus chậm rồi sập. Quy tắc: giá trị tag phải thuộc một tập nhỏ, biết trước (trạng thái, loại thanh toán, mã lỗi). ID cụ thể thuộc về log và trace.
 
 ```java
-@Service
-public class OrderService {
-
-    private final Tracer tracer;
-
-    OrderService(Tracer tracer) {
-        this.tracer = tracer;
-    }
-
-    public Order processOrder(CreateOrderRequest req) {
-        Span span = tracer.nextSpan().name("process-order");
-
-        try (Tracer.SpanInScope scope = tracer.withSpan(span.start())) {
-            span.tag("order.channel", req.getChannel().name()); // tập giá trị hữu hạn
-
-            // Span events
-            span.event("validation-started");
-            validateOrder(req);
-            span.event("validation-completed");
-
-            Order order = orderRepository.save(Order.from(req));
-            span.tag("order.result", "created");
-
-            return order;
-        } catch (Exception e) {
-            span.error(e);
-            throw e;
-        } finally {
-            span.end();
-        }
-    }
-
-    // Or use @NewSpan annotation
-    @NewSpan("send-order-email")
-    public void sendConfirmationEmail(Long orderId) {
-        emailService.sendOrderConfirmation(orderId);
-    }
-}
+// đúng: tag có ít giá trị
+registry.counter("payments", "method", p.method(), "outcome", ok ? "success" : "declined").increment();
+// sai: một chuỗi cho mỗi khách hàng
+registry.counter("payments", "customer", p.customerId()).increment();
 ```
 
-Không đưa email, token, payload, `customerId` hoặc `orderId` vào attribute chỉ vì trace “không phải metric”. Đây vẫn là dữ liệu có thể nhạy cảm và cardinality cao. Cũng không tạo span thủ công quanh controller/repository đã được instrument, nếu không sẽ có span trùng và trace khó đọc. Với logic nghiệp vụ muốn sinh cả metric lẫn trace, ưu tiên `ObservationRegistry`; dùng `Tracer` thấp hơn khi chỉ cần span.
+`@Timed` và `@Counted` đo một method mà không cần viết code đếm, nhưng là AOP: cần bean proxy và không có tác dụng khi gọi qua `this` ([Spring AOP](spring_aop.md)).
 
-### 3.3 Context propagation
+### 4.3 Percentile gộp nhiều instance cần histogram
 
-```java
-// Boot 3.5: đăng ký decorator cho AsyncTaskExecutor/@Async.
-@Bean
-ContextPropagatingTaskDecorator contextPropagatingTaskDecorator() {
-    return new ContextPropagatingTaskDecorator();
-}
+<span id="24-prometheus-grafana-setup"></span>
+<span id="25-alerting-rules"></span>
+<span id="khi-dung-so-sanh-va-trade-off"></span>
+<span id="production-note_1"></span>
+
+Mặc định Spring Boot chỉ xuất số đếm, tổng thời gian và giá trị lớn nhất của request. Lab B18: **0** dòng `_bucket` cho `/orders/{id}`. Không có bucket thì Prometheus không tính được p95 cho **cả hệ thống**. Lấy trung bình p95 của từng instance là sai, và bài Observability có ví dụ số cho thấy sai thế nào. Bật `management.metrics.distribution.percentiles-histogram.http.server.requests=true`: lab B18 có **69** dòng bucket cho một mẫu URL. Giờ thì `histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))` tính đúng p95 gộp. Đổi lại, mỗi chuỗi request nhân thêm khoảng 70 chuỗi bucket, nên chỉ bật cho metric cần percentile, và giữ tag ít giá trị (mục 4.2).
+
+Vài cảnh báo nên có từ ngày đầu (PromQL, cần chỉnh ngưỡng theo hệ thống):
+
+| Cảnh báo | Biểu thức gợi ý |
+|---|---|
+| Tỉ lệ lỗi 5xx cao | `sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count[5m])) > 0.02` |
+| p95 chậm | `histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket[5m]))) > 0.5` |
+| Pool kết nối cạn | `hikaricp_connections_pending > 0` kéo dài vài phút |
+| Heap gần đầy sau GC | `jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"} > 0.9` |
+
+## 5. Tracing: theo một request qua nhiều service
+
+<span id="3-opentelemetry-tracing"></span>
+<span id="what-how-why-components_2"></span>
+<span id="31-auto-configuration-tren-spring-boot-35"></span>
+<span id="32-span-tuy-chinh"></span>
+<span id="33-context-propagation"></span>
+<span id="so-sanh-khi-dung-va-trade-off"></span>
+<span id="production-note_2"></span>
+
+Metric cho biết "p95 tăng"; trace cho biết request **nào** chậm và chậm ở chặng nào (database, service khác, hàng đợi). Spring Boot dùng Micrometer Observation: mỗi request HTTP, lời gọi `RestClient`, truy vấn JDBC tạo một span, và trace ID được truyền sang service sau qua header `traceparent`. Thêm `micrometer-tracing-bridge-otel` cùng exporter (OTLP, Zipkin) là gửi được trace đi.
+
+Ba mặc định quan trọng:
+
+- **Chỉ 10% request được lấy mẫu** (tài liệu Spring Boot; lab J44 của topic Java đo đúng tỉ lệ này). Đặt `management.tracing.sampling.probability` theo lưu lượng và chi phí lưu trữ.
+- **Trace ID có trong log** khi có tracing, nên từ một dòng log lỗi tìm được cả trace.
+- **Context không tự đi qua thread.** Executor thường, `CompletableFuture` và virtual thread tự tạo đều làm mất trace context (lab J44). Dùng executor do Spring quản lý kèm context propagation (`ContextExecutorService`, hoặc `TaskDecorator` như mục 3.3 bài [Scheduling & Async](springboot_scheduling.md)).
+
+Phần này không có số đo riêng trong lab Spring Boot; cơ chế và số đo nằm ở bài [Observability trong Java](../java/core/observability.md) mục 6–8.
+
+## 6. Graceful shutdown: deploy không mất request
+
+<span id="63-graceful-shutdown"></span>
+<span id="khi-dung-loi-thuong-gap-trade-off-va-production-note"></span>
+<span id="reliability"></span>
+
+Mỗi lần deploy, pod cũ nhận `SIGTERM`. Lab B19 mô phỏng đúng lúc đó: một request mất 2 giây đang chạy, 300 ms sau thì context đóng, 300 ms sau nữa có một request mới tới:
+
+| Cấu hình | Request đang chạy | `close()` mất | Request mới trong lúc tắt |
+|---|---|---|---|
+| Mặc định (graceful) | **Hoàn thành, 200** | 1814 ms | Bị từ chối ngay (`ConnectException`) |
+| `server.shutdown=immediate` | Bị cắt (`IOException`) | 24 ms | Bị từ chối ngay |
+| Graceful, `spring.lifecycle.timeout-per-shutdown-phase=1s` | Bị cắt khi hết 1 giây | 1008 ms | Bị từ chối ngay |
+
+Trong cả ba ca, trạng thái readiness chuyển sang `REFUSING_TRAFFIC` ngay lúc `close()` bắt đầu (lab B19 ghi lại sự kiện này).
+
+Từ Spring Boot 3.4, graceful shutdown bật mặc định cho Tomcat, Jetty và Reactor Netty. Khi tắt, server ngừng nhận kết nối mới, chờ request đang chạy xong, tối đa `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30 giây), rồi mới đóng hẳn. Đây cũng là pha mà job `@Scheduled` đang chạy được chờ (mục 4 bài [Scheduling & Async](springboot_scheduling.md)).
+
+**Vẫn có thể mất request vì Kubernetes.** Khi pod bị xóa, hai việc diễn ra **song song**: kubelet gửi `SIGTERM` cho container, còn control plane gỡ pod khỏi danh sách endpoint của Service. Load balancer và kube-proxy trên các node cần một lúc mới cập nhật. Nếu ứng dụng đóng cổng trước khi chúng cập nhật xong, request mới vẫn được gửi tới và nhận lỗi kết nối, đúng như cột cuối của bảng. Cách thường dùng là thêm `preStop` chờ vài giây để danh sách endpoint kịp cập nhật trước khi `SIGTERM` tới (suy luận từ tài liệu Pod lifecycle của Kubernetes, lab không chạy Kubernetes):
+
+```yaml
+spec:
+  terminationGracePeriodSeconds: 45          # lớn hơn preStop + timeout-per-shutdown-phase
+  containers:
+    - name: app
+      lifecycle:
+        preStop:
+          sleep: { seconds: 10 }             # chờ endpoint được gỡ khỏi load balancer
 ```
 
-- Dùng `RestTemplateBuilder`, `RestClient.Builder` hoặc `WebClient.Builder` do Boot auto-configure; tự `new` client có thể làm mất instrumentation và trace header.
-- `@Async`/executor không tự bảo toàn context trong mọi cấu hình. Boot 3.5 yêu cầu `ContextPropagatingTaskDecorator`; Boot 4.1 còn có `spring.task.execution.propagate-context=true`, nhưng hãy kiểm chứng executor tùy chỉnh.
-- Với Reactor, Boot 3.5/4.1 hỗ trợ `spring.reactor.context-propagation=auto`. `ThreadLocal` không tự xuất hiện lại qua mọi operator nếu chưa bật cơ chế này.
-- W3C Trace Context thường là lựa chọn liên thông tốt. Chỉ bật B3 hoặc baggage khi hệ sinh thái yêu cầu; baggage đi qua mạng nên phải nhỏ, hữu hạn và không chứa secret.
+`terminationGracePeriodSeconds` (mặc định 30 giây) tính **cả** thời gian `preStop`; hết hạn thì Kubernetes gửi `SIGKILL` dù ứng dụng đang tắt dở.
 
-### So sánh, khi dùng và trade-off
+## 7. Đóng gói: jar có layer và ảnh container
 
-| Cách | Ưu điểm | Trade-off |
+<span id="5-docker-layered-jar"></span>
+<span id="51-what-how-why-components"></span>
+<span id="52-build-layered-jar"></span>
+<span id="53-dockerfile"></span>
+<span id="54-cache-build-va-supply-chain"></span>
+<span id="so-sanh-va-trade-off_1"></span>
+<span id="khi-dung-va-production-note_1"></span>
+<span id="deployment"></span>
+
+`spring-boot-maven-plugin` đóng gói ứng dụng thành **một** file jar chứa mọi thư viện (executable jar). Lab B20 với ứng dụng nhỏ (Spring MVC, Actuator, JPA, H2, Prometheus): jar nặng 57,7 MB. Jar này chia sẵn bốn **layer**, theo thứ tự thay đổi từ ít tới nhiều:
+
+| Layer | Kích thước (lab B20) | Đổi khi nào |
 |---|---|---|
-| Micrometer + OTEL bridge | Tích hợp tự nhiên với Spring Observation | Semantic convention theo Spring/Micrometer |
-| OTEL Java Agent | Nhanh có coverage mà ít sửa code | Khó kiểm soát hơn, cần quản lý agent/version |
-| OTEL community starter | Bám hệ sinh thái OTEL | Khác auto-config/convention chính thức của Spring |
-| Span thủ công | Diễn tả bước nghiệp vụ quan trọng | Dễ trùng span, lộ dữ liệu, tăng chi phí |
+| `dependencies` | 56 292 KB | Khi nâng phiên bản thư viện |
+| `spring-boot-loader` | 700 KB | Khi nâng Spring Boot |
+| `snapshot-dependencies` | 4 KB | Khi thư viện SNAPSHOT đổi |
+| `application` | **136 KB** | Mỗi lần sửa code |
 
-### Production note
-
-Production nên export qua collector thay vì để mọi service phụ thuộc trực tiếp một vendor backend. Đặt timeout/queue giới hạn cho exporter và theo dõi dropped spans; telemetry không được làm request nghiệp vụ thất bại.
-
----
-
-## 4. GraalVM Native Image
-
-**GraalVM Native Image (ảnh thực thi native)** phân tích ứng dụng theo **closed-world assumption (giả định thế giới đóng)** và biên dịch trước thành executable cho một OS/architecture cụ thể. Spring AOT tạo code/hint để giảm những hành vi động mà native-image không thể tự suy ra.
-
-> 💡 **Giải thích dễ hiểu:** JVM giống bếp có đầu bếp tối ưu món trong lúc nhà hàng chạy; native image giống suất ăn đã chuẩn bị và đóng hộp sẵn. Mở hộp rất nhanh, nhưng đổi nguyên liệu/quy trình vào phút chót khó hơn.
-
-### 4.1 What / How / Why / Components
-
-```
-JVM:    source → bytecode → JVM → interpreter/JIT → machine code lúc chạy
-Native: source → bytecode → Spring AOT + GraalVM analysis → native executable
-
-AOT = Ahead-Of-Time (biên dịch/xử lý trước lúc chạy)
-Điểm khó = reflection, resource, proxy, serialization và dynamic class loading phải nhìn thấy lúc build
-```
-
-Native image thường khởi động nhanh và giảm memory footprint, nhưng mức cải thiện phụ thuộc ứng dụng, GraalVM/JDK, traffic và container limit. Không cam kết các con số mili-giây/MB trước khi benchmark artifact thật.
-
-### 4.2 Build setup
-
-```xml
-<!-- pom.xml -->
-<plugin>
-    <groupId>org.graalvm.buildtools</groupId>
-    <artifactId>native-maven-plugin</artifactId>
-    <configuration>
-        <imageName>my-app</imageName>
-    </configuration>
-</plugin>
-```
-
-```bash
-# Build native image
-./mvnw -Pnative native:compile
-
-# Build native container image (no GraalVM locally needed)
-./mvnw -Pnative spring-boot:build-image
-
-# Run
-./target/my-app
-```
-
-Ưu tiên profile `native` do Spring Boot parent cung cấp hoặc Cloud Native Buildpacks. Không thêm đại trà `--initialize-at-build-time` cho thư viện: khởi tạo class sai thời điểm có thể đóng băng state môi trường/build vào executable hoặc gây lỗi khó đoán. Chỉ thêm build arg khi đã hiểu lỗi và có test bảo vệ.
-
-### 4.3 Reflection Hints
-
-```java
-// Spring Boot 3 AOT engine generates most hints automatically
-// For custom reflection needs:
-@Configuration
-@ImportRuntimeHints(MyRuntimeHints.class)
-public class AppConfig { }
-
-public class MyRuntimeHints implements RuntimeHintsRegistrar {
-
-    @Override
-    public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
-        // Register class for reflection
-        hints.reflection()
-            .registerType(MyCustomClass.class, MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
-                MemberCategory.INVOKE_PUBLIC_METHODS);
-
-        // Register resources (templates, SQL files)
-        hints.resources()
-            .registerPattern("templates/*.html")
-            .registerPattern("db/migration/*.sql");
-
-        // Register serialization
-        hints.serialization()
-            .registerType(MySerializableClass.class);
-
-        // Register proxies
-        hints.proxies()
-            .registerJdkProxy(MyInterface.class);
-    }
-}
-
-// Or per-class annotation
-@RegisterReflectionForBinding(OrderCreatedEvent.class)
-public class OrderService { ... }
-```
-
-### 4.4 Kiểm thử native image
-
-```java
-// Test native hints before building (JVM mode with AOT processing)
-@SpringBootTest
-@ActiveProfiles("native-test")
-class NativeCompatibilityTest {
-
-    @Autowired
-    private ApplicationContext ctx;
-
-    @Test
-    void allBeansLoad() {
-        assertThat(ctx.getBeanDefinitionCount()).isGreaterThan(10);
-    }
-}
-
-// Đây vẫn là smoke test trên JVM, chưa chứng minh executable native hoạt động.
-```
-
-```bash
-# 1. Build JAR có AOT assets, rồi chạy AOT mode trên JVM để phản hồi nhanh
-./mvnw -Pnative package
-java -Dspring.aot.enabled=true -jar target/my-app.jar
-
-# 2. Chạy test thực sự bên trong native image (phù hợp CI định kỳ)
-./mvnw -PnativeTest test
-```
-
-Native test tốn thời gian nhưng mới bắt được vấn đề reachability/reflection/resource thực tế. Ưu tiên test đường đi có JSON binding, proxy, security, database driver, migration, template, TLS và serialization.
-
-### 4.5 Native so với JVM: so sánh và trade-off
-
-| Aspect | JVM | Native |
-|--------|-----|--------|
-| Startup | Có warm-up; thường chậm hơn | Thường nhanh hơn |
-| Memory footprint | Thường cao hơn lúc idle | Thường thấp hơn, phải đo RSS |
-| Peak throughput | JIT có thể tối ưu tốt khi chạy lâu | Có thể thấp hoặc cao hơn tùy workload |
-| Build | Nhanh, portable bytecode | Chậm hơn, theo OS/architecture |
-| Dynamic features | Linh hoạt | Cần AOT hint/reachability metadata |
-| Tooling | Profiling/debugging trưởng thành | Hạn chế hơn nhưng đang cải thiện |
-| Phù hợp | Service chạy lâu, cần peak throughput/tooling | Serverless, scale-to-zero, CLI, mật độ instance cao |
-
-### Khi dùng và production note
-
-- Chọn native khi startup time hoặc memory density là ràng buộc có số đo, không chỉ vì “microservice nên native”.
-- Chọn JVM khi cần dynamic plugin/class loading, profiling sâu, build nhanh hoặc peak throughput sau warm-up.
-- Benchmark cả startup, RSS, CPU, p95/p99 và throughput dưới cùng workload. Tính cả build time, CI cache và thời gian xử lý hint.
-- Test executable native trên cùng base image/libc và architecture production. Native image không cross-compile tùy ý.
-
-> **Ghi chú Boot 3.5/4.1:** Cả hai dùng Spring AOT, GraalVM Native Build Tools và buildpacks. Lệnh `-Pnative`/`-PnativeTest` là luồng chuẩn khi dùng Spring Boot parent. Boot 4.1 có dependency/plugin baseline mới; hãy tái tạo hint và native test thay vì tái dùng binary hoặc metadata cũ.
-
----
-
-## 5. Docker Layered JAR
-
-**Layered JAR (JAR có chỉ mục lớp)** tách dependency ổn định khỏi application code thường đổi. Mục tiêu chính là tái sử dụng cache của OCI image và chỉ push/pull lớp nhỏ khi sửa code.
-
-> 💡 **Giải thích dễ hiểu:** Thay vì đóng cả tủ quần áo vào một thùng mỗi lần đổi áo, layered JAR chia thành nhiều ngăn. Đổi áo chỉ cần đóng lại ngăn áo, không phải vận chuyển lại mọi thứ.
-
-### 5.1 What / How / Why / Components
-
-```
-Traditional fat JAR: All layers change on every build → large Docker cache invalidation
-Layered JAR:
-  Layer 1: dependencies (rarely change)     ← cached
-  Layer 2: spring-boot-loader (rarely)       ← cached
-  Layer 3: snapshot-dependencies (sometimes) ← cached
-  Layer 4: application code (changes often)  ← always re-built (small)
-```
-
-Layer mặc định được sắp từ ít đổi tới hay đổi: `dependencies`, `spring-boot-loader`, `snapshot-dependencies`, `application`. Layering cải thiện build/pull cache; nó không tự làm code chạy nhanh hơn sau warm-up.
-
-### 5.2 Build layered JAR
-
-```xml
-<!-- pom.xml — repackaged archive có layers.idx mặc định ở Boot 3.5/4.1 -->
-<build>
-    <plugins>
-        <plugin>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-maven-plugin</artifactId>
-            <configuration>
-                <layers>
-                    <enabled>true</enabled>
-                </layers>
-                <image>
-                    <name>myapp:${project.version}</name>
-                    <env>
-                        <BP_JVM_VERSION>21</BP_JVM_VERSION>
-                    </env>
-                </image>
-            </configuration>
-        </plugin>
-    </plugins>
-</build>
-```
-
-Nếu không cần Dockerfile tùy chỉnh, `./mvnw spring-boot:build-image` dùng Cloud Native Buildpacks để tạo OCI image có layer và mặc định vận hành non-root. Dockerfile thủ công phù hợp khi tổ chức cần base image, CA certificate hoặc hardening riêng.
-
-### 5.3 Dockerfile
+Copy cả jar vào một layer Docker thì mỗi lần sửa một dòng code phải đẩy lại 57 MB. Tách theo layer thì lần build sau chỉ layer `application` (136 KB) đổi; registry và node đã có sẵn 56 MB thư viện.
 
 ```dockerfile
-# Stage 1: Extract Boot layers bằng jarmode=tools (Boot 3.3+)
-FROM eclipse-temurin:21-jre-jammy AS builder
+FROM eclipse-temurin:21-jre AS builder
 WORKDIR /builder
-ARG JAR_FILE=target/*.jar
-COPY ${JAR_FILE} application.jar
-RUN java -Djarmode=tools -jar application.jar \
-    extract --layers --destination extracted
+COPY target/app.jar app.jar
+RUN java -Djarmode=tools -jar app.jar extract --layers --launcher --destination extracted
 
-# Stage 2: Build final image
-FROM eclipse-temurin:21-jre-jammy
-
-# Security: non-root user
-RUN groupadd --system appgroup \
-    && useradd --system --gid appgroup --create-home appuser
-
+FROM eclipse-temurin:21-jre
+RUN useradd --system --uid 1001 app
+USER app
 WORKDIR /application
-
-# Copy layers in order (least-to-most frequently changing)
 COPY --from=builder /builder/extracted/dependencies/ ./
 COPY --from=builder /builder/extracted/spring-boot-loader/ ./
 COPY --from=builder /builder/extracted/snapshot-dependencies/ ./
 COPY --from=builder /builder/extracted/application/ ./
-
-# JVM tự đọc JAVA_TOOL_OPTIONS; JSON ENTRYPOINT không expansion JAVA_OPTS.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError"
-
-EXPOSE 8080
-USER appuser
-
-ENTRYPOINT ["java", "-jar", "application.jar"]
+ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
 ```
 
-Base image Alpine dùng musl và nhỏ, nhưng một số native library/agent mong glibc. Chọn base image theo compatibility và quy định vá CVE, không chỉ theo kích thước. Trong Kubernetes thường bỏ Docker `HEALTHCHECK` để tránh hai cơ chế health khác nhau và việc image tối giản thiếu `curl/wget`.
+Ba thói quen cho ảnh production: chạy bằng user không phải root; ghim ảnh nền theo digest để build lặp lại được; quét thư viện bằng SBOM (endpoint `sbom` hoặc khi build). Cloud Native Buildpacks (`mvn spring-boot:build-image`) làm sẵn việc tách layer mà không cần Dockerfile. JVM trong container tự chọn GC và heap theo giới hạn CPU và RAM: với 1 CPU hoặc dưới khoảng 1,8 GB RAM, JVM chọn Serial GC, và heap mặc định chỉ bằng 25% giới hạn RAM (lab J0, bài [GC](../java/jvm/gc.md#3-cac-collector-trong-jdk-21-va-jvm-tu-chon-cai-nao)).
 
-`jarmode=tools` không dùng được với fully executable JAR đã prepend launch script. Với artifact dành cho container extraction, không bật launch script của Spring Boot Maven/Gradle plugin.
+## 8. Khởi động nhanh hơn: CDS, AOT cache, native image
 
-### 5.4 Cache build và supply-chain
+<span id="84-cds-va-aot-cache-tren-jvm"></span>
+<span id="performance"></span>
 
-- Pin image bằng digest trong pipeline production; quét CVE và sinh SBOM.
-- Tách dependency resolution khỏi source code hoặc dùng BuildKit cache cho Maven repository.
-- Không bake secret, token Maven hay private key vào image/layer; dùng secret mount của CI.
-- Dùng `.dockerignore` để loại `.git`, log, dump và artifact không cần.
-- Giữ runtime image chỉ có JRE và artifact; compiler/build tool ở builder stage.
+Mỗi lần khởi động, JVM đọc, kiểm tra và nạp hàng nghìn class. **CDS** (Class Data Sharing) lưu kết quả nạp class vào một file archive; lần sau JVM ánh xạ thẳng file đó vào bộ nhớ. Spring Boot hỗ trợ một "lần chạy huấn luyện": chạy ứng dụng tới khi context khởi động xong rồi thoát (`-Dspring.context.exit=onRefresh`), ghi archive, và dùng archive đó cho các lần sau. Lab B20 đo 5 lần mỗi cách (thời gian thực của cả tiến trình, tới khi context web khởi động xong, trung vị):
 
-### So sánh và trade-off
-
-| Cách đóng gói | Ưu điểm | Trade-off |
+| Cách chạy | Thời gian khởi động (trung vị) | Class nạp từ archive / tổng |
 |---|---|---|
-| `java -jar` một fat JAR | Rất đơn giản | Cache kém nếu copy nguyên JAR |
-| JAR extract theo layer | Cache/pull tốt, dễ tùy biến image | Dockerfile phụ thuộc layout/tool đúng version |
-| Buildpacks | Ít boilerplate, layer/non-root/SBOM tốt | Ít kiểm soát chi tiết hơn |
-| Native image | Startup/memory có thể tốt | Build chậm, cần native compatibility test |
+| `java -jar app.jar` (fat jar) | 1 859 ms | |
+| Jar đã giải nén (`extract`) | 1 722 ms | 1 279 / 12 948 (chỉ class của JDK có sẵn trong CDS mặc định) |
+| Jar đã giải nén + archive CDS | **1 022 ms** | **12 234 / 12 770** |
+| Fat jar + cùng archive | 1 972 ms | 1 282 / 13 097: JVM báo `Unable to use shared archive` |
 
-### Khi dùng và production note
+Đọc bảng:
 
-Chọn Buildpacks khi cần mặc định an toàn và pipeline đơn giản; chọn Dockerfile layer khi cần kiểm soát base image/hardening. Dù chọn cách nào, hãy đo cache hit, image pull time, startup, kích thước và tần suất vá base image trong CI/CD thật.
-
-> **Ghi chú Boot 3.5/4.1:** Dùng `-Djarmode=tools`, không dùng ví dụ cũ `-Djarmode=layertools`. Lệnh `extract --layers` tạo layout có `application.jar`, vì vậy chạy `java -jar application.jar`; không hard-code class `JarLauncher`, package của launcher đã thay đổi qua các phiên bản.
-
----
-
-## 6. Kubernetes Probe và Graceful Shutdown
-
-**Kubernetes probe (phép thăm dò container)** và **graceful shutdown (dừng mềm)** điều khiển hai đầu vòng đời: chỉ route traffic khi app đã sẵn sàng, rồi ngừng nhận request mới trước khi kết thúc tiến trình.
-
-> 💡 **Giải thích dễ hiểu:** Startup probe là kiểm tra cửa hàng đã mở xong chưa; readiness là biển “nhận khách”; liveness là kiểm tra cửa hàng còn vận hành được không. Khi đóng cửa, graceful shutdown lật biển trước rồi phục vụ nốt khách đang ở trong.
-
-### 6.1 What / How / Why / Components
-
-| Probe | Câu hỏi | Kubernetes làm gì khi fail? |
-|---|---|---|
-| `startupProbe` | Ứng dụng đã khởi động xong chưa? | Chưa chạy liveness/readiness; restart nếu vượt ngưỡng |
-| `readinessProbe` | Pod có nên nhận traffic mới không? | Gỡ pod khỏi Service endpoints, không restart |
-| `livenessProbe` | Tiến trình có tự phục hồi được không? | Restart container |
-
-```text
-Starting ──startup OK──→ Ready/Serving ──SIGTERM──→ Refusing traffic
-   │                         │                         │
- startup fail            liveness fail          finish in-flight
-   └─ restart                └─ restart               └─ exit
-```
-
-### 6.2 Cấu hình probe
-
-```yaml
-# application.yml
-management:
-  endpoint:
-    health:
-      probes:
-        enabled: true
-        add-additional-paths: true  # /livez và /readyz trên main port
-  health:
-    livenessstate:
-      enabled: true
-    readinessstate:
-      enabled: true
-
-```
-
-```yaml
-# K8s deployment.yaml
-spec:
-  template:
-    spec:
-      terminationGracePeriodSeconds: 45
-      containers:
-        - name: app
-          image: myapp:1.0.0
-
-          livenessProbe:
-            httpGet:
-              path: /livez
-              port: 8080
-            periodSeconds: 10
-            timeoutSeconds: 2
-            failureThreshold: 3
-
-          readinessProbe:
-            httpGet:
-              path: /readyz
-              port: 8080
-            periodSeconds: 5
-            timeoutSeconds: 2
-            failureThreshold: 3
-
-          startupProbe:
-            httpGet:
-              path: /livez
-              port: 8080
-            periodSeconds: 5
-            failureThreshold: 30   # Allow up to 150s startup
-
-          # Resource limits
-          resources:
-            requests:
-              memory: "256Mi"
-              cpu: "250m"
-            limits:
-              memory: "512Mi"
-              cpu: "1000m"
-
-          # Kubernetes 1.32+: cho endpoint/load balancer thời gian đồng bộ.
-          lifecycle:
-            preStop:
-              sleep:
-                seconds: 10
-```
-
-Các giá trị startup, CPU và memory ở trên chỉ minh họa. Đo phân phối startup và peak RSS/CPU rồi đặt request/limit có headroom. Nếu management server ở cổng khác, `/livez` và `/readyz` trên main port còn kiểm tra được chính web stack phục vụ user.
-
-### 6.3 Graceful shutdown
-
-```yaml
-# application.yml
-server:
-  shutdown: graceful  # mặc định ở Boot 3.5/4.1; ghi rõ để thể hiện chủ đích
-spring:
-  lifecycle:
-    timeout-per-shutdown-phase: 30s
-```
-
-```java
-// Cleanup tài nguyên riêng của ứng dụng; phải idempotent và có timeout.
-@Component
-public class GracefulShutdownHandler {
-
-    @PreDestroy
-    public void onShutdown() {
-        log.info("Starting graceful shutdown...");
-        // Flush bounded buffer / stop custom consumer nếu lifecycle của nó
-        // chưa được Spring quản lý. Không sleep tùy ý tại đây.
-    }
-}
-```
-
-Boot hiện bật graceful shutdown mặc định cho Tomcat, Jetty, Reactor Netty và Undertow: khi context đóng, readiness chuyển sang `REFUSING_TRAFFIC`, request mới bị từ chối và request đang chạy có một grace period. Vì vậy không cần tự publish readiness trong `ContextClosedEvent`; callback đó còn có thể quá muộn hoặc lặp logic framework.
-
-`preStop` sleep xử lý khoảng đua giữa việc pod bị terminate và endpoint/load balancer ngừng route. Thời gian cần thiết phụ thuộc hạ tầng. `terminationGracePeriodSeconds` phải lớn hơn `preStop` + shutdown timeout + biên an toàn; nếu hết hạn, Kubernetes gửi `SIGKILL` và mọi cleanup dừng ngay. Trên Kubernetes cũ hơn 1.32 có thể dùng exec sleep nếu image thực sự có shell/binary; distroless image thường không có.
-
-### Khi dùng, lỗi thường gặp, trade-off và production note
-
-- Luôn dùng startup probe khi startup có thể dài/dao động; nó giữ liveness khỏi giết app trong lúc khởi động.
-- Không check dependency ngoài trong liveness. Readiness cũng chỉ include dependency nếu app thực sự không thể phục vụ khi dependency đó lỗi.
-- Timeout probe phải ngắn và handler không block. Probe “thông minh” quá mức thường kém tin cậy.
-- Grace period dài cứu request chậm nhưng kéo dài rollout và giữ tài nguyên; grace period ngắn rollout nhanh nhưng có thể cắt request.
-- Retry từ client vẫn cần thiết: graceful shutdown giảm chứ không loại bỏ mọi lỗi trong hệ phân tán.
-
-> **Ghi chú Boot 3.5/4.1:** Cả hai bật graceful shutdown mặc định. Những hướng dẫn cũ ghi `server.shutdown` mặc định là `immediate` không còn đúng với hai phiên bản này.
-
----
-
-## 7. Virtual Thread (Spring Boot 3.2+)
-
-**Virtual thread (luồng ảo)** là `Thread` nhẹ do JVM quản lý và multiplex lên một số platform/carrier thread. Khi virtual thread chờ I/O được JVM hỗ trợ, nó thường unmount để carrier chạy việc khác. Nó tăng khả năng phục vụ nhiều tác vụ chờ đồng thời, không làm CPU hoặc từng câu SQL chạy nhanh hơn.
-
-> 💡 **Giải thích dễ hiểu:** Platform thread giống mỗi cuộc gọi phải giữ riêng một tổng đài viên kể cả lúc khách đang chờ. Virtual thread cho phép tổng đài viên tạm phục vụ cuộc khác trong thời gian cuộc đầu đang chờ dữ liệu.
-
-### 7.1 What / How / Why: bật virtual thread
-
-```yaml
-# application.yml — yêu cầu Java 21+
-spring:
-  threads:
-    virtual:
-      enabled: true
-  main:
-    # Virtual thread là daemon; giữ JVM sống cả khi không còn non-daemon thread.
-    keep-alive: true
-```
-
-Khi không có executor tùy chỉnh, Boot auto-configure `AsyncTaskExecutor` và scheduler dùng virtual thread; các integration như `@Async`, Spring MVC async và WebSocket có thể dùng executor đó. Pool-size property của executor/scheduler không còn tác dụng khi virtual thread bật. Web server được hỗ trợ cũng dùng threading mode tương ứng; hãy xác nhận bằng thread dump/benchmark thay vì suy ra rằng mọi thư viện trong app đã tự chuyển đổi.
-
-### 7.2 Cách blocking I/O thay đổi
-
-```java
-// Code imperative vẫn giữ stack trace và mô hình thread-per-request dễ đọc.
-@GetMapping("/users/{id}")
-public UserResponse getUser(@PathVariable Long id) {
-    User user = userRepository.findById(id).orElseThrow(); // JDBC blocking I/O
-    return UserResponse.from(user);
-}
-```
-
-Một virtual thread chờ connection pool vẫn giữ request và memory liên quan. HikariCP 20 connection chỉ cho tối đa khoảng 20 query DB chạy đồng thời dù có 20.000 virtual thread; phần còn lại chờ pool. Vì vậy phải giữ timeout, rate limit, bulkhead và admission control.
-
-### 7.3 Components và giới hạn cần giữ
-
-- **I/O-bound (bị giới hạn bởi thời gian chờ I/O):** HTTP/JDBC/file call đồng thời cao thường hưởng lợi.
-- **CPU-bound (bị giới hạn bởi CPU):** virtual thread không tạo thêm core; dùng concurrency giới hạn quanh tác vụ CPU nặng.
-- DB pool, HTTP client pool, broker quota, file descriptor, heap và downstream capacity vẫn là giới hạn thật.
-- `ThreadLocal` vẫn hoạt động nhưng số virtual thread có thể rất lớn; tránh object nặng và bảo đảm clear context.
-- Đừng tự định nghĩa cả `taskExecutor` lẫn Tomcat customizer nếu property của Boot đã đáp ứng. Bean tùy chỉnh có thể vô hiệu auto-configuration, context propagation hoặc lifecycle management.
-
-### 7.4 Pinning theo phiên bản JDK
-
-```java
-// Java 21–23: I/O dài và thường xuyên khi giữ monitor có thể pin carrier.
-public synchronized void badMethod() {
-    jdbcTemplate.query(...);
-}
-
-// Chỉ thay lock sau khi JFR chứng minh đây là bottleneck trên JDK cũ.
-private final ReentrantLock lock = new ReentrantLock();
-
-public void goodMethod() {
-    lock.lock();
-    try {
-        jdbcTemplate.query(...);  // virtual thread can park, carrier is freed
-    } finally {
-        lock.unlock();
-    }
-}
-```
-
-Trên Java 21–23, dùng JFR event `jdk.VirtualThreadPinned` hoặc tạm dùng `-Djdk.tracePinnedThreads=short` để chẩn đoán. Từ Java 24, JEP 491 loại gần hết pinning do `synchronized`; flag trên không còn cần thiết/có hiệu lực. Native/foreign-function callback và một số JVM operation vẫn có thể pin, nên tiếp tục quan sát bằng JFR. Không máy móc đổi mọi `synchronized` sang `ReentrantLock`.
-
-> **Ghi chú Boot 3.5/4.1:** Cả hai yêu cầu tối thiểu Java 21 cho virtual thread và tài liệu hiện khuyến nghị Java 24+ để có trải nghiệm tốt hơn. Property chính vẫn là `spring.threads.virtual.enabled=true`.
-
-### 7.5 Virtual thread so với Reactive: so sánh và trade-off
-
-| | Virtual Threads | Reactive (WebFlux) |
-|--|----------------|-------------------|
-| Mô hình | Imperative, thread-per-task | Non-blocking pipeline |
-| Blocking library | Tự nhiên | Phải cô lập khỏi event loop |
-| Backpressure luồng dữ liệu | Không tự có | Là phần cốt lõi của Reactive Streams |
-| Debug/test | Stack trace/JUnit quen thuộc | Cần hiểu operator, scheduler, `StepVerifier` |
-| Phù hợp | Request/response I/O-bound, code JDBC hiện có | Streaming, composition async, end-to-end backpressure |
-| Hiệu năng | Phải benchmark | Phải benchmark |
-
-### Khi dùng và production note
-
-Thử virtual thread khi thread pool platform đang là bottleneck và workload chủ yếu chờ I/O. Không bật chỉ để giảm latency; virtual thread nhắm tới throughput/concurrency. Chạy load test có cùng DB pool/downstream limit, theo dõi carrier pinning, queue/wait time, RSS, CPU và timeout. Một hệ thống không có admission control có thể nhận nhiều việc hơn khả năng downstream rồi sụp theo kiểu load collapse.
-
----
-
-## 8. Tuning JVM và HikariCP
-
-**JVM tuning (tinh chỉnh máy ảo Java)** và **HikariCP (connection pool JDBC)** phải bắt đầu từ phép đo. JVM quản lý heap, JIT, GC và native memory; HikariCP giới hạn số kết nối DB chạy đồng thời. Tăng một giới hạn có thể chỉ đẩy nghẽn sang nơi khác.
-
-> 💡 **Giải thích dễ hiểu:** Heap là kho hàng, GC là đội dọn kho, còn connection pool là số quầy thu ngân nối tới database. Mở thêm vô hạn quầy không giúp nếu database chỉ xử lý được một lượng khách hữu hạn.
-
-### 8.1 What / How / Why: JVM trong container
+- CDS giảm khoảng 40% thời gian khởi động của ứng dụng này. Archive nặng 76 MB, và phải tạo lại mỗi khi đổi code hoặc đổi bản JDK.
+- Archive **chỉ có tác dụng với jar đã giải nén**, đúng như tài liệu Spring Boot ghi. Dùng với fat jar thì JVM không dùng được archive và chạy như không có nó.
+- Bản thân việc giải nén không nhanh hơn rõ rệt trong lab (1722 ms so với 1859 ms, cùng cỡ dao động giữa các lần đo); lợi ích chính của nó là mở đường cho CDS và tách layer.
 
 ```bash
-# Baseline minh họa; JVM tự đọc biến này cả với JSON ENTRYPOINT.
-JAVA_TOOL_OPTIONS="
-  -XX:MaxRAMPercentage=60.0
-  -XX:+ExitOnOutOfMemoryError
-  -XX:+HeapDumpOnOutOfMemoryError
-  -XX:HeapDumpPath=/dumps/heapdump.hprof
-  -Xlog:gc*,safepoint:stdout:time,level,tags
-"
+java -Djarmode=tools -jar app.jar extract --destination application
+cd application
+java -XX:ArchiveClassesAtExit=app.jsa -Dspring.context.exit=onRefresh -jar app.jar     # lần chạy huấn luyện, lúc build ảnh
+java -XX:SharedArchiveFile=app.jsa -jar app.jar                                         # production
 ```
 
-Trên JDK hiện đại, container awareness đã bật mặc định. `MaxRAMPercentage=60` cũng không phải đáp án chung: phần RAM còn lại phải đủ cho metaspace, code cache, direct buffer, native library, thread stack và sidecar. Heap dump có thể chứa secret/PII, rất lớn và làm đầy disk; mount volume có quyền đúng, mã hóa và kiểm soát retention.
+**AOT cache** (JEP 483, Java 24 trở lên) là bản kế nhiệm của CDS: ngoài class đã nạp còn lưu class đã liên kết sẵn. Spring Boot 4.2 hỗ trợ nó cho Java 25 trở lên (`-XX:AOTCacheOutput=app.aot` khi huấn luyện, `-XX:AOTCache=app.aot` khi chạy). Lab ghim Java 21 nên chưa đo AOT cache.
 
-Chỉ chọn G1/ZGC/Shenandoah sau benchmark. `MaxGCPauseMillis` là mục tiêu mềm, không phải cam kết pause tối đa. Tránh ép `G1HeapRegionSize`, GC thread count hoặc DNS/entropy flag cũ khi chưa có bằng chứng. `-XX:TieredStopAtLevel=1` giảm startup nhưng hy sinh peak performance, nên chỉ dùng cho profile ưu tiên startup đã được đo.
+<span id="4-graalvm-native-image"></span>
+<span id="41-what-how-why-components"></span>
+<span id="42-build-setup"></span>
+<span id="43-reflection-hints"></span>
+<span id="44-kiem-thu-native-image"></span>
+<span id="45-native-so-voi-jvm-so-sanh-va-trade-off"></span>
+<span id="khi-dung-va-production-note"></span>
 
-### 8.2 Components: tuning HikariCP
+**Native image** (GraalVM) biên dịch trước cả ứng dụng thành file chạy được, không cần JVM. Lab J39 của topic Java: chương trình nhỏ khởi động trong 1–5 ms so với 41–46 ms trên JVM, RAM đỉnh khoảng 9 MB so với 41 MB. Đổi lại, build tốn hàng chục giây và hơn 1 GB RAM, không có JIT nên thông lượng khi chạy lâu có thể thấp hơn, và mọi reflection phải khai báo trước. Spring Boot làm phần lớn việc khai báo qua bước xử lý AOT. Khi nào chọn cái nào:
 
-```yaml
-spring:
-  datasource:
-    hikari:
-      # Điểm bắt đầu, đưa ra biến môi trường để tune theo từng deployment.
-      maximum-pool-size: ${DB_POOL_SIZE:10}
+| Nhu cầu | Lựa chọn |
+|---|---|
+| Service chạy lâu, ưu tiên thông lượng | JVM, thêm CDS hoặc AOT cache nếu cần khởi động nhanh hơn |
+| Scale từ 0 (serverless), khởi động phải tính bằng mili giây | Native image |
+| Chưa chắc | Bắt đầu với CDS: không đổi code, không đổi cách chạy |
 
-      # Fail đủ sớm để còn ngân sách trả response/retry có kiểm soát.
-      connection-timeout: 2000      # millisecond = 2 giây
-      validation-timeout: 1000      # millisecond = 1 giây
+Chi tiết và bẫy "native nhưng vẫn cần JVM" (fallback image) nằm ở bài [GraalVM native image](../java/modern/graalvm_native.md#4-cai-bay-ban-build-native-nhung-van-can-jvm).
 
-      # Phải ngắn hơn timeout của DB/proxy/network; giữ keepalive < max-lifetime.
-      max-lifetime: 1500000         # 25 phút
-      keepalive-time: 120000        # 2 phút
+## 9. JVM, thread và pool trong production
 
-      pool-name: HikariCP-Primary
-```
+<span id="8-tuning-jvm-va-hikaricp"></span>
+<span id="81-what-how-why-jvm-trong-container"></span>
+<span id="82-components-tuning-hikaricp"></span>
+<span id="83-metric-hikaricp-trong-prometheus"></span>
+<span id="85-khi-dung-so-sanh-va-trade-off"></span>
+<span id="7-virtual-thread-spring-boot-32"></span>
+<span id="71-what-how-why-bat-virtual-thread"></span>
+<span id="72-cach-blocking-io-thay-oi"></span>
+<span id="73-components-va-gioi-han-can-giu"></span>
+<span id="74-pinning-theo-phien-ban-jdk"></span>
+<span id="75-virtual-thread-so-voi-reactive-so-sanh-va-trade-off"></span>
+<span id="khi-dung-va-production-note_2"></span>
 
-Không có công thức `(core × 2) + spindle` đúng cho mọi hệ thống và “10–20 connection” không phải định luật. Ràng buộc quan trọng là:
+Các con số quyết định ứng dụng chịu tải được bao nhiêu đã có số đo ở các bài khác. Bảng này gom lại để kiểm trước khi lên production:
 
-```text
-replica_count × maximum_pool_size
-  + migration/admin/background connections
-  ≤ connection budget mà database/proxy chịu được
-```
+| Thứ cần kiểm | Mặc định | Số đo và bài liên quan |
+|---|---|---|
+| Thread Tomcat | 200 thread, hàng đợi kết nối 100 | Lab B9, [Spring Boot Web](springboot_web.md) |
+| Virtual thread (`spring.threads.virtual.enabled`) | Tắt | Bật thì `server.tomcat.threads.max` bị bỏ qua, chỗ nghẽn dời sang pool database (lab B9) |
+| Pool kết nối HikariCP | 10 kết nối, chờ tối đa 30 giây | Lab B11, [Spring Boot Data](springboot_data.md) |
+| Virtual thread bị ghim trong `synchronized` (JDK 21) | | Lab J5, [Virtual threads](../java/modern/virtual_threads.md) |
+| GC và heap trong container | Serial GC khi 1 CPU, heap 25% RAM | Lab J0, [GC](../java/jvm/gc.md) |
 
-Sau đó tune theo concurrent DB work, query latency, transaction length và acquire timeout. Bỏ `minimum-idle` làm Hikari mặc định giữ fixed-size pool bằng `maximum-pool-size`, phù hợp khi cần phản ứng ổn định với spike nhưng giữ nhiều connection idle hơn. Nếu đặt `minimum-idle < maximum-pool-size`, `idle-timeout` mới có ý nghĩa rõ và pool co giãn nhưng spike có thể phải chờ tạo connection.
+Hai nguyên tắc: đặt `-XX:MaxRAMPercentage` (thường 70–75%) thay vì để heap 25%, chừa phần còn lại cho metaspace, thread stack và bộ đệm ngoài heap; và theo dõi `hikaricp_connections_pending`, vì pool cạn là nguyên nhân hay gặp nhất của độ trễ tăng vọt dưới tải.
 
-Driver JDBC4 hiện đại dùng `Connection.isValid()`; chỉ cấu hình `connection-test-query` nếu driver thực sự không hỗ trợ. Leak detection có overhead và false positive với transaction dài, nên bật tạm để chẩn đoán dev/staging hoặc incident thay vì checkbox production mặc định.
+## 10. Vì sao thiết kế như vậy
 
-### 8.3 Metric HikariCP trong Prometheus
+<span id="summary-spring-boot-production-stack"></span>
 
-```promql
-# Key metrics to monitor
-hikaricp_connections_active           # Currently in use
-hikaricp_connections_idle             # Available
-hikaricp_connections_pending          # Waiting for connection
-hikaricp_connections_acquire_seconds  # Time to acquire connection
-hikaricp_connections_creation_seconds # Time to create new connection
-hikaricp_connections_usage_seconds    # Time connection is held
+| Quyết định | Lý do của người thiết kế | Cái giá bạn trả |
+|---|---|---|
+| Chỉ mở `health` | Endpoint khác lộ cấu hình, heap, thread | Phải chủ động mở `prometheus`, `info` |
+| Che mọi giá trị của `env` | Không đoán được khóa nào là bí mật | Gỡ lỗi cấu hình khó hơn |
+| Liveness/readiness không chứa kiểm tra ngoài | Lỗi bên ngoài không chữa được bằng khởi động lại | Phải tự quyết thêm kiểm tra nào vào readiness |
+| Tag HTTP theo mẫu URL | Giữ số chuỗi nhỏ | Muốn theo dõi một ID cụ thể phải dùng log hoặc trace |
+| Không xuất histogram mặc định | Mỗi histogram nhân số chuỗi lên hàng chục lần | Không tính được percentile gộp nếu không bật |
+| Graceful shutdown mặc định, giới hạn 30 giây | Deploy không cắt request đang chạy | Tắt ứng dụng chậm hơn; phải chỉnh `terminationGracePeriodSeconds` |
+| CDS cần jar giải nén và lần chạy huấn luyện | Archive gắn với đúng đường dẫn class đã ghi | Thêm bước trong pipeline build; archive 76 MB |
 
-# Alert minh họa: pending kéo dài trong lúc active chạm max
-- alert: HikariPoolSaturated
-  expr: |
-    max by (instance, pool) (hikaricp_connections_pending) > 0
-    and on (instance, pool)
-    max by (instance, pool) (hikaricp_connections_active)
-      >= max by (instance, pool) (hikaricp_connections_max)
-  for: 2m
-  annotations:
-    summary: "HikariCP pool saturated — requests are waiting"
-```
+## 11. Bảng chẩn đoán
 
-Một pending connection thoáng qua chưa chắc là sự cố. Kết hợp pending kéo dài, active/max, acquire latency, timeout/error rate và DB utilization. Tên/suffix metric có thể khác theo Micrometer registry version; xác minh trực tiếp trên endpoint Prometheus của artifact đang deploy.
+<span id="86-production-checklist-ghi-chu-van-hanh"></span>
+<span id="security"></span>
 
-### 8.4 CDS và AOT Cache trên JVM
+| Triệu chứng | Nguyên nhân hay gặp | Kiểm tra |
+|---|---|---|
+| Database (hay dịch vụ ngoài) chập chờn, mọi pod cùng bị khởi động lại | Liveness probe trỏ vào `/actuator/health` tổng | Đổi sang `/actuator/health/liveness` |
+| Pod bị khởi động lại liên tục khi mới deploy | Khởi động lâu hơn khoảng chờ của liveness | Thêm `startupProbe`, hoặc rút ngắn thời gian khởi động (CDS) |
+| Prometheus chậm, tốn bộ nhớ, scrape hết thời gian chờ | Tag có quá nhiều giá trị (ID, email) | Đếm chuỗi theo tên metric; bỏ tag theo ID |
+| Không vẽ được p95 cho cả service | Chưa bật histogram | `percentiles-histogram` cho metric cần percentile |
+| Log lỗi có trace ID nhưng không tìm thấy trace | Chỉ 10% được lấy mẫu | Tăng `sampling.probability` hoặc lấy mẫu theo lỗi ở collector |
+| Mỗi lần deploy có vài lỗi 502/connection refused | Pod đóng cổng trước khi load balancer gỡ nó | Thêm `preStop`; kiểm `terminationGracePeriodSeconds` |
+| Deploy chậm thêm đúng 30 giây | Request hoặc job dài giữ pha shutdown | Request nào dài; job có tôn trọng interrupt không |
+| Thêm CDS mà khởi động không nhanh hơn | Chạy fat jar thay vì jar giải nén, hoặc archive cũ | Log có `Unable to use shared archive` không |
+| OOMKilled dù heap chưa đầy | Bộ nhớ ngoài heap (thread, metaspace) vượt giới hạn container | `MaxRAMPercentage`, số thread |
+
+**Checklist trước khi lên production:** liveness và readiness trỏ vào đúng nhóm; actuator ở cổng riêng hoặc sau Security, chỉ mở endpoint cần thiết; metric không có tag theo ID; histogram cho metric cần percentile; cảnh báo cho tỉ lệ lỗi, p95, pool kết nối; `preStop` và `terminationGracePeriodSeconds` đủ dài; ảnh container tách layer, chạy bằng user không phải root; cân nhắc CDS nếu thời gian khởi động quan trọng.
+
+## 12. Tự kiểm tra kiểu Feynman
+
+1. Giải thích cho người mới vì sao liveness probe không nên kiểm tra database.
+2. Endpoint `/orders/{id}` được gọi với một triệu mã đơn khác nhau. Prometheus có bao nhiêu chuỗi `http_server_requests_seconds_count` cho nó, và vì sao?
+3. Vì sao không thể tính p95 của cả hệ thống từ p95 của từng instance, và cần bật gì để tính được?
+4. Ứng dụng đã bật graceful shutdown mà mỗi lần deploy vẫn có vài request lỗi kết nối. Giải thích dòng thời gian và cách sửa.
+5. Vì sao archive CDS không giúp gì khi chạy `java -jar app.jar`?
+6. **Dự đoán (chưa chạy trong lab):** lab B19, nhưng request đang chạy mất 40 giây với cấu hình mặc định. `close()` mất bao lâu, và request kết thúc ra sao?
+7. **Phát biểu sai:** "`/actuator/env` chỉ che những thuộc tính có tên chứa password hay secret." Sửa lại cho đúng với Spring Boot 4.2.
+8. **Đổi một dữ kiện (chưa chạy trong lab):** lab B18, ca kiểm tra thanh toán báo DOWN, nhưng Kubernetes dùng `/actuator/health` cho cả liveness lẫn readiness. Chuyện gì xảy ra với 6 pod của service?
+
+**Sai câu nào thì đọc lại:** câu 1, 8 → mục 3; câu 2 → mục 4.1, 4.2; câu 3 → mục 4.3; câu 4, 6 → mục 6; câu 5 → mục 8; câu 7 → mục 2.
+
+??? note "Đáp án"
+    1. Liveness trả "không" thì Kubernetes giết và khởi động lại container. Database sập không chữa được bằng khởi động lại ứng dụng; nếu liveness kiểm database thì mọi pod cùng bị khởi động lại, thêm tải khởi động vào đúng lúc hệ thống đang yếu. Lab B18: kiểm tra phụ thuộc báo DOWN làm `/actuator/health` thành 503, còn nhóm liveness mặc định vẫn 200. (Đã đo phần Spring Boot; phản ứng của Kubernetes theo tài liệu probe.)
+    2. Một chuỗi (cho mỗi tổ hợp method, status, outcome). Spring Boot gắn tag `uri` theo mẫu `/orders/{id}`, không theo URL thật. Lab B18: 50 mã đơn, 1 chuỗi. (Đã đo.)
+    3. Percentile không cộng hay lấy trung bình được: p95 của hai instance không nói gì về p95 của toàn bộ request. Cần histogram (các bucket đếm request theo khoảng thời gian) để cộng bucket của mọi instance rồi mới tính percentile. Lab B18: mặc định 0 dòng bucket; bật `percentiles-histogram` thì 69 dòng. (Đã đo phần bucket; phần trung bình p95 sai có số đo ở bài Observability của Java.)
+    4. Lúc pod bị xóa, `SIGTERM` tới ứng dụng song song với việc gỡ pod khỏi endpoint của Service. Ứng dụng ngừng nhận kết nối ngay, trong khi load balancer chưa cập nhật nên vẫn gửi request tới và nhận lỗi kết nối. Lab B19: request mới trong lúc tắt bị từ chối ngay (`ConnectException`). Sửa bằng `preStop` chờ vài giây, và `terminationGracePeriodSeconds` đủ dài. (Phần ứng dụng đã đo; phần Kubernetes suy luận từ tài liệu Pod lifecycle.)
+    5. Archive ghi lại class theo đúng đường dẫn classpath lúc huấn luyện (jar đã giải nén cùng thư mục `lib/`). Fat jar nạp thư viện từ jar lồng bên trong qua class loader riêng, không khớp với archive. Lab B20: JVM báo `Unable to use shared archive`, chỉ 1 282 class từ archive, khởi động 1 972 ms; với jar giải nén là 12 234 class và 1 022 ms. (Đã đo.)
+    6. Suy luận, chưa đo: `close()` mất khoảng 30 giây (giới hạn mặc định của pha shutdown), rồi server bị đóng hẳn và request bị cắt. Lab B19 đo đúng hành vi này với giới hạn 1 giây: `close()` 1008 ms, request bị cắt.
+    7. Từ Spring Boot 3, `show-values` mặc định là `never`: **mọi** giá trị bị thay bằng `******`. Lab B18: cả `app.db-password` lẫn `app.region=hanoi` đều bị che. (Đã đo.)
+    8. Suy luận, chưa đo: cả 6 pod trả 503. Readiness thất bại nên cả 6 bị gỡ khỏi load balancer, người dùng không vào được service nào; liveness thất bại nên Kubernetes khởi động lại cả 6, liên tục, cho tới khi dịch vụ thanh toán phục hồi. Lab B18 cho thấy `/actuator/health` thành 503 khi một kiểm tra phụ thuộc báo DOWN.
+
+**Sau khi đối chiếu:** nếu sai câu 1, 4 hoặc 8, hãy vẽ dòng thời gian của một lần deploy và một lần dịch vụ ngoài sập: Kubernetes hỏi gì, ứng dụng trả lời gì, và Kubernetes làm gì với câu trả lời đó.
+
+## 13. Thử trên máy
 
 ```bash
-# 0. Extract layout ổn định, thân thiện với CDS/AOT cache
-java -Djarmode=tools -jar app.jar extract --destination app
-
-# 1. Java 21–23: tạo CDS archive bằng training startup
-java -Dspring.context.exit=onRefresh \
-     -XX:ArchiveClassesAtExit=app.jsa \
-     -jar app/app.jar
-
-# 2. Chạy đúng artifact/classpath đã dùng để train
-java -XX:SharedArchiveFile=app.jsa \
-     -jar app/app.jar
-
-# Java 25+: ưu tiên AOT cache của JVM
-java -XX:AOTCacheOutput=app.aot \
-     -Dspring.context.exit=onRefresh \
-     -jar app/app.jar
-java -XX:AOTCache=app.aot -jar app/app.jar
+python docs/springboot/labs/run_lab.py --run --output artifacts/runs/t12-lab-<ngày>-r1 --only B18,B19,B20
 ```
 
-**CDS (Class Data Sharing – chia sẻ metadata/lớp đã xử lý)** và AOT cache của JVM có thể giảm startup/warm-up nhưng không phải Spring native image. Archive/cache phải được tạo lại khi JDK, dependency, classpath hoặc artifact đổi. Lệnh `spring-boot:process-aot` sinh Spring AOT assets; nó không tự tạo CDS archive như một số ví dụ cũ mô tả.
+Kết quả chính (r8): chỉ `health` được mở, probe có sẵn ngoài Kubernetes; kiểm tra phụ thuộc báo DOWN làm health tổng thành 503 nhưng liveness và readiness vẫn 200; `env` che cả giá trị thường; 50 mã đơn thành 1 chuỗi metric, 1 000 mã đơn làm tag thành 1 000 chuỗi; không có bucket histogram nếu không bật; graceful shutdown chờ request 2 giây chạy xong, `immediate` cắt ngay; layer `application` chỉ 136 KB trong jar 57,7 MB; CDS đưa khởi động từ 1 722 ms xuống 1 022 ms với jar giải nén và không có tác dụng với fat jar. Thử thêm: câu 6 và 8 ở mục 12.
 
-Đo startup/RSS trước và sau. Từ Java 25, tài liệu Spring Boot khuyên ưu tiên AOT cache thay cho CDS; với Boot 3.5 trên Java 21, CDS vẫn là lựa chọn hợp lý.
+!!! note "Boot 2.7 / 3.x khác gì"
+    - **Boot 2.7:** probe liveness/readiness chỉ tự bật khi phát hiện chạy trên Kubernetes (hoặc đặt `management.endpoint.health.probes.enabled=true`); graceful shutdown phải bật bằng `server.shutdown=graceful` (mặc định là `immediate`); `/actuator/env` che theo tên khóa (chứa `password`, `secret`, `key`...); tracing dùng Spring Cloud Sleuth.
+    - **Boot 3.0–3.5:** Micrometer Tracing thay Sleuth; `/actuator/env` che mọi giá trị (`show-values` mặc định `never`) từ 3.0; hỗ trợ CDS qua `-Djarmode=tools` từ 3.3; từ 3.4 graceful shutdown bật mặc định.
+    - **Boot 4:** module actuator tách nhỏ (`spring-boot-health`, `spring-boot-micrometer-metrics`...), `HealthIndicator` chuyển sang package `org.springframework.boot.health.contributor`; các nhóm probe liveness/readiness được bật tự động ở mọi nơi (lab B18 đo ngoài Kubernetes); AOT cache cho Java 25 trở lên.
 
-### 8.5 Khi dùng, so sánh và trade-off
+## Học tiếp
 
-| Quyết định | Tăng | Có thể làm xấu |
-|---|---|---|
-| Heap lớn hơn | Headroom, ít allocation pressure | RSS, thời gian một số GC cycle, pod density |
-| Pool DB lớn hơn | Concurrent query nếu DB còn capacity | DB contention, memory, connection budget |
-| Acquire timeout dài | Cơ hội chờ qua spike | Tail latency và request pile-up |
-| Low-pause GC | Predictability pause | CPU/throughput tùy workload |
-| CDS/AOT cache | Startup/warm-up | Build complexity, cache invalidation |
+<span id="ghi-chu-phien-ban-va-nguon-kiem-chung"></span>
 
-### 8.6 Production checklist / Ghi chú vận hành
-
-#### Observability
-
-- [ ] Chỉ expose Actuator endpoint cần thiết; endpoint nhạy cảm nằm sau mạng/quyền quản trị.
-- [ ] Liveness chỉ phản ánh lỗi nội bộ; readiness include dependency có timeout và chủ đích.
-- [ ] Business metric có tên/đơn vị rõ và tag cardinality hữu hạn.
-- [ ] Structured log có correlation ID nhưng không log secret/PII.
-- [ ] Trace export qua collector, sampling và retention theo chi phí/SLO.
-- [ ] Dashboard theo RED (Rate, Errors, Duration) và saturation của dependency.
-- [ ] Alert dựa trên SLO/error budget, đã test route và runbook.
-
-#### Reliability
-
-- [ ] Startup/liveness/readiness probe đã thử cả startup chậm và dependency outage.
-- [ ] Graceful shutdown, `preStop` và termination grace có tổng ngân sách thời gian nhất quán.
-- [ ] Mọi network call có timeout; retry chỉ cho lỗi transient/idempotent với backoff + jitter.
-- [ ] Circuit breaker, bulkhead và rate limit đặt theo failure mode thực tế.
-- [ ] Tổng connection pool của mọi replica không vượt budget DB.
-- [ ] Side effect cần độ bền dùng queue/outbox; `@Async` một mình không bảo đảm giao việc.
-
-#### Security
-
-- [ ] Secret đến từ secret manager/Kubernetes Secret, không nằm trong image hoặc Git.
-- [ ] TLS, authentication/authorization và security header được kiểm thử.
-- [ ] Input validation và query parameter hóa; dependency/image được quét CVE.
-- [ ] Health detail, heap dump, trace attribute và log có data classification/retention.
-
-#### Performance
-
-- [ ] Index dựa trên query plan và workload, không tạo “cho mọi `WHERE`”.
-- [ ] N+1, pagination và payload size được kiểm tra trên data volume thật.
-- [ ] Cache có mục tiêu hit rate, TTL, invalidation và consistency rõ ràng.
-- [ ] Virtual thread/reactive, GC, heap và HikariCP được load test cùng downstream limit.
-- [ ] Có regression budget cho p50/p95/p99, throughput, CPU và RSS.
-
-#### Deployment
-
-- [ ] Image theo layer hoặc buildpack, non-root, pin base image và có SBOM.
-- [ ] Resource request/limit dựa trên đo đạc và còn headroom.
-- [ ] HPA dùng metric phản ánh saturation; thử scale-up/down và cold start.
-- [ ] Migration Flyway/Liquibase an toàn khi nhiều replica khởi động.
-- [ ] Rollout/rollback đã thử; schema và message tương thích ít nhất một phiên bản trước.
-
-Checklist là câu hỏi xác minh, không phải yêu cầu bật mọi tính năng. Ví dụ cache, native image, virtual thread, leak detection và HPA đều có trường hợp không cần.
-
----
-
-## Summary: Spring Boot Production Stack
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                         K8s Pod                                  │
-│  ┌──────────────────────────────────────────────────────────┐   │
-│  │          Spring Boot App (platform/virtual threads)      │   │
-│  │                                                          │   │
-│  │  HTTP/REST ──→ Controller ──→ Service ──→ Repository     │   │
-│  │                  ↓              ↓            ↓           │   │
-│  │             Validation      @Cacheable    HikariCP       │   │
-│  │                  ↓              ↓            ↓           │   │
-│  │          GlobalExHandler      Redis       PostgreSQL     │   │
-│  │                                                          │   │
-│  │  Micrometer ──→ /actuator/prometheus ──→ Prometheus     │   │
-│  │  OTEL Traces ──→ OTLP Collector ──→ Jaeger/Tempo         │   │
-│  │  Structured Logs ──→ Loki/ELK                            │   │
-│  │  /livez ──→ K8s liveness | /readyz ──→ readiness        │   │
-│  └──────────────────────────────────────────────────────────┘   │
-│                                                                 │
-│  Resource/pool/sampling/timeout đều lấy từ SLO + load test      │
-└─────────────────────────────────────────────────────────────────┘
-```
-
-## Ghi chú phiên bản và nguồn kiểm chứng
-
-| Chủ đề | Boot 3.5.x | Boot 4.1.x |
-|---|---|---|
-| OTLP trace property | `management.otlp.tracing.*` | `management.opentelemetry.tracing.export.otlp.*` |
-| Context qua task | `ContextPropagatingTaskDecorator` | Có thêm `spring.task.execution.propagate-context` |
-| Layer extraction | `jarmode=tools` | `jarmode=tools` |
-| Graceful shutdown | Bật mặc định | Bật mặc định |
-| Virtual thread | Java 21+, khuyên Java 24+ | Java 21+, khuyên Java 24+ |
-| JVM startup cache | CDS phù hợp Java 21 | Java 25+ ưu tiên AOT cache |
-
-Tài liệu chính thức nên đối chiếu khi nâng phiên bản:
-
-- [Spring Boot 3.5 – Observability](https://docs.spring.io/spring-boot/3.5/reference/actuator/observability.html)
-- [Spring Boot 4.1 – Observability](https://docs.spring.io/spring-boot/reference/actuator/observability.html)
-- [Spring Boot – Kubernetes Probes](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.kubernetes-probes)
-- [Spring Boot – Native Image Testing](https://docs.spring.io/spring-boot/how-to/native-image/testing-native-applications.html)
-- [Spring Boot – Dockerfiles và layer](https://docs.spring.io/spring-boot/reference/packaging/container-images/dockerfiles.html)
-- [Spring Boot – Virtual Thread](https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.virtual-threads)
-- [OpenJDK JEP 491 – Synchronize Virtual Threads without Pinning](https://openjdk.org/jeps/491)
-
-> **Cập nhật lần cuối:** 2026-07-27.
+- [Observability trong Java](../java/core/observability.md): Micrometer, percentile, trace và lấy mẫu, có số đo.
+- [Spring Cloud](spring_cloud.md): cấu hình tập trung, gọi service khác, load balancing phía client.
+- [GraalVM native image](../java/modern/graalvm_native.md): native image và bẫy fallback.

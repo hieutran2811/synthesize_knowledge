@@ -30,8 +30,8 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(lab.sections("noise\n@@B1\na\nb\n@@B2\nc\n"), {"B1": "a\nb\n", "B2": "c\n"})
 
     def test_every_experiment_is_registered_and_documented(self):
-        self.assertEqual(list(lab.EXPERIMENTS), [f"B{i}" for i in range(1, 18)])
-        scripts = lab.build_script() + lab.web_script() + lab.async_script() + lab.test_script()
+        self.assertEqual(list(lab.EXPERIMENTS), [f"B{i}" for i in range(1, 22)])
+        scripts = lab.build_script() + lab.web_script() + lab.async_script() + lab.test_script() + lab.prod_script() + lab.cloud_script()
         for k in lab.EXPERIMENTS:
             self.assertRegex(lab.__doc__, rf"\n  {k}\s+\S")
             self.assertIn(f"echo @@{k};", scripts)
@@ -43,6 +43,13 @@ class ParserTests(unittest.TestCase):
         tests = sorted(f.stem for f in (labs / "testapp" / "src" / "test" / "java" / "app").glob("*Test.java"))
         self.assertEqual(len(tests), 15)
         self.assertIn("E2SqlServerCaseTest", tests)
+
+    def test_prodapp_and_cloudapp_programs_exist(self):
+        labs = ROOT / "docs" / "springboot" / "labs"
+        for p in ["prodapp/src/main/java/lab/b18/ActuatorLab", "prodapp/src/main/java/lab/b19/GracefulLab",
+                  "prodapp/src/main/java/lab/b20/StartApp", "cloudapp/src/main/java/lab/b21/CloudLab"]:
+            self.assertTrue((labs / f"{p}.java").is_file(), p)
+        self.assertIn("<spring-cloud.version>2026.0.1</spring-cloud.version>", (labs / "cloudapp" / "pom.xml").read_text(encoding="utf-8"))
 
     def test_only_testapp_mounts_the_docker_socket(self):
         self.assertEqual(set(lab.EXTRA_ARGS), {"testapp"})
@@ -209,3 +216,46 @@ class ReplayAsyncAndTestTests(unittest.TestCase):
         for run in ("t12-lab-2026-12-29-r6", "t12-lab-2026-12-29-r7"):
             text = (RUNS / run / "result.json").read_text(encoding="utf-8")
             self.assertIsNone(re.search(r"[A-Za-z]:[/\\]+Users[/\\]", text), run)
+
+
+class ReplayProductionTests(unittest.TestCase):
+    """B18-B21 on r8."""
+    RUN = "t12-lab-2026-12-29-r8"
+
+    def test_all_checks_pass_on_r8(self):
+        r = raw(self.RUN)
+        for k in ("B18", "B19", "B20", "B21"):
+            checks = getattr(lab, f"{k.lower()}_checks")(r[k])[1]
+            self.assertTrue(checks and all(checks.values()), (k, [c for c, ok in checks.items() if not ok]))
+
+    def test_b18_detects_liveness_following_a_failing_check(self):
+        r = raw(self.RUN)["B18"].replace("case=payment_down health=503:DOWN liveness=200:UP", "case=payment_down health=503:DOWN liveness=503:DOWN")
+        self.assertFalse(lab.b18_checks(r)[1]["liveness_and_readiness_ignore_other_checks"])
+
+    def test_b18_detects_plain_env_value_shown(self):
+        r = raw(self.RUN)["B18"].replace("plain_value_visible=false", "plain_value_visible=true")
+        self.assertFalse(lab.b18_checks(r)[1]["env_masks_every_value"])
+
+    def test_b19_detects_inflight_request_cut_by_default(self):
+        r = raw(self.RUN)["B19"].replace("mode=graceful_default inflight_request=200:done", "mode=graceful_default inflight_request=IOException(x)")
+        self.assertFalse(lab.b19_checks(r)[1]["graceful_completes_inflight_request"])
+
+    def test_b20_detects_cds_without_effect(self):
+        r = raw(self.RUN)["B20"]
+        r = re.sub(r"(mode=extracted_cds run=\d) wall_ms=\d+", r"\1 wall_ms=1800", r)
+        self.assertFalse(lab.b20_checks(r)[1]["cds_starts_faster_than_extracted"])
+
+    def test_b20_median_ignores_one_outlier(self):
+        self.assertEqual(lab.median([1000, 1010, 5400, 990, 1005]), 1005)
+
+    def test_b21_detects_record_properties_refreshed(self):
+        r = raw(self.RUN)["B21"].replace("properties_javabean=bonjour properties_record=hello", "properties_javabean=bonjour properties_record=bonjour")
+        self.assertFalse(lab.b21_checks(r)[1]["record_properties_stay_stale"])
+
+    def test_b21_detects_dead_instance_skipped(self):
+        r = raw(self.RUN)["B21"].replace("instance_B_stopped_6_calls=A:3,error_ClosedChannelException:3", "instance_B_stopped_6_calls=A:6")
+        self.assertFalse(lab.b21_checks(r)[1]["stopped_instance_still_gets_traffic"])
+
+    def test_r8_has_no_local_paths(self):
+        text = (RUNS / self.RUN / "result.json").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"[A-Za-z]:[/\\]+Users[/\\]", text))

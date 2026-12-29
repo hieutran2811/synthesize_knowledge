@@ -1,0 +1,102 @@
+{
+ "batch": "T12 S4",
+ "date": "2026-12-29",
+ "run": "artifacts/runs/t12-lab-2026-12-29-r8 (B18-B21)",
+ "versions": "Spring Boot 4.2.1, Spring Framework 7.1.1, Micrometer 1.18.1, Tomcat 11.0.30, Spring Cloud 2026.0.1 (Commons/Context/LoadBalancer 5.1.1), Temurin 21.0.12.1",
+ "claims": [
+  {
+   "doc": "springboot_production.md",
+   "claim": "only health is exposed over HTTP by default; /actuator links health, health-path, self; env/metrics/prometheus 404",
+   "evidence": "B18 defaults; Boot endpoints docs"
+  },
+  {
+   "doc": "springboot_production.md",
+   "claim": "liveness/readiness groups are enabled outside Kubernetes in Boot 4 (Boot 3.5: only on Kubernetes)",
+   "evidence": "B18 defaults liveness=200; Boot 4.2/4.0 vs 3.5 endpoints docs"
+  },
+  {
+   "doc": "springboot_production.md",
+   "claim": "a failing custom HealthIndicator makes /actuator/health 503 DOWN while liveness and readiness stay 200 UP; adding it to the readiness group makes readiness 503",
+   "evidence": "B18 payment_down, readiness_includes_payment"
+  },
+  {
+   "doc": "springboot_production.md",
+   "claim": "/actuator/env masks every value, not only secret-looking keys (show-values never since Boot 3.0)",
+   "evidence": "B18 env; EnvironmentEndpointProperties v3.0.0 vs v2.7.18 source"
+  },
+  {
+   "doc": "springboot_production.md",
+   "claim": "http.server.requests uses the URI template (50 ids -> 1 series); an id tag creates one series per id (1000)",
+   "evidence": "B18 metrics"
+  },
+  {
+   "doc": "springboot_production.md",
+   "claim": "no histogram buckets by default; percentiles-histogram adds 69 bucket lines for one URI",
+   "evidence": "B18 metrics histogram=true"
+  },
+  {
+   "doc": "springboot_production.md",
+   "claim": "tracing samples 10% by default",
+   "evidence": "Boot tracing docs; Java lab J44"
+  },
+  {
+   "doc": "springboot_production.md",
+   "claim": "graceful shutdown (default since 3.4) finishes a 2 s in-flight request (close 1814 ms); immediate cuts it (24 ms); a 1 s phase cuts it; new requests refused; readiness REFUSING_TRAFFIC at close start",
+   "evidence": "B19; Boot graceful shutdown docs"
+  },
+  {
+   "doc": "springboot_production.md",
+   "claim": "executable jar 57.7 MB in four layers; application layer 136 KB vs dependencies 56 292 KB",
+   "evidence": "B20 layers"
+  },
+  {
+   "doc": "springboot_production.md",
+   "claim": "CDS on the extracted jar: median 1022 ms vs 1722 ms, 12 234/12 770 classes from the archive (76 MB); fat jar cannot use the archive",
+   "evidence": "B20 startup, classes; Boot AOT cache/CDS docs"
+  },
+  {
+   "doc": "springboot_production.md",
+   "claim": "AOT cache supported by Boot for Java 25+ (not measured, Java 21 pinned)",
+   "evidence": "Boot AOT cache docs; JEP 483"
+  },
+  {
+   "doc": "spring_cloud.md",
+   "claim": "Boot 4.2.x pairs with Spring Cloud 2026.0.x; 4.0-4.1 with 2025.1.x; startup fails on a mismatch",
+   "evidence": "start.spring.io bom-ranges; spring.io Spring Cloud page; Commons compatibility verifier docs"
+  },
+  {
+   "doc": "spring_cloud.md",
+   "claim": "after /actuator/refresh: Environment, @RefreshScope and JavaBean @ConfigurationProperties see the new value; @Value singleton and record @ConfigurationProperties keep the old one; refresh returns the changed keys",
+   "evidence": "B21 refresh; ConfigurationPropertiesRebinder 5.1.1 (destroyBean/initializeBean on the same instance)"
+  },
+  {
+   "doc": "spring_cloud.md",
+   "claim": "RoundRobinLoadBalancer splits 3/3; a stopped instance still receives 3 of 6 calls (static instance list)",
+   "evidence": "B21 lb"
+  },
+  {
+   "doc": "spring_cloud.md",
+   "claim": "LoadBalancer cache TTL 35 s; health-check supplier optional",
+   "evidence": "Spring Cloud LoadBalancer docs (not measured)"
+  },
+  {
+   "doc": "spring_cloud.md",
+   "claim": "OpenFeign feature-complete since 2022.0; HTTP Service Clients recommended; @ImportHttpServices in Spring Framework 7",
+   "evidence": "OpenFeign reference; Spring Framework 7.1 REST clients docs"
+  }
+ ],
+ "lab_fixes_before_r8": [
+  "health status was read from the first \"status\" in the body (a component); now the last one (top level)",
+  "spring.context.exit=onRefresh stops before the 'Started ...' log line, so startup is measured as process wall time with a context-ready marker",
+  "fat jar run with the archive from the extracted directory loaded archived classes for a same-named jar in the working directory and failed with NoClassDefFoundError; the case now runs from another directory (JVM reports the archive unusable and runs normally)",
+  "5 startup runs per mode, median, after one 5.4 s outlier in a trial"
+ ],
+ "code_samples": "production §4.2 and cloud §5 samples compiled against labs/prodapp and labs/cloudapp; Dockerfile and Kubernetes YAML not executed (no Kubernetes in the lab)",
+ "unmeasured_marked_in_docs": [
+  "Kubernetes endpoint removal race and preStop",
+  "tracing export",
+  "AOT cache (Java 25+)",
+  "native image beyond Java lab J39",
+  "Config Server, Eureka, Gateway, Stream, service mesh"
+ ]
+}
