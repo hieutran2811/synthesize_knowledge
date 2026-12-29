@@ -15,7 +15,7 @@
  "experiments": {
   "J20": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c StringLab && echo @@nocompact && java -XX:-CompactStrings -cp /tmp/c StringLab | grep '^compact' && echo @@dedup_off && java -XX:+UseG1GC -cp /tmp/c DedupLab && echo @@dedup_on && java -XX:+UseG1GC -XX:+UseStringDeduplication -cp /tmp/c DedupLab",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c StringLab && echo @@nocompact && java -XX:-CompactStrings -cp /tmp/c StringLab | grep '^compact' && echo @@dedup_off && java -XX:+UseG1GC -cp /tmp/c DedupLab && echo @@dedup_on && java -XX:+UseG1GC -XX:+UseStringDeduplication -cp /tmp/c DedupLab",
     "exit": 0,
     "stdout": "compact|round=0|latin1_1000_bytes=1040|one_vietnamese_char_1000_bytes=3056\ncompact|round=1|latin1_1000_bytes=1040|one_vietnamese_char_1000_bytes=3056\ncompact|round=2|latin1_1000_bytes=1040|one_vietnamese_char_1000_bytes=3056\nconcat|n=10000|plus_ms=11|plus_bytes=50642440|builder_us=567|builder_bytes=47256|same=true\nconcat|n=20000|plus_ms=23|plus_bytes=200880000|builder_us=440|builder_bytes=93968|same=true\nconcat|n=40000|plus_ms=95|plus_bytes=801760000|builder_us=217|builder_bytes=188760|same=true\nidentity|literal_eq_folded_constant=true|literal_eq_runtime_concat=false|equals_runtime=true|literal_eq_intern=true\nunicode|emoji_length=2|emoji_code_points=1|nfc_length=4|nfd_length=6|nfc_equals_nfd=false|equal_after_normalize=true|emoji_substring_0_1_is_lone_surrogate=true\ncase|turkish_upper=TÄ°TLE|equals_TITLE=false|root_upper=TITLE|default_locale=en-US\nsplit|dot_regex_parts=0|quoted_dot_parts=3|trailing_empties_dropped=2|limit_minus_1_keeps=4\nbacktrack|n=20|classic_nested_plus_ms=0|bounded_group_ms=54|possessive_ms=0|same=true|matched=false|classic_matched=false\nbacktrack|n=22|classic_nested_plus_ms=0|bounded_group_ms=269|possessive_ms=0|same=true|matched=false|classic_matched=false\nbacktrack|n=24|classic_nested_plus_ms=0|bounded_group_ms=714|possessive_ms=0|same=true|matched=false|classic_matched=false\nbacktrack|n=26|classic_nested_plus_ms=0|bounded_group_ms=2824|possessive_ms=0|same=true|matched=false|classic_matched=false\npattern|round=0|inputs=200000|string_matches_ms=130|string_matches_bytes=381120648|precompiled_ms=47|precompiled_bytes=41600032|same=true\npattern|round=1|inputs=200000|string_matches_ms=73|string_matches_bytes=380800032|precompiled_ms=43|precompiled_bytes=41600000|same=true\npattern|round=2|inputs=200000|string_matches_ms=69|string_matches_bytes=380800032|precompiled_ms=44|precompiled_bytes=41600000|same=true\n@@nocompact\ncompact|round=0|latin1_1000_bytes=2040|one_vietnamese_char_1000_bytes=2040\ncompact|round=1|latin1_1000_bytes=2040|one_vietnamese_char_1000_bytes=2040\ncompact|round=2|latin1_1000_bytes=2040|one_vietnamese_char_1000_bytes=2040\n@@dedup_off\ndedup|strings=500000|heap_used_first_gc_kb=43398|heap_used_after_6_gcs_kb=43399|still_distinct_objects=true\n@@dedup_on\ndedup|strings=500000|heap_used_first_gc_kb=26453|heap_used_after_6_gcs_kb=16021|still_distinct_objects=true\n",
     "stderr": ""
@@ -215,7 +215,7 @@
   },
   "J21": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c ObjectLab",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c ObjectLab",
     "exit": 0,
     "stdout": "no_hashcode|equal=true|hashset_size=2|contains_new_equal=false\nmutable_key|contains_after_change=false|remove_after_change=false|size=1|still_seen_by_iterator=true\nsymmetry|p_equals_cp=true|cp_equals_p=false|list_of_cp_contains_p=true|list_of_p_contains_cp=false\ncomparator_overflow|subtract_sorted=[0,2147483647,-1,1,-2147483648]|compare_sorted=[-2147483648,-1,0,1,2147483647]|subtract_says_MIN_gt_1=true\nbigdecimal|equals=false|compareTo=0|hashset_size=2|treeset_size=1|equal_after_stripTrailingZeros=true\nentity_id_hash|contains_after_id_assigned=false|size=1\nclone|same_list_object=true|original_sees_change=true\nidentity_hash|default_equals_is_identity=true|integer_cache_127=true|integer_cache_128=false\n",
     "stderr": ""
@@ -276,7 +276,7 @@
   },
   "J22": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c CollectionApiLab && for i in 1 2 3 4 5; do java -cp /tmp/c CollectionApiLab order; done",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c CollectionApiLab && for i in 1 2 3 4 5; do java -cp /tmp/c CollectionApiLab order; done",
     "exit": 0,
     "stdout": "arrays_aslist|set=ok|array_changed=true|add=UnsupportedOperationException|remove=UnsupportedOperationException\nlist_of|add=UnsupportedOperationException|set=UnsupportedOperationException|null_element=NullPointerException|contains_null=NullPointerException|arraylist_contains_null=ok\nviews|unmodifiable_view_size=3|copyOf_size=2|view_add=UnsupportedOperationException\nsublist|write_through=true|parent_size_after_sub_clear=3|use_sub_after_parent_change=ConcurrentModificationException\ntreeset_comparator|size=2|contents=ab,efg|contains_zz=true\nremove_overload|remove_int_1=[10, 30]|remove_Integer_1=[10, 20, 30]\nnulls|hashmap_null_key=ok|treemap_null_key=NullPointerException|chm_null_value=NullPointerException|mapof_null_value=NullPointerException\nget_null_ambiguity|get_present_null=null|get_absent=null|containsKey_present=true|getOrDefault_present_null=null\nsequenced|first=a|last=d|reversed_is_view_sees_d=true|list_getLast=3\nmapof_order|keys=hgfedcba\nmapof_order|keys=fghabcde\nmapof_order|keys=dcbahgfe\nmapof_order|keys=abcdefgh\nmapof_order|keys=hgfedcba\n",
     "stderr": ""
@@ -354,7 +354,7 @@
   },
   "J23": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c TimeLab && echo @@tz && TZ=Asia/Ho_Chi_Minh java -cp /tmp/c TimeLab zone-only",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c TimeLab && echo @@tz && TZ=Asia/Ho_Chi_Minh java -cp /tmp/c TimeLab zone-only",
     "exit": 0,
     "stdout": "zone|system_default=Etc/UTC|tz_env=null|tzdata=2026f|java=21.0.13.1+2-LTS\ndst|gap_0230_becomes=03:30-04:00|overlap_0130_default=-04:00|overlap_later=-05:00|gap_valid_offsets=0|overlap_valid_offsets=2\nperiod_vs_duration|plusDays_1=2026-03-08T12:00|plusHours_24=2026-03-08T13:00|hours_between_noon_and_next_noon=23|jan31_plus_1_month=2026-02-28|feb29_2026=DateTimeException\nweek_year|date=2026-12-28|yyyy=2026-12-28|YYYY_US=2027-12-28|YYYY_vi=2027-12-28|dec31_YYYY_vi=2027-12-31\nshared_formatter|parses_per_formatter=160000|simpledateformat_wrong=72742|simpledateformat_threw=15748|datetimeformatter_wrong=0\nsame_instant|utc_local=9|hcm_local=16|hcm_offset_1970=+08:00|hcm_offset_1976=+07:00|hcm_offset_2026=+07:00|hcm_has_dst_rules_now=false\nprecision|samples=10000|with_sub_microsecond_digits=9991\nlegacy_date|mutable_through_alias=true|epoch_toString=Thu Jan 01 00:00:00 UTC 1970\n@@tz\nzone|system_default=Asia/Ho_Chi_Minh|tz_env=Asia/Ho_Chi_Minh|tzdata=2026f|java=21.0.13.1+2-LTS\n",
     "stderr": ""
@@ -432,7 +432,7 @@
   },
   "J24": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c IoLab && echo @@direct && java -Xmx64m -cp /tmp/c IoLab direct",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c IoLab && echo @@direct && java -Xmx64m -cp /tmp/c IoLab direct",
     "exit": 0,
     "stdout": "read|round=0|bytes=4194304|unbuffered_read_byte_ms=758|buffered_read_byte_ms=49|read_8k_array_ms=8|readAllBytes_ms=9|same=true\nread|round=1|bytes=4194304|unbuffered_read_byte_ms=755|buffered_read_byte_ms=44|read_8k_array_ms=1|readAllBytes_ms=3|same=true\nread|round=2|bytes=4194304|unbuffered_read_byte_ms=774|buffered_read_byte_ms=45|read_8k_array_ms=1|readAllBytes_ms=2|same=true\nwrite|round=0|bytes=1000000|unbuffered_write_byte_ms=596|buffered_write_byte_ms=18\nwrite|round=1|bytes=1000000|unbuffered_write_byte_ms=598|buffered_write_byte_ms=12\nunflushed|written_chars=100|file_size_before_close=0|file_size_after_close=100\nfd_leak|calls=500|open_right_after_loop_without_close=26|open_after_gc=0|added_with_try_with_resources=0\nserial_filter|first=Date|second=rejected|message=filter status: REJECTED\n@@direct\ndirect|max_heap_mb=64\ndirect|allocated_mb=64|error=Cannot reserve 16777216 bytes of direct buffer memory (allocated: 67108864, limit: 67108864)\n",
     "stderr": ""
@@ -506,7 +506,7 @@
     }
    ],
    "fd_limit": {
-    "command": "docker run --rm --cpus=2 --memory=2g --ulimit nofile=128:128 -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c IoLab.java && java -cp /tmp/c IoLab fdlimit; java -cp /tmp/c IoLab fdlimit-close",
+    "command": "docker run --rm --cpus=2 --memory=2g --ulimit nofile=128:128 -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c IoLab.java && java -cp /tmp/c IoLab fdlimit; java -cp /tmp/c IoLab fdlimit-close",
     "exit": 0,
     "cases": {
      "leak": {

@@ -15,7 +15,7 @@
  "experiments": {
   "J25": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && cd /tmp/c && java -Xmx32m ErrorLab heap 1024; java -Xmx32m ErrorLab heap 256; java -XX:+UseParallelGC -Xmx32m ErrorLab heap 1024; java -XX:+UseParallelGC -Xmx64m ErrorLab gc_overhead; java -XX:+UseG1GC -Xmx64m ErrorLab gc_overhead; java -XX:MaxMetaspaceSize=32m ErrorLab metaspace; java -Xmx256m ErrorLab array; java -Xmx64m ErrorLab survive; java -Xmx32m -XX:+ExitOnOutOfMemoryError ErrorLab heap 1024 >/dev/null 2>&1; echo \"exit_on_oom|exit=$?\"; java -Xmx32m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/d.hprof ErrorLab heap 1024 >/dev/null 2>&1; echo \"heap_dump|bytes=$(stat -c %s /tmp/d.hprof 2>/dev/null || echo 0)\"; java ErrorLab init; java ErrorLab executor; java ErrorLab soe | sed 's/^soe|/soe|xss=default|/'; java -Xss256k ErrorLab soe | sed 's/^soe|/soe|xss=256k|/'",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && cd /tmp/c && java -Xmx32m ErrorLab heap 1024; java -Xmx32m ErrorLab heap 256; java -XX:+UseParallelGC -Xmx32m ErrorLab heap 1024; java -XX:+UseParallelGC -Xmx64m ErrorLab gc_overhead; java -XX:+UseG1GC -Xmx64m ErrorLab gc_overhead; java -XX:MaxMetaspaceSize=32m ErrorLab metaspace; java -Xmx256m ErrorLab array; java -Xmx64m ErrorLab survive; java -Xmx32m -XX:+ExitOnOutOfMemoryError ErrorLab heap 1024 >/dev/null 2>&1; echo \"exit_on_oom|exit=$?\"; java -Xmx32m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/d.hprof ErrorLab heap 1024 >/dev/null 2>&1; echo \"heap_dump|bytes=$(stat -c %s /tmp/d.hprof 2>/dev/null || echo 0)\"; java ErrorLab init; java ErrorLab executor; java ErrorLab soe | sed 's/^soe|/soe|xss=default|/'; java -Xss256k ErrorLab soe | sed 's/^soe|/soe|xss=256k|/'",
     "exit": 0,
     "stdout": "oom|kind=heap|chunk_kb=1024|kb_before_error=15360|max_heap_kb=32768|error=OutOfMemoryError:Java heap space\noom|kind=heap|chunk_kb=256|kb_before_error=23552|max_heap_kb=32768|error=OutOfMemoryError:Java heap space\noom|kind=heap|chunk_kb=1024|kb_before_error=28672|max_heap_kb=31744|error=OutOfMemoryError:Java heap space\noom|kind=gc_overhead|entries=552830|error=OutOfMemoryError:Java heap space\noom|kind=gc_overhead|entries=576364|error=OutOfMemoryError:Java heap space\noom|kind=metaspace|classes=16180|error=OutOfMemoryError:Metaspace\noom|kind=array|error=OutOfMemoryError:Requested array size exceeds VM limit\nuncaught|thread=worker|error=OutOfMemoryError:Java heap space\nsurvive|worker_alive=false|uncaught_handler_calls=1|main_allocated_8mb_after=true|jvm_still_running=true\nexit_on_oom|exit=3\nheap_dump|bytes=19186948\ninit|first_access=ExceptionInInitializerError:null/cause:NumberFormatException|second_access=NoClassDefFoundError:Could not initialize class ErrorLab$Bad|second_cause=ExceptionInInitializerError\nexecutor|uncaught_after_submit=0|uncaught_after_execute=1|uncaught_after_runAsync=0|submit_future_done=true|runAsync_completed_exceptionally=true|future_get=ExecutionException/cause:AssertionError\nsoe|xss=default|depth=21735|caught=true\nsoe|xss=default|second_depth=59024|thread_usable_after=true\nsoe|xss=256k|depth=2420|caught=true\nsoe|xss=256k|second_depth=3950|thread_usable_after=true\n",
     "stderr": ""
@@ -110,7 +110,7 @@
     }
    ],
    "threads": {
-    "command": "docker run --rm --cpus=2 --memory=2g --pids-limit=200 -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c ErrorLab.java && java -cp /tmp/c ErrorLab threads",
+    "command": "docker run --rm --cpus=2 --memory=2g --pids-limit=200 -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c ErrorLab.java && java -cp /tmp/c ErrorLab threads",
     "exit": 0,
     "result": {
      "kind": "threads",
@@ -120,7 +120,7 @@
     "stderr": ""
    },
    "linkage": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/linkage:/link:ro -w /link eclipse-temurin:21-jdk sh -c mkdir -p /tmp/v1 /tmp/v2 /tmp/app && javac -d /tmp/v1 v1/Greeter.java && javac -d /tmp/v2 v2/Greeter.java && javac -cp /tmp/v2 -d /tmp/app app/App.java && echo @@v2 && java -cp /tmp/app:/tmp/v2 App; echo @@v1 && java -cp /tmp/app:/tmp/v1 App; echo @@none && java -cp /tmp/app App",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/linkage:/link:ro -w /link eclipse-temurin:21-jdk sh -c mkdir -p /tmp/v1 /tmp/v2 /tmp/app && javac -d /tmp/v1 v1/Greeter.java && javac -d /tmp/v2 v2/Greeter.java && javac -cp /tmp/v2 -d /tmp/app app/App.java && echo @@v2 && java -cp /tmp/app:/tmp/v2 App; echo @@v1 && java -cp /tmp/app:/tmp/v1 App; echo @@none && java -cp /tmp/app App",
     "exit": 0,
     "cases": {
      "v2": [

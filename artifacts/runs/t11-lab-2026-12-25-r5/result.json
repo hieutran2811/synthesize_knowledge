@@ -15,7 +15,7 @@
  "experiments": {
   "J8": {
    "run": {
-    "command": "docker run --rm --cpus=4 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c PoolLab",
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c PoolLab",
     "exit": 0,
     "stdout": "pool|queue=LinkedBlockingQueue_unbounded|tasks=50|core=2|max=10|threads_after_submit=2|largest=2|queued_after_submit=48|rejected=0|ms=5005\npool|queue=ArrayBlockingQueue_10|tasks=50|core=2|max=10|threads_after_submit=10|largest=10|queued_after_submit=10|rejected=30|ms=402\npool|queue=SynchronousQueue|tasks=50|core=2|max=10|threads_after_submit=10|largest=10|queued_after_submit=0|rejected=40|ms=201\ncommon|available_processors=4|common_pool_parallelism=3|supplyAsync_thread=ForkJoinPool.commonPool-worker-1\n",
     "stderr": ""
@@ -77,7 +77,7 @@
   },
   "J9": {
    "run": {
-    "command": "docker run --rm --cpus=4 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c ContentionLab",
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c ContentionLab",
     "exit": 0,
     "stdout": "counter|round=0|threads=8|per_thread=5000000|atomiclong_ms=697|longadder_ms=221|synchronized_ms=1662|values_ok=true\ncounter|round=1|threads=8|per_thread=5000000|atomiclong_ms=539|longadder_ms=184|synchronized_ms=1491|values_ok=true\ncounter|round=2|threads=8|per_thread=5000000|atomiclong_ms=519|longadder_ms=185|synchronized_ms=358|values_ok=true\nchm|round=0|keys=2000|threads=8|computeIfAbsent_creations=2000|get_then_put_creations=3168\nchm|round=1|keys=2000|threads=8|computeIfAbsent_creations=2000|get_then_put_creations=3861\nchm|round=2|keys=2000|threads=8|computeIfAbsent_creations=2000|get_then_put_creations=3243\ndeadlock|detected_threads=2|t1_state=BLOCKED|t2_state=BLOCKED\n",
     "stderr": ""
@@ -156,7 +156,7 @@
   },
   "J10": {
    "run": {
-    "command": "docker run --rm --cpus=4 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java --add-opens java.base/java.util=ALL-UNNAMED -cp /tmp/c CollectionsLab",
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java --add-opens java.base/java.util=ALL-UNNAMED -cp /tmp/c CollectionsLab",
     "exit": 0,
     "stdout": "arraylist|capacities=0,10,15,22,33,49,73,109,163,244\nhashmap|resizes=size1->table16,size13->table32,size25->table64,size49->table128,size97->table256,size193->table512\nhashmap_presized|requested=267|table_after_200=512|table_before=0\ncme|thrown=true\ncme_silent|list=[1;2;4]\nlist|round=0|n=100000|arraylist_get_middle_x2000_us=166|linkedlist_get_middle_x2000_us=100098|arraylist_iterate_us=983|linkedlist_iterate_us=1214|s=10199900000\nlist|round=1|n=100000|arraylist_get_middle_x2000_us=6|linkedlist_get_middle_x2000_us=93945|arraylist_iterate_us=415|linkedlist_iterate_us=5030|s=10199900000\nlist|round=2|n=100000|arraylist_get_middle_x2000_us=84|linkedlist_get_middle_x2000_us=103600|arraylist_iterate_us=489|linkedlist_iterate_us=510|s=10199900000\n",
     "stderr": ""

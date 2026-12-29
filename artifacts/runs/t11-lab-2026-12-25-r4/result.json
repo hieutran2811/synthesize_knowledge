@@ -15,7 +15,7 @@
  "experiments": {
   "J7": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -Xlog:class+unload=info:file=/tmp/u.log ClassLoaderLab; echo ---UNLOADLOG---; grep -c Plugin /tmp/u.log; echo ---CDS---; java -Xlog:class+load:file=/tmp/l.log -version 2>/dev/null; grep -c 'source: shared' /tmp/l.log; wc -l < /tmp/l.log",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -Xlog:class+unload=info:file=/tmp/u.log ClassLoaderLab; echo ---UNLOADLOG---; grep -c Plugin /tmp/u.log; echo ---CDS---; java -Xlog:class+load:file=/tmp/l.log -version 2>/dev/null; grep -c 'source: shared' /tmp/l.log; wc -l < /tmp/l.log",
     "exit": 0,
     "stdout": "loaders|app=app|parent=platform|string_loader=null\nstep|loadClass Lazy done (no init line above means not initialized)\ninit|Lazy static initializer ran\nstep|forName Lazy done\ninit|Plugin static initializer ran\nidentity|same_name=true|same_class=false|a_loader=A\ncast|ClassCastException|Cannot cast ClassLoaderLab$Plugin to ClassLoaderLab$Plugin\nunload|unloaded_delta=2|loaded_total=830|loaded_now=828\n---UNLOADLOG---\n2\n---CDS---\n394\n394\n",
     "stderr": ""

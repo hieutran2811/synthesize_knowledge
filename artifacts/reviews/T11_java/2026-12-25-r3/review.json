@@ -44,7 +44,7 @@
   },
   {
    "cmd": "safety grep over all 78 manifest files (user paths, user names, company names, password/pwd/token patterns, private IPs, .local/.internal hosts, 'Lab!' password prefix)",
-   "result": "No secrets, no company or project names, no private hosts ('.internal' hits are Java package names). Only the absolute D:/MyProject/... path in run command strings (P3)."
+   "result": "No secrets, no company or project names, no private hosts ('.internal' hits are Java package names). Only the absolute <repo>/... path in run command strings (P3)."
   }
  ],
  "findings": [
@@ -350,7 +350,7 @@
   }
  ],
  "p3_nits": [
-  "Safety (pre-existing pattern since r1): result.json 'command' strings of r8-r16 contain the absolute host path D:/MyProject/synthesize_knowledge/docs/java/labs/... . Not a secret, but it is a local path in a public repo; run_lab.py could record paths relative to the repo root.",
+  "Safety (pre-existing pattern since r1): result.json 'command' strings of r8-r16 contain the absolute host path <repo>/docs/java/labs/... . Not a secret, but it is a local path in a public repo; run_lab.py could record paths relative to the repo root.",
   "Runs J15-J22, J24-J27 do not record `java -version`; the pinned Temurin 21.0.13.1+2 is backed only by the image digest (J23 prints java.runtime.version 21.0.13.1+2-LTS). The JDK 11 patch (11.0.33.1+1) is printed by no wave B run.",
   "glossary.md intro calls the 68 wave B rows 'đã rà soát' and the backlog says '158 thuật ngữ đã rà soát' while the same backlog row says 'chưa review độc lập'. Say 'tác giả đã rà soát, chờ review độc lập' until accepted.",
   "run_lab.py lines 377-378 (J13, wave A) emit SyntaxWarning: invalid escape sequence '\\(' and '\\[' on every run; use raw strings.",
@@ -396,7 +396,7 @@
   "glossary_bundled_only": "Correct. Rows whose link does not resolve into a bundled document are skipped. The key is absent by default, so the clickhouse and sqlserver bundles are unchanged (byte-identical rebuild).",
   "java_course": "Still 17 docs, the same as the r2-accepted set; course.json changed only by the new key. Popover term set unchanged (90). Three popover texts changed with wave B facts (F30). roadmap.html and glossary.html in the bundle now show stage 2 and the wave B rows, with links to unbundled docs degraded to plain text, as designed in r2."
  },
- "safety_check": "No secrets, credentials, real company/project names, private hosts or personal user paths in the 15 docs, roadmap, glossary, labs, worklogs, bundle or runs. run_db_lab.py generates the SA password per run (secrets module) and passes it through a temporary env-file and stdin; the scrub test passes, and neither dblab r4/r5 nor the reviewer's re-run result contains the password or a JDBC URL with it. The only finding is the absolute host path D:/MyProject/synthesize_knowledge inside docker command strings of r8-r16 (pre-existing pattern since r1; P3). docs/java/labs/__pycache__ exists locally but is git-ignored and untracked.",
+ "safety_check": "No secrets, credentials, real company/project names, private hosts or personal user paths in the 15 docs, roadmap, glossary, labs, worklogs, bundle or runs. run_db_lab.py generates the SA password per run (secrets module) and passes it through a temporary env-file and stdin; the scrub test passes, and neither dblab r4/r5 nor the reviewer's re-run result contains the password or a JDBC URL with it. The only finding is the absolute host path <repo> inside docker command strings of r8-r16 (pre-existing pattern since r1; P3). docs/java/labs/__pycache__ exists locally but is git-ignored and untracked.",
  "claims_checked": [
   {
    "claim": "List<String> and List<Integer> share one runtime class; raw add ok; CCE at read line 27 not add line 22",

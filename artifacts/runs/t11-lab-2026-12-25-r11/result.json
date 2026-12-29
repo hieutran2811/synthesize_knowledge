@@ -15,7 +15,7 @@
  "experiments": {
   "J24": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c IoLab && echo @@direct && java -Xmx64m -cp /tmp/c IoLab direct",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c IoLab && echo @@direct && java -Xmx64m -cp /tmp/c IoLab direct",
     "exit": 0,
     "stdout": "read|round=0|bytes=4194304|unbuffered_read_byte_ms=752|buffered_read_byte_ms=49|read_8k_array_ms=8|readAllBytes_ms=9|same=true\nread|round=1|bytes=4194304|unbuffered_read_byte_ms=757|buffered_read_byte_ms=44|read_8k_array_ms=1|readAllBytes_ms=4|same=true\nread|round=2|bytes=4194304|unbuffered_read_byte_ms=757|buffered_read_byte_ms=44|read_8k_array_ms=1|readAllBytes_ms=2|same=true\nwrite|round=0|bytes=1000000|unbuffered_write_byte_ms=592|buffered_write_byte_ms=18\nwrite|round=1|bytes=1000000|unbuffered_write_byte_ms=594|buffered_write_byte_ms=11\nunflushed|written_chars=100|file_size_before_close=0|file_size_after_close=100\nfd_leak|calls=500|open_right_after_loop_without_close=26|open_after_gc=0|added_with_try_with_resources=0\nserial_filter|first=Date|second=rejected|message=filter status: REJECTED\n@@direct\ndirect|max_heap_mb=64\ndirect|allocated_mb=64|error=Cannot reserve 16777216 bytes of direct buffer memory (allocated: 67108864, limit: 67108864)\n",
     "stderr": ""
@@ -89,7 +89,7 @@
     }
    ],
    "fd_limit": {
-    "command": "docker run --rm --cpus=2 --memory=2g --ulimit nofile=128:128 -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c IoLab.java && java -cp /tmp/c IoLab fdlimit; java -cp /tmp/c IoLab fdlimit-close",
+    "command": "docker run --rm --cpus=2 --memory=2g --ulimit nofile=128:128 -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c IoLab.java && java -cp /tmp/c IoLab fdlimit; java -cp /tmp/c IoLab fdlimit-close",
     "exit": 0,
     "cases": {
      "leak": {

@@ -317,7 +317,7 @@
   },
   "J1": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java --add-opens java.base/java.util=ALL-UNNAMED -cp /tmp/c TreeifyLab",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java --add-opens java.base/java.util=ALL-UNNAMED -cp /tmp/c TreeifyLab",
     "exit": 0,
     "stdout": "grow|size=1|table=16|bin=Node\ngrow|size=2|table=16|bin=Node\ngrow|size=3|table=16|bin=Node\ngrow|size=4|table=16|bin=Node\ngrow|size=5|table=16|bin=Node\ngrow|size=6|table=16|bin=Node\ngrow|size=7|table=16|bin=Node\ngrow|size=8|table=16|bin=Node\ngrow|size=9|table=32|bin=Node\ngrow|size=10|table=64|bin=Node\ngrow|size=11|table=64|bin=TreeNode\ngrow|size=12|table=64|bin=TreeNode\npresized|size=1|table=64|bin=Node\npresized|size=2|table=64|bin=Node\npresized|size=3|table=64|bin=Node\npresized|size=4|table=64|bin=Node\npresized|size=5|table=64|bin=Node\npresized|size=6|table=64|bin=Node\npresized|size=7|table=64|bin=Node\npresized|size=8|table=64|bin=Node\npresized|size=9|table=64|bin=TreeNode\nlookup|round=0|n=20000|comparable_us=14295|not_comparable_us=659925|sum=399980000\nlookup|round=1|n=20000|comparable_us=1357|not_comparable_us=1131267|sum=399980000\nlookup|round=2|n=20000|comparable_us=1291|not_comparable_us=1141158|sum=399980000\n",
     "stderr": ""
@@ -464,7 +464,7 @@
   },
   "J2": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && for i in 1 2 3; do java -cp /tmp/c JmmLab spin; done; java -Xint -cp /tmp/c JmmLab spin; java -cp /tmp/c JmmLab count",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && for i in 1 2 3; do java -cp /tmp/c JmmLab spin; done; java -Xint -cp /tmp/c JmmLab spin; java -cp /tmp/c JmmLab count",
     "exit": 0,
     "stdout": "spin|volatile=false|result=still_running_after_3s\nspin|volatile=true|result=stopped\nspin|volatile=false|result=still_running_after_3s\nspin|volatile=true|result=stopped\nspin|volatile=false|result=still_running_after_3s\nspin|volatile=true|result=stopped\nspin|volatile=false|result=stopped\nspin|volatile=true|result=stopped\ncount|round=0|expected=4000000|plain=3988993|synchronized=4000000|atomic=4000000\ncount|round=1|expected=4000000|plain=3986922|synchronized=4000000|atomic=4000000\ncount|round=2|expected=4000000|plain=3993112|synchronized=4000000|atomic=4000000\n",
     "stderr": ""
@@ -560,7 +560,7 @@
        "[10.041s][info][gc,phases] GC(257) Phase 4: Move objects 26.157ms",
        "[10.041s][info][gc       ] GC(257) Pause Full (Allocation Failure) 669M->200M(742M) 57.110ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -578,7 +578,7 @@
        "[9.983s][info][gc       ] GC(281) Pause Full (Allocation Failure) 669M->225M(742M) 59.923ms",
        "[10.029s][info][gc       ] GC(282) Pause Young (Allocation Failure) 430M->353M(742M) 29.699ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ],
     "parallel": [
@@ -598,7 +598,7 @@
        "[10.032s][info][gc,phases] GC(386) Post Compact 1.703ms",
        "[10.032s][info][gc       ] GC(386) Pause Full (Ergonomics) 640M->200M(688M) 33.301ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -616,7 +616,7 @@
        "[10.002s][info][gc       ] GC(398) Pause Young (Allocation Failure) 534M->490M(688M) 16.525ms",
        "[10.024s][info][gc       ] GC(399) Pause Young (Allocation Failure) 587M->543M(689M) 13.530ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ],
     "g1": [
@@ -636,7 +636,7 @@
        "[10.021s][info][gc       ] GC(532) Pause Young (Normal) (G1 Evacuation Pause) 673M->666M(768M) 8.532ms",
        "[10.032s][info][gc       ] GC(529) Concurrent Mark Cycle 77.454ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -654,7 +654,7 @@
        "[10.031s][info][gc       ] GC(525) Pause Full (G1 Compaction Pause) 766M->200M(768M) 46.340ms",
        "[10.031s][info][gc       ] GC(517) Concurrent Mark Cycle 134.668ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ],
     "zgc_generational": [
@@ -674,7 +674,7 @@
        "[10.078s][info][gc,phases] GC(249) O: Old Generation Aborted",
        "[10.078s][info][gc       ] GC(249) Major Collection (Allocation Rate) Aborted"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -692,7 +692,7 @@
        "[10.082s][info][gc,phases] GC(244) y: Young Generation Aborted",
        "[10.082s][info][gc       ] GC(244) Minor Collection (Allocation Rate) Aborted"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ]
    },
@@ -704,7 +704,7 @@
   },
   "J4": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c JitLab; echo '---NOEA---'; java -XX:-DoEscapeAnalysis -cp /tmp/c JitLab; echo '---PC---'; java -XX:+PrintCompilation -cp /tmp/c JitLab | grep -E 'JitLab::hot|JitLab\\$Point::dist' | head -12",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c JitLab; echo '---NOEA---'; java -XX:-DoEscapeAnalysis -cp /tmp/c JitLab; echo '---PC---'; java -XX:+PrintCompilation -cp /tmp/c JitLab | grep -E 'JitLab::hot|JitLab\\$Point::dist' | head -12",
     "exit": 0,
     "stdout": "ea|round=0|calls=10000000|allocated_bytes=450792|ms=6\nea|round=1|calls=10000000|allocated_bytes=0|ms=8\nea|round=2|calls=10000000|allocated_bytes=0|ms=3\nea|round=3|calls=10000000|allocated_bytes=0|ms=3\nea|round=4|calls=10000000|allocated_bytes=0|ms=4\nsum=59197116097920\n---NOEA---\nea|round=0|calls=10000000|allocated_bytes=240004176|ms=30\nea|round=1|calls=10000000|allocated_bytes=240000000|ms=29\nea|round=2|calls=10000000|allocated_bytes=240000000|ms=23\nea|round=3|calls=10000000|allocated_bytes=240000000|ms=24\nea|round=4|calls=10000000|allocated_bytes=240000000|ms=21\nsum=59197116097920\n---PC---\n24   81       3       JitLab::hot (17 bytes)\n24   84       4       JitLab::hot (17 bytes)\n24   83       2       JitLab$Point::dist (20 bytes)\n24   81       3       JitLab::hot (17 bytes)   made not entrant\n",
     "stderr": ""
@@ -792,7 +792,7 @@
   },
   "J5": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -Djdk.virtualThreadScheduler.parallelism=2 -cp /tmp/c VthreadLab; echo '---TRACE---'; java -Djdk.virtualThreadScheduler.parallelism=2 -Djdk.tracePinnedThreads=short -cp /tmp/c VthreadLab 2>&1 | grep -c 'reason:MONITOR\\|<== monitors'",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -Djdk.virtualThreadScheduler.parallelism=2 -cp /tmp/c VthreadLab; echo '---TRACE---'; java -Djdk.virtualThreadScheduler.parallelism=2 -Djdk.tracePinnedThreads=short -cp /tmp/c VthreadLab 2>&1 | grep -c 'reason:MONITOR\\|<== monitors'",
     "exit": 0,
     "stdout": "vt|executor=fixed200|kind=plain|tasks=10000|ms=5034\nvt|executor=virtual|kind=plain|tasks=10000|ms=141\nvt|executor=virtual|kind=synchronized|tasks=200|ms=10009\nvt|executor=virtual|kind=lock|tasks=200|ms=100\nvt|parallelism=2\n---TRACE---\n2\n",
     "stderr": ""
@@ -838,7 +838,7 @@
   },
   "J6": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c ExceptionLab; echo '---NOOMIT---'; java -XX:-OmitStackTraceInFastThrow -cp /tmp/c ExceptionLab",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java 2>/dev/null && java -cp /tmp/c ExceptionLab; echo '---NOOMIT---'; java -XX:-OmitStackTraceInFastThrow -cp /tmp/c ExceptionLab",
     "exit": 0,
     "stdout": "exc|round=0|stack_trace=true|depth=50|ns_per_throw=2331|caught=200000\nexc|round=0|stack_trace=false|depth=50|ns_per_throw=839|caught=200000\nexc|round=1|stack_trace=true|depth=50|ns_per_throw=2265|caught=200000\nexc|round=1|stack_trace=false|depth=50|ns_per_throw=868|caught=200000\nexc|round=2|stack_trace=true|depth=50|ns_per_throw=2263|caught=200000\nexc|round=2|stack_trace=false|depth=50|ns_per_throw=895|caught=200000\nnpe|total=200000|empty_stack=142658|first_empty_at=3072\n---NOOMIT---\nexc|round=0|stack_trace=true|depth=50|ns_per_throw=2344|caught=200000\nexc|round=0|stack_trace=false|depth=50|ns_per_throw=840|caught=200000\nexc|round=1|stack_trace=true|depth=50|ns_per_throw=2253|caught=200000\nexc|round=1|stack_trace=false|depth=50|ns_per_throw=866|caught=200000\nexc|round=2|stack_trace=true|depth=50|ns_per_throw=2235|caught=200000\nexc|round=2|stack_trace=false|depth=50|ns_per_throw=906|caught=200000\nnpe|total=200000|empty_stack=0|first_empty_at=-1\n",
     "stderr": ""

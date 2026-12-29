@@ -15,7 +15,7 @@
  "experiments": {
   "J26": {
    "build": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v D:/MyProject/synthesize_knowledge/docs/java/labs/libapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@J26; java -cp \"$CP\" lab.LogLab; echo @@J27; java -cp \"$CP\" lab.TestLab 2>/tmp/j27.err; echo @@J27ERR; cat /tmp/j27.err",
+    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/libapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@J26; java -cp \"$CP\" lab.LogLab; echo @@J27; java -cp \"$CP\" lab.TestLab 2>/tmp/j27.err; echo @@J27ERR; cat /tmp/j27.err",
     "exit": 0,
     "stderr": "",
     "image": "maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
@@ -123,7 +123,7 @@
   },
   "J27": {
    "build": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v D:/MyProject/synthesize_knowledge/docs/java/labs/libapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@J26; java -cp \"$CP\" lab.LogLab; echo @@J27; java -cp \"$CP\" lab.TestLab 2>/tmp/j27.err; echo @@J27ERR; cat /tmp/j27.err",
+    "command": "docker run --rm --cpus=2 --memory=2g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/java/labs/libapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:copy-dependencies >/tmp/mvn.log 2>&1 || { tail -30 /tmp/mvn.log; exit 3; }; CP='target/classes:target/dependency/*'; echo @@J26; java -cp \"$CP\" lab.LogLab; echo @@J27; java -cp \"$CP\" lab.TestLab 2>/tmp/j27.err; echo @@J27ERR; cat /tmp/j27.err",
     "exit": 0,
     "stderr": "",
     "image": "maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"

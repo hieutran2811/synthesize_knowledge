@@ -15,7 +15,7 @@
  "experiments": {
   "J15": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c GenericsLab",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c GenericsLab",
     "exit": 0,
     "stdout": "erasure|same_class=true|class=java.util.ArrayList\npollution|size_after_raw_add=1\npollution|read_as_object_ok=true|value=42\npollution|cce_at_read=true|at=main:27|msg=class java.lang.Integer cannot be cast to class java.lang.String (java.lang.Integer and java.lang.String are in module java.base of loader 'bootstrap')\nbridge|param=Money|bridge=false|synthetic=false\nbridge|param=Object|bridge=true|synthetic=true\narray|array_store_exception=true|msg=java.lang.Integer\nsignature|field_generic_type=java.util.List<java.lang.String>\n",
     "stderr": ""
@@ -77,7 +77,7 @@
    "cases": {
     "default": {
      "run": {
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c LambdaLab",
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c LambdaLab",
       "exit": 0,
       "stdout": "identity|noncapturing_same=true|capturing_same=false\nclass|hidden=true|synthetic=true|name_has_lambda=true\nalloc|round=0|calls=1000000|noncapturing_escaping_bytes=152|capturing_escaping_bytes=16000000|capturing_local_bytes=2097136|sum=499999500000\nalloc|round=1|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=0|sum=499999500000\nalloc|round=2|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=0|sum=499999500000\nalloc|round=3|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=0|sum=499999500000\n",
       "stderr": ""
@@ -132,7 +132,7 @@
     },
     "no_escape_analysis": {
      "run": {
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -XX:-DoEscapeAnalysis -cp /tmp/c LambdaLab",
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -XX:-DoEscapeAnalysis -cp /tmp/c LambdaLab",
       "exit": 0,
       "stdout": "identity|noncapturing_same=true|capturing_same=false\nclass|hidden=true|synthetic=true|name_has_lambda=true\nalloc|round=0|calls=1000000|noncapturing_escaping_bytes=152|capturing_escaping_bytes=16000000|capturing_local_bytes=16000000|sum=499999500000\nalloc|round=1|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=16000000|sum=499999500000\nalloc|round=2|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=16000000|sum=499999500000\nalloc|round=3|calls=1000000|noncapturing_escaping_bytes=0|capturing_escaping_bytes=16000000|capturing_local_bytes=16000000|sum=499999500000\n",
       "stderr": ""
@@ -199,7 +199,7 @@
   },
   "J17": {
    "run": {
-    "command": "docker run --rm --cpus=4 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c StreamLab",
+    "command": "docker run --rm --cpus=4 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c StreamLab",
     "exit": 0,
     "stdout": "lazy|elements=1000000|map_calls=7|result=12\nlazy_sorted|elements=1000000|map_calls=1000000|result=12\nboxing|round=0|n=10000000|boxed_ms=154|boxed_bytes=480019464|primitive_ms=7|primitive_bytes=9176|loop_ms=9|loop_bytes=592|same=true\nboxing|round=1|n=10000000|boxed_ms=49|boxed_bytes=479996832|primitive_ms=4|primitive_bytes=240|loop_ms=20|loop_bytes=0|same=true\nboxing|round=2|n=10000000|boxed_ms=45|boxed_bytes=479996832|primitive_ms=1|primitive_bytes=240|loop_ms=2|loop_bytes=0|same=true\nboxing|round=3|n=10000000|boxed_ms=46|boxed_bytes=479996832|primitive_ms=1|primitive_bytes=240|loop_ms=2|loop_bytes=0|same=true\ntomap|illegal_state=true|msg=Duplicate key a (attempted merging values 1 and 1)\ntolist|stream_toList_mutable=false|collectors_toList_class=ArrayList\nparallel_side_effect|round=0|expected=100000|foreach_add=size_31425|collect=100000\nparallel_side_effect|round=1|expected=100000|foreach_add=size_32561|collect=100000\nparallel_side_effect|round=2|expected=100000|foreach_add=size_27683|collect=100000\nparallel_side_effect|round=3|expected=100000|foreach_add=size_30775|collect=100000\nparallel_side_effect|round=4|expected=100000|foreach_add=ArrayIndexOutOfBoundsException|collect=100000\nparallel_speed|size=1000|round=0|seq_us=2642|par_us=363|cpus=4|close=true\nparallel_speed|size=1000|round=1|seq_us=31|par_us=110|cpus=4|close=true\nparallel_speed|size=1000|round=2|seq_us=25|par_us=111|cpus=4|close=true\nparallel_speed|size=10000000|round=0|seq_us=42442|par_us=12495|cpus=4|close=true\nparallel_speed|size=10000000|round=1|seq_us=42582|par_us=11173|cpus=4|close=true\nparallel_speed|size=10000000|round=2|seq_us=45057|par_us=11161|cpus=4|close=true\n",
     "stderr": ""
@@ -379,7 +379,7 @@
   },
   "J18": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c ModernLab",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c ModernLab",
     "exit": 0,
     "stdout": "record|equals=true|same_hash=true|toString=Point[x=1, y=2]\nrecord|compact_ctor_rejects=true|msg=lo > hi: 5 > 1\nrecord_array|equals=false|arrays_equal=true\nrecord_array|mutated_through_accessor=changed\nrecord_serial|ctor_calls_write_then_read=2|back=Range[lo=1, hi=5]\nsealed|is_sealed=true|permitted=[Circle, Square]\nswitch|area_square_2=4.0\nswitch|null_without_case_null=NullPointerException\npattern|diagonal point 3|point 1,2|string of 3|null|other\nreflect|components=[int x, int y]|is_final=true|super=Record\n",
     "stderr": ""
@@ -449,7 +449,7 @@
   },
   "J19": {
    "run": {
-    "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/compile_fail:/cf:ro -w /cf ...",
+    "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/compile_fail:/cf:ro -w /cf ...",
     "exit": 0,
     "stderr": ""
    },

@@ -466,7 +466,7 @@
        "[9.996s][info][gc       ] GC(419) Pause Young (Allocation Failure) 255M->99M(742M) 7.926ms",
        "[10.016s][info][gc       ] GC(420) Pause Young (Allocation Failure) 304M->123M(742M) 7.770ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -488,7 +488,7 @@
        "[10.004s][info][gc       ] GC(440) Pause Young (Allocation Failure) 255M->99M(742M) 8.574ms",
        "[10.024s][info][gc       ] GC(441) Pause Young (Allocation Failure) 304M->123M(742M) 7.908ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ],
     "roomy/parallel": [
@@ -512,7 +512,7 @@
        "[9.999s][info][gc       ] GC(475) Pause Young (Allocation Failure) 429M->272M(719M) 6.210ms",
        "[10.015s][info][gc       ] GC(476) Pause Young (Allocation Failure) 431M->274M(719M) 6.158ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -534,7 +534,7 @@
        "[9.998s][info][gc       ] GC(599) Pause Young (Allocation Failure) 701M->544M(718M) 6.318ms",
        "[10.014s][info][gc       ] GC(600) Pause Young (Allocation Failure) 702M->546M(719M) 6.238ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ],
     "roomy/g1": [
@@ -558,7 +558,7 @@
        "[10.002s][info][gc,phases] GC(276)   Other: 0.09ms",
        "[10.002s][info][gc       ] GC(276) Pause Young (Normal) (G1 Evacuation Pause) 496M->86M(768M) 9.208ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -580,7 +580,7 @@
        "[10.022s][info][gc,phases] GC(271)   Other: 0.05ms",
        "[10.022s][info][gc       ] GC(271) Pause Young (Normal) (G1 Evacuation Pause) 498M->88M(768M) 6.835ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ],
     "roomy/zgc_generational": [
@@ -604,7 +604,7 @@
        "[10.183s][info][gc,phases] GC(407) y: Young Generation Aborted",
        "[10.183s][info][gc       ] GC(407) Minor Collection (Allocation Rate) Aborted"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -626,7 +626,7 @@
        "[10.074s][info][gc,phases] GC(521) y: Young Generation Aborted",
        "[10.074s][info][gc       ] GC(521) Minor Collection (Allocation Rate) Aborted"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 50000 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ],
     "tight/serial": [
@@ -650,7 +650,7 @@
        "[9.959s][info][gc       ] GC(241) Pause Full (Allocation Failure) 660M->200M(742M) 66.782ms",
        "[10.005s][info][gc       ] GC(242) Pause Young (Allocation Failure) 405M->327M(742M) 28.253ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -672,7 +672,7 @@
        "[9.996s][info][gc       ] GC(225) Pause Full (Allocation Failure) 669M->200M(742M) 78.033ms",
        "[10.061s][info][gc       ] GC(226) Pause Young (Allocation Failure) 405M->328M(742M) 47.531ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseSerialGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ],
     "tight/parallel": [
@@ -696,7 +696,7 @@
        "[9.989s][info][gc       ] GC(366) Pause Young (Allocation Failure) 297M->278M(688M) 12.094ms",
        "[10.017s][info][gc       ] GC(367) Pause Young (Allocation Failure) 375M->331M(689M) 17.175ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -718,7 +718,7 @@
        "[9.998s][info][gc       ] GC(394) Pause Young (Allocation Failure) 297M->278M(688M) 10.076ms",
        "[10.021s][info][gc       ] GC(395) Pause Young (Allocation Failure) 375M->331M(689M) 15.612ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseParallelGC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ],
     "tight/g1": [
@@ -742,7 +742,7 @@
        "[10.012s][info][gc,phases] GC(503)   Other: 0.04ms",
        "[10.012s][info][gc       ] GC(503) Pause Young (Normal) (G1 Evacuation Pause) 508M->434M(768M) 19.208ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -764,7 +764,7 @@
        "[10.041s][info][gc       ] GC(406) Pause Full (G1 Compaction Pause) 766M->200M(768M) 155.154ms",
        "[10.041s][info][gc       ] GC(398) Concurrent Mark Cycle 355.147ms"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseG1GC -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ],
     "tight/zgc_generational": [
@@ -788,7 +788,7 @@
        "[10.120s][info][gc,phases] GC(209) O: Old Generation Aborted",
        "[10.120s][info][gc       ] GC(209) Major Collection (Allocation Rate) Aborted"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
      },
      {
       "exit": 0,
@@ -810,7 +810,7 @@
        "[10.093s][info][gc,phases] GC(184) Y: Young Generation Aborted",
        "[10.093s][info][gc       ] GC(184) Major Collection (Allocation Rate) Aborted"
       ],
-      "command": "docker run --rm --cpus=2 --memory=2g -v D:/MyProject/synthesize_knowledge/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
+      "command": "docker run --rm --cpus=2 --memory=2g -v <repo>/docs/java/labs/java:/lab:ro -w /lab eclipse-temurin:21-jdk sh -c mkdir -p /tmp/c && javac -nowarn -d /tmp/c *.java && java -cp /tmp/c -XX:+UseZGC -XX:+ZGenerational -Xms768m -Xmx768m -Xlog:gc,gc+phases:file=/tmp/gc.log GcLab 10 200000 && echo '---GCLOG---' && cat /tmp/gc.log"
      }
     ]
    },
