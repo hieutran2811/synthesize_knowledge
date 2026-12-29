@@ -1,617 +1,298 @@
 ---
 title: "Kafka Consumers & Consumer Groups – Deep Dive"
 topic: kafka
-level: mixed
-review_status: needs_review
-content_updated: 2026-07-22
+level: beginner-to-internals
+review_status: in_review
+content_updated: 2026-12-29
 last_verified: null
-version_scope: "unspecified"
-source_count: 3
+version_scope: "kafka-clients 4.4.0 against Apache Kafka 4.4.0 (KRaft); classic and consumer (KIP-848) group protocols; Kafka 3.x differences are marked"
+source_count: 5
 ---
 # Kafka Consumers & Consumer Groups – Deep Dive
 
-> Phương pháp: What – How – Why – Components – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+**Thuật ngữ:** [glossary](../glossary.md) · **Đọc trước:** [Architecture](architecture.md), [Producer](producers.md) (mục 9 về transaction) · **Học tiếp:** [Storage](../internals/storage.md), [Kafka Streams](../streams/kafka_streams.md)
 
----
+**Bài này dành cho ai:** người viết code đọc từ Kafka, và người chịu trách nhiệm khi consumer "đọc trùng", "mất tin" hoặc "rebalance liên tục".
 
-## What – Kafka Consumer là gì?
+**Học xong bạn làm được:**
 
-**Kafka Consumer** *(client đọc bản ghi)* là client đọc records từ Kafka topics. Consumer dùng **pull model** *(mô hình kéo)* – chủ động `poll()` broker, không bị broker push trực tiếp.
+1. Viết một poll loop đúng: biết offset nằm ở đâu, commit lúc nào thì mất, lúc nào thì lặp, và lặp tối đa bao nhiêu.
+2. Giải thích rebalance dưới giao thức classic (eager, cooperative) và giao thức consumer mới (KIP-848), kèm cái giá đo được của từng loại.
+3. Chọn `max.poll.records`, `max.poll.interval.ms`, static membership và giao thức nhóm cho một tải thật.
 
-```
-Kafka Consumer khác traditional MQ consumer:
-  - Consumer tự quản lý **offset** *(vị trí kế tiếp trong partition)*
-  - Có thể seek đến bất kỳ offset nào
-  - Có thể replay messages (không xóa sau khi đọc)
-  - **Consumer group** *(nhóm consumer cùng chia việc)* = horizontal scaling *(mở rộng ngang)* + failover tự động
-```
+**Nguồn:** [consumer configs 4.4](https://kafka.apache.org/44/configuration/consumer-configs/), [consumer rebalance protocol](https://kafka.apache.org/44/operations/consumer-rebalance-protocol/), [`ConsumerConfig.java` @4.4.0](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/clients/consumer/ConsumerConfig.java), [`GroupCoordinatorConfig.java` @4.4.0](https://github.com/apache/kafka/blob/4.4.0/group-coordinator/src/main/java/org/apache/kafka/coordinator/group/GroupCoordinatorConfig.java), lab K6–K12 (`artifacts/runs/t03-lab-2026-12-29-r5`).
 
-> 💡 **Giải thích dễ hiểu:**
-> Kafka giống kho hàng cho phép nhân viên tự đến lấy lô hàng. Mỗi consumer tự ghi lại mình đã lấy tới kiện nào, nên có thể quay lại lấy lại (replay) hoặc để nhiều đội khác nhau đọc cùng một kho theo các `group.id` riêng.
+<span id="what-kafka-consumer-la-gi"></span>
 
----
+## 1. Consumer làm gì
 
-## Components – Consumer Group *(nhóm consumer)*
+Consumer **kéo** (pull) record từ broker: nó hỏi "cho tôi các record của partition P từ offset X", broker trả về một khối byte. Broker không đẩy và không theo dõi consumer đã xử lý tới đâu; chính consumer phải báo vị trí bằng cách **commit offset**.
 
-```
-Consumer Group: group of consumers sharing same group.id
-  - Mỗi partition chỉ được assign cho 1 consumer trong group
-  - 1 consumer có thể handle nhiều partitions
-  - Nếu consumers > partitions: một số consumer idle
-  - Different groups: mỗi group có offset riêng → **fan-out pattern** *(một bản ghi được nhiều nhóm đọc độc lập)*
+Hai con số cần tách bạch:
 
-Example (3 partitions, 3 consumers):
-  Consumer-1 → Partition-0
-  Consumer-2 → Partition-1
-  Consumer-3 → Partition-2
+- **Position:** offset của record tiếp theo mà consumer sẽ nhận trong lần `poll()` tới. Nằm trong RAM của consumer, tiến lên ngay khi `poll()` trả record.
+- **Committed offset:** offset đã được lưu vào `__consumer_offsets`. Đây là chỗ một consumer khác (hoặc chính nó sau khi khởi động lại) sẽ bắt đầu.
 
-Scale down (3 partitions, 2 consumers):
-  Consumer-1 → Partition-0, Partition-1
-  Consumer-2 → Partition-2
+Mọi chuyện mất hay lặp tin đều nằm ở khoảng cách giữa hai con số này.
 
-Scale up (3 partitions, 4 consumers):
-  Consumer-1 → Partition-0
-  Consumer-2 → Partition-1
-  Consumer-3 → Partition-2
-  Consumer-4 → IDLE (no partition assigned)
+<span id="components-consumer-group-nhom-consumer"></span>
 
-Ordering guarantee:
-  - Within a partition: strict order
-  - Across partitions: no global order
-  - Same non-null key + cùng partitioner → cùng partition → ordered processing
+## 2. Consumer group
+
+Các consumer cùng `group.id` chia nhau partition: mỗi partition chỉ thuộc một consumer trong nhóm tại một thời điểm. Hai nhóm khác nhau đọc cùng topic hoàn toàn độc lập.
+
+```text
+topic orders (6 partition)
+  group "billing":  consumer A ← p0 p1 p2     consumer B ← p3 p4 p5
+  group "email":    consumer X ← p0..p5       (một consumer cũng đủ)
 ```
 
-Assignment này là ràng buộc **trong từng group**. Hai group khác nhau vẫn có thể cùng đọc một partition. Kafka chỉ đảm bảo thứ tự theo offset trong một partition; nếu cần thứ tự theo entity, producer phải dùng key ổn định (và không đổi partition count một cách phá vỡ quy ước phân vùng).
+Mỗi nhóm có một **group coordinator** (một broker, chọn theo hash của `group.id` trên các partition của `__consumer_offsets`). Coordinator giữ danh sách thành viên, điều phối việc chia partition, và nhận commit.
 
-> 💡 **Giải thích dễ hiểu:**
-> Một quầy thu ngân (partition) chỉ có một nhân viên của cùng đội phụ trách tại một thời điểm, nhưng đội A và đội B có thể cùng xem bản sao sổ giao dịch. Tăng số nhân viên vượt số quầy không làm tốc độ tăng—người dư sẽ đứng idle.
+Số consumer có ích tối đa bằng số partition. Lab K10: 5 consumer trên topic 3 partition → `[1, 1, 1, 0, 0]`, hai consumer không có việc.
 
----
+<span id="how-poll-loop"></span>
 
-## How – Consumer Configuration
+## 3. Poll loop
 
 ```java
-Properties props = new Properties();
-props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "broker1:9092,broker2:9092");
-props.put(ConsumerConfig.GROUP_ID_CONFIG, "order-processor-group");
-props.put(ConsumerConfig.GROUP_PROTOCOL_CONFIG, "classic"); // ví dụ dùng classic protocol
-props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, JsonDeserializer.class);
-
-// Offset reset: xử lý khi không có committed offset hợp lệ
-props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");  // earliest | latest | none
-// none: ném NoOffsetForPartitionException thay vì tự chọn vị trí
-
-// Commit
-props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);  // manual commit khi cần kiểm soát side effect
-// props.put(ConsumerConfig.AUTO_COMMIT_INTERVAL_MS_CONFIG, 5000);  // if auto commit
-
-// Polling
-props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 500);          // records per poll()
-props.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, 300000);   // 5 min (time to process batch)
-props.put(ConsumerConfig.FETCH_MIN_BYTES_CONFIG, 1);             // min bytes before returning
-props.put(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG, 500);         // max wait if < fetch.min.bytes
-props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, 52428800);      // 50MB max per fetch
-
-// Session & heartbeat của classic protocol (detect dead consumers)
-props.put(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, 45000);      // no heartbeat = dead
-props.put(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG, 3000);    // must be < session.timeout/3
-
-KafkaConsumer<String, Order> consumer = new KafkaConsumer<>(props);
-```
-
-`max.poll.interval.ms` đo thời gian giữa **hai lần gọi `poll()`**, không phải thời gian broker chờ từng record. Nếu xử lý một batch quá lâu, consumer có thể bị coi là không tiến triển và bị rebalance dù heartbeat vẫn được gửi trong thời gian đó. `max.poll.records` phải được chọn sao cho thời gian xử lý worst-case của một batch nhỏ hơn interval với khoảng đệm.
-
-Với `group.protocol=classic`, client cấu hình `heartbeat.interval.ms` và `session.timeout.ms`. Với Kafka Consumer Protocol (`group.protocol=consumer`, Kafka 4.x), heartbeat/session do broker quản lý và hai cấu hình client đó không còn là nơi điều chỉnh chính.
-
-> 💡 **Giải thích dễ hiểu:**
-> `poll()` giống việc nhân viên quẹt thẻ “tôi vẫn đang làm việc”. Heartbeat là tín hiệu sống nền, nhưng nếu quá lâu không quay lại quầy để nhận lô mới (`max.poll.interval.ms`), quản lý vẫn điều người khác thay ca vì tưởng nhân viên bị kẹt.
-
----
-
-## How – Poll Loop
-
-```java
-consumer.subscribe(List.of("orders", "payments"));  // pattern: subscribe(Pattern.compile("order.*"))
-
-// Manual partition assignment (no rebalancing)
-// consumer.assign(List.of(new TopicPartition("orders", 0), new TopicPartition("orders", 1)));
-
-Map<TopicPartition, OffsetAndMetadata> pendingOffsets = new HashMap<>();
-
-// Đăng ký hook TRƯỚC khi vào vòng lặp; wakeup() là API thread-safe để ngắt poll().
-Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-    running.set(false);
-    consumer.wakeup();
-}));
-
-try {
-    while (running.get()) {
-        ConsumerRecords<String, Order> records = consumer.poll(Duration.ofMillis(100));
-
-        for (TopicPartition partition : records.partitions()) {
-            List<ConsumerRecord<String, Order>> partitionRecords = records.records(partition);
-
-            for (ConsumerRecord<String, Order> record : partitionRecords) {
-                log.info("Received: topic={} partition={} offset={} key={} value={}",
-                    record.topic(), record.partition(), record.offset(),
-                    record.key(), record.value());
-
-                processOrder(record.value());
-            }
-
-            // Commit per partition after processing all records in that partition
-            long lastOffset = partitionRecords.get(partitionRecords.size() - 1).offset();
-            pendingOffsets.put(
-                partition, new OffsetAndMetadata(lastOffset + 1)  // next offset to read
-            );
-        }
-
-        if (!pendingOffsets.isEmpty()) {
-            consumer.commitSync(pendingOffsets); // chỉ commit partition đã xử lý xong
-            pendingOffsets.clear();
-        }
+consumer.subscribe(List.of("orders"));
+while (running) {
+    ConsumerRecords<String, String> records = consumer.poll(Duration.ofMillis(500));
+    for (var r : records) {
+        handle(r);                          // ghi database, gọi API...
     }
-} catch (WakeupException e) {
-    // Expected: consumer.wakeup() called from shutdown hook
-    if (running.get()) throw e;
-} finally {
-    try {
-        if (!pendingOffsets.isEmpty()) {
-            consumer.commitSync(pendingOffsets); // không dùng commitSync() theo current position
-        }
-    } catch (KafkaException e) {
-        log.warn("Final offset commit failed; records may be delivered again", e);
-    } finally {
-        consumer.close(Duration.ofSeconds(10));
-    }
+    consumer.commitSync();                  // commit position hiện tại, sau khi đã xử lý xong
 }
+consumer.close();                           // rời nhóm ngay, không đợi session timeout
 ```
 
-`poll()` đã tăng current position tới sau batch vừa trả về. Vì vậy `commitSync()` không tham số trong `finally` có thể commit cả record chưa xử lý nếu exception xảy ra giữa batch. Ví dụ trên chỉ lưu `lastOffset + 1` sau khi **toàn bộ records của partition trong batch** đã thành công; crash trước commit gây đọc lại, không gây bỏ qua.
+`poll()` làm nhiều việc hơn tên gọi: lấy record từ bộ đệm fetch, gửi fetch request tiếp theo, và (với giao thức classic) tham gia rebalance, chạy rebalance listener, thực hiện auto-commit. Vì vậy **mọi thứ trong nhóm chỉ tiến triển khi bạn gọi `poll()`**.
 
-> 💡 **Giải thích dễ hiểu:**
-> Offset commit giống đánh dấu trang “lần sau đọc từ đây”. Chỉ đánh dấu sau khi làm xong; nếu đánh dấu ngay khi vừa nhận xấp hồ sơ rồi mất điện, các hồ sơ chưa xử lý sẽ bị coi như đã xong.
+Ba giới hạn thời gian:
 
----
+| Cấu hình | Mặc định 4.4 | Bảo vệ khỏi |
+|---|---|---|
+| `max.poll.records` | 500 | Một lần `poll()` trả quá nhiều record |
+| `max.poll.interval.ms` | 300.000 (5 phút) | Consumer còn sống nhưng kẹt trong xử lý: quá hạn thì tự rời nhóm |
+| `session.timeout.ms` (classic) | 45.000 | Tiến trình chết hẳn: coordinator không nhận heartbeat thì loại khỏi nhóm |
 
-## How – Offset Management
+Với giao thức consumer, session timeout và heartbeat interval do **broker** quyết định (`group.consumer.session.timeout.ms` mặc định 45 s, `group.consumer.heartbeat.interval.ms` mặc định 5 s). Đặt `session.timeout.ms`, `heartbeat.interval.ms` hoặc `partition.assignment.strategy` trên client khi `group.protocol=consumer` làm consumer **không khởi tạo được** (`ConfigException: ... cannot be set when group.protocol=CONSUMER`).
 
-```
-Offset: position in partition (next record to read)
-  committed offset: saved to __consumer_offsets topic
-  current position: consumer's in-memory position
+!!! warning "Dễ nhầm"
+    `KafkaConsumer` **không** an toàn khi gọi từ nhiều thread. Muốn xử lý song song, hoặc chạy nhiều consumer (mỗi thread một consumer), hoặc một thread poll rồi giao record cho pool xử lý; cách sau phải tự quản lý commit theo partition, nếu không sẽ commit cả record chưa xử lý xong.
 
-Commit strategies:
-  1. Auto commit:       easy, commit periodically khi poll; có thể duplicate hoặc mất record
-  2. commitSync():      after-processing, blocks, at-least-once
-  3. commitAsync():     non-blocking; callback có lỗi nhưng không tự retry
-  4. Hybrid:            commitAsync() in loop, commitSync() on shutdown/rebalance
-```
+<span id="how-offset-management"></span>
 
-Kafka lưu **offset kế tiếp cần đọc**, nên sau khi xử lý record offset `42` phải commit `43`. At-least-once chỉ đạt được khi commit sau side effect thành công; crash sau side effect nhưng trước commit sẽ tạo duplicate khi khởi động lại. Auto-commit không tự biết lúc business processing hoàn tất, nên không nên gắn cho nó bảo đảm at-least-once chung chung.
+## 4. Commit offset: đặt ở đâu thì mất, ở đâu thì lặp
 
-> 💡 **Giải thích dễ hiểu:**
-> Current position là ngón tay đang trượt trên sách; committed offset là chiếc bookmark bền vững. Ngón tay có thể đi xa hơn phần đã hiểu, vì `poll()` đã giao cả batch. Chỉ bookmark phần thật sự xử lý xong.
+Lab K7: topic 1.000 record, consumer A nhận một batch 100 record rồi "chết" (ngừng poll, không đóng). Sau khi A bị loại, consumer B cùng nhóm đọc tiếp.
 
-```java
-// Async trong loop + sync khi revoke/close
-Map<TopicPartition, OffsetAndMetadata> currentOffsets = new HashMap<>();
+| Cách commit của A | A đã xử lý | B xử lý lại | Không ai xử lý |
+|---|---|---|---|
+| Auto-commit (mặc định), chết trước lần commit kế tiếp | 100 | **100** | 0 |
+| Commit ngay sau `poll()`, chết trước khi xử lý | 0 | 0 | **100** |
+| Xử lý xong mới commit; chết khi đã xử lý batch 2 nhưng chưa commit | 200 | **100** (batch 2) | 0 |
 
-consumer.subscribe(topics, new ConsumerRebalanceListener() {
-    @Override
-    public void onPartitionsRevoked(Collection<TopicPartition> partitions) {
-        // Cooperative rebalance có thể chỉ revoke một phần assignment.
-        Map<TopicPartition, OffsetAndMetadata> revokedOffsets = partitions.stream()
-            .filter(currentOffsets::containsKey)
-            .collect(Collectors.toMap(tp -> tp, currentOffsets::get));
-        if (!revokedOffsets.isEmpty()) {
-            consumer.commitSync(revokedOffsets);
-        }
-        partitions.forEach(currentOffsets::remove);
-    }
+Đọc bảng:
 
-    @Override
-    public void onPartitionsAssigned(Collection<TopicPartition> partitions) {
-        // Optional: seek to specific offset
-        // partitions.forEach(tp -> consumer.seek(tp, getLastProcessedOffset(tp)));
-    }
+- **Auto-commit** (`enable.auto.commit=true`, mỗi `auto.commit.interval.ms` = 5 s): commit được thực hiện bên trong lần `poll()` sau. Consumer chết giữa hai lần commit thì mọi record đã xử lý từ lần commit trước sẽ bị xử lý lại. Không mất (vì commit chỉ xảy ra khi bạn đã quay lại `poll()`, tức đã xử lý xong batch trước), nhưng có thể lặp tới 5 giây dữ liệu.
+- **Commit trước xử lý** là at-most-once: chết giữa chừng là mất.
+- **Xử lý rồi commit** là at-least-once: lặp tối đa phần chưa commit, ở đây là một batch.
 
-    @Override
-    public void onPartitionsLost(Collection<TopicPartition> partitions) {
-        // Ownership đã mất: không cố commit offset của partition này.
-        partitions.forEach(currentOffsets::remove);
-    }
-});
+Ứng dụng thật nên chọn at-least-once và làm phần xử lý **idempotent**: khóa duy nhất trong database, `INSERT ... ON CONFLICT DO NOTHING`, hoặc lưu offset đã xử lý cùng transaction với dữ liệu.
 
-while (running.get()) {
-    ConsumerRecords<String, Order> records = consumer.poll(Duration.ofMillis(100));
+`commitSync()` chặn và tự retry tới khi thành công hoặc gặp lỗi không thể retry; `commitAsync()` không chặn và không retry (một commit cũ retry có thể đè lên commit mới hơn). Mẫu thường dùng: `commitAsync()` trong vòng lặp, `commitSync()` một lần trước khi `close()` và trong `onPartitionsRevoked`.
 
-    for (ConsumerRecord<String, Order> record : records) {
-        processOrder(record.value());
-        currentOffsets.put(
-            new TopicPartition(record.topic(), record.partition()),
-            new OffsetAndMetadata(record.offset() + 1, "metadata")
-        );
-    }
+<span id="how-seek-replay"></span>
 
-    consumer.commitAsync(new HashMap<>(currentOffsets), (offsets, exception) -> {
-        if (exception != null) {
-            log.error("Commit failed for {}", offsets, exception);
-            // Không retry async commit cũ ở đây: có thể ghi đè offset mới hơn.
-        }
-    });
-}
+## 5. Bắt đầu đọc từ đâu: `auto.offset.reset` và seek
 
-// Final sync commit
-consumer.commitSync(currentOffsets);
-```
+Khi nhóm chưa có committed offset cho một partition (nhóm mới, hoặc offset cũ đã hết hạn sau `offsets.retention.minutes` = 7 ngày kể từ khi nhóm trống), consumer dùng `auto.offset.reset`:
 
-Các callback rebalance chạy trên consumer thread trong lời gọi `poll()`, không phải song song tùy ý. `onPartitionsRevoked` vẫn còn cơ hội commit các partition bị thu hồi; `onPartitionsLost` báo rằng ownership có thể đã chuyển sang consumer khác, nên commit lúc đó không còn an toàn.
+- `latest` (**mặc định**): bắt đầu từ cuối, bỏ qua mọi thứ đã có.
+- `earliest`: đọc từ đầu những gì còn trong retention.
+- `none`: báo lỗi.
+
+Lab K11: ghi 100 record, rồi một nhóm mới (không đặt `auto.offset.reset`) subscribe: đọc được **0** trong 100 record đó, rồi đọc đủ 10 record ghi sau.
+
+!!! warning "Dễ nhầm"
+    Triển khai một consumer group mới để "xử lý luồng đơn hàng" với mặc định `latest` sẽ bỏ qua mọi đơn đã có trong topic. Nếu nhóm cần dữ liệu lịch sử, đặt `earliest` tường minh. Ngược lại, một nhóm cũ để trống quá 7 ngày cũng mất committed offset và quay về theo `auto.offset.reset`.
+
+Đọc lại có chủ đích dùng `seek()`, `seekToBeginning()`, `offsetsForTimes()` trong code, hoặc công cụ khi nhóm đang dừng:
 
 ```bash
-# CLI: manage consumer group offsets
-# List consumer groups
-kafka-consumer-groups.sh --bootstrap-server localhost:9092 --list
-
-# Describe group (show lag)
-kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
-  --describe --group order-processor-group
-# GROUP               TOPIC  PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG
-# order-processor     orders 0          1000            1050            50
-
-# Reset offsets
-kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
-  --group order-processor-group \
-  --topic orders \
-  --reset-offsets --to-earliest --execute    # --to-latest, --to-offset 500, --to-datetime 2024-01-01T00:00:00.000
+kafka-consumer-groups.sh --bootstrap-server b1:9092 --group billing --topic orders \
+  --reset-offsets --to-datetime 2026-12-29T00:00:00.000 --dry-run   # bỏ --dry-run, thêm --execute để áp dụng
 ```
 
-Trước khi reset offset, thường phải dừng group để tránh consumer đang chạy tiếp tục dùng current position hoặc commit đè kết quả reset. Luôn chạy thử với `--dry-run`, kiểm tra phạm vi topic/partition và dự đoán side effect khi replay.
+<span id="how-rebalancing-protocols"></span>
 
----
+## 6. Rebalance
 
-## How – Rebalancing Protocols
+Rebalance là việc chia lại partition khi nhóm thay đổi: consumer vào, ra, chết, quá `max.poll.interval.ms`, hoặc topic có thêm partition. Câu hỏi quan trọng là: **trong lúc chia lại, ai phải dừng xử lý, và dừng bao lâu?**
 
-### Classic/Eager Rebalancing *(thu hồi toàn bộ trước khi chia lại)*
+Lab K9: nhóm có consumer A giữ cả 6 partition; consumer B vào nhóm. Ghi lại sự kiện của listener tính từ lúc B khởi động:
 
-```
-Eager protocol:
-  1. All consumers revoke ALL partitions (stop processing)
-  2. Group coordinator assigns partitions fresh
-  3. All consumers start with new assignment
+| Cách | Diễn biến | A trả lại | Xong sau |
+|---|---|---|---|
+| Classic, eager (`RangeAssignor`) | A trả cả 6 @1.905 ms; A nhận 3, B nhận 3 @1.907 ms | **6** | ~1,9 s |
+| Classic, cooperative (`CooperativeStickyAssignor`) | A trả 3 @1.856 ms; vòng 2: B nhận 3 @4.858 ms | 3 | ~4,9 s, hai vòng |
+| Giao thức consumer (`group.protocol=consumer`) | B vào nhóm (0 partition) @202 ms; A trả 3 @4.005 ms; B nhận 3 @5.206 ms | 3 | ~5,2 s |
 
-  Problem: brief stop-the-world for entire group
-           even if only 1 consumer joins/leaves
-```
+<span id="classiceager-rebalancing-thu-hoi-toan-bo-truoc-khi-chia-lai"></span>
 
-### Classic/Cooperative Rebalancing *(thu hồi tăng dần)*
+### 6.1 Classic, eager
 
-```
-Cooperative Sticky (Kafka 2.4+):
-  1. Coordinator signals which partitions need to move
-  2. Only affected consumers revoke their partitions
-  3. 2nd rebalance: reassign revoked partitions
-  4. Other consumers continue uninterrupted
+Mọi thành viên trả lại **toàn bộ** partition, cả nhóm chờ nhau ở một "rào chắn", một thành viên (leader phía client) tính phân công mới, rồi mọi người nhận lại. Trong khoảng đó **không ai xử lý gì**, kể cả các partition cuối cùng vẫn thuộc về chính consumer đó. Nhanh khi nhóm nhỏ, nhưng nhóm 50 consumer mà một consumer khởi động lại là cả 50 dừng.
 
-  Benefit: no global stop-the-world
-           most partitions continue processing
-```
+<span id="classiccooperative-rebalancing-thu-hoi-tang-dan"></span>
 
-```java
-// Trạng thái đích: TẤT CẢ member trong group dùng CooperativeStickyAssignor
-props.put(ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG,
-    CooperativeStickyAssignor.class.getName());
+### 6.2 Classic, cooperative
 
-// Bước rolling migration: giữ assignor eager hiện tại đứng trước trong danh sách.
-// Sau khi mọi member đã hiểu CooperativeStickyAssignor, rollout lần nữa và bỏ RangeAssignor.
-props.put(ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG,
-    List.of(RangeAssignor.class.getName(), CooperativeStickyAssignor.class.getName()));
-```
+Chỉ trả lại những partition **phải chuyển đi**, qua hai vòng: vòng 1 các thành viên giữ phần của mình và trả phần dư, vòng 2 phần dư được giao cho người mới. A tiếp tục xử lý 3 partition còn giữ suốt quá trình. Đổi lại tổng thời gian dài hơn (hai vòng). Mặc định của client 4.4 là `[RangeAssignor, CooperativeStickyAssignor]`: nhóm dùng assignor đầu tiên mà mọi thành viên cùng hỗ trợ, tức `range` (eager), trừ khi bạn bỏ `RangeAssignor` sau khi đã triển khai xong cho mọi thành viên.
 
-Cooperative rebalance không có nghĩa “không dừng bao giờ”: partition cần chuyển vẫn phải được revoke trước khi owner mới nhận, và quá trình có thể cần nhiều vòng rebalance. Lợi ích là những partition không bị ảnh hưởng tiếp tục chạy.
+<span id="kafka-consumer-group-protocol-kafka-4x"></span>
 
-> 💡 **Giải thích dễ hiểu:**
-> Eager giống đóng toàn bộ siêu thị để chia lại quầy cho nhân viên. Cooperative chỉ đóng các quầy cần đổi người; các quầy khác tiếp tục bán, nhưng việc bàn giao có thể cần hai lượt để chắc chắn không có hai người cùng giữ một quầy.
+### 6.3 Giao thức consumer (KIP-848)
 
-### Kafka Consumer Group Protocol (Kafka 4.x)
+Broker tự tính phân công (assignor phía server: `uniform` hoặc `range`, mặc định `uniform`) và đẩy dần thay đổi cho từng thành viên qua **heartbeat**. Không có rào chắn chung: một thành viên chỉ dừng partition phải trả, các thành viên khác không bị ảnh hưởng. Logic chia việc nằm ở broker nên client đơn giản hơn và không phụ thuộc thành viên chậm nhất.
 
-Kafka 4.x bổ sung `group.protocol=consumer`: heartbeat và partition assignment được điều phối theo protocol mới, assignor nằm phía broker. Nó không đồng nghĩa với `CooperativeStickyAssignor` của classic protocol. Các ví dụ `heartbeat.interval.ms`, `session.timeout.ms` và `partition.assignment.strategy` trong file này đang mô tả `group.protocol=classic`; khi chuyển protocol cần dùng cấu hình broker/group tương ứng.
+Thời gian trong lab dài hơn eager vì mọi thay đổi đi theo nhịp heartbeat (mặc định 5 s): A chỉ biết mình phải trả partition ở heartbeat kế tiếp. Với nhóm lớn, việc không phải dừng cả nhóm quan trọng hơn vài giây này.
 
-### Static Group Membership
+Bật bằng `group.protocol=consumer` trên client 4.x; broker 4.0+ đã bật sẵn. Client 4.4 vẫn **mặc định `classic`**. Có thể chuyển một nhóm đang chạy sang giao thức mới bằng cách triển khai cuốn chiếu (rolling) client với cấu hình mới ([consumer rebalance protocol](https://kafka.apache.org/44/operations/consumer-rebalance-protocol/)).
 
-```java
-// Static membership: skip rebalance for brief restarts
-// Assign stable member ID to consumer → broker waits session.timeout before reassigning
-props.put(ConsumerConfig.GROUP_INSTANCE_ID_CONFIG, "consumer-pod-1");  // unique per instance
-props.put(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, 60000);  // give 60s for restart
+<span id="static-group-membership"></span>
 
-// Use case: stateful consumers (Kafka Streams, local state stores)
-// Benefit: restart consumer without triggering rebalance
-```
+### 6.4 Static membership
 
-`group.instance.id` phải duy nhất cho từng instance đang chạy; trùng ID dẫn tới **fencing** *(broker loại member cũ/trùng danh tính)*. Static membership giảm rebalance khi restart ngắn, nhưng đổi lại partition có thể nằm chờ đến session timeout trước khi failover. Khi vượt `max.poll.interval.ms`, static member dừng heartbeat và partition chỉ được giao lại sau session timeout thay vì ngay lập tức.
+Mặc định mỗi lần consumer khởi động lại là một thành viên mới: nó rời nhóm (rebalance) rồi vào lại (rebalance lần nữa). Đặt `group.instance.id` cố định cho mỗi instance (ví dụ tên pod của StatefulSet) thì với giao thức classic, `close()` không gửi lời rời nhóm; nếu instance quay lại trong `session.timeout.ms`, nó nhận lại đúng partition cũ mà không ai phải chia lại.
 
-> 💡 **Giải thích dễ hiểu:**
-> Static member giống nhân viên có tủ đồ mang tên cố định: nghỉ giải lao ngắn vẫn giữ ca, tránh chia lại quầy. Nhưng nếu họ mất tích thật, quản lý phải chờ hết thời hạn giữ chỗ nên việc thay người chậm hơn.
+Lab K12 (classic, `session.timeout.ms=15000`, B khởi động lại sau 3 giây): thành viên động khiến A trải qua **2** lần bị thu hồi partition; thành viên tĩnh: **0** lần.
 
----
+Cái giá: nếu instance tĩnh chết hẳn, partition của nó **không ai xử lý** cho tới hết session timeout. Đặt timeout đủ dài để qua một lần deploy, đủ ngắn để sự cố thật không làm lag tăng quá mức.
 
-## How – Exactly-Once Consumption
+<span id="how-consumer-configuration"></span>
 
-```
-Delivery semantics:
-  at-most-once:   commit before process → may lose messages (process crash after commit)
-  at-least-once:  commit after process  → may duplicate (commit fail after process)
-  exactly-once:   Kafka read-process-write dùng transaction; external side effect cần thiết kế riêng
+## 7. Khi xử lý lâu hơn `max.poll.interval.ms`
 
-Strategies:
-  1. Idempotent processing: check business event ID / DB dedup key
-  2. Transactional consume-process-produce + sendOffsetsToTransaction()
-  3. Kafka Streams Exactly-once Semantics (EOS)
+Lab K8: consumer nhận 50 record, "xử lý" 6 giây với `max.poll.interval.ms=3000`, rồi `commitSync()`:
+
+| | Classic | Consumer (KIP-848), nhóm 1 thành viên |
+|---|---|---|
+| Khi quá hạn | Heartbeat thread rời nhóm | Background thread rời nhóm, log "will rejoin the group now" |
+| `commitSync()` sau đó | **`CommitFailedException`**: không còn là thành viên | **Thành công** (consumer vào lại nhóm và nhận lại chính partition đó) |
+| Listener được gọi | `onPartitionsLost` (1 lần), không phải `onPartitionsRevoked` | `onPartitionsLost` (1 lần) |
+| `poll()` tiếp theo | Nhận lại 50 record từ offset 0: **xử lý lặp** | Không có record nào: offset 50 đã commit |
+
+Hai điều rút ra:
+
+1. Classic: công việc làm trong lúc đã bị loại sẽ bị làm lại. Nếu xử lý mỗi batch thường xuyên vượt hạn, consumer rơi vào vòng lặp: bị loại, đọc lại, xử lý quá hạn, bị loại.
+2. `onPartitionsLost` khác `onPartitionsRevoked`: khi "lost", partition có thể **đã thuộc về consumer khác**, nên không được commit trong listener. Code chỉ commit trong `onPartitionsRevoked` sẽ không commit gì ở trường hợp này (đúng ý), còn code dọn dẹp tài nguyên cần đặt ở cả hai.
+
+Kết quả "commit thành công" của giao thức mới chỉ đo trong nhóm **một** thành viên, nơi partition chắc chắn quay về đúng consumer cũ. Với nhóm nhiều thành viên, partition có thể đã giao cho người khác; không nên dựa vào hành vi này mà nên giữ thời gian xử lý mỗi batch dưới hạn.
+
+Cách chữa gốc: giảm `max.poll.records` (ít record mỗi batch), hoặc tăng `max.poll.interval.ms` theo thời gian xử lý thật **cộng biên an toàn**, hoặc tách xử lý chậm ra (pause partition, xử lý ở thread khác, resume).
+
+```properties
+group.id=billing
+group.protocol=consumer          # client 4.x với broker 4.x; bỏ dòng này nếu còn broker 3.x
+enable.auto.commit=false         # commit thủ công sau khi xử lý
+auto.offset.reset=earliest       # nhóm mới đọc cả dữ liệu đã có
+max.poll.records=200             # để mỗi batch xử lý xong trong khoảng thời gian an toàn
+max.poll.interval.ms=300000
+isolation.level=read_committed   # chỉ khi producer dùng transaction
+client.id=billing-1
 ```
 
-Kafka transaction có thể atomically ghi output Kafka và consumer offsets, nhưng không tự gộp transaction của database hay HTTP API bên ngoài. Với side effect ngoài Kafka, thường dùng **idempotent consumer** *(xử lý lặp không đổi kết quả)*, dedup table hoặc outbox/inbox; `topic-partition-offset` chống xử lý lại cùng một Kafka record, còn business event ID chống producer gửi lại cùng sự kiện ở offset khác.
+<span id="how-exactly-once-consumption"></span>
 
-```java
-// Strategy 1: Idempotent processing with external DB
-void processWithIdempotency(ConsumerRecord<String, Order> record) {
-    String dedupeKey = record.topic() + "-" + record.partition() + "-" + record.offset();
+## 8. `read_committed` và exactly-once phía consumer
 
-    try (Connection conn = dataSource.getConnection()) {
-        conn.setAutoCommit(false);
+`isolation.level` mặc định là `read_uncommitted`: consumer thấy cả record của transaction đã abort. Với `read_committed`, consumer chỉ đọc tới last stable offset và bỏ record bị abort (lab K6: 20 thay vì 30 record; offset nhảy từ 9 sang 22).
 
-        // Check if already processed
-        if (isAlreadyProcessed(conn, dedupeKey)) {
-            conn.commit();
-            return;
-        }
+Exactly-once đầu cuối chỉ có trong mô hình **đọc–xử lý–ghi trong Kafka**: producer transaction ghi kết quả và gọi `sendOffsetsToTransaction()` để commit offset của consumer trong cùng transaction ([Producer, mục 9](producers.md#how-transactions-exactly-once-semantics)). Kafka Streams làm sẵn việc này với `processing.guarantee=exactly_once_v2`.
 
-        // Process + mark as processed atomically
-        processOrder(conn, record.value());
-        markAsProcessed(conn, dedupeKey);
-        conn.commit();
-    }
-}
+Khi đích là database: lưu offset vào cùng database, trong cùng transaction với dữ liệu, và khi được giao partition thì `seek()` tới offset đã lưu. Khi đó committed offset trong Kafka chỉ còn để giám sát lag.
 
-// Strategy 2: Kafka Streams (built-in EOS)
-props.put(StreamsConfig.PROCESSING_GUARANTEE_CONFIG, StreamsConfig.EXACTLY_ONCE_V2);
+<span id="why-pull-vs-push-model"></span>
 
-// Consumer đọc output transactional: ẩn record thuộc transaction đã abort
-props.put(ConsumerConfig.ISOLATION_LEVEL_CONFIG, "read_committed");
+## 9. Vì sao thiết kế như vậy
+
+| Quyết định | Lý do | Cái giá |
+|---|---|---|
+| Consumer kéo, tự giữ offset | Consumer chậm không làm nghẽn broker; đọc lại dễ; broker không giữ trạng thái từng tin | Ứng dụng tự chịu trách nhiệm commit đúng chỗ |
+| Một partition một consumer trong nhóm | Giữ thứ tự theo partition mà không cần khóa | Song song tối đa bằng số partition |
+| `poll()` gánh cả việc nhóm (classic) | Một thread, không cần đồng bộ | Xử lý lâu làm nghẽn mọi thứ, kể cả rebalance |
+| Giao thức consumer chuyển logic về broker | Không có rào chắn chung; client đơn giản; một thành viên chậm không kéo cả nhóm | Thay đổi theo nhịp heartbeat; cần broker 4.0+ |
+| Offset lưu trong topic compacted | Bền như dữ liệu, không cần hệ thống ngoài | Offset có hạn (7 ngày sau khi nhóm trống) |
+
+<span id="trade-offs"></span>
+
+## 10. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân hay gặp | Kiểm tra |
+|---|---|---|
+| Rebalance liên tục, lag tăng | Xử lý một batch lâu hơn `max.poll.interval.ms` | Log `consumer poll timeout has expired`; thời gian xử lý mỗi batch |
+| `CommitFailedException` | Consumer đã bị loại khỏi nhóm trước khi commit (classic) | Lab K8; giảm `max.poll.records` |
+| Tin bị xử lý hai lần sau deploy | Auto-commit hoặc commit sau xử lý, consumer bị dừng giữa chừng | Lab K7; làm xử lý idempotent |
+| Tin bị mất sau sự cố | Commit trước khi xử lý, hoặc xử lý bất đồng bộ rồi commit position | Lab K7; tìm chỗ commit trong code |
+| Nhóm mới không đọc dữ liệu cũ | `auto.offset.reset=latest` mặc định | Lab K11 |
+| Mỗi lần deploy cả nhóm dừng vài giây | Eager rebalance, thành viên động | Chuyển sang cooperative hoặc `group.protocol=consumer`; static membership (lab K9, K12) |
+| Thêm consumer không tăng tốc | Số consumer ≥ số partition | Lab K10; `kafka-consumer-groups.sh --describe` |
+| Consumer khởi tạo lỗi `cannot be set when group.protocol=CONSUMER` | Còn để `session.timeout.ms`, `heartbeat.interval.ms` hoặc `partition.assignment.strategy` | Bỏ các cấu hình đó; chỉnh phía broker nếu cần |
+| Lag theo từng partition lệch nhau | Key phân bố lệch (partition nóng) | Cột LAG theo partition; phân bố key |
+
+```bash
+kafka-consumer-groups.sh --bootstrap-server b1:9092 --describe --group billing
+# GROUP   TOPIC   PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG  CONSUMER-ID ...
 ```
 
-Với `isolation.level=read_committed`, `poll()` trả record non-transactional và record của transaction đã commit, nhưng giữ lại phần sau **last stable offset (LSO)** khi còn transaction mở. Vì vậy consumer có thể tạm thời không đọc tới high watermark và lag quan sát được cần diễn giải cùng trạng thái transaction.
+<span id="real-world"></span>
 
-> 💡 **Giải thích dễ hiểu:**
-> Transaction Kafka giống phong bì niêm phong gồm cả kết quả mới và bookmark offset: hoặc cả hai được công bố, hoặc cả hai bị hủy. `read_committed` chỉ mở phong bì đã đóng dấu; nó không thể rollback một email hay giao dịch ở hệ thống bên ngoài.
+## 11. Kiểm tra hiểu bài (Feynman)
 
----
+1. Giải thích cho người mới sự khác nhau giữa position và committed offset, bằng một ví dụ đánh dấu trang sách.
+2. Consumer dùng auto-commit mặc định, xử lý 1.000 record mỗi giây, bị kill đột ngột. Ước lượng tối đa bao nhiêu record bị xử lý lại.
+3. Vì sao một nhóm 30 consumer dùng eager rebalance lại dừng toàn bộ khi chỉ một consumer khởi động lại? Có những cách nào để tránh?
+4. `onPartitionsLost` và `onPartitionsRevoked` khác nhau thế nào, và vì sao không được commit trong `onPartitionsLost`?
+5. Một nhóm consumer mới triển khai, topic đã có 2 triệu record. Nhóm đọc được bao nhiêu record cũ với cấu hình mặc định?
+6. **Dự đoán (chưa chạy trong lab):** nhóm dùng giao thức consumer có 3 thành viên trên topic 6 partition; một thành viên bị kill (không `close()`). Bao lâu sau partition của nó có người xử lý, với cấu hình broker mặc định?
+7. **Phát biểu sai:** "Tăng `session.timeout.ms` lên 10 phút sẽ hết bị rebalance khi xử lý chậm." Sai ở đâu?
+8. **Đổi một dữ kiện:** câu 3, nếu dùng static membership với giao thức classic và một consumer chết hẳn (không quay lại) thì sao?
 
-## How – Seek & Replay
+**Sai câu nào thì đọc lại:** câu 1, 2 → mục 1, 4; câu 3, 8 → mục 6; câu 4, 7 → mục 3, 7; câu 5 → mục 5; câu 6 → mục 3, 6.3.
 
-```java
-// Seek to beginning (replay all)
-consumer.subscribe(List.of("orders"));
-while (consumer.assignment().isEmpty()) {
-    consumer.poll(Duration.ofMillis(100)); // poll cho tới khi group assignment hoàn tất
-}
-consumer.seekToBeginning(consumer.assignment());
+??? note "Đáp án"
+    1. Position là trang bạn đang đọc; committed offset là tờ đánh dấu bạn kẹp vào sách. Mất sách (consumer chết) thì người cầm sách mới mở ở chỗ tờ đánh dấu, không phải chỗ bạn đang đọc dở. *(Cơ chế.)*
+    2. Khoảng 5 giây dữ liệu (`auto.commit.interval.ms` = 5.000), tức tới khoảng 5.000 record, cộng phần của batch đang xử lý. *(Suy luận; lab K7 đo trường hợp nhỏ: 100 record xử lý lại.)*
+    3. Eager bắt mọi thành viên trả hết partition và chờ nhau ở rào chắn. Tránh bằng cooperative assignor, giao thức consumer, hoặc static membership cho lần khởi động lại. *(Đo được: lab K9 eager trả 6/6, cooperative và consumer trả 3/6; lab K12 static: 0 lần thu hồi.)*
+    4. Revoked: partition được trả lại có trật tự, consumer vẫn là chủ cho tới lúc trả, nên commit được. Lost: consumer đã bị loại, partition có thể đã thuộc người khác; commit lúc đó có thể ghi đè offset của người mới. *(Đo được: lab K8 classic gọi `onPartitionsLost`, không gọi `onPartitionsRevoked`.)*
+    5. Không record nào: mặc định `latest` bắt đầu từ cuối. *(Đo được: lab K11, 0/100.)*
+    6. Khoảng `group.consumer.session.timeout.ms` (45 s) để broker nhận ra thành viên chết, cộng một vài nhịp heartbeat (5 s) để giao partition cho thành viên còn lại. *(Suy luận từ cấu hình mặc định ở `GroupCoordinatorConfig`; chưa đo.)*
+    7. Xử lý chậm bị phát hiện bởi `max.poll.interval.ms`, không phải session timeout (heartbeat chạy ở thread nền nên vẫn đều). Tăng session timeout chỉ làm chậm việc phát hiện consumer chết thật. Với giao thức consumer, client thậm chí không được đặt `session.timeout.ms`. *(Cơ chế theo source `ConsumerConfig`; log của lab K8 cho thấy consumer bị loại vì poll timeout.)*
+    8. Partition của consumer đó không ai xử lý cho tới hết session timeout, rồi mới được chia lại. Static membership đổi khả năng chịu deploy lấy thời gian phát hiện lỗi chậm hơn. *(Suy luận từ cơ chế; lab K12 chỉ đo trường hợp quay lại kịp.)*
 
-// Seek to end (skip old messages)
-consumer.seekToEnd(consumer.assignment());
+**Sau khi đối chiếu:** nếu sai câu 2 hoặc 4, hãy chạy lại K7 và K8 rồi tự giải thích từng dòng kết quả.
 
-// Seek to specific offset
-TopicPartition tp = new TopicPartition("orders", 0);
-consumer.seek(tp, 1000L);
+## 12. Thử trên máy
 
-// Seek to timestamp
-Map<TopicPartition, Long> timestamps = new HashMap<>();
-consumer.assignment().forEach(tp -> timestamps.put(tp, Instant.now().minus(Duration.ofHours(1)).toEpochMilli()));
-Map<TopicPartition, OffsetAndTimestamp> offsets = consumer.offsetsForTimes(timestamps);
-offsets.forEach((tp, offsetAndTimestamp) -> {
-    if (offsetAndTimestamp != null) {
-        consumer.seek(tp, offsetAndTimestamp.offset());
-    }
-});
+```bash
+python docs/kafka/labs/run_lab.py --run --only K7,K8,K9,K10,K11,K12 --output artifacts/runs/<run-id>
 ```
 
-`seek()` chỉ đổi current position của partition đang được assign; nó không tự đổi committed offset. Nếu muốn lần khởi động sau cũng bắt đầu từ vị trí replay, cần chủ động commit vị trí phù hợp sau khi xử lý, và cân nhắc duplicate side effect.
+Thử sửa K9 thêm consumer thứ ba, hoặc đặt `group.consumer.heartbeat.interval.ms` thấp hơn ở broker (biến môi trường `KAFKA_GROUP_CONSUMER_HEARTBEAT_INTERVAL_MS` trong `run_lab.py`, tối thiểu 5.000 theo mặc định của `group.consumer.min.heartbeat.interval.ms`) để xem thời gian của giao thức consumer thay đổi ra sao.
 
----
+!!! note "Kafka 3.x khác gì"
+    - Giao thức consumer (KIP-848): bản thử nghiệm ở 3.7, GA ở 4.0. Client 3.x chỉ dùng classic.
+    - `session.timeout.ms` mặc định 45 s từ 3.0 (trước đó 10 s).
+    - Mặc định `partition.assignment.strategy` = `[RangeAssignor, CooperativeStickyAssignor]` từ 3.0.
+    - Share group (KIP-932, nhiều consumer đọc chung một partition): preview 4.1, sẵn sàng production từ 4.2.
 
-## Why – Pull vs Push Model
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-```
-Kafka: Pull model
-  Consumer controls when to fetch
-  Consumer controls batch size (MAX_POLL_RECORDS)
-  Consumer vẫn cần backpressure khi downstream chậm
-  Can process at own pace (fast consumer = low lag, slow consumer = lag builds)
+## Học tiếp
 
-RabbitMQ/ActiveMQ: Push model
-  Broker pushes to consumer (prefetch count)
-  Consumer must implement backpressure (prefetch limit)
-  Broker must track per-consumer state
-
-Why Kafka chose pull:
-  ✅ Simple broker: no need to track per-consumer state
-  ✅ Consumer controls throughput: no overwhelming slow consumers
-  ✅ Efficient batching: consumer can request large batches
-  ❌ Consumer must poll continuously (busy-wait if no data)
-     → Solution: fetch.max.wait.ms (long polling)
-```
-
-Không nên “ngừng poll” để tạo **backpressure** *(điều tiết khi downstream chậm)* vì có thể vượt `max.poll.interval.ms`. Hãy `pause()` các partition, tiếp tục `poll()` để duy trì group/rebalance, rồi `resume()` khi hàng đợi xử lý đã hạ xuống; đồng thời đặt queue có giới hạn thay vì buffer vô hạn.
-
-```java
-Set<TopicPartition> assigned = consumer.assignment();
-consumer.pause(assigned);
-
-while (downstreamQueueIsFull()) {
-    consumer.poll(Duration.ofMillis(100)); // duy trì consumer, không nhận record từ partition paused
-}
-
-consumer.resume(consumer.paused()); // lấy assignment hiện tại sau mọi rebalance
-```
-
-> 💡 **Giải thích dễ hiểu:**
-> `pause()` giống treo biển “tạm ngừng nhận hàng” nhưng nhân viên vẫn gọi về trung tâm để giữ ca. Bỏ luôn `poll()` giống tắt điện thoại; quá hạn, Kafka giao quầy cho người khác và rebalance.
-
----
-
-## Trade-offs
-
-```
-Auto commit vs Manual commit:
-  Auto:   simple, không gắn với lúc business processing hoàn tất → có thể mất hoặc lặp
-  Manual: control, at-least-once with intentional commit point
-  → Production side effect quan trọng: thường dùng manual commit hoặc framework ack phù hợp
-
-max.poll.records:
-  High:  better throughput per poll, but longer processing time
-  Low:   quay lại poll sớm hơn, giảm risk vượt max.poll.interval.ms
-  → Tune theo thời gian xử lý worst-case của cả batch, không chỉ average
-
-Session timeout:
-  Low (10-30s):  detect dead consumers fast, frequent false rebalances
-  High (45-60s): tolerate GC pauses, slower failover
-  → Với consumer protocol mới, broker quản lý session timeout
-
-Consumer lag:
-  0 lag:        committed/current offset đã bắt kịp log end theo metric đang dùng
-  Growing lag:  consumer slower than producer (scale out consumers, optimize processing)
-
-Consumer group size:
-  > partitions: some consumers idle (wasted resources)
-  < partitions: each consumer handles multiple partitions (OK, just fewer consumers)
-  = partitions: parallelism tối đa của group cho topic đó, chưa chắc tối ưu chi phí
-```
-
-Lag thường là chênh lệch giữa log-end offset và committed offset, nên commit thưa có thể làm lag nhìn cao dù app đã xử lý. Ngược lại, commit quá sớm làm lag nhìn đẹp nhưng dữ liệu có thể chưa hoàn tất. Cần theo dõi cả lag, processing latency, error/retry rate và tốc độ tăng lag.
-
----
-
-## Real-world
-
-```java
-// Production consumer wrapper with retry + DLQ
-public class ResilientConsumer<K, V> {
-    private final KafkaConsumer<K, V> consumer;
-    private final KafkaProducer<K, V> dlqProducer;
-    private final String dlqTopic;
-    private final int maxRetries;
-
-    public void run() {
-        consumer.subscribe(topics, rebalanceListener);
-
-        Map<TopicPartition, OffsetAndMetadata> processedOffsets = new HashMap<>();
-        try {
-            while (running.get()) {
-                try {
-                    ConsumerRecords<K, V> records = consumer.poll(Duration.ofMillis(200));
-
-                    for (ConsumerRecord<K, V> record : records) {
-                        processWithRetry(record);
-                        // Chỉ tiến offset sau khi process hoặc gửi DLT đã được xác nhận.
-                        processedOffsets.put(
-                            new TopicPartition(record.topic(), record.partition()),
-                            new OffsetAndMetadata(record.offset() + 1)
-                        );
-                    }
-                    if (!processedOffsets.isEmpty()) {
-                        consumer.commitAsync(new HashMap<>(processedOffsets), (offsets, error) -> {
-                            if (error != null) log.error("Commit failed for {}", offsets, error);
-                        });
-                    }
-
-                } catch (WakeupException e) {
-                    if (!running.get()) break;
-                    throw e;
-                } catch (KafkaException e) {
-                    log.error("Consumer error; stop without committing current position", e);
-                    running.set(false); // không tiếp tục poll rồi vô tình commit qua record lỗi
-                    throw e;
-                }
-            }
-        } finally {
-            try {
-                if (!processedOffsets.isEmpty()) {
-                    consumer.commitSync(processedOffsets);
-                }
-            } catch (KafkaException e) {
-                log.warn("Final offset commit failed; records may be delivered again", e);
-            } finally {
-                consumer.close(Duration.ofSeconds(10));
-            }
-        }
-    }
-
-    private void processWithRetry(ConsumerRecord<K, V> record) {
-        int attempts = 0;
-        while (attempts <= maxRetries) {
-            try {
-                processRecord(record);
-                return;
-            } catch (RetriableException e) {
-                attempts++;
-                if (attempts > maxRetries) {
-                    sendToDLQ(record, e);
-                    return;
-                }
-                Uninterruptibles.sleepUninterruptibly(
-                    (long) Math.pow(2, attempts) * 100, TimeUnit.MILLISECONDS);
-            } catch (NonRetriableException e) {
-                sendToDLQ(record, e);
-                return;
-            }
-        }
-        }
-
-    private void sendToDLQ(ConsumerRecord<K, V> record, Exception cause) {
-        Headers headers = new RecordHeaders()
-            .add("original-topic", record.topic().getBytes(StandardCharsets.UTF_8))
-            .add("original-partition", String.valueOf(record.partition()).getBytes(StandardCharsets.UTF_8))
-            .add("original-offset", String.valueOf(record.offset()).getBytes(StandardCharsets.UTF_8))
-            .add("error-message", String.valueOf(cause.getMessage()).getBytes(StandardCharsets.UTF_8));
-
-        try {
-            dlqProducer.send(new ProducerRecord<>(dlqTopic, null, record.key(), record.value(), headers)).get();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new KafkaException("Interrupted while writing DLT", e);
-        } catch (ExecutionException e) {
-            throw new KafkaException("DLT publish failed", e.getCause());
-        }
-        log.error("Sent to DLQ: {}-{}-{}", record.topic(), record.partition(), record.offset());
-    }
-}
-```
-
-Retry và backoff chạy trên poll thread trong ví dụ này, nên tổng thời gian của một batch phải nằm dưới `max.poll.interval.ms`; workload retry dài nên tách worker pool, `pause()` partition và vẫn gọi `poll()`. **Poison message** *(bản ghi luôn lỗi)* không được retry vô hạn: sau số lần giới hạn, gửi **DLT/DLQ** *(dead-letter topic/queue — nơi giữ bản ghi lỗi)* và chỉ commit offset sau khi producer nhận được acknowledgement.
-
-> 💡 **Giải thích dễ hiểu:**
-> Một kiện hàng hỏng không nên chặn cả dây chuyền mãi. DLT là khu vực cách ly để nhân viên xử lý sau; nhưng chỉ được xóa dấu “còn phải giao” sau khi kiện đã thật sự vào khu cách ly, không phải ngay lúc vừa bấm nút gửi.
-
-```
-Monitoring metrics:
-  records-consumed-rate:     throughput
-  fetch-latency-avg:         time to fetch from broker
-  commit-latency-avg:        commit overhead
-  Consumer lag (via JMX or Kafka metrics):
-    kafka.consumer:type=consumer-fetch-manager-metrics,client-id=*,records-lag-max
-  → Alert: lag > threshold (e.g., > 10k records and growing)
-```
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-> [storage.md](../internals/storage.md): Log segments, log compaction, retention policies (time/size/compaction), tiered storage, index files, consumer offset storage (`__consumer_offsets`)
->
-> Tài liệu API nên đối chiếu: [KafkaConsumer](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html), [Consumer Configs](https://kafka.apache.org/41/configuration/consumer-configs/) và [ConsumerRebalanceListener](https://kafka.apache.org/43/javadoc/org/apache/kafka/clients/consumer/ConsumerRebalanceListener.html).
-
----
-
-*Cập nhật lần cuối: 2026-07-22*
+- [Storage](../internals/storage.md): offset, segment và `__consumer_offsets` nằm trên đĩa thế nào.
+- [Replication](../internals/replication.md): vì sao consumer chỉ thấy record đến high watermark.
+- [Kafka Streams](../streams/kafka_streams.md): đọc–xử lý–ghi exactly-once mà không tự viết poll loop.

@@ -1,0 +1,127 @@
+{
+ "environment": {
+  "date": "2026-12-29T08:32:23+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "host_cpus": 20,
+  "broker_env": {
+   "KAFKA_NODE_ID": "1",
+   "KAFKA_PROCESS_ROLES": "broker,controller",
+   "KAFKA_LISTENERS": "PLAINTEXT://:9092,CONTROLLER://:9093",
+   "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://kafka:9092",
+   "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+   "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+   "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093",
+   "KAFKA_LOG_DIRS": "/tmp/kraft-combined-logs",
+   "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR": "1",
+   "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false",
+   "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0"
+  },
+  "experiments": [
+   "K7",
+   "K8",
+   "K9",
+   "K10",
+   "K12"
+  ]
+ },
+ "broker_ready": true,
+ "broker_version": "4.4.0",
+ "client_exit": 0,
+ "stdout": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n@@K7\nauto.first_poll_records=100\nauto.processed_by_A=100\nauto.processed_twice=100\nauto.never_processed=0\ncommitfirst.first_poll_records=100\ncommitfirst.processed_by_A=0\ncommitfirst.processed_twice=0\ncommitfirst.never_processed=100\nprocessfirst.first_poll_records=100\nprocessfirst.processed_by_A=200\nprocessfirst.processed_twice=100\nprocessfirst.never_processed=0\n@@K8\nclassic.commit_failed_with=org.apache.kafka.clients.consumer.CommitFailedException: Offset commit cannot be completed since the consumer is not part of an active group for auto partition assignment; it is likely that the consumer was kicked out of the group.\nclassic.first_poll_records=50\nclassic.next_poll_records=50\nclassic.next_poll_first_offset=0\nclassic.onPartitionsRevoked_calls=0\nclassic.onPartitionsLost_calls=1\nconsumer.commit=succeeded\nconsumer.first_poll_records=50\nconsumer.next_poll_records=0\nconsumer.next_poll_first_offset=-1\nconsumer.onPartitionsRevoked_calls=0\nconsumer.onPartitionsLost_calls=1\n@@K9\neager.a_had_all_6_first=true\neager.stable_3_and_3=true\neager.events_after_B_starts=[A:revoked(6)@1859ms, A:assigned(3)@1861ms, B:assigned(3)@1861ms]\neager.partitions_A_gave_up=6\ncooperative.a_had_all_6_first=true\ncooperative.stable_3_and_3=true\ncooperative.events_after_B_starts=[A:revoked(3)@1862ms, B:assigned(0)@1862ms, A:assigned(0)@1862ms, B:assigned(3)@4864ms, A:assigned(0)@4864ms]\ncooperative.partitions_A_gave_up=3\nconsumer.a_had_all_6_first=true\nconsumer.stable_3_and_3=true\nconsumer.events_after_B_starts=[B:assigned(0)@204ms, A:revoked(3)@3957ms, A:assigned(0)@3977ms, B:assigned(3)@5211ms]\nconsumer.partitions_A_gave_up=3\n@@K10\npartitions_per_consumer=[1, 1, 1, 0, 0]\n@@K12\ndynamic.A_revocations_during_B_restart=2\ndynamic.A_partitions_at_end=2\ndynamic.B_partitions_at_end=2\nstatic.A_revocations_during_B_restart=0\nstatic.A_partitions_at_end=2\nstatic.B_partitions_at_end=2\n@@END\n@@STDERR\n[kafka-coordinator-heartbeat-thread | g7-auto] WARN org.apache.kafka.clients.consumer.internals.ConsumerCoordinator - [Consumer clientId=consumer-g7-auto-1, groupId=g7-auto] consumer poll timeout has expired. This means the time between subsequent calls to poll() was longer than the configured max.poll.interval.ms, which typically implies that the poll loop is spending too much time processing messages. You can address this either by increasing max.poll.interval.ms or by reducing the maximum size of batches returned in poll() with max.poll.records.\n[main] WARN org.apache.kafka.clients.consumer.internals.ConsumerCoordinator - [Consumer clientId=consumer-g7-auto-1, groupId=g7-auto] Synchronous auto-commit of offsets {k7-auto-0=OffsetAndMetadata{offset=100, leaderEpoch=0, metadata=''}} failed: Offset commit cannot be completed since the consumer is not part of an active group for auto partition assignment; it is likely that the consumer was kicked out of the group.\n[kafka-coordinator-heartbeat-thread | g7-commitfirst] WARN org.apache.kafka.clients.consumer.internals.ConsumerCoordinator - [Consumer clientId=consumer-g7-commitfirst-3, groupId=g7-commitfirst] consumer poll timeout has expired. This means the time between subsequent calls to poll() was longer than the configured max.poll.interval.ms, which typically implies that the poll loop is spending too much time processing messages. You can address this either by increasing max.poll.interval.ms or by reducing the maximum size of batches returned in poll() with max.poll.records.\n[main] WARN org.apache.kafka.clients.consumer.internals.ConsumerCoordinator - [Consumer clientId=consumer-g7-commitfirst-3, groupId=g7-commitfirst] Close timed out with 1 pending requests to coordinator, terminating client connections\n[kafka-coordinator-heartbeat-thread | g7-processfirst] WARN org.apache.kafka.clients.consumer.internals.ConsumerCoordinator - [Consumer clientId=consumer-g7-processfirst-5, groupId=g7-processfirst] consumer poll timeout has expired. This means the time between subsequent calls to poll() was longer than the configured max.poll.interval.ms, which typically implies that the poll loop is spending too much time processing messages. You can address this either by increasing max.poll.interval.ms or by reducing the maximum size of batches returned in poll() with max.poll.records.\n[main] WARN org.apache.kafka.clients.consumer.internals.ConsumerCoordinator - [Consumer clientId=consumer-g7-processfirst-5, groupId=g7-processfirst] Close timed out with 1 pending requests to coordinator, terminating client connections\n[kafka-coordinator-heartbeat-thread | g8-classic] WARN org.apache.kafka.clients.consumer.internals.ConsumerCoordinator - [Consumer clientId=consumer-g8-classic-7, groupId=g8-classic] consumer poll timeout has expired. This means the time between subsequent calls to poll() was longer than the configured max.poll.interval.ms, which typically implies that the poll loop is spending too much time processing messages. You can address this either by increasing max.poll.interval.ms or by reducing the maximum size of batches returned in poll() with max.poll.records.\n[consumer_background_thread] WARN org.apache.kafka.clients.consumer.internals.ConsumerHeartbeatRequestManager - [Consumer clientId=consumer-g8-consumer-8, groupId=g8-consumer] Consumer poll timeout has expired. This means the time between subsequent calls to poll() was longer than the configured max.poll.interval.ms, which typically implies that the poll loop is spending too much time processing messages. You can address this either by increasing max.poll.interval.ms or by reducing the maximum size of batches returned in poll() with max.poll.records.\n[consumer_background_thread] WARN org.apache.kafka.clients.consumer.internals.ConsumerHeartbeatRequestManager - [Consumer clientId=consumer-g8-consumer-8, groupId=g8-consumer] Time between subsequent calls to poll() was longer than the configured max.poll.interval.ms, exceeded approximately by 3017 ms. Member ikn_gKUFQo2QiLsFaeY70w will rejoin the group now.\n",
+ "client_stderr_tail": "",
+ "broker_evidence": {},
+ "steps": [
+  {
+   "command": "docker network create sk-kafka-net-ecc93808",
+   "exit": 0,
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kafka-ecc93808 --network sk-kafka-net-ecc93808 --network-alias kafka --cpus=2 --memory=2g -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 -e KAFKA_LOG_DIRS=/tmp/kraft-combined-logs -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 -e KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR=1 -e KAFKA_AUTO_CREATE_TOPICS_ENABLE=false -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 apache/kafka:4.4.0",
+   "exit": 0,
+   "err": ""
+  },
+  {
+   "command": "docker run --rm --network sk-kafka-net-ecc93808 -e KAFKA=kafka:9092 --cpus=2 --memory=3g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/kafka/labs/kafkaapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=cp.txt >/tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 3; }; java -version 2>&1 | head -1; java -Dorg.slf4j.simpleLogger.defaultLogLevel=warn -cp target/classes:$(cat cp.txt) lab.KafkaLab K7 K8 K9 K10 K12 2>/tmp/err.log; echo @@STDERR; grep -vE '^\\s+at ' /tmp/err.log | tail -25",
+   "exit": 0,
+   "err": ""
+  }
+ ],
+ "parsed": {
+  "K7": {
+   "auto.first_poll_records": 100,
+   "auto.processed_by_A": 100,
+   "auto.processed_twice": 100,
+   "auto.never_processed": 0,
+   "commitfirst.first_poll_records": 100,
+   "commitfirst.processed_by_A": 0,
+   "commitfirst.processed_twice": 0,
+   "commitfirst.never_processed": 100,
+   "processfirst.first_poll_records": 100,
+   "processfirst.processed_by_A": 200,
+   "processfirst.processed_twice": 100,
+   "processfirst.never_processed": 0
+  },
+  "K8": {
+   "classic.commit_failed_with": "org.apache.kafka.clients.consumer.CommitFailedException: Offset commit cannot be completed since the consumer is not part of an active group for auto partition assignment; it is likely that the consumer was kicked out of the group.",
+   "classic.first_poll_records": 50,
+   "classic.next_poll_records": 50,
+   "classic.next_poll_first_offset": 0,
+   "classic.onPartitionsRevoked_calls": 0,
+   "classic.onPartitionsLost_calls": 1,
+   "consumer.commit": "succeeded",
+   "consumer.first_poll_records": 50,
+   "consumer.next_poll_records": 0,
+   "consumer.next_poll_first_offset": -1,
+   "consumer.onPartitionsRevoked_calls": 0,
+   "consumer.onPartitionsLost_calls": 1
+  },
+  "K9": {
+   "eager.a_had_all_6_first": "true",
+   "eager.stable_3_and_3": "true",
+   "eager.events_after_B_starts": "[A:revoked(6)@1859ms, A:assigned(3)@1861ms, B:assigned(3)@1861ms]",
+   "eager.partitions_A_gave_up": 6,
+   "cooperative.a_had_all_6_first": "true",
+   "cooperative.stable_3_and_3": "true",
+   "cooperative.events_after_B_starts": "[A:revoked(3)@1862ms, B:assigned(0)@1862ms, A:assigned(0)@1862ms, B:assigned(3)@4864ms, A:assigned(0)@4864ms]",
+   "cooperative.partitions_A_gave_up": 3,
+   "consumer.a_had_all_6_first": "true",
+   "consumer.stable_3_and_3": "true",
+   "consumer.events_after_B_starts": "[B:assigned(0)@204ms, A:revoked(3)@3957ms, A:assigned(0)@3977ms, B:assigned(3)@5211ms]",
+   "consumer.partitions_A_gave_up": 3
+  },
+  "K10": {
+   "partitions_per_consumer": "[1, 1, 1, 0, 0]"
+  },
+  "K12": {
+   "dynamic.A_revocations_during_B_restart": 2,
+   "dynamic.A_partitions_at_end": 2,
+   "dynamic.B_partitions_at_end": 2,
+   "static.A_revocations_during_B_restart": 0,
+   "static.A_partitions_at_end": 2,
+   "static.B_partitions_at_end": 2
+  }
+ },
+ "broker_summary": {},
+ "checks": {
+  "K7.auto_commit_crash_duplicates": true,
+  "K7.commit_first_crash_loses": true,
+  "K7.process_then_commit_duplicates_one_batch_only": true,
+  "K8.classic_commit_fails": true,
+  "K8.records_redelivered_after_rejoin": true,
+  "K9.eager_gives_up_all_6": true,
+  "K9.cooperative_gives_up_3": true,
+  "K9.consumer_protocol_gives_up_3": true,
+  "K10.two_idle_consumers": true,
+  "K12.dynamic_restart_rebalances": true,
+  "K12.static_restart_no_rebalance": true
+ }
+}

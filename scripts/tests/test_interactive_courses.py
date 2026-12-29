@@ -97,7 +97,8 @@ class CourseChecks:
         with tempfile.TemporaryDirectory() as tmp:
             build.main(self.topic, tmp)
             fresh = {p.name: p.read_bytes() for p in Path(tmp).iterdir()}
-        bundled = {p.name: p.read_bytes() for p in (self.course / "docs").iterdir()}
+        # a Windows checkout with core.autocrlf=true writes the bundled .html files with CRLF; git stores LF
+        bundled = {p.name: p.read_bytes().replace(b"\r\n", b"\n") for p in (self.course / "docs").iterdir()}
         self.assertEqual(sorted(fresh), sorted(bundled), "document set differs: run build_docs.py")
         stale = [n for n in fresh if fresh[n] != bundled[n]]
         self.assertEqual(stale, [], f"bundled docs are stale, run: python interactive/engine/build_docs.py {self.topic}")

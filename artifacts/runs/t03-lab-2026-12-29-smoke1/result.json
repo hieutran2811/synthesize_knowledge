@@ -1,0 +1,98 @@
+{
+ "environment": {
+  "date": "2026-12-29T08:29:24+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "host_cpus": 20,
+  "broker_env": {
+   "KAFKA_NODE_ID": "1",
+   "KAFKA_PROCESS_ROLES": "broker,controller",
+   "KAFKA_LISTENERS": "PLAINTEXT://:9092,CONTROLLER://:9093",
+   "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://kafka:9092",
+   "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+   "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+   "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093",
+   "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR": "1",
+   "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false",
+   "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0"
+  },
+  "experiments": [
+   "K2",
+   "K4",
+   "K11"
+  ]
+ },
+ "broker_ready": true,
+ "broker_version": "4.4.0",
+ "client_exit": 0,
+ "stdout": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n@@K2\ndefaults=created, enable.idempotence=true, acks=-1\nacks_1_only=created, enable.idempotence=false, acks=1\nretries_0_only=created, enable.idempotence=false, acks=-1\nmax_in_flight_10_only=rejected: ConfigException: To use the idempotent producer, max.in.flight.requests.per.connection must be set to at most 5. Current value is 10.\nacks_1_with_idempotence_true=rejected: ConfigException: Must set acks to all in order to use the idempotent producer. Otherwise we cannot guarantee idempotence.\nmax_in_flight_10_with_idempotence_false=created, enable.idempotence=false, acks=-1\nwritten=k2-default,k2-acks1\n@@K4\nsend_call_returned_after_ms=3002\nfuture_failed_with=org.apache.kafka.common.errors.TimeoutException: Topic k4-missing-topic not present in metadata after 3000 ms.\n@@K11\nauto_offset_reset=not set (client default)\nrecords_written_before_first_join=100\nread_of_those=0\nread_of_10_written_after=10\n@@END\n@@STDERR\nSLF4J: Failed to load class \"org.slf4j.impl.StaticLoggerBinder\".\nSLF4J: Defaulting to no-operation (NOP) logger implementation\nSLF4J: See http://www.slf4j.org/codes.html#StaticLoggerBinder for further details.\n",
+ "client_stderr_tail": "",
+ "broker_evidence": {
+  "k2-default": {
+   "exit": 1,
+   "batches": [],
+   "stderr": "fka.common.record.internal.FileRecords.open(FileRecords.java:446)\n\tat org.apache.kafka.common.record.internal.FileRecords.open(FileRecords.java:459)\n\tat org.apache.kafka.tools.DumpLogSegments.dumpLog(DumpLogSegments.java:371)\n\tat org.apache.kafka.tools.DumpLogSegments.main(DumpLogSegments.java:132)\n"
+  },
+  "k2-acks1": {
+   "exit": 1,
+   "batches": [],
+   "stderr": "fka.common.record.internal.FileRecords.open(FileRecords.java:446)\n\tat org.apache.kafka.common.record.internal.FileRecords.open(FileRecords.java:459)\n\tat org.apache.kafka.tools.DumpLogSegments.dumpLog(DumpLogSegments.java:371)\n\tat org.apache.kafka.tools.DumpLogSegments.main(DumpLogSegments.java:132)\n"
+  }
+ },
+ "steps": [
+  {
+   "command": "docker network create sk-kafka-net-8ac2dca7",
+   "exit": 0,
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kafka-8ac2dca7 --network sk-kafka-net-8ac2dca7 --network-alias kafka --cpus=2 --memory=2g -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 -e KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR=1 -e KAFKA_AUTO_CREATE_TOPICS_ENABLE=false -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 apache/kafka:4.4.0",
+   "exit": 0,
+   "err": ""
+  },
+  {
+   "command": "docker run --rm --network sk-kafka-net-8ac2dca7 -e KAFKA=kafka:9092 --cpus=2 --memory=3g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/kafka/labs/kafkaapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=cp.txt >/tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 3; }; java -version 2>&1 | head -1; java -Dorg.slf4j.simpleLogger.defaultLogLevel=warn -cp target/classes:$(cat cp.txt) lab.KafkaLab K2 K4 K11 2>/tmp/err.log; echo @@STDERR; grep -vE '^\\s+at ' /tmp/err.log | tail -25",
+   "exit": 0,
+   "err": ""
+  }
+ ],
+ "parsed": {
+  "K2": {
+   "defaults": "created, enable.idempotence=true, acks=-1",
+   "acks_1_only": "created, enable.idempotence=false, acks=1",
+   "retries_0_only": "created, enable.idempotence=false, acks=-1",
+   "max_in_flight_10_only": "rejected: ConfigException: To use the idempotent producer, max.in.flight.requests.per.connection must be set to at most 5. Current value is 10.",
+   "acks_1_with_idempotence_true": "rejected: ConfigException: Must set acks to all in order to use the idempotent producer. Otherwise we cannot guarantee idempotence.",
+   "max_in_flight_10_with_idempotence_false": "created, enable.idempotence=false, acks=-1",
+   "written": "k2-default,k2-acks1"
+  },
+  "K4": {
+   "send_call_returned_after_ms": 3002,
+   "future_failed_with": "org.apache.kafka.common.errors.TimeoutException: Topic k4-missing-topic not present in metadata after 3000 ms."
+  },
+  "K11": {
+   "auto_offset_reset": "not set (client default)",
+   "records_written_before_first_join": 100,
+   "read_of_those": 0,
+   "read_of_10_written_after": 10
+  }
+ },
+ "broker_summary": {},
+ "checks": {
+  "K2.default_idempotent_acks_all": true,
+  "K2.acks1_silently_disables": true,
+  "K2.retries0_silently_disables": true,
+  "K2.max_in_flight_10_rejected": true,
+  "K2.acks1_with_explicit_idempotence_rejected": true,
+  "K4.send_blocked_about_max_block_ms": true,
+  "K4.failed_with_timeout": true,
+  "K11.latest_skips_old_records": true
+ }
+}

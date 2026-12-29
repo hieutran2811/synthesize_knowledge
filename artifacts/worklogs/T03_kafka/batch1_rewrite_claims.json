@@ -1,0 +1,93 @@
+{
+ "batch": "K1 (fundamentals: architecture, producers, consumers)",
+ "date": "2026-12-29",
+ "pins": {
+  "kafka": "4.4.0 (apache/kafka:4.4.0)",
+  "client": "kafka-clients 4.4.0",
+  "source_tag": "github.com/apache/kafka tree 4.4.0",
+  "docs": "https://kafka.apache.org/44/"
+ },
+ "lab": {
+  "runner": "docs/kafka/labs/run_lab.py",
+  "app": "docs/kafka/labs/kafkaapp",
+  "official_run": "artifacts/runs/t03-lab-2026-12-29-r5",
+  "kept_runs": {
+   "smoke1-smoke6": "runner development: dump-log path, SLF4J binding, K1 redesign (burst vs steady), K3 bisect",
+   "r1": "checks crashed on a missing value and the client output was not saved (runner bug, fixed: every check wrapped, raw output kept)",
+   "r2": "K3 null-key part: one partition's batch expired after 120 s; aborted K3",
+   "r3": "same K3 stall; K4 send returned after 2,507 ms monotonic (wall clock jump)",
+   "r4": "K3 producer not constructed: delivery.timeout.ms 30000 < linger.ms + request.timeout.ms (my config error, recorded in producers.md section 7)",
+   "r5": "official: all checks pass; K3 still had 1,184 failed null-key sends on one partition (counted, not used as evidence)"
+  }
+ },
+ "observations_not_used_as_evidence": [
+  "Docker Desktop VM wall clock jumped about 1-2 s during several experiments (difference between _elapsed_wall_ms and _elapsed_monotonic_ms); Kafka clients time timeouts with the wall clock",
+  "In full runs (r2, r3, r5, smoke5) one partition's batch in the K3 null-key producer was never sent before delivery.timeout.ms; not reproduced when K3 ran alone or after K2 only (smoke6). Cause not found."
+ ],
+ "claims": [
+  {
+   "claim": "linger.ms default 5 (0 in 3.9)",
+   "evidence": "ProducerConfig @4.4.0 line 445; @3.9.0 define(LINGER_MS_CONFIG ... 0); upgrade notes 4.0"
+  },
+  {
+   "claim": "batch.size 16384, buffer.memory 32 MB, max.block.ms 60000, delivery.timeout.ms 120000, request.timeout.ms 30000, max.in.flight 5, retries MAX_INT, acks all, idempotence true, transaction.timeout.ms 60000",
+   "evidence": "ProducerConfig @4.4.0 define(...)"
+  },
+  {
+   "claim": "retry.backoff.ms 100 / retry.backoff.max.ms 1000; max exists since 3.7",
+   "evidence": "CommonClientConfigs @4.4.0; ProducerConfig @3.6.0 has no RETRY_BACKOFF_MAX_MS_CONFIG, @3.7.0 has it"
+  },
+  {
+   "claim": "acks!=all or retries=0 silently disable idempotence unless enable.idempotence is set explicitly; max.in.flight>5 rejected",
+   "evidence": "ProducerConfig.postProcessAndValidateIdempotenceConfigs @4.4.0; lab K2 r5"
+  },
+  {
+   "claim": "broker keeps 5 batches per producer per partition",
+   "evidence": "ProducerStateEntry.NUM_BATCHES_TO_RETAIN = 5 @4.4.0"
+  },
+  {
+   "claim": "delivery.timeout.ms must be >= linger.ms + request.timeout.ms; explicit violation throws ConfigException",
+   "evidence": "KafkaProducer.configureDeliveryTimeout @4.4.0; lab r4"
+  },
+  {
+   "claim": "adaptive sticky partitioner since 3.3, adaptive default true",
+   "evidence": "ProducerConfig @3.2.0 lacks PARTITIONER_ADPATIVE..., @3.3.0 has it; @4.4.0 default true"
+  },
+  {
+   "claim": "DefaultPartitioner and UniformStickyPartitioner removed in 4.0",
+   "evidence": "upgrade notes 4.0.0"
+  },
+  {
+   "claim": "flush() inside a callback prohibited from 4.1",
+   "evidence": "upgrade notes 4.1.0, Producer"
+  },
+  {
+   "claim": "consumer defaults: group.protocol classic, max.poll.records 500, max.poll.interval.ms 300000, session.timeout.ms 45000, heartbeat 3000, auto commit true / 5000 ms, auto.offset.reset latest, isolation read_uncommitted, assignors [Range, CooperativeSticky]",
+   "evidence": "ConsumerConfig @4.4.0"
+  },
+  {
+   "claim": "group.protocol=consumer rejects partition.assignment.strategy, heartbeat.interval.ms, session.timeout.ms",
+   "evidence": "ConsumerConfig.CONSUMER_PROTOCOL_UNSUPPORTED_CONFIGS @4.4.0"
+  },
+  {
+   "claim": "broker consumer group defaults: session 45000, heartbeat 5000 (min 5000, max 15000), assignors [uniform, range], offsets.retention.minutes 7 days, initial rebalance delay 3000",
+   "evidence": "GroupCoordinatorConfig @4.4.0"
+  },
+  {
+   "claim": "segment 1 GB, retention 7 days, log.flush.interval.messages Long.MAX_VALUE, min.insync.replicas 1, auto.create true",
+   "evidence": "LogConfig / ServerLogConfigs @4.4.0"
+  },
+  {
+   "claim": "ZooKeeper removed in 4.0; KIP-848 GA 4.0; KIP-890 epoch bump per transaction 4.0; ELR 4.0; share groups preview 4.1, production-ready 4.2",
+   "evidence": "upgrade notes 4.0.0, 4.1.0, 4.2.0"
+  },
+  {
+   "claim": "dynamic controller quorum tied to kraft.version=1; static-to-dynamic upgrade from 4.1",
+   "evidence": "docs/operations/kraft.md @4.4.0"
+  },
+  {
+   "claim": "kafka-topics --describe output in 4.4 includes Elr and LastKnownElr columns",
+   "evidence": "run against apache/kafka:4.4.0 on 2026-12-29"
+  }
+ ]
+}

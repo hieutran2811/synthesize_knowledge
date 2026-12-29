@@ -1,0 +1,142 @@
+{
+ "environment": {
+  "date": "2026-12-29T08:56:24+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "host_cpus": 20,
+  "broker_env": {
+   "KAFKA_NODE_ID": "1",
+   "KAFKA_PROCESS_ROLES": "broker,controller",
+   "KAFKA_LISTENERS": "PLAINTEXT://:9092,CONTROLLER://:9093",
+   "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://kafka:9092",
+   "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+   "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+   "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093",
+   "KAFKA_LOG_DIRS": "/tmp/kraft-combined-logs",
+   "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR": "1",
+   "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false",
+   "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0"
+  },
+  "experiments": [
+   "K2",
+   "K3"
+  ]
+ },
+ "broker_ready": true,
+ "broker_version": "4.4.0",
+ "client_exit": 0,
+ "stdout": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n@@K2\ndefaults=created, enable.idempotence=true, acks=-1\nacks_1_only=created, enable.idempotence=false, acks=1\nretries_0_only=created, enable.idempotence=false, acks=-1\nmax_in_flight_10_only=rejected: ConfigException: To use the idempotent producer, max.in.flight.requests.per.connection must be set to at most 5. Current value is 10.\nacks_1_with_idempotence_true=rejected: ConfigException: Must set acks to all in order to use the idempotent producer. Otherwise we cannot guarantee idempotence.\nmax_in_flight_10_with_idempotence_false=created, enable.idempotence=false, acks=-1\nwritten=k2-default,k2-acks1\n_elapsed_wall_ms=599\n_elapsed_monotonic_ms=598\n@@K3\nsame_key_20_sends_distinct_partitions=1\nkeys_moved_after_6_to_12_partitions=531/1000\nnull_key_per_partition=[888, 909, 888, 1776, 1243, 296]\nnull_key_runs=16\nnull_key_avg_run_length=375\n_elapsed_wall_ms=13915\n_elapsed_monotonic_ms=13915\n@@END\n@@STDERR\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-3 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 7 on topic-partition k3n-3, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-3 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 8 on topic-partition k3n-3, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-3 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 10 on topic-partition k3n-0, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-0 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 10 on topic-partition k3n-1, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-1 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 11 on topic-partition k3n-0, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-0 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 11 on topic-partition k3n-1, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-1 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 12 on topic-partition k3n-0, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-0 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 12 on topic-partition k3n-1, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-1 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 13 on topic-partition k3n-0, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-0 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 13 on topic-partition k3n-1, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-1 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 14 on topic-partition k3n-0, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-0 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Got error produce response with correlation id 14 on topic-partition k3n-1, retrying (2147483646 attempts left). Error: NOT_LEADER_OR_FOLLOWER\n[kafka-producer-network-thread | producer-9] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-9] Received invalid metadata error in produce request on partition k3n-1 due to org.apache.kafka.common.errors.NotLeaderOrFollowerException: For requests intended only for the leader, this error indicates that the broker is not the current leader. For requests intended for any replica, this error indicates that the broker is not a replica of the topic partition. Going to request metadata update now\n",
+ "client_stderr_tail": "",
+ "broker_evidence": {
+  "k2-default": {
+   "exit": 0,
+   "batches": [
+    {
+     "baseOffset": 0,
+     "lastOffset": 0,
+     "count": 1,
+     "producerId": 0,
+     "baseSequence": 0,
+     "isTransactional": "false",
+     "isControl": "false",
+     "compresscodec": "none",
+     "size": 76
+    }
+   ],
+   "stderr": ""
+  },
+  "k2-acks1": {
+   "exit": 0,
+   "batches": [
+    {
+     "baseOffset": 0,
+     "lastOffset": 0,
+     "count": 1,
+     "producerId": -1,
+     "baseSequence": -1,
+     "isTransactional": "false",
+     "isControl": "false",
+     "compresscodec": "none",
+     "size": 74
+    }
+   ],
+   "stderr": ""
+  }
+ },
+ "steps": [
+  {
+   "command": "docker network create sk-kafka-net-05b2023d",
+   "exit": 0,
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kafka-05b2023d --network sk-kafka-net-05b2023d --network-alias kafka --cpus=2 --memory=2g -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 -e KAFKA_LOG_DIRS=/tmp/kraft-combined-logs -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 -e KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR=1 -e KAFKA_AUTO_CREATE_TOPICS_ENABLE=false -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 apache/kafka:4.4.0",
+   "exit": 0,
+   "err": ""
+  },
+  {
+   "command": "docker run --rm --network sk-kafka-net-05b2023d -e KAFKA=kafka:9092 --cpus=2 --memory=3g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/kafka/labs/kafkaapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=cp.txt >/tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 3; }; java -version 2>&1 | head -1; java -Dorg.slf4j.simpleLogger.defaultLogLevel=warn -cp target/classes:$(cat cp.txt) lab.KafkaLab K2 K3 2>/tmp/err.log; echo @@STDERR; grep -vE '^\\s+at ' /tmp/err.log | tail -25",
+   "exit": 0,
+   "err": ""
+  }
+ ],
+ "parsed": {
+  "K2": {
+   "defaults": "created, enable.idempotence=true, acks=-1",
+   "acks_1_only": "created, enable.idempotence=false, acks=1",
+   "retries_0_only": "created, enable.idempotence=false, acks=-1",
+   "max_in_flight_10_only": "rejected: ConfigException: To use the idempotent producer, max.in.flight.requests.per.connection must be set to at most 5. Current value is 10.",
+   "acks_1_with_idempotence_true": "rejected: ConfigException: Must set acks to all in order to use the idempotent producer. Otherwise we cannot guarantee idempotence.",
+   "max_in_flight_10_with_idempotence_false": "created, enable.idempotence=false, acks=-1",
+   "written": "k2-default,k2-acks1",
+   "_elapsed_wall_ms": 599,
+   "_elapsed_monotonic_ms": 598
+  },
+  "K3": {
+   "same_key_20_sends_distinct_partitions": 1,
+   "keys_moved_after_6_to_12_partitions": "531/1000",
+   "null_key_per_partition": "[888, 909, 888, 1776, 1243, 296]",
+   "null_key_runs": 16,
+   "null_key_avg_run_length": 375,
+   "_elapsed_wall_ms": 13915,
+   "_elapsed_monotonic_ms": 13915
+  }
+ },
+ "broker_summary": {
+  "k2-default": {
+   "batches": 1,
+   "records": 1,
+   "avg_records_per_batch": 1.0,
+   "first_producerId": 0,
+   "codec": "none",
+   "control_batches": 0
+  },
+  "k2-acks1": {
+   "batches": 1,
+   "records": 1,
+   "avg_records_per_batch": 1.0,
+   "first_producerId": -1,
+   "codec": "none",
+   "control_batches": 0
+  }
+ },
+ "checks": {
+  "K2.default_idempotent_acks_all": true,
+  "K2.acks1_silently_disables": true,
+  "K2.retries0_silently_disables": true,
+  "K2.max_in_flight_10_rejected": true,
+  "K2.acks1_with_explicit_idempotence_rejected": true,
+  "K2.log_producerId_set_by_default": true,
+  "K2.log_producerId_missing_with_acks1": true,
+  "K3.same_key_one_partition": true,
+  "K3.about_half_the_keys_move": true,
+  "K3.null_key_sticky_runs": true
+ }
+}

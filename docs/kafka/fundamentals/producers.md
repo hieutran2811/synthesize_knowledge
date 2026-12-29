@@ -1,545 +1,367 @@
 ---
 title: "Kafka Producers – Config & Guarantees – Deep Dive"
 topic: kafka
-level: mixed
-review_status: needs_review
-content_updated: 2026-07-22
+level: beginner-to-internals
+review_status: in_review
+content_updated: 2026-12-29
 last_verified: null
-version_scope: "unspecified"
-source_count: 3
+version_scope: "kafka-clients 4.4.0 against Apache Kafka 4.4.0 (KRaft); Kafka 3.x differences are marked"
+source_count: 10
 ---
 # Kafka Producers – Config & Guarantees – Deep Dive
 
-> Phương pháp: What – How – Why – Components – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+**Thuật ngữ:** [glossary](../glossary.md) · **Đọc trước:** [Architecture](architecture.md) (mục 2) · **Học tiếp:** [Consumer](consumers.md), [Replication](../internals/replication.md)
 
----
+**Bài này dành cho ai:** lập trình viên viết code gửi sự kiện vào Kafka, và người phải chọn cấu hình producer cho một hệ thống thật (độ trễ, thông lượng, độ bền).
 
-## What – Kafka Producer là gì?
+**Học xong bạn làm được:**
 
-**Kafka Producer** *(client xuất bản record vào Kafka broker)* gửi **record** *(bản ghi gồm topic, key, value và metadata)* đến cluster. Producer chịu trách nhiệm:
-- **Serialize** *(tuần tự hóa)* key/value thành bytes
-- Chọn partition bằng **partitioning strategy** *(chiến lược phân vùng)*
-- Buffer và batch record trước khi gửi
-- Retry khi gặp lỗi có thể thử lại
-- Cung cấp **delivery guarantee** *(cam kết giao nhận)* như at-most-once, at-least-once hoặc Kafka exactly-once trong phạm vi được cấu hình
+1. Giải thích từng bước bên trong `KafkaProducer` (accumulator, sender thread, in-flight request) và biết record đang ở đâu khi có lỗi.
+2. Chọn `linger.ms`, `batch.size`, nén, `acks` cho một tải cụ thể và ước lượng được cái giá về độ trễ.
+3. Biết cấu hình nào âm thầm tắt idempotence, cấu hình nào bị từ chối, và transaction của Kafka bảo vệ được tới đâu.
 
-```
-Application → ProducerRecord → Serializer → Partitioner → RecordAccumulator (buffer)
-                                                                    ↓
-                                                              Sender Thread → Broker
-```
+**Nguồn:** [producer configs 4.4](https://kafka.apache.org/44/configuration/producer-configs/), [design: producer](https://kafka.apache.org/44/design/design/), [`ProducerConfig.java` @4.4.0](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/clients/producer/ProducerConfig.java), [`KafkaProducer.java` @4.4.0](https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/clients/producer/KafkaProducer.java), lab K1–K6 (`artifacts/runs/t03-lab-2026-12-29-r5`).
 
-> 💡 **Giải thích dễ hiểu:**
-> Producer giống một **trung tâm gửi hàng**. Serializer đóng gói hàng, partitioner chọn kho đích, accumulator gom nhiều kiện thành một chuyến xe, còn sender thread là xe chạy nền. “Đã gửi” chỉ có ý nghĩa khi ta nói rõ đã giao tới đâu: rời trung tâm, tới leader, hay đã được đủ replica xác nhận.
+<span id="what-kafka-producer-la-gi"></span>
 
----
+## 1. Producer làm gì
 
-## Components – Producer Internals
+Producer nhận record từ ứng dụng và đưa tới đúng broker. Nghe đơn giản, nhưng nếu gửi từng record một bằng một request mạng thì mỗi record trả giá một vòng mạng (vài trăm micro giây tới vài mili giây). 10.000 record mỗi giây sẽ thành 10.000 request mỗi giây cho mỗi partition.
 
-```
-KafkaProducer (thread-safe sau khi cấu hình):
-  Serializer:        convert key/value to bytes
-  Partitioner:       chọn partition (key hash hoặc sticky khi không có key; tùy version/config)
-  RecordAccumulator: in-memory buffer (deque of ProducerBatch per TopicPartition)
-  Sender thread:     background thread drain buffer → NetworkClient → Broker
-  Metadata:          cluster metadata (brokers, topics, partitions, leaders)
+Vì vậy producer làm ba việc chính:
 
-ProducerRecord:
-  topic, partition (optional), timestamp (optional)
-  key, value, headers
+1. **Gom** record thành **batch** theo từng partition, rồi gửi cả batch trong một request.
+2. **Gửi lại** khi gặp lỗi tạm thời (leader đổi, mạng chập chờn) mà không tạo bản sao (idempotence).
+3. **Báo kết quả** cho ứng dụng qua `Future` hoặc callback.
+
+<span id="components-producer-internals"></span>
+
+## 2. Bên trong `KafkaProducer`
+
+```text
+luồng ứng dụng                                       sender thread (chạy nền)
+send(record)
+  → serializer (key, value thành byte)
+  → partitioner (chọn partition)
+  → RecordAccumulator: một hàng đợi batch cho mỗi partition ──► drain các batch "sẵn sàng"
+                                                                 → gom theo broker leader
+                                                                 → NetworkClient gửi ProduceRequest
+                                                                 ← phản hồi: hoàn tất Future, gọi callback
 ```
 
-`KafkaProducer` có thể được gọi từ nhiều application thread sau khi khởi tạo; mỗi thread không cần tự tạo một producer. Tái sử dụng một producer giúp tận dụng connection, buffer và batch. Không chia sẻ một instance giữa các process khác nhau; mỗi process có lifecycle và identity riêng.
+- **`RecordAccumulator`**: bộ đệm trong RAM, tổng dung lượng `buffer.memory` (mặc định 32 MB). Mỗi partition có một hàng đợi các `ProducerBatch`, mỗi batch tối đa `batch.size` (mặc định 16.384 byte).
+- **Batch "sẵn sàng" gửi** khi: đầy `batch.size`, hoặc đã chờ đủ `linger.ms` (mặc định 5 ms), hoặc ứng dụng gọi `flush()`/`close()`, hoặc bộ đệm sắp đầy.
+- **Sender thread** gom các batch sẵn sàng theo broker leader, gửi một `ProduceRequest` cho mỗi broker. Mỗi kết nối được có tối đa `max.in.flight.requests.per.connection` request chưa có phản hồi (mặc định 5).
+- **Metadata**: producer cần biết leader của từng partition. Lần đầu gửi tới một topic, nó phải lấy metadata; đây là lúc `send()` có thể chặn.
 
----
+`KafkaProducer` an toàn khi dùng chung giữa nhiều thread. Nên dùng **một producer cho cả ứng dụng** (hoặc cho mỗi `transactional.id`), không tạo producer cho mỗi request: mỗi producer có kết nối, bộ đệm và sender thread riêng, và batch của các producer khác nhau không gom được với nhau.
 
-## How – Producer Configuration
+<span id="send-fire-and-forget-callback-synchronous"></span>
+
+## 3. Ba cách gọi `send()`
 
 ```java
-// Core producer config (giá trị ví dụ; kiểm tra default theo Kafka client đang pin)
-Properties props = new Properties();
-props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "broker1:9092,broker2:9092,broker3:9092");
-props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, OrderSerializer.class); // custom Serializer<Order>; Spring Kafka có JsonSerializer riêng
+// 1. Bắn rồi quên: không biết gửi được hay không
+producer.send(new ProducerRecord<>("orders", orderId, json));
 
-// Reliability
-props.put(ProducerConfig.ACKS_CONFIG, "all");          // 0, 1, all (-1)
-// Thường để client hiện hành quản lý retries; delivery.timeout.ms là deadline tổng
-props.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, 120000);  // 2 min, ví dụ
-props.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, 30000);    // deadline cho một request
-
-// Idempotence: chống duplicate do retry trong một producer session
-props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);     // yêu cầu acks=all, retries>0, max.in.flight<=5
-
-// Performance
-props.put(ProducerConfig.BATCH_SIZE_CONFIG, 65536);            // 64KB; chỉ là điểm bắt đầu để benchmark
-props.put(ProducerConfig.LINGER_MS_CONFIG, 5);                 // wait up to 5ms; default thay đổi theo version
-props.put(ProducerConfig.BUFFER_MEMORY_CONFIG, 67108864);      // 64MB buffer (default 32MB)
-props.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, "lz4");      // none, gzip, snappy, lz4, zstd
-props.put(ProducerConfig.MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION, 5); // idempotence giữ order với <=5
-```
-
-### Send – Fire and Forget / Callback / Synchronous
-
-```java
-KafkaProducer<String, Order> producer = new KafkaProducer<>(props);
-
-// 1. Fire-and-forget (ứng dụng không quan sát kết quả)
-producer.send(new ProducerRecord<>("orders", order.getId(), order));
-
-// 2. Async with callback (recommended)
-producer.send(
-    new ProducerRecord<>("orders", order.getId(), order),
-    (RecordMetadata metadata, Exception exception) -> {
-        if (exception != null) {
-            log.error("Send failed for order {}", order.getId(), exception);
-            // Không chặn callback; đưa lỗi vào error topic/outbox hoặc retry worker
-        } else {
-            log.info("Sent to {}-{} at offset {}",
-                metadata.topic(), metadata.partition(), metadata.offset());
-        }
-    }
-);
-
-// 3. Synchronous (blocking – chỉ dùng khi caller thật sự cần kết quả ngay)
-try {
-    RecordMetadata metadata = producer.send(
-        new ProducerRecord<>("orders", order.getId(), order)
-    ).get(30, TimeUnit.SECONDS);
-    log.info("Offset: {}", metadata.offset());
-} catch (ExecutionException e) {
-    if (e.getCause() instanceof RetriableException) {
-        // Chỉ retry có chủ đích; producer đã có retry nội bộ theo deadline
-    } else {
-        throw e;  // non-retriable: không retry mù
-    }
-}
-
-// Always close producer gracefully
-Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-    producer.flush();   // đẩy record đang buffer; vẫn có thể ném lỗi
-    producer.close();
-}));
-```
-
-`send()` bất đồng bộ vẫn có thể giữ thứ tự trong cùng partition nếu ứng dụng giữ cùng key/partition và cấu hình retry/idempotence phù hợp. Gọi `.get()` chỉ biến luồng gọi thành blocking để lấy `RecordMetadata`; nó không tự tạo ordering guarantee và làm giảm concurrency.
-
-Callback thường chạy trên luồng I/O của producer. Không thực hiện HTTP call, retry vòng lặp, ghi DB hoặc chờ lâu trong callback; hãy chuyển công việc nặng sang executor/error topic/outbox. Nếu gửi vào dead-letter topic, việc gửi DLQ cũng có thể thất bại và cần metric, retry/backoff, idempotency key hoặc cơ chế lưu bền trước khi đánh dấu bản ghi đã xử lý.
-
-> 💡 **Giải thích dễ hiểu — callback và retry:**
-> Callback giống **nhân viên giao hàng gọi báo “đã giao/chưa giao”**. Nếu bắt nhân viên đứng đó gọi thêm nhiều nơi để giải quyết sự cố, mọi chuyến giao khác sẽ bị kẹt. Hãy ghi nhận lỗi nhanh rồi chuyển sang bàn xử lý riêng; DLQ là kho cách ly, không phải nơi tự động làm mất trách nhiệm retry và quan sát.
-
----
-
-## How – Acks & Delivery Guarantees
-
-```
-acks=0: Fire and forget
-  - No wait for broker acknowledgment
-  - send() có thể hoàn tất trước khi broker nhận; metadata offset không có giá trị xác nhận
-  - Use: metrics, non-critical telemetry
-
-acks=1: Leader only
-  - Wait for leader to write to local log
-  - Message lost if leader fails before replication
-  - Chỉ là trade-off latency/durability; at-least-once còn phụ thuộc retry và cách ứng dụng xử lý lỗi
-
-acks=all (= -1): All ISR
-  - Leader chờ toàn bộ ISR hiện tại xác nhận
-  - `min.insync.replicas` đặt ngưỡng tối thiểu; nếu ISR thấp hơn ngưỡng, broker từ chối ghi
-  - Không tự đảm bảo “bền vững tuyệt đối”: còn phụ thuộc replication factor, ISR thực tế, `unclean.leader.election` và các lỗi đồng thời
-  - Thường phù hợp dữ liệu quan trọng, nhưng latency/availability phải đo theo SLA
-
-min.insync.replicas (broker/topic config):
-  Combined with acks=all: yêu cầu ít nhất N ISR xác nhận mỗi write thành công
-  Example: RF=3, min.insync.replicas=2
-    → Leader + 1 follower must confirm
-    → Có thể tiếp tục ghi khi còn 2 ISR, nhưng chỉ trong giả định cluster không mất đồng thời quá ngưỡng và không dùng unclean election
-    → If < 2 ISR available → NotEnoughReplicasException / NotEnoughReplicasAfterAppendException
-```
-
-> 💡 **Giải thích dễ hiểu — `acks` và ISR:**
-> Hãy coi leader là **thủ kho** và ISR là các kho dự phòng đang bắt kịp sổ. `acks=1` chỉ cần thủ kho ký; `acks=all` yêu cầu mọi kho đang “đồng bộ” ký. `min.insync.replicas=2` là quy định “ít nhất hai chữ ký mới được xuất hàng”. Nếu chỉ còn một kho, hệ thống từ chối nhận để không tạo cảm giác an toàn giả.
-
-> `acks=all` không đồng nghĩa với backup bất tử. Muốn diễn giải “đã bền” phải kiểm tra đồng thời RF, ISR, chính sách leader election, disk/cluster failure model và khả năng khôi phục. Đây là guarantee có điều kiện, không phải cam kết không thể mất dữ liệu trong mọi thảm họa.
-
-```properties
-# server.properties (broker default)
-default.replication.factor=3
-min.insync.replicas=2
-
-# Per-topic override
-kafka-configs.sh --alter --entity-type topics --entity-name orders \
-  --add-config min.insync.replicas=2
-```
-
----
-
-## How – Retry và các timeout liên quan
-
-Ba đồng hồ sau giải quyết ba việc khác nhau:
-
-- **`request.timeout.ms`** *(timeout chờ một request)*: thời gian client chờ broker trả lời một request. Hết thời gian, request có thể được retry nếu lỗi được xem là transient.
-- **`delivery.timeout.ms`** *(deadline giao record)*: giới hạn tổng thời gian từ lúc `send()` nhận record đến khi producer báo thành công/thất bại, bao gồm chờ batch, acknowledgment và retry. Theo tài liệu client, nên đặt lớn hơn hoặc bằng `request.timeout.ms + linger.ms`.
-- **`max.block.ms`** *(timeout chặn phía caller)*: giới hạn thời gian `send()` chờ metadata hoặc chỗ trong buffer; không phải deadline broker ack.
-
-Để tránh retry kéo dài vô hạn hoặc hết deadline trước khi retry hữu ích, thường để client hiện hành quản lý `retries` và dùng `delivery.timeout.ms` làm deadline tổng. Tăng `request.timeout.ms` quá cao có thể làm phát hiện lỗi chậm; đặt thấp hơn thời gian broker/replica lag hợp lý có thể tạo retry dư thừa.
-
-> 💡 **Giải thích dễ hiểu — ba chiếc đồng hồ:**
-> Một chuyến xe có đồng hồ chờ **trạm giao** (`request.timeout`), đồng hồ chờ **toàn bộ hành trình** (`delivery.timeout`) và đồng hồ chờ **bãi xếp hàng** (`max.block`). Tăng một đồng hồ không tự làm hai đồng hồ kia dài ra; cấu hình lệch khiến xe báo lỗi sớm hoặc đứng chờ quá lâu.
-
----
-
-## How – Idempotent Producer
-
-```
-Problem: producer retry → duplicate messages (network timeout, leader failover)
-
-Solution: Idempotent Producer (Kafka 0.11+)
-  - Broker assigns PID (Producer ID) to each producer session
-  - Each record has sequence number (per partition)
-  - Broker deduplicates: rejects records with seq ≤ last committed seq
-  - Guarantee: broker-side exactly-once append per partition trong producer session
-
-Limitation:
-  - Exactly-once within 1 producer instance (PID resets on restart)
-  - Application tự gửi lại cùng business event sau lỗi có thể tạo bản ghi khác (không cùng sequence)
-  - Does NOT guarantee exactly-once across multiple producers, database hoặc external side effects
-  - For atomic cross-topic writes/offsets → need Transactions
-```
-
-Idempotence và ordering liên quan chặt với `retries` và `max.in.flight.requests.per.connection`. Khi idempotence bật, Kafka yêu cầu `acks=all`, `retries>0` và `max.in.flight<=5`; trong giới hạn đó retry vẫn giữ thứ tự cho một partition. Khi idempotence tắt nhưng vừa retry vừa cho phép nhiều request in-flight, batch sau có thể được ghi trước batch trước nếu batch trước thất bại rồi retry.
-
-```java
-// Enable idempotence (client hiện hành tự áp điều kiện acks/retries/in-flight phù hợp)
-props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
-
-// Verify: check producer metrics
-producer.metrics().forEach((name, metric) -> {
-    if (name.name().contains("record-error-rate") || name.name().contains("record-retry-rate")) {
-        System.out.println(name + ": " + metric.metricValue());
-    }
+// 2. Callback: không chặn, nhận kết quả khi có
+producer.send(record, (meta, ex) -> {
+    if (ex != null) log.error("gửi thất bại {}", orderId, ex);   // ghi lại, đưa vào bảng chờ gửi lại...
 });
+
+// 3. Đồng bộ: chặn tới khi có ACK, mỗi record một vòng mạng
+RecordMetadata meta = producer.send(record).get();
 ```
 
-> 💡 **Giải thích dễ hiểu — PID và sequence:**
-> Mỗi producer session giống một **cuốn sổ có số seri**. Nếu xe vận chuyển báo timeout rồi gửi lại kiện số 42, broker nhận ra cùng PID + sequence và không nhập kho lần hai. Khi ứng dụng tự tạo một kiện mới sau khi không biết kết quả của kiện cũ, nó có số seri khác; idempotence không thể đoán đó là cùng một business event.
+Cách 3 giết thông lượng vì mỗi record phải chờ phản hồi xong mới gửi record tiếp theo, batch không bao giờ gom được quá 1 record. Lab K1 đo một `send().get()`: trung vị **1,5 ms** với `linger.ms=0`, **6,5 ms** với mặc định 5 ms, **51,4 ms** với `linger.ms=50`. Gửi tuần tự 1.000 record kiểu này với mặc định sẽ mất khoảng 6,5 giây.
 
----
+Callback chạy trên **sender thread**. Code chậm trong callback làm chậm mọi lần gửi của producer đó. Từ 4.1, gọi `flush()` bên trong callback bị cấm vì có thể tự khóa chết.
 
-## How – Transactions (Exactly-Once Semantics)
+<span id="how-batching-throughput-tuning"></span>
 
+## 4. Batch: `linger.ms` và `batch.size`
+
+Lab K1 làm rõ một điều nhiều người hiểu ngược: **khi tải dồn dập, batch tự đầy; `linger.ms` chỉ có tác dụng khi tải thưa.**
+
+| Tình huống (1 partition, record 100 byte) | `linger.ms=0` | `linger.ms=5` (mặc định) | `linger.ms=50` |
+|---|---|---|---|
+| Dồn 20.000 record: byte trung bình mỗi batch | 15.278 | 16.056 | 16.056 |
+| Dồn 20.000 record: số request | 149 | 141 | 141 |
+| Đều 1 record/ms trong 3 giây: record mỗi request | **1,0** | **6,0** | **50,0** |
+| Đều 1 record/ms: số request | 2.991 | 505 | 64 |
+| Đều 1 record/ms: thời gian record chờ trong bộ đệm | 0,0 ms | 5,0 ms | 49,9 ms |
+
+Đọc bảng:
+
+- **Dồn dập:** sender không kịp gửi, record tích lại, batch đầy 16 KB trước khi hết thời gian chờ. `linger.ms` gần như không đổi gì; giới hạn là `batch.size`. Tăng `batch.size` lên 128 KB (cùng `linger.ms=50`): batch trung bình 122.224 byte, chỉ còn **22 request** thay vì 141.
+- **Đều đặn, thưa:** mỗi record đến khi sender đang rảnh. Với `linger.ms=0`, mỗi record thành một request riêng. Chờ thêm vài mili giây gom được nhiều record hơn, đổi lại mỗi record trễ thêm đúng khoảng đó.
+
+Kafka 4.0 đổi mặc định `linger.ms` từ 0 thành 5 vì lý do này: với đa số tải, batch lớn hơn làm broker đỡ việc, nên độ trễ tổng thể không tăng hoặc còn giảm ([upgrade notes 4.0](https://kafka.apache.org/44/getting-started/upgrade/)). Khi nâng client từ 3.x lên 4.x, độ trễ của một `send().get()` đơn lẻ tăng thêm khoảng 5 ms là chuyện bình thường.
+
+Cách chọn:
+
+| Mục tiêu | Cấu hình gợi ý | Lý do |
+|---|---|---|
+| Độ trễ thấp nhất cho từng sự kiện | `linger.ms=0..5`, `batch.size` mặc định | Không chờ gom |
+| Thông lượng cao, chịu trễ vài chục ms | `linger.ms=10..50`, `batch.size=65536..262144`, nén `lz4` hoặc `zstd` | Batch lớn, ít request, nén tốt hơn |
+| Nhiều partition, tải mỗi partition thấp | Cân nhắc giảm số partition hoặc tăng `linger.ms` | Mỗi partition có batch riêng nên batch bé |
+
+`buffer.memory` phải đủ chứa batch của mọi partition đang gửi. Khi đầy, `send()` chặn tối đa `max.block.ms` (mặc định 60 s) rồi ném `TimeoutException`.
+
+<span id="how-compression"></span>
+
+## 5. Nén
+
+Nén làm ở producer, trên **cả batch** (không phải từng record), và broker lưu nguyên dạng nén. Consumer tự giải nén. Batch càng lớn thì nén càng tốt vì có nhiều chuỗi lặp lại.
+
+Lab K5: 50.000 record JSON đơn hàng (7,6 MB dữ liệu thô), byte lưu trên broker:
+
+| Codec | Byte trên broker | Tỷ lệ so với `none` | Thời gian gửi |
+|---|---|---|---|
+| none | 8.119.834 | 100% | 93 ms |
+| snappy | 1.981.820 | 24% | 163 ms |
+| lz4 | 1.947.504 | 24% | 151 ms |
+| gzip | 1.165.932 | 14% | 247 ms |
+| zstd | 1.161.285 | 14% | 136 ms |
+
+`none` lớn hơn dữ liệu thô (8,1 MB so với 7,6 MB) vì mỗi record và batch có header. Đọc file log bằng `kafka-dump-log` còn thấy batch zstd chứa trung bình 255 record so với 100 của `none`: khi xếp record vào batch, producer ước lượng kích thước **sau nén** để so với `batch.size`, nên một batch nén chứa được nhiều record hơn.
+
+Chọn nhanh: `lz4` khi cần ít CPU; `zstd` khi băng thông, đĩa hoặc chi phí lưu trữ quan trọng hơn. Với dữ liệu đã nén sẵn (ảnh, file zip), nén thêm không có ích.
+
+!!! warning "Dễ nhầm"
+    Topic có thể đặt `compression.type` khác với producer. Nếu topic đặt `zstd` mà producer gửi `lz4`, broker phải giải nén rồi nén lại, tốn CPU broker. Mặc định của topic là `producer`: giữ nguyên codec của producer.
+
+<span id="how-acks-delivery-guarantees"></span>
+
+## 6. `acks`: khi nào producer nhận được "OK"
+
+| `acks` | Leader trả lời khi | Mất dữ liệu khi |
+|---|---|---|
+| `0` | Không trả lời | Bất kỳ lỗi nào; producer không biết |
+| `1` | Leader đã nối vào log của nó | Leader sập trước khi follower chép kịp |
+| `all` (mặc định từ 3.0) | Mọi replica trong ISR đã có batch | Chỉ khi ISR co lại còn 1 replica rồi replica đó cũng mất |
+
+`acks=all` chỉ an toàn thật khi đi cùng `min.insync.replicas` của topic: với replication factor 3 và `min.insync.replicas=2`, leader từ chối ghi (`NotEnoughReplicasException`) khi ISR còn dưới 2. Mặc định broker là `min.insync.replicas=1`, tức `acks=all` vẫn có thể chỉ có leader giữ dữ liệu. Chi tiết ở [Replication](../internals/replication.md).
+
+<span id="how-retry-va-cac-timeout-lien-quan"></span>
+
+## 7. Retry và các mốc thời gian
+
+Producer tự gửi lại khi gặp lỗi tạm thời (`NotLeaderOrFollowerException`, timeout mạng, `NotEnoughReplicasException`). `retries` mặc định là `Integer.MAX_VALUE`: giới hạn thật là **thời gian**, không phải số lần.
+
+```text
+send() ──max.block.ms──► record vào bộ đệm ──────────── delivery.timeout.ms ─────────────────► thất bại
+         (chờ metadata,      │ linger.ms │ request.timeout.ms │ retry.backoff │ request ... │
+          chờ chỗ trống)
 ```
-Transactional Producer: atomic write across multiple partitions/topics và offset transaction
-  - Các record/offset Kafka trong một transaction cùng commit hoặc cùng abort
-  - Consumers with isolation.level=read_committed skip aborted transactions
-  - Use case: consume-process-produce (Kafka Streams, stream processing)
-  - Không tự làm DB call, HTTP call hoặc side effect ngoài Kafka trở thành atomic
 
-transactional.id: ổn định cho một logical producer instance (survives restarts), nhưng khác nhau giữa các instance chạy song song
-  - Broker fences zombie producers (same transactional.id, old epoch)
-```
+| Cấu hình | Mặc định 4.4 | Ý nghĩa |
+|---|---|---|
+| `max.block.ms` | 60.000 | Thời gian tối đa `send()` được chặn luồng gọi (chờ metadata hoặc chỗ trong bộ đệm) |
+| `delivery.timeout.ms` | 120.000 | Tổng thời gian từ khi record vào bộ đệm tới khi có kết quả cuối cùng, gồm cả mọi lần retry |
+| `request.timeout.ms` | 30.000 | Thời gian chờ phản hồi cho một request |
+| `retry.backoff.ms` / `retry.backoff.max.ms` | 100 / 1.000 | Khoảng chờ giữa các lần retry, tăng theo cấp số nhân tới mức trần |
 
-Để đạt **EOS (Exactly-Once Semantics)** *(ngữ nghĩa xử lý đúng một lần trong phạm vi Kafka)* ở mô hình consume-process-produce, producer phải đưa offset consumer vào transaction bằng `sendOffsetsToTransaction`, consumer phải dùng `isolation.level=read_committed`, và ứng dụng không được tạo side effect ngoài transaction mà không có outbox/idempotency riêng. Transaction timeout, transaction state log và `min.insync.replicas` cũng cần được đặt phù hợp với cluster.
+Quy tắc ràng buộc: `delivery.timeout.ms` phải ≥ `linger.ms` + `request.timeout.ms`. Đặt sai một cách tường minh thì producer **không khởi tạo được** (`ConfigException`); lab gặp đúng lỗi này khi đặt `delivery.timeout.ms=30000` với `request.timeout.ms` mặc định 30.000 và `linger.ms` 5.
+
+Lab K4: gửi tới topic không tồn tại khi broker tắt auto-create, `max.block.ms=3000`. `send()` chặn luồng gọi **3.002 ms**, rồi `Future` thất bại với `TimeoutException: Topic k4-missing-topic not present in metadata after 3000 ms`. Trong một web request, đây là 3 giây (hoặc 60 giây với mặc định) người dùng phải chờ.
+
+!!! warning "Dễ nhầm"
+    Các mốc thời gian của client được tính bằng đồng hồ hệ thống (wall clock). Trong lab, VM của Docker Desktop thỉnh thoảng chỉnh đồng hồ nhảy khoảng 1 giây; một lần đo K4 khi đó cho thấy `send()` trả về sau 2.572 ms dù thông báo vẫn ghi "after 3000 ms". Đồng hồ máy chủ bị chỉnh đột ngột có thể làm timeout đến sớm hoặc muộn.
+
+<span id="how-idempotent-producer"></span>
+
+## 8. Idempotence: retry mà không tạo bản sao
+
+Không có idempotence, retry có thể tạo bản sao: leader đã ghi batch nhưng phản hồi bị mất trên mạng; producer gửi lại; leader ghi lần hai.
+
+Producer idempotent (mặc định từ 3.0) giải quyết như sau:
+
+1. Khi khởi tạo, producer xin broker một **producer ID** (PID) và một epoch.
+2. Mỗi batch gửi tới một partition mang PID và một **sequence number** tăng dần theo partition.
+3. Leader nhớ 5 batch gần nhất của mỗi PID trên mỗi partition. Gặp batch trùng sequence thì trả lời thành công mà không ghi lại; gặp sequence nhảy cóc thì báo lỗi.
+
+Vì broker chỉ nhớ 5 batch, idempotence đòi hỏi `max.in.flight.requests.per.connection ≤ 5`, và giữ được **thứ tự** kể cả khi có tới 5 request chưa phản hồi.
+
+**Cấu hình nào tắt idempotence?** Lab K2 tạo `ProducerConfig` với từng cấu hình và đọc giá trị cuối cùng, rồi đọc file log để xem PID:
+
+| Cấu hình đặt vào | Kết quả |
+|---|---|
+| Không đặt gì | Idempotence bật, `acks=all`; PID trên log = 10 |
+| Chỉ `acks=1` | **Producer vẫn tạo được, idempotence âm thầm tắt**; PID trên log = **-1** |
+| Chỉ `retries=0` | Producer tạo được, idempotence âm thầm tắt |
+| Chỉ `max.in.flight.requests.per.connection=10` | **Bị từ chối**: `ConfigException: ... must be set to at most 5` |
+| `acks=1` cùng `enable.idempotence=true` | Bị từ chối: `Must set acks to all ...` |
+| `max.in.flight=10` cùng `enable.idempotence=false` | Tạo được; không còn bảo vệ thứ tự khi retry |
+
+Quy tắc trong source (`postProcessAndValidateIdempotenceConfigs`): nếu bạn **không tự đặt** `enable.idempotence`, xung đột với `acks` hoặc `retries` chỉ làm nó tắt kèm một dòng log mức INFO; nếu bạn **đặt tường minh** `enable.idempotence=true` thì xung đột làm producer không khởi tạo được.
+
+!!! warning "Dễ nhầm"
+    Ai đó "tối ưu độ trễ" bằng cách đặt `acks=1` sẽ đồng thời tắt idempotence mà không có lỗi nào. Từ đó, retry có thể tạo bản sao và đảo thứ tự. Nếu cần đảm bảo này, hãy đặt `enable.idempotence=true` tường minh để cấu hình sai bị chặn ngay lúc khởi động.
+
+Idempotence chỉ chống trùng **trong một phiên của một producer**. Ứng dụng khởi động lại có PID mới; nếu ứng dụng tự gửi lại một record (vì trước khi sập nó chưa biết record đã gửi được chưa) thì broker không nhận ra là trùng. Muốn chống trùng xuyên phiên, dùng transaction với `transactional.id` cố định, hoặc để consumer tự chống trùng theo khóa nghiệp vụ.
+
+<span id="how-transactions-exactly-once-semantics"></span>
+
+## 9. Transaction
+
+Transaction cho phép một nhóm ghi (nhiều partition, nhiều topic, cả offset của consumer) có hiệu lực cùng nhau hoặc không có hiệu lực.
 
 ```java
-// transactional.id tự bật các điều kiện idempotence trong client hỗ trợ transactions
-props.put(ProducerConfig.TRANSACTIONAL_ID_CONFIG, "order-processor-1");  // unique per instance
-
-KafkaProducer<String, String> producer = new KafkaProducer<>(props);
-producer.initTransactions();  // register with broker, get epoch
-
-try {
+props.put("transactional.id", "payment-processor-1");     // cố định qua các lần khởi động
+producer.initTransactions();                               // fence producer cũ cùng id
+while (true) {
+    var records = consumer.poll(Duration.ofMillis(500));
     producer.beginTransaction();
-
-    // Write to multiple topics atomically
-    producer.send(new ProducerRecord<>("orders-processed", key, value));
-    producer.send(new ProducerRecord<>("order-events", key, event));
-
-    // Commit consumer offsets as part of transaction (consume-process-produce)
-    Map<TopicPartition, OffsetAndMetadata> offsets = getConsumedOffsets();
-    producer.sendOffsetsToTransaction(offsets, consumerGroupMetadata);
-
-    producer.commitTransaction();
-
-} catch (ProducerFencedException | OutOfOrderSequenceException e) {
-    // Fatal: producer fenced by newer instance → close and restart
-    producer.close();
-} catch (KafkaException e) {
-    // Lỗi có thể phục hồi: abort rồi retry transaction theo backoff/deadline
-    producer.abortTransaction();
-    throw e;
-}
-```
-
-> 💡 **Giải thích dễ hiểu — transaction:**
-> Transaction giống **phiếu xuất kho có hai món và một dòng cập nhật sổ**: hoặc cả ba cùng đóng dấu, hoặc không món nào được coi là đã xuất. Con dấu đó chỉ áp dụng cho Kafka; nếu nhân viên còn gọi ngân hàng bên ngoài, giao dịch ngân hàng vẫn cần cơ chế idempotency/outbox riêng.
-
----
-
-## How – Partitioning Strategies
-
-```java
-// Default partitioning logic (kiểm tra theo Kafka client version đang dùng)
-// - partition chỉ định trong ProducerRecord → dùng partition đó
-// - key != null → hash(key) chọn partition, giữ key affinity
-// - không có key → sticky vào một partition cho tới khi batch đạt ngưỡng rồi đổi
-// `partitioner.ignore.keys=true` có thể bỏ qua key; custom partitioner thay đổi toàn bộ quy tắc.
-
-// Custom Partitioner: implement Partitioner interface
-public class CustomerPartitioner implements Partitioner {
-    @Override
-    public int partition(String topic, Object key, byte[] keyBytes,
-                         Object value, byte[] valueBytes, Cluster cluster) {
-        List<PartitionInfo> partitions = cluster.partitionsForTopic(topic);
-        int numPartitions = partitions.size();
-
-        if (keyBytes == null || !(key instanceof String)) {
-            throw new InvalidRecordException("Orders must have a customer ID key");
-        }
-
-        if (numPartitions <= 1) {
-            return 0;
-        }
-
-        // VIP customers → partition 0 (dedicated)
-        if (((String) key).startsWith("VIP-")) {
-            return 0;
-        }
-        // Others → partitions 1..N
-        return Math.floorMod(Utils.murmur2(keyBytes), numPartitions - 1) + 1;
+    try {
+        for (var r : records) producer.send(new ProducerRecord<>("ledger", r.key(), process(r.value())));
+        producer.sendOffsetsToTransaction(offsets(records), consumer.groupMetadata());
+        producer.commitTransaction();
+    } catch (ProducerFencedException e) {
+        producer.close(); throw e;                          // đã có instance mới cùng id: dừng lại
+    } catch (KafkaException e) {
+        producer.abortTransaction();                        // ghi và offset đều bị hủy, đọc lại từ offset cũ
     }
-
-    @Override public void close() {}
-    @Override public void configure(Map<String, ?> configs) {}
 }
-
-// Register
-props.put(ProducerConfig.PARTITIONER_CLASS_CONFIG, CustomerPartitioner.class);
 ```
 
-Custom partitioner phải cân bằng giữa key affinity, phân bố tải, partition đang khả dụng và khả năng thêm/bớt partition. Hard-code một partition cho VIP có thể tạo hot partition; khi đổi số partition, hash mapping cũng có thể thay đổi. `Math.abs(int)` không an toàn với `Integer.MIN_VALUE`, nên dùng `Math.floorMod`/hàm chuyển số dương phù hợp.
+Cơ chế, ngắn gọn:
 
-> 💡 **Giải thích dễ hiểu — partitioner:**
-> Partitioner giống **quầy phân loại bưu kiện**. Mã khách hàng là địa chỉ để các kiện cùng khách đi cùng quầy; sticky không có key giống việc tiếp tục chất hàng vào một xe cho đầy trước khi chuyển sang xe khác. Tự ưu tiên VIP một quầy có thể khiến quầy đó tắc nghẽn dù các quầy khác còn rảnh.
+1. **Transaction coordinator** (một broker) giữ trạng thái transaction trong topic `__transaction_state`.
+2. `initTransactions()` tăng epoch của `transactional.id`. Producer cũ còn sống với epoch nhỏ hơn bị **fence**: mọi ghi của nó bị từ chối. Đây là cách chống "zombie" sau khi một pod bị coi là chết nhưng thật ra chỉ bị treo.
+3. Khi commit hoặc abort, coordinator ghi một **control marker** (COMMIT hoặc ABORT) vào mỗi partition tham gia.
+4. Consumer `read_committed` chỉ đọc tới **last stable offset (LSO)**: offset đầu tiên của transaction còn đang mở. Record của transaction bị abort được lọc bỏ.
 
----
+Lab K6 cho thấy cả bốn điểm:
 
-## How – Compression
+- 3 transaction × 10 record (commit, abort, commit): `read_uncommitted` thấy 30 record, `read_committed` thấy 20; offset cuối là 33 vì 3 control marker; `kafka-dump-log` thấy đúng 3 batch có `isControl: true`.
+- Một transaction **mở mà chưa kết thúc**, sau đó 5 record ghi bình thường không qua transaction: `read_uncommitted` thấy 10, `read_committed` thấy **0**, kể cả 5 record không liên quan gì tới transaction. Sau khi abort, `read_committed` thấy đủ 5 record thường.
 
-```
-Compression: applied at batch level (not per record)
-  Producer compresses batch → sends to broker → broker stores compressed
-  Consumer decompresses after receiving
+!!! warning "Dễ nhầm"
+    Một transaction treo (producer bị treo giữa chừng) chặn **mọi** consumer `read_committed` trên partition đó, không chỉ chặn record của nó, cho tới khi transaction bị abort do quá `transaction.timeout.ms` (mặc định 60 s). Đặt timeout này quá lớn là đặt độ trễ tối đa của cả pipeline.
 
-Types:
-  none:   không nén (default theo producer config hiện hành)
-  gzip:   thường ưu tiên ratio hơn CPU
-  snappy: codec cân bằng theo workload
-  lz4:    thường giải nén nhanh, ratio/CPU cần benchmark
-  zstd:   thường cho ratio tốt với tốc độ cạnh tranh trên workload phù hợp
-```
+Từ 4.0 (KIP-890), producer client 4.x tăng epoch ở **mỗi** transaction, để một request trễ của transaction trước không lọt vào transaction sau ([transaction protocol](https://kafka.apache.org/44/operations/transaction-protocol/)).
 
-Không nên dùng bảng xếp hạng throughput/ratio cố định: payload lặp hay ngẫu nhiên, batch size, CPU, network và version codec đều làm kết quả đổi. Đo cả producer CPU, broker disk/network, consumer CPU và end-to-end latency trước khi chọn codec.
+Transaction chỉ bao trùm dữ liệu trong Kafka. Nếu `process()` ở ví dụ trên ghi vào database, lần đọc lại sau một lần abort sẽ ghi database lần hai.
+
+<span id="how-partitioning-strategies"></span>
+
+## 10. Chọn partition
+
+Thứ tự ưu tiên trong producer 4.4:
+
+1. Record chỉ định `partition` tường minh: dùng partition đó.
+2. Có `partitioner.class` tùy chỉnh: gọi nó.
+3. Record có key (và `partitioner.ignore.keys=false`, mặc định): `murmur2(key) % số partition`.
+4. Record không có key: partitioner **sticky** gom vào một partition, đủ khoảng `batch.size` byte rồi mới chuyển. Với `partitioner.adaptive.partitioning.enable=true` (mặc định), partition có hàng đợi ngắn hơn được chọn nhiều hơn, nên broker chậm nhận ít hơn.
+
+Lab K3:
+
+- Cùng key gửi 20 lần: 1 partition.
+- Tăng partition 6 → 12: **531/1.000** key đổi partition.
+- 6.000 record không key: phân bổ `[888, 526, 1036, 444, 592, 1330]` theo 17 đoạn liên tiếp. Không đều từng record; đều dần theo thời gian.
+
+!!! warning "Dễ nhầm"
+    "Không có key thì round-robin từng record" là hành vi của client cũ trước 2.4. Từ 3.3 (KIP-794) client dùng sticky thích nghi; 4.0 đã gỡ hai lớp cũ `DefaultPartitioner` và `UniformStickyPartitioner`. Ai cần chia đều tuyệt đối từng record phải tự viết partitioner, và sẽ trả giá bằng batch nhỏ.
+
+Chọn key: dùng khóa của thực thể cần giữ thứ tự (`customerId`, `accountId`). Key có độ phân bố lệch (một khách hàng chiếm 30% sự kiện) tạo **partition nóng** mà thêm partition cũng không giải quyết được.
+
+Ghi chú lab: trong các lần chạy đầy đủ (r2, r3, r5 và một lần thử), batch của **một** partition trong phần không key không được gửi đi cho tới khi hết `delivery.timeout.ms`; chạy riêng K3 thì không gặp. Chưa xác định được nguyên nhân, nên hiện tượng này chỉ ghi trong worklog, không dùng làm bằng chứng.
+
+<span id="how-producer-configuration"></span>
+
+## 11. Cấu hình tham chiếu cho production
 
 ```properties
-# Producer config
-compression.type=lz4
-
-# Broker can also compress/recompromise:
-compression.type=producer  # giữ codec do producer gửi (thường là default)
-compression.type=lz4       # broker nén lại về codec này
+bootstrap.servers=b1:9092,b2:9092,b3:9092
+enable.idempotence=true          # đặt tường minh: cấu hình mâu thuẫn sẽ bị chặn lúc khởi động
+acks=all
+linger.ms=10
+batch.size=65536
+compression.type=zstd
+delivery.timeout.ms=120000       # đặt theo thời gian bạn chấp nhận được trước khi báo lỗi cho người dùng
+max.block.ms=5000                # đừng để luồng web chờ 60 s khi Kafka mất kết nối
+client.id=payment-service
 ```
 
-`compression.type` ở broker có thể giữ codec producer (`producer`) hoặc yêu cầu broker recompress. Nén hiệu quả hơn khi batch đủ lớn; vì vậy `batch.size`/`linger.ms` cũng ảnh hưởng ratio. Nén giảm network/storage nhưng đổi lấy CPU và latency nén/giải nén.
+Kèm với topic: `replication.factor=3`, `min.insync.replicas=2`.
 
-> 💡 **Giải thích dễ hiểu — compression:**
-> Nén ở cấp batch giống **đóng nhiều món vào một thùng rồi hút bớt khoảng trống**, thay vì bọc từng món riêng lẻ. Một thùng đủ nhiều món tương tự thường nén tốt hơn, nhưng người đóng và mở thùng đều phải tốn công CPU.
+<span id="why-producer-design-choices"></span>
 
----
+## 12. Vì sao thiết kế như vậy
 
-## How – Batching & Throughput Tuning
+| Quyết định | Lý do | Cái giá |
+|---|---|---|
+| `send()` bất đồng bộ, có bộ đệm | Ứng dụng không chờ mạng; gom được batch | Record trong bộ đệm mất khi tiến trình chết; `send()` vẫn chặn khi thiếu metadata |
+| Batch theo partition | Một request mang nhiều record, nén tốt | Nhiều partition thì batch nhỏ |
+| Giới hạn bằng thời gian, retry vô hạn trong khung đó | Người dùng nghĩ theo thời gian ("báo lỗi sau 2 phút"), không theo số lần | Cấu hình các timeout phải nhất quán, sai thì producer không khởi tạo |
+| Idempotence bằng PID + sequence, nhớ 5 batch | Chống trùng và giữ thứ tự với chi phí nhỏ trên broker | Giới hạn 5 in-flight; không chống trùng xuyên phiên |
+| Transaction bằng control marker và LSO | Không phải khóa hay sửa log; consumer tự lọc | Transaction treo chặn mọi consumer `read_committed`; mỗi transaction thêm marker |
 
-```
-RecordAccumulator: buffer records per TopicPartition in ProducerBatch
+<span id="trade-offs"></span>
 
-batch.size (default 16384 = 16KB):
-  Ngưỡng bytes producer dành cho mỗi ProducerBatch của từng TopicPartition
-  Batch lớn hơn có thể giảm số request nhưng tăng memory/latency; không có một giá trị đúng cho mọi workload
+## 13. Bảng chẩn đoán
 
-linger.ms (Kafka 4.x default 5; các dòng cũ thường default 0):
-  Thời gian tối đa chờ record khác để lấp batch chưa đầy
-  Batch đạt batch.size sẽ được gửi ngay; linger không phải thời gian chờ cứng trong mọi tình huống
+| Triệu chứng | Nguyên nhân hay gặp | Kiểm tra |
+|---|---|---|
+| Thông lượng thấp, CPU broker cao, nhiều request nhỏ | Batch nhỏ: `linger.ms=0`, quá nhiều partition, hoặc gửi đồng bộ | Metric `records-per-request-avg`, `batch-size-avg` (lab K1: 1,0 record mỗi request với `linger.ms=0` khi tải thưa) |
+| Độ trễ mỗi `send().get()` khoảng 5 ms sau khi lên client 4.x | `linger.ms` mặc định đổi từ 0 thành 5 | Đặt `linger.ms=0` nếu thật sự cần, hoặc bỏ gửi đồng bộ |
+| Luồng web treo 60 s khi Kafka có sự cố | `max.block.ms` mặc định 60 s | Giảm `max.block.ms`; giám sát `bufferpool-wait-time-ns-total` |
+| Bản ghi trùng hoặc đảo thứ tự sau sự cố mạng | Idempotence bị tắt do `acks=1` hoặc `retries=0` | Log INFO `Idempotence will be disabled because ...`; `kafka-dump-log` thấy `producerId: -1` |
+| `ConfigException` lúc khởi động về `delivery.timeout.ms` | `delivery.timeout.ms` < `linger.ms` + `request.timeout.ms` | Sửa cho đúng ràng buộc |
+| `TimeoutException: Expiring N record(s) ... since batch creation` | Không gửi được trong `delivery.timeout.ms`: broker quá tải, ISR thiếu, mạng | Metric `record-error-rate`, trạng thái ISR của partition |
+| Consumer `read_committed` đứng yên | Transaction treo | `kafka-transactions.sh list` / `describe`; abort transaction treo |
+| `ProducerFencedException` | Hai instance cùng `transactional.id` | Mỗi instance cần một id riêng, cố định |
 
-buffer.memory (default 33554432 = 32MB):
-  Total memory for all buffered records
-  Nếu buffer đầy → send() block tối đa max.block.ms rồi ném lỗi phù hợp
-  Đây là ngân sách buffer gần đúng, không phải hard cap cho toàn bộ heap producer
+<span id="real-world"></span>
 
-max.block.ms (default 60000):
-  Time to block send() when buffer full or metadata unavailable
+## 14. Kiểm tra hiểu bài (Feynman)
 
-max.request.size (default 1048576 = 1MB):
-  Cap phía producer cho request/record batch chưa nén
-  Broker còn có giới hạn riêng (`message.max.bytes`/record batch); payload sau cùng phải vừa cả hai phía, không nhất thiết hai config bằng nhau
-```
+1. Giải thích cho người mới: vì sao producer không gửi từng record ngay lập tức, và cái giá của việc chờ là gì?
+2. Một service gửi 200 sự kiện mỗi giây vào một topic 1 partition, `linger.ms` mặc định. Ước lượng số record trong mỗi request.
+3. Vì sao `send()` "bất đồng bộ" vẫn có thể làm treo một web request?
+4. Producer idempotent chống được bản sao trong trường hợp nào, và không chống được trường hợp nào?
+5. Một transaction bị treo 50 giây. Consumer `read_committed` và `read_uncommitted` mỗi bên thấy gì trong 50 giây đó?
+6. **Dự đoán (chưa chạy trong lab):** producer đặt `acks=all`, topic có replication factor 3 và `min.insync.replicas=2`, hai follower cùng chết. `send()` thất bại ngay hay sau bao lâu, với exception gì?
+7. **Phát biểu sai:** "Đặt `acks=1` chỉ làm giảm độ bền một chút, mọi thứ khác giữ nguyên." Sai ở đâu?
+8. **Đổi một dữ kiện:** câu 2, nếu tải là 20.000 sự kiện mỗi giây thì tăng `linger.ms` lên 50 có làm request ít đi nhiều không? Nên chỉnh gì thay vào đó?
 
-```
-Throughput optimization checklist:
-  ✅ Đo baseline: p95/p99 latency, record size, batch-size-avg, CPU, network và error rate
-  ✅ Chọn batch.size/linger.ms theo latency SLA và tốc độ record thực tế
-  ✅ Benchmark none/lz4/zstd (hoặc codec được cluster hỗ trợ)
-  ✅ Với dữ liệu quan trọng: idempotence + acks=all + ISR/min.insync phù hợp
-  ✅ Tăng buffer.memory chỉ khi quan sát buffer exhaustion/backpressure và có heap budget
-  ✅ max.in.flight<=5 khi bật idempotence; nếu tắt idempotence, đánh giá rủi ro reorder khi retry
-```
+**Sai câu nào thì đọc lại:** câu 1, 2, 8 → mục 4; câu 3 → mục 7; câu 4, 7 → mục 8; câu 5 → mục 9; câu 6 → mục 6, 7.
 
-> 💡 **Giải thích dễ hiểu — batch, linger và buffer:**
-> Batch size là **sức chứa một xe**, linger là thời gian xe đứng chờ thêm hàng, còn buffer memory là số hàng có thể xếp ở bãi chờ. Xe quá nhỏ thì chạy nhiều chuyến; xe quá lớn hoặc đứng quá lâu thì khách chờ. Bãi quá nhỏ khiến quầy nhận hàng phải dừng, nhưng mở bãi vô hạn chỉ che vấn đề downstream.
+??? note "Đáp án"
+    1. Mỗi request có chi phí cố định (vòng mạng, xử lý ở broker). Gom nhiều record vào một request chia nhỏ chi phí đó. Cái giá là mỗi record chờ thêm tối đa `linger.ms`. *(Đo được: lab K1, tải thưa `linger.ms=50` gom 50 record mỗi request và mỗi record chờ 49,9 ms.)*
+    2. 200 sự kiện mỗi giây là 1 sự kiện mỗi 5 ms; với `linger.ms=5`, mỗi request khoảng 1–2 record. *(Suy luận từ lab K1: tải 1 record/ms cho 6,0 record mỗi request với `linger.ms=5`.)*
+    3. `send()` chặn khi chưa có metadata của topic hoặc khi bộ đệm đầy, tối đa `max.block.ms` (mặc định 60 s). *(Đo được: lab K4, chặn 3.002 ms với `max.block.ms=3000`.)*
+    4. Chống được bản sao do producer tự retry trong cùng một phiên (cùng PID). Không chống được khi ứng dụng khởi động lại và tự gửi lại, vì PID mới. *(Cơ chế, theo tài liệu design và source `TransactionManager`.)*
+    5. `read_uncommitted` thấy mọi record, kể cả của transaction treo. `read_committed` dừng ở LSO: không thấy gì ghi sau điểm bắt đầu transaction đó, kể cả record ghi bình thường. *(Đo được: lab K6, 10 so với 0 record.)*
+    6. Leader trả `NotEnoughReplicasException` (lỗi tạm thời), producer retry cho tới hết `delivery.timeout.ms` (120 s mặc định) rồi callback nhận `TimeoutException`. Không thất bại ngay. *(Suy luận từ cơ chế retry; sẽ đo trong lab replication của đợt sau.)*
+    7. `acks=1` (khi không đặt tường minh `enable.idempotence`) còn âm thầm tắt idempotence, nên retry có thể tạo bản sao và đảo thứ tự. *(Đo được: lab K2, `producerId: -1` trên log.)*
+    8. Không nhiều: ở tải đó batch đã đầy `batch.size` trước khi hết thời gian chờ. Nên tăng `batch.size` và bật nén. *(Đo được: lab K1, tải dồn dập cho 141 request ở cả `linger.ms=5` và `50`; `batch.size=128 KB` còn 22 request.)*
 
----
+**Sau khi đối chiếu:** nếu sai câu 7, hãy mở lại bảng K2 ở mục 8 và đọc kỹ cột "Kết quả".
 
-## Why – Producer Design Choices
+## 15. Thử trên máy
 
-```
-Why batch before send?
-  Network round trips are expensive
-  Batching amortizes request overhead, nhưng lợi ích phụ thuộc record size/arrival rate
-  1 request chứa nhiều record thường giảm request count so với 1 request/record; hãy đo latency và CPU
-
-Why sticky partitioning for unkeyed records?
-  Gửi lần lượt sang nhiều partition có thể tạo batch nhỏ ở từng partition
-  Sticky giữ lựa chọn trong một khoảng để batch có cơ hội đầy hơn; hành vi/default có thể đổi theo Kafka client version
-
-Why idempotence?
-  Retries (for network failures) cause duplicates without idempotence
-  PID + sequence number → broker can detect and drop duplicates
-  Cost/trade-off: sequence tracking và yêu cầu acks/retry/in-flight phù hợp; không bao phủ application resend hoặc external side effect
+```bash
+python docs/kafka/labs/run_lab.py --run --only K1,K2,K4,K5,K6 --output artifacts/runs/<run-id>
 ```
 
-Thứ tự Kafka chỉ có ý nghĩa **trong một partition**. Muốn các event của cùng aggregate đi theo thứ tự, dùng key ổn định để chúng vào cùng partition và không để retry không-idempotent reorder batch. Không thể dùng số throughput cố định để suy ra thứ tự hay latency; quan sát `batch-size-avg`, `record-queue-time-avg` và p95/p99 thực tế.
+Code của các thí nghiệm nằm trong `docs/kafka/labs/kafkaapp/src/main/java/lab/KafkaLab.java`. Thử đổi `batch.size`, `compression.type` hoặc thời gian `Thread.sleep` của phần "steady" rồi so sánh metric `records-per-request-avg`.
 
----
+!!! note "Kafka 3.x khác gì"
+    - `linger.ms` mặc định 0 ở 3.x, 5 từ 4.0.
+    - `enable.idempotence=true` và `acks=all` là mặc định từ 3.0; client 2.x mặc định `acks=1` và không idempotent.
+    - Partitioner sticky thích nghi từ 3.3; `DefaultPartitioner`, `UniformStickyPartitioner` bị gỡ ở 4.0.
+    - `retry.backoff.max.ms` (backoff tăng dần) có từ 3.7.
+    - Epoch tăng sau mỗi transaction (KIP-890) chỉ có với broker và client 4.0+.
 
-## Trade-offs
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-```
-acks=all + retries:
-  ✅ Durability mạnh hơn khi RF/ISR/min.insync/leader-election được vận hành đúng
-  ❌ Có thể tăng latency và từ chối ghi khi ISR dưới ngưỡng
-  → Use for financial data, critical events
+## Học tiếp
 
-acks=1:
-  ✅ Balance latency vs durability
-  ❌ Có thể mất data nếu leader lỗi trước replication; retry cũng cần cấu hình
-  → Use for telemetry/logs nếu business chấp nhận loss
+- [Consumer](consumers.md): phía bên kia của transaction (`read_committed`) và commit offset.
+- [Replication](../internals/replication.md): ISR, high watermark và vì sao `min.insync.replicas` quan trọng với `acks=all`.
 
-Idempotence vs Transactions:
-  Idempotence: chống duplicate broker-side trong một producer session/partition
-  Transactions: atomic Kafka records + offsets across partitions/topics → complex, overhead
-  → Use transactions only when needed (consume-process-produce)
+<span id="tai-lieu-apache-kafka-chinh-thuc"></span>
 
-Large batches (high linger.ms, large batch.size):
-  ✅ Higher throughput
-  ❌ Higher latency (wait to fill batch)
-  → Tune based on latency SLA
-
-Compression:
-  ✅ Less network bandwidth, less broker storage
-  ❌ CPU overhead at producer and consumer
-  → Chọn codec sau benchmark; lz4/zstd chỉ là candidate, không phải mặc định tối ưu
-
-Retry/DLQ:
-  ✅ Retry transient errors với delivery deadline và backoff phù hợp
-  ❌ Retry application-level có thể duplicate/reorder nếu không có idempotency
-  → DLQ/error topic phải có retention, ACL, replay procedure và monitor; gửi DLQ cũng có thể thất bại
-
-Exactly-once:
-  ✅ Kafka transaction có thể commit records + consumed offsets atomically
-  ❌ Không mở rộng atomicity sang DB/API/side effect bên ngoài Kafka
-  → Dùng read_committed + offset transaction + outbox/idempotency cho hệ thống liên kết ngoài
-```
-
----
-
-## Real-world
-
-```java
-// Production-grade producer setup
-public KafkaProducer<String, Order> buildProducer(KafkaConfig config) {
-    Properties props = new Properties();
-    // Connectivity
-    props.put(BOOTSTRAP_SERVERS_CONFIG, config.getBootstrapServers());
-    props.put(SECURITY_PROTOCOL_CONFIG, "SASL_SSL");
-    props.put(SASL_MECHANISM_CONFIG, "PLAIN");
-    props.put(SASL_JAAS_CONFIG, config.getJaasConfig());
-
-    // Serializers
-    props.put(KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-    props.put(VALUE_SERIALIZER_CLASS_CONFIG, OrderSerializer.class); // JSON/Avro/Protobuf tùy contract
-
-    // Reliability
-    props.put(ACKS_CONFIG, "all");
-    props.put(ENABLE_IDEMPOTENCE_CONFIG, true);
-    props.put(DELIVERY_TIMEOUT_MS_CONFIG, 120000);
-    props.put(REQUEST_TIMEOUT_MS_CONFIG, 30000);
-
-    // Performance
-    props.put(BATCH_SIZE_CONFIG, 131072);       // 128KB
-    props.put(LINGER_MS_CONFIG, 10);
-    props.put(BUFFER_MEMORY_CONFIG, 67108864);  // 64MB
-    props.put(COMPRESSION_TYPE_CONFIG, "lz4");
-    props.put(MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION, 5);
-
-    // Monitoring
-    props.put(INTERCEPTOR_CLASSES_CONFIG, List.of( // optional, nếu đã có dependency interceptor
-        "io.confluent.monitoring.clients.interceptor.MonitoringProducerInterceptor"
-    ));
-
-    return new KafkaProducer<>(props);
-}
-```
-
-Production checklist cho serializer/schema/security:
-
-- Serializer phải deterministic, giới hạn kích thước và ném lỗi rõ ràng khi dữ liệu không hợp lệ; lỗi serialization thường không phải lỗi transient để retry mù.
-- Nếu dùng JSON, version DTO và quy tắc backward/forward compatibility phải được review. Với Avro/Protobuf/JSON Schema, dùng schema registry hoặc cơ chế phát hành schema có kiểm soát; producer/consumer phải thống nhất subject, compatibility mode và cách xử lý unknown field.
-- Không serialize secret/PII vào payload hoặc log callback. `SASL_SSL` bảo vệ đường truyền khi cấu hình đúng; credential nên lấy từ secret manager, ACL chỉ cấp quyền topic/group cần thiết. `PLAIN` chỉ nên dùng trên TLS và theo chính sách cluster.
-- `client.id`, topic, partition, key và correlation/idempotency key nên được đưa vào log/trace có chọn lọc để điều tra mà không lộ payload nhạy cảm.
-
-> 💡 **Giải thích dễ hiểu — serializer và schema:**
-> Serializer là **quy cách đóng gói**, schema là **mẫu hóa đơn mà bên nhận hiểu được**. Đổi tên cột mà không có quy tắc tương thích giống gửi kiện hàng bằng mẫu mới cho kho cũ: xe vẫn chạy nhưng hàng có thể bị từ chối hoặc hiểu sai. Schema registry/contract test là cuốn sổ mẫu chung, không phải phép màu thay cho validation.
-
-```
-Monitoring metrics (JMX):
-  record-send-rate:         records/sec sent
-  record-error-rate:        delivery failures (alert theo ngưỡng/SLO, không phải mọi giá trị > 0)
-  record-retry-rate:        retries occurring (investigate sustained spikes)
-  request-latency-avg:      avg broker response time
-  request-latency-max:      tail latency / timeout clue
-  record-queue-time-avg:    time waiting in producer before send
-  batch-size-avg:           check if batching is working
-  compression-rate-avg:     actual compression achieved
-  buffer-available-bytes:   watch for buffer exhaustion
-  bufferpool-wait-time:     producer threads waiting for buffer
-  produce-throttle-time-avg: broker throttling producer
-```
-
-Theo dõi cùng callback error, retry/DLQ rate, `TimeoutException`, `RecordTooLargeException`, `NotEnoughReplicas*`, serializer error và broker throttle. Đặt alert theo error budget/SLO và xu hướng, không chỉ theo một sample metric; metric names/default labels có thể thay đổi theo Kafka client/monitoring exporter.
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-> [consumers.md](consumers.md): Consumer groups, offset management, rebalancing protocols (eager/cooperative), commit strategies, exactly-once consumption, consumer configs, lag monitoring
-
-### Tài liệu Apache Kafka chính thức
-
-- [Producer configuration (Kafka 4.1)](https://kafka.apache.org/41/configuration/producer-configs/)
-- [KafkaProducer Java API](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/KafkaProducer.html)
-- [Partitioner Java API](https://kafka.apache.org/41/javadoc/org/apache/kafka/clients/producer/Partitioner.html)
-
----
-
-*Cập nhật lần cuối: 2026-07-22*
+**Tài liệu chính thức:** [producer configs](https://kafka.apache.org/44/configuration/producer-configs/), [message format](https://kafka.apache.org/44/implementation/message-format/), [KIP-890](https://cwiki.apache.org/confluence/x/B40ODg), [KIP-794](https://cwiki.apache.org/confluence/display/KAFKA/KIP-794%3A+Strictly+Uniform+Sticky+Partitioner).
