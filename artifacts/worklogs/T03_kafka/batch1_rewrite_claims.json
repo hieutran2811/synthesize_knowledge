@@ -17,12 +17,13 @@
    "r2": "K3 null-key part: one partition's batch expired after 120 s; aborted K3",
    "r3": "same K3 stall; K4 send returned after 2,507 ms monotonic (wall clock jump)",
    "r4": "K3 producer not constructed: delivery.timeout.ms 30000 < linger.ms + request.timeout.ms (my config error, recorded in producers.md section 7)",
-   "r5": "official: all checks pass; K3 still had 1,184 failed null-key sends on one partition (counted, not used as evidence)"
+   "r5": "official: all checks pass; K3 still had 1,184 failed null-key sends on one partition (counted, not used as evidence)",
+   "r6 (2026-12-30)": "K3 alone after review T03-R1-02, first run recording the code version (git 10b002a, clean tree): all checks pass; null-key part again had 221 expired sends on one partition (partition 0), 5,779/6,000 acknowledged in 19 runs. Now the source of the null-key numbers quoted in architecture.md and producers.md."
   }
  },
  "observations_not_used_as_evidence": [
   "Docker Desktop VM wall clock jumped about 1-2 s during several experiments (difference between _elapsed_wall_ms and _elapsed_monotonic_ms); Kafka clients time timeouts with the wall clock",
-  "In full runs (r2, r3, r5, smoke5) one partition's batch in the K3 null-key producer was never sent before delivery.timeout.ms; not reproduced when K3 ran alone or after K2 only (smoke6). Cause not found."
+  "One partition's batch in the K3 null-key producer was never sent before delivery.timeout.ms in full runs r2, r3, r5, smoke5 and also in r6 (K3 alone); smoke6 (K3 alone) did not show it. Cause not found. Quoted distributions count acknowledged sends only and are illustrative."
  ],
  "claims": [
   {

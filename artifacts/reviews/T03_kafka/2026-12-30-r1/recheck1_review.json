@@ -1,0 +1,436 @@
+{
+ "review": "T03 Kafka, independent review round r1, recheck 1",
+ "reviewer": "same independent reviewer agent as review.json (fresh-context subagent, did not write T03)",
+ "date": "2026-12-30",
+ "scope": {
+  "manifest": "artifacts/reviews/T03_kafka/2026-12-30-r1/recheck1_manifest.json",
+  "base_reviewed": "a50519b (review.json)",
+  "provenance_commit": "10b002a (code_version in the four runners, CodeVersionTest)",
+  "working_tree": "doc and worklog edits uncommitted on top of 10b002a; new run artifacts/runs/t03-lab-2026-12-30-r6",
+  "files": 20,
+  "diff_reviewed": "git diff a50519b (19 files, +149 -36) plus artifacts/runs/t03-lab-2026-12-30-r6/result.json"
+ },
+ "manifest_check": {
+  "result": "pass",
+  "files_listed": 20,
+  "sha256_mismatches": 0,
+  "note": "every changed file in `git status` is listed; review artifacts themselves excluded"
+ },
+ "commands_run": [
+  {
+   "cmd": ".venv/Scripts/python.exe (SHA-256 of the 20 files in recheck1_manifest.json)",
+   "result": "20/20 match"
+  },
+  {
+   "cmd": "git diff a50519b -U0 -- docs/kafka artifacts/worklogs; git show 10b002a",
+   "result": "all changes read"
+  },
+  {
+   "cmd": "code_version() imported from run_lab.py and executed; sha256sum docs/kafka/labs/run_lab.py",
+   "result": "git 10b002a, dirty false, runner 88aadf3e..., kafkaapp f57e34ec...; equal to r6"
+  },
+  {
+   "cmd": ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+   "result": "Ran 221 tests, OK"
+  },
+  {
+   "cmd": ".venv/Scripts/python.exe scripts/tests/test_kafka_lab.py",
+   "result": "Ran 9 tests, OK (CodeVersionTest not reached, T03-RC1-N1)"
+  },
+  {
+   "cmd": ".venv/Scripts/python.exe -m mkdocs build --strict -d <scratch>/t03rc1-site",
+   "result": "exit 0"
+  },
+  {
+   "cmd": "anchors.py <repo> <scratch>/t03rc1-site <scratch>/t03rev-base-site",
+   "result": "15 files, 272 legacy ids, 0 missing"
+  },
+  {
+   "cmd": "links.py <scratch>/t03rc1-site",
+   "result": "1,338 internal links to/from kafka pages, 0 broken; 89 external URLs"
+  },
+  {
+   "cmd": "curl -L on the Confluent URLs of the built kafka pages",
+   "result": "12 distinct URLs, 12 x HTTP 200; 0 'platform/current'"
+  },
+  {
+   "cmd": "source_count recount for the 16 kafka md files",
+   "result": "all match"
+  },
+  {
+   "cmd": "grep for leftover old statements (2 GiB, 432, hai segment, 17 đoạn, PID = 10, TCP RST, platform/current, đợt sau)",
+   "result": "none left in articles (only the r5 comparison in producers.md 10 and the review history line in roadmap 5)"
+  },
+  {
+   "cmd": "python run_lab.py --run --only K3 --output <scratch>/t03rc1-k3",
+   "result": "see lab_rerun"
+  }
+ ],
+ "tests": {
+  "all": "221 tests OK (discover)",
+  "new": "CodeVersionTest passes under discover; skipped when the file is run directly (T03-RC1-N1)"
+ },
+ "build": {
+  "mkdocs_strict": "pass",
+  "note": "Test-Docs.ps1 not rerun: no change to front matter structure; source_count recounted"
+ },
+ "lab_rerun": {
+  "environment": "same host as review.json: Docker Desktop 27.5.1 (WSL2), 20 CPUs, apache/kafka:4.4.0 sha256:833b867a..., maven:3.9-eclipse-temurin-21 sha256:99e61abc...",
+  "runs": [
+   {
+    "runner": "run_lab.py",
+    "only": "K3",
+    "utc": "2026-12-30T15:32:07Z-15:33:10Z",
+    "checks": "3/3 pass",
+    "result": "environment.code recorded (git 10b002a, dirty false, same hashes as r6); 531/1000 keys moved; null-key part: 28 sends expired on partition 2 (third occurrence of the stall, now also confirmed by the reviewer when K3 runs alone), 5,972 acknowledged, distribution [1184, 296, 1532, 592, 2072, 296], 17 runs, average 351"
+   }
+  ],
+  "cleanup": "runner removed its containers and network; no sk-* container left"
+ },
+ "anchors_check": {
+  "legacy_ids": 272,
+  "missing": 0
+ },
+ "links_check": {
+  "internal_links_checked": 1338,
+  "broken": 0,
+  "confluent_urls": 12,
+  "http_200": 12
+ },
+ "structure_check": {
+  "result": "unchanged structure; front matter source_count consistent; roadmap 5 records the r1 review and the pending recheck"
+ },
+ "claims_checked": 26,
+ "claims_sample": [
+  {
+   "file": "docs/kafka/internals/storage.md",
+   "claim": "K14b: 4 closed segments of about 1.04 MB and an active segment of 921,037 B",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r1/result.json experiments.K14.b_files_before",
+   "result": "confirmed (1,042,154 + 3 x 1,043,264 + 921,037)"
+  },
+  {
+   "file": "docs/kafka/internals/storage.md",
+   "claim": "Remaining excess after deleting 3 segments = 915,725 B = 1,964,301 - 1,048,576, smaller than the 4th segment (1,043,264 B)",
+   "source": "K14.b_log_bytes_after; run_cluster_lab.py line 317 (retention.bytes 1048576); UnifiedLog.deleteRetentionSizeBreachedSegments @4.4.0",
+   "result": "confirmed (5,092,983 - 1,048,576 = 4,044,407; minus 3 segments = 915,725)"
+  },
+  {
+   "file": "docs/kafka/internals/storage.md",
+   "claim": "Right after a pass the partition stays below retention.bytes + one segment; between passes it grows by write rate x log.retention.check.interval.ms (5 min)",
+   "source": "UnifiedLog @4.4.0 lines 2054-2069; LOG_RETENTION_CHECK_INTERVAL default 300000",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/internals/storage.md",
+   "claim": "10 MB/s x 300 s about 3 GB",
+   "source": "arithmetic",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/internals/storage.md",
+   "claim": "12 x 3 x (10 + 1) GB about 396 GB right after each pass, plus writes between passes",
+   "source": "arithmetic on the corrected bound",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/internals/storage.md",
+   "claim": "11.1: 300 partition-replicas x 1 GiB about 0.3 TB; 20 MB/s x 300 s x 3 about 18 GB; total / 6 brokers about 2.7 TB",
+   "source": "arithmetic (15.55 + 0.32 + 0.018 TB) / 6 = 2.65 TB",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/internals/storage.md",
+   "claim": "Answer 4: below 10 GB + 1 GiB (active segment counted in the 10 GB), about 11 GB, plus partition write rate x 300 s; measured part (scaled K14b) separated from inferred part",
+   "source": "UnifiedLog @4.4.0; K14 numbers",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/fundamentals/producers.md",
+   "claim": "r6 (K3 alone): 5,779 acknowledged, distribution [905, 888, 1252, 740, 514, 1480], 19 runs, average 304, 221 expired on partition 0",
+   "source": "artifacts/runs/t03-lab-2026-12-30-r6/result.json parsed.K3 (null_key_failure 'Expiring 73 record(s) for k3n-0')",
+   "result": "confirmed (sum 5,779; 5,779 / 19 = 304)"
+  },
+  {
+   "file": "docs/kafka/fundamentals/producers.md",
+   "claim": "r5: 4,816 acknowledged, 1,184 expired on partition 3, 17 runs",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K3 ('k3n-3')",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/fundamentals/producers.md",
+   "claim": "The stall also occurs when K3 runs alone; distributions are illustrative",
+   "source": "r6; reviewer rerun of K3 alone: 28 expired on partition 2, distribution [1184, 296, 1532, 592, 2072, 296], 17 runs",
+   "result": "confirmed: stall reproduced a third time and the distribution differs strongly between runs, so 'illustrative only' is the right label"
+  },
+  {
+   "file": "docs/kafka/fundamentals/producers.md",
+   "claim": "delivery.timeout.ms set to 35 s for this measurement",
+   "source": "KafkaLab.k3Partitioning (DELIVERY_TIMEOUT_MS_CONFIG 35000); r6 failure '35004 ms'",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/fundamentals/architecture.md",
+   "claim": "K3 sentence now quotes r6 (5,779 acknowledged, 19 runs, avg 304, 221 expired) with a link to Producer 10",
+   "source": "r6 parsed.K3; built site link check",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/glossary.md",
+   "claim": "Adaptive sticky partitioner row: 5,779 acknowledged records in 19 runs (r6)",
+   "source": "r6 parsed.K3",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/fundamentals/architecture.md",
+   "claim": "producerId >= 0 for the default producer (r5: 10, run-specific), -1 with acks=1",
+   "source": "r5 broker_summary.k2-default=10; reviewer rerun r1 of this review gave 0",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/operations/cluster_operations.md",
+   "claim": "10.1: 30.3 s max matches request.timeout.ms, 0 failures; request-timeout path stated as most plausible and unconfirmed; check named (client DEBUG logs)",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r2 experiments.K18 (max_ms 30296, failed 0)",
+   "result": "confirmed; no unsupported mechanism remains"
+  },
+  {
+   "file": "docs/kafka/operations/cluster_operations.md",
+   "claim": "15: 'producer đứng tới khoảng 30 giây (không lỗi)'",
+   "source": "K18 r2",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/kafka_knowledge.md",
+   "claim": "Item 7 and section 1 table: 'khớp với request.timeout.ms', 'có thể đứng tới cỡ request.timeout.ms'",
+   "source": "K18 r2",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/streams/kafka_streams.md",
+   "claim": "9.2 snippet builds StreamsBuilder with new TopologyConfig(new StreamsConfig(p)); 13 row adds the caveat",
+   "source": "TopologyConfig @4.4.0 line 311; r2 K28 strict_* cases",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/labs/run_lab.py (and the three other runners)",
+   "claim": "environment.code records git_commit, git_dirty (labs dir), runner_sha256, kafkaapp_sha256 (excluding target/), python",
+   "source": "git show 10b002a; reviewer recomputed code_version(): runner_sha256 88aadf3e... equals sha256sum of run_lab.py and the value in r6; kafkaapp_sha256 f57e34ec... equal in r6 and in the reviewer rerun",
+   "result": "confirmed; the four runners carry an identical code_version block"
+  },
+  {
+   "file": "docs/kafka/roadmap.md",
+   "claim": "Runs before r6 carry no code block and are tied to the batch commits only",
+   "source": "roadmap 4 new paragraph",
+   "result": "confirmed (accurate statement of the limitation)"
+  },
+  {
+   "file": "docs/kafka/ecosystem/schema_registry.md, docs/kafka/ecosystem/ksqldb.md, worklog batch3",
+   "claim": "Confluent sources pinned to /platform/8.4/",
+   "source": "built site: 12 distinct Confluent URLs, all HTTP 200; 0 occurrences of platform/current",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/fundamentals/producers.md",
+   "claim": "Answer 6 cites K16 / Replication 5 for the end result and labels the retries as mechanism",
+   "source": "r1 cluster K16.two_down_acks_all",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/internals/replication.md",
+   "claim": "5: the application sees TimeoutException; NotEnoughReplicas retries labelled as mechanism, not observed",
+   "source": "Sender.failExpiredBatches @4.4.0 (identical message either way)",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/internals/replication.md",
+   "claim": "Answer 6: if b2 was killed, KIP-966 removes it from ELR on re-registration; only unclean election gives a leader",
+   "source": "ReplicationControlManager.handleBrokerShutdown @4.4.0 lines 1511-1517 (unclean shutdown with ELR enabled removes the broker from ISR and ELR)",
+   "result": "confirmed"
+  },
+  {
+   "file": "docs/kafka/kafka_reasoning_cases.md",
+   "claim": "Case B H6: controller voters concentrated in az1 lose quorum when az1 is lost; check with kafka-metadata-quorum describe --status/--replication; marked mechanism, not measured; voters across three zones in the decision",
+   "source": "cluster_operations.md 6.3 and 12.3; Raft majority rule",
+   "result": "confirmed; mechanism correct, see suggestion T03-RC1-N2"
+  },
+  {
+   "file": "docs/kafka/roadmap.md, docs/kafka/kafka_knowledge.md",
+   "claim": "version_scope: 'Kafka 3.x khác gì' or an equivalent version box",
+   "source": "front matter",
+   "result": "confirmed"
+  }
+ ],
+ "findings": [
+  {
+   "id": "T03-RC1-N1",
+   "severity": "P3",
+   "file": "scripts/tests/test_kafka_lab.py",
+   "location": "class CodeVersionTest, appended after the `if __name__ == \"__main__\": unittest.main()` block",
+   "rule": "test hygiene (non-blocking)",
+   "claim": "CodeVersionTest guards the code_version block of all four runners",
+   "evidence": "With unittest discover the test runs (221 tests OK). Running the file directly (`python scripts/tests/test_kafka_lab.py`) executes unittest.main() before the class is defined: 9 tests run, CodeVersionTest is skipped.",
+   "impact": "Only matters if someone runs the file directly; the documented gate (discover) covers it.",
+   "fix": "Move the class above the `if __name__ == \"__main__\"` block."
+  },
+  {
+   "id": "T03-RC1-N2",
+   "severity": "P3",
+   "file": "docs/kafka/kafka_reasoning_cases.md",
+   "location": "Case B, H6 row and the note under the table",
+   "rule": "learning_framework.md §9 (phép đo phân biệt) — suggestion",
+   "claim": "H6 explains 'partition không có leader' and an ineffective unclean change during the outage",
+   "evidence": "The case states the dynamic value is still `true` today, so the alter was accepted at some point while the quorum could commit; an alter sent during a quorum loss fails rather than applying later. Under quorum loss, metadata stays frozen, so `kafka-topics --describe` keeps showing the last leader rather than `Leader: none`.",
+   "impact": "None on correctness; the learner misses two cheap observations that distinguish H6 from H2/H5.",
+   "fix": "Optionally add: the time the alter succeeded (controller log / audit) versus the outage window, and 'stale leader vs Leader: none' in the describe output, as discriminators."
+  }
+ ],
+ "per_finding_status": [
+  {
+   "id": "T03-R1-01",
+   "severity": "P1",
+   "status": "fixed",
+   "verification": "storage.md 5.2 now states the algorithm with the K14b sizes and the correct bound (below retention.bytes + one segment right after a pass, plus write rate x check interval between passes) with a counter-condition for high write rates; 0.98 MB replaced by 915,725 B; 432 GB replaced by 396 GB plus writes between passes; 11.1 uses 1 GiB per partition-replica plus 18 GB between passes; answer 4 is about 11 GB plus rate x 300 s and separates measured from inferred. All numbers recomputed by the reviewer (see claims_sample). No leftover '2 GiB', '432' or 'hai segment' statement in docs/kafka."
+  },
+  {
+   "id": "T03-R1-02",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "architecture.md 3.2, producers.md 10 and the glossary quote r6 with acknowledged counts and expired sends, and r5 with 4,816 / 1,184; the distribution is labelled illustrative and the lab note no longer says the stall is limited to full runs. r6 values match artifacts/runs/t03-lab-2026-12-30-r6/result.json. Reviewer rerun of K3 alone reproduced the stall (28 expired on partition 2) with a very different distribution, which supports the 'illustrative only' wording."
+  },
+  {
+   "id": "T03-R1-03",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "TCP RST explanation removed from cluster_operations.md 10.1; the request-timeout path is presented as the most plausible, unconfirmed explanation with the check to run; 15 row and kafka_knowledge.md (item 7, section 1 table) aligned with the measurement (30.3 s, 0 errors)."
+  },
+  {
+   "id": "T03-R1-04",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "kafka_streams.md 9.2 snippet builds the StreamsBuilder with TopologyConfig and comments that the Properties entry alone does nothing; 13 table row carries the caveat."
+  },
+  {
+   "id": "T03-R1-05",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "Commit 10b002a adds code_version() to the four runners (identical block) and CodeVersionTest; r6 and the reviewer rerun both record git 10b002a, git_dirty false and the same runner/kafkaapp hashes, and the runner hash equals sha256sum of run_lab.py. roadmap 4 states that runs before r6 have no code block and are tied to batch commits. See P3 T03-RC1-N1 for a test-placement nit."
+  },
+  {
+   "id": "T03-R1-06",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "All Confluent URLs in schema_registry.md, ksqldb.md and the batch3 worklog use /platform/8.4/; the 12 distinct URLs on the built pages return 200; no 'platform/current' left."
+  },
+  {
+   "id": "T03-R1-07",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "producers.md answer 6 points to K16 / Replication 5 and labels the retries as mechanism."
+  },
+  {
+   "id": "T03-R1-08",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "replication.md 5 separates what the application saw (TimeoutException) from the retry mechanism, with the reason the lab cannot show it."
+  },
+  {
+   "id": "T03-R1-09",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "replication.md answer 6 adds the clean/unclean shutdown condition; matches ReplicationControlManager.handleBrokerShutdown @4.4.0."
+  },
+  {
+   "id": "T03-R1-10",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "Case B has H6 with a check, a note on what it explains and voter placement in the decision; mechanism correct. Optional refinement in T03-RC1-N2."
+  },
+  {
+   "id": "T03-R1-11",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "roadmap and kafka_knowledge version_scope mention the equivalent version box."
+  },
+  {
+   "id": "T03-R1-12",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "architecture.md 6 and producers.md 8 say PID >= 0 (r5: 10, run-specific) vs -1."
+  }
+ ],
+ "feynman_check": {
+  "storage_answer_4": "Re-derived independently: below 10 GB + 1 GiB right after a pass (about 11 GB), plus rate x 300 s; matches the new answer.",
+  "replication_answer_6": "Re-derived: elected via ELR if b2 stopped cleanly; not if killed (unclean shutdown clears ISR/ELR membership per ReplicationControlManager @4.4.0); matches.",
+  "case_B_H6": "Mechanism correct (Raft majority); suggestion T03-RC1-N2 for discriminating observations."
+ },
+ "coverage": {
+  "files_read_fully": [
+   "docs/kafka/internals/storage.md (changed sections and their context)",
+   "full diff of all 19 changed files",
+   "artifacts/runs/t03-lab-2026-12-30-r6/result.json",
+   "recheck1_manifest.json author_responses"
+  ],
+  "i01_i16_changes": {
+   "I06": "K3 evidence now stated with acknowledged/expired counts: agree",
+   "I07": "retention.bytes bound corrected: agree",
+   "I11": "K18 explanation marked unconfirmed: agree",
+   "I16": "code version recorded from r6 on: agree"
+  },
+  "unchanged_rows": "other I-rows unchanged since review.json"
+ },
+ "not_checked": [
+  "Files outside the diff (unchanged since review.json; their earlier review stands)",
+  "Lab reruns other than K3 (the other changes are wording/sources, not new measurements)",
+  "Test-Docs.ps1 rerun"
+ ],
+ "safety_check": {
+  "result": "pass",
+  "detail": "r6 result.json and the environment.code block contain no local path (checked by regex; CodeVersionTest also asserts this); git_commit and hashes only."
+ },
+ "verdict": "accepted_docs",
+ "verdict_reason": "All 12 findings of review r1 are fixed and verified against the source at tag 4.4.0, the official runs and a reviewer rerun; the new retention.bytes bound and every number in storage.md 5.2, 11.1 and answer 4 recompute correctly; case B H6 is mechanically correct. The fixes introduced no P0-P2 issue (only two non-blocking P3 suggestions). Build, 272 legacy anchors, internal links, Confluent URLs and 221 unit tests pass. Lab evidence exists for K1-K41 (official runs plus reviewer reruns of 11 experiments). The topic is accepted_docs rather than accepted because the roadmap itself marks I09, I10 and I13 as partial and lists runtime checks not yet run; these are identified runtime_pending items, not defects of the documents. Per contributing.md this is a review status, not a switch of files to review_status: verified.",
+ "runtime_pending": [
+  {
+   "item": "MirrorMaker 2 failover / DR drill, Cluster Linking, stretch cluster",
+   "rows": "I09, I11",
+   "condition": "a second cluster (MM2 on Connect) in the lab"
+  },
+  {
+   "item": "Loss of controller quorum with several controllers; whole-cluster power loss with unflushed data",
+   "rows": "I09, I11",
+   "condition": "multi-controller lab; host-level power-cut simulation"
+  },
+  {
+   "item": "Rolling upgrade 3.9 -> 4.4 and ZooKeeper -> KRaft migration",
+   "rows": "I14",
+   "condition": "3.9 images and a migration runbook"
+  },
+  {
+   "item": "Tiered storage, TLS/mTLS, OAuth/OIDC",
+   "rows": "I07, I12",
+   "condition": "LocalTieredStorage plugin, a test CA, an IdP"
+  },
+  {
+   "item": "JMX metrics and SLO alerts; multi-host throughput benchmark",
+   "rows": "I10, I13",
+   "condition": "JMX exporter in the lab; more than one Docker host"
+  },
+  {
+   "item": "K18 stall mechanism (request.timeout path) with client DEBUG logs",
+   "rows": "I11",
+   "condition": "rerun K18 with client logging"
+  },
+  {
+   "item": "Flink and the Confluent JDBC connector",
+   "rows": "I15",
+   "condition": "Flink cluster / JDBC connector in the eco lab"
+  }
+ ],
+ "finding_counts": {
+  "P0": 0,
+  "P1": 0,
+  "P2": 0,
+  "P3": 2,
+  "r1_findings_fixed": 12,
+  "r1_findings_not_fixed": 0
+ }
+}

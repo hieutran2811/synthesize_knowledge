@@ -271,7 +271,7 @@ Lab K18: producer gửi đều 50 record/giây với `acks=all` vào partition c
 | Kill | 9,7 s | record gửi từ 0,04 s tới 29,8 s sau lúc kill đều chậm | **30,3 s** | 0 |
 | Dừng sạch | 0,07 s | không có | 0,195 s | 0 |
 
-Hai điều khác nhau ở dòng "Kill": controller bầu leader mới sau 9,7 s, nhưng producer đứng tới 30 s. Request đã gửi tới b1 trước khi nó chết không bao giờ được trả lời; với `docker kill` (giống máy mất điện hoặc mất mạng), không có gói TCP RST nào báo kết nối đã chết, nên producer chờ hết `request.timeout.ms` (30 giây mặc định) mới bỏ request đó, làm mới metadata và gửi lại tới leader mới. Khi chỉ tiến trình chết còn máy vẫn sống, hệ điều hành trả RST và client phát hiện sớm hơn nhiều. Giảm `request.timeout.ms` rút ngắn khoảng đứng này nhưng làm request chậm hợp lệ (broker đang bận, `acks=all` chờ follower) bị coi là lỗi và gửi lại.
+Hai điều khác nhau ở dòng "Kill": controller bầu leader mới sau 9,7 s, nhưng producer đứng tới 30 s. Độ trễ lớn nhất đo được (30,3 s) khớp với `request.timeout.ms` (30 giây mặc định), và không record nào lỗi. Cách giải thích phù hợp nhất: request đã gửi tới b1 trước khi nó chết không được trả lời, producer chờ hết `request.timeout.ms` mới bỏ request đó, làm mới metadata và gửi lại tới leader mới. Lab **không** ghi log của client (ví dụ dòng ngắt kết nối vì request timeout của `NetworkClient`) hay gói tin mạng, nên cơ chế này chưa được xác nhận; chạy lại K18 với log DEBUG của client là phép kiểm tra cần làm. Điều dùng được ngay: kill một broker có thể làm producer đứng tới cỡ `request.timeout.ms`, dài hơn nhiều so với thời gian bầu leader. Giảm `request.timeout.ms` có thể rút ngắn khoảng đứng nhưng làm request chậm hợp lệ (broker đang bận, `acks=all` chờ follower) bị coi là lỗi và gửi lại.
 
 Khi dừng sạch, broker gửi yêu cầu **controlled shutdown** cho controller; controller chuyển leader của mọi partition trên broker đó sang replica khác **trước khi** broker tắt. Khi bị kill, controller chỉ biết broker chết sau khi không nhận heartbeat trong `broker.session.timeout.ms` (9 giây mặc định; broker gửi heartbeat mỗi 2 giây); trong khoảng đó partition vẫn chỉ tới leader đã chết. Vì vậy công cụ triển khai phải gửi SIGTERM và chờ đủ lâu (Kubernetes: `terminationGracePeriodSeconds` lớn hơn thời gian controlled shutdown) thay vì kill.
 
@@ -428,7 +428,7 @@ Theo mục 10.3. Tiêu chí dừng: URP không về 0 trong N phút sau khi brok
 | Quota "10 MB/s" nhưng client ghi 50 MB/s | Quota theo broker | Số broker có leader của topic đó |
 | Một broker đầy đĩa nhanh hơn hẳn | Rack lệch số broker | `broker.rack` và số replica mỗi broker |
 | Consumer vẫn đọc từ leader khác AZ | Thiếu `replica.selector.class` ở broker hoặc `client.rack` ở consumer | Cấu hình cả hai phía |
-| Mỗi lần deploy producer lỗi khoảng 10 giây | Broker bị kill thay vì dừng sạch | Grace period, log "controlled shutdown" |
+| Mỗi lần deploy producer đứng tới khoảng 30 giây (không lỗi) | Broker bị kill thay vì dừng sạch; request đã gửi tới broker chết chờ tới `request.timeout.ms` | Grace period đủ dài, log "controlled shutdown"; lab K18 |
 
 ## 16. Kiểm tra hiểu bài (Feynman)
 

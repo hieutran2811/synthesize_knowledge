@@ -1,0 +1,102 @@
+{
+ "review": "T03_kafka r1 recheck 1",
+ "base_commit_reviewed": "a50519b",
+ "provenance_commit": "10b002a",
+ "note": "Working tree hashes; docs edits are uncommitted on top of 10b002a.",
+ "files": [
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-30-r6/result.json",
+   "sha256": "9e54e1d53090f218b83b394982450096e85bf7143c159b904a43b180c21d0893"
+  },
+  {
+   "path": "artifacts/worklogs/T03_kafka/batch1_rewrite_claims.json",
+   "sha256": "1552d46062657feaa6088b8333f1f9a1d2701ce12eed46f679c0c335d958c964"
+  },
+  {
+   "path": "artifacts/worklogs/T03_kafka/batch3_rewrite_claims.json",
+   "sha256": "738db11525a82f09bdee483cf6b69b45d650bdc9939c5b3704d3221edb396dd6"
+  },
+  {
+   "path": "docs/kafka/ecosystem/ksqldb.md",
+   "sha256": "03daa5a9937bbfcfb9816964dbd8e610d75873023732826bcc07a5781fdcd52c"
+  },
+  {
+   "path": "docs/kafka/ecosystem/schema_registry.md",
+   "sha256": "2bca1bc95277439ac6ee1d84670e194047983ca09bafa0140fb499267f0900c7"
+  },
+  {
+   "path": "docs/kafka/fundamentals/architecture.md",
+   "sha256": "150cc102cb0c3b8f88e45a1bac0ee17c53a050419c7ecb8b9d3c315201cb6312"
+  },
+  {
+   "path": "docs/kafka/fundamentals/producers.md",
+   "sha256": "16358d1637da611492c69f97a602631759a1ca624b035c48900286894575cd0b"
+  },
+  {
+   "path": "docs/kafka/glossary.md",
+   "sha256": "8f3c31dc84c34a70ef80446b779ed606f7dc8c954ceebcd4ecbfad13369649c3"
+  },
+  {
+   "path": "docs/kafka/internals/replication.md",
+   "sha256": "d5fc1e17c8ee69220c19a451d3c10e650b764301980c007857c5ccbd2062089e"
+  },
+  {
+   "path": "docs/kafka/internals/storage.md",
+   "sha256": "64508e7dd01b852409faab024cf65dc502577ebaa526195841626c2a792381a7"
+  },
+  {
+   "path": "docs/kafka/kafka_knowledge.md",
+   "sha256": "20bc11ef02a7be6e61948a20c7b575887f7a098134463eeb621498ef07d0b77e"
+  },
+  {
+   "path": "docs/kafka/kafka_reasoning_cases.md",
+   "sha256": "f4e774a50307cd79711c8704aa92ab46ad963ed9af45d66806f6409cda782e79"
+  },
+  {
+   "path": "docs/kafka/labs/run_cluster_lab.py",
+   "sha256": "2ef7676173cdd4a6745d2fca202eff7d7d81bbf7e53d8b4fc56ab5d3ddd42e69"
+  },
+  {
+   "path": "docs/kafka/labs/run_eco_lab.py",
+   "sha256": "fc2a2459711374df84a707da18f7c20f4793d6419b43ce4dd448f93d35ea633a"
+  },
+  {
+   "path": "docs/kafka/labs/run_lab.py",
+   "sha256": "88aadf3e8f070c161f7dd0d0ff2065744e1440a288084c9bfad8ef9a01545983"
+  },
+  {
+   "path": "docs/kafka/labs/run_ops_lab.py",
+   "sha256": "c2f011834d1b617191a0847afdc85ca7c2be8785a646bb9f4ecf711c8477de8e"
+  },
+  {
+   "path": "docs/kafka/operations/cluster_operations.md",
+   "sha256": "dc6f103728fcfa0dfabcc178d0a47a7196e1a6979f1eb8c33c603710a0724bc4"
+  },
+  {
+   "path": "docs/kafka/roadmap.md",
+   "sha256": "2e7b96f17fe68b00bbd276bc2ad3b193c27348a5b19f298fb0895cec9a570d6b"
+  },
+  {
+   "path": "docs/kafka/streams/kafka_streams.md",
+   "sha256": "e8c623ab31e453e98179c2d4c99535585487ede069fc8a7b11eac121e9c4ba6e"
+  },
+  {
+   "path": "scripts/tests/test_kafka_lab.py",
+   "sha256": "6feaa74f8854023ca95a9aae9d6cff1ef9b9a10f19cd051fc8a5f7b5d6772559"
+  }
+ ],
+ "author_responses": {
+  "T03-R1-01": "storage.md §5.2 rewritten: algorithm with the K14b segment sizes (4 x ~1.04 MB + active 921,037 B; remaining excess 915,725 B < 1,043,264 B kept segment); bound stated as < retention.bytes + one segment right after a pass, plus write rate x log.retention.check.interval.ms between passes (counter-condition: high write rate). 432 GB -> 12 x 3 x (10 + 1) GB ~ 396 GB plus writes between passes; §11.1 formula and example (1 GiB per partition-replica + 18 GB between passes); Feynman answer 4 now ~11 GB right after a pass plus rate x 300 s, marked measured (scaled K14b) vs inferred (between passes).",
+  "T03-R1-02": "Re-ran K3 alone as t03-lab-2026-12-30-r6 (code version recorded, git 10b002a, clean): the stall reproduced (221/6,000 expired on partition 0). architecture.md §3 (record), producers.md §10 and glossary now quote r6 with 5,779 acknowledged, 19 runs, avg 304, and r5 with 4,816 acknowledged / 1,184 expired; distribution marked illustrative; producers.md lab note and roadmap/worklog corrected (the stall is not specific to full runs).",
+  "T03-R1-03": "cluster_operations.md §10.1: the RST explanation removed; now says the 30.3 s max matched request.timeout.ms with 0 failures, the request-timeout path is the most plausible explanation but unconfirmed (no client logs or packet capture), and names the rerun with client DEBUG logs as the check. §15 row now 'producer đứng tới khoảng 30 giây (không lỗi)'. kafka_knowledge.md item 7 and §1 table: 'khớp với request.timeout.ms' instead of 'đúng'. replication.md §12 row already said 'có thể đứng tới request.timeout.ms' (unchanged).",
+  "T03-R1-04": "kafka_streams.md §9.2 snippet now builds StreamsBuilder with new TopologyConfig(new StreamsConfig(p)) and comments that the Properties entry alone does nothing (§4.2, K28); §13 row adds the TopologyConfig caveat.",
+  "T03-R1-05": "All four runners now write environment.code: git_commit, git_dirty (labs dir), runner_sha256, kafkaapp_sha256 (sources, excluding target/), python (commit 10b002a, test CodeVersionTest). roadmap §4 explains that runs before r6 do not carry it and are tied to the batch commits only.",
+  "T03-R1-06": "docs.confluent.io/platform/current/ -> /platform/8.4/ in schema_registry.md, ksqldb.md and worklog batch3; all 13 Confluent URLs return 200 (2026-12-30).",
+  "T03-R1-07": "producers.md answer 6 now cites K16 / replication §5 for the end result (TimeoutException after 15 s) and marks the retries as mechanism.",
+  "T03-R1-08": "replication.md §5 paragraph: application sees TimeoutException; retry of NotEnoughReplicas labelled as mechanism, not observed (no producer log; expiry message identical either way).",
+  "T03-R1-09": "replication.md answer 6: added the condition (b2 stopped cleanly as in K16; if killed, KIP-966 removes it from ELR on re-registration, so only unclean election gives a leader).",
+  "T03-R1-10": "kafka_reasoning_cases.md case B: added H6 (controller voters concentrated in az1 -> quorum loss; check kafka-metadata-quorum describe --status/--replication; marked mechanism, not measured), a note on what it explains, and voter placement across three zones in the decision.",
+  "T03-R1-11": "roadmap version_scope and kafka_knowledge version_scope now say 'or an equivalent version box' (Schema Registry, ksqlDB).",
+  "T03-R1-12": "architecture.md §6 and producers.md §8 table: PID >= 0 (r5: 10, run-specific) vs -1."
+ }
+}

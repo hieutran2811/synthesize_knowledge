@@ -105,7 +105,7 @@ Một record gồm: key (tùy chọn), value, timestamp, headers, và sau khi gh
 
 Hệ quả ít người để ý: **tăng số partition làm đổi chỗ của key.** Lab K3: 1.000 key trên topic 6 partition, tăng lên 12 partition, **531/1.000** key chuyển sang partition khác. Các record cũ của key đó vẫn nằm ở partition cũ, record mới vào partition mới: thứ tự theo key bị gãy tại thời điểm tăng.
 
-Record không có key: từ Kafka 3.3, producer dùng partitioner "dính" (sticky): gom record vào một partition cho tới khi đủ một batch rồi mới chuyển, chứ không chia đều từng record. Lab K3: 6.000 record không key rơi thành 17 đoạn liên tiếp, trung bình 283 record mỗi đoạn.
+Record không có key: từ Kafka 3.3, producer dùng partitioner "dính" (sticky): gom record vào một partition cho tới khi đủ một batch rồi mới chuyển, chứ không chia đều từng record. Lab K3 (chạy riêng, lần r6): trong 6.000 record không key, 5.779 được xác nhận và rơi thành 19 đoạn liên tiếp, trung bình 304 record mỗi đoạn; 221 record còn lại hết hạn ở một partition (xem ghi chú ở [Producer §10](producers.md#10-chon-partition)).
 
 <span id="broker"></span>
 
@@ -188,7 +188,7 @@ Chi tiết cơ chế ở [Storage](../internals/storage.md).
 | At-least-once | `acks=all` + retry; consumer xử lý xong mới commit | Có thể lặp (lab K7: tối đa một batch) |
 | Exactly-once **trong Kafka** | Producer idempotent + transaction; consumer `isolation.level=read_committed` | Chỉ đúng cho đường Kafka → Kafka (đọc, xử lý, ghi, commit offset trong cùng một transaction) |
 
-**Producer idempotent** (mặc định từ 3.0): mỗi producer có một `producerId` và đánh số thứ tự cho batch của từng partition; broker bỏ batch trùng số khi producer gửi lại. Nhờ vậy retry không tạo bản sao. Lab K2 đọc thẳng file log: producer mặc định có `producerId` = 10, còn producer đặt `acks=1` có `producerId` = **-1**, tức idempotence đã bị tắt mà không báo lỗi.
+**Producer idempotent** (mặc định từ 3.0): mỗi producer có một `producerId` và đánh số thứ tự cho batch của từng partition; broker bỏ batch trùng số khi producer gửi lại. Nhờ vậy retry không tạo bản sao. Lab K2 đọc thẳng file log: producer mặc định có `producerId` ≥ 0 (lần r5 là 10, con số tùy lần chạy), còn producer đặt `acks=1` có `producerId` = **-1**, tức idempotence đã bị tắt mà không báo lỗi.
 
 **Transaction** cho phép ghi nhiều partition và commit offset cùng lúc: hoặc tất cả có hiệu lực, hoặc không. Lab K6: ba transaction (commit, abort, commit), mỗi cái 10 record:
 

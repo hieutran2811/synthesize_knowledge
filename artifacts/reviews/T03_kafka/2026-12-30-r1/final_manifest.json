@@ -1,0 +1,112 @@
+{
+ "review": "T03_kafka r1 final",
+ "verdict": "accepted_docs (recheck 1)",
+ "note": "Files changed after the accepted recheck: only the two recheck P3 suggestions (T03-RC1-N1 test order, T03-RC1-N2 two discriminators for case B H6) and status lines in roadmap.md and MAINTENANCE_BACKLOG.md.",
+ "files": [
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-30-r6/result.json",
+   "sha256": "9e54e1d53090f218b83b394982450096e85bf7143c159b904a43b180c21d0893",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "artifacts/worklogs/T03_kafka/batch1_rewrite_claims.json",
+   "sha256": "1552d46062657feaa6088b8333f1f9a1d2701ce12eed46f679c0c335d958c964",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "artifacts/worklogs/T03_kafka/batch3_rewrite_claims.json",
+   "sha256": "738db11525a82f09bdee483cf6b69b45d650bdc9939c5b3704d3221edb396dd6",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/MAINTENANCE_BACKLOG.md",
+   "sha256": "db22fd570bd1c945a255b7066321b584b7691cdc027f362740bb6eb4d255e2a0",
+   "changed_after_recheck1": true
+  },
+  {
+   "path": "docs/kafka/ecosystem/ksqldb.md",
+   "sha256": "03daa5a9937bbfcfb9816964dbd8e610d75873023732826bcc07a5781fdcd52c",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/ecosystem/schema_registry.md",
+   "sha256": "2bca1bc95277439ac6ee1d84670e194047983ca09bafa0140fb499267f0900c7",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/fundamentals/architecture.md",
+   "sha256": "150cc102cb0c3b8f88e45a1bac0ee17c53a050419c7ecb8b9d3c315201cb6312",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/fundamentals/producers.md",
+   "sha256": "16358d1637da611492c69f97a602631759a1ca624b035c48900286894575cd0b",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/glossary.md",
+   "sha256": "8f3c31dc84c34a70ef80446b779ed606f7dc8c954ceebcd4ecbfad13369649c3",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/internals/replication.md",
+   "sha256": "d5fc1e17c8ee69220c19a451d3c10e650b764301980c007857c5ccbd2062089e",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/internals/storage.md",
+   "sha256": "64508e7dd01b852409faab024cf65dc502577ebaa526195841626c2a792381a7",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/kafka_knowledge.md",
+   "sha256": "20bc11ef02a7be6e61948a20c7b575887f7a098134463eeb621498ef07d0b77e",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/kafka_reasoning_cases.md",
+   "sha256": "20d854bcb20b7b49f2ea1bca844517f216e824af17cf6cbfb7d8290badf5d316",
+   "changed_after_recheck1": true
+  },
+  {
+   "path": "docs/kafka/labs/run_cluster_lab.py",
+   "sha256": "2ef7676173cdd4a6745d2fca202eff7d7d81bbf7e53d8b4fc56ab5d3ddd42e69",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/labs/run_eco_lab.py",
+   "sha256": "fc2a2459711374df84a707da18f7c20f4793d6419b43ce4dd448f93d35ea633a",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/labs/run_lab.py",
+   "sha256": "88aadf3e8f070c161f7dd0d0ff2065744e1440a288084c9bfad8ef9a01545983",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/labs/run_ops_lab.py",
+   "sha256": "c2f011834d1b617191a0847afdc85ca7c2be8785a646bb9f4ecf711c8477de8e",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/operations/cluster_operations.md",
+   "sha256": "dc6f103728fcfa0dfabcc178d0a47a7196e1a6979f1eb8c33c603710a0724bc4",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "docs/kafka/roadmap.md",
+   "sha256": "1bd33de1f27670fb9fcd47aa9471d26b57008e95541c4ac035173003b030cc4e",
+   "changed_after_recheck1": true
+  },
+  {
+   "path": "docs/kafka/streams/kafka_streams.md",
+   "sha256": "e8c623ab31e453e98179c2d4c99535585487ede069fc8a7b11eac121e9c4ba6e",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "scripts/tests/test_kafka_lab.py",
+   "sha256": "cbb4a5f3ea166113e0c0ebefd81f5f335a1ae4ea26b904c4bb18da166214012b",
+   "changed_after_recheck1": true
+  }
+ ]
+}

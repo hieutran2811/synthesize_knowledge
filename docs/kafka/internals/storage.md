@@ -134,9 +134,11 @@ Cơ chế, theo `UnifiedLog.deleteSegments`: nếu mọi segment, kể cả acti
 
 Lab K14b: `retention.bytes` = 1 MB, `segment.bytes` = 1 MB, ghi khoảng 5 MB. Sau khi retention chạy, partition còn **≈1,96 MB** trong 2 segment, log start offset 3.072.
 
-Thuật toán (cũng trong `UnifiedLog`): tính phần vượt = kích thước log − `retention.bytes`, rồi đi từ segment cũ nhất, xóa segment nếu kích thước của nó ≤ phần vượt còn lại. Segment thứ tư (1,04 MB) lớn hơn phần vượt còn lại (≈0,98 MB) nên được giữ, cùng với active segment. Một partition có thể giữ tới gần `retention.bytes` + một segment + active segment, tức với mặc định 1 GiB segment thì thêm khoảng 2 GiB mỗi partition.
+Thuật toán (cũng trong `UnifiedLog`): tính phần vượt = kích thước log (kể cả active segment) − `retention.bytes`, rồi đi từ segment cũ nhất, xóa segment nếu kích thước của nó ≤ phần vượt còn lại. Trong K14b, partition có 4 segment khoảng 1,04 MB và active segment 921.037 byte. Sau khi xóa 3 segment cũ, phần vượt còn lại là 915.725 byte (1.964.301 − 1.048.576), nhỏ hơn segment thứ tư (1.043.264 byte), nên segment đó được giữ cùng active segment.
 
-`retention.bytes` tính **cho từng partition, từng replica**. Topic 12 partition, RF 3, `retention.bytes` = 10 GB có thể dùng tới khoảng 12 × 3 × (10 + 2) GB = 432 GB trên toàn cụm.
+Vì vậy **ngay sau một lượt retention**, partition giữ dưới `retention.bytes` + một segment: với mặc định 1 GiB segment là thêm tới khoảng 1 GiB mỗi partition-replica. **Giữa hai lượt** kiểm tra (`log.retention.check.interval.ms`, 5 phút), partition còn lớn thêm theo tốc độ ghi: một partition nhận 10 MB/s có thể vượt thêm khoảng 3 GB trước lượt kế tiếp. Tốc độ ghi cao thì phần này lớn hơn phần segment.
+
+`retention.bytes` tính **cho từng partition, từng replica**. Topic 12 partition, RF 3, `retention.bytes` = 10 GB dùng tới khoảng 12 × 3 × (10 + 1) GB ≈ 396 GB trên toàn cụm ngay sau mỗi lượt retention, cộng phần ghi thêm giữa hai lượt.
 
 ### 5.3 Timestamp tương lai chặn retention
 
@@ -263,11 +265,12 @@ Với retention theo thời gian, tiered storage thay đổi một chi tiết �
 
 ```text
 đĩa cụm ≈ tốc độ ghi sau nén (byte/s) × retention (s) × RF
-          + mỗi partition-replica: tới 2 segment (mục 5.2) + index
+          + mỗi partition-replica: tới 1 segment (mục 5.2) + index
+          + phần ghi thêm giữa hai lượt kiểm tra retention (tốc độ ghi × 5 phút)
           + chỗ trống cho cleaner chép lại, cho reassignment, cho một broker hỏng dồn sang
 ```
 
-Ví dụ: 20 MB/s sau nén, 3 ngày, RF 3 → 20 × 259.200 × 3 ≈ 15,6 TB. Thêm 300 partition-replica × 2 GiB ≈ 0,6 TB. Chia cho 6 broker ≈ 2,7 TB mỗi broker trước headroom; với đích dùng tối đa 60–70% đĩa, cần khoảng 4 TB mỗi broker. Tốc độ "sau nén" phải đo trên dữ liệu thật (lab K5 trong [Producer](../fundamentals/producers.md) cho thấy tỷ lệ nén khác nhau rất xa giữa các codec).
+Ví dụ: 20 MB/s sau nén, 3 ngày, RF 3 → 20 × 259.200 × 3 ≈ 15,6 TB. Thêm 300 partition-replica × 1 GiB ≈ 0,3 TB và 20 MB/s × 300 s × 3 ≈ 18 GB ghi thêm giữa hai lượt. Chia cho 6 broker ≈ 2,7 TB mỗi broker trước headroom; với đích dùng tối đa 60–70% đĩa, cần khoảng 4 TB mỗi broker. Tốc độ "sau nén" phải đo trên dữ liệu thật (lab K5 trong [Producer](../fundamentals/producers.md) cho thấy tỷ lệ nén khác nhau rất xa giữa các codec).
 
 <span id="disk-failure-va-log-directories"></span>
 
@@ -321,7 +324,7 @@ kafka-get-offsets.sh --bootstrap-server b1:9092 --topic orders --time earliest
     1. Một quyển sổ dài vô tận không xé được trang đầu mà không chép lại cả quyển. Chia thành nhiều cuốn mỏng thì bỏ dữ liệu cũ = vứt cuốn cũ nhất, viết luôn vào cuốn cuối. *(Cơ chế.)*
     2. File `00000000000000002048.log` (tên lớn nhất ≤ 2.500). Tìm nhị phân trong `…2048.index` theo offset tương đối 452 để ra vị trí batch gần nhất phía trước, đọc tuần tự tới batch chứa 2.500. *(Đo được tên segment ở lab K13; cách tìm theo cơ chế.)*
     3. Không record nào. Khoảng 10 giờ (cộng tối đa một chu kỳ kiểm tra 5 phút), cả active segment quá hạn và bị xóa; log start offset bằng log end offset. *(Đo được dạng thu nhỏ: lab K14a, 100 record mất hết sau 40 giây với retention 15 giây.)*
-    4. Tới khoảng 10 GB + gần 1 GiB (segment cũ nhất không vừa phần vượt) + active segment tới 1 GiB, tức gần 12 GB, cộng index. *(Đo được dạng thu nhỏ: lab K14b giữ ≈1,96 MB với ngưỡng 1 MB.)*
+    4. Ngay sau một lượt retention: dưới 10 GB + 1 GiB (segment cũ nhất không vừa phần vượt còn lại, active segment đã tính trong 10 GB), tức gần 11 GB, cộng index. Giữa hai lượt (5 phút) còn cộng thêm phần ghi mới: tốc độ ghi của partition × 300 s. *(Đo được dạng thu nhỏ: lab K14b giữ 1.964.301 byte với ngưỡng 1.048.576, phần vượt 915.725 byte nhỏ hơn một segment; phần ghi giữa hai lượt là suy luận từ cơ chế.)*
     5. Các bản nằm trong phần dirty chưa được dọn, hoặc trong active segment không bao giờ được dọn, hoặc cleaner chưa tới lượt. *(Cơ chế. Lab K15 chỉ cho thấy active segment không bị dọn (segment `…6200` còn nguyên); các key trong đó tình cờ không trùng nhau nên lab chưa đo cảnh ba giá trị.)*
     6. Không. 128 MiB × 0,9 / 24 byte ≈ 5 triệu key mỗi lượt; phần dirty có khoảng 6 triệu key khác nhau nên cần ít nhất hai lượt. *(Suy luận từ `SkimpyOffsetMap` và `CleanerConfig`; chưa đo.)*
     7. ACK nghĩa là batch đã vào page cache của leader và các follower trong ISR, không phải đã fsync. Ba máy mất điện cùng lúc trước khi hệ điều hành ghi xuống đĩa thì mất. *(Cơ chế; `flush.messages` mặc định `Long.MAX_VALUE`.)*

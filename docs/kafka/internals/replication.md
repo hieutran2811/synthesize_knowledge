@@ -96,7 +96,7 @@ Lab K16 (RF 3, `min.insync.replicas` = 2, leader b1) đo từng bước:
 | Dừng b2 | 1; `Elr: 2` | **0/20**: `TimeoutException: Expiring 20 record(s) … 15001 ms has passed since batch creation` | **20/20 thành công** | **200** (end offset 200); trên đĩa leader có **220** record |
 | Khởi động lại b2 | 1,2 | | | **220** |
 
-Lỗi `acks=all` ở dòng ba không phải `NotEnoughReplicasException` trần: đó là lỗi có thể retry, producer retry cho tới hết `delivery.timeout.ms` (15 giây trong lab) rồi mới báo `TimeoutException`. Ứng dụng chỉ bắt `NotEnoughReplicasException` sẽ không bao giờ thấy nó.
+Lỗi `acks=all` ở dòng ba mà ứng dụng nhận là `TimeoutException` sau `delivery.timeout.ms` (15 giây trong lab), không phải `NotEnoughReplicasException`. Theo cơ chế, `NotEnoughReplicas` là lỗi có thể retry nên producer retry cho tới hết `delivery.timeout.ms`; lab không ghi log của producer nên không thấy trực tiếp các lần retry (thông báo hết hạn giống nhau dù broker có trả lời hay không). Ứng dụng chỉ bắt `NotEnoughReplicasException` sẽ không bao giờ thấy lỗi này.
 
 Hai dòng cuối là quy tắc strict min ISR thấy tận mắt: 20 record `acks=1` được ACK, nằm trên đĩa leader, nhưng **ẩn** cho tới khi b2 quay lại ISR. Nếu b1 chết hẳn trước khi đó, 20 record này mất dù producer đã nhận ACK. *(Đo được: lab K16.)*
 
@@ -292,7 +292,7 @@ So với replication của database quan hệ (một primary, replica đồng b�
     3. ISR = {1} nhỏ hơn min ISR 2: leader nhận và ACK `acks=1`, nhưng không tăng HW (strict min ISR), consumer chỉ đọc tới HW. *(Đo được: lab K16, consumer thấy 200 trong khi đĩa leader có thêm 20.)*
     4. b2 rời ISR đúng lúc ISR tụt dưới min ISR, từ đó HW đứng yên nên b2 có đủ mọi record dưới HW. b3 rời khi ISR còn {1,2} ≥ 2, HW tiếp tục tiến sau đó, b3 có thể thiếu. *(Đo được cột Elr ở lab K16; lý giải theo KIP-966.)*
     5. Follower b2 chậm, bị loại khỏi ISR; ISR = {1} ≥ min ISR 1 nên `acks=all` vẫn được ACK chỉ với một bản; đĩa b1 hỏng vĩnh viễn. Record ghi trong khoảng đó mất. *(Cơ chế; lab K19 bước 2 cho thấy ghi thành công khi chỉ còn b1.)*
-    6. Có thể có: b2 nằm trong ELR (vào lúc ISR tụt dưới 2), chưa bị fence sau khi đăng ký lại, nên controller bầu nó mà không cần unclean. *(Suy luận từ thứ tự bầu ELR; chưa đo.)*
+    6. Có thể có: b2 nằm trong ELR (vào lúc ISR tụt dưới 2), chưa bị fence sau khi đăng ký lại, nên controller bầu nó mà không cần unclean. Điều kiện: b2 đã dừng sạch như trong K16. Nếu b2 bị kill (tắt không sạch), theo KIP-966 nó bị loại khỏi ELR khi đăng ký lại, và partition chỉ có leader qua unclean election. *(Suy luận từ thứ tự bầu ELR và KIP-966; chưa đo.)*
     7. Trong KRaft, controller chỉ quét partition không leader mỗi `unclean.leader.election.interval.ms` (5 phút) hoặc khi một broker đăng ký lại; muốn ngay phải chạy `kafka-leader-election --election-type unclean`. *(Đo được: lab K19, vẫn `Leader: none` 20 giây sau khi bật.)*
     8. Tới gần `replica.lag.time.max.ms` (30 giây): b3 không bị fence vì còn heartbeat, chỉ bị loại khi không bắt kịp trong 30 giây. *(Suy luận từ cơ chế; lab K17 đo trường hợp đóng băng hẳn.)*
 

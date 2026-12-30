@@ -5,7 +5,7 @@ level: mixed
 review_status: in_review
 content_updated: 2026-12-30
 last_verified: null
-version_scope: "Apache Kafka 4.4.0 (KRaft), client 4.4.0 trên Java 21; Debezium 3.8.0, Confluent Platform 8.4.1 (Schema Registry, ksqlDB); mỗi bài có khung Kafka 3.x khác gì; số đo lab K1–K41"
+version_scope: "Apache Kafka 4.4.0 (KRaft), client 4.4.0 trên Java 21; Debezium 3.8.0, Confluent Platform 8.4.1 (Schema Registry, ksqlDB); mỗi bài có khung Kafka 3.x khác gì (Schema Registry và ksqlDB có khung phiên bản tương đương); số đo lab K1–K41"
 source_count: 1
 ---
 # Kafka Knowledge Roadmap
@@ -122,14 +122,16 @@ Hệ sinh thái ghim cùng: Debezium 3.8.0 (connector Postgres, dựng trên kaf
 
 | Runner | Thí nghiệm | Lần chạy | Điểm chính |
 |---|---|---|---|
-| [`run_lab.py`](labs/run_lab.py) (một broker) | K1 batch, K2 idempotence, K3 partitioner, K4 `max.block.ms`, K5 nén, K6 transaction, K7 chỗ commit, K8 `max.poll.interval.ms`, K9 rebalance, K10 consumer thừa, K11 `auto.offset.reset`, K12 static membership | `t03-lab-2026-12-29-r5`. Giữ lại: smoke1–smoke6 (phát triển runner), r1 (bước kiểm tra lỗi làm mất output, đã sửa runner), r2–r3 (batch không key bị treo ở K3; một lần đồng hồ nhảy ở K4), r4 (cấu hình timeout sai của tôi, ghi ở [Producer §7](fundamentals/producers.md#7-retry-va-cac-moc-thoi-gian)) | `send().get()` 1,5 / 6,5 / 51,4 ms; `acks=1` tắt idempotence; 531/1.000 key đổi partition; transaction mở chặn `read_committed`; nhóm mới đọc 0/100 |
+| [`run_lab.py`](labs/run_lab.py) (một broker) | K1 batch, K2 idempotence, K3 partitioner, K4 `max.block.ms`, K5 nén, K6 transaction, K7 chỗ commit, K8 `max.poll.interval.ms`, K9 rebalance, K10 consumer thừa, K11 `auto.offset.reset`, K12 static membership | `t03-lab-2026-12-29-r5`; K3 phần không key lấy từ `t03-lab-2026-12-30-r6` (chạy riêng K3 sau review r1). Giữ lại: smoke1–smoke6 (phát triển runner), r1 (bước kiểm tra lỗi làm mất output, đã sửa runner), r2–r3 (batch không key bị treo ở K3; một lần đồng hồ nhảy ở K4), r4 (cấu hình timeout sai của tôi, ghi ở [Producer §7](fundamentals/producers.md#7-retry-va-cac-moc-thoi-gian)) | `send().get()` 1,5 / 6,5 / 51,4 ms; `acks=1` tắt idempotence; 531/1.000 key đổi partition; transaction mở chặn `read_committed`; nhóm mới đọc 0/100 |
 | [`run_cluster_lab.py`](labs/run_cluster_lab.py) (1 controller + 3 broker, rack az1, az1, az2) | K13 segment và index, K14 retention, K15 compaction, K16 min ISR, K17 follower đứng hình, K18 mất leader, K19 unclean, K20 preferred leader, K21 reassignment, K22 quota, K23 rack | r1 (K13, K14, K16, K19, K20, K21, K23), r2 (K15, K17, K18), r3 (K22). Giữ lại: smoke1; r1 có 4 kiểm tra đo sai cách (K15, K17, K18, K22), r2 có client không giới hạn ghi hơn 10 GB | 220 trên đĩa, 200 đọc được; producer đứng 30,3 s khi leader bị kill; unclean mất 50 record đã ACK; quota tính theo từng broker |
 | [`run_eco_lab.py`](labs/run_eco_lab.py) (một broker, cộng Connect, Postgres, Schema Registry, ksqlDB theo nhóm) | K24–K27 Connect và Debezium, K28–K32 Kafka Streams, K33–K35 Schema Registry, K36–K37 ksqlDB | r1 (K24, K26, K29, K31, K33–K36), r2 (K25, K28, K36, K37), r3 (K27, K30, K32). Giữ lại: smoke1; r1 không hợp lệ cho K25, K27, K28-strict, K30, K32 (lệnh sửa code bị chặn sau một `grep`) | Gửi lại 3.491.845 record khi worker bị kill; slot giữ 103 MB WAL; 11.820 bản trùng ở Streams at-least-once; hard delete schema làm consumer dừng |
 | [`run_ops_lab.py`](labs/run_ops_lab.py) (một broker, listener SASL/SCRAM, `StandardAuthorizer`) | K38 xác thực và ACL, K39 thứ tự ưu tiên cấu hình động, K40 record lớn, K41 key nóng | r1. Giữ lại: smoke1 (broker không khởi động vì thiếu `KAFKA_OPTS`), smoke2 (lặp lại, cùng code) | ACL mặc định từ chối; consumer cần quyền đọc group; thứ tự 4 → 2 → 3 → 2; key nóng 19,5 s so với 14,4 s |
 
+**Phiên bản code của mỗi lần chạy:** từ lần `t03-lab-2026-12-30-r6`, `result.json` ghi khối `environment.code` (commit git, cờ thư mục lab có thay đổi chưa commit, SHA-256 của file runner và của mã nguồn `kafkaapp`). Các lần chạy trước đó không ghi khối này: chúng chạy từ bản làm việc chưa commit ngay trước commit của đợt tương ứng (mục 5), và giữa r1, r2, r3 của cùng một runner, code đã được sửa như cột "Lần chạy" mô tả. Vì vậy số đo của các lần chạy đó gắn với đợt, không gắn được với từng phiên bản file.
+
 Mỗi lần chạy lưu ở `artifacts/runs/<run-id>/result.json` (đường dẫn máy thay bằng `<repo>`, mật khẩu lab sinh ngẫu nhiên mỗi lần và che trong log); worklog từng đợt ở `artifacts/worklogs/T03_kafka/` (`batch1_rewrite_claims.json` tới `batch4_rewrite_claims.json`, `legacy_anchors.json`). Unit test của runner: `scripts/tests/test_kafka_lab.py`, `test_kafka_cluster_lab.py`, `test_kafka_eco_lab.py`, `test_kafka_ops_lab.py`.
 
-Hai quan sát chỉ ghi trong worklog, không dùng làm bằng chứng: đồng hồ của VM Docker Desktop thỉnh thoảng nhảy 1–2 giây (client Kafka tính timeout bằng đồng hồ hệ thống); trong các lần chạy đầy đủ, batch không key của một partition ở K3 không được gửi cho tới hết `delivery.timeout.ms`, không tái hiện khi chạy riêng K3.
+Hai quan sát chỉ ghi trong worklog, không dùng làm bằng chứng: đồng hồ của VM Docker Desktop thỉnh thoảng nhảy 1–2 giây (client Kafka tính timeout bằng đồng hồ hệ thống); batch không key của một partition ở K3 không được gửi cho tới hết `delivery.timeout.ms`, gặp ở các lần chạy đầy đủ và cả ở lần chạy riêng K3 r6 (một lần thử riêng trước đó không gặp); số đoạn và phân bổ trích trong bài chỉ tính record được xác nhận.
 
 ## 5. Hồ sơ nghiệm thu
 
@@ -138,8 +140,8 @@ Hai quan sát chỉ ghi trong worklog, không dùng làm bằng chứng: đồng
 - **Đợt K3 (2026-12-30, `7762edd`):** Kafka Connect, Kafka Streams, Schema Registry, ksqlDB; lab K24–K37.
 - **Đợt K4 (2026-12-30, `f3e335d`):** Production, Event-driven architecture; lab K38–K41.
 - Anchor cũ của mọi bài trong topic được giữ (`artifacts/worklogs/T03_kafka/legacy_anchors.json`, 15 file, 272 id).
-- **Review độc lập:** chưa chạy.
-- Phần chưa chạy runtime, ghi rõ trong từng bài: MirrorMaker 2 và Cluster Linking, stretch cluster, mất điện toàn cụm, rolling upgrade từ 3.9, migrate ZooKeeper, tiered storage, TLS, OAuth, Flink, metric JMX.
+- **Review độc lập r1 (2026-12-30, `artifacts/reviews/T03_kafka/2026-12-30-r1/`):** `changes_requested` với 1 P1 (giới hạn của `retention.bytes` trong [Storage §5.2](internals/storage.md#52-retentionbytes-giu-nhieu-hon-nguong): đúng là dưới ngưỡng + một segment ngay sau mỗi lượt, cộng phần ghi giữa hai lượt, không phải + hai segment) và 5 P2 (phân bổ K3 lấy từ lần chạy có record hết hạn; giải thích TCP RST cho K18 chưa có bằng chứng; đoạn cấu hình `ensure.explicit.internal.resource.naming` thiếu `TopologyConfig`; `result.json` không ghi phiên bản code; link Confluent dùng `current` thay vì 8.4). Đã sửa cả 6 cùng 6 gợi ý P3, chạy thêm K3 (r6). **Kiểm lại lần 1: `accepted_docs`**, không còn finding chặn; hai gợi ý P3 mới (vị trí `CodeVersionTest`, hai dấu hiệu phân biệt cho H6 của tình huống B) đã sửa trước khi commit.
+- Topic ở mức `accepted_docs`, chưa phải `accepted`. Phần chưa chạy runtime (`runtime_pending` trong hồ sơ review): MirrorMaker 2 và diễn tập DR, Cluster Linking, stretch cluster, mất quorum controller, mất điện toàn cụm, rolling upgrade từ 3.9 và migrate ZooKeeper, tiered storage, TLS, OAuth, metric JMX và benchmark nhiều máy, chạy lại K18 với log DEBUG của client, Flink, JDBC connector.
 
 ---
 

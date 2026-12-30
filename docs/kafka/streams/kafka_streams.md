@@ -282,8 +282,11 @@ p.put(StreamsConfig.PROCESSING_GUARANTEE_CONFIG, StreamsConfig.EXACTLY_ONCE_V2);
 p.put(StreamsConfig.REPLICATION_FACTOR_CONFIG, 3);              // topic nội bộ; mặc định -1 = theo broker
 p.put(StreamsConfig.NUM_STANDBY_REPLICAS_CONFIG, 1);            // classic protocol
 p.put(StreamsConfig.STATE_DIR_CONFIG, "/var/lib/kafka-streams"); // ổ bền, mỗi bản một thư mục
-p.put("ensure.explicit.internal.resource.naming", true);
 p.put(StreamsConfig.APPLICATION_SERVER_CONFIG, "host:8080");    // nếu dùng Interactive Queries
+p.put("ensure.explicit.internal.resource.naming", true);
+// cờ trên chỉ có tác dụng khi builder được dựng với cấu hình này (mục 4.2, lab K28);
+// chỉ đưa vào Properties của KafkaStreams thì không kiểm gì
+StreamsBuilder b = new StreamsBuilder(new TopologyConfig(new StreamsConfig(p)));
 ```
 
 | Ranh giới lỗi | Cấu hình | Mặc định |
@@ -346,7 +349,7 @@ Khi triển khai:
 |---|---|---|
 | Không trùng ở topic đích | `exactly_once_v2`, consumer `read_committed` | Commit 100 ms nhiều transaction hơn; side effect ngoài Kafka vẫn lặp |
 | Ít trùng khi at-least-once | `commit.interval.ms` vài giây | Commit nhiều hơn, cache gộp ít hơn |
-| Đổi code không mất state | Đặt tên mọi tài nguyên + `ensure.explicit.internal.resource.naming` | Phải đặt tên khắp nơi |
+| Đổi code không mất state | Đặt tên mọi tài nguyên + `ensure.explicit.internal.resource.naming`, truyền vào `StreamsBuilder` qua `TopologyConfig` (đặt riêng trong Properties thì không có tác dụng, lab K28) | Phải đặt tên khắp nơi |
 | Chuyển task nhanh | `num.standby.replicas=1`, `state.dir` trên ổ bền | Gấp đôi đĩa và lưu lượng changelog |
 | Nhận sự kiện trễ | `ofSizeAndGrace` với grace bằng độ trễ thực tế | Store giữ lâu hơn, kết quả cuối ra muộn hơn |
 | Một kết quả mỗi cửa sổ | `suppress(untilWindowCloses(maxBytes(...).shutDownWhenFull()))` | Cần nhịp tim cho luồng thưa; tốn bộ nhớ |

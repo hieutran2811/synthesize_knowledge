@@ -187,7 +187,7 @@ Vì broker chỉ nhớ 5 batch, idempotence đòi hỏi `max.in.flight.requests.
 
 | Cấu hình đặt vào | Kết quả |
 |---|---|
-| Không đặt gì | Idempotence bật, `acks=all`; PID trên log = 10 |
+| Không đặt gì | Idempotence bật, `acks=all`; PID trên log ≥ 0 (lần r5: 10; con số tùy lần chạy) |
 | Chỉ `acks=1` | **Producer vẫn tạo được, idempotence âm thầm tắt**; PID trên log = **-1** |
 | Chỉ `retries=0` | Producer tạo được, idempotence âm thầm tắt |
 | Chỉ `max.in.flight.requests.per.connection=10` | **Bị từ chối**: `ConfigException: ... must be set to at most 5` |
@@ -259,14 +259,14 @@ Lab K3:
 
 - Cùng key gửi 20 lần: 1 partition.
 - Tăng partition 6 → 12: **531/1.000** key đổi partition.
-- 6.000 record không key: phân bổ `[888, 526, 1036, 444, 592, 1330]` theo 17 đoạn liên tiếp. Không đều từng record; đều dần theo thời gian.
+- 6.000 record không key, chạy riêng K3 (lần r6): 5.779 được xác nhận, phân bổ `[905, 888, 1252, 740, 514, 1480]` theo 19 đoạn liên tiếp (trung bình 304 record mỗi đoạn); 221 record hết hạn ở partition 0. Lần chạy đầy đủ r5 cho cùng hình dạng (17 đoạn) nhưng chỉ 4.816 record được xác nhận, 1.184 hết hạn ở partition 3. Kết luận dùng được: record không key đi thành từng đoạn dài, không chia đều từng record. Con số phân bổ chỉ mang tính minh họa.
 
 !!! warning "Dễ nhầm"
     "Không có key thì round-robin từng record" là hành vi của client cũ trước 2.4. Từ 3.3 (KIP-794) client dùng sticky thích nghi; 4.0 đã gỡ hai lớp cũ `DefaultPartitioner` và `UniformStickyPartitioner`. Ai cần chia đều tuyệt đối từng record phải tự viết partitioner, và sẽ trả giá bằng batch nhỏ.
 
 Chọn key: dùng khóa của thực thể cần giữ thứ tự (`customerId`, `accountId`). Key có độ phân bố lệch (một khách hàng chiếm 30% sự kiện) tạo **partition nóng** mà thêm partition cũng không giải quyết được.
 
-Ghi chú lab: trong các lần chạy đầy đủ (r2, r3, r5 và một lần thử), batch của **một** partition trong phần không key không được gửi đi cho tới khi hết `delivery.timeout.ms`; chạy riêng K3 thì không gặp. Chưa xác định được nguyên nhân, nên hiện tượng này chỉ ghi trong worklog, không dùng làm bằng chứng.
+Ghi chú lab: trong phần không key, batch của **một** partition không được gửi đi cho tới khi hết `delivery.timeout.ms` (đặt 35 s cho phép đo này). Hiện tượng gặp ở các lần chạy đầy đủ r2, r3, r5 và ở lần chạy riêng K3 r6; một lần thử riêng trước đó (smoke6) không gặp. Chưa xác định được nguyên nhân, nên số đoạn và phân bổ ở trên chỉ tính record được xác nhận và không dùng làm bằng chứng cho tỉ lệ chia giữa các partition.
 
 <span id="how-producer-configuration"></span>
 
@@ -334,7 +334,7 @@ Kèm với topic: `replication.factor=3`, `min.insync.replicas=2`.
     3. `send()` chặn khi chưa có metadata của topic hoặc khi bộ đệm đầy, tối đa `max.block.ms` (mặc định 60 s). *(Đo được: lab K4, chặn 3.002 ms với `max.block.ms=3000`.)*
     4. Chống được bản sao do producer tự retry trong cùng một phiên (cùng PID). Không chống được khi ứng dụng khởi động lại và tự gửi lại, vì PID mới. *(Cơ chế, theo tài liệu design và source `TransactionManager`.)*
     5. `read_uncommitted` thấy mọi record, kể cả của transaction treo. `read_committed` dừng ở LSO: không thấy gì ghi sau điểm bắt đầu transaction đó, kể cả record ghi bình thường. *(Đo được: lab K6, 10 so với 0 record.)*
-    6. Leader trả `NotEnoughReplicasException` (lỗi tạm thời), producer retry cho tới hết `delivery.timeout.ms` (120 s mặc định) rồi callback nhận `TimeoutException`. Không thất bại ngay. *(Suy luận từ cơ chế retry; sẽ đo trong lab replication của đợt sau.)*
+    6. Leader trả `NotEnoughReplicasException` (lỗi tạm thời), producer retry cho tới hết `delivery.timeout.ms` (120 s mặc định) rồi callback nhận `TimeoutException`. Không thất bại ngay. *(Đo được kết quả cuối: lab K16 ở [Replication §5](../internals/replication.md#5-acks-mininsyncreplicas-va-quy-tac-strict-min-isr), `acks=all` khi ISR còn 1 nhận `TimeoutException` sau `delivery.timeout.ms` (15 s trong lab). Các lần retry ở giữa là cơ chế; lab không ghi log từng lần retry.)*
     7. `acks=1` (khi không đặt tường minh `enable.idempotence`) còn âm thầm tắt idempotence, nên retry có thể tạo bản sao và đảo thứ tự. *(Đo được: lab K2, `producerId: -1` trên log.)*
     8. Không nhiều: ở tải đó batch đã đầy `batch.size` trước khi hết thời gian chờ. Nên tăng `batch.size` và bật nén. *(Đo được: lab K1, tải dồn dập cho 141 request ở cả `linger.ms=5` và `50`; `batch.size=128 KB` còn 22 request.)*
 

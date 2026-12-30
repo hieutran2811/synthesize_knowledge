@@ -20,7 +20,7 @@ source_count: 6
 2. Phân biệt push query, pull query, persistent query, và tránh cái bẫy "query không thấy dữ liệu cũ".
 3. Quyết định giữa ksqlDB, Kafka Streams và Flink cho một bài toán mới.
 
-**Nguồn:** [ksqlDB overview (Confluent Platform)](https://docs.confluent.io/platform/current/ksqldb/overview.html), [How ksqlDB works](https://docs.confluent.io/platform/current/ksqldb/operate-and-deploy/how-it-works.html), [Queries](https://docs.confluent.io/platform/current/ksqldb/concepts/queries.html), [Pull query reference](https://docs.confluent.io/platform/current/ksqldb/developer-guide/ksqldb-reference/select-pull-query.html), [Time and windows](https://docs.confluent.io/platform/current/ksqldb/concepts/time-and-windows-in-ksqldb-queries.html), [Partition data to enable joins](https://docs.confluent.io/platform/current/ksqldb/developer-guide/joins/partition-data.html), lab K36, K37 (`artifacts/runs/t03-eco-2026-12-30-r2`).
+**Nguồn:** [ksqlDB overview (Confluent Platform)](https://docs.confluent.io/platform/8.4/ksqldb/overview.html), [How ksqlDB works](https://docs.confluent.io/platform/8.4/ksqldb/operate-and-deploy/how-it-works.html), [Queries](https://docs.confluent.io/platform/8.4/ksqldb/concepts/queries.html), [Pull query reference](https://docs.confluent.io/platform/8.4/ksqldb/developer-guide/ksqldb-reference/select-pull-query.html), [Time and windows](https://docs.confluent.io/platform/8.4/ksqldb/concepts/time-and-windows-in-ksqldb-queries.html), [Partition data to enable joins](https://docs.confluent.io/platform/8.4/ksqldb/developer-guide/joins/partition-data.html), lab K36, K37 (`artifacts/runs/t03-eco-2026-12-30-r2`).
 
 <span id="what-ksqldb-la-gi"></span>
 

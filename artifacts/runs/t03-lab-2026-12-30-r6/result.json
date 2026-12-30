@@ -1,0 +1,80 @@
+{
+ "environment": {
+  "code": {
+   "git_commit": "10b002a559ebe6c750e36e97df010c82f5551dd3",
+   "git_dirty": false,
+   "runner_sha256": "88aadf3e8f070c161f7dd0d0ff2065744e1440a288084c9bfad8ef9a01545983",
+   "kafkaapp_sha256": "f57e34ec3e36d1e297b49179ad5e0149aaae3d55737eb13f21b1dec2d83b2238",
+   "python": "3.13.7"
+  },
+  "date": "2026-12-30T15:23:57+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "host_cpus": 20,
+  "broker_env": {
+   "KAFKA_NODE_ID": "1",
+   "KAFKA_PROCESS_ROLES": "broker,controller",
+   "KAFKA_LISTENERS": "PLAINTEXT://:9092,CONTROLLER://:9093",
+   "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://kafka:9092",
+   "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+   "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+   "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093",
+   "KAFKA_LOG_DIRS": "/tmp/kraft-combined-logs",
+   "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR": "1",
+   "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false",
+   "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0"
+  },
+  "experiments": [
+   "K3"
+  ]
+ },
+ "broker_ready": true,
+ "broker_version": "4.4.0",
+ "client_exit": 0,
+ "stdout": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n@@K3\nsame_key_20_sends_distinct_partitions=1\nkeys_moved_after_6_to_12_partitions=531/1000\nnull_key_per_partition=[905, 888, 1252, 740, 514, 1480]\nnull_key_runs=19\nnull_key_avg_run_length=304\nnull_key_failed_sends=221\nnull_key_failure=TimeoutException: Expiring 73 record(s) for k3n-0:35004 ms has passed since batch creation.\n_elapsed_wall_ms=50800\n_elapsed_monotonic_ms=48045\n@@END\n@@STDERR\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 61 on topic-partition k3n-0, retrying (2147483623 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 62 on topic-partition k3n-0, retrying (2147483622 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 62 on topic-partition k3n-3, retrying (2147483622 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 63 on topic-partition k3n-0, retrying (2147483621 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 64 on topic-partition k3n-3, retrying (2147483621 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 65 on topic-partition k3n-0, retrying (2147483620 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 65 on topic-partition k3n-3, retrying (2147483620 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 66 on topic-partition k3n-0, retrying (2147483619 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 66 on topic-partition k3n-3, retrying (2147483619 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 67 on topic-partition k3n-0, retrying (2147483618 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 68 on topic-partition k3n-3, retrying (2147483618 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 69 on topic-partition k3n-0, retrying (2147483617 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 70 on topic-partition k3n-3, retrying (2147483617 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 71 on topic-partition k3n-0, retrying (2147483616 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 71 on topic-partition k3n-3, retrying (2147483616 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 72 on topic-partition k3n-0, retrying (2147483615 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 72 on topic-partition k3n-3, retrying (2147483615 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 73 on topic-partition k3n-0, retrying (2147483614 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 73 on topic-partition k3n-3, retrying (2147483614 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 74 on topic-partition k3n-0, retrying (2147483613 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 74 on topic-partition k3n-3, retrying (2147483613 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 75 on topic-partition k3n-0, retrying (2147483612 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 75 on topic-partition k3n-3, retrying (2147483612 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 76 on topic-partition k3n-0, retrying (2147483611 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n[kafka-producer-network-thread | producer-3] WARN org.apache.kafka.clients.producer.internals.Sender - [Producer clientId=producer-3] Got error produce response with correlation id 76 on topic-partition k3n-3, retrying (2147483611 attempts left). Error: OUT_OF_ORDER_SEQUENCE_NUMBER\n",
+ "client_stderr_tail": "",
+ "broker_evidence": {},
+ "steps": [
+  {
+   "command": "docker network create sk-kafka-net-d071d178",
+   "exit": 0,
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kafka-d071d178 --network sk-kafka-net-d071d178 --network-alias kafka --cpus=2 --memory=2g -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 -e KAFKA_LOG_DIRS=/tmp/kraft-combined-logs -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 -e KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR=1 -e KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR=1 -e KAFKA_AUTO_CREATE_TOPICS_ENABLE=false -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 apache/kafka:4.4.0",
+   "exit": 0,
+   "err": ""
+  },
+  {
+   "command": "docker run --rm --network sk-kafka-net-d071d178 -e KAFKA=kafka:9092 --cpus=2 --memory=3g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/kafka/labs/kafkaapp:/src:ro maven:3.9-eclipse-temurin-21 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=cp.txt >/tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 3; }; java -version 2>&1 | head -1; java -Dorg.slf4j.simpleLogger.defaultLogLevel=warn -cp target/classes:$(cat cp.txt) lab.KafkaLab K3 2>/tmp/err.log; echo @@STDERR; grep -vE '^\\s+at ' /tmp/err.log | tail -25",
+   "exit": 0,
+   "err": ""
+  }
+ ],
+ "parsed": {
+  "K3": {
+   "same_key_20_sends_distinct_partitions": 1,
+   "keys_moved_after_6_to_12_partitions": "531/1000",
+   "null_key_per_partition": "[905, 888, 1252, 740, 514, 1480]",
+   "null_key_runs": 19,
+   "null_key_avg_run_length": 304,
+   "null_key_failed_sends": 221,
+   "null_key_failure": "TimeoutException: Expiring 73 record(s) for k3n-0:35004 ms has passed since batch creation.",
+   "_elapsed_wall_ms": 50800,
+   "_elapsed_monotonic_ms": 48045
+  }
+ },
+ "broker_summary": {},
+ "checks": {
+  "K3.same_key_one_partition": true,
+  "K3.about_half_the_keys_move": true,
+  "K3.null_key_sticky_runs": true
+ }
+}

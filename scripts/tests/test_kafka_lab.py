@@ -97,9 +97,6 @@ class KafkaLabTests(unittest.TestCase):
         self.assertEqual(lab.KAFKA_IMAGE, "apache/kafka:4.4.0")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class CodeVersionTest(unittest.TestCase):
     """Every Kafka runner records which code produced a run, without local paths."""
@@ -114,3 +111,7 @@ class CodeVersionTest(unittest.TestCase):
             self.assertRegex(v["runner_sha256"], r"^[0-9a-f]{64}$")
             self.assertRegex(v["kafkaapp_sha256"], r"^[0-9a-f]{64}$")
             self.assertNotIn(str(ROOT), json.dumps(v))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -10,7 +10,7 @@
   "docs": [
    "https://kafka.apache.org/44/",
    "https://debezium.io/documentation/reference/3.8/",
-   "https://docs.confluent.io/platform/current/"
+   "https://docs.confluent.io/platform/8.4/"
   ]
  },
  "lab": {

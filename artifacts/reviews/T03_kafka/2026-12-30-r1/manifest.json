@@ -1,0 +1,241 @@
+{
+ "review": "T03_kafka r1",
+ "baseline_commit": "9128e42af1793308e66c7e23f55d859309e6c04b",
+ "head_commit": "a50519b73eea18ec3f328b8ae7273f937feb82a0",
+ "scope": "T03 Kafka, whole topic: 12 rewritten docs (fundamentals/architecture, producers, consumers; internals/storage, replication; operations/cluster_operations, production; streams/connect, kafka_streams; ecosystem/schema_registry, ksqldb; patterns/event_driven_architecture), kafka_knowledge.md, roadmap.md, glossary.md, kafka_reasoning_cases.md (new); labs K1-K41 (docs/kafka/labs/run_lab.py, run_cluster_lab.py, run_eco_lab.py, run_ops_lab.py and the Maven project kafkaapp); tests scripts/tests/test_kafka_*.py; runs artifacts/runs/t03-*; worklogs artifacts/worklogs/T03_kafka; the T03 row of docs/MAINTENANCE_BACKLOG.md",
+ "untracked_in_scope": [],
+ "files": [
+  {
+   "path": "artifacts/runs/t03-cluster-2026-12-30-r1/result.json",
+   "sha256": "ec49278d94d12e57a944998a1cf9e09afa58bb2d1ba1cea76c70624a460ec5e0"
+  },
+  {
+   "path": "artifacts/runs/t03-cluster-2026-12-30-r2/result.json",
+   "sha256": "18827caa7a28cab85c695bd0a6f2447302cd99b362de17a722061d513214960f"
+  },
+  {
+   "path": "artifacts/runs/t03-cluster-2026-12-30-r3/result.json",
+   "sha256": "b0829ec25e1bcdd16b3b725b5ec81313f5614354e87b406f453361a50ead1cd4"
+  },
+  {
+   "path": "artifacts/runs/t03-cluster-2026-12-30-smoke1/result.json",
+   "sha256": "79bf0ac6552a31e4f09553de7f48424d50c5389c9f1425ebbf63c833b025ea09"
+  },
+  {
+   "path": "artifacts/runs/t03-eco-2026-12-30-r1/result.json",
+   "sha256": "9f7ec58ff24d81e603bb12ad943e362565cc80def48cc391468505b9ddba67e0"
+  },
+  {
+   "path": "artifacts/runs/t03-eco-2026-12-30-r2/result.json",
+   "sha256": "b00bfcd40032783f60e74c02c6325dcbd208395f05138e2fbdbd2f2a12b30980"
+  },
+  {
+   "path": "artifacts/runs/t03-eco-2026-12-30-r3/result.json",
+   "sha256": "f423d13fbdb93b9136c01454d09c5617c02f79ef97c2ceab49239ed9397c7ee6"
+  },
+  {
+   "path": "artifacts/runs/t03-eco-2026-12-30-smoke1/result.json",
+   "sha256": "d1eec09f937b33668502cc58dff2a7fb5e20f296024e1caaca36ed718e6b32f7"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-r1/result.json",
+   "sha256": "4165669ff71c827dc8355bd674e3e107fe305ef47b24ea9f2595e44bcc5925f1"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-r2/result.json",
+   "sha256": "ecfba9d32ec001876f8dd98cd03a38af369cd5b4fb1456b2e8638f8f1360443f"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-r3/result.json",
+   "sha256": "f66bd84a188040fe16a6a78e4b52636f3bcb7c2d2e4a44d83b771f2fc292745c"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-r4/result.json",
+   "sha256": "7f3b9aef22d7417f26e6bdf1fa0cdd3c1352ec1e823c0510f1809035284fc544"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-r5/result.json",
+   "sha256": "8532091917caaaaea19085dd56eec7c80534dded5d181fba9e14354f4a0540c7"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-smoke1/result.json",
+   "sha256": "b2c510384b3a5c2a177a62930c874e8f02bd6593e9ee3dc3957365221356abb0"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-smoke2/result.json",
+   "sha256": "85f77d7f442fcf9cca66de7e8d9eb26c4e72799740bab13a21ef769a6dd17580"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-smoke3/result.json",
+   "sha256": "3d8891724b1221252fb62f0cf60c4e6d558f8d425815b0783b55c3bd95522a77"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-smoke4/result.json",
+   "sha256": "4627b11f4ac1ab93d5d72d86c6dba039e589673a12c78e74d10dbbb43510eaf6"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-smoke5/result.json",
+   "sha256": "fd24b6bf1916d351e18ef66708d46ced07c245b908b3f6f96f33ff9cf7724fc6"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-smoke6-K2_K3/result.json",
+   "sha256": "459b1ebc34f4c6065835578e3d4cb7174729819e32e0b82e7132a675ffec2b03"
+  },
+  {
+   "path": "artifacts/runs/t03-lab-2026-12-29-smoke6-K3/result.json",
+   "sha256": "5bd8a81c543657021b5e83b9aa4568a1c5929b970bc4d6598190d345a8a3c0d3"
+  },
+  {
+   "path": "artifacts/runs/t03-ops-2026-12-30-r1/result.json",
+   "sha256": "a910c5f8d5fdff0884d73c77e6dc8189268082f40c7dc8b1f887e7a60344f1d1"
+  },
+  {
+   "path": "artifacts/runs/t03-ops-2026-12-30-smoke1/result.json",
+   "sha256": "d9f7ff582a2e2c131e1f8451a1bff07c4c448604111e91b8144cc48d65bad59e"
+  },
+  {
+   "path": "artifacts/runs/t03-ops-2026-12-30-smoke2/result.json",
+   "sha256": "9734af2d98869d150ab62f19d9cc754bff5a3e4a5186b66b25594adf54f44526"
+  },
+  {
+   "path": "artifacts/worklogs/T03_kafka/batch1_rewrite_claims.json",
+   "sha256": "24c4f5ed0540f2b8618bc8bef2db7e657ee8195152bc0aa8ef20ebeca0197c94"
+  },
+  {
+   "path": "artifacts/worklogs/T03_kafka/batch2_rewrite_claims.json",
+   "sha256": "4339fb1ad190b86d8d13e946558335a565168ba06f3fb338073867d80fbced9c"
+  },
+  {
+   "path": "artifacts/worklogs/T03_kafka/batch3_rewrite_claims.json",
+   "sha256": "19f440cc31560806b96c82e920ffdf524d2ac8617ab00c668fb95b9078b8f9e2"
+  },
+  {
+   "path": "artifacts/worklogs/T03_kafka/batch4_rewrite_claims.json",
+   "sha256": "a5fd6f84735e805231d50a94d102b92c7b54c3814b25c7f0ae74fbae9948e94b"
+  },
+  {
+   "path": "artifacts/worklogs/T03_kafka/legacy_anchors.json",
+   "sha256": "544687f9b3a10ba2744bbcf6831e92fe50e90b03ff85596aedb622fc94db5ee0"
+  },
+  {
+   "path": "docs/MAINTENANCE_BACKLOG.md",
+   "sha256": "b0742da87608a805e45c27116567b3b1d14db63a343b92248d721264bb705cf0"
+  },
+  {
+   "path": "docs/kafka/ecosystem/ksqldb.md",
+   "sha256": "6503a312414f7243f7019d42f0570226a308b421c95bf0fb09a68994c2d561e3"
+  },
+  {
+   "path": "docs/kafka/ecosystem/schema_registry.md",
+   "sha256": "7312527865aa913b9d842e14a90fd6aece2b8c21a5a10941d3883658a946f35d"
+  },
+  {
+   "path": "docs/kafka/fundamentals/architecture.md",
+   "sha256": "66a11d19c83c454992d70a296c65fa60f95db40dd7b2784a32042627551b0859"
+  },
+  {
+   "path": "docs/kafka/fundamentals/consumers.md",
+   "sha256": "b0832e6de2628632e8fc25ce48f1ebfa4b4d3fbff80371f1468f75c795be8bfd"
+  },
+  {
+   "path": "docs/kafka/fundamentals/producers.md",
+   "sha256": "6d25799869a89c77eed9009b4a6bd1fe2b244e250e09dcd866dfda8e08d37d9b"
+  },
+  {
+   "path": "docs/kafka/glossary.md",
+   "sha256": "184f7b92b687d3a1436aa568bfbd4a71f0bcf19e1e15e5ed15ddb782a12ccaf8"
+  },
+  {
+   "path": "docs/kafka/internals/replication.md",
+   "sha256": "52d1e7f3a43d24502691b3dd07ae1874f2e44e950f130e9013a80ffe0497bb37"
+  },
+  {
+   "path": "docs/kafka/internals/storage.md",
+   "sha256": "3bf6672b43abf382f4bcbcd1f8f1c4467b00387e999dfb838ba440a6602fd557"
+  },
+  {
+   "path": "docs/kafka/kafka_knowledge.md",
+   "sha256": "dada4bc3543b2e6156c1f33747fc1f014f784fd6d382df661e4bdcfce3202263"
+  },
+  {
+   "path": "docs/kafka/kafka_reasoning_cases.md",
+   "sha256": "e9e8efbcb79c4f25e141469345b10e55834d19b09af99d276c8005e6d26b8fd4"
+  },
+  {
+   "path": "docs/kafka/labs/kafkaapp/pom.xml",
+   "sha256": "333407d30b59a86cd24a22bda29389d0e19188dec76813fa4cf5ca86dc98d487"
+  },
+  {
+   "path": "docs/kafka/labs/kafkaapp/src/main/java/lab/ClusterClient.java",
+   "sha256": "b3c462854bb305ea6503ece2a5e5c225c5d0d83dc39337e52b150d38571bffde"
+  },
+  {
+   "path": "docs/kafka/labs/kafkaapp/src/main/java/lab/EcoLab.java",
+   "sha256": "63f36faf2ee4640021ec00f254943d545d8483d76f50352bfdd63bd401adc343"
+  },
+  {
+   "path": "docs/kafka/labs/kafkaapp/src/main/java/lab/KafkaLab.java",
+   "sha256": "b967fd53f3ebc1c0d513ff8d8ac88875dbc2a7af534b3a4dafdaa6c67ffdf0af"
+  },
+  {
+   "path": "docs/kafka/labs/kafkaapp/src/main/java/lab/OpsLab.java",
+   "sha256": "559121f5ef4bfef372840f3e6a26eed9a46eb0137e813919735e25998daba913"
+  },
+  {
+   "path": "docs/kafka/labs/run_cluster_lab.py",
+   "sha256": "e86987ef7933d31bf35b09ec6fc597e9fed1ffc5c926282246e2327648e41419"
+  },
+  {
+   "path": "docs/kafka/labs/run_eco_lab.py",
+   "sha256": "00f9c5bf0ac9bc64f5376bf5d8820ace5fb1b40c156c4b857418fb5f78f10308"
+  },
+  {
+   "path": "docs/kafka/labs/run_lab.py",
+   "sha256": "ea154505de16c7e6bdf820cc40efe18df8251d1561293ab11b4012714528a4ef"
+  },
+  {
+   "path": "docs/kafka/labs/run_ops_lab.py",
+   "sha256": "7a2c659d1be7493d468bc48f48fa3b694975ef24f3148ab39aba14f6940335de"
+  },
+  {
+   "path": "docs/kafka/operations/cluster_operations.md",
+   "sha256": "302203fb9947399cac2ad705e4a858c465c4f78ccec77bd4b60188cd2d5933a9"
+  },
+  {
+   "path": "docs/kafka/operations/production.md",
+   "sha256": "e4b47025f53a291857dd77ab6b0e0d57027711fbb32327cdad80263ebad29d1b"
+  },
+  {
+   "path": "docs/kafka/patterns/event_driven_architecture.md",
+   "sha256": "8dce44ee222b4b255a8acb49af859686b970de2d8685178f74955244612224a3"
+  },
+  {
+   "path": "docs/kafka/roadmap.md",
+   "sha256": "b356f142404f428d9c5be9b956a6056b8fcef75b3888c29865474af5382cc501"
+  },
+  {
+   "path": "docs/kafka/streams/connect.md",
+   "sha256": "f28483ef38cbdd66c8ea625f5dae6570d44e373d44b9e86dc5a0128af0f3342c"
+  },
+  {
+   "path": "docs/kafka/streams/kafka_streams.md",
+   "sha256": "d57c19e8d8addbedb7df3c40b073d126bcb03370406b90afbb830287fd7dbe88"
+  },
+  {
+   "path": "scripts/tests/test_kafka_cluster_lab.py",
+   "sha256": "e8def0e915a23e2f96d7f5b481612c317c918a11b1cdbe9766ea76ff98353b16"
+  },
+  {
+   "path": "scripts/tests/test_kafka_eco_lab.py",
+   "sha256": "2b96ea03cd239752d144ebbf56a3485044e5e7d7efd5269d4908d7a62737668a"
+  },
+  {
+   "path": "scripts/tests/test_kafka_lab.py",
+   "sha256": "302d2f7199d33897e7cf22cda787a6c7c0011ed1498a431fc2f50be6cc924abf"
+  },
+  {
+   "path": "scripts/tests/test_kafka_ops_lab.py",
+   "sha256": "427e8fe14d637dc651dd019ed0545b543f584c09ded583bf8d4ed2776e8653b6"
+  }
+ ]
+}
