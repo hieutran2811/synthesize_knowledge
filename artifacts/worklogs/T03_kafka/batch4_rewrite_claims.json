@@ -1,0 +1,64 @@
+{
+ "batch": "K4 (production, event-driven architecture)",
+ "date": "2026-12-30",
+ "pins": {
+  "kafka": "4.4.0 (apache/kafka:4.4.0), kafka-clients 4.4.0",
+  "source_tag": "github.com/apache/kafka tree 4.4.0",
+  "docs": "https://kafka.apache.org/44/"
+ },
+ "lab": {
+  "runner": "docs/kafka/labs/run_ops_lab.py (one KRaft node: PLAINTEXT admin listener with User:ANONYMOUS as super user, SASL_PLAINTEXT/SCRAM-SHA-512 client listener, StandardAuthorizer)",
+  "app": "docs/kafka/labs/kafkaapp (lab.OpsLab)",
+  "runs": {
+   "smoke1": "broker never started: the image's configure script exits when a SASL listener is advertised and KAFKA_OPTS is unset ('!1: unbound variable'); every step failed with unresolvable bootstrap. Not evidence.",
+   "smoke2": "after setting a harmless KAFKA_OPTS (the JAAS config is given per listener): all 15 checks pass. Same code as r1; kept as a plain repeat.",
+   "r1": "official for K38-K41; all 15 checks pass; numbers within a few percent of smoke2."
+  }
+ },
+ "event_driven_architecture": "no separate lab: every number quoted comes from runs already recorded (K3, K6, K7 from t03-lab-2026-12-29-r5; K15 from t03-cluster-2026-12-30-r2; K25-K37 from t03-eco runs; K40, K41 from t03-ops-2026-12-30-r1; J43 from the Java topic).",
+ "observations_not_used_as_evidence": [
+  "The JVM in apache/kafka:4.4.0 prints CDS archive errors at start (jdk.module.addmods mismatch); harmless, not investigated."
+ ],
+ "claims": [
+  {
+   "claim": "wrong SCRAM password: SaslAuthenticationException; authenticated user without ACLs: TopicAuthorizationException (allow.everyone.if.no.acl.found unset = deny)",
+   "evidence": "r1 K38; StandardAuthorizer.getDefaultResult @4.4.0"
+  },
+  {
+   "claim": "Write on the topic suffices for plain and idempotent producers; a transactional producer also needs Write on its transactional.id; a group consumer needs Read on the group too; Read does not imply Write; a prefixed ACL covers logs-app and logs-db, not orders",
+   "evidence": "r1 K38; KafkaApis.handleInitProducerIdRequest (IDEMPOTENT_WRITE or Write on any topic)"
+  },
+  {
+   "claim": "idempotent producer ACL changed from IDEMPOTENT_WRITE to WRITE in 2.8 (KIP-679)",
+   "evidence": "KIP-679 page"
+  },
+  {
+   "claim": "precedence: per-broker dynamic (3) > cluster-wide dynamic default (2) > static (4) > default (1); deleting the per-broker override returns 2; auto.create.topics.enable cannot be updated dynamically",
+   "evidence": "r1 K39"
+  },
+  {
+   "claim": "defaults read from a 4.4 broker: num.network.threads 3, num.io.threads 8, queued.max.requests 500, socket.request.max.bytes 104857600, message.max.bytes 1048588, replica.fetch.max.bytes 1048576, log.retention.hours 168, num.partitions 1",
+   "evidence": "r1 K39 defaults_seen"
+  },
+  {
+   "claim": "1,500,000-byte record: rejected by the producer at default max.request.size, then by the broker at topic default max.message.bytes, accepted after raising the topic limit; consumers with max.partition.fetch.bytes 1 MiB and 1 KiB still receive it",
+   "evidence": "r1 K40"
+  },
+  {
+   "claim": "hot key at 50 %: partition 6 receives 65,257 of 120,001 records; a 3-consumer group finishes in 19.5 s (two consumers done at 6.8-6.9 s) vs 14.4 s with uniform keys",
+   "evidence": "r1 K41"
+  },
+  {
+   "claim": "Kafka 4.4 supports Java 17, 21, 25 and recommends the latest LTS (Java 25); docs example heap -Xmx6g with G1; at least 100000 file descriptors; vm.max_map_count matters with many partitions; hostname verification is on by default",
+   "evidence": "Java version, Hardware and OS, SSL pages (4.4 docs)"
+  },
+  {
+   "claim": "metric names in the monitoring table exist in the 4.4 monitoring page; MetadataErrorCount is kafka.controller:type=KafkaController",
+   "evidence": "Monitoring 4.4 page"
+  },
+  {
+   "claim": "Debezium outbox router: columns id, aggregatetype, aggregateid, type, payload; topic outbox.event.<aggregatetype>; DELETE operations on the outbox table are filtered out",
+   "evidence": "Debezium 3.8 outbox event router page"
+  }
+ ]
+}

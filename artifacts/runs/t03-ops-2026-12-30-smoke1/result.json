@@ -1,0 +1,620 @@
+{
+ "environment": {
+  "date": "2026-12-30T07:16:17+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "host_cpus": 20,
+  "broker_env": {
+   "KAFKA_NODE_ID": "1",
+   "KAFKA_PROCESS_ROLES": "broker,controller",
+   "KAFKA_LISTENERS": "PLAINTEXT://:9092,SASL_PLAINTEXT://:9094,CONTROLLER://:9093",
+   "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://k1:9092,SASL_PLAINTEXT://k1:9094",
+   "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,SASL_PLAINTEXT:SASL_PLAINTEXT",
+   "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+   "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+   "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093",
+   "KAFKA_LOG_DIRS": "/tmp/kraft-combined-logs",
+   "KAFKA_SASL_ENABLED_MECHANISMS": "SCRAM-SHA-512",
+   "KAFKA_LISTENER_NAME_SASL__PLAINTEXT_SCRAM___SHA___512_SASL_JAAS_CONFIG": "org.apache.kafka.common.security.scram.ScramLoginModule required;",
+   "KAFKA_AUTHORIZER_CLASS_NAME": "org.apache.kafka.metadata.authorizer.StandardAuthorizer",
+   "KAFKA_SUPER_USERS": "User:ANONYMOUS",
+   "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR": "1",
+   "KAFKA_HEAP_OPTS": "-Xms1g -Xmx1g",
+   "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false",
+   "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0",
+   "KAFKA_LOG_CLEANER_THREADS": "4"
+  },
+  "experiments": [
+   "K38",
+   "K39",
+   "K40",
+   "K41"
+  ]
+ },
+ "steps": [
+  {
+   "command": "docker network create sk-kops-net-d8377564",
+   "exit": 0,
+   "seconds": 0.38,
+   "out": "b97a3917d66ee59970e8f6ab756a190d83fb48abaccc092184cd8b58d743c66c\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kops-k1-d8377564 --network sk-kops-net-d8377564 --network-alias k1 --cpus=2 --memory=2g -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_LISTENERS=PLAINTEXT://:9092,SASL_PLAINTEXT://:9094,CONTROLLER://:9093 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://k1:9092,SASL_PLAINTEXT://k1:9094 -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLA",
+   "exit": 0,
+   "seconds": 0.48,
+   "out": "a8c57835c20fab48c0fced343f00ce6bd7f8bd6cc17f934b3695348cecdc9c6d\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kops-tools-d8377564 --network sk-kops-net-d8377564 --cpus=1 --memory=1g -e KAFKA_HEAP_OPTS=-Xmx384m --entrypoint sleep apache/kafka:4.4.0 infinity",
+   "exit": 0,
+   "seconds": 0.49,
+   "out": "10c3771e1264c7f798f8eb7d866922665dcc3a3b01052af00479ab5199b28464\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kops-client-d8377564 --network sk-kops-net-d8377564 --cpus=2 --memory=3g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/kafka/labs/kafkaapp:/src:ro --entrypoint sleep maven:3.9-eclipse-temurin-21 infinity",
+   "exit": 0,
+   "seconds": 0.5,
+   "out": "5733367c54678eb7aadae595a9f85397bf5d50e968073f0ad2ef9831fc75f625\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.93,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.7,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.71,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.58,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.65,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.65,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.68,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.54,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.55,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.72,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.44,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.63,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.63,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.62,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --version",
+   "exit": 0,
+   "seconds": 1.58,
+   "out": "4.4.0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=cp.txt >/tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 3; }; java -version 2>&1 | head -1",
+   "exit": 0,
+   "seconds": 5.57,
+   "out": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type users --entity-name alice --add-config 'SCRAM-SHA-512=[iterations=8192,password=<pw>]'",
+   "exit": 1,
+   "seconds": 6.96,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type users --entity-name bob --add-config 'SCRAM-SHA-512=[iterations=8192,password=<pw>]'",
+   "exit": 1,
+   "seconds": 6.71,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type users --entity-name carol --add-config 'SCRAM-SHA-512=[iterations=8192,password=<pw>]'",
+   "exit": 1,
+   "seconds": 6.67,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic orders --partitions 1 --replication-factor 1",
+   "exit": 1,
+   "seconds": 6.51,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic logs-app --partitions 1 --replication-factor 1",
+   "exit": 1,
+   "seconds": 6.61,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic logs-db --partitions 1 --replication-factor 1",
+   "exit": 1,
+   "seconds": 6.81,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice not-the-password produce orders ",
+   "exit": 0,
+   "seconds": 8.44,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice <pw> produce orders ",
+   "exit": 0,
+   "seconds": 8.33,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --add --allow-principal User:alice --operation Write --topic orders",
+   "exit": 1,
+   "seconds": 6.97,
+   "out": "Error while executing ACL command: Failed to create new KafkaAdminClient\norg.apache.kafka.common.KafkaException: Failed to create new KafkaAdminClient\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:637)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:563)\n\tat org.apache.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.AclCommand.main(AclCommand.java:76)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 3 more\n\n",
+   "err": "[2026-12-30 07:19:34,477] WARN Couldn't resolve server k1:9092 from bootstrap.servers as DNS resolution failed for k1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice <pw> produce orders ",
+   "exit": 0,
+   "seconds": 8.54,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice <pw> idem orders ",
+   "exit": 0,
+   "seconds": 8.32,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice <pw> txn orders tx-alice",
+   "exit": 0,
+   "seconds": 8.41,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --add --allow-principal User:alice --operation Write --transactional-id tx-alice",
+   "exit": 1,
+   "seconds": 6.65,
+   "out": "Error while executing ACL command: Failed to create new KafkaAdminClient\norg.apache.kafka.common.KafkaException: Failed to create new KafkaAdminClient\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:637)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:563)\n\tat org.apache.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.AclCommand.main(AclCommand.java:76)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 3 more\n\n",
+   "err": "[2026-12-30 07:20:06,398] WARN Couldn't resolve server k1:9092 from bootstrap.servers as DNS resolution failed for k1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice <pw> txn orders tx-alice",
+   "exit": 0,
+   "seconds": 8.47,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --add --allow-principal User:bob --operation Read --topic orders",
+   "exit": 1,
+   "seconds": 6.53,
+   "out": "Error while executing ACL command: Failed to create new KafkaAdminClient\norg.apache.kafka.common.KafkaException: Failed to create new KafkaAdminClient\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:637)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:563)\n\tat org.apache.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.AclCommand.main(AclCommand.java:76)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 3 more\n\n",
+   "err": "[2026-12-30 07:20:21,484] WARN Couldn't resolve server k1:9092 from bootstrap.servers as DNS resolution failed for k1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 bob <pw> consume orders billing",
+   "exit": 0,
+   "seconds": 8.54,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --add --allow-principal User:bob --operation Read --group billing",
+   "exit": 1,
+   "seconds": 6.98,
+   "out": "Error while executing ACL command: Failed to create new KafkaAdminClient\norg.apache.kafka.common.KafkaException: Failed to create new KafkaAdminClient\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:637)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:563)\n\tat org.apache.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.AclCommand.main(AclCommand.java:76)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 3 more\n\n",
+   "err": "[2026-12-30 07:20:36,969] WARN Couldn't resolve server k1:9092 from bootstrap.servers as DNS resolution failed for k1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 bob <pw> consume orders billing",
+   "exit": 0,
+   "seconds": 8.53,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 bob <pw> produce orders ",
+   "exit": 0,
+   "seconds": 8.28,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --add --allow-principal User:carol --operation Write --topic logs- --resource-pattern-type prefixed",
+   "exit": 1,
+   "seconds": 6.59,
+   "out": "Error while executing ACL command: Failed to create new KafkaAdminClient\norg.apache.kafka.common.KafkaException: Failed to create new KafkaAdminClient\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:637)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:563)\n\tat org.apache.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.AclCommand.main(AclCommand.java:76)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 3 more\n\n",
+   "err": "[2026-12-30 07:21:00,411] WARN Couldn't resolve server k1:9092 from bootstrap.servers as DNS resolution failed for k1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 carol <pw> produce logs-app ",
+   "exit": 0,
+   "seconds": 8.43,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 carol <pw> produce logs-db ",
+   "exit": 0,
+   "seconds": 8.52,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 carol <pw> produce orders ",
+   "exit": 0,
+   "seconds": 8.27,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --list",
+   "exit": 1,
+   "seconds": 6.6,
+   "out": "Error while executing ACL command: Failed to create new KafkaAdminClient\norg.apache.kafka.common.KafkaException: Failed to create new KafkaAdminClient\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:637)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:563)\n\tat org.apache.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.AclCommand.main(AclCommand.java:76)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 3 more\n\n",
+   "err": "[2026-12-30 07:21:32,231] WARN Couldn't resolve server k1:9092 from bootstrap.servers as DNS resolution failed for k1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 1,
+   "seconds": 6.77,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type brokers --entity-default --add-config log.cleaner.threads=2",
+   "exit": 1,
+   "seconds": 6.79,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 1,
+   "seconds": 6.54,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type brokers --entity-name 1 --add-config log.cleaner.threads=3",
+   "exit": 1,
+   "seconds": 6.82,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 1,
+   "seconds": 6.76,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type brokers --entity-name 1 --delete-config log.cleaner.threads",
+   "exit": 1,
+   "seconds": 6.83,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 1,
+   "seconds": 6.84,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type brokers --entity-name 1 --add-config auto.create.topics.enable=true",
+   "exit": 1,
+   "seconds": 6.51,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 1,
+   "seconds": 6.73,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 1,
+   "seconds": 6.76,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k40 --partitions 1 --replication-factor 1",
+   "exit": 1,
+   "seconds": 6.53,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab size k1:9092 k40 1500000 1048576",
+   "exit": 0,
+   "seconds": 8.36,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab size k1:9092 k40 1500000 5242880",
+   "exit": 0,
+   "seconds": 8.55,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type topics --entity-name k40 --add-config max.message.bytes=5242880",
+   "exit": 1,
+   "seconds": 7.47,
+   "out": "",
+   "err": "e.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:216)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 4 more\n"
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab size k1:9092 k40 1500000 5242880",
+   "exit": 0,
+   "seconds": 8.42,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab fetch k1:9092 k40 1048576",
+   "exit": 0,
+   "seconds": 8.44,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab fetch k1:9092 k40 1024",
+   "exit": 0,
+   "seconds": 8.48,
+   "out": "result=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k41 --partitions 12 --replication-factor 1",
+   "exit": 1,
+   "seconds": 6.67,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab skew k1:9092 k41 120000 50",
+   "exit": 2,
+   "seconds": 8.33,
+   "out": "main_error=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab drain k1:9092 k41 g41 3 200",
+   "exit": 2,
+   "seconds": 8.47,
+   "out": "main_error=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-d8377564 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k41u --partitions 12 --replication-factor 1",
+   "exit": 1,
+   "seconds": 6.61,
+   "out": "",
+   "err": "che.kafka.tools.TopicCommand.execute(TopicCommand.java:101)\n\tat org.apache.kafka.tools.TopicCommand.mainNoExit(TopicCommand.java:90)\n\tat org.apache.kafka.tools.TopicCommand.main(TopicCommand.java:85)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 6 more\n\n"
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab skew k1:9092 k41u 120000 0",
+   "exit": 2,
+   "seconds": 8.34,
+   "out": "main_error=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-d8377564 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab drain k1:9092 k41u g41u 3 200",
+   "exit": 2,
+   "seconds": 8.34,
+   "out": "main_error=ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n",
+   "err": ""
+  }
+ ],
+ "experiments": {
+  "K38": {
+   "add_user_alice": 1,
+   "add_user_bob": 1,
+   "add_user_carol": 1,
+   "wrong_password": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "no_acl_produce": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "acl_write_orders": 1,
+   "write_acl_produce": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "write_acl_idempotent_produce": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "write_acl_transactional_produce": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "acl_write_txid": 1,
+   "txid_acl_transactional_produce": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "acl_read_orders_bob": 1,
+   "read_topic_only_consume": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "acl_read_group_bob": 1,
+   "read_topic_and_group_consume": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "bob_produce_with_read_only": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "acl_prefix_carol": 1,
+   "prefix_logs_app": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "prefix_logs_db": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "prefix_orders": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers",
+   "acl_list": "Error while executing ACL command: Failed to create new KafkaAdminClient\norg.apache.kafka.common.KafkaException: Failed to create new KafkaAdminClient\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:637)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:563)\n\tat org.apache.kafka.clients.admin.Admin.create(Admin.java:136)\n\tat org.apache.kafka.tools.AclCommand.main(AclCommand.java:76)\nCaused by: org.apache.kafka.common.config.ConfigException: No resolvable bootstrap urls given in bootstrap.servers\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:182)\n\tat org.apache.kafka.clients.ClientUtils.parseAndValidateAddresses(ClientUtils.java:118)\n\tat org.apache.kafka.clients.admin.KafkaAdminClient.createInternal(KafkaAdminClient.java:598)\n\t... 3 more\n\n",
+   "_seconds": 184.7
+  },
+  "K39": {
+   "start": null,
+   "set_default": 1,
+   "after_default": null,
+   "set_broker": 1,
+   "after_broker": null,
+   "delete_broker": 1,
+   "after_delete_broker": null,
+   "read_only_alter": {
+    "exit": 1,
+    "message": [
+     "Error while executing config command with args '--bootstrap-server k1:9092 --alter --entity-type brokers --entity-name 1 --add-config auto.create.topics.enable=true'"
+    ]
+   },
+   "read_only_after": null,
+   "defaults_seen": {
+    "message.max.bytes": null,
+    "num.network.threads": null,
+    "num.io.threads": null,
+    "replica.fetch.max.bytes": null,
+    "socket.request.max.bytes": null,
+    "queued.max.requests": null,
+    "log.retention.hours": null,
+    "num.partitions": null
+   },
+   "_seconds": 73.4
+  },
+  "K40": {
+   "a_default_producer": {
+    "result": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers"
+   },
+   "b_producer_5mb_topic_default": {
+    "result": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers"
+   },
+   "topic_alter": 1,
+   "c_producer_5mb_topic_5mb": {
+    "result": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers"
+   },
+   "d_consumer_default_fetch": {
+    "result": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers"
+   },
+   "e_consumer_small_fetch": {
+    "result": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers"
+   },
+   "_seconds": 58.3
+  },
+  "K41": {
+   "skew": {
+    "main_error": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers"
+   },
+   "drain": {
+    "main_error": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers"
+   },
+   "uniform": {
+    "main_error": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers"
+   },
+   "drain_uniform": {
+    "main_error": "ConfigException: No resolvable bootstrap urls given in bootstrap.servers"
+   },
+   "_seconds": 46.8
+  }
+ },
+ "broker_ready_s": null,
+ "broker_version": "4.4.0",
+ "build_exit": 0,
+ "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+ "checks": {
+  "K38 a wrong SCRAM password fails authentication": false,
+  "K38 an authenticated user without ACLs is denied (allow.everyone.if.no.acl.found unset = deny)": false,
+  "K38 Write on the topic is enough for a plain and an idempotent producer": false,
+  "K38 a transactional producer also needs Write on its transactional.id": false,
+  "K38 a consumer group needs Read on the group as well as on the topic": false,
+  "K38 Read does not imply Write": false,
+  "K38 a prefixed ACL covers every topic with the prefix and nothing else": false,
+  "K39 precedence: per-broker dynamic > cluster-wide dynamic default > static": false,
+  "K39 a read-only broker config cannot be changed dynamically": false,
+  "K40 a 1.5 MB record fails in the producer with the default max.request.size": false,
+  "K40 with a larger max.request.size the broker rejects it (topic max.message.bytes default)": false,
+  "K40 raising the topic's max.message.bytes lets it through": false,
+  "K40 a consumer still receives a record larger than max.partition.fetch.bytes": false,
+  "K41 the hot key puts about half the records into one partition": false,
+  "K41 with a hot key the group waits for one consumer; uniform keys drain faster": false
+ }
+}

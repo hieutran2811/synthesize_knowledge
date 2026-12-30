@@ -1,0 +1,587 @@
+{
+ "environment": {
+  "date": "2026-12-30T07:29:22+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "host_cpus": 20,
+  "broker_env": {
+   "KAFKA_NODE_ID": "1",
+   "KAFKA_PROCESS_ROLES": "broker,controller",
+   "KAFKA_LISTENERS": "PLAINTEXT://:9092,SASL_PLAINTEXT://:9094,CONTROLLER://:9093",
+   "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://k1:9092,SASL_PLAINTEXT://k1:9094",
+   "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,SASL_PLAINTEXT:SASL_PLAINTEXT",
+   "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+   "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+   "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093",
+   "KAFKA_LOG_DIRS": "/tmp/kraft-combined-logs",
+   "KAFKA_SASL_ENABLED_MECHANISMS": "SCRAM-SHA-512",
+   "KAFKA_OPTS": "-Dlab.jaas=per-listener",
+   "KAFKA_LISTENER_NAME_SASL__PLAINTEXT_SCRAM___SHA___512_SASL_JAAS_CONFIG": "org.apache.kafka.common.security.scram.ScramLoginModule required;",
+   "KAFKA_AUTHORIZER_CLASS_NAME": "org.apache.kafka.metadata.authorizer.StandardAuthorizer",
+   "KAFKA_SUPER_USERS": "User:ANONYMOUS",
+   "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR": "1",
+   "KAFKA_HEAP_OPTS": "-Xms1g -Xmx1g",
+   "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false",
+   "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0",
+   "KAFKA_LOG_CLEANER_THREADS": "4"
+  },
+  "experiments": [
+   "K38",
+   "K39",
+   "K40",
+   "K41"
+  ]
+ },
+ "steps": [
+  {
+   "command": "docker network create sk-kops-net-c3fe544c",
+   "exit": 0,
+   "seconds": 0.32,
+   "out": "18a2b138e507b75999b4bbc30cde92c27e203273f79a696fc61e85adb3c0ae2d\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kops-k1-c3fe544c --network sk-kops-net-c3fe544c --network-alias k1 --cpus=2 --memory=2g -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_LISTENERS=PLAINTEXT://:9092,SASL_PLAINTEXT://:9094,CONTROLLER://:9093 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://k1:9092,SASL_PLAINTEXT://k1:9094 -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLA",
+   "exit": 0,
+   "seconds": 0.44,
+   "out": "5ac9a031d3cbd21d49aac96a762bedc3b2cbf61fd2ccd0d6bf45b30aa21d606b\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kops-tools-c3fe544c --network sk-kops-net-c3fe544c --cpus=1 --memory=1g -e KAFKA_HEAP_OPTS=-Xmx384m --entrypoint sleep apache/kafka:4.4.0 infinity",
+   "exit": 0,
+   "seconds": 0.44,
+   "out": "8cb8819208a1893b5157f92c024576e46d2e2006b44151a8a0b66ce5a3ba3081\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kops-client-c3fe544c --network sk-kops-net-c3fe544c --cpus=2 --memory=3g -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/kafka/labs/kafkaapp:/src:ro --entrypoint sleep maven:3.9-eclipse-temurin-21 infinity",
+   "exit": 0,
+   "seconds": 0.44,
+   "out": "49aebb7d3220da454b3ce3e8f4f6bb9e09db7257dd768ff605dab05449f6313f\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 0,
+   "seconds": 2.02,
+   "out": "\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-topics.sh --version",
+   "exit": 0,
+   "seconds": 1.48,
+   "out": "4.4.0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=cp.txt >/tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 3; }; java -version 2>&1 | head -1",
+   "exit": 0,
+   "seconds": 2.96,
+   "out": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type users --entity-name alice --add-config 'SCRAM-SHA-512=[iterations=8192,password=<pw>]'",
+   "exit": 0,
+   "seconds": 2.1,
+   "out": "Completed updating config for user alice.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type users --entity-name bob --add-config 'SCRAM-SHA-512=[iterations=8192,password=<pw>]'",
+   "exit": 0,
+   "seconds": 2.24,
+   "out": "Completed updating config for user bob.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type users --entity-name carol --add-config 'SCRAM-SHA-512=[iterations=8192,password=<pw>]'",
+   "exit": 0,
+   "seconds": 2.18,
+   "out": "Completed updating config for user carol.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic orders --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.94,
+   "out": "Created topic orders.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic logs-app --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.91,
+   "out": "Created topic logs-app.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic logs-db --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 2.0,
+   "out": "Created topic logs-db.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice not-the-password produce orders ",
+   "exit": 0,
+   "seconds": 1.01,
+   "out": "result=SaslAuthenticationException: Authentication failed during authentication due to invalid credentials with SASL mechanism SCRAM-SHA-512\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice <pw> produce orders ",
+   "exit": 0,
+   "seconds": 0.7,
+   "out": "result=TopicAuthorizationException: Not authorized to access topics: [orders]\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --add --allow-principal User:alice --operation Write --topic orders",
+   "exit": 0,
+   "seconds": 2.0,
+   "out": "Adding ACLs for resource `ResourcePattern(resourceType=TOPIC, name=orders, patternType=LITERAL)`: \n \t(principal=User:alice, host=*, operation=WRITE, permissionType=ALLOW)\n\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice <pw> produce orders ",
+   "exit": 0,
+   "seconds": 0.7,
+   "out": "result=ok\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice <pw> idem orders ",
+   "exit": 0,
+   "seconds": 0.79,
+   "out": "result=ok\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice <pw> txn orders tx-alice",
+   "exit": 0,
+   "seconds": 0.65,
+   "out": "result=TransactionalIdAuthorizationException: Transactional Id authorization failed.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --add --allow-principal User:alice --operation Write --transactional-id tx-alice",
+   "exit": 0,
+   "seconds": 1.98,
+   "out": "Adding ACLs for resource `ResourcePattern(resourceType=TRANSACTIONAL_ID, name=tx-alice, patternType=LITERAL)`: \n \t(principal=User:alice, host=*, operation=WRITE, permissionType=ALLOW)\n\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 alice <pw> txn orders tx-alice",
+   "exit": 0,
+   "seconds": 1.08,
+   "out": "result=ok\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --add --allow-principal User:bob --operation Read --topic orders",
+   "exit": 0,
+   "seconds": 2.02,
+   "out": "Adding ACLs for resource `ResourcePattern(resourceType=TOPIC, name=orders, patternType=LITERAL)`: \n \t(principal=User:bob, host=*, operation=READ, permissionType=ALLOW)\n\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 bob <pw> consume orders billing",
+   "exit": 0,
+   "seconds": 0.66,
+   "out": "result=GroupAuthorizationException: Not authorized to access group: billing\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --add --allow-principal User:bob --operation Read --group billing",
+   "exit": 0,
+   "seconds": 2.0,
+   "out": "Adding ACLs for resource `ResourcePattern(resourceType=GROUP, name=billing, patternType=LITERAL)`: \n \t(principal=User:bob, host=*, operation=READ, permissionType=ALLOW)\n\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 bob <pw> consume orders billing",
+   "exit": 0,
+   "seconds": 1.71,
+   "out": "records=3\nresult=ok\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 bob <pw> produce orders ",
+   "exit": 0,
+   "seconds": 0.71,
+   "out": "result=TopicAuthorizationException: Not authorized to access topics: [orders]\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --add --allow-principal User:carol --operation Write --topic logs- --resource-pattern-type prefixed",
+   "exit": 0,
+   "seconds": 2.02,
+   "out": "Adding ACLs for resource `ResourcePattern(resourceType=TOPIC, name=logs-, patternType=PREFIXED)`: \n \t(principal=User:carol, host=*, operation=WRITE, permissionType=ALLOW)\n\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 carol <pw> produce logs-app ",
+   "exit": 0,
+   "seconds": 0.73,
+   "out": "result=ok\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 carol <pw> produce logs-db ",
+   "exit": 0,
+   "seconds": 0.73,
+   "out": "result=ok\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab probe k1:9094 carol <pw> produce orders ",
+   "exit": 0,
+   "seconds": 0.69,
+   "out": "result=TopicAuthorizationException: Not authorized to access topics: [orders]\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-acls.sh --bootstrap-server k1:9092 --list",
+   "exit": 0,
+   "seconds": 1.99,
+   "out": "Current ACLs for resource `ResourcePattern(resourceType=TOPIC, name=logs-, patternType=PREFIXED)`:\n\t(principal=User:carol, host=*, operation=WRITE, permissionType=ALLOW)\n\nCurrent ACLs for resource `ResourcePattern(resourceType=TOPIC, name=orders, patternType=LITERAL)`:\n\t(principal=User:alice, host=*, operation=WRITE, permissionType=ALLOW)\n\t(principal=User:bob, host=*, operation=READ, permissionType=ALLOW)\n\nCurrent ACLs for resource `ResourcePattern(resourceType=TRANSACTIONAL_ID, name=tx-alice, patternType=LITERAL)`:\n\t(principal=User:alice, host=*, operation=WRITE, permissionType=ALLOW)\n\nCurrent ACLs for resource `ResourcePattern(resourceType=GROUP, name=billing, patternType=LITERAL)`:\n\t(principal=User:bob, host=*, operation=READ, permissionType=ALLOW)\n\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 0,
+   "seconds": 2.04,
+   "out": "onyms={DEFAULT_CONFIG:transaction.max.timeout.ms=900000}\n  transaction.partition.verification.enable=true sensitive=false synonyms={DEFAULT_CONFIG:transaction.partition.verification.enable=true}\n  transaction.remove.expired.transaction.cleanup.interval.ms=3600000 sensitive=false synonyms={DEFAULT_CONFIG:transaction.remove.expired.transaction.cleanup.interval.ms=3600000}\n  transaction.state.log.load.buffer.size=5242880 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.load.buffer.size=5242880}\n  transaction.state.log.min.isr=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.min.isr=1, DEFAULT_CONFIG:transaction.state.log.min.isr=2}\n  transaction.state.log.num.partitions=50 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.num.partitions=50}\n  transaction.state.log.replication.factor=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.replication.factor=1, DEFAULT_CONFIG:transaction.state.log.replication.factor=3}\n  transaction.state.log.segment.bytes=104857600 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.segment.bytes=104857600}\n  transaction.two.phase.commit.enable=false sensitive=false synonyms={DEFAULT_CONFIG:transaction.two.phase.commit.enable=false}\n  transactional.id.expiration.ms=604800000 sensitive=false synonyms={DEFAULT_CONFIG:transactional.id.expiration.ms=604800000}\n  unclean.leader.election.enable=false sensitive=false synonyms={DEFAULT_CONFIG:unclean.leader.election.enable=false}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type brokers --entity-default --add-config log.cleaner.threads=2",
+   "exit": 0,
+   "seconds": 2.02,
+   "out": "Completed updating default config for brokers in the cluster.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 0,
+   "seconds": 2.06,
+   "out": "onyms={DEFAULT_CONFIG:transaction.max.timeout.ms=900000}\n  transaction.partition.verification.enable=true sensitive=false synonyms={DEFAULT_CONFIG:transaction.partition.verification.enable=true}\n  transaction.remove.expired.transaction.cleanup.interval.ms=3600000 sensitive=false synonyms={DEFAULT_CONFIG:transaction.remove.expired.transaction.cleanup.interval.ms=3600000}\n  transaction.state.log.load.buffer.size=5242880 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.load.buffer.size=5242880}\n  transaction.state.log.min.isr=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.min.isr=1, DEFAULT_CONFIG:transaction.state.log.min.isr=2}\n  transaction.state.log.num.partitions=50 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.num.partitions=50}\n  transaction.state.log.replication.factor=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.replication.factor=1, DEFAULT_CONFIG:transaction.state.log.replication.factor=3}\n  transaction.state.log.segment.bytes=104857600 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.segment.bytes=104857600}\n  transaction.two.phase.commit.enable=false sensitive=false synonyms={DEFAULT_CONFIG:transaction.two.phase.commit.enable=false}\n  transactional.id.expiration.ms=604800000 sensitive=false synonyms={DEFAULT_CONFIG:transactional.id.expiration.ms=604800000}\n  unclean.leader.election.enable=false sensitive=false synonyms={DEFAULT_CONFIG:unclean.leader.election.enable=false}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type brokers --entity-name 1 --add-config log.cleaner.threads=3",
+   "exit": 0,
+   "seconds": 2.04,
+   "out": "Completed updating config for broker 1.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 0,
+   "seconds": 2.02,
+   "out": "onyms={DEFAULT_CONFIG:transaction.max.timeout.ms=900000}\n  transaction.partition.verification.enable=true sensitive=false synonyms={DEFAULT_CONFIG:transaction.partition.verification.enable=true}\n  transaction.remove.expired.transaction.cleanup.interval.ms=3600000 sensitive=false synonyms={DEFAULT_CONFIG:transaction.remove.expired.transaction.cleanup.interval.ms=3600000}\n  transaction.state.log.load.buffer.size=5242880 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.load.buffer.size=5242880}\n  transaction.state.log.min.isr=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.min.isr=1, DEFAULT_CONFIG:transaction.state.log.min.isr=2}\n  transaction.state.log.num.partitions=50 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.num.partitions=50}\n  transaction.state.log.replication.factor=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.replication.factor=1, DEFAULT_CONFIG:transaction.state.log.replication.factor=3}\n  transaction.state.log.segment.bytes=104857600 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.segment.bytes=104857600}\n  transaction.two.phase.commit.enable=false sensitive=false synonyms={DEFAULT_CONFIG:transaction.two.phase.commit.enable=false}\n  transactional.id.expiration.ms=604800000 sensitive=false synonyms={DEFAULT_CONFIG:transactional.id.expiration.ms=604800000}\n  unclean.leader.election.enable=false sensitive=false synonyms={DEFAULT_CONFIG:unclean.leader.election.enable=false}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type brokers --entity-name 1 --delete-config log.cleaner.threads",
+   "exit": 0,
+   "seconds": 1.95,
+   "out": "Completed updating config for broker 1.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 0,
+   "seconds": 1.97,
+   "out": "onyms={DEFAULT_CONFIG:transaction.max.timeout.ms=900000}\n  transaction.partition.verification.enable=true sensitive=false synonyms={DEFAULT_CONFIG:transaction.partition.verification.enable=true}\n  transaction.remove.expired.transaction.cleanup.interval.ms=3600000 sensitive=false synonyms={DEFAULT_CONFIG:transaction.remove.expired.transaction.cleanup.interval.ms=3600000}\n  transaction.state.log.load.buffer.size=5242880 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.load.buffer.size=5242880}\n  transaction.state.log.min.isr=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.min.isr=1, DEFAULT_CONFIG:transaction.state.log.min.isr=2}\n  transaction.state.log.num.partitions=50 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.num.partitions=50}\n  transaction.state.log.replication.factor=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.replication.factor=1, DEFAULT_CONFIG:transaction.state.log.replication.factor=3}\n  transaction.state.log.segment.bytes=104857600 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.segment.bytes=104857600}\n  transaction.two.phase.commit.enable=false sensitive=false synonyms={DEFAULT_CONFIG:transaction.two.phase.commit.enable=false}\n  transactional.id.expiration.ms=604800000 sensitive=false synonyms={DEFAULT_CONFIG:transactional.id.expiration.ms=604800000}\n  unclean.leader.election.enable=false sensitive=false synonyms={DEFAULT_CONFIG:unclean.leader.election.enable=false}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type brokers --entity-name 1 --add-config auto.create.topics.enable=true",
+   "exit": 1,
+   "seconds": 1.99,
+   "out": "",
+   "err": "ava.base/java.util.concurrent.CompletableFuture.get(Unknown Source)\n\tat org.apache.kafka.common.internals.KafkaFutureImpl.get(KafkaFutureImpl.java:173)\n\tat org.apache.kafka.tools.ConfigCommand.alterResourceConfig(ConfigCommand.java:611)\n\tat org.apache.kafka.tools.ConfigCommand.alterConfig(ConfigCommand.java:259)\n\tat org.apache.kafka.tools.ConfigCommand.processCommand(ConfigCommand.java:218)\n\tat org.apache.kafka.tools.ConfigCommand.main(ConfigCommand.java:140)\nCaused by: org.apache.kafka.common.errors.InvalidRequestException: Cannot update these configs dynamically: [auto.create.topics.enable]\n"
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 0,
+   "seconds": 1.99,
+   "out": "onyms={DEFAULT_CONFIG:transaction.max.timeout.ms=900000}\n  transaction.partition.verification.enable=true sensitive=false synonyms={DEFAULT_CONFIG:transaction.partition.verification.enable=true}\n  transaction.remove.expired.transaction.cleanup.interval.ms=3600000 sensitive=false synonyms={DEFAULT_CONFIG:transaction.remove.expired.transaction.cleanup.interval.ms=3600000}\n  transaction.state.log.load.buffer.size=5242880 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.load.buffer.size=5242880}\n  transaction.state.log.min.isr=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.min.isr=1, DEFAULT_CONFIG:transaction.state.log.min.isr=2}\n  transaction.state.log.num.partitions=50 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.num.partitions=50}\n  transaction.state.log.replication.factor=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.replication.factor=1, DEFAULT_CONFIG:transaction.state.log.replication.factor=3}\n  transaction.state.log.segment.bytes=104857600 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.segment.bytes=104857600}\n  transaction.two.phase.commit.enable=false sensitive=false synonyms={DEFAULT_CONFIG:transaction.two.phase.commit.enable=false}\n  transactional.id.expiration.ms=604800000 sensitive=false synonyms={DEFAULT_CONFIG:transactional.id.expiration.ms=604800000}\n  unclean.leader.election.enable=false sensitive=false synonyms={DEFAULT_CONFIG:unclean.leader.election.enable=false}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --describe --entity-type brokers --entity-name 1 --all",
+   "exit": 0,
+   "seconds": 2.02,
+   "out": "onyms={DEFAULT_CONFIG:transaction.max.timeout.ms=900000}\n  transaction.partition.verification.enable=true sensitive=false synonyms={DEFAULT_CONFIG:transaction.partition.verification.enable=true}\n  transaction.remove.expired.transaction.cleanup.interval.ms=3600000 sensitive=false synonyms={DEFAULT_CONFIG:transaction.remove.expired.transaction.cleanup.interval.ms=3600000}\n  transaction.state.log.load.buffer.size=5242880 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.load.buffer.size=5242880}\n  transaction.state.log.min.isr=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.min.isr=1, DEFAULT_CONFIG:transaction.state.log.min.isr=2}\n  transaction.state.log.num.partitions=50 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.num.partitions=50}\n  transaction.state.log.replication.factor=1 sensitive=false synonyms={STATIC_BROKER_CONFIG:transaction.state.log.replication.factor=1, DEFAULT_CONFIG:transaction.state.log.replication.factor=3}\n  transaction.state.log.segment.bytes=104857600 sensitive=false synonyms={DEFAULT_CONFIG:transaction.state.log.segment.bytes=104857600}\n  transaction.two.phase.commit.enable=false sensitive=false synonyms={DEFAULT_CONFIG:transaction.two.phase.commit.enable=false}\n  transactional.id.expiration.ms=604800000 sensitive=false synonyms={DEFAULT_CONFIG:transactional.id.expiration.ms=604800000}\n  unclean.leader.election.enable=false sensitive=false synonyms={DEFAULT_CONFIG:unclean.leader.election.enable=false}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k40 --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.97,
+   "out": "Created topic k40.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab size k1:9092 k40 1500000 1048576",
+   "exit": 0,
+   "seconds": 0.6,
+   "out": "result=RecordTooLargeException: The message is 1500088 bytes when serialized which is larger than 1048576, which is the value of the max.request.size configuration.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab size k1:9092 k40 1500000 5242880",
+   "exit": 0,
+   "seconds": 0.58,
+   "out": "result=RecordTooLargeException: The request included a message larger than the max message size the server will accept.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server k1:9092 --alter --entity-type topics --entity-name k40 --add-config max.message.bytes=5242880",
+   "exit": 0,
+   "seconds": 1.97,
+   "out": "Completed updating config for topic k40.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab size k1:9092 k40 1500000 5242880",
+   "exit": 0,
+   "seconds": 0.62,
+   "out": "result=ok\noffset=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab fetch k1:9092 k40 1048576",
+   "exit": 0,
+   "seconds": 1.14,
+   "out": "records=1\nlargest_bytes=1500000\nresult=ok\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab fetch k1:9092 k40 1024",
+   "exit": 0,
+   "seconds": 1.15,
+   "out": "records=1\nlargest_bytes=1500000\nresult=ok\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k41 --partitions 12 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.91,
+   "out": "Created topic k41.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab skew k1:9092 k41 120000 50",
+   "exit": 0,
+   "seconds": 0.87,
+   "out": "per_partition={0=4991, 1=4958, 2=5083, 3=4844, 4=4952, 5=4830, 6=65257, 7=4845, 8=4961, 9=4947, 10=5216, 11=5116}\nhot_partition=6\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab drain k1:9092 k41 g41 3 200",
+   "exit": 0,
+   "seconds": 19.59,
+   "out": "c0=partitions=[0, 1, 2, 3] records=19876 last_record_ms=6775\nc1=partitions=[4, 5, 6, 7] records=79885 last_record_ms=19000\nc2=partitions=[8, 9, 10, 11] records=20240 last_record_ms=6913\ntotal=120001\nend_offsets_sum=120001\nwall_ms=19488\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-tools-c3fe544c sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k41u --partitions 12 --replication-factor 1",
+   "exit": 0,
+   "seconds": 2.04,
+   "out": "Created topic k41u.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab skew k1:9092 k41u 120000 0",
+   "exit": 0,
+   "seconds": 0.9,
+   "out": "per_partition={0=9813, 1=9961, 2=10219, 3=9864, 4=9980, 5=9883, 6=9964, 7=9924, 8=10131, 9=9957, 10=10177, 11=10127}\nhot_partition=6\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kops-client-c3fe544c sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=off -cp target/classes:$(cat cp.txt) lab.OpsLab drain k1:9092 k41u g41u 3 200",
+   "exit": 0,
+   "seconds": 14.2,
+   "out": "c0=partitions=[8, 9, 10, 11] records=40392 last_record_ms=13889\nc1=partitions=[0, 1, 2, 3] records=39857 last_record_ms=13688\nc2=partitions=[4, 5, 6, 7] records=39752 last_record_ms=13565\ntotal=120001\nend_offsets_sum=120001\nwall_ms=14355\n",
+   "err": ""
+  }
+ ],
+ "experiments": {
+  "K38": {
+   "add_user_alice": 0,
+   "add_user_bob": 0,
+   "add_user_carol": 0,
+   "wrong_password": "SaslAuthenticationException: Authentication failed during authentication due to invalid credentials with SASL mechanism SCRAM-SHA-512",
+   "no_acl_produce": "TopicAuthorizationException: Not authorized to access topics: [orders]",
+   "acl_write_orders": 0,
+   "write_acl_produce": "ok",
+   "write_acl_idempotent_produce": "ok",
+   "write_acl_transactional_produce": "TransactionalIdAuthorizationException: Transactional Id authorization failed.",
+   "acl_write_txid": 0,
+   "txid_acl_transactional_produce": "ok",
+   "acl_read_orders_bob": 0,
+   "read_topic_only_consume": "GroupAuthorizationException: Not authorized to access group: billing",
+   "acl_read_group_bob": 0,
+   "read_topic_and_group_consume": "ok",
+   "bob_produce_with_read_only": "TopicAuthorizationException: Not authorized to access topics: [orders]",
+   "acl_prefix_carol": 0,
+   "prefix_logs_app": "ok",
+   "prefix_logs_db": "ok",
+   "prefix_orders": "TopicAuthorizationException: Not authorized to access topics: [orders]",
+   "acl_list": "Current ACLs for resource `ResourcePattern(resourceType=TOPIC, name=logs-, patternType=PREFIXED)`:\n\t(principal=User:carol, host=*, operation=WRITE, permissionType=ALLOW)\n\nCurrent ACLs for resource `ResourcePattern(resourceType=TOPIC, name=orders, patternType=LITERAL)`:\n\t(principal=User:alice, host=*, operation=WRITE, permissionType=ALLOW)\n\t(principal=User:bob, host=*, operation=READ, permissionType=ALLOW)\n\nCurrent ACLs for resource `ResourcePattern(resourceType=TRANSACTIONAL_ID, name=tx-alice, patternType=LITERAL)`:\n\t(principal=User:alice, host=*, operation=WRITE, permissionType=ALLOW)\n\nCurrent ACLs for resource `ResourcePattern(resourceType=GROUP, name=billing, patternType=LITERAL)`:\n\t(principal=User:bob, host=*, operation=READ, permissionType=ALLOW)\n\n",
+   "_seconds": 37.5
+  },
+  "K39": {
+   "start": {
+    "value": "4",
+    "source": "STATIC_BROKER_CONFIG"
+   },
+   "set_default": 0,
+   "after_default": {
+    "value": "2",
+    "source": "DYNAMIC_DEFAULT_BROKER_CONFIG"
+   },
+   "set_broker": 0,
+   "after_broker": {
+    "value": "3",
+    "source": "DYNAMIC_BROKER_CONFIG"
+   },
+   "delete_broker": 0,
+   "after_delete_broker": {
+    "value": "2",
+    "source": "DYNAMIC_DEFAULT_BROKER_CONFIG"
+   },
+   "read_only_alter": {
+    "exit": 1,
+    "message": [
+     "Error while executing config command with args '--bootstrap-server k1:9092 --alter --entity-type brokers --entity-name 1 --add-config auto.create.topics.enable=true'",
+     "java.util.concurrent.ExecutionException: org.apache.kafka.common.errors.InvalidRequestException: Cannot update these configs dynamically: [auto.create.topics.enable]"
+    ]
+   },
+   "read_only_after": {
+    "value": "false",
+    "source": "STATIC_BROKER_CONFIG"
+   },
+   "defaults_seen": {
+    "message.max.bytes": {
+     "value": "1048588",
+     "source": "DEFAULT_CONFIG"
+    },
+    "num.network.threads": {
+     "value": "3",
+     "source": "DEFAULT_CONFIG"
+    },
+    "num.io.threads": {
+     "value": "8",
+     "source": "DEFAULT_CONFIG"
+    },
+    "replica.fetch.max.bytes": {
+     "value": "1048576",
+     "source": "DEFAULT_CONFIG"
+    },
+    "socket.request.max.bytes": {
+     "value": "104857600",
+     "source": "DEFAULT_CONFIG"
+    },
+    "queued.max.requests": {
+     "value": "500",
+     "source": "DEFAULT_CONFIG"
+    },
+    "log.retention.hours": {
+     "value": "168",
+     "source": "DEFAULT_CONFIG"
+    },
+    "num.partitions": {
+     "value": "1",
+     "source": "DEFAULT_CONFIG"
+    }
+   },
+   "_seconds": 26.1
+  },
+  "K40": {
+   "a_default_producer": {
+    "result": "RecordTooLargeException: The message is 1500088 bytes when serialized which is larger than 1048576, which is the value of the max.request.size configuration."
+   },
+   "b_producer_5mb_topic_default": {
+    "result": "RecordTooLargeException: The request included a message larger than the max message size the server will accept."
+   },
+   "topic_alter": 0,
+   "c_producer_5mb_topic_5mb": {
+    "result": "ok",
+    "offset": 0
+   },
+   "d_consumer_default_fetch": {
+    "records": 1,
+    "largest_bytes": 1500000,
+    "result": "ok"
+   },
+   "e_consumer_small_fetch": {
+    "records": 1,
+    "largest_bytes": 1500000,
+    "result": "ok"
+   },
+   "_seconds": 10.0
+  },
+  "K41": {
+   "skew": {
+    "per_partition": "{0=4991, 1=4958, 2=5083, 3=4844, 4=4952, 5=4830, 6=65257, 7=4845, 8=4961, 9=4947, 10=5216, 11=5116}",
+    "hot_partition": 6
+   },
+   "drain": {
+    "c0": "partitions=[0, 1, 2, 3] records=19876 last_record_ms=6775",
+    "c1": "partitions=[4, 5, 6, 7] records=79885 last_record_ms=19000",
+    "c2": "partitions=[8, 9, 10, 11] records=20240 last_record_ms=6913",
+    "total": 120001,
+    "end_offsets_sum": 120001,
+    "wall_ms": 19488
+   },
+   "uniform": {
+    "per_partition": "{0=9813, 1=9961, 2=10219, 3=9864, 4=9980, 5=9883, 6=9964, 7=9924, 8=10131, 9=9957, 10=10177, 11=10127}",
+    "hot_partition": 6
+   },
+   "drain_uniform": {
+    "c0": "partitions=[8, 9, 10, 11] records=40392 last_record_ms=13889",
+    "c1": "partitions=[0, 1, 2, 3] records=39857 last_record_ms=13688",
+    "c2": "partitions=[4, 5, 6, 7] records=39752 last_record_ms=13565",
+    "total": 120001,
+    "end_offsets_sum": 120001,
+    "wall_ms": 14355
+   },
+   "_seconds": 39.5
+  }
+ },
+ "broker_ready_s": 2.0,
+ "broker_version": "4.4.0",
+ "build_exit": 0,
+ "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+ "checks": {
+  "K38 a wrong SCRAM password fails authentication": true,
+  "K38 an authenticated user without ACLs is denied (allow.everyone.if.no.acl.found unset = deny)": true,
+  "K38 Write on the topic is enough for a plain and an idempotent producer": true,
+  "K38 a transactional producer also needs Write on its transactional.id": true,
+  "K38 a consumer group needs Read on the group as well as on the topic": true,
+  "K38 Read does not imply Write": true,
+  "K38 a prefixed ACL covers every topic with the prefix and nothing else": true,
+  "K39 precedence: per-broker dynamic > cluster-wide dynamic default > static": true,
+  "K39 a read-only broker config cannot be changed dynamically": true,
+  "K40 a 1.5 MB record fails in the producer with the default max.request.size": true,
+  "K40 with a larger max.request.size the broker rejects it (topic max.message.bytes default)": true,
+  "K40 raising the topic's max.message.bytes lets it through": true,
+  "K40 a consumer still receives a record larger than max.partition.fetch.bytes": true,
+  "K41 the hot key puts about half the records into one partition": true,
+  "K41 with a hot key the group waits for one consumer; uniform keys drain faster": true
+ }
+}

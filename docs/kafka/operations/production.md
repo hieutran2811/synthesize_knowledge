@@ -1,701 +1,462 @@
 ---
 title: "Kafka Production Operations – Performance, Monitoring & Security – Deep Dive"
 topic: kafka
-level: mixed
-review_status: needs_review
-content_updated: 2026-07-27
+level: beginner-to-internals
+review_status: in_review
+content_updated: 2026-12-30
 last_verified: null
-version_scope: "Apache Kafka 4"
-source_count: 7
+version_scope: "Apache Kafka 4.4.0 (KRaft) on Java 17/21/25; security measured with SASL/SCRAM and the StandardAuthorizer, TLS described; Kafka 3.x differences are marked"
+source_count: 13
 ---
 # Kafka Production Operations – Performance, Monitoring & Security – Deep Dive
 
-> Phương pháp: What – How – Why – Components – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
->
-> Phạm vi phiên bản: Apache Kafka 4.3/KRaft. Tên metric sau khi qua JMX exporter và khả năng dynamic update của từng config phải được kiểm tra trên đúng binary đang chạy.
+**Thuật ngữ:** [glossary](../glossary.md) · **Đọc trước:** [Replication](../internals/replication.md), [Storage](../internals/storage.md), [Cluster operations](cluster_operations.md) · **Học tiếp:** [Event-driven architecture](../patterns/event_driven_architecture.md)
 
----
+**Bài này dành cho ai:** người dựng và trực một cụm Kafka thật: chọn máy, đặt cấu hình, viết cảnh báo, bật bảo mật, và cần biết cấu hình nào thật sự đang có hiệu lực.
 
-## What – Production Operations
+**Học xong bạn làm được:**
 
-**Production operations** *(vận hành hệ thống thực tế)* của Kafka bao gồm: điều chỉnh OS/JVM, cấu hình broker theo mục tiêu throughput *(thông lượng)* và latency *(độ trễ)*, monitoring *(giám sát)* bằng **JMX** *(giao diện metric của JVM)* và **Prometheus** *(hệ thống thu thập metric chuỗi thời gian)*, cảnh báo **consumer lag** *(khoảng cách consumer chưa theo kịp log)*, bảo mật bằng **SASL** *(xác thực)*, **TLS** *(mã hóa đường truyền)*, **ACL** *(phân quyền)* và disaster recovery – DR *(khôi phục sau thảm họa)*.
+1. Đọc giá trị hiệu lực của một cấu hình broker và biết nó đến từ đâu (mặc định, file, động cho cả cụm, động cho một broker).
+2. Viết bộ cảnh báo dựa trên triệu chứng mà người dùng thấy, kèm metric giúp tìm nguyên nhân.
+3. Cấp quyền tối thiểu cho producer, consumer, producer transactional, và đoán trước lỗi khi thiếu quyền.
 
-> 💡 **Giải thích dễ hiểu:**
-> Vận hành Kafka giống quản lý một kho hàng 24/7: không chỉ làm băng chuyền chạy nhanh, mà còn phải biết khi nào hàng ùn, ai được mở cửa kho, một máy hỏng thì hàng đi đâu và mất cả trung tâm thì khôi phục thế nào.
+**Nguồn:** [Monitoring 4.4](https://kafka.apache.org/44/operations/monitoring/), [Hardware and OS 4.4](https://kafka.apache.org/44/operations/hardware-and-os/), [Java version 4.4](https://kafka.apache.org/44/operations/java-version/), [Broker configs 4.4](https://kafka.apache.org/44/configuration/broker-configs/), [SSL 4.4](https://kafka.apache.org/44/security/encryption-and-authentication-using-ssl/), [SASL 4.4](https://kafka.apache.org/44/security/authentication-using-sasl/), [Authorization and ACLs 4.4](https://kafka.apache.org/44/security/authorization-and-acls/), [Geo-replication 4.4](https://kafka.apache.org/44/operations/geo-replication-cross-cluster-data-mirroring/), [KIP-679](https://cwiki.apache.org/confluence/display/KAFKA/KIP-679%3A+Producer+will+enable+the+strongest+delivery+guarantee+by+default), [`StandardAuthorizer.java` @4.4.0](https://github.com/apache/kafka/blob/4.4.0/metadata/src/main/java/org/apache/kafka/metadata/authorizer/StandardAuthorizer.java), [`KafkaApis.scala` @4.4.0](https://github.com/apache/kafka/blob/4.4.0/core/src/main/scala/kafka/server/KafkaApis.scala), lab K38–K41 (`artifacts/runs/t03-ops-2026-12-30-r1`), dẫn chiếu K3, K17, K18, K20–K22 ở các bài trước.
 
-```text
-Operations pillars:
-  Performance:  broker/OS/JVM tuning, producer/consumer config
-  Monitoring:   JMX metrics, Prometheus, Grafana dashboards
-  Security:     Authentication (SASL), Encryption (TLS), Authorization (ACLs)
-  DR:           MirrorMaker2, backup strategies
-```
+<span id="what-production-operations"></span>
 
----
+## 1. Bài toán: chạy 24/7 mà không đoán mò
 
-## How – OS & JVM Tuning
+Một cụm Kafka chạy trên máy thật có bốn việc phải làm đúng:
 
-Các giá trị dưới đây là **điểm bắt đầu để benchmark**, không phải preset dùng chung. Trước khi đổi kernel/JVM, ghi lại baseline về request latency, disk utilization, page cache, GC pause và recovery time; thay từng nhóm cấu hình và chuẩn bị rollback.
+| Việc | Câu hỏi phải trả lời được |
+|---|---|
+| Máy và cấu hình | Máy đủ đĩa, RAM, file descriptor chưa? Cấu hình nào đang có hiệu lực? |
+| Giám sát | Người dùng có đang thấy chậm hay lỗi không? Nếu có thì vì đâu? |
+| Bảo mật | Ai đang kết nối? Họ được làm gì? Dữ liệu trên đường truyền có bị đọc trộm không? |
+| Sự cố | Mất broker, mất ổ, mất cả trung tâm dữ liệu thì làm gì, mất bao lâu, mất bao nhiêu dữ liệu? |
+
+Các thao tác ngày thứ hai (khởi động lại, chuyển partition, quota, rack) nằm ở [Cluster operations](cluster_operations.md). Bài này lo phần nền: máy, cấu hình, giám sát, bảo mật.
+
+<span id="how-os-jvm-tuning"></span>
+
+## 2. Máy chủ: đĩa, page cache, JVM
+
+Kafka ghi log vào **page cache** của hệ điều hành và để hệ điều hành đẩy xuống đĩa; consumer đọc dữ liệu mới thường lấy thẳng từ page cache ([Storage mục 4](../internals/storage.md)). Vì thế RAM của broker chia hai phần:
+
+- **Heap JVM**: nhỏ, vài GB. Tài liệu Kafka 4.4 đưa ví dụ `-Xms6g -Xmx6g` với G1.
+- **Phần còn lại cho page cache**: càng nhiều thì consumer càng ít phải đọc đĩa. Đặt heap 30 GB trên máy 32 GB là tự lấy mất page cache.
 
 ```bash
-# OS settings (/etc/sysctl.conf)
-net.core.wmem_default=131072
-net.core.rmem_default=131072
-net.core.wmem_max=2097152
-net.core.rmem_max=2097152
-net.ipv4.tcp_wmem=4096 65536 2048000
-net.ipv4.tcp_rmem=4096 65536 2048000
-vm.swappiness=1                          # giảm xu hướng swap, không phải tắt swap
-# dirty_ratio/dirty_background_ratio ảnh hưởng writeback.
-# Không sao chép một tỷ lệ cố định nếu chưa đo RAM, tốc độ disk và latency spike.
-
-# Filesystem: XFS recommended (ext4 also fine)
-# Mount options
-/dev/sdb1 /data/kafka xfs defaults,noatime,nodiratime 0 2
-# noatime: no access time updates (avoid extra writes)
-
-# File descriptors (/etc/security/limits.conf)
-kafka soft nofile 128000
-kafka hard nofile 128000
-kafka soft nproc 65536
-kafka hard nproc 65536
-
-# Transparent Huge Pages: chỉ thay đổi khi benchmark chứng minh gây latency spike.
-echo never > /sys/kernel/mm/transparent_hugepage/enabled
-echo never > /sys/kernel/mm/transparent_hugepage/defrag
-```
-
-```properties
-# jvm.options (Kafka broker)
--Xms6g
--Xmx6g                                   # ví dụ; heap thực tế phụ thuộc metadata/request load
--XX:+UseG1GC
--XX:MaxGCPauseMillis=20                  # mục tiêu soft, JVM không bảo đảm pause <= 20ms
--XX:InitiatingHeapOccupancyPercent=35
--XX:+ExplicitGCInvokesConcurrent
-# -XX:G1HeapRegionSize=16m               # chỉ pin sau khi phân tích GC; mặc định JVM tự chọn
--XX:+HeapDumpOnOutOfMemoryError
--XX:HeapDumpPath=/var/lib/kafka/dumps/kafka-heap.hprof  # disk riêng, đủ chỗ và giới hạn quyền
--XX:+ExitOnOutOfMemoryError              # restart on OOM
-
-# GC logging
+# JVM mẫu trong tài liệu Kafka 4.4 (điểm bắt đầu, đo rồi mới chỉnh)
+-Xms6g -Xmx6g -XX:MetaspaceSize=96m -XX:+UseG1GC -XX:MaxGCPauseMillis=20
+-XX:InitiatingHeapOccupancyPercent=35 -XX:G1HeapRegionSize=16M
 -Xlog:gc*:file=/var/log/kafka/gc.log:time,tags:filecount=10,filesize=100m
 ```
 
-> 💡 **Giải thích dễ hiểu:**
-> Kafka tận dụng RAM còn lại làm page cache cho log. Dồn quá nhiều RAM vào heap giống chất kín đồ trong phòng làm việc, khiến kho đệm ngoài cửa không còn chỗ. Heap, page cache và disk phải được đo như một hệ thống; tuning GC chỉ đặt mục tiêu, không phải lời hứa độ trễ.
+Kafka 4.4 hỗ trợ đầy đủ Java 17, 21, 25; tài liệu khuyến nghị chạy LTS mới nhất (Java 25), luôn ở bản vá mới nhất. Image `apache/kafka:4.4.0` dùng Java 25. Client và Kafka Streams vẫn chạy được trên Java 11.
 
----
+Hệ điều hành:
 
-## How – Broker Configuration (Performance)
+| Thiết lập | Vì sao | Giá trị khởi đầu |
+|---|---|---|
+| File descriptor (`nofile`) | Mỗi segment (3 file: `.log`, `.index`, `.timeindex`) và mỗi kết nối là một descriptor | Tài liệu khuyến nghị ít nhất 100 000 |
+| `vm.max_map_count` | Index được `mmap`; nhiều partition là nhiều vùng map | Theo dõi khi số partition mỗi broker lớn |
+| Hệ thống file | XFS hoặc ext4, mount `noatime` | Tránh ghi thêm khi chỉ đọc |
+| Swap | JVM bị swap là pause dài | `vm.swappiness` thấp |
+| Đĩa | Kafka ghi tuần tự, đọc chủ yếu từ cache | Nhiều `log.dirs` trên nhiều ổ, hoặc RAID 10 |
 
-Broker config phải xuất phát từ SLO *(service-level objective – mục tiêu độ trễ/khả dụng)* và workload. Các số dưới đây là ví dụ để load test; một cluster có record 1 KB và một cluster có record 8 MB không thể dùng chung cấu hình.
+Ước lượng file descriptor: (số partition × kích thước partition / kích thước segment × 3) cộng số kết nối. 2 000 partition, mỗi partition 50 segment, cộng 10 000 kết nối là khoảng 310 000.
 
-```properties
-# server.properties – performance tuning
+<span id="how-broker-configuration-performance"></span>
 
-# --- Network ---
-num.network.threads=8              # ví dụ; tune theo CPU + network request queue/idle
-num.io.threads=16                  # ví dụ; tune theo disk latency + request handler saturation
-socket.send.buffer.bytes=102400
-socket.receive.buffer.bytes=102400
-socket.request.max.bytes=104857600  # 100MB
+## 3. Cấu hình broker và chuỗi giới hạn kích thước
 
-# --- Log storage ---
-log.dirs=/data/kafka1,/data/kafka2   # chỉ tăng I/O khi nằm trên disk/device phù hợp
-num.recovery.threads.per.data.dir=2
+### 3.1 Giá trị mặc định đáng biết (đọc trực tiếp từ broker 4.4)
 
-# --- Replication ---
-default.replication.factor=3
-min.insync.replicas=2
-unclean.leader.election.enable=false
-controlled.shutdown.enable=true
-auto.leader.rebalance.enable=true
-leader.imbalance.check.interval.seconds=300
-leader.imbalance.per.broker.percentage=10
+Lab K39 đọc `kafka-configs --describe --all` của một broker 4.4 chưa chỉnh gì:
 
-# --- Topic defaults ---
-num.partitions=6                   # chỉ là default; partition thật phải theo capacity/parallelism
-auto.create.topics.enable=false    # disable auto-creation (explicit control)
-delete.topic.enable=true
+| Cấu hình | Mặc định | Ý nghĩa |
+|---|---|---|
+| `num.network.threads` | 3 | Thread đọc/ghi socket |
+| `num.io.threads` | 8 | Thread xử lý request (ghi log, đọc log) |
+| `queued.max.requests` | 500 | Hàng đợi request giữa hai nhóm thread trên |
+| `socket.request.max.bytes` | 104 857 600 | Request lớn nhất broker nhận |
+| `message.max.bytes` | 1 048 588 | Batch lớn nhất (1 MiB + 12 byte phần đầu log) |
+| `replica.fetch.max.bytes` | 1 048 576 | Follower kéo mỗi lần (không chặn batch lớn hơn) |
+| `log.retention.hours` | 168 | 7 ngày |
+| `num.partitions` | 1 | Số partition khi topic được tạo tự động |
 
-# --- Retention ---
-log.retention.hours=168            # 7 days
-log.segment.bytes=1073741824       # 1GB segments
-log.retention.check.interval.ms=300000
+Ngoài ra nên đặt rõ (không phải mặc định): `auto.create.topics.enable=false` (topic do người tạo, có RF và cấu hình đúng), `default.replication.factor=3`, `min.insync.replicas=2` ([Replication mục 5](../internals/replication.md)).
 
-# --- Throughput optimization ---
-# Thường giữ mặc định flush để Kafka dựa vào OS page cache + replication.
-# Nếu buộc cấu hình, giá trị phải là số hợp lệ và cần benchmark fsync/latency.
-replica.fetch.max.bytes=10485760   # phải đủ cho record batch lớn nhất
-message.max.bytes=10485760         # đồng bộ thêm topic max.message.bytes và client limits
+`num.io.threads` và `num.network.threads` là thứ cần tăng khi metric `RequestHandlerAvgIdlePercent` và `NetworkProcessorAvgIdlePercent` thấp kéo dài (mục 5.1). Tăng khi chưa thấy bão hòa thì không được gì.
 
-# --- Request handling ---
-queued.max.requests=500
-max.connections.per.ip=1000
+### 3.2 Một record lớn phải qua bốn cửa
 
-# --- Compression ---
-compression.type=producer          # keep producer compression (don't recompress)
+Một record đi qua producer, broker (topic), follower, consumer; mỗi chỗ có giới hạn riêng. Lab K40 gửi một record 1 500 000 byte (dữ liệu ngẫu nhiên, không nén được):
 
-# --- KRaft controller ---
-controller.quorum.election.timeout.ms=1000
-controller.quorum.election.backoff.max.ms=1000
-controller.quorum.fetch.timeout.ms=2000
-```
+| Thử | Kết quả |
+|---|---|
+| Producer mặc định (`max.request.size` 1 MiB) | `RecordTooLargeException: The message is 1500088 bytes when serialized which is larger than 1048576, which is the value of the max.request.size configuration.` (chặn **ở producer**, không gửi đi) |
+| `max.request.size` 5 MiB, topic mặc định | `RecordTooLargeException: The request included a message larger than the max message size the server will accept.` (chặn **ở broker**) |
+| Topic `max.message.bytes=5242880` | Ghi thành công |
+| Consumer mặc định (`max.partition.fetch.bytes` 1 MiB) | Nhận được record 1 500 000 byte |
+| Consumer với `max.partition.fetch.bytes=1024` | Vẫn nhận được |
 
-`replica.fetch.max.bytes` phải đủ lớn để follower sao chép record batch được broker chấp nhận. Producer `max.request.size`, consumer `max.partition.fetch.bytes`/`fetch.max.bytes` và topic `max.message.bytes` cũng cần tương thích. Ba timeout KRaft ở cuối là giá trị minh họa gần mặc định; chỉ đổi sau khi đo controller quorum latency, không dùng để “tăng tốc” tùy ý.
+Hai dòng cuối: giới hạn fetch là "mềm". Nếu batch đầu tiên lớn hơn giới hạn, broker vẫn trả nguyên batch đó để consumer không bị kẹt; follower cũng vậy với `replica.fetch.max.bytes`. Cái phải khớp là producer và topic; consumer và follower tự xoay xở.
 
-> 💡 **Giải thích dễ hiểu:**
-> Cấu hình kích thước giống giới hạn chiều cao ở các cửa kho: xe qua được cửa producer nhưng mắc ở cửa broker hoặc follower thì pipeline vẫn hỏng. `RF=3`, `min.insync.replicas=2` chỉ bảo vệ write khi producer dùng `acks=all`; từng tham số riêng lẻ không tạo durability.
+Thay vì nâng giới hạn, cân nhắc **claim check**: lưu file lớn vào object storage, chỉ gửi đường dẫn qua Kafka ([Event-driven architecture mục 9](../patterns/event_driven_architecture.md)). Record lớn chiếm bộ nhớ ở producer (`buffer.memory`), broker và consumer, và làm chậm mọi record khác trong cùng partition.
 
----
+<span id="how-thay-oi-cau-hinh-va-xoay-certificate-an-toan"></span>
 
-## How – Monitoring (JMX + Prometheus)
+## 4. Cấu hình động: giá trị nào đang thắng
 
-```yaml
-# docker-compose.yml – Prometheus JMX Exporter
-kafka:
-  image: confluentinc/cp-kafka:<approved-version>  # pin bản đang được tổ chức hỗ trợ
-  environment:
-    KAFKA_OPTS: "-javaagent:/opt/prometheus/jmx_prometheus_javaagent.jar=9090:/opt/prometheus/kafka.yml"
-
-# kafka.yml (JMX Exporter config)
-lowercaseOutputName: true
-rules:
-  - pattern: 'kafka.server<type=BrokerTopicMetrics, name=MessagesInPerSec, topic=(.+)><>OneMinuteRate'
-    name: kafka_server_brokertopicmetrics_messagesin_rate
-    labels:
-      topic: "$1"
-```
-
-Java agent ở ví dụ đọc JMX ngay trong broker rồi mở HTTP metrics; endpoint đó chỉ nên nằm trong mạng quản trị. Nếu dùng remote JMX thay thế, không mở công khai: giới hạn bind/firewall và bật authentication/TLS. Tên metric sau khi export phụ thuộc rule và phiên bản exporter; kiểm tra `/metrics` thực tế trước khi viết alert.
-
-### Critical Broker Metrics
+Broker 4.4 lấy giá trị một cấu hình theo thứ tự ưu tiên:
 
 ```text
-JMX Metrics (kafka.server domain):
-
-CLUSTER HEALTH:
-  kafka.controller:type=KafkaController,name=ActiveControllerCount
-    → Mỗi controller node có 0 hoặc 1; tổng theo đúng một cluster phải là 1
-    → 0 kéo dài: không có active controller; >1 thường cần kiểm tra label/scrape/stale data
-
-  kafka.controller:type=KafkaController,name=OfflinePartitionsCount
-    → 0: all good
-    → > 0: partitions unavailable (CRITICAL ALERT)
-
-  kafka.controller:type=KafkaController,name=ActiveBrokerCount
-  kafka.controller:type=KafkaController,name=FencedBrokerCount
-    → So sánh với inventory mong đợi; broker bị fenced không phục vụ leadership/client traffic
-
-  kafka.controller:type=ControllerEventManager,name=EventQueueTimeMs
-  kafka.controller:type=ControllerEventManager,name=EventQueueProcessingTimeMs
-    → Queue cao: controller chờ xử lý; processing cao: bản thân operation/metadata xử lý chậm
-
-  kafka.server:type=ReplicaManager,name=UnderReplicatedPartitions
-    → 0: all replicas in sync
-    → > 0: replica lag or failure (WARNING → investigate)
-
-  kafka.server:type=ReplicaManager,name=UnderMinIsrPartitionCount
-    → > 0: writes may fail with NotEnoughReplicas (WARNING)
-
-  kafka.log:type=LogManager,name=OfflineLogDirectoryCount
-    → > 0: broker có log directory/disk offline (CRITICAL)
-
-THROUGHPUT:
-  kafka.server:type=BrokerTopicMetrics,name=BytesInPerSec
-  kafka.server:type=BrokerTopicMetrics,name=BytesOutPerSec
-  kafka.server:type=BrokerTopicMetrics,name=MessagesInPerSec
-  kafka.server:type=BrokerTopicMetrics,name=TotalProduceRequestsPerSec
-  kafka.server:type=BrokerTopicMetrics,name=TotalFetchRequestsPerSec
-
-LATENCY:
-  kafka.network:type=RequestMetrics,name=RequestsPerSec,request=Produce
-  kafka.network:type=RequestMetrics,name=TotalTimeMs,request=Produce
-  kafka.network:type=RequestMetrics,name=TotalTimeMs,request=FetchConsumer
-  kafka.network:type=RequestMetrics,name=RequestQueueTimeMs,request=Produce
-  kafka.network:type=RequestMetrics,name=LocalTimeMs,request=Produce
-  kafka.network:type=RequestMetrics,name=RemoteTimeMs,request=Produce
-  kafka.network:type=RequestMetrics,name=ResponseQueueTimeMs,request=Produce
-  kafka.network:type=RequestMetrics,name=ResponseSendTimeMs,request=Produce
-
-RESOURCE:
-  kafka.network:type=SocketServer,name=NetworkProcessorAvgIdlePercent
-  kafka.server:type=KafkaRequestHandlerPool,name=RequestHandlerAvgIdlePercent
-    → thấp kéo dài: network/request handler bão hòa; ngưỡng phải theo baseline/SLO
-  java.lang:type=Memory,HeapMemoryUsage (used/max)
-  kafka.log:type=LogFlushStats,name=LogFlushRateAndTimeMs
+động, cho riêng broker này        (kafka-configs --entity-name 1)
+  > động, mặc định cho cả cụm     (kafka-configs --entity-default)
+    > tĩnh trong server.properties
+      > mặc định của Kafka
 ```
 
-`TotalTimeMs` được tách thành thời gian chờ request queue, xử lý local, chờ remote/follower, chờ response queue và gửi response. Với Produce `acks=all`, `RemoteTimeMs` tăng thường gợi ý follower/replication chậm; `RequestQueueTimeMs` tăng cùng idle percent giảm gợi ý thread pool đang bão hòa; `LocalTimeMs` tăng cần đối chiếu disk, conversion và broker CPU. Đây là hướng khoanh vùng, không phải kết luận từ một metric.
+Lab K39 với `log.cleaner.threads` (file tĩnh đặt 4, mặc định Kafka là 1):
 
-Đừng chỉ nhìn một ảnh chụp. Cảnh báo tốt kết hợp **symptom** *(triệu chứng người dùng thấy)* như request p99/timeout với **cause** *(nguyên nhân)* như disk saturation, ISR shrink hoặc network queue. Metric controller phải được lọc theo `cluster_id`; với histogram còn phải giữ đúng label node/quantile để không cộng percentile của nhiều instance thành một con số vô nghĩa.
+| Bước | Giá trị hiệu lực | Nguồn (`synonyms` đầu tiên) |
+|---|---|---|
+| Ban đầu | 4 | `STATIC_BROKER_CONFIG` |
+| Đặt mặc định cả cụm = 2 | 2 | `DYNAMIC_DEFAULT_BROKER_CONFIG` |
+| Đặt riêng broker 1 = 3 | 3 | `DYNAMIC_BROKER_CONFIG` |
+| Xóa giá trị riêng của broker 1 | 2 | `DYNAMIC_DEFAULT_BROKER_CONFIG` |
 
-> 💡 **Giải thích dễ hiểu:**
-> Một đồng hồ đỏ chưa chắc là cháy nhà. Consumer lag tăng có thể do traffic vừa tăng, còn lag cao nhưng đang giảm có thể đang hồi phục. Hãy nhìn độ lớn, tốc độ thay đổi và thời gian kéo dài cùng nhau.
-
-### Consumer Lag Monitoring
-
-**Consumer lag** *(độ trễ consumer theo offset)* là chênh lệch giữa log end offset và committed offset. Nó không luôn bằng số record “chưa xử lý”: ứng dụng có thể xử lý xong nhưng chưa commit, hoặc commit sớm trước khi side effect hoàn tất. Với workload không đều, nên quy đổi thêm sang **lag time** *(độ trễ theo thời gian)* và đối chiếu processing latency/error rate.
+Hệ quả: sửa `server.properties` rồi khởi động lại mà broker không đổi thường là vì còn một giá trị động cũ đang thắng. Giá trị động nằm trong metadata của cụm (KRaft), không nằm trong file nào trên máy.
 
 ```bash
-# CLI: lag check; thêm --command-config khi cluster bật authentication
-kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
-  --describe --group order-processor-group
-# GROUP                 TOPIC  PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG
-# order-processor-group orders 0          10000           10050           50
+# luôn xem giá trị hiệu lực và nguồn của nó trước khi đổi
+kafka-configs.sh --bootstrap-server b1:9092 --command-config admin.properties \
+  --describe --entity-type brokers --entity-name 1 --all | grep log.cleaner.threads
+# quay lui một giá trị riêng: xóa nó, đừng đặt lại "giá trị cũ" bằng tay
+kafka-configs.sh ... --alter --entity-type brokers --entity-name 1 --delete-config log.cleaner.threads
 ```
 
-Exporter có thể cung cấp các gauge như:
+Không phải cấu hình nào cũng đổi động được. Lab K39 thử đổi `auto.create.topics.enable`: `InvalidRequestException: Cannot update these configs dynamically: [auto.create.topics.enable]`; giá trị vẫn `false`. Cột "Update Mode" trong [broker configs](https://kafka.apache.org/44/configuration/broker-configs/) cho biết: `read-only` (phải khởi động lại), `per-broker`, `cluster-wide`.
 
-```promql
-kafka_consumergroup_lag{consumergroup="order-processor-group", topic="orders", partition="0"}
-kafka_consumergroup_lag_sum{consumergroup="order-processor-group", topic="orders"}
+### 4.1 Xoay certificate
+
+Keystore và truststore của từng listener đổi động được với tiền tố `listener.name.<listener>.ssl.*`. Đổi CA phải qua một giai đoạn tin cả hai:
+
+1. Phát truststore chứa **CA cũ và CA mới** tới mọi broker và client.
+2. Thay keystore từng broker bằng certificate ký bởi CA mới (SAN đúng hostname trong `advertised.listeners`).
+3. Thay certificate của client.
+4. Chỉ sau khi không còn ai dùng CA cũ mới bỏ nó khỏi truststore.
+
+Cảnh báo trước ngày hết hạn certificate: kết nối đang mở vẫn chạy tiếp, chỉ kết nối **mới** thất bại, nên sự cố thường lộ ra lúc một broker khởi động lại.
+
+<span id="how-monitoring-jmx-prometheus"></span>
+
+## 5. Giám sát
+
+Metric của broker phơi qua JMX; thường dùng JMX exporter (Java agent) để Prometheus lấy. Tên metric sau exporter phụ thuộc luật đổi tên của exporter: xem `/metrics` thật trước khi viết cảnh báo. Cổng metric và JMX chỉ mở trong mạng quản trị.
+
+<span id="critical-broker-metrics"></span>
+
+### 5.1 Metric quan trọng
+
+| Metric (JMX) | Bình thường | Bất thường nghĩa là |
+|---|---|---|
+| `kafka.controller:type=KafkaController,name=ActiveControllerCount` | Tổng cả cụm = 1 | 0: không có controller; metadata không đổi được |
+| `...KafkaController,name=OfflinePartitionsCount` | 0 | Partition không có leader: không đọc ghi được |
+| `...KafkaController,name=ActiveBrokerCount`, `FencedBrokerCount` | Khớp số broker | Broker bị fence không nhận leadership ([Replication mục 2](../internals/replication.md)) |
+| `kafka.server:type=ReplicaManager,name=UnderMinIsrPartitionCount` | 0 | `acks=all` bị từ chối; `acks=1` bị ẩn ([Replication mục 5](../internals/replication.md)) |
+| `...ReplicaManager,name=UnderReplicatedPartitions` | 0 | Follower tụt lại; kiểm tra broker, đĩa, mạng |
+| `kafka.log:type=LogManager,name=OfflineLogDirectoryCount` | 0 | Một ổ hỏng |
+| `kafka.server:type=KafkaRequestHandlerPool,name=RequestHandlerAvgIdlePercent` | Cao | Thấp kéo dài: thread I/O bão hòa |
+| `kafka.network:type=SocketServer,name=NetworkProcessorAvgIdlePercent` | Cao | Thấp kéo dài: thread mạng bão hòa |
+| `kafka.network:type=RequestMetrics,name=TotalTimeMs,request=Produce` (và `FetchConsumer`) | Ổn định | Độ trễ mà client thấy |
+| `kafka.controller:type=KafkaController,name=MetadataErrorCount` | 0 | Lỗi khi xử lý metadata log |
+
+`TotalTimeMs` tách thành các phần, đọc chúng để khoanh vùng:
+
+```text
+TotalTimeMs = RequestQueueTimeMs   chờ thread I/O rảnh          → tăng: thread I/O bão hòa
+            + LocalTimeMs          leader ghi/đọc log           → tăng: đĩa, nén lại, CPU
+            + RemoteTimeMs         chờ follower (acks=all)      → tăng: follower chậm (lab K17)
+            + ResponseQueueTimeMs  chờ thread mạng nhận trả lời
+            + ResponseSendTimeMs   gửi trả lời
 ```
 
-Alert mẫu phải hiệu chỉnh theo traffic/SLO và đúng tên metric mà exporter thực sự sinh:
+<span id="consumer-lag-monitoring"></span>
 
-```yaml
-groups:
-  - name: kafka_alerts
-    rules:
-      - alert: KafkaConsumerGroupLagHigh
-        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag) > 10000
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Consumer group {{ $labels.consumergroup }} lag is {{ $value }}"
+### 5.2 Lag của consumer
 
-      - alert: KafkaConsumerGroupLagGrowing
-        # Lag là gauge: dùng deriv/delta và `for`, không dùng increase() như counter.
-        expr: deriv(kafka_consumergroup_lag_sum[10m]) > 8
-        for: 5m
-        labels:
-          severity: critical
-        annotations:
-          summary: "Consumer lag is growing continuously"
+**Lag** = log end offset − offset đã commit, theo từng partition. Ba điều làm con số này gây hiểu lầm:
 
-      - alert: KafkaOfflinePartitions
-        # Tên dưới đây giả định exporter chuyển OfflinePartitionsCount sang lowercase.
-        expr: kafka_controller_kafkacontroller_offlinepartitionscount > 0
-        for: 1m
-        labels:
-          severity: critical
+- Lag tính theo **số record**, không theo thời gian. 10 000 record lag là 1 giây với topic bận, là 3 giờ với topic thưa. Cảnh báo nên dựa vào **thời gian** (tuổi của record cũ nhất chưa xử lý) hoặc tốc độ lag tăng.
+- Commit là lúc ứng dụng nói "xong", không phải lúc xử lý xong thật ([Consumer mục 4](../fundamentals/consumers.md)).
+- Lag tổng của group che lag dồn vào **một** partition.
 
-      - alert: KafkaUnderReplicatedPartitions
-        expr: kafka_server_replicamanager_underreplicatedpartitions > 0
-        for: 5m
-        labels:
-          severity: warning
-```
+Lab K41 minh họa điểm cuối. 120 000 record vào topic 12 partition, một nửa mang cùng key `hot`; một group 3 consumer, mỗi record xử lý 0,2 ms:
 
-> 💡 **Giải thích dễ hiểu:**
-> Lag giống số đơn chưa được xác nhận giao xong. Chỉ đếm số đơn có thể gây hiểu lầm khi đơn lớn nhỏ khác nhau; cần biết hàng đang ùn thêm hay đang rút xuống, đơn cũ nhất chờ bao lâu và consumer có lỗi hay không.
+| | Record ở partition lớn nhất | Consumer giữ partition đó xong lúc | Hai consumer kia xong lúc | Cả group xong |
+|---|---|---|---|---|
+| Key `hot` chiếm 50% | 65 257 (partition 6; 11 partition còn lại khoảng 5 000) | 19,0 s | 6,8 s và 6,9 s | 19,5 s |
+| Key đều | khoảng 10 000 mỗi partition | | | 14,4 s |
 
-### Alert theo SLO và quy trình triage
-
-**SLO** mô tả kết quả người dùng cần, ví dụ “99,9% Produce request hoàn tất dưới 100 ms trong 30 ngày”. **Error budget** *(ngân sách lỗi)* là phần không đạt được phép tiêu thụ; **burn rate** *(tốc độ đốt ngân sách lỗi)* cho biết hệ thống đang tiêu phần đó nhanh đến mức nào. Page nên dựa trên symptom/SLO burn nhanh; cause metric hỗ trợ chẩn đoán hoặc tạo ticket khi kéo dài.
-
-| Tín hiệu | Điều nó thực sự nói | Đối chiếu trước khi hành động |
-|----------|---------------------|-------------------------------|
-| Produce/Fetch p99 hoặc error rate vượt SLO | Client đang thấy chậm/lỗi | Request-time breakdown, error code, broker/client nào, thay đổi gần nhất |
-| `OfflinePartitionsCount > 0` | Có partition không phục vụ được | Active/fenced broker, leader/ISR/ELR, controller health; page ngay |
-| `UnderMinIsrPartitionCount > 0` | Một số partition dưới ngưỡng durability | `acks=all` có thể bị từ chối; tìm broker/disk/network lỗi trước khi đổi `minISR` |
-| `UnderReplicatedPartitions > 0` | Có follower chưa nằm trong ISR | Tốc độ tăng/giảm, replica lag, reassignment/restart đang diễn ra |
-| Disk usage tăng và thời gian đầy ngắn | Broker có nguy cơ hết chỗ | Retention/segment, traffic growth, replica movement, offline log directory |
-| Consumer lag age/growth vượt SLO | Dữ liệu nghiệp vụ đến chậm | Consumer error/rate, partition skew, broker fetch latency, downstream |
-| Controller queue/processing time tăng | Metadata operation đang chờ hoặc xử lý chậm | Election, reassignment/topic churn, metadata error, controller CPU/disk |
-
-Quy trình triage ngắn:
-
-1. Xác nhận impact theo client/SLO và phạm vi cluster, topic, partition, broker.
-2. Đóng băng change/reassignment không thiết yếu; ghi timeline và thay đổi gần nhất.
-3. Phân loại bottleneck bằng request-time breakdown, replication, disk/network/CPU và controller metrics.
-4. Chọn hành động làm giảm impact có rollback rõ ràng; không “chữa” bằng tắt durability hay nhảy offset nếu chưa duyệt mất dữ liệu.
-5. Xác minh symptom đã hồi phục, backlog đang giảm và không tạo lỗi thứ cấp; sau đó lưu bằng chứng/postmortem.
-
-> 💡 **Giải thích dễ hiểu — chuông báo cháy và bảng điện có vai trò khác nhau:**
-> Khói trong phòng khách là lý do đánh thức đội trực; dòng điện tăng ở một máy là manh mối tìm nguyên nhân. Nếu mọi đồng hồ nội bộ đều gọi điện lúc nửa đêm, đội sẽ mệt và bỏ lỡ sự cố thật.
-
----
-
-## How – Security (TLS + SASL)
-
-### TLS Setup
-
-**TLS** *(mã hóa đường truyền và có thể xác thực certificate)* cần certificate có SAN khớp hostname trong `advertised.listeners`, chuỗi CA đầy đủ, cơ chế rotation và secret store. Lệnh dưới đây chỉ minh họa lab; production nên dùng PKI/certificate manager của tổ chức, không để private key hoặc mật khẩu trong Git.
+Hai consumer ngồi không 12 giây trong khi một consumer gánh 79 885 record. Thêm consumer không giúp gì: một partition chỉ một consumer trong group. Cảnh báo theo lag tối đa **mỗi partition**, không chỉ tổng; và sửa ở thiết kế key ([Event-driven architecture mục 4](../patterns/event_driven_architecture.md)).
 
 ```bash
-# Minh họa lab: production dùng PKI/certificate manager và secret store.
-# 1. Generate CA
-openssl req -new -x509 -keyout ca-key.pem -out ca-cert.pem \
-  -days 3650 -subj "/CN=Kafka CA/O=MyOrg"
-
-# 2. Generate broker keystore
-keytool -keystore kafka.broker.keystore.jks -alias broker \
-  -validity 365 -keyalg RSA -genkeypair \
-  -ext SAN=dns:broker1.kafka.example.com \
-  -dname "CN=broker1.kafka.example.com,O=MyOrg"
-
-# 3. Sign with CA
-keytool -keystore kafka.broker.keystore.jks -alias broker -certreq \
-  -file broker-cert-request.pem -ext SAN=dns:broker1.kafka.example.com
-openssl x509 -req -CA ca-cert.pem -CAkey ca-key.pem \
-  -CAcreateserial -in broker-cert-request.pem -out broker-signed-cert.pem -days 365 \
-  -extfile <(printf 'subjectAltName=DNS:broker1.kafka.example.com')
-
-# 4. Import to keystore
-keytool -keystore kafka.broker.keystore.jks -alias CARoot \
-  -import -file ca-cert.pem
-keytool -keystore kafka.broker.keystore.jks -alias broker \
-  -import -file broker-signed-cert.pem
-
-# 5. Create truststore
-keytool -keystore kafka.broker.truststore.jks -alias CARoot \
-  -import -file ca-cert.pem
+kafka-consumer-groups.sh --bootstrap-server b1:9092 --command-config admin.properties \
+  --describe --group order-processor
 ```
+
+<span id="alert-theo-slo-va-quy-trinh-triage"></span>
+
+### 5.3 Cảnh báo theo SLO
+
+**SLO** là mục tiêu người dùng cần, ví dụ "99,9% Produce dưới 100 ms trong 30 ngày". Gọi người trực khi **triệu chứng** vi phạm SLO (độ trễ, lỗi, lag theo thời gian); metric **nguyên nhân** (URP, idle thấp, đĩa) để chẩn đoán hoặc tạo ticket.
+
+| Tín hiệu | Mức | Kiểm tra trước khi hành động |
+|---|---|---|
+| Produce/Fetch p99 hoặc tỉ lệ lỗi vượt SLO | Gọi người trực | Phần nào của `TotalTimeMs` tăng; broker nào; thay đổi gần nhất |
+| `OfflinePartitionsCount > 0` | Gọi người trực | Broker nào vắng; leader/ISR/ELR ([Replication mục 6](../internals/replication.md)) |
+| `UnderMinIsrPartitionCount > 0` | Gọi người trực | Broker/đĩa/mạng lỗi; đừng hạ `min.insync.replicas` để "chữa" |
+| `UnderReplicatedPartitions > 0` kéo dài | Ticket | Đang reassign hay restart? Throttle còn sót ([Cluster operations mục 4](cluster_operations.md))? |
+| Đĩa sắp đầy (dự báo theo tốc độ tăng) | Ticket hoặc gọi | Retention, lưu lượng tăng, replica đang chuyển |
+| Lag theo thời gian vượt SLO | Gọi chủ consumer | Lỗi ứng dụng, partition lệch (lab K41), độ trễ fetch |
+
+Khi có sự cố: xác nhận tác động và phạm vi; dừng các thay đổi không cần thiết; khoanh vùng bằng `TotalTimeMs`, replication, đĩa/mạng/CPU, metric controller; chỉ làm thao tác có đường lui; không "chữa" bằng tắt durability hay nhảy offset khi chưa ai duyệt việc mất dữ liệu.
+
+<span id="how-security-tls-sasl"></span>
+
+## 6. Bảo mật: mã hóa, xác thực, phân quyền
+
+Ba lớp, mỗi lớp trả lời một câu hỏi khác:
+
+| Lớp | Câu hỏi | Cơ chế |
+|---|---|---|
+| Mã hóa | Ai đọc trộm được trên đường truyền? | TLS |
+| Xác thực | Ai đang kết nối? | mTLS, SASL (SCRAM, OAUTHBEARER, GSSAPI, PLAIN) |
+| Phân quyền | Người đó được làm gì? | ACL + `StandardAuthorizer` |
+
+Mỗi listener chọn một giao thức: `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT`, `SASL_SSL`. Production dùng `SASL_SSL` hoặc `SSL` (mTLS) cho client; lab K38 dùng `SASL_PLAINTEXT` chỉ để đo xác thực và phân quyền.
+
+<span id="tls-setup"></span>
+
+### 6.1 TLS
 
 ```properties
-# server.properties – TLS configuration
-listeners=SSL://0.0.0.0:9093,SASL_SSL://0.0.0.0:9094
-advertised.listeners=SSL://broker1.kafka.example.com:9093,SASL_SSL://broker1.kafka.example.com:9094
-
-# SSL/TLS
-ssl.keystore.location=/etc/kafka/certs/kafka.broker.keystore.jks
-ssl.keystore.password=keystore_password
-ssl.key.password=key_password
-ssl.truststore.location=/etc/kafka/certs/kafka.broker.truststore.jks
-ssl.truststore.password=truststore_password
-ssl.client.auth=required              # required | requested | none
-ssl.protocol=TLSv1.3
+listeners=SASL_SSL://:9094,CONTROLLER://:9093
+advertised.listeners=SASL_SSL://b1.kafka.example.com:9094
+ssl.keystore.location=/etc/kafka/certs/b1.keystore.p12
+ssl.keystore.password=${file:/etc/kafka/secrets.properties:keystore}
+ssl.truststore.location=/etc/kafka/certs/truststore.p12
+ssl.client.auth=none                 # required nếu dùng mTLS làm xác thực
 ssl.enabled.protocols=TLSv1.3,TLSv1.2
-# ssl.cipher.suites=...               # chỉ pin khi policy/compatibility yêu cầu và đã test JDK
 ```
 
-> 💡 **Giải thích dễ hiểu:**
-> TLS giống phong bì niêm phong kèm giấy tờ người giao. Mã hóa ngăn nghe lén; kiểm tra hostname/CA ngăn giao nhầm cho kẻ giả mạo. Chỉ bật TLS nhưng bỏ qua certificate validation vẫn chưa đủ an toàn.
+`ssl.endpoint.identification.algorithm` mặc định `https`: client kiểm tên máy trong certificate (SAN) khớp tên nó kết nối. Tài liệu Kafka ghi rõ: tắt kiểm tra này (đặt rỗng) thường chỉ là cách nhanh nhất để "chạy cho được", và mở đường cho tấn công xen giữa. Sửa SAN, DNS hoặc `advertised.listeners` thay vì tắt.
 
-### SASL Authentication
+<span id="sasl-authentication"></span>
 
-**SASL** *(khung xác thực client/broker)* hỗ trợ nhiều mechanism. Các đoạn PLAIN, SCRAM, GSSAPI và OAUTHBEARER là **phương án thay thế hoặc cấu hình nhiều mechanism có chủ đích**; không dán nối tiếp các dòng `sasl.enabled.mechanisms`, vì property sau sẽ ghi đè property trước.
+### 6.2 SASL/SCRAM
 
-Ví dụ ưu tiên SCRAM-SHA-512 trên TLS:
+SCRAM không gửi mật khẩu thô (trao đổi challenge–response), nhưng vẫn cần TLS để chống nghe lén phiên. Credential lưu trong metadata KRaft.
 
 ```properties
-# server.properties
-inter.broker.listener.name=SASL_SSL
+# broker
 sasl.enabled.mechanisms=SCRAM-SHA-512
-sasl.mechanism.inter.broker.protocol=SCRAM-SHA-512
-listener.name.sasl_ssl.scram-sha-512.sasl.jaas.config=\
-  org.apache.kafka.common.security.scram.ScramLoginModule required \
-  username="admin" password="<broker-secret-from-vault>";
+listener.name.sasl_ssl.scram-sha-512.sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required;
+# client
+security.protocol=SASL_SSL
+sasl.mechanism=SCRAM-SHA-512
+sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="app" password="${file:/run/secrets/kafka:password}";
 ```
-
-Trong KRaft, SCRAM credential được lưu trong metadata log. Credential dùng cho inter-broker phải được bootstrap trước khi broker khởi động (ví dụ qua `kafka-storage.sh --add-scram`). Với user ứng dụng trên cluster đang chạy, tạo/rotate qua broker bảo mật như dưới đây; không dùng lệnh ZooKeeper cũ:
 
 ```bash
-kafka-configs.sh --bootstrap-server broker1.kafka.example.com:9094 \
-  --command-config admin.properties \
-  --alter --entity-type users --entity-name app_service \
-  --add-config 'SCRAM-SHA-512=[iterations=8192,password=<secret-from-vault>]'
+# tạo hoặc đổi mật khẩu user trên cụm đang chạy
+kafka-configs.sh --bootstrap-server b1:9094 --command-config admin.properties \
+  --alter --entity-type users --entity-name app \
+  --add-config 'SCRAM-SHA-512=[iterations=8192,password=...]'
+# user cho kết nối giữa broker phải có trước khi broker chạy: kafka-storage.sh format --add-scram
 ```
 
-| Mechanism | Khi phù hợp | Lưu ý |
-|-----------|--------------|-------|
-| PLAIN | Hệ thống đơn giản/legacy | Chỉ dùng qua TLS; broker JAAS chứa password nên cần secret management |
-| SCRAM-SHA-256/512 | Username/password không cần Kerberos | Dùng TLS, password mạnh, rotation và bảo vệ KRaft controller/metadata log |
-| GSSAPI | Tổ chức đã vận hành Kerberos/AD | FQDN, keytab và clock/DNS phải đúng; vận hành phức tạp hơn |
-| OAUTHBEARER | Tích hợp IdP/OAuth 2.0 | Production cần callback handler/JWKS/audience/issuer đúng; unsecured token mặc định chỉ phù hợp dev |
+Lab K38 tạo ba user bằng lệnh trên rồi kết nối bằng mật khẩu sai: `SaslAuthenticationException: Authentication failed during authentication due to invalid credentials with SASL mechanism SCRAM-SHA-512`.
 
-> 💡 **Giải thích dễ hiểu:**
-> TLS là đường hầm kín, SASL là cách kiểm tra thẻ nhân viên bên trong đường hầm. SCRAM không gửi password thô nhưng vẫn cần TLS; ACL ở bước tiếp theo mới quyết định người đã đăng nhập được phép làm gì.
+| Cơ chế | Hợp khi | Chú ý |
+|---|---|---|
+| SCRAM-SHA-512 | Không có hạ tầng định danh riêng | Mật khẩu mạnh, xoay định kỳ |
+| OAUTHBEARER | Đã có IdP (OIDC) | Cấu hình JWKS, issuer, audience; bản mặc định "unsecured" chỉ cho dev |
+| GSSAPI (Kerberos) | Tổ chức đã chạy Kerberos/AD | DNS, đồng hồ, keytab phải đúng |
+| mTLS | Đã có PKI cho dịch vụ | Principal lấy từ DN của certificate (`ssl.principal.mapping.rules`) |
+| PLAIN | Hệ thống cũ | Mật khẩu nằm trong cấu hình broker; chỉ qua TLS |
 
-### ACLs (Authorization)
+<span id="acls-authorization"></span>
 
-**ACL – Access Control List** *(danh sách quyền truy cập)* ánh xạ principal đã xác thực với operation trên topic, consumer group, transactional ID hoặc cluster. Production nên deny-by-default, cấp least privilege *(đặc quyền tối thiểu)* và quản lý ACL bằng code/review thay vì thao tác tay.
-
-```bash
-# Enable ACLs
-# server.properties
-authorizer.class.name=org.apache.kafka.metadata.authorizer.StandardAuthorizer
-allow.everyone.if.no.acl.found=false      # deny by default
-super.users=User:admin;User:kafka_internal
-
-# Create ACLs
-# Với cluster bảo mật, mọi lệnh kafka-acls bên dưới cần --command-config admin.properties.
-kafka-acls.sh --bootstrap-server localhost:9092 \
-  --command-config admin.properties \
-  --add \
-  --allow-principal User:app_service \
-  --operation Read \
-  --operation Write \
-  --topic orders
-
-# Allow consumer group access
-kafka-acls.sh --bootstrap-server localhost:9092 \
-  --add \
-  --allow-principal User:app_service \
-  --operation Read \
-  --group order-processor-group
-
-# Allow prefix pattern
-kafka-acls.sh --bootstrap-server localhost:9092 \
-  --add \
-  --allow-principal User:logs_service \
-  --operation Write \
-  --topic logs- \
-  --resource-pattern-type prefixed
-
-# Read-only access to topic
-kafka-acls.sh --bootstrap-server localhost:9092 \
-  --add \
-  --allow-principal User:analytics_user \
-  --operation Describe \
-  --operation Read \
-  --topic orders \
-  --group analytics-group
-
-# List ACLs
-kafka-acls.sh --bootstrap-server localhost:9092 --list --topic orders
-
-# Remove ACL
-kafka-acls.sh --bootstrap-server localhost:9092 \
-  --remove --allow-principal User:old_service --operation Read --topic orders
-```
-
-Cần test cả luồng startup, produce, consume, transaction và admin vì mỗi luồng dùng resource/operation khác nhau. Prefix ACL tiện quản lý nhưng dễ cấp rộng ngoài ý muốn; luôn kiểm tra `--list` và audit thay đổi.
-
-> 💡 **Giải thích dễ hiểu:**
-> Authentication là kiểm tra căn cước ở cổng; ACL là chìa khóa từng phòng. Được vào tòa nhà không đồng nghĩa được đọc topic, ghi topic hoặc dùng consumer group bất kỳ.
-
----
-
-## How – Thay đổi cấu hình và xoay certificate an toàn
-
-Kafka phân loại broker config theo khả năng cập nhật: `read-only` cần restart; `per-broker` có thể đổi riêng một broker; `cluster-wide` có thể đặt default động và đôi khi override theo broker. Giá trị hiệu lực có thứ tự:
-
-```text
-dynamic per-broker
-  > dynamic cluster-wide default
-    > server.properties
-      > Kafka default
-```
-
-Vì vậy sửa `server.properties` nhưng thấy broker không đổi thường do dynamic override cũ đang thắng. Trước và sau change phải lưu cả static config, dynamic default và per-broker override.
-
-```bash
-# Inventory dynamic config trước khi đổi
-kafka-configs.sh --bootstrap-server broker1:9094 \
-  --command-config admin.properties \
-  --entity-type brokers --entity-default --describe
-
-kafka-configs.sh --bootstrap-server broker1:9094 \
-  --command-config admin.properties \
-  --entity-type brokers --entity-name 1 --describe
-
-# Canary một config có Update Mode phù hợp trên broker 1
-kafka-configs.sh --bootstrap-server broker1:9094 \
-  --command-config admin.properties \
-  --entity-type brokers --entity-name 1 --alter \
-  --add-config 'log.cleaner.threads=2'
-
-# Rollback override để trở về static/cluster default; không đặt bừa một giá trị cũ
-kafka-configs.sh --bootstrap-server broker1:9094 \
-  --command-config admin.properties \
-  --entity-type brokers --entity-name 1 --alter \
-  --delete-config 'log.cleaner.threads'
-```
-
-Kafka cho phép cập nhật động keystore/truststore theo từng listener bằng prefix `listener.name.<listener-lowercase>.`. Rotation cùng CA có thể thay keystore từng broker mà không restart; nếu đổi CA, phải có giai đoạn hai CA cùng được tin cậy:
-
-1. Phân phối truststore chứa **CA cũ + CA mới**, cập nhật từng broker và client, rồi kiểm tra kết nối mới.
-2. Xoay keystore/certificate từng broker; SAN, hostname, chain và `serverAuth`/`clientAuth` usage phải đúng.
-3. Xoay client certificate và xác nhận không còn principal dùng CA cũ.
-4. Chỉ sau cửa sổ quan sát mới loại CA cũ khỏi truststore; giữ rollback artifact có giới hạn quyền.
-
-Với inter-broker listener, Kafka kiểm tra keystore mới có được truststore hiện tại tin cậy và truststore mới có tin keystore hiện tại hay không. Không tắt hostname verification để “sửa nhanh”; hãy sửa SAN/DNS/advertised listener. Đồng thời alert trước ngày hết hạn certificate, vì traffic đang giữ connection có thể vẫn chạy trong khi mọi connection mới đã bắt đầu thất bại.
-
-> 💡 **Giải thích dễ hiểu — đổi CA giống thay mẫu hộ chiếu:**
-> Trước hết cửa khẩu phải nhận cả mẫu cũ lẫn mới, sau đó mọi người đổi hộ chiếu, cuối cùng mới ngừng nhận mẫu cũ. Bỏ mẫu cũ trước khi đội cuối cùng đổi xong sẽ tự khóa một phần cluster.
-
----
-
-## How – Operational Runbooks
-
-Runbook *(quy trình xử lý vận hành)* phải ghi rõ precondition, người phê duyệt, lệnh quan sát, tiêu chí dừng/rollback và bằng chứng sau thay đổi. Luôn dùng `--command-config` trên cluster bảo mật và thử ở staging/canary trước.
-
-```bash
-# 1. Leader rebalance (after broker restart)
-kafka-leader-election.sh --bootstrap-server localhost:9092 \
-  --election-type preferred --all-topic-partitions
-
-# 2. Increase topic partitions
-kafka-topics.sh --bootstrap-server localhost:9092 \
-  --alter --topic orders --partitions 24
-# WARNING: record cũ không bị đảo; nhưng hash(key) có thể map sang partition mới.
-# Ordering theo cùng key xuyên qua thời điểm tăng partition có thể bị phá.
-# Nếu ordering lịch sử là bắt buộc, tạo topic mới và migrate có kiểm soát.
-
-# 3. Move partition to specific broker (overloaded broker)
-# Generate reassignment plan
-cat > topics.json << EOF
-{"topics": [{"topic": "orders"}], "version": 1}
-EOF
-kafka-reassign-partitions.sh --bootstrap-server localhost:9092 \
-  --topics-to-move-json-file topics.json --broker-list "1,2,3,4" --generate
-
-# Output gồm Current + Proposed và lời mô tả.
-# Lưu Current JSON để rollback; copy riêng Proposed JSON vào reassignment_plan.json rồi review.
-
-# Execute with throttle
-kafka-reassign-partitions.sh --bootstrap-server localhost:9092 \
-  --reassignment-json-file reassignment_plan.json \
-  --execute --throttle 50000000  # 50MB/s
-
-# Verify
-kafka-reassign-partitions.sh --bootstrap-server localhost:9092 \
-  --reassignment-json-file reassignment_plan.json --verify
-
-# --verify sẽ gỡ throttle khi reassignment hoàn tất.
-# Kiểm tra lại broker- và topic-level throttled configs; không xóa entity-default mù quáng.
-
-# 4. Drain broker before maintenance (Kafka 4.3)
-# Cordon để broker không nhận thêm log directory assignment mới.
-kafka-configs.sh --bootstrap-server localhost:9092 \
-  --command-config admin.properties \
-  --alter --add-config 'cordoned.log.dirs=*' \
-  --entity-type brokers --entity-name 1
-
-# Reassign replicas/leaders khỏi broker, lưu current assignment để rollback.
-# Chờ --verify hoàn tất; OfflinePartitions=0, UnderMinISR=0 và replication lag ổn.
-# Dừng broker bằng SIGTERM/controlled shutdown; làm từng broker, chờ cluster hồi phục.
-# Cordon không tự di chuyển replica hiện có và không thay thế reassignment.
-# Sau maintenance và khi broker đã khỏe, xóa cordon:
-kafka-configs.sh --bootstrap-server localhost:9092 \
-  --command-config admin.properties \
-  --alter --delete-config 'cordoned.log.dirs' \
-  --entity-type brokers --entity-name 1
-```
-
-> 💡 **Giải thích dễ hiểu:**
-> Reassignment giống chuyển hàng giữa kho đang mở cửa. Throttle quá thấp khiến xe chuyển hàng không theo kịp hàng mới; quá cao làm khách hàng thường bị nghẽn. `--verify` vừa xác nhận chuyển xong vừa giúp tháo giới hạn đúng lúc.
-
----
-
-## How – Disaster Recovery (MirrorMaker 2)
-
-**RPO – Recovery Point Objective** *(mức dữ liệu tối đa chấp nhận mất)* và **RTO – Recovery Time Objective** *(thời gian tối đa để phục hồi)* phải được định nghĩa trước. MirrorMaker 2 (MM2) replicate bất đồng bộ, nên RPO không mặc định bằng 0; phải đo replication lag, checkpoint freshness và diễn tập failover.
+### 6.3 ACL: mặc định là từ chối
 
 ```properties
-# Active-passive: primary (us-east) → dr (us-west warm standby)
-clusters = primary, dr
-
-primary.bootstrap.servers = us-east-broker1:9092,us-east-broker2:9092
-dr.bootstrap.servers = us-west-broker1:9092,us-west-broker2:9092
-# Thêm primary./dr. security.protocol, SASL/SSL config và secret theo môi trường.
-
-primary->dr.enabled = true
-primary->dr.topics = orders,payments,user-events
-primary->dr.replication.factor = 3
-
-# Offset sync chỉ ghi vào target khi group tương ứng không active ở target.
-primary->dr.emit.offset-syncs.enabled = true
-primary->dr.emit.checkpoints.enabled = true
-primary->dr.sync.group.offsets.enabled = true
-primary->dr.sync.group.offsets.interval.seconds = 60
-
-heartbeats.topic.replication.factor = 3
-checkpoints.topic.replication.factor = 3
-offset-syncs.topic.replication.factor = 3
+authorizer.class.name=org.apache.kafka.metadata.authorizer.StandardAuthorizer
+super.users=User:admin
+# allow.everyone.if.no.acl.found: không đặt = false = từ chối khi không có ACL nào
 ```
+
+Lab K38 bật `StandardAuthorizer`, chưa có ACL nào, rồi cấp dần:
+
+| Bước | Kết quả |
+|---|---|
+| `alice` (đã xác thực, chưa có ACL) produce vào `orders` | `TopicAuthorizationException: Not authorized to access topics: [orders]` |
+| Cấp `alice` quyền `Write` trên `orders`; producer thường và producer idempotent | Cả hai thành công |
+| `alice` dùng producer transactional (`transactional.id=tx-alice`) | `TransactionalIdAuthorizationException` |
+| Cấp thêm `Write` trên transactional ID `tx-alice` | Thành công |
+| `bob` có `Read` trên `orders`, consume trong group `billing` | `GroupAuthorizationException: Not authorized to access group: billing` |
+| Cấp thêm `Read` trên group `billing` | Thành công |
+| `bob` (chỉ có `Read`) produce | `TopicAuthorizationException` |
+| `carol` có `Write` với tiền tố `logs-` (`--resource-pattern-type prefixed`) | Ghi được `logs-app`, `logs-db`; `orders` bị từ chối |
+
+Bảng quyền tối thiểu:
+
+| Vai | Quyền |
+|---|---|
+| Producer | `Write` trên topic (idempotent không cần gì thêm: broker chấp nhận `IdempotentWrite` trên cluster **hoặc** `Write` trên bất kỳ topic nào) |
+| Producer transactional | Thêm `Write` trên transactional ID |
+| Consumer trong group | `Read` trên topic **và** `Read` trên group |
+| Consumer gửi offset trong transaction (consume–transform–produce) | Thêm `Read` trên group cho `sendOffsetsToTransaction` |
+| Kafka Streams | `Read`/`Write` trên topic nguồn/đích; quyền tạo, đọc, ghi topic nội bộ (tiền tố `<application.id>-`), hoặc tạo sẵn chúng để khỏi cấp quyền tạo; `Read` trên group `<application.id>`; quyền trên transactional ID nếu bật EOS. Streams protocol có bảng quyền riêng ([Streams security 4.4](https://kafka.apache.org/44/streams/developer-guide/security/)) |
 
 ```bash
-bin/connect-mirror-maker.sh mm2.properties
+kafka-acls.sh --bootstrap-server b1:9094 --command-config admin.properties \
+  --add --allow-principal User:billing --operation Read --topic orders --group billing
+kafka-acls.sh ... --add --allow-principal User:logs --operation Write \
+  --topic logs- --resource-pattern-type prefixed
+kafka-acls.sh ... --list
 ```
 
-Quy trình failover active-passive tối thiểu:
+ACL theo tiền tố tiện, nhưng tiền tố quá ngắn (`l`) cấp rộng hơn ý định. Quản lý ACL bằng file trong git và một pipeline áp dụng, không gõ tay.
 
-1. Fence/stop producer và consumer ở primary để tránh hai site cùng ghi hoặc group active ở target quá sớm.
-2. Xác nhận MM2 khỏe; lag/checkpoint/offset-sync đạt RPO đã duyệt. Không giả định lag luôn về 0 khi primary đã hỏng.
-3. Kiểm tra remote topic name theo replication policy (mặc định thường có alias như `primary.orders`), schema, ACL và translated group offsets ở DR.
-4. Khởi động consumer bằng đúng group ID trên DR, rồi chuyển producer/DNS sau khi smoke test. Theo dõi duplicate/gap và side effect idempotent.
-5. Ghi lại cutoff/failover point. Failback là một migration riêng: tránh replication loop và kiểm tra offset translation chiều ngược lại.
+<span id="how-operational-runbooks"></span>
 
-Không dùng `--reset-offsets --to-latest` thay cho offset translation: thao tác đó bỏ qua toàn bộ backlog chưa đọc và có thể gây mất xử lý nghiệp vụ. Nếu offset sync tự động không dùng được, phải lấy checkpoint/translation được kiểm chứng và dry-run trước khi execute.
+## 7. Runbook
 
-> 💡 **Giải thích dễ hiểu:**
-> MM2 giống xe chở hàng sang kho dự phòng; số kệ ở hai kho không nhất thiết trùng nhau nên offset cần “phiên dịch”. Nhảy thẳng đến kệ cuối (`--to-latest`) là tuyên bố mọi kiện đang chờ đã giao, dù thực tế chúng chưa được xử lý.
+Mỗi runbook ghi: điều kiện trước, ai duyệt, lệnh quan sát, tiêu chí dừng và quay lui, bằng chứng sau khi làm. Các thao tác thường gặp và số đo của chúng:
 
----
+| Thao tác | Ở đâu | Điều đã đo |
+|---|---|---|
+| Khởi động lại broker theo vòng | [Cluster operations mục 10](cluster_operations.md) | Dừng sạch: leader chuyển trong 0,07 s; kill: producer đứng 30 s (lab K18) |
+| Bầu lại preferred leader | [Cluster operations mục 5](cluster_operations.md) | Broker khởi động lại không lấy lại leader cho tới khi bầu (lab K20) |
+| Chuyển partition có throttle | [Cluster operations mục 4](cluster_operations.md) | Throttle còn sau khi chuyển xong, tới khi `--verify` (lab K21) |
+| Tăng số partition | [Producer](../fundamentals/producers.md) | Key đổi partition, thứ tự theo key bị phá (lab K3) |
+| Quota | [Cluster operations mục 8](cluster_operations.md) | Quota tính theo từng broker (lab K22) |
+| Đổi cấu hình | Mục 4 ở trên | Giá trị động thắng file tĩnh (lab K39) |
 
-## Trade-offs
+<span id="how-disaster-recovery-mirrormaker-2"></span>
 
-| Quyết định | Lợi ích | Chi phí/rủi ro cần đo |
-|------------|---------|------------------------|
-| TLS | Mã hóa in transit, hỗ trợ mTLS/compliance | CPU, handshake và certificate rotation; overhead phụ thuộc JDK, cipher, connection reuse và phần cứng, không có % cố định |
-| PLAIN qua TLS | Đơn giản, tương thích rộng | Password nằm ở broker/client config; cần vault/rotation và TLS bắt buộc |
-| SCRAM qua TLS | Không gửi password thô, credential ở KRaft metadata log | Vẫn cần password policy, bảo vệ controller và quy trình rotation |
-| GSSAPI/OAuth | Tích hợp identity platform của tổ chức | DNS/clock/keytab hoặc IdP/callback/JWKS phức tạp; không mặc định “an toàn nhất” cho mọi môi trường |
-| ACL chi tiết | Least privilege, blast radius nhỏ | Nhiều rule, dễ drift; nên dùng prefix có quy ước và policy-as-code |
-| MM2 active-passive | Replication liên tục, RTO thường tốt hơn restore thủ công | RPO khác 0, offset/topic naming/failback phức tạp; failover không hoàn toàn tự động |
-| Backup/export | Hữu ích cho archive, audit hoặc rebuild dài hạn | Không thay thế ngay cluster DR/consumer offsets; RTO có thể dài |
+## 8. Khôi phục sau thảm họa
 
-> 💡 **Giải thích dễ hiểu:**
-> Bảo mật và DR không phải công tắc bật/tắt. Chúng giống mua bảo hiểm kèm diễn tập thoát hiểm: chính sách đẹp trên giấy không có giá trị nếu certificate hết hạn, ACL drift hoặc đội vận hành chưa từng thử failover.
+Định nghĩa trước **RPO** (mất tối đa bao nhiêu dữ liệu) và **RTO** (ngừng tối đa bao lâu). MirrorMaker 2 chép bất đồng bộ nên RPO lớn hơn 0: bằng độ trễ chép lúc cụm chính chết. Offset của consumer ở cụm đích khác cụm nguồn; MM2 dịch offset qua checkpoint (mặc định mỗi 60 s, `sync.group.offsets.enabled` mặc định `false`).
 
----
+Chuyển sang cụm dự phòng:
 
-## Real-world Production Checklist
+1. Dừng producer và consumer ở cụm chính (tránh hai nơi cùng ghi).
+2. Xác nhận độ trễ chép và tuổi checkpoint nằm trong RPO đã duyệt.
+3. Kiểm tên topic ở cụm đích (mặc định `<cụm nguồn>.<topic>`), schema ([Schema Registry mục 11](../ecosystem/schema_registry.md)), ACL, offset đã dịch.
+4. Chạy consumer với đúng group ID ở cụm đích, rồi chuyển producer.
+5. Quay về cụm chính là một lần chuyển đổi riêng, có kế hoạch riêng.
 
-```text
-Pre-production checklist:
-  ✅ SLO/capacity: peak + growth, partition count, disk retention/recovery headroom, quota
-  ✅ Failure domains: RF/minISR, rack/AZ placement, unclean election policy đã duyệt
-  ✅ OS/JVM: supported JDK, page cache/heap/GC và kernel settings đã benchmark
-  ✅ Client durability: producer acks/idempotence/retry; consumer commit/idempotency đã test
-  ✅ Network/security: TLS hostname/CA/rotation, SASL mechanism, deny-default ACL
-  ✅ Secret handling: không commit password/key; rotation và audit có owner
-  ✅ Monitoring: broker/controller/client/MM2 metrics có cluster label và recording rules
-  ✅ Alerts: offline partition/log dir, UnderMinISR, request p99/error, disk, lag time
-  ✅ Runbook: broker drain, reassignment, disk failure, certificate expiry, rollback
-  ✅ DR: RPO/RTO, offset translation, schema/ACL/topic config và failover/failback đã diễn tập
-  ✅ Upgrade: compatibility matrix, canary/rolling plan và rollback constraint
-  ✅ Testing: load/soak, broker/controller loss, network impairment và dependency outage
+Không dùng `--reset-offsets --to-latest` thay cho dịch offset: nó bỏ qua toàn bộ backlog chưa xử lý. Chi tiết MM2, Cluster Linking, stretch cluster ở [Cluster operations mục 12](cluster_operations.md); MM2 chạy trên Connect ([Connect mục 12](../streams/connect.md)).
 
-Monitoring dashboard must-haves:
-  Broker/controller: throughput, request p95/p99/error, queue/idle, active/fenced brokers
-  Storage: disk utilization/latency, OfflineLogDirectoryCount, retention growth
-  Topics/replication: bytes/messages, UnderReplicated/UnderMinISR, ISR changes
-  Consumers: lag offset + lag time + processing/error rate theo group/topic/partition
-  JVM/host: heap, GC pause/time, CPU, page cache, network và file descriptors
-  DR/MM2: replication lag, checkpoint age, heartbeat và connector/task health
+## 9. Vì sao thiết kế như vậy
+
+| Lựa chọn | Lợi | Giá |
+|---|---|---|
+| Dựa vào page cache thay vì cache riêng | Đọc mới không chạm đĩa; heap nhỏ, GC ngắn | Heap quá lớn tự giết hiệu năng |
+| Cấu hình động trong metadata KRaft | Đổi không cần khởi động lại, áp cho cả cụm | File tĩnh không còn là nguồn sự thật (lab K39) |
+| Giới hạn fetch là mềm | Consumer không bao giờ kẹt vì một batch lớn | Bộ nhớ consumer phải chịu được batch lớn nhất (lab K40) |
+| Mặc định từ chối khi bật authorizer | Quên cấp quyền là lỗi rõ ràng, không lộ dữ liệu | Phải cấp đủ quyền cho group, transactional ID (lab K38) |
+| Partition là đơn vị song song | Mở rộng tuyến tính khi key đều | Key nóng giới hạn cả group (lab K41) |
+
+<span id="trade-offs"></span>
+
+## 10. Chọn cấu hình
+
+| Mục tiêu | Cấu hình | Cái giá |
+|---|---|---|
+| Không lộ dữ liệu | `SASL_SSL`/mTLS, hostname verification bật, ACL từ chối mặc định | Vận hành PKI, xoay certificate |
+| Ít người được làm nhiều | Quyền tối thiểu theo bảng mục 6.3, ACL trong git | Thêm bước khi có ứng dụng mới |
+| Record lớn | Claim check; nếu buộc phải gửi: `max.request.size` (producer) + `max.message.bytes` (topic) | Bộ nhớ ở mọi khâu |
+| Thấy sự cố trước người dùng | Cảnh báo triệu chứng + lag theo thời gian mỗi partition | Phải đặt SLO |
+| Đổi cấu hình an toàn | Đọc `--describe --all` trước/sau; quay lui bằng `--delete-config` | Thêm bước kiểm tra |
+| DR với RPO nhỏ | MM2 hoặc Cluster Linking, đo độ trễ chép, diễn tập | RPO vẫn > 0 |
+
+<span id="real-world-production-checklist"></span>
+
+## 11. Checklist và chẩn đoán
+
+Trước khi lên production:
+
+- Dung lượng: lưu lượng đỉnh và tăng trưởng, số partition, đĩa cho retention, file descriptor.
+- Miền lỗi: RF 3, `min.insync.replicas` 2, rack, unclean tắt.
+- Client: `acks=all`, idempotence; consumer commit sau khi xử lý, xử lý idempotent.
+- Bảo mật: TLS + SASL hoặc mTLS, ACL từ chối mặc định, bí mật không nằm trong git.
+- Giám sát: metric mục 5.1, lag theo thời gian mỗi partition, dashboard có nhãn cụm.
+- Runbook: khởi động lại, chuyển partition, hỏng đĩa, hết hạn certificate, quay lui.
+- DR: RPO/RTO, dịch offset, đã diễn tập.
+
+| Triệu chứng | Nguyên nhân thường gặp | Kiểm tra |
+|---|---|---|
+| Sửa `server.properties` mà broker không đổi | Giá trị động cũ đang thắng | `kafka-configs --describe --all`, cột nguồn (lab K39) |
+| `RecordTooLargeException ... max.request.size` | Giới hạn producer | `max.request.size`, claim check (lab K40) |
+| `RecordTooLargeException ... server will accept` | Giới hạn topic/broker | `max.message.bytes` của topic (lab K40) |
+| `TopicAuthorizationException` | Thiếu `Read`/`Write` trên topic | `kafka-acls --list --topic` (lab K38) |
+| `GroupAuthorizationException` | Có quyền topic, thiếu quyền group | ACL trên group (lab K38) |
+| `TransactionalIdAuthorizationException` | Thiếu `Write` trên transactional ID | ACL transactional ID (lab K38) |
+| `SaslAuthenticationException` | Sai mật khẩu, sai cơ chế, user chưa tạo | `kafka-configs --describe --entity-type users` |
+| Lag tổng nhỏ nhưng một consumer chậm mãi | Key nóng | Record mỗi partition (lab K41) |
+| Kết nối mới thất bại, kết nối cũ vẫn chạy | Certificate hết hạn | Ngày hết hạn trong keystore |
+| `RequestQueueTimeMs` tăng, idle thấp | Thread I/O bão hòa | `num.io.threads`, CPU, đĩa |
+
+## 12. Kiểm tra hiểu bài (Feynman)
+
+1. Giải thích cho người mới vì sao broker Kafka nên có heap nhỏ trên một máy nhiều RAM.
+2. Lab K39: vì sao xóa giá trị riêng của broker 1 cho ra 2 chứ không phải 4?
+3. Một consumer trong group `billing` có `Read` trên topic `orders` nhưng vẫn lỗi. Thiếu gì?
+4. Lab K40: vì sao consumer đặt `max.partition.fetch.bytes=1024` vẫn nhận được record 1,5 MB?
+5. Lag tổng của một group là 5 000 và đang giảm. Có thể kết luận mọi thứ ổn không?
+6. **Dự đoán (chưa chạy trong lab):** lab K38, nếu đặt `allow.everyone.if.no.acl.found=true` rồi cấp `bob` quyền `Read` trên `orders`, user `alice` (không có ACL nào trên `orders`) còn ghi được vào `orders` không?
+7. **Phát biểu sai:** "Bật TLS rồi thì có thể tắt hostname verification cho nhanh, dữ liệu vẫn được mã hóa." Sai ở đâu?
+8. **Đổi một dữ kiện:** lab K41, nếu dùng 12 consumer thay vì 3, group xong sau khoảng bao lâu?
+
+**Sai câu nào thì đọc lại:** câu 1 → mục 2; câu 2 → mục 4; câu 3, 6 → mục 6.3; câu 4 → mục 3.2; câu 5, 8 → mục 5.2; câu 7 → mục 6.1.
+
+??? note "Đáp án"
+    1. Kafka dựa vào page cache của hệ điều hành để consumer đọc dữ liệu mới mà không chạm đĩa. RAM cho heap là RAM bị lấy khỏi page cache; heap lớn còn làm GC dài hơn. *(Cơ chế; tài liệu Kafka đưa ví dụ heap 6 GB.)*
+    2. Thứ tự ưu tiên: riêng broker > mặc định cả cụm > tĩnh. Xóa giá trị riêng thì giá trị mặc định cả cụm (2) còn đó và thắng giá trị tĩnh (4). *(Đo được: lab K39.)*
+    3. `Read` trên group `billing`. *(Đo được: lab K38, `GroupAuthorizationException` rồi thành công sau khi cấp.)*
+    4. Giới hạn fetch là mềm: nếu batch đầu tiên lớn hơn giới hạn, broker vẫn trả nguyên batch để consumer không kẹt. *(Đo được: lab K40.)*
+    5. Không: lag tổng có thể che một partition dồn lag (key nóng), và lag theo số record không cho biết record cũ nhất đã chờ bao lâu. *(Đo được: lab K41, hai consumer xong ở giây 7, một consumer ở giây 19.)*
+    6. Không: `allow.everyone.if.no.acl.found` chỉ áp khi tài nguyên **không có ACL nào**. `orders` đã có ACL (của `bob`) nên mọi người không có ACL phù hợp đều bị từ chối. *(Suy luận từ tài liệu authorizer; chưa đo.)*
+    7. Mã hóa vẫn còn, nhưng client không kiểm mình đang nói chuyện với ai: kẻ đứng giữa với một certificate hợp lệ bất kỳ có thể giả làm broker và đọc mọi thứ. *(Cơ chế; tài liệu Kafka cảnh báo đúng điều này.)*
+    8. Vẫn khoảng 13–14 s: consumer giữ partition 6 phải xử lý 65 257 record × 0,2 ms = 13 s, thêm consumer không chia nhỏ được một partition. *(Suy luận từ số đo K41; chưa đo với 12 consumer.)*
+
+**Sau khi đối chiếu:** nếu sai câu 2 hoặc 3, chạy lại K39 hoặc K38 và đọc từng bước trong `result.json`.
+
+## 13. Thử trên máy
+
+```bash
+python docs/kafka/labs/run_ops_lab.py --run --output artifacts/runs/<run-id>
 ```
 
-> 💡 **Giải thích dễ hiểu:**
-> Checklist tốt không chỉ hỏi “đã bật chưa?” mà hỏi “đã đo, đã thử hỏng và đã biết quay lui chưa?”. Một cấu hình RF=3 chưa chứng minh chịu được mất một AZ nếu cả ba replica nằm cùng failure domain.
+Thử thêm một bước vào K38: cấp `alice` quyền `Read` trên `orders` nhưng với `--deny-principal User:alice --operation Read` cùng lúc, để thấy deny thắng allow.
 
----
+!!! note "Kafka 3.x khác gì"
+    - Cụm ZooKeeper (tới 3.9) dùng `AclAuthorizer` (ACL lưu trong ZooKeeper) và tạo user SCRAM qua ZooKeeper; KRaft dùng `StandardAuthorizer` và lưu cả hai trong metadata log. ZooKeeper bị gỡ ở 4.0.
+    - Từ 2.8, producer idempotent không còn cần quyền `IdempotentWrite` trên cluster; `Write` trên một topic là đủ (KIP-679). Từ 3.0 idempotence bật mặc định.
+    - Kafka 4.0 trở đi broker cần Java 17; client vẫn chạy Java 11.
 
-## Nguồn tham khảo chính thức
+<span id="nguon-tham-khao-chinh-thuc"></span>
 
-- [Apache Kafka 4.3 – Monitoring](https://kafka.apache.org/43/operations/monitoring/): broker/client/KRaft metrics và request-time breakdown.
-- [Apache Kafka 4.3 – Basic Kafka Operations](https://kafka.apache.org/43/operations/basic-kafka-operations/): graceful shutdown, leadership, rack awareness, cordon và reassignment.
-- [Apache Kafka 4.3 – Broker Configs](https://kafka.apache.org/43/configuration/broker-configs/): update mode, precedence, dynamic keystore/truststore và listener config.
-- [Apache Kafka 4.3 – SSL/TLS](https://kafka.apache.org/43/security/encryption-and-authentication-using-ssl/) và [SASL](https://kafka.apache.org/43/security/authentication-using-sasl/): certificate, hostname verification và authentication mechanisms.
-- [Apache Kafka 4.3 – Authorization & ACLs](https://kafka.apache.org/43/security/authorization-and-acls/): principal, operation, resource pattern và authorizer.
-- [Apache Kafka 4.3 – MirrorMaker 2](https://kafka.apache.org/43/operations/geo-replication-cross-cluster-data-mirroring/): replication flow, checkpoints và offset sync.
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
-Khi chạy phiên bản khác, mở tài liệu đúng version vì metric, tên MBean và khả năng dynamic update có thể đổi.
+## Học tiếp
 
----
-
-## Ghi chú – Chủ đề tiếp theo
-
-> Tiếp theo: [cluster_operations.md](cluster_operations.md) — Kafka Day-2 operations nâng cao: capacity planning, quota, cordon/drain, partition reassignment, rolling upgrade, Cruise Control và chiến lược multi-cluster.
-
----
-
-*Cập nhật lần cuối: 2026-07-27*
+- [Event-driven architecture](../patterns/event_driven_architecture.md): thiết kế topic, key và sự kiện.
+- [Cluster operations](cluster_operations.md): thao tác ngày thứ hai có số đo.
+- [Connect](../streams/connect.md), [Schema Registry](../ecosystem/schema_registry.md): hai thành phần thường chạy cạnh cụm production.
