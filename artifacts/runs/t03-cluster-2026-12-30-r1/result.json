@@ -1,0 +1,3074 @@
+{
+ "environment": {
+  "date": "2026-12-30T01:34:33+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "host_cpus": 20,
+  "controller_env": {
+   "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+   "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+   "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+   "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+   "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+   "KAFKA_NODE_ID": "100",
+   "KAFKA_PROCESS_ROLES": "controller",
+   "KAFKA_LISTENERS": "CONTROLLER://:9093",
+   "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT"
+  },
+  "broker_env": {
+   "1": {
+    "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+    "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+    "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+    "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+    "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+    "KAFKA_NODE_ID": "1",
+    "KAFKA_PROCESS_ROLES": "broker",
+    "KAFKA_LISTENERS": "PLAINTEXT://:9092",
+    "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://b1:9092",
+    "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+    "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+    "KAFKA_BROKER_RACK": "az1",
+    "KAFKA_REPLICA_SELECTOR_CLASS": "org.apache.kafka.common.replica.RackAwareReplicaSelector",
+    "KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS": "5000",
+    "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false"
+   },
+   "2": {
+    "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+    "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+    "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+    "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+    "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+    "KAFKA_NODE_ID": "2",
+    "KAFKA_PROCESS_ROLES": "broker",
+    "KAFKA_LISTENERS": "PLAINTEXT://:9092",
+    "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://b2:9092",
+    "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+    "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+    "KAFKA_BROKER_RACK": "az1",
+    "KAFKA_REPLICA_SELECTOR_CLASS": "org.apache.kafka.common.replica.RackAwareReplicaSelector",
+    "KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS": "5000",
+    "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false"
+   },
+   "3": {
+    "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+    "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+    "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+    "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+    "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+    "KAFKA_NODE_ID": "3",
+    "KAFKA_PROCESS_ROLES": "broker",
+    "KAFKA_LISTENERS": "PLAINTEXT://:9092",
+    "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://b3:9092",
+    "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+    "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+    "KAFKA_BROKER_RACK": "az2",
+    "KAFKA_REPLICA_SELECTOR_CLASS": "org.apache.kafka.common.replica.RackAwareReplicaSelector",
+    "KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS": "5000",
+    "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false"
+   }
+  },
+  "experiments": [
+   "K13",
+   "K14",
+   "K15",
+   "K16",
+   "K17",
+   "K18",
+   "K19",
+   "K20",
+   "K21",
+   "K22",
+   "K23"
+  ]
+ },
+ "steps": [
+  {
+   "command": "docker network create sk-kcl-net-ace01bb2",
+   "exit": 0,
+   "seconds": 0.34,
+   "out": "a586f7603d7e50e309f31b9f255841760a32b42d14a6b9128449369d31edd51b\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-c1-ace01bb2 --network sk-kcl-net-ace01bb2 --network-alias c1 --cpus=1 --memory=768m -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=100 -e KAFKA_PROCESS_ROLES=controller -e KAFKA_LISTENERS=CONTROLLER://:9093 -e",
+   "exit": 0,
+   "seconds": 0.52,
+   "out": "0eeb78c3c0ce57e638aa38f961c75e4754269b653e4f14783482cc2f53fd5770\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-b1-ace01bb2 --network sk-kcl-net-ace01bb2 --network-alias b1 --cpus=1.5 --memory=1g -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker -e KAFKA_LISTENERS=PLAINTEXT://:9092 -e KAFKA_",
+   "exit": 0,
+   "seconds": 0.49,
+   "out": "403540b7f50f8e14fe0e1956601e63ce924cc4c8235ed41f91b464ab6cc724fb\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-b2-ace01bb2 --network sk-kcl-net-ace01bb2 --network-alias b2 --cpus=1.5 --memory=1g -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=2 -e KAFKA_PROCESS_ROLES=broker -e KAFKA_LISTENERS=PLAINTEXT://:9092 -e KAFKA_",
+   "exit": 0,
+   "seconds": 0.54,
+   "out": "e9e8aa33905fe0eddf2d0888a21f3fcf3a905ea3c1444db86bed1aa7f25d16ca\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-b3-ace01bb2 --network sk-kcl-net-ace01bb2 --network-alias b3 --cpus=1.5 --memory=1g -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=3 -e KAFKA_PROCESS_ROLES=broker -e KAFKA_LISTENERS=PLAINTEXT://:9092 -e KAFKA_",
+   "exit": 0,
+   "seconds": 0.49,
+   "out": "fd5df5f7172670f5f9ba12fa452f4c5a427c800d35536e3b32ee5fc37894f72b\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-tools-ace01bb2 --network sk-kcl-net-ace01bb2 --cpus=1 --memory=1g -e KAFKA_HEAP_OPTS=-Xmx384m --entrypoint sleep apache/kafka:4.4.0 infinity",
+   "exit": 0,
+   "seconds": 0.51,
+   "out": "405c8b07b416b64d98100f81eec9525d9c175b372554d26454856f5f4f7f5037\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-client-ace01bb2 --network sk-kcl-net-ace01bb2 --cpus=2 --memory=2g -e KAFKA=b1:9092,b2:9092,b3:9092 -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/kafka/labs/kafkaapp:/src:ro --entrypoint sleep maven:3.9-eclipse-temurin-21 infinity",
+   "exit": 0,
+   "seconds": 0.53,
+   "out": "30722f5384eda500854eb3788b615da6d44d82cfe4ed3c5bd4155dc859a3f93f\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --version",
+   "exit": 0,
+   "seconds": 1.7,
+   "out": "4.4.0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-features.sh --bootstrap-server b1:9092,b2:9092,b3:9092 describe",
+   "exit": 0,
+   "seconds": 2.12,
+   "out": "Feature: eligible.leader.replicas.version          SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: group.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: kraft.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 0                Epoch: 27\nFeature: metadata.version                          SupportedMinVersion: 3.3-IV3          SupportedMaxVersion: 4.4-IV2          FinalizedVersionLevel: 4.4-IV2          Epoch: 27\nFeature: share.version                             SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\nFeature: streams.version                           SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: transaction.version                       SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=cp.txt >/tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 3; }; java -version 2>&1 | head -1",
+   "exit": 0,
+   "seconds": 2.95,
+   "out": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k13 --replica-assignment 1 --config segment.bytes=1048576",
+   "exit": 0,
+   "seconds": 2.09,
+   "out": "Created topic k13.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k13 5000 1 60000 a 1000",
+   "exit": 0,
+   "seconds": 0.99,
+   "out": "ok=5000\nfailed=0\nfirst_error=\nlast_offset=4999\nelapsed_ms=696\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c ls -l /tmp/kafka-data/k13-0",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": ".log\n-rw-r--r-- 1 appuser appuser      192 Dec 30 01:34 00000000000000000000.timeindex\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:34 00000000000000001024.index\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:34 00000000000000001024.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:34 00000000000000001024.snapshot\n-rw-r--r-- 1 appuser appuser       84 Dec 30 01:34 00000000000000001024.timeindex\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:34 00000000000000002048.index\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:34 00000000000000002048.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:34 00000000000000002048.snapshot\n-rw-r--r-- 1 appuser appuser       60 Dec 30 01:34 00000000000000002048.timeindex\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:34 00000000000000003072.index\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:34 00000000000000003072.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:34 00000000000000003072.snapshot\n-rw-r--r-- 1 appuser appuser       48 Dec 30 01:34 00000000000000003072.timeindex\n-rw-r--r-- 1 appuser appuser 10485760 Dec 30 01:34 00000000000000004096.index\n-rw-r--r-- 1 appuser appuser   921037 Dec 30 01:34 00000000000000004096.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:34 00000000000000004096.snapshot\n-rw-r--r-- 1 appuser appuser 10485756 Dec 30 01:34 00000000000000004096.timeindex\n-rw-r--r-- 1 appuser appuser        8 Dec 30 01:34 leader-epoch-checkpoint\n-rw-r--r-- 1 appuser appuser       43 Dec 30 01:34 partition.metadata\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c /opt/kafka/bin/kafka-dump-log.sh --files /tmp/kafka-data/k13-0/00000000000000000000.index",
+   "exit": 0,
+   "seconds": 1.33,
+   "out": "position: 195310\noffset: 223 position: 211595\noffset: 239 position: 227880\noffset: 255 position: 244165\noffset: 271 position: 260450\noffset: 287 position: 276735\noffset: 303 position: 293020\noffset: 319 position: 309305\noffset: 335 position: 325590\noffset: 351 position: 341875\noffset: 367 position: 358160\noffset: 383 position: 374445\noffset: 399 position: 390730\noffset: 415 position: 407015\noffset: 431 position: 423300\noffset: 447 position: 439585\noffset: 463 position: 455870\noffset: 479 position: 472155\noffset: 495 position: 488440\noffset: 511 position: 504725\noffset: 527 position: 521010\noffset: 543 position: 537295\noffset: 559 position: 553580\noffset: 575 position: 569865\noffset: 591 position: 586150\noffset: 607 position: 602435\noffset: 623 position: 618720\noffset: 639 position: 635005\noffset: 655 position: 651290\noffset: 671 position: 667575\noffset: 687 position: 683860\noffset: 703 position: 700145\noffset: 719 position: 716430\noffset: 735 position: 732715\noffset: 751 position: 749000\noffset: 767 position: 765285\noffset: 783 position: 781570\noffset: 799 position: 797855\noffset: 815 position: 814140\noffset: 831 position: 830425\noffset: 847 position: 846710\noffset: 863 position: 862995\noffset: 879 position: 879280\noffset: 895 position: 895565\noffset: 911 position: 911850\noffset: 927 position: 928135\noffset: 943 position: 944420\noffset: 959 position: 960705\noffset: 975 position: 976990\noffset: 991 position: 993275\noffset: 1007 position: 1009560\noffset: 1023 position: 1025853\n",
+   "err": "WARNING: A terminally deprecated method in sun.misc.Unsafe has been called\nWARNING: sun.misc.Unsafe::invokeCleaner has been called by org.apache.kafka.common.utils.internals.ByteBufferUnmapper (file:/opt/kafka/libs/kafka-clients-4.4.0.jar)\nWARNING: Please consider reporting this to the maintainers of class org.apache.kafka.common.utils.internals.ByteBufferUnmapper\nWARNING: sun.misc.Unsafe::invokeCleaner will be removed in a future release\n"
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c /opt/kafka/bin/kafka-dump-log.sh --files /tmp/kafka-data/k13-0/00000000000000000000.timeindex",
+   "exit": 0,
+   "seconds": 1.42,
+   "out": "Dumping /tmp/kafka-data/k13-0/00000000000000000000.timeindex\ntimestamp: 1798594492923 offset: 15\ntimestamp: 1798594492924 offset: 47\ntimestamp: 1798594492925 offset: 79\ntimestamp: 1798594492926 offset: 111\ntimestamp: 1798594492927 offset: 143\ntimestamp: 1798594492928 offset: 175\ntimestamp: 1798594492929 offset: 239\ntimestamp: 1798594492930 offset: 287\ntimestamp: 1798594492931 offset: 351\ntimestamp: 1798594492932 offset: 415\ntimestamp: 1798594492933 offset: 479\ntimestamp: 1798594492934 offset: 527\ntimestamp: 1798594492935 offset: 591\ntimestamp: 1798594492936 offset: 671\ntimestamp: 1798594492937 offset: 783\ntimestamp: 1798594492938 offset: 911\n",
+   "err": "WARNING: A terminally deprecated method in sun.misc.Unsafe has been called\nWARNING: sun.misc.Unsafe::invokeCleaner has been called by org.apache.kafka.common.utils.internals.ByteBufferUnmapper (file:/opt/kafka/libs/kafka-clients-4.4.0.jar)\nWARNING: Please consider reporting this to the maintainers of class org.apache.kafka.common.utils.internals.ByteBufferUnmapper\nWARNING: sun.misc.Unsafe::invokeCleaner will be removed in a future release\n"
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c /opt/kafka/bin/kafka-dump-log.sh --files /tmp/kafka-data/k13-0/00000000000000000000.log",
+   "exit": 0,
+   "seconds": 1.36,
+   "out": "LeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 960705 CreateTime: 1798594492938 size: 16285 magic: 2 compresscodec: none crc: 1380623975 isvalid: true\nbaseOffset: 960 lastOffset: 975 count: 16 baseSequence: -1 lastSequence: -1 producerId: -1 producerEpoch: -1 partitionLeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 976990 CreateTime: 1798594492938 size: 16285 magic: 2 compresscodec: none crc: 2966096250 isvalid: true\nbaseOffset: 976 lastOffset: 991 count: 16 baseSequence: -1 lastSequence: -1 producerId: -1 producerEpoch: -1 partitionLeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 993275 CreateTime: 1798594492938 size: 16285 magic: 2 compresscodec: none crc: 923639055 isvalid: true\nbaseOffset: 992 lastOffset: 1007 count: 16 baseSequence: -1 lastSequence: -1 producerId: -1 producerEpoch: -1 partitionLeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 1009560 CreateTime: 1798594492938 size: 16293 magic: 2 compresscodec: none crc: 1269485497 isvalid: true\nbaseOffset: 1008 lastOffset: 1023 count: 16 baseSequence: -1 lastSequence: -1 producerId: -1 producerEpoch: -1 partitionLeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 1025853 CreateTime: 1798594492938 size: 16301 magic: 2 compresscodec: none crc: 174695590 isvalid: true\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k14a --replica-assignment 1 --config retention.ms=15000",
+   "exit": 0,
+   "seconds": 2.09,
+   "out": "Created topic k14a.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k14a 100 1 60000 a 100",
+   "exit": 0,
+   "seconds": 0.63,
+   "out": "ok=100\nfailed=0\nfirst_error=\nlast_offset=99\nelapsed_ms=382\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c ls -l /tmp/kafka-data/k14a-0",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "total 20\n-rw-r--r-- 1 appuser appuser 10485760 Dec 30 01:34 00000000000000000000.index\n-rw-r--r-- 1 appuser appuser    11387 Dec 30 01:35 00000000000000000000.log\n-rw-r--r-- 1 appuser appuser 10485756 Dec 30 01:34 00000000000000000000.timeindex\n-rw-r--r-- 1 appuser appuser        8 Dec 30 01:34 leader-epoch-checkpoint\n-rw-r--r-- 1 appuser appuser       43 Dec 30 01:34 partition.metadata\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --topic k14a --time earliest",
+   "exit": 0,
+   "seconds": 2.33,
+   "out": "k14a:0:0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --topic k14a --time latest",
+   "exit": 0,
+   "seconds": 2.32,
+   "out": "k14a:0:100\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c ls -l /tmp/kafka-data/k14a-0",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "total 28\n-rw-r--r-- 1 appuser appuser        0 Dec 30 01:35 00000000000000000000.index.deleted\n-rw-r--r-- 1 appuser appuser    11387 Dec 30 01:35 00000000000000000000.log.deleted\n-rw-r--r-- 1 appuser appuser       12 Dec 30 01:35 00000000000000000000.timeindex.deleted\n-rw-r--r-- 1 appuser appuser        0 Dec 30 01:35 00000000000000000100.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:35 00000000000000000100.snapshot\n-rw-r--r-- 1 appuser appuser 10485756 Dec 30 01:35 00000000000000000100.timeindex\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:35 leader-epoch-checkpoint\n-rw-r--r-- 1 appuser appuser       43 Dec 30 01:34 partition.metadata\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --topic k14a --time earliest",
+   "exit": 0,
+   "seconds": 2.19,
+   "out": "k14a:0:100\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --topic k14a --time latest",
+   "exit": 0,
+   "seconds": 2.21,
+   "out": "k14a:0:100\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k14b --replica-assignment 1 --config retention.bytes=1048576 --config segment.bytes=1048576",
+   "exit": 0,
+   "seconds": 2.14,
+   "out": "Created topic k14b.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k14b 5000 1 60000 a 1000",
+   "exit": 0,
+   "seconds": 0.85,
+   "out": "ok=5000\nfailed=0\nfirst_error=\nlast_offset=4999\nelapsed_ms=580\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c ls -l /tmp/kafka-data/k14b-0",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": ".log\n-rw-r--r-- 1 appuser appuser      192 Dec 30 01:35 00000000000000000000.timeindex\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:35 00000000000000001024.index\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:35 00000000000000001024.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:35 00000000000000001024.snapshot\n-rw-r--r-- 1 appuser appuser       84 Dec 30 01:35 00000000000000001024.timeindex\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:35 00000000000000002048.index\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:35 00000000000000002048.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:35 00000000000000002048.snapshot\n-rw-r--r-- 1 appuser appuser       48 Dec 30 01:35 00000000000000002048.timeindex\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:35 00000000000000003072.index\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:35 00000000000000003072.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:35 00000000000000003072.snapshot\n-rw-r--r-- 1 appuser appuser       36 Dec 30 01:35 00000000000000003072.timeindex\n-rw-r--r-- 1 appuser appuser 10485760 Dec 30 01:35 00000000000000004096.index\n-rw-r--r-- 1 appuser appuser   921037 Dec 30 01:35 00000000000000004096.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:35 00000000000000004096.snapshot\n-rw-r--r-- 1 appuser appuser 10485756 Dec 30 01:35 00000000000000004096.timeindex\n-rw-r--r-- 1 appuser appuser        8 Dec 30 01:35 leader-epoch-checkpoint\n-rw-r--r-- 1 appuser appuser       43 Dec 30 01:35 partition.metadata\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c ls -l /tmp/kafka-data/k14b-0",
+   "exit": 0,
+   "seconds": 0.16,
+   "out": "0000.timeindex.deleted\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:35 00000000000000001024.index.deleted\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:35 00000000000000001024.log.deleted\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:35 00000000000000001024.snapshot.deleted\n-rw-r--r-- 1 appuser appuser       84 Dec 30 01:35 00000000000000001024.timeindex.deleted\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:35 00000000000000002048.index.deleted\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:35 00000000000000002048.log.deleted\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:35 00000000000000002048.snapshot.deleted\n-rw-r--r-- 1 appuser appuser       48 Dec 30 01:35 00000000000000002048.timeindex.deleted\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:35 00000000000000003072.index\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:35 00000000000000003072.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:35 00000000000000003072.snapshot\n-rw-r--r-- 1 appuser appuser       36 Dec 30 01:35 00000000000000003072.timeindex\n-rw-r--r-- 1 appuser appuser 10485760 Dec 30 01:35 00000000000000004096.index\n-rw-r--r-- 1 appuser appuser   921037 Dec 30 01:35 00000000000000004096.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:35 00000000000000004096.snapshot\n-rw-r--r-- 1 appuser appuser 10485756 Dec 30 01:35 00000000000000004096.timeindex\n-rw-r--r-- 1 appuser appuser       11 Dec 30 01:35 leader-epoch-checkpoint\n-rw-r--r-- 1 appuser appuser       43 Dec 30 01:35 partition.metadata\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --topic k14b --time earliest",
+   "exit": 0,
+   "seconds": 2.2,
+   "out": "k14b:0:3072\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --topic k14b --time latest",
+   "exit": 0,
+   "seconds": 2.23,
+   "out": "k14b:0:5000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k15a --replica-assignment 1 --config cleanup.policy=compact --config segment.bytes=1048576 --config min.cleanable.dirty.ratio=0.01",
+   "exit": 0,
+   "seconds": 2.2,
+   "out": "Created topic k15a.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.66,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=1999\nelapsed_ms=420\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.68,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=3999\nelapsed_ms=437\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.67,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=5999\nelapsed_ms=419\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 200 1 60000 a 0 tombstone",
+   "exit": 0,
+   "seconds": 0.66,
+   "out": "ok=200\nfailed=0\nfirst_error=\nlast_offset=6199\nelapsed_ms=401\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 2000 1 60000 b 500",
+   "exit": 0,
+   "seconds": 0.76,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=8199\nelapsed_ms=477\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k15b --replica-assignment 1 --config cleanup.policy=compact --config segment.bytes=1048576 --config min.cleanable.dirty.ratio=0.01 --config delete.retention.ms=0",
+   "exit": 0,
+   "seconds": 2.2,
+   "out": "Created topic k15b.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.69,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=1999\nelapsed_ms=413\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.71,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=3999\nelapsed_ms=454\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.65,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=5999\nelapsed_ms=408\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 200 1 60000 a 0 tombstone",
+   "exit": 0,
+   "seconds": 0.61,
+   "out": "ok=200\nfailed=0\nfirst_error=\nlast_offset=6199\nelapsed_ms=361\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 2000 1 60000 b 500",
+   "exit": 0,
+   "seconds": 0.64,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=8199\nelapsed_ms=395\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient consume k15a read_uncommitted",
+   "exit": 0,
+   "seconds": 5.74,
+   "out": "count=4000\ndistinct_keys=4000\nkeys_seen_more_than_once=0\ntombstones=200\noffset_gaps=0\nmin_offset=4200\nmax_offset=8199\nbeginning_offsets=0\nend_offsets=8200\nprefix_a=2000\nprefix_b=2000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c ls -l /tmp/kafka-data/k15a-0",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "Dec 30 01:36 00000000000000002000.index.deleted\n-rw-r--r-- 1 appuser appuser        0 Dec 30 01:36 00000000000000002000.log\n-rw-r--r-- 1 appuser appuser  1032855 Dec 30 01:36 00000000000000002000.log.deleted\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:36 00000000000000002000.snapshot\n-rw-r--r-- 1 appuser appuser        0 Dec 30 01:36 00000000000000002000.timeindex\n-rw-r--r-- 1 appuser appuser      228 Dec 30 01:36 00000000000000002000.timeindex.deleted\n-rw-r--r-- 1 appuser appuser      472 Dec 30 01:36 00000000000000004000.index\n-rw-r--r-- 1 appuser appuser      520 Dec 30 01:36 00000000000000004000.index.deleted\n-rw-r--r-- 1 appuser appuser   932945 Dec 30 01:36 00000000000000004000.log\n-rw-r--r-- 1 appuser appuser  1035401 Dec 30 01:36 00000000000000004000.log.deleted\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:36 00000000000000004000.snapshot\n-rw-r--r-- 1 appuser appuser      192 Dec 30 01:36 00000000000000004000.timeindex\n-rw-r--r-- 1 appuser appuser      240 Dec 30 01:36 00000000000000004000.timeindex.deleted\n-rw-r--r-- 1 appuser appuser 10485760 Dec 30 01:36 00000000000000006200.index\n-rw-r--r-- 1 appuser appuser  1032855 Dec 30 01:36 00000000000000006200.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:36 00000000000000006200.snapshot\n-rw-r--r-- 1 appuser appuser 10485756 Dec 30 01:36 00000000000000006200.timeindex\n-rw-r--r-- 1 appuser appuser        8 Dec 30 01:36 leader-epoch-checkpoint\n-rw-r--r-- 1 appuser appuser       43 Dec 30 01:36 partition.metadata\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 2000 1 60000 c 500",
+   "exit": 0,
+   "seconds": 0.62,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=10199\nelapsed_ms=385\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient consume k15b read_uncommitted",
+   "exit": 0,
+   "seconds": 5.72,
+   "out": "count=4000\ndistinct_keys=4000\nkeys_seen_more_than_once=0\ntombstones=200\noffset_gaps=0\nmin_offset=4200\nmax_offset=8199\nbeginning_offsets=0\nend_offsets=8200\nprefix_a=2000\nprefix_b=2000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c ls -l /tmp/kafka-data/k15b-0",
+   "exit": 0,
+   "seconds": 0.15,
+   "out": "Dec 30 01:36 00000000000000002000.index.deleted\n-rw-r--r-- 1 appuser appuser        0 Dec 30 01:36 00000000000000002000.log\n-rw-r--r-- 1 appuser appuser  1032855 Dec 30 01:36 00000000000000002000.log.deleted\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:36 00000000000000002000.snapshot\n-rw-r--r-- 1 appuser appuser        0 Dec 30 01:36 00000000000000002000.timeindex\n-rw-r--r-- 1 appuser appuser      252 Dec 30 01:36 00000000000000002000.timeindex.deleted\n-rw-r--r-- 1 appuser appuser      472 Dec 30 01:36 00000000000000004000.index\n-rw-r--r-- 1 appuser appuser      520 Dec 30 01:36 00000000000000004000.index.deleted\n-rw-r--r-- 1 appuser appuser   932543 Dec 30 01:36 00000000000000004000.log\n-rw-r--r-- 1 appuser appuser  1035399 Dec 30 01:36 00000000000000004000.log.deleted\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:36 00000000000000004000.snapshot\n-rw-r--r-- 1 appuser appuser      192 Dec 30 01:36 00000000000000004000.timeindex\n-rw-r--r-- 1 appuser appuser      240 Dec 30 01:36 00000000000000004000.timeindex.deleted\n-rw-r--r-- 1 appuser appuser 10485760 Dec 30 01:36 00000000000000006200.index\n-rw-r--r-- 1 appuser appuser  1032855 Dec 30 01:36 00000000000000006200.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:36 00000000000000006200.snapshot\n-rw-r--r-- 1 appuser appuser 10485756 Dec 30 01:36 00000000000000006200.timeindex\n-rw-r--r-- 1 appuser appuser        8 Dec 30 01:36 leader-epoch-checkpoint\n-rw-r--r-- 1 appuser appuser       43 Dec 30 01:36 partition.metadata\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 2000 1 60000 c 500",
+   "exit": 0,
+   "seconds": 0.7,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=10199\nelapsed_ms=451\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient consume k15a read_uncommitted",
+   "exit": 0,
+   "seconds": 5.67,
+   "out": "count=6000\ndistinct_keys=6000\nkeys_seen_more_than_once=0\ntombstones=200\noffset_gaps=0\nmin_offset=4200\nmax_offset=10199\nbeginning_offsets=0\nend_offsets=10200\nprefix_a=2000\nprefix_b=2000\nprefix_c=2000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient consume k15b read_uncommitted",
+   "exit": 0,
+   "seconds": 5.67,
+   "out": "count=5800\ndistinct_keys=5800\nkeys_seen_more_than_once=0\ntombstones=0\noffset_gaps=1\nmin_offset=4200\nmax_offset=10199\nbeginning_offsets=0\nend_offsets=10200\nprefix_a=1800\nprefix_b=2000\nprefix_c=2000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k16 --replica-assignment 1:2:3 --config min.insync.replicas=2",
+   "exit": 0,
+   "seconds": 2.1,
+   "out": "Created topic k16.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k16 100 all 15000 a",
+   "exit": 0,
+   "seconds": 0.86,
+   "out": "ok=100\nfailed=0\nfirst_error=\nlast_offset=99\nelapsed_ms=585\n",
+   "err": ""
+  },
+  {
+   "command": "docker stop sk-kcl-b3-ace01bb2",
+   "exit": 0,
+   "seconds": 0.88,
+   "out": "sk-kcl-b3-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k16",
+   "exit": 0,
+   "seconds": 7.63,
+   "out": "Topic: k16\tTopicId: fkb4JZgvR8aLcViMQbbtRw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k16\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2\tElr: \tLastKnownElr: \n",
+   "err": "[2026-12-30 01:38:41,934] WARN Couldn't resolve server b3:9092 from bootstrap.servers as DNS resolution failed for b3 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k16",
+   "exit": 0,
+   "seconds": 7.67,
+   "out": "Topic: k16\tTopicId: fkb4JZgvR8aLcViMQbbtRw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k16\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2\tElr: \tLastKnownElr: \n",
+   "err": "[2026-12-30 01:38:48,859] WARN Couldn't resolve server b3:9092 from bootstrap.servers as DNS resolution failed for b3 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k16 100 all 15000 b",
+   "exit": 0,
+   "seconds": 9.47,
+   "out": "ok=100\nfailed=0\nfirst_error=\nlast_offset=199\nelapsed_ms=8340\n",
+   "err": ""
+  },
+  {
+   "command": "docker stop sk-kcl-b2-ace01bb2",
+   "exit": 0,
+   "seconds": 1.04,
+   "out": "sk-kcl-b2-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k16",
+   "exit": 0,
+   "seconds": 13.15,
+   "out": "Topic: k16\tTopicId: fkb4JZgvR8aLcViMQbbtRw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k16\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1\tElr: 2\tLastKnownElr: \n",
+   "err": "[2026-12-30 01:39:05,132] WARN Couldn't resolve server b2:9092 from bootstrap.servers as DNS resolution failed for b2 (org.apache.kafka.clients.ClientUtils)\n[2026-12-30 01:39:13,469] WARN Couldn't resolve server b3:9092 from bootstrap.servers as DNS resolution failed for b3 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k16",
+   "exit": 0,
+   "seconds": 13.21,
+   "out": "Topic: k16\tTopicId: fkb4JZgvR8aLcViMQbbtRw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k16\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1\tElr: 2\tLastKnownElr: \n",
+   "err": "[2026-12-30 01:39:22,182] WARN Couldn't resolve server b2:9092 from bootstrap.servers as DNS resolution failed for b2 (org.apache.kafka.clients.ClientUtils)\n[2026-12-30 01:39:27,185] WARN Couldn't resolve server b3:9092 from bootstrap.servers as DNS resolution failed for b3 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k16 20 all 15000 c",
+   "exit": 0,
+   "seconds": 35.01,
+   "out": "ok=0\nfailed=20\nfirst_error=TimeoutException: Expiring 20 record(s) for k16-0:15001 ms has passed since batch creation. The request has not been sent, or no server response has been received yet.\nlast_offset=-1\nelapsed_ms=31331\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k16 20 1 15000 d",
+   "exit": 0,
+   "seconds": 18.37,
+   "out": "ok=20\nfailed=0\nfirst_error=\nlast_offset=219\nelapsed_ms=16364\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient consume k16 read_uncommitted",
+   "exit": 0,
+   "seconds": 23.47,
+   "out": "count=200\ndistinct_keys=200\nkeys_seen_more_than_once=0\ntombstones=0\noffset_gaps=0\nmin_offset=0\nmax_offset=199\nbeginning_offsets=0\nend_offsets=200\nprefix_a=100\nprefix_b=100\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --topic k16 --time latest",
+   "exit": 0,
+   "seconds": 13.15,
+   "out": "k16:0:200\n",
+   "err": "[2026-12-30 01:40:53,175] WARN Couldn't resolve server b2:9092 from bootstrap.servers as DNS resolution failed for b2 (org.apache.kafka.clients.ClientUtils)\n[2026-12-30 01:40:58,180] WARN Couldn't resolve server b3:9092 from bootstrap.servers as DNS resolution failed for b3 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c /opt/kafka/bin/kafka-dump-log.sh --files $(ls /tmp/kafka-data/k16-0/*.log | head -1)",
+   "exit": 0,
+   "seconds": 1.35,
+   "out": "Dumping /tmp/kafka-data/k16-0/00000000000000000000.log\nLog starting offset: 0\nbaseOffset: 0 lastOffset: 99 count: 100 baseSequence: 0 lastSequence: 99 producerId: 1000 producerEpoch: 0 partitionLeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 0 CreateTime: 1798594711310 size: 11387 magic: 2 compresscodec: none crc: 158772564 isvalid: true\nbaseOffset: 100 lastOffset: 199 count: 100 baseSequence: 0 lastSequence: 99 producerId: 0 producerEpoch: 0 partitionLeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 11387 CreateTime: 1798594737947 size: 11387 magic: 2 compresscodec: none crc: 1672059828 isvalid: true\nbaseOffset: 200 lastOffset: 219 count: 20 baseSequence: -1 lastSequence: -1 producerId: -1 producerEpoch: -1 partitionLeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 22774 CreateTime: 1798594822477 size: 2311 magic: 2 compresscodec: none crc: 1980730710 isvalid: true\n",
+   "err": ""
+  },
+  {
+   "command": "docker start sk-kcl-b2-ace01bb2",
+   "exit": 0,
+   "seconds": 0.36,
+   "out": "sk-kcl-b2-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k16",
+   "exit": 0,
+   "seconds": 7.81,
+   "out": "Topic: k16\tTopicId: fkb4JZgvR8aLcViMQbbtRw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k16\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2\tElr: \tLastKnownElr: \n",
+   "err": "[2026-12-30 01:41:06,682] WARN Couldn't resolve server b3:9092 from bootstrap.servers as DNS resolution failed for b3 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient consume k16 read_uncommitted",
+   "exit": 0,
+   "seconds": 14.55,
+   "out": "count=220\ndistinct_keys=220\nkeys_seen_more_than_once=0\ntombstones=0\noffset_gaps=0\nmin_offset=0\nmax_offset=219\nbeginning_offsets=0\nend_offsets=220\nprefix_a=100\nprefix_b=100\nprefix_d=20\n",
+   "err": ""
+  },
+  {
+   "command": "docker start sk-kcl-b3-ace01bb2",
+   "exit": 0,
+   "seconds": 0.41,
+   "out": "sk-kcl-b3-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k16",
+   "exit": 0,
+   "seconds": 2.09,
+   "out": "Topic: k16\tTopicId: fkb4JZgvR8aLcViMQbbtRw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k16\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k16",
+   "exit": 0,
+   "seconds": 2.29,
+   "out": "Topic: k16\tTopicId: fkb4JZgvR8aLcViMQbbtRw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k16\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k17 --replica-assignment 1:2:3 --config min.insync.replicas=2",
+   "exit": 0,
+   "seconds": 2.05,
+   "out": "Created topic k17.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k17",
+   "exit": 0,
+   "seconds": 2.17,
+   "out": "Topic: k17\tTopicId: RdgE4P_yTxidqZFF00lLPw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k17\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker pause sk-kcl-b3-ace01bb2",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "sk-kcl-b3-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker unpause sk-kcl-b3-ace01bb2",
+   "exit": 0,
+   "seconds": 0.16,
+   "out": "sk-kcl-b3-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k18kill --replica-assignment 1:2:3 --config min.insync.replicas=2",
+   "exit": 0,
+   "seconds": 2.14,
+   "out": "Created topic k18kill.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18kill",
+   "exit": 0,
+   "seconds": 2.19,
+   "out": "Topic: k18kill\tTopicId: TiD78fcKTl66exOEP67VKA\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18kill\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18kill",
+   "exit": 0,
+   "seconds": 2.2,
+   "out": "Topic: k18kill\tTopicId: TiD78fcKTl66exOEP67VKA\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18kill\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18kill",
+   "exit": 0,
+   "seconds": 2.12,
+   "out": "Topic: k18kill\tTopicId: TiD78fcKTl66exOEP67VKA\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18kill\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker kill sk-kcl-b1-ace01bb2",
+   "exit": 0,
+   "seconds": 0.51,
+   "out": "sk-kcl-b1-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker start sk-kcl-b1-ace01bb2",
+   "exit": 0,
+   "seconds": 0.4,
+   "out": "sk-kcl-b1-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18kill",
+   "exit": 0,
+   "seconds": 2.21,
+   "out": "Topic: k18kill\tTopicId: TiD78fcKTl66exOEP67VKA\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18kill\tPartition: 0\tLeader: 2\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k18stop --replica-assignment 1:2:3 --config min.insync.replicas=2",
+   "exit": 0,
+   "seconds": 2.16,
+   "out": "Created topic k18stop.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18stop",
+   "exit": 0,
+   "seconds": 2.2,
+   "out": "Topic: k18stop\tTopicId: AnKIbEpyTRqDSqtGXXvxnw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18stop\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18stop",
+   "exit": 0,
+   "seconds": 2.27,
+   "out": "Topic: k18stop\tTopicId: AnKIbEpyTRqDSqtGXXvxnw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18stop\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18stop",
+   "exit": 0,
+   "seconds": 2.15,
+   "out": "Topic: k18stop\tTopicId: AnKIbEpyTRqDSqtGXXvxnw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18stop\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker stop sk-kcl-b1-ace01bb2",
+   "exit": 0,
+   "seconds": 3.45,
+   "out": "sk-kcl-b1-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker start sk-kcl-b1-ace01bb2",
+   "exit": 0,
+   "seconds": 0.39,
+   "out": "sk-kcl-b1-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18stop",
+   "exit": 0,
+   "seconds": 2.36,
+   "out": "Topic: k18stop\tTopicId: AnKIbEpyTRqDSqtGXXvxnw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18stop\tPartition: 0\tLeader: 2\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k19 --replica-assignment 1:2 --config min.insync.replicas=1",
+   "exit": 0,
+   "seconds": 2.15,
+   "out": "Created topic k19.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k19",
+   "exit": 0,
+   "seconds": 2.16,
+   "out": "Topic: k19\tTopicId: _kTdSzCATEKrfREy91Nl6g\tPartitionCount: 1\tReplicationFactor: 2\tConfigs: min.insync.replicas=1\n\tTopic: k19\tPartition: 0\tLeader: 1\tReplicas: 1,2\tIsr: 1,2\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k19 100 all 15000 a",
+   "exit": 0,
+   "seconds": 0.67,
+   "out": "ok=100\nfailed=0\nfirst_error=\nlast_offset=99\nelapsed_ms=413\n",
+   "err": ""
+  },
+  {
+   "command": "docker stop sk-kcl-b2-ace01bb2",
+   "exit": 0,
+   "seconds": 3.4,
+   "out": "sk-kcl-b2-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k19",
+   "exit": 0,
+   "seconds": 7.63,
+   "out": "Topic: k19\tTopicId: _kTdSzCATEKrfREy91Nl6g\tPartitionCount: 1\tReplicationFactor: 2\tConfigs: min.insync.replicas=1\n\tTopic: k19\tPartition: 0\tLeader: 1\tReplicas: 1,2\tIsr: 1\tElr: \tLastKnownElr: \n",
+   "err": "[2026-12-30 01:46:15,894] WARN Couldn't resolve server b2:9092 from bootstrap.servers as DNS resolution failed for b2 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k19 50 all 15000 b",
+   "exit": 0,
+   "seconds": 9.71,
+   "out": "ok=50\nfailed=0\nfirst_error=\nlast_offset=149\nelapsed_ms=8556\n",
+   "err": ""
+  },
+  {
+   "command": "docker stop sk-kcl-b1-ace01bb2",
+   "exit": 0,
+   "seconds": 3.24,
+   "out": "sk-kcl-b1-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k19",
+   "exit": 0,
+   "seconds": 13.17,
+   "out": "Topic: k19\tTopicId: _kTdSzCATEKrfREy91Nl6g\tPartitionCount: 1\tReplicationFactor: 2\tConfigs: min.insync.replicas=1\n\tTopic: k19\tPartition: 0\tLeader: none\tReplicas: 1,2\tIsr: \tElr: 1\tLastKnownElr: 1\n",
+   "err": "[2026-12-30 01:46:40,442] WARN Couldn't resolve server b1:9092 from bootstrap.servers as DNS resolution failed for b1 (org.apache.kafka.clients.ClientUtils)\n[2026-12-30 01:46:45,445] WARN Couldn't resolve server b2:9092 from bootstrap.servers as DNS resolution failed for b2 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker start sk-kcl-b2-ace01bb2",
+   "exit": 0,
+   "seconds": 0.37,
+   "out": "sk-kcl-b2-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k19",
+   "exit": 0,
+   "seconds": 7.67,
+   "out": "Topic: k19\tTopicId: _kTdSzCATEKrfREy91Nl6g\tPartitionCount: 1\tReplicationFactor: 2\tConfigs: min.insync.replicas=1\n\tTopic: k19\tPartition: 0\tLeader: none\tReplicas: 1,2\tIsr: \tElr: 1\tLastKnownElr: 1\n",
+   "err": "[2026-12-30 01:47:16,451] WARN Couldn't resolve server b1:9092 from bootstrap.servers as DNS resolution failed for b1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --alter --entity-type topics --entity-name k19 --add-config unclean.leader.election.enable=true",
+   "exit": 0,
+   "seconds": 7.77,
+   "out": "Completed updating config for topic k19.\n",
+   "err": "[2026-12-30 01:47:23,445] WARN Couldn't resolve server b1:9092 from bootstrap.servers as DNS resolution failed for b1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k19",
+   "exit": 0,
+   "seconds": 7.54,
+   "out": "Topic: k19\tTopicId: _kTdSzCATEKrfREy91Nl6g\tPartitionCount: 1\tReplicationFactor: 2\tConfigs: min.insync.replicas=1,unclean.leader.election.enable=true\n\tTopic: k19\tPartition: 0\tLeader: none\tReplicas: 1,2\tIsr: \tElr: 1\tLastKnownElr: 1\n",
+   "err": "[2026-12-30 01:47:51,619] WARN Couldn't resolve server b1:9092 from bootstrap.servers as DNS resolution failed for b1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-leader-election.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --election-type unclean --topic k19 --partition 0",
+   "exit": 0,
+   "seconds": 7.58,
+   "out": "Successfully completed leader election (UNCLEAN) for partitions k19-0\n",
+   "err": "[2026-12-30 01:47:58,417] WARN Couldn't resolve server b1:9092 from bootstrap.servers as DNS resolution failed for b1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k19",
+   "exit": 0,
+   "seconds": 7.64,
+   "out": "Topic: k19\tTopicId: _kTdSzCATEKrfREy91Nl6g\tPartitionCount: 1\tReplicationFactor: 2\tConfigs: min.insync.replicas=1,unclean.leader.election.enable=true\n\tTopic: k19\tPartition: 0\tLeader: 2\tReplicas: 1,2\tIsr: 2\tElr: \tLastKnownElr: \n",
+   "err": "[2026-12-30 01:48:11,328] WARN Couldn't resolve server b1:9092 from bootstrap.servers as DNS resolution failed for b1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k19 10 all 15000 c",
+   "exit": 0,
+   "seconds": 9.46,
+   "out": "ok=10\nfailed=0\nfirst_error=\nlast_offset=109\nelapsed_ms=8343\n",
+   "err": ""
+  },
+  {
+   "command": "docker start sk-kcl-b1-ace01bb2",
+   "exit": 0,
+   "seconds": 0.39,
+   "out": "sk-kcl-b1-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k19",
+   "exit": 0,
+   "seconds": 2.13,
+   "out": "Topic: k19\tTopicId: _kTdSzCATEKrfREy91Nl6g\tPartitionCount: 1\tReplicationFactor: 2\tConfigs: min.insync.replicas=1,unclean.leader.election.enable=true\n\tTopic: k19\tPartition: 0\tLeader: 2\tReplicas: 1,2\tIsr: 1,2\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient consume k19 read_uncommitted",
+   "exit": 0,
+   "seconds": 5.71,
+   "out": "count=110\ndistinct_keys=110\nkeys_seen_more_than_once=0\ntombstones=0\noffset_gaps=0\nmin_offset=0\nmax_offset=109\nbeginning_offsets=0\nend_offsets=110\nprefix_a=100\nprefix_c=10\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k20 --partitions 6 --replication-factor 3",
+   "exit": 0,
+   "seconds": 2.16,
+   "out": "Created topic k20.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k20",
+   "exit": 0,
+   "seconds": 2.07,
+   "out": "Topic: k20\tTopicId: RUcwaXn2QWKHB9hTw6VtWw\tPartitionCount: 6\tReplicationFactor: 3\tConfigs: min.insync.replicas=1\n\tTopic: k20\tPartition: 0\tLeader: 3\tReplicas: 3,1,2\tIsr: 3,1,2\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 1\tLeader: 2\tReplicas: 2,3,1\tIsr: 2,3,1\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 2\tLeader: 3\tReplicas: 3,1,2\tIsr: 3,1,2\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 3\tLeader: 1\tReplicas: 1,3,2\tIsr: 1,3,2\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 4\tLeader: 3\tReplicas: 3,2,1\tIsr: 3,2,1\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 5\tLeader: 1\tReplicas: 1,3,2\tIsr: 1,3,2\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker stop sk-kcl-b1-ace01bb2",
+   "exit": 0,
+   "seconds": 3.34,
+   "out": "sk-kcl-b1-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k20",
+   "exit": 0,
+   "seconds": 7.55,
+   "out": "Topic: k20\tTopicId: RUcwaXn2QWKHB9hTw6VtWw\tPartitionCount: 6\tReplicationFactor: 3\tConfigs: min.insync.replicas=1\n\tTopic: k20\tPartition: 0\tLeader: 3\tReplicas: 3,1,2\tIsr: 3,2\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 1\tLeader: 2\tReplicas: 2,3,1\tIsr: 2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 2\tLeader: 3\tReplicas: 3,1,2\tIsr: 3,2\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 3\tLeader: 3\tReplicas: 1,3,2\tIsr: 3,2\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 4\tLeader: 3\tReplicas: 3,2,1\tIsr: 3,2\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 5\tLeader: 3\tReplicas: 1,3,2\tIsr: 3,2\tElr: \tLastKnownElr: \n",
+   "err": "[2026-12-30 01:48:58,393] WARN Couldn't resolve server b1:9092 from bootstrap.servers as DNS resolution failed for b1 (org.apache.kafka.clients.ClientUtils)\n"
+  },
+  {
+   "command": "docker start sk-kcl-b1-ace01bb2",
+   "exit": 0,
+   "seconds": 0.41,
+   "out": "sk-kcl-b1-ace01bb2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k20",
+   "exit": 0,
+   "seconds": 2.19,
+   "out": "Topic: k20\tTopicId: RUcwaXn2QWKHB9hTw6VtWw\tPartitionCount: 6\tReplicationFactor: 3\tConfigs: min.insync.replicas=1\n\tTopic: k20\tPartition: 0\tLeader: 3\tReplicas: 3,1,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 1\tLeader: 2\tReplicas: 2,3,1\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 2\tLeader: 3\tReplicas: 3,1,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 3\tLeader: 3\tReplicas: 1,3,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 4\tLeader: 3\tReplicas: 3,2,1\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 5\tLeader: 3\tReplicas: 1,3,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k20",
+   "exit": 0,
+   "seconds": 2.1,
+   "out": "Topic: k20\tTopicId: RUcwaXn2QWKHB9hTw6VtWw\tPartitionCount: 6\tReplicationFactor: 3\tConfigs: min.insync.replicas=1\n\tTopic: k20\tPartition: 0\tLeader: 3\tReplicas: 3,1,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 1\tLeader: 2\tReplicas: 2,3,1\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 2\tLeader: 3\tReplicas: 3,1,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 3\tLeader: 3\tReplicas: 1,3,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 4\tLeader: 3\tReplicas: 3,2,1\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 5\tLeader: 3\tReplicas: 1,3,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-leader-election.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --election-type preferred --all-topic-partitions",
+   "exit": 0,
+   "seconds": 2.1,
+   "out": "Successfully completed leader election (PREFERRED) for partitions k16-0, k17-0, k20-5, k19-0, k18stop-0, k20-3, k18kill-0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k20",
+   "exit": 0,
+   "seconds": 2.15,
+   "out": "Topic: k20\tTopicId: RUcwaXn2QWKHB9hTw6VtWw\tPartitionCount: 6\tReplicationFactor: 3\tConfigs: min.insync.replicas=1\n\tTopic: k20\tPartition: 0\tLeader: 3\tReplicas: 3,1,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 1\tLeader: 2\tReplicas: 2,3,1\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 2\tLeader: 3\tReplicas: 3,1,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 3\tLeader: 1\tReplicas: 1,3,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 4\tLeader: 3\tReplicas: 3,2,1\tIsr: 1,2,3\tElr: \tLastKnownElr: \n\tTopic: k20\tPartition: 5\tLeader: 1\tReplicas: 1,3,2\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k21 --replica-assignment 1",
+   "exit": 0,
+   "seconds": 2.05,
+   "out": "Created topic k21.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-producer-perf-test.sh --topic k21 --num-records 60000 --record-size 1000 --throughput -1 --producer-props bootstrap.servers=b1:9092,b2:9092,b3:9092 acks=1 linger.ms=20 batch.size=262144 | tail -1",
+   "exit": 0,
+   "seconds": 3.18,
+   "out": "60000 records sent, 50804.403048 records/sec (48.45 MB/sec), 245.29 ms avg latency, 456.00 ms max latency, 228 ms 50th, 375 ms 95th, 385 ms 99th, 385 ms 99.9th.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-ace01bb2 sh -c ls -l /tmp/kafka-data/k21-0",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "total 59196\n-rw-r--r-- 1 appuser appuser 10485760 Dec 30 01:49 00000000000000000000.index\n-rw-r--r-- 1 appuser appuser 60600307 Dec 30 01:49 00000000000000000000.log\n-rw-r--r-- 1 appuser appuser 10485756 Dec 30 01:49 00000000000000000000.timeindex\n-rw-r--r-- 1 appuser appuser        8 Dec 30 01:49 leader-epoch-checkpoint\n-rw-r--r-- 1 appuser appuser       43 Dec 30 01:49 partition.metadata\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c echo '{\"version\": 1, \"partitions\": [{\"topic\": \"k21\", \"partition\": 0, \"replicas\": [2]}]}' > /tmp/plan-throttled.json",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-reassign-partitions.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --reassignment-json-file /tmp/plan-throttled.json --execute --throttle 5000000",
+   "exit": 0,
+   "seconds": 2.27,
+   "out": "Current partition replica assignment\n\n{\"version\":1,\"partitions\":[{\"topic\":\"k21\",\"partition\":0,\"replicas\":[1],\"log_dirs\":[\"/tmp/kafka-data\"]}]}\n\nSave this to use as the --reassignment-json-file option during rollback\nWarning: You must run --verify periodically, until the reassignment completes, to ensure the throttle is removed.\nThe inter-broker throttle limit was set to 5000000 B/s\nSuccessfully started partition reassignment for k21-0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-reassign-partitions.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --list",
+   "exit": 0,
+   "seconds": 2.06,
+   "out": "Current partition reassignments:\nk21-0: replicas: 2,1. adding: 2. removing: 1.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-reassign-partitions.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --list",
+   "exit": 0,
+   "seconds": 2.21,
+   "out": "Current partition reassignments:\nk21-0: replicas: 2,1. adding: 2. removing: 1.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-reassign-partitions.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --list",
+   "exit": 0,
+   "seconds": 2.02,
+   "out": "Current partition reassignments:\nk21-0: replicas: 2,1. adding: 2. removing: 1.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-reassign-partitions.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --list",
+   "exit": 0,
+   "seconds": 2.11,
+   "out": "No partition reassignments found.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --entity-type brokers --entity-name 1",
+   "exit": 0,
+   "seconds": 2.32,
+   "out": "Dynamic configs for broker 1 are:\n  follower.replication.throttled.rate=5000000 sensitive=false synonyms={DYNAMIC_BROKER_CONFIG:follower.replication.throttled.rate=5000000}\n  leader.replication.throttled.rate=5000000 sensitive=false synonyms={DYNAMIC_BROKER_CONFIG:leader.replication.throttled.rate=5000000}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --entity-type brokers --entity-name 2",
+   "exit": 0,
+   "seconds": 2.22,
+   "out": "Dynamic configs for broker 2 are:\n  follower.replication.throttled.rate=5000000 sensitive=false synonyms={DYNAMIC_BROKER_CONFIG:follower.replication.throttled.rate=5000000}\n  leader.replication.throttled.rate=5000000 sensitive=false synonyms={DYNAMIC_BROKER_CONFIG:leader.replication.throttled.rate=5000000}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-reassign-partitions.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --reassignment-json-file /tmp/plan-throttled.json --verify",
+   "exit": 0,
+   "seconds": 2.38,
+   "out": "Status of partition reassignment:\nReassignment of partition k21-0 is completed.\n\nClearing broker-level throttles on brokers 1,2,3\nClearing topic-level throttles on topic k21\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --entity-type brokers --entity-name 1",
+   "exit": 0,
+   "seconds": 2.08,
+   "out": "Dynamic configs for broker 1 are:\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --entity-type brokers --entity-name 2",
+   "exit": 0,
+   "seconds": 2.18,
+   "out": "Dynamic configs for broker 2 are:\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k21",
+   "exit": 0,
+   "seconds": 2.14,
+   "out": "Topic: k21\tTopicId: bW1NvroLQ926qCvh61Kwbw\tPartitionCount: 1\tReplicationFactor: 1\tConfigs: min.insync.replicas=1\n\tTopic: k21\tPartition: 0\tLeader: 2\tReplicas: 2\tIsr: 2\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c echo '{\"version\": 1, \"partitions\": [{\"topic\": \"k21\", \"partition\": 0, \"replicas\": [1]}]}' > /tmp/plan-unthrottled.json",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-reassign-partitions.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --reassignment-json-file /tmp/plan-unthrottled.json --execute",
+   "exit": 0,
+   "seconds": 2.47,
+   "out": "Current partition replica assignment\n\n{\"version\":1,\"partitions\":[{\"topic\":\"k21\",\"partition\":0,\"replicas\":[2],\"log_dirs\":[\"/tmp/kafka-data\"]}]}\n\nSave this to use as the --reassignment-json-file option during rollback\nSuccessfully started partition reassignment for k21-0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-reassign-partitions.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --list",
+   "exit": 0,
+   "seconds": 2.33,
+   "out": "No partition reassignments found.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --entity-type brokers --entity-name 1",
+   "exit": 0,
+   "seconds": 2.36,
+   "out": "Dynamic configs for broker 1 are:\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --entity-type brokers --entity-name 2",
+   "exit": 0,
+   "seconds": 2.19,
+   "out": "Dynamic configs for broker 2 are:\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-reassign-partitions.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --reassignment-json-file /tmp/plan-unthrottled.json --verify",
+   "exit": 0,
+   "seconds": 2.11,
+   "out": "Status of partition reassignment:\nReassignment of partition k21-0 is completed.\n\nClearing broker-level throttles on brokers 1,2,3\nClearing topic-level throttles on topic k21\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --entity-type brokers --entity-name 1",
+   "exit": 0,
+   "seconds": 2.15,
+   "out": "Dynamic configs for broker 1 are:\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --entity-type brokers --entity-name 2",
+   "exit": 0,
+   "seconds": 2.3,
+   "out": "Dynamic configs for broker 2 are:\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k21",
+   "exit": 0,
+   "seconds": 2.66,
+   "out": "Topic: k21\tTopicId: bW1NvroLQ926qCvh61Kwbw\tPartitionCount: 1\tReplicationFactor: 1\tConfigs: min.insync.replicas=1\n\tTopic: k21\tPartition: 0\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k22one --replica-assignment 1",
+   "exit": 0,
+   "seconds": 2.52,
+   "out": "Created topic k22one.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k22three --replica-assignment 1,2,3",
+   "exit": 0,
+   "seconds": 2.6,
+   "out": "Created topic k22three.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --alter --entity-type clients --entity-name slow --add-config producer_byte_rate=1048576",
+   "exit": 0,
+   "seconds": 2.84,
+   "out": "Completed updating config for client slow.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-producer-perf-test.sh --topic k22one --num-records 12000 --record-size 1000 --throughput -1 --producer-props bootstrap.servers=b1:9092,b2:9092,b3:9092 acks=1 client.id=slow | tail -1",
+   "exit": 0,
+   "seconds": 14.08,
+   "out": "12000 records sent, 1005.193500 records/sec (0.96 MB/sec), 771.04 ms avg latency, 11415.00 ms max latency, 299 ms 50th, 2843 ms 95th, 11307 ms 99th, 11415 ms 99.9th.\n",
+   "err": "ttled for 14 ms until timestamp 1798595448626 (org.apache.kafka.clients.NetworkClient)\n[2026-12-30 01:50:48,627] WARN [Producer clientId=slow] Connection to node 1 is throttled for 16 ms until timestamp 1798595448643 (org.apache.kafka.clients.NetworkClient)\n[2026-12-30 01:50:48,643] WARN [Producer clientId=slow] Connection to node 1 is throttled for 14 ms until timestamp 1798595448657 (org.apache.kafka.clients.NetworkClient)\n[2026-12-30 01:50:48,658] WARN [Producer clientId=slow] Connection to node 1 is throttled for 16 ms until timestamp 1798595448674 (org.apache.kafka.clients.NetworkClient)\n"
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-producer-perf-test.sh --topic k22one --num-records 12000 --record-size 1000 --throughput -1 --producer-props bootstrap.servers=b1:9092,b2:9092,b3:9092 acks=1 client.id=fast | tail -1",
+   "exit": 0,
+   "seconds": 2.52,
+   "out": "12000 records sent, 2803.083392 records/sec (2.67 MB/sec), 270.13 ms avg latency, 3638.00 ms max latency, 271 ms 50th, 490 ms 95th, 499 ms 99th, 501 ms 99.9th.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-producer-perf-test.sh --topic k22three --num-records 12000 --record-size 1000 --throughput -1 --producer-props bootstrap.servers=b1:9092,b2:9092,b3:9092 acks=1 client.id=slow | tail -1",
+   "exit": 0,
+   "seconds": 2.48,
+   "out": "12000 records sent, 16172.506739 records/sec (15.42 MB/sec), 177.59 ms avg latency, 304.00 ms max latency, 197 ms 50th, 288 ms 95th, 300 ms 99th, 303 ms 99.9th.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-producer-perf-test.sh --topic k22three --num-records 12000 --record-size 1000 --throughput -1 --producer-props bootstrap.servers=b1:9092,b2:9092,b3:9092 acks=1 client.id=fast | tail -1",
+   "exit": 0,
+   "seconds": 2.56,
+   "out": "12000 records sent, 14563.106796 records/sec (13.89 MB/sec), 172.28 ms avg latency, 307.00 ms max latency, 190 ms 50th, 294 ms 95th, 300 ms 99th, 302 ms 99.9th.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k23 --partitions 6 --replication-factor 2",
+   "exit": 0,
+   "seconds": 1.91,
+   "out": "Created topic k23.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k23",
+   "exit": 0,
+   "seconds": 1.9,
+   "out": "Topic: k23\tTopicId: Juk8T588Rt2VJMw83kmqrw\tPartitionCount: 6\tReplicationFactor: 2\tConfigs: min.insync.replicas=1\n\tTopic: k23\tPartition: 0\tLeader: 3\tReplicas: 3,1\tIsr: 3,1\tElr: \tLastKnownElr: \n\tTopic: k23\tPartition: 1\tLeader: 2\tReplicas: 2,3\tIsr: 2,3\tElr: \tLastKnownElr: \n\tTopic: k23\tPartition: 2\tLeader: 3\tReplicas: 3,1\tIsr: 3,1\tElr: \tLastKnownElr: \n\tTopic: k23\tPartition: 3\tLeader: 2\tReplicas: 2,3\tIsr: 2,3\tElr: \tLastKnownElr: \n\tTopic: k23\tPartition: 4\tLeader: 3\tReplicas: 3,1\tIsr: 3,1\tElr: \tLastKnownElr: \n\tTopic: k23\tPartition: 5\tLeader: 2\tReplicas: 2,3\tIsr: 2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k23f --replica-assignment 1:2:3",
+   "exit": 0,
+   "seconds": 2.03,
+   "out": "Created topic k23f.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-ace01bb2 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k23f",
+   "exit": 0,
+   "seconds": 2.12,
+   "out": "Topic: k23f\tTopicId: nN__iBGuSOueAb_geQ4_Dw\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=1\n\tTopic: k23f\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k23f 5000 all 60000 a 1000",
+   "exit": 0,
+   "seconds": 1.23,
+   "out": "ok=5000\nfailed=0\nfirst_error=\nlast_offset=4999\nelapsed_ms=942\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient rackfetch k23f -",
+   "exit": 0,
+   "seconds": 5.65,
+   "out": "count=5000\nbytes_b1=5116828\nbytes_b2=1045\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient rackfetch k23f az2",
+   "exit": 0,
+   "seconds": 4.49,
+   "out": "count=5000\nbytes_b3=5116902\nbytes_b1=1005\nbytes_b2=880\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-ace01bb2 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient rackfetch k23f az1",
+   "exit": 0,
+   "seconds": 5.6,
+   "out": "count=5000\nbytes_b3=1045\nbytes_b1=5116828\nbytes_b2=880\n",
+   "err": ""
+  }
+ ],
+ "experiments": {
+  "K13": {
+   "produce": {
+    "ok": 5000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 4999,
+    "elapsed_ms": 696
+   },
+   "files": {
+    "00000000000000000000.index": 504,
+    "00000000000000000000.log": 1042154,
+    "00000000000000000000.timeindex": 192,
+    "00000000000000001024.index": 504,
+    "00000000000000001024.log": 1043264,
+    "00000000000000001024.snapshot": 10,
+    "00000000000000001024.timeindex": 84,
+    "00000000000000002048.index": 504,
+    "00000000000000002048.log": 1043264,
+    "00000000000000002048.snapshot": 10,
+    "00000000000000002048.timeindex": 60,
+    "00000000000000003072.index": 504,
+    "00000000000000003072.log": 1043264,
+    "00000000000000003072.snapshot": 10,
+    "00000000000000003072.timeindex": 48,
+    "00000000000000004096.index": 10485760,
+    "00000000000000004096.log": 921037,
+    "00000000000000004096.snapshot": 10,
+    "00000000000000004096.timeindex": 10485756,
+    "leader-epoch-checkpoint": 8,
+    "partition.metadata": 43
+   },
+   "segments": 5,
+   "segment_names": [
+    "00000000000000000000.log",
+    "00000000000000001024.log",
+    "00000000000000002048.log",
+    "00000000000000003072.log",
+    "00000000000000004096.log"
+   ],
+   "first_index_bytes": 504,
+   "active_index_bytes": 10485760,
+   "first_log_bytes": 1042154,
+   "first_index_entries": 63,
+   "first_timeindex_entries": 16,
+   "first_log_batches": 64,
+   "first_log_records": 1024,
+   "_seconds": 8.4
+  },
+  "K14": {
+   "a_produce": {
+    "ok": 100,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 99,
+    "elapsed_ms": 382
+   },
+   "a_files_before": {
+    "00000000000000000000.index": 10485760,
+    "00000000000000000000.log": 11387,
+    "00000000000000000000.timeindex": 10485756,
+    "leader-epoch-checkpoint": 8,
+    "partition.metadata": 43
+   },
+   "a_earliest_before": 0,
+   "a_latest_before": 100,
+   "a_files_after": {
+    "00000000000000000000.index.deleted": 0,
+    "00000000000000000000.log.deleted": 11387,
+    "00000000000000000000.timeindex.deleted": 12,
+    "00000000000000000100.log": 0,
+    "00000000000000000100.snapshot": 10,
+    "00000000000000000100.timeindex": 10485756,
+    "leader-epoch-checkpoint": 10,
+    "partition.metadata": 43
+   },
+   "a_earliest_after": 100,
+   "a_latest_after": 100,
+   "b_produce": {
+    "ok": 5000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 4999,
+    "elapsed_ms": 580
+   },
+   "b_files_before": {
+    "00000000000000000000.index": 504,
+    "00000000000000000000.log": 1042154,
+    "00000000000000000000.timeindex": 192,
+    "00000000000000001024.index": 504,
+    "00000000000000001024.log": 1043264,
+    "00000000000000001024.snapshot": 10,
+    "00000000000000001024.timeindex": 84,
+    "00000000000000002048.index": 504,
+    "00000000000000002048.log": 1043264,
+    "00000000000000002048.snapshot": 10,
+    "00000000000000002048.timeindex": 48,
+    "00000000000000003072.index": 504,
+    "00000000000000003072.log": 1043264,
+    "00000000000000003072.snapshot": 10,
+    "00000000000000003072.timeindex": 36,
+    "00000000000000004096.index": 10485760,
+    "00000000000000004096.log": 921037,
+    "00000000000000004096.snapshot": 10,
+    "00000000000000004096.timeindex": 10485756,
+    "leader-epoch-checkpoint": 8,
+    "partition.metadata": 43
+   },
+   "b_files_after": {
+    "00000000000000000000.index.deleted": 504,
+    "00000000000000000000.log.deleted": 1042154,
+    "00000000000000000000.timeindex.deleted": 192,
+    "00000000000000001024.index.deleted": 504,
+    "00000000000000001024.log.deleted": 1043264,
+    "00000000000000001024.snapshot.deleted": 10,
+    "00000000000000001024.timeindex.deleted": 84,
+    "00000000000000002048.index.deleted": 504,
+    "00000000000000002048.log.deleted": 1043264,
+    "00000000000000002048.snapshot.deleted": 10,
+    "00000000000000002048.timeindex.deleted": 48,
+    "00000000000000003072.index": 504,
+    "00000000000000003072.log": 1043264,
+    "00000000000000003072.snapshot": 10,
+    "00000000000000003072.timeindex": 36,
+    "00000000000000004096.index": 10485760,
+    "00000000000000004096.log": 921037,
+    "00000000000000004096.snapshot": 10,
+    "00000000000000004096.timeindex": 10485756,
+    "leader-epoch-checkpoint": 11,
+    "partition.metadata": 43
+   },
+   "b_log_bytes_after": 1964301,
+   "b_segments_after": 2,
+   "b_deleted_files": 11,
+   "b_earliest_after": 3072,
+   "b_latest_after": 5000,
+   "_seconds": 81.9
+  },
+  "K15": {
+   "k15a_round0": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 1999,
+    "elapsed_ms": 420
+   },
+   "k15a_round1": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 3999,
+    "elapsed_ms": 437
+   },
+   "k15a_round2": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 5999,
+    "elapsed_ms": 419
+   },
+   "k15a_tombstones": {
+    "ok": 200,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 6199,
+    "elapsed_ms": 401
+   },
+   "k15a_filler_b": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 8199,
+    "elapsed_ms": 477
+   },
+   "k15b_round0": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 1999,
+    "elapsed_ms": 413
+   },
+   "k15b_round1": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 3999,
+    "elapsed_ms": 454
+   },
+   "k15b_round2": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 5999,
+    "elapsed_ms": 408
+   },
+   "k15b_tombstones": {
+    "ok": 200,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 6199,
+    "elapsed_ms": 361
+   },
+   "k15b_filler_b": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 8199,
+    "elapsed_ms": 395
+   },
+   "k15a_pass1": {
+    "count": 4000,
+    "distinct_keys": 4000,
+    "keys_seen_more_than_once": 0,
+    "tombstones": 200,
+    "offset_gaps": 0,
+    "min_offset": 4200,
+    "max_offset": 8199,
+    "beginning_offsets": 0,
+    "end_offsets": 8200,
+    "prefix_a": 2000,
+    "prefix_b": 2000
+   },
+   "k15a_files_pass1": {
+    "00000000000000000000.index": 0,
+    "00000000000000000000.index.deleted": 512,
+    "00000000000000000000.log": 0,
+    "00000000000000000000.log.deleted": 1032855,
+    "00000000000000000000.timeindex": 0,
+    "00000000000000000000.timeindex.deleted": 216,
+    "00000000000000002000.index": 0,
+    "00000000000000002000.index.deleted": 512,
+    "00000000000000002000.log": 0,
+    "00000000000000002000.log.deleted": 1032855,
+    "00000000000000002000.snapshot": 10,
+    "00000000000000002000.timeindex": 0,
+    "00000000000000002000.timeindex.deleted": 228,
+    "00000000000000004000.index": 472,
+    "00000000000000004000.index.deleted": 520,
+    "00000000000000004000.log": 932945,
+    "00000000000000004000.log.deleted": 1035401,
+    "00000000000000004000.snapshot": 10,
+    "00000000000000004000.timeindex": 192,
+    "00000000000000004000.timeindex.deleted": 240,
+    "00000000000000006200.index": 10485760,
+    "00000000000000006200.log": 1032855,
+    "00000000000000006200.snapshot": 10,
+    "00000000000000006200.timeindex": 10485756,
+    "leader-epoch-checkpoint": 8,
+    "partition.metadata": 43
+   },
+   "k15a_filler_c": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 10199,
+    "elapsed_ms": 385
+   },
+   "k15b_pass1": {
+    "count": 4000,
+    "distinct_keys": 4000,
+    "keys_seen_more_than_once": 0,
+    "tombstones": 200,
+    "offset_gaps": 0,
+    "min_offset": 4200,
+    "max_offset": 8199,
+    "beginning_offsets": 0,
+    "end_offsets": 8200,
+    "prefix_a": 2000,
+    "prefix_b": 2000
+   },
+   "k15b_files_pass1": {
+    "00000000000000000000.index": 0,
+    "00000000000000000000.index.deleted": 512,
+    "00000000000000000000.log": 0,
+    "00000000000000000000.log.deleted": 1032855,
+    "00000000000000000000.timeindex": 0,
+    "00000000000000000000.timeindex.deleted": 216,
+    "00000000000000002000.index": 0,
+    "00000000000000002000.index.deleted": 512,
+    "00000000000000002000.log": 0,
+    "00000000000000002000.log.deleted": 1032855,
+    "00000000000000002000.snapshot": 10,
+    "00000000000000002000.timeindex": 0,
+    "00000000000000002000.timeindex.deleted": 252,
+    "00000000000000004000.index": 472,
+    "00000000000000004000.index.deleted": 520,
+    "00000000000000004000.log": 932543,
+    "00000000000000004000.log.deleted": 1035399,
+    "00000000000000004000.snapshot": 10,
+    "00000000000000004000.timeindex": 192,
+    "00000000000000004000.timeindex.deleted": 240,
+    "00000000000000006200.index": 10485760,
+    "00000000000000006200.log": 1032855,
+    "00000000000000006200.snapshot": 10,
+    "00000000000000006200.timeindex": 10485756,
+    "leader-epoch-checkpoint": 8,
+    "partition.metadata": 43
+   },
+   "k15b_filler_c": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 10199,
+    "elapsed_ms": 451
+   },
+   "k15a_pass2": {
+    "count": 6000,
+    "distinct_keys": 6000,
+    "keys_seen_more_than_once": 0,
+    "tombstones": 200,
+    "offset_gaps": 0,
+    "min_offset": 4200,
+    "max_offset": 10199,
+    "beginning_offsets": 0,
+    "end_offsets": 10200,
+    "prefix_a": 2000,
+    "prefix_b": 2000,
+    "prefix_c": 2000
+   },
+   "k15b_pass2": {
+    "count": 5800,
+    "distinct_keys": 5800,
+    "keys_seen_more_than_once": 0,
+    "tombstones": 0,
+    "offset_gaps": 1,
+    "min_offset": 4200,
+    "max_offset": 10199,
+    "beginning_offsets": 0,
+    "end_offsets": 10200,
+    "prefix_a": 1800,
+    "prefix_b": 2000,
+    "prefix_c": 2000
+   },
+   "_seconds": 127.6
+  },
+  "K16": {
+   "brokers_ready_s": 2.2,
+   "all_up_acks_all": {
+    "ok": 100,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 99,
+    "elapsed_ms": 585
+   },
+   "b3_stopped_isr_s": 7.6,
+   "describe_one_down": [
+    {
+     "Topic": "k16",
+     "Partition": "0",
+     "Leader": "1",
+     "Replicas": "1,2,3",
+     "Isr": "1,2",
+     "Elr": "",
+     "LastKnownElr": ""
+    }
+   ],
+   "one_down_acks_all": {
+    "ok": 100,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 199,
+    "elapsed_ms": 8340
+   },
+   "b2_stopped_isr_s": 13.2,
+   "describe_two_down": [
+    {
+     "Topic": "k16",
+     "Partition": "0",
+     "Leader": "1",
+     "Replicas": "1,2,3",
+     "Isr": "1",
+     "Elr": "2",
+     "LastKnownElr": ""
+    }
+   ],
+   "two_down_acks_all": {
+    "ok": 0,
+    "failed": 20,
+    "first_error": "TimeoutException: Expiring 20 record(s) for k16-0:15001 ms has passed since batch creation. The request has not been sent, or no server response has been received yet.",
+    "last_offset": -1,
+    "elapsed_ms": 31331
+   },
+   "two_down_acks_1": {
+    "ok": 20,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 219,
+    "elapsed_ms": 16364
+   },
+   "two_down_consume": {
+    "count": 200,
+    "distinct_keys": 200,
+    "keys_seen_more_than_once": 0,
+    "tombstones": 0,
+    "offset_gaps": 0,
+    "min_offset": 0,
+    "max_offset": 199,
+    "beginning_offsets": 0,
+    "end_offsets": 200,
+    "prefix_a": 100,
+    "prefix_b": 100
+   },
+   "two_down_latest": 200,
+   "two_down_records_on_leader_disk": 220,
+   "b2_back_isr_s": 7.8,
+   "b2_back_consume": {
+    "count": 220,
+    "distinct_keys": 220,
+    "keys_seen_more_than_once": 0,
+    "tombstones": 0,
+    "offset_gaps": 0,
+    "min_offset": 0,
+    "max_offset": 219,
+    "beginning_offsets": 0,
+    "end_offsets": 220,
+    "prefix_a": 100,
+    "prefix_b": 100,
+    "prefix_d": 20
+   },
+   "b3_back_isr_s": 5.4,
+   "_seconds": 181.5
+  },
+  "K17": {
+   "brokers_ready_s": 2.1,
+   "wait_isr_s": 2.2,
+   "steady_out": "ready\nsent=3001\nt0=50/0/23\nt1=50/0/8\nt2=50/0/16\nt3=50/0/8\nt4=50/0/8\nt5=50/0/12\nt6=50/0/8\nt7=50/0/10\nt8=50/0/8\nt9=50/0/7999\nt10=50/0/7062\nt11=50/0/6062\nt12=50/0/5062\nt13=50/0/4062\nt14=50/0/3062\nt15=50/0/2062\nt16=50/0/1062\nt17=50/0/62\nt18=50/0/7\nt19=50/0/6\nt20=50/0/6\nt21=50/0/7\nt22=50/0/6\nt23=50/0/7\nt24=50/0/7\nt25=50/0/6\nt26=50/0/6\nt27=50/0/7\nt28=50/0/7\nt29=50/0/6\nt30=50/0/6\nt31=50/0/7\nt32=50/0/6\nt33=50/0/6\nt34=50/0/6\nt35=50/0/7\nt36=50/0/7\nt37=50/0/6\nt38=50/0/6\nt39=50/0/7\nt40=50/0/7\nt41=50/0/6\nt42=50/0/6\nt43=50/0/6\nt44=50/0/6\nt45=50/0/7\nt46=50/0/6\nt47=50/0/6\nt48=50/0/6\nt49=50/0/6\nt50=50/0/6\nt51=50/0/16\nt52=50/0/7\nt53=50/0/7\nt54=50/0/6\nt55=50/0/6\nt56=50/0/6\nt57=50/0/7\nt58=50/0/6\nt59=50/0/6\nok=3000\nfailed=0\nfirst_error=\np50_ms=6\np99_ms=7402\nmax_ms=7999\nover_1000ms=351",
+   "watch_out": "ready\nw4=leader:1 isr:1,2,3 elr: lastKnownElr:\nw17171=leader:1 isr:1,2 elr: lastKnownElr:\nw41744=leader:1 isr:1,2,3 elr: lastKnownElr:",
+   "events": [
+    {
+     "label": "pause b3",
+     "at_steady_ms": 10000,
+     "at_watch_ms": 10027,
+     "took_ms": 185
+    },
+    {
+     "label": "unpause b3",
+     "at_steady_ms": 45000,
+     "at_watch_ms": 45026,
+     "took_ms": 163
+    }
+   ],
+   "steady": {
+    "sent": 3001,
+    "t0": "50/0/23",
+    "t1": "50/0/8",
+    "t2": "50/0/16",
+    "t3": "50/0/8",
+    "t4": "50/0/8",
+    "t5": "50/0/12",
+    "t6": "50/0/8",
+    "t7": "50/0/10",
+    "t8": "50/0/8",
+    "t9": "50/0/7999",
+    "t10": "50/0/7062",
+    "t11": "50/0/6062",
+    "t12": "50/0/5062",
+    "t13": "50/0/4062",
+    "t14": "50/0/3062",
+    "t15": "50/0/2062",
+    "t16": "50/0/1062",
+    "t17": "50/0/62",
+    "t18": "50/0/7",
+    "t19": "50/0/6",
+    "t20": "50/0/6",
+    "t21": "50/0/7",
+    "t22": "50/0/6",
+    "t23": "50/0/7",
+    "t24": "50/0/7",
+    "t25": "50/0/6",
+    "t26": "50/0/6",
+    "t27": "50/0/7",
+    "t28": "50/0/7",
+    "t29": "50/0/6",
+    "t30": "50/0/6",
+    "t31": "50/0/7",
+    "t32": "50/0/6",
+    "t33": "50/0/6",
+    "t34": "50/0/6",
+    "t35": "50/0/7",
+    "t36": "50/0/7",
+    "t37": "50/0/6",
+    "t38": "50/0/6",
+    "t39": "50/0/7",
+    "t40": "50/0/7",
+    "t41": "50/0/6",
+    "t42": "50/0/6",
+    "t43": "50/0/6",
+    "t44": "50/0/6",
+    "t45": "50/0/7",
+    "t46": "50/0/6",
+    "t47": "50/0/6",
+    "t48": "50/0/6",
+    "t49": "50/0/6",
+    "t50": "50/0/6",
+    "t51": "50/0/16",
+    "t52": "50/0/7",
+    "t53": "50/0/7",
+    "t54": "50/0/6",
+    "t55": "50/0/6",
+    "t56": "50/0/6",
+    "t57": "50/0/7",
+    "t58": "50/0/6",
+    "t59": "50/0/6",
+    "ok": 3000,
+    "failed": 0,
+    "first_error": "",
+    "p50_ms": 6,
+    "p99_ms": 7402,
+    "max_ms": 7999,
+    "over_1000ms": 351
+   },
+   "timeline": [
+    [
+     0,
+     50,
+     0,
+     23
+    ],
+    [
+     1,
+     50,
+     0,
+     8
+    ],
+    [
+     2,
+     50,
+     0,
+     16
+    ],
+    [
+     3,
+     50,
+     0,
+     8
+    ],
+    [
+     4,
+     50,
+     0,
+     8
+    ],
+    [
+     5,
+     50,
+     0,
+     12
+    ],
+    [
+     6,
+     50,
+     0,
+     8
+    ],
+    [
+     7,
+     50,
+     0,
+     10
+    ],
+    [
+     8,
+     50,
+     0,
+     8
+    ],
+    [
+     9,
+     50,
+     0,
+     7999
+    ],
+    [
+     10,
+     50,
+     0,
+     7062
+    ],
+    [
+     11,
+     50,
+     0,
+     6062
+    ],
+    [
+     12,
+     50,
+     0,
+     5062
+    ],
+    [
+     13,
+     50,
+     0,
+     4062
+    ],
+    [
+     14,
+     50,
+     0,
+     3062
+    ],
+    [
+     15,
+     50,
+     0,
+     2062
+    ],
+    [
+     16,
+     50,
+     0,
+     1062
+    ],
+    [
+     17,
+     50,
+     0,
+     62
+    ],
+    [
+     18,
+     50,
+     0,
+     7
+    ],
+    [
+     19,
+     50,
+     0,
+     6
+    ],
+    [
+     20,
+     50,
+     0,
+     6
+    ],
+    [
+     21,
+     50,
+     0,
+     7
+    ],
+    [
+     22,
+     50,
+     0,
+     6
+    ],
+    [
+     23,
+     50,
+     0,
+     7
+    ],
+    [
+     24,
+     50,
+     0,
+     7
+    ],
+    [
+     25,
+     50,
+     0,
+     6
+    ],
+    [
+     26,
+     50,
+     0,
+     6
+    ],
+    [
+     27,
+     50,
+     0,
+     7
+    ],
+    [
+     28,
+     50,
+     0,
+     7
+    ],
+    [
+     29,
+     50,
+     0,
+     6
+    ],
+    [
+     30,
+     50,
+     0,
+     6
+    ],
+    [
+     31,
+     50,
+     0,
+     7
+    ],
+    [
+     32,
+     50,
+     0,
+     6
+    ],
+    [
+     33,
+     50,
+     0,
+     6
+    ],
+    [
+     34,
+     50,
+     0,
+     6
+    ],
+    [
+     35,
+     50,
+     0,
+     7
+    ],
+    [
+     36,
+     50,
+     0,
+     7
+    ],
+    [
+     37,
+     50,
+     0,
+     6
+    ],
+    [
+     38,
+     50,
+     0,
+     6
+    ],
+    [
+     39,
+     50,
+     0,
+     7
+    ],
+    [
+     40,
+     50,
+     0,
+     7
+    ],
+    [
+     41,
+     50,
+     0,
+     6
+    ],
+    [
+     42,
+     50,
+     0,
+     6
+    ],
+    [
+     43,
+     50,
+     0,
+     6
+    ],
+    [
+     44,
+     50,
+     0,
+     6
+    ],
+    [
+     45,
+     50,
+     0,
+     7
+    ],
+    [
+     46,
+     50,
+     0,
+     6
+    ],
+    [
+     47,
+     50,
+     0,
+     6
+    ],
+    [
+     48,
+     50,
+     0,
+     6
+    ],
+    [
+     49,
+     50,
+     0,
+     6
+    ],
+    [
+     50,
+     50,
+     0,
+     6
+    ],
+    [
+     51,
+     50,
+     0,
+     16
+    ],
+    [
+     52,
+     50,
+     0,
+     7
+    ],
+    [
+     53,
+     50,
+     0,
+     7
+    ],
+    [
+     54,
+     50,
+     0,
+     6
+    ],
+    [
+     55,
+     50,
+     0,
+     6
+    ],
+    [
+     56,
+     50,
+     0,
+     6
+    ],
+    [
+     57,
+     50,
+     0,
+     7
+    ],
+    [
+     58,
+     50,
+     0,
+     6
+    ],
+    [
+     59,
+     50,
+     0,
+     6
+    ]
+   ],
+   "watch": [
+    [
+     4,
+     "leader:1 isr:1,2,3 elr: lastKnownElr:"
+    ],
+    [
+     17171,
+     "leader:1 isr:1,2 elr: lastKnownElr:"
+    ],
+    [
+     41744,
+     "leader:1 isr:1,2,3 elr: lastKnownElr:"
+    ]
+   ],
+   "isr_shrink_after_pause_ms": 7144,
+   "isr_rejoin_after_unpause_ms": null,
+   "stall_seconds": [
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+   ],
+   "_seconds": 92.2
+  },
+  "K18": {
+   "kill_brokers_ready_s": 2.1,
+   "kill_wait_isr_s": 2.2,
+   "kill_leader_before": "1",
+   "kill_events": [
+    {
+     "label": "kill b1",
+     "at_steady_ms": 10000,
+     "at_watch_ms": 10081,
+     "took_ms": 513
+    }
+   ],
+   "kill_timeline": [
+    [
+     0,
+     50,
+     0,
+     23
+    ],
+    [
+     1,
+     50,
+     0,
+     8
+    ],
+    [
+     2,
+     50,
+     0,
+     7
+    ],
+    [
+     3,
+     50,
+     0,
+     7
+    ],
+    [
+     4,
+     50,
+     0,
+     8
+    ],
+    [
+     5,
+     50,
+     0,
+     9
+    ],
+    [
+     6,
+     50,
+     0,
+     7
+    ],
+    [
+     7,
+     50,
+     0,
+     7
+    ],
+    [
+     8,
+     50,
+     0,
+     7
+    ],
+    [
+     9,
+     50,
+     0,
+     32278
+    ],
+    [
+     10,
+     50,
+     0,
+     31318
+    ],
+    [
+     11,
+     50,
+     0,
+     30318
+    ],
+    [
+     12,
+     50,
+     0,
+     29319
+    ],
+    [
+     13,
+     50,
+     0,
+     28319
+    ],
+    [
+     14,
+     50,
+     0,
+     27319
+    ],
+    [
+     15,
+     50,
+     0,
+     26319
+    ],
+    [
+     16,
+     50,
+     0,
+     25319
+    ],
+    [
+     17,
+     50,
+     0,
+     24319
+    ],
+    [
+     18,
+     50,
+     0,
+     23319
+    ],
+    [
+     19,
+     50,
+     0,
+     22319
+    ],
+    [
+     20,
+     50,
+     0,
+     21319
+    ],
+    [
+     21,
+     50,
+     0,
+     20319
+    ],
+    [
+     22,
+     50,
+     0,
+     19319
+    ],
+    [
+     23,
+     50,
+     0,
+     18319
+    ],
+    [
+     24,
+     50,
+     0,
+     17319
+    ],
+    [
+     25,
+     50,
+     0,
+     16319
+    ],
+    [
+     26,
+     50,
+     0,
+     15319
+    ],
+    [
+     27,
+     50,
+     0,
+     14319
+    ],
+    [
+     28,
+     50,
+     0,
+     13319
+    ],
+    [
+     29,
+     50,
+     0,
+     12319
+    ],
+    [
+     30,
+     50,
+     0,
+     11321
+    ],
+    [
+     31,
+     50,
+     0,
+     10321
+    ],
+    [
+     32,
+     50,
+     0,
+     9321
+    ],
+    [
+     33,
+     50,
+     0,
+     8321
+    ],
+    [
+     34,
+     50,
+     0,
+     7321
+    ],
+    [
+     35,
+     50,
+     0,
+     6321
+    ],
+    [
+     36,
+     50,
+     0,
+     5321
+    ],
+    [
+     37,
+     50,
+     0,
+     4321
+    ],
+    [
+     38,
+     50,
+     0,
+     3321
+    ],
+    [
+     39,
+     50,
+     0,
+     2321
+    ],
+    [
+     40,
+     50,
+     0,
+     1321
+    ],
+    [
+     41,
+     50,
+     0,
+     321
+    ],
+    [
+     42,
+     50,
+     0,
+     8
+    ],
+    [
+     43,
+     50,
+     0,
+     8
+    ],
+    [
+     44,
+     50,
+     0,
+     7
+    ]
+   ],
+   "kill_watch": [
+    [
+     57,
+     "leader:1 isr:1,2,3 elr: lastKnownElr:"
+    ],
+    [
+     16826,
+     "leader:2 isr:2,3 elr: lastKnownElr:"
+    ]
+   ],
+   "kill_steady": {
+    "sent": 2251,
+    "t0": "50/0/23",
+    "t1": "50/0/8",
+    "t2": "50/0/7",
+    "t3": "50/0/7",
+    "t4": "50/0/8",
+    "t5": "50/0/9",
+    "t6": "50/0/7",
+    "t7": "50/0/7",
+    "t8": "50/0/7",
+    "t9": "50/0/32278",
+    "t10": "50/0/31318",
+    "t11": "50/0/30318",
+    "t12": "50/0/29319",
+    "t13": "50/0/28319",
+    "t14": "50/0/27319",
+    "t15": "50/0/26319",
+    "t16": "50/0/25319",
+    "t17": "50/0/24319",
+    "t18": "50/0/23319",
+    "t19": "50/0/22319",
+    "t20": "50/0/21319",
+    "t21": "50/0/20319",
+    "t22": "50/0/19319",
+    "t23": "50/0/18319",
+    "t24": "50/0/17319",
+    "t25": "50/0/16319",
+    "t26": "50/0/15319",
+    "t27": "50/0/14319",
+    "t28": "50/0/13319",
+    "t29": "50/0/12319",
+    "t30": "50/0/11321",
+    "t31": "50/0/10321",
+    "t32": "50/0/9321",
+    "t33": "50/0/8321",
+    "t34": "50/0/7321",
+    "t35": "50/0/6321",
+    "t36": "50/0/5321",
+    "t37": "50/0/4321",
+    "t38": "50/0/3321",
+    "t39": "50/0/2321",
+    "t40": "50/0/1321",
+    "t41": "50/0/321",
+    "t42": "50/0/8",
+    "t43": "50/0/8",
+    "t44": "50/0/7",
+    "ok": 2250,
+    "failed": 0,
+    "first_error": "",
+    "p50_ms": 9781,
+    "p99_ms": 31838,
+    "max_ms": 32278,
+    "over_1000ms": 1565
+   },
+   "kill_new_leader_after_ms": 6745,
+   "kill_stall_seconds": [
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40
+   ],
+   "stop_brokers_ready_s": 2.2,
+   "stop_wait_isr_s": 2.2,
+   "stop_leader_before": "1",
+   "stop_events": [
+    {
+     "label": "stop b1",
+     "at_steady_ms": 10000,
+     "at_watch_ms": 10014,
+     "took_ms": 3449
+    }
+   ],
+   "stop_timeline": [
+    [
+     0,
+     50,
+     0,
+     233
+    ],
+    [
+     1,
+     50,
+     0,
+     13
+    ],
+    [
+     2,
+     50,
+     0,
+     8
+    ],
+    [
+     3,
+     50,
+     0,
+     8
+    ],
+    [
+     4,
+     50,
+     0,
+     9
+    ],
+    [
+     5,
+     50,
+     0,
+     8
+    ],
+    [
+     6,
+     50,
+     0,
+     7
+    ],
+    [
+     7,
+     50,
+     0,
+     7
+    ],
+    [
+     8,
+     50,
+     0,
+     6
+    ],
+    [
+     9,
+     50,
+     0,
+     416
+    ],
+    [
+     10,
+     50,
+     0,
+     7
+    ],
+    [
+     11,
+     50,
+     0,
+     8
+    ],
+    [
+     12,
+     50,
+     0,
+     8
+    ],
+    [
+     13,
+     50,
+     0,
+     7
+    ],
+    [
+     14,
+     50,
+     0,
+     6
+    ],
+    [
+     15,
+     50,
+     0,
+     7
+    ],
+    [
+     16,
+     50,
+     0,
+     7
+    ],
+    [
+     17,
+     50,
+     0,
+     7
+    ],
+    [
+     18,
+     50,
+     0,
+     7
+    ],
+    [
+     19,
+     50,
+     0,
+     17
+    ],
+    [
+     20,
+     50,
+     0,
+     6
+    ],
+    [
+     21,
+     50,
+     0,
+     7
+    ],
+    [
+     22,
+     50,
+     0,
+     7
+    ],
+    [
+     23,
+     50,
+     0,
+     6
+    ],
+    [
+     24,
+     50,
+     0,
+     7
+    ],
+    [
+     25,
+     50,
+     0,
+     6
+    ],
+    [
+     26,
+     50,
+     0,
+     7
+    ],
+    [
+     27,
+     50,
+     0,
+     7
+    ],
+    [
+     28,
+     50,
+     0,
+     7
+    ],
+    [
+     29,
+     50,
+     0,
+     7
+    ],
+    [
+     30,
+     50,
+     0,
+     6
+    ],
+    [
+     31,
+     50,
+     0,
+     6
+    ],
+    [
+     32,
+     50,
+     0,
+     7
+    ],
+    [
+     33,
+     50,
+     0,
+     6
+    ],
+    [
+     34,
+     50,
+     0,
+     6
+    ],
+    [
+     35,
+     50,
+     0,
+     6
+    ],
+    [
+     36,
+     50,
+     0,
+     7
+    ],
+    [
+     37,
+     50,
+     0,
+     6
+    ],
+    [
+     38,
+     50,
+     0,
+     6
+    ],
+    [
+     39,
+     50,
+     0,
+     7
+    ],
+    [
+     40,
+     50,
+     0,
+     7
+    ],
+    [
+     41,
+     50,
+     0,
+     6
+    ],
+    [
+     42,
+     50,
+     0,
+     6
+    ],
+    [
+     43,
+     50,
+     0,
+     6
+    ],
+    [
+     44,
+     50,
+     0,
+     7
+    ]
+   ],
+   "stop_watch": [
+    [
+     3,
+     "leader:1 isr:1,2,3 elr: lastKnownElr:"
+    ],
+    [
+     9082,
+     "leader:2 isr:2,3 elr: lastKnownElr:"
+    ]
+   ],
+   "stop_steady": {
+    "sent": 2251,
+    "t0": "50/0/233",
+    "t1": "50/0/13",
+    "t2": "50/0/8",
+    "t3": "50/0/8",
+    "t4": "50/0/9",
+    "t5": "50/0/8",
+    "t6": "50/0/7",
+    "t7": "50/0/7",
+    "t8": "50/0/6",
+    "t9": "50/0/416",
+    "t10": "50/0/7",
+    "t11": "50/0/8",
+    "t12": "50/0/8",
+    "t13": "50/0/7",
+    "t14": "50/0/6",
+    "t15": "50/0/7",
+    "t16": "50/0/7",
+    "t17": "50/0/7",
+    "t18": "50/0/7",
+    "t19": "50/0/17",
+    "t20": "50/0/6",
+    "t21": "50/0/7",
+    "t22": "50/0/7",
+    "t23": "50/0/6",
+    "t24": "50/0/7",
+    "t25": "50/0/6",
+    "t26": "50/0/7",
+    "t27": "50/0/7",
+    "t28": "50/0/7",
+    "t29": "50/0/7",
+    "t30": "50/0/6",
+    "t31": "50/0/6",
+    "t32": "50/0/7",
+    "t33": "50/0/6",
+    "t34": "50/0/6",
+    "t35": "50/0/6",
+    "t36": "50/0/7",
+    "t37": "50/0/6",
+    "t38": "50/0/6",
+    "t39": "50/0/7",
+    "t40": "50/0/7",
+    "t41": "50/0/6",
+    "t42": "50/0/6",
+    "t43": "50/0/6",
+    "t44": "50/0/7",
+    "ok": 2250,
+    "failed": 0,
+    "first_error": "",
+    "p50_ms": 6,
+    "p99_ms": 113,
+    "max_ms": 416,
+    "over_1000ms": 0
+   },
+   "stop_new_leader_after_ms": null,
+   "stop_stall_seconds": [],
+   "_seconds": 178.2
+  },
+  "K19": {
+   "brokers_ready_s": 2.0,
+   "wait_isr_s": 2.2,
+   "write_a_both_up": {
+    "ok": 100,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 99,
+    "elapsed_ms": 413
+   },
+   "b2_stopped_isr_s": 7.6,
+   "write_b_only_b1": {
+    "ok": 50,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 149,
+    "elapsed_ms": 8556
+   },
+   "describe_both_down": [
+    {
+     "Topic": "k19",
+     "Partition": "0",
+     "Leader": "none",
+     "Replicas": "1,2",
+     "Isr": "",
+     "Elr": "1",
+     "LastKnownElr": "1"
+    }
+   ],
+   "describe_b2_back": [
+    {
+     "Topic": "k19",
+     "Partition": "0",
+     "Leader": "none",
+     "Replicas": "1,2",
+     "Isr": "",
+     "Elr": "1",
+     "LastKnownElr": "1"
+    }
+   ],
+   "describe_20s_after_config": [
+    {
+     "Topic": "k19",
+     "Partition": "0",
+     "Leader": "none",
+     "Replicas": "1,2",
+     "Isr": "",
+     "Elr": "1",
+     "LastKnownElr": "1"
+    }
+   ],
+   "election_output": "Successfully completed leader election (UNCLEAN) for partitions k19-0\n",
+   "describe_after_unclean_election": [
+    {
+     "Topic": "k19",
+     "Partition": "0",
+     "Leader": "2",
+     "Replicas": "1,2",
+     "Isr": "2",
+     "Elr": "",
+     "LastKnownElr": ""
+    }
+   ],
+   "write_c_after_election": {
+    "ok": 10,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 109,
+    "elapsed_ms": 8343
+   },
+   "b1_rejoin_isr_s": 2.1,
+   "consume_after": {
+    "count": 110,
+    "distinct_keys": 110,
+    "keys_seen_more_than_once": 0,
+    "tombstones": 0,
+    "offset_gaps": 0,
+    "min_offset": 0,
+    "max_offset": 109,
+    "beginning_offsets": 0,
+    "end_offsets": 110,
+    "prefix_a": 100,
+    "prefix_c": 10
+   },
+   "_seconds": 156.8
+  },
+  "K20": {
+   "brokers_ready_s": 2.0,
+   "leaders_start": {
+    "1": 2,
+    "2": 1,
+    "3": 3
+   },
+   "leaders_b1_down": {
+    "2": 1,
+    "3": 5
+   },
+   "leaders_b1_back": {
+    "2": 1,
+    "3": 5
+   },
+   "election_output": "Successfully completed leader election (PREFERRED) for partitions k16-0, k17-0, k20-5, k19-0, k18stop-0, k20-3, k18kill-0\n",
+   "leaders_after_preferred": {
+    "1": 2,
+    "2": 1,
+    "3": 3
+   },
+   "_seconds": 47.9
+  },
+  "K21": {
+   "brokers_ready_s": 2.1,
+   "perf_fill": "60000 records sent, 50804.403048 records/sec (48.45 MB/sec), 245.29 ms avg latency, 456.00 ms max latency, 228 ms 50th, 375 ms 95th, 385 ms 99th, 385 ms 99.9th.",
+   "log_bytes": 60600307,
+   "throttled_execute": "}]}\n\nSave this to use as the --reassignment-json-file option during rollback\nWarning: You must run --verify periodically, until the reassignment completes, to ensure the throttle is removed.\nThe inter-broker throttle limit was set to 5000000 B/s\nSuccessfully started partition reassignment for k21-0\n",
+   "throttled_seconds": 13.7,
+   "throttled_throttle_after_completion": [
+    [
+     "follower",
+     "5000000"
+    ],
+    [
+     "follower",
+     "5000000"
+    ],
+    [
+     "leader",
+     "5000000"
+    ],
+    [
+     "leader",
+     "5000000"
+    ],
+    [
+     "follower",
+     "5000000"
+    ],
+    [
+     "follower",
+     "5000000"
+    ],
+    [
+     "leader",
+     "5000000"
+    ],
+    [
+     "leader",
+     "5000000"
+    ]
+   ],
+   "throttled_verify": "Status of partition reassignment:\nReassignment of partition k21-0 is completed.\n\nClearing broker-level throttles on brokers 1,2,3\nClearing topic-level throttles on topic k21\n",
+   "throttled_throttle_after_verify": [],
+   "throttled_describe": [
+    {
+     "Topic": "k21",
+     "Partition": "0",
+     "Leader": "2",
+     "Replicas": "2",
+     "Isr": "2",
+     "Elr": "",
+     "LastKnownElr": ""
+    }
+   ],
+   "unthrottled_execute": "Current partition replica assignment\n\n{\"version\":1,\"partitions\":[{\"topic\":\"k21\",\"partition\":0,\"replicas\":[2],\"log_dirs\":[\"/tmp/kafka-data\"]}]}\n\nSave this to use as the --reassignment-json-file option during rollback\nSuccessfully started partition reassignment for k21-0\n",
+   "unthrottled_seconds": 4.8,
+   "unthrottled_throttle_after_completion": [],
+   "unthrottled_verify": "Status of partition reassignment:\nReassignment of partition k21-0 is completed.\n\nClearing broker-level throttles on brokers 1,2,3\nClearing topic-level throttles on topic k21\n",
+   "unthrottled_throttle_after_verify": [],
+   "unthrottled_describe": [
+    {
+     "Topic": "k21",
+     "Partition": "0",
+     "Leader": "1",
+     "Replicas": "1",
+     "Isr": "1",
+     "Elr": "",
+     "LastKnownElr": ""
+    }
+   ],
+   "_seconds": 54.9
+  },
+  "K22": {
+   "brokers_ready_s": 2.4,
+   "k22one_slow": "12000 records sent, 1005.193500 records/sec (0.96 MB/sec), 771.04 ms avg latency, 11415.00 ms max latency, 299 ms 50th, 2843 ms 95th, 11307 ms 99th, 11415 ms 99.9th.",
+   "k22one_slow_mb_s": 0.96,
+   "k22one_fast": "12000 records sent, 2803.083392 records/sec (2.67 MB/sec), 270.13 ms avg latency, 3638.00 ms max latency, 271 ms 50th, 490 ms 95th, 499 ms 99th, 501 ms 99.9th.",
+   "k22one_fast_mb_s": 2.67,
+   "k22three_slow": "12000 records sent, 16172.506739 records/sec (15.42 MB/sec), 177.59 ms avg latency, 304.00 ms max latency, 197 ms 50th, 288 ms 95th, 300 ms 99th, 303 ms 99.9th.",
+   "k22three_slow_mb_s": 15.42,
+   "k22three_fast": "12000 records sent, 14563.106796 records/sec (13.89 MB/sec), 172.28 ms avg latency, 307.00 ms max latency, 190 ms 50th, 294 ms 95th, 300 ms 99th, 302 ms 99.9th.",
+   "k22three_fast_mb_s": 13.89,
+   "_seconds": 37.4
+  },
+  "K23": {
+   "brokers_ready_s": 1.9,
+   "placement": [
+    "3,1",
+    "2,3",
+    "3,1",
+    "2,3",
+    "3,1",
+    "2,3"
+   ],
+   "partitions_with_b3": 6,
+   "partitions_spanning_both_racks": 6,
+   "fill": {
+    "ok": 5000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 4999,
+    "elapsed_ms": 942
+   },
+   "fetch_rack_-": {
+    "count": 5000,
+    "bytes_b1": 5116828,
+    "bytes_b2": 1045
+   },
+   "fetch_rack_az2": {
+    "count": 5000,
+    "bytes_b3": 5116902,
+    "bytes_b1": 1005,
+    "bytes_b2": 880
+   },
+   "fetch_rack_az1": {
+    "count": 5000,
+    "bytes_b3": 1045,
+    "bytes_b1": 5116828,
+    "bytes_b2": 880
+   },
+   "_seconds": 31.3
+  }
+ },
+ "brokers_ready_s": 2.5,
+ "broker_version": "4.4.0",
+ "features": "Feature: eligible.leader.replicas.version          SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: group.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: kraft.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 0                Epoch: 27\nFeature: metadata.version                          SupportedMinVersion: 3.3-IV3          SupportedMaxVersion: 4.4-IV2          FinalizedVersionLevel: 4.4-IV2          Epoch: 27\nFeature: share.version                             SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\nFeature: streams.version                           SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: transaction.version                       SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\n",
+ "build_exit": 0,
+ "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+ "checks": {
+  "K13 several 1 MB segments, named by base offset": true,
+  "K13 the active index is preallocated to 10 MB, a rolled one is trimmed": true,
+  "K13 the offset index is sparse: far fewer entries than records": true,
+  "K14 retention.ms also removes an expired active segment": true,
+  "K14 retention.bytes deletes whole segments only": true,
+  "K15 compaction keeps the last value per key (a: 2000 keys, b: 2000 keys)": true,
+  "K15 compaction leaves offset gaps instead of renumbering": false,
+  "K15 tombstones stay while delete.retention.ms (1 day) has not passed": true,
+  "K15 with delete.retention.ms=0 a later cleaning removes the tombstones": true,
+  "K16 acks=all works with 3 and with 2 in-sync replicas": true,
+  "K16 acks=all fails with 1 in-sync replica (NotEnoughReplicas until delivery.timeout.ms)": true,
+  "K16 acks=1 is accepted with 1 in-sync replica": true,
+  "K16 strict min ISR: the acks=1 records are on disk but not visible": true,
+  "K16 they become visible once the ISR is back to 2": true,
+  "K17 a frozen follower stalls acks=all writes for seconds": true,
+  "K17 no write fails while the ISR shrinks (delivery.timeout.ms 120 s)": true,
+  "K17 the ISR drops the frozen follower, then takes it back": false,
+  "K18 a killed leader is replaced and writes resume without loss": true,
+  "K18 a clean shutdown moves leadership faster than a kill": false,
+  "K19 with both replicas down and unclean off, b2 back alone has no leader": true,
+  "K19 the unclean election makes b2 leader": true,
+  "K19 the 50 records written only to b1 are lost": true,
+  "K20 a restarted broker comes back with no leaders": true,
+  "K20 a preferred election gives them back": true,
+  "K21 the throttle slows the move": true,
+  "K21 the throttle stays after completion until --verify": true,
+  "K22 the quota holds a client near 1 MB/s on one broker": false,
+  "K22 the quota is per broker: three leaders give about 3x": true,
+  "K23 rack-aware placement puts the lone az2 broker in every partition": true,
+  "K23 client.rack=az2 fetches from follower b3": true,
+  "K23 without client.rack the consumer fetches from the leader b1": true
+ }
+}

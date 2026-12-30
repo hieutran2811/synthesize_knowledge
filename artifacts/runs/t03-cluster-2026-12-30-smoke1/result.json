@@ -1,0 +1,252 @@
+{
+ "environment": {
+  "date": "2026-12-30T01:33:55+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "host_cpus": 20,
+  "controller_env": {
+   "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+   "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+   "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+   "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+   "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+   "KAFKA_NODE_ID": "100",
+   "KAFKA_PROCESS_ROLES": "controller",
+   "KAFKA_LISTENERS": "CONTROLLER://:9093",
+   "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT"
+  },
+  "broker_env": {
+   "1": {
+    "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+    "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+    "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+    "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+    "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+    "KAFKA_NODE_ID": "1",
+    "KAFKA_PROCESS_ROLES": "broker",
+    "KAFKA_LISTENERS": "PLAINTEXT://:9092",
+    "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://b1:9092",
+    "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+    "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+    "KAFKA_BROKER_RACK": "az1",
+    "KAFKA_REPLICA_SELECTOR_CLASS": "org.apache.kafka.common.replica.RackAwareReplicaSelector",
+    "KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS": "5000",
+    "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false"
+   },
+   "2": {
+    "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+    "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+    "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+    "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+    "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+    "KAFKA_NODE_ID": "2",
+    "KAFKA_PROCESS_ROLES": "broker",
+    "KAFKA_LISTENERS": "PLAINTEXT://:9092",
+    "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://b2:9092",
+    "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+    "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+    "KAFKA_BROKER_RACK": "az1",
+    "KAFKA_REPLICA_SELECTOR_CLASS": "org.apache.kafka.common.replica.RackAwareReplicaSelector",
+    "KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS": "5000",
+    "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false"
+   },
+   "3": {
+    "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+    "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+    "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+    "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+    "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+    "KAFKA_NODE_ID": "3",
+    "KAFKA_PROCESS_ROLES": "broker",
+    "KAFKA_LISTENERS": "PLAINTEXT://:9092",
+    "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://b3:9092",
+    "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+    "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+    "KAFKA_BROKER_RACK": "az2",
+    "KAFKA_REPLICA_SELECTOR_CLASS": "org.apache.kafka.common.replica.RackAwareReplicaSelector",
+    "KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS": "5000",
+    "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false"
+   }
+  },
+  "experiments": [
+   "K13"
+  ]
+ },
+ "steps": [
+  {
+   "command": "docker network create sk-kcl-net-5955bc6d",
+   "exit": 0,
+   "seconds": 0.48,
+   "out": "e111d95fd9f65a4e116d2af214691bdc024547a1c21623d30d38090b95ecbd52\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-c1-5955bc6d --network sk-kcl-net-5955bc6d --network-alias c1 --cpus=1 --memory=768m -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=100 -e KAFKA_PROCESS_ROLES=controller -e KAFKA_LISTENERS=CONTROLLER://:9093 -e",
+   "exit": 0,
+   "seconds": 0.97,
+   "out": "2b1826e93816702efd9a0c50f8346f052b7a836c63210a97658df2dea5bc67be\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-b1-5955bc6d --network sk-kcl-net-5955bc6d --network-alias b1 --cpus=1.5 --memory=1g -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker -e KAFKA_LISTENERS=PLAINTEXT://:9092 -e KAFKA_",
+   "exit": 0,
+   "seconds": 0.64,
+   "out": "72b857add49c07315be6def94898d77a80a06901578c550a1b6d9eb93bd7d0ef\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-b2-5955bc6d --network sk-kcl-net-5955bc6d --network-alias b2 --cpus=1.5 --memory=1g -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=2 -e KAFKA_PROCESS_ROLES=broker -e KAFKA_LISTENERS=PLAINTEXT://:9092 -e KAFKA_",
+   "exit": 0,
+   "seconds": 0.58,
+   "out": "7bd6eac289e24c652cbd928b53f58351dd5d142b4c4670ab81791e6ccf18efd2\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-b3-5955bc6d --network sk-kcl-net-5955bc6d --network-alias b3 --cpus=1.5 --memory=1g -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=3 -e KAFKA_PROCESS_ROLES=broker -e KAFKA_LISTENERS=PLAINTEXT://:9092 -e KAFKA_",
+   "exit": 0,
+   "seconds": 0.57,
+   "out": "672418ff852a455c8b52f748b48f1f0eea18d4b24b6234efd88c29730eb98708\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-tools-5955bc6d --network sk-kcl-net-5955bc6d --cpus=1 --memory=1g -e KAFKA_HEAP_OPTS=-Xmx384m --entrypoint sleep apache/kafka:4.4.0 infinity",
+   "exit": 0,
+   "seconds": 0.56,
+   "out": "59cc1d1419ed5f39880abf1aaa2fb34c932804099415bdef7105325827bbb99c\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-client-5955bc6d --network sk-kcl-net-5955bc6d --cpus=2 --memory=2g -e KAFKA=b1:9092,b2:9092,b3:9092 -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/kafka/labs/kafkaapp:/src:ro --entrypoint sleep maven:3.9-eclipse-temurin-21 infinity",
+   "exit": 0,
+   "seconds": 0.59,
+   "out": "1e5b5e7dab62be68c0dfffc078a3638d7f636d6bd12da29e834ad1b4cda3ba8d\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-5955bc6d sh -c /opt/kafka/bin/kafka-topics.sh --version",
+   "exit": 0,
+   "seconds": 1.63,
+   "out": "4.4.0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-5955bc6d sh -c /opt/kafka/bin/kafka-features.sh --bootstrap-server b1:9092,b2:9092,b3:9092 describe",
+   "exit": 0,
+   "seconds": 2.1,
+   "out": "Feature: eligible.leader.replicas.version          SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: group.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: kraft.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 0                Epoch: 27\nFeature: metadata.version                          SupportedMinVersion: 3.3-IV3          SupportedMaxVersion: 4.4-IV2          FinalizedVersionLevel: 4.4-IV2          Epoch: 27\nFeature: share.version                             SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\nFeature: streams.version                           SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: transaction.version                       SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-5955bc6d sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=cp.txt >/tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 3; }; java -version 2>&1 | head -1",
+   "exit": 0,
+   "seconds": 3.25,
+   "out": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-5955bc6d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k13 --replica-assignment 1 --config segment.bytes=1048576",
+   "exit": 0,
+   "seconds": 2.15,
+   "out": "Created topic k13.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-5955bc6d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k13 5000 1 60000 a 1000",
+   "exit": 0,
+   "seconds": 0.95,
+   "out": "ok=5000\nfailed=0\nfirst_error=\nlast_offset=4999\nelapsed_ms=688\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-5955bc6d sh -c ls -l /tmp/kafka-data/k13-0",
+   "exit": 0,
+   "seconds": 0.15,
+   "out": ".log\n-rw-r--r-- 1 appuser appuser      192 Dec 30 01:34 00000000000000000000.timeindex\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:34 00000000000000001024.index\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:34 00000000000000001024.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:34 00000000000000001024.snapshot\n-rw-r--r-- 1 appuser appuser       96 Dec 30 01:34 00000000000000001024.timeindex\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:34 00000000000000002048.index\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:34 00000000000000002048.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:34 00000000000000002048.snapshot\n-rw-r--r-- 1 appuser appuser       60 Dec 30 01:34 00000000000000002048.timeindex\n-rw-r--r-- 1 appuser appuser      504 Dec 30 01:34 00000000000000003072.index\n-rw-r--r-- 1 appuser appuser  1043264 Dec 30 01:34 00000000000000003072.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:34 00000000000000003072.snapshot\n-rw-r--r-- 1 appuser appuser       36 Dec 30 01:34 00000000000000003072.timeindex\n-rw-r--r-- 1 appuser appuser 10485760 Dec 30 01:34 00000000000000004096.index\n-rw-r--r-- 1 appuser appuser   921037 Dec 30 01:34 00000000000000004096.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:34 00000000000000004096.snapshot\n-rw-r--r-- 1 appuser appuser 10485756 Dec 30 01:34 00000000000000004096.timeindex\n-rw-r--r-- 1 appuser appuser        8 Dec 30 01:34 leader-epoch-checkpoint\n-rw-r--r-- 1 appuser appuser       43 Dec 30 01:34 partition.metadata\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-5955bc6d sh -c /opt/kafka/bin/kafka-dump-log.sh --files /tmp/kafka-data/k13-0/00000000000000000000.index",
+   "exit": 0,
+   "seconds": 1.3,
+   "out": "position: 195310\noffset: 223 position: 211595\noffset: 239 position: 227880\noffset: 255 position: 244165\noffset: 271 position: 260450\noffset: 287 position: 276735\noffset: 303 position: 293020\noffset: 319 position: 309305\noffset: 335 position: 325590\noffset: 351 position: 341875\noffset: 367 position: 358160\noffset: 383 position: 374445\noffset: 399 position: 390730\noffset: 415 position: 407015\noffset: 431 position: 423300\noffset: 447 position: 439585\noffset: 463 position: 455870\noffset: 479 position: 472155\noffset: 495 position: 488440\noffset: 511 position: 504725\noffset: 527 position: 521010\noffset: 543 position: 537295\noffset: 559 position: 553580\noffset: 575 position: 569865\noffset: 591 position: 586150\noffset: 607 position: 602435\noffset: 623 position: 618720\noffset: 639 position: 635005\noffset: 655 position: 651290\noffset: 671 position: 667575\noffset: 687 position: 683860\noffset: 703 position: 700145\noffset: 719 position: 716430\noffset: 735 position: 732715\noffset: 751 position: 749000\noffset: 767 position: 765285\noffset: 783 position: 781570\noffset: 799 position: 797855\noffset: 815 position: 814140\noffset: 831 position: 830425\noffset: 847 position: 846710\noffset: 863 position: 862995\noffset: 879 position: 879280\noffset: 895 position: 895565\noffset: 911 position: 911850\noffset: 927 position: 928135\noffset: 943 position: 944420\noffset: 959 position: 960705\noffset: 975 position: 976990\noffset: 991 position: 993275\noffset: 1007 position: 1009560\noffset: 1023 position: 1025853\n",
+   "err": "WARNING: A terminally deprecated method in sun.misc.Unsafe has been called\nWARNING: sun.misc.Unsafe::invokeCleaner has been called by org.apache.kafka.common.utils.internals.ByteBufferUnmapper (file:/opt/kafka/libs/kafka-clients-4.4.0.jar)\nWARNING: Please consider reporting this to the maintainers of class org.apache.kafka.common.utils.internals.ByteBufferUnmapper\nWARNING: sun.misc.Unsafe::invokeCleaner will be removed in a future release\n"
+  },
+  {
+   "command": "docker exec sk-kcl-b1-5955bc6d sh -c /opt/kafka/bin/kafka-dump-log.sh --files /tmp/kafka-data/k13-0/00000000000000000000.timeindex",
+   "exit": 0,
+   "seconds": 1.35,
+   "out": "Dumping /tmp/kafka-data/k13-0/00000000000000000000.timeindex\ntimestamp: 1798594456291 offset: 15\ntimestamp: 1798594456292 offset: 47\ntimestamp: 1798594456293 offset: 79\ntimestamp: 1798594456294 offset: 111\ntimestamp: 1798594456295 offset: 159\ntimestamp: 1798594456296 offset: 207\ntimestamp: 1798594456297 offset: 255\ntimestamp: 1798594456298 offset: 319\ntimestamp: 1798594456299 offset: 383\ntimestamp: 1798594456300 offset: 447\ntimestamp: 1798594456301 offset: 511\ntimestamp: 1798594456302 offset: 591\ntimestamp: 1798594456303 offset: 639\ntimestamp: 1798594456304 offset: 751\ntimestamp: 1798594456305 offset: 879\ntimestamp: 1798594456306 offset: 1007\n",
+   "err": "WARNING: A terminally deprecated method in sun.misc.Unsafe has been called\nWARNING: sun.misc.Unsafe::invokeCleaner has been called by org.apache.kafka.common.utils.internals.ByteBufferUnmapper (file:/opt/kafka/libs/kafka-clients-4.4.0.jar)\nWARNING: Please consider reporting this to the maintainers of class org.apache.kafka.common.utils.internals.ByteBufferUnmapper\nWARNING: sun.misc.Unsafe::invokeCleaner will be removed in a future release\n"
+  },
+  {
+   "command": "docker exec sk-kcl-b1-5955bc6d sh -c /opt/kafka/bin/kafka-dump-log.sh --files /tmp/kafka-data/k13-0/00000000000000000000.log",
+   "exit": 0,
+   "seconds": 1.96,
+   "out": "eaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 960705 CreateTime: 1798594456305 size: 16285 magic: 2 compresscodec: none crc: 2109477270 isvalid: true\nbaseOffset: 960 lastOffset: 975 count: 16 baseSequence: -1 lastSequence: -1 producerId: -1 producerEpoch: -1 partitionLeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 976990 CreateTime: 1798594456305 size: 16285 magic: 2 compresscodec: none crc: 2671623819 isvalid: true\nbaseOffset: 976 lastOffset: 991 count: 16 baseSequence: -1 lastSequence: -1 producerId: -1 producerEpoch: -1 partitionLeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 993275 CreateTime: 1798594456305 size: 16285 magic: 2 compresscodec: none crc: 419113726 isvalid: true\nbaseOffset: 992 lastOffset: 1007 count: 16 baseSequence: -1 lastSequence: -1 producerId: -1 producerEpoch: -1 partitionLeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 1009560 CreateTime: 1798594456306 size: 16293 magic: 2 compresscodec: none crc: 2435031173 isvalid: true\nbaseOffset: 1008 lastOffset: 1023 count: 16 baseSequence: -1 lastSequence: -1 producerId: -1 producerEpoch: -1 partitionLeaderEpoch: 0 isTransactional: false isControl: false deleteHorizonMs: OptionalLong.empty position: 1025853 CreateTime: 1798594456306 size: 16301 magic: 2 compresscodec: none crc: 1547320579 isvalid: true\n",
+   "err": ""
+  }
+ ],
+ "experiments": {
+  "K13": {
+   "produce": {
+    "ok": 5000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 4999,
+    "elapsed_ms": 688
+   },
+   "files": {
+    "00000000000000000000.index": 504,
+    "00000000000000000000.log": 1042154,
+    "00000000000000000000.timeindex": 192,
+    "00000000000000001024.index": 504,
+    "00000000000000001024.log": 1043264,
+    "00000000000000001024.snapshot": 10,
+    "00000000000000001024.timeindex": 96,
+    "00000000000000002048.index": 504,
+    "00000000000000002048.log": 1043264,
+    "00000000000000002048.snapshot": 10,
+    "00000000000000002048.timeindex": 60,
+    "00000000000000003072.index": 504,
+    "00000000000000003072.log": 1043264,
+    "00000000000000003072.snapshot": 10,
+    "00000000000000003072.timeindex": 36,
+    "00000000000000004096.index": 10485760,
+    "00000000000000004096.log": 921037,
+    "00000000000000004096.snapshot": 10,
+    "00000000000000004096.timeindex": 10485756,
+    "leader-epoch-checkpoint": 8,
+    "partition.metadata": 43
+   },
+   "segments": 5,
+   "segment_names": [
+    "00000000000000000000.log",
+    "00000000000000001024.log",
+    "00000000000000002048.log",
+    "00000000000000003072.log",
+    "00000000000000004096.log"
+   ],
+   "first_index_bytes": 504,
+   "active_index_bytes": 10485760,
+   "first_log_bytes": 1042154,
+   "first_index_entries": 63,
+   "first_timeindex_entries": 16,
+   "first_log_batches": 64,
+   "first_log_records": 1024,
+   "_seconds": 8.9
+  }
+ },
+ "brokers_ready_s": 2.5,
+ "broker_version": "4.4.0",
+ "features": "Feature: eligible.leader.replicas.version          SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: group.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: kraft.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 0                Epoch: 27\nFeature: metadata.version                          SupportedMinVersion: 3.3-IV3          SupportedMaxVersion: 4.4-IV2          FinalizedVersionLevel: 4.4-IV2          Epoch: 27\nFeature: share.version                             SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\nFeature: streams.version                           SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: transaction.version                       SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\n",
+ "build_exit": 0,
+ "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+ "checks": {
+  "K13 several 1 MB segments, named by base offset": true,
+  "K13 the active index is preallocated to 10 MB, a rolled one is trimmed": true,
+  "K13 the offset index is sparse: far fewer entries than records": true
+ }
+}

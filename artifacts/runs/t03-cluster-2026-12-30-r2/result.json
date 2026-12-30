@@ -1,0 +1,2131 @@
+{
+ "environment": {
+  "date": "2026-12-30T01:55:29+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320"
+  },
+  "host_cpus": 20,
+  "controller_env": {
+   "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+   "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+   "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+   "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+   "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+   "KAFKA_NODE_ID": "100",
+   "KAFKA_PROCESS_ROLES": "controller",
+   "KAFKA_LISTENERS": "CONTROLLER://:9093",
+   "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT"
+  },
+  "broker_env": {
+   "1": {
+    "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+    "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+    "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+    "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+    "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+    "KAFKA_NODE_ID": "1",
+    "KAFKA_PROCESS_ROLES": "broker",
+    "KAFKA_LISTENERS": "PLAINTEXT://:9092",
+    "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://b1:9092",
+    "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+    "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+    "KAFKA_BROKER_RACK": "az1",
+    "KAFKA_REPLICA_SELECTOR_CLASS": "org.apache.kafka.common.replica.RackAwareReplicaSelector",
+    "KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS": "5000",
+    "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false"
+   },
+   "2": {
+    "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+    "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+    "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+    "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+    "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+    "KAFKA_NODE_ID": "2",
+    "KAFKA_PROCESS_ROLES": "broker",
+    "KAFKA_LISTENERS": "PLAINTEXT://:9092",
+    "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://b2:9092",
+    "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+    "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+    "KAFKA_BROKER_RACK": "az1",
+    "KAFKA_REPLICA_SELECTOR_CLASS": "org.apache.kafka.common.replica.RackAwareReplicaSelector",
+    "KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS": "5000",
+    "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false"
+   },
+   "3": {
+    "CLUSTER_ID": "4L6g3nShT-eMCtK--X86sw",
+    "KAFKA_CONTROLLER_QUORUM_VOTERS": "100@c1:9093",
+    "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+    "KAFKA_LOG_DIRS": "/tmp/kafka-data",
+    "KAFKA_HEAP_OPTS": "-Xms512m -Xmx512m",
+    "KAFKA_NODE_ID": "3",
+    "KAFKA_PROCESS_ROLES": "broker",
+    "KAFKA_LISTENERS": "PLAINTEXT://:9092",
+    "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://b3:9092",
+    "KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT",
+    "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+    "KAFKA_BROKER_RACK": "az2",
+    "KAFKA_REPLICA_SELECTOR_CLASS": "org.apache.kafka.common.replica.RackAwareReplicaSelector",
+    "KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS": "5000",
+    "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false"
+   }
+  },
+  "experiments": [
+   "K15",
+   "K17",
+   "K18",
+   "K22"
+  ]
+ },
+ "steps": [
+  {
+   "command": "docker network create sk-kcl-net-0fa05507",
+   "exit": 0,
+   "seconds": 0.36,
+   "out": "4805cf0efbd8c1cbbe797b86830a9ca188c0e918b6d266cea0e1c8c4d50ef7a1\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-c1-0fa05507 --network sk-kcl-net-0fa05507 --network-alias c1 --cpus=1 --memory=768m -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=100 -e KAFKA_PROCESS_ROLES=controller -e KAFKA_LISTENERS=CONTROLLER://:9093 -e",
+   "exit": 0,
+   "seconds": 0.42,
+   "out": "ddaecdb82ff7d6f843581b4d0185a7c073bbc790aeff9c69fd35dd099e161197\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-b1-0fa05507 --network sk-kcl-net-0fa05507 --network-alias b1 --cpus=1.5 --memory=1g -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker -e KAFKA_LISTENERS=PLAINTEXT://:9092 -e KAFKA_",
+   "exit": 0,
+   "seconds": 0.46,
+   "out": "306fd20ae6aee7cb652966a4704665f3f4f5100278b1fa93e038a7c167714204\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-b2-0fa05507 --network sk-kcl-net-0fa05507 --network-alias b2 --cpus=1.5 --memory=1g -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=2 -e KAFKA_PROCESS_ROLES=broker -e KAFKA_LISTENERS=PLAINTEXT://:9092 -e KAFKA_",
+   "exit": 0,
+   "seconds": 0.51,
+   "out": "9cd447b6e83f4b573a16bbe6dceda66970448db690ed1244d1ee0c80e404ff20\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-b3-0fa05507 --network sk-kcl-net-0fa05507 --network-alias b3 --cpus=1.5 --memory=1g -e CLUSTER_ID=4L6g3nShT-eMCtK--X86sw -e KAFKA_CONTROLLER_QUORUM_VOTERS=100@c1:9093 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LOG_DIRS=/tmp/kafka-data -e KAFKA_HEAP_OPTS=-Xms512m -Xmx512m -e KAFKA_NODE_ID=3 -e KAFKA_PROCESS_ROLES=broker -e KAFKA_LISTENERS=PLAINTEXT://:9092 -e KAFKA_",
+   "exit": 0,
+   "seconds": 0.59,
+   "out": "dbb9d0cd3ffda2b942d76030a59ea5514cc63ec9bb14d42f52fb224fd064c7f1\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-tools-0fa05507 --network sk-kcl-net-0fa05507 --cpus=1 --memory=1g -e KAFKA_HEAP_OPTS=-Xmx384m --entrypoint sleep apache/kafka:4.4.0 infinity",
+   "exit": 0,
+   "seconds": 0.47,
+   "out": "a43f662be307e3b1b2f16dfc9281bd793607199681baa4da4bdb4f9ea899c34e\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-kcl-client-0fa05507 --network sk-kcl-net-0fa05507 --cpus=2 --memory=2g -e KAFKA=b1:9092,b2:9092,b3:9092 -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/kafka/labs/kafkaapp:/src:ro --entrypoint sleep maven:3.9-eclipse-temurin-21 infinity",
+   "exit": 0,
+   "seconds": 0.55,
+   "out": "7e2c904893e3e39c21b783cdf26761572c26b86a121b7d6c62fd5c0e2ba6557f\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --version",
+   "exit": 0,
+   "seconds": 1.59,
+   "out": "4.4.0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-features.sh --bootstrap-server b1:9092,b2:9092,b3:9092 describe",
+   "exit": 0,
+   "seconds": 2.18,
+   "out": "Feature: eligible.leader.replicas.version          SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: group.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: kraft.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 0                Epoch: 27\nFeature: metadata.version                          SupportedMinVersion: 3.3-IV3          SupportedMaxVersion: 4.4-IV2          FinalizedVersionLevel: 4.4-IV2          Epoch: 27\nFeature: share.version                             SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\nFeature: streams.version                           SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: transaction.version                       SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=cp.txt >/tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 3; }; java -version 2>&1 | head -1",
+   "exit": 0,
+   "seconds": 3.19,
+   "out": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k15a --replica-assignment 1 --config cleanup.policy=compact --config segment.bytes=1048576 --config min.cleanable.dirty.ratio=0.01",
+   "exit": 0,
+   "seconds": 2.12,
+   "out": "Created topic k15a.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.71,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=1999\nelapsed_ms=468\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.72,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=3999\nelapsed_ms=468\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.65,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=5999\nelapsed_ms=410\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 200 1 60000 a 0 tombstone",
+   "exit": 0,
+   "seconds": 0.71,
+   "out": "ok=200\nfailed=0\nfirst_error=\nlast_offset=6199\nelapsed_ms=452\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 2000 1 60000 b 500",
+   "exit": 0,
+   "seconds": 0.66,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=8199\nelapsed_ms=409\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k15b --replica-assignment 1 --config cleanup.policy=compact --config segment.bytes=1048576 --config min.cleanable.dirty.ratio=0.01 --config delete.retention.ms=0",
+   "exit": 0,
+   "seconds": 2.09,
+   "out": "Created topic k15b.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.63,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=1999\nelapsed_ms=400\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.65,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=3999\nelapsed_ms=416\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 2000 1 60000 a 500",
+   "exit": 0,
+   "seconds": 0.65,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=5999\nelapsed_ms=390\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 200 1 60000 a 0 tombstone",
+   "exit": 0,
+   "seconds": 0.67,
+   "out": "ok=200\nfailed=0\nfirst_error=\nlast_offset=6199\nelapsed_ms=425\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 2000 1 60000 b 500",
+   "exit": 0,
+   "seconds": 0.68,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=8199\nelapsed_ms=441\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient consume k15a read_uncommitted",
+   "exit": 0,
+   "seconds": 5.67,
+   "out": "count=4000\ndistinct_keys=4000\nkeys_seen_more_than_once=0\ntombstones=200\noffset_gaps=0\nmin_offset=4200\nmax_offset=8199\nbeginning_offsets=0\nend_offsets=8200\nprefix_a=2000\nprefix_b=2000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-0fa05507 sh -c ls -l /tmp/kafka-data/k15a-0",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "Dec 30 01:55 00000000000000002000.index.deleted\n-rw-r--r-- 1 appuser appuser        0 Dec 30 01:55 00000000000000002000.log\n-rw-r--r-- 1 appuser appuser  1032855 Dec 30 01:55 00000000000000002000.log.deleted\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:55 00000000000000002000.snapshot\n-rw-r--r-- 1 appuser appuser        0 Dec 30 01:55 00000000000000002000.timeindex\n-rw-r--r-- 1 appuser appuser      264 Dec 30 01:55 00000000000000002000.timeindex.deleted\n-rw-r--r-- 1 appuser appuser      472 Dec 30 01:55 00000000000000004000.index\n-rw-r--r-- 1 appuser appuser      520 Dec 30 01:55 00000000000000004000.index.deleted\n-rw-r--r-- 1 appuser appuser   932886 Dec 30 01:55 00000000000000004000.log\n-rw-r--r-- 1 appuser appuser  1035342 Dec 30 01:55 00000000000000004000.log.deleted\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:55 00000000000000004000.snapshot\n-rw-r--r-- 1 appuser appuser      180 Dec 30 01:55 00000000000000004000.timeindex\n-rw-r--r-- 1 appuser appuser      228 Dec 30 01:55 00000000000000004000.timeindex.deleted\n-rw-r--r-- 1 appuser appuser 10485760 Dec 30 01:55 00000000000000006200.index\n-rw-r--r-- 1 appuser appuser  1032855 Dec 30 01:55 00000000000000006200.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:55 00000000000000006200.snapshot\n-rw-r--r-- 1 appuser appuser 10485756 Dec 30 01:55 00000000000000006200.timeindex\n-rw-r--r-- 1 appuser appuser        8 Dec 30 01:55 leader-epoch-checkpoint\n-rw-r--r-- 1 appuser appuser       43 Dec 30 01:55 partition.metadata\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15a 2000 1 60000 c 500",
+   "exit": 0,
+   "seconds": 0.62,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=10199\nelapsed_ms=387\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient consume k15b read_uncommitted",
+   "exit": 0,
+   "seconds": 4.51,
+   "out": "count=4000\ndistinct_keys=4000\nkeys_seen_more_than_once=0\ntombstones=200\noffset_gaps=0\nmin_offset=4200\nmax_offset=8199\nbeginning_offsets=0\nend_offsets=8200\nprefix_a=2000\nprefix_b=2000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-b1-0fa05507 sh -c ls -l /tmp/kafka-data/k15b-0",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "Dec 30 01:55 00000000000000002000.index.deleted\n-rw-r--r-- 1 appuser appuser        0 Dec 30 01:55 00000000000000002000.log\n-rw-r--r-- 1 appuser appuser  1032855 Dec 30 01:55 00000000000000002000.log.deleted\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:55 00000000000000002000.snapshot\n-rw-r--r-- 1 appuser appuser        0 Dec 30 01:55 00000000000000002000.timeindex\n-rw-r--r-- 1 appuser appuser      228 Dec 30 01:55 00000000000000002000.timeindex.deleted\n-rw-r--r-- 1 appuser appuser      472 Dec 30 01:55 00000000000000004000.index\n-rw-r--r-- 1 appuser appuser      520 Dec 30 01:55 00000000000000004000.index.deleted\n-rw-r--r-- 1 appuser appuser   932686 Dec 30 01:55 00000000000000004000.log\n-rw-r--r-- 1 appuser appuser  1035342 Dec 30 01:55 00000000000000004000.log.deleted\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:55 00000000000000004000.snapshot\n-rw-r--r-- 1 appuser appuser      180 Dec 30 01:55 00000000000000004000.timeindex\n-rw-r--r-- 1 appuser appuser      240 Dec 30 01:55 00000000000000004000.timeindex.deleted\n-rw-r--r-- 1 appuser appuser 10485760 Dec 30 01:55 00000000000000006200.index\n-rw-r--r-- 1 appuser appuser  1032855 Dec 30 01:55 00000000000000006200.log\n-rw-r--r-- 1 appuser appuser       10 Dec 30 01:55 00000000000000006200.snapshot\n-rw-r--r-- 1 appuser appuser 10485756 Dec 30 01:55 00000000000000006200.timeindex\n-rw-r--r-- 1 appuser appuser        8 Dec 30 01:55 leader-epoch-checkpoint\n-rw-r--r-- 1 appuser appuser       43 Dec 30 01:55 partition.metadata\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient produce k15b 2000 1 60000 c 500",
+   "exit": 0,
+   "seconds": 0.66,
+   "out": "ok=2000\nfailed=0\nfirst_error=\nlast_offset=10199\nelapsed_ms=404\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient consume k15a read_uncommitted",
+   "exit": 0,
+   "seconds": 5.66,
+   "out": "count=6000\ndistinct_keys=6000\nkeys_seen_more_than_once=0\ntombstones=200\noffset_gaps=0\nmin_offset=4200\nmax_offset=10199\nbeginning_offsets=0\nend_offsets=10200\nprefix_a=2000\nprefix_b=2000\nprefix_c=2000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient consume k15b read_uncommitted",
+   "exit": 0,
+   "seconds": 5.68,
+   "out": "count=5800\ndistinct_keys=5800\nkeys_seen_more_than_once=0\ntombstones=0\noffset_gaps=1\nmin_offset=4200\nmax_offset=10199\nbeginning_offsets=0\nend_offsets=10200\nprefix_a=1800\nprefix_b=2000\nprefix_c=2000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k17 --replica-assignment 1:2:3 --config min.insync.replicas=2",
+   "exit": 0,
+   "seconds": 2.11,
+   "out": "Created topic k17.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k17",
+   "exit": 0,
+   "seconds": 2.03,
+   "out": "Topic: k17\tTopicId: NElFdPOUQSiC3bPB5MHQ8w\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k17\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker pause sk-kcl-b3-0fa05507",
+   "exit": 0,
+   "seconds": 0.15,
+   "out": "sk-kcl-b3-0fa05507\n",
+   "err": ""
+  },
+  {
+   "command": "docker unpause sk-kcl-b3-0fa05507",
+   "exit": 0,
+   "seconds": 0.15,
+   "out": "sk-kcl-b3-0fa05507\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k18kill --replica-assignment 1:2:3 --config min.insync.replicas=2",
+   "exit": 0,
+   "seconds": 2.03,
+   "out": "Created topic k18kill.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18kill",
+   "exit": 0,
+   "seconds": 2.07,
+   "out": "Topic: k18kill\tTopicId: icUgWjTBScm5eK44CeieCg\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18kill\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18kill",
+   "exit": 0,
+   "seconds": 2.0,
+   "out": "Topic: k18kill\tTopicId: icUgWjTBScm5eK44CeieCg\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18kill\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18kill",
+   "exit": 0,
+   "seconds": 2.07,
+   "out": "Topic: k18kill\tTopicId: icUgWjTBScm5eK44CeieCg\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18kill\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker kill sk-kcl-b1-0fa05507",
+   "exit": 0,
+   "seconds": 0.44,
+   "out": "sk-kcl-b1-0fa05507\n",
+   "err": ""
+  },
+  {
+   "command": "docker start sk-kcl-b1-0fa05507",
+   "exit": 0,
+   "seconds": 0.35,
+   "out": "sk-kcl-b1-0fa05507\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18kill",
+   "exit": 0,
+   "seconds": 2.15,
+   "out": "Topic: k18kill\tTopicId: icUgWjTBScm5eK44CeieCg\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18kill\tPartition: 0\tLeader: 2\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k18stop --replica-assignment 1:2:3 --config min.insync.replicas=2",
+   "exit": 0,
+   "seconds": 2.18,
+   "out": "Created topic k18stop.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18stop",
+   "exit": 0,
+   "seconds": 2.08,
+   "out": "Topic: k18stop\tTopicId: fnRX27jgSeCPCrK7GaxPeg\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18stop\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18stop",
+   "exit": 0,
+   "seconds": 2.09,
+   "out": "Topic: k18stop\tTopicId: fnRX27jgSeCPCrK7GaxPeg\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18stop\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18stop",
+   "exit": 0,
+   "seconds": 2.1,
+   "out": "Topic: k18stop\tTopicId: fnRX27jgSeCPCrK7GaxPeg\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18stop\tPartition: 0\tLeader: 1\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker stop sk-kcl-b1-0fa05507",
+   "exit": 0,
+   "seconds": 3.29,
+   "out": "sk-kcl-b1-0fa05507\n",
+   "err": ""
+  },
+  {
+   "command": "docker start sk-kcl-b1-0fa05507",
+   "exit": 0,
+   "seconds": 0.36,
+   "out": "sk-kcl-b1-0fa05507\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --topic k18stop",
+   "exit": 0,
+   "seconds": 2.19,
+   "out": "Topic: k18stop\tTopicId: fnRX27jgSeCPCrK7GaxPeg\tPartitionCount: 1\tReplicationFactor: 3\tConfigs: min.insync.replicas=2\n\tTopic: k18stop\tPartition: 0\tLeader: 2\tReplicas: 1,2,3\tIsr: 1,2,3\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k22one --replica-assignment 1",
+   "exit": 0,
+   "seconds": 2.18,
+   "out": "Created topic k22one.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --create --topic k22three --replica-assignment 1,2,3",
+   "exit": 0,
+   "seconds": 2.1,
+   "out": "Created topic k22three.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --alter --entity-type clients --entity-name slow --add-config producer_byte_rate=1048576",
+   "exit": 0,
+   "seconds": 2.22,
+   "out": "Completed updating config for client slow.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-tools-0fa05507 sh -c /opt/kafka/bin/kafka-configs.sh --bootstrap-server b1:9092,b2:9092,b3:9092 --describe --entity-type clients --entity-name slow",
+   "exit": 0,
+   "seconds": 2.17,
+   "out": "Quota configs for client-id 'slow' are producer_byte_rate=1048576.0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient flood k22one 40 slow",
+   "exit": 0,
+   "seconds": 57.27,
+   "out": "produce_throttle_time_max_ms=1062\nsent=64897\ns0=11392000\ns1=128000\ns2=64000\ns3=64000\ns4=64000\ns5=64000\ns6=64000\ns7=64000\ns8=11136000\ns9=64000\ns10=64000\ns11=0\ns12=64000\ns13=64000\ns14=128000\ns15=64000\ns16=64000\ns17=64000\ns18=256000\ns19=512000\ns20=10176000\ns21=64000\ns22=64000\ns23=64000\ns24=64000\ns25=448000\ns26=0\ns27=64000\ns28=64000\ns29=64000\ns30=384000\ns31=832000\ns32=9344000\ns33=192000\ns34=64000\ns35=64000\ns36=640000\ns37=64000\ns38=320000\ns39=9344000\nacked_within_window_bytes=56704000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient flood k22one 40 fast",
+   "exit": 0,
+   "seconds": 45.21,
+   "out": "produce_throttle_time_max_ms=0\nsent=10606337\ns0=195712000\ns1=277056000\ns2=249856000\ns3=366016000\ns4=560832000\ns5=494336000\ns6=515904000\ns7=330048000\ns8=287616000\ns9=319424000\ns10=422720000\ns11=316416000\ns12=327552000\ns13=187968000\ns14=415808000\ns15=147264000\ns16=236992000\ns17=33344000\ns18=314304000\ns19=209280000\ns20=112704000\ns21=320320000\ns22=251008000\ns23=69248000\ns24=80832000\ns25=365312000\ns26=201472000\ns27=241152000\ns28=285696000\ns29=289728000\ns30=105536000\ns31=322560000\ns32=238416000\ns33=153520000\ns34=274688000\ns35=0\ns36=385984000\ns37=275584000\ns38=121280000\ns39=294656000\nacked_within_window_bytes=10598144000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient flood k22three 40 slow",
+   "exit": 0,
+   "seconds": 57.18,
+   "out": "produce_throttle_time_max_ms=1064\nsent=171585\ns0=33856000\ns1=704000\ns2=192000\ns3=192000\ns4=192000\ns5=192000\ns6=192000\ns7=192000\ns8=22848000\ns9=10688000\ns10=192000\ns11=64000\ns12=384000\ns13=192000\ns14=192000\ns15=192000\ns16=768000\ns17=832000\ns18=192000\ns19=16512000\ns20=14592000\ns21=512000\ns22=192000\ns23=1344000\ns24=192000\ns25=192000\ns26=64000\ns27=192000\ns28=576000\ns29=128000\ns30=128000\ns31=11776000\ns32=19776000\ns33=192000\ns34=1664000\ns35=704000\ns36=2112000\ns37=192000\ns38=192000\ns39=19904000\nacked_within_window_bytes=163392000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-kcl-client-0fa05507 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.ClusterClient flood k22three 40 fast",
+   "exit": 0,
+   "seconds": 45.01,
+   "out": "produce_throttle_time_max_ms=0\nsent=10287539\ns0=282112000\ns1=509312000\ns2=531392000\ns3=453696000\ns4=759232000\ns5=519104000\ns6=451328000\ns7=175616000\ns8=6592000\ns9=41920000\ns10=52288000\ns11=448000\ns12=154496000\ns13=232640000\ns14=473152000\ns15=541568000\ns16=483072000\ns17=172160000\ns18=281152000\ns19=202624000\ns20=58496000\ns21=214784000\ns22=357632000\ns23=65792000\ns24=11648000\ns25=85504000\ns26=258816000\ns27=149824000\ns28=412096000\ns29=190784000\ns30=229440000\ns31=241152000\ns32=65728000\ns33=0\ns34=0\ns35=0\ns36=69952000\ns37=286019000\ns38=592128000\ns39=665664000\nacked_within_window_bytes=10279363000\n",
+   "err": ""
+  }
+ ],
+ "experiments": {
+  "K15": {
+   "k15a_round0": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 1999,
+    "elapsed_ms": 468
+   },
+   "k15a_round1": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 3999,
+    "elapsed_ms": 468
+   },
+   "k15a_round2": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 5999,
+    "elapsed_ms": 410
+   },
+   "k15a_tombstones": {
+    "ok": 200,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 6199,
+    "elapsed_ms": 452
+   },
+   "k15a_filler_b": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 8199,
+    "elapsed_ms": 409
+   },
+   "k15b_round0": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 1999,
+    "elapsed_ms": 400
+   },
+   "k15b_round1": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 3999,
+    "elapsed_ms": 416
+   },
+   "k15b_round2": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 5999,
+    "elapsed_ms": 390
+   },
+   "k15b_tombstones": {
+    "ok": 200,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 6199,
+    "elapsed_ms": 425
+   },
+   "k15b_filler_b": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 8199,
+    "elapsed_ms": 441
+   },
+   "k15a_pass1": {
+    "count": 4000,
+    "distinct_keys": 4000,
+    "keys_seen_more_than_once": 0,
+    "tombstones": 200,
+    "offset_gaps": 0,
+    "min_offset": 4200,
+    "max_offset": 8199,
+    "beginning_offsets": 0,
+    "end_offsets": 8200,
+    "prefix_a": 2000,
+    "prefix_b": 2000
+   },
+   "k15a_files_pass1": {
+    "00000000000000000000.index": 0,
+    "00000000000000000000.index.deleted": 512,
+    "00000000000000000000.log": 0,
+    "00000000000000000000.log.deleted": 1032855,
+    "00000000000000000000.timeindex": 0,
+    "00000000000000000000.timeindex.deleted": 216,
+    "00000000000000002000.index": 0,
+    "00000000000000002000.index.deleted": 512,
+    "00000000000000002000.log": 0,
+    "00000000000000002000.log.deleted": 1032855,
+    "00000000000000002000.snapshot": 10,
+    "00000000000000002000.timeindex": 0,
+    "00000000000000002000.timeindex.deleted": 264,
+    "00000000000000004000.index": 472,
+    "00000000000000004000.index.deleted": 520,
+    "00000000000000004000.log": 932886,
+    "00000000000000004000.log.deleted": 1035342,
+    "00000000000000004000.snapshot": 10,
+    "00000000000000004000.timeindex": 180,
+    "00000000000000004000.timeindex.deleted": 228,
+    "00000000000000006200.index": 10485760,
+    "00000000000000006200.log": 1032855,
+    "00000000000000006200.snapshot": 10,
+    "00000000000000006200.timeindex": 10485756,
+    "leader-epoch-checkpoint": 8,
+    "partition.metadata": 43
+   },
+   "k15a_filler_c": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 10199,
+    "elapsed_ms": 387
+   },
+   "k15b_pass1": {
+    "count": 4000,
+    "distinct_keys": 4000,
+    "keys_seen_more_than_once": 0,
+    "tombstones": 200,
+    "offset_gaps": 0,
+    "min_offset": 4200,
+    "max_offset": 8199,
+    "beginning_offsets": 0,
+    "end_offsets": 8200,
+    "prefix_a": 2000,
+    "prefix_b": 2000
+   },
+   "k15b_files_pass1": {
+    "00000000000000000000.index": 0,
+    "00000000000000000000.index.deleted": 512,
+    "00000000000000000000.log": 0,
+    "00000000000000000000.log.deleted": 1032855,
+    "00000000000000000000.timeindex": 0,
+    "00000000000000000000.timeindex.deleted": 228,
+    "00000000000000002000.index": 0,
+    "00000000000000002000.index.deleted": 512,
+    "00000000000000002000.log": 0,
+    "00000000000000002000.log.deleted": 1032855,
+    "00000000000000002000.snapshot": 10,
+    "00000000000000002000.timeindex": 0,
+    "00000000000000002000.timeindex.deleted": 228,
+    "00000000000000004000.index": 472,
+    "00000000000000004000.index.deleted": 520,
+    "00000000000000004000.log": 932686,
+    "00000000000000004000.log.deleted": 1035342,
+    "00000000000000004000.snapshot": 10,
+    "00000000000000004000.timeindex": 180,
+    "00000000000000004000.timeindex.deleted": 240,
+    "00000000000000006200.index": 10485760,
+    "00000000000000006200.log": 1032855,
+    "00000000000000006200.snapshot": 10,
+    "00000000000000006200.timeindex": 10485756,
+    "leader-epoch-checkpoint": 8,
+    "partition.metadata": 43
+   },
+   "k15b_filler_c": {
+    "ok": 2000,
+    "failed": 0,
+    "first_error": "",
+    "last_offset": 10199,
+    "elapsed_ms": 404
+   },
+   "k15a_pass2": {
+    "count": 6000,
+    "distinct_keys": 6000,
+    "keys_seen_more_than_once": 0,
+    "tombstones": 200,
+    "offset_gaps": 0,
+    "min_offset": 4200,
+    "max_offset": 10199,
+    "beginning_offsets": 0,
+    "end_offsets": 10200,
+    "prefix_a": 2000,
+    "prefix_b": 2000,
+    "prefix_c": 2000
+   },
+   "k15b_pass2": {
+    "count": 5800,
+    "distinct_keys": 5800,
+    "keys_seen_more_than_once": 0,
+    "tombstones": 0,
+    "offset_gaps": 1,
+    "min_offset": 4200,
+    "max_offset": 10199,
+    "beginning_offsets": 0,
+    "end_offsets": 10200,
+    "prefix_a": 1800,
+    "prefix_b": 2000,
+    "prefix_c": 2000
+   },
+   "_seconds": 126.1
+  },
+  "K17": {
+   "brokers_ready_s": 2.2,
+   "wait_isr_s": 2.0,
+   "out": "ready\nsent=3001\nw3=leader:1 isr:1,2,3 elr:\nm9003=pause b3\nw17539=leader:1 isr:1,2 elr:\nm40503=unpause b3\nw41889=leader:1 isr:1,2,3 elr:\nt0=50/0/120\nt1=50/0/9\nt2=50/0/8\nt3=50/0/8\nt4=50/0/7\nt5=50/0/7\nt6=50/0/9\nt7=50/0/7\nt8=50/0/7\nt9=50/0/8452\nt10=50/0/7497\nt11=50/0/6497\nt12=50/0/5497\nt13=50/0/4497\nt14=50/0/3497\nt15=50/0/2497\nt16=50/0/1497\nt17=50/0/497\nt18=50/0/8\nt19=50/0/7\nt20=50/0/7\nt21=50/0/7\nt22=50/0/7\nt23=50/0/7\nt24=50/0/7\nt25=50/0/10\nt26=50/0/6\nt27=50/0/6\nt28=50/0/7\nt29=50/0/7\nt30=50/0/7\nt31=50/0/7\nt32=50/0/7\nt33=50/0/8\nt34=50/0/6\nt35=50/0/7\nt36=50/0/6\nt37=50/0/6\nt38=50/0/6\nt39=50/0/6\nt40=50/0/6\nt41=50/0/6\nt42=50/0/7\nt43=50/0/7\nt44=50/0/7\nt45=50/0/7\nt46=50/0/6\nt47=50/0/6\nt48=50/0/7\nt49=50/0/7\nt50=50/0/6\nt51=50/0/6\nt52=50/0/6\nt53=50/0/6\nt54=50/0/6\nt55=50/0/6\nt56=50/0/6\nt57=50/0/7\nt58=50/0/6\nt59=50/0/7\nok=3000\nfailed=0\nfirst_error=\np50_ms=6\np99_ms=7857\nmax_ms=8452\nover_1000ms=373\nslow_first_ms=9040\nslow_last_ms=16980",
+   "events": [
+    {
+     "label": "pause b3",
+     "runner_at_ms": 10000,
+     "took_ms": 304,
+     "extra": "paused"
+    },
+    {
+     "label": "unpause b3",
+     "runner_at_ms": 45000,
+     "took_ms": 301,
+     "extra": "paused"
+    }
+   ],
+   "marks": {
+    "pause b3": 9003,
+    "unpause b3": 40503
+   },
+   "steady": {
+    "sent": 3001,
+    "w3": "leader:1 isr:1,2,3 elr:",
+    "m9003": "pause b3",
+    "w17539": "leader:1 isr:1,2 elr:",
+    "m40503": "unpause b3",
+    "w41889": "leader:1 isr:1,2,3 elr:",
+    "t0": "50/0/120",
+    "t1": "50/0/9",
+    "t2": "50/0/8",
+    "t3": "50/0/8",
+    "t4": "50/0/7",
+    "t5": "50/0/7",
+    "t6": "50/0/9",
+    "t7": "50/0/7",
+    "t8": "50/0/7",
+    "t9": "50/0/8452",
+    "t10": "50/0/7497",
+    "t11": "50/0/6497",
+    "t12": "50/0/5497",
+    "t13": "50/0/4497",
+    "t14": "50/0/3497",
+    "t15": "50/0/2497",
+    "t16": "50/0/1497",
+    "t17": "50/0/497",
+    "t18": "50/0/8",
+    "t19": "50/0/7",
+    "t20": "50/0/7",
+    "t21": "50/0/7",
+    "t22": "50/0/7",
+    "t23": "50/0/7",
+    "t24": "50/0/7",
+    "t25": "50/0/10",
+    "t26": "50/0/6",
+    "t27": "50/0/6",
+    "t28": "50/0/7",
+    "t29": "50/0/7",
+    "t30": "50/0/7",
+    "t31": "50/0/7",
+    "t32": "50/0/7",
+    "t33": "50/0/8",
+    "t34": "50/0/6",
+    "t35": "50/0/7",
+    "t36": "50/0/6",
+    "t37": "50/0/6",
+    "t38": "50/0/6",
+    "t39": "50/0/6",
+    "t40": "50/0/6",
+    "t41": "50/0/6",
+    "t42": "50/0/7",
+    "t43": "50/0/7",
+    "t44": "50/0/7",
+    "t45": "50/0/7",
+    "t46": "50/0/6",
+    "t47": "50/0/6",
+    "t48": "50/0/7",
+    "t49": "50/0/7",
+    "t50": "50/0/6",
+    "t51": "50/0/6",
+    "t52": "50/0/6",
+    "t53": "50/0/6",
+    "t54": "50/0/6",
+    "t55": "50/0/6",
+    "t56": "50/0/6",
+    "t57": "50/0/7",
+    "t58": "50/0/6",
+    "t59": "50/0/7",
+    "ok": 3000,
+    "failed": 0,
+    "first_error": "",
+    "p50_ms": 6,
+    "p99_ms": 7857,
+    "max_ms": 8452,
+    "over_1000ms": 373,
+    "slow_first_ms": 9040,
+    "slow_last_ms": 16980
+   },
+   "timeline": [
+    [
+     0,
+     50,
+     0,
+     120
+    ],
+    [
+     1,
+     50,
+     0,
+     9
+    ],
+    [
+     2,
+     50,
+     0,
+     8
+    ],
+    [
+     3,
+     50,
+     0,
+     8
+    ],
+    [
+     4,
+     50,
+     0,
+     7
+    ],
+    [
+     5,
+     50,
+     0,
+     7
+    ],
+    [
+     6,
+     50,
+     0,
+     9
+    ],
+    [
+     7,
+     50,
+     0,
+     7
+    ],
+    [
+     8,
+     50,
+     0,
+     7
+    ],
+    [
+     9,
+     50,
+     0,
+     8452
+    ],
+    [
+     10,
+     50,
+     0,
+     7497
+    ],
+    [
+     11,
+     50,
+     0,
+     6497
+    ],
+    [
+     12,
+     50,
+     0,
+     5497
+    ],
+    [
+     13,
+     50,
+     0,
+     4497
+    ],
+    [
+     14,
+     50,
+     0,
+     3497
+    ],
+    [
+     15,
+     50,
+     0,
+     2497
+    ],
+    [
+     16,
+     50,
+     0,
+     1497
+    ],
+    [
+     17,
+     50,
+     0,
+     497
+    ],
+    [
+     18,
+     50,
+     0,
+     8
+    ],
+    [
+     19,
+     50,
+     0,
+     7
+    ],
+    [
+     20,
+     50,
+     0,
+     7
+    ],
+    [
+     21,
+     50,
+     0,
+     7
+    ],
+    [
+     22,
+     50,
+     0,
+     7
+    ],
+    [
+     23,
+     50,
+     0,
+     7
+    ],
+    [
+     24,
+     50,
+     0,
+     7
+    ],
+    [
+     25,
+     50,
+     0,
+     10
+    ],
+    [
+     26,
+     50,
+     0,
+     6
+    ],
+    [
+     27,
+     50,
+     0,
+     6
+    ],
+    [
+     28,
+     50,
+     0,
+     7
+    ],
+    [
+     29,
+     50,
+     0,
+     7
+    ],
+    [
+     30,
+     50,
+     0,
+     7
+    ],
+    [
+     31,
+     50,
+     0,
+     7
+    ],
+    [
+     32,
+     50,
+     0,
+     7
+    ],
+    [
+     33,
+     50,
+     0,
+     8
+    ],
+    [
+     34,
+     50,
+     0,
+     6
+    ],
+    [
+     35,
+     50,
+     0,
+     7
+    ],
+    [
+     36,
+     50,
+     0,
+     6
+    ],
+    [
+     37,
+     50,
+     0,
+     6
+    ],
+    [
+     38,
+     50,
+     0,
+     6
+    ],
+    [
+     39,
+     50,
+     0,
+     6
+    ],
+    [
+     40,
+     50,
+     0,
+     6
+    ],
+    [
+     41,
+     50,
+     0,
+     6
+    ],
+    [
+     42,
+     50,
+     0,
+     7
+    ],
+    [
+     43,
+     50,
+     0,
+     7
+    ],
+    [
+     44,
+     50,
+     0,
+     7
+    ],
+    [
+     45,
+     50,
+     0,
+     7
+    ],
+    [
+     46,
+     50,
+     0,
+     6
+    ],
+    [
+     47,
+     50,
+     0,
+     6
+    ],
+    [
+     48,
+     50,
+     0,
+     7
+    ],
+    [
+     49,
+     50,
+     0,
+     7
+    ],
+    [
+     50,
+     50,
+     0,
+     6
+    ],
+    [
+     51,
+     50,
+     0,
+     6
+    ],
+    [
+     52,
+     50,
+     0,
+     6
+    ],
+    [
+     53,
+     50,
+     0,
+     6
+    ],
+    [
+     54,
+     50,
+     0,
+     6
+    ],
+    [
+     55,
+     50,
+     0,
+     6
+    ],
+    [
+     56,
+     50,
+     0,
+     6
+    ],
+    [
+     57,
+     50,
+     0,
+     7
+    ],
+    [
+     58,
+     50,
+     0,
+     6
+    ],
+    [
+     59,
+     50,
+     0,
+     7
+    ]
+   ],
+   "watch": [
+    [
+     3,
+     "leader:1 isr:1,2,3 elr:"
+    ],
+    [
+     17539,
+     "leader:1 isr:1,2 elr:"
+    ],
+    [
+     41889,
+     "leader:1 isr:1,2,3 elr:"
+    ]
+   ],
+   "isr_shrink_after_pause_ms": 8536,
+   "isr_rejoin_after_unpause_ms": 1386,
+   "slow_sends_from_pause_ms": [
+    37,
+    7977
+   ],
+   "stall_seconds": [
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+   ],
+   "_seconds": 86.5
+  },
+  "K18": {
+   "kill_brokers_ready_s": 2.0,
+   "kill_wait_isr_s": 2.1,
+   "kill_leader_before": "1",
+   "kill_events": [
+    {
+     "label": "kill b1",
+     "runner_at_ms": 10000,
+     "took_ms": 443,
+     "extra": 0
+    }
+   ],
+   "kill_timeline": [
+    [
+     0,
+     50,
+     0,
+     24
+    ],
+    [
+     1,
+     50,
+     0,
+     6
+    ],
+    [
+     2,
+     50,
+     0,
+     7
+    ],
+    [
+     3,
+     50,
+     0,
+     7
+    ],
+    [
+     4,
+     50,
+     0,
+     7
+    ],
+    [
+     5,
+     50,
+     0,
+     6
+    ],
+    [
+     6,
+     50,
+     0,
+     6
+    ],
+    [
+     7,
+     50,
+     0,
+     11
+    ],
+    [
+     8,
+     50,
+     0,
+     6
+    ],
+    [
+     9,
+     50,
+     0,
+     30296
+    ],
+    [
+     10,
+     50,
+     0,
+     29336
+    ],
+    [
+     11,
+     50,
+     0,
+     28336
+    ],
+    [
+     12,
+     50,
+     0,
+     27336
+    ],
+    [
+     13,
+     50,
+     0,
+     26336
+    ],
+    [
+     14,
+     50,
+     0,
+     25336
+    ],
+    [
+     15,
+     50,
+     0,
+     24336
+    ],
+    [
+     16,
+     50,
+     0,
+     23336
+    ],
+    [
+     17,
+     50,
+     0,
+     22336
+    ],
+    [
+     18,
+     50,
+     0,
+     21336
+    ],
+    [
+     19,
+     50,
+     0,
+     20336
+    ],
+    [
+     20,
+     50,
+     0,
+     19336
+    ],
+    [
+     21,
+     50,
+     0,
+     18336
+    ],
+    [
+     22,
+     50,
+     0,
+     17336
+    ],
+    [
+     23,
+     50,
+     0,
+     16336
+    ],
+    [
+     24,
+     50,
+     0,
+     15336
+    ],
+    [
+     25,
+     50,
+     0,
+     14336
+    ],
+    [
+     26,
+     50,
+     0,
+     13337
+    ],
+    [
+     27,
+     50,
+     0,
+     12337
+    ],
+    [
+     28,
+     50,
+     0,
+     11337
+    ],
+    [
+     29,
+     50,
+     0,
+     10337
+    ],
+    [
+     30,
+     50,
+     0,
+     9338
+    ],
+    [
+     31,
+     50,
+     0,
+     8338
+    ],
+    [
+     32,
+     50,
+     0,
+     7338
+    ],
+    [
+     33,
+     50,
+     0,
+     6338
+    ],
+    [
+     34,
+     50,
+     0,
+     5338
+    ],
+    [
+     35,
+     50,
+     0,
+     4338
+    ],
+    [
+     36,
+     50,
+     0,
+     3338
+    ],
+    [
+     37,
+     50,
+     0,
+     2338
+    ],
+    [
+     38,
+     50,
+     0,
+     1338
+    ],
+    [
+     39,
+     50,
+     0,
+     338
+    ],
+    [
+     40,
+     50,
+     0,
+     7
+    ],
+    [
+     41,
+     50,
+     0,
+     7
+    ],
+    [
+     42,
+     50,
+     0,
+     8
+    ],
+    [
+     43,
+     50,
+     0,
+     7
+    ],
+    [
+     44,
+     50,
+     0,
+     15
+    ]
+   ],
+   "kill_watch": [
+    [
+     3,
+     "leader:1 isr:1,2,3 elr:"
+    ],
+    [
+     18735,
+     "leader:2 isr:2,3 elr:"
+    ]
+   ],
+   "kill_steady": {
+    "sent": 2251,
+    "w3": "leader:1 isr:1,2,3 elr:",
+    "m9003": "kill b1",
+    "w18735": "leader:2 isr:2,3 elr:",
+    "t0": "50/0/24",
+    "t1": "50/0/6",
+    "t2": "50/0/7",
+    "t3": "50/0/7",
+    "t4": "50/0/7",
+    "t5": "50/0/6",
+    "t6": "50/0/6",
+    "t7": "50/0/11",
+    "t8": "50/0/6",
+    "t9": "50/0/30296",
+    "t10": "50/0/29336",
+    "t11": "50/0/28336",
+    "t12": "50/0/27336",
+    "t13": "50/0/26336",
+    "t14": "50/0/25336",
+    "t15": "50/0/24336",
+    "t16": "50/0/23336",
+    "t17": "50/0/22336",
+    "t18": "50/0/21336",
+    "t19": "50/0/20336",
+    "t20": "50/0/19336",
+    "t21": "50/0/18336",
+    "t22": "50/0/17336",
+    "t23": "50/0/16336",
+    "t24": "50/0/15336",
+    "t25": "50/0/14336",
+    "t26": "50/0/13337",
+    "t27": "50/0/12337",
+    "t28": "50/0/11337",
+    "t29": "50/0/10337",
+    "t30": "50/0/9338",
+    "t31": "50/0/8338",
+    "t32": "50/0/7338",
+    "t33": "50/0/6338",
+    "t34": "50/0/5338",
+    "t35": "50/0/4338",
+    "t36": "50/0/3338",
+    "t37": "50/0/2338",
+    "t38": "50/0/1338",
+    "t39": "50/0/338",
+    "t40": "50/0/7",
+    "t41": "50/0/7",
+    "t42": "50/0/8",
+    "t43": "50/0/7",
+    "t44": "50/0/15",
+    "ok": 2250,
+    "failed": 0,
+    "first_error": "",
+    "p50_ms": 7798,
+    "p99_ms": 29856,
+    "max_ms": 30296,
+    "over_1000ms": 1465,
+    "slow_first_ms": 9040,
+    "slow_last_ms": 38820
+   },
+   "kill_marks": {
+    "kill b1": 9003
+   },
+   "kill_new_leader_after_ms": 9732,
+   "kill_slow_sends_from_event_ms": [
+    37,
+    29817
+   ],
+   "kill_stall_seconds": [
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38
+   ],
+   "stop_brokers_ready_s": 2.2,
+   "stop_wait_isr_s": 2.1,
+   "stop_leader_before": "1",
+   "stop_events": [
+    {
+     "label": "stop b1",
+     "runner_at_ms": 10000,
+     "took_ms": 3287,
+     "extra": 0
+    }
+   ],
+   "stop_timeline": [
+    [
+     0,
+     50,
+     0,
+     30
+    ],
+    [
+     1,
+     50,
+     0,
+     8
+    ],
+    [
+     2,
+     50,
+     0,
+     7
+    ],
+    [
+     3,
+     50,
+     0,
+     8
+    ],
+    [
+     4,
+     50,
+     0,
+     7
+    ],
+    [
+     5,
+     50,
+     0,
+     9
+    ],
+    [
+     6,
+     50,
+     0,
+     7
+    ],
+    [
+     7,
+     50,
+     0,
+     8
+    ],
+    [
+     8,
+     50,
+     0,
+     7
+    ],
+    [
+     9,
+     50,
+     0,
+     195
+    ],
+    [
+     10,
+     50,
+     0,
+     7
+    ],
+    [
+     11,
+     50,
+     0,
+     7
+    ],
+    [
+     12,
+     50,
+     0,
+     8
+    ],
+    [
+     13,
+     50,
+     0,
+     7
+    ],
+    [
+     14,
+     50,
+     0,
+     7
+    ],
+    [
+     15,
+     50,
+     0,
+     7
+    ],
+    [
+     16,
+     50,
+     0,
+     7
+    ],
+    [
+     17,
+     50,
+     0,
+     6
+    ],
+    [
+     18,
+     50,
+     0,
+     12
+    ],
+    [
+     19,
+     50,
+     0,
+     7
+    ],
+    [
+     20,
+     50,
+     0,
+     6
+    ],
+    [
+     21,
+     50,
+     0,
+     7
+    ],
+    [
+     22,
+     50,
+     0,
+     6
+    ],
+    [
+     23,
+     50,
+     0,
+     7
+    ],
+    [
+     24,
+     50,
+     0,
+     55
+    ],
+    [
+     25,
+     50,
+     0,
+     7
+    ],
+    [
+     26,
+     50,
+     0,
+     7
+    ],
+    [
+     27,
+     50,
+     0,
+     7
+    ],
+    [
+     28,
+     50,
+     0,
+     7
+    ],
+    [
+     29,
+     50,
+     0,
+     6
+    ],
+    [
+     30,
+     50,
+     0,
+     6
+    ],
+    [
+     31,
+     50,
+     0,
+     15
+    ],
+    [
+     32,
+     50,
+     0,
+     6
+    ],
+    [
+     33,
+     50,
+     0,
+     6
+    ],
+    [
+     34,
+     50,
+     0,
+     6
+    ],
+    [
+     35,
+     50,
+     0,
+     6
+    ],
+    [
+     36,
+     50,
+     0,
+     6
+    ],
+    [
+     37,
+     50,
+     0,
+     7
+    ],
+    [
+     38,
+     50,
+     0,
+     6
+    ],
+    [
+     39,
+     50,
+     0,
+     7
+    ],
+    [
+     40,
+     50,
+     0,
+     6
+    ],
+    [
+     41,
+     50,
+     0,
+     6
+    ],
+    [
+     42,
+     50,
+     0,
+     6
+    ],
+    [
+     43,
+     50,
+     0,
+     7
+    ],
+    [
+     44,
+     50,
+     0,
+     6
+    ]
+   ],
+   "stop_watch": [
+    [
+     4,
+     "leader:1 isr:1,2,3 elr:"
+    ],
+    [
+     9070,
+     "leader:2 isr:2,3 elr:"
+    ]
+   ],
+   "stop_steady": {
+    "sent": 2251,
+    "w4": "leader:1 isr:1,2,3 elr:",
+    "m9002": "stop b1",
+    "w9070": "leader:2 isr:2,3 elr:",
+    "t0": "50/0/30",
+    "t1": "50/0/8",
+    "t2": "50/0/7",
+    "t3": "50/0/8",
+    "t4": "50/0/7",
+    "t5": "50/0/9",
+    "t6": "50/0/7",
+    "t7": "50/0/8",
+    "t8": "50/0/7",
+    "t9": "50/0/195",
+    "t10": "50/0/7",
+    "t11": "50/0/7",
+    "t12": "50/0/8",
+    "t13": "50/0/7",
+    "t14": "50/0/7",
+    "t15": "50/0/7",
+    "t16": "50/0/7",
+    "t17": "50/0/6",
+    "t18": "50/0/12",
+    "t19": "50/0/7",
+    "t20": "50/0/6",
+    "t21": "50/0/7",
+    "t22": "50/0/6",
+    "t23": "50/0/7",
+    "t24": "50/0/55",
+    "t25": "50/0/7",
+    "t26": "50/0/7",
+    "t27": "50/0/7",
+    "t28": "50/0/7",
+    "t29": "50/0/6",
+    "t30": "50/0/6",
+    "t31": "50/0/15",
+    "t32": "50/0/6",
+    "t33": "50/0/6",
+    "t34": "50/0/6",
+    "t35": "50/0/6",
+    "t36": "50/0/6",
+    "t37": "50/0/7",
+    "t38": "50/0/6",
+    "t39": "50/0/7",
+    "t40": "50/0/6",
+    "t41": "50/0/6",
+    "t42": "50/0/6",
+    "t43": "50/0/7",
+    "t44": "50/0/6",
+    "ok": 2250,
+    "failed": 0,
+    "first_error": "",
+    "p50_ms": 6,
+    "p99_ms": 9,
+    "max_ms": 195,
+    "over_1000ms": 0,
+    "slow_first_ms": -1,
+    "slow_last_ms": -1
+   },
+   "stop_marks": {
+    "stop b1": 9002
+   },
+   "stop_new_leader_after_ms": 68,
+   "stop_slow_sends_from_event_ms": [
+    -9003,
+    -9003
+   ],
+   "stop_stall_seconds": [],
+   "_seconds": 164.7
+  },
+  "K22": {
+   "brokers_ready_s": 2.1,
+   "quota_describe": "Quota configs for client-id 'slow' are producer_byte_rate=1048576.0",
+   "k22one_slow_per_second_bytes": [
+    11392000,
+    128000,
+    64000,
+    64000,
+    64000,
+    64000,
+    64000,
+    64000,
+    11136000,
+    64000,
+    64000,
+    0,
+    64000,
+    64000,
+    128000,
+    64000,
+    64000,
+    64000,
+    256000,
+    512000,
+    10176000,
+    64000,
+    64000,
+    64000,
+    64000,
+    448000,
+    0,
+    64000,
+    64000,
+    64000,
+    384000,
+    832000,
+    9344000,
+    192000,
+    64000,
+    64000,
+    640000,
+    64000,
+    320000,
+    9344000
+   ],
+   "k22one_slow_first5s_mb_s": 2.34,
+   "k22one_slow_mb_s": 1.62,
+   "k22one_slow_throttle_max_ms": 1062,
+   "k22one_fast_per_second_bytes": [
+    195712000,
+    277056000,
+    249856000,
+    366016000,
+    560832000,
+    494336000,
+    515904000,
+    330048000,
+    287616000,
+    319424000,
+    422720000,
+    316416000,
+    327552000,
+    187968000,
+    415808000,
+    147264000,
+    236992000,
+    33344000,
+    314304000,
+    209280000,
+    112704000,
+    320320000,
+    251008000,
+    69248000,
+    80832000,
+    365312000,
+    201472000,
+    241152000,
+    285696000,
+    289728000,
+    105536000,
+    322560000,
+    238416000,
+    153520000,
+    274688000,
+    0,
+    385984000,
+    275584000,
+    121280000,
+    294656000
+   ],
+   "k22one_fast_first5s_mb_s": 329.89,
+   "k22one_fast_mb_s": 219.48,
+   "k22one_fast_throttle_max_ms": 0,
+   "k22three_slow_per_second_bytes": [
+    33856000,
+    704000,
+    192000,
+    192000,
+    192000,
+    192000,
+    192000,
+    192000,
+    22848000,
+    10688000,
+    192000,
+    64000,
+    384000,
+    192000,
+    192000,
+    192000,
+    768000,
+    832000,
+    192000,
+    16512000,
+    14592000,
+    512000,
+    192000,
+    1344000,
+    192000,
+    192000,
+    64000,
+    192000,
+    576000,
+    128000,
+    128000,
+    11776000,
+    19776000,
+    192000,
+    1664000,
+    704000,
+    2112000,
+    192000,
+    192000,
+    19904000
+   ],
+   "k22three_slow_first5s_mb_s": 7.03,
+   "k22three_slow_mb_s": 3.73,
+   "k22three_slow_throttle_max_ms": 1064,
+   "k22three_fast_per_second_bytes": [
+    282112000,
+    509312000,
+    531392000,
+    453696000,
+    759232000,
+    519104000,
+    451328000,
+    175616000,
+    6592000,
+    41920000,
+    52288000,
+    448000,
+    154496000,
+    232640000,
+    473152000,
+    541568000,
+    483072000,
+    172160000,
+    281152000,
+    202624000,
+    58496000,
+    214784000,
+    357632000,
+    65792000,
+    11648000,
+    85504000,
+    258816000,
+    149824000,
+    412096000,
+    190784000,
+    229440000,
+    241152000,
+    65728000,
+    0,
+    0,
+    0,
+    69952000,
+    286019000,
+    592128000,
+    665664000
+   ],
+   "k22three_fast_first5s_mb_s": 507.15,
+   "k22three_fast_mb_s": 197.77,
+   "k22three_fast_throttle_max_ms": 0,
+   "_seconds": 220.9
+  }
+ },
+ "brokers_ready_s": 2.6,
+ "broker_version": "4.4.0",
+ "features": "Feature: eligible.leader.replicas.version          SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: group.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: kraft.version                             SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 0                Epoch: 27\nFeature: metadata.version                          SupportedMinVersion: 3.3-IV3          SupportedMaxVersion: 4.4-IV2          FinalizedVersionLevel: 4.4-IV2          Epoch: 27\nFeature: share.version                             SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\nFeature: streams.version                           SupportedMinVersion: 0                SupportedMaxVersion: 1                FinalizedVersionLevel: 1                Epoch: 27\nFeature: transaction.version                       SupportedMinVersion: 0                SupportedMaxVersion: 2                FinalizedVersionLevel: 2                Epoch: 27\n",
+ "build_exit": 0,
+ "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+ "checks": {
+  "K15 compaction keeps the last value per key (a: 2000 keys, b: 2000 keys)": true,
+  "K15 compaction leaves offset gaps instead of renumbering": true,
+  "K15 tombstones stay while delete.retention.ms (1 day) has not passed": true,
+  "K15 with delete.retention.ms=0 a later cleaning removes the tombstones": true,
+  "K17 a frozen follower stalls acks=all writes for seconds": true,
+  "K17 no write fails while the ISR shrinks (delivery.timeout.ms 120 s)": true,
+  "K17 the ISR drops the frozen follower, then takes it back": true,
+  "K18 a killed leader is replaced and writes resume without loss": true,
+  "K18 a clean shutdown moves leadership faster than a kill": true,
+  "K18 after a kill, sends stall longer than the election takes (in-flight requests wait request.timeout.ms)": true,
+  "K18 a clean shutdown keeps every send under 1 s": true,
+  "K22 the quota holds a client near 1 MB/s on one broker once the first burst is paid back": false,
+  "K22 the quota is per broker: three leaders give about 3x": true,
+  "K22 the broker delays instead of failing: the slow client reports throttle time": true
+ }
+}
