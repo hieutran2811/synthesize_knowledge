@@ -1,0 +1,152 @@
+{
+ "review": "T03_kafka r2 final",
+ "verdict": "accepted_docs (recheck 1)",
+ "note": "Changed after the accepted recheck: only the two recheck P3 suggestions (c6 step 7 title and inference marking; c2 widget hint at high rates). The bundled roadmap page (interactive/kafka/docs/roadmap.html, index.json) was rebuilt after docs/kafka/roadmap.md recorded this review.",
+ "files": [
+  {
+   "path": "interactive/kafka/chapters/c1-log.js",
+   "sha256": "9deb4b071dd92b46f20677b8ef99efc038a166b4e4818bfd15fa0cb7e7f98474",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/chapters/c2-producer.js",
+   "sha256": "c0011e1c32e3e32d8ac1c92f7e017b022ed1e39bc9e4acd5b72e56bdc9cb3a34",
+   "changed_after_recheck1": true
+  },
+  {
+   "path": "interactive/kafka/chapters/c3-consumer.js",
+   "sha256": "177d6cefb74d03ee37676359a838ec9ef0cb8cea061979adbf6852c441dc1041",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/chapters/c4-storage.js",
+   "sha256": "585a541be432a9c1ebdc9bd71ee7fc93522cb0fbac7e33e138fc9bef97e6a95d",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/chapters/c5-replication.js",
+   "sha256": "889607f9e86926f63355eaa0ed868e3eb93fb0257012e842e951e69812e918cb",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/chapters/c6-connect.js",
+   "sha256": "e2dd03593615d47a6b04841922ed1b4bc1f009cc5b453df60bd6393cc9fc6392",
+   "changed_after_recheck1": true
+  },
+  {
+   "path": "interactive/kafka/chapters/c7-streams.js",
+   "sha256": "c533181a6adc702d1d5baec9359cff70a03a4856d167bdd92b3cd7160851830f",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/chapters/c8-ops.js",
+   "sha256": "882dc554a0350bf417579eee3a4f9748a0e3109c0b846c462501150a077a7351",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/course.js",
+   "sha256": "d4f2a446539e5fa074c957b5e9de6825cbaee8f72bce12691dc96686c7a383ca",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/course.json",
+   "sha256": "0bcac503df86e3890fee9144fd79c095b7a02a1efe30fd0b0d32ec0dd1ef36b4",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/architecture.html",
+   "sha256": "2918620b166705846b6785b6d4cb452734f56b5614399427e587ee04f94f3c3e",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/cluster-operations.html",
+   "sha256": "fd23f9cf2ed1d3eb184627b21cbdae8a82fac687915dc0c097607a12f28e1fa6",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/connect.html",
+   "sha256": "d51c13be176ddc0bb7d8a103b866ca89408b9b2bd0ce5044c932bb97b3593665",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/consumers.html",
+   "sha256": "e8f1a6b38e210f81dbffc72df2e98c29d0c1888ffbf2d5b8e638651df00d6409",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/event-driven-architecture.html",
+   "sha256": "4d16bd2b751af27eaf97da693a1f496a407e1b4d64763fe78377f5285402aef8",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/glossary.html",
+   "sha256": "40f4fc9a6bfd7a1a4e5aed496dad0744c4d260319df0c37ed003c59e72b5583f",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/index.json",
+   "sha256": "bfe569d6e4e757f62da6f069802169c693af8573a20172289680bb09cd2ed853",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/knowledge.html",
+   "sha256": "9d0f135571c9c1c78755c9913d2bc8c74c2e733580876676e959a41475217878",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/ksqldb.html",
+   "sha256": "21b969128de0848c65a4a160c389551c00c212d6bfaacb256a8876046e016808",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/producers.html",
+   "sha256": "a51f71292169780d705808840560b2021755162aa5c623ae32169639a01d65d0",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/production.html",
+   "sha256": "b109fc89be08d3e444ad261f3eab826a299e4a92295c4f94d253a01f3cc40bff",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/reasoning-cases.html",
+   "sha256": "c5799f842ab0e38f05e6866fc0781178dbc01b52c89cceb4f0d1d55bc4fde817",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/replication.html",
+   "sha256": "83533709a1b93ada42145e3e0f3e5730d72f8cc43e9266c9329fb96bc39ea161",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/roadmap.html",
+   "sha256": "6a76e1e89b930b5dcd8ff066295f261e035ef8075307dd9667011de9691702da",
+   "changed_after_recheck1": true
+  },
+  {
+   "path": "interactive/kafka/docs/schema-registry.html",
+   "sha256": "69ef32b1d8a2d45865b96f4533ff4a3d34e98aab142ee8d31c2d3b714de7efe3",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/storage.html",
+   "sha256": "6cd656a34c5422548369f7949ca94eea584f332621388559bfe0ef068e9fe15a",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/docs/streams.html",
+   "sha256": "5b3f39b1798ec2a85cf9f23f382ef2265a52f0c42bdaba2d526dddb0f82162b1",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "interactive/kafka/index.html",
+   "sha256": "bfba59e41eb3f036c6bc67da5df23e4f2449733796ab0c8be5eba1015d656bb7",
+   "changed_after_recheck1": false
+  },
+  {
+   "path": "scripts/tests/test_interactive_courses.py",
+   "sha256": "7b4f412b6752fd9f175d2847333a96a802c50473758992ef3327262bc6939c4f",
+   "changed_after_recheck1": false
+  }
+ ]
+}

@@ -1,0 +1,255 @@
+<h1 id="kafka-tinh-huong-suy-luan-va-ra-quyet-inh">Kafka: tình huống suy luận và ra quyết định</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Đọc sau khi xong chặng 4 của <a href="#doc-roadmap--1-uong-hoc">roadmap</a>.</p>
+</blockquote>
+<p><strong>Bài này dành cho ai:</strong> người đã đọc các bài của topic và muốn luyện bước khó nhất: từ một triệu chứng trên production, dựng nhiều giả thuyết cạnh tranh, chọn phép đo phân biệt được chúng, rồi ra quyết định có điều kiện. Mỗi tình huống cố ý trải qua nhiều bài, vì sự cố thật hiếm khi chỉ nằm trong một tầng.</p>
+<p><strong>Cách dùng:</strong> với mỗi tình huống, <strong>tự viết</strong> ra giấy trước khi mở phần đối chiếu: (1) ít nhất ba giả thuyết; (2) với mỗi giả thuyết, một phép đo cho kết quả <strong>khác nhau</strong> giữa các giả thuyết; (3) quyết định, rủi ro, tiêu chí dừng; (4) điều kiện khiến bạn đổi quyết định. Khung đầy đủ ở <span class="ext" title="Có trong repository: docs/learning_framework.md">khung học §9</span>.</p>
+<p>Số liệu trong đề là giả định; cơ chế trỏ về các mục đã có số đo lab. Chỗ nào là suy luận chưa đo, phần đối chiếu ghi rõ.</p>
+<h2 id="tinh-huong-a-them-partition-va-consumer-lag-van-cao-co-giao-dich-xu-ly-sai-thu-tu">Tình huống A: thêm partition và consumer, lag vẫn cao, có giao dịch xử lý sai thứ tự</h2>
+<p><strong>Bối cảnh.</strong> Dịch vụ thanh toán đọc topic <code>payments</code> (6 partition, key là <code>merchantId</code>) bằng một consumer group 6 thành viên, giao thức classic với assignor mặc định. Trước đợt khuyến mãi, nhóm vận hành tăng topic lên 12 partition và chạy 12 consumer. Trong đợt khuyến mãi:</p>
+<ul>
+<li>Lag tổng không giảm. <code>kafka-consumer-groups --describe</code> cho thấy gần hết lag nằm ở một partition; vài consumer có lag 0 suốt nhiều giờ.</li>
+<li>Hệ thống đối soát báo vài chục giao dịch "hoàn tiền được xử lý trước thanh toán", tất cả trong vòng một giờ sau khi tăng partition.</li>
+<li>Log consumer cứ vài phút lại có rebalance, kèm dòng <code>consumer poll timeout has expired</code> và sau đó <code>CommitFailedException</code>.</li>
+<li>Mỗi lần rebalance, dashboard thấy cả 12 consumer ngừng xử lý vài giây.</li>
+</ul>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đối chiếu A: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. Một merchant lớn chiếm phần lớn lưu lượng; key <code>merchantId</code> dồn mọi giao dịch của nó vào một partition (<a href="#doc-event-driven-architecture--41-key-quyet-inh-partition-partition-quyet-inh-thu-tu">EDA §4.1</a>)</td>
+<td>Lag tập trung ở một partition dù có bao nhiêu consumer; thêm consumer không giúp</td>
+<td>Đếm record theo key trên partition nóng (<code>kafka-console-consumer --property print.key=true</code> lấy mẫu). Lab K41: key chiếm 50% làm một partition nhận 65.257/120.001 record, nhóm 3 consumer mất 19,5 s thay vì 14,4 s, hai consumer ngồi không từ giây thứ 7</td>
+</tr>
+<tr>
+<td>H2. Tăng partition làm key đổi partition; record mới của một merchant vào partition mới trong khi record cũ còn chờ ở partition cũ (<a href="#doc-architecture--7-chon-so-partition-va-phan-tai">Architecture §7</a>)</td>
+<td>Lỗi thứ tự chỉ xảy ra quanh thời điểm tăng partition, ở các merchant đổi partition, và ngừng khi partition cũ hết lag</td>
+<td>So mốc thời gian lỗi với mốc tăng partition; tính partition cũ và mới của từng merchant bị lỗi (murmur2 theo 6 và 12). Lab K3: 6 lên 12 partition làm 531/1.000 key đổi chỗ</td>
+</tr>
+<tr>
+<td>H3. Consumer xử lý một lần <code>poll()</code> lâu hơn <code>max.poll.interval.ms</code> (giao dịch với merchant nóng chậm hơn), bị loại khỏi nhóm, rồi commit thất bại (<a href="#doc-consumers--7-khi-xu-ly-lau-hon-maxpollintervalms">Consumer §7</a>)</td>
+<td>Rebalance lặp lại theo nhịp xử lý; batch được xử lý lại sau mỗi lần</td>
+<td>Log có <code>poll timeout has expired</code> ngay trước rebalance; đo thời gian xử lý một batch so với <code>max.poll.interval.ms</code>. Lab K8: classic cho <code>CommitFailedException</code> và xử lý lại 50 record</td>
+</tr>
+<tr>
+<td>H4. Assignor eager: mỗi rebalance bắt mọi thành viên trả hết partition (<a href="#doc-consumers--61-classic-eager">Consumer §6.1</a>)</td>
+<td>Cả nhóm dừng mỗi lần rebalance, kể cả consumer không liên quan</td>
+<td>Xem <code>partition.assignment.strategy</code> thực tế và log <code>Revoke previously assigned partitions</code>: eager thu hồi mọi partition. Lab K9: eager trả 6/6 partition, cooperative và giao thức consumer chỉ trả 3/6</td>
+</tr>
+</tbody>
+</table>
+<p>H1 và H2 giải thích hai triệu chứng khác nhau và có thể cùng đúng. Phép đo đầu tiên nên là <strong>lag theo partition kèm phân bố key trên partition nóng</strong>: nếu một key chiếm phần lớn thì H1 đúng, và H3 thường là hệ quả (consumer của partition nóng có batch chậm nhất). H2 kiểm bằng mốc thời gian: lỗi thứ tự phải dừng sau khi partition cũ hết lag; nếu vẫn tiếp diễn, tìm nguyên nhân khác (producer retry khi idempotence bị tắt, <a href="#doc-producers--8-idempotence-retry-ma-khong-tao-ban-sao">Producer §8</a>).</p>
+</details>
+<details class="note">
+<summary>Đối chiếu A: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Ngay:</strong> giảm <code>max.poll.records</code> để một lần <code>poll()</code> xử lý xong trong <code>max.poll.interval.ms</code>; chuyển sang <code>group.protocol=consumer</code> (KIP-848) hoặc assignor cooperative để rebalance không dừng cả nhóm.</li>
+<li><strong>Đổi key:</strong> thứ tự nghiệp vụ cần là theo <strong>giao dịch</strong> (thanh toán rồi hoàn tiền của cùng một giao dịch), không theo merchant. Key là <code>paymentId</code> (hoặc <code>orderId</code>) giữ đúng thứ tự cần thiết và rải đều tải. Nếu thật sự cần thứ tự theo merchant, tách merchant lớn ra topic hoặc key con (<code>merchantId#shard</code>) và chấp nhận mất thứ tự giữa các shard.</li>
+<li><strong>Lần sau tăng partition:</strong> chọn số partition đủ dùng từ đầu (<a href="#doc-event-driven-architecture--42-chon-so-partition">EDA §4.2</a>); nếu buộc phải tăng mà cần thứ tự, dừng producer cho tới khi consumer đọc hết phần cũ, hoặc tạo topic mới và chuyển có kiểm soát.</li>
+<li><strong>Rủi ro:</strong> đổi key giữa chừng cũng làm key đổi partition (giống H2); làm vào lúc lưu lượng thấp, khi lag bằng 0.</li>
+<li><strong>Tiêu chí dừng:</strong> giải thích được cả bốn quan sát: lag dồn một partition (H1), lỗi thứ tự quanh mốc tăng partition (H2), rebalance lặp lại (H3), cả nhóm dừng (H4).</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu phân bố key đều mà lag vẫn dồn một partition, nghi consumer của partition đó chậm vì lý do khác (máy yếu, một record lỗi bị thử lại mãi); xem thời gian xử lý theo từng record.</li>
+</ul>
+</details>
+<h2 id="tinh-huong-b-sau-su-co-mat-mot-vung-on-hang-bien-mat-du-producer-bao-thanh-cong">Tình huống B: sau sự cố mất một vùng, đơn hàng biến mất dù producer báo thành công</h2>
+<p><strong>Bối cảnh.</strong> Cụm Kafka 3 broker trải trên hai vùng (AZ): broker 1 và 2 ở <code>az1</code>, broker 3 ở <code>az2</code>. Topic <code>orders</code> có RF 3, <code>min.insync.replicas</code> để mặc định. Producer của dịch vụ đặt hàng đặt <code>acks=1</code> từ lâu "cho nhanh". Tuần trước, <code>az1</code> mất điện khoảng 20 phút. Sau sự cố:</p>
+<ul>
+<li>Đối soát cuối ngày thiếu khoảng 0,2% đơn trong database đích, dù log producer ghi <code>send</code> thành công cho các đơn đó.</li>
+<li>Trong sự cố có lúc partition không có leader; ai đó đã bật <code>unclean.leader.election.enable=true</code> bằng <code>kafka-configs --entity-default</code> để "cứu" dịch vụ, rồi về sau sửa <code>server.properties</code> thành <code>false</code> và restart cụm.</li>
+<li>Consumer ghi database có log <code>Resetting offset for partition orders-4 to position ...</code> trong lúc phục hồi.</li>
+<li>Hôm nay chạy <code>kafka-configs --describe --all</code> thì <code>unclean.leader.election.enable</code> vẫn là <code>true</code>.</li>
+</ul>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đối chiếu B: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. <code>acks=1</code> và <code>min.insync.replicas=1</code>: record được ACK khi chỉ leader có, leader ở <code>az1</code> chết trước khi follower chép kịp (<a href="#doc-replication--5-acks-mininsyncreplicas-va-quy-tac-strict-min-isr">Replication §5</a>)</td>
+<td>Đơn mất là các đơn ghi trong vài giây trước sự cố, trên partition có leader ở <code>az1</code></td>
+<td>Lấy offset của đơn bị mất (log producer có <code>RecordMetadata</code>) và so với log end offset hiện tại. <code>acks=1</code> còn âm thầm tắt idempotence nếu không đặt tường minh (lab K2)</td>
+</tr>
+<tr>
+<td>H2. Unclean election bầu replica tụt hậu làm leader, cắt mất phần đuôi đã ACK (<a href="#doc-replication--7-unclean-leader-election-oi-du-lieu-lay-kha-nang-phuc-vu">Replication §7</a>)</td>
+<td>Đơn mất nằm ở các offset mà leader mới không có; record mới về sau <strong>dùng lại</strong> chính các offset đó</td>
+<td>Log controller có bầu unclean; so nội dung tại cùng offset trước và sau sự cố (bản sao lưu, log consumer). Lab K19: mất 50 record đã được <code>acks=all</code> xác nhận, record mới dùng lại offset 100–109</td>
+</tr>
+<tr>
+<td>H3. Offset bị dùng lại làm consumer lệch vị trí: offset đã commit lớn hơn log end offset mới, consumer báo out of range rồi nhảy theo <code>auto.offset.reset</code></td>
+<td>Log <code>Resetting offset</code>; nếu reset về <code>latest</code> thì bỏ qua các record mới ghi vào khoảng offset bị dùng lại</td>
+<td>So offset đã commit (<code>kafka-consumer-groups --describe</code>) với log end offset sau sự cố. <em>Suy luận từ K19 và <a href="#doc-consumers--5-bat-au-oc-tu-au-autooffsetreset-va-seek">Consumer §5</a>, chưa đo trực tiếp ca này</em></td>
+</tr>
+<tr>
+<td>H4. Giá trị động cũ vẫn thắng file tĩnh, nên unclean vẫn bật (<a href="#doc-production--4-cau-hinh-ong-gia-tri-nao-ang-thang">Production §4</a>)</td>
+<td><code>--describe</code> cho nguồn <code>DYNAMIC_DEFAULT_BROKER_CONFIG</code></td>
+<td>Đọc cột <code>synonyms</code> trong <code>kafka-configs --describe --all</code>. Lab K39 đo thứ tự ưu tiên với <code>log.cleaner.threads</code>: động riêng broker &gt; động mặc định cả cụm &gt; file tĩnh &gt; mặc định</td>
+</tr>
+<tr>
+<td>H5. Đặt replica theo rack lệch: hai trong ba bản sao nằm ở <code>az1</code>, mất <code>az1</code> là mất đa số (<a href="#doc-cluster-operations--9-rackaz-at-replica-theo-mien-loi">Cluster operations §9</a>)</td>
+<td>Mọi partition chỉ còn một replica ở <code>az2</code>, ISR co về 1</td>
+<td><code>kafka-topics --describe</code> xem replica theo broker. Lab K23 với rack az1, az1, az2: broker ở <code>az2</code> nằm trong 6/6 partition, một broker ở <code>az1</code> không dẫn partition nào</td>
+</tr>
+<tr>
+<td>H6. Quorum controller đặt lệch: đa số voter của controller nằm ở <code>az1</code> (<a href="#doc-cluster-operations--63-controller-kraft-la-bai-toan-khac">Cluster operations §6.3</a>)</td>
+<td>Mất <code>az1</code> là mất đa số quorum: không bầu được leader mới, lệnh đổi cấu hình hay bầu leader không áp dụng được cho tới khi <code>az1</code> quay lại</td>
+<td><code>kafka-metadata-quorum describe --status</code> và <code>--replication</code>: voter nào ở vùng nào, leader của quorum trong lúc sự cố. Hai dấu hiệu rẻ: lệnh bật unclean hôm nay vẫn còn hiệu lực, nghĩa là lúc đó quorum vẫn ghi được metadata (chống lại H6); và khi mất quorum, <code>kafka-topics --describe</code> vẫn hiện leader cuối cùng chứ không phải <code>Leader: none</code>, vì metadata không đổi được. <em>Cơ chế theo Raft, lab chưa đo mất quorum</em></td>
+</tr>
+</tbody>
+</table>
+<p>Phép đo đầu tiên nên là <strong>nguồn hiện tại của <code>unclean.leader.election.enable</code></strong> (H4), vì nó còn đang gây rủi ro ngay lúc này: sự cố tiếp theo sẽ lại mất dữ liệu. H6 giải thích một quan sát khác: nếu quorum mất đa số, partition "không có leader" trong sự cố là do control plane chứ không do thiếu replica, và lệnh bật unclean lúc đó không thể có tác dụng. Sau đó lấy offset của vài đơn bị mất để phân biệt H1 (offset không còn tồn tại vì đuôi log bị cắt trước khi chép) với H2 (offset tồn tại nhưng chứa record khác).</p>
+</details>
+<details class="note">
+<summary>Đối chiếu B: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Ngay:</strong> xóa giá trị động: <code>kafka-configs --alter --entity-default --delete-config unclean.leader.election.enable</code>, rồi <code>--describe</code> kiểm nguồn về <code>STATIC_BROKER_CONFIG</code> hoặc mặc định. Đừng "đặt lại <code>false</code>" bằng một giá trị động khác.</li>
+<li><strong>Độ bền:</strong> producer <code>acks=all</code> và <code>enable.idempotence=true</code> tường minh; topic <code>min.insync.replicas=2</code>; unclean tắt. Đặt các voter của controller trên ba vùng (hoặc ba miền lỗi độc lập) để mất một vùng không mất quorum. Với RF 3 trên hai AZ, đặt ba vùng nếu có thể; nếu chỉ có hai vùng thì hiểu rằng mất vùng có hai replica sẽ làm ghi thất bại thay vì mất dữ liệu.</li>
+<li><strong>Phục hồi dữ liệu:</strong> dựng lại các đơn bị mất từ nguồn (database dịch vụ đặt hàng, outbox) thay vì từ Kafka; consumer đích phải idempotent để phát lại không tạo bản trùng (<a href="#doc-event-driven-architecture--61-consumer-idempotent">EDA §6.1</a>).</li>
+<li><strong>Rủi ro:</strong> <code>min.insync.replicas=2</code> làm ghi thất bại khi hai broker không theo kịp (lab K16: <code>acks=all</code> lỗi <code>TimeoutException</code> khi ISR còn 1). Dịch vụ phải xử lý lỗi gửi (thử lại, outbox) thay vì coi Kafka luôn nhận.</li>
+<li><strong>Tiêu chí dừng:</strong> với mỗi đơn mất, chỉ ra nó mất ở H1, H2 hay H3; và <code>--describe</code> không còn giá trị động nào ngoài ý muốn.</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu nghiệp vụ chấp nhận mất vài giây dữ liệu nhưng không chấp nhận ngừng ghi (ví dụ log truy cập), giữ <code>acks=1</code> và unclean cho riêng topic đó, ghi rõ trong hợp đồng topic.</li>
+</ul>
+</details>
+<h2 id="tinh-huong-c-cdc-lam-ay-ia-postgres-roi-phia-sau-nhan-hang-trieu-ban-trung">Tình huống C: CDC làm đầy đĩa Postgres, rồi phía sau nhận hàng triệu bản trùng</h2>
+<p><strong>Bối cảnh.</strong> Debezium (connector Postgres) đọc bảng <code>orders</code> vào Kafka; một sink connector ghi sang kho dữ liệu. Cụm Connect 3 worker, cấu hình mặc định. Cuối tuần trước:</p>
+<ul>
+<li>Thứ Bảy, connector rơi vào <code>FAILED</code> vì một lỗi mạng tạm thời và không ai để ý. Chủ nhật, đĩa Postgres chính đầy, database ngừng nhận ghi.</li>
+<li>Sau khi restart connector, đĩa giải phóng dần. Nhưng ở một database khác, nơi bảng được theo dõi rất ít thay đổi, WAL vẫn tăng đều dù connector <code>RUNNING</code>.</li>
+<li>Thứ Hai, một worker bị OOM kill giữa giờ. Kho dữ liệu sau đó có hàng trăm nghìn dòng trùng.</li>
+<li>Đội phân tích phàn nàn: sự kiện xóa đơn có <code>before</code> với <code>status = ""</code> và <code>amount = 0</code>, không phải giá trị thật.</li>
+</ul>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đối chiếu C: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. Connector dừng thì replication slot không hoạt động, Postgres giữ toàn bộ WAL từ <code>restart_lsn</code> (<a href="#doc-connect--94-replication-slot-giu-wal-cho-toi-khi-connector-xac-nhan">Connect §9.4</a>)</td>
+<td>WAL giữ lại tăng tuyến tính theo lưu lượng ghi suốt thời gian connector dừng</td>
+<td><code>pg_replication_slots</code>: <code>active = false</code>, khoảng cách <code>pg_current_wal_lsn() - restart_lsn</code> tăng. Lab K27: connector dừng, 300.000 insert, slot giữ 103 MB WAL</td>
+</tr>
+<tr>
+<td>H2. Slot đứng yên khi bảng được theo dõi không có thay đổi: connector không có event nào để xác nhận vị trí, trong khi WAL của cả database vẫn tăng</td>
+<td>Database ít thay đổi trên bảng được theo dõi nhưng ghi nhiều vào bảng khác: <code>active = true</code> mà slot vẫn tụt</td>
+<td>Lab K27: sau khi bắt kịp và đã flush offset, <code>confirmed_flush_lsn</code> đứng yên 100 s; một thay đổi mới trên bảng làm nó nhích ngay</td>
+</tr>
+<tr>
+<td>H3. Worker chết giữa hai lần flush offset (mặc định 60 s): mọi record đã gửi sau lần flush cuối được gửi lại (<a href="#doc-connect--42-worker-chet-giua-hai-lan-flush">Connect §4.2</a>)</td>
+<td>Số bản trùng tỉ lệ với lưu lượng trong khoảng flush; trùng theo khóa chính, cùng nội dung</td>
+<td>Đếm bản trùng theo khóa chính và <code>source.lsn</code>. Lab K25: worker bị kill giữa chừng, mặc định gửi lại 3.491.845 record; flush mỗi 1 s còn 456.183; exactly-once source 0 bản trùng cho consumer <code>read_committed</code></td>
+</tr>
+<tr>
+<td>H4. Sink không idempotent: ghi kiểu <code>INSERT</code> thay vì upsert theo khóa (<a href="#doc-event-driven-architecture--61-consumer-idempotent">EDA §6.1</a>)</td>
+<td>Mỗi lần phát lại tạo thêm dòng, kể cả do rebalance của sink</td>
+<td>Xem chế độ ghi của sink; chạy lại một đoạn offset nhỏ trên môi trường thử và đếm dòng</td>
+</tr>
+<tr>
+<td>H5. <code>before</code> của sự kiện xóa chỉ có khóa chính vì replica identity <code>DEFAULT</code>; các cột NOT NULL được điền giá trị rỗng giả (<a href="#doc-connect--92-event-trong-the-nao">Connect §9.2</a>)</td>
+<td>Mọi sự kiện xóa có cùng kiểu giá trị giả; sự kiện cập nhật có <code>before = null</code></td>
+<td><code>SELECT relreplident FROM pg_class WHERE relname = 'orders'</code> (<code>d</code> là DEFAULT). Lab K27 cho thấy đúng hiện tượng này</td>
+</tr>
+</tbody>
+</table>
+<p>Phép đo đầu tiên nên là <strong><code>pg_replication_slots</code> trên cả hai database</strong>: <code>active</code> và khoảng WAL bị giữ phân biệt ngay H1 (slot không hoạt động) với H2 (hoạt động nhưng đứng yên). Bản trùng (H3, H4) là hai lớp chồng nhau: H3 sinh ra bản trùng ở Kafka, H4 quyết định chúng có thành dòng trùng ở kho hay không.</p>
+</details>
+<details class="note">
+<summary>Đối chiếu C: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Ngay:</strong> cảnh báo trên khoảng WAL bị giữ của từng slot và trên trạng thái connector (<code>FAILED</code> phải gọi người trực); đặt <code>max_slot_wal_keep_size</code> để đĩa database không bao giờ đầy vì CDC.</li>
+<li><strong>Slot đứng yên:</strong> đặt <code>heartbeat.interval.ms</code> (kèm <code>heartbeat.action.query</code> ghi vào một bảng nhỏ được theo dõi, nếu database ghi chủ yếu vào bảng khác) để connector có thứ để xác nhận.</li>
+<li><strong>Bản trùng:</strong> sink ghi theo upsert khóa chính (H4) là lớp bảo vệ chính; giảm <code>offset.flush.interval.ms</code> hoặc bật exactly-once source chỉ giảm lượng trùng ở Kafka, và exactly-once chỉ có tác dụng khi consumer phía sau đọc <code>read_committed</code>.</li>
+<li><strong>Sự kiện xóa:</strong> nếu phân tích cần dòng cũ, <code>ALTER TABLE orders REPLICA IDENTITY FULL</code> (WAL lớn hơn với mỗi update và delete); nếu không, tài liệu hóa rằng <code>before</code> của delete chỉ đáng tin ở khóa chính.</li>
+<li><strong>Rủi ro:</strong> vượt <code>max_slot_wal_keep_size</code> làm slot vô hiệu, phải snapshot lại toàn bộ bảng; chọn giới hạn theo thời gian sửa sự cố có thể chấp nhận.</li>
+<li><strong>Tiêu chí dừng:</strong> giải thích được vì sao database thứ hai tốn đĩa dù connector <code>RUNNING</code> (H2), và số dòng trùng ở kho khớp bậc độ lớn với lưu lượng trong một khoảng flush (H3).</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu slot vẫn tụt sau khi có heartbeat, nghi connector không theo kịp (đo lag của connector so với <code>pg_current_wal_lsn()</code>), không phải thiếu thay đổi.</li>
+</ul>
+</details>
+<h2 id="tinh-huong-d-dashboard-em-on-theo-phut-bi-ve-0-sau-deploy-cua-so-ban-em-khong-co-ket-qua">Tình huống D: dashboard đếm đơn theo phút bị về 0 sau deploy, cửa sổ ban đêm không có kết quả</h2>
+<p><strong>Bối cảnh.</strong> Một ứng dụng Kafka Streams đếm đơn theo cửa sổ 1 phút và join đơn với bảng khách hàng (KTable) để gắn hạng khách. Cấu hình <code>processing.guarantee</code> mặc định. Gần đây:</p>
+<ul>
+<li>Sau bản deploy thêm một bước <code>filter</code> loại đơn thử nghiệm, bộ đếm tích lũy theo ngày về gần 0 rồi tăng lại từ đầu.</li>
+<li>Ban đêm lưu lượng thấp; cửa sổ cuối cùng trước giờ nghỉ không bao giờ xuất kết quả cho tới sáng hôm sau.</li>
+<li>Sau một lần pod bị OOM kill, topic đầu ra có hàng nghìn dòng trùng, nhưng tra cứu state store (interactive query) vẫn ra đúng số.</li>
+<li>Khoảng 2/3 đơn không được gắn hạng khách, bắt đầu từ khi ai đó tạo lại topic <code>customers</code> trên cụm mới.</li>
+</ul>
+<p><strong>Việc của bạn:</strong> liệt kê giả thuyết, phép phân biệt, quyết định.</p>
+<details class="note">
+<summary>Đối chiếu D: giả thuyết và phép phân biệt</summary>
+<table>
+<thead>
+<tr>
+<th>Giả thuyết</th>
+<th>Dự đoán nếu đúng</th>
+<th>Phép phân biệt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1. Thêm <code>filter</code> làm tên tự sinh của store và topic nội bộ dịch đi một số; bản mới dùng store và changelog mới, rỗng (<a href="#doc-streams--42-ten-tu-sinh-dich-i-khi-them-mot-buoc">Streams §4.2</a>)</td>
+<td>Xuất hiện topic nội bộ mới có hậu tố số lớn hơn; topic cũ vẫn còn</td>
+<td><code>kafka-topics --list</code> lọc theo <code>application.id</code>. Lab K28: thêm <code>filter</code> làm tên đổi từ <code>...0004</code> sang <code>...0005</code>, còn 4 topic nội bộ, tổng đầu ra 1.000 thay vì 2.000</td>
+</tr>
+<tr>
+<td>H2. <code>suppress</code> chỉ phát kết quả khi stream time vượt cuối cửa sổ cộng grace; stream time chỉ tiến khi có record mới (<a href="#doc-streams--71-stream-time-chi-tien-khi-co-record-moi">Streams §7.1–§7.2</a>)</td>
+<td>Cửa sổ cuối ra kết quả ngay khi record đầu tiên của buổi sáng tới</td>
+<td>So thời điểm ghi kết quả với thời điểm record kế tiếp. Lab K30: chờ 12 s đồng hồ thật chỉ phát 1 kết quả; cửa sổ tiếp theo chỉ ra sau khi có record đẩy stream time</td>
+</tr>
+<tr>
+<td>H3. At-least-once với commit 30 s: sập giữa hai lần commit thì ghi lại đầu ra, trong khi state được khôi phục từ changelog nên vẫn đúng (<a href="#doc-streams--91-mot-lan-commit-gom-nhung-gi">Streams §9.1</a>)</td>
+<td>Dòng trùng ở topic đầu ra tỉ lệ với lưu lượng trong một khoảng commit; state store không sai</td>
+<td>Lab K29: sập ở record 12.000/20.000, at-least-once commit 30 s cho 11.820 bản trùng, 2 s cho 394, <code>exactly_once_v2</code> cho 0; bộ đếm trong store đúng 20.000 ở cả ba</td>
+</tr>
+<tr>
+<td>H4. Topic <code>customers</code> tạo lại với số partition khác topic đơn hàng; join dựa trên cùng số partition nhưng Streams không kiểm khi topology không có topic repartition (<a href="#doc-streams--82-co-partitioning-streams-khong-phai-luc-nao-cung-kiem">Streams §8.2</a>)</td>
+<td>Tỉ lệ đơn không gắn được hạng gần với tỉ lệ key rơi vào partition khác nhau</td>
+<td><code>kafka-topics --describe</code> so số partition hai topic. Lab K32: stream 2 partition join bảng 3 partition vẫn chạy, chỉ khớp 6/20 đơn; 2/2 khớp 20/20</td>
+</tr>
+</tbody>
+</table>
+<p>Bốn triệu chứng có bốn nguyên nhân độc lập; không có phép đo nào phân biệt tất cả cùng lúc. Phép đo rẻ nhất trước: <strong>danh sách topic nội bộ và số partition</strong> (H1, H4) chỉ cần <code>kafka-topics</code>. H2 và H3 kiểm bằng cách đối chiếu thời điểm ghi đầu ra với thời điểm record vào và thời điểm pod sập.</p>
+</details>
+<details class="note">
+<summary>Đối chiếu D: quyết định, rủi ro, điều kiện đổi</summary>
+<ul>
+<li><strong>Tên tường minh:</strong> đặt tên cho mọi store và thao tác có state (<code>Materialized.as</code>, <code>Grouped.as</code>, <code>Named.as</code>), và bật <code>ensure.explicit.internal.resource.naming</code> qua <code>new StreamsBuilder(new TopologyConfig(new StreamsConfig(props)))</code>. Lab K28: đặt cấu hình này chỉ trong properties của <code>KafkaStreams</code> không có tác dụng; qua <code>TopologyConfig</code> thì <code>build()</code> báo lỗi với tên tự sinh.</li>
+<li><strong>Bản đã lỡ deploy:</strong> state cũ còn trong changelog cũ; muốn lấy lại phải đặt tên tường minh trùng tên tự sinh cũ, hoặc chấp nhận dựng lại từ đầu bằng cách đọc lại topic nguồn.</li>
+<li><strong>Cửa sổ ban đêm:</strong> nếu cần kết quả đúng giờ, đừng dựa vào <code>suppress</code>; phát kết quả tạm thời rồi để phía sau ghi đè, hoặc có nguồn sự kiện đều đặn để stream time tiến.</li>
+<li><strong>Dòng trùng:</strong> <code>exactly_once_v2</code> (mặc định <code>commit.interval.ms</code> 100) cho phía sau đọc <code>read_committed</code>, hoặc giữ at-least-once và làm phía sau ghi đè theo khóa cửa sổ.</li>
+<li><strong>Join:</strong> tạo lại <code>customers</code> cùng số partition với topic đơn, hoặc để Streams repartition (đổi key qua <code>selectKey</code>), sau đó kiểm tỉ lệ khớp.</li>
+<li><strong>Rủi ro:</strong> <code>exactly_once_v2</code> thêm độ trễ đầu ra (chỉ thấy sau commit) và chi phí transaction; với dashboard theo phút, at-least-once cộng ghi đè theo khóa thường đủ.</li>
+<li><strong>Tiêu chí dừng:</strong> mỗi triệu chứng gắn với một giả thuyết có số đo; tỉ lệ gắn hạng về gần 100%.</li>
+<li><strong>Điều kiện đổi quyết định:</strong> nếu số partition hai topic bằng nhau mà vẫn thiếu, nghi partitioner khác nhau giữa hai producer (key cùng giá trị nhưng tuần tự hóa khác nhau), so byte của key.</li>
+</ul>
+</details>
+<h2 id="tu-anh-gia">Tự đánh giá</h2>
+<p>Sau mỗi tình huống, so bài của bạn với các tiêu chí:</p>
+<ol>
+<li><strong>Giả thuyết cạnh tranh:</strong> có ít nhất ba, và mỗi cái dự đoán một điều khác với cái kia.</li>
+<li><strong>Phép đo phân biệt:</strong> mỗi phép đo cho kết quả khác nhau giữa các giả thuyết, không chỉ "xem log".</li>
+<li><strong>Thứ tự đo:</strong> phép rẻ nhất và phép chặn rủi ro đang diễn ra làm trước.</li>
+<li><strong>Quyết định có điều kiện:</strong> nêu được cái giá (ví dụ <code>min.insync.replicas=2</code> đổi khả năng ghi lấy độ bền) và điều kiện khiến bạn đổi ý.</li>
+<li><strong>Phân biệt đo được và suy luận:</strong> chỗ nào dựa trên số đo lab, chỗ nào là suy luận từ cơ chế, như các bảng đối chiếu ghi rõ.</li>
+</ol>
+<p>Thiếu tiêu chí nào thì đọc lại phần tương ứng của <span class="ext" title="Có trong repository: docs/learning_framework.md">khung học</span> và bài được dẫn trong bảng.</p>

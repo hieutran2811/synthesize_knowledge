@@ -1,0 +1,1264 @@
+<h1 id="kafka-glossary-bang-thuat-ngu-kafka">📖 Kafka Glossary – Bảng thuật ngữ Kafka</h1>
+<blockquote>
+<p>Đọc cùng: <a href="#doc-knowledge">Tổng hợp kiến thức</a> · <a href="#doc-roadmap">Roadmap</a> · <a href="#doc-reasoning-cases">Tình huống suy luận</a>.</p>
+</blockquote>
+<p>Mỗi dòng có nghĩa của thuật ngữ, chỗ dễ nhầm (thường kèm số đo lab) và link tới đúng mục giải thích trong các bài của topic. Tổng cộng 160 thuật ngữ, giữ tên tiếng Anh để dễ đối chiếu với cấu hình và tài liệu gốc. Thuật ngữ Spring Kafka (listener container, ack mode, DLT) nằm ở <span class="ext" title="Có trong repository: docs/springboot/glossary.md">glossary Spring Boot</span>.</p>
+<h2 id="a">A</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>acks</strong></td>
+<td>Mức xác nhận producer chờ trước khi coi là gửi xong: <code>0</code>, <code>1</code> hoặc <code>all</code></td>
+<td><code>acks=1</code> âm thầm tắt idempotence khi không đặt tường minh <code>enable.idempotence</code> (lab K2); mặc định là <code>all</code> từ 3.0</td>
+<td><a href="#doc-producers--6-acks-khi-nao-producer-nhan-uoc-ok">Producer §6</a></td>
+</tr>
+<tr>
+<td><strong>ACL (Access Control List)</strong></td>
+<td>Quy tắc cho phép một principal làm một thao tác trên một tài nguyên (topic, group, <code>transactional.id</code>)</td>
+<td>Bật authorizer thì mặc định là từ chối; consumer cần thêm quyền <code>Read</code> trên group, producer transactional cần <code>Write</code> trên <code>transactional.id</code> (lab K38)</td>
+<td><a href="#doc-production--63-acl-mac-inh-la-tu-choi">Production §6.3</a></td>
+</tr>
+<tr>
+<td><strong>Active segment</strong></td>
+<td>Segment đang nhận ghi của một partition</td>
+<td>Retention theo thời gian vẫn xóa được nó: broker roll một segment rỗng mới rồi xóa segment cũ (lab K14); compaction thì không đụng tới active segment</td>
+<td><a href="#doc-storage--51-active-segment-cung-bi-retention-theo-thoi-gian-xoa">Storage §5.1</a></td>
+</tr>
+<tr>
+<td><strong>Adaptive sticky partitioner</strong></td>
+<td>Cách producer chọn partition cho record không key từ 3.3 (KIP-794): dính một partition cho tới khi đủ batch, né broker chậm</td>
+<td>Không phải round-robin từng record: 5.779 record không key được xác nhận rơi thành 19 đoạn liên tiếp (lab K3, lần r6)</td>
+<td><a href="#doc-producers--10-chon-partition">Producer §10</a></td>
+</tr>
+<tr>
+<td><strong>application.id</strong></td>
+<td>Tên của một ứng dụng Kafka Streams; thành group id và tiền tố tên topic nội bộ</td>
+<td>Đổi tên là mất state và offset: ứng dụng coi như mới hoàn toàn</td>
+<td><a href="#doc-streams--3-topology-task-va-thread">Kafka Streams §3</a></td>
+</tr>
+<tr>
+<td><strong>At-least-once</strong></td>
+<td>Không mất nhưng có thể lặp: xử lý xong mới commit</td>
+<td>Lặp tới cả một batch khi sập giữa chừng (lab K7: 100 record); Kafka Streams và Connect mặc định ở mức này (lab K25, K29)</td>
+<td><a href="#doc-architecture--6-am-bao-giao-nhan-at-most-at-least-exactly-once">Architecture §6</a>, <a href="#doc-consumers--4-commit-offset-at-o-au-thi-mat-o-au-thi-lap">Consumer §4</a></td>
+</tr>
+<tr>
+<td><strong>At-most-once</strong></td>
+<td>Không lặp nhưng có thể mất: commit trước khi xử lý</td>
+<td>Sập sau commit thì phần đã commit không bao giờ được xử lý (lab K7: 100 record)</td>
+<td><a href="#doc-architecture--6-am-bao-giao-nhan-at-most-at-least-exactly-once">Architecture §6</a></td>
+</tr>
+<tr>
+<td><strong>auto.offset.reset</strong></td>
+<td>Chỗ consumer bắt đầu đọc khi group chưa có offset hoặc offset đã hết hạn</td>
+<td>Mặc định <code>latest</code>: nhóm mới bỏ qua dữ liệu đã có (lab K11: đọc 0/100 record có sẵn)</td>
+<td><a href="#doc-consumers--5-bat-au-oc-tu-au-autooffsetreset-va-seek">Consumer §5</a></td>
+</tr>
+<tr>
+<td><strong>Avro</strong></td>
+<td>Định dạng nhị phân có schema, thường dùng cùng Schema Registry</td>
+<td>Thêm trường phải có giá trị mặc định mới giữ tương thích <code>BACKWARD</code>; bảng tiến hóa đo bằng API của registry (lab K34)</td>
+<td><a href="#doc-schema-registry--61-bang-tien-hoa-avro-o-bang-api-compatibility">Schema Registry §6.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="b">B</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>BACKWARD (compatibility)</strong></td>
+<td>Chế độ tương thích mặc định của Schema Registry: schema mới đọc được dữ liệu ghi bằng schema trước</td>
+<td>Chỉ so với bản ngay trước; bản 3 có thể qua <code>BACKWARD</code> nhưng bị <code>BACKWARD_TRANSITIVE</code> từ chối (409) (lab K34)</td>
+<td><a href="#doc-schema-registry--6-tuong-thich-ai-oc-du-lieu-cua-ai">Schema Registry §6</a>, <a href="#doc-schema-registry--62-vi-sao-can-_transitive">Schema Registry §6.2</a></td>
+</tr>
+<tr>
+<td><strong>Batch (record batch)</strong></td>
+<td>Nhóm record cùng partition được gửi, nén và lưu cùng nhau</td>
+<td>Nén làm trên cả batch; batch zstd chứa trung bình 255 record so với 100 của <code>none</code> vì producer ước lượng kích thước sau nén (lab K5)</td>
+<td><a href="#doc-producers--4-batch-lingerms-va-batchsize">Producer §4</a>, <a href="#doc-producers--5-nen">Producer §5</a></td>
+</tr>
+<tr>
+<td><strong>batch.size</strong></td>
+<td>Giới hạn byte của một batch (mặc định 16 KB)</td>
+<td>Khi tải dồn dập, batch đầy trước khi hết <code>linger.ms</code>; tăng <code>batch.size</code> lên 128 KB mới giảm 141 request còn 22 (lab K1)</td>
+<td><a href="#doc-producers--4-batch-lingerms-va-batchsize">Producer §4</a></td>
+</tr>
+<tr>
+<td><strong>Broker</strong></td>
+<td>Tiến trình lưu partition và phục vụ client</td>
+<td>Ở KRaft có thể tách riêng vai controller; broker 4.x cần Java 17</td>
+<td><a href="#doc-architecture--33-broker-va-controller">Architecture §3.3</a></td>
+</tr>
+<tr>
+<td><strong>buffer.memory</strong></td>
+<td>Bộ đệm của producer chứa batch chờ gửi (mặc định 32 MB)</td>
+<td>Đầy thì <code>send()</code> chặn luồng gọi tới <code>max.block.ms</code></td>
+<td><a href="#doc-producers--2-ben-trong-kafkaproducer">Producer §2</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="c">C</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>CDC (Change Data Capture)</strong></td>
+<td>Đọc thay đổi từ log của database (WAL) thay vì quét bảng định kỳ</td>
+<td>Bắt được cả xóa và mọi phiên bản trung gian, nhưng giữ WAL trên database khi connector dừng (lab K27)</td>
+<td><a href="#doc-connect--8-jdbc-polling-va-cdc-hai-cach-oc-database">Connect §8</a></td>
+</tr>
+<tr>
+<td><strong>Changelog topic</strong></td>
+<td>Topic compact ghi mọi thay đổi của một state store để khôi phục</td>
+<td>Còn checkpoint thì không đọc lại gì; mất state thì đọc lại toàn bộ (lab K31: 200.000 record trong khoảng 0,3 s)</td>
+<td><a href="#doc-streams--5-state-store-va-changelog">Kafka Streams §5</a></td>
+</tr>
+<tr>
+<td><strong>Claim check</strong></td>
+<td>Lưu payload lớn ở object storage, record chỉ chứa tham chiếu</td>
+<td>Thay cho việc nâng mọi giới hạn kích thước record trên cả chuỗi producer, broker, consumer</td>
+<td><a href="#doc-event-driven-architecture--9-record-lon-claim-check">EDA §9</a></td>
+</tr>
+<tr>
+<td><strong>cleanup.policy</strong></td>
+<td>Cách dọn topic: <code>delete</code> (retention), <code>compact</code> hoặc cả hai</td>
+<td>Topic compact từ chối record không key</td>
+<td><a href="#doc-storage--7-compaction-giu-gia-tri-cuoi-cung-cua-moi-key">Storage §7</a></td>
+</tr>
+<tr>
+<td><strong>Client quota</strong></td>
+<td>Giới hạn byte/s hoặc tỉ lệ thời gian request theo user hoặc client id</td>
+<td>Tính theo <strong>từng broker</strong> và áp bằng cách trì hoãn phản hồi, không báo lỗi: quota 1 MB/s trên 3 broker cho 3,51 MB/s (lab K22)</td>
+<td><a href="#doc-cluster-operations--8-quota-gioi-han-ung-dung-tham-lam">Cluster operations §8</a></td>
+</tr>
+<tr>
+<td><strong>client.rack</strong></td>
+<td>Vùng của consumer, để đọc từ follower cùng vùng (KIP-392)</td>
+<td>Chỉ có tác dụng khi broker đặt <code>replica.selector.class</code> rack-aware; lab K23 đọc 5,1 MB từ follower cùng vùng</td>
+<td><a href="#doc-replication--9-consumer-oc-tu-follower-kip-392">Replication §9</a>, <a href="#doc-cluster-operations--9-rackaz-at-replica-theo-mien-loi">Cluster operations §9</a></td>
+</tr>
+<tr>
+<td><strong>Cluster Linking</strong></td>
+<td>Tính năng của Confluent sao chép topic giữa cụm ở mức broker, giữ nguyên offset</td>
+<td>Không có trong Apache Kafka; MirrorMaker 2 là lựa chọn mã nguồn mở</td>
+<td><a href="#doc-cluster-operations--122-cluster-linking">Cluster operations §12.2</a></td>
+</tr>
+<tr>
+<td><strong>Co-partitioning</strong></td>
+<td>Điều kiện để join: hai topic cùng số partition và cùng cách chọn partition</td>
+<td>Kafka Streams 4.4 chỉ kiểm khi topology có topic repartition (lab K32: 2 so với 3 partition vẫn chạy, chỉ khớp 6/20); ksqlDB từ chối với HTTP 400 (lab K37)</td>
+<td><a href="#doc-streams--82-co-partitioning-streams-khong-phai-luc-nao-cung-kiem">Kafka Streams §8.2</a>, <a href="#doc-ksqldb--7-join">ksqlDB §7</a></td>
+</tr>
+<tr>
+<td><strong>Commit (offset)</strong></td>
+<td>Ghi offset đã xử lý của group vào <code>__consumer_offsets</code></td>
+<td>Chỗ đặt commit quyết định mất hay lặp (lab K7)</td>
+<td><a href="#doc-consumers--4-commit-offset-at-o-au-thi-mat-o-au-thi-lap">Consumer §4</a></td>
+</tr>
+<tr>
+<td><strong>CommitFailedException</strong></td>
+<td>Commit thất bại vì consumer đã bị loại khỏi group (giao thức classic)</td>
+<td>Do một lần xử lý lâu hơn <code>max.poll.interval.ms</code>, không phải do mạng (lab K8: 50 record xử lý lại)</td>
+<td><a href="#doc-consumers--7-khi-xu-ly-lau-hon-maxpollintervalms">Consumer §7</a></td>
+</tr>
+<tr>
+<td><strong>Compaction (log compaction)</strong></td>
+<td>Dọn log, giữ giá trị cuối cùng của mỗi key</td>
+<td>Không đánh số lại offset: bản sống sót bắt đầu từ offset 4.200 trong khi log start vẫn là 0 (lab K15)</td>
+<td><a href="#doc-storage--7-compaction-giu-gia-tri-cuoi-cung-cua-moi-key">Storage §7</a></td>
+</tr>
+<tr>
+<td><strong>Compression type</strong></td>
+<td>Codec nén ở producer: <code>none</code>, <code>gzip</code>, <code>snappy</code>, <code>lz4</code>, <code>zstd</code></td>
+<td>Broker lưu nguyên dạng nén; zstd giảm 8,1 MB xuống 1,2 MB (lab K5)</td>
+<td><a href="#doc-producers--5-nen">Producer §5</a></td>
+</tr>
+<tr>
+<td><strong>Connector</strong></td>
+<td>Cấu hình một luồng chép dữ liệu (source hoặc sink) trong Kafka Connect</td>
+<td>Xóa connector không xóa offset nguồn: tạo lại cùng tên thì đọc tiếp, tên mới thì đọc lại từ đầu (lab K24)</td>
+<td><a href="#doc-connect--44-offset-gan-voi-ten-connector">Connect §4.4</a></td>
+</tr>
+<tr>
+<td><strong>Consumer group</strong></td>
+<td>Các consumer cùng <code>group.id</code> chia nhau partition</td>
+<td>Số consumer có ích tối đa bằng số partition (lab K10: 5 consumer trên 3 partition, hai consumer không có việc)</td>
+<td><a href="#doc-consumers--2-consumer-group">Consumer §2</a></td>
+</tr>
+<tr>
+<td><strong>Consumer lag</strong></td>
+<td>Khoảng cách giữa log end offset và offset đã commit của group</td>
+<td>Lag theo số record không cho biết dữ liệu đã chờ bao lâu; xem theo partition để thấy key nóng (lab K41)</td>
+<td><a href="#doc-production--52-lag-cua-consumer">Production §5.2</a></td>
+</tr>
+<tr>
+<td><strong>Control marker</strong></td>
+<td>Record đặc biệt broker ghi để đánh dấu commit hoặc abort một transaction</td>
+<td>Chiếm offset: ba transaction 10 record làm offset cuối là 33 thay vì 30 (lab K6)</td>
+<td><a href="#doc-producers--9-transaction">Producer §9</a></td>
+</tr>
+<tr>
+<td><strong>Controller</strong></td>
+<td>Thành phần giữ metadata của cụm và bầu leader cho partition</td>
+<td>Ở KRaft là một quorum Raft; mất đa số controller thì cụm không đổi được metadata</td>
+<td><a href="#doc-architecture--33-broker-va-controller">Architecture §3.3</a>, <a href="#doc-replication--4-hai-loai-replication-du-lieu-va-metadata">Replication §4</a></td>
+</tr>
+<tr>
+<td><strong>Converter</strong></td>
+<td>Lớp chuyển giữa dữ liệu của Connect và byte trong Kafka (JSON, Avro...)</td>
+<td>JSON không schema biến cột <code>numeric</code> thành chuỗi base64 (lab K27)</td>
+<td><a href="#doc-connect--7-converter-va-smt">Connect §7</a></td>
+</tr>
+<tr>
+<td><strong>Cooperative rebalancing</strong></td>
+<td>Rebalance chỉ thu hồi partition cần chuyển</td>
+<td>Trả 3/6 thay vì 6/6 partition, nhưng mất hai vòng nên lâu hơn eager (lab K9)</td>
+<td><a href="#doc-consumers--62-classic-cooperative">Consumer §6.2</a></td>
+</tr>
+<tr>
+<td><strong>CQRS</strong></td>
+<td>Tách mô hình ghi và mô hình đọc; read model dựng từ sự kiện</td>
+<td>Read model luôn trễ so với phía ghi; người dùng có thể không thấy ngay thay đổi của chính họ</td>
+<td><a href="#doc-event-driven-architecture--72-cqrs">EDA §7.2</a></td>
+</tr>
+<tr>
+<td><strong>Cruise Control</strong></td>
+<td>Công cụ mã nguồn mở (của LinkedIn) tự cân bằng replica và leader</td>
+<td>Không kèm Apache Kafka; khác Self-Balancing của Confluent</td>
+<td><a href="#doc-cluster-operations--7-cruise-control-va-balancer-tu-ong">Cluster operations §7</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="d">D</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Dead letter queue (DLQ)</strong></td>
+<td>Topic nhận record xử lý lỗi để không chặn luồng chính</td>
+<td>Trong Connect chỉ có cho sink, RF mặc định 3 nên cụm 1 broker không khởi động được connector (lab K26)</td>
+<td><a href="#doc-connect--6-loi-va-dead-letter-queue">Connect §6</a>, <a href="#doc-event-driven-architecture--74-retry-va-dead-letter-queue">EDA §7.4</a></td>
+</tr>
+<tr>
+<td><strong>Debezium</strong></td>
+<td>Bộ connector CDC chạy trên Kafka Connect (Postgres, MySQL, SQL Server...)</td>
+<td>Event xóa với replica identity mặc định có <code>before</code> chứa giá trị rỗng giả, không phải dữ liệu thật (lab K27)</td>
+<td><a href="#doc-connect--92-event-trong-the-nao">Connect §9.2</a></td>
+</tr>
+<tr>
+<td><strong>delete.retention.ms</strong></td>
+<td>Thời gian giữ tombstone sau khi compaction đã gặp nó</td>
+<td>Consumer đọc chậm hơn khoảng này có thể bỏ lỡ lệnh xóa (lab K15)</td>
+<td><a href="#doc-storage--7-compaction-giu-gia-tri-cuoi-cung-cua-moi-key">Storage §7</a></td>
+</tr>
+<tr>
+<td><strong>delivery.timeout.ms</strong></td>
+<td>Tổng thời gian tối đa một record được gửi, kể cả retry (mặc định 120 s)</td>
+<td>Phải ≥ <code>linger.ms</code> + <code>request.timeout.ms</code>; đặt tường minh sai thì producer không khởi tạo được (lab K3, lần chạy r4)</td>
+<td><a href="#doc-producers--7-retry-va-cac-moc-thoi-gian">Producer §7</a></td>
+</tr>
+<tr>
+<td><strong>Distributed mode (Connect)</strong></td>
+<td>Nhiều worker chia task, trạng thái lưu trong ba topic nội bộ</td>
+<td>RF mặc định 3: trên cụm 1 broker worker không tạo được topic nội bộ và lệnh tạo connector bị treo (lab K24)</td>
+<td><a href="#doc-connect--3-distributed-mode-cum-connect-song-nho-ba-topic">Connect §3</a></td>
+</tr>
+<tr>
+<td><strong>Dual write</strong></td>
+<td>Ghi database và gửi Kafka như hai việc riêng</td>
+<td>Một bên thành công, một bên thất bại là lệch dữ liệu; dùng outbox</td>
+<td><a href="#doc-event-driven-architecture--71-transactional-outbox">EDA §7.1</a></td>
+</tr>
+<tr>
+<td><strong>Dynamic broker config</strong></td>
+<td>Cấu hình broker đổi bằng <code>kafka-configs</code>, lưu trong metadata của cụm</td>
+<td>Thắng file <code>server.properties</code>: thứ tự riêng broker &gt; mặc định cả cụm &gt; tĩnh &gt; mặc định (lab K39)</td>
+<td><a href="#doc-production--4-cau-hinh-ong-gia-tri-nao-ang-thang">Production §4</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="e">E</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Eager rebalancing</strong></td>
+<td>Rebalance bắt mọi thành viên trả hết partition rồi chia lại</td>
+<td>Cả nhóm dừng mỗi lần có thành viên vào ra (lab K9: trả 6/6)</td>
+<td><a href="#doc-consumers--61-classic-eager">Consumer §6.1</a></td>
+</tr>
+<tr>
+<td><strong>ELR (Eligible Leader Replicas)</strong></td>
+<td>Replica ngoài ISR nhưng chắc chắn có đủ dữ liệu đã commit, nên vẫn được bầu làm leader (KIP-966)</td>
+<td>Mặc định cho cụm mới từ 4.1; hiện ở cột <code>Elr</code>, <code>LastKnownElr</code> của <code>kafka-topics --describe</code> (lab K16)</td>
+<td><a href="#doc-replication--61-eligible-leader-replicas-elr">Replication §6.1</a></td>
+</tr>
+<tr>
+<td><strong>enable.idempotence</strong></td>
+<td>Bật producer idempotent; mặc định <code>true</code> từ 3.0</td>
+<td>Đặt tường minh để cấu hình xung đột bị báo lỗi thay vì âm thầm tắt idempotence (lab K2)</td>
+<td><a href="#doc-producers--8-idempotence-retry-ma-khong-tao-ban-sao">Producer §8</a></td>
+</tr>
+<tr>
+<td><strong>Event notification</strong></td>
+<td>Sự kiện chỉ báo "có việc xảy ra", bên nhận tự gọi nguồn lấy chi tiết</td>
+<td>Nguồn phải chịu tải gọi lại; trạng thái lúc gọi có thể đã khác lúc sự kiện xảy ra</td>
+<td><a href="#doc-event-driven-architecture--5-ba-kieu-su-kien">EDA §5</a></td>
+</tr>
+<tr>
+<td><strong>Event sourcing</strong></td>
+<td>Lưu chuỗi sự kiện làm nguồn sự thật, trạng thái dựng lại từ chúng</td>
+<td>Cần retention vô hạn hoặc snapshot, và mọi phiên bản schema cũ phải còn đọc được</td>
+<td><a href="#doc-event-driven-architecture--5-ba-kieu-su-kien">EDA §5</a></td>
+</tr>
+<tr>
+<td><strong>Event time</strong></td>
+<td>Thời điểm sự kiện xảy ra, theo timestamp trong record</td>
+<td>Cửa sổ của Streams và ksqlDB dựa trên nó, không dựa trên đồng hồ máy chạy</td>
+<td><a href="#doc-streams--7-thoi-gian-event-time-stream-time-grace">Kafka Streams §7</a></td>
+</tr>
+<tr>
+<td><strong>Event-carried state transfer</strong></td>
+<td>Sự kiện mang đủ trạng thái để bên nhận không phải gọi lại nguồn</td>
+<td>Record lớn hơn, và hợp đồng sự kiện khó đổi hơn</td>
+<td><a href="#doc-event-driven-architecture--5-ba-kieu-su-kien">EDA §5</a></td>
+</tr>
+<tr>
+<td><strong>Exactly-once (EOS)</strong></td>
+<td>Đọc, xử lý, ghi trong Kafka bằng một transaction</td>
+<td>Không bao phủ hệ ngoài Kafka; với Streams cho 0 bản trùng khi sập (lab K29)</td>
+<td><a href="#doc-architecture--6-am-bao-giao-nhan-at-most-at-least-exactly-once">Architecture §6</a>, <a href="#doc-streams--9-at-least-once-va-exactly-once">Kafka Streams §9</a></td>
+</tr>
+<tr>
+<td><strong>Exactly-once source (KIP-618)</strong></td>
+<td>Connect ghi record và offset nguồn trong cùng một transaction</td>
+<td>Chỉ đúng với consumer <code>read_committed</code>: <code>read_uncommitted</code> vẫn thấy 1.092 record bị abort (lab K25)</td>
+<td><a href="#doc-connect--43-exactly-once-source-kip-618">Connect §4.3</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="f">F</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Fencing</strong></td>
+<td>Chặn thực thể cũ (producer, broker) ghi tiếp bằng số epoch</td>
+<td>Producer transactional mới cùng <code>transactional.id</code> làm producer cũ bị fence</td>
+<td><a href="#doc-producers--9-transaction">Producer §9</a></td>
+</tr>
+<tr>
+<td><strong>Fetch from follower (KIP-392)</strong></td>
+<td>Consumer đọc từ replica cùng vùng thay vì leader</td>
+<td>Giảm chi phí mạng liên vùng; cần cả <code>client.rack</code> lẫn <code>replica.selector.class</code> (lab K23)</td>
+<td><a href="#doc-replication--9-consumer-oc-tu-follower-kip-392">Replication §9</a></td>
+</tr>
+<tr>
+<td><strong>fetch.max.bytes, max.partition.fetch.bytes</strong></td>
+<td>Giới hạn byte của một lần fetch, toàn bộ và theo partition</td>
+<td>Là giới hạn mềm: record lớn hơn vẫn được trả về (lab K40: giới hạn 1 KiB vẫn nhận record 1,5 MB)</td>
+<td><a href="#doc-production--32-mot-record-lon-phai-qua-bon-cua">Production §3.2</a></td>
+</tr>
+<tr>
+<td><strong>Follower</strong></td>
+<td>Replica không phải leader, kéo dữ liệu từ leader</td>
+<td>Follower đứng hình làm ghi <code>acks=all</code> chờ tới khi nó bị loại (lab K17: 8,45 s, ISR bỏ nó sau 8,5 s)</td>
+<td><a href="#doc-replication--51-mot-follower-ung-hinh-ghi-acksall-cho-bao-lau">Replication §5.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="g">G</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GlobalKTable</strong></td>
+<td>Bảng được chép đủ lên mọi instance của ứng dụng Streams</td>
+<td>Không cần co-partitioning, nhưng mỗi instance giữ toàn bộ dữ liệu</td>
+<td><a href="#doc-streams--2-kstream-ktable-globalktable">Kafka Streams §2</a></td>
+</tr>
+<tr>
+<td><strong>Grace period</strong></td>
+<td>Thời gian cửa sổ vẫn nhận record trễ sau khi đóng</td>
+<td>Grace 0 bỏ 2 record trễ trong lab K30; ksqlDB dùng 24 giờ khi không khai <code>GRACE PERIOD</code>, nên <code>EMIT FINAL</code> trễ một ngày</td>
+<td><a href="#doc-streams--7-thoi-gian-event-time-stream-time-grace">Kafka Streams §7</a>, <a href="#doc-ksqldb--6-cua-so-thoi-gian">ksqlDB §6</a></td>
+</tr>
+<tr>
+<td><strong>Group coordinator</strong></td>
+<td>Broker quản lý thành viên và offset của một consumer group</td>
+<td>Chọn theo partition của <code>__consumer_offsets</code> chứa group đó</td>
+<td><a href="#doc-consumers--2-consumer-group">Consumer §2</a></td>
+</tr>
+<tr>
+<td><strong>group.protocol</strong></td>
+<td><code>classic</code> (mặc định) hoặc <code>consumer</code> (KIP-848)</td>
+<td><code>consumer</code> từ chối <code>session.timeout.ms</code>, <code>heartbeat.interval.ms</code> và assignor phía client</td>
+<td><a href="#doc-consumers--63-giao-thuc-consumer-kip-848">Consumer §6.3</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="h">H</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Heartbeat</strong></td>
+<td>Tín hiệu còn sống consumer gửi từ thread nền</td>
+<td>Không phát hiện xử lý chậm: việc đó là của <code>max.poll.interval.ms</code></td>
+<td><a href="#doc-consumers--7-khi-xu-ly-lau-hon-maxpollintervalms">Consumer §7</a></td>
+</tr>
+<tr>
+<td><strong>High watermark</strong></td>
+<td>Offset tới đó dữ liệu đã được chép đủ ISR; consumer chỉ đọc tới đây</td>
+<td>Không tiến khi ISR nhỏ hơn <code>min.insync.replicas</code> từ 3.7 (lab K16: 220 record trên đĩa, consumer thấy 200)</td>
+<td><a href="#doc-replication--3-uong-i-cua-mot-record-va-high-watermark">Replication §3</a>, <a href="#doc-replication--5-acks-mininsyncreplicas-va-quy-tac-strict-min-isr">Replication §5</a></td>
+</tr>
+<tr>
+<td><strong>Hot partition, hot key</strong></td>
+<td>Một partition nhận phần lớn lưu lượng vì key phân bố lệch</td>
+<td>Thêm consumer không giúp: key chiếm 50% làm nhóm 3 consumer mất 19,5 s thay vì 14,4 s (lab K41)</td>
+<td><a href="#doc-event-driven-architecture--41-key-quyet-inh-partition-partition-quyet-inh-thu-tu">EDA §4.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="i">I</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Idempotent consumer</strong></td>
+<td>Consumer xử lý cùng một sự kiện nhiều lần vẫn cho cùng kết quả, thường bằng cách ghi mã sự kiện đã xử lý</td>
+<td>Cách duy nhất có "đúng một lần" ở hệ ngoài Kafka</td>
+<td><a href="#doc-event-driven-architecture--61-consumer-idempotent">EDA §6.1</a></td>
+</tr>
+<tr>
+<td><strong>Idempotent producer</strong></td>
+<td>Producer có producer id và số thứ tự theo partition; broker bỏ batch trùng</td>
+<td>Broker nhớ 5 batch gần nhất cho mỗi producer mỗi partition; <code>max.in.flight.requests.per.connection</code> &gt; 5 bị từ chối</td>
+<td><a href="#doc-producers--8-idempotence-retry-ma-khong-tao-ban-sao">Producer §8</a></td>
+</tr>
+<tr>
+<td><strong>Interactive Queries</strong></td>
+<td>Đọc state store của Kafka Streams từ bên ngoài ứng dụng</td>
+<td>Mỗi instance chỉ có store của task nó giữ; phải tự định tuyến truy vấn tới đúng instance</td>
+<td><a href="#doc-streams--5-state-store-va-changelog">Kafka Streams §5</a></td>
+</tr>
+<tr>
+<td><strong>isolation.level</strong></td>
+<td><code>read_uncommitted</code> (mặc định) hoặc <code>read_committed</code></td>
+<td>Mặc định thấy cả record của transaction đã abort (lab K6: 30 so với 20 record)</td>
+<td><a href="#doc-consumers--8-read_committed-va-exactly-once-phia-consumer">Consumer §8</a></td>
+</tr>
+<tr>
+<td><strong>ISR (in-sync replicas)</strong></td>
+<td>Tập replica đang theo kịp leader</td>
+<td>Co lại khi follower tụt quá <code>replica.lag.time.max.ms</code> hoặc bị fence; ISR quyết định <code>acks=all</code> chờ ai</td>
+<td><a href="#doc-replication--2-isr-ai-ang-theo-kip">Replication §2</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="j">J</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>JMX</strong></td>
+<td>Kênh metric của JVM; broker và client Kafka xuất metric qua đây</td>
+<td>Lab của topic chưa thu metric JMX; danh sách metric quan trọng theo tài liệu 4.4</td>
+<td><a href="#doc-production--51-metric-quan-trong">Production §5.1</a></td>
+</tr>
+<tr>
+<td><strong>JsonConverter</strong></td>
+<td>Converter JSON của Connect, có hoặc không kèm schema</td>
+<td><code>schemas.enable=false</code> làm mất kiểu: <code>numeric</code> thành base64 (lab K27)</td>
+<td><a href="#doc-connect--7-converter-va-smt">Connect §7</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="k">K</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Key</strong></td>
+<td>Phần của record quyết định partition</td>
+<td>Cùng key thì cùng partition và giữ thứ tự; tăng 6 lên 12 partition làm 531/1.000 key đổi chỗ (lab K3)</td>
+<td><a href="#doc-architecture--7-chon-so-partition-va-phan-tai">Architecture §7</a></td>
+</tr>
+<tr>
+<td><strong>KIP</strong></td>
+<td>Kafka Improvement Proposal: đề xuất thay đổi Kafka, số KIP hay được dùng làm tên tính năng</td>
+<td>Một KIP có thể qua nhiều bản mới hoàn tất (ví dụ KIP-848 thử nghiệm ở 3.7, GA ở 4.0)</td>
+<td><a href="#doc-knowledge--4-len-kafka-44-tu-3x-uoc-gi-phai-kiem-gi">Tổng hợp §4</a></td>
+</tr>
+<tr>
+<td><strong>KIP-848 (giao thức consumer)</strong></td>
+<td>Giao thức rebalance mới: broker tính phân công, client không cần dừng nhau; GA ở 4.0</td>
+<td>Chỉ trả 3/6 partition nhưng mất 4,9–5,2 s vì đi theo nhịp heartbeat của broker (lab K9)</td>
+<td><a href="#doc-consumers--63-giao-thuc-consumer-kip-848">Consumer §6.3</a></td>
+</tr>
+<tr>
+<td><strong>KRaft</strong></td>
+<td>Chế độ quản lý metadata bằng quorum Raft, thay ZooKeeper; là chế độ duy nhất từ 4.0</td>
+<td>Cụm ZooKeeper phải migrate sang KRaft trên 3.9 trước khi lên 4.x</td>
+<td><a href="#doc-architecture--34-kraft-thay-zookeeper">Architecture §3.4</a></td>
+</tr>
+<tr>
+<td><strong>KStream</strong></td>
+<td>Luồng sự kiện trong Kafka Streams, mỗi record là một sự kiện độc lập</td>
+<td>Khác KTable: hai record cùng key là hai sự kiện, không phải bản ghi đè</td>
+<td><a href="#doc-streams--2-kstream-ktable-globalktable">Kafka Streams §2</a></td>
+</tr>
+<tr>
+<td><strong>KTable</strong></td>
+<td>Bảng thay đổi theo key, record sau ghi đè record trước</td>
+<td>Join stream với bảng chỉ nhìn bảng lúc record stream tới; bảng cập nhật về sau không phát lại kết quả (lab K32)</td>
+<td><a href="#doc-streams--2-kstream-ktable-globalktable">Kafka Streams §2</a>, <a href="#doc-streams--81-streamtable-join-chi-nhin-bang-tai-thoi-iem-record-stream-toi">Kafka Streams §8.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="l">L</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Last stable offset (LSO)</strong></td>
+<td>Offset ngay trước transaction đang mở sớm nhất; <code>read_committed</code> chỉ đọc tới đây</td>
+<td>Một transaction treo chặn cả record ghi thường (lab K6: 0 so với 10 record)</td>
+<td><a href="#doc-producers--9-transaction">Producer §9</a>, <a href="#doc-consumers--8-read_committed-va-exactly-once-phia-consumer">Consumer §8</a></td>
+</tr>
+<tr>
+<td><strong>Leader</strong></td>
+<td>Replica nhận ghi và phục vụ đọc của một partition</td>
+<td>Leader bị kill: leader mới sau 9,7 s nhưng producer đứng 30,3 s (lab K18)</td>
+<td><a href="#doc-replication--6-bau-leader-khi-leader-chet">Replication §6</a></td>
+</tr>
+<tr>
+<td><strong>linger.ms</strong></td>
+<td>Thời gian producer chờ để gom batch; mặc định 5 ms từ 4.0 (0 ở 3.x)</td>
+<td>Chỉ có tác dụng khi tải thưa: <code>send().get()</code> 1,5 / 6,5 / 51,4 ms với 0 / 5 / 50 (lab K1)</td>
+<td><a href="#doc-producers--4-batch-lingerms-va-batchsize">Producer §4</a></td>
+</tr>
+<tr>
+<td><strong>Log cleaner</strong></td>
+<td>Thread làm compaction</td>
+<td>Mặc định 1 thread, bộ đệm 128 MiB, khoảng 5 triệu key mỗi lượt</td>
+<td><a href="#doc-storage--8-ben-trong-log-cleaner">Storage §8</a></td>
+</tr>
+<tr>
+<td><strong>Log end offset (LEO)</strong></td>
+<td>Offset kế tiếp sẽ được ghi vào partition</td>
+<td>Khác high watermark: dữ liệu giữa hai mốc đã nằm trên leader nhưng consumer chưa thấy</td>
+<td><a href="#doc-storage--6-cac-moc-offset-va-__consumer_offsets">Storage §6</a></td>
+</tr>
+<tr>
+<td><strong>Log start offset</strong></td>
+<td>Offset nhỏ nhất còn đọc được</td>
+<td>Tăng theo cả segment khi retention xóa (lab K14: 3.072)</td>
+<td><a href="#doc-storage--6-cac-moc-offset-va-__consumer_offsets">Storage §6</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="m">M</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>max.block.ms</strong></td>
+<td>Thời gian tối đa <code>send()</code> chặn khi thiếu metadata hoặc bộ đệm đầy (mặc định 60 s)</td>
+<td>"Bất đồng bộ" vẫn chặn luồng gọi (lab K4: 3.002 ms với 3.000)</td>
+<td><a href="#doc-producers--7-retry-va-cac-moc-thoi-gian">Producer §7</a></td>
+</tr>
+<tr>
+<td><strong>max.in.flight.requests.per.connection</strong></td>
+<td>Số request chưa có phản hồi trên mỗi kết nối (mặc định 5)</td>
+<td>Với idempotence, tới 5 vẫn giữ thứ tự; lớn hơn 5 bị từ chối</td>
+<td><a href="#doc-producers--8-idempotence-retry-ma-khong-tao-ban-sao">Producer §8</a></td>
+</tr>
+<tr>
+<td><strong>max.message.bytes, message.max.bytes</strong></td>
+<td>Giới hạn kích thước batch ở topic và broker (khoảng 1 MB)</td>
+<td>Một trong bốn cửa của record lớn: record 1,5 MB bị broker từ chối cho tới khi nâng giới hạn của topic (lab K40)</td>
+<td><a href="#doc-production--32-mot-record-lon-phai-qua-bon-cua">Production §3.2</a></td>
+</tr>
+<tr>
+<td><strong>max.poll.interval.ms</strong></td>
+<td>Thời gian tối đa giữa hai lần <code>poll()</code> (mặc định 5 phút)</td>
+<td>Quá thì consumer bị loại khỏi group và commit thất bại (lab K8)</td>
+<td><a href="#doc-consumers--7-khi-xu-ly-lau-hon-maxpollintervalms">Consumer §7</a></td>
+</tr>
+<tr>
+<td><strong>max.poll.records</strong></td>
+<td>Số record tối đa một lần <code>poll()</code> trả về (mặc định 500)</td>
+<td>Giảm khi xử lý từng record chậm để một vòng xong trong <code>max.poll.interval.ms</code></td>
+<td><a href="#doc-consumers--7-khi-xu-ly-lau-hon-maxpollintervalms">Consumer §7</a></td>
+</tr>
+<tr>
+<td><strong>max.request.size</strong></td>
+<td>Giới hạn kích thước request của producer (mặc định 1 MB)</td>
+<td>Cửa đầu tiên của record lớn: record 1,5 MB bị chính producer từ chối (lab K40)</td>
+<td><a href="#doc-production--32-mot-record-lon-phai-qua-bon-cua">Production §3.2</a></td>
+</tr>
+<tr>
+<td><strong>Metadata log</strong></td>
+<td>Log Raft <code>__cluster_metadata</code> chứa metadata của cụm KRaft</td>
+<td>Nhân bản bằng Raft giữa các controller, khác cơ chế ISR của dữ liệu</td>
+<td><a href="#doc-replication--4-hai-loai-replication-du-lieu-va-metadata">Replication §4</a></td>
+</tr>
+<tr>
+<td><strong>min.insync.replicas</strong></td>
+<td>Số replica tối thiểu trong ISR để <code>acks=all</code> thành công (mặc định 1)</td>
+<td>Không bảo vệ <code>acks=1</code>: dữ liệu vẫn được nhận nhưng bị ẩn khi ISR nhỏ hơn ngưỡng (lab K16)</td>
+<td><a href="#doc-replication--5-acks-mininsyncreplicas-va-quy-tac-strict-min-isr">Replication §5</a></td>
+</tr>
+<tr>
+<td><strong>MirrorMaker 2</strong></td>
+<td>Sao chép topic giữa cụm, chạy trên Kafka Connect</td>
+<td>Mặc định không đồng bộ offset của group (<code>sync.group.offsets.enabled=false</code>); offset ở cụm đích khác cụm nguồn</td>
+<td><a href="#doc-cluster-operations--121-mirrormaker-2">Cluster operations §12.1</a>, <a href="#doc-connect--12-mirrormaker-2-cung-la-connect">Connect §12</a></td>
+</tr>
+<tr>
+<td><strong>Murmur2</strong></td>
+<td>Hàm băm partitioner mặc định dùng cho key</td>
+<td>Partition = băm(key) chia lấy dư theo số partition, nên đổi số partition là đổi chỗ key</td>
+<td><a href="#doc-architecture--7-chon-so-partition-va-phan-tai">Architecture §7</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="n">N</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Normalization (schema)</strong></td>
+<td>Chuẩn hóa schema trước khi so trùng trong Schema Registry</td>
+<td>Không bật thì hai schema chỉ khác thứ tự thuộc tính được coi là hai bản khác nhau</td>
+<td><a href="#doc-schema-registry--51-normalization">Schema Registry §5.1</a></td>
+</tr>
+<tr>
+<td><strong>num.partitions</strong></td>
+<td>Số partition mặc định khi broker tự tạo topic (mặc định 1)</td>
+<td>Topic tự tạo với 1 partition thì chỉ một consumer làm việc</td>
+<td><a href="#doc-production--31-gia-tri-mac-inh-ang-biet-oc-truc-tiep-tu-broker-44">Production §3.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="o">O</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>__consumer_offsets</strong></td>
+<td>Topic nội bộ compact chứa offset đã commit của mọi group</td>
+<td>Offset của group không còn thành viên hết hạn sau 7 ngày (<code>offsets.retention.minutes</code>), rồi <code>auto.offset.reset</code> quyết định</td>
+<td><a href="#doc-storage--6-cac-moc-offset-va-__consumer_offsets">Storage §6</a></td>
+</tr>
+<tr>
+<td><strong>Offset</strong></td>
+<td>Số thứ tự của record trong một partition</td>
+<td>Không bao giờ được đánh lại, kể cả sau compaction; riêng unclean election làm offset bị dùng lại (lab K19)</td>
+<td><a href="#doc-architecture--31-topic-partition-offset">Architecture §3.1</a>, <a href="#doc-replication--7-unclean-leader-election-oi-du-lieu-lay-kha-nang-phuc-vu">Replication §7</a></td>
+</tr>
+<tr>
+<td><strong>offset.flush.interval.ms</strong></td>
+<td>Chu kỳ Connect ghi offset nguồn (mặc định 60 s)</td>
+<td>Worker chết giữa hai lần flush gửi lại mọi thứ từ lần flush trước (lab K25: 3.491.845 record với mặc định)</td>
+<td><a href="#doc-connect--41-offset-uoc-ghi-khi-nao">Connect §4.1</a>, <a href="#doc-connect--42-worker-chet-giua-hai-lan-flush">Connect §4.2</a></td>
+</tr>
+<tr>
+<td><strong>Outbox (transactional outbox)</strong></td>
+<td>Ghi sự kiện vào bảng outbox trong cùng transaction với dữ liệu, rồi một tiến trình đẩy sang Kafka</td>
+<td>Vẫn có thể gửi trùng (poller sập sau khi gửi); consumer vẫn phải idempotent</td>
+<td><a href="#doc-event-driven-architecture--71-transactional-outbox">EDA §7.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="p">P</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Page cache</strong></td>
+<td>Bộ nhớ đệm file của hệ điều hành; Kafka ghi vào đây, không <code>fsync</code> từng record</td>
+<td>ACK không có nghĩa là đã xuống đĩa; độ bền đến từ nhiều replica</td>
+<td><a href="#doc-storage--4-uong-ghi-page-cache-khong-fsync-va-chuyen-gi-xay-ra-khi-mat-ien">Storage §4</a></td>
+</tr>
+<tr>
+<td><strong>Partition</strong></td>
+<td>Một phần của topic: đơn vị thứ tự và đơn vị song song</td>
+<td>Không giảm được số partition, còn tăng thì làm key đổi chỗ; chọn một lần cho đủ</td>
+<td><a href="#doc-architecture--31-topic-partition-offset">Architecture §3.1</a>, <a href="#doc-event-driven-architecture--42-chon-so-partition">EDA §4.2</a></td>
+</tr>
+<tr>
+<td><strong>Partition reassignment</strong></td>
+<td>Chuyển replica giữa broker</td>
+<td>Throttle vẫn còn trên broker cho tới khi chạy <code>--verify</code> (lab K21: 13,7 s có throttle so với 4,8 s không)</td>
+<td><a href="#doc-cluster-operations--4-chuyen-replica-giua-broker-reassignment-va-throttle">Cluster operations §4</a></td>
+</tr>
+<tr>
+<td><strong>Plugin isolation</strong></td>
+<td>Mỗi plugin Connect nạp bằng classloader riêng từ <code>plugin.path</code></td>
+<td>Đặt jar vào classpath chung làm mất cô lập và dễ xung đột phiên bản</td>
+<td><a href="#doc-connect--10-plugin-cai-co-lap-nang-cap">Connect §10</a></td>
+</tr>
+<tr>
+<td><strong>Poll loop</strong></td>
+<td>Vòng <code>poll()</code>, xử lý, commit của consumer</td>
+<td>Mọi việc chậm trong vòng này đều tính vào <code>max.poll.interval.ms</code></td>
+<td><a href="#doc-consumers--3-poll-loop">Consumer §3</a></td>
+</tr>
+<tr>
+<td><strong>Preferred leader</strong></td>
+<td>Replica đầu tiên trong danh sách replica của partition</td>
+<td>Broker vừa restart không tự lấy lại leader cho tới preferred election (lab K20)</td>
+<td><a href="#doc-replication--8-preferred-leader-va-can-bang-leader">Replication §8</a>, <a href="#doc-cluster-operations--5-leader-sau-khi-restart-va-preferred-leader-election">Cluster operations §5</a></td>
+</tr>
+<tr>
+<td><strong>Principal</strong></td>
+<td>Danh tính đã xác thực, ví dụ <code>User:alice</code></td>
+<td>ACL gán cho principal, không cho địa chỉ IP hay client id</td>
+<td><a href="#doc-production--6-bao-mat-ma-hoa-xac-thuc-phan-quyen">Production §6</a></td>
+</tr>
+<tr>
+<td><strong>Producer ID (PID)</strong></td>
+<td>Định danh broker cấp cho producer idempotent</td>
+<td><code>producerId: -1</code> trong file log nghĩa là idempotence đã tắt (lab K2)</td>
+<td><a href="#doc-producers--8-idempotence-retry-ma-khong-tao-ban-sao">Producer §8</a></td>
+</tr>
+<tr>
+<td><strong>Pull query</strong></td>
+<td>Truy vấn trạng thái hiện tại trong ksqlDB, trả kết quả rồi kết thúc</td>
+<td>Sau khi restart server, query đã <code>RUNNING</code> nhưng pull query lỗi "not available yet" khoảng 30 s (lab K37)</td>
+<td><a href="#doc-ksqldb--42-pull-query-tra-cuu-trang-thai-hien-tai">ksqlDB §4.2</a></td>
+</tr>
+<tr>
+<td><strong>Push query</strong></td>
+<td>Truy vấn liên tục trong ksqlDB, đẩy kết quả khi có thay đổi</td>
+<td>Mặc định bắt đầu từ bây giờ: 0 dòng với dữ liệu cũ, 5 dòng khi đặt <code>earliest</code> (lab K36)</td>
+<td><a href="#doc-ksqldb--41-query-bat-au-tu-bay-gio">ksqlDB §4.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="q">Q</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Quota window</strong></td>
+<td>Cửa sổ thời gian broker dùng để tính tốc độ của client có quota</td>
+<td>Khoảng 11 s: client ghi khoảng 10 MB rồi bị giữ khoảng 11 s, nên đo tốc độ phải tính từ đợt này tới đợt kia (lab K22)</td>
+<td><a href="#doc-cluster-operations--8-quota-gioi-han-ung-dung-tham-lam">Cluster operations §8</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="r">R</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Rack awareness</strong></td>
+<td>Đặt replica theo vùng lỗi (<code>broker.rack</code>)</td>
+<td>Vùng lệch (az1, az1, az2) làm broker ở az2 nằm trong 6/6 partition, một broker khác không dẫn partition nào (lab K23)</td>
+<td><a href="#doc-cluster-operations--9-rackaz-at-replica-theo-mien-loi">Cluster operations §9</a></td>
+</tr>
+<tr>
+<td><strong>Rebalance</strong></td>
+<td>Chia lại partition khi thành viên vào, ra hoặc subscription đổi</td>
+<td>Kiểu rebalance quyết định cả nhóm dừng hay chỉ phần bị chuyển dừng (lab K9)</td>
+<td><a href="#doc-consumers--6-rebalance">Consumer §6</a></td>
+</tr>
+<tr>
+<td><strong>Record</strong></td>
+<td>Đơn vị dữ liệu: key, value, header, timestamp</td>
+<td>Timestamp tương lai quá 1 giờ bị broker 4.x từ chối</td>
+<td><a href="#doc-architecture--32-record">Architecture §3.2</a></td>
+</tr>
+<tr>
+<td><strong>Record cache (Streams)</strong></td>
+<td>Bộ đệm gộp nhiều cập nhật cùng key trước khi ghi ra</td>
+<td>Commit 30 s mặc định làm đầu ra ít hơn số cập nhật (lab K30)</td>
+<td><a href="#doc-streams--6-aggregation-va-record-cache">Kafka Streams §6</a></td>
+</tr>
+<tr>
+<td><strong>Repartition topic</strong></td>
+<td>Topic nội bộ Streams hoặc ksqlDB tạo khi đổi key trước một thao tác có state</td>
+<td><code>GROUP BY</code> theo cột không phải key tạo repartition, theo key thì không (lab K36)</td>
+<td><a href="#doc-streams--41-oi-key-thi-phai-chia-lai-partition">Kafka Streams §4.1</a>, <a href="#doc-ksqldb--5-key-partition-repartition">ksqlDB §5</a></td>
+</tr>
+<tr>
+<td><strong>Replica</strong></td>
+<td>Bản sao của một partition trên một broker</td>
+<td>RF 3 trên 3 broker: mỗi broker giữ một bản của mọi partition</td>
+<td><a href="#doc-replication--1-bai-toan-mot-may-chet-thi-sao">Replication §1</a></td>
+</tr>
+<tr>
+<td><strong>REPLICA IDENTITY (Postgres)</strong></td>
+<td>Cấu hình Postgres quyết định WAL ghi gì về dòng cũ</td>
+<td><code>DEFAULT</code>: <code>before</code> của update là <code>null</code>, của delete chỉ có khóa chính (lab K27); <code>FULL</code> ghi cả dòng nhưng WAL lớn hơn</td>
+<td><a href="#doc-connect--92-event-trong-the-nao">Connect §9.2</a></td>
+</tr>
+<tr>
+<td><strong>replica.lag.time.max.ms</strong></td>
+<td>Follower không theo kịp quá thời gian này bị loại khỏi ISR (mặc định 30 s)</td>
+<td>Broker đứng hình thì thường bị fence trước theo <code>broker.session.timeout.ms</code> (9 s)</td>
+<td><a href="#doc-replication--2-isr-ai-ang-theo-kip">Replication §2</a></td>
+</tr>
+<tr>
+<td><strong>Replication factor (RF)</strong></td>
+<td>Số bản sao của mỗi partition</td>
+<td>Topic nội bộ của Connect, DLQ, Schema Registry mặc định RF 3 (lab K24, K26, K33)</td>
+<td><a href="#doc-replication--1-bai-toan-mot-may-chet-thi-sao">Replication §1</a></td>
+</tr>
+<tr>
+<td><strong>Replication slot (Postgres)</strong></td>
+<td>Vị trí đọc WAL của một consumer logic; Postgres giữ WAL tới khi slot xác nhận</td>
+<td>Connector dừng thì WAL tăng (lab K27: 103 MB); bảng ít thay đổi làm slot đứng yên dù connector chạy</td>
+<td><a href="#doc-connect--94-replication-slot-giu-wal-cho-toi-khi-connector-xac-nhan">Connect §9.4</a></td>
+</tr>
+<tr>
+<td><strong>request.timeout.ms</strong></td>
+<td>Thời gian client chờ phản hồi của một request (mặc định 30 s)</td>
+<td>Leader chết đột ngột: producer đứng đúng khoảng này dù leader mới đã có (lab K18)</td>
+<td><a href="#doc-producers--7-retry-va-cac-moc-thoi-gian">Producer §7</a>, <a href="#doc-replication--6-bau-leader-khi-leader-chet">Replication §6</a></td>
+</tr>
+<tr>
+<td><strong>Retention</strong></td>
+<td>Xóa dữ liệu cũ theo <code>retention.ms</code> hoặc <code>retention.bytes</code>, theo cả segment</td>
+<td>Giới hạn 1 MB giữ 1.964.301 byte vì chỉ xóa nguyên segment (lab K14)</td>
+<td><a href="#doc-storage--5-retention-xoa-ca-segment-va-xoa-luc-nao">Storage §5</a>, <a href="#doc-storage--52-retentionbytes-giu-nhieu-hon-nguong">Storage §5.2</a></td>
+</tr>
+<tr>
+<td><strong>Retry topic</strong></td>
+<td>Topic chờ để thử lại record lỗi sau một khoảng trễ</td>
+<td>Thử lại qua topic khác làm mất thứ tự với các record cùng key</td>
+<td><a href="#doc-event-driven-architecture--74-retry-va-dead-letter-queue">EDA §7.4</a></td>
+</tr>
+<tr>
+<td><strong>Rolling restart</strong></td>
+<td>Khởi động lại từng broker một</td>
+<td>Phải dừng sạch: leader chuyển trong 0,07 s; kill thì producer đứng 30 s (lab K18)</td>
+<td><a href="#doc-cluster-operations--101-tat-sach-khac-kill-the-nao">Cluster operations §10.1</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="s">S</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Saga</strong></td>
+<td>Chuỗi transaction cục bộ, mỗi bước có hành động bù trừ</td>
+<td>Hành động bù không phải rollback (tiền đã thu thì phải hoàn), và cũng có thể thất bại nên phải idempotent</td>
+<td><a href="#doc-event-driven-architecture--73-saga">EDA §7.3</a></td>
+</tr>
+<tr>
+<td><strong>SASL/SCRAM</strong></td>
+<td>Xác thực bằng tên và mật khẩu đã băm, user lưu trong metadata cụm</td>
+<td>Sai mật khẩu: <code>SaslAuthenticationException</code>; đúng mật khẩu nhưng chưa có ACL: <code>TopicAuthorizationException</code> (lab K38)</td>
+<td><a href="#doc-production--62-saslscram">Production §6.2</a></td>
+</tr>
+<tr>
+<td><strong>Schema ID</strong></td>
+<td>Số định danh toàn cục của một schema trong registry</td>
+<td>Cùng schema đăng ký ở hai subject vẫn dùng chung ID (lab K33)</td>
+<td><a href="#doc-schema-registry--3-subject-version-schema-id">Schema Registry §3</a></td>
+</tr>
+<tr>
+<td><strong>Schema Registry</strong></td>
+<td>Dịch vụ lưu schema có version và kiểm tương thích</td>
+<td>Lưu mọi thứ trong topic <code>_schemas</code> (1 partition, compact); registry sập thì client vẫn chạy nhờ cache</td>
+<td><a href="#doc-schema-registry--2-registry-luu-moi-thu-trong-mot-topic-kafka">Schema Registry §2</a></td>
+</tr>
+<tr>
+<td><strong>Segment</strong></td>
+<td>Một file log của partition, kèm file index</td>
+<td>Roll theo kích thước (1 GB) hoặc tuổi (7 ngày); retention xóa nguyên segment</td>
+<td><a href="#doc-storage--2-nhin-vao-thu-muc-cua-mot-partition">Storage §2</a></td>
+</tr>
+<tr>
+<td><strong>Serde</strong></td>
+<td>Cặp serializer và deserializer trong Kafka Streams</td>
+<td>Cần ở mọi ranh giới ghi ra topic, kể cả topic nội bộ</td>
+<td><a href="#doc-streams--31-serde-o-moi-ranh-gioi">Kafka Streams §3.1</a></td>
+</tr>
+<tr>
+<td><strong>session.timeout.ms</strong></td>
+<td>Thời gian không có heartbeat thì consumer bị coi là chết (mặc định 45 s, classic)</td>
+<td>Static membership dựa vào nó để thành viên restart nhanh không gây rebalance (lab K12)</td>
+<td><a href="#doc-consumers--64-static-membership">Consumer §6.4</a></td>
+</tr>
+<tr>
+<td><strong>Share group</strong></td>
+<td>Nhiều consumer cùng đọc một partition, xác nhận từng record (KIP-932); preview 4.1, production 4.2</td>
+<td>Không giữ thứ tự; hợp hàng đợi công việc, không hợp khi cần thứ tự theo key</td>
+<td><a href="#doc-architecture--8-kafka-so-voi-cac-lua-chon-khac">Architecture §8</a></td>
+</tr>
+<tr>
+<td><strong>Sink connector, source connector</strong></td>
+<td>Connector ghi từ Kafka ra hệ ngoài, hoặc đọc từ hệ ngoài vào Kafka</td>
+<td>Sink là một consumer group tên <code>connect-&lt;connector&gt;</code>; source tự quản lý offset nguồn</td>
+<td><a href="#doc-connect--2-bon-vai-worker-connector-task-converter">Connect §2</a>, <a href="#doc-connect--5-sink-mot-consumer-group-ten-connect-connector">Connect §5</a></td>
+</tr>
+<tr>
+<td><strong>SMT (Single Message Transform)</strong></td>
+<td>Biến đổi từng record trong Connect (đổi tên trường, định tuyến topic...)</td>
+<td>Chỉ nhìn một record mỗi lần; việc cần state thuộc về Kafka Streams</td>
+<td><a href="#doc-connect--7-converter-va-smt">Connect §7</a></td>
+</tr>
+<tr>
+<td><strong>Snapshot (CDC)</strong></td>
+<td>Debezium đọc toàn bộ bảng trước khi đọc WAL</td>
+<td>Event snapshot có <code>op=r</code> (lab K27: 100 event)</td>
+<td><a href="#doc-connect--91-snapshot-roi-stream">Connect §9.1</a>, <a href="#doc-connect--95-cac-che-o-snapshot">Connect §9.5</a></td>
+</tr>
+<tr>
+<td><strong>Soft delete, hard delete (schema)</strong></td>
+<td>Xóa mềm ẩn schema khỏi danh sách; xóa cứng xóa hẳn</td>
+<td>Phải xóa mềm trước; xóa cứng schema còn dữ liệu làm consumer dừng ngay (<code>Schema 5 not found</code>, lab K35)</td>
+<td><a href="#doc-schema-registry--10-xoa-schema-soft-delete-va-hard-delete">Schema Registry §10</a></td>
+</tr>
+<tr>
+<td><strong>State store</strong></td>
+<td>Kho trạng thái cục bộ của Kafka Streams (RocksDB mặc định), có changelog</td>
+<td>Tên tự sinh dịch đi khi thêm một bước, làm store mới rỗng (lab K28)</td>
+<td><a href="#doc-streams--5-state-store-va-changelog">Kafka Streams §5</a>, <a href="#doc-streams--42-ten-tu-sinh-dich-i-khi-them-mot-buoc">Kafka Streams §4.2</a></td>
+</tr>
+<tr>
+<td><strong>Static membership</strong></td>
+<td>Consumer giữ danh tính qua restart bằng <code>group.instance.id</code></td>
+<td>Restart trong session timeout: 0 lần thu hồi so với 2 của thành viên động (lab K12)</td>
+<td><a href="#doc-consumers--64-static-membership">Consumer §6.4</a></td>
+</tr>
+<tr>
+<td><strong>Stream time</strong></td>
+<td>Đồng hồ của Kafka Streams: timestamp lớn nhất đã thấy</td>
+<td>Chỉ tiến khi có record mới; ban đêm ít dữ liệu thì cửa sổ không đóng (lab K30)</td>
+<td><a href="#doc-streams--71-stream-time-chi-tien-khi-co-record-moi">Kafka Streams §7.1</a></td>
+</tr>
+<tr>
+<td><strong>Strict min ISR</strong></td>
+<td>Quy tắc từ 3.7: high watermark không tiến khi ISR nhỏ hơn <code>min.insync.replicas</code></td>
+<td>Dữ liệu <code>acks=1</code> vẫn được nhận nhưng bị ẩn với consumer (lab K16)</td>
+<td><a href="#doc-replication--5-acks-mininsyncreplicas-va-quy-tac-strict-min-isr">Replication §5</a></td>
+</tr>
+<tr>
+<td><strong>Subject</strong></td>
+<td>Nhóm các version schema trong registry, mặc định <code>&lt;topic&gt;-value</code></td>
+<td>Đổi naming strategy là đổi subject: tương thích được kiểm trên subject mới</td>
+<td><a href="#doc-schema-registry--3-subject-version-schema-id">Schema Registry §3</a>, <a href="#doc-schema-registry--7-subject-naming-strategy">Schema Registry §7</a></td>
+</tr>
+<tr>
+<td><strong>Suppress</strong></td>
+<td>Chỉ phát kết quả cuối cùng của mỗi cửa sổ</td>
+<td>Kết quả chỉ ra khi stream time vượt cuối cửa sổ cộng grace (lab K30)</td>
+<td><a href="#doc-streams--72-suppress-chi-phat-ket-qua-cuoi">Kafka Streams §7.2</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="t">T</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Task (Connect)</strong></td>
+<td>Đơn vị làm việc thật của một connector, chạy trên worker</td>
+<td><code>tasks.max</code> chỉ là giới hạn trên: FileStreamSource với 4 vẫn tạo 1 task (lab K24)</td>
+<td><a href="#doc-connect--2-bon-vai-worker-connector-task-converter">Connect §2</a></td>
+</tr>
+<tr>
+<td><strong>Task (Streams)</strong></td>
+<td>Đơn vị xử lý của Kafka Streams, ứng với một partition của topic đầu vào</td>
+<td>Một task cho mỗi partition của topic nguồn: topic 6 partition thì bản hoặc thread thứ 7 chỉ để dự phòng</td>
+<td><a href="#doc-streams--3-topology-task-va-thread">Kafka Streams §3</a></td>
+</tr>
+<tr>
+<td><strong>Throttle (replication)</strong></td>
+<td>Giới hạn băng thông khi chuyển replica</td>
+<td>Phải gỡ bằng <code>--verify</code>, nếu không nó còn giới hạn cả replication thường (lab K21)</td>
+<td><a href="#doc-cluster-operations--4-chuyen-replica-giua-broker-reassignment-va-throttle">Cluster operations §4</a></td>
+</tr>
+<tr>
+<td><strong>Tiered storage</strong></td>
+<td>Đẩy segment cũ sang object storage, giữ phần gần ở đĩa local</td>
+<td>Apache Kafka không kèm plugin lưu trữ từ xa; không dùng được cho topic compact</td>
+<td><a href="#doc-storage--9-tiered-storage-ay-segment-cu-sang-object-storage">Storage §9</a></td>
+</tr>
+<tr>
+<td><strong>Timestamp (record)</strong></td>
+<td>Thời điểm gắn với record: <code>CreateTime</code> của producer hoặc <code>LogAppendTime</code> của broker</td>
+<td>Timestamp tương lai giữ segment lâu hơn retention; từ 4.0 broker từ chối timestamp quá 1 giờ</td>
+<td><a href="#doc-storage--53-timestamp-tuong-lai-chan-retention">Storage §5.3</a></td>
+</tr>
+<tr>
+<td><strong>TLS</strong></td>
+<td>Mã hóa kết nối giữa client và broker</td>
+<td>Làm mất zero-copy (<code>sendfile</code>); hostname verification bật mặc định</td>
+<td><a href="#doc-production--61-tls">Production §6.1</a></td>
+</tr>
+<tr>
+<td><strong>Tombstone</strong></td>
+<td>Record có value <code>null</code>, đánh dấu xóa key trong topic compact</td>
+<td>Bị dọn sau <code>delete.retention.ms</code>, chỉ trong một lượt compaction sau (lab K15)</td>
+<td><a href="#doc-storage--7-compaction-giu-gia-tri-cuoi-cung-cua-moi-key">Storage §7</a></td>
+</tr>
+<tr>
+<td><strong>Topic</strong></td>
+<td>Luồng sự kiện có tên, chia thành partition</td>
+<td>Sự kiện cần đúng thứ tự với nhau phải cùng topic, cùng key</td>
+<td><a href="#doc-architecture--31-topic-partition-offset">Architecture §3.1</a>, <a href="#doc-event-driven-architecture--3-thiet-ke-topic">EDA §3</a></td>
+</tr>
+<tr>
+<td><strong>Topology</strong></td>
+<td>Đồ thị xử lý của một ứng dụng Kafka Streams</td>
+<td>Đổi topology có thể đổi tên topic và store nội bộ (lab K28)</td>
+<td><a href="#doc-streams--3-topology-task-va-thread">Kafka Streams §3</a></td>
+</tr>
+<tr>
+<td><strong>Transaction</strong></td>
+<td>Ghi nhiều partition và commit offset nguyên tử</td>
+<td>Chỉ trong Kafka; transaction treo chặn mọi consumer <code>read_committed</code> (lab K6)</td>
+<td><a href="#doc-producers--9-transaction">Producer §9</a></td>
+</tr>
+<tr>
+<td><strong>transactional.id</strong></td>
+<td>Định danh ổn định của producer transactional qua các lần khởi động</td>
+<td>Cần ACL <code>Write</code> trên chính nó, ngoài <code>Write</code> trên topic (lab K38)</td>
+<td><a href="#doc-producers--9-transaction">Producer §9</a>, <a href="#doc-production--63-acl-mac-inh-la-tu-choi">Production §6.3</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="u">U</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>UDF</strong></td>
+<td>Hàm người dùng viết bằng Java cho ksqlDB</td>
+<td>Chạy bên trong task và có thể chạy lại khi xử lý lại, nên phải cho cùng kết quả với cùng đầu vào</td>
+<td><a href="#doc-ksqldb--8-udf-va-connector">ksqlDB §8</a></td>
+</tr>
+<tr>
+<td><strong>Unclean leader election</strong></td>
+<td>Bầu replica ngoài ISR làm leader khi không còn lựa chọn sạch</td>
+<td>Mất dữ liệu đã ACK và offset bị dùng lại (lab K19: 50 record); bật cấu hình không bầu ngay, KRaft quét mỗi 5 phút</td>
+<td><a href="#doc-replication--7-unclean-leader-election-oi-du-lieu-lay-kha-nang-phuc-vu">Replication §7</a></td>
+</tr>
+<tr>
+<td><strong>Under-replicated partition (URP)</strong></td>
+<td>Partition có ISR nhỏ hơn RF</td>
+<td>Metric cảnh báo đầu tiên khi broker chậm hoặc chết</td>
+<td><a href="#doc-replication--10-theo-doi-replication">Replication §10</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="w">W</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>WAL (Write-Ahead Log)</strong></td>
+<td>Log ghi trước của database, nguồn của CDC</td>
+<td>Postgres giữ WAL cho slot chưa xác nhận, có thể đầy đĩa (lab K27)</td>
+<td><a href="#doc-connect--94-replication-slot-giu-wal-cho-toi-khi-connector-xac-nhan">Connect §9.4</a></td>
+</tr>
+<tr>
+<td><strong>Window (tumbling, hopping, session)</strong></td>
+<td>Cửa sổ thời gian để tính toán theo nhóm</td>
+<td>Đóng theo stream time cộng grace, không theo đồng hồ thật</td>
+<td><a href="#doc-streams--7-thoi-gian-event-time-stream-time-grace">Kafka Streams §7</a>, <a href="#doc-ksqldb--6-cua-so-thoi-gian">ksqlDB §6</a></td>
+</tr>
+<tr>
+<td><strong>Wire format</strong></td>
+<td>1 byte magic, 4 byte schema ID, rồi dữ liệu đã tuần tự hóa</td>
+<td>Một record Avro nhỏ chỉ 14 byte (lab K33); consumer không có registry thì không đọc được</td>
+<td><a href="#doc-schema-registry--4-wire-format-5-byte-au-moi-record">Schema Registry §4</a></td>
+</tr>
+<tr>
+<td><strong>Worker</strong></td>
+<td>Tiến trình JVM của Kafka Connect, chạy connector và task</td>
+<td>Worker Connect 4.x cần Java 17</td>
+<td><a href="#doc-connect--2-bon-vai-worker-connector-task-converter">Connect §2</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="z">Z</h2>
+<table>
+<thead>
+<tr>
+<th>Thuật ngữ</th>
+<th>Nghĩa</th>
+<th>Dễ nhầm với</th>
+<th>Đọc ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Zero-copy (sendfile)</strong></td>
+<td>Byte đi thẳng từ page cache ra socket, không qua JVM</td>
+<td>Mất tác dụng khi bật TLS</td>
+<td><a href="#doc-storage--10-vi-sao-thiet-ke-nhu-vay">Storage §10</a></td>
+</tr>
+<tr>
+<td><strong>ZooKeeper</strong></td>
+<td>Hệ lưu metadata của Kafka trước KRaft</td>
+<td>Bị gỡ ở 4.0; cụm cũ phải migrate trên 3.9</td>
+<td><a href="#doc-architecture--34-kraft-thay-zookeeper">Architecture §3.4</a></td>
+</tr>
+</tbody>
+</table>

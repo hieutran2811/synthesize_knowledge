@@ -1,0 +1,50 @@
+{
+ "review": "T03_kafka r2 recheck 1",
+ "note": "Working-tree hashes of files changed since manifest.json; also fixed a label overlap in c2 step 2 found by the Playwright layout check (bar scale).",
+ "files": [
+  {
+   "path": "interactive/kafka/chapters/c1-log.js",
+   "sha256": "9deb4b071dd92b46f20677b8ef99efc038a166b4e4818bfd15fa0cb7e7f98474"
+  },
+  {
+   "path": "interactive/kafka/chapters/c2-producer.js",
+   "sha256": "f30c11b79f2aa058b2bb68faccc4edb992dd00b8ed6255b6362d61f923cd115c"
+  },
+  {
+   "path": "interactive/kafka/chapters/c4-storage.js",
+   "sha256": "585a541be432a9c1ebdc9bd71ee7fc93522cb0fbac7e33e138fc9bef97e6a95d"
+  },
+  {
+   "path": "interactive/kafka/chapters/c5-replication.js",
+   "sha256": "889607f9e86926f63355eaa0ed868e3eb93fb0257012e842e951e69812e918cb"
+  },
+  {
+   "path": "interactive/kafka/chapters/c6-connect.js",
+   "sha256": "262ec6666fa4bc48439a54b874ba48ba4b161c1f36d2176bccd32c7d1deb651f"
+  },
+  {
+   "path": "interactive/kafka/chapters/c7-streams.js",
+   "sha256": "c533181a6adc702d1d5baec9359cff70a03a4856d167bdd92b3cd7160851830f"
+  },
+  {
+   "path": "interactive/kafka/chapters/c8-ops.js",
+   "sha256": "882dc554a0350bf417579eee3a4f9748a0e3109c0b846c462501150a077a7351"
+  }
+ ],
+ "author_responses": {
+  "T03-R2-01": "c1 steps 3, 4, 5: 'Đọc thêm' now Architecture §3.2 (with Producer §10 / EDA §4.2).",
+  "T03-R2-02": "c2 step 2: text separates the steady-load records-per-request measurement from the separate single-send latency measurement (sends 20 ms apart); diagram title and column header say 'gửi lẻ'.",
+  "T03-R2-03": "c2 step 5: K2 read the final producer config; PID -1 stated only for acks=1. Trap: acks=1/retries=0 rejected when enable.idempotence=true is explicit; max.in.flight > 5 always rejected. Diagram adds the max.in.flight = 10 row.",
+  "T03-R2-04": "c2 widget: checkbox 'Tải dồn dập' makes batches fill to batch.size regardless of linger.ms; note cites K1 burst linger 0 = 139 records per request.",
+  "T03-R2-05": "c6 step 7: WAL held after restart_lsn; confirmed_flush_lsn moves only on a new change, and even then restart_lsn stayed with 103.6 MB held; trap: alert on WAL after restart_lsn, not on connector lag.",
+  "T03-R2-06": "c8 self-check 3: email cannot join a database transaction; check event_id before sending and record it right after, or pass event_id as the provider's idempotency key; states the remaining window.",
+  "T03-R2-07": "c1 widget: the new count cannot go below the current one (Kafka only adds partitions), with a note; non-multiple case shows the computed percentage instead of 'phần lớn'.",
+  "T03-R2-08": "c4 step 1 diagram: five segments 0, 1024, 2048, 3072 and 4096 (active).",
+  "T03-R2-N1": "c1 step 3 diagram: 'kh-42' -> partition 5 (your murmur2 check).",
+  "T03-R2-N2": "c4 step 2: scan continues to the batch containing the offset (usually a few KB).",
+  "T03-R2-N3": "c8 step 3: four doors producer, topic/broker (topic max.message.bytes defaulting to broker message.max.bytes), follower (replica.fetch.max.bytes, soft), consumer (soft); diagram updated.",
+  "T03-R2-N4": "c6 step 5: tolerance none -> task FAILED, connector still RUNNING; DLQ RF 3 on one broker -> task fails at startup.",
+  "T03-R2-N5": "c1 step 7 defines batch, page cache and high watermark inline; c4 'Cần biết trước' adds chapter 2 and a short definition of leader, follower, ISR; c5 'Cần biết trước' defines controller, heartbeat and fence.",
+  "T03-R2-N6": "c7 step 3: recovery took ~0.3 s; the rest of 42-44 s is attributed to rebalance by the docs but not measured separately; diagram label changed."
+ }
+}

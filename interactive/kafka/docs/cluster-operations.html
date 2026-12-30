@@ -1,0 +1,633 @@
+<h1 id="van-hanh-kafka-cluster-nang-cao-day-2-operations-deep-dive">Vận hành Kafka Cluster nâng cao (Day-2 Operations) – Deep Dive</h1>
+<p><strong>Thuật ngữ:</strong> <a href="#doc-glossary">glossary</a> · <strong>Đọc trước:</strong> <a href="#doc-storage">Storage</a>, <a href="#doc-replication">Replication</a> · <strong>Học tiếp:</strong> <a href="#doc-production">Production</a></p>
+<p><strong>Bài này dành cho ai:</strong> người vận hành một cụm Kafka đang chạy: thêm bớt broker, chuyển dữ liệu, nâng cấp, chia tài nguyên giữa nhiều ứng dụng, chuẩn bị cho mất một AZ hoặc cả cụm.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Chuyển replica giữa các broker có giới hạn tốc độ, biết khi nào xong và dọn đúng thứ tool để lại.</li>
+<li>Nâng cấp và khởi động lại broker theo vòng mà client không mất ghi, giải thích được vì sao "tắt sạch" khác "kill".</li>
+<li>Đặt quota, rack và follower fetching, và tính được cái giá thật của từng lựa chọn.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://kafka.apache.org/44/operations/basic-kafka-operations/" target="_blank" rel="noopener">basic operations 4.4</a>, <a href="https://kafka.apache.org/44/operations/datacenters/" target="_blank" rel="noopener">datacenters 4.4</a>, <a href="https://kafka.apache.org/44/operations/geo-replication-cross-cluster-data-mirroring/" target="_blank" rel="noopener">geo-replication 4.4</a>, <a href="https://kafka.apache.org/44/operations/multi-tenancy/" target="_blank" rel="noopener">multi-tenancy 4.4</a>, <a href="https://kafka.apache.org/44/operations/kraft/" target="_blank" rel="noopener">KRaft operations 4.4</a>, <a href="https://kafka.apache.org/44/getting-started/upgrade/" target="_blank" rel="noopener">upgrade notes 4.4</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/server/src/main/java/org/apache/kafka/server/config/ReplicationConfigs.java" target="_blank" rel="noopener"><code>ReplicationConfigs.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/connect/mirror/src/main/java/org/apache/kafka/connect/mirror/MirrorCheckpointConfig.java" target="_blank" rel="noopener"><code>MirrorCheckpointConfig.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/server-common/src/main/java/org/apache/kafka/server/config/QuotaConfig.java" target="_blank" rel="noopener"><code>QuotaConfig.java</code> @4.4.0</a>, lab K20, K21, K23 (<code>artifacts/runs/t03-cluster-2026-12-30-r1</code>), K18 (<code>-r2</code>), K22 (<code>-r3</code>).</p>
+<p><span id="what-day-2-operations-la-gi"></span></p>
+<h2 id="1-day-2-operations-la-gi">1. Day-2 operations là gì</h2>
+<p>Dựng cụm là ngày 1. Mọi thứ sau đó là ngày 2: thêm broker khi tải tăng, gỡ broker hỏng, chuyển dữ liệu cho đều, nâng cấp phiên bản, giới hạn ứng dụng tham lam, chuẩn bị cho mất một AZ.</p>
+<p>Điểm chung của các việc này: <strong>chúng chạy trên một cụm đang phục vụ</strong>. Chuyển một replica 500 GB nghĩa là 500 GB đi qua cùng đĩa và cùng card mạng đang phục vụ producer và consumer. Thao tác đúng về chức năng vẫn có thể làm hỏng dịch vụ vì nó ăn mất tài nguyên.</p>
+<p><span id="why-vi-sao-cac-thao-tac-van-hanh-de-gay-su-co"></span></p>
+<h2 id="2-vi-sao-thao-tac-van-hanh-de-gay-su-co">2. Vì sao thao tác vận hành dễ gây sự cố</h2>
+<p>Một thay đổi đúng có thể vẫn gây:</p>
+<ul>
+<li>đĩa hoặc mạng bão hòa, độ trễ produce tăng, client timeout dây chuyền;</li>
+<li>partition under-replicated kéo dài, hoặc dưới <code>min.insync.replicas</code> làm producer <code>acks=all</code> bị từ chối;</li>
+<li>broker đích đầy đĩa giữa chừng;</li>
+<li>leader dồn về vài broker sau một vòng restart (lab K20).</li>
+</ul>
+<p>Nguyên tắc chung: <strong>đo trước → xem trước (dry run) → giới hạn tốc độ → làm theo đợt nhỏ → xác nhận rồi mới làm tiếp</strong>. Mỗi bước có tiêu chí dừng viết sẵn.</p>
+<p><span id="components-nhung-tin-hieu-phai-theo-doi"></span></p>
+<h2 id="3-nhung-tin-hieu-phai-theo-doi">3. Những tín hiệu phải theo dõi</h2>
+<table>
+<thead>
+<tr>
+<th>Nhóm</th>
+<th>Tín hiệu</th>
+<th>Nói gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Replication</td>
+<td><code>UnderReplicatedPartitions</code>, <code>UnderMinIsrPartitionCount</code>, <code>OfflinePartitionsCount</code>, <code>IsrShrinksPerSec</code> / <code>IsrExpandsPerSec</code></td>
+<td>Replica có theo kịp không, partition còn ghi được không</td>
+</tr>
+<tr>
+<td>Leader</td>
+<td>số leader mỗi broker, <code>LeaderElectionRateAndTimeMs</code></td>
+<td>Leader có lệch sau restart không</td>
+</tr>
+<tr>
+<td>Reassignment</td>
+<td><code>kafka-reassign-partitions --list</code>, <code>ReassigningPartitions</code>, <code>ReplicationBytesInPerSec</code></td>
+<td>Tiến độ chuyển dữ liệu</td>
+</tr>
+<tr>
+<td>Đĩa</td>
+<td>dung lượng trống, độ trễ I/O, thư mục log offline</td>
+<td>Broker đích còn chỗ không</td>
+</tr>
+<tr>
+<td>Mạng</td>
+<td>bytes in/out theo broker, request queue</td>
+<td>Chuyển dữ liệu có lấn traffic ứng dụng không</td>
+</tr>
+<tr>
+<td>Client</td>
+<td>độ trễ và lỗi produce/fetch, <code>produce-throttle-time-avg</code></td>
+<td>Người dùng có thấy không</td>
+</tr>
+<tr>
+<td>Controller</td>
+<td>active controller, độ trễ của metadata log (<code>kafka-metadata-quorum describe --replication</code>)</td>
+<td>Control plane có ổn không</td>
+</tr>
+</tbody>
+</table>
+<p>Không kết luận từ một metric: <code>UnderReplicatedPartitions</code> = 0 không chứng minh đĩa còn chỗ, đĩa còn chỗ không chứng minh mạng đủ để phục hồi kịp.</p>
+<p><span id="how-partition-reassignment-va-throttle"></span></p>
+<h2 id="4-chuyen-replica-giua-broker-reassignment-va-throttle">4. Chuyển replica giữa broker (reassignment) và throttle</h2>
+<p>Kafka <strong>không tự chuyển</strong> partition đã có sang broker mới thêm vào. Broker mới chỉ nhận partition của topic tạo sau đó. Muốn cân lại, người vận hành chạy reassignment: thêm replica mới vào danh sách, chờ nó bắt kịp, rồi bỏ replica cũ. Dữ liệu được chép bằng chính cơ chế follower fetch.</p>
+<p>Lab K21: partition <code>k21</code> (1 replica trên b1, 60,6 MB) được chuyển sang b2 với <code>--throttle 5000000</code> (5 MB/s), rồi chuyển về b1 không throttle:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Thời gian tới khi <code>--list</code> báo xong</th>
+<th>Throttle còn sau khi xong</th>
+<th>Throttle sau <code>--verify</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Có <code>--throttle 5 MB/s</code></td>
+<td>13,7 s (60,6 MB / 5 MB/s ≈ 12,1 s cộng thời gian khởi động)</td>
+<td><strong>Còn</strong>: <code>leader.</code> và <code>follower.replication.throttled.rate=5000000</code> trên broker</td>
+<td>Hết (<code>Clearing broker-level throttles on brokers 1,2,3</code>)</td>
+</tr>
+<tr>
+<td>Không throttle</td>
+<td>4,8 s</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>Điều quan trọng nhất trong bảng: <strong>throttle không tự gỡ khi dữ liệu chuyển xong</strong>. Tool đặt <code>leader.replication.throttled.rate</code> và <code>follower.replication.throttled.rate</code> ở broker (cùng danh sách replica bị throttle ở topic); chúng chỉ bị xóa khi ai đó chạy <code>--verify</code> sau khi reassignment hoàn tất. Quên bước đó, lần follower phải bắt kịp sau một sự cố sau này sẽ bị bóp ở 5 MB/s mà không ai hiểu vì sao.</p>
+<p><span id="quy-trinh-an-toan"></span></p>
+<h3 id="41-quy-trinh-an-toan">4.1 Quy trình an toàn</h3>
+<pre class="highlight"><code class="language-bash"># 1. Đề xuất kế hoạch (chỉ đọc). Lưu assignment hiện tại tool in ra: đó là kế hoạch rollback.
+kafka-reassign-partitions.sh --bootstrap-server b1:9092 \
+  --topics-to-move-json-file topics.json --broker-list "1,2,3,4" --generate
+
+# 2. Thực thi có throttle (byte/giây, áp cho cả leader gửi và follower nhận)
+kafka-reassign-partitions.sh --bootstrap-server b1:9092 \
+  --reassignment-json-file plan.json --execute --throttle 50000000
+
+# 3. Theo dõi mà không đụng gì
+kafka-reassign-partitions.sh --bootstrap-server b1:9092 --list
+
+# 4. Khi xong: --verify để xác nhận VÀ gỡ throttle
+kafka-reassign-partitions.sh --bootstrap-server b1:9092 \
+  --reassignment-json-file plan.json --verify</code></pre>
+<p>Muốn đổi tốc độ giữa chừng, chạy lại <code>--execute</code> với <code>--throttle</code> mới và <code>--additional</code>. Muốn hủy, <code>--cancel</code> đưa partition về assignment ban đầu (dữ liệu đã chép bị bỏ).</p>
+<p>Chọn throttle bằng phép tính: throttle phải <strong>lớn hơn tốc độ ghi mới</strong> vào partition đang chuyển, nếu không replica mới không bao giờ bắt kịp. Ví dụ partition nhận 8 MB/s thì throttle 5 MB/s nghĩa là không bao giờ xong. Thời gian chuyển ≈ dữ liệu / (throttle − tốc độ ghi).</p>
+<p><span id="checklist-truoc-va-sau-reassignment"></span></p>
+<h3 id="42-truoc-va-sau">4.2 Trước và sau</h3>
+<p>Trước: lưu assignment cũ; kiểm tra đĩa đích còn chỗ cho dữ liệu + headroom; chia kế hoạch lớn thành đợt; không chạy đồng thời với việc bảo trì khác; viết ngưỡng dừng (độ trễ produce, URP, % đĩa).</p>
+<p>Sau: <code>--verify</code> tới khi mọi partition hoàn tất và throttle đã gỡ; URP = 0; so phân bố đĩa, leader và traffic trước/sau; chạy preferred leader election nếu leader lệch (mục 5).</p>
+<h2 id="5-leader-sau-khi-restart-va-preferred-leader-election">5. Leader sau khi restart và preferred leader election</h2>
+<p>Mỗi partition có một <strong>preferred leader</strong>: replica đầu tiên trong danh sách assignment. Khi một broker dừng, leader của nó chuyển sang replica khác. Khi broker quay lại, nó trở thành follower, <strong>không lấy lại leader ngay</strong>.</p>
+<p>Lab K20: topic 6 partition, RF 3. Leader ban đầu: b1 có 2, b2 có 1, b3 có 3 (lệch sẵn vì rack lệch, xem mục 9). Dừng sạch b1: b2 có 1, b3 có 5. Khởi động lại b1, đợi ISR đủ cả 3 rồi thêm 5 giây: <strong>b1 vẫn 0 leader</strong>, b3 vẫn gánh 5. Chạy <code>kafka-leader-election --election-type preferred --all-topic-partitions</code>: trở về 2 / 1 / 3. Lệnh này chạy cho <strong>mọi</strong> partition của cụm: output liệt kê cả partition của các topic khác chưa ở preferred leader.</p>
+<p>Controller tự làm việc này nếu <code>auto.leader.rebalance.enable</code> = true (mặc định), kiểm tra mỗi <code>leader.imbalance.check.interval.seconds</code> = 300 giây và chỉ hành động khi một broker có hơn <code>leader.imbalance.per.broker.percentage</code> = 10% partition không ở preferred leader. Sau một vòng restart, có thể có tới 5 phút một broker gánh gấp đôi leader. Trong rolling restart, chạy preferred election sau mỗi broker (khi ISR đã đủ) thay vì đợi.</p>
+<p>Preferred election chỉ đổi <strong>ai làm leader</strong> trong các replica đã có, không chuyển dữ liệu. Nếu assignment lệch (một broker giữ quá nhiều replica), cần reassignment.</p>
+<p><span id="how-scaling-broker"></span></p>
+<h2 id="6-them-va-go-broker">6. Thêm và gỡ broker</h2>
+<p><span id="them-broker"></span></p>
+<h3 id="61-them-broker">6.1 Thêm broker</h3>
+<ol>
+<li>Cấp <code>node.id</code> mới (từ 4.4, <code>broker.id</code> bị deprecated), đúng <code>cluster.id</code>, listener, bảo mật và <code>broker.rack</code>.</li>
+<li>Format thư mục bằng <code>kafka-storage format</code> <strong>cùng phiên bản</strong> với broker (từ 4.4 thư mục do tool mới format không mở được bằng broker cũ hơn, KIP-1170), khởi động, kiểm tra broker đã đăng ký (<code>kafka-cluster.sh api-versions</code> hoặc <code>kafka-topics --describe</code>).</li>
+<li>Tính assignment đích theo dung lượng thật, không chia đều số partition một cách mù quáng.</li>
+<li>Reassign theo đợt có throttle (mục 4), rồi preferred leader election.</li>
+</ol>
+<p><span id="go-broker"></span></p>
+<h3 id="62-go-broker">6.2 Gỡ broker</h3>
+<ol>
+<li>Cordon các thư mục log của broker (<code>cordoned.log.dirs=*</code>, từ 4.3, KIP-1066) để nó không nhận replica mới.</li>
+<li>Tạo kế hoạch chuyển <strong>mọi</strong> replica khỏi broker, kể cả <code>__consumer_offsets</code> và <code>__transaction_state</code>; <code>--generate</code> không tự loại một broker khỏi đích, phải tự sửa JSON.</li>
+<li>Chờ reassignment xong, ISR ổn định, <code>--verify</code>.</li>
+<li>Kiểm tra broker không còn replica hay leader nào, tắt sạch.</li>
+<li><code>kafka-cluster.sh unregister --id &lt;id&gt;</code> để xóa đăng ký.</li>
+</ol>
+<pre class="highlight"><code class="language-bash">kafka-configs.sh --bootstrap-server b1:9092 --alter --entity-type brokers --entity-name 4 \
+  --add-config 'cordoned.log.dirs=*'
+kafka-cluster.sh unregister --bootstrap-server b1:9092 --id 4</code></pre>
+<p><span id="scale-controller-kraft-la-bai-toan-khac"></span></p>
+<h3 id="63-controller-kraft-la-bai-toan-khac">6.3 Controller KRaft là bài toán khác</h3>
+<p>Broker giữ dữ liệu; <strong>controller quorum</strong> giữ metadata (broker nào sống, ai là leader, ISR, cấu hình). Thêm broker không cần thêm controller. Quorum thường có 3 hoặc 5 voter để chịu mất 1 hoặc 2 node; giữ số lẻ và đặt mỗi voter ở một miền lỗi riêng.</p>
+<p>Có hai kiểu quorum, xem bằng <code>kafka-features.sh describe</code> (feature <code>kraft.version</code>):</p>
+<ul>
+<li><strong>Tĩnh</strong> (<code>kraft.version</code> = 0): thành viên nằm trong <code>controller.quorum.voters</code> của mọi node. Không thêm/bớt trực tiếp được. Cụm của lab là kiểu này.</li>
+<li><strong>Động</strong> (<code>kraft.version</code> = 1): dùng <code>controller.quorum.bootstrap.servers</code>; thành viên nằm trong metadata log và đổi bằng <code>kafka-metadata-quorum add-controller</code> / <code>remove-controller</code>. Từ 4.1 có thể nâng cụm tĩnh lên động.</li>
+</ul>
+<p>Thêm controller vào quorum động: format node mới với <code>--no-initial-controllers</code>, khởi động để nó theo như <strong>observer</strong>, chờ <code>describe --replication</code> cho thấy nó bắt kịp, rồi <code>add-controller</code>. Gỡ: <code>remove-controller</code> trước (từ 4.4 thêm <code>--unregister</code>, hoặc <code>kafka-cluster.sh unregister-controller</code>), xác nhận quorum vẫn commit, rồi mới tắt máy. Không đổi thành viên khi quorum đang mất đa số hoặc có voter tụt hậu.</p>
+<pre class="highlight"><code class="language-bash">kafka-metadata-quorum.sh --bootstrap-controller c1:9093 describe --status
+kafka-metadata-quorum.sh --bootstrap-controller c1:9093 describe --replication</code></pre>
+<p><span id="how-cruise-control-va-balancer-tu-ong"></span></p>
+<h2 id="7-cruise-control-va-balancer-tu-ong">7. Cruise Control và balancer tự động</h2>
+<p>Apache Kafka không có balancer tự động. <strong>Cruise Control</strong> (mã nguồn mở, do LinkedIn khởi xướng, dự án riêng) thu metric từ broker, dựng mô hình tải (đĩa, mạng, CPU, số replica, số leader), tìm kế hoạch thỏa một danh sách mục tiêu có thứ tự ưu tiên (rack trước, rồi capacity, rồi phân bố), và có thể tự thực thi reassignment có throttle.</p>
+<p>Bắt đầu ở chế độ chỉ đề xuất: kiểm tra mô hình capacity, thứ tự mục tiêu, danh sách broker/topic loại trừ, giới hạn số partition chuyển đồng thời, rồi mới cho thực thi. Bật tự chữa (auto-healing) ngay ngày đầu trên một mô hình capacity sai là cách nhanh nhất để nó tự chuyển hàng TB dữ liệu theo hướng sai.</p>
+<p><span id="phan-biet-voi-confluent-self-balancing"></span></p>
+<h3 id="71-khong-nham-voi-confluent-self-balancing">7.1 Không nhầm với Confluent Self-Balancing</h3>
+<p>Self-Balancing Clusters là tính năng thương mại của Confluent Platform, tích hợp vào broker. Nó không có trong Apache Kafka; cụm Apache Kafka thuần dùng reassignment thủ công hoặc Cruise Control.</p>
+<p><span id="when-chon-reassignment-thu-cong-hay-balancer"></span></p>
+<h3 id="72-chon-thu-cong-hay-balancer">7.2 Chọn thủ công hay balancer</h3>
+<table>
+<thead>
+<tr>
+<th>Bối cảnh</th>
+<th>Hợp lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cụm nhỏ, ít thay đổi, tải dễ đoán</td>
+<td>Kế hoạch thủ công, review JSON, chạy theo đợt có throttle</td>
+</tr>
+<tr>
+<td>Cụm lớn, nhiều partition, tải đổi thường xuyên</td>
+<td>Cruise Control, ban đầu chỉ đề xuất</td>
+</tr>
+<tr>
+<td>Dịch vụ managed</td>
+<td>Cơ chế rebalance của nhà cung cấp</td>
+</tr>
+<tr>
+<td>Đang có sự cố, metric chưa tin được</td>
+<td>Kế hoạch nhỏ có người review; không bật automation mới giữa sự cố</td>
+</tr>
+</tbody>
+</table>
+<p><span id="how-client-quotas"></span></p>
+<h2 id="8-quota-gioi-han-ung-dung-tham-lam">8. Quota: giới hạn ứng dụng tham lam</h2>
+<table>
+<thead>
+<tr>
+<th>Quota</th>
+<th>Đơn vị</th>
+<th>Chống</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>producer_byte_rate</code></td>
+<td>byte/giây, <strong>mỗi broker</strong></td>
+<td>Producer bơm quá nhiều</td>
+</tr>
+<tr>
+<td><code>consumer_byte_rate</code></td>
+<td>byte/giây, mỗi broker</td>
+<td>Consumer (thường là backfill) chiếm băng thông</td>
+</tr>
+<tr>
+<td><code>request_percentage</code></td>
+<td>% thời gian thread network + I/O, mỗi broker</td>
+<td>Bão request nhỏ</td>
+</tr>
+<tr>
+<td><code>controller_mutation_rate</code></td>
+<td>số partition tạo/xóa mỗi giây</td>
+<td>Tạo topic hàng loạt</td>
+</tr>
+</tbody>
+</table>
+<p>Quota gán cho user, client-id, cặp user + client-id, hoặc mặc định; quy tắc cụ thể hơn thắng. Vượt quota, broker <strong>không trả lỗi</strong> mà trì hoãn phản hồi (và tạm ngừng đọc từ kết nối đó) đúng khoảng cần để kéo tốc độ về hạn mức; client thấy độ trễ tăng và metric <code>produce-throttle-time-avg</code> &gt; 0.</p>
+<p>Lab K22: quota <code>producer_byte_rate</code> = 1 MB/s cho client-id <code>slow</code>, gửi 12.000 record × 1.000 byte:</p>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>client-id <code>slow</code></th>
+<th>client-id <code>fast</code> (không quota)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 partition (leader b1)</td>
+<td><strong>1,23 MB/s</strong> (5 giây đầu: 2,34 MB/s)</td>
+<td>20 MB/s (giới hạn do lab đặt), không bị throttle</td>
+</tr>
+<tr>
+<td>3 partition (leader b1, b2, b3)</td>
+<td><strong>3,51 MB/s</strong> (5 giây đầu: 7,03 MB/s)</td>
+<td>20 MB/s, không bị throttle</td>
+</tr>
+</tbody>
+</table>
+<p>Client <code>slow</code> không nhận lỗi nào; metric <code>produce-throttle-time-max</code> của nó là khoảng 1.060 ms. Số byte được xác nhận mỗi giây có dạng răng cưa: một đợt khoảng 10 MB rồi gần như im lặng khoảng 11 giây, lặp lại. Broker tính tốc độ trên một cửa sổ khoảng 11 giây (<code>quota.window.num</code> = 11 mẫu × <code>quota.window.size.seconds</code> = 1), nên client mới được ghi "trước" khoảng một cửa sổ dữ liệu rồi mới bị giữ lại; tốc độ trên là trung bình từ đợt này tới đợt kia, bỏ đợt đầu. Hệ quả: một bài test quota chỉ chạy vài giây sẽ thấy quota "không có tác dụng" (lần chạy r1 của lab gặp đúng điều này).</p>
+<p>Quota tính <strong>theo từng broker</strong>: client ghi vào 3 leader trên 3 broker được khoảng 3 lần hạn mức. Một ứng dụng đặt quota "10 MB/s" trên cụm 12 broker có thể thực tế ghi 120 MB/s nếu partition của nó trải đều. Muốn giới hạn tổng, chia hạn mức cho số broker mà client chạm tới, hoặc dùng <code>ClientQuotaCallback</code> tùy biến.</p>
+<pre class="highlight"><code class="language-bash">kafka-configs.sh --bootstrap-server b1:9092 --alter --entity-type users --entity-name analytics \
+  --add-config 'producer_byte_rate=10485760,consumer_byte_rate=10485760'
+kafka-configs.sh --bootstrap-server b1:9092 --describe --entity-type users --entity-name analytics</code></pre>
+<p><span id="how-rackaz-awareness"></span></p>
+<h2 id="9-rackaz-at-replica-theo-mien-loi">9. Rack/AZ: đặt replica theo miền lỗi</h2>
+<p>Đặt <code>broker.rack</code> cho mỗi broker (thường là tên AZ). Khi tạo topic, Kafka xếp replica của mỗi partition sang các rack khác nhau trước khi lặp lại một rack.</p>
+<p>Lab K23 cố tình làm rack lệch: b1 và b2 ở <code>az1</code>, chỉ b3 ở <code>az2</code>. Topic 6 partition, RF 2, không chỉ định assignment. Kafka xếp replica <code>3,1</code> / <code>2,3</code> / <code>3,1</code> / <code>2,3</code> / <code>3,1</code> / <code>2,3</code>: <strong>b3 có mặt trong 6/6 partition</strong>, mỗi partition trải cả hai rack. Kafka đúng là bảo vệ được mất một AZ, nhưng broker đơn độc trong <code>az2</code> giữ 6 replica trong khi b1, b2 mỗi broker giữ 3; leader cũng lệch: b3 dẫn 3 partition, b2 dẫn 3, <strong>b1 không dẫn partition nào</strong>. Rack lệch số broker thì tải lệch theo.</p>
+<p>Những điều phải nhớ:</p>
+<ul>
+<li>RF 3 chịu mất một AZ chỉ khi ba replica thật sự ở ba AZ và hai AZ còn lại đủ sức gánh.</li>
+<li>Số broker mỗi rack nên bằng nhau.</li>
+<li>Đổi <code>broker.rack</code> không chuyển replica đã có; cần reassignment.</li>
+<li>Controller quorum cũng phải trải AZ: 3 voter ở 3 AZ.</li>
+</ul>
+<p><span id="follower-fetching-va-chi-phi-lien-az"></span></p>
+<h3 id="91-oc-tu-follower-cung-az">9.1 Đọc từ follower cùng AZ</h3>
+<p>Mặc định consumer đọc từ leader, dù leader ở AZ khác (trên cloud, traffic liên AZ tính tiền). KIP-392 cho consumer đọc từ replica cùng rack: broker đặt <code>replica.selector.class=org.apache.kafka.common.replica.RackAwareReplicaSelector</code>, consumer đặt <code>client.rack</code>.</p>
+<p>Lab K23 đo số byte consumer nhận từ mỗi broker khi đọc ≈ 5 MB từ partition có leader b1 (<code>az1</code>) và follower b2 (<code>az1</code>), b3 (<code>az2</code>):</p>
+<table>
+<thead>
+<tr>
+<th><code>client.rack</code></th>
+<th>Byte từ b1 (leader, <code>az1</code>)</th>
+<th>Byte từ b2 (<code>az1</code>)</th>
+<th>Byte từ b3 (<code>az2</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>không đặt</td>
+<td><strong>5.116.828</strong></td>
+<td>1.045</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>az2</code></td>
+<td>1.005</td>
+<td>880</td>
+<td><strong>5.116.902</strong></td>
+</tr>
+<tr>
+<td><code>az1</code></td>
+<td><strong>5.116.828</strong></td>
+<td>880</td>
+<td>1.045</td>
+</tr>
+</tbody>
+</table>
+<p>Vài trăm byte còn lại là request metadata. Consumer <code>az1</code> vẫn đọc từ leader vì leader đã ở cùng rack: selector chỉ chuyển sang follower khi leader khác rack.</p>
+<p>Ba điều kèm theo:</p>
+<ul>
+<li>Thiếu một trong hai cấu hình (broker hoặc client) thì vẫn đọc từ leader, không báo gì.</li>
+<li>Follower chỉ trả tới high watermark <strong>nó biết</strong>, cập nhật qua fetch response tiếp theo, nên dữ liệu mới tới consumer chậm hơn một chút so với đọc từ leader.</li>
+<li>Follower fetching không giảm traffic replication liên AZ (follower vẫn phải kéo từ leader), chỉ giảm traffic consumer.</li>
+</ul>
+<p><span id="how-rolling-upgrade-khong-gian-oan-co-ieu-kien"></span></p>
+<h2 id="10-rolling-restart-va-rolling-upgrade">10. Rolling restart và rolling upgrade</h2>
+<p><strong>Rolling</strong> nghĩa là lần lượt từng node: dừng, thay binary hoặc cấu hình, khởi động, chờ khỏe, rồi mới tới node tiếp. "Không gián đoạn" chỉ đúng khi mọi partition có RF ≥ 3 (hoặc ít nhất ISR còn ≥ <code>min.insync.replicas</code> khi một broker vắng) và client có retry.</p>
+<h3 id="101-tat-sach-khac-kill-the-nao">10.1 Tắt sạch khác kill thế nào</h3>
+<p>Lab K18: producer gửi đều 50 record/giây với <code>acks=all</code> vào partition có leader b1, RF 3. Ở giây thứ 10, b1 bị <strong>kill</strong> (<code>docker kill</code>, như máy mất điện) trong một lần chạy và <strong>dừng sạch</strong> (<code>docker stop</code>, SIGTERM) trong lần chạy kia:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Leader mới sau</th>
+<th>Giây có lỗi hoặc độ trễ &gt; 1 s</th>
+<th>Độ trễ lớn nhất</th>
+<th>Record lỗi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kill</td>
+<td>9,7 s</td>
+<td>record gửi từ 0,04 s tới 29,8 s sau lúc kill đều chậm</td>
+<td><strong>30,3 s</strong></td>
+<td>0</td>
+</tr>
+<tr>
+<td>Dừng sạch</td>
+<td>0,07 s</td>
+<td>không có</td>
+<td>0,195 s</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Hai điều khác nhau ở dòng "Kill": controller bầu leader mới sau 9,7 s, nhưng producer đứng tới 30 s. Độ trễ lớn nhất đo được (30,3 s) khớp với <code>request.timeout.ms</code> (30 giây mặc định), và không record nào lỗi. Cách giải thích phù hợp nhất: request đã gửi tới b1 trước khi nó chết không được trả lời, producer chờ hết <code>request.timeout.ms</code> mới bỏ request đó, làm mới metadata và gửi lại tới leader mới. Lab <strong>không</strong> ghi log của client (ví dụ dòng ngắt kết nối vì request timeout của <code>NetworkClient</code>) hay gói tin mạng, nên cơ chế này chưa được xác nhận; chạy lại K18 với log DEBUG của client là phép kiểm tra cần làm. Điều dùng được ngay: kill một broker có thể làm producer đứng tới cỡ <code>request.timeout.ms</code>, dài hơn nhiều so với thời gian bầu leader. Giảm <code>request.timeout.ms</code> có thể rút ngắn khoảng đứng nhưng làm request chậm hợp lệ (broker đang bận, <code>acks=all</code> chờ follower) bị coi là lỗi và gửi lại.</p>
+<p>Khi dừng sạch, broker gửi yêu cầu <strong>controlled shutdown</strong> cho controller; controller chuyển leader của mọi partition trên broker đó sang replica khác <strong>trước khi</strong> broker tắt. Khi bị kill, controller chỉ biết broker chết sau khi không nhận heartbeat trong <code>broker.session.timeout.ms</code> (9 giây mặc định; broker gửi heartbeat mỗi 2 giây); trong khoảng đó partition vẫn chỉ tới leader đã chết. Vì vậy công cụ triển khai phải gửi SIGTERM và chờ đủ lâu (Kubernetes: <code>terminationGracePeriodSeconds</code> lớn hơn thời gian controlled shutdown) thay vì kill.</p>
+<p><span id="truoc-khi-nang-cap"></span></p>
+<h3 id="102-truoc-khi-nang-cap">10.2 Trước khi nâng cấp</h3>
+<ol>
+<li>Đọc upgrade notes của <strong>đúng</strong> phiên bản đích. Tới 4.4: nâng được từ bất kỳ 3.3.x tới 4.3.0, cụm phải đang chạy KRaft (ZooKeeper bị bỏ ở 4.0; cụm ZooKeeper phải migrate sang KRaft trên 3.9 trước).</li>
+<li>Kiểm tra Java: broker, Connect và tool cần Java 17 từ 4.0; client và Streams cần Java 11.</li>
+<li>Cụm khỏe: không partition offline, URP = 0, đĩa còn headroom, quorum ổn.</li>
+<li>Đọc các thay đổi ngầm ảnh hưởng client: ví dụ <code>linger.ms</code> mặc định 5 (4.0), <code>message.timestamp.after.max.ms</code> 1 giờ (4.0), OAUTHBEARER fail-fast khi thiếu audience/issuer (4.4).</li>
+<li>Thử trên môi trường giống production, hoặc một broker ít rủi ro trước.</li>
+</ol>
+<p><span id="trong-khi-nang-cap"></span></p>
+<h3 id="103-trong-khi-nang-cap">10.3 Trong khi nâng cấp</h3>
+<pre class="highlight"><code class="language-text">Với từng controller (giữ đa số sống), rồi với từng broker:
+  1. SIGTERM, chờ controlled shutdown xong
+  2. thay binary/cấu hình, khởi động
+  3. chờ broker đăng ký lại, ISR đủ, độ trễ về baseline
+  4. preferred leader election (mục 5)
+  5. đạt tiêu chí sức khỏe mới chuyển node tiếp
+Sau khi mọi node chạy binary mới và đã chạy ổn đủ lâu:
+  kafka-features.sh upgrade --release-version 4.4</code></pre>
+<p>Bước cuối nâng <strong>metadata version</strong> và feature level. Trước bước này có thể quay về binary cũ; sau bước này, việc hạ metadata version có thể không được hỗ trợ, tùy phiên bản (xem upgrade notes). Đừng gộp bước này vào cùng change window với việc thay binary.</p>
+<p><span id="how-capacity-planning-va-headroom"></span></p>
+<h2 id="11-lap-ke-hoach-dung-luong-va-headroom">11. Lập kế hoạch dung lượng và headroom</h2>
+<p><span id="uoc-luong-storage"></span></p>
+<h3 id="111-uoc-luong">11.1 Ước lượng</h3>
+<pre class="highlight"><code class="language-text">dữ liệu gốc       ≈ tốc độ ghi sau nén × retention
+dữ liệu cụm       ≈ dữ liệu gốc × RF × hệ số overhead (segment, index, compaction, lệch)
+mỗi broker        ≈ dữ liệu cụm / số broker, cộng phần lệch do rack (mục 9)
+thời gian dựng lại ≈ dữ liệu một broker / (tốc độ replication hiệu dụng − tốc độ ghi mới)</code></pre>
+<p>Chi tiết cho đĩa ở <a href="#doc-storage">Storage mục 11.1</a>. Tốc độ replication hiệu dụng phải đo khi cụm đang phục vụ tải đỉnh và chịu throttle, không lấy tốc độ đọc tuần tự của đĩa.</p>
+<p><span id="cac-chieu-capacity"></span></p>
+<h3 id="112-cac-chieu">11.2 Các chiều</h3>
+<table>
+<thead>
+<tr>
+<th>Chiều</th>
+<th>Tính gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đĩa (dung lượng)</td>
+<td>retention, RF, lệch, compaction, headroom phục hồi</td>
+</tr>
+<tr>
+<td>Đĩa (tốc độ)</td>
+<td>produce + fetch + replication + cleaner + reassignment cùng lúc</td>
+</tr>
+<tr>
+<td>Mạng</td>
+<td>client vào/ra, replication × (RF − 1), liên AZ, mirror sang cụm khác</td>
+</tr>
+<tr>
+<td>CPU</td>
+<td>nén lại (khi codec khác), TLS, số request</td>
+</tr>
+<tr>
+<td>RAM</td>
+<td>heap JVM nhỏ (vài GB) và phần lớn còn lại cho page cache</td>
+</tr>
+<tr>
+<td>Partition</td>
+<td>chi phí metadata, file handle, thời gian phục hồi</td>
+</tr>
+<tr>
+<td>Dự phòng</td>
+<td>tải khi mất một broker hoặc một AZ, trong lúc đang dựng lại replica</td>
+</tr>
+</tbody>
+</table>
+<p>Kiểm tra ba kịch bản: tải đỉnh bình thường; mất một broker/AZ (leader dồn sang phần còn lại mà vẫn giữ SLO và min ISR); đang phục hồi (vừa phục vụ đỉnh vừa dựng lại replica trong thời gian RTO).</p>
+<p><span id="compare-mirrormaker-2-cluster-linking-va-stretch-cluster"></span></p>
+<h2 id="12-nhieu-cum-mirrormaker-2-cluster-linking-stretch-cluster">12. Nhiều cụm: MirrorMaker 2, Cluster Linking, stretch cluster</h2>
+<table>
+<thead>
+<tr>
+<th>Tiêu chí</th>
+<th>MirrorMaker 2</th>
+<th>Cluster Linking (Confluent)</th>
+<th>Stretch cluster</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bản chất</td>
+<td>Kafka Connect đọc từ cụm nguồn, ghi vào cụm đích</td>
+<td>Broker đích kéo trực tiếp, tạo mirror topic</td>
+<td>Một cụm trải nhiều AZ/DC</td>
+</tr>
+<tr>
+<td>Offset của record</td>
+<td>Khác giữa hai cụm; checkpoint dịch offset group</td>
+<td>Giữ nguyên byte và offset</td>
+<td>Chỉ có một cụm</td>
+</tr>
+<tr>
+<td>Sao chép</td>
+<td>Bất đồng bộ</td>
+<td>Bất đồng bộ</td>
+<td>Giao thức replication nội cụm; <code>acks=all</code> chịu độ trễ liên vùng</td>
+</tr>
+<tr>
+<td>Chuyển đổi khi sự cố</td>
+<td>Runbook: chuyển client, dịch offset</td>
+<td>Promote mirror topic</td>
+<td>Bầu leader nội cụm</td>
+</tr>
+<tr>
+<td>Cô lập sự cố</td>
+<td>Tốt: hai cụm độc lập</td>
+<td>Tốt</td>
+<td>Kém hơn: chung control plane</td>
+</tr>
+</tbody>
+</table>
+<p><span id="mirrormaker-2"></span></p>
+<h3 id="121-mirrormaker-2">12.1 MirrorMaker 2</h3>
+<p>MM2 gồm ba connector: source (chép dữ liệu, topic đích mặc định có tiền tố tên cụm nguồn, vd <code>primary.orders</code>, theo <code>DefaultReplicationPolicy</code>), checkpoint (ghi bảng dịch offset group, <code>emit.checkpoints.enabled</code> = true, mỗi 60 giây) và heartbeat. Đồng bộ offset group sang cụm đích để consumer chuyển sang tiếp tục được là <strong>tắt</strong> mặc định (<code>sync.group.offsets.enabled</code> = false). Vì sao chép bất đồng bộ, khi chuyển sang cụm DR sẽ mất phần chưa kịp chép và consumer có thể xử lý lại một đoạn: thiết kế consumer idempotent.</p>
+<p><span id="cluster-linking"></span></p>
+<h3 id="122-cluster-linking">12.2 Cluster Linking</h3>
+<p>Tính năng thương mại của Confluent: cụm đích kéo dữ liệu như follower, mirror topic giữ nguyên offset nên consumer chuyển cụm không cần dịch offset. Không có trong Apache Kafka.</p>
+<p><span id="stretch-cluster"></span></p>
+<h3 id="123-stretch-cluster">12.3 Stretch cluster</h3>
+<p>Một cụm trải nhiều AZ gần nhau. Đơn giản cho client (một namespace, một offset) nhưng độ trễ và mất gói giữa AZ đi thẳng vào ISR và độ trễ <code>acks=all</code>. Hợp với các AZ trong cùng region (vài ms); không hợp với hai DC xa nhau. Controller quorum cần đa số: với hai DC, DC có đa số voter mất thì cả cụm không đổi được leader.</p>
+<p><span id="active-passive-hay-active-active"></span></p>
+<h3 id="124-active-passive-hay-active-active">12.4 Active-passive hay active-active</h3>
+<pre class="highlight"><code class="language-text">Active-passive: Primary ── sao chép bất đồng bộ ──► DR; client chỉ chạy ở Primary tới khi chuyển
+Active-active:  A ◄── sao chép có chọn lọc ──► B; cả hai nhận ghi</code></pre>
+<p>Active-passive dễ đúng hơn. Active-active cần quy định topic nào thuộc cụm nào, tránh vòng lặp sao chép (MM2 dùng tiền tố tên cụm để tránh), và xử lý cùng một thực thể bị sửa ở hai nơi.</p>
+<p><span id="trade-offs"></span></p>
+<h2 id="13-vi-sao-thiet-ke-nhu-vay">13. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Lợi</th>
+<th>Giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không tự chuyển partition sang broker mới</td>
+<td>Không có traffic bất ngờ</td>
+<td>Người vận hành phải chủ động cân lại</td>
+</tr>
+<tr>
+<td>Throttle tồn tại tới khi <code>--verify</code></td>
+<td>Tool không cần chạy liên tục</td>
+<td>Dễ quên, để lại giới hạn ngầm</td>
+</tr>
+<tr>
+<td>Leader không tự quay về ngay</td>
+<td>Không đổi leader dồn dập khi broker chập chờn</td>
+<td>Lệch leader tới 5 phút sau restart</td>
+</tr>
+<tr>
+<td>Quota tính theo broker</td>
+<td>Broker tự quyết, không cần phối hợp</td>
+<td>Hạn mức tổng phụ thuộc số broker client chạm tới</td>
+</tr>
+<tr>
+<td>Rack-aware placement ưu tiên rải rack</td>
+<td>Chịu mất một AZ</td>
+<td>Rack ít broker gánh nhiều hơn</td>
+</tr>
+<tr>
+<td>Controlled shutdown</td>
+<td>Chuyển leader trước khi tắt</td>
+<td>Cần chờ; kill làm mất lợi ích này</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world-runbook-mau"></span></p>
+<h2 id="14-runbook-mau">14. Runbook mẫu</h2>
+<p><span id="broker-sap-ay-disk"></span></p>
+<h3 id="141-broker-sap-ay-ia">14.1 Broker sắp đầy đĩa</h3>
+<ol>
+<li>Xác định partition lớn nhất trên broker (<code>kafka-log-dirs --describe</code>), kiểm tra topic nào có <code>retention.bytes</code> = -1 hoặc compaction không chạy.</li>
+<li>Giảm tạm <code>retention.ms</code> của topic không quan trọng nếu chủ sở hữu đồng ý; nhớ đĩa trả lại chậm khoảng một phút (<code>file.delete.delay.ms</code>).</li>
+<li>Chuyển một vài partition lớn sang broker còn chỗ, có throttle; <code>--verify</code> khi xong.</li>
+<li>Sau sự cố: alert ở 70–75%, không đợi 90%.</li>
+</ol>
+<p><span id="rolling-upgrade"></span></p>
+<h3 id="142-rolling-upgrade">14.2 Rolling upgrade</h3>
+<p>Theo mục 10.3. Tiêu chí dừng: URP không về 0 trong N phút sau khi broker quay lại; độ trễ produce p99 vượt ngưỡng; bất kỳ partition offline nào.</p>
+<p><span id="dr-drill"></span></p>
+<h3 id="143-dien-tap-dr">14.3 Diễn tập DR</h3>
+<ol>
+<li>Ghi lại lag sao chép hiện tại (RPO thật), dừng producer ở primary (hoặc giả lập primary chết).</li>
+<li>Chuyển consumer sang DR, dùng offset đã dịch bởi checkpoint; đo thời gian tới khi xử lý lại bình thường (RTO thật) và số record xử lý lặp.</li>
+<li>Chuyển producer, kiểm tra tên topic (tiền tố) và ACL ở DR.</li>
+<li>Chuyển ngược lại theo runbook riêng; ghi lại mọi bước tay.</li>
+</ol>
+<h2 id="15-bang-chan-oan">15. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân thường gặp</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Follower bắt kịp rất chậm sau sự cố, không rõ lý do</td>
+<td>Throttle cũ còn sót từ một reassignment chưa <code>--verify</code></td>
+<td><code>kafka-configs --describe --entity-type brokers</code> tìm <code>*.replication.throttled.rate</code></td>
+</tr>
+<tr>
+<td>Reassignment không bao giờ xong</td>
+<td>Throttle nhỏ hơn tốc độ ghi mới</td>
+<td>So throttle với bytes in của partition</td>
+</tr>
+<tr>
+<td>Sau rolling restart một broker CPU cao, broker khác rảnh</td>
+<td>Leader dồn về broker restart sớm nhất</td>
+<td>Đếm leader mỗi broker, chạy preferred election</td>
+</tr>
+<tr>
+<td>Producer chậm bất thường, không có lỗi</td>
+<td>Bị quota throttle</td>
+<td><code>produce-throttle-time-avg</code>, quota của user/client-id</td>
+</tr>
+<tr>
+<td>Quota "10 MB/s" nhưng client ghi 50 MB/s</td>
+<td>Quota theo broker</td>
+<td>Số broker có leader của topic đó</td>
+</tr>
+<tr>
+<td>Một broker đầy đĩa nhanh hơn hẳn</td>
+<td>Rack lệch số broker</td>
+<td><code>broker.rack</code> và số replica mỗi broker</td>
+</tr>
+<tr>
+<td>Consumer vẫn đọc từ leader khác AZ</td>
+<td>Thiếu <code>replica.selector.class</code> ở broker hoặc <code>client.rack</code> ở consumer</td>
+<td>Cấu hình cả hai phía</td>
+</tr>
+<tr>
+<td>Mỗi lần deploy producer đứng tới khoảng 30 giây (không lỗi)</td>
+<td>Broker bị kill thay vì dừng sạch; request đã gửi tới broker chết chờ tới <code>request.timeout.ms</code></td>
+<td>Grace period đủ dài, log "controlled shutdown"; lab K18</td>
+</tr>
+</tbody>
+</table>
+<h2 id="16-kiem-tra-hieu-bai-feynman">16. Kiểm tra hiểu bài (Feynman)</h2>
+<ol>
+<li>Giải thích cho người mới vì sao thêm 3 broker vào cụm không làm cụm nhẹ đi ngay.</li>
+<li>Partition 400 GB nhận 6 MB/s ghi mới. Throttle 10 MB/s thì reassignment mất bao lâu? Throttle 5 MB/s thì sao?</li>
+<li>Sau một rolling restart 3 broker theo thứ tự b1, b2, b3, không chạy preferred election, leader nằm đâu?</li>
+<li>Vì sao công cụ triển khai nên gửi SIGTERM và chờ, thay vì kill broker?</li>
+<li>Ứng dụng có quota <code>producer_byte_rate</code> = 5 MB/s, topic 24 partition trên 6 broker. Nó ghi được tối đa bao nhiêu?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> quorum tĩnh 3 controller, hai controller ở AZ-a, một ở AZ-b. Mất AZ-a thì broker ở AZ-b còn phục vụ ghi được không?</li>
+<li><strong>Phát biểu sai:</strong> "Đặt <code>client.rack</code> cho consumer là đủ để đọc từ replica cùng AZ." Sai ở đâu?</li>
+<li><strong>Đổi một dữ kiện:</strong> câu 2, nếu reassignment xong mà quên <code>--verify</code> thì ba tháng sau chuyện gì có thể xảy ra?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1, 2, 8 → mục 4; câu 3 → mục 5; câu 4 → mục 10.1; câu 5 → mục 8; câu 6 → mục 6.3, 12.3; câu 7 → mục 9.1.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Kafka không tự chuyển partition đã có; broker mới chỉ nhận partition của topic tạo sau. Phải reassignment. <em>(Cơ chế.)</em></li>
+<li>400 GB / (10 − 6) MB/s ≈ 100.000 giây ≈ 28 giờ. Với 5 MB/s không bao giờ xong vì dữ liệu mới vào nhanh hơn tốc độ chép. <em>(Suy luận từ cơ chế throttle; lab K21 đo tốc độ chép bị giới hạn khi không có ghi mới.)</em></li>
+<li>b1 restart đầu, mất leader rồi quay lại không có leader; khi b2 rồi b3 restart, leader của chúng dồn sang các broker còn sống, trong đó có b1. Kết quả lệch, phụ thuộc thứ tự, cho tới khi auto rebalance (tới 5 phút) hoặc preferred election. <em>(Đo được dạng một broker: lab K20.)</em></li>
+<li>SIGTERM kích hoạt controlled shutdown: controller chuyển leader trước khi broker tắt. Kill thì controller chỉ biết sau <code>broker.session.timeout.ms</code>, trong khoảng đó client gửi tới leader đã chết. <em>(Đo được: lab K18.)</em></li>
+<li>Tối đa khoảng 6 × 5 = 30 MB/s nếu nó có leader trên cả 6 broker. <em>(Đo được dạng 1 và 3 broker: lab K22.)</em></li>
+<li>Không ổn định được: còn 1/3 voter, không đủ đa số, controller không commit được metadata mới. Broker còn chạy với metadata cũ có thể vẫn nhận ghi cho partition có leader và ISR đủ ở AZ-b, nhưng không có thay đổi leader/ISR nào được nữa, nên mọi partition cần bầu leader mới sẽ offline. <em>(Suy luận từ cơ chế Raft; chưa đo.)</em></li>
+<li>Broker cũng phải đặt <code>replica.selector.class=RackAwareReplicaSelector</code>; thiếu thì broker luôn chỉ leader, client không báo gì. <em>(Cơ chế KIP-392; lab K23 đo khi cả hai phía đã cấu hình.)</em></li>
+<li>Throttle vẫn nằm ở broker. Lần một follower phải bắt kịp nhiều dữ liệu (sau sự cố, sau khi thay đĩa) sẽ bị giới hạn ở mức cũ, URP kéo dài bất thường. <em>(Đo được: lab K21, throttle còn sau khi hoàn tất, chỉ mất sau <code>--verify</code>.)</em></li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 4, đọc lại bảng K18 và giải thích vì sao cột "leader mới sau" khác nhau giữa hai dòng.</p>
+<h2 id="17-thu-tren-may">17. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/kafka/labs/run_cluster_lab.py --run --only K18,K20,K21,K22,K23 --output artifacts/runs/&lt;run-id&gt;</code></pre>
+<p>Thử đổi <code>--throttle</code> của K21, hoặc đặt cả ba broker cùng một rack trong <code>BROKERS</code> của <code>run_cluster_lab.py</code> để xem K23 đặt replica khác đi thế nào.</p>
+<div class="admonition note">
+<p class="admonition-title">Kafka 3.x khác gì</p>
+<ul>
+<li>ZooKeeper còn được hỗ trợ tới 3.9; cụm ZooKeeper phải migrate sang KRaft trên 3.9 trước khi lên 4.x.</li>
+<li>Quorum KRaft động (<code>kraft.version</code> = 1) có từ 3.9; nâng cụm tĩnh lên động từ 4.1.</li>
+<li>Cordon thư mục log (KIP-1066) chỉ có từ 4.3; <code>kafka-cluster.sh unregister-controller</code> từ 4.4.</li>
+<li>Broker 3.x chạy được trên Java 11; 4.x cần Java 17.</li>
+</ul>
+</div>
+<p><span id="nguon-chinh-thuc-va-upstream"></span></p>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-production">Production</a>: JVM, OS, giám sát, bảo mật và DR ở mức cấu hình.</li>
+<li><a href="#doc-replication">Replication</a>: ISR, high watermark và vì sao các thao tác ở đây an toàn hoặc không.</li>
+</ul>

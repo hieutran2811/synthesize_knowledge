@@ -1,0 +1,809 @@
+<h1 id="kafka-connect-cdc-deep-dive">Kafka Connect &amp; CDC – Deep Dive</h1>
+<p><strong>Thuật ngữ:</strong> <a href="#doc-glossary">glossary</a> · <strong>Đọc trước:</strong> <a href="#doc-producers">Producer</a> (idempotence, transaction), <a href="#doc-consumers">Consumer</a> (group, commit offset), <a href="#doc-storage">Storage</a> (mục 7 về compaction) · <strong>Học tiếp:</strong> <a href="#doc-streams">Kafka Streams</a>, <a href="#doc-schema-registry">Schema Registry</a></p>
+<p><strong>Bài này dành cho ai:</strong> người phải đưa dữ liệu từ database, file, hệ thống khác vào Kafka (hoặc từ Kafka ra) và cần biết khi nào dữ liệu bị gửi trùng, bị bỏ qua, hoặc làm database đầy đĩa.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Lần theo một record từ hệ thống nguồn qua connector, converter, SMT tới topic, và chỉ ra chỗ nào Connect ghi lại "đã đọc tới đâu".</li>
+<li>Dự đoán số bản trùng khi một worker chết, và chọn giữa chấp nhận trùng, flush offset dày hơn hay exactly-once source.</li>
+<li>Vận hành CDC bằng Debezium mà không làm database giữ WAL tới đầy đĩa, và không làm mất record lỗi trong im lặng.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://kafka.apache.org/44/kafka-connect/user-guide/" target="_blank" rel="noopener">Kafka Connect user guide 4.4</a>, <a href="https://kafka.apache.org/44/configuration/kafka-connect-configs/" target="_blank" rel="noopener">Kafka Connect configs 4.4</a>, <a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-618%3A+Exactly-Once+Support+for+Source+Connectors" target="_blank" rel="noopener">KIP-618</a>, <a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-875%3A+First-class+offsets+support+in+Kafka+Connect" target="_blank" rel="noopener">KIP-875</a>, <a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-1209:+Add+configuration+to+control+internal+topic+creation+in+Kafka+Connect" target="_blank" rel="noopener">KIP-1209</a>, <a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-1188%3A+New+ConnectorClientConfigOverridePolicy+with+allowlist+of+configurations" target="_blank" rel="noopener">KIP-1188</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/distributed/DistributedConfig.java" target="_blank" rel="noopener"><code>DistributedConfig.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/ConnectorConfig.java" target="_blank" rel="noopener"><code>ConnectorConfig.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/SourceTaskOffsetCommitter.java" target="_blank" rel="noopener"><code>SourceTaskOffsetCommitter.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/connect/runtime/src/main/java/org/apache/kafka/connect/runtime/WorkerSinkTask.java" target="_blank" rel="noopener"><code>WorkerSinkTask.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/connect/file/src/main/java/org/apache/kafka/connect/file/FileStreamSourceConnector.java" target="_blank" rel="noopener"><code>FileStreamSourceConnector.java</code> @4.4.0</a>, <a href="https://debezium.io/documentation/reference/3.8/connectors/postgresql.html" target="_blank" rel="noopener">Debezium PostgreSQL connector 3.8</a>, <a href="https://www.postgresql.org/docs/17/view-pg-replication-slots.html" target="_blank" rel="noopener">PostgreSQL 17: <code>pg_replication_slots</code></a>, <a href="https://www.postgresql.org/docs/17/sql-altertable.html" target="_blank" rel="noopener">PostgreSQL 17: <code>REPLICA IDENTITY</code></a>, lab K24, K26 (<code>artifacts/runs/t03-eco-2026-12-30-r1</code>), K25 (<code>-r2</code>), K27 (<code>-r3</code>).</p>
+<p><span id="what-kafka-connect-la-gi"></span></p>
+<h2 id="1-bai-toan-chep-du-lieu-vao-va-ra-kafka">1. Bài toán: chép dữ liệu vào và ra Kafka</h2>
+<p>Hầu hết dữ liệu không sinh ra trong Kafka. Đơn hàng nằm trong Postgres, log nằm trong file, chỉ số nằm trong một API. Muốn đưa chúng vào Kafka, bạn có thể tự viết một chương trình: đọc nguồn, gọi <code>producer.send</code>, rồi nhớ "đã đọc tới đâu" để lần sau đọc tiếp. Viết xong một lần thì dễ. Khó là những gì đến sau: chương trình chết giữa chừng thì đọc lại từ đâu, chạy nhiều bản để chịu lỗi thì chia việc thế nào, đổi định dạng dữ liệu thì sửa ở đâu, có hai chục nguồn thì có hai chục chương trình phải bảo trì.</p>
+<p><strong>Kafka Connect</strong> là phần khung làm sẵn những việc lặp lại đó. Bạn chỉ khai báo bằng JSON: "đọc bảng này, ghi vào topic kia". Connect lo chạy, chia việc, nhớ vị trí, khởi động lại khi lỗi.</p>
+<ul>
+<li><strong>Source connector</strong> đọc hệ thống ngoài, ghi vào Kafka.</li>
+<li><strong>Sink connector</strong> đọc Kafka, ghi ra hệ thống ngoài.</li>
+<li><strong>CDC</strong> (change data capture) là một loại source connector đọc nhật ký giao dịch của database (WAL của Postgres, binlog của MySQL) thay vì truy vấn cả bảng. <strong>Debezium</strong> là bộ CDC phổ biến nhất chạy trên Connect.</li>
+</ul>
+<p>Câu hỏi xuyên suốt bài: Connect ghi lại vị trí đã đọc ở đâu và khi nào. Gần như mọi lỗi "trùng dữ liệu" hay "mất dữ liệu" của Connect đều quy về câu hỏi đó.</p>
+<p><span id="components-connect-architecture"></span></p>
+<h2 id="2-bon-vai-worker-connector-task-converter">2. Bốn vai: worker, connector, task, converter</h2>
+<table>
+<thead>
+<tr>
+<th>Vai</th>
+<th>Là gì</th>
+<th>Ví von</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Worker</strong></td>
+<td>Một tiến trình JVM chạy Connect. Nhiều worker cùng <code>group.id</code> tạo thành một cụm Connect</td>
+<td>Tòa nhà</td>
+</tr>
+<tr>
+<td><strong>Connector</strong></td>
+<td>Một công việc logic: cấu hình + logic chia việc. Không tự chép dữ liệu</td>
+<td>Quản đốc</td>
+</tr>
+<tr>
+<td><strong>Task</strong></td>
+<td>Đơn vị chép dữ liệu thật, do connector tạo ra. Connector quyết định tạo bao nhiêu task, tối đa <code>tasks.max</code></td>
+<td>Công nhân</td>
+</tr>
+<tr>
+<td><strong>Converter</strong></td>
+<td>Đổi giữa kiểu dữ liệu của Connect (<code>Struct</code>, <code>Schema</code>) và byte trong Kafka</td>
+<td>Phiên dịch</td>
+</tr>
+</tbody>
+</table>
+<p>Một record của source connector đi qua các bước sau:</p>
+<pre class="highlight"><code class="language-text">hệ thống nguồn ──poll()──► SourceTask ──SourceRecord──► SMT ──► converter ──bytes──► producer ──► topic
+                              │
+                              └── mỗi record mang theo "source offset" (vị trí trong nguồn)
+                                  ──► được ghi vào topic offsets khi worker flush (mặc định 60 s/lần)</code></pre>
+<p>Sink thì ngược lại: consumer đọc topic, converter đổi byte thành <code>SinkRecord</code>, SMT biến đổi, <code>SinkTask.put()</code> ghi ra đích; offset của consumer group được commit định kỳ, cũng theo <code>offset.flush.interval.ms</code>.</p>
+<p><code>tasks.max</code> là trần, không phải số task chắc chắn có. Connector đọc một file chỉ có thể tạo một task, vì một file không chia cho hai người đọc được. Lab K24 đặt <code>tasks.max=4</code> cho FileStreamSource và nhận về 1 task.</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>Converter không phải serializer của producer. Connector làm việc với <code>Struct</code> của Connect; converter mới quyết định byte trên Kafka là JSON, Avro hay chuỗi. Cùng một connector JDBC, đổi <code>value.converter</code> từ <code>JsonConverter</code> sang <code>AvroConverter</code> là đổi hoàn toàn định dạng trong topic.</p>
+</div>
+<p><span id="how-distributed-mode-setup"></span></p>
+<h2 id="3-distributed-mode-cum-connect-song-nho-ba-topic">3. Distributed mode: cụm Connect sống nhờ ba topic</h2>
+<p>Ở <strong>standalone mode</strong>, một worker chạy một mình, cấu hình connector nằm trong file, offset nằm trong file cục bộ. Worker chết là mọi thứ dừng. Dùng cho thử nghiệm.</p>
+<p>Ở <strong>distributed mode</strong>, các worker cùng <code>group.id</code> tham gia một group (giống consumer group, có rebalance). Mọi trạng thái nằm trong ba topic của Kafka, nên worker nào cũng có thể nhận lại task của worker đã chết:</p>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>Chứa gì</th>
+<th>Mặc định (Kafka 4.4)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>config.storage.topic</code></td>
+<td>Cấu hình connector, số task</td>
+<td>1 partition, RF 3, compact</td>
+</tr>
+<tr>
+<td><code>offset.storage.topic</code></td>
+<td>Source offset của mọi source connector</td>
+<td>25 partition, RF 3, compact</td>
+</tr>
+<tr>
+<td><code>status.storage.topic</code></td>
+<td>Trạng thái connector/task (RUNNING, FAILED…)</td>
+<td>5 partition, RF 3, compact</td>
+</tr>
+</tbody>
+</table>
+<p>Lab K24 xác nhận số partition và <code>cleanup.policy=compact</code> của ba topic (1, 25 và 5 partition, cả ba <code>cleanup.policy=compact</code>). Topic config chỉ có một partition vì mọi worker phải đọc cấu hình theo đúng một thứ tự.</p>
+<p>RF mặc định là 3. Trên cụm chỉ có một broker, worker để mặc định không tạo được topic nào (lab K24): log lặp lại <code>Unable to replicate the partition 3 time(s): The target replication factor of 3 cannot be reached because only 1 broker(s) are registered</code>, trong khi cổng REST vẫn trả <code>GET /connectors</code> bằng HTTP 200 và lệnh <code>POST</code> tạo connector treo quá 90 giây không có phản hồi. Worker trông như còn sống nhưng không làm được gì; kiểm tra sức khỏe chỉ gọi <code>GET</code> sẽ không phát hiện ra. Kafka 4.4 thêm <code>internal.topics.automatic.creation.enable</code> (KIP-1209, mặc định <code>true</code>) và công cụ <code>connect-internal-topics.sh</code> để tạo ba topic này trước, có kiểm soát.</p>
+<pre class="highlight"><code class="language-properties"># worker.properties – phần cốt lõi của một worker distributed
+bootstrap.servers=broker1:9092,broker2:9092,broker3:9092
+group.id=connect-cluster                    # cùng group = cùng cụm
+config.storage.topic=connect-configs
+offset.storage.topic=connect-offsets
+status.storage.topic=connect-status
+config.storage.replication.factor=3
+offset.storage.replication.factor=3
+status.storage.replication.factor=3
+key.converter=org.apache.kafka.connect.storage.StringConverter
+value.converter=io.confluent.connect.avro.AvroConverter      # cần Schema Registry
+value.converter.schema.registry.url=http://schema-registry:8081
+offset.flush.interval.ms=60000              # mặc định; xem mục 4
+listeners=http://:8083
+rest.advertised.host.name=connect-1         # worker khác phải gọi được địa chỉ này
+plugin.path=/opt/connect/plugins</code></pre>
+<p>Hai worker khác <code>group.id</code> nhưng dùng chung ba topic là lỗi nghiêm trọng: chúng ghi đè cấu hình và offset của nhau. Mỗi cụm Connect một bộ topic riêng.</p>
+<p><span id="sua-hoac-reset-offset-an-toan"></span></p>
+<h2 id="4-source-offset-vi-sao-connect-gui-trung">4. Source offset: vì sao Connect gửi trùng</h2>
+<h3 id="41-offset-uoc-ghi-khi-nao">4.1 Offset được ghi khi nào</h3>
+<p>Mỗi <code>SourceRecord</code> mang hai cặp khóa–giá trị do connector tự định nghĩa:</p>
+<ul>
+<li><strong>source partition</strong>: "đọc từ đâu", ví dụ <code>{"filename": "/data/k24.txt"}</code> hoặc <code>{"server": "pg"}</code>;</li>
+<li><strong>source offset</strong>: "tới vị trí nào", ví dụ <code>{"position": 6893}</code> hoặc <code>{"lsn": 23451672}</code>.</li>
+</ul>
+<p>Worker không ghi offset sau mỗi record. Nó gom offset của những record mà producer đã nhận ACK, rồi cứ mỗi <code>offset.flush.interval.ms</code> (mặc định 60 000 ms) mới ghi một lần vào topic offsets. Key của bản ghi offset gồm <strong>tên connector</strong> và source partition:</p>
+<pre class="highlight"><code class="language-text">key   = ["k24src", {"filename": "/data/k24.txt"}]
+value = {"position": 3893}</code></pre>
+<p>Lab K24: 1000 dòng vào topic gần như ngay lập tức, nhưng <code>GET /connectors/k24src/offsets</code> chỉ thấy offset sau 61,8 giây, đúng nhịp flush. Giá trị 3893 là số byte đã đọc của file (1000 dòng <code>1</code>…<code>1000</code> kèm ký tự xuống dòng).</p>
+<h3 id="42-worker-chet-giua-hai-lan-flush">4.2 Worker chết giữa hai lần flush</h3>
+<p>Giữa hai lần flush, record đã nằm trong Kafka nhưng offset của chúng chưa được ghi. Worker chết ngay lúc đó thì worker thay thế đọc offset cũ và đọc lại nguồn từ đó. Mọi record ghi sau lần flush cuối được gửi lần thứ hai.</p>
+<p>Lab K25 đọc file 10 000 000 dòng (giá trị là số dòng, nên đếm được bản trùng), kill worker 2 giây sau khi task chạy, rồi chạy worker thay thế cùng group:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Đã ghi khi bị kill</th>
+<th>Tổng record cuối cùng (<code>read_committed</code>)</th>
+<th>Bản trùng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mặc định (<code>offset.flush.interval.ms</code> 60 s)</td>
+<td>3 491 845</td>
+<td>13 491 845</td>
+<td>3 491 845</td>
+</tr>
+<tr>
+<td><code>offset.flush.interval.ms=1000</code></td>
+<td>2 733 035</td>
+<td>10 456 183</td>
+<td>456 183</td>
+</tr>
+<tr>
+<td><code>exactly.once.source.support=enabled</code></td>
+<td>2 052 117 (offset cuối, gồm marker transaction)</td>
+<td>10 000 000</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Đọc bảng:</p>
+<ul>
+<li>Mặc định: chưa tới lần flush đầu (60 s) thì worker chết, nên <strong>mọi</strong> record đã ghi (3 491 845) bị gửi lại. Bản trùng bằng đúng số record đã ghi lúc kill.</li>
+<li>Flush mỗi giây: chỉ phần ghi sau lần flush cuối bị gửi lại, 456 183 record, khoảng một phần ba giây ở tốc độ đọc file này. Ít hơn nhiều, nhưng không bằng 0: flush dày hơn chỉ thu nhỏ cửa sổ, không đóng nó.</li>
+<li>Exactly-once: <code>read_committed</code> thấy đúng 10 000 000 record, không bản trùng.</li>
+</ul>
+<p>Lần chạy đầu của lab (r1, file 1 000 000 dòng) bị kill sau khi đọc xong cả file: mặc định trùng đủ 1 000 000, còn flush 1 s và exactly-once đều 0. Kết quả giữ trong <code>t03-eco-2026-12-30-r1</code>, nhưng không đo được trường hợp kill giữa chừng nên không dùng ở bảng trên.</p>
+<h3 id="43-exactly-once-source-kip-618">4.3 Exactly-once source (KIP-618)</h3>
+<p>Từ Kafka 3.3, worker có thể ghi record <strong>và</strong> offset trong cùng một transaction của Kafka. Transaction commit thì cả hai cùng có; worker chết trước khi commit thì cả hai cùng bị hủy, consumer <code>read_committed</code> không thấy bản nào trong số bị hủy. Ba điều kiện:</p>
+<ol>
+<li>Mọi worker đặt <code>exactly.once.source.support=enabled</code>. Với cụm đang chạy phải đi hai vòng rolling restart: lần một đặt <code>preparing</code> trên mọi worker, lần hai mới <code>enabled</code>.</li>
+<li>Connector hỗ trợ (FileStreamSource có, khi đọc từ file thật; nhiều connector bên thứ ba chưa). Đặt <code>exactly.once.support=required</code> để connector từ chối khởi động nếu không hỗ trợ, thay vì lặng lẽ chạy at-least-once.</li>
+<li>Consumer phía sau đọc với <code>isolation.level=read_committed</code>. Consumer <code>read_uncommitted</code> vẫn thấy record của transaction bị hủy (lab K25: 10 001 092 record, tức 1 092 record của transaction dang dở lúc kill).</li>
+</ol>
+<p>Exactly-once chỉ bao phần Kafka. Sink ghi ra Elasticsearch hay database vẫn có thể ghi trùng; muốn đúng phải ghi idempotent (upsert theo khóa).</p>
+<h3 id="44-offset-gan-voi-ten-connector">4.4 Offset gắn với tên connector</h3>
+<p>Vì key của offset chứa tên connector, xóa connector <strong>không</strong> xóa offset của nó. Lab K24: xóa <code>k24src</code> rồi tạo lại đúng tên đó với cùng file, topic vẫn 1000 record (connector đọc tiếp từ offset cũ, không đọc lại). Tạo connector tên mới <code>k24src2</code> cùng file thì topic lên 2000: tên mới, không có offset, đọc lại từ đầu.</p>
+<p>Hệ quả thực tế:</p>
+<ul>
+<li>Muốn đọc lại từ đầu, đổi tên connector <strong>không phải</strong> cách sạch: offset cũ vẫn nằm đó, và tên mới đọc lại toàn bộ nguồn (có thể là snapshot cả database).</li>
+<li>Muốn sửa hoặc xóa offset, dùng REST API của KIP-875 (đọc offset từ Kafka 3.5, sửa/xóa từ 3.6):</li>
+</ul>
+<pre class="highlight"><code class="language-bash">PUT    /connectors/orders-src/stop          # bắt buộc STOPPED, PAUSED chưa đủ
+GET    /connectors/orders-src/offsets       # chụp lại trước khi sửa
+PATCH  /connectors/orders-src/offsets       # sửa một partition; cấu trúc do connector quy định
+DELETE /connectors/orders-src/offsets       # xóa hết: connector sẽ bắt đầu lại như mới
+PUT    /connectors/orders-src/resume</code></pre>
+<p>Kéo offset lùi tạo trùng; đẩy tới làm mất; xóa hết có thể làm Debezium snapshot lại cả bảng. Với CDC, trước khi đặt LSN cũ còn phải chắc database vẫn giữ WAL từ vị trí đó.</p>
+<p><span id="how-elasticsearch-sink-connector"></span></p>
+<h2 id="5-sink-mot-consumer-group-ten-connect-connector">5. Sink: một consumer group tên <code>connect-&lt;connector&gt;</code></h2>
+<p>Sink connector là một consumer group bình thường, tên <code>connect-&lt;tên connector&gt;</code>. Mỗi task là một consumer trong group. Vì thế:</p>
+<ul>
+<li>số task có ích không vượt số partition của topic;</li>
+<li><code>kafka-consumer-groups.sh --describe --group connect-orders-sink</code> cho thấy lag của sink;</li>
+<li>worker commit offset của consumer mỗi <code>offset.flush.interval.ms</code>, sau khi gọi <code>SinkTask.preCommit()</code>/<code>flush()</code> để connector xác nhận đích đã nhận.</li>
+</ul>
+<p>Worker chết sau khi đích đã ghi nhưng trước khi commit thì lần sau ghi lại. Sink an toàn khi việc ghi là idempotent:</p>
+<table>
+<thead>
+<tr>
+<th>Đích</th>
+<th>Cách ghi idempotent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Elasticsearch</td>
+<td>Dùng Kafka key làm document ID (<code>key.ignore=false</code>): ghi lại là cập nhật cùng document</td>
+</tr>
+<tr>
+<td>Database (JDBC sink)</td>
+<td><code>insert.mode=upsert</code> với <code>pk.mode=record_key</code></td>
+</tr>
+<tr>
+<td>Object storage (S3 sink)</td>
+<td>Tên file suy từ topic-partition-offset: ghi lại đè đúng file</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-json">{
+  "name": "orders-es-sink",
+  "config": {
+    "connector.class": "io.confluent.connect.elasticsearch.ElasticsearchSinkConnector",
+    "topics": "db.orders",
+    "tasks.max": "3",
+    "connection.url": "https://elasticsearch:9200",
+    "connection.password": "${file:/opt/secrets/es.properties:password}",
+    "key.ignore": "false",
+    "behavior.on.null.values": "delete"
+  }
+}</code></pre>
+<p><code>behavior.on.null.values=delete</code> biến tombstone (record value <code>null</code>) thành lệnh xóa document, khớp với cách CDC báo xóa (mục 9).</p>
+<p><span id="real-world"></span></p>
+<h2 id="6-loi-va-dead-letter-queue">6. Lỗi và dead letter queue</h2>
+<p>Một record không đọc được (JSON hỏng, sai schema) xảy ra ở converter hoặc SMT, trước khi tới connector. Connect xử lý theo <code>errors.tolerance</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Hành vi</th>
+<th>Lab K26 (10 record, record thứ 5 là <code>not-json{</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>errors.tolerance=none</code> (mặc định)</td>
+<td>Task chuyển FAILED ngay, không tự khởi động lại</td>
+<td>Task FAILED (<code>Tolerance exceeded in error handler</code>, nguyên nhân <code>DataException: Converting byte[] to Kafka Connect data failed</code>); file đích 0 dòng</td>
+</tr>
+<tr>
+<td><code>errors.tolerance=all</code></td>
+<td>Bỏ qua record lỗi, chạy tiếp</td>
+<td>Task RUNNING; file đích 9 dòng, record lỗi biến mất</td>
+</tr>
+<tr>
+<td><code>all</code> + DLQ, RF mặc định</td>
+<td>DLQ topic mặc định RF 3</td>
+<td>Task FAILED: <code>Could not initialize dead letter queue with topic=k26-dlq3</code> (cụm một broker không tạo được topic RF 3)</td>
+</tr>
+<tr>
+<td><code>all</code> + DLQ RF 1 + context headers</td>
+<td>Record lỗi sang DLQ kèm header mô tả lỗi</td>
+<td>Task RUNNING, file 9 dòng; DLQ có 1 record với 10 header <code>__connect.errors.*</code>: topic <code>k26</code>, partition 0, offset 4, stage <code>VALUE_CONVERTER</code>, lớp converter, lớp exception, message, stack trace</td>
+</tr>
+</tbody>
+</table>
+<p>Đọc bảng: dòng b (không DLQ) và dòng d (có DLQ) cho <strong>cùng</strong> kết quả ở file đích, 9 dòng. Khác biệt duy nhất là record lỗi có còn nằm lại ở đâu không; header <code>__connect.errors.offset=4</code> chỉ đúng record cần sửa để phát lại. Ở dòng a, file đích có 0 dòng chứ không phải 4: FileStreamSink ghi qua bộ đệm và chỉ đẩy xuống file khi commit, task chết trước lần commit đầu (suy luận từ cách FileStreamSink flush; lab chỉ đếm dòng). Dòng c cho thấy DLQ cũng là một topic phải tạo được: RF mặc định 3 làm task chết ngay khi khởi động trên cụm nhỏ.</p>
+<pre class="highlight"><code class="language-json">"errors.tolerance": "all",
+"errors.deadletterqueue.topic.name": "dlq.orders-sink",
+"errors.deadletterqueue.topic.replication.factor": "3",
+"errors.deadletterqueue.context.headers.enable": "true",
+"errors.log.enable": "true",
+"errors.retry.timeout": "300000"</code></pre>
+<p>Vài điều phải biết:</p>
+<ul>
+<li>DLQ chỉ có cho <strong>sink</strong>. Source connector gặp lỗi chuyển đổi thì với <code>errors.tolerance=all</code> record bị bỏ, không có nơi chứa.</li>
+<li><code>errors.tolerance=all</code> mà không có DLQ, không bật <code>errors.log.enable</code> thì record lỗi biến mất không để lại dấu vết nào ngoài metric <code>total-records-skipped</code>.</li>
+<li><code>errors.retry.timeout</code> mặc định 0: lỗi tạm thời (mạng tới Schema Registry chập chờn) không được thử lại mà làm task FAILED ngay.</li>
+<li>Task FAILED không tự khởi động lại. Phải gọi <code>POST /connectors/&lt;tên&gt;/restart?includeTasks=true&amp;onlyFailed=true</code> hoặc có hệ thống giám sát làm việc đó.</li>
+<li><code>errors.log.include.messages=true</code> ghi nội dung record vào log, có thể làm lộ dữ liệu cá nhân.</li>
+</ul>
+<p><span id="how-smt-single-message-transforms"></span></p>
+<h2 id="7-converter-va-smt">7. Converter và SMT</h2>
+<p><strong>Converter</strong> (cấu hình ở worker, ghi đè được ở từng connector):</p>
+<table>
+<thead>
+<tr>
+<th>Converter</th>
+<th>Byte trên Kafka</th>
+<th>Khi nào dùng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>StringConverter</code></td>
+<td>Chuỗi UTF-8</td>
+<td>Key là ID đơn giản</td>
+</tr>
+<tr>
+<td><code>JsonConverter</code> + <code>schemas.enable=true</code></td>
+<td>JSON kèm schema trong <strong>mỗi</strong> record</td>
+<td>Hiếm khi: tốn chỗ</td>
+</tr>
+<tr>
+<td><code>JsonConverter</code> + <code>schemas.enable=false</code></td>
+<td>JSON trần</td>
+<td>Dễ đọc, nhưng mất kiểu dữ liệu (xem mục 9 về <code>numeric</code>)</td>
+</tr>
+<tr>
+<td><code>AvroConverter</code> / <code>ProtobufConverter</code></td>
+<td>Byte nhị phân + 5 byte ID schema</td>
+<td>Có hợp đồng dữ liệu, cần <a href="#doc-schema-registry">Schema Registry</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>SMT</strong> (single message transform) biến đổi từng record một, không nhớ gì giữa các record. Source áp SMT trước khi ghi Kafka; sink áp sau khi đọc Kafka.</p>
+<pre class="highlight"><code class="language-json">"transforms": "key,route",
+"transforms.key.type": "org.apache.kafka.connect.transforms.ValueToKey",
+"transforms.key.fields": "order_id",
+"transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
+"transforms.route.regex": "pg\\.public\\.(.*)",
+"transforms.route.replacement": "db.$1",
+"predicates": "isTest",
+"predicates.isTest.type": "org.apache.kafka.connect.transforms.predicates.TopicNameMatches",
+"predicates.isTest.pattern": "test-.*"</code></pre>
+<p>SMT có sẵn trong Kafka: <code>InsertField</code>, <code>ReplaceField</code> (Kafka 4.0 bỏ <code>whitelist</code>/<code>blacklist</code>, dùng <code>include</code>/<code>exclude</code>), <code>MaskField</code>, <code>ValueToKey</code>, <code>ExtractField</code>, <code>Cast</code>, <code>TimestampConverter</code>, <code>RegexRouter</code>, <code>Filter</code> (đi kèm predicate), <code>HeaderFrom</code>, <code>InsertHeader</code>, <code>DropHeaders</code>.</p>
+<p>SMT không thay được Kafka Streams: không join, không đếm, không cửa sổ thời gian. Và <code>Filter</code> xóa record khỏi luồng, nên một predicate viết sai là mất dữ liệu trong im lặng.</p>
+<p><span id="how-jdbc-source-connector"></span></p>
+<h2 id="8-jdbc-polling-va-cdc-hai-cach-oc-database">8. JDBC polling và CDC: hai cách đọc database</h2>
+<p><strong>JDBC source</strong> chạy truy vấn định kỳ, kiểu <code>SELECT * FROM orders WHERE updated_at &gt; ? AND id &gt; ? ORDER BY updated_at, id</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Phát hiện được</th>
+<th>Bỏ sót</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>incrementing</code></td>
+<td>Dòng mới</td>
+<td>Mọi cập nhật, mọi lần xóa</td>
+</tr>
+<tr>
+<td><code>timestamp</code></td>
+<td>Dòng mới và dòng cập nhật</td>
+<td>Các dòng cùng timestamp khi lỗi giữa chừng; transaction commit muộn với timestamp cũ</td>
+</tr>
+<tr>
+<td><code>timestamp+incrementing</code></td>
+<td>Như trên, ổn định hơn</td>
+<td>Lần xóa cứng (dòng biến mất thì không có gì để truy vấn)</td>
+</tr>
+</tbody>
+</table>
+<p><code>timestamp.delay.interval.ms</code> chờ thêm vài giây để transaction có timestamp cũ kịp commit, nhưng không biến polling thành CDC.</p>
+<p><strong>CDC</strong> đọc nhật ký giao dịch: mọi insert, update, delete đã commit, theo đúng thứ tự commit, kể cả xóa cứng. Đổi lại cần quyền replication, cấu hình database (<code>wal_level=logical</code> với Postgres) và phải theo dõi nhật ký mà database giữ lại cho connector (mục 9.4).</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>JDBC polling</th>
+<th>CDC (Debezium)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thay đổi database</td>
+<td>Không</td>
+<td><code>wal_level=logical</code>, replication slot, publication</td>
+</tr>
+<tr>
+<td>Tải lên database</td>
+<td>Mỗi lần poll là một truy vấn</td>
+<td>Đọc WAL, rất nhẹ khi theo kịp</td>
+</tr>
+<tr>
+<td>Xóa cứng</td>
+<td>Không thấy</td>
+<td>Thấy (event <code>d</code> + tombstone)</td>
+</tr>
+<tr>
+<td>Trạng thái trước khi sửa</td>
+<td>Không có</td>
+<td>Có, nếu bật replica identity phù hợp</td>
+</tr>
+<tr>
+<td>Rủi ro vận hành</td>
+<td>Truy vấn chậm, bỏ sót</td>
+<td>WAL phình khi connector dừng</td>
+</tr>
+</tbody>
+</table>
+<p><span id="how-debezium-cdc-change-data-capture"></span></p>
+<h2 id="9-debezium-tren-postgres">9. Debezium trên Postgres</h2>
+<h3 id="91-snapshot-roi-stream">9.1 Snapshot rồi stream</h3>
+<p>Debezium khởi động lần đầu (chưa có offset) với <code>snapshot.mode=initial</code> (mặc định) làm hai pha:</p>
+<ol>
+<li><strong>Snapshot</strong>: mở một transaction có ảnh chụp nhất quán, đọc toàn bộ bảng, phát mỗi dòng một event <code>op: "r"</code>; ghi lại LSN tại thời điểm chụp.</li>
+<li><strong>Streaming</strong>: đọc WAL qua logical replication slot từ đúng LSN đó, phát event <code>c</code> (insert), <code>u</code> (update), <code>d</code> (delete).</li>
+</ol>
+<p>Lab K27 (Postgres 17.12, Debezium 3.8.0.Final, bảng <code>orders</code> 100 dòng): snapshot cho đúng 100 event trong khoảng 2 giây, event đầu tiên có <code>op</code> = <code>r</code> và <code>source.snapshot</code> = <code>first</code>.</p>
+<h3 id="92-event-trong-the-nao">9.2 Event trông thế nào</h3>
+<p>Với <code>JsonConverter</code> không schema, mỗi event có <code>before</code>, <code>after</code>, <code>source</code>, <code>op</code>, <code>ts_ms</code>. Lab K27 sau <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, rồi <code>ALTER TABLE ... REPLICA IDENTITY FULL</code> và một <code>UPDATE</code> nữa:</p>
+<table>
+<thead>
+<tr>
+<th>Thao tác</th>
+<th><code>op</code></th>
+<th><code>before</code></th>
+<th><code>after</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INSERT</code> dòng 101</td>
+<td><code>c</code></td>
+<td><code>null</code></td>
+<td><code>{id: 101, status: "new", amount: "BNI="}</code></td>
+</tr>
+<tr>
+<td><code>UPDATE</code> dòng 1 (replica identity mặc định)</td>
+<td><code>u</code></td>
+<td><code>null</code></td>
+<td><code>{id: 1, status: "paid", amount: "AJY="}</code></td>
+</tr>
+<tr>
+<td><code>DELETE</code> dòng 2</td>
+<td><code>d</code></td>
+<td><code>{id: 2, status: "", amount: "AA=="}</code></td>
+<td><code>null</code></td>
+</tr>
+<tr>
+<td>(ngay sau <code>d</code>)</td>
+<td>tombstone: key <code>{"id":2}</code>, value <code>null</code></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>UPDATE</code> dòng 3 sau <code>REPLICA IDENTITY FULL</code></td>
+<td><code>u</code></td>
+<td><code>{id: 3, status: "new", amount: "AV4="}</code></td>
+<td><code>{id: 3, status: "paid", amount: "AV4="}</code></td>
+</tr>
+</tbody>
+</table>
+<p>Ba điều từ bảng trên:</p>
+<ul>
+<li><strong>Replica identity</strong> quyết định WAL ghi gì về dòng cũ. Mặc định (<code>DEFAULT</code>) Postgres không ghi gì về dòng cũ khi update, nên <code>before</code> của update là <code>null</code>; khi delete chỉ ghi khóa chính. Chú ý event <code>d</code> ở trên: <code>before</code> có <code>status: ""</code> và <code>amount</code> bằng 0, không phải <code>null</code>. Đó <strong>không</strong> phải giá trị thật của dòng bị xóa: Postgres không gửi các cột đó, và Debezium điền giá trị rỗng cho cột <code>NOT NULL</code>. Consumer tin vào <code>before.status</code> sẽ đọc sai. <code>REPLICA IDENTITY FULL</code> ghi cả dòng cũ, đổi lại WAL lớn hơn.</li>
+<li><strong>Tombstone</strong>: sau event <code>d</code>, Debezium phát thêm một record cùng key, value <code>null</code> (<code>tombstones.on.delete=true</code> mặc định). Topic compact nhờ đó xóa được key (<a href="#doc-storage">Storage mục 7</a>).</li>
+<li><strong>Số tiền không còn là số</strong>: cột <code>numeric(10,2)</code> với <code>decimal.handling.mode=precise</code> (mặc định) thành chuỗi như <code>"AJY="</code> (giá trị 1,50) trong JSON không schema: đó là byte của <code>BigDecimal</code> mã hóa base64, consumer không có schema thì không đọc được. Chọn <code>decimal.handling.mode=string</code>, hoặc dùng Avro để giữ kiểu.</li>
+</ul>
+<h3 id="93-cau-hinh">9.3 Cấu hình</h3>
+<pre class="highlight"><code class="language-json">{
+  "name": "orders-cdc",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "pg", "database.port": "5432", "database.dbname": "shop",
+    "database.user": "debezium",
+    "database.password": "${file:/opt/secrets/pg.properties:password}",
+    "topic.prefix": "pg",
+    "table.include.list": "public.orders",
+    "plugin.name": "pgoutput",
+    "slot.name": "orders_cdc",
+    "publication.name": "orders_cdc",
+    "publication.autocreate.mode": "disabled",
+    "snapshot.mode": "initial",
+    "decimal.handling.mode": "string",
+    "heartbeat.interval.ms": "60000",
+    "topic.creation.default.replication.factor": "3",
+    "topic.creation.default.partitions": "6"
+  }
+}</code></pre>
+<p>Topic là <code>&lt;topic.prefix&gt;.&lt;schema&gt;.&lt;bảng&gt;</code>, ví dụ <code>pg.public.orders</code>. Key của event là khóa chính, nên mọi thay đổi của một dòng nằm cùng partition và giữ thứ tự. Không có thứ tự chung giữa các bảng. <code>topic.creation.default.*</code> để Connect tự tạo topic khi broker tắt auto-create (lab K27 dùng cách này).</p>
+<h3 id="94-replication-slot-giu-wal-cho-toi-khi-connector-xac-nhan">9.4 Replication slot giữ WAL cho tới khi connector xác nhận</h3>
+<p>Logical replication slot là "dấu trang" của connector trong WAL. <code>pg_replication_slots</code> cho hai mốc:</p>
+<ul>
+<li><code>confirmed_flush_lsn</code>: vị trí connector đã báo "xử lý xong tới đây".</li>
+<li><code>restart_lsn</code>: vị trí cũ nhất Postgres còn phải giữ để tiếp tục giải mã cho slot. <strong>Mốc này quyết định WAL bị giữ lại bao nhiêu.</strong></li>
+</ul>
+<p>Postgres không xóa đoạn WAL nào sau <code>restart_lsn</code>. Debezium xác nhận LSN sau khi Connect flush offset (mục 4.1). Câu hỏi thực tế là: connector chạy lại và đọc kịp rồi thì đĩa được giải phóng khi nào?</p>
+<p>Lab K27 dừng connector (<code>PUT /stop</code>), chèn 300 000 dòng vào bảng <code>orders</code>, cho chạy lại, theo dõi slot mỗi 10 giây trong 160 giây, rồi chèn <strong>một</strong> dòng:</p>
+<table>
+<thead>
+<tr>
+<th>Thời điểm</th>
+<th>Slot active</th>
+<th>WAL sau <code>restart_lsn</code></th>
+<th>WAL sau <code>confirmed_flush_lsn</code></th>
+<th>Thư mục <code>pg_wal</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trước khi dừng</td>
+<td>có</td>
+<td>0,3 MB</td>
+<td>0,3 MB</td>
+<td>16 MB</td>
+</tr>
+<tr>
+<td>Đang dừng, sau 300 000 dòng</td>
+<td>không</td>
+<td>103,0 MB</td>
+<td>103,0 MB</td>
+<td>117 MB</td>
+</tr>
+<tr>
+<td>Đã đọc kịp (topic đủ 300 105 record), 10 s sau resume</td>
+<td>có</td>
+<td>103,0 MB</td>
+<td>103,0 MB</td>
+<td></td>
+</tr>
+<tr>
+<td>61 s tới 163 s sau resume (đã qua lần flush offset)</td>
+<td>có</td>
+<td>103,6 MB</td>
+<td>103,6 MB, không đổi</td>
+<td></td>
+</tr>
+<tr>
+<td>Chèn 1 dòng ở giây 163; đo ở giây 183</td>
+<td>có</td>
+<td>103,6 MB</td>
+<td><strong>0,6 MB</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>Giây 245, sau lệnh <code>CHECKPOINT</code></td>
+<td>có</td>
+<td>103,6 MB</td>
+<td>0,6 MB</td>
+<td>134 MB</td>
+</tr>
+</tbody>
+</table>
+<p>Hai lượt chạy (<code>r2</code>, <code>r3</code>) cho cùng một chuỗi. Ba điều từ bảng:</p>
+<ol>
+<li>Đọc kịp chưa đủ, flush offset cũng chưa đủ: 100 giây sau khi đã qua lần flush, <code>confirmed_flush_lsn</code> vẫn đứng yên. Nó chỉ nhảy sau khi bảng được theo dõi có <strong>thay đổi mới</strong>, tức là khi Debezium có event mới để gửi kèm xác nhận. Đây là suy luận từ chuỗi đo; lab không đọc mã nguồn Debezium để xác nhận cơ chế.</li>
+<li>Kể cả khi <code>confirmed_flush_lsn</code> đã kịp, <code>restart_lsn</code> vẫn đứng nguyên và 103 MB WAL vẫn bị giữ tới cuối lượt đo (82 giây sau lần chèn, qua một <code>CHECKPOINT</code>). Postgres chỉ dời <code>restart_lsn</code> khi việc giải mã gặp một điểm khởi động an toàn mới; với bảng gần như không có ghi mới thì điều đó có thể rất lâu (giải thích này là suy luận, chưa đo tiếp).</li>
+<li>Vì vậy "connector đã chạy lại và lag bằng 0" <strong>không</strong> có nghĩa là đĩa database được giải phóng. Phải nhìn chính <code>restart_lsn</code>.</li>
+</ol>
+<p>Hệ quả vận hành:</p>
+<ul>
+<li>Connector dừng lâu (sự cố, bảo trì Connect) là WAL tăng không giới hạn tới khi đĩa database đầy và database ngừng nhận ghi. Postgres 13+ có <code>max_slot_wal_keep_size</code> để giới hạn; vượt giới hạn thì slot bị vô hiệu và connector phải snapshot lại.</li>
+<li>Bảng được theo dõi ít ghi (hoặc database ghi nhiều vào bảng khác) thì connector không có event nào để gửi kèm xác nhận, và slot đứng yên như lab K27 cho thấy. <code>heartbeat.interval.ms</code> (mặc định 0, tức tắt) cho connector định kỳ phát heartbeat; kèm <code>heartbeat.action.query</code> (ví dụ cập nhật một bảng nhỏ được theo dõi) để chắc chắn có thay đổi mới trong WAL.</li>
+<li>Theo dõi <code>pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)</code> (không chỉ <code>confirmed_flush_lsn</code>, không chỉ lag của connector) và cảnh báo theo dung lượng đĩa còn lại.</li>
+<li>Đừng xóa slot để "giải phóng đĩa" khi chưa chấp nhận mất thay đổi: slot mới bắt đầu từ hiện tại, đoạn ở giữa mất.</li>
+<li><code>slot.drop.on.stop</code> để mặc định <code>false</code> ở production.</li>
+</ul>
+<h3 id="95-cac-che-o-snapshot">9.5 Các chế độ snapshot</h3>
+<table>
+<thead>
+<tr>
+<th><code>snapshot.mode</code></th>
+<th>Khi nào snapshot</th>
+<th>Dùng khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>initial</code> (mặc định)</td>
+<td>Lần đầu, khi chưa có offset</td>
+<td>Hầu hết trường hợp</td>
+</tr>
+<tr>
+<td><code>initial_only</code></td>
+<td>Lần đầu rồi dừng, không stream</td>
+<td>Nạp một lần</td>
+</tr>
+<tr>
+<td><code>no_data</code></td>
+<td>Không bao giờ chụp dữ liệu, chỉ stream</td>
+<td>WAL còn đủ lịch sử, hoặc chấp nhận bỏ dữ liệu cũ</td>
+</tr>
+<tr>
+<td><code>when_needed</code></td>
+<td>Khi chưa có offset hoặc LSN đã lưu không còn trong WAL</td>
+<td>Tự phục hồi sau khi slot bị mất</td>
+</tr>
+<tr>
+<td><code>always</code></td>
+<td>Mỗi lần khởi động</td>
+<td>Hiếm: tạo lại toàn bộ mỗi lần</td>
+</tr>
+</tbody>
+</table>
+<p>Snapshot bị gián đoạn có thể chạy lại từ đầu, và các event snapshot có thể chồng lên event streaming. Phía sau nên upsert theo khóa chính và dùng <code>source.lsn</code> để bỏ event cũ hơn bản đã có.</p>
+<p>Ví dụ SQL Server (CDC qua bảng change table thay vì WAL) nằm ở <span class="ext" title="Có trong repository: docs/data_pipeline/sqlserver_debezium.md">CDC/Debezium SQL Server</span>; hợp đồng checkpoint của sink Flink ở <span class="ext" title="Có trong repository: docs/data_pipeline/clickhouse_sink.md">ClickHouse sink</span>.</p>
+<p><span id="how-plugin-isolation-discovery-va-upgrade"></span></p>
+<h2 id="10-plugin-cai-co-lap-nang-cap">10. Plugin: cài, cô lập, nâng cấp</h2>
+<p>Connect nạp connector, converter, SMT từ <code>plugin.path</code>. Mỗi plugin nên nằm trong một thư mục con riêng cùng mọi thư viện của nó; Connect tạo một classloader riêng cho mỗi thư mục, nên hai connector dùng hai phiên bản Jackson khác nhau vẫn chạy được. Lab K27 đặt plugin Debezium (tải từ Maven Central, kiểm SHA-1) vào <code>/plugins/debezium-connector-postgres</code>.</p>
+<p><code>plugin.discovery</code> (Kafka 3.6+, KIP-898) quyết định cách tìm plugin. Mặc định 4.4 là <code>hybrid_warn</code>: vừa quét thư mục vừa dùng <code>ServiceLoader</code>, cảnh báo plugin chưa khai báo manifest. <code>service_load</code> khởi động nhanh hơn nhiều khi có nhiều plugin, nhưng chỉ bật sau khi <code>connect-plugin-path.sh list</code> xác nhận mọi plugin hỗ trợ.</p>
+<p>Nâng cấp plugin:</p>
+<ol>
+<li>Ghim phiên bản và checksum; thử với đúng phiên bản Kafka và hệ thống nguồn/đích.</li>
+<li>Cài cùng bộ plugin lên <strong>mọi</strong> worker, rolling restart từng worker.</li>
+<li>Gọi <code>GET /connector-plugins</code> trên <strong>từng</strong> worker: endpoint chỉ trả lời về worker nhận request, qua load balancer thì kết quả lúc có lúc không.</li>
+<li>Chờ connector/task về RUNNING và lag bình thường rồi mới sang worker tiếp.</li>
+</ol>
+<p>Task có thể được giao cho bất kỳ worker nào. Một worker thiếu plugin làm task đó FAILED mỗi khi rebalance giao nó tới đấy.</p>
+<p><span id="how-connect-rest-api-giao-dien-http-ieu-khien-connect"></span></p>
+<h2 id="11-rest-api">11. REST API</h2>
+<pre class="highlight"><code class="language-bash">GET    /connectors?expand=status                      # mọi connector kèm trạng thái
+POST   /connectors                                    # tạo {"name":..., "config":{...}}
+PUT    /connectors/{name}/config                      # tạo hoặc thay TOÀN BỘ cấu hình
+PATCH  /connectors/{name}/config                      # sửa vài khóa (Kafka 3.8+); null = xóa khóa
+GET    /connectors/{name}/status                      # trạng thái + stack trace khi FAILED
+POST   /connectors/{name}/restart?includeTasks=true&amp;onlyFailed=true
+PUT    /connectors/{name}/pause | resume | stop       # pause giữ task; stop giải phóng task (3.5+)
+GET    /connectors/{name}/offsets                     # KIP-875
+DELETE /connectors/{name}                             # xóa connector, KHÔNG xóa offset
+PUT    /connector-plugins/{class}/config/validate     # kiểm cấu hình trước khi tạo</code></pre>
+<p>REST API không có xác thực mặc định, trong khi plugin chạy được mã tùy ý và cấu hình connector chứa mật khẩu. Không mở cổng 8083 ra ngoài mạng tin cậy; dùng TLS và cơ chế xác thực (JAAS/Basic auth extension, gateway).</p>
+<p><code>connector.client.config.override.policy</code> mặc định <code>All</code> ở Kafka 4.4: cấu hình connector được ghi đè mọi thiết lập producer/consumer/admin của worker, kể cả <code>sasl.jaas.config</code>. Ai tạo được connector thì dùng được danh tính khác để vào Kafka. Đặt <code>None</code> hoặc <code>Allowlist</code> (Kafka 4.2+, KIP-1188) ở môi trường dùng chung.</p>
+<p><span id="how-mirrormaker2-nhan-ban-giua-cac-cluster-kafka-cross-cluster-replication"></span></p>
+<h2 id="12-mirrormaker-2-cung-la-connect">12. MirrorMaker 2 cũng là Connect</h2>
+<p>MirrorMaker 2 (MM2) là ba connector chạy trên Connect: <code>MirrorSourceConnector</code> chép dữ liệu, <code>MirrorCheckpointConnector</code> dịch offset của consumer group sang cụm đích, <code>MirrorHeartbeatConnector</code> phát heartbeat để đo độ trễ. MM1 bị gỡ ở Kafka 4.0. Mặc định topic được đổi tên <code>&lt;cụm nguồn&gt;.&lt;topic&gt;</code> để tránh vòng lặp khi chép hai chiều; <code>sync.group.offsets.enabled</code> mặc định <code>false</code>, checkpoint mặc định mỗi 60 s.</p>
+<p>Chi tiết vận hành nhiều cụm (MM2, Cluster Linking, stretch cluster) nằm ở <a href="#doc-cluster-operations">Cluster operations mục 12</a>.</p>
+<p><span id="why-kafka-connect-vs-custom-code"></span></p>
+<h2 id="13-vi-sao-thiet-ke-nhu-vay">13. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Lợi</th>
+<th>Giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trạng thái trong ba topic compact</td>
+<td>Worker vô trạng thái, thay thế được; không cần database riêng</td>
+<td>Ba topic phải có RF và compact đúng; mất chúng là mất cấu hình và vị trí</td>
+</tr>
+<tr>
+<td>Flush offset định kỳ thay vì mỗi record</td>
+<td>Thông lượng cao, ít ghi vào topic offsets</td>
+<td>Worker chết là gửi trùng phần chưa flush (lab K25)</td>
+</tr>
+<tr>
+<td>Offset gắn tên connector</td>
+<td>Đổi cấu hình không mất vị trí</td>
+<td>Xóa rồi tạo lại cùng tên không đọc lại; tên mới đọc lại tất cả (lab K24)</td>
+</tr>
+<tr>
+<td>Exactly-once source qua transaction</td>
+<td>Không trùng với <code>read_committed</code></td>
+<td>Cần connector hỗ trợ, transaction coordinator, consumer <code>read_committed</code></td>
+</tr>
+<tr>
+<td><code>errors.tolerance=none</code> mặc định</td>
+<td>Không mất dữ liệu trong im lặng</td>
+<td>Một record hỏng dừng cả pipeline (lab K26)</td>
+</tr>
+<tr>
+<td>CDC qua replication slot</td>
+<td>Không bỏ sót thay đổi nào đã commit</td>
+<td>Database giữ WAL khi connector dừng (lab K27)</td>
+</tr>
+</tbody>
+</table>
+<p>So với tự viết producer/consumer: Connect cho sẵn phân việc, chịu lỗi, offset, DLQ, REST, metric. Tự viết chỉ đáng khi logic chép không khai báo được, hoặc cần kiểm soát giao dịch đầu–cuối mà connector không có.</p>
+<p><span id="trade-offs"></span></p>
+<h2 id="14-chon-cau-hinh">14. Chọn cấu hình</h2>
+<table>
+<thead>
+<tr>
+<th>Mục tiêu</th>
+<th>Cấu hình</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không trùng ở phía Kafka</td>
+<td><code>exactly.once.source.support=enabled</code>, connector <code>exactly.once.support=required</code>, consumer <code>read_committed</code></td>
+<td>Chỉ với connector hỗ trợ; thêm độ trễ transaction</td>
+</tr>
+<tr>
+<td>Giảm trùng khi không có exactly-once</td>
+<td><code>offset.flush.interval.ms</code> 5–10 s</td>
+<td>Ghi topic offsets nhiều hơn; vẫn có trùng (lab K25)</td>
+</tr>
+<tr>
+<td>Không mất record lỗi</td>
+<td><code>errors.tolerance=all</code> + DLQ RF 3 + context headers + cảnh báo khi DLQ có record</td>
+<td>Phải có quy trình xem và phát lại DLQ</td>
+</tr>
+<tr>
+<td>Dừng khi dữ liệu bẩn</td>
+<td><code>errors.tolerance=none</code> (mặc định) + cảnh báo task FAILED</td>
+<td>Pipeline dừng tới khi có người xử lý</td>
+</tr>
+<tr>
+<td>CDC không làm đầy đĩa database</td>
+<td><code>max_slot_wal_keep_size</code> + cảnh báo slot lag + <code>heartbeat.interval.ms</code></td>
+<td>Vượt giới hạn thì slot vô hiệu, phải snapshot lại</td>
+</tr>
+<tr>
+<td>Sink không ghi trùng ra đích</td>
+<td>Upsert theo khóa / document ID = key</td>
+<td>Đích phải hỗ trợ upsert</td>
+</tr>
+</tbody>
+</table>
+<h2 id="15-bang-chan-oan">15. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân thường gặp</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Worker mới không lên, log báo replication factor</td>
+<td>Topic nội bộ mặc định RF 3 trên cụm ít broker</td>
+<td><code>*.storage.replication.factor</code>, KIP-1209</td>
+</tr>
+<tr>
+<td>Có bản trùng sau khi worker restart</td>
+<td>Chết giữa hai lần flush offset</td>
+<td><code>offset.flush.interval.ms</code>; exactly-once source</td>
+</tr>
+<tr>
+<td>Xóa rồi tạo lại connector mà không đọc lại</td>
+<td>Offset cũ vẫn gắn với tên</td>
+<td><code>GET /connectors/{name}/offsets</code>; <code>DELETE .../offsets</code> khi STOPPED</td>
+</tr>
+<tr>
+<td>Task FAILED, stack trace <code>DataException: Converting byte[]</code></td>
+<td>Record không khớp converter</td>
+<td>Converter của connector; <code>errors.tolerance</code>; DLQ</td>
+</tr>
+<tr>
+<td>Số record ở đích ít hơn nguồn, không có lỗi</td>
+<td><code>errors.tolerance=all</code> không DLQ; <code>Filter</code> SMT</td>
+<td>Metric <code>total-records-skipped</code>; cấu hình transform</td>
+</tr>
+<tr>
+<td>Đĩa Postgres tăng đều</td>
+<td>Slot không tiến: connector dừng, lag, hoặc không có event (thiếu heartbeat)</td>
+<td><code>pg_replication_slots</code>, <code>active</code>, <code>restart_lsn</code></td>
+</tr>
+<tr>
+<td>Cột tiền thành chuỗi lạ như <code>"Ae4="</code></td>
+<td><code>decimal.handling.mode=precise</code> với JSON không schema</td>
+<td>Đổi sang <code>string</code> hoặc dùng Avro</td>
+</tr>
+<tr>
+<td><code>before</code> luôn <code>null</code> ở event update</td>
+<td>Replica identity <code>DEFAULT</code></td>
+<td><code>ALTER TABLE ... REPLICA IDENTITY FULL</code> nếu cần dòng cũ</td>
+</tr>
+<tr>
+<td>Task chỉ lỗi trên một worker</td>
+<td>Thiếu plugin hoặc khác phiên bản plugin</td>
+<td><code>GET /connector-plugins</code> trên từng worker</td>
+</tr>
+</tbody>
+</table>
+<h2 id="16-kiem-tra-hieu-bai-feynman">16. Kiểm tra hiểu bài (Feynman)</h2>
+<ol>
+<li>Giải thích cho người mới vì sao Connect "gửi trùng" khi worker chết, bằng ví dụ đánh dấu trang sách.</li>
+<li>Topic có 3 partition, sink connector đặt <code>tasks.max=10</code>. Có bao nhiêu task làm việc thật?</li>
+<li>Vì sao xóa connector <code>orders-src</code> rồi tạo lại cùng tên thì không đọc lại dữ liệu cũ?</li>
+<li>Lab K26: vì sao trường hợp <code>errors.tolerance=all</code> không DLQ nguy hiểm hơn trường hợp mặc định?</li>
+<li>Một bảng 50 GB được Debezium theo dõi; connector dừng 6 giờ trong giờ cao điểm. Điều gì xảy ra với Postgres, và vì sao chạy lại connector không giải phóng đĩa ngay?</li>
+<li><strong>Dự đoán trước khi xem đáp án:</strong> lab K25 với exactly-once, nếu consumer đếm bằng <code>read_uncommitted</code>, có thấy bản trùng không?</li>
+<li><strong>Phát biểu sai:</strong> "Bật exactly-once source thì Elasticsearch sink phía sau cũng không ghi trùng." Sai ở đâu?</li>
+<li><strong>Đổi một dữ kiện:</strong> lab K27, nếu Debezium theo dõi bảng <code>orders</code> nhưng 300 000 dòng được chèn vào một bảng <strong>khác</strong> (không theo dõi) trong lúc connector vẫn chạy, slot có giữ WAL không?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1, 3, 6, 7 → mục 4; câu 2 → mục 5; câu 4 → mục 6; câu 5, 8 → mục 9.4.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Bạn đọc sách và cứ mỗi 60 phút mới kẹp dấu trang một lần. Ngủ quên giữa hai lần kẹp thì sáng ra mở từ dấu trang cũ và đọc lại những trang đã đọc. Connect ghi offset theo nhịp <code>offset.flush.interval.ms</code>, nên mọi record gửi sau lần flush cuối được gửi lại. <em>(Đo được: lab K25, 3 491 845 bản trùng với mặc định.)</em></li>
+<li>Ba: sink là một consumer group, mỗi partition chỉ một consumer trong group. <em>(Cơ chế.)</em></li>
+<li>Key của offset chứa tên connector; xóa connector không xóa offset, tạo lại cùng tên thì đọc offset cũ. <em>(Đo được: lab K24, vẫn 1000 record sau khi tạo lại.)</em></li>
+<li>Mặc định thì task FAILED, có người phải nhìn vào. <code>all</code> không DLQ thì task vẫn RUNNING, record bị bỏ mà không để lại dấu vết nào ngoài một metric. <em>(Đo được: lab K26.)</em></li>
+<li>Slot giữ toàn bộ WAL sinh ra trong 6 giờ, kể cả của các bảng khác. Chạy lại connector và đọc kịp chưa đủ: <code>confirmed_flush_lsn</code> chỉ tiến khi có thay đổi mới sau lần flush offset, và <code>restart_lsn</code> (mốc quyết định WAL bị giữ) có thể còn đứng yên lâu hơn nữa. <em>(Đo được ở lab K27: đọc kịp sau 10 giây, nhưng 103 MB WAL vẫn bị giữ ở giây thứ 245.)</em></li>
+<li>Có: <code>read_uncommitted</code> đọc cả record của transaction bị hủy lúc worker chết. <em>(Đo được: lab K25, 10 001 092 record với <code>read_uncommitted</code>, tức 1 092 bản thừa, trong khi <code>read_committed</code> thấy đúng 10 000 000.)</em></li>
+<li>Exactly-once source chỉ bảo đảm phía Kafka: record và offset nguồn cùng commit. Sink đọc Kafka rồi ghi Elasticsearch là một hệ khác, vẫn at-least-once; muốn không trùng phải ghi idempotent (document ID = key). <em>(Cơ chế.)</em></li>
+<li>Có: WAL là một dòng chung cho cả database. Connector không nhận event nào (bảng của nó không đổi) nên không có gì để xác nhận, slot đứng yên trong khi WAL tăng. Đây là lý do có <code>heartbeat.interval.ms</code>. <em>(Suy luận từ cơ chế slot; lab chỉ đo trường hợp connector dừng.)</em></li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 1 hoặc 5, chạy lại K25 hoặc K27 và tự đọc các mốc trong <code>result.json</code>.</p>
+<h2 id="17-thu-tren-may">17. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/kafka/labs/run_eco_lab.py --run --only K24,K25,K26,K27 --output artifacts/runs/&lt;run-id&gt;</code></pre>
+<p>Thử đổi thời điểm kill ở K25 (sau 1 giây thay vì 3) để xem số bản trùng thay đổi thế nào, hoặc thêm <code>"heartbeat.interval.ms": "10000"</code> vào connector K27 rồi chèn dữ liệu vào một bảng không được theo dõi.</p>
+<div class="admonition note">
+<p class="admonition-title">Kafka 3.x khác gì</p>
+<ul>
+<li>Exactly-once source (KIP-618) có từ 3.3; trạng thái STOPPED và <code>GET /offsets</code> (KIP-875) từ 3.5, sửa/xóa offset từ 3.6; <code>PATCH /config</code> từ 3.8; <code>plugin.discovery</code> (KIP-898) từ 3.6.</li>
+<li>MirrorMaker 1 bị gỡ ở 4.0; <code>ReplaceField</code> bỏ <code>whitelist</code>/<code>blacklist</code> ở 4.0; <code>SinkTask.onPartitionsRevoked/Assigned(Collection)</code> và <code>SourceTask.commitRecord(SourceRecord)</code> bị gỡ ở 4.0.</li>
+<li>Kafka 4.0 trở đi worker Connect cần Java 17.</li>
+<li><code>internal.topics.automatic.creation.enable</code> và <code>connect-internal-topics.sh</code> (KIP-1209) mới có ở 4.4.</li>
+</ul>
+</div>
+<p><span id="nguon-tham-khao-chinh-thuc"></span></p>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-streams">Kafka Streams</a>: xử lý dữ liệu đã vào Kafka (join, đếm, cửa sổ thời gian).</li>
+<li><a href="#doc-schema-registry">Schema Registry</a>: hợp đồng dữ liệu cho converter Avro/Protobuf.</li>
+<li><a href="#doc-production">Production</a>: giám sát và bảo mật ở production.</li>
+</ul>

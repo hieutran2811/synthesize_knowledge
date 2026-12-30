@@ -1,0 +1,571 @@
+<h1 id="schema-registry-schema-evolution-deep-dive">Schema Registry &amp; Schema Evolution – Deep Dive</h1>
+<p><strong>Thuật ngữ:</strong> <a href="#doc-glossary">glossary</a> · <strong>Đọc trước:</strong> <a href="#doc-producers">Producer</a> (serializer), <a href="#doc-storage">Storage</a> (mục 7 về compaction) · <strong>Học tiếp:</strong> <a href="#doc-ksqldb">ksqlDB</a>, <a href="#doc-connect">Kafka Connect</a>, <a href="#doc-event-driven-architecture">Event-driven architecture</a></p>
+<p><strong>Bài này dành cho ai:</strong> người thiết kế sự kiện trên Kafka mà nhiều đội cùng đọc, và người phải đổi cấu trúc sự kiện mà không làm hỏng consumer đang chạy.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Đọc 5 byte đầu của một record và nói nó dùng schema nào, tra ở đâu.</li>
+<li>Biết một thay đổi schema (thêm trường, xóa trường, đổi kiểu) qua được chế độ tương thích nào, và từ đó quyết định nâng consumer hay producer trước.</li>
+<li>Vận hành registry: ai được đăng ký schema, xóa schema thì record cũ còn đọc được không.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://docs.confluent.io/platform/8.4/schema-registry/fundamentals/index.html" target="_blank" rel="noopener">Schema Registry overview</a>, <a href="https://docs.confluent.io/platform/8.4/schema-registry/fundamentals/serdes-develop/index.html" target="_blank" rel="noopener">Formats, serializers and deserializers</a>, <a href="https://docs.confluent.io/platform/8.4/schema-registry/fundamentals/schema-evolution.html" target="_blank" rel="noopener">Schema evolution and compatibility</a>, <a href="https://docs.confluent.io/platform/8.4/schema-registry/develop/api.html" target="_blank" rel="noopener">Schema Registry API</a>, <a href="https://docs.confluent.io/platform/8.4/schema-registry/schema-deletion-guidelines.html" target="_blank" rel="noopener">Schema deletion guidelines</a>, <a href="https://docs.confluent.io/platform/8.4/schema-registry/installation/config.html" target="_blank" rel="noopener">Schema Registry configuration</a>, <a href="https://avro.apache.org/docs/1.12.0/specification/#schema-resolution" target="_blank" rel="noopener">Avro 1.12 specification: schema resolution</a>, lab K33–K35 (<code>artifacts/runs/t03-eco-2026-12-30-r1</code>).</p>
+<p><span id="what-schema-registry-la-gi"></span></p>
+<h2 id="1-bai-toan-producer-oi-cau-truc-consumer-vo">1. Bài toán: producer đổi cấu trúc, consumer vỡ</h2>
+<p>Kafka không quan tâm record chứa gì: với broker, value chỉ là một dãy byte. Hợp đồng "value là JSON có trường <code>id</code> kiểu số, <code>amount</code> kiểu số thực" chỉ nằm trong đầu các lập trình viên. Một ngày đội producer đổi <code>amount</code> thành chuỗi, hoặc bỏ một trường; consumer của ba đội khác vỡ, và record lỗi đã nằm trong topic, không rút lại được.</p>
+<p><strong>Schema Registry</strong> đặt hợp đồng đó ra giữa:</p>
+<ul>
+<li><strong>Schema</strong> mô tả cấu trúc dữ liệu (tên trường, kiểu, giá trị mặc định), viết bằng Avro, Protobuf hoặc JSON Schema.</li>
+<li>Registry lưu các schema, đánh phiên bản, và <strong>từ chối</strong> phiên bản mới nếu nó phá vỡ quy tắc tương thích đã chọn.</li>
+<li>Serializer của producer gắn vào mỗi record một <strong>ID schema</strong> (4 byte) thay vì gửi kèm cả schema. Deserializer của consumer đọc ID, tra registry, rồi giải mã.</li>
+</ul>
+<p><span id="why-tai-sao-can-schema-registry"></span></p>
+<p>Lợi ích cụ thể:</p>
+<ul>
+<li>Thay đổi phá vỡ bị chặn <strong>trước</strong> khi có record nào được ghi (lab K35: producer bị từ chối khi đăng ký schema không tương thích).</li>
+<li>Record nhỏ hơn: Avro nhị phân không lặp tên trường trong mỗi record như JSON.</li>
+<li>Nhiều ngôn ngữ sinh code từ cùng một schema.</li>
+</ul>
+<p>Giới hạn: registry kiểm <strong>cấu trúc</strong>, không kiểm nghiệp vụ (<code>amount &gt; 0</code>, <code>currency</code> hợp lệ). Và broker không hỏi registry trước khi nhận record: producer dùng serializer khác vẫn ghi được byte tùy ý vào topic.</p>
+<p><span id="components-kien-truc-va-ranh-gioi-implementation"></span></p>
+<h2 id="2-registry-luu-moi-thu-trong-mot-topic-kafka">2. Registry lưu mọi thứ trong một topic Kafka</h2>
+<p>Confluent Schema Registry không có database riêng. Mọi schema, phiên bản, cấu hình tương thích được ghi vào topic <strong><code>_schemas</code></strong> (compact, 1 partition để giữ thứ tự). Mỗi instance registry đọc topic này vào bộ nhớ khi khởi động. Chạy nhiều instance thì một instance là <strong>primary</strong> (bầu qua cơ chế group của Kafka) nhận mọi lệnh ghi; các instance khác chuyển tiếp lệnh ghi tới primary và tự trả lời lệnh đọc.</p>
+<p><code>kafkastore.topic.replication.factor</code> mặc định 3, nhưng registry tự hạ xuống bằng số broker đang sống khi tạo topic. Lab K33 trên cụm một broker: registry khởi động sau 4,7 giây và tạo <code>_schemas</code> với 1 partition, RF 1, <code>cleanup.policy=compact</code>. Trên cụm thật, kiểm <code>_schemas</code> có RF 3 thật sự: nếu lúc tạo chỉ có một broker sống, topic sẽ mãi RF 1.</p>
+<p>Registry khác (Apicurio, AWS Glue Schema Registry) lưu ở chỗ khác và có định dạng byte riêng; phần còn lại của bài nói về Confluent Schema Registry.</p>
+<p><span id="subject-version-va-schema-id"></span></p>
+<h2 id="3-subject-version-schema-id">3. Subject, version, schema ID</h2>
+<ul>
+<li><strong>Subject</strong>: một chuỗi lịch sử schema, và là phạm vi áp quy tắc tương thích. Mặc định tên subject là <code>&lt;topic&gt;-value</code> và <code>&lt;topic&gt;-key</code>.</li>
+<li><strong>Version</strong>: số thứ tự 1, 2, 3… của schema trong <strong>một</strong> subject.</li>
+<li><strong>Schema ID</strong>: số định danh <strong>toàn cục</strong> của một nội dung schema. Cùng nội dung thì cùng ID, dù nằm ở subject nào.</li>
+</ul>
+<p>Lab K33: đăng ký schema <code>Order</code> vào <code>k33-value</code> được ID 1; đăng ký đúng schema đó vào <code>k33b-value</code> vẫn ID 1; một schema khác vào <code>k33c-value</code> được ID 2.</p>
+<pre class="highlight"><code class="language-text">subject k33-value   version 1 ──► ID 1  ◄── version 1   subject k33b-value
+subject k33c-value  version 1 ──► ID 2</code></pre>
+<p>Hệ quả: version cho biết subject đã đổi hợp đồng bao nhiêu lần; ID cho biết record được ghi bằng schema nào. Không suy cái này từ cái kia, và không so ID để biết schema nào mới hơn.</p>
+<p><span id="confluent-wire-format"></span></p>
+<h2 id="4-wire-format-5-byte-au-moi-record">4. Wire format: 5 byte đầu mỗi record</h2>
+<p>Serializer của Confluent ghi record theo bố cục:</p>
+<pre class="highlight"><code class="language-text">byte 0      : magic byte = 0x00 (phiên bản định dạng)
+byte 1..4   : schema ID, 4 byte big-endian
+byte 5..    : dữ liệu Avro nhị phân (Protobuf thêm danh sách message index trước dữ liệu)</code></pre>
+<p>Lab K33 ghi record <code>{"id": 1, "amount": 9.5}</code> bằng <code>kafka-avro-console-producer</code> rồi đọc byte thô:</p>
+<pre class="highlight"><code class="language-text">00 00000001 02 0000000000002340        (14 byte)</code></pre>
+<p>Byte <code>00</code> là magic byte; <code>00000001</code> là ID 1; <code>02</code> là <code>id</code> = 1 theo mã zigzag varint của Avro (1 thành 2); 8 byte cuối là 9,5 dạng double little-endian (<code>0x4023000000000000</code> đảo thứ tự byte). Tổng 14 byte cho hai trường.</p>
+<p>Không có tên trường nào trong record: muốn biết <code>02</code> là <code>id</code> phải có schema. Đó là lý do mất schema (mục 10) nghĩa là mất khả năng đọc record.</p>
+<p><span id="how-serializer-deserializer-va-pipeline"></span></p>
+<h2 id="5-uong-i-khi-produce-va-consume">5. Đường đi khi produce và consume</h2>
+<p><strong>Producer</strong> (<code>KafkaAvroSerializer</code>) với mỗi kiểu schema mới gặp:</p>
+<ol>
+<li>Suy ra schema từ object (hoặc dùng schema được cấu hình).</li>
+<li>Nếu <code>auto.register.schemas=true</code> (<strong>mặc định</strong>): gửi <code>POST /subjects/&lt;subject&gt;/versions</code>. Registry kiểm tương thích với subject; qua thì trả ID (tạo version mới nếu nội dung mới), không qua thì trả HTTP 409 và <code>send</code> thất bại.</li>
+<li>Nếu <code>auto.register.schemas=false</code>: chỉ tra ID của schema đã đăng ký; chưa có thì lỗi. Thêm <code>use.latest.version=true</code> để dùng phiên bản mới nhất của subject thay vì schema suy từ object.</li>
+<li>Ghi ID vào cache; các record sau cùng schema không gọi registry nữa.</li>
+</ol>
+<p><strong>Consumer</strong> (<code>KafkaAvroDeserializer</code>): đọc ID ở byte 1–4, tra <code>GET /schemas/ids/&lt;id&gt;</code> (có cache), giải mã bằng schema đó làm <strong>writer schema</strong>. Nếu <code>specific.avro.reader=true</code> thì chuyển sang class sinh sẵn (reader schema) theo luật giải quyết schema của Avro.</p>
+<p>Lab K35 với <code>auto.register.schemas</code> mặc định: producer dùng schema thêm trường không có giá trị mặc định bị từ chối (<code>SerializationException: Error registering Avro schema</code>, gốc là HTTP 409 không tương thích; lệnh produce thoát mã 1); producer dùng schema thêm trường có giá trị mặc định thì thành công và subject lặng lẽ có thêm version 2 (<code>GET /subjects/k35-value/versions</code> trả <code>[1, 2]</code>). Không ai duyệt version 2 đó.</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p><code>auto.register.schemas=true</code> nghĩa là mọi ứng dụng có quyền ghi vào registry đều có thể đổi hợp đồng của topic, chỉ cần thay đổi đó qua được kiểm tra tương thích. Ở production nên tắt ở producer, đăng ký schema qua pipeline CI có người duyệt, và phân quyền để ứng dụng chỉ được đọc.</p>
+</div>
+<p>Registry chết thì sao: record dùng schema đã có trong cache vẫn ghi/đọc được; schema mới hoặc ứng dụng vừa khởi động (cache rỗng) thì thất bại.</p>
+<p><span id="schema-normalization"></span></p>
+<h3 id="51-normalization">5.1 Normalization</h3>
+<p>Hai schema chỉ khác thứ tự thuộc tính JSON hoặc khoảng trắng vẫn là hai chuỗi khác nhau. <code>normalize.schemas=true</code> (ở client, hoặc <code>normalize=true</code> ở API) chuẩn hóa trước khi tra hoặc đăng ký, để chúng được nhận là một. Normalization không sửa thay đổi phá vỡ, chỉ làm định danh ổn định hơn.</p>
+<p><span id="how-compatibility-modes"></span></p>
+<h2 id="6-tuong-thich-ai-oc-du-lieu-cua-ai">6. Tương thích: ai đọc dữ liệu của ai</h2>
+<p>Avro giải mã bằng hai schema: <strong>writer schema</strong> (schema lúc ghi, lấy từ ID trong record) và <strong>reader schema</strong> (schema mà consumer đang dùng). Hai schema khác nhau vẫn đọc được nếu Avro "giải quyết" được: trường reader có mà writer không có thì lấy giá trị mặc định; trường writer có mà reader không có thì bỏ qua; kiểu số được nâng (<code>int</code>→<code>long</code>→<code>float</code>→<code>double</code>).</p>
+<p>Chế độ tương thích là câu hỏi "ai sẽ đọc dữ liệu của ai":</p>
+<table>
+<thead>
+<tr>
+<th>Chế độ</th>
+<th>Bảo đảm</th>
+<th>Thứ tự nâng cấp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BACKWARD</code> (<strong>mặc định</strong>)</td>
+<td>Consumer dùng schema <strong>mới</strong> đọc được dữ liệu ghi bằng schema <strong>trước đó</strong></td>
+<td>Consumer trước, producer sau</td>
+</tr>
+<tr>
+<td><code>FORWARD</code></td>
+<td>Consumer dùng schema <strong>trước đó</strong> đọc được dữ liệu ghi bằng schema <strong>mới</strong></td>
+<td>Producer trước, consumer sau</td>
+</tr>
+<tr>
+<td><code>FULL</code></td>
+<td>Cả hai</td>
+<td>Thứ tự nào cũng được</td>
+</tr>
+<tr>
+<td><code>*_TRANSITIVE</code></td>
+<td>Như trên nhưng với <strong>mọi</strong> phiên bản cũ, không chỉ phiên bản ngay trước</td>
+<td>Khi còn dữ liệu rất cũ cần đọc lại</td>
+</tr>
+<tr>
+<td><code>NONE</code></td>
+<td>Không kiểm</td>
+<td>Chỉ khi có cơ chế khác</td>
+</tr>
+</tbody>
+</table>
+<p>Lab K34: <code>GET /config</code> trả <code>{"compatibilityLevel": "BACKWARD"}</code>.</p>
+<p><span id="bang-tien-hoa-avro"></span></p>
+<h3 id="61-bang-tien-hoa-avro-o-bang-api-compatibility">6.1 Bảng tiến hóa Avro (đo bằng API <code>/compatibility</code>)</h3>
+<p>Lab K34 lấy v1 = <code>{id: long, amount: double}</code> rồi kiểm từng thay đổi với ba chế độ:</p>
+<table>
+<thead>
+<tr>
+<th>Thay đổi so với v1</th>
+<th style="text-align: center;"><code>BACKWARD</code></th>
+<th style="text-align: center;"><code>FORWARD</code></th>
+<th style="text-align: center;"><code>FULL</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thêm trường có mặc định</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">✅</td>
+</tr>
+<tr>
+<td>Thêm trường không mặc định</td>
+<td style="text-align: center;">❌</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">❌</td>
+</tr>
+<tr>
+<td>Xóa trường không mặc định</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">❌</td>
+<td style="text-align: center;">❌</td>
+</tr>
+<tr>
+<td>Đổi tên trường</td>
+<td style="text-align: center;">❌</td>
+<td style="text-align: center;">❌</td>
+<td style="text-align: center;">❌</td>
+</tr>
+<tr>
+<td>Đổi kiểu <code>long</code> → <code>double</code></td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">❌</td>
+<td style="text-align: center;">❌</td>
+</tr>
+<tr>
+<td>Đổi kiểu <code>double</code> → <code>long</code></td>
+<td style="text-align: center;">❌</td>
+<td style="text-align: center;">✅</td>
+<td style="text-align: center;">❌</td>
+</tr>
+</tbody>
+</table>
+<p>Khi từ chối, registry nói lý do: <code>READER_FIELD_MISSING_DEFAULT_VALUE</code> ("The field 'currency' … in the new schema has no default value and is missing in the old schema") cho thêm trường không mặc định và đổi tên, <code>TYPE_MISMATCH</code> ("reader type: LONG not compatible with writer type: DOUBLE") cho <code>double</code> → <code>long</code>.</p>
+<p>Đọc bảng bằng luật giải quyết schema: thêm trường không có giá trị mặc định thì consumer mới (reader có trường đó) đọc dữ liệu cũ (writer không có) không biết điền gì: phá <code>BACKWARD</code>. Xóa trường không có giá trị mặc định thì consumer cũ (reader cần trường) đọc dữ liệu mới (writer không có): phá <code>FORWARD</code>. Đổi tên là xóa một trường và thêm một trường cùng lúc, trừ khi khai <code>aliases</code>.</p>
+<p>Quy tắc thực tế: <strong>mọi trường thêm vào và mọi trường có thể bị xóa đều phải có giá trị mặc định</strong>. Khi đó thay đổi qua được <code>FULL</code>.</p>
+<h3 id="62-vi-sao-can-_transitive">6.2 Vì sao cần <code>_TRANSITIVE</code></h3>
+<p>Chế độ không transitive chỉ so với phiên bản <strong>mới nhất</strong>. Một chuỗi thay đổi từng bước đều hợp lệ vẫn có thể phá vỡ với phiên bản cũ hơn. Lab K34:</p>
+<ul>
+<li>v1: <code>{id}</code></li>
+<li>v2: <code>{id, b: string = "x"}</code> (thêm trường có mặc định)</li>
+<li>v3: <code>{id, b: string}</code> (bỏ giá trị mặc định của <code>b</code>)</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>v1</th>
+<th>v2</th>
+<th>v3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Subject <code>BACKWARD</code></td>
+<td>✅ ID 2</td>
+<td>✅ ID 3</td>
+<td>✅ ID 4</td>
+</tr>
+<tr>
+<td>Subject <code>BACKWARD_TRANSITIVE</code></td>
+<td>✅ ID 2</td>
+<td>✅ ID 3</td>
+<td>❌ HTTP 409, <code>READER_FIELD_MISSING_DEFAULT_VALUE</code> so với version 1</td>
+</tr>
+</tbody>
+</table>
+<p>v3 đọc được dữ liệu v2 (có <code>b</code>) nên qua <code>BACKWARD</code>. Nhưng v3 đọc dữ liệu v1 (không có <code>b</code>, và v3 không còn mặc định) thì không được. Nếu topic còn record v1 (retention dài, compact, hoặc phải đọc lại từ đầu), consumer v3 sẽ vỡ. Topic giữ dữ liệu lâu thì dùng <code>BACKWARD_TRANSITIVE</code>.</p>
+<p>Với Protobuf: không bao giờ dùng lại số thứ tự trường đã xóa, khai <code>reserved</code>; Confluent khuyến nghị <code>BACKWARD_TRANSITIVE</code> cho Protobuf vì thêm kiểu message mới không qua được <code>FORWARD</code>. Với JSON Schema: kết quả phụ thuộc mô hình mở/đóng (<code>additionalProperties</code>).</p>
+<pre class="highlight"><code class="language-bash"># kiểm trước khi đăng ký, trong CI
+curl -X POST "http://sr:8081/compatibility/subjects/orders-value/versions/latest?verbose=true" \
+  -H "Content-Type: application/vnd.schemaregistry.v1+json" -d @candidate.json
+# đặt chế độ cho một subject
+curl -X PUT http://sr:8081/config/orders-value -H "Content-Type: application/vnd.schemaregistry.v1+json" \
+  -d '{"compatibility":"BACKWARD_TRANSITIVE"}'</code></pre>
+<p><span id="how-subject-naming-strategies"></span></p>
+<h2 id="7-subject-naming-strategy">7. Subject naming strategy</h2>
+<p>Strategy quyết định schema nào nằm chung một subject, tức "thi chung" một bộ luật tương thích:</p>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>Subject</th>
+<th>Khi nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TopicNameStrategy</code> (mặc định)</td>
+<td><code>&lt;topic&gt;-value</code></td>
+<td>Một topic chứa một loại sự kiện</td>
+</tr>
+<tr>
+<td><code>RecordNameStrategy</code></td>
+<td><code>&lt;tên đầy đủ của record&gt;</code></td>
+<td>Một loại sự kiện đi qua nhiều topic, muốn một lịch sử chung</td>
+</tr>
+<tr>
+<td><code>TopicRecordNameStrategy</code></td>
+<td><code>&lt;topic&gt;-&lt;tên record&gt;</code></td>
+<td>Một topic chứa nhiều loại sự kiện, mỗi loại tiến hóa riêng</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-properties">value.subject.name.strategy=io.confluent.kafka.serializers.subject.TopicRecordNameStrategy</code></pre>
+<p>Đổi strategy giữa chừng tạo subject mới, bỏ qua lịch sử kiểm tra của subject cũ: coi đó là một lần chuyển đổi có kế hoạch. Nhiều loại sự kiện trong một topic còn có cách khác là một schema union dùng schema reference.</p>
+<p><span id="how-schema-references"></span></p>
+<h2 id="8-schema-reference">8. Schema reference</h2>
+<p>Schema <code>Order</code> có thể tham chiếu <code>Address</code> đã đăng ký ở subject khác thay vì chép lại định nghĩa:</p>
+<pre class="highlight"><code class="language-json">{
+  "schemaType": "AVRO",
+  "references": [{"name": "lab.Address", "subject": "address-value", "version": 2}],
+  "schema": "{\"type\":\"record\",\"name\":\"Order\",\"fields\":[{\"name\":\"ship_to\",\"type\":\"lab.Address\"}]}"
+}</code></pre>
+<p>Reference ghim đúng một version. Pipeline phải đăng ký schema con trước schema cha, và kiểm <code>GET /subjects/address-value/versions/2/referencedby</code> trước khi xóa schema con.</p>
+<p><span id="compare-avro-protobuf-va-json-schema"></span></p>
+<h2 id="9-avro-protobuf-json-schema">9. Avro, Protobuf, JSON Schema</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Avro</th>
+<th>Protobuf</th>
+<th>JSON Schema</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dữ liệu trên Kafka</td>
+<td>Nhị phân, không tên trường</td>
+<td>Nhị phân, đánh số trường</td>
+<td>JSON văn bản</td>
+</tr>
+<tr>
+<td>Đọc cần schema?</td>
+<td>Bắt buộc (không có số thứ tự trường)</td>
+<td>Đọc thô được theo số trường</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Tiến hóa an toàn</td>
+<td>Giá trị mặc định, aliases, nâng kiểu số</td>
+<td>Số trường cố định, <code>reserved</code></td>
+<td>Phụ thuộc <code>additionalProperties</code></td>
+</tr>
+<tr>
+<td>Sinh code</td>
+<td>Có</td>
+<td>Có, đa ngôn ngữ tốt nhất</td>
+<td>Tùy công cụ</td>
+</tr>
+<tr>
+<td>Hợp khi</td>
+<td>Hệ dữ liệu trên Kafka, Connect, ksqlDB</td>
+<td>Đã dùng gRPC/Protobuf</td>
+<td>API vốn là JSON, cần đọc bằng mắt</td>
+</tr>
+</tbody>
+</table>
+<p>Kích thước thực tế phụ thuộc dữ liệu và nén theo batch của producer; đo với dữ liệu thật trước khi chọn vì "nhỏ nhất".</p>
+<p><span id="lifecycle-soft-delete-hard-delete-va-luu-tru-lau-dai"></span></p>
+<h2 id="10-xoa-schema-soft-delete-va-hard-delete">10. Xóa schema: soft delete và hard delete</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Soft delete</th>
+<th>Hard delete (<code>?permanent=true</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Điều kiện</td>
+<td></td>
+<td>Phải soft delete trước</td>
+</tr>
+<tr>
+<td>Subject/version còn liệt kê</td>
+<td>Không</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Tra theo ID còn được</td>
+<td>Có</td>
+<td>Không (nếu không subject nào khác dùng cùng nội dung)</td>
+</tr>
+<tr>
+<td>Đăng ký lại cùng nội dung</td>
+<td>Trả lại ID cũ, thành version mới</td>
+<td>ID mới, trừ khi subject khác vẫn giữ cùng nội dung (muốn giữ ID cũ phải đăng ký ở chế độ IMPORT với ID chỉ định)</td>
+</tr>
+</tbody>
+</table>
+<p>Lab K35 (subject <code>k35-value</code>, 2 version, topic có 2 record):</p>
+<table>
+<thead>
+<tr>
+<th>Bước</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hard delete khi chưa soft delete</td>
+<td>HTTP 404, mã 40405: <code>Subject 'k35-value' was not deleted first before being permanently deleted</code></td>
+</tr>
+<tr>
+<td>Soft delete</td>
+<td>HTTP 200, trả <code>[1, 2]</code></td>
+</tr>
+<tr>
+<td>Sau soft delete: liệt kê version</td>
+<td>HTTP 404, mã 40401 (subject không tồn tại)</td>
+</tr>
+<tr>
+<td>Sau soft delete: <code>GET /schemas/ids/5</code> (ID của v1)</td>
+<td>HTTP 200: vẫn tra được</td>
+</tr>
+<tr>
+<td>Sau soft delete: consumer đọc 2 record cũ</td>
+<td>Đọc được cả 2</td>
+</tr>
+<tr>
+<td>Đăng ký lại v1 sau soft delete</td>
+<td>ID 5 (đúng ID cũ), thành version 3</td>
+</tr>
+<tr>
+<td>Hard delete</td>
+<td>HTTP 200, trả <code>[1, 2, 3]</code></td>
+</tr>
+<tr>
+<td>Sau hard delete: <code>GET /schemas/ids/5</code></td>
+<td>HTTP 404, mã 40403 <code>Schema 5 not found</code></td>
+</tr>
+<tr>
+<td>Sau hard delete: consumer đọc 2 record cũ</td>
+<td>Dừng ngay ở record đầu: <code>SerializationException: Error retrieving Avro value schema for id … id=5</code></td>
+</tr>
+</tbody>
+</table>
+<p>Record trong Kafka vẫn còn nguyên sau hard delete, nhưng không còn ai giải mã được. Vì thế:</p>
+<ul>
+<li>Chỉ hard delete khi chắc không còn record nào (kể cả DLQ, bản sao ở cụm khác, file backup) dùng ID đó.</li>
+<li>Xóa schema <strong>không</strong> xóa dữ liệu cá nhân trong record. Yêu cầu xóa dữ liệu phải xử lý ở dữ liệu (tombstone + compaction, retention, mã hóa rồi hủy khóa).</li>
+<li>Xóa một version có thể làm version cũ hơn thành "mới nhất", đổi mốc so sánh của chế độ không transitive.</li>
+</ul>
+<p>Một chi tiết từ việc ID toàn cục theo nội dung: hard delete một subject không xóa nội dung schema nếu subject khác vẫn dùng nó (lab K35 cố ý dùng schema riêng để tránh trường hợp này).</p>
+<p><span id="operations-ha-dr-va-security"></span></p>
+<h2 id="11-van-hanh">11. Vận hành</h2>
+<p><span id="high-availability-va-disaster-recovery"></span></p>
+<p><strong>Sẵn sàng và khôi phục:</strong></p>
+<ul>
+<li>Nhiều instance sau load balancer, cùng <code>schema.registry.group.id</code>, cùng cụm Kafka. Chỉ primary nhận lệnh ghi; primary chết thì instance khác được bầu.</li>
+<li><code>_schemas</code> phải có RF 3 thật (mục 2) và <strong>không bao giờ</strong> đặt <code>cleanup.policy=delete</code>: mất topic này là mất mọi schema.</li>
+<li>Chép dữ liệu sang cụm khác (MM2) thì ID trong record phải còn ý nghĩa ở cụm đích: hoặc dùng chung một registry, hoặc chép registry giữ nguyên ID (Schema Linking, chế độ IMPORT). Hai registry độc lập cấp ID khác nhau cho cùng schema.</li>
+<li>Theo dõi: tỉ lệ lỗi và độ trễ API, số lần bị từ chối vì không tương thích, độ trễ đọc <code>_schemas</code>.</li>
+</ul>
+<p><span id="security"></span></p>
+<p><strong>Bảo mật:</strong></p>
+<ul>
+<li>TLS cho client tới registry; xác thực (Basic, mTLS, OAuth) và phân quyền: CI được đăng ký, ứng dụng chỉ được đọc, rất ít người được xóa hoặc đổi chế độ tương thích.</li>
+<li>ACL Kafka cho tài khoản registry trên <code>_schemas</code>.</li>
+<li>Schema tiết lộ cấu trúc nghiệp vụ (tên trường, kiểu); coi metadata registry là tài sản cần bảo vệ.</li>
+</ul>
+<h2 id="12-vi-sao-thiet-ke-nhu-vay">12. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Lợi</th>
+<th>Giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ID 4 byte trong record thay vì cả schema</td>
+<td>Record nhỏ; đổi schema không đổi định dạng byte</td>
+<td>Đọc record phải tra được registry; mất schema là mất dữ liệu (lab K35)</td>
+</tr>
+<tr>
+<td>ID toàn cục theo nội dung</td>
+<td>Cùng schema dùng chung ID qua mọi subject (lab K33)</td>
+<td>Hard delete không xóa nội dung đang được subject khác dùng</td>
+</tr>
+<tr>
+<td>Lưu trong topic compact <code>_schemas</code></td>
+<td>Không cần database riêng; khôi phục bằng đọc lại topic</td>
+<td>Độ bền bằng RF của topic; RF tự hạ khi ít broker (lab K33)</td>
+</tr>
+<tr>
+<td>Kiểm tương thích lúc đăng ký</td>
+<td>Chặn thay đổi phá vỡ trước khi có record</td>
+<td>Mặc định chỉ so với phiên bản mới nhất (lab K34)</td>
+</tr>
+<tr>
+<td><code>auto.register.schemas=true</code> mặc định</td>
+<td>Dễ bắt đầu</td>
+<td>Ứng dụng tự đổi hợp đồng không qua duyệt (lab K35)</td>
+</tr>
+</tbody>
+</table>
+<p><span id="trade-offs"></span></p>
+<h2 id="13-chon-cau-hinh">13. Chọn cấu hình</h2>
+<table>
+<thead>
+<tr>
+<th>Mục tiêu</th>
+<th>Cấu hình</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đổi schema không làm vỡ consumer đọc lại dữ liệu cũ</td>
+<td><code>BACKWARD_TRANSITIVE</code>, mọi trường có giá trị mặc định</td>
+<td>Không bao giờ bỏ được mặc định của trường cũ</td>
+</tr>
+<tr>
+<td>Nâng producer và consumer theo thứ tự tùy ý</td>
+<td><code>FULL_TRANSITIVE</code></td>
+<td>Chỉ thêm/xóa trường có mặc định</td>
+</tr>
+<tr>
+<td>Hợp đồng có người duyệt</td>
+<td>Producer <code>auto.register.schemas=false</code>, CI đăng ký, ứng dụng chỉ đọc</td>
+<td>Thêm bước trong pipeline</td>
+</tr>
+<tr>
+<td>Luôn dùng schema mới nhất đã duyệt</td>
+<td><code>use.latest.version=true</code> + <code>latest.compatibility.strict=true</code></td>
+<td>Đổi version là đổi hành vi producer ngay lập tức</td>
+</tr>
+<tr>
+<td>Nhiều loại sự kiện một topic</td>
+<td><code>TopicRecordNameStrategy</code> hoặc union với reference</td>
+<td>Consumer phải xử lý nhiều kiểu</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world-checklist-trien-khai"></span></p>
+<h2 id="14-bang-chan-oan">14. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân thường gặp</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Producer lỗi 409 khi gửi</td>
+<td>Schema mới không tương thích với subject</td>
+<td><code>POST /compatibility/...?verbose=true</code></td>
+</tr>
+<tr>
+<td>Consumer lỗi "Schema not found" / 40403</td>
+<td>ID đã bị hard delete, hoặc record từ cụm khác dùng registry khác</td>
+<td><code>GET /schemas/ids/&lt;id&gt;</code>; nguồn của record</td>
+</tr>
+<tr>
+<td>Consumer lỗi "Unknown magic byte"</td>
+<td>Record không ghi bằng serializer của Confluent</td>
+<td>5 byte đầu của record</td>
+</tr>
+<tr>
+<td>Subject có version không ai biết</td>
+<td><code>auto.register.schemas=true</code> ở một producer</td>
+<td><code>GET /subjects/&lt;s&gt;/versions</code>, ai có quyền ghi</td>
+</tr>
+<tr>
+<td>Consumer cũ vỡ sau khi producer nâng cấp</td>
+<td>Chế độ <code>BACKWARD</code> nhưng nâng producer trước</td>
+<td>Thứ tự nâng cấp theo chế độ</td>
+</tr>
+<tr>
+<td>Đọc lại từ đầu thì vỡ, đọc mới thì không</td>
+<td>Chuỗi thay đổi chỉ qua chế độ không transitive</td>
+<td>Đổi sang <code>*_TRANSITIVE</code>, kiểm lại với mọi version</td>
+</tr>
+<tr>
+<td>Ứng dụng mới khởi động lỗi khi registry bảo trì</td>
+<td>Cache rỗng</td>
+<td>Sẵn sàng của registry</td>
+</tr>
+</tbody>
+</table>
+<p>Trình tự thêm trường <code>currency</code> vào <code>orders-value</code> an toàn:</p>
+<ol>
+<li>Viết v2 với <code>currency</code> có giá trị mặc định; CI gọi API kiểm tương thích.</li>
+<li>CI đăng ký v2 (producer không tự đăng ký).</li>
+<li>Nâng consumer trước (chế độ <code>BACKWARD</code>): consumer mới đọc record v1 với <code>currency</code> = mặc định.</li>
+<li>Nâng producer.</li>
+<li>Theo dõi lỗi giải mã và lag; quay lui ứng dụng không cần xóa schema.</li>
+</ol>
+<h2 id="15-kiem-tra-hieu-bai-feynman">15. Kiểm tra hiểu bài (Feynman)</h2>
+<ol>
+<li>Giải thích cho người mới vì sao một record Avro không thể đọc được nếu mất schema.</li>
+<li>Lab K33: vì sao hai subject khác nhau lại trả cùng ID?</li>
+<li>Chế độ <code>BACKWARD</code>, thêm trường không có giá trị mặc định. Registry nói gì, và vì sao?</li>
+<li>Chế độ <code>FORWARD</code>. Nâng producer hay consumer trước?</li>
+<li>Vì sao lab K34 cho v3 qua <code>BACKWARD</code> nhưng không qua <code>BACKWARD_TRANSITIVE</code>?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> producer đặt <code>auto.register.schemas=false</code> và <code>use.latest.version=false</code>, gửi record với schema chưa đăng ký. Chuyện gì xảy ra?</li>
+<li><strong>Phát biểu sai:</strong> "Hard delete schema là cách xóa dữ liệu cá nhân khỏi Kafka." Sai ở đâu?</li>
+<li><strong>Đổi một dữ kiện:</strong> lab K35, nếu schema của <code>k35</code> trùng nội dung với schema đã đăng ký ở <code>k33-value</code>, sau hard delete <code>k35-value</code> thì consumer có còn đọc được record cũ không?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → mục 4; câu 2 → mục 3; câu 3, 4, 5 → mục 6; câu 6 → mục 5; câu 7, 8 → mục 10.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Avro nhị phân không ghi tên trường hay kiểu: chỉ là các giá trị nối nhau. Phải có schema mới biết byte nào là trường nào, dài bao nhiêu. <em>(Đo được: lab K33, record chỉ 14 byte cho hai trường.)</em></li>
+<li>ID là của <strong>nội dung</strong> schema, toàn cục; version mới là của subject. Cùng nội dung thì cùng ID. <em>(Đo được: lab K33.)</em></li>
+<li>Không tương thích: consumer dùng schema mới đọc dữ liệu cũ không có trường đó và không có giá trị mặc định để điền. <em>(Đo được: lab K34.)</em></li>
+<li>Producer trước: <code>FORWARD</code> bảo đảm consumer cũ đọc được dữ liệu mới. <em>(Cơ chế.)</em></li>
+<li>Không transitive chỉ so với v2 (có <code>b</code>), nên v3 đọc được. Transitive so cả với v1 (không có <code>b</code>), v3 không có mặc định để điền. <em>(Đo được: lab K34.)</em></li>
+<li>Serializer tra ID của schema đó, không thấy và không được đăng ký, nên <code>send</code> thất bại với lỗi từ registry. <em>(Suy luận từ tài liệu serializer; lab chỉ đo <code>auto.register.schemas</code> mặc định.)</em></li>
+<li>Hard delete xóa schema, không xóa record. Record vẫn nằm trong topic, chỉ là không còn giải mã được bằng registry đó; ai có schema (bản sao, cache, code sinh sẵn) vẫn đọc được. <em>(Đo được: lab K35, record vẫn còn trong topic.)</em></li>
+<li>Có: ID là của nội dung, <code>k33-value</code> vẫn dùng nội dung đó nên <code>GET /schemas/ids/&lt;id&gt;</code> vẫn trả về. <em>(Suy luận từ cơ chế ID theo nội dung; lab K35 cố ý tránh trường hợp này.)</em></li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 3 hoặc 5, chạy lại K34 và đọc <code>matrix</code> trong <code>result.json</code>.</p>
+<h2 id="16-thu-tren-may">16. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/kafka/labs/run_eco_lab.py --run --only K33,K34,K35 --output artifacts/runs/&lt;run-id&gt;</code></pre>
+<p>Thử thêm một ứng viên vào <code>candidates</code> của K34, ví dụ đổi <code>amount</code> từ <code>double</code> sang <code>["null","double"]</code>, để xem union với <code>null</code> qua chế độ nào.</p>
+<div class="admonition note">
+<p class="admonition-title">Registry khác khác gì</p>
+<ul>
+<li>Định dạng 5 byte (magic <code>0x00</code> + ID 4 byte) là của serializer Confluent, không phải chuẩn chung. Apicurio Registry và AWS Glue Schema Registry có serializer và định dạng byte riêng; Apicurio có thêm lớp API tương thích Confluent.</li>
+<li>Mặc định <code>BACKWARD</code> là của Confluent Schema Registry; registry khác có thể mặc định khác.</li>
+</ul>
+</div>
+<p><span id="nguon-chinh-thuc"></span></p>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-ksqldb">ksqlDB</a>: dùng schema trong registry để suy ra cột.</li>
+<li><a href="#doc-connect">Kafka Connect</a>: converter Avro/Protobuf dùng registry.</li>
+<li><a href="#doc-event-driven-architecture">Event-driven architecture</a>: thiết kế sự kiện và hợp đồng giữa các đội.</li>
+<li><span class="ext" title="Có trong repository: docs/java/core/messaging.md">Java messaging</span>: cấu hình serializer trong Spring.</li>
+</ul>

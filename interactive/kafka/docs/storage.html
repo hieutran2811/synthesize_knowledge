@@ -1,0 +1,469 @@
+<h1 id="kafka-storage-log-retention-compaction-deep-dive">Kafka Storage – Log, Retention &amp; Compaction – Deep Dive</h1>
+<p><strong>Thuật ngữ:</strong> <a href="#doc-glossary">glossary</a> · <strong>Đọc trước:</strong> <a href="#doc-architecture">Architecture</a>, <a href="#doc-consumers">Consumer</a> (mục 1 về offset) · <strong>Học tiếp:</strong> <a href="#doc-replication">Replication</a>, <a href="#doc-cluster-operations">Cluster operations</a></p>
+<p><strong>Bài này dành cho ai:</strong> người cần biết dữ liệu Kafka thật sự nằm ở đâu trên đĩa, vì sao nó còn hoặc đã mất, và người phải trả lời câu "đặt retention bao nhiêu, đĩa cần bao nhiêu".</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Mở thư mục của một partition và giải thích từng file: segment, index, time index, snapshot, checkpoint.</li>
+<li>Dự đoán chính xác khi nào retention xóa dữ liệu và khi nào compaction dọn một key, kể cả các trường hợp ngược trực giác.</li>
+<li>Chọn <code>segment.bytes</code>, <code>retention.*</code>, cấu hình compaction và tính dung lượng đĩa cho một topic thật.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://kafka.apache.org/44/design/design/" target="_blank" rel="noopener">design 4.4</a>, <a href="https://kafka.apache.org/44/implementation/log/" target="_blank" rel="noopener">log implementation 4.4</a>, <a href="https://kafka.apache.org/44/configuration/topic-configs/" target="_blank" rel="noopener">topic configs 4.4</a>, <a href="https://kafka.apache.org/44/configuration/broker-configs/" target="_blank" rel="noopener">broker configs 4.4</a>, <a href="https://kafka.apache.org/44/operations/tiered-storage/" target="_blank" rel="noopener">tiered storage 4.4</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/storage/src/main/java/org/apache/kafka/storage/internals/log/UnifiedLog.java" target="_blank" rel="noopener"><code>UnifiedLog.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/storage/src/main/java/org/apache/kafka/storage/internals/log/CleanerConfig.java" target="_blank" rel="noopener"><code>CleanerConfig.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/storage/src/main/java/org/apache/kafka/storage/internals/log/SkimpyOffsetMap.java" target="_blank" rel="noopener"><code>SkimpyOffsetMap.java</code> @4.4.0</a>, lab K13–K15 (<code>artifacts/runs/t03-cluster-2026-12-30-r1</code>; K15 chạy lại ở <code>-r2</code> với kiểm tra đã sửa, cùng kết quả).</p>
+<p><span id="what-kafka-storage-model"></span></p>
+<h2 id="1-bai-toan-mot-quyen-so-chi-viet-them-dai-vo-tan">1. Bài toán: một quyển sổ chỉ viết thêm, dài vô tận</h2>
+<p>Mỗi partition là một <strong>log</strong>: dãy record đánh số liên tục (offset), chỉ ghi nối vào cuối, không sửa giữa chừng. Ba việc phải làm nhanh trên dãy đó:</p>
+<ol>
+<li><strong>Ghi</strong> vào cuối, hàng trăm MB/s.</li>
+<li><strong>Đọc từ một offset bất kỳ</strong>: consumer mới đọc từ đầu, consumer bình thường đọc gần cuối.</li>
+<li><strong>Bỏ dữ liệu cũ</strong> khi hết hạn, mà không phải viết lại phần còn lại.</li>
+</ol>
+<p>Nếu cả partition là một file khổng lồ, việc thứ ba là không thể: không hệ điều hành nào cắt được đầu một file mà không chép lại phần sau. Kafka giải bằng cách cắt log thành nhiều file nối tiếp gọi là <strong>segment</strong>. Bỏ dữ liệu cũ = xóa nguyên file segment cũ nhất. Ghi luôn vào segment cuối, gọi là <strong>active segment</strong>. Đọc từ offset X = tìm segment chứa X rồi tìm vị trí trong segment đó nhờ một <strong>index thưa</strong>.</p>
+<p>Toàn bộ bài này chỉ là ba ý đó, cộng với các cái giá đi kèm.</p>
+<p><span id="components-log-segments"></span></p>
+<h2 id="2-nhin-vao-thu-muc-cua-mot-partition">2. Nhìn vào thư mục của một partition</h2>
+<p>Lab K13 tạo topic <code>k13</code> (1 partition, <code>segment.bytes</code> = 1 MB) và ghi 5.000 record mỗi record 1.000 byte. Thư mục <code>k13-0</code> trên broker:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Kích thước</th>
+<th>Là gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>00000000000000000000.log</code></td>
+<td>1.042.154 B</td>
+<td>Segment đầu: record offset 0–1.023, đúng định dạng batch producer gửi</td>
+</tr>
+<tr>
+<td><code>00000000000000000000.index</code></td>
+<td>504 B</td>
+<td>Offset index của segment đầu: 63 entry × 8 byte</td>
+</tr>
+<tr>
+<td><code>00000000000000000000.timeindex</code></td>
+<td>192 B</td>
+<td>Time index: 16 entry × 12 byte</td>
+</tr>
+<tr>
+<td><code>00000000000000001024.log</code> … <code>…3072.log</code></td>
+<td>1.043.264 B mỗi file</td>
+<td>Ba segment đã đóng</td>
+</tr>
+<tr>
+<td><code>00000000000000001024.snapshot</code> …</td>
+<td>10 B</td>
+<td>Snapshot trạng thái producer (idempotence) tại điểm roll</td>
+</tr>
+<tr>
+<td><code>00000000000000004096.log</code></td>
+<td>921.037 B</td>
+<td><strong>Active segment</strong>, đang được ghi</td>
+</tr>
+<tr>
+<td><code>00000000000000004096.index</code></td>
+<td><strong>10.485.760 B</strong></td>
+<td>Index của active segment, cấp sẵn 10 MB</td>
+</tr>
+<tr>
+<td><code>00000000000000004096.timeindex</code></td>
+<td>10.485.756 B</td>
+<td>Time index của active segment, cấp sẵn</td>
+</tr>
+<tr>
+<td><code>leader-epoch-checkpoint</code></td>
+<td>8 B</td>
+<td>Leader epoch → offset đầu tiên của epoch đó (dùng khi truncate sau failover, xem <a href="#doc-replication">Replication</a>)</td>
+</tr>
+<tr>
+<td><code>partition.metadata</code></td>
+<td>43 B</td>
+<td>Topic ID, chống nhầm topic cùng tên đã xóa rồi tạo lại</td>
+</tr>
+</tbody>
+</table>
+<p>Ba điều đọc được từ bảng:</p>
+<ul>
+<li><strong>Tên file là offset đầu tiên của segment</strong>, viết đủ 20 chữ số. Muốn biết offset 2.500 nằm đâu: tìm file có tên lớn nhất mà ≤ 2.500, tức <code>…2048.log</code>. Broker giữ danh sách segment trong một map sắp xếp nên bước này là tra cứu O(log số segment).</li>
+<li><strong>Index của active segment được cấp sẵn</strong> 10 MB (<code>segment.index.bytes</code>). Khi segment được roll, file index bị cắt về đúng kích thước dùng (504 byte). Thấy hàng nghìn file <code>.index</code> 10 MB trên đĩa thường là vì có hàng nghìn partition, mỗi partition một active segment.</li>
+<li><strong>Một segment chứa nguyên batch</strong>, nên segment không dừng đúng ở 1.048.576 byte: batch kế tiếp không vừa thì segment mới được mở.</li>
+</ul>
+<h3 id="21-khi-nao-kafka-roll-sang-segment-moi">2.1 Khi nào Kafka roll sang segment mới</h3>
+<p>Segment đang ghi được đóng và mở segment mới khi xảy ra <strong>một trong các điều kiện</strong> sau, kiểm tra lúc có batch mới được ghi:</p>
+<table>
+<thead>
+<tr>
+<th>Điều kiện</th>
+<th>Cấu hình (mặc định 4.4)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Segment đầy</td>
+<td><code>segment.bytes</code> = 1 GiB (tối thiểu 1 MB từ 4.0, trước đó 14 byte)</td>
+</tr>
+<tr>
+<td>Segment đủ tuổi (tính từ record đầu tiên của segment)</td>
+<td><code>segment.ms</code> = 7 ngày, cộng ngẫu nhiên tới <code>segment.jitter.ms</code> (0)</td>
+</tr>
+<tr>
+<td>Index đầy</td>
+<td><code>segment.index.bytes</code> = 10 MiB</td>
+</tr>
+<tr>
+<td>Offset tương đối không còn vừa 4 byte</td>
+<td>(hiếm, khi một segment chứa hơn 2³¹ offset)</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>Roll theo thời gian chỉ được kiểm tra <strong>khi có record mới đến</strong>. Một topic không ai ghi nữa giữ active segment mãi, dù <code>segment.ms</code> đã qua. Retention theo thời gian có cách riêng để xử lý segment đó (mục 5.1); compaction thì không bao giờ dọn active segment (mục 7).</p>
+</div>
+<p><span id="index-files"></span></p>
+<h2 id="3-index-thua-vi-sao-1024-record-chi-can-63-entry">3. Index thưa: vì sao 1.024 record chỉ cần 63 entry</h2>
+<p>Offset index ánh xạ <strong>offset → vị trí byte trong file <code>.log</code></strong>. Nó không có một entry cho mỗi record. Broker chỉ thêm entry khi đã ghi thêm hơn <code>index.interval.bytes</code> (4.096 byte) kể từ entry trước. Đơn vị ghi là batch, nên mỗi batch lớn hơn 4 KB sinh đúng một entry.</p>
+<p>Lab K13: segment đầu có 1.024 record trong <strong>64 batch</strong> (16 record × 1.000 byte, vừa một batch 16 KB mặc định), và index có <strong>63 entry</strong>: một entry cho mỗi batch trừ batch đầu (vị trí 0 không cần ghi). Mỗi entry 8 byte: 4 byte offset tương đối so với tên segment, 4 byte vị trí.</p>
+<p>Tìm offset X trong segment: tìm nhị phân trong index để ra entry lớn nhất ≤ X, nhảy tới vị trí đó trong <code>.log</code>, rồi đọc tuần tự tối đa vài KB tới đúng batch chứa X. Index nhỏ tới mức nằm gọn trong page cache, và broker mmap nó.</p>
+<p><strong>Time index</strong> ánh xạ <strong>timestamp → offset</strong>, phục vụ <code>offsetsForTimes()</code> ("đọc lại từ 9 giờ sáng hôm qua") và retention. Entry chỉ được thêm khi timestamp lớn nhất tăng lên, nên lab K13 có 16 entry so với 63 entry offset: các batch ghi trong cùng một mili giây không tạo entry mới.</p>
+<p>Một file thứ ba, <code>.txnindex</code>, chỉ xuất hiện khi có transaction bị abort: nó ghi các khoảng offset bị abort để consumer <code>read_committed</code> lọc ra (xem <a href="#doc-producers">Producer mục 9</a>).</p>
+<p><span id="how-write-path"></span></p>
+<h2 id="4-uong-ghi-page-cache-khong-fsync-va-chuyen-gi-xay-ra-khi-mat-ien">4. Đường ghi: page cache, không fsync, và chuyện gì xảy ra khi mất điện</h2>
+<p>Khi leader nhận một batch:</p>
+<ol>
+<li>Kiểm tra batch (CRC, kích thước ≤ <code>max.message.bytes</code>, timestamp không vượt quá <code>message.timestamp.after.max.ms</code> = 1 giờ trong tương lai), gán offset.</li>
+<li>Ghi nối batch vào cuối active segment. Lệnh ghi đi vào <strong>page cache</strong> của hệ điều hành; Kafka không gọi <code>fsync</code> cho từng batch (<code>flush.messages</code> và <code>flush.ms</code> mặc định là <code>Long.MAX_VALUE</code>).</li>
+<li>Thêm entry index nếu đã qua 4 KB.</li>
+<li>Follower kéo batch về (xem <a href="#doc-replication">Replication</a>); khi đủ ISR có batch, high watermark tiến lên và producer <code>acks=all</code> nhận ACK.</li>
+</ol>
+<p>Như vậy <strong>ACK không có nghĩa là dữ liệu đã nằm trên đĩa vật lý</strong>. Nó nghĩa là batch đã vào page cache của leader và của các follower trong ISR. Độ bền đến từ việc có nhiều bản trên nhiều máy, không đến từ fsync. Mất điện cùng lúc mọi replica trước khi hệ điều hành ghi page cache xuống đĩa (thường vài chục giây) là kịch bản mất dữ liệu mà replication không che được; các replica nên nằm ở các nguồn điện, rack hoặc AZ khác nhau.</p>
+<p>Khi broker khởi động sau khi tắt không sạch, nó <strong>phục hồi</strong> (recovery) các segment chưa chắc chắn: đọc lại từ điểm đã flush cuối, kiểm tra CRC từng batch, cắt phần đuôi hỏng, dựng lại index. Việc này chạy song song theo <code>num.recovery.threads.per.data.dir</code> (mặc định 2 từ 4.0, trước đó 1). Với đĩa nhiều TB, recovery có thể mất hàng chục phút; đó là một lý do để tắt broker sạch (SIGTERM, chờ controlled shutdown) thay vì kill.</p>
+<p><span id="how-retention-policies"></span></p>
+<h2 id="5-retention-xoa-ca-segment-va-xoa-luc-nao">5. Retention: xóa cả segment, và xóa lúc nào</h2>
+<p><code>cleanup.policy=delete</code> (mặc định) bỏ dữ liệu cũ theo hai giới hạn, giới hạn nào chạm trước thì áp dụng:</p>
+<ul>
+<li><code>retention.ms</code> = 7 ngày: segment bị xóa khi <strong>timestamp lớn nhất trong segment</strong> cũ hơn <code>retention.ms</code>.</li>
+<li><code>retention.bytes</code> = -1 (không giới hạn): khi tổng kích thước <strong>một partition</strong> vượt ngưỡng, xóa segment cũ nhất cho tới khi không xóa thêm được mà vẫn trên ngưỡng.</li>
+</ul>
+<p>Ba quy tắc quyết định khi nào dữ liệu thật sự biến mất:</p>
+<ol>
+<li><strong>Đơn vị xóa là segment.</strong> Một record cũ nằm chung segment với record mới sống cùng record mới nhất.</li>
+<li><strong>Kiểm tra định kỳ</strong>, mỗi <code>log.retention.check.interval.ms</code> (5 phút mặc định; lab đặt 5 giây), bắt đầu 30 giây sau khi broker khởi động.</li>
+<li><strong>Không xóa vượt high watermark</strong>: segment chứa record chưa commit không bị xóa.</li>
+</ol>
+<p>Khi một segment bị chọn, <strong>log start offset tăng ngay</strong>: consumer không đọc được phần đó nữa. File được đổi tên thành <code>.deleted</code> và chỉ bị xóa khỏi đĩa sau <code>file.delete.delay.ms</code> (60 giây). Đĩa vì vậy được trả lại chậm hơn dữ liệu biến mất khỏi góc nhìn consumer khoảng một phút.</p>
+<h3 id="51-active-segment-cung-bi-retention-theo-thoi-gian-xoa">5.1 Active segment cũng bị retention theo thời gian xóa</h3>
+<p>Lab K14a: topic <code>retention.ms</code> = 15 giây, ghi 100 record (tất cả nằm trong active segment, vì segment chưa đầy và <code>segment.ms</code> là 7 ngày). Trước khi chờ: log start offset 0, log end offset 100. Sau 40 giây: <strong>log start offset 100, log end offset 100</strong>: cả 100 record đã bị xóa, dù chúng chưa bao giờ rời active segment. Thư mục lúc đó có <code>00000000000000000000.log.deleted</code> (11.387 byte, chờ xóa khỏi đĩa) và một segment mới rỗng <code>00000000000000000100.log</code> (0 byte).</p>
+<p>Cơ chế, theo <code>UnifiedLog.deleteSegments</code>: nếu mọi segment, kể cả active segment, đều quá hạn, broker roll một segment rỗng mới rồi mới xóa các segment cũ. Partition không bao giờ còn 0 segment, nhưng có thể còn 0 record. Offset không quay lại 0: record tiếp theo vẫn được offset 100.</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>"Active segment không bao giờ bị xóa" là phát biểu sai với retention theo thời gian. Nó chỉ đúng với <strong>compaction</strong>. Hệ quả thực tế: topic có <code>retention.ms</code> ngắn mà producer ngừng ghi lâu hơn khoảng đó sẽ <strong>trống hẳn</strong>; consumer mới vào không còn gì để đọc.</p>
+</div>
+<h3 id="52-retentionbytes-giu-nhieu-hon-nguong">5.2 retention.bytes giữ nhiều hơn ngưỡng</h3>
+<p>Lab K14b: <code>retention.bytes</code> = 1 MB, <code>segment.bytes</code> = 1 MB, ghi khoảng 5 MB. Sau khi retention chạy, partition còn <strong>≈1,96 MB</strong> trong 2 segment, log start offset 3.072.</p>
+<p>Thuật toán (cũng trong <code>UnifiedLog</code>): tính phần vượt = kích thước log (kể cả active segment) − <code>retention.bytes</code>, rồi đi từ segment cũ nhất, xóa segment nếu kích thước của nó ≤ phần vượt còn lại. Trong K14b, partition có 4 segment khoảng 1,04 MB và active segment 921.037 byte. Sau khi xóa 3 segment cũ, phần vượt còn lại là 915.725 byte (1.964.301 − 1.048.576), nhỏ hơn segment thứ tư (1.043.264 byte), nên segment đó được giữ cùng active segment.</p>
+<p>Vì vậy <strong>ngay sau một lượt retention</strong>, partition giữ dưới <code>retention.bytes</code> + một segment: với mặc định 1 GiB segment là thêm tới khoảng 1 GiB mỗi partition-replica. <strong>Giữa hai lượt</strong> kiểm tra (<code>log.retention.check.interval.ms</code>, 5 phút), partition còn lớn thêm theo tốc độ ghi: một partition nhận 10 MB/s có thể vượt thêm khoảng 3 GB trước lượt kế tiếp. Tốc độ ghi cao thì phần này lớn hơn phần segment.</p>
+<p><code>retention.bytes</code> tính <strong>cho từng partition, từng replica</strong>. Topic 12 partition, RF 3, <code>retention.bytes</code> = 10 GB dùng tới khoảng 12 × 3 × (10 + 1) GB ≈ 396 GB trên toàn cụm ngay sau mỗi lượt retention, cộng phần ghi thêm giữa hai lượt.</p>
+<h3 id="53-timestamp-tuong-lai-chan-retention">5.3 Timestamp tương lai chặn retention</h3>
+<p><code>retention.ms</code> dùng timestamp lớn nhất trong segment. Một record mang timestamp năm 2030 (đồng hồ client sai, hoặc ghi <code>CreateTime</code> từ dữ liệu nguồn) giữ cả segment của nó tới năm 2030. Kafka 4.0 đổi mặc định <code>message.timestamp.after.max.ms</code> từ vô hạn xuống 1 giờ, nên broker từ chối record có timestamp quá 1 giờ trong tương lai. Cụm nâng cấp từ 3.x có thể đã chứa segment như vậy; broker ghi cảnh báo "contains future timestamp(s)" trong log.</p>
+<p><span id="how-log-boundaries-va-__consumer_offsets"></span></p>
+<h2 id="6-cac-moc-offset-va-__consumer_offsets">6. Các mốc offset và <code>__consumer_offsets</code></h2>
+<pre class="highlight"><code class="language-text">log start offset       high watermark        log end offset
+        │                     │                     │
+        ▼                     ▼                     ▼
+      [120] ... [150] ... [175] [176] ... [181] (chỗ ghi tiếp)
+                  ▲               └─ đã ghi ở leader, chưa đủ ISR: consumer chưa thấy
+                  └─ committed offset của một group = 150</code></pre>
+<ul>
+<li><strong>Log start offset:</strong> offset nhỏ nhất còn đọc được. Retention, compaction (khi xóa hết record đầu) hoặc <code>kafka-delete-records</code> đẩy nó lên.</li>
+<li><strong>High watermark (HW):</strong> offset đầu tiên chưa được commit trên đủ ISR. Consumer <code>read_uncommitted</code> đọc tới HW, consumer <code>read_committed</code> đọc tới last stable offset (≤ HW).</li>
+<li><strong>Log end offset (LEO):</strong> vị trí sẽ ghi record tiếp theo, không phải offset của record cuối.</li>
+<li><strong>Committed offset:</strong> do consumer group lưu, là record tiếp theo cần xử lý.</li>
+</ul>
+<p>Committed offset nằm trong topic nội bộ <code>__consumer_offsets</code>, compacted, 50 partition (<code>offsets.topic.num.partitions</code>, không nên đổi sau khi cụm chạy vì nó quyết định group nào thuộc coordinator nào), RF 3, segment 100 MB. Key là (group, topic, partition), value là offset và metadata. Compaction giữ bản mới nhất; tombstone dọn offset của group đã hết hạn sau <code>offsets.retention.minutes</code> (7 ngày) tính từ lúc group trống.</p>
+<p>Khi committed offset nhỏ hơn log start offset (dữ liệu đã bị retention xóa trong lúc consumer dừng), consumer gặp <em>offset out of range</em> và áp <code>auto.offset.reset</code>: <code>earliest</code> đọc từ record cũ nhất còn lại, <code>latest</code> nhảy tới cuối (lab K11 trong <a href="#doc-consumers">Consumer</a> cho thấy cái giá), <code>none</code> ném lỗi để người vận hành quyết định. Dữ liệu đã xóa thì không khôi phục được bằng cách nào.</p>
+<p><span id="how-log-compaction"></span></p>
+<h2 id="7-compaction-giu-gia-tri-cuoi-cung-cua-moi-key">7. Compaction: giữ giá trị cuối cùng của mỗi key</h2>
+<p><code>cleanup.policy=compact</code> biến topic thành bảng "key → giá trị mới nhất": một tiến trình nền (log cleaner) chép lại các segment cũ, bỏ những record đã có bản mới hơn cùng key. Dùng cho trạng thái: profile người dùng, changelog của Kafka Streams, bản sao bảng CDC, chính <code>__consumer_offsets</code>.</p>
+<p><strong>Tombstone</strong> là record có key và value <code>null</code>: "key này đã bị xóa". Cleaner giữ tombstone thêm <code>delete.retention.ms</code> (1 ngày) để consumer đang dựng lại trạng thái kịp thấy lệnh xóa, rồi mới bỏ.</p>
+<p>Lab K15 ghi vào topic compacted (<code>segment.bytes</code> 1 MB, <code>min.cleanable.dirty.ratio</code> 0,01 để cleaner chạy sớm):</p>
+<ol>
+<li>3 vòng × 2.000 key <code>a-0</code> … <code>a-1999</code> (6.000 record);</li>
+<li>200 tombstone cho <code>a-0</code> … <code>a-199</code>;</li>
+<li>2.000 record key <code>b-*</code> để đẩy phần trên ra khỏi active segment.</li>
+</ol>
+<p>Sau 45 giây, đọc từ đầu topic <code>k15a</code> (<code>delete.retention.ms</code> mặc định):</p>
+<table>
+<thead>
+<tr>
+<th>Đại lượng</th>
+<th>Kết quả</th>
+<th>Giải thích</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Record đọc được</td>
+<td>4.000 (trên 8.200 đã ghi)</td>
+<td>1.800 giá trị <code>a-*</code> + 200 tombstone + 2.000 <code>b-*</code></td>
+</tr>
+<tr>
+<td>Key <code>a-*</code> còn lại</td>
+<td>2.000, mỗi key đúng 1 record</td>
+<td>Bản cuối (vòng 3) hoặc tombstone</td>
+</tr>
+<tr>
+<td>Tombstone</td>
+<td>200</td>
+<td>Vẫn còn, vì chưa qua 1 ngày</td>
+</tr>
+<tr>
+<td>Record đầu tiên</td>
+<td>offset <strong>4.200</strong>, trong khi log start offset vẫn là <strong>0</strong></td>
+<td>Offset <strong>không được đánh lại</strong>: 4.200 offset đầu thành một lỗ</td>
+</tr>
+</tbody>
+</table>
+<p>Vòng 1, 2 của mọi key và vòng 3 của 200 key bị tombstone đều nằm ở các offset đầu (0–4.199) nên toàn bộ phần đó bị bỏ; các record sống sót tình cờ liền nhau từ 4.200 tới 8.199. Consumer đọc từ offset 0 nhảy thẳng tới 4.200; consumer không được giả định "offset kế tiếp = offset trước + 1".</p>
+<p>Topic <code>k15b</code> giống hệt nhưng <code>delete.retention.ms</code> = 0. Ngay sau lần dọn đầu, tombstone <strong>vẫn còn</strong> (200). Sau khi ghi thêm 2.000 record <code>c-*</code> và chờ thêm 45 giây, đọc lại: tombstone <strong>0</strong>, key <code>a-*</code> còn 1.800, và xuất hiện thêm một lỗ giữa offset 5.999 và 6.200 (chỗ 200 tombstone từng nằm). <code>k15a</code> lúc đó vẫn giữ 200 tombstone.</p>
+<p>Lý do cần hai lần dọn: lần dọn đầu tiên gặp tombstone chỉ đóng dấu cho nó một "hạn xóa" = thời điểm dọn + <code>delete.retention.ms</code> (KIP-534). Tombstone chỉ bị bỏ ở một lần dọn sau mốc đó, và lần dọn sau chỉ xảy ra khi có dữ liệu bẩn mới. Một topic compacted không ai ghi thêm có thể giữ tombstone mãi.</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<ul>
+<li>Compaction <strong>không</strong> đảm bảo consumer chỉ thấy một giá trị mỗi key. Phần chưa dọn (và toàn bộ active segment) vẫn có nhiều bản. Consumer dựng trạng thái phải xử lý "ghi đè": giá trị sau thay giá trị trước.</li>
+<li>Compaction không xóa theo thời gian. Muốn vừa giữ bản cuối vừa bỏ key cũ quá 30 ngày, dùng <code>cleanup.policy=compact,delete</code>.</li>
+<li>Record key <code>null</code> không thể compact; producer gửi key <code>null</code> vào topic compacted bị broker từ chối.</li>
+</ul>
+</div>
+<p><span id="how-compaction-internals"></span></p>
+<h2 id="8-ben-trong-log-cleaner">8. Bên trong log cleaner</h2>
+<p>Log của một partition compacted chia làm hai phần: <strong>clean</strong> (đã dọn, mỗi key tối đa một bản) và <strong>dirty</strong> (ghi thêm kể từ lần dọn trước). Mỗi lượt, một cleaner thread:</p>
+<ol>
+<li>Chọn partition có <strong>tỷ lệ bẩn</strong> (dirty / tổng) cao nhất, nếu tỷ lệ đó ≥ <code>min.cleanable.dirty.ratio</code> (0,5) và phần bẩn cũ hơn <code>min.compaction.lag.ms</code> (0). Partition có record bẩn cũ hơn <code>max.compaction.lag.ms</code> (vô hạn) được chọn bất kể tỷ lệ.</li>
+<li>Quét phần dirty, dựng một <strong>offset map</strong>: hash MD5 (16 byte) của key → offset lớn nhất của key đó (8 byte). Mỗi key tốn 24 byte.</li>
+<li>Chép lại các segment, từ đầu log tới hết phần dirty đã quét, chỉ giữ record nào có offset bằng offset trong map (hoặc key không có trong map), rồi thay segment cũ bằng segment mới. Các segment nhỏ được gộp lại.</li>
+<li>Không có gì để dọn thì ngủ <code>log.cleaner.backoff.ms</code> (15 giây).</li>
+</ol>
+<p>Offset map có <code>log.cleaner.dedupe.buffer.size</code> = 128 MiB <strong>chia cho mọi cleaner thread</strong> (<code>log.cleaner.threads</code> = 1), dùng tối đa 90% (<code>log.cleaner.io.buffer.load.factor</code>). Một lượt dọn được tối đa khoảng 128 MiB × 0,9 / 24 ≈ <strong>5 triệu key khác nhau</strong>; phần dirty có nhiều key hơn thì phải dọn qua nhiều lượt. <em>(Suy luận từ <code>SkimpyOffsetMap</code>: <code>bytesPerEntry = hashSize + 8</code>.)</em></p>
+<p>Cleaner chép lại dữ liệu nên tốn I/O và tạm thời tốn thêm chỗ đĩa cho segment mới trước khi xóa segment cũ. <code>log.cleaner.io.max.bytes.per.second</code> (mặc định không giới hạn) dùng để kìm nó trên đĩa yếu. Nếu cleaner thread chết vì lỗi (ví dụ record hỏng), compaction dừng <strong>lặng lẽ</strong> cho mọi partition và đĩa đầy dần: theo dõi metric <code>kafka.log:type=LogCleanerManager,name=time-since-last-run-ms</code> và <code>max-dirty-percent</code>.</p>
+<p><code>log.cleaner.enable</code> bị deprecated từ 4.1 (KIP-1148): đừng tắt cleaner, vì <code>__consumer_offsets</code> cần nó.</p>
+<p><span id="how-tiered-storage-luu-phan-tang-kafka-43"></span></p>
+<h2 id="9-tiered-storage-ay-segment-cu-sang-object-storage">9. Tiered storage: đẩy segment cũ sang object storage</h2>
+<p>Tiered storage (KIP-405) cho broker upload segment đã đóng lên một kho từ xa (S3, GCS…) và xóa bản local sớm hơn. Mỗi topic có hai cặp giới hạn: <code>local.retention.ms/bytes</code> (giữ ở đĩa broker) và <code>retention.ms/bytes</code> (tổng vòng đời, cả local và remote). Consumer đọc dữ liệu cũ vẫn đi qua broker; broker tải segment từ remote về.</p>
+<p>Những điều cần biết trước khi bật, theo tài liệu 4.4:</p>
+<ul>
+<li>Apache Kafka <strong>không kèm</strong> implementation <code>RemoteStorageManager</code> cho production; <code>LocalTieredStorage</code> chỉ để thử. Phải dùng plugin của nhà cung cấp.</li>
+<li><strong>Không hỗ trợ topic compacted.</strong></li>
+<li>Từ 4.4 có <code>remote.copy.lag.ms</code> / <code>remote.copy.lag.bytes</code> (KIP-1241) để hoãn upload, tránh giữ hai bản (local và remote) của phần dữ liệu mới nhất.</li>
+<li>Đọc dữ liệu cũ từ remote có độ trễ và chi phí request khác hẳn đọc đuôi log từ page cache; một consumer backfill có thể tạo hóa đơn object storage lớn.</li>
+</ul>
+<p>Với retention theo thời gian, tiered storage thay đổi một chi tiết ở mục 5.1: active segment quá hạn được roll để upload trước rồi mới xóa local.</p>
+<p><span id="why-kafkas-storage-design-choices"></span></p>
+<h2 id="10-vi-sao-thiet-ke-nhu-vay">10. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Lợi</th>
+<th>Giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Log chỉ ghi nối, cắt thành segment</td>
+<td>Ghi tuần tự; xóa dữ liệu cũ = xóa file, O(1)</td>
+<td>Không sửa/xóa được một record cụ thể (trừ compaction, bất đồng bộ)</td>
+</tr>
+<tr>
+<td>Dựa vào page cache, không fsync từng batch</td>
+<td>Ghi nhanh; consumer đọc đuôi log trúng cache; heap JVM nhỏ</td>
+<td>ACK ≠ đã xuống đĩa; độ bền phụ thuộc replication và phân bố nguồn điện</td>
+</tr>
+<tr>
+<td>Index thưa, mmap</td>
+<td>Index nhỏ, nằm gọn trong RAM</td>
+<td>Mỗi lần tìm phải đọc tuần tự thêm tới một batch</td>
+</tr>
+<tr>
+<td><code>sendfile</code> (zero-copy) khi gửi cho consumer</td>
+<td>Byte đi từ page cache ra socket không qua JVM</td>
+<td>Mất tác dụng khi bật TLS (phải mã hóa trong JVM)</td>
+</tr>
+<tr>
+<td>Giữ nguyên batch producer trên đĩa</td>
+<td>Broker không giải nén/nén lại (khi codec khớp), đọc trả nguyên khối</td>
+<td>Segment không dừng đúng ở <code>segment.bytes</code>; index theo batch</td>
+</tr>
+<tr>
+<td>Retention theo segment</td>
+<td>Rẻ, đơn giản</td>
+<td>Dữ liệu sống lâu hơn ngưỡng tới một segment</td>
+</tr>
+<tr>
+<td>Compaction bất đồng bộ</td>
+<td>Không làm chậm đường ghi</td>
+<td>Consumer vẫn thấy bản cũ; tốn I/O và chỗ đĩa tạm</td>
+</tr>
+</tbody>
+</table>
+<p><span id="trade-offs"></span></p>
+<h2 id="11-chon-cau-hinh">11. Chọn cấu hình</h2>
+<table>
+<thead>
+<tr>
+<th>Câu hỏi</th>
+<th>Gợi ý</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>segment.bytes</code> nhỏ (vd 100 MB)</td>
+<td>Retention/compaction sát ngưỡng hơn</td>
+<td>Nhiều file hơn: mỗi segment tốn 3–4 file handle và mmap; recovery quét nhiều file</td>
+</tr>
+<tr>
+<td><code>segment.bytes</code> lớn (1 GiB, mặc định)</td>
+<td>Ít file</td>
+<td>Dữ liệu sống quá hạn tới 1 GiB mỗi partition</td>
+</tr>
+<tr>
+<td><code>segment.ms</code> ngắn trên topic ít ghi</td>
+<td>Retention/compaction không bị kẹt chờ segment đầy</td>
+<td>Nhiều segment nhỏ</td>
+</tr>
+<tr>
+<td><code>retention.ms</code> ngắn</td>
+<td>Đĩa nhỏ</td>
+<td>Producer ngừng lâu hơn ngưỡng → topic trống (mục 5.1); consumer dừng lâu hơn ngưỡng → offset out of range</td>
+</tr>
+<tr>
+<td><code>cleanup.policy=compact,delete</code></td>
+<td>Trạng thái mới nhất nhưng có giới hạn tuổi</td>
+<td>Key không cập nhật trong <code>retention.ms</code> biến mất hẳn</td>
+</tr>
+<tr>
+<td>Ép <code>fsync</code> (<code>flush.messages=1</code>)</td>
+<td>Bền với mất điện toàn cụm</td>
+<td>Độ trễ ghi tăng theo tốc độ fsync của đĩa; thường không đáng nếu replica phân tán đúng</td>
+</tr>
+</tbody>
+</table>
+<p><span id="disk-sizing"></span></p>
+<h3 id="111-tinh-dung-luong-ia">11.1 Tính dung lượng đĩa</h3>
+<pre class="highlight"><code class="language-text">đĩa cụm ≈ tốc độ ghi sau nén (byte/s) × retention (s) × RF
+          + mỗi partition-replica: tới 1 segment (mục 5.2) + index
+          + phần ghi thêm giữa hai lượt kiểm tra retention (tốc độ ghi × 5 phút)
+          + chỗ trống cho cleaner chép lại, cho reassignment, cho một broker hỏng dồn sang</code></pre>
+<p>Ví dụ: 20 MB/s sau nén, 3 ngày, RF 3 → 20 × 259.200 × 3 ≈ 15,6 TB. Thêm 300 partition-replica × 1 GiB ≈ 0,3 TB và 20 MB/s × 300 s × 3 ≈ 18 GB ghi thêm giữa hai lượt. Chia cho 6 broker ≈ 2,7 TB mỗi broker trước headroom; với đích dùng tối đa 60–70% đĩa, cần khoảng 4 TB mỗi broker. Tốc độ "sau nén" phải đo trên dữ liệu thật (lab K5 trong <a href="#doc-producers">Producer</a> cho thấy tỷ lệ nén khác nhau rất xa giữa các codec).</p>
+<p><span id="disk-failure-va-log-directories"></span></p>
+<h3 id="112-nhieu-thu-muc-log-va-ia-hong">11.2 Nhiều thư mục log và đĩa hỏng</h3>
+<p><code>log.dirs</code> có thể liệt kê nhiều đĩa; mỗi replica nằm trọn trên một đĩa. Đây là <strong>chia chỗ</strong>, không phải bản sao: đĩa hỏng thì replica trên đó mất, bản sao nằm ở broker khác. Khi gặp lỗi I/O, broker đánh dấu thư mục đó offline, các partition trên đó chuyển leader sang broker khác, broker vẫn phục vụ phần còn lại (JBOD trên KRaft được hỗ trợ từ 3.7).</p>
+<p>Từ 4.3 có thể <strong>cordon</strong> một thư mục (<code>cordoned.log.dirs</code>, KIP-1066) để nó không nhận replica mới trước khi thay đĩa; replica hiện có vẫn phải được chuyển đi bằng reassignment. Không bao giờ chép hoặc xóa file segment bằng tay khi broker đang chạy.</p>
+<p><span id="real-world"></span></p>
+<h2 id="12-bang-chan-oan">12. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân thường gặp</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đĩa đầy dù <code>retention.ms</code> ngắn</td>
+<td>Topic compacted không có <code>delete</code>; cleaner chết; timestamp tương lai; <code>retention.bytes</code> tính theo partition-replica</td>
+<td><code>kafka-log-dirs --describe</code>, metric cleaner, log broker "future timestamp"</td>
+</tr>
+<tr>
+<td>Dữ liệu còn lâu hơn retention</td>
+<td>Segment chưa roll (topic ít ghi, segment 1 GiB); chưa tới lượt kiểm tra 5 phút</td>
+<td><code>ls</code> thư mục partition: tên active segment, tuổi file</td>
+</tr>
+<tr>
+<td>Topic đột nhiên trống</td>
+<td><code>retention.ms</code> ngắn và producer ngừng ghi lâu hơn ngưỡng: active segment bị xóa</td>
+<td>log start = log end offset</td>
+</tr>
+<tr>
+<td>Đĩa không giảm ngay sau khi giảm retention</td>
+<td>File <code>.deleted</code> chờ <code>file.delete.delay.ms</code></td>
+<td><code>ls *.deleted</code></td>
+</tr>
+<tr>
+<td>Consumer báo offset out of range rồi đọc lại từ đầu / bỏ qua</td>
+<td>Committed offset &lt; log start offset</td>
+<td>So committed offset với <code>kafka-get-offsets --time earliest</code></td>
+</tr>
+<tr>
+<td>Topic compacted vẫn có nhiều bản mỗi key</td>
+<td>Phần dirty chưa đủ <code>min.cleanable.dirty.ratio</code>; active segment chưa roll</td>
+<td>metric <code>max-dirty-percent</code>, <code>segment.ms</code></td>
+</tr>
+<tr>
+<td>Tombstone không bao giờ biến mất</td>
+<td>Không có dữ liệu bẩn mới để kích hoạt lần dọn thứ hai</td>
+<td>Ghi thêm, hoặc chấp nhận</td>
+</tr>
+<tr>
+<td>Broker khởi động lại mất hàng chục phút</td>
+<td>Recovery sau tắt không sạch trên nhiều segment</td>
+<td>Log "Recovering unflushed segment", <code>num.recovery.threads.per.data.dir</code></td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-bash"># segment và index của một partition
+kafka-dump-log.sh --files /data/kafka/orders-0/00000000000000000000.log
+kafka-dump-log.sh --files /data/kafka/orders-0/00000000000000000000.index
+# kích thước theo partition và thư mục
+kafka-log-dirs.sh --bootstrap-server b1:9092 --describe --topic-list orders
+# mốc offset
+kafka-get-offsets.sh --bootstrap-server b1:9092 --topic orders --time earliest</code></pre>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="13-kiem-tra-hieu-bai-feynman">13. Kiểm tra hiểu bài (Feynman)</h2>
+<ol>
+<li>Giải thích cho người mới vì sao Kafka chia partition thành nhiều file thay vì một file lớn, chỉ bằng ví dụ quyển sổ.</li>
+<li>Offset 2.500 trong topic của lab K13 nằm ở file nào, và broker tìm byte đầu tiên của nó bằng những bước nào?</li>
+<li>Topic có <code>retention.ms</code> = 1 giờ, producer ngừng ghi lúc 9 giờ. Lúc 11 giờ một consumer group mới đăng ký với <code>auto.offset.reset=earliest</code>. Nó đọc được bao nhiêu record?</li>
+<li>Partition có <code>retention.bytes</code> = 10 GB, <code>segment.bytes</code> = 1 GiB. Kích thước lớn nhất có thể thấy trên đĩa của một replica là bao nhiêu, và vì sao?</li>
+<li>Vì sao một consumer đọc topic compacted vẫn có thể thấy ba giá trị cho cùng một key?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> topic compacted 10 triệu key khác nhau, dirty ratio 60%, cấu hình cleaner mặc định. Một lượt dọn có xử lý hết phần dirty không?</li>
+<li><strong>Phát biểu sai:</strong> "Producer nhận ACK với <code>acks=all</code> nghĩa là record đã được ghi xuống đĩa trên ba máy." Sai ở đâu?</li>
+<li><strong>Đổi một dữ kiện:</strong> lab K15b, nếu sau lần dọn đầu không ai ghi thêm record nào vào topic thì tombstone còn tới khi nào?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1, 2 → mục 1–3; câu 3, 4 → mục 5; câu 5, 6, 8 → mục 7–8; câu 7 → mục 4.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Một quyển sổ dài vô tận không xé được trang đầu mà không chép lại cả quyển. Chia thành nhiều cuốn mỏng thì bỏ dữ liệu cũ = vứt cuốn cũ nhất, viết luôn vào cuốn cuối. <em>(Cơ chế.)</em></li>
+<li>File <code>00000000000000002048.log</code> (tên lớn nhất ≤ 2.500). Tìm nhị phân trong <code>…2048.index</code> theo offset tương đối 452 để ra vị trí batch gần nhất phía trước, đọc tuần tự tới batch chứa 2.500. <em>(Đo được tên segment ở lab K13; cách tìm theo cơ chế.)</em></li>
+<li>Không record nào. Khoảng 10 giờ (cộng tối đa một chu kỳ kiểm tra 5 phút), cả active segment quá hạn và bị xóa; log start offset bằng log end offset. <em>(Đo được dạng thu nhỏ: lab K14a, 100 record mất hết sau 40 giây với retention 15 giây.)</em></li>
+<li>Ngay sau một lượt retention: dưới 10 GB + 1 GiB (segment cũ nhất không vừa phần vượt còn lại, active segment đã tính trong 10 GB), tức gần 11 GB, cộng index. Giữa hai lượt (5 phút) còn cộng thêm phần ghi mới: tốc độ ghi của partition × 300 s. <em>(Đo được dạng thu nhỏ: lab K14b giữ 1.964.301 byte với ngưỡng 1.048.576, phần vượt 915.725 byte nhỏ hơn một segment; phần ghi giữa hai lượt là suy luận từ cơ chế.)</em></li>
+<li>Các bản nằm trong phần dirty chưa được dọn, hoặc trong active segment không bao giờ được dọn, hoặc cleaner chưa tới lượt. <em>(Cơ chế. Lab K15 chỉ cho thấy active segment không bị dọn (segment <code>…6200</code> còn nguyên); các key trong đó tình cờ không trùng nhau nên lab chưa đo cảnh ba giá trị.)</em></li>
+<li>Không. 128 MiB × 0,9 / 24 byte ≈ 5 triệu key mỗi lượt; phần dirty có khoảng 6 triệu key khác nhau nên cần ít nhất hai lượt. <em>(Suy luận từ <code>SkimpyOffsetMap</code> và <code>CleanerConfig</code>; chưa đo.)</em></li>
+<li>ACK nghĩa là batch đã vào page cache của leader và các follower trong ISR, không phải đã fsync. Ba máy mất điện cùng lúc trước khi hệ điều hành ghi xuống đĩa thì mất. <em>(Cơ chế; <code>flush.messages</code> mặc định <code>Long.MAX_VALUE</code>.)</em></li>
+<li>Còn mãi, cho tới khi có dữ liệu bẩn mới kích hoạt một lần dọn sau mốc hạn xóa. <em>(Suy luận từ KIP-534 và kết quả lab K15b: lần dọn đầu không bỏ tombstone.)</em></li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 3, chạy lại K14 với <code>retention.ms</code> khác và tự giải thích vì sao log start offset nhảy thẳng tới log end offset.</p>
+<h2 id="14-thu-tren-may">14. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/kafka/labs/run_cluster_lab.py --run --only K13,K14,K15 --output artifacts/runs/&lt;run-id&gt;</code></pre>
+<p>Thử đổi <code>segment.bytes</code> của K13 lên 4 MB và đếm lại số entry index; hoặc đặt <code>min.cleanable.dirty.ratio</code> của K15 về 0,5 (mặc định) để xem cleaner có chạy không với cùng lượng dữ liệu.</p>
+<div class="admonition note">
+<p class="admonition-title">Kafka 3.x khác gì</p>
+<ul>
+<li><code>segment.bytes</code> tối thiểu là 14 byte (4.0 nâng lên 1 MB, KIP-1030).</li>
+<li><code>message.timestamp.after.max.ms</code> mặc định vô hạn (4.0 đổi thành 1 giờ), nên timestamp tương lai giữ segment lâu hơn rất phổ biến.</li>
+<li><code>num.recovery.threads.per.data.dir</code> mặc định 1 (4.0 đổi thành 2).</li>
+<li>JBOD (nhiều <code>log.dirs</code>) trên KRaft có từ 3.7; trước đó chỉ chạy với ZooKeeper.</li>
+<li>Tiered storage: early access ở 3.6, sẵn sàng production từ 3.9; <code>remote.copy.lag.*</code> chỉ có từ 4.4.</li>
+</ul>
+</div>
+<p><span id="nguon-tham-khao-chinh-thuc"></span></p>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-replication">Replication</a>: high watermark tiến lên thế nào, và vì sao record ghi rồi vẫn có thể biến mất.</li>
+<li><a href="#doc-cluster-operations">Cluster operations</a>: chuyển replica giữa broker, quota, rack.</li>
+<li><a href="#doc-streams">Kafka Streams</a>: changelog topic là ứng dụng lớn nhất của compaction.</li>
+</ul>

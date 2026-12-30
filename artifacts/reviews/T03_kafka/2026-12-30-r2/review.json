@@ -1,0 +1,650 @@
+{
+ "review": "T03 Kafka, independent review r2 (interactive course interactive/kafka)",
+ "reviewer": "same independent reviewer agent as r1 (fresh-context subagent, did not write T03 or the course)",
+ "date": "2026-12-30",
+ "scope": {
+  "manifest": "artifacts/reviews/T03_kafka/2026-12-30-r2/manifest.json",
+  "head_commit": "ec099940a94ad2a29523a5d1f2883cbef50bf9c3",
+  "files": 29,
+  "content": "index.html, course.js, course.json, chapters c1-c8, bundled docs (16 documents, index.json), KafkaCourseTests",
+  "out_of_scope": "interactive/engine (unchanged)"
+ },
+ "manifest_check": {
+  "result": "pass",
+  "files_listed": 29,
+  "sha256_mismatches": 0,
+  "note": "working tree; docs/kafka clean at ec09994, so the bundle source equals the accepted docs"
+ },
+ "commands_run": [
+  {
+   "cmd": ".venv/Scripts/python.exe (SHA-256 of the 29 manifest files)",
+   "result": "29/29 match"
+  },
+  {
+   "cmd": ".venv/Scripts/python.exe interactive/engine/build_docs.py kafka <scratch>/t03r2-docs; diff -rq with interactive/kafka/docs",
+   "result": "16 docs, 313 sections, 160 glossary terms; identical"
+  },
+  {
+   "cmd": ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+   "result": "Ran 230 tests, OK (KafkaCourseTests included)"
+  },
+  {
+   "cmd": "npm install jsdom@24.1.3 in <scratch>/t03r2-jsdom; NODE_PATH=<scratch>/t03r2-jsdom/node_modules node interactive/engine/tests/smoke.js interactive/kafka",
+   "result": "141 course links, 544 in-doc links, 194 term buttons, 0 course links without section, NO ERRORS"
+  },
+  {
+   "cmd": "node <scratch>/t03r2-jsdom/widgets.js <repo>/interactive/kafka (drives the eight Thử widgets)",
+   "result": "outputs recorded in model_check"
+  },
+  {
+   "cmd": "<scratch>/t03rev-tools/refs.py <repo> (resolves every step src to the bundled section title)",
+   "result": "all resolve; 3 point at the wrong section (T03-R2-01)"
+  },
+  {
+   "cmd": "python re-implementation of Kafka Utils.murmur2 (validated: customer-0..999, 6 -> 12 gives 531)",
+   "result": "'kh-42' mod 6 = 5"
+  }
+ ],
+ "tests": {
+  "all": "230 tests OK",
+  "kafka_course": "KafkaCourseTests (9 checks inherited from CourseChecks: chapter count, section references resolve, bundle equals a fresh build, every doc bundled, in-page links, glossary anchors, index loads chapters, chapter references name known documents, course names map to documents) pass",
+  "note": "these check that references resolve, not that they point at the right section"
+ },
+ "build": {
+  "bundle": "fresh build identical to interactive/kafka/docs",
+  "mkdocs": "not rerun (docs/kafka unchanged since the r1 recheck)"
+ },
+ "smoke": {
+  "tool": "interactive/engine/tests/smoke.js with jsdom 24.1.3 installed in a scratch folder",
+  "result": "NO ERRORS; 141 course links, 544 in-doc links, 194 glossary term buttons"
+ },
+ "lab_rerun": {
+  "result": "none needed: the course quotes existing official runs; every quoted number was compared with result.json (claims_sample). r1 reruns and the recheck K3 rerun remain the runtime evidence."
+ },
+ "anchors_check": {
+  "course_links": 141,
+  "broken": 0,
+  "wrong_target_section": 3,
+  "note": "readerCheck anchor and nextSrc reasoning-case links resolve"
+ },
+ "links_check": {
+  "in_doc_links": 544,
+  "broken": 0
+ },
+ "bundle_freshness": "identical to a fresh build from docs/kafka at ec09994",
+ "structure_check": {
+  "chapters": 8,
+  "each_chapter": "7-8 steps with text, trap, src, diagram; need, goals, next; one Thử widget; 3 self-check questions with 'Xem lại' step links",
+  "labels": "every widget states 'Mô hình' or 'Theo quy tắc ở …' and names the lab it is compared with"
+ },
+ "claims_checked": 60,
+ "claims_sample": [
+  {
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "claim": "Step 3: 20 sends of one key -> 1 partition (K3)",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K3.same_key_20_sends_distinct_partitions",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "claim": "Step 4: 531/1,000 keys move 6 -> 12 (K3); theory one half for a multiple",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K3; reviewer re-implemented Kafka murmur2 on customer-0..999: 531",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "claim": "Step 5: r6 5,779 acknowledged, 19 runs, avg 304, 221 expired",
+   "source": "artifacts/runs/t03-lab-2026-12-30-r6/result.json parsed.K3",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "claim": "Step 6: K10 [1,1,1,0,0]",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K10",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "claim": "Step 3 diagram: key 'kh-42' -> murmur2 mod 6 -> partition 4",
+   "source": "reviewer murmur2: (murmur2('kh-42') & 0x7fffffff) % 6 = 5",
+   "result": "wrong if read as computed (T03-R2-N1)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Step 2: linger.ms default 5 from 4.0, 0 in 3.x; steady 1 rec/ms 1.0/6.0/50 records per request",
+   "source": "ProducerConfig @4.4.0; artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K1.steady_*",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Step 2: send().get() median 1.5/6.5/51.4 ms shown under 'tải đều 1 record/ms'",
+   "source": "KafkaLab.k1Batching: 30 sequential send().get() with 20 ms sleeps, separate producer",
+   "result": "numbers right, condition wrong (T03-R2-02)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Step 3: burst 141/141 requests, 128 KB batch 22",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K1",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Step 4: K5 bytes 8.1/2.0/1.9/1.2/1.2 MB, zstd 136 ms vs gzip 247 ms",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K5",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Step 5: retries=0 gives producer id -1 on the log (K2)",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json K2 wrote only k2-default and k2-acks1; retries=0 checked through ProducerConfig only",
+   "result": "not measured on the log (T03-R2-03)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Step 5 trap: max.in.flight > 5 is only rejected when enable.idempotence is set explicitly",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K2.max_in_flight_10_only = rejected; ProducerConfig @4.4.0 line 675",
+   "result": "contradicted (T03-R2-03)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Step 6: send() blocked 3,002 ms, max.block.ms default 60 s",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K4",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Step 7: offsets end at 33, 30 vs 20, open tx 10 vs 0",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K6",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c3-consumer.js",
+   "claim": "Step 2: K7 lose 100 / reprocess 100",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K7",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c3-consumer.js",
+   "claim": "Step 3: offsets expire after 7 days without members; K11 0/100 then 10",
+   "source": "GroupCoordinatorConfig @4.4.0; artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K11",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c3-consumer.js",
+   "claim": "Step 4: eager 6/6 in 1.9 s; cooperative and KIP-848 3/6 in 4.9-5.2 s",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K9",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c3-consumer.js",
+   "claim": "Step 5: K8 classic CommitFailedException, 50 reprocessed; max.poll.interval.ms 5 min",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K8; ConsumerConfig",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c3-consumer.js",
+   "claim": "Step 6: K12 dynamic 2 revocations, static 0",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K12",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c3-consumer.js",
+   "claim": "Step 7: K6 30 vs 20, offset 9 -> 22",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K6",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "claim": "Step 1: 1,024 records of 1,000 B per 1 MB segment (K13)",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r1/result.json experiments.K13",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "claim": "Step 1 diagram: files 0, 1024, 2048, 3072 (active)",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r1/result.json experiments.K13.segment_names (active is 00000000000000004096.log, 5 segments)",
+   "result": "wrong (T03-R2-08)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "claim": "Step 2: index 504 B = 63 entries; active index 10,485,760 B",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r1/result.json experiments.K13",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "claim": "Step 4: K14a active segment deleted by time retention; .deleted after 60 s; check every 5 min",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r1/result.json experiments.K14.a_*; ServerLogConfigs",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "claim": "Step 5 and widget: kept 1,964,301 = 1,043,264 + 921,037; excess 915,725; bound < R + one segment plus rate x 300 s",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r1/result.json experiments.K14.b_*; storage.md §5.2 (post-recheck)",
+   "result": "confirmed: corrected bound used"
+  },
+  {
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "claim": "Step 6: K15 first surviving offset 4,200 with log start 0",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r2/result.json experiments.K15",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "claim": "Step 7: message.timestamp.after.max.ms 1 h from 4.0, unlimited in 3.x",
+   "source": "ServerLogConfigs @4.4.0; upgrade notes 4.0",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c5-replication.js",
+   "claim": "Step 1: replica.lag.time.max.ms 30 s, broker session 9 s",
+   "source": "ReplicationConfigs / KRaftConfigs @4.4.0",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c5-replication.js",
+   "claim": "Step 3: K16 acks=all TimeoutException, acks=1 accepted, 220 on disk vs 200 visible, strict min ISR from 3.7",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r1/result.json experiments.K16; Partition.scala @3.6.0/@3.7.0",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c5-replication.js",
+   "claim": "Step 4: K17 max 8.45 s, ISR drops follower after 8.5 s, 0 failures",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r2/result.json experiments.K17",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c5-replication.js",
+   "claim": "Step 5: K18 new leader 9.7 s, stall 30.3 s matching request.timeout.ms, unconfirmed mechanism; clean stop 0.07 s, max 0.2 s",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r2/result.json experiments.K18",
+   "result": "confirmed, wording matches the corrected docs"
+  },
+  {
+   "file": "interactive/kafka/chapters/c5-replication.js",
+   "claim": "Step 6: K19 50 acknowledged records lost, offsets 100-109 reused; KRaft scans every 5 min",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r1/result.json experiments.K19; ReplicationConfigs",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c5-replication.js",
+   "claim": "Step 7: K23 b3 in 6/6 partitions, one az1 broker leads none",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r1/result.json experiments.K23",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "claim": "Step 1: tasks.max=4 -> 1 task (K24)",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r1/result.json experiments.K24",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "claim": "Step 2: internal topics 1/25/5 partitions, RF 3 default; POST hangs > 90 s on 1 broker",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r1/result.json experiments.K24",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "claim": "Step 3: K25 3,491,845 / 456,183 / 0; read_uncommitted sees 1,092 aborted",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r2/result.json experiments.K25",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "claim": "Step 4: same name 1,000, new name 2,000 (K24)",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r1/result.json experiments.K24",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "claim": "Step 5: none -> task stops; all -> skipped; DLQ RF 3 fails on 1 broker",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r1/result.json experiments.K26 (c_dlq_default_rf: connector RUNNING, task FAILED)",
+   "result": "confirmed, wording 'connector không khởi động được' imprecise (T03-R2-N4)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "claim": "Step 6: snapshot 100 events op=r; update before null; delete before status '' amount 0",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r3/result.json experiments.K27",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "claim": "Step 7: 103 MB WAL held while stopped; confirmed position still 100 s; implies WAL released once confirmed",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r3/result.json experiments.K27; connect.md §9.4 point 2 (restart_lsn and 103.6 MB still held after confirmed_flush_lsn moved)",
+   "result": "incomplete in a way that changes the lesson (T03-R2-05)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c7-streams.js",
+   "claim": "Step 2: K28 ...0004 -> ...0005, 1,000 vs 2,000; flag needs TopologyConfig",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r2/result.json experiments.K28",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c7-streams.js",
+   "claim": "Step 3: K31 0 records with checkpoint, 200,000 in ~0.3 s after wipe, RUNNING after 42-44 s",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r1/result.json experiments.K31",
+   "result": "confirmed (the rebalance explanation is not measured separately, T03-R2-N6)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c7-streams.js",
+   "claim": "Step 4: K29 11,820 / 394 / 0 duplicates, store 20,000",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r1/result.json experiments.K29",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c7-streams.js",
+   "claim": "Step 5: K30 sequence 1 2 3 12 4 16 5; suppress emits 1 result while waiting 12 s",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r3/result.json experiments.K30.g5s",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c7-streams.js",
+   "claim": "Step 6: K32 6/20 with 2 vs 3 partitions, 20/20 with 2/2; ksqlDB HTTP 400 (K37)",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r3/result.json experiments.K32; artifacts/runs/t03-eco-2026-12-30-r2/result.json experiments.K37",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c7-streams.js",
+   "claim": "Step 7: 14-byte record (K33); BACKWARD vs BACKWARD_TRANSITIVE 409 (K34); 'Schema 5 not found' (K35)",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r1/result.json experiments.K33-K35",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c7-streams.js",
+   "claim": "Step 8: push query 0 vs 5 rows (K36); pull query unavailable ~30 s after restart (K37); Flink recommended; grace default 24 h",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r1/result.json/artifacts/runs/t03-eco-2026-12-30-r2/result.json K36, K37; CP 8.4 ksqlDB docs",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c7-streams.js",
+   "claim": "Widget: K30 sequence gives 2 drops with grace 0 and 1 drop (window [0,10) = 4) with grace 5",
+   "source": "reviewer drove the widget in jsdom; KStreamWindowAggregate rule windowEnd > streamTime - grace",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c8-ops.js",
+   "claim": "Step 1: K38 exceptions and minimal ACLs, prefixed ACL",
+   "source": "artifacts/runs/t03-ops-2026-12-30-r1/result.json experiments.K38",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c8-ops.js",
+   "claim": "Step 2: K39 4 -> 2 -> 3 -> 2",
+   "source": "artifacts/runs/t03-ops-2026-12-30-r1/result.json experiments.K39",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c8-ops.js",
+   "claim": "Step 3: K40 producer, broker/topic, consumer soft limit",
+   "source": "artifacts/runs/t03-ops-2026-12-30-r1/result.json experiments.K40",
+   "result": "confirmed; diagram labels imprecise (T03-R2-N3)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c8-ops.js",
+   "claim": "Step 4: K41 65,257 in the hot partition, 19.0 / 6.8 / 6.9 s, 19.5 vs 14.4 s",
+   "source": "artifacts/runs/t03-ops-2026-12-30-r1/result.json experiments.K41",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c8-ops.js",
+   "claim": "Step 5: duplicates per link K25 3,491,845, K29 11,820, K7 100",
+   "source": "official runs as above",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c8-ops.js",
+   "claim": "Self-check 3: record event_id 'trong cùng transaction với việc gửi email'",
+   "source": "event_driven_architecture.md §6.1 (same transaction as the database change); kafka_streams.md §15 answer 7 (email via a topic and a deduplicating sender)",
+   "result": "incorrect guarantee (T03-R2-06)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c8-ops.js",
+   "claim": "Widget: hot partition h + (1-h)/P, hot consumer h + (1-h) ceil(P/C)/P",
+   "source": "K41: 54.2 % (65,257/120,001 = 54.4 %), 66.7 % (79,885/120,001 = 66.6 %)",
+   "result": "confirmed, labelled as a ratio model"
+  },
+  {
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "claim": "Widget defaults R 10 GB, seg 1 GB, 2 MB/s, 12 x RF 3 -> below 11 GB, peak 11.6 GB, topic 417.1 GB",
+   "source": "arithmetic: (10 + 1 + 2 x 300 / 1024) x 36",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c5-replication.js",
+   "claim": "Widget: effective min ISR = min(min.insync.replicas, RF); acks=all below it -> TimeoutException; acks=1 hidden below it from 3.7; ISR 0 -> no leader",
+   "source": "Partition.scala @4.4.0 effectiveMinIsr; replication.md §5; K16",
+   "result": "confirmed for the 6 combinations driven in jsdom"
+  },
+  {
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "claim": "Widget: rate x seconds since last flush, 0 with exactly-once",
+   "source": "connect.md §4.2",
+   "result": "confirmed, labelled as a model"
+  },
+  {
+   "file": "interactive/kafka/chapters/c3-consumer.js",
+   "claim": "Widget: commit before -> lose n-k; after -> reprocess k",
+   "source": "consumers.md §4",
+   "result": "confirmed, labelled as a model"
+  },
+  {
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "claim": "Widget: hash stand-in for murmur2; 6 -> 12 gives 485/1,000 with the note that K3 measured 531",
+   "source": "jsdom run",
+   "result": "confirmed for increases; decreases are allowed and mislabelled (T03-R2-07)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Widget: records per request = min(rate x linger + 1, batch.size / record size)",
+   "source": "K1 burst: linger 0 gave 15,278 B batches, 139 records per request; widget gives 1 at 100 rec/ms with linger 0",
+   "result": "contradicts the docs at high rates (T03-R2-04)"
+  }
+ ],
+ "findings": [
+  {
+   "id": "T03-R2-01",
+   "severity": "P2",
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "location": "steps 3, 4, 5 'src' (Đọc thêm)",
+   "rule": "task check 3 (each reference resolves to the right section); contributing.md P2 (link sai)",
+   "claim": "Step 3 'Architecture §7 · Producer §10'; step 4 'Architecture §7 · EDA §4.2'; step 5 'Producer §10 · Architecture §7'",
+   "evidence": "The references resolve (smoke test passes), but Architecture §7 is '7. Chọn số partition và phân tải' (partition-count formula and cost). Key hashing, the 531/1,000 key move and the sticky partitioner for null keys are explained in Architecture §3.2 'Record' (and §3.5 for 'chỉ tăng, không giảm'). Resolved with interactive/kafka/docs/index.json.",
+   "impact": "A beginner who follows 'Đọc thêm' lands on a section that does not explain the step.",
+   "fix": "Use 'Architecture §3.2' for steps 3 and 5 and 'Architecture §3.2, §3.5 · EDA §4.2' for step 4."
+  },
+  {
+   "id": "T03-R2-02",
+   "severity": "P2",
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "location": "step 2 text and diagram (heading 'Lab K1: tải đều 1 record/ms', column 'send().get() p50')",
+   "rule": "task check 1 (lab wording must match what was measured)",
+   "claim": "\"Lab K1, gửi đều 1 record mỗi ms: ... Một lần send().get() mất trung vị 1,5 / 6,5 / 51,4 ms\" and the diagram places the medians under the 1 record/ms heading.",
+   "evidence": "KafkaLab.k1Batching measures the medians with a separate producer sending 30 records one at a time with send().get() and a 20 ms sleep between them (artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K1.linger*.single_send_get_p50_ms); the 1 record/ms run (steady_l*) measures records per request and queue time, not send().get() latency. producers.md §3 describes it as 'Lab K1 đo một send().get()'.",
+   "impact": "The learner attributes the latency to steady load; with load the per-record wait is the record-queue-time (0/5/49.9 ms), a different measurement.",
+   "fix": "Separate the two: 'gửi từng record rồi chờ ACK (lab K1): 1,5 / 6,5 / 51,4 ms', and keep the 1 record/ms row for records per request (optionally add queue time 0,0 / 5,0 / 49,9 ms)."
+  },
+  {
+   "id": "T03-R2-03",
+   "severity": "P2",
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "location": "step 5 text and trap",
+   "rule": "task check 1 (inferred statements must not read as measurements); contributing.md P1/P2 boundary: claim contradicts measured lab",
+   "claim": "\"Lab K2 đọc thẳng file log: ... đặt acks=1 hoặc retries=0 ... thì producer id là −1\"; trap: \"Đặt enable.idempotence=true tường minh: khi đó cấu hình xung đột (acks=1, max.in.flight lớn hơn 5) bị từ chối ngay thay vì âm thầm tắt.\"",
+   "evidence": "K2 wrote to the log only with the default producer and the acks=1 producer (KafkaLab.k2Idempotence; artifacts/runs/t03-lab-2026-12-29-r5/result.json broker_summary.k2-default / k2-acks1); retries=0 was checked through ProducerConfig (enable.idempotence=false), not on the log. max.in.flight.requests.per.connection=10 is rejected even without an explicit enable.idempotence (parsed.K2.max_in_flight_10_only = 'rejected: ConfigException ... must be set to at most 5'; ProducerConfig @4.4.0 line 675 throws regardless of userConfiguredIdempotence).",
+   "impact": "The trap teaches that max.in.flight > 5 is silently accepted by default, the opposite of what K2 measured; the log claim for retries=0 presents a config check as a log observation.",
+   "fix": "Say: acks=1 -> PID -1 on the log; retries=0 -> idempotence off in the effective config (ProducerConfig). In the trap, keep acks=1 and retries=0 as the silent cases and state that max.in.flight > 5 is always rejected while idempotence is on."
+  },
+  {
+   "id": "T03-R2-04",
+   "severity": "P2",
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "location": "'Thử: mỗi request gom được bao nhiêu record?' (upd, model min(rate x linger + 1, cap))",
+   "rule": "task check 2 (model must not contradict the docs)",
+   "claim": "Records per request = min(rate x linger + 1, batch.size / record size); with linger 0 the model always gives 1 record per request and 'Batch gửi đi khi hết linger.ms'.",
+   "evidence": "jsdom: rate 100 rec/ms, linger 0, 100 B, 16 KB -> 'khoảng 1 record mỗi request'. K1 burst with linger 0: batch-size-avg 15,278 B, 139 records per request, 149 requests for 20,000 records (artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K1.linger0.*). producers.md §4: under burst the sender cannot keep up, records accumulate and batches fill regardless of linger.ms; the chapter's own step 3 teaches the same.",
+   "impact": "A learner exploring high rates with linger.ms=0 gets the opposite of the measured behaviour and of step 3.",
+   "fix": "Model the backlog (e.g. records arriving during one request round trip are batched: per = min(cap, max(rate x linger, rate x rtt) + 1) with a stated rtt), or restrict the widget to the sparse regime and say so."
+  },
+  {
+   "id": "T03-R2-05",
+   "severity": "P2",
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "location": "step 7 (title, text, trap)",
+   "rule": "task check 1 (wording must match the measurement and the docs)",
+   "claim": "\"Replication slot giữ WAL cho tới khi được xác nhận\"; \"Postgres giữ WAL cho tới khi slot của Debezium xác nhận đã đọc ... chỉ một thay đổi mới trên bảng được theo dõi mới làm nó nhích\"; trap recommends 'cảnh báo slot lag'.",
+   "evidence": "connect.md §9.4 (table and point 2): after confirmed_flush_lsn moved to 0.6 MB, restart_lsn stayed and 103.6 MB WAL was still held 82 s later and after CHECKPOINT; point 3: 'connector đã chạy lại và lag bằng 0 không có nghĩa là đĩa database được giải phóng. Phải nhìn chính restart_lsn'; measured in artifacts/runs/t03-eco-2026-12-30-r3/result.json and artifacts/runs/t03-eco-2026-12-30-r2/result.json K27. The docs mark the confirm-after-new-change mechanism as an inference from the series.",
+   "impact": "The step teaches that confirmation frees the WAL, which is the misconception the lab disproved; a learner would alert on the confirmed position or connector lag and miss the disk that is still held.",
+   "fix": "Add the measured second half (restart_lsn and 103.6 MB still held after the confirmed position moved), say the trigger is inferred, and make the trap 'cảnh báo theo pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)'."
+  },
+  {
+   "id": "T03-R2-06",
+   "severity": "P2",
+   "file": "interactive/kafka/chapters/c8-ops.js",
+   "location": "Tự kiểm tra, question 3 answer",
+   "rule": "rule.md Definition of Done (correctness boundary); EDA §6.1",
+   "claim": "\"Outbox giao ít nhất một lần; sửa ở consumer: ghi event_id vào bảng đã xử lý trong cùng transaction với việc gửi email.\"",
+   "evidence": "Sending an email is an external side effect and cannot join a database transaction. EDA §6.1 pairs the processed_events row with a database change; kafka_streams.md §15 answer 7 gives the email case: write the send request to a topic and let the email service deduplicate by key. With the answer as written, a crash after sending and before commit still sends twice, or recording first and crashing before sending loses the email.",
+   "impact": "The answer key teaches an atomicity guarantee that does not exist for exactly the case it is about.",
+   "fix": "Answer: record event_id and the send intent in one database transaction (or an idempotency key at the email provider), then send; accept that the window between send and mark can still duplicate unless the provider deduplicates by key."
+  },
+  {
+   "id": "T03-R2-07",
+   "severity": "P2",
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "location": "'Thử: tăng partition thì bao nhiêu key đổi chỗ?' (sliders c1from/c1to, upd text)",
+   "rule": "task check 2 (model must not contradict the docs)",
+   "claim": "The widget accepts a smaller new partition count and explains it; any non-multiple is described as 'phần lớn key đổi chỗ'.",
+   "evidence": "jsdom: 12 -> 6 gives '485/1.000 key đổi partition ... Số mới không là bội của số cũ: phần lớn key đổi chỗ'. Kafka cannot decrease partitions (architecture.md §3.5, the chapter's own step 4 trap); and 485/1,000 is less than half.",
+   "impact": "The model presents an impossible operation as a valid choice and the qualitative text contradicts the number shown.",
+   "fix": "Clamp 'to' to >= 'from' (or show 'Kafka không cho giảm số partition') and derive the qualitative sentence from the computed share."
+  },
+  {
+   "id": "T03-R2-08",
+   "severity": "P2",
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "location": "step 1 diagram 'Lab K13: thư mục của một partition'",
+   "rule": "task check 1 (diagram labels match the lab)",
+   "claim": "Files 00…0000.log, 00…1024.log, 00…2048.log, 00…3072.log (active)",
+   "evidence": "artifacts/runs/t03-cluster-2026-12-30-r1/result.json experiments.K13.segment_names: five segments, the active one is 00000000000000004096.log (921,037 B); 3072 is a closed 1,043,264 B segment. storage.md §2 table shows the same.",
+   "impact": "Small, but it is labelled as the lab result and conflicts with the documentation table the step links to.",
+   "fix": "Show 0, 1024, 2048, 3072 as closed and 4096 as active, or drop the 'Lab K13' label for an illustration."
+  },
+  {
+   "id": "T03-R2-N1",
+   "severity": "P3",
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "location": "step 3 diagram",
+   "rule": "accuracy of illustrations",
+   "claim": "'kh-42' -> murmur2 mod 6 -> partition 4",
+   "evidence": "Kafka murmur2 (re-implemented by the reviewer, reproduces K3's 531/1,000) gives partition 5.",
+   "impact": "Minor.",
+   "fix": "Show partition 5 or mark 'minh họa'."
+  },
+  {
+   "id": "T03-R2-N2",
+   "severity": "P3",
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "location": "step 2 text",
+   "rule": "precision",
+   "claim": "'quét tiếp tối đa 4 KB trong file log'",
+   "evidence": "storage.md §3: one entry per batch once 4 KB have passed; with 16 KB batches (K13) the scan reaches the batch containing the offset, i.e. up to about one batch.",
+   "impact": "Minor.",
+   "fix": "'quét tiếp tới batch chứa offset (vài KB tới một batch)'."
+  },
+  {
+   "id": "T03-R2-N3",
+   "severity": "P3",
+   "file": "interactive/kafka/chapters/c8-ops.js",
+   "location": "step 3 diagram",
+   "rule": "consistency with production.md §3.2",
+   "claim": "Doors: producer max.request.size, broker max.message.bytes, topic max.message.bytes, consumer",
+   "evidence": "production.md §3.2 lists producer, broker/topic, follower (replica.fetch.max.bytes), consumer; the broker config is message.max.bytes, the topic config max.message.bytes.",
+   "impact": "Mislabelled config name; follower door missing.",
+   "fix": "producer max.request.size → broker/topic message.max.bytes / max.message.bytes → follower replica.fetch.max.bytes (mềm) → consumer (mềm)."
+  },
+  {
+   "id": "T03-R2-N4",
+   "severity": "P3",
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "location": "step 5 text",
+   "rule": "precision",
+   "claim": "'DLQ mặc định RF 3, nên trên cụm 1 broker connector không khởi động được'",
+   "evidence": "artifacts/runs/t03-eco-2026-12-30-r1/result.json K26 c_dlq_default_rf: connector RUNNING, task FAILED ('Could not initialize dead letter queue').",
+   "impact": "Minor.",
+   "fix": "'task chuyển FAILED ngay khi khởi động'."
+  },
+  {
+   "id": "T03-R2-N5",
+   "severity": "P3",
+   "file": "interactive/kafka/chapters/c1-log.js, c4-storage.js, c5-replication.js",
+   "location": "'Cần biết trước' and first uses",
+   "rule": "task check 4 (pedagogy)",
+   "claim": "Prerequisites list earlier chapters only",
+   "evidence": "c1 step 5 uses 'batch' and step 7 lists page cache, follower, high watermark, retention before any chapter defines them; c4 step 3 uses leader, follower and ISR (chapter 5) while 'need' lists only chapter 1; c5 step 1 uses controller, fence and heartbeat, never introduced in a chapter (Architecture §3.3). Glossary popovers cover batch, ISR, follower, leader, controller, heartbeat and high watermark (but not 'fence'), so the gap is mitigated.",
+   "impact": "A beginner meets forward references; the popovers help but are capped at 6 per step.",
+   "fix": "Add one-line definitions at first use (c4 step 3: 'follower = bản sao, ISR = các bản đang theo kịp, chương 5'; c5 step 1: controller and fencing), and add 'Chương 2: acks' to c4's need."
+  },
+  {
+   "id": "T03-R2-N6",
+   "severity": "P3",
+   "file": "interactive/kafka/chapters/c7-streams.js",
+   "location": "step 3",
+   "rule": "measured vs inferred",
+   "claim": "'Phần lớn 42–44 s trước khi về RUNNING là chờ rebalance'",
+   "evidence": "artifacts/worklogs/T03_kafka/batch3_rewrite_claims.json observations: the 42-49 s wait explained by session.timeout.ms is 'quoted in the docs as the explanation ... not measured separately'.",
+   "impact": "Minor; same wording as the accepted docs.",
+   "fix": "'theo giải thích ở tài liệu (chưa đo riêng)'."
+  }
+ ],
+ "model_check": {
+  "c1": "hash stand-in for murmur2; increases plausible (6->12: 485, 4->12: 654, 6->9: 664); decreases allowed and mislabelled (T03-R2-07)",
+  "c2": "rate 1 rec/ms: linger 0/5/50 -> 1/6/51 records per request (K1: 1.0/6.0/50.0); rate 100, linger 0 -> 1 (contradicts K1 burst, T03-R2-04)",
+  "c3": "before: lose n-k; after: reprocess k; matches consumers.md §4",
+  "c4": "corrected bound: after a pass < R + segment, peak + rate x 300 s; defaults -> 11 / 11.6 GB, 417.1 GB topic; 10 MB/s -> 13.9 GB, 501.5 GB; consistent with storage.md §5.2 and §11.1",
+  "c5": "RF3/min2/ISR1/all -> rejected (TimeoutException); acks=1 -> accepted, hidden (3.7+); RF3/min1/ISR1/all -> accepted, one copy; ISR 2 -> safe; ISR 0 -> no leader; RF1/min2 -> accepted (effective min = RF); matches replication.md §5 and K16",
+  "c6": "rate x seconds since flush, 0 with exactly-once; matches connect.md §4.2",
+  "c7": "K30 sequence: grace 0 -> 2 dropped (4, 5), window [0,10) = 3; grace 5 -> 1 dropped (5), window [0,10) = 4; grace 10 -> 0; rule windowEnd + grace <= stream time matches KStreamWindowAggregate @4.4.0",
+  "c8": "hot partition 54.2 %, hot consumer 66.7 % (K41: 54.4 %, 66.6 %); ratio model, labelled"
+ },
+ "feynman_check": "The 24 self-check answers sit in the chapter source, so they could not be attempted blind; each was checked against the docs and the official runs: 23 agree; c8 question 3 gives a non-existent atomicity guarantee (T03-R2-06). c2 question 1 and c5 question 2 match the corrected K18/linger wording.",
+ "coverage": {
+  "read_fully": [
+   "interactive/kafka/course.js",
+   "interactive/kafka/index.html",
+   "interactive/kafka/course.json",
+   "chapters c1-c8 (all steps, traps, diagram labels, widgets, self-checks)",
+   "KafkaCourseTests diff",
+   "interactive/engine/app.js refs and glossary functions (to resolve references; engine not reviewed)"
+  ],
+  "checked_by_tool": [
+   "interactive/kafka/docs/* (fresh-build diff, smoke test, reference resolution)"
+  ],
+  "chapter_vs_docs": {
+   "c1": "architecture §1-§7, producers §10, K3, K10",
+   "c2": "producers §2-§9, K1, K2, K4, K5, K6",
+   "c3": "consumers §2-§8, K6-K12",
+   "c4": "storage §2-§7, §11.1, K13-K15",
+   "c5": "replication §2-§7, cluster_operations §9, §10.1, K16-K19, K23",
+   "c6": "connect §2-§9.4, K24-K27",
+   "c7": "kafka_streams, schema_registry, ksqldb, K28-K37",
+   "c8": "production §3.2-§6.3, EDA §4-§9, reasoning cases, K38-K41"
+  }
+ },
+ "not_checked": [
+  "Visual layout and rendering in a real browser (interactive/engine/tests/visual.js not run)",
+  "Accessibility beyond what the smoke test covers",
+  "The shared engine (out of scope)"
+ ],
+ "safety_check": {
+  "result": "pass",
+  "detail": "No local paths, user names or secrets in the 29 files (bundled docs carry repository-relative paths only)."
+ },
+ "verdict": "changes_requested",
+ "verdict_reason": "The course is well built: the bundle equals a fresh build, all 141 course links and 544 in-doc links resolve, tests and the jsdom smoke test pass, almost every number matches the official runs, and the c4, c5 and c7 widgets follow the corrected rules (c7 gives 2 and 1 drops). Eight P2 findings remain that conflict with the DoD or with the task's checks: three 'Đọc thêm' links point at the wrong section, two lab statements do not match what was measured (send().get() condition, retries=0 on the log) and one trap contradicts K2, the c2 and c1 models contradict the docs in reachable settings, c6 step 7 drops the measured restart_lsn result that is the point of K27, c8's answer key claims email sending can join a database transaction, and one lab-labelled diagram is wrong. All are small text or model fixes; resubmit to the same reviewer.",
+ "finding_counts": {
+  "P0": 0,
+  "P1": 0,
+  "P2": 8,
+  "P3": 6
+ }
+}

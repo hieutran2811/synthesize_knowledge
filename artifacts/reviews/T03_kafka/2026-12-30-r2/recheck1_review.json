@@ -1,0 +1,329 @@
+{
+ "review": "T03 Kafka, review r2 (interactive course), recheck 1",
+ "reviewer": "same independent reviewer agent as r1/r2",
+ "date": "2026-12-30",
+ "scope": {
+  "manifest": "artifacts/reviews/T03_kafka/2026-12-30-r2/recheck1_manifest.json",
+  "files": 7,
+  "changed_since_r2": "chapters c1, c2, c4, c5, c6, c7, c8 (the only manifest files whose hash differs from the r2 manifest); course.js, index.html, course.json, c3, bundled docs and the test file unchanged",
+  "extra_change": "c2 step 2 diagram bar scale (Playwright overlap fix)"
+ },
+ "manifest_check": {
+  "result": "pass",
+  "files_listed": 7,
+  "sha256_mismatches": 0
+ },
+ "commands_run": [
+  {
+   "cmd": "SHA-256 of the 7 files; comparison with the r2 manifest",
+   "result": "7/7 match; exactly these 7 changed since r2"
+  },
+  {
+   "cmd": ".venv/Scripts/python.exe -W ignore -m unittest discover -s scripts/tests -p \"test_*.py\"",
+   "result": "Ran 230 tests, OK"
+  },
+  {
+   "cmd": ".venv/Scripts/python.exe -W ignore -m unittest scripts.tests.test_interactive_courses",
+   "result": "Ran 45 tests, OK"
+  },
+  {
+   "cmd": "NODE_PATH=<scratch>/t03r2-jsdom/node_modules node interactive/engine/tests/smoke.js interactive/kafka",
+   "result": "142 course links, 544 in-doc links, 199 term buttons, NO ERRORS"
+  },
+  {
+   "cmd": "node <scratch>/t03r2-jsdom/widgets2.js <repo>/interactive/kafka",
+   "result": "c1, c2, c7 outputs recorded in model_check"
+  },
+  {
+   "cmd": "<scratch>/t03rev-tools/refs.py <repo>",
+   "result": "all step references resolve; c1 now to §3.2"
+  },
+  {
+   "cmd": "build_docs.py kafka <scratch>/t03r2rc-docs; diff -rq with interactive/kafka/docs",
+   "result": "identical"
+  }
+ ],
+ "tests": {
+  "all": "230 OK",
+  "course": "45 OK"
+ },
+ "build": {
+  "bundle": "identical to a fresh build"
+ },
+ "smoke": {
+  "result": "NO ERRORS",
+  "links": 142,
+  "in_doc_links": 544,
+  "term_buttons": 199
+ },
+ "lab_rerun": {
+  "result": "not needed: no new measurement quoted; numbers re-compared with the official runs"
+ },
+ "anchors_check": {
+  "course_links": 142,
+  "broken": 0,
+  "wrong_target_section": 0
+ },
+ "links_check": {
+  "in_doc_links": 544,
+  "broken": 0
+ },
+ "bundle_freshness": "identical",
+ "structure_check": {
+  "result": "unchanged structure; new 'need' entries and the c2 burst checkbox render (smoke test)"
+ },
+ "claims_checked": 17,
+ "claims_sample": [
+  {
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "claim": "Steps 3-5 'Đọc thêm' -> Architecture §3.2 'Record' (+ Producer §10, EDA §4.2)",
+   "source": "reference resolution against interactive/kafka/docs/index.json",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "claim": "Step 3 diagram 'kh-42' -> partition 5",
+   "source": "reviewer murmur2 re-implementation (validated on K3: 531/1,000)",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "claim": "Step 7 inline definitions of batch, page cache, high watermark",
+   "source": "architecture.md §2",
+   "result": "confirmed, correct"
+  },
+  {
+   "file": "interactive/kafka/chapters/c1-log.js",
+   "claim": "Widget: new count clamped to >= current; 6->9 shows 'khoảng 66%'; note that Kafka cannot decrease",
+   "source": "jsdom: 12->6 is clamped to 12 (0 moved), 6->9 664/1,000 '66%'",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Step 2: steady 1 rec/ms gives 1.0/6.0/50 records per request; separate single-send measurement 20 ms apart gives 1.5/6.5/51.4 ms",
+   "source": "artifacts/runs/t03-lab-2026-12-29-r5/result.json parsed.K1; KafkaLab.k1Batching",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Step 5: K2 read the effective config (acks=1, retries=0 disable idempotence silently); PID -1 on the log only for acks=1; max.in.flight 10 always rejected; explicit enable.idempotence rejects acks=1/retries=0",
+   "source": "r5 parsed.K2, broker_summary.k2-acks1; ProducerConfig @4.4.0 lines 650-676",
+   "result": "confirmed (retries=0 + explicit idempotence rejection is from source, not measured; the text does not claim it was)"
+  },
+  {
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "claim": "Widget: 'Tải dồn dập' fills batches to batch.size regardless of linger.ms; note cites K1 burst linger 0 = 139 records per request",
+   "source": "jsdom: burst, 100 B, 16 KB -> 163 (header ignored, stated); r5 parsed.K1.linger0.records_per_request_avg = 139",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "claim": "Step 1 diagram: segments 0, 1024, 2048, 3072, 4096 (active)",
+   "source": "artifacts/runs/t03-cluster-2026-12-30-r1 experiments.K13.segment_names",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "claim": "Step 2: scan to the batch containing the offset",
+   "source": "storage.md §3",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c4-storage.js",
+   "claim": "Need: chapter 2 added; leader, follower, ISR defined",
+   "source": "replication.md §1-§2",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c5-replication.js",
+   "claim": "Need: controller holds metadata; heartbeat every few seconds; fenced after 9 s without heartbeat",
+   "source": "architecture.md §3.3; replication.md §2 (2 s / 9 s)",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "claim": "Step 5: tolerance none -> task FAILED, connector RUNNING; DLQ RF 3 on one broker -> task fails at startup",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r1 experiments.K26.a_default / c_dlq_default_rf",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "claim": "Step 7: WAL after restart_lsn kept; 103 MB while stopped; confirmed_flush_lsn moved only after a new change; restart_lsn unchanged, 103.6 MB still held; alert on WAL after restart_lsn",
+   "source": "artifacts/runs/t03-eco-2026-12-30-r3 experiments.K27; connect.md §9.4",
+   "result": "confirmed; see P3 T03-R2RC1-N1 on the unmarked inference and the step title"
+  },
+  {
+   "file": "interactive/kafka/chapters/c7-streams.js",
+   "claim": "Step 3: recovery ~0.3 s; the rest of 42-44 s attributed to rebalance by the docs, not measured separately",
+   "source": "eco r1 K31; worklog batch3 observations",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c7-streams.js",
+   "claim": "Widget unchanged: grace 0 -> 2 dropped, grace 5 -> 1 dropped",
+   "source": "jsdom",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c8-ops.js",
+   "claim": "Step 3: four doors producer, topic/broker (max.message.bytes default from message.max.bytes), follower (soft), consumer (soft)",
+   "source": "production.md §3.2; ops r1 K40",
+   "result": "confirmed"
+  },
+  {
+   "file": "interactive/kafka/chapters/c8-ops.js",
+   "claim": "Self-check 3: email cannot join a database transaction; check event_id before sending, record it after, or use a provider idempotency key; remaining window stated",
+   "source": "EDA §6.1; kafka_streams.md §15 answer 7",
+   "result": "confirmed, correct guarantee boundary"
+  }
+ ],
+ "findings": [
+  {
+   "id": "T03-R2RC1-N1",
+   "severity": "P3",
+   "file": "interactive/kafka/chapters/c6-connect.js",
+   "location": "step 7 title and text",
+   "rule": "measured vs inferred (non-blocking)",
+   "claim": "Title 'Replication slot giữ WAL cho tới khi được xác nhận'; text 'chỉ nhích khi bảng được theo dõi có thay đổi mới'",
+   "evidence": "connect.md §9.4 point 1 marks the 'moves only after a new change' reading as an inference from the series; the body now shows that WAL stays held after confirmation, so the title states the misconception the body corrects.",
+   "impact": "Minor; the body and trap are right.",
+   "fix": "Title e.g. 'Replication slot giữ WAL theo restart_lsn'; add '(suy luận từ chuỗi đo)' after the trigger."
+  },
+  {
+   "id": "T03-R2RC1-N2",
+   "severity": "P3",
+   "file": "interactive/kafka/chapters/c2-producer.js",
+   "location": "Thử widget, non-burst mode",
+   "rule": "model clarity (non-blocking)",
+   "claim": "Without the burst box, 100 records/ms with linger 0 still gives 1 record per request",
+   "evidence": "jsdom output; the burst regime is now a separate checkbox, so the model no longer contradicts the docs, but nothing tells the learner when the sparse regime stops applying.",
+   "impact": "Minor.",
+   "fix": "Show a hint when rate x round trip clearly exceeds 1 (e.g. rate >= 10 rec/ms): 'ở tốc độ này thường là tải dồn dập'."
+  }
+ ],
+ "per_finding_status": [
+  {
+   "id": "T03-R2-01",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "c1 steps 3, 4, 5 now resolve to '3.2 Record' (checked by resolving every src against the bundled index)."
+  },
+  {
+   "id": "T03-R2-02",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "Step 2 text and diagram separate the 1 record/ms records-per-request measurement from the single-send latency measurement (20 ms apart); matches KafkaLab.k1Batching."
+  },
+  {
+   "id": "T03-R2-03",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "PID -1 claimed only for acks=1; retries=0 attributed to the effective config; max.in.flight > 5 stated as always rejected, with a K2 diagram row."
+  },
+  {
+   "id": "T03-R2-04",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "Burst checkbox reproduces the 'batch fills regardless of linger.ms' behaviour (163 records at 100 B / 16 KB; K1 measured 139 with headers, which the note cites). Optional refinement in T03-R2RC1-N2."
+  },
+  {
+   "id": "T03-R2-05",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "restart_lsn and the 103.6 MB still held are now in the step and the trap points at WAL after restart_lsn."
+  },
+  {
+   "id": "T03-R2-06",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "Answer no longer claims atomicity with the email send and names the remaining window."
+  },
+  {
+   "id": "T03-R2-07",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "jsdom: 12 -> 6 is clamped to 12; the non-multiple text shows the computed share; the note says Kafka cannot decrease partitions."
+  },
+  {
+   "id": "T03-R2-08",
+   "severity": "P2",
+   "status": "fixed",
+   "verification": "Five segments with 4096 active, as in K13."
+  },
+  {
+   "id": "T03-R2-N1",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "partition 5."
+  },
+  {
+   "id": "T03-R2-N2",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "scan to the batch containing the offset."
+  },
+  {
+   "id": "T03-R2-N3",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "four doors match production.md §3.2, config names correct."
+  },
+  {
+   "id": "T03-R2-N4",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "task FAILED, connector RUNNING, matches K26."
+  },
+  {
+   "id": "T03-R2-N5",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "c1 step 7, c4 need and c5 need define the forward terms; 'fence' now explained in c5 need."
+  },
+  {
+   "id": "T03-R2-N6",
+   "severity": "P3",
+   "status": "fixed",
+   "verification": "rebalance explanation marked as not measured separately."
+  }
+ ],
+ "model_check": {
+  "c1": "6->12: 485/1,000; 12->6 clamped to 12 (0 moved); 6->9: 664 ('khoảng 66%')",
+  "c2": "sparse: linger 0/5/50 at 1 rec/ms -> 1/6/51; burst: 163 records per request at 100 B / 16 KB regardless of linger (K1 burst 139 with headers)",
+  "c7": "grace 0 -> 2 dropped, grace 5 -> 1 dropped (unchanged)",
+  "c4_c5_c6_c8": "formulas unchanged since r2 (only text, need entries and diagrams changed)"
+ },
+ "feynman_check": "c8 question 3 now gives the correct boundary; other self-checks unchanged and still consistent.",
+ "coverage": {
+  "read_fully": [
+   "changed steps, need entries, widgets and self-checks of c1, c2, c4, c5, c6, c7, c8",
+   "recheck1_manifest.json author_responses"
+  ],
+  "unchanged_since_r2": [
+   "c3-consumer.js",
+   "course.js",
+   "course.json",
+   "index.html",
+   "interactive/kafka/docs",
+   "KafkaCourseTests"
+  ]
+ },
+ "not_checked": [
+  "Playwright layout check (not rerun by the reviewer; the author reports no layout problems)",
+  "Visual rendering in a real browser"
+ ],
+ "safety_check": {
+  "result": "pass",
+  "detail": "no local paths, user names or secrets in the 7 changed files"
+ },
+ "verdict": "accepted_docs",
+ "verdict_reason": "All 14 findings of review r2 are fixed and verified: references resolve to the right sections, lab statements match what was measured, the c1 and c2 models no longer contradict the docs, c6 step 7 carries the restart_lsn result, and c8's answer states the real guarantee. Tests (230), course tests (45), the jsdom smoke test and the bundle freshness check pass. Two non-blocking P3 suggestions remain. accepted_docs rather than accepted for the same reason as the topic: the course quotes the topic's measurements and inherits its identified runtime_pending items; the layout check was not rerun by the reviewer.",
+ "finding_counts": {
+  "P0": 0,
+  "P1": 0,
+  "P2": 0,
+  "P3": 2,
+  "r2_findings_fixed": 14,
+  "r2_findings_not_fixed": 0
+ }
+}

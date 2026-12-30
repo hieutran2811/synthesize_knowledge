@@ -1,0 +1,426 @@
+<h1 id="kafka-architecture-core-concepts-deep-dive">Kafka Architecture &amp; Core Concepts – Deep Dive</h1>
+<p><strong>Thuật ngữ:</strong> <a href="#doc-glossary">glossary</a> · <strong>Đọc trước:</strong> không cần · <strong>Học tiếp:</strong> <a href="#doc-producers">Producer</a>, <a href="#doc-consumers">Consumer</a></p>
+<p><strong>Bài này dành cho ai:</strong> người chưa dùng Kafka, hoặc đã dùng nhưng mới coi nó là "một message queue nhanh". Bài dựng mô hình đầu óc cho cả topic; các bài sau đi sâu từng phần.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Lần theo một record từ lúc ứng dụng gọi <code>send()</code> tới lúc consumer commit offset, và nói được dữ liệu nằm ở đâu, sẽ mất hay lặp nếu máy sập ở từng bước.</li>
+<li>Giải thích vì sao partition vừa là đơn vị thứ tự, vừa là đơn vị song song, vừa là giới hạn khi mở rộng.</li>
+<li>Quyết định khi nào Kafka là lựa chọn đúng, khi nào một queue (RabbitMQ) hoặc chính database là đủ.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://kafka.apache.org/44/design/design/" target="_blank" rel="noopener">Kafka 4.4 design</a>, <a href="https://kafka.apache.org/44/implementation/log/" target="_blank" rel="noopener">log implementation</a>, <a href="https://kafka.apache.org/44/operations/kraft/" target="_blank" rel="noopener">KRaft operations</a>, <a href="https://kafka.apache.org/44/getting-started/upgrade/" target="_blank" rel="noopener">upgrade notes 4.0–4.4</a>, lab K1–K12 (<code>artifacts/runs/t03-lab-2026-12-29-r5</code>).</p>
+<p><span id="what-kafka-la-gi"></span></p>
+<h2 id="1-kafka-giai-quyet-bai-toan-gi">1. Kafka giải quyết bài toán gì</h2>
+<p>Hình dung ba hệ thống cần biết "đơn hàng vừa được thanh toán": kho, kế toán và email. Cách thô nhất là dịch vụ thanh toán gọi lần lượt ba API. Khi email chậm, thanh toán chậm theo; khi kế toán sập, thanh toán phải tự lưu lại để gọi lại sau; thêm hệ thống thứ tư thì phải sửa code thanh toán.</p>
+<p>Kafka tách hai phía bằng một <strong>log</strong>: một danh sách chỉ được nối thêm vào cuối, mỗi phần tử có số thứ tự (<strong>offset</strong>). Bên ghi (<strong>producer</strong>) chỉ cần nối sự kiện vào log. Mỗi bên đọc (<strong>consumer</strong>) tự nhớ mình đã đọc tới offset nào, đọc theo tốc độ của mình, và có thể quay lại đọc từ đầu.</p>
+<p>Điểm khác cốt lõi so với một queue thông thường:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Queue kiểu "lấy rồi xóa" (RabbitMQ classic queue)</th>
+<th>Log của Kafka</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Khi consumer đọc xong</td>
+<td>Message bị xóa khỏi queue</td>
+<td>Record vẫn nằm đó; chỉ offset của consumer tiến lên</td>
+</tr>
+<tr>
+<td>Thêm một bên đọc mới</td>
+<td>Phải tạo thêm queue và cấu hình định tuyến</td>
+<td>Tạo consumer group mới, đọc từ đầu hoặc từ cuối</td>
+</tr>
+<tr>
+<td>Đọc lại dữ liệu cũ</td>
+<td>Không được (đã xóa)</td>
+<td>Được, trong thời hạn retention</td>
+</tr>
+<tr>
+<td>Khi nào dữ liệu bị xóa</td>
+<td>Khi được ACK</td>
+<td>Khi hết hạn retention hoặc bị compaction thay thế</td>
+</tr>
+<tr>
+<td>Thứ tự</td>
+<td>Theo queue</td>
+<td>Chỉ trong từng partition</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>"Consumer đã đọc thì record bị xóa" là mô hình của queue, không phải của Kafka. Trong Kafka, đọc không làm thay đổi log. Dữ liệu mất đi chỉ vì retention (theo thời gian hoặc dung lượng) hoặc compaction, xem <a href="#doc-storage">Storage</a>.</p>
+</div>
+<p><strong>Khi nào nên chọn Kafka:</strong> nhiều bên cùng cần một luồng sự kiện; cần đọc lại (rebuild một hệ thống từ lịch sử); thông lượng lớn và đều; cần giữ thứ tự theo từng thực thể (khách hàng, tài khoản); làm xương sống cho CDC và stream processing.</p>
+<p><strong>Khi nào không nên:</strong> chỉ có một bên nhận và mỗi việc cần xác nhận riêng, thử lại riêng, hẹn giờ riêng (một job queue như RabbitMQ đơn giản hơn); cần truy vấn ngẫu nhiên theo khóa (đó là việc của database); lưu lượng vài chục sự kiện mỗi phút và đội không có người vận hành Kafka (một bảng outbox trong database có thể đủ).</p>
+<p><span id="how-producer-replication-durability-flow"></span></p>
+<h2 id="2-lan-theo-mot-record-tu-send-toi-commit">2. Lần theo một record từ <code>send()</code> tới commit</h2>
+<p>Đây là bảng quan trọng nhất của bài. Mọi chủ đề sau (độ bền, lặp, mất, độ trễ) đều là câu hỏi "record đang ở chặng nào khi có sự cố".</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Chặng</th>
+<th>Dữ liệu nằm ở đâu</th>
+<th>Nếu sập ngay sau chặng này</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Ứng dụng gọi <code>send(record)</code></td>
+<td>RAM của producer: serializer đổi key/value thành byte, partitioner chọn partition</td>
+<td>Record mất; ứng dụng chưa nhận kết quả nào. <code>send()</code> đã trả về một <code>Future</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Record vào <code>RecordAccumulator</code></td>
+<td>Một batch trong RAM, chờ đủ <code>batch.size</code> hoặc hết <code>linger.ms</code> (mặc định 5 ms)</td>
+<td>Mất mọi record chưa gửi. Đây là lý do phải <code>flush()</code>/<code>close()</code> khi tắt ứng dụng</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Sender thread gửi batch tới <strong>leader</strong> của partition</td>
+<td>Trên mạng</td>
+<td>Producer không nhận phản hồi, sẽ gửi lại (retry) cho tới <code>delivery.timeout.ms</code> (mặc định 120 s)</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Leader nối batch vào file log</td>
+<td>Page cache của hệ điều hành trên máy leader, chưa chắc đã xuống đĩa</td>
+<td>Nếu chỉ một máy sập và có replica khác đã chép, không mất. Kafka không <code>fsync</code> từng batch: độ bền dựa vào nhiều replica, không dựa vào đĩa của một máy</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Các <strong>follower</strong> kéo (fetch) batch về</td>
+<td>Page cache của các follower</td>
+<td>Leader sập: một replica trong ISR lên thay, không mất dữ liệu đã được chép</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Đủ replica trong ISR đã có batch: <strong>high watermark</strong> tiến lên</td>
+<td>Record được coi là "committed"</td>
+<td>Từ đây consumer mới thấy record. Với <code>acks=all</code>, leader trả ACK cho producer ở chặng này</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Consumer <code>poll()</code> và nhận record</td>
+<td>RAM của consumer</td>
+<td>Consumer sập trước khi xử lý xong: lần sau đọc lại từ offset đã commit gần nhất</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Consumer commit offset</td>
+<td>Topic nội bộ <code>__consumer_offsets</code></td>
+<td>Lần sau bắt đầu từ offset này. Commit trước khi xử lý thì có thể mất, sau thì có thể lặp (lab K7)</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p><code>send()</code> không phải là "đã gửi". Nó chỉ đặt record vào bộ đệm trong RAM và trả về ngay (trừ khi phải chờ metadata hoặc bộ đệm đầy, khi đó nó chặn tối đa <code>max.block.ms</code>). Muốn biết record đã được broker xác nhận, phải đọc kết quả của <code>Future</code> hoặc callback.</p>
+</div>
+<p>Hai con số đo được giúp thấy bảng này không phải lý thuyết:</p>
+<ul>
+<li>Lab K4: gửi tới một topic không tồn tại, <code>send()</code> chặn đúng <code>max.block.ms</code> (đặt 3.000 ms, đo được 3.002 ms) rồi báo <code>TimeoutException: Topic ... not present in metadata after 3000 ms</code>. "Bất đồng bộ" vẫn có thể chặn luồng gọi.</li>
+<li>Lab K7: consumer xử lý 100 record rồi sập trước lần auto-commit kế tiếp; consumer thay thế xử lý lại đúng 100 record đó.</li>
+</ul>
+<p><span id="components"></span></p>
+<h2 id="3-cac-thanh-phan">3. Các thành phần</h2>
+<p><span id="topic-partition"></span></p>
+<h3 id="31-topic-partition-offset">3.1 Topic, partition, offset</h3>
+<p><strong>Topic</strong> là tên của một luồng sự kiện (<code>orders</code>, <code>payments</code>). Topic chỉ là metadata; dữ liệu nằm trong các <strong>partition</strong>. Mỗi partition là một log riêng, có offset riêng bắt đầu từ 0.</p>
+<pre class="highlight"><code class="language-text">topic orders, 3 partition
+  partition 0: [0][1][2][3][4][5] ...
+  partition 1: [0][1][2][3] ...
+  partition 2: [0][1][2][3][4] ...</code></pre>
+<p>Partition đồng thời là ba thứ:</p>
+<ol>
+<li><strong>Đơn vị thứ tự.</strong> Kafka chỉ đảm bảo thứ tự trong một partition. Hai record ở hai partition không có quan hệ trước sau nào.</li>
+<li><strong>Đơn vị song song.</strong> Trong một consumer group, mỗi partition chỉ được giao cho một consumer tại một thời điểm. 12 partition thì tối đa 12 consumer cùng làm việc; consumer thứ 13 ngồi chơi (lab K10: 5 consumer trên 3 partition, phân bổ <code>[1, 1, 1, 0, 0]</code>).</li>
+<li><strong>Đơn vị sao chép và phân tải.</strong> Mỗi partition có một leader và các follower trên các broker khác nhau.</li>
+</ol>
+<p><span id="record-message"></span></p>
+<h3 id="32-record">3.2 Record</h3>
+<p>Một record gồm: key (tùy chọn), value, timestamp, headers, và sau khi ghi thì có partition và offset.</p>
+<p><strong>Key quyết định partition.</strong> Với partitioner mặc định, record có key được băm (murmur2) rồi lấy phần dư theo số partition: cùng key thì cùng partition, nên các sự kiện của cùng một khách hàng giữ được thứ tự. Lab K3: gửi cùng một key 20 lần, cả 20 lần vào một partition.</p>
+<p>Hệ quả ít người để ý: <strong>tăng số partition làm đổi chỗ của key.</strong> Lab K3: 1.000 key trên topic 6 partition, tăng lên 12 partition, <strong>531/1.000</strong> key chuyển sang partition khác. Các record cũ của key đó vẫn nằm ở partition cũ, record mới vào partition mới: thứ tự theo key bị gãy tại thời điểm tăng.</p>
+<p>Record không có key: từ Kafka 3.3, producer dùng partitioner "dính" (sticky): gom record vào một partition cho tới khi đủ một batch rồi mới chuyển, chứ không chia đều từng record. Lab K3 (chạy riêng, lần r6): trong 6.000 record không key, 5.779 được xác nhận và rơi thành 19 đoạn liên tiếp, trung bình 304 record mỗi đoạn; 221 record còn lại hết hạn ở một partition (xem ghi chú ở <a href="#doc-producers--10-chon-partition">Producer §10</a>).</p>
+<p><span id="broker"></span></p>
+<h3 id="33-broker-va-controller">3.3 Broker và controller</h3>
+<p>Một tiến trình Kafka có thể đóng một hoặc cả hai vai:</p>
+<ul>
+<li><strong>Broker:</strong> lưu replica của các partition, nhận ghi từ producer, phục vụ fetch của consumer và follower.</li>
+<li><strong>Controller:</strong> giữ <strong>metadata</strong> của cluster: có những topic nào, partition nào do broker nào làm leader, ISR gồm ai. Các controller tạo thành một quorum dùng giao thức Raft (KRaft); tại mỗi thời điểm có một controller hoạt động, các controller khác dự phòng.</li>
+</ul>
+<p>Metadata được ghi thành một log riêng (<code>__cluster_metadata</code>), và các broker đọc log đó để biết trạng thái mới nhất. Quorum cần đa số controller còn sống mới ghi được metadata: 3 controller chịu được 1 máy hỏng, 5 controller chịu được 2.</p>
+<p>Vì sao cần controller tách khỏi broker: nếu mỗi broker tự quyết leader cho mình, hai broker có thể cùng tưởng mình là leader của một partition (split-brain). Một nơi duy nhất quyết định, ghi quyết định vào log có đồng thuận, và mỗi lần đổi leader thì tăng <strong>leader epoch</strong>, giúp broker cũ biết mình đã mất quyền.</p>
+<p>Chế độ kết hợp (<code>process.roles=broker,controller</code>) tiện cho máy dev và lab; production thường tách controller ra máy riêng để tải dữ liệu không làm chậm việc quyết định metadata.</p>
+<p><span id="how-kraft-mode-kafka-33-zookeeper-free"></span></p>
+<h3 id="34-kraft-thay-zookeeper">3.4 KRaft thay ZooKeeper</h3>
+<p>Từ Kafka 4.0, <strong>chỉ còn KRaft</strong>: chế độ ZooKeeper đã bị gỡ. Một cluster 3.x đang chạy ZooKeeper phải chuyển sang KRaft khi còn ở 3.x (bản 3.9 là bản cầu nối) rồi mới nâng lên 4.x được (<a href="https://kafka.apache.org/44/getting-started/upgrade/" target="_blank" rel="noopener">upgrade notes</a>, <a href="https://kafka.apache.org/44/getting-started/zk2kraft/" target="_blank" rel="noopener">ZooKeeper → KRaft</a>).</p>
+<pre class="highlight"><code class="language-properties"># một node chỉ làm controller
+process.roles=controller
+node.id=1
+controller.listener.names=CONTROLLER
+listeners=CONTROLLER://0.0.0.0:9093
+# quorum động: liệt kê điểm khởi đầu, danh sách voter thêm bớt được bằng lệnh
+controller.quorum.bootstrap.servers=c1:9093,c2:9093,c3:9093</code></pre>
+<p>Trong cấu hình cũ (quorum tĩnh) bạn sẽ gặp <code>controller.quorum.voters=1@c1:9093,2@c2:9093,3@c3:9093</code>. Theo tài liệu 4.4, quorum động gắn với <code>kraft.version=1</code>; từ 4.1 có đường nâng một cluster quorum tĩnh lên quorum động, sau đó mới bỏ <code>controller.quorum.voters</code> (<a href="https://kafka.apache.org/44/operations/kraft/" target="_blank" rel="noopener">KRaft operations</a>).</p>
+<p><span id="how-topic-operations"></span></p>
+<h3 id="35-thao-tac-topic-co-ban">3.5 Thao tác topic cơ bản</h3>
+<pre class="highlight"><code class="language-bash">kafka-topics.sh --bootstrap-server b1:9092 --create --topic orders \
+  --partitions 12 --replication-factor 3 --config min.insync.replicas=2
+kafka-topics.sh --bootstrap-server b1:9092 --describe --topic orders
+# Topic: orders  Partition: 0  Leader: 2  Replicas: 2,3,1  Isr: 2,3,1  Elr:  LastKnownElr:
+kafka-topics.sh --bootstrap-server b1:9092 --alter --topic orders --partitions 24   # chỉ tăng, không giảm</code></pre>
+<p>Không thể giảm số partition. Tăng thì được nhưng làm đổi chỗ key (mục 3.2), nên chọn số partition từ đầu đủ cho vài năm tăng trưởng.</p>
+<p><span id="how-consumer-group-offset-flow"></span></p>
+<h2 id="4-consumer-group-va-offset-tom-tat">4. Consumer group và offset (tóm tắt)</h2>
+<p>Các consumer cùng <code>group.id</code> chia nhau các partition của topic. Mỗi group có offset riêng, nên hai group (kế toán và email) cùng đọc một topic mà không ảnh hưởng nhau.</p>
+<p>Một broker đóng vai <strong>group coordinator</strong> cho mỗi group: giữ danh sách thành viên, chia partition, và lưu offset đã commit vào <code>__consumer_offsets</code>. Khi thành viên vào hoặc ra, partition được chia lại (<strong>rebalance</strong>). Kafka 4.x có hai giao thức:</p>
+<ul>
+<li><strong>classic</strong> (mặc định của client 4.4): các thành viên tự chia với nhau qua một "leader" phía client.</li>
+<li><strong>consumer</strong> (KIP-848, GA từ 4.0): broker tự tính phân công và đẩy dần thay đổi cho từng thành viên, không cần cả nhóm dừng lại.</li>
+</ul>
+<p>Lab K9 đo khi một consumer thứ hai vào nhóm 6 partition: giao thức classic kiểu eager làm consumer cũ <strong>trả lại cả 6 partition</strong> rồi nhận lại 3; kiểu cooperative và giao thức consumer chỉ trả 3 partition cần chuyển. Chi tiết và cái giá về thời gian ở <a href="#doc-consumers">Consumer</a>.</p>
+<p><span id="how-retention-log-compaction"></span></p>
+<h2 id="5-retention-va-compaction-tom-tat">5. Retention và compaction (tóm tắt)</h2>
+<p>Mỗi partition trên đĩa là một chuỗi <strong>segment</strong> (mặc định 1 GB mỗi segment). Kafka xóa cả segment chứ không xóa từng record:</p>
+<ul>
+<li><code>cleanup.policy=delete</code> (mặc định): xóa segment cũ khi quá <code>retention.ms</code> (mặc định 7 ngày) hoặc khi partition vượt <code>retention.bytes</code> (mặc định không giới hạn).</li>
+<li><code>cleanup.policy=compact</code>: giữ lại bản mới nhất của mỗi key; record có value <code>null</code> (tombstone) báo xóa key. Dùng cho topic dạng "trạng thái hiện tại" như <code>__consumer_offsets</code> hoặc bảng CDC.</li>
+</ul>
+<p>Chi tiết cơ chế ở <a href="#doc-storage">Storage</a>.</p>
+<p><span id="how-exactly-once-semantics-eos"></span></p>
+<h2 id="6-am-bao-giao-nhan-at-most-at-least-exactly-once">6. Đảm bảo giao nhận: at-most, at-least, exactly-once</h2>
+<table>
+<thead>
+<tr>
+<th>Mức</th>
+<th>Cách đạt được</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>At-most-once</td>
+<td><code>acks=0</code>, hoặc consumer commit trước khi xử lý</td>
+<td>Có thể mất (lab K7: commit trước rồi sập thì 100 record không bao giờ được xử lý)</td>
+</tr>
+<tr>
+<td>At-least-once</td>
+<td><code>acks=all</code> + retry; consumer xử lý xong mới commit</td>
+<td>Có thể lặp (lab K7: tối đa một batch)</td>
+</tr>
+<tr>
+<td>Exactly-once <strong>trong Kafka</strong></td>
+<td>Producer idempotent + transaction; consumer <code>isolation.level=read_committed</code></td>
+<td>Chỉ đúng cho đường Kafka → Kafka (đọc, xử lý, ghi, commit offset trong cùng một transaction)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Producer idempotent</strong> (mặc định từ 3.0): mỗi producer có một <code>producerId</code> và đánh số thứ tự cho batch của từng partition; broker bỏ batch trùng số khi producer gửi lại. Nhờ vậy retry không tạo bản sao. Lab K2 đọc thẳng file log: producer mặc định có <code>producerId</code> ≥ 0 (lần r5 là 10, con số tùy lần chạy), còn producer đặt <code>acks=1</code> có <code>producerId</code> = <strong>-1</strong>, tức idempotence đã bị tắt mà không báo lỗi.</p>
+<p><strong>Transaction</strong> cho phép ghi nhiều partition và commit offset cùng lúc: hoặc tất cả có hiệu lực, hoặc không. Lab K6: ba transaction (commit, abort, commit), mỗi cái 10 record:</p>
+<ul>
+<li>consumer <code>read_uncommitted</code> (mặc định) thấy <strong>30</strong> record, kể cả 10 record đã abort;</li>
+<li>consumer <code>read_committed</code> thấy <strong>20</strong>, offset nhảy từ 9 sang 22;</li>
+<li>offset cuối là <strong>33</strong>, không phải 30: mỗi transaction ghi thêm một <strong>control marker</strong> chiếm một offset.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>"Kafka có exactly-once" không có nghĩa ứng dụng ghi vào database đúng một lần. Transaction của Kafka không bao trùm database của bạn. Khi đích là hệ thống ngoài, cần consumer idempotent (khóa duy nhất, upsert) hoặc lưu offset cùng transaction với dữ liệu ở database.</p>
+</div>
+<p><span id="how-partition-assignment-balancing"></span></p>
+<h2 id="7-chon-so-partition-va-phan-tai">7. Chọn số partition và phân tải</h2>
+<p>Số partition quyết định trần song song phía consumer và cách tải trải ra các broker. Cách ước lượng thô:</p>
+<pre class="highlight"><code class="language-text">partition &gt;= max( thông lượng mục tiêu / thông lượng một consumer xử lý được,
+                  thông lượng mục tiêu / thông lượng ghi của một partition )</code></pre>
+<p>Ví dụ: cần 30 MB/s, một consumer xử lý được 3 MB/s, thì cần ít nhất 10 partition; chọn 12 hoặc 24 để có chỗ tăng trưởng và chia đều cho 3 hoặc 6 broker.</p>
+<p>Nhiều partition không miễn phí: mỗi partition là các file trên đĩa, một mục trong metadata, thêm việc khi bầu leader, và producer giữ batch riêng cho từng partition (nhiều partition thì batch nhỏ hơn). Đừng tạo 1.000 partition "cho chắc" cho một topic 1 MB/s.</p>
+<p><span id="why-kafka-vs-alternatives"></span></p>
+<h2 id="8-kafka-so-voi-cac-lua-chon-khac">8. Kafka so với các lựa chọn khác</h2>
+<p><span id="compare-kafka-vs-rabbitmq"></span></p>
+<table>
+<thead>
+<tr>
+<th>Tiêu chí</th>
+<th>Kafka</th>
+<th>RabbitMQ</th>
+<th>Bảng outbox trong database</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mô hình</td>
+<td>Log bền, nhiều bên đọc độc lập</td>
+<td>Queue, định tuyến linh hoạt qua exchange</td>
+<td>Một bảng, một tiến trình đọc và đẩy đi</td>
+</tr>
+<tr>
+<td>Đọc lại lịch sử</td>
+<td>Có, theo retention</td>
+<td>Không (trừ stream queue)</td>
+<td>Có nếu không xóa dòng</td>
+</tr>
+<tr>
+<td>Thứ tự</td>
+<td>Theo partition</td>
+<td>Theo queue, mất khi nhiều consumer cạnh tranh</td>
+<td>Theo cột thứ tự</td>
+</tr>
+<tr>
+<td>Thử lại từng message, hẹn giờ, ưu tiên</td>
+<td>Không có sẵn; tự dựng retry topic hoặc dùng share group (4.2+)</td>
+<td>Có sẵn</td>
+<td>Tự viết</td>
+</tr>
+<tr>
+<td>Thông lượng</td>
+<td>Rất cao, nhờ ghi tuần tự và batch</td>
+<td>Cao vừa</td>
+<td>Giới hạn bởi database</td>
+</tr>
+<tr>
+<td>Vận hành</td>
+<td>Cluster, controller, giám sát lag</td>
+<td>Đơn giản hơn</td>
+<td>Không thêm hệ thống</td>
+</tr>
+</tbody>
+</table>
+<p>Kafka 4.2 có thêm <strong>share group</strong> (KIP-932, "Queues for Kafka"): nhiều consumer cùng đọc một partition, mỗi record được xác nhận riêng. Nó thu hẹp khoảng cách với queue, nhưng đổi lại mất thứ tự theo partition.</p>
+<p><span id="trade-offs"></span></p>
+<h2 id="9-vi-sao-thiet-ke-nhu-vay">9. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Log chỉ nối thêm, không sửa</td>
+<td>Ghi tuần tự nhanh trên cả HDD lẫn SSD; nhiều bên đọc độc lập; đọc lại được</td>
+<td>Không sửa hay xóa được từng record (trừ compaction theo key)</td>
+</tr>
+<tr>
+<td>Không <code>fsync</code> từng batch, dựa vào replica</td>
+<td>Độ trễ thấp, thông lượng cao</td>
+<td>Nếu mọi replica cùng mất điện trước khi xuống đĩa thì mất dữ liệu; cần replica ở các rack khác nhau</td>
+</tr>
+<tr>
+<td>Thứ tự chỉ trong partition</td>
+<td>Partition độc lập nên song song được</td>
+<td>Muốn thứ tự toàn cục phải dùng 1 partition (mất song song)</td>
+</tr>
+<tr>
+<td>Consumer kéo (pull), tự giữ offset</td>
+<td>Consumer chậm không làm nghẽn broker; đọc lại được</td>
+<td>Phải tự lo commit đúng chỗ; giám sát lag</td>
+</tr>
+<tr>
+<td>Batch và nén ở producer</td>
+<td>Ít request hơn, ít byte hơn (lab K5: zstd giảm 8,1 MB xuống 1,2 MB)</td>
+<td>Thêm độ trễ tối đa <code>linger.ms</code> và CPU ở producer</td>
+</tr>
+<tr>
+<td>Metadata qua quorum KRaft</td>
+<td>Một nguồn sự thật, fence broker cũ bằng epoch</td>
+<td>Quorum mất đa số thì không đổi được leader hay tạo topic</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world"></span></p>
+<h2 id="10-bang-chan-oan">10. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>send()</code> treo vài chục giây</td>
+<td>Không lấy được metadata (sai <code>bootstrap.servers</code>, topic chưa tạo và auto-create tắt) hoặc bộ đệm đầy</td>
+<td>Log <code>not present in metadata after ... ms</code>; metric <code>bufferpool-wait-time-ns-total</code></td>
+</tr>
+<tr>
+<td>Consumer đọc chậm dần, lag tăng</td>
+<td>Ít partition hơn số consumer cần; xử lý chậm</td>
+<td><code>kafka-consumer-groups.sh --describe</code>: cột LAG từng partition</td>
+</tr>
+<tr>
+<td>Thêm consumer mà không nhanh hơn</td>
+<td>Số consumer đã bằng số partition</td>
+<td>Đếm partition; consumer thừa có 0 partition</td>
+</tr>
+<tr>
+<td>Thứ tự theo khách hàng bị đảo</td>
+<td>Vừa tăng partition, hoặc record không có key, hoặc retry khi tắt idempotence</td>
+<td>Lịch sử <code>--alter --partitions</code>; cấu hình producer</td>
+</tr>
+<tr>
+<td>Consumer mới không thấy dữ liệu cũ</td>
+<td><code>auto.offset.reset=latest</code> (mặc định)</td>
+<td>Lab K11: group mới bỏ qua 100 record có sẵn, chỉ đọc 10 record ghi sau</td>
+</tr>
+<tr>
+<td>Consumer <code>read_committed</code> đứng yên dù có dữ liệu mới</td>
+<td>Một transaction đang mở chặn <strong>last stable offset</strong></td>
+<td>Lab K6: 5 record ghi thường sau một transaction mở không hiện ra cho tới khi transaction kết thúc</td>
+</tr>
+</tbody>
+</table>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="11-kiem-tra-hieu-bai-feynman">11. Kiểm tra hiểu bài (Feynman)</h2>
+<ol>
+<li>Giải thích cho người mới, không dùng thuật ngữ: vì sao trong Kafka "đọc xong" không làm dữ liệu biến mất, và khi nào dữ liệu thật sự bị xóa?</li>
+<li>Topic <code>orders</code> có 6 partition, một consumer group có 8 consumer. Bao nhiêu consumer làm việc? Thêm consumer thứ 9 có ích gì không?</li>
+<li>Vì sao record của cùng một khách hàng nên có cùng key? Điều gì xảy ra với thứ tự của khách đó khi tăng partition từ 6 lên 12?</li>
+<li>Ở chặng nào của bảng mục 2 thì consumer bắt đầu nhìn thấy record? Vì sao không sớm hơn?</li>
+<li>Một transaction của Kafka abort. Consumer mặc định có thấy các record của nó không? Consumer <code>read_committed</code> thì sao?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> một topic có 1 partition, producer gửi 10 record không key với <code>linger.ms=0</code>. Consumer đọc ra theo thứ tự nào? Nếu topic có 3 partition thì sao?</li>
+<li><strong>Phát biểu sai:</strong> "Kafka ghi xuống đĩa bằng <code>fsync</code> mỗi batch nên mất điện cũng không mất dữ liệu." Sai ở đâu?</li>
+<li><strong>Đổi một dữ kiện:</strong> câu 2, nếu nhóm dùng share group thay cho consumer group thì 8 consumer có cùng làm việc được không, và mất gì?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → mục 1, 5; câu 2, 8 → mục 3.1, 8; câu 3 → mục 3.2; câu 4, 7 → mục 2; câu 5 → mục 6; câu 6 → mục 3.1, 3.2.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Kafka giống một cuốn sổ ghi nối tiếp: mỗi người đọc tự kẹp một tờ đánh dấu trang của mình, đọc xong chỉ dời tờ đánh dấu, không xé trang. Trang bị bỏ đi khi sổ quá cũ (retention) hoặc khi có trang mới hơn cho cùng một mục (compaction). <em>(Cơ chế, theo tài liệu design.)</em></li>
+<li>6 consumer làm việc, 2 ngồi chơi; consumer thứ 9 cũng ngồi chơi. Consumer thừa chỉ có ích làm dự phòng: khi một consumer chết, nó nhận partition. <em>(Đo được: lab K10, 5 consumer trên 3 partition ra <code>[1, 1, 1, 0, 0]</code>.)</em></li>
+<li>Cùng key thì cùng partition nên giữ thứ tự. Khi tăng lên 12, khoảng một nửa số key đổi partition; record mới của khách đó có thể được đọc trước record cũ còn nằm ở partition cũ. <em>(Đo được: lab K3, 531/1.000 key đổi chỗ.)</em></li>
+<li>Chặng 6: khi high watermark vượt qua record, tức record đã có trên đủ replica trong ISR. Nếu consumer đọc sớm hơn, leader sập và một follower chưa có record lên thay, consumer sẽ đã thấy một record mà cluster "quên" mất. <em>(Cơ chế, theo tài liệu replication; chưa đo trong lab này.)</em></li>
+<li>Consumer mặc định (<code>read_uncommitted</code>) thấy cả record của transaction đã abort; <code>read_committed</code> thì không. <em>(Đo được: lab K6, 30 so với 20 record.)</em></li>
+<li>Một partition: đúng thứ tự gửi, vì producer idempotent giữ thứ tự kể cả khi retry. Ba partition: thứ tự trong từng partition được giữ, nhưng consumer có thể đọc xen kẽ giữa các partition; không có thứ tự chung. <em>(Suy luận từ mục 3.1.)</em></li>
+<li>Kafka không <code>fsync</code> từng batch; mặc định để hệ điều hành tự đẩy page cache xuống đĩa. Độ bền đến từ việc có nhiều replica trên nhiều máy. Mất điện cùng lúc mọi replica có thể mất phần chưa xuống đĩa. <em>(Theo tài liệu design; <code>log.flush.interval.messages</code> mặc định là <code>Long.MAX_VALUE</code>, đã đối chiếu <code>ServerLogConfigs</code> ở tag 4.4.0.)</em></li>
+<li>Được: share group cho nhiều consumer cùng đọc một partition, mỗi record được khóa và xác nhận riêng. Đổi lại mất thứ tự theo partition và theo key. <em>(Theo upgrade notes 4.2; chưa đo trong lab.)</em></li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 4 hoặc 7, hãy vẽ lại bảng mục 2 bằng tay trước khi đọc <a href="#doc-replication">Replication</a>.</p>
+<h2 id="12-thu-tren-may">12. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/kafka/labs/run_lab.py                         # in kế hoạch, không chạy gì
+python docs/kafka/labs/run_lab.py --run --only K3,K6,K10 --output artifacts/runs/&lt;run-id&gt;</code></pre>
+<p>Runner tạo một broker KRaft trong Docker, build <code>labs/kafkaapp</code> bằng Maven, chạy thí nghiệm, đọc file log bằng <code>kafka-dump-log</code> rồi xóa mọi container. Kết quả trong bài lấy từ lần chạy <code>t03-lab-2026-12-29-r5</code>.</p>
+<div class="admonition note">
+<p class="admonition-title">Kafka 3.x khác gì</p>
+<ul>
+<li>ZooKeeper: 3.x còn chạy được ZooKeeper; 4.0 gỡ hẳn. Muốn lên 4.x phải chuyển sang KRaft khi còn ở 3.x.</li>
+<li>Producer: <code>linger.ms</code> mặc định là 0 ở 3.x, đổi thành 5 từ 4.0. Idempotence và <code>acks=all</code> là mặc định từ 3.0.</li>
+<li>Partitioner sticky "thích nghi" có từ 3.3 (KIP-794); các lớp <code>DefaultPartitioner</code> và <code>UniformStickyPartitioner</code> bị gỡ ở 4.0.</li>
+<li>Giao thức consumer mới (KIP-848) GA ở 4.0; 3.7 chỉ có bản thử nghiệm.</li>
+</ul>
+</div>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-producers">Producer</a>: batch, retry, idempotence, transaction ở mức code.</li>
+<li><a href="#doc-consumers">Consumer</a>: poll loop, commit, rebalance và hai giao thức.</li>
+<li><a href="#doc-storage">Storage</a> và <a href="#doc-replication">Replication</a>: chuyện gì thật sự xảy ra trên đĩa và giữa các broker.</li>
+</ul>

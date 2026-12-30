@@ -1,0 +1,513 @@
+<h1 id="kafka-replication-fault-tolerance-deep-dive">Kafka Replication &amp; Fault Tolerance – Deep Dive</h1>
+<p><strong>Thuật ngữ:</strong> <a href="#doc-glossary">glossary</a> · <strong>Đọc trước:</strong> <a href="#doc-producers">Producer</a> (mục về <code>acks</code>), <a href="#doc-storage">Storage</a> (mục 6 về các mốc offset) · <strong>Học tiếp:</strong> <a href="#doc-cluster-operations">Cluster operations</a>, <a href="#doc-production">Production</a></p>
+<p><strong>Bài này dành cho ai:</strong> người phải trả lời "mất một broker thì có mất dữ liệu không, có ngừng ghi không, ngừng bao lâu", và người chọn RF, <code>min.insync.replicas</code>, <code>acks</code> cho một topic.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Lần theo một record từ leader tới follower tới high watermark, và nói chính xác khi nào consumer thấy nó, khi nào producer nhận ACK.</li>
+<li>Dự đoán điều gì xảy ra khi một, hai, rồi ba replica biến mất: ghi được không, đọc được không, mất gì.</li>
+<li>Chọn RF / <code>min.insync.replicas</code> / <code>acks</code> / unclean election cho một topic và giải thích cái giá bằng số đo.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://kafka.apache.org/44/design/design/" target="_blank" rel="noopener">design: replication 4.4</a>, <a href="https://kafka.apache.org/44/operations/eligible-leader-replicas/" target="_blank" rel="noopener">eligible leader replicas 4.4</a>, <a href="https://kafka.apache.org/44/configuration/broker-configs/" target="_blank" rel="noopener">broker configs 4.4</a>, <a href="https://cwiki.apache.org/confluence/x/mpOzDw" target="_blank" rel="noopener">KIP-966</a>, <a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-392%3A+Allow+consumers+to+fetch+from+closest+replica" target="_blank" rel="noopener">KIP-392</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/core/src/main/scala/kafka/cluster/Partition.scala" target="_blank" rel="noopener"><code>Partition.scala</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/metadata/src/main/java/org/apache/kafka/controller/ReplicationControlManager.java" target="_blank" rel="noopener"><code>ReplicationControlManager.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/server/src/main/java/org/apache/kafka/server/config/ReplicationConfigs.java" target="_blank" rel="noopener"><code>ReplicationConfigs.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/raft/src/main/java/org/apache/kafka/raft/KRaftConfigs.java" target="_blank" rel="noopener"><code>KRaftConfigs.java</code> @4.4.0</a>, lab K16, K19, K23 (<code>artifacts/runs/t03-cluster-2026-12-30-r1</code>), K17, K18 (<code>-r2</code>).</p>
+<p><span id="what-kafka-replication"></span></p>
+<h2 id="1-bai-toan-mot-may-chet-thi-sao">1. Bài toán: một máy chết thì sao</h2>
+<p>Một partition chỉ nằm trên một broker thì broker đó chết là partition chết: không ghi, không đọc, và nếu đĩa hỏng thì mất luôn. Replication đặt cùng log lên <strong>RF</strong> broker (replication factor). Một bản là <strong>leader</strong>: nhận mọi lệnh ghi và (mặc định) mọi lệnh đọc. Các bản còn lại là <strong>follower</strong>: liên tục kéo dữ liệu mới từ leader về.</p>
+<p>Ba câu hỏi mọi thiết kế replication phải trả lời, và Kafka trả lời bằng ba khái niệm:</p>
+<table>
+<thead>
+<tr>
+<th>Câu hỏi</th>
+<th>Khái niệm Kafka</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Follower nào đủ mới để thay leader?</td>
+<td><strong>ISR</strong> (in-sync replicas)</td>
+</tr>
+<tr>
+<td>Record nào chắc chắn không mất khi đổi leader, nên consumer được thấy?</td>
+<td><strong>High watermark</strong> (HW)</td>
+</tr>
+<tr>
+<td>Leader ghi nhận xong khi nào thì trả lời producer?</td>
+<td><code>acks</code> + <code>min.insync.replicas</code></td>
+</tr>
+</tbody>
+</table>
+<p>Phần còn lại của bài là ba khái niệm đó khi mọi thứ hỏng dần.</p>
+<p><span id="components-isr-in-sync-replicas"></span></p>
+<h2 id="2-isr-ai-ang-theo-kip">2. ISR: ai đang theo kịp</h2>
+<p>ISR là tập replica (gồm cả leader) mà leader coi là đang theo kịp. Follower bị loại khỏi ISR khi nó <strong>không bắt kịp log end của leader trong <code>replica.lag.time.max.ms</code></strong> (30 giây). Không có ngưỡng "chậm N record": một follower tụt 10.000 record nhưng vẫn đều đặn bắt kịp trong 30 giây vẫn ở trong ISR; một follower ngừng fetch thì sau 30 giây bị loại.</p>
+<p>Có một đường nhanh hơn: controller theo dõi heartbeat của mỗi broker (mỗi <code>broker.heartbeat.interval.ms</code> = 2 giây). Không nhận heartbeat trong <code>broker.session.timeout.ms</code> (9 giây) thì controller <strong>fence</strong> broker đó và gỡ nó khỏi ISR của mọi partition ngay, không chờ 30 giây.</p>
+<p>Leader đề xuất thay đổi ISR, controller ghi vào metadata log (KRaft) rồi phát cho các broker. Follower quay lại ISR khi nó bắt kịp log end của leader.</p>
+<p><span id="how-replication-protocol"></span></p>
+<h2 id="3-uong-i-cua-mot-record-va-high-watermark">3. Đường đi của một record và high watermark</h2>
+<pre class="highlight"><code class="language-text">t0  leader LEO=100  HW=100   ISR={1,2,3}
+t1  producer gửi 1 record      → leader ghi, LEO=101          (consumer chưa thấy)
+t2  follower 2, 3 fetch từ 100  → mỗi bên ghi, LEO=101
+t3  fetch tiếp theo của follower báo "tôi đã có tới 101"
+    → leader thấy mọi ISR ≥ 101 → HW=101                       (consumer thấy được)
+    → producer acks=all nhận ACK
+t4  follower biết HW=101 qua fetch response sau đó</code></pre>
+<ul>
+<li><strong>LEO</strong> (log end offset) của mỗi replica: vị trí ghi tiếp theo trên replica đó.</li>
+<li><strong>HW</strong> = LEO nhỏ nhất trong ISR. Record dưới HW có mặt trên <strong>mọi</strong> replica trong ISR, nên đổi leader sang bất kỳ replica nào trong ISR cũng không mất nó. Consumer chỉ được đọc tới HW.</li>
+<li>Follower <strong>kéo</strong> (fetch), leader không đẩy. Lệnh fetch vừa xin dữ liệu mới vừa báo tiến độ, nên không cần kênh xác nhận riêng.</li>
+<li><strong>Leader epoch</strong> tăng mỗi lần đổi leader. Replica quay lại sau failover hỏi leader mới "epoch E của tôi kết thúc ở offset nào ở chỗ anh", rồi cắt phần đuôi phân kỳ. Đó là cách Kafka tránh hai bản log khác nhau sau failover (file <code>leader-epoch-checkpoint</code> trong <a href="#doc-storage">Storage</a>).</li>
+</ul>
+<p><span id="how-kraft-metadata-replication-khac-data-replication"></span></p>
+<h2 id="4-hai-loai-replication-du-lieu-va-metadata">4. Hai loại replication: dữ liệu và metadata</h2>
+<ul>
+<li><strong>Dữ liệu</strong>: record của topic, sao chép giữa broker theo leader/follower/ISR như trên.</li>
+<li><strong>Metadata</strong>: ai là leader, ISR là gì, broker nào sống, cấu hình. Nằm trong metadata log, sao chép giữa các controller bằng Raft (KRaft), cần <strong>đa số</strong> voter.</li>
+</ul>
+<p>Hai thứ hỏng độc lập. Lab của bài này chạy một controller riêng và ba broker, nên dừng cả hai broker vẫn còn controller để đổi leader và ISR. Mất đa số controller thì không có thay đổi leader/ISR nào commit được, kể cả khi mọi broker còn sống (xem <a href="#doc-cluster-operations">Cluster operations mục 6.3</a>).</p>
+<p><span id="how-mininsyncreplicas-acks"></span></p>
+<h2 id="5-acks-mininsyncreplicas-va-quy-tac-strict-min-isr">5. <code>acks</code>, <code>min.insync.replicas</code> và quy tắc strict min ISR</h2>
+<p><code>acks=all</code> (mặc định từ 3.0): leader trả ACK khi <strong>mọi</strong> replica trong ISR hiện tại đã có record, tức khi HW vượt qua nó. <code>min.insync.replicas</code> (mặc định 1) là <strong>ngưỡng để nhận ghi</strong>: nếu ISR nhỏ hơn ngưỡng, leader từ chối ghi <code>acks=all</code> với <code>NotEnoughReplicas</code>.</p>
+<p>Hai chi tiết trong source 4.4 (<code>Partition.scala</code>) làm thay đổi cách hiểu quen thuộc:</p>
+<ol>
+<li><strong>Ngưỡng thực tế = min(<code>min.insync.replicas</code>, RF).</strong> Topic RF 1 với <code>min.insync.replicas</code> = 2 vẫn nhận ghi.</li>
+<li><strong>Strict min ISR:</strong> khi ISR &lt; ngưỡng, leader <strong>không tăng high watermark</strong>, với bất kỳ <code>acks</code> nào. Ghi <code>acks=1</code> vẫn được leader nhận và trả ACK, nhưng record nằm trên HW nên consumer không thấy.</li>
+</ol>
+<p>Lab K16 (RF 3, <code>min.insync.replicas</code> = 2, leader b1) đo từng bước:</p>
+<table>
+<thead>
+<tr>
+<th>Bước</th>
+<th>ISR</th>
+<th>Ghi <code>acks=all</code></th>
+<th>Ghi <code>acks=1</code></th>
+<th>Consumer thấy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cả 3 broker sống</td>
+<td>1,2,3</td>
+<td>100/100 thành công</td>
+<td></td>
+<td>100</td>
+</tr>
+<tr>
+<td>Dừng b3</td>
+<td>1,2</td>
+<td>100/100 thành công</td>
+<td></td>
+<td>200</td>
+</tr>
+<tr>
+<td>Dừng b2</td>
+<td>1; <code>Elr: 2</code></td>
+<td><strong>0/20</strong>: <code>TimeoutException: Expiring 20 record(s) … 15001 ms has passed since batch creation</code></td>
+<td><strong>20/20 thành công</strong></td>
+<td><strong>200</strong> (end offset 200); trên đĩa leader có <strong>220</strong> record</td>
+</tr>
+<tr>
+<td>Khởi động lại b2</td>
+<td>1,2</td>
+<td></td>
+<td></td>
+<td><strong>220</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Lỗi <code>acks=all</code> ở dòng ba mà ứng dụng nhận là <code>TimeoutException</code> sau <code>delivery.timeout.ms</code> (15 giây trong lab), không phải <code>NotEnoughReplicasException</code>. Theo cơ chế, <code>NotEnoughReplicas</code> là lỗi có thể retry nên producer retry cho tới hết <code>delivery.timeout.ms</code>; lab không ghi log của producer nên không thấy trực tiếp các lần retry (thông báo hết hạn giống nhau dù broker có trả lời hay không). Ứng dụng chỉ bắt <code>NotEnoughReplicasException</code> sẽ không bao giờ thấy lỗi này.</p>
+<p>Hai dòng cuối là quy tắc strict min ISR thấy tận mắt: 20 record <code>acks=1</code> được ACK, nằm trên đĩa leader, nhưng <strong>ẩn</strong> cho tới khi b2 quay lại ISR. Nếu b1 chết hẳn trước khi đó, 20 record này mất dù producer đã nhận ACK. <em>(Đo được: lab K16.)</em></p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<ul>
+<li>"<code>min.insync.replicas</code> chỉ áp dụng cho <code>acks=all</code>, <code>acks=1</code> bỏ qua nó" chỉ đúng một nửa từ 3.7: <code>acks=1</code> không bị <strong>từ chối</strong>, nhưng HW đứng yên nên dữ liệu không <strong>hiển thị</strong>.</li>
+<li><code>acks=all</code> với ISR = {1,2,3} chờ <strong>cả ba</strong>, không phải "chờ đủ 2". <code>min.insync.replicas</code> không làm ghi nhanh hơn; nó chỉ quyết định khi nào từ chối.</li>
+<li>RF 3 + <code>min.insync.replicas</code> = 3 nghĩa là mất <strong>một</strong> broker đã ngừng ghi. Cấu hình phổ biến RF 3 / min ISR 2 chịu được một broker vắng mà vẫn ghi.</li>
+</ul>
+</div>
+<h3 id="51-mot-follower-ung-hinh-ghi-acksall-cho-bao-lau">5.1 Một follower đứng hình: ghi <code>acks=all</code> chờ bao lâu</h3>
+<p>ISR chỉ co lại sau khi phát hiện follower có vấn đề; trong lúc chờ, <code>acks=all</code> vẫn chờ follower đó. Lab K17: producer gửi đều 50 record/giây <code>acks=all</code> vào partition RF 3, <code>min.insync.replicas</code> = 2. Giây thứ 10, follower b3 bị <strong>đóng băng</strong> (<code>docker pause</code>: tiến trình còn đó nhưng không chạy, giống GC pause rất dài hoặc VM bị treo).</p>
+<table>
+<thead>
+<tr>
+<th>Đại lượng</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ISR bỏ b3 sau</td>
+<td><strong>8,5 s</strong></td>
+</tr>
+<tr>
+<td>Record gửi chậm (&gt; 500 ms)</td>
+<td>mọi record gửi từ 0,04 s tới 8,0 s sau lúc đóng băng</td>
+</tr>
+<tr>
+<td>Độ trễ ghi lớn nhất</td>
+<td><strong>8,45 s</strong> (p50 cả lần chạy: vài ms)</td>
+</tr>
+<tr>
+<td>Record lỗi</td>
+<td>0 / 3.000 (<code>delivery.timeout.ms</code> 120 s)</td>
+</tr>
+<tr>
+<td>ISR nhận lại b3 sau khi hết đóng băng</td>
+<td>1,4 s</td>
+</tr>
+</tbody>
+</table>
+<p>Mọi lệnh ghi <code>acks=all</code> trong 8 giây đó <strong>chờ</strong>, không lỗi, rồi được trả lời gần như cùng lúc khi ISR co lại. Bị đóng băng thì b3 cũng ngừng gửi heartbeat, nên controller fence nó theo <code>broker.session.timeout.ms</code> (9 giây, trừ đi phần của nhịp heartbeat đã trôi qua) trước khi <code>replica.lag.time.max.ms</code> (30 giây) kịp tới. Một follower <strong>còn heartbeat nhưng không theo kịp</strong> (đĩa chậm, mạng giữa hai broker nghẽn) thì không bị fence và ghi <code>acks=all</code> có thể chờ tới gần 30 giây. Đây là cái giá của <code>acks=all</code>: độ bền đổi bằng việc độ trễ ghi phụ thuộc vào replica chậm nhất trong ISR.</p>
+<p><span id="how-leader-election"></span></p>
+<h2 id="6-bau-leader-khi-leader-chet">6. Bầu leader khi leader chết</h2>
+<p>Controller chọn leader mới cho partition theo thứ tự (khi ELR bật):</p>
+<ol>
+<li>Một replica trong <strong>ISR</strong> còn sống.</li>
+<li>Nếu ISR rỗng: một replica trong <strong>ELR</strong> chưa bị fence.</li>
+<li>Nếu không: <strong>last known leader</strong> nếu nó chưa bị fence.</li>
+<li>Nếu không có ai: partition <strong>offline</strong> (<code>Leader: none</code>), trừ khi bật unclean election.</li>
+</ol>
+<p>Lab K18 đo phía client khi leader b1 chết trong lúc producer gửi đều (chi tiết và so sánh với dừng sạch ở <a href="#doc-cluster-operations">Cluster operations mục 10.1</a>). Không record nào mất trong cả hai trường hợp vì leader mới nằm trong ISR và producer tự retry; nhưng thời gian <strong>client</strong> bị gián đoạn dài hơn nhiều so với thời gian <strong>controller</strong> bầu xong leader: khi kill, leader mới có sau 9,7 s mà producer đứng tới 30,3 s; khi dừng sạch, leader chuyển trong 0,07 s và không lệnh ghi nào quá 0,2 s.</p>
+<p><span id="eligible-leader-replicas-elr"></span></p>
+<h3 id="61-eligible-leader-replicas-elr">6.1 Eligible Leader Replicas (ELR)</h3>
+<p>Quy tắc strict min ISR (mục 5) có một hệ quả hay: khi ISR đã nhỏ hơn <code>min.insync.replicas</code>, HW đứng yên, nên một replica <strong>vừa bị loại khỏi ISR vào lúc đó</strong> chắc chắn có mọi record dưới HW. Nó an toàn để làm leader dù không còn trong ISR. Controller lưu những replica như vậy vào <strong>ELR</strong> (KIP-966).</p>
+<p>Lab K16: khi b2 dừng làm ISR co từ {1,2} xuống {1} (dưới ngưỡng 2), <code>kafka-topics --describe</code> cho thấy <code>Isr: 1  Elr: 2</code>. b3, dừng trước đó khi ISR vẫn còn {1,2} ≥ 2, <strong>không</strong> vào ELR: lúc đó HW còn tiến, b3 có thể thiếu record ghi sau khi nó đi.</p>
+<p>ELR có từ 4.0 và <strong>bật mặc định cho cụm mới từ 4.1</strong> (feature <code>eligible.leader.replicas.version</code> = 1; lab đọc được bằng <code>kafka-features.sh describe</code>). Cụm nâng cấp từ bản cũ phải tự bật. Khi bật, <code>min.insync.replicas</code> ở cấp broker bị gỡ, phải đặt ở cấp cluster hoặc topic; đổi <code>min.insync.replicas</code> của topic xóa ELR của topic đó.</p>
+<table>
+<thead>
+<tr>
+<th>Loại bầu</th>
+<th>Ứng viên</th>
+<th>Mất dữ liệu đã commit?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Từ ISR</td>
+<td>Replica trong ISR</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Từ ELR</td>
+<td>Replica ngoài ISR nhưng có mọi record dưới HW</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Last known leader</td>
+<td>Leader cuối cùng, nếu chưa bị fence</td>
+<td>Không (nó có mọi thứ nó đã commit)</td>
+</tr>
+<tr>
+<td>Unclean</td>
+<td>Bất kỳ replica nào còn sống</td>
+<td><strong>Có thể</strong></td>
+</tr>
+</tbody>
+</table>
+<p><span id="how-unclean-leader-election"></span></p>
+<h2 id="7-unclean-leader-election-oi-du-lieu-lay-kha-nang-phuc-vu">7. Unclean leader election: đổi dữ liệu lấy khả năng phục vụ</h2>
+<p><code>unclean.leader.election.enable</code> (mặc định <code>false</code>) cho phép bầu một replica <strong>không</strong> có trong ISR/ELR khi không còn ứng viên an toàn. Partition sống lại, nhưng mọi record replica đó thiếu thì mất.</p>
+<p>Lab K19 dựng đúng kịch bản (RF 2, replica b1 và b2, <code>min.insync.replicas</code> = 1):</p>
+<ol>
+<li>Cả hai sống, ghi 100 record <code>a-*</code> → có trên cả hai.</li>
+<li>Dừng b2; ghi 50 record <code>b-*</code> <code>acks=all</code> → thành công (ISR {1} ≥ 1), chỉ có trên b1.</li>
+<li>Dừng b1 → <code>Leader: none  Isr: (rỗng)  Elr: 1  LastKnownElr: 1</code>. Với ELR, replica cuối cùng không còn "kẹt" trong ISR như trước 4.0 mà chuyển sang ELR.</li>
+<li>Khởi động b2 một mình, chờ 15 giây → vẫn <code>Leader: none</code>. b2 không trong ISR, không trong ELR: không ai đủ an toàn.</li>
+<li>Bật <code>unclean.leader.election.enable=true</code> cho topic, chờ 20 giây → vẫn <code>Leader: none</code>.</li>
+<li>Chạy <code>kafka-leader-election --election-type unclean</code> → <code>Leader: 2  Isr: 2</code>.</li>
+<li>Ghi 10 record <code>c-*</code> → chúng nhận offset <strong>100–109</strong>. Khởi động b1: nó quay lại ISR sau khoảng 2 giây, cắt bỏ đuôi log của mình cho khớp b2.</li>
+<li>Đọc toàn bộ: <code>a-*</code> 100, <code>b-*</code> <strong>0</strong>, <code>c-*</code> 10; tổng 110 record, offset 0–109.</li>
+</ol>
+<p>Bước 5 là điều tài liệu cấu hình 4.4 có nói nhưng dễ bỏ qua: trong KRaft, bật cấu hình <strong>không</strong> bầu ngay; controller chỉ quét partition không có leader mỗi <code>unclean.leader.election.interval.ms</code> (5 phút), hoặc khi một broker đăng ký lại. Muốn bầu ngay phải chạy <code>kafka-leader-election --election-type unclean</code>.</p>
+<p>Bước 8 là cái giá: 50 record đã được ACK cho producer với <code>acks=all</code> biến mất, và không có lỗi nào báo ra phía consumer. Tệ hơn, offset 100–109 giờ chứa dữ liệu <strong>khác</strong> với những gì offset đó từng chứa trên b1. Một consumer đã đọc và commit tới offset 150 trên leader cũ thấy committed offset của mình vượt quá log end mới (110) và rơi vào <code>auto.offset.reset</code>; consumer khác có thể đã xử lý <code>b-0</code> ở offset 100 rồi giờ đọc <code>c-0</code> ở cùng offset đó. <code>acks=all</code> chỉ hứa "có trên mọi replica trong ISR <strong>lúc đó</strong>"; với <code>min.insync.replicas</code> = 1, ISR lúc đó chỉ có b1.</p>
+<p>Khi nào đáng bật: topic metric/log mà mất một đoạn còn hơn ngừng ghi. Không bật cho tiền, đơn hàng, sự kiện nghiệp vụ. Nếu phải chạy lệnh unclean trong sự cố: chỉ cho partition cụ thể, có người duyệt, ghi lại offset trước/sau để đối soát.</p>
+<p><span id="how-preferred-replica-election"></span></p>
+<h2 id="8-preferred-leader-va-can-bang-leader">8. Preferred leader và cân bằng leader</h2>
+<p>Replica đầu tiên trong danh sách assignment là <strong>preferred leader</strong>. Sau khi một broker restart, nó không lấy lại leader ngay; controller trả leader về preferred replica khi tỷ lệ lệch của một broker vượt <code>leader.imbalance.per.broker.percentage</code> (10%), kiểm tra mỗi <code>leader.imbalance.check.interval.seconds</code> (300 giây), nếu <code>auto.leader.rebalance.enable</code> = true (mặc định). Lab K20 và cách xử lý trong rolling restart: <a href="#doc-cluster-operations">Cluster operations mục 5</a>.</p>
+<p><span id="how-follower-fetching-kip-392-kafka-24"></span></p>
+<h2 id="9-consumer-oc-tu-follower-kip-392">9. Consumer đọc từ follower (KIP-392)</h2>
+<p>Từ 2.4, consumer có thể đọc từ replica cùng rack thay vì leader: broker đặt <code>replica.selector.class=org.apache.kafka.common.replica.RackAwareReplicaSelector</code>, consumer đặt <code>client.rack</code>. Follower chỉ trả tới HW mà nó biết (nhận từ leader qua fetch response), nên dữ liệu mới tới consumer chậm hơn đọc từ leader một nhịp fetch. Lab K23 đo số byte theo từng broker: <a href="#doc-cluster-operations">Cluster operations mục 9.1</a>.</p>
+<p><span id="how-monitoring-replication"></span></p>
+<h2 id="10-theo-doi-replication">10. Theo dõi replication</h2>
+<pre class="highlight"><code class="language-bash">kafka-topics.sh --bootstrap-server b1:9092 --describe --under-replicated-partitions
+kafka-topics.sh --bootstrap-server b1:9092 --describe --under-min-isr-partitions
+kafka-topics.sh --bootstrap-server b1:9092 --describe --unavailable-partitions
+kafka-topics.sh --bootstrap-server b1:9092 --describe --topic orders
+# Partition: 0  Leader: 1  Replicas: 1,2,3  Isr: 1  Elr: 2  LastKnownElr:
+kafka-features.sh --bootstrap-server b1:9092 describe      # eligible.leader.replicas.version</code></pre>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Ý nghĩa</th>
+<th>Gợi ý cảnh báo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UnderReplicatedPartitions</code></td>
+<td>Partition có ISR &lt; RF</td>
+<td>&gt; 0 kéo dài vài phút ngoài bảo trì</td>
+</tr>
+<tr>
+<td><code>UnderMinIsrPartitionCount</code></td>
+<td>ISR &lt; min ISR: ghi <code>acks=all</code> đang bị từ chối, HW đứng yên</td>
+<td>&gt; 0 là sự cố</td>
+</tr>
+<tr>
+<td><code>OfflinePartitionsCount</code> (controller)</td>
+<td>Không có leader</td>
+<td>&gt; 0 là sự cố</td>
+</tr>
+<tr>
+<td><code>IsrShrinksPerSec</code> / <code>IsrExpandsPerSec</code></td>
+<td>ISR co giãn</td>
+<td>Dao động liên tục = broker hoặc mạng chập chờn</td>
+</tr>
+<tr>
+<td><code>ReplicaFetcherManager MaxLag</code></td>
+<td>Follower tụt bao nhiêu message</td>
+<td>So với tốc độ ghi</td>
+</tr>
+<tr>
+<td><code>LeaderElectionRateAndTimeMs</code></td>
+<td>Tần suất và thời gian bầu leader</td>
+<td>Tăng đột biến = broker restart hoặc fence</td>
+</tr>
+</tbody>
+</table>
+<p>Metric High Watermark / Log End Offset trong <code>kafka.server:type=raft-metrics</code> thuộc <strong>metadata log</strong> của controller, không phải của topic dữ liệu.</p>
+<p><span id="how-partition-reassignment-va-replication-throttle"></span></p>
+<h2 id="11-chuyen-replica-va-throttle">11. Chuyển replica và throttle</h2>
+<p>Reassignment thêm replica mới, để nó bắt kịp như một follower bình thường, rồi bỏ replica cũ. Throttle giới hạn tốc độ chép và <strong>ở lại tới khi chạy <code>--verify</code></strong>. Quy trình và số đo (lab K21): <a href="#doc-cluster-operations">Cluster operations mục 4</a>.</p>
+<p><span id="how-failure-scenarios-va-capacity-planning"></span></p>
+<h2 id="12-cac-kich-ban-hong">12. Các kịch bản hỏng</h2>
+<p>Với RF 3, <code>min.insync.replicas</code> = 2, <code>acks=all</code>, unclean tắt:</p>
+<table>
+<thead>
+<tr>
+<th>Sự cố</th>
+<th>Ghi</th>
+<th>Đọc</th>
+<th>Mất dữ liệu đã ACK?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 follower chết hoặc đứng hình</td>
+<td>Ghi <code>acks=all</code> chờ tới khi fence (lab K17: 8,5 s) rồi bình thường</td>
+<td>Bình thường</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>1 follower chậm nhưng còn heartbeat</td>
+<td>Chậm tới <code>replica.lag.time.max.ms</code> (30 s) rồi bình thường</td>
+<td>Bình thường</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Leader chết (kill)</td>
+<td>Bầu leader mới ≈ 9–10 s; producer có thể đứng tới <code>request.timeout.ms</code> (30 s) (lab K18)</td>
+<td>Gián đoạn tương tự</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>2 broker chết</td>
+<td><code>acks=all</code> bị từ chối; <code>acks=1</code> được ACK nhưng ẩn</td>
+<td>Đọc tới HW cũ</td>
+<td>Không với <code>acks=all</code>; dữ liệu <code>acks=1</code> mất nếu broker còn lại cũng chết</td>
+</tr>
+<tr>
+<td>Cả 3 chết, quay lại từng cái</td>
+<td>Partition offline tới khi replica trong ISR/ELR hoặc last known leader quay lại</td>
+<td>Như ghi</td>
+<td>Không, trừ khi chạy unclean</td>
+</tr>
+<tr>
+<td>Mất một AZ (replica rải 3 AZ)</td>
+<td>Như "1 broker chết" cho mọi partition cùng lúc</td>
+<td>Như trên</td>
+<td>Không, nếu 2 AZ còn lại đủ sức</td>
+</tr>
+<tr>
+<td>Mất đa số controller</td>
+<td>Partition có leader vẫn chạy; không đổi được leader/ISR</td>
+<td>Như trên</td>
+<td>Không trực tiếp, nhưng mọi sự cố tiếp theo thành offline</td>
+</tr>
+</tbody>
+</table>
+<p>Dung lượng: ngoài <code>dữ liệu × RF</code>, mỗi leader gửi <code>(RF − 1)</code> bản dữ liệu ra mạng cho follower, cộng traffic consumer; mất một broker thì leader và replica của nó dồn sang phần còn lại, và việc dựng lại replica (khi broker mới thay vào) tốn thêm băng thông trong nhiều giờ.</p>
+<p><span id="why-kafka-replication-vs-database-replication"></span></p>
+<h2 id="13-vi-sao-thiet-ke-nhu-vay">13. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Lợi</th>
+<th>Giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ISR động thay vì quorum đa số cố định</td>
+<td>RF 3 chịu được 2 replica vắng mà vẫn có leader (nếu <code>min.insync.replicas</code> = 1); với quorum đa số cần 5 bản cho cùng mức</td>
+<td>Phải có min ISR để không lặng lẽ chạy với một bản</td>
+</tr>
+<tr>
+<td>Follower kéo (pull)</td>
+<td>Follower tự điều tốc; fetch kiêm luôn báo tiến độ</td>
+<td>Leader phải theo dõi tiến độ từng follower</td>
+</tr>
+<tr>
+<td><code>acks=all</code> chờ toàn bộ ISR</td>
+<td>Mọi replica trong ISR đều thay được leader</td>
+<td>Độ trễ ghi = replica chậm nhất trong ISR (lab K17)</td>
+</tr>
+<tr>
+<td>Strict min ISR + ELR</td>
+<td>Có thêm ứng viên leader an toàn khi ISR đã co</td>
+<td><code>acks=1</code> dưới min ISR được ACK nhưng ẩn (lab K16)</td>
+</tr>
+<tr>
+<td>Unclean tắt mặc định</td>
+<td>Không mất dữ liệu đã commit</td>
+<td>Partition offline cho tới khi replica an toàn quay lại (lab K19)</td>
+</tr>
+<tr>
+<td>Metadata trong KRaft, dữ liệu trong ISR</td>
+<td>Metadata cần đồng thuận mạnh, dữ liệu cần thông lượng</td>
+<td>Hai miền lỗi phải theo dõi riêng</td>
+</tr>
+</tbody>
+</table>
+<p>So với replication của database quan hệ (một primary, replica đồng bộ hoặc bất đồng bộ theo WAL): Kafka sao chép theo partition nên mỗi broker vừa là leader của vài partition vừa là follower của partition khác; không có "failover cả máy chủ", chỉ có hàng nghìn lần bầu leader nhỏ.</p>
+<p><span id="trade-offs"></span></p>
+<h2 id="14-chon-cau-hinh">14. Chọn cấu hình</h2>
+<table>
+<thead>
+<tr>
+<th>Mục tiêu</th>
+<th>Cấu hình</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không mất dữ liệu đã ACK khi mất 1 broker, vẫn ghi được</td>
+<td>RF 3, <code>min.insync.replicas</code> 2, <code>acks=all</code>, unclean tắt</td>
+<td>3× dung lượng; độ trễ theo replica chậm nhất</td>
+</tr>
+<tr>
+<td>Chịu mất 2 broker mà không mất dữ liệu</td>
+<td>RF 5, min ISR 3</td>
+<td>5× dung lượng, nhiều traffic replication</td>
+</tr>
+<tr>
+<td>Độ trễ thấp nhất, chấp nhận mất</td>
+<td><code>acks=1</code>, RF 3</td>
+<td>Mất dữ liệu khi leader chết trước khi follower có; dưới min ISR dữ liệu ẩn</td>
+</tr>
+<tr>
+<td>Luôn ghi được kể cả khi chỉ còn 1 broker</td>
+<td>RF 3, min ISR 1</td>
+<td>Có lúc chỉ còn một bản; nếu nó chết thì mất (lab K19 bước 2)</td>
+</tr>
+<tr>
+<td>Partition sống lại nhanh nhất bằng mọi giá</td>
+<td>Bật unclean</td>
+<td>Mất dữ liệu đã ACK, không báo lỗi (lab K19)</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world"></span></p>
+<h2 id="15-bang-chan-oan">15. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân thường gặp</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Producer <code>acks=all</code> báo <code>NotEnoughReplicas</code></td>
+<td>ISR &lt; min ISR</td>
+<td><code>--under-min-isr-partitions</code>, broker nào vắng</td>
+</tr>
+<tr>
+<td>Producer <code>acks=1</code> thành công nhưng consumer không thấy record mới</td>
+<td>Strict min ISR: HW đứng yên</td>
+<td>ISR so với <code>min.insync.replicas</code></td>
+</tr>
+<tr>
+<td>Độ trễ ghi nhảy lên vài giây rồi về bình thường</td>
+<td>Một follower chết/đứng hình, chờ fence hoặc lag timeout</td>
+<td><code>IsrShrinksPerSec</code>, log controller "fenced"</td>
+</tr>
+<tr>
+<td><code>Leader: none</code> sau khi nhiều broker chết</td>
+<td>Không còn replica trong ISR/ELR/last known leader</td>
+<td><code>--unavailable-partitions</code>, đưa broker cũ lên lại</td>
+</tr>
+<tr>
+<td>Bật unclean rồi mà partition vẫn offline</td>
+<td>KRaft quét mỗi 5 phút</td>
+<td><code>kafka-leader-election --election-type unclean</code></td>
+</tr>
+<tr>
+<td>ISR co giãn liên tục</td>
+<td>Mạng/đĩa chập chờn, GC dài</td>
+<td>GC log, độ trễ đĩa, <code>replica.lag.time.max.ms</code></td>
+</tr>
+<tr>
+<td>URP kéo dài sau sự cố</td>
+<td>Follower bắt kịp chậm; throttle cũ còn sót</td>
+<td>Throttle ở broker config, băng thông</td>
+</tr>
+</tbody>
+</table>
+<h2 id="16-kiem-tra-hieu-bai-feynman">16. Kiểm tra hiểu bài (Feynman)</h2>
+<ol>
+<li>Giải thích HW cho người mới bằng ví dụ ba người chép cùng một quyển sổ.</li>
+<li>RF 3, min ISR 2, ISR = {1,2,3}. Producer <code>acks=all</code> chờ bao nhiêu replica? Nếu ISR = {1,2} thì sao?</li>
+<li>Vì sao lab K16 ghi <code>acks=1</code> thành công mà consumer không thấy?</li>
+<li>Vì sao b2 vào ELR mà b3 thì không, trong lab K16?</li>
+<li>Topic RF 2, min ISR 1, <code>acks=all</code>. Kể một chuỗi sự kiện làm mất record đã được ACK mà không cần bật unclean election.</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> lab K16, sau khi b2 và b3 đều dừng, b1 cũng bị kill. Khởi động lại chỉ b2. Partition có leader không?</li>
+<li><strong>Phát biểu sai:</strong> "Bật <code>unclean.leader.election.enable</code> thì partition offline có leader lại ngay." Sai ở đâu?</li>
+<li><strong>Đổi một dữ kiện:</strong> lab K17, nếu b3 không bị đóng băng mà chỉ có đĩa rất chậm (vẫn gửi heartbeat) thì độ trễ ghi lớn nhất khoảng bao nhiêu?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → mục 3; câu 2, 3 → mục 5; câu 4, 6 → mục 6; câu 5, 7 → mục 7; câu 8 → mục 5.1.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Ba người chép cùng một sổ; vạch HW là dòng cuối mà <strong>cả ba</strong> đã chép. Người đọc chỉ được đọc tới vạch đó, vì nếu người đang cầm bút chính bỏ đi, ai lên thay cũng có đủ tới vạch. <em>(Cơ chế.)</em></li>
+<li>Chờ cả ba (mọi ISR). ISR = {1,2}: chờ hai, vẫn ≥ min ISR nên nhận ghi. <em>(Cơ chế; lab K16: 100/100 ở cả hai bước.)</em></li>
+<li>ISR = {1} nhỏ hơn min ISR 2: leader nhận và ACK <code>acks=1</code>, nhưng không tăng HW (strict min ISR), consumer chỉ đọc tới HW. <em>(Đo được: lab K16, consumer thấy 200 trong khi đĩa leader có thêm 20.)</em></li>
+<li>b2 rời ISR đúng lúc ISR tụt dưới min ISR, từ đó HW đứng yên nên b2 có đủ mọi record dưới HW. b3 rời khi ISR còn {1,2} ≥ 2, HW tiếp tục tiến sau đó, b3 có thể thiếu. <em>(Đo được cột Elr ở lab K16; lý giải theo KIP-966.)</em></li>
+<li>Follower b2 chậm, bị loại khỏi ISR; ISR = {1} ≥ min ISR 1 nên <code>acks=all</code> vẫn được ACK chỉ với một bản; đĩa b1 hỏng vĩnh viễn. Record ghi trong khoảng đó mất. <em>(Cơ chế; lab K19 bước 2 cho thấy ghi thành công khi chỉ còn b1.)</em></li>
+<li>Có thể có: b2 nằm trong ELR (vào lúc ISR tụt dưới 2), chưa bị fence sau khi đăng ký lại, nên controller bầu nó mà không cần unclean. Điều kiện: b2 đã dừng sạch như trong K16. Nếu b2 bị kill (tắt không sạch), theo KIP-966 nó bị loại khỏi ELR khi đăng ký lại, và partition chỉ có leader qua unclean election. <em>(Suy luận từ thứ tự bầu ELR và KIP-966; chưa đo.)</em></li>
+<li>Trong KRaft, controller chỉ quét partition không leader mỗi <code>unclean.leader.election.interval.ms</code> (5 phút) hoặc khi một broker đăng ký lại; muốn ngay phải chạy <code>kafka-leader-election --election-type unclean</code>. <em>(Đo được: lab K19, vẫn <code>Leader: none</code> 20 giây sau khi bật.)</em></li>
+<li>Tới gần <code>replica.lag.time.max.ms</code> (30 giây): b3 không bị fence vì còn heartbeat, chỉ bị loại khi không bắt kịp trong 30 giây. <em>(Suy luận từ cơ chế; lab K17 đo trường hợp đóng băng hẳn.)</em></li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 3 hoặc 4, chạy lại K16 và tự đọc cột <code>Isr</code>/<code>Elr</code> của từng lần <code>describe</code> trong <code>result.json</code>.</p>
+<h2 id="17-thu-tren-may">17. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/kafka/labs/run_cluster_lab.py --run --only K16,K17,K19 --output artifacts/runs/&lt;run-id&gt;</code></pre>
+<p>Thử đổi <code>min.insync.replicas</code> của K16 thành 3 để xem bước nào bắt đầu từ chối ghi, hoặc đổi K17 từ <code>pause</code> sang <code>stop</code> để so thời gian ISR co lại.</p>
+<div class="admonition note">
+<p class="admonition-title">Kafka 3.x khác gì</p>
+<ul>
+<li>Cụm ZooKeeper (tới 3.9): controller là một broker được bầu qua ZooKeeper; phát hiện broker chết theo ZooKeeper session thay vì <code>broker.session.timeout.ms</code>.</li>
+<li>ELR không có trước 4.0; bầu leader khi ISR rỗng chỉ có "chờ replica trong ISR quay lại" hoặc unclean.</li>
+<li>Strict min ISR (HW không tiến khi ISR &lt; min ISR) có từ 3.7, như bước chuẩn bị cho KIP-966 (<code>Partition.scala</code> @3.7.0). Ở 3.6 trở về trước HW vẫn tiến theo ISR dù ISR nhỏ hơn min ISR, nên dữ liệu <code>acks=1</code> hiển thị ngay.</li>
+<li><code>acks</code> mặc định đổi từ <code>1</code> sang <code>all</code> ở 3.0 (cùng lúc idempotence bật mặc định).</li>
+</ul>
+</div>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<p><span id="tai-lieu-apache-kafka-chinh-thuc"></span></p>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-cluster-operations">Cluster operations</a>: restart, reassignment, quota, rack.</li>
+<li><a href="#doc-production">Production</a>: cấu hình broker và giám sát ở production.</li>
+<li><a href="#doc-storage">Storage</a>: HW và log start offset nhìn từ phía đĩa.</li>
+</ul>

@@ -1,0 +1,439 @@
+<h1 id="kafka-knowledge-roadmap">Kafka Knowledge Roadmap</h1>
+<blockquote>
+<p>Thuật ngữ: <a href="#doc-glossary">Glossary</a> · Tổng quan: <a href="#doc-knowledge">Tổng hợp kiến thức</a> · Luyện ra quyết định: <a href="#doc-reasoning-cases">Tình huống suy luận</a></p>
+</blockquote>
+<p>Trang này có ba phần: <strong>đường học</strong> (đọc theo thứ tự nào, tự kiểm thế nào), <strong>trạng thái từng bài</strong> của topic, và <strong>bằng chứng</strong> (lab, review) ở cuối cho người bảo trì.</p>
+<p><span id="bo-sung-2026-06-lap-gap-chuyen-gia-4-cum"></span>
+<span id="observability-chuyen-sau"></span>
+<span id="learning-path"></span></p>
+<h2 id="1-uong-hoc">1. Đường học</h2>
+<p>Mỗi bài ghim Apache Kafka 4.4.0 (KRaft), có số đo lab và phần tự giải thích kiểu Feynman. Trả lời được câu tự kiểm thì qua mốc. Không cần kiến thức Kafka trước; nên biết dùng Docker và đọc được Java cơ bản (client trong lab viết bằng Java).</p>
+<p><strong>Chặng 1: producer, broker, consumer.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Bài</th>
+<th>Tự kiểm: trả lời được thì qua</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><a href="#doc-architecture">Architecture</a></td>
+<td>Tăng từ 6 lên 12 partition thì khoảng bao nhiêu key đổi partition, và vì sao record mới của một khách có thể được đọc trước record cũ?</td>
+</tr>
+<tr>
+<td>2</td>
+<td><a href="#doc-producers">Producer</a></td>
+<td>Cấu hình nào âm thầm tắt idempotence? Vì sao <code>linger.ms</code> gần như không đổi gì khi tải dồn dập?</td>
+</tr>
+<tr>
+<td>3</td>
+<td><a href="#doc-consumers">Consumer</a></td>
+<td>Commit đặt ở đâu thì mất, ở đâu thì lặp? Vì sao một nhóm consumer mới không đọc được dữ liệu đã có?</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Chặng 2: dữ liệu nằm ở đâu, sống sót thế nào.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Bài</th>
+<th>Tự kiểm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4</td>
+<td><a href="#doc-storage">Storage</a></td>
+<td>Vì sao giới hạn <code>retention.bytes</code> 1 MB vẫn giữ gần 2 MB? Active segment có bị retention theo thời gian xóa không?</td>
+</tr>
+<tr>
+<td>5</td>
+<td><a href="#doc-replication">Replication</a></td>
+<td>RF 3, <code>min.insync.replicas=2</code>, chỉ còn một broker sống: <code>acks=all</code> và <code>acks=1</code> khác nhau thế nào, và consumer thấy gì?</td>
+</tr>
+<tr>
+<td>6</td>
+<td><a href="#doc-cluster-operations">Cluster operations</a></td>
+<td>Vì sao throttle của reassignment vẫn còn trên broker sau khi chuyển xong? Quota <code>producer_byte_rate</code> tính theo broker hay theo cụm?</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Chặng 3: tích hợp và xử lý luồng.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Bài</th>
+<th>Tự kiểm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>7</td>
+<td><a href="#doc-connect">Kafka Connect</a></td>
+<td>Worker chết giữa hai lần flush offset thì gửi lại những gì? Vì sao connector Debezium dừng lại làm Postgres tốn đĩa?</td>
+</tr>
+<tr>
+<td>8</td>
+<td><a href="#doc-schema-registry">Schema Registry</a></td>
+<td><code>BACKWARD</code> cho phép thay đổi nào, và vì sao cần <code>BACKWARD_TRANSITIVE</code>? Hard delete một schema còn dữ liệu dùng thì consumer gặp gì?</td>
+</tr>
+<tr>
+<td>9</td>
+<td><a href="#doc-streams">Kafka Streams</a></td>
+<td>Vì sao thêm một bước <code>filter</code> có thể làm aggregation bắt đầu lại từ 0? Kết quả <code>suppress</code> của cửa sổ cuối cùng khi nào mới ra?</td>
+</tr>
+<tr>
+<td>10</td>
+<td><a href="#doc-ksqldb">ksqlDB</a></td>
+<td>Query mới mặc định đọc từ đâu? Khi nào chọn ksqlDB, Kafka Streams hay Flink?</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Chặng 4: thiết kế và vận hành.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Bài</th>
+<th>Tự kiểm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>11</td>
+<td><a href="#doc-event-driven-architecture">Event-driven architecture</a></td>
+<td>Chọn key thế nào để giữ thứ tự theo đơn hàng mà không tạo key nóng? Outbox giải quyết vấn đề gì, và vẫn gửi trùng ở đâu?</td>
+</tr>
+<tr>
+<td>12</td>
+<td><a href="#doc-production">Production</a></td>
+<td>Sửa <code>server.properties</code> rồi restart mà giá trị không đổi: vì sao? Consumer có quyền đọc topic vẫn bị từ chối: thiếu quyền gì?</td>
+</tr>
+<tr>
+<td>13</td>
+<td><a href="#doc-reasoning-cases">Tình huống suy luận</a></td>
+<td>Tự giải bốn tình huống A–D trước khi mở phần đối chiếu, đạt các tiêu chí tự đánh giá</td>
+</tr>
+</tbody>
+</table>
+<p>Bức tranh chung và mười điều quan trọng nhất ở <a href="#doc-knowledge">Tổng hợp kiến thức</a>. Luồng ứng dụng nối nhiều topic: <span class="ext" title="Có trong repository: docs/data_pipeline/roadmap.md">SQL Server → CDC/Debezium → Kafka → Flink → ClickHouse</span>. Kafka trong Spring Boot: <span class="ext" title="Có trong repository: docs/springboot/springboot_messaging.md">Spring Boot Messaging</span>.</p>
+<h2 id="2-ma-tran-kien-thuc">2. Ma trận kiến thức</h2>
+<p>Theo <span class="ext" title="Có trong repository: docs/learning_framework.md">khung chung</span>, mỗi topic phải trả lời 16 câu hỏi I01–I16. Trạng thái theo các mức của khung; "đã chạy" là phép kiểm tra lab có kết quả lưu trong <code>artifacts/runs</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Mục</th>
+<th>Bài chịu trách nhiệm</th>
+<th>Bằng chứng</th>
+<th>Trạng thái</th>
+<th>Khoảng trống còn lại</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>I01 bài toán và ranh giới</td>
+<td><a href="#doc-architecture--1-kafka-giai-quyet-bai-toan-gi">Architecture §1</a>, <a href="#doc-architecture--8-kafka-so-voi-cac-lua-chon-khac">§8</a>, <a href="#doc-event-driven-architecture--2-khi-nao-dung-khi-nao-khong">EDA §2</a></td>
+<td>Bảng so với RabbitMQ và bảng outbox; bảng khi nào dùng event-driven</td>
+<td>Một phần</td>
+<td>Không đo so sánh với hệ khác; chỉ dựa vào tài liệu</td>
+</tr>
+<tr>
+<td>I02 mô hình và thuật ngữ</td>
+<td><a href="#doc-glossary">Glossary</a></td>
+<td>Mỗi thuật ngữ có link tới mục giải thích</td>
+<td>Có bài + phép kiểm tra</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I03 kiến trúc và trách nhiệm</td>
+<td><a href="#doc-architecture--3-cac-thanh-phan">Architecture §3</a>, <a href="#doc-connect--2-bon-vai-worker-connector-task-converter">Connect §2</a>, <a href="#doc-streams--3-topology-task-va-thread">Streams §3</a></td>
+<td>Lab K10 (consumer thừa), K24 (topic nội bộ của Connect), K28 (topology)</td>
+<td>Có bài + phép kiểm tra (đã chạy: K10, K24, K28)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I04 cấu trúc dữ liệu và biểu diễn</td>
+<td><a href="#doc-storage--2-nhin-vao-thu-muc-cua-mot-partition">Storage §2–§3</a>, <a href="#doc-producers--5-nen">Producer §5</a>, <a href="#doc-schema-registry--4-wire-format-5-byte-au-moi-record">Schema Registry §4</a></td>
+<td>Lab K13 (segment, index), K5 (byte sau nén), K33 (wire format)</td>
+<td>Có bài + phép kiểm tra (đã chạy: K5, K13, K33)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I05 đường đi của một yêu cầu</td>
+<td><a href="#doc-architecture--2-lan-theo-mot-record-tu-send-toi-commit">Architecture §2</a>, <a href="#doc-replication--3-uong-i-cua-mot-record-va-high-watermark">Replication §3</a>, <a href="#doc-schema-registry--5-uong-i-khi-produce-va-consume">Schema Registry §5</a></td>
+<td>Lab K4, K7, K16</td>
+<td>Có bài + phép kiểm tra (đã chạy: K4, K7, K16)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I06 thuật toán và quyết định</td>
+<td><a href="#doc-producers--10-chon-partition">Producer §10</a>, <a href="#doc-consumers--6-rebalance">Consumer §6</a>, <a href="#doc-replication--6-bau-leader-khi-leader-chet">Replication §6</a>, <a href="#doc-storage--8-ben-trong-log-cleaner">Storage §8</a></td>
+<td>Lab K3 (partitioner), K9 (assignor), K19 (bầu leader), K15 (compaction)</td>
+<td>Có bài + phép kiểm tra (đã chạy: K3, K9, K15, K19)</td>
+<td>Nguyên nhân batch không key bị treo ở một partition trong K3 chưa tìm ra (ghi ở <a href="#doc-producers--10-chon-partition">Producer §10</a>)</td>
+</tr>
+<tr>
+<td>I07 vòng đời và công việc nền</td>
+<td><a href="#doc-storage--5-retention-xoa-ca-segment-va-xoa-luc-nao">Storage §5–§8</a>, <a href="#doc-streams--5-state-store-va-changelog">Streams §5</a>, <a href="#doc-connect--94-replication-slot-giu-wal-cho-toi-khi-connector-xac-nhan">Connect §9.4</a></td>
+<td>Lab K14, K15, K27, K31</td>
+<td>Có bài + phép kiểm tra (đã chạy: K14, K15, K27, K31)</td>
+<td>Tiered storage chỉ theo tài liệu (Kafka không kèm plugin lưu trữ từ xa)</td>
+</tr>
+<tr>
+<td>I08 đồng thời và tính đúng</td>
+<td><a href="#doc-producers--8-idempotence-retry-ma-khong-tao-ban-sao">Producer §8–§9</a>, <a href="#doc-consumers--8-read_committed-va-exactly-once-phia-consumer">Consumer §8</a>, <a href="#doc-streams--9-at-least-once-va-exactly-once">Streams §9</a>, <a href="#doc-event-driven-architecture--6-giao-nhan-va-consumer-idempotent">EDA §6</a></td>
+<td>Lab K2, K6, K25, K29</td>
+<td>Có bài + phép kiểm tra (đã chạy: K2, K6, K25, K29)</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>I09 phân tán và giao tiếp</td>
+<td><a href="#doc-replication">Replication</a>, <a href="#doc-cluster-operations--9-rackaz-at-replica-theo-mien-loi">Cluster operations §9, §12</a></td>
+<td>Lab K16–K19 (ISR, mất leader, unclean), K23 (rack)</td>
+<td>Một phần</td>
+<td>MirrorMaker 2, Cluster Linking, stretch cluster chưa chạy; controller quorum nhiều node và mất controller chưa đo</td>
+</tr>
+<tr>
+<td>I10 tài nguyên và hiệu năng</td>
+<td><a href="#doc-producers--4-batch-lingerms-va-batchsize">Producer §4–§5</a>, <a href="#doc-cluster-operations--8-quota-gioi-han-ung-dung-tham-lam">Cluster operations §8, §11</a>, <a href="#doc-production--2-may-chu-ia-page-cache-jvm">Production §2–§3</a>, <a href="#doc-event-driven-architecture--4-key-va-partition-quyet-inh-kho-sua-nhat">EDA §4</a></td>
+<td>Lab K1, K5, K22 (quota), K40 (record lớn), K41 (key nóng)</td>
+<td>Một phần</td>
+<td>Không có benchmark thông lượng nhiều đĩa, nhiều máy; số đo chạy trong Docker Desktop trên một máy</td>
+</tr>
+<tr>
+<td>I11 lỗi và khôi phục</td>
+<td><a href="#doc-replication--12-cac-kich-ban-hong">Replication §12</a>, <a href="#doc-consumers--7-khi-xu-ly-lau-hon-maxpollintervalms">Consumer §7</a>, <a href="#doc-connect--4-source-offset-vi-sao-connect-gui-trung">Connect §4, §6</a>, <a href="#doc-streams--9-at-least-once-va-exactly-once">Streams §9</a>, <a href="#doc-production--8-khoi-phuc-sau-tham-hoa">Production §8</a></td>
+<td>Lab K7, K8, K18, K19, K25, K26, K29, K31, K35</td>
+<td>Có bài + phép kiểm tra (đã chạy: các lab trên)</td>
+<td>Mất điện toàn cụm (dữ liệu chưa <code>fsync</code>) và failover DR qua MirrorMaker 2 chưa chạy</td>
+</tr>
+<tr>
+<td>I12 bảo mật và cách ly</td>
+<td><a href="#doc-production--6-bao-mat-ma-hoa-xac-thuc-phan-quyen">Production §6</a>, <a href="#doc-cluster-operations--8-quota-gioi-han-ung-dung-tham-lam">Cluster operations §8</a></td>
+<td>Lab K38 (SCRAM, ACL), K22 (quota)</td>
+<td>Có bài + phép kiểm tra (đã chạy: K22, K38)</td>
+<td>TLS và mTLS chỉ mô tả, chưa đo; OAuth/OIDC chưa có</td>
+</tr>
+<tr>
+<td>I13 quan sát và chẩn đoán</td>
+<td><a href="#doc-production--5-giam-sat">Production §5</a>, <a href="#doc-cluster-operations--3-nhung-tin-hieu-phai-theo-doi">Cluster operations §3</a>, bảng chẩn đoán cuối mỗi bài</td>
+<td>Lab K39 (<code>kafka-configs --describe</code> đọc nguồn giá trị), K16 (<code>kafka-topics --describe</code>), K41 (lag theo partition)</td>
+<td>Một phần</td>
+<td>Metric JMX chưa thu trong lab; ngưỡng cảnh báo SLO chỉ theo tài liệu; xem thêm <span class="ext" title="Có trong repository: docs/prometheus_grafana/observability/messaging_kafka_observability.md">Messaging &amp; Kafka observability</span></td>
+</tr>
+<tr>
+<td>I14 phiên bản và triển khai</td>
+<td>Khung "Kafka 3.x khác gì" trong mỗi bài, <a href="#doc-knowledge--4-len-kafka-44-tu-3x-uoc-gi-phai-kiem-gi">Tổng hợp §4</a>, <a href="#doc-cluster-operations--10-rolling-restart-va-rolling-upgrade">Cluster operations §10</a></td>
+<td>Đối chiếu mã nguồn ở tag 3.6.0, 3.7.0, 3.9.0, 4.4.0 (ví dụ <code>Partition.scala</code> cho strict min ISR, <code>ProducerConfig</code> cho <code>linger.ms</code>)</td>
+<td>Có bài + phép kiểm tra (đối chiếu mã nguồn; lab chỉ chạy 4.4.0)</td>
+<td>Chưa chạy rolling upgrade 3.9 → 4.4 hay migrate ZooKeeper sang KRaft</td>
+</tr>
+<tr>
+<td>I15 tích hợp và đánh đổi</td>
+<td>Bảng "Vì sao thiết kế như vậy" trong mỗi bài, <a href="#doc-event-driven-architecture--7-cac-pattern">EDA §7</a>, <a href="#doc-connect--8-jdbc-polling-va-cdc-hai-cach-oc-database">Connect §8</a>, <a href="#doc-ksqldb--9-ksqldb-kafka-streams-hay-flink">ksqlDB §9</a></td>
+<td>Lab K25–K27 (Connect, Debezium), K34–K35 (tương thích schema), K36–K37 (ksqlDB)</td>
+<td>Có bài + phép kiểm tra (đã chạy: các lab trên)</td>
+<td>Flink chưa chạy; JDBC connector của Confluent chưa chạy (Connect dùng FileStream và Debezium)</td>
+</tr>
+<tr>
+<td>I16 thực nghiệm và đọc mã nguồn</td>
+<td>Bốn runner ở mục 4, trích dẫn mã nguồn ở tag 4.4.0 trong từng bài</td>
+<td>Mục 4 dưới đây</td>
+<td>Có bài + phép kiểm tra (đã chạy: K1–K41)</td>
+<td>Không</td>
+</tr>
+</tbody>
+</table>
+<h2 id="3-trang-thai-tung-bai">3. Trạng thái từng bài</h2>
+<table>
+<thead>
+<tr>
+<th>Bài</th>
+<th>Trạng thái</th>
+<th>Lab</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#doc-architecture">Architecture</a></td>
+<td>Đã viết lại (đợt K1)</td>
+<td>K3, K4, K6, K7, K10</td>
+</tr>
+<tr>
+<td><a href="#doc-producers">Producer</a></td>
+<td>Đã viết lại (đợt K1)</td>
+<td>K1–K6</td>
+</tr>
+<tr>
+<td><a href="#doc-consumers">Consumer</a></td>
+<td>Đã viết lại (đợt K1)</td>
+<td>K6–K12</td>
+</tr>
+<tr>
+<td><a href="#doc-storage">Storage</a></td>
+<td>Đã viết lại (đợt K2)</td>
+<td>K13–K15</td>
+</tr>
+<tr>
+<td><a href="#doc-replication">Replication</a></td>
+<td>Đã viết lại (đợt K2)</td>
+<td>K16–K19, K23</td>
+</tr>
+<tr>
+<td><a href="#doc-cluster-operations">Cluster operations</a></td>
+<td>Đã viết lại (đợt K2)</td>
+<td>K20–K23</td>
+</tr>
+<tr>
+<td><a href="#doc-connect">Kafka Connect</a></td>
+<td>Đã viết lại (đợt K3)</td>
+<td>K24–K27</td>
+</tr>
+<tr>
+<td><a href="#doc-streams">Kafka Streams</a></td>
+<td>Đã viết lại (đợt K3)</td>
+<td>K28–K32</td>
+</tr>
+<tr>
+<td><a href="#doc-schema-registry">Schema Registry</a></td>
+<td>Đã viết lại (đợt K3)</td>
+<td>K33–K35</td>
+</tr>
+<tr>
+<td><a href="#doc-ksqldb">ksqlDB</a></td>
+<td>Đã viết lại (đợt K3)</td>
+<td>K36, K37</td>
+</tr>
+<tr>
+<td><a href="#doc-production">Production</a></td>
+<td>Đã viết lại (đợt K4)</td>
+<td>K38–K41</td>
+</tr>
+<tr>
+<td><a href="#doc-event-driven-architecture">Event-driven architecture</a></td>
+<td>Đã viết lại (đợt K4)</td>
+<td>Dẫn chiếu K3, K6, K7, K15, K25–K41</td>
+</tr>
+<tr>
+<td><a href="#doc-knowledge">Tổng hợp kiến thức</a></td>
+<td>Viết lại theo các bài trên</td>
+<td>(dẫn chiếu K1–K41)</td>
+</tr>
+<tr>
+<td><a href="#doc-reasoning-cases">Tình huống suy luận</a></td>
+<td>Mới</td>
+<td>(dẫn chiếu K1–K41)</td>
+</tr>
+<tr>
+<td><a href="#doc-glossary">Glossary</a></td>
+<td>Viết lại theo các bài trên</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Mọi bài giữ <code>review_status: in_review</code> cho tới khi review độc lập chấp nhận.</p>
+<p><strong>Phiên bản tham chiếu</strong> (theo <a href="https://kafka.apache.org/44/getting-started/upgrade/" target="_blank" rel="noopener">upgrade notes 4.4</a> và khung "Kafka 3.x khác gì" của từng bài):</p>
+<table>
+<thead>
+<tr>
+<th>Kafka</th>
+<th>Thay đổi chính gặp trong các bài</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.0</td>
+<td>Producer mặc định <code>acks=all</code> và idempotence; <code>session.timeout.ms</code> 45 s</td>
+</tr>
+<tr>
+<td>3.3</td>
+<td>Partitioner sticky thích nghi (KIP-794); exactly-once source cho Connect (KIP-618)</td>
+</tr>
+<tr>
+<td>3.7</td>
+<td>Strict min ISR; <code>retry.backoff.max.ms</code>; JBOD trên KRaft; giao thức consumer mới ở dạng thử nghiệm</td>
+</tr>
+<tr>
+<td>3.9</td>
+<td>Bản cuối còn ZooKeeper; tiered storage sẵn sàng production; quorum KRaft động</td>
+</tr>
+<tr>
+<td>4.0</td>
+<td>Gỡ ZooKeeper; broker cần Java 17; <code>linger.ms</code> 5; KIP-848 GA; <code>segment.bytes</code> tối thiểu 1 MB; gỡ <code>exactly_once</code> v1 của Streams</td>
+</tr>
+<tr>
+<td>4.1</td>
+<td>ELR mặc định cho cụm mới; share group preview; <code>ensure.explicit.internal.resource.naming</code> cho Streams</td>
+</tr>
+<tr>
+<td>4.2</td>
+<td>Share group và Streams Rebalance Protocol sẵn sàng production</td>
+</tr>
+<tr>
+<td>4.3</td>
+<td>Cordon thư mục log (KIP-1066)</td>
+</tr>
+<tr>
+<td><strong>4.4</strong></td>
+<td>Bản ghim của topic; <code>kafka-cluster.sh unregister-controller</code>; <code>remote.copy.lag.*</code></td>
+</tr>
+</tbody>
+</table>
+<p>Hệ sinh thái ghim cùng: Debezium 3.8.0 (connector Postgres, dựng trên kafka-clients 4.4.0), Confluent Platform 8.4.1 (Schema Registry, ksqlDB; CP 8.4 tương ứng Kafka 4.4), Postgres 17.12.</p>
+<h2 id="4-lab-va-so-o">4. Lab và số đo</h2>
+<table>
+<thead>
+<tr>
+<th>Runner</th>
+<th>Thí nghiệm</th>
+<th>Lần chạy</th>
+<th>Điểm chính</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="ext" title="Có trong repository: docs/kafka/labs/run_lab.py"><code>run_lab.py</code></span> (một broker)</td>
+<td>K1 batch, K2 idempotence, K3 partitioner, K4 <code>max.block.ms</code>, K5 nén, K6 transaction, K7 chỗ commit, K8 <code>max.poll.interval.ms</code>, K9 rebalance, K10 consumer thừa, K11 <code>auto.offset.reset</code>, K12 static membership</td>
+<td><code>t03-lab-2026-12-29-r5</code>; K3 phần không key lấy từ <code>t03-lab-2026-12-30-r6</code> (chạy riêng K3 sau review r1). Giữ lại: smoke1–smoke6 (phát triển runner), r1 (bước kiểm tra lỗi làm mất output, đã sửa runner), r2–r3 (batch không key bị treo ở K3; một lần đồng hồ nhảy ở K4), r4 (cấu hình timeout sai của tôi, ghi ở <a href="#doc-producers--7-retry-va-cac-moc-thoi-gian">Producer §7</a>)</td>
+<td><code>send().get()</code> 1,5 / 6,5 / 51,4 ms; <code>acks=1</code> tắt idempotence; 531/1.000 key đổi partition; transaction mở chặn <code>read_committed</code>; nhóm mới đọc 0/100</td>
+</tr>
+<tr>
+<td><span class="ext" title="Có trong repository: docs/kafka/labs/run_cluster_lab.py"><code>run_cluster_lab.py</code></span> (1 controller + 3 broker, rack az1, az1, az2)</td>
+<td>K13 segment và index, K14 retention, K15 compaction, K16 min ISR, K17 follower đứng hình, K18 mất leader, K19 unclean, K20 preferred leader, K21 reassignment, K22 quota, K23 rack</td>
+<td>r1 (K13, K14, K16, K19, K20, K21, K23), r2 (K15, K17, K18), r3 (K22). Giữ lại: smoke1; r1 có 4 kiểm tra đo sai cách (K15, K17, K18, K22), r2 có client không giới hạn ghi hơn 10 GB</td>
+<td>220 trên đĩa, 200 đọc được; producer đứng 30,3 s khi leader bị kill; unclean mất 50 record đã ACK; quota tính theo từng broker</td>
+</tr>
+<tr>
+<td><span class="ext" title="Có trong repository: docs/kafka/labs/run_eco_lab.py"><code>run_eco_lab.py</code></span> (một broker, cộng Connect, Postgres, Schema Registry, ksqlDB theo nhóm)</td>
+<td>K24–K27 Connect và Debezium, K28–K32 Kafka Streams, K33–K35 Schema Registry, K36–K37 ksqlDB</td>
+<td>r1 (K24, K26, K29, K31, K33–K36), r2 (K25, K28, K36, K37), r3 (K27, K30, K32). Giữ lại: smoke1; r1 không hợp lệ cho K25, K27, K28-strict, K30, K32 (lệnh sửa code bị chặn sau một <code>grep</code>)</td>
+<td>Gửi lại 3.491.845 record khi worker bị kill; slot giữ 103 MB WAL; 11.820 bản trùng ở Streams at-least-once; hard delete schema làm consumer dừng</td>
+</tr>
+<tr>
+<td><span class="ext" title="Có trong repository: docs/kafka/labs/run_ops_lab.py"><code>run_ops_lab.py</code></span> (một broker, listener SASL/SCRAM, <code>StandardAuthorizer</code>)</td>
+<td>K38 xác thực và ACL, K39 thứ tự ưu tiên cấu hình động, K40 record lớn, K41 key nóng</td>
+<td>r1. Giữ lại: smoke1 (broker không khởi động vì thiếu <code>KAFKA_OPTS</code>), smoke2 (lặp lại, cùng code)</td>
+<td>ACL mặc định từ chối; consumer cần quyền đọc group; thứ tự 4 → 2 → 3 → 2; key nóng 19,5 s so với 14,4 s</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Phiên bản code của mỗi lần chạy:</strong> từ lần <code>t03-lab-2026-12-30-r6</code>, <code>result.json</code> ghi khối <code>environment.code</code> (commit git, cờ thư mục lab có thay đổi chưa commit, SHA-256 của file runner và của mã nguồn <code>kafkaapp</code>). Các lần chạy trước đó không ghi khối này: chúng chạy từ bản làm việc chưa commit ngay trước commit của đợt tương ứng (mục 5), và giữa r1, r2, r3 của cùng một runner, code đã được sửa như cột "Lần chạy" mô tả. Vì vậy số đo của các lần chạy đó gắn với đợt, không gắn được với từng phiên bản file.</p>
+<p>Mỗi lần chạy lưu ở <code>artifacts/runs/&lt;run-id&gt;/result.json</code> (đường dẫn máy thay bằng <code>&lt;repo&gt;</code>, mật khẩu lab sinh ngẫu nhiên mỗi lần và che trong log); worklog từng đợt ở <code>artifacts/worklogs/T03_kafka/</code> (<code>batch1_rewrite_claims.json</code> tới <code>batch4_rewrite_claims.json</code>, <code>legacy_anchors.json</code>). Unit test của runner: <code>scripts/tests/test_kafka_lab.py</code>, <code>test_kafka_cluster_lab.py</code>, <code>test_kafka_eco_lab.py</code>, <code>test_kafka_ops_lab.py</code>.</p>
+<p>Hai quan sát chỉ ghi trong worklog, không dùng làm bằng chứng: đồng hồ của VM Docker Desktop thỉnh thoảng nhảy 1–2 giây (client Kafka tính timeout bằng đồng hồ hệ thống); batch không key của một partition ở K3 không được gửi cho tới hết <code>delivery.timeout.ms</code>, gặp ở các lần chạy đầy đủ và cả ở lần chạy riêng K3 r6 (một lần thử riêng trước đó không gặp); số đoạn và phân bổ trích trong bài chỉ tính record được xác nhận.</p>
+<h2 id="5-ho-so-nghiem-thu">5. Hồ sơ nghiệm thu</h2>
+<ul>
+<li><strong>Đợt K1 (2026-12-29, <code>5a077fb</code>):</strong> Architecture, Producer, Consumer; lab K1–K12.</li>
+<li><strong>Đợt K2 (2026-12-30, <code>2607d44</code>):</strong> Storage, Replication, Cluster operations; lab K13–K23.</li>
+<li><strong>Đợt K3 (2026-12-30, <code>7762edd</code>):</strong> Kafka Connect, Kafka Streams, Schema Registry, ksqlDB; lab K24–K37.</li>
+<li><strong>Đợt K4 (2026-12-30, <code>f3e335d</code>):</strong> Production, Event-driven architecture; lab K38–K41.</li>
+<li>Anchor cũ của mọi bài trong topic được giữ (<code>artifacts/worklogs/T03_kafka/legacy_anchors.json</code>, 15 file, 272 id).</li>
+<li><strong>Review độc lập r1 (2026-12-30, <code>artifacts/reviews/T03_kafka/2026-12-30-r1/</code>):</strong> <code>changes_requested</code> với 1 P1 (giới hạn của <code>retention.bytes</code> trong <a href="#doc-storage--52-retentionbytes-giu-nhieu-hon-nguong">Storage §5.2</a>: đúng là dưới ngưỡng + một segment ngay sau mỗi lượt, cộng phần ghi giữa hai lượt, không phải + hai segment) và 5 P2 (phân bổ K3 lấy từ lần chạy có record hết hạn; giải thích TCP RST cho K18 chưa có bằng chứng; đoạn cấu hình <code>ensure.explicit.internal.resource.naming</code> thiếu <code>TopologyConfig</code>; <code>result.json</code> không ghi phiên bản code; link Confluent dùng <code>current</code> thay vì 8.4). Đã sửa cả 6 cùng 6 gợi ý P3, chạy thêm K3 (r6). <strong>Kiểm lại lần 1: <code>accepted_docs</code></strong>, không còn finding chặn; hai gợi ý P3 mới (vị trí <code>CodeVersionTest</code>, hai dấu hiệu phân biệt cho H6 của tình huống B) đã sửa trước khi commit.</li>
+<li><strong>Khóa học tương tác (review r2, 2026-12-30, <code>artifacts/reviews/T03_kafka/2026-12-30-r2/</code>):</strong> <code>interactive/kafka</code>, 8 chương dựng trên engine dùng chung. <code>changes_requested</code> với 8 P2 (tham chiếu mục, điều kiện đo của K1, phạm vi của K2, phần thử tay producer khi tải dồn dập, kết quả <code>restart_lsn</code> của K27, đáp án email trong transaction, phần thử tay cho giảm partition, sơ đồ K13), sau kiểm lại lần 1 đạt <code>accepted_docs</code>.</li>
+<li>Topic ở mức <code>accepted_docs</code>, chưa phải <code>accepted</code>. Phần chưa chạy runtime (<code>runtime_pending</code> trong hồ sơ review): MirrorMaker 2 và diễn tập DR, Cluster Linking, stretch cluster, mất quorum controller, mất điện toàn cụm, rolling upgrade từ 3.9 và migrate ZooKeeper, tiered storage, TLS, OAuth, metric JMX và benchmark nhiều máy, chạy lại K18 với log DEBUG của client, Flink, JDBC connector.</li>
+</ul>
+<hr />

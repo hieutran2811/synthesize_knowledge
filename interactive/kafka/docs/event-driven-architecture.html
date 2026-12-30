@@ -1,0 +1,622 @@
+<h1 id="event-driven-architecture-data-modeling-kafka-native-deep-dive">Event-Driven Architecture &amp; Data Modeling (Kafka-native) – Deep Dive</h1>
+<p><strong>Thuật ngữ:</strong> <a href="#doc-glossary">glossary</a> · <strong>Đọc trước:</strong> <a href="#doc-producers">Producer</a>, <a href="#doc-consumers">Consumer</a>, <a href="#doc-connect">Connect</a> (mục 9 về Debezium) · <strong>Học tiếp:</strong> <a href="#doc-production">Production</a>, <a href="#doc-streams">Kafka Streams</a>, <span class="ext" title="Có trong repository: docs/java/patterns/patterns_enterprise.md">Java enterprise patterns</span></p>
+<p><strong>Bài này dành cho ai:</strong> người thiết kế hệ thống nhiều dịch vụ trao đổi qua Kafka: chọn topic, key, nội dung sự kiện, và quyết định khi nào dùng outbox, saga, CQRS, DLQ.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Chọn key và số partition cho một loại sự kiện, và nói trước điều gì vỡ khi đổi chúng.</li>
+<li>Chọn kiểu sự kiện (thông báo, mang trạng thái, event sourcing) theo việc consumer cần.</li>
+<li>Thiết kế đường đi "ghi database rồi phát sự kiện" không mất, không trùng ở phía nghiệp vụ, kèm số đo của từng mắt xích.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://kafka.apache.org/44/design/design/" target="_blank" rel="noopener">Kafka design 4.4</a>, <a href="https://kafka.apache.org/44/configuration/producer-configs/" target="_blank" rel="noopener">Producer configs 4.4</a>, <a href="https://martinfowler.com/articles/201701-event-driven.html" target="_blank" rel="noopener">Martin Fowler: What do you mean by "Event-Driven"?</a>, <a href="https://microservices.io/patterns/data/transactional-outbox.html" target="_blank" rel="noopener">Transactional outbox</a>, <a href="https://microservices.io/patterns/data/saga.html" target="_blank" rel="noopener">Saga</a>, <a href="https://debezium.io/documentation/reference/3.8/transformations/outbox-event-router.html" target="_blank" rel="noopener">Debezium outbox event router 3.8</a>, <a href="https://docs.spring.io/spring-kafka/reference/retrytopic.html" target="_blank" rel="noopener">Spring Kafka non-blocking retries</a>, <a href="https://www.enterpriseintegrationpatterns.com/patterns/messaging/StoreInLibrary.html" target="_blank" rel="noopener">Claim check (Enterprise Integration Patterns)</a>, số đo lab K3, K6, K7 (<code>artifacts/runs/t03-lab-2026-12-29-r5</code>), K15 (<code>t03-cluster-2026-12-30-r2</code>), K25, K32 (<code>t03-eco-2026-12-30-r2</code>, <code>-r3</code>), K26 (<code>-r1</code>), K27 (<code>-r3</code>), K29 (<code>-r1</code>), K35 (<code>-r1</code>), K37 (<code>-r2</code>), K40, K41 (<code>t03-ops-2026-12-30-r1</code>).</p>
+<p><span id="what-eda-voi-kafka"></span></p>
+<h2 id="1-bai-toan-mot-viec-xay-ra-nhieu-noi-can-biet">1. Bài toán: một việc xảy ra, nhiều nơi cần biết</h2>
+<p>Đơn hàng được tạo. Kho cần giữ hàng, thanh toán cần thu tiền, email cần gửi xác nhận, phân tích cần ghi nhận. Cách gọi trực tiếp: dịch vụ đơn hàng gọi lần lượt bốn API. Một API chậm là cả luồng chậm; một API chết là phải quyết định thử lại hay bỏ; thêm dịch vụ thứ năm là phải sửa dịch vụ đơn hàng.</p>
+<p><strong>Kiến trúc hướng sự kiện</strong> (EDA) đảo lại: dịch vụ đơn hàng chỉ ghi một <strong>sự kiện</strong> "đơn 123 đã được tạo" vào một topic. Ai cần thì tự đọc.</p>
+<pre class="highlight"><code class="language-text">order-service ──OrderCreated(key=order_id)──► topic orders ──┬──► inventory (group inventory)
+                                                            ├──► payment   (group payment)
+                                                            ├──► email     (group email)
+                                                            └──► analytics (group analytics)</code></pre>
+<p>Kafka hợp vai này vì ba tính chất của log (<a href="#doc-architecture">Architecture</a>):</p>
+<ul>
+<li><strong>Đọc độc lập</strong>: mỗi consumer group có offset riêng; email chậm không làm kho chậm.</li>
+<li><strong>Đọc lại được</strong>: record nằm lại theo retention; dịch vụ mới đọc từ đầu, dịch vụ hỏng sửa xong đọc lại.</li>
+<li><strong>Thứ tự theo key</strong>: mọi sự kiện cùng key nằm cùng partition, được đọc theo đúng thứ tự ghi.</li>
+</ul>
+<p><span id="why-tai-sao-dung-eda-voi-kafka"></span></p>
+<p>Cái giá: dữ liệu giữa các dịch vụ <strong>nhất quán sau một lúc</strong> (eventual consistency): kho có thể giữ hàng vài giây sau khi đơn được tạo. Gỡ lỗi khó hơn vì một luồng nghiệp vụ trải qua nhiều dịch vụ. Hợp đồng sự kiện trở thành API công khai, khó đổi.</p>
+<p><span id="when-khi-nao-nen-dung-kafka-eda"></span></p>
+<h2 id="2-khi-nao-dung-khi-nao-khong">2. Khi nào dùng, khi nào không</h2>
+<table>
+<thead>
+<tr>
+<th>Dùng sự kiện qua Kafka</th>
+<th>Dùng gọi trực tiếp (REST/gRPC)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nhiều bên cần cùng một sự kiện</td>
+<td>Một bên cần câu trả lời ngay</td>
+</tr>
+<tr>
+<td>Các bước làm sau được, có thể chậm vài giây</td>
+<td>Người dùng đang chờ kết quả</td>
+</tr>
+<tr>
+<td>Cần đọc lại lịch sử (dựng lại read model, dịch vụ mới)</td>
+<td>Thao tác CRUD đơn giản trong một dịch vụ</td>
+</tr>
+<tr>
+<td>Cần hấp thụ tải đột biến</td>
+<td>Cần nhất quán mạnh trong một transaction</td>
+</tr>
+</tbody>
+</table>
+<p>Thường kết hợp: lệnh (command) đi qua API đồng bộ; sự kiện "đã xảy ra" đi qua Kafka. Dùng Kafka làm request/reply đồng bộ là anti-pattern (mục 11.2).</p>
+<p><span id="how-topic-design-naming"></span></p>
+<h2 id="3-thiet-ke-topic">3. Thiết kế topic</h2>
+<p>Topic là ranh giới của: thứ tự (chỉ trong partition của một topic), quyền (ACL theo topic hoặc tiền tố, <a href="#doc-production">Production mục 6.3</a>), retention, và hợp đồng schema (<a href="#doc-schema-registry">Schema Registry mục 7</a>).</p>
+<p><span id="granularity-mot-topic-cho-cai-gi"></span></p>
+<h3 id="31-mot-topic-cho-cai-gi">3.1 Một topic cho cái gì</h3>
+<table>
+<thead>
+<tr>
+<th>Cách chia</th>
+<th>Ví dụ</th>
+<th>Hợp khi</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một topic mỗi loại sự kiện</td>
+<td><code>orders.created</code>, <code>orders.shipped</code></td>
+<td>Consumer chỉ quan tâm vài loại</td>
+<td>Mất thứ tự giữa các loại của cùng một đơn</td>
+</tr>
+<tr>
+<td>Một topic mỗi thực thể, nhiều loại sự kiện</td>
+<td><code>orders</code> chứa created, paid, shipped</td>
+<td>Cần thứ tự mọi sự kiện của một đơn</td>
+<td>Consumer phải bỏ qua loại không cần; schema cần <code>TopicRecordNameStrategy</code> hoặc union</td>
+</tr>
+<tr>
+<td>Một topic mỗi domain</td>
+<td><code>payments</code></td>
+<td>Ranh giới bounded context rõ</td>
+<td>Topic lớn, nhiều loại</td>
+</tr>
+</tbody>
+</table>
+<p>Quy tắc chọn: <strong>sự kiện nào cần đúng thứ tự với nhau thì cùng topic, cùng key</strong>. "Đơn đã hủy" đến trước "đơn đã tạo" là lỗi nghiệp vụ; nếu hai loại ở hai topic thì Kafka không bảo đảm thứ tự giữa chúng.</p>
+<p><span id="naming-convention"></span></p>
+<h3 id="32-at-ten">3.2 Đặt tên</h3>
+<pre class="highlight"><code class="language-text">&lt;domain&gt;.&lt;thực thể&gt;.&lt;loại&gt;      commerce.order.created
+&lt;domain&gt;.&lt;thực thể&gt;             commerce.order        (nhiều loại sự kiện)</code></pre>
+<p>Tên ổn định quan trọng hơn tên đẹp: đổi tên topic là tạo topic mới, mọi consumer phải chuyển, offset không đi theo. Tiền tố theo domain giúp cấp ACL theo tiền tố. Không nhúng môi trường (<code>prod.</code>) vào tên nếu mỗi môi trường đã là một cụm riêng.</p>
+<p><span id="how-partitioning-key-strategy-quan-trong-nhat"></span></p>
+<h2 id="4-key-va-partition-quyet-inh-kho-sua-nhat">4. Key và partition: quyết định khó sửa nhất</h2>
+<p><span id="key-quyet-inh-partition-quyet-inh-thu-tu"></span></p>
+<h3 id="41-key-quyet-inh-partition-partition-quyet-inh-thu-tu">4.1 Key quyết định partition, partition quyết định thứ tự</h3>
+<p>Producer chọn partition bằng <code>murmur2(key) % số partition</code> (<a href="#doc-producers">Producer</a>). Cùng key thì cùng partition, cùng partition thì đúng thứ tự. Không có key thì producer dán record vào một partition cho tới khi đầy batch rồi chuyển (sticky), không có thứ tự nào giữa các record.</p>
+<p>Chọn key là chọn <strong>đơn vị cần đúng thứ tự</strong>: <code>order_id</code> nếu mọi sự kiện của một đơn phải tuần tự; <code>customer_id</code> nếu mọi đơn của một khách phải tuần tự (đổi lại khách lớn thành điểm nóng).</p>
+<p>Ba cách key làm hỏng hệ thống, đều đã đo:</p>
+<table>
+<thead>
+<tr>
+<th>Vấn đề</th>
+<th>Số đo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tăng số partition làm key đổi partition</td>
+<td>Lab K3: tăng 6 lên 12 partition, 531/1 000 key chuyển sang partition khác; record mới của một key nằm ở partition khác record cũ, thứ tự theo key bị phá (<a href="#doc-producers">Producer</a>)</td>
+</tr>
+<tr>
+<td>Một key quá nóng</td>
+<td>Lab K41: key <code>hot</code> chiếm 50% số record, một partition nhận 65 257/120 001 record; group 3 consumer mất 19,5 s thay vì 14,4 s, hai consumer ngồi không từ giây thứ 7 (<a href="#doc-production">Production mục 5.2</a>)</td>
+</tr>
+<tr>
+<td>Join hai topic khác số partition</td>
+<td>Lab K32: Kafka Streams không báo lỗi khi topology không có topic repartition, ghép đúng 6/20 (<a href="#doc-streams">Kafka Streams mục 8.2</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>Key nóng không sửa được bằng thêm partition hay consumer. Cách xử lý: chọn key mịn hơn (<code>order_id</code> thay vì <code>customer_id</code>) nếu nghiệp vụ cho phép; hoặc "muối" key (<code>customer_id + "-" + (n % 8)</code>) và chấp nhận mất thứ tự giữa các phần; hoặc tách khách lớn sang topic riêng.</p>
+<p><span id="chon-so-partition"></span></p>
+<h3 id="42-chon-so-partition">4.2 Chọn số partition</h3>
+<table>
+<thead>
+<tr>
+<th>Yếu tố</th>
+<th>Hướng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thông lượng</td>
+<td>Số partition ≥ thông lượng mục tiêu / thông lượng một consumer xử lý được</td>
+</tr>
+<tr>
+<td>Song song</td>
+<td>Consumer có ích trong một group ≤ số partition</td>
+</tr>
+<tr>
+<td>Tăng sau này</td>
+<td>Phá thứ tự theo key (lab K3): chọn dư từ đầu, hoặc chấp nhận tạo topic mới và chuyển</td>
+</tr>
+<tr>
+<td>Quá nhiều</td>
+<td>Mỗi partition là file, bộ nhớ, metadata, thời gian bầu leader; rebalance và khôi phục chậm hơn</td>
+</tr>
+<tr>
+<td>Join</td>
+<td>Các topic join với nhau phải cùng số partition (lab K32)</td>
+</tr>
+</tbody>
+</table>
+<p>Giảm số partition thì Kafka không cho; phải tạo topic mới.</p>
+<p><span id="compare-3-phong-cach-event-design"></span></p>
+<h2 id="5-ba-kieu-su-kien">5. Ba kiểu sự kiện</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Thông báo (notification)</th>
+<th>Mang trạng thái (event-carried state transfer)</th>
+<th>Event sourcing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nội dung</td>
+<td>"Đơn 123 đã tạo" + ID</td>
+<td>Toàn bộ dữ liệu cần thiết</td>
+<td>Mỗi thay đổi là một sự kiện; sự kiện là nguồn sự thật</td>
+</tr>
+<tr>
+<td>Consumer cần thêm gì</td>
+<td>Gọi API nguồn lấy chi tiết</td>
+<td>Không</td>
+<td>Dựng lại trạng thái bằng cách đọc lại sự kiện</td>
+</tr>
+<tr>
+<td>Phụ thuộc lúc chạy</td>
+<td>Cao: nguồn chết thì consumer kẹt</td>
+<td>Thấp</td>
+<td>Thấp</td>
+</tr>
+<tr>
+<td>Kích thước</td>
+<td>Nhỏ</td>
+<td>Lớn</td>
+<td>Lớn, giữ mãi</td>
+</tr>
+<tr>
+<td>Hợp khi</td>
+<td>Ít consumer, dữ liệu nhạy cảm không muốn lan</td>
+<td>Microservice cần tự chủ</td>
+<td>Cần lịch sử đầy đủ, audit, dựng lại</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-json">{"type": "OrderCreated", "order_id": "123"}
+{"type": "OrderCreated", "order_id": "123", "customer_id": "c7", "items": [{"sku": "A", "qty": 2}], "total": "199000", "currency": "VND"}</code></pre>
+<p>Mang trạng thái là lựa chọn mặc định hợp lý cho microservice: consumer không phải gọi ngược, nguồn chết vẫn xử lý được. Hai lưu ý: dữ liệu cá nhân trong sự kiện lan tới mọi consumer và nằm lại theo retention (xóa schema không xóa dữ liệu, <a href="#doc-schema-registry">Schema Registry mục 10</a>); và số tiền nên là chuỗi hoặc số nguyên đơn vị nhỏ nhất, không phải số thực (Debezium mặc định còn biến <code>numeric</code> thành chuỗi base64, <a href="#doc-connect">Connect mục 9.2</a>).</p>
+<p>Event sourcing trên Kafka: topic là log sự kiện; trạng thái hiện tại là một KTable hoặc store dựng từ log. Cần retention vô hạn hoặc snapshot, và mọi phiên bản schema cũ phải còn đọc được (<code>BACKWARD_TRANSITIVE</code>).</p>
+<p><span id="how-delivery-semantics-cam-ket-giao-nhan-idempotent-consumer-consumer-xu-ly-lap-an-toan"></span></p>
+<h2 id="6-giao-nhan-va-consumer-idempotent">6. Giao nhận và consumer idempotent</h2>
+<table>
+<thead>
+<tr>
+<th>Cam kết</th>
+<th>Cơ chế</th>
+<th>Số đo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nhiều nhất một lần</td>
+<td>Commit offset <strong>trước</strong> khi xử lý</td>
+<td>Lab K7: consumer chết sau commit, trước khi xử lý: record mất</td>
+</tr>
+<tr>
+<td>Ít nhất một lần</td>
+<td>Commit <strong>sau</strong> khi xử lý</td>
+<td>Lab K7: chết trước commit: record được xử lý lại</td>
+</tr>
+<tr>
+<td>Đúng một lần trong Kafka</td>
+<td>Transaction đọc–xử lý–ghi, consumer <code>read_committed</code></td>
+<td>Lab K6, K29: 0 bản trùng với <code>read_committed</code>; side effect ngoài Kafka vẫn có thể lặp</td>
+</tr>
+</tbody>
+</table>
+<p>Mỗi mắt xích của một hệ thống thật đều có thể gửi trùng, và đã đo được:</p>
+<table>
+<thead>
+<tr>
+<th>Mắt xích</th>
+<th>Trùng khi</th>
+<th>Số đo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Producer</td>
+<td>Retry sau khi broker đã ghi</td>
+<td>Idempotence (mặc định từ 3.0) chặn trùng trong một phiên producer (<a href="#doc-producers">Producer</a>)</td>
+</tr>
+<tr>
+<td>Connect source</td>
+<td>Worker chết giữa hai lần flush offset</td>
+<td>Lab K25: 3 491 845 bản trùng với mặc định (<a href="#doc-connect">Connect mục 4</a>)</td>
+</tr>
+<tr>
+<td>Kafka Streams at-least-once</td>
+<td>Chết giữa hai lần commit</td>
+<td>Lab K29: 11 820 bản trùng ở topic đầu ra</td>
+</tr>
+<tr>
+<td>Consumer</td>
+<td>Chết giữa xử lý và commit</td>
+<td>Lab K7</td>
+</tr>
+</tbody>
+</table>
+<p>Vì vậy "exactly-once toàn hệ thống" không có sẵn. Phía nhận phải chịu được trùng.</p>
+<p><span id="idempotent-consumer-xu-ly-at-least-once-an-toan"></span></p>
+<h3 id="61-consumer-idempotent">6.1 Consumer idempotent</h3>
+<p>Xử lý lại cùng một sự kiện không được gây tác dụng phụ lần hai:</p>
+<ul>
+<li><strong>Upsert theo khóa nghiệp vụ</strong> thay vì insert: <code>INSERT ... ON CONFLICT (order_id) DO UPDATE</code>.</li>
+<li><strong>Bảng sự kiện đã xử lý</strong>: ghi <code>event_id</code> vào bảng <code>processed_events</code> <strong>trong cùng transaction</strong> với thay đổi nghiệp vụ; trùng khóa thì bỏ qua.</li>
+<li><strong>So phiên bản</strong>: sự kiện mang <code>version</code> hoặc <code>source.lsn</code> (Debezium); chỉ áp khi mới hơn bản đã có.</li>
+</ul>
+<p><code>event_id</code> phải sinh ở nguồn và ổn định khi phát lại. Không dùng <code>(topic, partition, offset)</code> làm khóa khử trùng: phát lại qua outbox, MM2 sang cụm khác, hay Connect gửi lại đều ra offset mới cho cùng một sự kiện.</p>
+<p><span id="components-cac-eda-pattern-goc-kafka"></span></p>
+<h2 id="7-cac-pattern">7. Các pattern</h2>
+<p><span id="transactional-outbox-bang-su-kien-gui-i-trong-cung-transaction-nhat-quan-db-kafka"></span></p>
+<h3 id="71-transactional-outbox">7.1 Transactional outbox</h3>
+<p><strong>Vấn đề dual write</strong>: dịch vụ ghi database rồi gọi <code>producer.send</code>. Ghi database xong mà chết trước khi gửi: sự kiện mất. Gửi xong mà database rollback: sự kiện về một đơn không tồn tại. Không có transaction chung giữa database và Kafka.</p>
+<p><strong>Outbox</strong>: ghi sự kiện vào bảng <code>outbox</code> <strong>trong cùng transaction</strong> với dữ liệu nghiệp vụ. Một tiến trình khác chuyển bảng outbox sang Kafka.</p>
+<pre class="highlight"><code class="language-sql">BEGIN;
+INSERT INTO orders(id, status, total) VALUES ('123', 'new', 199000);
+INSERT INTO outbox(id, aggregatetype, aggregateid, type, payload)
+  VALUES (gen_random_uuid(), 'Order', '123', 'OrderCreated', '{"order_id":"123", ...}');
+COMMIT;</code></pre>
+<p>Chuyển bằng Debezium với SMT outbox event router: cột <code>aggregatetype</code> chọn topic (mặc định <code>outbox.event.&lt;aggregatetype&gt;</code>), <code>aggregateid</code> thành key, <code>payload</code> thành value, <code>id</code> thành header để khử trùng.</p>
+<pre class="highlight"><code class="language-json">"transforms": "outbox",
+"transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
+"table.include.list": "public.outbox"</code></pre>
+<p>Mỗi mắt xích và tính chất của nó:</p>
+<table>
+<thead>
+<tr>
+<th>Mắt xích</th>
+<th>Tính chất</th>
+<th>Số đo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ghi đơn + outbox</td>
+<td>Nguyên tử (một transaction database)</td>
+<td></td>
+</tr>
+<tr>
+<td>Debezium đọc WAL</td>
+<td>Không bỏ sót thay đổi đã commit; có thể gửi lại sau sự cố</td>
+<td>Lab K27: snapshot rồi stream, đủ <code>c/u/d</code> (<a href="#doc-connect">Connect mục 9</a>)</td>
+</tr>
+<tr>
+<td>Slot giữ WAL khi connector dừng</td>
+<td>Đĩa database tăng</td>
+<td>Lab K27: 103 MB WAL vẫn bị giữ sau khi connector đã đọc kịp</td>
+</tr>
+<tr>
+<td>Consumer</td>
+<td>Phải idempotent theo <code>id</code> của outbox</td>
+<td>Mục 6.1</td>
+</tr>
+</tbody>
+</table>
+<p>Xóa dòng outbox đã gửi bằng job định kỳ (hoặc chỉ insert rồi xóa ngay trong cùng transaction: Debezium vẫn thấy insert trong WAL). Bảng outbox thường xuyên có ghi mới cũng giúp slot tiến.</p>
+<p>Cách khác: polling publisher (job đọc bảng outbox theo thứ tự rồi gửi, đánh dấu đã gửi). Đơn giản hơn, không cần CDC, nhưng tải truy vấn lên database và độ trễ theo chu kỳ poll; đánh dấu "đã gửi" phải sau khi Kafka xác nhận, nếu không thì mất sự kiện khi chết giữa chừng.</p>
+<p><span id="cqrs-command-query-responsibility-segregation-tach-trach-nhiem-ocghi"></span></p>
+<h3 id="72-cqrs">7.2 CQRS</h3>
+<p>Tách phía ghi (nhận lệnh, kiểm tra nghiệp vụ, phát sự kiện) khỏi phía đọc (consumer dựng <strong>read model</strong> tối ưu cho truy vấn: Elasticsearch để tìm kiếm, ClickHouse để phân tích, KTable/ksqlDB table để tra theo key).</p>
+<pre class="highlight"><code class="language-text">lệnh ──► dịch vụ ghi ──► sự kiện (Kafka) ──► consumer ──► read model ◄── truy vấn</code></pre>
+<p>Read model trễ hơn phía ghi. Hai cách xử lý chuyện "vừa tạo xong mà tìm không thấy": API ghi trả về đủ dữ liệu để giao diện hiển thị ngay; hoặc API đọc chờ tới khi read model đạt phiên bản vừa ghi (read-your-writes). Read model dựng lại được bằng cách đọc lại topic từ đầu, nên retention phải đủ dài (hoặc topic compact). Read model trong ksqlDB có thể chưa sẵn sàng ngay sau khi server khởi động lại (lab K37: khoảng 30 s, <a href="#doc-ksqldb">ksqlDB mục 2</a>).</p>
+<p><span id="saga-chuoi-transaction-phan-tan-qua-event"></span></p>
+<h3 id="73-saga">7.3 Saga</h3>
+<p>Một luồng nghiệp vụ trải qua nhiều dịch vụ (giữ hàng, thu tiền, giao hàng) không có transaction chung. Saga là chuỗi transaction cục bộ, mỗi bước có <strong>hành động bù</strong> khi bước sau thất bại: thu tiền thất bại thì hủy giữ hàng.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Choreography</th>
+<th>Orchestration</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cách chạy</td>
+<td>Mỗi dịch vụ nghe sự kiện của dịch vụ khác và phản ứng</td>
+<td>Một orchestrator gửi lệnh từng bước, nhận kết quả</td>
+</tr>
+<tr>
+<td>Ưu</td>
+<td>Không có điểm trung tâm</td>
+<td>Trạng thái luồng ở một chỗ, dễ theo dõi, timeout tập trung</td>
+</tr>
+<tr>
+<td>Nhược</td>
+<td>Khó biết một đơn đang ở bước nào; thêm bước là sửa nhiều dịch vụ</td>
+<td>Orchestrator là thành phần phải vận hành</td>
+</tr>
+</tbody>
+</table>
+<p>Hành động bù không phải rollback: tiền đã thu thì phải hoàn, email đã gửi thì không thu hồi được. Hành động bù cũng có thể thất bại và phải thử lại, nên cũng phải idempotent. Theo dõi các saga kẹt ở một bước quá lâu, không chỉ theo dõi dịch vụ còn sống.</p>
+<p><span id="dead-letter-queue-hang-oi-cach-ly-loi-dlq-retry-topics-topic-thu-lai-non-blocking-retry"></span></p>
+<h3 id="74-retry-va-dead-letter-queue">7.4 Retry và dead letter queue</h3>
+<p>Một record luôn lỗi (poison pill) mà consumer cứ thử lại tại chỗ thì cả partition đứng: các record sau nó, kể cả của key khác, không được xử lý.</p>
+<pre class="highlight"><code class="language-text">orders ──lỗi──► orders-retry-5s ──lỗi──► orders-retry-1m ──lỗi──► orders-dlt
+        (mỗi topic retry có consumer riêng, chờ đủ thời gian rồi mới xử lý lại)</code></pre>
+<ul>
+<li>Lỗi tạm thời (database chậm) đáng thử lại; lỗi dữ liệu (JSON hỏng, thiếu trường) thì thử lại vô ích, đưa thẳng vào DLQ.</li>
+<li>Retry qua topic khác làm sự kiện của <strong>cùng một key</strong> có thể hoàn tất sai thứ tự: sự kiện 2 xử lý xong trong khi sự kiện 1 còn ở topic retry. Nếu thứ tự quan trọng, khi một key đang có sự kiện trong retry thì các sự kiện sau của key đó cũng phải vào retry.</li>
+<li>DLQ phải có người xem, có cảnh báo khi có record, và có cách phát lại. Connect DLQ kèm header mô tả lỗi (lab K26: offset, stage, lớp exception, <a href="#doc-connect">Connect mục 6</a>). Spring Kafka có <code>@RetryableTopic</code> và <code>DeadLetterPublishingRecoverer</code> (<span class="ext" title="Có trong repository: docs/java/core/messaging.md">Java messaging</span>); Spring Kafka mặc định thử 10 lần rồi bỏ qua record (đã đo ở lab J43 của topic Java).</li>
+</ul>
+<p><span id="compacted-topic-topic-uoc-don-e-giu-ban-ghi-moi-nhat-theo-key-lam-tablestate"></span></p>
+<h3 id="75-topic-compact-lam-bang-trang-thai">7.5 Topic compact làm bảng trạng thái</h3>
+<p>Topic với <code>cleanup.policy=compact</code> giữ (sau khi dọn) bản ghi mới nhất của mỗi key; tombstone (value <code>null</code>) đánh dấu xóa. Đọc từ đầu topic là dựng lại được trạng thái hiện tại: KTable, GlobalKTable, cache cục bộ.</p>
+<p>Lab K15 cho thấy các điểm phải biết (<a href="#doc-storage">Storage mục 7</a>): compaction chạy bất đồng bộ nên consumer vẫn có thể thấy nhiều phiên bản của một key; offset không được đánh số lại (để lại lỗ); tombstone còn nằm lại <code>delete.retention.ms</code> (mặc định 1 ngày) rồi mới biến mất, nên consumer đọc lại sau đó sẽ không biết key đã từng bị xóa.</p>
+<h2 id="8-hop-ong-su-kien">8. Hợp đồng sự kiện</h2>
+<p>Sự kiện là API công khai giữa các đội. Đổi nó như đổi API:</p>
+<ul>
+<li>Schema trong registry, chế độ <code>BACKWARD_TRANSITIVE</code> nếu dữ liệu cũ còn được đọc lại; mọi trường thêm hoặc có thể bỏ đều có giá trị mặc định (<a href="#doc-schema-registry">Schema Registry mục 6</a>).</li>
+<li>Tắt <code>auto.register.schemas</code> ở producer; CI đăng ký schema có người duyệt (lab K35: producer tự đăng ký version mới mà không ai duyệt).</li>
+<li>Mỗi sự kiện có <code>event_id</code>, <code>event_type</code>, thời điểm xảy ra (khác thời điểm ghi Kafka), và nguồn.</li>
+<li>Đổi nghĩa một trường (không đổi kiểu) là thay đổi phá vỡ mà registry không bắt được: tạo trường mới thay vì dùng lại tên cũ.</li>
+</ul>
+<h2 id="9-record-lon-claim-check">9. Record lớn: claim check</h2>
+<p>Kafka không dành cho file. Record 1,5 MB bị chặn ở producer rồi ở broker cho tới khi nâng cả hai giới hạn (lab K40, <a href="#doc-production">Production mục 3.2</a>); và một record lớn chiếm bộ nhớ ở producer, broker, consumer, làm chậm mọi record sau nó trong partition.</p>
+<p><strong>Claim check</strong>: lưu nội dung lớn vào object storage, sự kiện chỉ mang đường dẫn và checksum.</p>
+<pre class="highlight"><code class="language-json">{"type": "InvoicePdfGenerated", "invoice_id": "inv-9", "location": "s3://invoices/2026/12/inv-9.pdf", "sha256": "…", "bytes": 1832211}</code></pre>
+<p>Cái giá: consumer phụ thuộc object storage lúc chạy; vòng đời file (retention, xóa) phải quản riêng và không được ngắn hơn retention của topic.</p>
+<h2 id="10-vi-sao-thiet-ke-nhu-vay">10. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Lợi</th>
+<th>Giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Log đọc lại được thay vì hàng đợi xóa khi đọc</td>
+<td>Nhiều consumer độc lập, dựng lại read model</td>
+<td>Phải quản retention, dữ liệu cá nhân nằm lại</td>
+</tr>
+<tr>
+<td>Thứ tự chỉ trong partition</td>
+<td>Song song theo partition</td>
+<td>Chọn key sai thì mất thứ tự (K3) hoặc dồn tải (K41)</td>
+</tr>
+<tr>
+<td>At-least-once mặc định</td>
+<td>Không mất dữ liệu</td>
+<td>Mọi phía nhận phải idempotent (K7, K25, K29)</td>
+</tr>
+<tr>
+<td>Outbox + CDC thay vì dual write</td>
+<td>Không mất, không sự kiện "ma"</td>
+<td>Thêm Connect, slot WAL phải theo dõi (K27)</td>
+</tr>
+<tr>
+<td>Retry qua topic thay vì tại chỗ</td>
+<td>Partition không đứng vì một record</td>
+<td>Mất thứ tự trong cùng key</td>
+</tr>
+</tbody>
+</table>
+<p><span id="trade-offs-anti-patterns"></span></p>
+<h2 id="11-anh-oi-va-anti-pattern">11. Đánh đổi và anti-pattern</h2>
+<p><span id="trade-offs"></span></p>
+<h3 id="111-anh-oi">11.1 Đánh đổi</h3>
+<ul>
+<li>Được: tách rời dịch vụ, thêm consumer không sửa producer, đọc lại để sửa lỗi hay dựng hệ thống mới, chịu tải đột biến.</li>
+<li>Mất: nhất quán sau một lúc; luồng nghiệp vụ trải nhiều dịch vụ khó theo dõi (cần tracing theo <code>event_id</code>); thiết kế topic và key sai rất khó sửa sau.</li>
+<li>Chi phí cố định: schema registry, quy trình duyệt hợp đồng, giám sát lag/DLQ/slot, người trực.</li>
+</ul>
+<p><span id="anti-patterns"></span></p>
+<h3 id="112-anti-pattern">11.2 Anti-pattern</h3>
+<table>
+<thead>
+<tr>
+<th>Anti-pattern</th>
+<th>Vì sao hỏng</th>
+<th>Thay bằng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kafka làm request/reply đồng bộ</td>
+<td>Độ trễ không đoán được, phải tự ghép phản hồi</td>
+<td>REST/gRPC cho câu hỏi cần trả lời ngay</td>
+</tr>
+<tr>
+<td>Không đặt key khi cần thứ tự</td>
+<td>Sự kiện của một đơn rải nhiều partition</td>
+<td>Key = đơn vị cần thứ tự</td>
+</tr>
+<tr>
+<td>Tăng partition topic có thứ tự theo key</td>
+<td>Key đổi partition (K3)</td>
+<td>Chọn dư từ đầu, hoặc topic mới + chuyển có kế hoạch</td>
+</tr>
+<tr>
+<td>Một topic chứa mọi thứ</td>
+<td>Không phân quyền, không retention riêng, schema hỗn loạn</td>
+<td>Topic theo thực thể hoặc domain</td>
+</tr>
+<tr>
+<td>Thử lại tại chỗ vô hạn</td>
+<td>Cả partition đứng</td>
+<td>Topic retry + DLQ</td>
+</tr>
+<tr>
+<td>Dual write (ghi DB rồi <code>send</code>)</td>
+<td>Mất sự kiện hoặc sự kiện "ma"</td>
+<td>Outbox</td>
+</tr>
+<tr>
+<td>Khử trùng bằng offset</td>
+<td>Offset đổi khi phát lại</td>
+<td><code>event_id</code> từ nguồn</td>
+</tr>
+<tr>
+<td>File trong record</td>
+<td>Bộ nhớ, độ trễ, giới hạn kích thước (K40)</td>
+<td>Claim check</td>
+</tr>
+<tr>
+<td>Số tiền dạng số thực</td>
+<td>Sai số làm tròn</td>
+<td>Chuỗi hoặc số nguyên đơn vị nhỏ nhất</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world-production"></span></p>
+<h2 id="12-production">12. Production</h2>
+<pre class="highlight"><code class="language-text">order-service ──(outbox + Debezium)──► commerce.order (key = order_id, mang trạng thái, Avro, BACKWARD_TRANSITIVE)
+   ├──► inventory-service   giữ hàng; idempotent theo event_id; lỗi tạm thời → retry topic
+   ├──► payment-service     thu tiền; thất bại → PaymentFailed → saga hủy giữ hàng
+   ├──► notification        email; @RetryableTopic → DLT có cảnh báo
+   └──► analytics           Kafka Streams/ksqlDB đếm theo cửa sổ; sink sang ClickHouse</code></pre>
+<p>Cần theo dõi:</p>
+<table>
+<thead>
+<tr>
+<th>Tín hiệu</th>
+<th>Vì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lag theo thời gian của từng group, từng partition</td>
+<td>Phát hiện consumer chậm, key nóng (K41)</td>
+</tr>
+<tr>
+<td>Số record trong DLQ</td>
+<td>Lỗi dữ liệu cần người xem</td>
+</tr>
+<tr>
+<td><code>restart_lsn</code> của slot Debezium</td>
+<td>Đĩa database (K27)</td>
+</tr>
+<tr>
+<td>Tỉ lệ sự kiện trùng bị bỏ qua ở consumer</td>
+<td>Phát hiện nguồn gửi lại bất thường</td>
+</tr>
+<tr>
+<td>Saga kẹt quá thời hạn</td>
+<td>Luồng nghiệp vụ hỏng dù dịch vụ còn sống</td>
+</tr>
+<tr>
+<td>Lỗi tương thích schema ở CI</td>
+<td>Hợp đồng bị phá trước khi tới production</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân thường gặp</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sự kiện của một đơn xử lý sai thứ tự</td>
+<td>Khác key, khác topic, hoặc vừa tăng partition</td>
+<td>Key, topic, lịch sử số partition</td>
+</tr>
+<tr>
+<td>Một consumer chậm mãi, các consumer khác rảnh</td>
+<td>Key nóng</td>
+<td>Record mỗi partition (K41)</td>
+</tr>
+<tr>
+<td>Cùng một email gửi hai lần</td>
+<td>Consumer không idempotent; nguồn gửi lại</td>
+<td><code>event_id</code>, bảng đã xử lý</td>
+</tr>
+<tr>
+<td>Có sự kiện về đơn không tồn tại</td>
+<td>Dual write</td>
+<td>Chuyển sang outbox</td>
+</tr>
+<tr>
+<td>Read model thiếu bản ghi vừa tạo</td>
+<td>Read model trễ</td>
+<td>Read-your-writes, lag</td>
+</tr>
+<tr>
+<td>Partition đứng ở một offset</td>
+<td>Poison pill thử lại tại chỗ</td>
+<td>Retry topic, DLQ</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-kiem-tra-hieu-bai-feynman">13. Kiểm tra hiểu bài (Feynman)</h2>
+<ol>
+<li>Giải thích cho người mới vì sao Kafka chỉ bảo đảm thứ tự trong một partition, bằng ví dụ quầy thu ngân.</li>
+<li>"Đơn đã hủy" và "đơn đã tạo" ở hai topic khác nhau. Consumer có thể thấy "hủy" trước "tạo" không?</li>
+<li>Vì sao dual write có thể tạo sự kiện về một đơn không tồn tại?</li>
+<li>Một consumer khử trùng bằng <code>(topic, partition, offset)</code>. Kể một tình huống nó xử lý trùng.</li>
+<li>Lab K41: thêm consumer thứ tư vào group có giúp không?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> retry qua topic với delay 5 s, ba sự kiện cùng key <code>o1</code> (tạo, thanh toán, giao) đến cách nhau 1 s, sự kiện "tạo" lỗi tạm thời một lần. Consumer hoàn tất chúng theo thứ tự nào?</li>
+<li><strong>Phát biểu sai:</strong> "Bật exactly-once ở Kafka Streams thì không cần consumer idempotent nữa." Sai ở đâu?</li>
+<li><strong>Đổi một dữ kiện:</strong> trong outbox, nếu job xóa dòng outbox ngay sau khi chèn (cùng transaction), Debezium còn phát được sự kiện không?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1, 2 → mục 3.1, 4.1; câu 3, 8 → mục 7.1; câu 4, 7 → mục 6; câu 5 → mục 4.1; câu 6 → mục 7.4.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Mỗi partition là một quầy, mỗi quầy phục vụ khách theo đúng thứ tự xếp hàng; giữa các quầy không có ai sắp xếp chung. Muốn hai việc đúng thứ tự thì phải xếp cùng quầy (cùng key, cùng topic). <em>(Cơ chế.)</em></li>
+<li>Có: Kafka không bảo đảm thứ tự giữa hai topic; hai consumer (hoặc hai partition) chạy với tốc độ khác nhau. <em>(Cơ chế.)</em></li>
+<li>Dịch vụ gửi sự kiện trước, rồi transaction database rollback (vi phạm ràng buộc, deadlock): sự kiện đã nằm trong Kafka, không rút lại được. <em>(Cơ chế.)</em></li>
+<li>Connect source chết giữa hai lần flush offset và gửi lại hàng triệu record: mỗi bản gửi lại có offset mới. <em>(Đo được: lab K25, 3 491 845 bản trùng với offset khác nhau.)</em></li>
+<li>Không: consumer giữ partition 6 vẫn phải xử lý 65 257 record; một partition chỉ một consumer trong group. <em>(Suy luận từ số đo K41.)</em></li>
+<li>"Thanh toán" và "giao" hoàn tất trước (giây 2–3), "tạo" hoàn tất sau khoảng 5 s ở topic retry: sai thứ tự nghiệp vụ, trừ khi consumer đẩy luôn các sự kiện sau của <code>o1</code> vào retry. <em>(Suy luận từ cơ chế retry topic; chưa đo.)</em></li>
+<li>Exactly-once của Streams chỉ bao record ghi vào Kafka và offset; consumer phía sau ghi database hay gửi email vẫn có thể bị xử lý lại khi chính nó chết giữa xử lý và commit. <em>(Đo được phần Streams: lab K29; phần consumer: lab K7.)</em></li>
+<li>Có: Debezium đọc WAL, nơi insert vẫn được ghi dù dòng bị xóa ngay sau đó trong cùng transaction; event router phát insert và bỏ qua delete. <em>(Theo tài liệu Debezium outbox; lab K27 không đo outbox.)</em></li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 4, đọc lại bảng mắt xích ở mục 6 và số đo K25 trong <code>t03-eco-2026-12-30-r2</code>.</p>
+<h2 id="14-thu-tren-may">14. Thử trên máy</h2>
+<p>Bài này không có lab riêng; mọi số đo đến từ các lab sẵn có:</p>
+<pre class="highlight"><code class="language-bash">python docs/kafka/labs/run_lab.py --run --only K3,K6,K7 --output artifacts/runs/&lt;run-id&gt;        # key, transaction, commit
+python docs/kafka/labs/run_eco_lab.py --run --only K25,K27,K32 --output artifacts/runs/&lt;run-id&gt;  # Connect trùng, Debezium, join
+python docs/kafka/labs/run_ops_lab.py --run --only K40,K41 --output artifacts/runs/&lt;run-id&gt;      # record lớn, key nóng</code></pre>
+<div class="admonition note">
+<p class="admonition-title">Kafka 3.x khác gì</p>
+<ul>
+<li>Producer idempotent và <code>acks=all</code> mặc định từ 3.0; trước đó producer có thể ghi trùng khi retry nếu không bật.</li>
+<li>Partitioner mặc định từ 3.3 (KIP-794) dính một partition theo kích thước batch cho record không key; cùng key vẫn cùng partition như trước.</li>
+<li>Share group (KIP-932, production-ready ở 4.2) cho kiểu hàng đợi: nhiều consumer cùng đọc một partition, xác nhận từng record, không có thứ tự; hợp cho việc độc lập từng record, không hợp khi cần thứ tự theo key.</li>
+</ul>
+</div>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-production">Production</a>: giám sát lag, ACL, giới hạn kích thước.</li>
+<li><a href="#doc-streams">Kafka Streams</a>: dựng read model và aggregate trên Kafka.</li>
+<li><a href="#doc-connect">Connect</a>: outbox qua Debezium.</li>
+<li><span class="ext" title="Có trong repository: docs/java/patterns/patterns_enterprise.md">Java enterprise patterns</span>, <span class="ext" title="Có trong repository: docs/java/core/messaging.md">Java messaging</span>: cùng các pattern ở góc Spring.</li>
+</ul>

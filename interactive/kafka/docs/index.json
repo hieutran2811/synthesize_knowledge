@@ -1,0 +1,3437 @@
+{
+ "source": "docs/kafka/**/*.md",
+ "docs": [
+  {
+   "key": "ksqldb",
+   "file": "docs/kafka/ecosystem/ksqldb.md",
+   "title": "ksqlDB & Stream Processing SQL – Deep Dive",
+   "sections": [
+    {
+     "id": "1-ksqldb-la-gi-va-ang-o-au",
+     "level": 2,
+     "num": "1",
+     "text": "1. ksqlDB là gì, và đang ở đâu"
+    },
+    {
+     "id": "2-mot-cau-sql-thanh-mot-ung-dung-kafka-streams",
+     "level": 2,
+     "num": "2",
+     "text": "2. Một câu SQL thành một ứng dụng Kafka Streams"
+    },
+    {
+     "id": "3-stream-va-table",
+     "level": 2,
+     "num": "3",
+     "text": "3. STREAM và TABLE"
+    },
+    {
+     "id": "4-ba-loai-query",
+     "level": 2,
+     "num": "4",
+     "text": "4. Ba loại query"
+    },
+    {
+     "id": "41-query-bat-au-tu-bay-gio",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Query bắt đầu từ \"bây giờ\""
+    },
+    {
+     "id": "42-pull-query-tra-cuu-trang-thai-hien-tai",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Pull query: tra cứu trạng thái hiện tại"
+    },
+    {
+     "id": "5-key-partition-repartition",
+     "level": 2,
+     "num": "5",
+     "text": "5. Key, partition, repartition"
+    },
+    {
+     "id": "6-cua-so-thoi-gian",
+     "level": 2,
+     "num": "6",
+     "text": "6. Cửa sổ thời gian"
+    },
+    {
+     "id": "7-join",
+     "level": 2,
+     "num": "7",
+     "text": "7. Join"
+    },
+    {
+     "id": "8-udf-va-connector",
+     "level": 2,
+     "num": "8",
+     "text": "8. UDF và connector"
+    },
+    {
+     "id": "9-ksqldb-kafka-streams-hay-flink",
+     "level": 2,
+     "num": "9",
+     "text": "9. ksqlDB, Kafka Streams hay Flink"
+    },
+    {
+     "id": "10-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "10",
+     "text": "10. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "11-chon-cau-hinh",
+     "level": 2,
+     "num": "11",
+     "text": "11. Chọn cấu hình"
+    },
+    {
+     "id": "12-bang-chan-oan",
+     "level": 2,
+     "num": "12",
+     "text": "12. Bảng chẩn đoán"
+    },
+    {
+     "id": "13-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "13",
+     "text": "13. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "14-thu-tren-may",
+     "level": 2,
+     "num": "14",
+     "text": "14. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "schema-registry",
+   "file": "docs/kafka/ecosystem/schema_registry.md",
+   "title": "Schema Registry & Schema Evolution – Deep Dive",
+   "sections": [
+    {
+     "id": "1-bai-toan-producer-oi-cau-truc-consumer-vo",
+     "level": 2,
+     "num": "1",
+     "text": "1. Bài toán: producer đổi cấu trúc, consumer vỡ"
+    },
+    {
+     "id": "2-registry-luu-moi-thu-trong-mot-topic-kafka",
+     "level": 2,
+     "num": "2",
+     "text": "2. Registry lưu mọi thứ trong một topic Kafka"
+    },
+    {
+     "id": "3-subject-version-schema-id",
+     "level": 2,
+     "num": "3",
+     "text": "3. Subject, version, schema ID"
+    },
+    {
+     "id": "4-wire-format-5-byte-au-moi-record",
+     "level": 2,
+     "num": "4",
+     "text": "4. Wire format: 5 byte đầu mỗi record"
+    },
+    {
+     "id": "5-uong-i-khi-produce-va-consume",
+     "level": 2,
+     "num": "5",
+     "text": "5. Đường đi khi produce và consume"
+    },
+    {
+     "id": "51-normalization",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Normalization"
+    },
+    {
+     "id": "6-tuong-thich-ai-oc-du-lieu-cua-ai",
+     "level": 2,
+     "num": "6",
+     "text": "6. Tương thích: ai đọc dữ liệu của ai"
+    },
+    {
+     "id": "61-bang-tien-hoa-avro-o-bang-api-compatibility",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Bảng tiến hóa Avro (đo bằng API /compatibility)"
+    },
+    {
+     "id": "62-vi-sao-can-_transitive",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 Vì sao cần _TRANSITIVE"
+    },
+    {
+     "id": "7-subject-naming-strategy",
+     "level": 2,
+     "num": "7",
+     "text": "7. Subject naming strategy"
+    },
+    {
+     "id": "8-schema-reference",
+     "level": 2,
+     "num": "8",
+     "text": "8. Schema reference"
+    },
+    {
+     "id": "9-avro-protobuf-json-schema",
+     "level": 2,
+     "num": "9",
+     "text": "9. Avro, Protobuf, JSON Schema"
+    },
+    {
+     "id": "10-xoa-schema-soft-delete-va-hard-delete",
+     "level": 2,
+     "num": "10",
+     "text": "10. Xóa schema: soft delete và hard delete"
+    },
+    {
+     "id": "11-van-hanh",
+     "level": 2,
+     "num": "11",
+     "text": "11. Vận hành"
+    },
+    {
+     "id": "12-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "12",
+     "text": "12. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "13-chon-cau-hinh",
+     "level": 2,
+     "num": "13",
+     "text": "13. Chọn cấu hình"
+    },
+    {
+     "id": "14-bang-chan-oan",
+     "level": 2,
+     "num": "14",
+     "text": "14. Bảng chẩn đoán"
+    },
+    {
+     "id": "15-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "15",
+     "text": "15. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "16-thu-tren-may",
+     "level": 2,
+     "num": "16",
+     "text": "16. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "architecture",
+   "file": "docs/kafka/fundamentals/architecture.md",
+   "title": "Kafka Architecture & Core Concepts – Deep Dive",
+   "sections": [
+    {
+     "id": "1-kafka-giai-quyet-bai-toan-gi",
+     "level": 2,
+     "num": "1",
+     "text": "1. Kafka giải quyết bài toán gì"
+    },
+    {
+     "id": "2-lan-theo-mot-record-tu-send-toi-commit",
+     "level": 2,
+     "num": "2",
+     "text": "2. Lần theo một record từ send() tới commit"
+    },
+    {
+     "id": "3-cac-thanh-phan",
+     "level": 2,
+     "num": "3",
+     "text": "3. Các thành phần"
+    },
+    {
+     "id": "31-topic-partition-offset",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Topic, partition, offset"
+    },
+    {
+     "id": "32-record",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Record"
+    },
+    {
+     "id": "33-broker-va-controller",
+     "level": 3,
+     "num": "3.3",
+     "text": "3.3 Broker và controller"
+    },
+    {
+     "id": "34-kraft-thay-zookeeper",
+     "level": 3,
+     "num": "3.4",
+     "text": "3.4 KRaft thay ZooKeeper"
+    },
+    {
+     "id": "35-thao-tac-topic-co-ban",
+     "level": 3,
+     "num": "3.5",
+     "text": "3.5 Thao tác topic cơ bản"
+    },
+    {
+     "id": "4-consumer-group-va-offset-tom-tat",
+     "level": 2,
+     "num": "4",
+     "text": "4. Consumer group và offset (tóm tắt)"
+    },
+    {
+     "id": "5-retention-va-compaction-tom-tat",
+     "level": 2,
+     "num": "5",
+     "text": "5. Retention và compaction (tóm tắt)"
+    },
+    {
+     "id": "6-am-bao-giao-nhan-at-most-at-least-exactly-once",
+     "level": 2,
+     "num": "6",
+     "text": "6. Đảm bảo giao nhận: at-most, at-least, exactly-once"
+    },
+    {
+     "id": "7-chon-so-partition-va-phan-tai",
+     "level": 2,
+     "num": "7",
+     "text": "7. Chọn số partition và phân tải"
+    },
+    {
+     "id": "8-kafka-so-voi-cac-lua-chon-khac",
+     "level": 2,
+     "num": "8",
+     "text": "8. Kafka so với các lựa chọn khác"
+    },
+    {
+     "id": "9-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "9",
+     "text": "9. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "10-bang-chan-oan",
+     "level": 2,
+     "num": "10",
+     "text": "10. Bảng chẩn đoán"
+    },
+    {
+     "id": "11-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "12-thu-tren-may",
+     "level": 2,
+     "num": "12",
+     "text": "12. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "consumers",
+   "file": "docs/kafka/fundamentals/consumers.md",
+   "title": "Kafka Consumers & Consumer Groups – Deep Dive",
+   "sections": [
+    {
+     "id": "1-consumer-lam-gi",
+     "level": 2,
+     "num": "1",
+     "text": "1. Consumer làm gì"
+    },
+    {
+     "id": "2-consumer-group",
+     "level": 2,
+     "num": "2",
+     "text": "2. Consumer group"
+    },
+    {
+     "id": "3-poll-loop",
+     "level": 2,
+     "num": "3",
+     "text": "3. Poll loop"
+    },
+    {
+     "id": "4-commit-offset-at-o-au-thi-mat-o-au-thi-lap",
+     "level": 2,
+     "num": "4",
+     "text": "4. Commit offset: đặt ở đâu thì mất, ở đâu thì lặp"
+    },
+    {
+     "id": "5-bat-au-oc-tu-au-autooffsetreset-va-seek",
+     "level": 2,
+     "num": "5",
+     "text": "5. Bắt đầu đọc từ đâu: auto.offset.reset và seek"
+    },
+    {
+     "id": "6-rebalance",
+     "level": 2,
+     "num": "6",
+     "text": "6. Rebalance"
+    },
+    {
+     "id": "61-classic-eager",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Classic, eager"
+    },
+    {
+     "id": "62-classic-cooperative",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 Classic, cooperative"
+    },
+    {
+     "id": "63-giao-thuc-consumer-kip-848",
+     "level": 3,
+     "num": "6.3",
+     "text": "6.3 Giao thức consumer (KIP-848)"
+    },
+    {
+     "id": "64-static-membership",
+     "level": 3,
+     "num": "6.4",
+     "text": "6.4 Static membership"
+    },
+    {
+     "id": "7-khi-xu-ly-lau-hon-maxpollintervalms",
+     "level": 2,
+     "num": "7",
+     "text": "7. Khi xử lý lâu hơn max.poll.interval.ms"
+    },
+    {
+     "id": "8-read_committed-va-exactly-once-phia-consumer",
+     "level": 2,
+     "num": "8",
+     "text": "8. read_committed và exactly-once phía consumer"
+    },
+    {
+     "id": "9-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "9",
+     "text": "9. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "10-bang-chan-oan",
+     "level": 2,
+     "num": "10",
+     "text": "10. Bảng chẩn đoán"
+    },
+    {
+     "id": "11-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "11",
+     "text": "11. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "12-thu-tren-may",
+     "level": 2,
+     "num": "12",
+     "text": "12. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "producers",
+   "file": "docs/kafka/fundamentals/producers.md",
+   "title": "Kafka Producers – Config & Guarantees – Deep Dive",
+   "sections": [
+    {
+     "id": "1-producer-lam-gi",
+     "level": 2,
+     "num": "1",
+     "text": "1. Producer làm gì"
+    },
+    {
+     "id": "2-ben-trong-kafkaproducer",
+     "level": 2,
+     "num": "2",
+     "text": "2. Bên trong KafkaProducer"
+    },
+    {
+     "id": "3-ba-cach-goi-send",
+     "level": 2,
+     "num": "3",
+     "text": "3. Ba cách gọi send()"
+    },
+    {
+     "id": "4-batch-lingerms-va-batchsize",
+     "level": 2,
+     "num": "4",
+     "text": "4. Batch: linger.ms và batch.size"
+    },
+    {
+     "id": "5-nen",
+     "level": 2,
+     "num": "5",
+     "text": "5. Nén"
+    },
+    {
+     "id": "6-acks-khi-nao-producer-nhan-uoc-ok",
+     "level": 2,
+     "num": "6",
+     "text": "6. acks: khi nào producer nhận được \"OK\""
+    },
+    {
+     "id": "7-retry-va-cac-moc-thoi-gian",
+     "level": 2,
+     "num": "7",
+     "text": "7. Retry và các mốc thời gian"
+    },
+    {
+     "id": "8-idempotence-retry-ma-khong-tao-ban-sao",
+     "level": 2,
+     "num": "8",
+     "text": "8. Idempotence: retry mà không tạo bản sao"
+    },
+    {
+     "id": "9-transaction",
+     "level": 2,
+     "num": "9",
+     "text": "9. Transaction"
+    },
+    {
+     "id": "10-chon-partition",
+     "level": 2,
+     "num": "10",
+     "text": "10. Chọn partition"
+    },
+    {
+     "id": "11-cau-hinh-tham-chieu-cho-production",
+     "level": 2,
+     "num": "11",
+     "text": "11. Cấu hình tham chiếu cho production"
+    },
+    {
+     "id": "12-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "12",
+     "text": "12. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "13-bang-chan-oan",
+     "level": 2,
+     "num": "13",
+     "text": "13. Bảng chẩn đoán"
+    },
+    {
+     "id": "14-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "14",
+     "text": "14. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "15-thu-tren-may",
+     "level": 2,
+     "num": "15",
+     "text": "15. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "glossary",
+   "file": "docs/kafka/glossary.md",
+   "title": "📖 Kafka Glossary – Bảng thuật ngữ Kafka",
+   "sections": [
+    {
+     "id": "a",
+     "level": 2,
+     "num": null,
+     "text": "A"
+    },
+    {
+     "id": "b",
+     "level": 2,
+     "num": null,
+     "text": "B"
+    },
+    {
+     "id": "c",
+     "level": 2,
+     "num": null,
+     "text": "C"
+    },
+    {
+     "id": "d",
+     "level": 2,
+     "num": null,
+     "text": "D"
+    },
+    {
+     "id": "e",
+     "level": 2,
+     "num": null,
+     "text": "E"
+    },
+    {
+     "id": "f",
+     "level": 2,
+     "num": null,
+     "text": "F"
+    },
+    {
+     "id": "g",
+     "level": 2,
+     "num": null,
+     "text": "G"
+    },
+    {
+     "id": "h",
+     "level": 2,
+     "num": null,
+     "text": "H"
+    },
+    {
+     "id": "i",
+     "level": 2,
+     "num": null,
+     "text": "I"
+    },
+    {
+     "id": "j",
+     "level": 2,
+     "num": null,
+     "text": "J"
+    },
+    {
+     "id": "k",
+     "level": 2,
+     "num": null,
+     "text": "K"
+    },
+    {
+     "id": "l",
+     "level": 2,
+     "num": null,
+     "text": "L"
+    },
+    {
+     "id": "m",
+     "level": 2,
+     "num": null,
+     "text": "M"
+    },
+    {
+     "id": "n",
+     "level": 2,
+     "num": null,
+     "text": "N"
+    },
+    {
+     "id": "o",
+     "level": 2,
+     "num": null,
+     "text": "O"
+    },
+    {
+     "id": "p",
+     "level": 2,
+     "num": null,
+     "text": "P"
+    },
+    {
+     "id": "q",
+     "level": 2,
+     "num": null,
+     "text": "Q"
+    },
+    {
+     "id": "r",
+     "level": 2,
+     "num": null,
+     "text": "R"
+    },
+    {
+     "id": "s",
+     "level": 2,
+     "num": null,
+     "text": "S"
+    },
+    {
+     "id": "t",
+     "level": 2,
+     "num": null,
+     "text": "T"
+    },
+    {
+     "id": "u",
+     "level": 2,
+     "num": null,
+     "text": "U"
+    },
+    {
+     "id": "w",
+     "level": 2,
+     "num": null,
+     "text": "W"
+    },
+    {
+     "id": "z",
+     "level": 2,
+     "num": null,
+     "text": "Z"
+    }
+   ]
+  },
+  {
+   "key": "replication",
+   "file": "docs/kafka/internals/replication.md",
+   "title": "Kafka Replication & Fault Tolerance – Deep Dive",
+   "sections": [
+    {
+     "id": "1-bai-toan-mot-may-chet-thi-sao",
+     "level": 2,
+     "num": "1",
+     "text": "1. Bài toán: một máy chết thì sao"
+    },
+    {
+     "id": "2-isr-ai-ang-theo-kip",
+     "level": 2,
+     "num": "2",
+     "text": "2. ISR: ai đang theo kịp"
+    },
+    {
+     "id": "3-uong-i-cua-mot-record-va-high-watermark",
+     "level": 2,
+     "num": "3",
+     "text": "3. Đường đi của một record và high watermark"
+    },
+    {
+     "id": "4-hai-loai-replication-du-lieu-va-metadata",
+     "level": 2,
+     "num": "4",
+     "text": "4. Hai loại replication: dữ liệu và metadata"
+    },
+    {
+     "id": "5-acks-mininsyncreplicas-va-quy-tac-strict-min-isr",
+     "level": 2,
+     "num": "5",
+     "text": "5. acks, min.insync.replicas và quy tắc strict min ISR"
+    },
+    {
+     "id": "51-mot-follower-ung-hinh-ghi-acksall-cho-bao-lau",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Một follower đứng hình: ghi acks=all chờ bao lâu"
+    },
+    {
+     "id": "6-bau-leader-khi-leader-chet",
+     "level": 2,
+     "num": "6",
+     "text": "6. Bầu leader khi leader chết"
+    },
+    {
+     "id": "61-eligible-leader-replicas-elr",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Eligible Leader Replicas (ELR)"
+    },
+    {
+     "id": "7-unclean-leader-election-oi-du-lieu-lay-kha-nang-phuc-vu",
+     "level": 2,
+     "num": "7",
+     "text": "7. Unclean leader election: đổi dữ liệu lấy khả năng phục vụ"
+    },
+    {
+     "id": "8-preferred-leader-va-can-bang-leader",
+     "level": 2,
+     "num": "8",
+     "text": "8. Preferred leader và cân bằng leader"
+    },
+    {
+     "id": "9-consumer-oc-tu-follower-kip-392",
+     "level": 2,
+     "num": "9",
+     "text": "9. Consumer đọc từ follower (KIP-392)"
+    },
+    {
+     "id": "10-theo-doi-replication",
+     "level": 2,
+     "num": "10",
+     "text": "10. Theo dõi replication"
+    },
+    {
+     "id": "11-chuyen-replica-va-throttle",
+     "level": 2,
+     "num": "11",
+     "text": "11. Chuyển replica và throttle"
+    },
+    {
+     "id": "12-cac-kich-ban-hong",
+     "level": 2,
+     "num": "12",
+     "text": "12. Các kịch bản hỏng"
+    },
+    {
+     "id": "13-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "13",
+     "text": "13. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "14-chon-cau-hinh",
+     "level": 2,
+     "num": "14",
+     "text": "14. Chọn cấu hình"
+    },
+    {
+     "id": "15-bang-chan-oan",
+     "level": 2,
+     "num": "15",
+     "text": "15. Bảng chẩn đoán"
+    },
+    {
+     "id": "16-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "16",
+     "text": "16. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "17-thu-tren-may",
+     "level": 2,
+     "num": "17",
+     "text": "17. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "storage",
+   "file": "docs/kafka/internals/storage.md",
+   "title": "Kafka Storage – Log, Retention & Compaction – Deep Dive",
+   "sections": [
+    {
+     "id": "1-bai-toan-mot-quyen-so-chi-viet-them-dai-vo-tan",
+     "level": 2,
+     "num": "1",
+     "text": "1. Bài toán: một quyển sổ chỉ viết thêm, dài vô tận"
+    },
+    {
+     "id": "2-nhin-vao-thu-muc-cua-mot-partition",
+     "level": 2,
+     "num": "2",
+     "text": "2. Nhìn vào thư mục của một partition"
+    },
+    {
+     "id": "21-khi-nao-kafka-roll-sang-segment-moi",
+     "level": 3,
+     "num": "2.1",
+     "text": "2.1 Khi nào Kafka roll sang segment mới"
+    },
+    {
+     "id": "3-index-thua-vi-sao-1024-record-chi-can-63-entry",
+     "level": 2,
+     "num": "3",
+     "text": "3. Index thưa: vì sao 1.024 record chỉ cần 63 entry"
+    },
+    {
+     "id": "4-uong-ghi-page-cache-khong-fsync-va-chuyen-gi-xay-ra-khi-mat-ien",
+     "level": 2,
+     "num": "4",
+     "text": "4. Đường ghi: page cache, không fsync, và chuyện gì xảy ra khi mất điện"
+    },
+    {
+     "id": "5-retention-xoa-ca-segment-va-xoa-luc-nao",
+     "level": 2,
+     "num": "5",
+     "text": "5. Retention: xóa cả segment, và xóa lúc nào"
+    },
+    {
+     "id": "51-active-segment-cung-bi-retention-theo-thoi-gian-xoa",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Active segment cũng bị retention theo thời gian xóa"
+    },
+    {
+     "id": "52-retentionbytes-giu-nhieu-hon-nguong",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 retention.bytes giữ nhiều hơn ngưỡng"
+    },
+    {
+     "id": "53-timestamp-tuong-lai-chan-retention",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Timestamp tương lai chặn retention"
+    },
+    {
+     "id": "6-cac-moc-offset-va-__consumer_offsets",
+     "level": 2,
+     "num": "6",
+     "text": "6. Các mốc offset và __consumer_offsets"
+    },
+    {
+     "id": "7-compaction-giu-gia-tri-cuoi-cung-cua-moi-key",
+     "level": 2,
+     "num": "7",
+     "text": "7. Compaction: giữ giá trị cuối cùng của mỗi key"
+    },
+    {
+     "id": "8-ben-trong-log-cleaner",
+     "level": 2,
+     "num": "8",
+     "text": "8. Bên trong log cleaner"
+    },
+    {
+     "id": "9-tiered-storage-ay-segment-cu-sang-object-storage",
+     "level": 2,
+     "num": "9",
+     "text": "9. Tiered storage: đẩy segment cũ sang object storage"
+    },
+    {
+     "id": "10-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "10",
+     "text": "10. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "11-chon-cau-hinh",
+     "level": 2,
+     "num": "11",
+     "text": "11. Chọn cấu hình"
+    },
+    {
+     "id": "111-tinh-dung-luong-ia",
+     "level": 3,
+     "num": "11.1",
+     "text": "11.1 Tính dung lượng đĩa"
+    },
+    {
+     "id": "112-nhieu-thu-muc-log-va-ia-hong",
+     "level": 3,
+     "num": "11.2",
+     "text": "11.2 Nhiều thư mục log và đĩa hỏng"
+    },
+    {
+     "id": "12-bang-chan-oan",
+     "level": 2,
+     "num": "12",
+     "text": "12. Bảng chẩn đoán"
+    },
+    {
+     "id": "13-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "13",
+     "text": "13. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "14-thu-tren-may",
+     "level": 2,
+     "num": "14",
+     "text": "14. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "knowledge",
+   "file": "docs/kafka/kafka_knowledge.md",
+   "title": "Tổng Hợp Kiến Thức Apache Kafka – Thực Chiến",
+   "sections": [
+    {
+     "id": "1-kafka-chay-the-nao-lan-theo-mot-su-kien",
+     "level": 2,
+     "num": "1",
+     "text": "1. Kafka chạy thế nào: lần theo một sự kiện"
+    },
+    {
+     "id": "2-ban-o-topic",
+     "level": 2,
+     "num": "2",
+     "text": "2. Bản đồ topic"
+    },
+    {
+     "id": "3-muoi-ieu-quan-trong-nhat-moi-ieu-mot-so-o",
+     "level": 2,
+     "num": "3",
+     "text": "3. Mười điều quan trọng nhất, mỗi điều một số đo"
+    },
+    {
+     "id": "4-len-kafka-44-tu-3x-uoc-gi-phai-kiem-gi",
+     "level": 2,
+     "num": "4",
+     "text": "4. Lên Kafka 4.4 từ 3.x: được gì, phải kiểm gì"
+    },
+    {
+     "id": "5-khi-nao-kafka-la-lua-chon-tot",
+     "level": 2,
+     "num": "5",
+     "text": "5. Khi nào Kafka là lựa chọn tốt"
+    },
+    {
+     "id": "6-lo-trinh-hoc",
+     "level": 2,
+     "num": "6",
+     "text": "6. Lộ trình học"
+    },
+    {
+     "id": "7-chon-bai-theo-van-e-thuc-te",
+     "level": 2,
+     "num": "7",
+     "text": "7. Chọn bài theo vấn đề thực tế"
+    },
+    {
+     "id": "8-tu-giai-thich-theo-feynman",
+     "level": 2,
+     "num": "8",
+     "text": "8. Tự giải thích theo Feynman"
+    },
+    {
+     "id": "9-thu-tren-may-cua-ban",
+     "level": 2,
+     "num": "9",
+     "text": "9. Thử trên máy của bạn"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "reasoning-cases",
+   "file": "docs/kafka/kafka_reasoning_cases.md",
+   "title": "Kafka: tình huống suy luận và ra quyết định",
+   "sections": [
+    {
+     "id": "tinh-huong-a-them-partition-va-consumer-lag-van-cao-co-giao-dich-xu-ly-sai-thu-tu",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống A: thêm partition và consumer, lag vẫn cao, có giao dịch xử lý sai thứ tự"
+    },
+    {
+     "id": "tinh-huong-b-sau-su-co-mat-mot-vung-on-hang-bien-mat-du-producer-bao-thanh-cong",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống B: sau sự cố mất một vùng, đơn hàng biến mất dù producer báo thành công"
+    },
+    {
+     "id": "tinh-huong-c-cdc-lam-ay-ia-postgres-roi-phia-sau-nhan-hang-trieu-ban-trung",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống C: CDC làm đầy đĩa Postgres, rồi phía sau nhận hàng triệu bản trùng"
+    },
+    {
+     "id": "tinh-huong-d-dashboard-em-on-theo-phut-bi-ve-0-sau-deploy-cua-so-ban-em-khong-co-ket-qua",
+     "level": 2,
+     "num": null,
+     "text": "Tình huống D: dashboard đếm đơn theo phút bị về 0 sau deploy, cửa sổ ban đêm không có kết quả"
+    },
+    {
+     "id": "tu-anh-gia",
+     "level": 2,
+     "num": null,
+     "text": "Tự đánh giá"
+    }
+   ]
+  },
+  {
+   "key": "cluster-operations",
+   "file": "docs/kafka/operations/cluster_operations.md",
+   "title": "Vận hành Kafka Cluster nâng cao (Day-2 Operations) – Deep Dive",
+   "sections": [
+    {
+     "id": "1-day-2-operations-la-gi",
+     "level": 2,
+     "num": "1",
+     "text": "1. Day-2 operations là gì"
+    },
+    {
+     "id": "2-vi-sao-thao-tac-van-hanh-de-gay-su-co",
+     "level": 2,
+     "num": "2",
+     "text": "2. Vì sao thao tác vận hành dễ gây sự cố"
+    },
+    {
+     "id": "3-nhung-tin-hieu-phai-theo-doi",
+     "level": 2,
+     "num": "3",
+     "text": "3. Những tín hiệu phải theo dõi"
+    },
+    {
+     "id": "4-chuyen-replica-giua-broker-reassignment-va-throttle",
+     "level": 2,
+     "num": "4",
+     "text": "4. Chuyển replica giữa broker (reassignment) và throttle"
+    },
+    {
+     "id": "41-quy-trinh-an-toan",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Quy trình an toàn"
+    },
+    {
+     "id": "42-truoc-va-sau",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Trước và sau"
+    },
+    {
+     "id": "5-leader-sau-khi-restart-va-preferred-leader-election",
+     "level": 2,
+     "num": "5",
+     "text": "5. Leader sau khi restart và preferred leader election"
+    },
+    {
+     "id": "6-them-va-go-broker",
+     "level": 2,
+     "num": "6",
+     "text": "6. Thêm và gỡ broker"
+    },
+    {
+     "id": "61-them-broker",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Thêm broker"
+    },
+    {
+     "id": "62-go-broker",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 Gỡ broker"
+    },
+    {
+     "id": "63-controller-kraft-la-bai-toan-khac",
+     "level": 3,
+     "num": "6.3",
+     "text": "6.3 Controller KRaft là bài toán khác"
+    },
+    {
+     "id": "7-cruise-control-va-balancer-tu-ong",
+     "level": 2,
+     "num": "7",
+     "text": "7. Cruise Control và balancer tự động"
+    },
+    {
+     "id": "71-khong-nham-voi-confluent-self-balancing",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Không nhầm với Confluent Self-Balancing"
+    },
+    {
+     "id": "72-chon-thu-cong-hay-balancer",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 Chọn thủ công hay balancer"
+    },
+    {
+     "id": "8-quota-gioi-han-ung-dung-tham-lam",
+     "level": 2,
+     "num": "8",
+     "text": "8. Quota: giới hạn ứng dụng tham lam"
+    },
+    {
+     "id": "9-rackaz-at-replica-theo-mien-loi",
+     "level": 2,
+     "num": "9",
+     "text": "9. Rack/AZ: đặt replica theo miền lỗi"
+    },
+    {
+     "id": "91-oc-tu-follower-cung-az",
+     "level": 3,
+     "num": "9.1",
+     "text": "9.1 Đọc từ follower cùng AZ"
+    },
+    {
+     "id": "10-rolling-restart-va-rolling-upgrade",
+     "level": 2,
+     "num": "10",
+     "text": "10. Rolling restart và rolling upgrade"
+    },
+    {
+     "id": "101-tat-sach-khac-kill-the-nao",
+     "level": 3,
+     "num": "10.1",
+     "text": "10.1 Tắt sạch khác kill thế nào"
+    },
+    {
+     "id": "102-truoc-khi-nang-cap",
+     "level": 3,
+     "num": "10.2",
+     "text": "10.2 Trước khi nâng cấp"
+    },
+    {
+     "id": "103-trong-khi-nang-cap",
+     "level": 3,
+     "num": "10.3",
+     "text": "10.3 Trong khi nâng cấp"
+    },
+    {
+     "id": "11-lap-ke-hoach-dung-luong-va-headroom",
+     "level": 2,
+     "num": "11",
+     "text": "11. Lập kế hoạch dung lượng và headroom"
+    },
+    {
+     "id": "111-uoc-luong",
+     "level": 3,
+     "num": "11.1",
+     "text": "11.1 Ước lượng"
+    },
+    {
+     "id": "112-cac-chieu",
+     "level": 3,
+     "num": "11.2",
+     "text": "11.2 Các chiều"
+    },
+    {
+     "id": "12-nhieu-cum-mirrormaker-2-cluster-linking-stretch-cluster",
+     "level": 2,
+     "num": "12",
+     "text": "12. Nhiều cụm: MirrorMaker 2, Cluster Linking, stretch cluster"
+    },
+    {
+     "id": "121-mirrormaker-2",
+     "level": 3,
+     "num": "12.1",
+     "text": "12.1 MirrorMaker 2"
+    },
+    {
+     "id": "122-cluster-linking",
+     "level": 3,
+     "num": "12.2",
+     "text": "12.2 Cluster Linking"
+    },
+    {
+     "id": "123-stretch-cluster",
+     "level": 3,
+     "num": "12.3",
+     "text": "12.3 Stretch cluster"
+    },
+    {
+     "id": "124-active-passive-hay-active-active",
+     "level": 3,
+     "num": "12.4",
+     "text": "12.4 Active-passive hay active-active"
+    },
+    {
+     "id": "13-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "13",
+     "text": "13. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "14-runbook-mau",
+     "level": 2,
+     "num": "14",
+     "text": "14. Runbook mẫu"
+    },
+    {
+     "id": "141-broker-sap-ay-ia",
+     "level": 3,
+     "num": "14.1",
+     "text": "14.1 Broker sắp đầy đĩa"
+    },
+    {
+     "id": "142-rolling-upgrade",
+     "level": 3,
+     "num": "14.2",
+     "text": "14.2 Rolling upgrade"
+    },
+    {
+     "id": "143-dien-tap-dr",
+     "level": 3,
+     "num": "14.3",
+     "text": "14.3 Diễn tập DR"
+    },
+    {
+     "id": "15-bang-chan-oan",
+     "level": 2,
+     "num": "15",
+     "text": "15. Bảng chẩn đoán"
+    },
+    {
+     "id": "16-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "16",
+     "text": "16. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "17-thu-tren-may",
+     "level": 2,
+     "num": "17",
+     "text": "17. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "production",
+   "file": "docs/kafka/operations/production.md",
+   "title": "Kafka Production Operations – Performance, Monitoring & Security – Deep Dive",
+   "sections": [
+    {
+     "id": "1-bai-toan-chay-247-ma-khong-oan-mo",
+     "level": 2,
+     "num": "1",
+     "text": "1. Bài toán: chạy 24/7 mà không đoán mò"
+    },
+    {
+     "id": "2-may-chu-ia-page-cache-jvm",
+     "level": 2,
+     "num": "2",
+     "text": "2. Máy chủ: đĩa, page cache, JVM"
+    },
+    {
+     "id": "3-cau-hinh-broker-va-chuoi-gioi-han-kich-thuoc",
+     "level": 2,
+     "num": "3",
+     "text": "3. Cấu hình broker và chuỗi giới hạn kích thước"
+    },
+    {
+     "id": "31-gia-tri-mac-inh-ang-biet-oc-truc-tiep-tu-broker-44",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Giá trị mặc định đáng biết (đọc trực tiếp từ broker 4.4)"
+    },
+    {
+     "id": "32-mot-record-lon-phai-qua-bon-cua",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Một record lớn phải qua bốn cửa"
+    },
+    {
+     "id": "4-cau-hinh-ong-gia-tri-nao-ang-thang",
+     "level": 2,
+     "num": "4",
+     "text": "4. Cấu hình động: giá trị nào đang thắng"
+    },
+    {
+     "id": "41-xoay-certificate",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Xoay certificate"
+    },
+    {
+     "id": "5-giam-sat",
+     "level": 2,
+     "num": "5",
+     "text": "5. Giám sát"
+    },
+    {
+     "id": "51-metric-quan-trong",
+     "level": 3,
+     "num": "5.1",
+     "text": "5.1 Metric quan trọng"
+    },
+    {
+     "id": "52-lag-cua-consumer",
+     "level": 3,
+     "num": "5.2",
+     "text": "5.2 Lag của consumer"
+    },
+    {
+     "id": "53-canh-bao-theo-slo",
+     "level": 3,
+     "num": "5.3",
+     "text": "5.3 Cảnh báo theo SLO"
+    },
+    {
+     "id": "6-bao-mat-ma-hoa-xac-thuc-phan-quyen",
+     "level": 2,
+     "num": "6",
+     "text": "6. Bảo mật: mã hóa, xác thực, phân quyền"
+    },
+    {
+     "id": "61-tls",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 TLS"
+    },
+    {
+     "id": "62-saslscram",
+     "level": 3,
+     "num": "6.2",
+     "text": "6.2 SASL/SCRAM"
+    },
+    {
+     "id": "63-acl-mac-inh-la-tu-choi",
+     "level": 3,
+     "num": "6.3",
+     "text": "6.3 ACL: mặc định là từ chối"
+    },
+    {
+     "id": "7-runbook",
+     "level": 2,
+     "num": "7",
+     "text": "7. Runbook"
+    },
+    {
+     "id": "8-khoi-phuc-sau-tham-hoa",
+     "level": 2,
+     "num": "8",
+     "text": "8. Khôi phục sau thảm họa"
+    },
+    {
+     "id": "9-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "9",
+     "text": "9. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "10-chon-cau-hinh",
+     "level": 2,
+     "num": "10",
+     "text": "10. Chọn cấu hình"
+    },
+    {
+     "id": "11-checklist-va-chan-oan",
+     "level": 2,
+     "num": "11",
+     "text": "11. Checklist và chẩn đoán"
+    },
+    {
+     "id": "12-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "12",
+     "text": "12. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "13-thu-tren-may",
+     "level": 2,
+     "num": "13",
+     "text": "13. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "event-driven-architecture",
+   "file": "docs/kafka/patterns/event_driven_architecture.md",
+   "title": "Event-Driven Architecture & Data Modeling (Kafka-native) – Deep Dive",
+   "sections": [
+    {
+     "id": "1-bai-toan-mot-viec-xay-ra-nhieu-noi-can-biet",
+     "level": 2,
+     "num": "1",
+     "text": "1. Bài toán: một việc xảy ra, nhiều nơi cần biết"
+    },
+    {
+     "id": "2-khi-nao-dung-khi-nao-khong",
+     "level": 2,
+     "num": "2",
+     "text": "2. Khi nào dùng, khi nào không"
+    },
+    {
+     "id": "3-thiet-ke-topic",
+     "level": 2,
+     "num": "3",
+     "text": "3. Thiết kế topic"
+    },
+    {
+     "id": "31-mot-topic-cho-cai-gi",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Một topic cho cái gì"
+    },
+    {
+     "id": "32-at-ten",
+     "level": 3,
+     "num": "3.2",
+     "text": "3.2 Đặt tên"
+    },
+    {
+     "id": "4-key-va-partition-quyet-inh-kho-sua-nhat",
+     "level": 2,
+     "num": "4",
+     "text": "4. Key và partition: quyết định khó sửa nhất"
+    },
+    {
+     "id": "41-key-quyet-inh-partition-partition-quyet-inh-thu-tu",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Key quyết định partition, partition quyết định thứ tự"
+    },
+    {
+     "id": "42-chon-so-partition",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Chọn số partition"
+    },
+    {
+     "id": "5-ba-kieu-su-kien",
+     "level": 2,
+     "num": "5",
+     "text": "5. Ba kiểu sự kiện"
+    },
+    {
+     "id": "6-giao-nhan-va-consumer-idempotent",
+     "level": 2,
+     "num": "6",
+     "text": "6. Giao nhận và consumer idempotent"
+    },
+    {
+     "id": "61-consumer-idempotent",
+     "level": 3,
+     "num": "6.1",
+     "text": "6.1 Consumer idempotent"
+    },
+    {
+     "id": "7-cac-pattern",
+     "level": 2,
+     "num": "7",
+     "text": "7. Các pattern"
+    },
+    {
+     "id": "71-transactional-outbox",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Transactional outbox"
+    },
+    {
+     "id": "72-cqrs",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 CQRS"
+    },
+    {
+     "id": "73-saga",
+     "level": 3,
+     "num": "7.3",
+     "text": "7.3 Saga"
+    },
+    {
+     "id": "74-retry-va-dead-letter-queue",
+     "level": 3,
+     "num": "7.4",
+     "text": "7.4 Retry và dead letter queue"
+    },
+    {
+     "id": "75-topic-compact-lam-bang-trang-thai",
+     "level": 3,
+     "num": "7.5",
+     "text": "7.5 Topic compact làm bảng trạng thái"
+    },
+    {
+     "id": "8-hop-ong-su-kien",
+     "level": 2,
+     "num": "8",
+     "text": "8. Hợp đồng sự kiện"
+    },
+    {
+     "id": "9-record-lon-claim-check",
+     "level": 2,
+     "num": "9",
+     "text": "9. Record lớn: claim check"
+    },
+    {
+     "id": "10-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "10",
+     "text": "10. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "11-anh-oi-va-anti-pattern",
+     "level": 2,
+     "num": "11",
+     "text": "11. Đánh đổi và anti-pattern"
+    },
+    {
+     "id": "111-anh-oi",
+     "level": 3,
+     "num": "11.1",
+     "text": "11.1 Đánh đổi"
+    },
+    {
+     "id": "112-anti-pattern",
+     "level": 3,
+     "num": "11.2",
+     "text": "11.2 Anti-pattern"
+    },
+    {
+     "id": "12-production",
+     "level": 2,
+     "num": "12",
+     "text": "12. Production"
+    },
+    {
+     "id": "13-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "13",
+     "text": "13. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "14-thu-tren-may",
+     "level": 2,
+     "num": "14",
+     "text": "14. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "roadmap",
+   "file": "docs/kafka/roadmap.md",
+   "title": "Kafka Knowledge Roadmap",
+   "sections": [
+    {
+     "id": "1-uong-hoc",
+     "level": 2,
+     "num": "1",
+     "text": "1. Đường học"
+    },
+    {
+     "id": "2-ma-tran-kien-thuc",
+     "level": 2,
+     "num": "2",
+     "text": "2. Ma trận kiến thức"
+    },
+    {
+     "id": "3-trang-thai-tung-bai",
+     "level": 2,
+     "num": "3",
+     "text": "3. Trạng thái từng bài"
+    },
+    {
+     "id": "4-lab-va-so-o",
+     "level": 2,
+     "num": "4",
+     "text": "4. Lab và số đo"
+    },
+    {
+     "id": "5-ho-so-nghiem-thu",
+     "level": 2,
+     "num": "5",
+     "text": "5. Hồ sơ nghiệm thu"
+    }
+   ]
+  },
+  {
+   "key": "connect",
+   "file": "docs/kafka/streams/connect.md",
+   "title": "Kafka Connect & CDC – Deep Dive",
+   "sections": [
+    {
+     "id": "1-bai-toan-chep-du-lieu-vao-va-ra-kafka",
+     "level": 2,
+     "num": "1",
+     "text": "1. Bài toán: chép dữ liệu vào và ra Kafka"
+    },
+    {
+     "id": "2-bon-vai-worker-connector-task-converter",
+     "level": 2,
+     "num": "2",
+     "text": "2. Bốn vai: worker, connector, task, converter"
+    },
+    {
+     "id": "3-distributed-mode-cum-connect-song-nho-ba-topic",
+     "level": 2,
+     "num": "3",
+     "text": "3. Distributed mode: cụm Connect sống nhờ ba topic"
+    },
+    {
+     "id": "4-source-offset-vi-sao-connect-gui-trung",
+     "level": 2,
+     "num": "4",
+     "text": "4. Source offset: vì sao Connect gửi trùng"
+    },
+    {
+     "id": "41-offset-uoc-ghi-khi-nao",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Offset được ghi khi nào"
+    },
+    {
+     "id": "42-worker-chet-giua-hai-lan-flush",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Worker chết giữa hai lần flush"
+    },
+    {
+     "id": "43-exactly-once-source-kip-618",
+     "level": 3,
+     "num": "4.3",
+     "text": "4.3 Exactly-once source (KIP-618)"
+    },
+    {
+     "id": "44-offset-gan-voi-ten-connector",
+     "level": 3,
+     "num": "4.4",
+     "text": "4.4 Offset gắn với tên connector"
+    },
+    {
+     "id": "5-sink-mot-consumer-group-ten-connect-connector",
+     "level": 2,
+     "num": "5",
+     "text": "5. Sink: một consumer group tên connect-<connector>"
+    },
+    {
+     "id": "6-loi-va-dead-letter-queue",
+     "level": 2,
+     "num": "6",
+     "text": "6. Lỗi và dead letter queue"
+    },
+    {
+     "id": "7-converter-va-smt",
+     "level": 2,
+     "num": "7",
+     "text": "7. Converter và SMT"
+    },
+    {
+     "id": "8-jdbc-polling-va-cdc-hai-cach-oc-database",
+     "level": 2,
+     "num": "8",
+     "text": "8. JDBC polling và CDC: hai cách đọc database"
+    },
+    {
+     "id": "9-debezium-tren-postgres",
+     "level": 2,
+     "num": "9",
+     "text": "9. Debezium trên Postgres"
+    },
+    {
+     "id": "91-snapshot-roi-stream",
+     "level": 3,
+     "num": "9.1",
+     "text": "9.1 Snapshot rồi stream"
+    },
+    {
+     "id": "92-event-trong-the-nao",
+     "level": 3,
+     "num": "9.2",
+     "text": "9.2 Event trông thế nào"
+    },
+    {
+     "id": "93-cau-hinh",
+     "level": 3,
+     "num": "9.3",
+     "text": "9.3 Cấu hình"
+    },
+    {
+     "id": "94-replication-slot-giu-wal-cho-toi-khi-connector-xac-nhan",
+     "level": 3,
+     "num": "9.4",
+     "text": "9.4 Replication slot giữ WAL cho tới khi connector xác nhận"
+    },
+    {
+     "id": "95-cac-che-o-snapshot",
+     "level": 3,
+     "num": "9.5",
+     "text": "9.5 Các chế độ snapshot"
+    },
+    {
+     "id": "10-plugin-cai-co-lap-nang-cap",
+     "level": 2,
+     "num": "10",
+     "text": "10. Plugin: cài, cô lập, nâng cấp"
+    },
+    {
+     "id": "11-rest-api",
+     "level": 2,
+     "num": "11",
+     "text": "11. REST API"
+    },
+    {
+     "id": "12-mirrormaker-2-cung-la-connect",
+     "level": 2,
+     "num": "12",
+     "text": "12. MirrorMaker 2 cũng là Connect"
+    },
+    {
+     "id": "13-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "13",
+     "text": "13. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "14-chon-cau-hinh",
+     "level": 2,
+     "num": "14",
+     "text": "14. Chọn cấu hình"
+    },
+    {
+     "id": "15-bang-chan-oan",
+     "level": 2,
+     "num": "15",
+     "text": "15. Bảng chẩn đoán"
+    },
+    {
+     "id": "16-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "16",
+     "text": "16. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "17-thu-tren-may",
+     "level": 2,
+     "num": "17",
+     "text": "17. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  },
+  {
+   "key": "streams",
+   "file": "docs/kafka/streams/kafka_streams.md",
+   "title": "Kafka Streams – Deep Dive",
+   "sections": [
+    {
+     "id": "1-bai-toan-tinh-toan-lien-tuc-tren-du-lieu-ang-chay",
+     "level": 2,
+     "num": "1",
+     "text": "1. Bài toán: tính toán liên tục trên dữ liệu đang chảy"
+    },
+    {
+     "id": "2-kstream-ktable-globalktable",
+     "level": 2,
+     "num": "2",
+     "text": "2. KStream, KTable, GlobalKTable"
+    },
+    {
+     "id": "3-topology-task-va-thread",
+     "level": 2,
+     "num": "3",
+     "text": "3. Topology, task và thread"
+    },
+    {
+     "id": "31-serde-o-moi-ranh-gioi",
+     "level": 3,
+     "num": "3.1",
+     "text": "3.1 Serde ở mỗi ranh giới"
+    },
+    {
+     "id": "4-repartition-va-ten-tai-nguyen-noi-bo",
+     "level": 2,
+     "num": "4",
+     "text": "4. Repartition và tên tài nguyên nội bộ"
+    },
+    {
+     "id": "41-oi-key-thi-phai-chia-lai-partition",
+     "level": 3,
+     "num": "4.1",
+     "text": "4.1 Đổi key thì phải chia lại partition"
+    },
+    {
+     "id": "42-ten-tu-sinh-dich-i-khi-them-mot-buoc",
+     "level": 3,
+     "num": "4.2",
+     "text": "4.2 Tên tự sinh dịch đi khi thêm một bước"
+    },
+    {
+     "id": "5-state-store-va-changelog",
+     "level": 2,
+     "num": "5",
+     "text": "5. State store và changelog"
+    },
+    {
+     "id": "6-aggregation-va-record-cache",
+     "level": 2,
+     "num": "6",
+     "text": "6. Aggregation và record cache"
+    },
+    {
+     "id": "7-thoi-gian-event-time-stream-time-grace",
+     "level": 2,
+     "num": "7",
+     "text": "7. Thời gian: event time, stream time, grace"
+    },
+    {
+     "id": "71-stream-time-chi-tien-khi-co-record-moi",
+     "level": 3,
+     "num": "7.1",
+     "text": "7.1 Stream time chỉ tiến khi có record mới"
+    },
+    {
+     "id": "72-suppress-chi-phat-ket-qua-cuoi",
+     "level": 3,
+     "num": "7.2",
+     "text": "7.2 suppress: chỉ phát kết quả cuối"
+    },
+    {
+     "id": "8-join",
+     "level": 2,
+     "num": "8",
+     "text": "8. Join"
+    },
+    {
+     "id": "81-streamtable-join-chi-nhin-bang-tai-thoi-iem-record-stream-toi",
+     "level": 3,
+     "num": "8.1",
+     "text": "8.1 Stream–table join chỉ nhìn bảng tại thời điểm record stream tới"
+    },
+    {
+     "id": "82-co-partitioning-streams-khong-phai-luc-nao-cung-kiem",
+     "level": 3,
+     "num": "8.2",
+     "text": "8.2 Co-partitioning: Streams không phải lúc nào cũng kiểm"
+    },
+    {
+     "id": "9-at-least-once-va-exactly-once",
+     "level": 2,
+     "num": "9",
+     "text": "9. At-least-once và exactly-once"
+    },
+    {
+     "id": "91-mot-lan-commit-gom-nhung-gi",
+     "level": 3,
+     "num": "9.1",
+     "text": "9.1 Một lần commit gồm những gì"
+    },
+    {
+     "id": "92-cau-hinh-ang-at-ro",
+     "level": 3,
+     "num": "9.2",
+     "text": "9.2 Cấu hình đáng đặt rõ"
+    },
+    {
+     "id": "10-rebalance-classic-va-streams-protocol",
+     "level": 2,
+     "num": "10",
+     "text": "10. Rebalance: classic và streams protocol"
+    },
+    {
+     "id": "11-test-va-trien-khai",
+     "level": 2,
+     "num": "11",
+     "text": "11. Test và triển khai"
+    },
+    {
+     "id": "12-vi-sao-thiet-ke-nhu-vay",
+     "level": 2,
+     "num": "12",
+     "text": "12. Vì sao thiết kế như vậy"
+    },
+    {
+     "id": "13-chon-cau-hinh",
+     "level": 2,
+     "num": "13",
+     "text": "13. Chọn cấu hình"
+    },
+    {
+     "id": "14-bang-chan-oan",
+     "level": 2,
+     "num": "14",
+     "text": "14. Bảng chẩn đoán"
+    },
+    {
+     "id": "15-kiem-tra-hieu-bai-feynman",
+     "level": 2,
+     "num": "15",
+     "text": "15. Kiểm tra hiểu bài (Feynman)"
+    },
+    {
+     "id": "16-thu-tren-may",
+     "level": 2,
+     "num": "16",
+     "text": "16. Thử trên máy"
+    },
+    {
+     "id": "hoc-tiep",
+     "level": 2,
+     "num": null,
+     "text": "Học tiếp"
+    }
+   ]
+  }
+ ],
+ "glossary": [
+  {
+   "term": "acks",
+   "aliases": [
+    "acks"
+   ],
+   "meaning": "Mức xác nhận producer chờ trước khi coi là gửi xong: 0, 1 hoặc all",
+   "confuse": "acks=1 âm thầm tắt idempotence khi không đặt tường minh enable.idempotence (lab K2); mặc định là all từ 3.0",
+   "link": "#doc-producers--6-acks-khi-nao-producer-nhan-uoc-ok"
+  },
+  {
+   "term": "ACL (Access Control List)",
+   "aliases": [
+    "ACL"
+   ],
+   "meaning": "Quy tắc cho phép một principal làm một thao tác trên một tài nguyên (topic, group, transactional.id)",
+   "confuse": "Bật authorizer thì mặc định là từ chối; consumer cần thêm quyền Read trên group, producer transactional cần Write trên transactional.id (lab K38)",
+   "link": "#doc-production--63-acl-mac-inh-la-tu-choi"
+  },
+  {
+   "term": "Active segment",
+   "aliases": [
+    "Active segment"
+   ],
+   "meaning": "Segment đang nhận ghi của một partition",
+   "confuse": "Retention theo thời gian vẫn xóa được nó: broker roll một segment rỗng mới rồi xóa segment cũ (lab K14); compaction thì không đụng tới active segment",
+   "link": "#doc-storage--51-active-segment-cung-bi-retention-theo-thoi-gian-xoa"
+  },
+  {
+   "term": "Adaptive sticky partitioner",
+   "aliases": [
+    "Adaptive sticky partitioner"
+   ],
+   "meaning": "Cách producer chọn partition cho record không key từ 3.3 (KIP-794): dính một partition cho tới khi đủ batch, né broker chậm",
+   "confuse": "Không phải round-robin từng record: 5.779 record không key được xác nhận rơi thành 19 đoạn liên tiếp (lab K3, lần r6)",
+   "link": "#doc-producers--10-chon-partition"
+  },
+  {
+   "term": "application.id",
+   "aliases": [
+    "application.id"
+   ],
+   "meaning": "Tên của một ứng dụng Kafka Streams; thành group id và tiền tố tên topic nội bộ",
+   "confuse": "Đổi tên là mất state và offset: ứng dụng coi như mới hoàn toàn",
+   "link": "#doc-streams--3-topology-task-va-thread"
+  },
+  {
+   "term": "At-least-once",
+   "aliases": [
+    "At-least-once"
+   ],
+   "meaning": "Không mất nhưng có thể lặp: xử lý xong mới commit",
+   "confuse": "Lặp tới cả một batch khi sập giữa chừng (lab K7: 100 record); Kafka Streams và Connect mặc định ở mức này (lab K25, K29)",
+   "link": "#doc-architecture--6-am-bao-giao-nhan-at-most-at-least-exactly-once"
+  },
+  {
+   "term": "At-most-once",
+   "aliases": [
+    "At-most-once"
+   ],
+   "meaning": "Không lặp nhưng có thể mất: commit trước khi xử lý",
+   "confuse": "Sập sau commit thì phần đã commit không bao giờ được xử lý (lab K7: 100 record)",
+   "link": "#doc-architecture--6-am-bao-giao-nhan-at-most-at-least-exactly-once"
+  },
+  {
+   "term": "auto.offset.reset",
+   "aliases": [
+    "auto.offset.reset"
+   ],
+   "meaning": "Chỗ consumer bắt đầu đọc khi group chưa có offset hoặc offset đã hết hạn",
+   "confuse": "Mặc định latest: nhóm mới bỏ qua dữ liệu đã có (lab K11: đọc 0/100 record có sẵn)",
+   "link": "#doc-consumers--5-bat-au-oc-tu-au-autooffsetreset-va-seek"
+  },
+  {
+   "term": "Avro",
+   "aliases": [
+    "Avro"
+   ],
+   "meaning": "Định dạng nhị phân có schema, thường dùng cùng Schema Registry",
+   "confuse": "Thêm trường phải có giá trị mặc định mới giữ tương thích BACKWARD; bảng tiến hóa đo bằng API của registry (lab K34)",
+   "link": "#doc-schema-registry--61-bang-tien-hoa-avro-o-bang-api-compatibility"
+  },
+  {
+   "term": "BACKWARD (compatibility)",
+   "aliases": [
+    "BACKWARD"
+   ],
+   "meaning": "Chế độ tương thích mặc định của Schema Registry: schema mới đọc được dữ liệu ghi bằng schema trước",
+   "confuse": "Chỉ so với bản ngay trước; bản 3 có thể qua BACKWARD nhưng bị BACKWARD_TRANSITIVE từ chối (409) (lab K34)",
+   "link": "#doc-schema-registry--6-tuong-thich-ai-oc-du-lieu-cua-ai"
+  },
+  {
+   "term": "Batch (record batch)",
+   "aliases": [
+    "Batch"
+   ],
+   "meaning": "Nhóm record cùng partition được gửi, nén và lưu cùng nhau",
+   "confuse": "Nén làm trên cả batch; batch zstd chứa trung bình 255 record so với 100 của none vì producer ước lượng kích thước sau nén (lab K5)",
+   "link": "#doc-producers--4-batch-lingerms-va-batchsize"
+  },
+  {
+   "term": "batch.size",
+   "aliases": [
+    "batch.size"
+   ],
+   "meaning": "Giới hạn byte của một batch (mặc định 16 KB)",
+   "confuse": "Khi tải dồn dập, batch đầy trước khi hết linger.ms; tăng batch.size lên 128 KB mới giảm 141 request còn 22 (lab K1)",
+   "link": "#doc-producers--4-batch-lingerms-va-batchsize"
+  },
+  {
+   "term": "Broker",
+   "aliases": [
+    "Broker"
+   ],
+   "meaning": "Tiến trình lưu partition và phục vụ client",
+   "confuse": "Ở KRaft có thể tách riêng vai controller; broker 4.x cần Java 17",
+   "link": "#doc-architecture--33-broker-va-controller"
+  },
+  {
+   "term": "buffer.memory",
+   "aliases": [
+    "buffer.memory"
+   ],
+   "meaning": "Bộ đệm của producer chứa batch chờ gửi (mặc định 32 MB)",
+   "confuse": "Đầy thì send() chặn luồng gọi tới max.block.ms",
+   "link": "#doc-producers--2-ben-trong-kafkaproducer"
+  },
+  {
+   "term": "CDC (Change Data Capture)",
+   "aliases": [
+    "CDC"
+   ],
+   "meaning": "Đọc thay đổi từ log của database (WAL) thay vì quét bảng định kỳ",
+   "confuse": "Bắt được cả xóa và mọi phiên bản trung gian, nhưng giữ WAL trên database khi connector dừng (lab K27)",
+   "link": "#doc-connect--8-jdbc-polling-va-cdc-hai-cach-oc-database"
+  },
+  {
+   "term": "Changelog topic",
+   "aliases": [
+    "Changelog topic"
+   ],
+   "meaning": "Topic compact ghi mọi thay đổi của một state store để khôi phục",
+   "confuse": "Còn checkpoint thì không đọc lại gì; mất state thì đọc lại toàn bộ (lab K31: 200.000 record trong khoảng 0,3 s)",
+   "link": "#doc-streams--5-state-store-va-changelog"
+  },
+  {
+   "term": "Claim check",
+   "aliases": [
+    "Claim check"
+   ],
+   "meaning": "Lưu payload lớn ở object storage, record chỉ chứa tham chiếu",
+   "confuse": "Thay cho việc nâng mọi giới hạn kích thước record trên cả chuỗi producer, broker, consumer",
+   "link": "#doc-event-driven-architecture--9-record-lon-claim-check"
+  },
+  {
+   "term": "cleanup.policy",
+   "aliases": [
+    "cleanup.policy"
+   ],
+   "meaning": "Cách dọn topic: delete (retention), compact hoặc cả hai",
+   "confuse": "Topic compact từ chối record không key",
+   "link": "#doc-storage--7-compaction-giu-gia-tri-cuoi-cung-cua-moi-key"
+  },
+  {
+   "term": "Client quota",
+   "aliases": [
+    "Client quota"
+   ],
+   "meaning": "Giới hạn byte/s hoặc tỉ lệ thời gian request theo user hoặc client id",
+   "confuse": "Tính theo từng broker và áp bằng cách trì hoãn phản hồi, không báo lỗi: quota 1 MB/s trên 3 broker cho 3,51 MB/s (lab K22)",
+   "link": "#doc-cluster-operations--8-quota-gioi-han-ung-dung-tham-lam"
+  },
+  {
+   "term": "client.rack",
+   "aliases": [
+    "client.rack"
+   ],
+   "meaning": "Vùng của consumer, để đọc từ follower cùng vùng (KIP-392)",
+   "confuse": "Chỉ có tác dụng khi broker đặt replica.selector.class rack-aware; lab K23 đọc 5,1 MB từ follower cùng vùng",
+   "link": "#doc-replication--9-consumer-oc-tu-follower-kip-392"
+  },
+  {
+   "term": "Cluster Linking",
+   "aliases": [
+    "Cluster Linking"
+   ],
+   "meaning": "Tính năng của Confluent sao chép topic giữa cụm ở mức broker, giữ nguyên offset",
+   "confuse": "Không có trong Apache Kafka; MirrorMaker 2 là lựa chọn mã nguồn mở",
+   "link": "#doc-cluster-operations--122-cluster-linking"
+  },
+  {
+   "term": "Co-partitioning",
+   "aliases": [
+    "Co-partitioning"
+   ],
+   "meaning": "Điều kiện để join: hai topic cùng số partition và cùng cách chọn partition",
+   "confuse": "Kafka Streams 4.4 chỉ kiểm khi topology có topic repartition (lab K32: 2 so với 3 partition vẫn chạy, chỉ khớp 6/20); ksqlDB từ chối với HTTP 400 (lab K37)",
+   "link": "#doc-streams--82-co-partitioning-streams-khong-phai-luc-nao-cung-kiem"
+  },
+  {
+   "term": "Commit (offset)",
+   "aliases": [
+    "Commit"
+   ],
+   "meaning": "Ghi offset đã xử lý của group vào __consumer_offsets",
+   "confuse": "Chỗ đặt commit quyết định mất hay lặp (lab K7)",
+   "link": "#doc-consumers--4-commit-offset-at-o-au-thi-mat-o-au-thi-lap"
+  },
+  {
+   "term": "CommitFailedException",
+   "aliases": [
+    "CommitFailedException"
+   ],
+   "meaning": "Commit thất bại vì consumer đã bị loại khỏi group (giao thức classic)",
+   "confuse": "Do một lần xử lý lâu hơn max.poll.interval.ms, không phải do mạng (lab K8: 50 record xử lý lại)",
+   "link": "#doc-consumers--7-khi-xu-ly-lau-hon-maxpollintervalms"
+  },
+  {
+   "term": "Compaction (log compaction)",
+   "aliases": [
+    "Compaction"
+   ],
+   "meaning": "Dọn log, giữ giá trị cuối cùng của mỗi key",
+   "confuse": "Không đánh số lại offset: bản sống sót bắt đầu từ offset 4.200 trong khi log start vẫn là 0 (lab K15)",
+   "link": "#doc-storage--7-compaction-giu-gia-tri-cuoi-cung-cua-moi-key"
+  },
+  {
+   "term": "Compression type",
+   "aliases": [
+    "Compression type"
+   ],
+   "meaning": "Codec nén ở producer: none, gzip, snappy, lz4, zstd",
+   "confuse": "Broker lưu nguyên dạng nén; zstd giảm 8,1 MB xuống 1,2 MB (lab K5)",
+   "link": "#doc-producers--5-nen"
+  },
+  {
+   "term": "Connector",
+   "aliases": [
+    "Connector"
+   ],
+   "meaning": "Cấu hình một luồng chép dữ liệu (source hoặc sink) trong Kafka Connect",
+   "confuse": "Xóa connector không xóa offset nguồn: tạo lại cùng tên thì đọc tiếp, tên mới thì đọc lại từ đầu (lab K24)",
+   "link": "#doc-connect--44-offset-gan-voi-ten-connector"
+  },
+  {
+   "term": "Consumer group",
+   "aliases": [
+    "Consumer group"
+   ],
+   "meaning": "Các consumer cùng group.id chia nhau partition",
+   "confuse": "Số consumer có ích tối đa bằng số partition (lab K10: 5 consumer trên 3 partition, hai consumer không có việc)",
+   "link": "#doc-consumers--2-consumer-group"
+  },
+  {
+   "term": "Consumer lag",
+   "aliases": [
+    "Consumer lag"
+   ],
+   "meaning": "Khoảng cách giữa log end offset và offset đã commit của group",
+   "confuse": "Lag theo số record không cho biết dữ liệu đã chờ bao lâu; xem theo partition để thấy key nóng (lab K41)",
+   "link": "#doc-production--52-lag-cua-consumer"
+  },
+  {
+   "term": "Control marker",
+   "aliases": [
+    "Control marker"
+   ],
+   "meaning": "Record đặc biệt broker ghi để đánh dấu commit hoặc abort một transaction",
+   "confuse": "Chiếm offset: ba transaction 10 record làm offset cuối là 33 thay vì 30 (lab K6)",
+   "link": "#doc-producers--9-transaction"
+  },
+  {
+   "term": "Controller",
+   "aliases": [
+    "Controller"
+   ],
+   "meaning": "Thành phần giữ metadata của cụm và bầu leader cho partition",
+   "confuse": "Ở KRaft là một quorum Raft; mất đa số controller thì cụm không đổi được metadata",
+   "link": "#doc-architecture--33-broker-va-controller"
+  },
+  {
+   "term": "Converter",
+   "aliases": [
+    "Converter"
+   ],
+   "meaning": "Lớp chuyển giữa dữ liệu của Connect và byte trong Kafka (JSON, Avro...)",
+   "confuse": "JSON không schema biến cột numeric thành chuỗi base64 (lab K27)",
+   "link": "#doc-connect--7-converter-va-smt"
+  },
+  {
+   "term": "Cooperative rebalancing",
+   "aliases": [
+    "Cooperative rebalancing"
+   ],
+   "meaning": "Rebalance chỉ thu hồi partition cần chuyển",
+   "confuse": "Trả 3/6 thay vì 6/6 partition, nhưng mất hai vòng nên lâu hơn eager (lab K9)",
+   "link": "#doc-consumers--62-classic-cooperative"
+  },
+  {
+   "term": "CQRS",
+   "aliases": [
+    "CQRS"
+   ],
+   "meaning": "Tách mô hình ghi và mô hình đọc; read model dựng từ sự kiện",
+   "confuse": "Read model luôn trễ so với phía ghi; người dùng có thể không thấy ngay thay đổi của chính họ",
+   "link": "#doc-event-driven-architecture--72-cqrs"
+  },
+  {
+   "term": "Cruise Control",
+   "aliases": [
+    "Cruise Control"
+   ],
+   "meaning": "Công cụ mã nguồn mở (của LinkedIn) tự cân bằng replica và leader",
+   "confuse": "Không kèm Apache Kafka; khác Self-Balancing của Confluent",
+   "link": "#doc-cluster-operations--7-cruise-control-va-balancer-tu-ong"
+  },
+  {
+   "term": "Dead letter queue (DLQ)",
+   "aliases": [
+    "Dead letter queue"
+   ],
+   "meaning": "Topic nhận record xử lý lỗi để không chặn luồng chính",
+   "confuse": "Trong Connect chỉ có cho sink, RF mặc định 3 nên cụm 1 broker không khởi động được connector (lab K26)",
+   "link": "#doc-connect--6-loi-va-dead-letter-queue"
+  },
+  {
+   "term": "Debezium",
+   "aliases": [
+    "Debezium"
+   ],
+   "meaning": "Bộ connector CDC chạy trên Kafka Connect (Postgres, MySQL, SQL Server...)",
+   "confuse": "Event xóa với replica identity mặc định có before chứa giá trị rỗng giả, không phải dữ liệu thật (lab K27)",
+   "link": "#doc-connect--92-event-trong-the-nao"
+  },
+  {
+   "term": "delete.retention.ms",
+   "aliases": [
+    "delete.retention.ms"
+   ],
+   "meaning": "Thời gian giữ tombstone sau khi compaction đã gặp nó",
+   "confuse": "Consumer đọc chậm hơn khoảng này có thể bỏ lỡ lệnh xóa (lab K15)",
+   "link": "#doc-storage--7-compaction-giu-gia-tri-cuoi-cung-cua-moi-key"
+  },
+  {
+   "term": "delivery.timeout.ms",
+   "aliases": [
+    "delivery.timeout.ms"
+   ],
+   "meaning": "Tổng thời gian tối đa một record được gửi, kể cả retry (mặc định 120 s)",
+   "confuse": "Phải ≥ linger.ms + request.timeout.ms; đặt tường minh sai thì producer không khởi tạo được (lab K3, lần chạy r4)",
+   "link": "#doc-producers--7-retry-va-cac-moc-thoi-gian"
+  },
+  {
+   "term": "Distributed mode (Connect)",
+   "aliases": [
+    "Distributed mode"
+   ],
+   "meaning": "Nhiều worker chia task, trạng thái lưu trong ba topic nội bộ",
+   "confuse": "RF mặc định 3: trên cụm 1 broker worker không tạo được topic nội bộ và lệnh tạo connector bị treo (lab K24)",
+   "link": "#doc-connect--3-distributed-mode-cum-connect-song-nho-ba-topic"
+  },
+  {
+   "term": "Dual write",
+   "aliases": [
+    "Dual write"
+   ],
+   "meaning": "Ghi database và gửi Kafka như hai việc riêng",
+   "confuse": "Một bên thành công, một bên thất bại là lệch dữ liệu; dùng outbox",
+   "link": "#doc-event-driven-architecture--71-transactional-outbox"
+  },
+  {
+   "term": "Dynamic broker config",
+   "aliases": [
+    "Dynamic broker config"
+   ],
+   "meaning": "Cấu hình broker đổi bằng kafka-configs, lưu trong metadata của cụm",
+   "confuse": "Thắng file server.properties: thứ tự riêng broker > mặc định cả cụm > tĩnh > mặc định (lab K39)",
+   "link": "#doc-production--4-cau-hinh-ong-gia-tri-nao-ang-thang"
+  },
+  {
+   "term": "Eager rebalancing",
+   "aliases": [
+    "Eager rebalancing"
+   ],
+   "meaning": "Rebalance bắt mọi thành viên trả hết partition rồi chia lại",
+   "confuse": "Cả nhóm dừng mỗi lần có thành viên vào ra (lab K9: trả 6/6)",
+   "link": "#doc-consumers--61-classic-eager"
+  },
+  {
+   "term": "ELR (Eligible Leader Replicas)",
+   "aliases": [
+    "ELR"
+   ],
+   "meaning": "Replica ngoài ISR nhưng chắc chắn có đủ dữ liệu đã commit, nên vẫn được bầu làm leader (KIP-966)",
+   "confuse": "Mặc định cho cụm mới từ 4.1; hiện ở cột Elr, LastKnownElr của kafka-topics --describe (lab K16)",
+   "link": "#doc-replication--61-eligible-leader-replicas-elr"
+  },
+  {
+   "term": "enable.idempotence",
+   "aliases": [
+    "enable.idempotence"
+   ],
+   "meaning": "Bật producer idempotent; mặc định true từ 3.0",
+   "confuse": "Đặt tường minh để cấu hình xung đột bị báo lỗi thay vì âm thầm tắt idempotence (lab K2)",
+   "link": "#doc-producers--8-idempotence-retry-ma-khong-tao-ban-sao"
+  },
+  {
+   "term": "Event notification",
+   "aliases": [
+    "Event notification"
+   ],
+   "meaning": "Sự kiện chỉ báo \"có việc xảy ra\", bên nhận tự gọi nguồn lấy chi tiết",
+   "confuse": "Nguồn phải chịu tải gọi lại; trạng thái lúc gọi có thể đã khác lúc sự kiện xảy ra",
+   "link": "#doc-event-driven-architecture--5-ba-kieu-su-kien"
+  },
+  {
+   "term": "Event sourcing",
+   "aliases": [
+    "Event sourcing"
+   ],
+   "meaning": "Lưu chuỗi sự kiện làm nguồn sự thật, trạng thái dựng lại từ chúng",
+   "confuse": "Cần retention vô hạn hoặc snapshot, và mọi phiên bản schema cũ phải còn đọc được",
+   "link": "#doc-event-driven-architecture--5-ba-kieu-su-kien"
+  },
+  {
+   "term": "Event time",
+   "aliases": [
+    "Event time"
+   ],
+   "meaning": "Thời điểm sự kiện xảy ra, theo timestamp trong record",
+   "confuse": "Cửa sổ của Streams và ksqlDB dựa trên nó, không dựa trên đồng hồ máy chạy",
+   "link": "#doc-streams--7-thoi-gian-event-time-stream-time-grace"
+  },
+  {
+   "term": "Event-carried state transfer",
+   "aliases": [
+    "Event-carried state transfer"
+   ],
+   "meaning": "Sự kiện mang đủ trạng thái để bên nhận không phải gọi lại nguồn",
+   "confuse": "Record lớn hơn, và hợp đồng sự kiện khó đổi hơn",
+   "link": "#doc-event-driven-architecture--5-ba-kieu-su-kien"
+  },
+  {
+   "term": "Exactly-once (EOS)",
+   "aliases": [
+    "Exactly-once"
+   ],
+   "meaning": "Đọc, xử lý, ghi trong Kafka bằng một transaction",
+   "confuse": "Không bao phủ hệ ngoài Kafka; với Streams cho 0 bản trùng khi sập (lab K29)",
+   "link": "#doc-architecture--6-am-bao-giao-nhan-at-most-at-least-exactly-once"
+  },
+  {
+   "term": "Exactly-once source (KIP-618)",
+   "aliases": [
+    "Exactly-once source"
+   ],
+   "meaning": "Connect ghi record và offset nguồn trong cùng một transaction",
+   "confuse": "Chỉ đúng với consumer read_committed: read_uncommitted vẫn thấy 1.092 record bị abort (lab K25)",
+   "link": "#doc-connect--43-exactly-once-source-kip-618"
+  },
+  {
+   "term": "Fencing",
+   "aliases": [
+    "Fencing"
+   ],
+   "meaning": "Chặn thực thể cũ (producer, broker) ghi tiếp bằng số epoch",
+   "confuse": "Producer transactional mới cùng transactional.id làm producer cũ bị fence",
+   "link": "#doc-producers--9-transaction"
+  },
+  {
+   "term": "Fetch from follower (KIP-392)",
+   "aliases": [
+    "Fetch from follower"
+   ],
+   "meaning": "Consumer đọc từ replica cùng vùng thay vì leader",
+   "confuse": "Giảm chi phí mạng liên vùng; cần cả client.rack lẫn replica.selector.class (lab K23)",
+   "link": "#doc-replication--9-consumer-oc-tu-follower-kip-392"
+  },
+  {
+   "term": "fetch.max.bytes, max.partition.fetch.bytes",
+   "aliases": [
+    "fetch.max.bytes, max.partition.fetch.bytes"
+   ],
+   "meaning": "Giới hạn byte của một lần fetch, toàn bộ và theo partition",
+   "confuse": "Là giới hạn mềm: record lớn hơn vẫn được trả về (lab K40: giới hạn 1 KiB vẫn nhận record 1,5 MB)",
+   "link": "#doc-production--32-mot-record-lon-phai-qua-bon-cua"
+  },
+  {
+   "term": "Follower",
+   "aliases": [
+    "Follower"
+   ],
+   "meaning": "Replica không phải leader, kéo dữ liệu từ leader",
+   "confuse": "Follower đứng hình làm ghi acks=all chờ tới khi nó bị loại (lab K17: 8,45 s, ISR bỏ nó sau 8,5 s)",
+   "link": "#doc-replication--51-mot-follower-ung-hinh-ghi-acksall-cho-bao-lau"
+  },
+  {
+   "term": "GlobalKTable",
+   "aliases": [
+    "GlobalKTable"
+   ],
+   "meaning": "Bảng được chép đủ lên mọi instance của ứng dụng Streams",
+   "confuse": "Không cần co-partitioning, nhưng mỗi instance giữ toàn bộ dữ liệu",
+   "link": "#doc-streams--2-kstream-ktable-globalktable"
+  },
+  {
+   "term": "Grace period",
+   "aliases": [
+    "Grace period"
+   ],
+   "meaning": "Thời gian cửa sổ vẫn nhận record trễ sau khi đóng",
+   "confuse": "Grace 0 bỏ 2 record trễ trong lab K30; ksqlDB dùng 24 giờ khi không khai GRACE PERIOD, nên EMIT FINAL trễ một ngày",
+   "link": "#doc-streams--7-thoi-gian-event-time-stream-time-grace"
+  },
+  {
+   "term": "Group coordinator",
+   "aliases": [
+    "Group coordinator"
+   ],
+   "meaning": "Broker quản lý thành viên và offset của một consumer group",
+   "confuse": "Chọn theo partition của __consumer_offsets chứa group đó",
+   "link": "#doc-consumers--2-consumer-group"
+  },
+  {
+   "term": "group.protocol",
+   "aliases": [
+    "group.protocol"
+   ],
+   "meaning": "classic (mặc định) hoặc consumer (KIP-848)",
+   "confuse": "consumer từ chối session.timeout.ms, heartbeat.interval.ms và assignor phía client",
+   "link": "#doc-consumers--63-giao-thuc-consumer-kip-848"
+  },
+  {
+   "term": "Heartbeat",
+   "aliases": [
+    "Heartbeat"
+   ],
+   "meaning": "Tín hiệu còn sống consumer gửi từ thread nền",
+   "confuse": "Không phát hiện xử lý chậm: việc đó là của max.poll.interval.ms",
+   "link": "#doc-consumers--7-khi-xu-ly-lau-hon-maxpollintervalms"
+  },
+  {
+   "term": "High watermark",
+   "aliases": [
+    "High watermark"
+   ],
+   "meaning": "Offset tới đó dữ liệu đã được chép đủ ISR; consumer chỉ đọc tới đây",
+   "confuse": "Không tiến khi ISR nhỏ hơn min.insync.replicas từ 3.7 (lab K16: 220 record trên đĩa, consumer thấy 200)",
+   "link": "#doc-replication--3-uong-i-cua-mot-record-va-high-watermark"
+  },
+  {
+   "term": "Hot partition, hot key",
+   "aliases": [
+    "Hot partition, hot key"
+   ],
+   "meaning": "Một partition nhận phần lớn lưu lượng vì key phân bố lệch",
+   "confuse": "Thêm consumer không giúp: key chiếm 50% làm nhóm 3 consumer mất 19,5 s thay vì 14,4 s (lab K41)",
+   "link": "#doc-event-driven-architecture--41-key-quyet-inh-partition-partition-quyet-inh-thu-tu"
+  },
+  {
+   "term": "Idempotent consumer",
+   "aliases": [
+    "Idempotent consumer"
+   ],
+   "meaning": "Consumer xử lý cùng một sự kiện nhiều lần vẫn cho cùng kết quả, thường bằng cách ghi mã sự kiện đã xử lý",
+   "confuse": "Cách duy nhất có \"đúng một lần\" ở hệ ngoài Kafka",
+   "link": "#doc-event-driven-architecture--61-consumer-idempotent"
+  },
+  {
+   "term": "Idempotent producer",
+   "aliases": [
+    "Idempotent producer"
+   ],
+   "meaning": "Producer có producer id và số thứ tự theo partition; broker bỏ batch trùng",
+   "confuse": "Broker nhớ 5 batch gần nhất cho mỗi producer mỗi partition; max.in.flight.requests.per.connection > 5 bị từ chối",
+   "link": "#doc-producers--8-idempotence-retry-ma-khong-tao-ban-sao"
+  },
+  {
+   "term": "Interactive Queries",
+   "aliases": [
+    "Interactive Queries"
+   ],
+   "meaning": "Đọc state store của Kafka Streams từ bên ngoài ứng dụng",
+   "confuse": "Mỗi instance chỉ có store của task nó giữ; phải tự định tuyến truy vấn tới đúng instance",
+   "link": "#doc-streams--5-state-store-va-changelog"
+  },
+  {
+   "term": "isolation.level",
+   "aliases": [
+    "isolation.level"
+   ],
+   "meaning": "read_uncommitted (mặc định) hoặc read_committed",
+   "confuse": "Mặc định thấy cả record của transaction đã abort (lab K6: 30 so với 20 record)",
+   "link": "#doc-consumers--8-read_committed-va-exactly-once-phia-consumer"
+  },
+  {
+   "term": "ISR (in-sync replicas)",
+   "aliases": [
+    "ISR"
+   ],
+   "meaning": "Tập replica đang theo kịp leader",
+   "confuse": "Co lại khi follower tụt quá replica.lag.time.max.ms hoặc bị fence; ISR quyết định acks=all chờ ai",
+   "link": "#doc-replication--2-isr-ai-ang-theo-kip"
+  },
+  {
+   "term": "JMX",
+   "aliases": [
+    "JMX"
+   ],
+   "meaning": "Kênh metric của JVM; broker và client Kafka xuất metric qua đây",
+   "confuse": "Lab của topic chưa thu metric JMX; danh sách metric quan trọng theo tài liệu 4.4",
+   "link": "#doc-production--51-metric-quan-trong"
+  },
+  {
+   "term": "JsonConverter",
+   "aliases": [
+    "JsonConverter"
+   ],
+   "meaning": "Converter JSON của Connect, có hoặc không kèm schema",
+   "confuse": "schemas.enable=false làm mất kiểu: numeric thành base64 (lab K27)",
+   "link": "#doc-connect--7-converter-va-smt"
+  },
+  {
+   "term": "Key",
+   "aliases": [
+    "Key"
+   ],
+   "meaning": "Phần của record quyết định partition",
+   "confuse": "Cùng key thì cùng partition và giữ thứ tự; tăng 6 lên 12 partition làm 531/1.000 key đổi chỗ (lab K3)",
+   "link": "#doc-architecture--7-chon-so-partition-va-phan-tai"
+  },
+  {
+   "term": "KIP",
+   "aliases": [
+    "KIP"
+   ],
+   "meaning": "Kafka Improvement Proposal: đề xuất thay đổi Kafka, số KIP hay được dùng làm tên tính năng",
+   "confuse": "Một KIP có thể qua nhiều bản mới hoàn tất (ví dụ KIP-848 thử nghiệm ở 3.7, GA ở 4.0)",
+   "link": "#doc-knowledge--4-len-kafka-44-tu-3x-uoc-gi-phai-kiem-gi"
+  },
+  {
+   "term": "KIP-848 (giao thức consumer)",
+   "aliases": [
+    "KIP-848"
+   ],
+   "meaning": "Giao thức rebalance mới: broker tính phân công, client không cần dừng nhau; GA ở 4.0",
+   "confuse": "Chỉ trả 3/6 partition nhưng mất 4,9–5,2 s vì đi theo nhịp heartbeat của broker (lab K9)",
+   "link": "#doc-consumers--63-giao-thuc-consumer-kip-848"
+  },
+  {
+   "term": "KRaft",
+   "aliases": [
+    "KRaft"
+   ],
+   "meaning": "Chế độ quản lý metadata bằng quorum Raft, thay ZooKeeper; là chế độ duy nhất từ 4.0",
+   "confuse": "Cụm ZooKeeper phải migrate sang KRaft trên 3.9 trước khi lên 4.x",
+   "link": "#doc-architecture--34-kraft-thay-zookeeper"
+  },
+  {
+   "term": "KStream",
+   "aliases": [
+    "KStream"
+   ],
+   "meaning": "Luồng sự kiện trong Kafka Streams, mỗi record là một sự kiện độc lập",
+   "confuse": "Khác KTable: hai record cùng key là hai sự kiện, không phải bản ghi đè",
+   "link": "#doc-streams--2-kstream-ktable-globalktable"
+  },
+  {
+   "term": "KTable",
+   "aliases": [
+    "KTable"
+   ],
+   "meaning": "Bảng thay đổi theo key, record sau ghi đè record trước",
+   "confuse": "Join stream với bảng chỉ nhìn bảng lúc record stream tới; bảng cập nhật về sau không phát lại kết quả (lab K32)",
+   "link": "#doc-streams--2-kstream-ktable-globalktable"
+  },
+  {
+   "term": "Last stable offset (LSO)",
+   "aliases": [
+    "Last stable offset"
+   ],
+   "meaning": "Offset ngay trước transaction đang mở sớm nhất; read_committed chỉ đọc tới đây",
+   "confuse": "Một transaction treo chặn cả record ghi thường (lab K6: 0 so với 10 record)",
+   "link": "#doc-producers--9-transaction"
+  },
+  {
+   "term": "Leader",
+   "aliases": [
+    "Leader"
+   ],
+   "meaning": "Replica nhận ghi và phục vụ đọc của một partition",
+   "confuse": "Leader bị kill: leader mới sau 9,7 s nhưng producer đứng 30,3 s (lab K18)",
+   "link": "#doc-replication--6-bau-leader-khi-leader-chet"
+  },
+  {
+   "term": "linger.ms",
+   "aliases": [
+    "linger.ms"
+   ],
+   "meaning": "Thời gian producer chờ để gom batch; mặc định 5 ms từ 4.0 (0 ở 3.x)",
+   "confuse": "Chỉ có tác dụng khi tải thưa: send().get() 1,5 / 6,5 / 51,4 ms với 0 / 5 / 50 (lab K1)",
+   "link": "#doc-producers--4-batch-lingerms-va-batchsize"
+  },
+  {
+   "term": "Log cleaner",
+   "aliases": [
+    "Log cleaner"
+   ],
+   "meaning": "Thread làm compaction",
+   "confuse": "Mặc định 1 thread, bộ đệm 128 MiB, khoảng 5 triệu key mỗi lượt",
+   "link": "#doc-storage--8-ben-trong-log-cleaner"
+  },
+  {
+   "term": "Log end offset (LEO)",
+   "aliases": [
+    "Log end offset"
+   ],
+   "meaning": "Offset kế tiếp sẽ được ghi vào partition",
+   "confuse": "Khác high watermark: dữ liệu giữa hai mốc đã nằm trên leader nhưng consumer chưa thấy",
+   "link": "#doc-storage--6-cac-moc-offset-va-__consumer_offsets"
+  },
+  {
+   "term": "Log start offset",
+   "aliases": [
+    "Log start offset"
+   ],
+   "meaning": "Offset nhỏ nhất còn đọc được",
+   "confuse": "Tăng theo cả segment khi retention xóa (lab K14: 3.072)",
+   "link": "#doc-storage--6-cac-moc-offset-va-__consumer_offsets"
+  },
+  {
+   "term": "max.block.ms",
+   "aliases": [
+    "max.block.ms"
+   ],
+   "meaning": "Thời gian tối đa send() chặn khi thiếu metadata hoặc bộ đệm đầy (mặc định 60 s)",
+   "confuse": "\"Bất đồng bộ\" vẫn chặn luồng gọi (lab K4: 3.002 ms với 3.000)",
+   "link": "#doc-producers--7-retry-va-cac-moc-thoi-gian"
+  },
+  {
+   "term": "max.in.flight.requests.per.connection",
+   "aliases": [
+    "max.in.flight.requests.per.connection"
+   ],
+   "meaning": "Số request chưa có phản hồi trên mỗi kết nối (mặc định 5)",
+   "confuse": "Với idempotence, tới 5 vẫn giữ thứ tự; lớn hơn 5 bị từ chối",
+   "link": "#doc-producers--8-idempotence-retry-ma-khong-tao-ban-sao"
+  },
+  {
+   "term": "max.message.bytes, message.max.bytes",
+   "aliases": [
+    "max.message.bytes, message.max.bytes"
+   ],
+   "meaning": "Giới hạn kích thước batch ở topic và broker (khoảng 1 MB)",
+   "confuse": "Một trong bốn cửa của record lớn: record 1,5 MB bị broker từ chối cho tới khi nâng giới hạn của topic (lab K40)",
+   "link": "#doc-production--32-mot-record-lon-phai-qua-bon-cua"
+  },
+  {
+   "term": "max.poll.interval.ms",
+   "aliases": [
+    "max.poll.interval.ms"
+   ],
+   "meaning": "Thời gian tối đa giữa hai lần poll() (mặc định 5 phút)",
+   "confuse": "Quá thì consumer bị loại khỏi group và commit thất bại (lab K8)",
+   "link": "#doc-consumers--7-khi-xu-ly-lau-hon-maxpollintervalms"
+  },
+  {
+   "term": "max.poll.records",
+   "aliases": [
+    "max.poll.records"
+   ],
+   "meaning": "Số record tối đa một lần poll() trả về (mặc định 500)",
+   "confuse": "Giảm khi xử lý từng record chậm để một vòng xong trong max.poll.interval.ms",
+   "link": "#doc-consumers--7-khi-xu-ly-lau-hon-maxpollintervalms"
+  },
+  {
+   "term": "max.request.size",
+   "aliases": [
+    "max.request.size"
+   ],
+   "meaning": "Giới hạn kích thước request của producer (mặc định 1 MB)",
+   "confuse": "Cửa đầu tiên của record lớn: record 1,5 MB bị chính producer từ chối (lab K40)",
+   "link": "#doc-production--32-mot-record-lon-phai-qua-bon-cua"
+  },
+  {
+   "term": "Metadata log",
+   "aliases": [
+    "Metadata log"
+   ],
+   "meaning": "Log Raft __cluster_metadata chứa metadata của cụm KRaft",
+   "confuse": "Nhân bản bằng Raft giữa các controller, khác cơ chế ISR của dữ liệu",
+   "link": "#doc-replication--4-hai-loai-replication-du-lieu-va-metadata"
+  },
+  {
+   "term": "min.insync.replicas",
+   "aliases": [
+    "min.insync.replicas"
+   ],
+   "meaning": "Số replica tối thiểu trong ISR để acks=all thành công (mặc định 1)",
+   "confuse": "Không bảo vệ acks=1: dữ liệu vẫn được nhận nhưng bị ẩn khi ISR nhỏ hơn ngưỡng (lab K16)",
+   "link": "#doc-replication--5-acks-mininsyncreplicas-va-quy-tac-strict-min-isr"
+  },
+  {
+   "term": "MirrorMaker 2",
+   "aliases": [
+    "MirrorMaker 2"
+   ],
+   "meaning": "Sao chép topic giữa cụm, chạy trên Kafka Connect",
+   "confuse": "Mặc định không đồng bộ offset của group (sync.group.offsets.enabled=false); offset ở cụm đích khác cụm nguồn",
+   "link": "#doc-cluster-operations--121-mirrormaker-2"
+  },
+  {
+   "term": "Murmur2",
+   "aliases": [
+    "Murmur2"
+   ],
+   "meaning": "Hàm băm partitioner mặc định dùng cho key",
+   "confuse": "Partition = băm(key) chia lấy dư theo số partition, nên đổi số partition là đổi chỗ key",
+   "link": "#doc-architecture--7-chon-so-partition-va-phan-tai"
+  },
+  {
+   "term": "Normalization (schema)",
+   "aliases": [
+    "Normalization"
+   ],
+   "meaning": "Chuẩn hóa schema trước khi so trùng trong Schema Registry",
+   "confuse": "Không bật thì hai schema chỉ khác thứ tự thuộc tính được coi là hai bản khác nhau",
+   "link": "#doc-schema-registry--51-normalization"
+  },
+  {
+   "term": "num.partitions",
+   "aliases": [
+    "num.partitions"
+   ],
+   "meaning": "Số partition mặc định khi broker tự tạo topic (mặc định 1)",
+   "confuse": "Topic tự tạo với 1 partition thì chỉ một consumer làm việc",
+   "link": "#doc-production--31-gia-tri-mac-inh-ang-biet-oc-truc-tiep-tu-broker-44"
+  },
+  {
+   "term": "__consumer_offsets",
+   "aliases": [
+    "__consumer_offsets"
+   ],
+   "meaning": "Topic nội bộ compact chứa offset đã commit của mọi group",
+   "confuse": "Offset của group không còn thành viên hết hạn sau 7 ngày (offsets.retention.minutes), rồi auto.offset.reset quyết định",
+   "link": "#doc-storage--6-cac-moc-offset-va-__consumer_offsets"
+  },
+  {
+   "term": "Offset",
+   "aliases": [
+    "Offset"
+   ],
+   "meaning": "Số thứ tự của record trong một partition",
+   "confuse": "Không bao giờ được đánh lại, kể cả sau compaction; riêng unclean election làm offset bị dùng lại (lab K19)",
+   "link": "#doc-architecture--31-topic-partition-offset"
+  },
+  {
+   "term": "offset.flush.interval.ms",
+   "aliases": [
+    "offset.flush.interval.ms"
+   ],
+   "meaning": "Chu kỳ Connect ghi offset nguồn (mặc định 60 s)",
+   "confuse": "Worker chết giữa hai lần flush gửi lại mọi thứ từ lần flush trước (lab K25: 3.491.845 record với mặc định)",
+   "link": "#doc-connect--41-offset-uoc-ghi-khi-nao"
+  },
+  {
+   "term": "Outbox (transactional outbox)",
+   "aliases": [
+    "Outbox"
+   ],
+   "meaning": "Ghi sự kiện vào bảng outbox trong cùng transaction với dữ liệu, rồi một tiến trình đẩy sang Kafka",
+   "confuse": "Vẫn có thể gửi trùng (poller sập sau khi gửi); consumer vẫn phải idempotent",
+   "link": "#doc-event-driven-architecture--71-transactional-outbox"
+  },
+  {
+   "term": "Page cache",
+   "aliases": [
+    "Page cache"
+   ],
+   "meaning": "Bộ nhớ đệm file của hệ điều hành; Kafka ghi vào đây, không fsync từng record",
+   "confuse": "ACK không có nghĩa là đã xuống đĩa; độ bền đến từ nhiều replica",
+   "link": "#doc-storage--4-uong-ghi-page-cache-khong-fsync-va-chuyen-gi-xay-ra-khi-mat-ien"
+  },
+  {
+   "term": "Partition",
+   "aliases": [
+    "Partition"
+   ],
+   "meaning": "Một phần của topic: đơn vị thứ tự và đơn vị song song",
+   "confuse": "Không giảm được số partition, còn tăng thì làm key đổi chỗ; chọn một lần cho đủ",
+   "link": "#doc-architecture--31-topic-partition-offset"
+  },
+  {
+   "term": "Partition reassignment",
+   "aliases": [
+    "Partition reassignment"
+   ],
+   "meaning": "Chuyển replica giữa broker",
+   "confuse": "Throttle vẫn còn trên broker cho tới khi chạy --verify (lab K21: 13,7 s có throttle so với 4,8 s không)",
+   "link": "#doc-cluster-operations--4-chuyen-replica-giua-broker-reassignment-va-throttle"
+  },
+  {
+   "term": "Plugin isolation",
+   "aliases": [
+    "Plugin isolation"
+   ],
+   "meaning": "Mỗi plugin Connect nạp bằng classloader riêng từ plugin.path",
+   "confuse": "Đặt jar vào classpath chung làm mất cô lập và dễ xung đột phiên bản",
+   "link": "#doc-connect--10-plugin-cai-co-lap-nang-cap"
+  },
+  {
+   "term": "Poll loop",
+   "aliases": [
+    "Poll loop"
+   ],
+   "meaning": "Vòng poll(), xử lý, commit của consumer",
+   "confuse": "Mọi việc chậm trong vòng này đều tính vào max.poll.interval.ms",
+   "link": "#doc-consumers--3-poll-loop"
+  },
+  {
+   "term": "Preferred leader",
+   "aliases": [
+    "Preferred leader"
+   ],
+   "meaning": "Replica đầu tiên trong danh sách replica của partition",
+   "confuse": "Broker vừa restart không tự lấy lại leader cho tới preferred election (lab K20)",
+   "link": "#doc-replication--8-preferred-leader-va-can-bang-leader"
+  },
+  {
+   "term": "Principal",
+   "aliases": [
+    "Principal"
+   ],
+   "meaning": "Danh tính đã xác thực, ví dụ User:alice",
+   "confuse": "ACL gán cho principal, không cho địa chỉ IP hay client id",
+   "link": "#doc-production--6-bao-mat-ma-hoa-xac-thuc-phan-quyen"
+  },
+  {
+   "term": "Producer ID (PID)",
+   "aliases": [
+    "Producer ID"
+   ],
+   "meaning": "Định danh broker cấp cho producer idempotent",
+   "confuse": "producerId: -1 trong file log nghĩa là idempotence đã tắt (lab K2)",
+   "link": "#doc-producers--8-idempotence-retry-ma-khong-tao-ban-sao"
+  },
+  {
+   "term": "Pull query",
+   "aliases": [
+    "Pull query"
+   ],
+   "meaning": "Truy vấn trạng thái hiện tại trong ksqlDB, trả kết quả rồi kết thúc",
+   "confuse": "Sau khi restart server, query đã RUNNING nhưng pull query lỗi \"not available yet\" khoảng 30 s (lab K37)",
+   "link": "#doc-ksqldb--42-pull-query-tra-cuu-trang-thai-hien-tai"
+  },
+  {
+   "term": "Push query",
+   "aliases": [
+    "Push query"
+   ],
+   "meaning": "Truy vấn liên tục trong ksqlDB, đẩy kết quả khi có thay đổi",
+   "confuse": "Mặc định bắt đầu từ bây giờ: 0 dòng với dữ liệu cũ, 5 dòng khi đặt earliest (lab K36)",
+   "link": "#doc-ksqldb--41-query-bat-au-tu-bay-gio"
+  },
+  {
+   "term": "Quota window",
+   "aliases": [
+    "Quota window"
+   ],
+   "meaning": "Cửa sổ thời gian broker dùng để tính tốc độ của client có quota",
+   "confuse": "Khoảng 11 s: client ghi khoảng 10 MB rồi bị giữ khoảng 11 s, nên đo tốc độ phải tính từ đợt này tới đợt kia (lab K22)",
+   "link": "#doc-cluster-operations--8-quota-gioi-han-ung-dung-tham-lam"
+  },
+  {
+   "term": "Rack awareness",
+   "aliases": [
+    "Rack awareness"
+   ],
+   "meaning": "Đặt replica theo vùng lỗi (broker.rack)",
+   "confuse": "Vùng lệch (az1, az1, az2) làm broker ở az2 nằm trong 6/6 partition, một broker khác không dẫn partition nào (lab K23)",
+   "link": "#doc-cluster-operations--9-rackaz-at-replica-theo-mien-loi"
+  },
+  {
+   "term": "Rebalance",
+   "aliases": [
+    "Rebalance"
+   ],
+   "meaning": "Chia lại partition khi thành viên vào, ra hoặc subscription đổi",
+   "confuse": "Kiểu rebalance quyết định cả nhóm dừng hay chỉ phần bị chuyển dừng (lab K9)",
+   "link": "#doc-consumers--6-rebalance"
+  },
+  {
+   "term": "Record",
+   "aliases": [
+    "Record"
+   ],
+   "meaning": "Đơn vị dữ liệu: key, value, header, timestamp",
+   "confuse": "Timestamp tương lai quá 1 giờ bị broker 4.x từ chối",
+   "link": "#doc-architecture--32-record"
+  },
+  {
+   "term": "Record cache (Streams)",
+   "aliases": [
+    "Record cache"
+   ],
+   "meaning": "Bộ đệm gộp nhiều cập nhật cùng key trước khi ghi ra",
+   "confuse": "Commit 30 s mặc định làm đầu ra ít hơn số cập nhật (lab K30)",
+   "link": "#doc-streams--6-aggregation-va-record-cache"
+  },
+  {
+   "term": "Repartition topic",
+   "aliases": [
+    "Repartition topic"
+   ],
+   "meaning": "Topic nội bộ Streams hoặc ksqlDB tạo khi đổi key trước một thao tác có state",
+   "confuse": "GROUP BY theo cột không phải key tạo repartition, theo key thì không (lab K36)",
+   "link": "#doc-streams--41-oi-key-thi-phai-chia-lai-partition"
+  },
+  {
+   "term": "Replica",
+   "aliases": [
+    "Replica"
+   ],
+   "meaning": "Bản sao của một partition trên một broker",
+   "confuse": "RF 3 trên 3 broker: mỗi broker giữ một bản của mọi partition",
+   "link": "#doc-replication--1-bai-toan-mot-may-chet-thi-sao"
+  },
+  {
+   "term": "REPLICA IDENTITY (Postgres)",
+   "aliases": [
+    "REPLICA IDENTITY"
+   ],
+   "meaning": "Cấu hình Postgres quyết định WAL ghi gì về dòng cũ",
+   "confuse": "DEFAULT: before của update là null, của delete chỉ có khóa chính (lab K27); FULL ghi cả dòng nhưng WAL lớn hơn",
+   "link": "#doc-connect--92-event-trong-the-nao"
+  },
+  {
+   "term": "replica.lag.time.max.ms",
+   "aliases": [
+    "replica.lag.time.max.ms"
+   ],
+   "meaning": "Follower không theo kịp quá thời gian này bị loại khỏi ISR (mặc định 30 s)",
+   "confuse": "Broker đứng hình thì thường bị fence trước theo broker.session.timeout.ms (9 s)",
+   "link": "#doc-replication--2-isr-ai-ang-theo-kip"
+  },
+  {
+   "term": "Replication factor (RF)",
+   "aliases": [
+    "Replication factor"
+   ],
+   "meaning": "Số bản sao của mỗi partition",
+   "confuse": "Topic nội bộ của Connect, DLQ, Schema Registry mặc định RF 3 (lab K24, K26, K33)",
+   "link": "#doc-replication--1-bai-toan-mot-may-chet-thi-sao"
+  },
+  {
+   "term": "Replication slot (Postgres)",
+   "aliases": [
+    "Replication slot"
+   ],
+   "meaning": "Vị trí đọc WAL của một consumer logic; Postgres giữ WAL tới khi slot xác nhận",
+   "confuse": "Connector dừng thì WAL tăng (lab K27: 103 MB); bảng ít thay đổi làm slot đứng yên dù connector chạy",
+   "link": "#doc-connect--94-replication-slot-giu-wal-cho-toi-khi-connector-xac-nhan"
+  },
+  {
+   "term": "request.timeout.ms",
+   "aliases": [
+    "request.timeout.ms"
+   ],
+   "meaning": "Thời gian client chờ phản hồi của một request (mặc định 30 s)",
+   "confuse": "Leader chết đột ngột: producer đứng đúng khoảng này dù leader mới đã có (lab K18)",
+   "link": "#doc-producers--7-retry-va-cac-moc-thoi-gian"
+  },
+  {
+   "term": "Retention",
+   "aliases": [
+    "Retention"
+   ],
+   "meaning": "Xóa dữ liệu cũ theo retention.ms hoặc retention.bytes, theo cả segment",
+   "confuse": "Giới hạn 1 MB giữ 1.964.301 byte vì chỉ xóa nguyên segment (lab K14)",
+   "link": "#doc-storage--5-retention-xoa-ca-segment-va-xoa-luc-nao"
+  },
+  {
+   "term": "Retry topic",
+   "aliases": [
+    "Retry topic"
+   ],
+   "meaning": "Topic chờ để thử lại record lỗi sau một khoảng trễ",
+   "confuse": "Thử lại qua topic khác làm mất thứ tự với các record cùng key",
+   "link": "#doc-event-driven-architecture--74-retry-va-dead-letter-queue"
+  },
+  {
+   "term": "Rolling restart",
+   "aliases": [
+    "Rolling restart"
+   ],
+   "meaning": "Khởi động lại từng broker một",
+   "confuse": "Phải dừng sạch: leader chuyển trong 0,07 s; kill thì producer đứng 30 s (lab K18)",
+   "link": "#doc-cluster-operations--101-tat-sach-khac-kill-the-nao"
+  },
+  {
+   "term": "Saga",
+   "aliases": [
+    "Saga"
+   ],
+   "meaning": "Chuỗi transaction cục bộ, mỗi bước có hành động bù trừ",
+   "confuse": "Hành động bù không phải rollback (tiền đã thu thì phải hoàn), và cũng có thể thất bại nên phải idempotent",
+   "link": "#doc-event-driven-architecture--73-saga"
+  },
+  {
+   "term": "SASL/SCRAM",
+   "aliases": [
+    "SASL/SCRAM"
+   ],
+   "meaning": "Xác thực bằng tên và mật khẩu đã băm, user lưu trong metadata cụm",
+   "confuse": "Sai mật khẩu: SaslAuthenticationException; đúng mật khẩu nhưng chưa có ACL: TopicAuthorizationException (lab K38)",
+   "link": "#doc-production--62-saslscram"
+  },
+  {
+   "term": "Schema ID",
+   "aliases": [
+    "Schema ID"
+   ],
+   "meaning": "Số định danh toàn cục của một schema trong registry",
+   "confuse": "Cùng schema đăng ký ở hai subject vẫn dùng chung ID (lab K33)",
+   "link": "#doc-schema-registry--3-subject-version-schema-id"
+  },
+  {
+   "term": "Schema Registry",
+   "aliases": [
+    "Schema Registry"
+   ],
+   "meaning": "Dịch vụ lưu schema có version và kiểm tương thích",
+   "confuse": "Lưu mọi thứ trong topic _schemas (1 partition, compact); registry sập thì client vẫn chạy nhờ cache",
+   "link": "#doc-schema-registry--2-registry-luu-moi-thu-trong-mot-topic-kafka"
+  },
+  {
+   "term": "Segment",
+   "aliases": [
+    "Segment"
+   ],
+   "meaning": "Một file log của partition, kèm file index",
+   "confuse": "Roll theo kích thước (1 GB) hoặc tuổi (7 ngày); retention xóa nguyên segment",
+   "link": "#doc-storage--2-nhin-vao-thu-muc-cua-mot-partition"
+  },
+  {
+   "term": "Serde",
+   "aliases": [
+    "Serde"
+   ],
+   "meaning": "Cặp serializer và deserializer trong Kafka Streams",
+   "confuse": "Cần ở mọi ranh giới ghi ra topic, kể cả topic nội bộ",
+   "link": "#doc-streams--31-serde-o-moi-ranh-gioi"
+  },
+  {
+   "term": "session.timeout.ms",
+   "aliases": [
+    "session.timeout.ms"
+   ],
+   "meaning": "Thời gian không có heartbeat thì consumer bị coi là chết (mặc định 45 s, classic)",
+   "confuse": "Static membership dựa vào nó để thành viên restart nhanh không gây rebalance (lab K12)",
+   "link": "#doc-consumers--64-static-membership"
+  },
+  {
+   "term": "Share group",
+   "aliases": [
+    "Share group"
+   ],
+   "meaning": "Nhiều consumer cùng đọc một partition, xác nhận từng record (KIP-932); preview 4.1, production 4.2",
+   "confuse": "Không giữ thứ tự; hợp hàng đợi công việc, không hợp khi cần thứ tự theo key",
+   "link": "#doc-architecture--8-kafka-so-voi-cac-lua-chon-khac"
+  },
+  {
+   "term": "Sink connector, source connector",
+   "aliases": [
+    "Sink connector, source connector"
+   ],
+   "meaning": "Connector ghi từ Kafka ra hệ ngoài, hoặc đọc từ hệ ngoài vào Kafka",
+   "confuse": "Sink là một consumer group tên connect-<connector>; source tự quản lý offset nguồn",
+   "link": "#doc-connect--2-bon-vai-worker-connector-task-converter"
+  },
+  {
+   "term": "SMT (Single Message Transform)",
+   "aliases": [
+    "SMT"
+   ],
+   "meaning": "Biến đổi từng record trong Connect (đổi tên trường, định tuyến topic...)",
+   "confuse": "Chỉ nhìn một record mỗi lần; việc cần state thuộc về Kafka Streams",
+   "link": "#doc-connect--7-converter-va-smt"
+  },
+  {
+   "term": "Snapshot (CDC)",
+   "aliases": [
+    "Snapshot"
+   ],
+   "meaning": "Debezium đọc toàn bộ bảng trước khi đọc WAL",
+   "confuse": "Event snapshot có op=r (lab K27: 100 event)",
+   "link": "#doc-connect--91-snapshot-roi-stream"
+  },
+  {
+   "term": "Soft delete, hard delete (schema)",
+   "aliases": [
+    "Soft delete, hard delete"
+   ],
+   "meaning": "Xóa mềm ẩn schema khỏi danh sách; xóa cứng xóa hẳn",
+   "confuse": "Phải xóa mềm trước; xóa cứng schema còn dữ liệu làm consumer dừng ngay (Schema 5 not found, lab K35)",
+   "link": "#doc-schema-registry--10-xoa-schema-soft-delete-va-hard-delete"
+  },
+  {
+   "term": "State store",
+   "aliases": [
+    "State store"
+   ],
+   "meaning": "Kho trạng thái cục bộ của Kafka Streams (RocksDB mặc định), có changelog",
+   "confuse": "Tên tự sinh dịch đi khi thêm một bước, làm store mới rỗng (lab K28)",
+   "link": "#doc-streams--5-state-store-va-changelog"
+  },
+  {
+   "term": "Static membership",
+   "aliases": [
+    "Static membership"
+   ],
+   "meaning": "Consumer giữ danh tính qua restart bằng group.instance.id",
+   "confuse": "Restart trong session timeout: 0 lần thu hồi so với 2 của thành viên động (lab K12)",
+   "link": "#doc-consumers--64-static-membership"
+  },
+  {
+   "term": "Stream time",
+   "aliases": [
+    "Stream time"
+   ],
+   "meaning": "Đồng hồ của Kafka Streams: timestamp lớn nhất đã thấy",
+   "confuse": "Chỉ tiến khi có record mới; ban đêm ít dữ liệu thì cửa sổ không đóng (lab K30)",
+   "link": "#doc-streams--71-stream-time-chi-tien-khi-co-record-moi"
+  },
+  {
+   "term": "Strict min ISR",
+   "aliases": [
+    "Strict min ISR"
+   ],
+   "meaning": "Quy tắc từ 3.7: high watermark không tiến khi ISR nhỏ hơn min.insync.replicas",
+   "confuse": "Dữ liệu acks=1 vẫn được nhận nhưng bị ẩn với consumer (lab K16)",
+   "link": "#doc-replication--5-acks-mininsyncreplicas-va-quy-tac-strict-min-isr"
+  },
+  {
+   "term": "Subject",
+   "aliases": [
+    "Subject"
+   ],
+   "meaning": "Nhóm các version schema trong registry, mặc định <topic>-value",
+   "confuse": "Đổi naming strategy là đổi subject: tương thích được kiểm trên subject mới",
+   "link": "#doc-schema-registry--3-subject-version-schema-id"
+  },
+  {
+   "term": "Suppress",
+   "aliases": [
+    "Suppress"
+   ],
+   "meaning": "Chỉ phát kết quả cuối cùng của mỗi cửa sổ",
+   "confuse": "Kết quả chỉ ra khi stream time vượt cuối cửa sổ cộng grace (lab K30)",
+   "link": "#doc-streams--72-suppress-chi-phat-ket-qua-cuoi"
+  },
+  {
+   "term": "Task (Connect)",
+   "aliases": [
+    "Task"
+   ],
+   "meaning": "Đơn vị làm việc thật của một connector, chạy trên worker",
+   "confuse": "tasks.max chỉ là giới hạn trên: FileStreamSource với 4 vẫn tạo 1 task (lab K24)",
+   "link": "#doc-connect--2-bon-vai-worker-connector-task-converter"
+  },
+  {
+   "term": "Task (Streams)",
+   "aliases": [
+    "Task"
+   ],
+   "meaning": "Đơn vị xử lý của Kafka Streams, ứng với một partition của topic đầu vào",
+   "confuse": "Một task cho mỗi partition của topic nguồn: topic 6 partition thì bản hoặc thread thứ 7 chỉ để dự phòng",
+   "link": "#doc-streams--3-topology-task-va-thread"
+  },
+  {
+   "term": "Throttle (replication)",
+   "aliases": [
+    "Throttle"
+   ],
+   "meaning": "Giới hạn băng thông khi chuyển replica",
+   "confuse": "Phải gỡ bằng --verify, nếu không nó còn giới hạn cả replication thường (lab K21)",
+   "link": "#doc-cluster-operations--4-chuyen-replica-giua-broker-reassignment-va-throttle"
+  },
+  {
+   "term": "Tiered storage",
+   "aliases": [
+    "Tiered storage"
+   ],
+   "meaning": "Đẩy segment cũ sang object storage, giữ phần gần ở đĩa local",
+   "confuse": "Apache Kafka không kèm plugin lưu trữ từ xa; không dùng được cho topic compact",
+   "link": "#doc-storage--9-tiered-storage-ay-segment-cu-sang-object-storage"
+  },
+  {
+   "term": "Timestamp (record)",
+   "aliases": [
+    "Timestamp"
+   ],
+   "meaning": "Thời điểm gắn với record: CreateTime của producer hoặc LogAppendTime của broker",
+   "confuse": "Timestamp tương lai giữ segment lâu hơn retention; từ 4.0 broker từ chối timestamp quá 1 giờ",
+   "link": "#doc-storage--53-timestamp-tuong-lai-chan-retention"
+  },
+  {
+   "term": "TLS",
+   "aliases": [
+    "TLS"
+   ],
+   "meaning": "Mã hóa kết nối giữa client và broker",
+   "confuse": "Làm mất zero-copy (sendfile); hostname verification bật mặc định",
+   "link": "#doc-production--61-tls"
+  },
+  {
+   "term": "Tombstone",
+   "aliases": [
+    "Tombstone"
+   ],
+   "meaning": "Record có value null, đánh dấu xóa key trong topic compact",
+   "confuse": "Bị dọn sau delete.retention.ms, chỉ trong một lượt compaction sau (lab K15)",
+   "link": "#doc-storage--7-compaction-giu-gia-tri-cuoi-cung-cua-moi-key"
+  },
+  {
+   "term": "Topic",
+   "aliases": [
+    "Topic"
+   ],
+   "meaning": "Luồng sự kiện có tên, chia thành partition",
+   "confuse": "Sự kiện cần đúng thứ tự với nhau phải cùng topic, cùng key",
+   "link": "#doc-architecture--31-topic-partition-offset"
+  },
+  {
+   "term": "Topology",
+   "aliases": [
+    "Topology"
+   ],
+   "meaning": "Đồ thị xử lý của một ứng dụng Kafka Streams",
+   "confuse": "Đổi topology có thể đổi tên topic và store nội bộ (lab K28)",
+   "link": "#doc-streams--3-topology-task-va-thread"
+  },
+  {
+   "term": "Transaction",
+   "aliases": [
+    "Transaction"
+   ],
+   "meaning": "Ghi nhiều partition và commit offset nguyên tử",
+   "confuse": "Chỉ trong Kafka; transaction treo chặn mọi consumer read_committed (lab K6)",
+   "link": "#doc-producers--9-transaction"
+  },
+  {
+   "term": "transactional.id",
+   "aliases": [
+    "transactional.id"
+   ],
+   "meaning": "Định danh ổn định của producer transactional qua các lần khởi động",
+   "confuse": "Cần ACL Write trên chính nó, ngoài Write trên topic (lab K38)",
+   "link": "#doc-producers--9-transaction"
+  },
+  {
+   "term": "UDF",
+   "aliases": [
+    "UDF"
+   ],
+   "meaning": "Hàm người dùng viết bằng Java cho ksqlDB",
+   "confuse": "Chạy bên trong task và có thể chạy lại khi xử lý lại, nên phải cho cùng kết quả với cùng đầu vào",
+   "link": "#doc-ksqldb--8-udf-va-connector"
+  },
+  {
+   "term": "Unclean leader election",
+   "aliases": [
+    "Unclean leader election"
+   ],
+   "meaning": "Bầu replica ngoài ISR làm leader khi không còn lựa chọn sạch",
+   "confuse": "Mất dữ liệu đã ACK và offset bị dùng lại (lab K19: 50 record); bật cấu hình không bầu ngay, KRaft quét mỗi 5 phút",
+   "link": "#doc-replication--7-unclean-leader-election-oi-du-lieu-lay-kha-nang-phuc-vu"
+  },
+  {
+   "term": "Under-replicated partition (URP)",
+   "aliases": [
+    "Under-replicated partition"
+   ],
+   "meaning": "Partition có ISR nhỏ hơn RF",
+   "confuse": "Metric cảnh báo đầu tiên khi broker chậm hoặc chết",
+   "link": "#doc-replication--10-theo-doi-replication"
+  },
+  {
+   "term": "WAL (Write-Ahead Log)",
+   "aliases": [
+    "WAL"
+   ],
+   "meaning": "Log ghi trước của database, nguồn của CDC",
+   "confuse": "Postgres giữ WAL cho slot chưa xác nhận, có thể đầy đĩa (lab K27)",
+   "link": "#doc-connect--94-replication-slot-giu-wal-cho-toi-khi-connector-xac-nhan"
+  },
+  {
+   "term": "Window (tumbling, hopping, session)",
+   "aliases": [
+    "Window"
+   ],
+   "meaning": "Cửa sổ thời gian để tính toán theo nhóm",
+   "confuse": "Đóng theo stream time cộng grace, không theo đồng hồ thật",
+   "link": "#doc-streams--7-thoi-gian-event-time-stream-time-grace"
+  },
+  {
+   "term": "Wire format",
+   "aliases": [
+    "Wire format"
+   ],
+   "meaning": "1 byte magic, 4 byte schema ID, rồi dữ liệu đã tuần tự hóa",
+   "confuse": "Một record Avro nhỏ chỉ 14 byte (lab K33); consumer không có registry thì không đọc được",
+   "link": "#doc-schema-registry--4-wire-format-5-byte-au-moi-record"
+  },
+  {
+   "term": "Worker",
+   "aliases": [
+    "Worker"
+   ],
+   "meaning": "Tiến trình JVM của Kafka Connect, chạy connector và task",
+   "confuse": "Worker Connect 4.x cần Java 17",
+   "link": "#doc-connect--2-bon-vai-worker-connector-task-converter"
+  },
+  {
+   "term": "Zero-copy (sendfile)",
+   "aliases": [
+    "Zero-copy"
+   ],
+   "meaning": "Byte đi thẳng từ page cache ra socket, không qua JVM",
+   "confuse": "Mất tác dụng khi bật TLS",
+   "link": "#doc-storage--10-vi-sao-thiet-ke-nhu-vay"
+  },
+  {
+   "term": "ZooKeeper",
+   "aliases": [
+    "ZooKeeper"
+   ],
+   "meaning": "Hệ lưu metadata của Kafka trước KRaft",
+   "confuse": "Bị gỡ ở 4.0; cụm cũ phải migrate trên 3.9",
+   "link": "#doc-architecture--34-kraft-thay-zookeeper"
+  }
+ ]
+}

@@ -179,5 +179,10 @@ class SpringBootCourseTests(CourseChecks, unittest.TestCase):
     chapters = 8
 
 
+class KafkaCourseTests(CourseChecks, unittest.TestCase):
+    topic = "kafka"
+    chapters = 8
+
+
 if __name__ == "__main__":
     unittest.main()

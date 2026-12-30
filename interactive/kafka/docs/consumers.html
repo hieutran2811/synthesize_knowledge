@@ -1,0 +1,376 @@
+<h1 id="kafka-consumers-consumer-groups-deep-dive">Kafka Consumers &amp; Consumer Groups – Deep Dive</h1>
+<p><strong>Thuật ngữ:</strong> <a href="#doc-glossary">glossary</a> · <strong>Đọc trước:</strong> <a href="#doc-architecture">Architecture</a>, <a href="#doc-producers">Producer</a> (mục 9 về transaction) · <strong>Học tiếp:</strong> <a href="#doc-storage">Storage</a>, <a href="#doc-streams">Kafka Streams</a></p>
+<p><strong>Bài này dành cho ai:</strong> người viết code đọc từ Kafka, và người chịu trách nhiệm khi consumer "đọc trùng", "mất tin" hoặc "rebalance liên tục".</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Viết một poll loop đúng: biết offset nằm ở đâu, commit lúc nào thì mất, lúc nào thì lặp, và lặp tối đa bao nhiêu.</li>
+<li>Giải thích rebalance dưới giao thức classic (eager, cooperative) và giao thức consumer mới (KIP-848), kèm cái giá đo được của từng loại.</li>
+<li>Chọn <code>max.poll.records</code>, <code>max.poll.interval.ms</code>, static membership và giao thức nhóm cho một tải thật.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://kafka.apache.org/44/configuration/consumer-configs/" target="_blank" rel="noopener">consumer configs 4.4</a>, <a href="https://kafka.apache.org/44/operations/consumer-rebalance-protocol/" target="_blank" rel="noopener">consumer rebalance protocol</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/clients/src/main/java/org/apache/kafka/clients/consumer/ConsumerConfig.java" target="_blank" rel="noopener"><code>ConsumerConfig.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/group-coordinator/src/main/java/org/apache/kafka/coordinator/group/GroupCoordinatorConfig.java" target="_blank" rel="noopener"><code>GroupCoordinatorConfig.java</code> @4.4.0</a>, lab K6–K12 (<code>artifacts/runs/t03-lab-2026-12-29-r5</code>).</p>
+<p><span id="what-kafka-consumer-la-gi"></span></p>
+<h2 id="1-consumer-lam-gi">1. Consumer làm gì</h2>
+<p>Consumer <strong>kéo</strong> (pull) record từ broker: nó hỏi "cho tôi các record của partition P từ offset X", broker trả về một khối byte. Broker không đẩy và không theo dõi consumer đã xử lý tới đâu; chính consumer phải báo vị trí bằng cách <strong>commit offset</strong>.</p>
+<p>Hai con số cần tách bạch:</p>
+<ul>
+<li><strong>Position:</strong> offset của record tiếp theo mà consumer sẽ nhận trong lần <code>poll()</code> tới. Nằm trong RAM của consumer, tiến lên ngay khi <code>poll()</code> trả record.</li>
+<li><strong>Committed offset:</strong> offset đã được lưu vào <code>__consumer_offsets</code>. Đây là chỗ một consumer khác (hoặc chính nó sau khi khởi động lại) sẽ bắt đầu.</li>
+</ul>
+<p>Mọi chuyện mất hay lặp tin đều nằm ở khoảng cách giữa hai con số này.</p>
+<p><span id="components-consumer-group-nhom-consumer"></span></p>
+<h2 id="2-consumer-group">2. Consumer group</h2>
+<p>Các consumer cùng <code>group.id</code> chia nhau partition: mỗi partition chỉ thuộc một consumer trong nhóm tại một thời điểm. Hai nhóm khác nhau đọc cùng topic hoàn toàn độc lập.</p>
+<pre class="highlight"><code class="language-text">topic orders (6 partition)
+  group "billing":  consumer A ← p0 p1 p2     consumer B ← p3 p4 p5
+  group "email":    consumer X ← p0..p5       (một consumer cũng đủ)</code></pre>
+<p>Mỗi nhóm có một <strong>group coordinator</strong> (một broker, chọn theo hash của <code>group.id</code> trên các partition của <code>__consumer_offsets</code>). Coordinator giữ danh sách thành viên, điều phối việc chia partition, và nhận commit.</p>
+<p>Số consumer có ích tối đa bằng số partition. Lab K10: 5 consumer trên topic 3 partition → <code>[1, 1, 1, 0, 0]</code>, hai consumer không có việc.</p>
+<p><span id="how-poll-loop"></span></p>
+<h2 id="3-poll-loop">3. Poll loop</h2>
+<pre class="highlight"><code class="language-java">consumer.subscribe(List.of("orders"));
+while (running) {
+    ConsumerRecords&lt;String, String&gt; records = consumer.poll(Duration.ofMillis(500));
+    for (var r : records) {
+        handle(r);                          // ghi database, gọi API...
+    }
+    consumer.commitSync();                  // commit position hiện tại, sau khi đã xử lý xong
+}
+consumer.close();                           // rời nhóm ngay, không đợi session timeout</code></pre>
+<p><code>poll()</code> làm nhiều việc hơn tên gọi: lấy record từ bộ đệm fetch, gửi fetch request tiếp theo, và (với giao thức classic) tham gia rebalance, chạy rebalance listener, thực hiện auto-commit. Vì vậy <strong>mọi thứ trong nhóm chỉ tiến triển khi bạn gọi <code>poll()</code></strong>.</p>
+<p>Ba giới hạn thời gian:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Mặc định 4.4</th>
+<th>Bảo vệ khỏi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max.poll.records</code></td>
+<td>500</td>
+<td>Một lần <code>poll()</code> trả quá nhiều record</td>
+</tr>
+<tr>
+<td><code>max.poll.interval.ms</code></td>
+<td>300.000 (5 phút)</td>
+<td>Consumer còn sống nhưng kẹt trong xử lý: quá hạn thì tự rời nhóm</td>
+</tr>
+<tr>
+<td><code>session.timeout.ms</code> (classic)</td>
+<td>45.000</td>
+<td>Tiến trình chết hẳn: coordinator không nhận heartbeat thì loại khỏi nhóm</td>
+</tr>
+</tbody>
+</table>
+<p>Với giao thức consumer, session timeout và heartbeat interval do <strong>broker</strong> quyết định (<code>group.consumer.session.timeout.ms</code> mặc định 45 s, <code>group.consumer.heartbeat.interval.ms</code> mặc định 5 s). Đặt <code>session.timeout.ms</code>, <code>heartbeat.interval.ms</code> hoặc <code>partition.assignment.strategy</code> trên client khi <code>group.protocol=consumer</code> làm consumer <strong>không khởi tạo được</strong> (<code>ConfigException: ... cannot be set when group.protocol=CONSUMER</code>).</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p><code>KafkaConsumer</code> <strong>không</strong> an toàn khi gọi từ nhiều thread. Muốn xử lý song song, hoặc chạy nhiều consumer (mỗi thread một consumer), hoặc một thread poll rồi giao record cho pool xử lý; cách sau phải tự quản lý commit theo partition, nếu không sẽ commit cả record chưa xử lý xong.</p>
+</div>
+<p><span id="how-offset-management"></span></p>
+<h2 id="4-commit-offset-at-o-au-thi-mat-o-au-thi-lap">4. Commit offset: đặt ở đâu thì mất, ở đâu thì lặp</h2>
+<p>Lab K7: topic 1.000 record, consumer A nhận một batch 100 record rồi "chết" (ngừng poll, không đóng). Sau khi A bị loại, consumer B cùng nhóm đọc tiếp.</p>
+<table>
+<thead>
+<tr>
+<th>Cách commit của A</th>
+<th>A đã xử lý</th>
+<th>B xử lý lại</th>
+<th>Không ai xử lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Auto-commit (mặc định), chết trước lần commit kế tiếp</td>
+<td>100</td>
+<td><strong>100</strong></td>
+<td>0</td>
+</tr>
+<tr>
+<td>Commit ngay sau <code>poll()</code>, chết trước khi xử lý</td>
+<td>0</td>
+<td>0</td>
+<td><strong>100</strong></td>
+</tr>
+<tr>
+<td>Xử lý xong mới commit; chết khi đã xử lý batch 2 nhưng chưa commit</td>
+<td>200</td>
+<td><strong>100</strong> (batch 2)</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Đọc bảng:</p>
+<ul>
+<li><strong>Auto-commit</strong> (<code>enable.auto.commit=true</code>, mỗi <code>auto.commit.interval.ms</code> = 5 s): commit được thực hiện bên trong lần <code>poll()</code> sau. Consumer chết giữa hai lần commit thì mọi record đã xử lý từ lần commit trước sẽ bị xử lý lại. Không mất (vì commit chỉ xảy ra khi bạn đã quay lại <code>poll()</code>, tức đã xử lý xong batch trước), nhưng có thể lặp tới 5 giây dữ liệu.</li>
+<li><strong>Commit trước xử lý</strong> là at-most-once: chết giữa chừng là mất.</li>
+<li><strong>Xử lý rồi commit</strong> là at-least-once: lặp tối đa phần chưa commit, ở đây là một batch.</li>
+</ul>
+<p>Ứng dụng thật nên chọn at-least-once và làm phần xử lý <strong>idempotent</strong>: khóa duy nhất trong database, <code>INSERT ... ON CONFLICT DO NOTHING</code>, hoặc lưu offset đã xử lý cùng transaction với dữ liệu.</p>
+<p><code>commitSync()</code> chặn và tự retry tới khi thành công hoặc gặp lỗi không thể retry; <code>commitAsync()</code> không chặn và không retry (một commit cũ retry có thể đè lên commit mới hơn). Mẫu thường dùng: <code>commitAsync()</code> trong vòng lặp, <code>commitSync()</code> một lần trước khi <code>close()</code> và trong <code>onPartitionsRevoked</code>.</p>
+<p><span id="how-seek-replay"></span></p>
+<h2 id="5-bat-au-oc-tu-au-autooffsetreset-va-seek">5. Bắt đầu đọc từ đâu: <code>auto.offset.reset</code> và seek</h2>
+<p>Khi nhóm chưa có committed offset cho một partition (nhóm mới, hoặc offset cũ đã hết hạn sau <code>offsets.retention.minutes</code> = 7 ngày kể từ khi nhóm trống), consumer dùng <code>auto.offset.reset</code>:</p>
+<ul>
+<li><code>latest</code> (<strong>mặc định</strong>): bắt đầu từ cuối, bỏ qua mọi thứ đã có.</li>
+<li><code>earliest</code>: đọc từ đầu những gì còn trong retention.</li>
+<li><code>none</code>: báo lỗi.</li>
+</ul>
+<p>Lab K11: ghi 100 record, rồi một nhóm mới (không đặt <code>auto.offset.reset</code>) subscribe: đọc được <strong>0</strong> trong 100 record đó, rồi đọc đủ 10 record ghi sau.</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>Triển khai một consumer group mới để "xử lý luồng đơn hàng" với mặc định <code>latest</code> sẽ bỏ qua mọi đơn đã có trong topic. Nếu nhóm cần dữ liệu lịch sử, đặt <code>earliest</code> tường minh. Ngược lại, một nhóm cũ để trống quá 7 ngày cũng mất committed offset và quay về theo <code>auto.offset.reset</code>.</p>
+</div>
+<p>Đọc lại có chủ đích dùng <code>seek()</code>, <code>seekToBeginning()</code>, <code>offsetsForTimes()</code> trong code, hoặc công cụ khi nhóm đang dừng:</p>
+<pre class="highlight"><code class="language-bash">kafka-consumer-groups.sh --bootstrap-server b1:9092 --group billing --topic orders \
+  --reset-offsets --to-datetime 2026-12-29T00:00:00.000 --dry-run   # bỏ --dry-run, thêm --execute để áp dụng</code></pre>
+<p><span id="how-rebalancing-protocols"></span></p>
+<h2 id="6-rebalance">6. Rebalance</h2>
+<p>Rebalance là việc chia lại partition khi nhóm thay đổi: consumer vào, ra, chết, quá <code>max.poll.interval.ms</code>, hoặc topic có thêm partition. Câu hỏi quan trọng là: <strong>trong lúc chia lại, ai phải dừng xử lý, và dừng bao lâu?</strong></p>
+<p>Lab K9: nhóm có consumer A giữ cả 6 partition; consumer B vào nhóm. Ghi lại sự kiện của listener tính từ lúc B khởi động:</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Diễn biến</th>
+<th>A trả lại</th>
+<th>Xong sau</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Classic, eager (<code>RangeAssignor</code>)</td>
+<td>A trả cả 6 @1.905 ms; A nhận 3, B nhận 3 @1.907 ms</td>
+<td><strong>6</strong></td>
+<td>~1,9 s</td>
+</tr>
+<tr>
+<td>Classic, cooperative (<code>CooperativeStickyAssignor</code>)</td>
+<td>A trả 3 @1.856 ms; vòng 2: B nhận 3 @4.858 ms</td>
+<td>3</td>
+<td>~4,9 s, hai vòng</td>
+</tr>
+<tr>
+<td>Giao thức consumer (<code>group.protocol=consumer</code>)</td>
+<td>B vào nhóm (0 partition) @202 ms; A trả 3 @4.005 ms; B nhận 3 @5.206 ms</td>
+<td>3</td>
+<td>~5,2 s</td>
+</tr>
+</tbody>
+</table>
+<p><span id="classiceager-rebalancing-thu-hoi-toan-bo-truoc-khi-chia-lai"></span></p>
+<h3 id="61-classic-eager">6.1 Classic, eager</h3>
+<p>Mọi thành viên trả lại <strong>toàn bộ</strong> partition, cả nhóm chờ nhau ở một "rào chắn", một thành viên (leader phía client) tính phân công mới, rồi mọi người nhận lại. Trong khoảng đó <strong>không ai xử lý gì</strong>, kể cả các partition cuối cùng vẫn thuộc về chính consumer đó. Nhanh khi nhóm nhỏ, nhưng nhóm 50 consumer mà một consumer khởi động lại là cả 50 dừng.</p>
+<p><span id="classiccooperative-rebalancing-thu-hoi-tang-dan"></span></p>
+<h3 id="62-classic-cooperative">6.2 Classic, cooperative</h3>
+<p>Chỉ trả lại những partition <strong>phải chuyển đi</strong>, qua hai vòng: vòng 1 các thành viên giữ phần của mình và trả phần dư, vòng 2 phần dư được giao cho người mới. A tiếp tục xử lý 3 partition còn giữ suốt quá trình. Đổi lại tổng thời gian dài hơn (hai vòng). Mặc định của client 4.4 là <code>[RangeAssignor, CooperativeStickyAssignor]</code>: nhóm dùng assignor đầu tiên mà mọi thành viên cùng hỗ trợ, tức <code>range</code> (eager), trừ khi bạn bỏ <code>RangeAssignor</code> sau khi đã triển khai xong cho mọi thành viên.</p>
+<p><span id="kafka-consumer-group-protocol-kafka-4x"></span></p>
+<h3 id="63-giao-thuc-consumer-kip-848">6.3 Giao thức consumer (KIP-848)</h3>
+<p>Broker tự tính phân công (assignor phía server: <code>uniform</code> hoặc <code>range</code>, mặc định <code>uniform</code>) và đẩy dần thay đổi cho từng thành viên qua <strong>heartbeat</strong>. Không có rào chắn chung: một thành viên chỉ dừng partition phải trả, các thành viên khác không bị ảnh hưởng. Logic chia việc nằm ở broker nên client đơn giản hơn và không phụ thuộc thành viên chậm nhất.</p>
+<p>Thời gian trong lab dài hơn eager vì mọi thay đổi đi theo nhịp heartbeat (mặc định 5 s): A chỉ biết mình phải trả partition ở heartbeat kế tiếp. Với nhóm lớn, việc không phải dừng cả nhóm quan trọng hơn vài giây này.</p>
+<p>Bật bằng <code>group.protocol=consumer</code> trên client 4.x; broker 4.0+ đã bật sẵn. Client 4.4 vẫn <strong>mặc định <code>classic</code></strong>. Có thể chuyển một nhóm đang chạy sang giao thức mới bằng cách triển khai cuốn chiếu (rolling) client với cấu hình mới (<a href="https://kafka.apache.org/44/operations/consumer-rebalance-protocol/" target="_blank" rel="noopener">consumer rebalance protocol</a>).</p>
+<p><span id="static-group-membership"></span></p>
+<h3 id="64-static-membership">6.4 Static membership</h3>
+<p>Mặc định mỗi lần consumer khởi động lại là một thành viên mới: nó rời nhóm (rebalance) rồi vào lại (rebalance lần nữa). Đặt <code>group.instance.id</code> cố định cho mỗi instance (ví dụ tên pod của StatefulSet) thì với giao thức classic, <code>close()</code> không gửi lời rời nhóm; nếu instance quay lại trong <code>session.timeout.ms</code>, nó nhận lại đúng partition cũ mà không ai phải chia lại.</p>
+<p>Lab K12 (classic, <code>session.timeout.ms=15000</code>, B khởi động lại sau 3 giây): thành viên động khiến A trải qua <strong>2</strong> lần bị thu hồi partition; thành viên tĩnh: <strong>0</strong> lần.</p>
+<p>Cái giá: nếu instance tĩnh chết hẳn, partition của nó <strong>không ai xử lý</strong> cho tới hết session timeout. Đặt timeout đủ dài để qua một lần deploy, đủ ngắn để sự cố thật không làm lag tăng quá mức.</p>
+<p><span id="how-consumer-configuration"></span></p>
+<h2 id="7-khi-xu-ly-lau-hon-maxpollintervalms">7. Khi xử lý lâu hơn <code>max.poll.interval.ms</code></h2>
+<p>Lab K8: consumer nhận 50 record, "xử lý" 6 giây với <code>max.poll.interval.ms=3000</code>, rồi <code>commitSync()</code>:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Classic</th>
+<th>Consumer (KIP-848), nhóm 1 thành viên</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Khi quá hạn</td>
+<td>Heartbeat thread rời nhóm</td>
+<td>Background thread rời nhóm, log "will rejoin the group now"</td>
+</tr>
+<tr>
+<td><code>commitSync()</code> sau đó</td>
+<td><strong><code>CommitFailedException</code></strong>: không còn là thành viên</td>
+<td><strong>Thành công</strong> (consumer vào lại nhóm và nhận lại chính partition đó)</td>
+</tr>
+<tr>
+<td>Listener được gọi</td>
+<td><code>onPartitionsLost</code> (1 lần), không phải <code>onPartitionsRevoked</code></td>
+<td><code>onPartitionsLost</code> (1 lần)</td>
+</tr>
+<tr>
+<td><code>poll()</code> tiếp theo</td>
+<td>Nhận lại 50 record từ offset 0: <strong>xử lý lặp</strong></td>
+<td>Không có record nào: offset 50 đã commit</td>
+</tr>
+</tbody>
+</table>
+<p>Hai điều rút ra:</p>
+<ol>
+<li>Classic: công việc làm trong lúc đã bị loại sẽ bị làm lại. Nếu xử lý mỗi batch thường xuyên vượt hạn, consumer rơi vào vòng lặp: bị loại, đọc lại, xử lý quá hạn, bị loại.</li>
+<li><code>onPartitionsLost</code> khác <code>onPartitionsRevoked</code>: khi "lost", partition có thể <strong>đã thuộc về consumer khác</strong>, nên không được commit trong listener. Code chỉ commit trong <code>onPartitionsRevoked</code> sẽ không commit gì ở trường hợp này (đúng ý), còn code dọn dẹp tài nguyên cần đặt ở cả hai.</li>
+</ol>
+<p>Kết quả "commit thành công" của giao thức mới chỉ đo trong nhóm <strong>một</strong> thành viên, nơi partition chắc chắn quay về đúng consumer cũ. Với nhóm nhiều thành viên, partition có thể đã giao cho người khác; không nên dựa vào hành vi này mà nên giữ thời gian xử lý mỗi batch dưới hạn.</p>
+<p>Cách chữa gốc: giảm <code>max.poll.records</code> (ít record mỗi batch), hoặc tăng <code>max.poll.interval.ms</code> theo thời gian xử lý thật <strong>cộng biên an toàn</strong>, hoặc tách xử lý chậm ra (pause partition, xử lý ở thread khác, resume).</p>
+<pre class="highlight"><code class="language-properties">group.id=billing
+group.protocol=consumer          # client 4.x với broker 4.x; bỏ dòng này nếu còn broker 3.x
+enable.auto.commit=false         # commit thủ công sau khi xử lý
+auto.offset.reset=earliest       # nhóm mới đọc cả dữ liệu đã có
+max.poll.records=200             # để mỗi batch xử lý xong trong khoảng thời gian an toàn
+max.poll.interval.ms=300000
+isolation.level=read_committed   # chỉ khi producer dùng transaction
+client.id=billing-1</code></pre>
+<p><span id="how-exactly-once-consumption"></span></p>
+<h2 id="8-read_committed-va-exactly-once-phia-consumer">8. <code>read_committed</code> và exactly-once phía consumer</h2>
+<p><code>isolation.level</code> mặc định là <code>read_uncommitted</code>: consumer thấy cả record của transaction đã abort. Với <code>read_committed</code>, consumer chỉ đọc tới last stable offset và bỏ record bị abort (lab K6: 20 thay vì 30 record; offset nhảy từ 9 sang 22).</p>
+<p>Exactly-once đầu cuối chỉ có trong mô hình <strong>đọc–xử lý–ghi trong Kafka</strong>: producer transaction ghi kết quả và gọi <code>sendOffsetsToTransaction()</code> để commit offset của consumer trong cùng transaction (<a href="#doc-producers--how-transactions-exactly-once-semantics">Producer, mục 9</a>). Kafka Streams làm sẵn việc này với <code>processing.guarantee=exactly_once_v2</code>.</p>
+<p>Khi đích là database: lưu offset vào cùng database, trong cùng transaction với dữ liệu, và khi được giao partition thì <code>seek()</code> tới offset đã lưu. Khi đó committed offset trong Kafka chỉ còn để giám sát lag.</p>
+<p><span id="why-pull-vs-push-model"></span></p>
+<h2 id="9-vi-sao-thiet-ke-nhu-vay">9. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Quyết định</th>
+<th>Lý do</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Consumer kéo, tự giữ offset</td>
+<td>Consumer chậm không làm nghẽn broker; đọc lại dễ; broker không giữ trạng thái từng tin</td>
+<td>Ứng dụng tự chịu trách nhiệm commit đúng chỗ</td>
+</tr>
+<tr>
+<td>Một partition một consumer trong nhóm</td>
+<td>Giữ thứ tự theo partition mà không cần khóa</td>
+<td>Song song tối đa bằng số partition</td>
+</tr>
+<tr>
+<td><code>poll()</code> gánh cả việc nhóm (classic)</td>
+<td>Một thread, không cần đồng bộ</td>
+<td>Xử lý lâu làm nghẽn mọi thứ, kể cả rebalance</td>
+</tr>
+<tr>
+<td>Giao thức consumer chuyển logic về broker</td>
+<td>Không có rào chắn chung; client đơn giản; một thành viên chậm không kéo cả nhóm</td>
+<td>Thay đổi theo nhịp heartbeat; cần broker 4.0+</td>
+</tr>
+<tr>
+<td>Offset lưu trong topic compacted</td>
+<td>Bền như dữ liệu, không cần hệ thống ngoài</td>
+<td>Offset có hạn (7 ngày sau khi nhóm trống)</td>
+</tr>
+</tbody>
+</table>
+<p><span id="trade-offs"></span></p>
+<h2 id="10-bang-chan-oan">10. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rebalance liên tục, lag tăng</td>
+<td>Xử lý một batch lâu hơn <code>max.poll.interval.ms</code></td>
+<td>Log <code>consumer poll timeout has expired</code>; thời gian xử lý mỗi batch</td>
+</tr>
+<tr>
+<td><code>CommitFailedException</code></td>
+<td>Consumer đã bị loại khỏi nhóm trước khi commit (classic)</td>
+<td>Lab K8; giảm <code>max.poll.records</code></td>
+</tr>
+<tr>
+<td>Tin bị xử lý hai lần sau deploy</td>
+<td>Auto-commit hoặc commit sau xử lý, consumer bị dừng giữa chừng</td>
+<td>Lab K7; làm xử lý idempotent</td>
+</tr>
+<tr>
+<td>Tin bị mất sau sự cố</td>
+<td>Commit trước khi xử lý, hoặc xử lý bất đồng bộ rồi commit position</td>
+<td>Lab K7; tìm chỗ commit trong code</td>
+</tr>
+<tr>
+<td>Nhóm mới không đọc dữ liệu cũ</td>
+<td><code>auto.offset.reset=latest</code> mặc định</td>
+<td>Lab K11</td>
+</tr>
+<tr>
+<td>Mỗi lần deploy cả nhóm dừng vài giây</td>
+<td>Eager rebalance, thành viên động</td>
+<td>Chuyển sang cooperative hoặc <code>group.protocol=consumer</code>; static membership (lab K9, K12)</td>
+</tr>
+<tr>
+<td>Thêm consumer không tăng tốc</td>
+<td>Số consumer ≥ số partition</td>
+<td>Lab K10; <code>kafka-consumer-groups.sh --describe</code></td>
+</tr>
+<tr>
+<td>Consumer khởi tạo lỗi <code>cannot be set when group.protocol=CONSUMER</code></td>
+<td>Còn để <code>session.timeout.ms</code>, <code>heartbeat.interval.ms</code> hoặc <code>partition.assignment.strategy</code></td>
+<td>Bỏ các cấu hình đó; chỉnh phía broker nếu cần</td>
+</tr>
+<tr>
+<td>Lag theo từng partition lệch nhau</td>
+<td>Key phân bố lệch (partition nóng)</td>
+<td>Cột LAG theo partition; phân bố key</td>
+</tr>
+</tbody>
+</table>
+<pre class="highlight"><code class="language-bash">kafka-consumer-groups.sh --bootstrap-server b1:9092 --describe --group billing
+# GROUP   TOPIC   PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG  CONSUMER-ID ...</code></pre>
+<p><span id="real-world"></span></p>
+<h2 id="11-kiem-tra-hieu-bai-feynman">11. Kiểm tra hiểu bài (Feynman)</h2>
+<ol>
+<li>Giải thích cho người mới sự khác nhau giữa position và committed offset, bằng một ví dụ đánh dấu trang sách.</li>
+<li>Consumer dùng auto-commit mặc định, xử lý 1.000 record mỗi giây, bị kill đột ngột. Ước lượng tối đa bao nhiêu record bị xử lý lại.</li>
+<li>Vì sao một nhóm 30 consumer dùng eager rebalance lại dừng toàn bộ khi chỉ một consumer khởi động lại? Có những cách nào để tránh?</li>
+<li><code>onPartitionsLost</code> và <code>onPartitionsRevoked</code> khác nhau thế nào, và vì sao không được commit trong <code>onPartitionsLost</code>?</li>
+<li>Một nhóm consumer mới triển khai, topic đã có 2 triệu record. Nhóm đọc được bao nhiêu record cũ với cấu hình mặc định?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> nhóm dùng giao thức consumer có 3 thành viên trên topic 6 partition; một thành viên bị kill (không <code>close()</code>). Bao lâu sau partition của nó có người xử lý, với cấu hình broker mặc định?</li>
+<li><strong>Phát biểu sai:</strong> "Tăng <code>session.timeout.ms</code> lên 10 phút sẽ hết bị rebalance khi xử lý chậm." Sai ở đâu?</li>
+<li><strong>Đổi một dữ kiện:</strong> câu 3, nếu dùng static membership với giao thức classic và một consumer chết hẳn (không quay lại) thì sao?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1, 2 → mục 1, 4; câu 3, 8 → mục 6; câu 4, 7 → mục 3, 7; câu 5 → mục 5; câu 6 → mục 3, 6.3.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Position là trang bạn đang đọc; committed offset là tờ đánh dấu bạn kẹp vào sách. Mất sách (consumer chết) thì người cầm sách mới mở ở chỗ tờ đánh dấu, không phải chỗ bạn đang đọc dở. <em>(Cơ chế.)</em></li>
+<li>Khoảng 5 giây dữ liệu (<code>auto.commit.interval.ms</code> = 5.000), tức tới khoảng 5.000 record, cộng phần của batch đang xử lý. <em>(Suy luận; lab K7 đo trường hợp nhỏ: 100 record xử lý lại.)</em></li>
+<li>Eager bắt mọi thành viên trả hết partition và chờ nhau ở rào chắn. Tránh bằng cooperative assignor, giao thức consumer, hoặc static membership cho lần khởi động lại. <em>(Đo được: lab K9 eager trả 6/6, cooperative và consumer trả 3/6; lab K12 static: 0 lần thu hồi.)</em></li>
+<li>Revoked: partition được trả lại có trật tự, consumer vẫn là chủ cho tới lúc trả, nên commit được. Lost: consumer đã bị loại, partition có thể đã thuộc người khác; commit lúc đó có thể ghi đè offset của người mới. <em>(Đo được: lab K8 classic gọi <code>onPartitionsLost</code>, không gọi <code>onPartitionsRevoked</code>.)</em></li>
+<li>Không record nào: mặc định <code>latest</code> bắt đầu từ cuối. <em>(Đo được: lab K11, 0/100.)</em></li>
+<li>Khoảng <code>group.consumer.session.timeout.ms</code> (45 s) để broker nhận ra thành viên chết, cộng một vài nhịp heartbeat (5 s) để giao partition cho thành viên còn lại. <em>(Suy luận từ cấu hình mặc định ở <code>GroupCoordinatorConfig</code>; chưa đo.)</em></li>
+<li>Xử lý chậm bị phát hiện bởi <code>max.poll.interval.ms</code>, không phải session timeout (heartbeat chạy ở thread nền nên vẫn đều). Tăng session timeout chỉ làm chậm việc phát hiện consumer chết thật. Với giao thức consumer, client thậm chí không được đặt <code>session.timeout.ms</code>. <em>(Cơ chế theo source <code>ConsumerConfig</code>; log của lab K8 cho thấy consumer bị loại vì poll timeout.)</em></li>
+<li>Partition của consumer đó không ai xử lý cho tới hết session timeout, rồi mới được chia lại. Static membership đổi khả năng chịu deploy lấy thời gian phát hiện lỗi chậm hơn. <em>(Suy luận từ cơ chế; lab K12 chỉ đo trường hợp quay lại kịp.)</em></li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 2 hoặc 4, hãy chạy lại K7 và K8 rồi tự giải thích từng dòng kết quả.</p>
+<h2 id="12-thu-tren-may">12. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/kafka/labs/run_lab.py --run --only K7,K8,K9,K10,K11,K12 --output artifacts/runs/&lt;run-id&gt;</code></pre>
+<p>Thử sửa K9 thêm consumer thứ ba, hoặc đặt <code>group.consumer.heartbeat.interval.ms</code> thấp hơn ở broker (biến môi trường <code>KAFKA_GROUP_CONSUMER_HEARTBEAT_INTERVAL_MS</code> trong <code>run_lab.py</code>, tối thiểu 5.000 theo mặc định của <code>group.consumer.min.heartbeat.interval.ms</code>) để xem thời gian của giao thức consumer thay đổi ra sao.</p>
+<div class="admonition note">
+<p class="admonition-title">Kafka 3.x khác gì</p>
+<ul>
+<li>Giao thức consumer (KIP-848): bản thử nghiệm ở 3.7, GA ở 4.0. Client 3.x chỉ dùng classic.</li>
+<li><code>session.timeout.ms</code> mặc định 45 s từ 3.0 (trước đó 10 s).</li>
+<li>Mặc định <code>partition.assignment.strategy</code> = <code>[RangeAssignor, CooperativeStickyAssignor]</code> từ 3.0.</li>
+<li>Share group (KIP-932, nhiều consumer đọc chung một partition): preview 4.1, sẵn sàng production từ 4.2.</li>
+</ul>
+</div>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-storage">Storage</a>: offset, segment và <code>__consumer_offsets</code> nằm trên đĩa thế nào.</li>
+<li><a href="#doc-replication">Replication</a>: vì sao consumer chỉ thấy record đến high watermark.</li>
+<li><a href="#doc-streams">Kafka Streams</a>: đọc–xử lý–ghi exactly-once mà không tự viết poll loop.</li>
+</ul>

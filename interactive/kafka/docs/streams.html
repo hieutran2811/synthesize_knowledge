@@ -1,0 +1,688 @@
+<h1 id="kafka-streams-deep-dive">Kafka Streams – Deep Dive</h1>
+<p><strong>Thuật ngữ:</strong> <a href="#doc-glossary">glossary</a> · <strong>Đọc trước:</strong> <a href="#doc-consumers">Consumer</a> (group, rebalance), <a href="#doc-producers">Producer</a> (transaction), <a href="#doc-storage">Storage</a> (mục 7 về compaction) · <strong>Học tiếp:</strong> <a href="#doc-ksqldb">ksqlDB</a>, <a href="#doc-event-driven-architecture">Event-driven architecture</a></p>
+<p><strong>Bài này dành cho ai:</strong> lập trình viên JVM viết ứng dụng đọc Kafka, tính toán (lọc, đếm, join, cửa sổ thời gian) rồi ghi lại Kafka, và cần biết khi nào kết quả bị trùng, bị thiếu, hoặc trạng thái bị mất khi đổi code.</p>
+<p><strong>Học xong bạn làm được:</strong></p>
+<ol>
+<li>Đọc một topology và nói nó tạo những topic nội bộ nào, task nào, và vì sao.</li>
+<li>Dự đoán kết quả của window và join khi dữ liệu đến trễ hoặc sai thứ tự, dựa vào stream time.</li>
+<li>Chọn at-least-once hay exactly-once, đặt tên tài nguyên nội bộ, và ước lượng thời gian phục hồi trạng thái.</li>
+</ol>
+<p><strong>Nguồn:</strong> <a href="https://kafka.apache.org/44/streams/core-concepts/" target="_blank" rel="noopener">Streams core concepts 4.4</a>, <a href="https://kafka.apache.org/44/streams/architecture/" target="_blank" rel="noopener">Streams architecture 4.4</a>, <a href="https://kafka.apache.org/44/streams/developer-guide/dsl-api/" target="_blank" rel="noopener">Streams DSL 4.4</a>, <a href="https://kafka.apache.org/44/streams/developer-guide/config-streams/" target="_blank" rel="noopener">Configuring a Streams application 4.4</a>, <a href="https://kafka.apache.org/44/streams/developer-guide/streams-rebalance-protocol/" target="_blank" rel="noopener">Streams Rebalance Protocol 4.4</a>, <a href="https://kafka.apache.org/44/streams/upgrade-guide/" target="_blank" rel="noopener">Streams upgrade guide 4.4</a>, <a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-1071%3A+Streams+Rebalance+Protocol" target="_blank" rel="noopener">KIP-1071</a>, <a href="https://cwiki.apache.org/confluence/display/KAFKA/KIP-1111%3A+Enforcing+Explicit+Naming+for+Kafka+Streams+Internal+Topics" target="_blank" rel="noopener">KIP-1111</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/streams/src/main/java/org/apache/kafka/streams/StreamsConfig.java" target="_blank" rel="noopener"><code>StreamsConfig.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/streams/src/main/java/org/apache/kafka/streams/kstream/internals/KStreamWindowAggregate.java" target="_blank" rel="noopener"><code>KStreamWindowAggregate.java</code> @4.4.0</a>, <a href="https://github.com/apache/kafka/blob/4.4.0/streams/src/main/java/org/apache/kafka/streams/kstream/internals/suppress/KTableSuppressProcessorSupplier.java" target="_blank" rel="noopener"><code>KTableSuppressProcessorSupplier.java</code> @4.4.0</a>, lab K29, K31 (<code>artifacts/runs/t03-eco-2026-12-30-r1</code>), K28 (<code>-r2</code>), K30, K32 (<code>-r3</code>).</p>
+<p><span id="what-kafka-streams-la-gi"></span></p>
+<h2 id="1-bai-toan-tinh-toan-lien-tuc-tren-du-lieu-ang-chay">1. Bài toán: tính toán liên tục trên dữ liệu đang chảy</h2>
+<p>Một consumer bình thường đọc từng record rồi làm gì đó. Bài toán khó hơn khi kết quả phụ thuộc <strong>nhiều</strong> record: đếm đơn theo khu vực, tổng tiền mỗi phút, ghép đơn hàng với thông tin khách. Khi đó chương trình phải nhớ trạng thái (bộ đếm, bảng khách), và trạng thái đó phải sống sót khi chương trình chết, khi chạy thêm bản thứ hai, khi bản thứ hai nhận một nửa việc.</p>
+<p><strong>Kafka Streams</strong> là một thư viện Java giải quyết đúng chuyện đó. Nó không phải một cụm máy riêng như Flink hay Spark: bạn nhúng thư viện vào ứng dụng của mình, chạy bao nhiêu bản tùy ý. Các bản cùng <code>application.id</code> tự chia việc với nhau như một consumer group. Trạng thái được giữ cục bộ trên đĩa (RocksDB) và sao lưu liên tục vào Kafka, nên bản nào chết thì bản khác dựng lại được.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Kafka Streams</th>
+<th>Flink</th>
+<th>ksqlDB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hình thức</td>
+<td>Thư viện trong ứng dụng JVM</td>
+<td>Cụm riêng (JobManager, TaskManager)</td>
+<td>Server SQL chạy Kafka Streams bên trong</td>
+</tr>
+<tr>
+<td>Nguồn dữ liệu</td>
+<td>Kafka</td>
+<td>Kafka, file, CDC, JDBC…</td>
+<td>Kafka</td>
+</tr>
+<tr>
+<td>Trạng thái sao lưu ở</td>
+<td>Topic changelog trong Kafka</td>
+<td>Checkpoint ra object storage</td>
+<td>Topic changelog</td>
+</tr>
+<tr>
+<td>Triển khai</td>
+<td>Như mọi microservice</td>
+<td>Vận hành cụm Flink</td>
+<td>Vận hành cụm ksqlDB</td>
+</tr>
+</tbody>
+</table>
+<p><span id="components-core-abstractions"></span></p>
+<h2 id="2-kstream-ktable-globalktable">2. KStream, KTable, GlobalKTable</h2>
+<p>Cùng một topic có thể được đọc theo hai cách:</p>
+<ul>
+<li><strong>KStream</strong>: mỗi record là một sự kiện độc lập. "Khách k1 mua 100k", rồi "khách k1 mua 50k": hai sự kiện, tổng là 150k.</li>
+<li><strong>KTable</strong>: mỗi record là trạng thái mới nhất của một key. "Số dư k1 = 100k", rồi "số dư k1 = 50k": số dư hiện tại là 50k, bản trước bị thay. Record value <code>null</code> (tombstone) nghĩa là key bị xóa.</li>
+</ul>
+<p>Đó là <strong>tính hai mặt stream–table</strong>: một bảng là kết quả của việc áp lần lượt các thay đổi; một luồng thay đổi là lịch sử của một bảng. Đếm một KStream theo key cho ra một KTable; <code>toStream()</code> biến KTable thành luồng các lần cập nhật.</p>
+<ul>
+<li><strong>GlobalKTable</strong>: một KTable mà <strong>mọi</strong> bản ứng dụng đều có đủ toàn bộ dữ liệu (không chia partition). Join với nó không cần cùng key, nhưng mỗi bản phải chứa cả bảng và phải đọc lại cả bảng khi khởi động. Chỉ dùng cho bảng nhỏ (danh mục sản phẩm, tỷ giá).</li>
+</ul>
+<p><span id="how-topology-builder-dsl"></span></p>
+<h2 id="3-topology-task-va-thread">3. Topology, task và thread</h2>
+<p>Code DSL dựng một <strong>topology</strong>: đồ thị các bước xử lý từ topic nguồn tới topic đích.</p>
+<pre class="highlight"><code class="language-java">StreamsBuilder b = new StreamsBuilder();
+b.stream("orders", Consumed.with(Serdes.String(), Serdes.String()))       // key = mã khách, value = "r2:..."
+ .selectKey((k, v) -&gt; v.split(":")[0])                                  // đổi key sang khu vực
+ .groupByKey(Grouped.with("by-region", Serdes.String(), Serdes.String()))
+ .count(Named.as("count-by-region"),
+        Materialized.&lt;String, Long, KeyValueStore&lt;Bytes, byte[]&gt;&gt;as("counts-by-region"))
+ .toStream()
+ .to("orders-per-region", Produced.with(Serdes.String(), Serdes.Long()));
+
+Properties p = new Properties();
+p.put(StreamsConfig.APPLICATION_ID_CONFIG, "order-stats");    // tên group + tiền tố topic nội bộ
+p.put(StreamsConfig.BOOTSTRAP_SERVERS_CONFIG, "kafka:9092");
+KafkaStreams app = new KafkaStreams(b.build(p), p);
+app.start();</code></pre>
+<p>Topology được cắt thành các <strong>sub-topology</strong> tại mỗi topic trung gian. Mỗi sub-topology nhân lên thành các <strong>task</strong>: một task cho mỗi partition của topic nguồn. Task là đơn vị chia việc: mỗi task gắn với đúng một partition (của mỗi topic nguồn trong sub-topology đó) và có state store riêng. Các task được chia cho các <strong>stream thread</strong> (<code>num.stream.threads</code>, mặc định 1) của mọi bản ứng dụng.</p>
+<p>Hệ quả: topic nguồn có 6 partition thì có tối đa 6 task cho sub-topology đó; chạy bản thứ 7 hay thread thứ 7 không làm nhanh hơn, chỉ để dự phòng.</p>
+<p><code>Topology.describe()</code> in ra cấu trúc này. Đọc nó trước khi triển khai là cách rẻ nhất để biết ứng dụng tạo topic nội bộ nào.</p>
+<p><span id="serdes-schema"></span></p>
+<h3 id="31-serde-o-moi-ranh-gioi">3.1 Serde ở mỗi ranh giới</h3>
+<p><strong>Serde</strong> (serializer + deserializer) phải khớp ở mọi chỗ byte đi qua: topic nguồn, topic repartition, state store, changelog, topic đích. <code>default.key.serde</code>/<code>default.value.serde</code> chỉ là dự phòng; khai báo rõ bằng <code>Consumed.with</code>, <code>Grouped.with</code>, <code>Materialized.with</code>, <code>Produced.with</code> ở từng chỗ tránh được lỗi <code>ClassCastException</code> lúc chạy.</p>
+<p>Record không giải mã được thì <code>deserialization.exception.handler</code> quyết định. Mặc định là <code>LogAndFailExceptionHandler</code>: thread chết, ứng dụng dừng. Đổi sang <code>LogAndContinueExceptionHandler</code> là bỏ record đó (metric <code>dropped-records</code>); chỉ làm thế khi đã có nơi lưu lại record lỗi.</p>
+<h2 id="4-repartition-va-ten-tai-nguyen-noi-bo">4. Repartition và tên tài nguyên nội bộ</h2>
+<h3 id="41-oi-key-thi-phai-chia-lai-partition">4.1 Đổi key thì phải chia lại partition</h3>
+<p>Đếm theo khu vực cần mọi record của một khu vực đi tới <strong>cùng một task</strong>. Nhưng record trong topic nguồn được chia partition theo key cũ (mã khách). Sau <code>selectKey</code>, Kafka Streams không thể đếm tại chỗ; nó ghi các record (với key mới) sang một <strong>topic repartition</strong>, rồi đọc lại từ đó. Producer chia partition theo key mới, nên mọi record của <code>r2</code> rơi vào cùng partition, cùng task.</p>
+<p><code>selectKey</code> một mình không tạo repartition. Chỉ khi bước sau cần dữ liệu nhóm theo key (<code>groupByKey</code>, <code>groupBy</code>, join), Streams mới chèn topic repartition. <code>mapValues</code> không đổi key nên không bao giờ gây repartition; <code>map</code> thì có thể.</p>
+<p>Bước đếm giữ một state store, và store được sao lưu vào một <strong>topic changelog</strong>. Lab K28 với topology ở trên (tên tự sinh): hai topic <code>app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition</code> và <code>...-0000000004-changelog</code>. Topic repartition mượn tên của store vì <code>groupByKey</code> không được đặt tên.</p>
+<h3 id="42-ten-tu-sinh-dich-i-khi-them-mot-buoc">4.2 Tên tự sinh dịch đi khi thêm một bước</h3>
+<p>Nếu không đặt tên, Streams đánh số mọi node theo thứ tự tạo: <code>KSTREAM-SOURCE-0000000000</code>, <code>KSTREAM-KEY-SELECT-0000000002</code>, <code>KSTREAM-AGGREGATE-STATE-STORE-0000000003</code>… Topic nội bộ lấy tên theo đó: <code>&lt;application.id&gt;-KSTREAM-AGGREGATE-STATE-STORE-0000000003-changelog</code>.</p>
+<p>Thêm một <code>filter</code> ở đầu topology làm mọi số phía sau tăng một. Tên store, tên changelog, tên repartition đều đổi. Lab K28 chạy 1000 record, rồi thêm một <code>filter</code> và chạy tiếp 1000 record nữa:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Tên tự sinh</th>
+<th>Tên đặt rõ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Topic nội bộ sau lần chạy 2</td>
+<td>4: cặp <code>...-0000000004-*</code> cũ thành mồ côi, thêm cặp <code>...-0000000005-*</code> mới</td>
+<td>2: vẫn <code>app28n-by-region-repartition</code> và <code>app28n-counts-by-region-changelog</code></td>
+</tr>
+<tr>
+<td>Tổng bộ đếm ở topic đích sau 2000 record</td>
+<td>1000 (mỗi khu vực 250)</td>
+<td>2000 (mỗi khu vực 500)</td>
+</tr>
+</tbody>
+</table>
+<p>Với tên tự sinh, <code>filter</code> mới làm store đổi từ <code>...-0000000004</code> thành <code>...-0000000005</code>. Streams coi đó là một store mới, rỗng; offset của topic nguồn thì vẫn còn (cùng <code>application.id</code>), nên 1000 record đầu không được đọc lại. Bộ đếm chỉ còn phần đếm sau khi đổi code, <strong>không có lỗi hay cảnh báo nào</strong> lúc chạy. Với tên đặt rõ, cùng thay đổi đó không chạm tới store.</p>
+<p>Cách chặn từ gốc: đặt <code>ensure.explicit.internal.resource.naming=true</code> (Kafka 4.1+, KIP-1111). Lab K28 cho thấy một cái bẫy ở chính cờ này:</p>
+<table>
+<thead>
+<tr>
+<th>Cách đặt cờ</th>
+<th>Topology tên tự sinh</th>
+<th>Topology tên rõ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chỉ trong <code>Properties</code> truyền cho <code>KafkaStreams</code></td>
+<td>Vẫn chạy (RUNNING sau 1,2 s), cờ không có tác dụng</td>
+<td>Chạy</td>
+</tr>
+<tr>
+<td>Qua <code>new StreamsBuilder(new TopologyConfig(new StreamsConfig(props)))</code></td>
+<td><code>build()</code> ném <code>TopologyException: Invalid topology: Following changelog topic(s) has not been named: ...</code></td>
+<td>Chạy</td>
+</tr>
+</tbody>
+</table>
+<p>Lý do (đọc mã nguồn 4.4): kiểm tra nằm trong <code>InternalStreamsBuilder.buildAndOptimizeTopology()</code> và đọc cờ từ <code>TopologyConfig</code> của builder. <code>new StreamsBuilder()</code> không tham số dùng cấu hình mặc định, nên cờ đặt ở chỗ khác không bao giờ tới được đó.</p>
+<pre class="highlight"><code class="language-java">StreamsBuilder b = new StreamsBuilder(new TopologyConfig(new StreamsConfig(props)));   // cờ mới có tác dụng</code></pre>
+<p>Đặt tên cho: <code>Grouped.with("tên", …)</code> (topic repartition), <code>Materialized.as("tên")</code> (store và changelog), <code>Repartitioned.as</code>, <code>StreamJoined.withStoreName</code>, <code>Suppressed.withName</code>.</p>
+<p><span id="how-state-stores"></span></p>
+<h2 id="5-state-store-va-changelog">5. State store và changelog</h2>
+<p>Mỗi task có state store riêng, mặc định RocksDB nằm dưới <code>state.dir</code> (mặc định <code>/tmp/kafka-streams</code>, nên đổi sang ổ bền). Mỗi lần store thay đổi, thay đổi đó cũng được ghi vào topic changelog (compact). Changelog là bản sao lưu: task chuyển sang máy khác thì máy mới đọc changelog để dựng lại store.</p>
+<p>Đọc lại bao nhiêu phụ thuộc vào việc máy đó đã có store cũ chưa. Khi đóng sạch, Streams ghi một file <strong>checkpoint</strong> ghi offset changelog đã có trong store; lần sau chỉ cần đọc phần sau offset đó. Lab K31 (200 000 key):</p>
+<table>
+<thead>
+<tr>
+<th>Lần khởi động</th>
+<th>Record đọc lại từ changelog</th>
+<th>Thời gian khôi phục</th>
+<th>Tới RUNNING</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lần đầu (dựng store, xử lý 200 000 record)</td>
+<td>0</td>
+<td></td>
+<td>1,0 s</td>
+</tr>
+<tr>
+<td>Giữ nguyên thư mục state (checkpoint còn)</td>
+<td>0</td>
+<td>khoảng 0,2 s</td>
+<td>42,3 s</td>
+</tr>
+<tr>
+<td>Xóa thư mục state (<code>cleanUp()</code>)</td>
+<td>200 000</td>
+<td>khoảng 0,3 s</td>
+<td>44,2 s</td>
+</tr>
+</tbody>
+</table>
+<p>Hai điều từ bảng. Checkpoint còn thì không phải đọc lại gì. Và với 200 000 key, khôi phục chỉ mất khoảng 0,3 s; gần hết 42–44 s là chờ rebalance: theo mặc định Kafka Streams không rời group khi đóng (để khởi động lại nhanh không gây rebalance), nên group chờ phiên của bản cũ hết hạn (<code>session.timeout.ms</code> 45 s) rồi mới giao task. Khôi phục chỉ thành phần chính khi changelog lên hàng GB.</p>
+<p>Thời gian khôi phục tăng theo kích thước changelog. Ba cách rút ngắn:</p>
+<ul>
+<li><strong>Standby replica</strong> (<code>num.standby.replicas</code>, mặc định 0): một bản khác giữ sẵn bản sao store và đọc changelog liên tục. Task chuyển sang đó gần như không phải đọc lại.</li>
+<li><strong>Ổ bền cho <code>state.dir</code></strong>: pod Kubernetes khởi động lại với cùng volume thì giữ được checkpoint.</li>
+<li><strong>Warmup</strong> (<code>max.warmup.replicas</code> 2, <code>acceptable.recovery.lag</code> 10 000, <code>probing.rebalance.interval.ms</code> 10 phút): bộ chia việc chỉ giao task cho bản có store đủ mới, trong lúc chờ thì làm ấm bản khác.</li>
+</ul>
+<p><strong>Interactive Queries</strong>: <code>app.store(...)</code> đọc state store cục bộ. Mỗi bản chỉ có store của task nó giữ, nên trả lời truy vấn "khu vực r2 có bao nhiêu đơn" phải hỏi <code>queryMetadataForKey</code> xem bản nào giữ key đó rồi chuyển tiếp qua HTTP (<code>application.server</code>). Trong lúc rebalance hoặc khôi phục, store có thể chưa sẵn sàng.</p>
+<p><span id="how-ktable-aggregations"></span></p>
+<h2 id="6-aggregation-va-record-cache">6. Aggregation và record cache</h2>
+<p><code>count</code>, <code>reduce</code>, <code>aggregate</code> phát ra một bản cập nhật mỗi khi giá trị của key thay đổi. Nhưng giữa store và topic đích có một <strong>record cache</strong> (<code>statestore.cache.max.bytes</code>, mặc định 10 MB cho cả ứng dụng): các cập nhật liên tiếp của cùng key được gộp, chỉ bản cuối được ghi khi cache đầy hoặc khi commit (<code>commit.interval.ms</code>, mặc định 30 s).</p>
+<p>Lab K30: cùng một chuỗi 8 sự kiện vào cửa sổ 10 giây (grace 5 s), không cache cho ra 7 bản cập nhật, mỗi sự kiện được nhận một bản, gần như tức thì. Cache mặc định với commit 30 s chỉ cho ra 3: <code>a@0=4</code> và <code>a@10=2</code> cùng lúc ở giây 29,4, rồi <code>a@40=1</code> ở giây 59,5. Các giá trị trung gian (<code>a@0=1</code>, <code>a@0=2</code>, <code>a@0=3</code>, <code>a@10=1</code>) không bao giờ ra topic.</p>
+<p>Cache làm giảm số bản ghi xuống topic đích và changelog, nhưng làm kết quả xuất hiện muộn tới một chu kỳ commit. Muốn mọi cập nhật hiện ngay (ví dụ trong test), đặt cache 0. Muốn <strong>một</strong> kết quả cuối cho mỗi cửa sổ thì cache không đủ; dùng <code>suppress</code> (mục 7.2).</p>
+<p><span id="how-windowing"></span></p>
+<h2 id="7-thoi-gian-event-time-stream-time-grace">7. Thời gian: event time, stream time, grace</h2>
+<h3 id="71-stream-time-chi-tien-khi-co-record-moi">7.1 Stream time chỉ tiến khi có record mới</h3>
+<p>Mỗi record mang một timestamp (mặc định: timestamp producer gán, hoặc do <code>TimestampExtractor</code> lấy từ nội dung). Kafka Streams xếp record vào cửa sổ theo <strong>event time</strong> đó, không theo giờ hệ thống.</p>
+<p><strong>Stream time</strong> của một task là timestamp lớn nhất task đã thấy. Nó không lùi và <strong>không tự tiến theo đồng hồ</strong>: không có record mới thì stream time đứng yên, dù đồng hồ đã qua hàng giờ.</p>
+<p>Một cửa sổ <code>[start, end)</code> <strong>đóng</strong> khi stream time ≥ <code>end + grace</code>. Record đến sau khi cửa sổ của nó đóng bị bỏ (metric <code>dropped-records-total</code>).</p>
+<p>Lab K30 gửi các sự kiện cho key <code>a</code> theo thứ tự sau (số là giây event time), cửa sổ tumbling 10 giây:</p>
+<pre class="highlight"><code class="language-text">gửi:          1   2   3   12   4   16   5   (chờ 12 giây đồng hồ)   40
+stream time:  1   2   3   12  12   16  16                            40</code></pre>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>grace</code> 0</th>
+<th><code>grace</code> 5 s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sự kiện <code>4</code> (trễ, stream time 12)</td>
+<td>Cửa sổ [0,10) đã đóng ở 10 → bỏ</td>
+<td>Đóng ở 15 &gt; 12 → nhận, đếm [0,10) = 4</td>
+</tr>
+<tr>
+<td>Sự kiện <code>5</code> (trễ, stream time 16)</td>
+<td>Bỏ</td>
+<td>16 ≥ 15 → bỏ</td>
+</tr>
+<tr>
+<td><code>dropped-records-total</code></td>
+<td>2</td>
+<td>1</td>
+</tr>
+</tbody>
+</table>
+<p>Từ Kafka 3.0, <code>TimeWindows.of(size)</code> (grace mặc định 24 giờ) bị khai tử và tới 4.0 thì bị gỡ; phải chọn rõ <code>ofSizeWithNoGrace</code> hoặc <code>ofSizeAndGrace</code>. Grace dài thì nhận được nhiều sự kiện trễ hơn nhưng giữ store lâu hơn và kết quả cuối ra muộn hơn.</p>
+<p><span id="phat-ket-qua-cuoi-bang-suppress"></span></p>
+<h3 id="72-suppress-chi-phat-ket-qua-cuoi">7.2 <code>suppress</code>: chỉ phát kết quả cuối</h3>
+<p><code>suppress(Suppressed.untilWindowCloses(...))</code> giữ các bản cập nhật trong bộ nhớ và chỉ phát <strong>một</strong> kết quả cho mỗi cửa sổ, khi cửa sổ đóng. "Đóng" vẫn tính theo stream time.</p>
+<p>Lab K30 với grace 5 s và suppress: sau sự kiện <code>16</code>, cửa sổ [0,10) đóng và được phát ngay (<code>a@0=4</code>). Cửa sổ [10,20) chứa <code>12</code> và <code>16</code> lẽ ra đóng ở 25, nhưng trong 12 giây đồng hồ chờ không có record nào, stream time đứng ở 16: chỉ 1 kết quả (<code>a@0=4</code>) được phát trong lúc chờ. Chỉ khi sự kiện <code>40</code> tới, stream time nhảy lên 40, cửa sổ [10,20) mới được phát (<code>a@10=2</code>).</p>
+<div class="admonition warning">
+<p class="admonition-title">Dễ nhầm</p>
+<p>Cửa sổ cuối cùng của một luồng sẽ <strong>không bao giờ</strong> được phát nếu không còn record nào tới sau nó, dù chờ bao lâu. Với luồng thưa (ít sự kiện), <code>suppress</code> có thể giữ kết quả hàng giờ. Cách xử lý thường gặp là định kỳ gửi một record "nhịp tim" vào mọi partition để đẩy stream time.</p>
+</div>
+<p>Buffer của <code>suppress</code> nằm trong bộ nhớ (có changelog để khôi phục). <code>BufferConfig.unbounded()</code> có thể làm hết heap; <code>maxBytes(...).shutDownWhenFull()</code> dừng ứng dụng khi đầy thay vì âm thầm phát sớm; <code>emitEarlyWhenFull()</code> thì phát sớm, mất tính "kết quả cuối".</p>
+<p><span id="how-joins"></span></p>
+<h2 id="8-join">8. Join</h2>
+<table>
+<thead>
+<tr>
+<th>Join</th>
+<th>Cần cửa sổ?</th>
+<th>Cần cùng partition?</th>
+<th>Bên nào kích hoạt kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>KStream–KStream</td>
+<td>Có (<code>JoinWindows</code>)</td>
+<td>Có</td>
+<td>Cả hai</td>
+</tr>
+<tr>
+<td>KStream–KTable</td>
+<td>Không</td>
+<td>Có</td>
+<td>Chỉ bên stream</td>
+</tr>
+<tr>
+<td>KStream–GlobalKTable</td>
+<td>Không</td>
+<td>Không</td>
+<td>Chỉ bên stream</td>
+</tr>
+<tr>
+<td>KTable–KTable (kể cả theo khóa ngoại)</td>
+<td>Không</td>
+<td>Có / không (khóa ngoại tự repartition)</td>
+<td>Cả hai</td>
+</tr>
+</tbody>
+</table>
+<h3 id="81-streamtable-join-chi-nhin-bang-tai-thoi-iem-record-stream-toi">8.1 Stream–table join chỉ nhìn bảng tại thời điểm record stream tới</h3>
+<p>Join KStream–KTable là phép tra cứu: mỗi record của stream tra bảng <strong>tại thời điểm nó được xử lý</strong>. Cập nhật bảng không tự phát kết quả cho các record stream đã qua. Lab K32 gửi lần lượt cho cùng khách <code>c1</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Thứ tự</th>
+<th>Record</th>
+<th>Inner join</th>
+<th>Left join</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>đơn <code>o1</code> (chưa có khách)</td>
+<td>không có</td>
+<td><code>o1+null</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>khách <code>Alice</code></td>
+<td>không có (bên bảng không kích hoạt)</td>
+<td>không có</td>
+</tr>
+<tr>
+<td>3</td>
+<td>đơn <code>o2</code></td>
+<td><code>o2+Alice</code></td>
+<td><code>o2+Alice</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>khách cập nhật <code>Alice-2</code></td>
+<td>không có</td>
+<td>không có</td>
+</tr>
+<tr>
+<td>5</td>
+<td>đơn <code>o3</code></td>
+<td><code>o3+Alice-2</code></td>
+<td><code>o3+Alice-2</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>tombstone khách (xóa)</td>
+<td>không có</td>
+<td>không có</td>
+</tr>
+<tr>
+<td>7</td>
+<td>đơn <code>o4</code></td>
+<td>không có</td>
+<td><code>o4+null</code></td>
+</tr>
+</tbody>
+</table>
+<p>Đơn <code>o1</code> không bao giờ được ghép với <code>Alice</code>, dù <code>Alice</code> tới ngay sau đó: join không quay lại các record stream đã qua. Nếu cần "chờ khách tới rồi mới ghép", phải dùng join stream–stream có cửa sổ (cả hai bên kích hoạt) hoặc tự giữ đơn trong state store.</p>
+<p>Bảng KTable lấy giá trị theo thứ tự timestamp. Khi bản ghi bảng và bản ghi stream đến gần nhau, Streams chọn record có timestamp nhỏ hơn trước giữa các partition của một task; <code>max.task.idle.ms</code> (mặc định 0) cho phép chờ partition chưa có dữ liệu để bớt lệch thứ tự, đổi lại tăng độ trễ.</p>
+<h3 id="82-co-partitioning-streams-khong-phai-luc-nao-cung-kiem">8.2 Co-partitioning: Streams không phải lúc nào cũng kiểm</h3>
+<p>Join theo key chỉ đúng khi hai topic có <strong>cùng số partition</strong> và cùng cách chia (cùng partitioner, cùng kiểu key). Bản ghi của khách <code>c7</code> nằm ở partition <code>hash(c7) % số partition</code>; hai topic khác số partition thì cùng một key rơi vào hai số partition khác nhau, tức hai task khác nhau, và không bao giờ gặp nhau.</p>
+<p>Kafka Streams có bộ kiểm (<code>CopartitionedTopicsEnforcer</code>, ném <code>TopologyException: Topics not co-partitioned</code>), nhưng ở 4.4 nó chỉ được gọi khi topology <strong>có topic repartition</strong>: <code>RepartitionTopics.setup()</code> ghi log "Skipping the repartition topic validation since there are no repartition topics" và bỏ qua. Một join stream–table đọc thẳng hai topic nguồn thì không có topic repartition nào.</p>
+<p>Lab K32 gửi 20 khách rồi 20 đơn (mỗi khách một đơn):</p>
+<table>
+<thead>
+<tr>
+<th>Topic đơn / topic khách</th>
+<th>Ứng dụng</th>
+<th>Inner join ghép được</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2 / 2 partition</td>
+<td>RUNNING</td>
+<td>20 / 20</td>
+</tr>
+<tr>
+<td>2 / 3 partition</td>
+<td>RUNNING, không lỗi, không cảnh báo</td>
+<td><strong>6 / 20</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Với 2/3 partition, left join phát 40 bản ghi cho 20 đơn, 34 trong số đó với khách <code>null</code>. Số bản ghi gấp đôi chưa được giải thích trong lab này; điều chắc chắn là kết quả sai mà ứng dụng không báo gì.</p>
+<p>Cách phòng: kiểm số partition của mọi cặp topic join khi triển khai (hoặc trong test tích hợp), tạo topic cùng số partition, hoặc <code>repartition(Repartitioned.numberOfPartitions(n))</code> một bên (khi đó có topic repartition và bộ kiểm chạy), hoặc dùng GlobalKTable nếu bảng nhỏ. <a href="#doc-ksqldb">ksqlDB</a> thì từ chối ngay lúc tạo query (lab K37).</p>
+<p><span id="how-configuration-startup"></span></p>
+<h2 id="9-at-least-once-va-exactly-once">9. At-least-once và exactly-once</h2>
+<h3 id="91-mot-lan-commit-gom-nhung-gi">9.1 Một lần commit gồm những gì</h3>
+<p>Theo nhịp <code>commit.interval.ms</code>, mỗi task: đẩy cache xuống store, flush producer (record ra topic đích và changelog), rồi commit offset topic nguồn. Ứng dụng chết giữa hai lần commit thì lần sau đọc lại từ offset đã commit: mọi record xử lý sau lần commit cuối được xử lý lần nữa.</p>
+<ul>
+<li><strong><code>at_least_once</code></strong> (mặc định): commit mỗi 30 s. Xử lý lại tạo bản trùng ở topic đích.</li>
+<li><strong><code>exactly_once_v2</code></strong>: mọi thứ của một lần commit (record đầu ra, changelog, offset nguồn) nằm trong một transaction. Chết giữa chừng thì transaction bị hủy, consumer <code>read_committed</code> không thấy phần bị hủy. Mặc định <code>commit.interval.ms</code> thành 100 ms. (<code>exactly_once</code> và <code>exactly_once_beta</code> cũ bị gỡ ở 4.0.)</li>
+</ul>
+<p>Lab K29: 20 000 record, ứng dụng vừa chép record sang topic đích vừa đếm theo key; JVM bị dừng đột ngột (<code>Runtime.halt</code>) sau 12 000 record, rồi chạy lại tới hết:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Commit</th>
+<th>Record ở topic đích (<code>read_committed</code>)</th>
+<th>Bản trùng</th>
+<th>Tổng bộ đếm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>at_least_once</code></td>
+<td>30 000 ms (mặc định)</td>
+<td>31 820</td>
+<td>11 820</td>
+<td>20 000</td>
+</tr>
+<tr>
+<td><code>at_least_once</code></td>
+<td>2 000 ms</td>
+<td>20 394</td>
+<td>394</td>
+<td>20 000</td>
+</tr>
+<tr>
+<td><code>exactly_once_v2</code></td>
+<td>100 ms (mặc định khi bật EOS)</td>
+<td>20 000</td>
+<td>0</td>
+<td>20 000</td>
+</tr>
+</tbody>
+</table>
+<p>Đọc bảng:</p>
+<ul>
+<li>Commit 30 s: JVM dừng ở khoảng giây thứ 6, trước lần commit đầu, nên lần chạy lại xử lý lại cả 20 000 record. 11 820 record đã ra topic trước khi dừng thành bản trùng (ít hơn 12 000 vì vài trăm record cuối còn trong bộ đệm producer lúc JVM chết).</li>
+<li>Commit 2 s: chỉ phần sau lần commit cuối bị xử lý lại (lần chạy lại xử lý 8 500 record thay vì 8 000), còn 394 bản trùng. Số bản trùng xấp xỉ số record xử lý từ lần commit cuối.</li>
+<li>Bộ đếm trong state store đúng 20 000 ở cả ba dòng. Cache được đẩy xuống store và changelog trong cùng bước commit với offset, nên lần dừng rơi giữa hai commit không làm lệch bộ đếm; bản trùng nằm ở <strong>topic đầu ra</strong>, nơi record đã gửi đi không rút lại được. At-least-once không bảo đảm điều này mọi lúc: dừng đúng giữa bước flush changelog và bước commit offset vẫn có thể đếm trùng.</li>
+<li><code>exactly_once_v2</code>: lần chạy lại xử lý 8 044 record (44 record của transaction dang dở bị hủy rồi xử lý lại), topic đầu ra có đúng 20 000 record.</li>
+</ul>
+<p>Cả ba lần chạy lại đều mất khoảng 42 giây mới RUNNING: group chờ phiên của bản đã chết hết hạn (<code>session.timeout.ms</code> 45 s) rồi mới chia lại task.</p>
+<p>Exactly-once chỉ bao những gì nằm trong Kafka. Ứng dụng gọi REST, ghi database hay gửi email trong <code>foreach</code>/<code>peek</code> thì những việc đó vẫn có thể lặp lại khi xử lý lại.</p>
+<h3 id="92-cau-hinh-ang-at-ro">9.2 Cấu hình đáng đặt rõ</h3>
+<pre class="highlight"><code class="language-java">p.put(StreamsConfig.PROCESSING_GUARANTEE_CONFIG, StreamsConfig.EXACTLY_ONCE_V2);
+p.put(StreamsConfig.REPLICATION_FACTOR_CONFIG, 3);              // topic nội bộ; mặc định -1 = theo broker
+p.put(StreamsConfig.NUM_STANDBY_REPLICAS_CONFIG, 1);            // classic protocol
+p.put(StreamsConfig.STATE_DIR_CONFIG, "/var/lib/kafka-streams"); // ổ bền, mỗi bản một thư mục
+p.put(StreamsConfig.APPLICATION_SERVER_CONFIG, "host:8080");    // nếu dùng Interactive Queries
+p.put("ensure.explicit.internal.resource.naming", true);
+// cờ trên chỉ có tác dụng khi builder được dựng với cấu hình này (mục 4.2, lab K28);
+// chỉ đưa vào Properties của KafkaStreams thì không kiểm gì
+StreamsBuilder b = new StreamsBuilder(new TopologyConfig(new StreamsConfig(p)));</code></pre>
+<table>
+<thead>
+<tr>
+<th>Ranh giới lỗi</th>
+<th>Cấu hình</th>
+<th>Mặc định</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Byte không giải mã được</td>
+<td><code>deserialization.exception.handler</code></td>
+<td><code>LogAndFailExceptionHandler</code> (dừng)</td>
+</tr>
+<tr>
+<td>Code của bạn ném lỗi</td>
+<td><code>processing.exception.handler</code> (Kafka 3.9+)</td>
+<td>Dừng</td>
+</tr>
+<tr>
+<td>Ghi ra topic lỗi</td>
+<td><code>production.exception.handler</code></td>
+<td>Dừng</td>
+</tr>
+<tr>
+<td>Lỗi thoát khỏi thread</td>
+<td><code>setUncaughtExceptionHandler</code></td>
+<td><code>SHUTDOWN_CLIENT</code></td>
+</tr>
+</tbody>
+</table>
+<p>Handler "log rồi chạy tiếp" biến lỗi thành mất dữ liệu trong im lặng. Chỉ dùng khi có nơi ghi lại record lỗi và có người xem.</p>
+<p><span id="streams-rebalance-protocol-kafka-42"></span></p>
+<h2 id="10-rebalance-classic-va-streams-protocol">10. Rebalance: classic và streams protocol</h2>
+<p>Mặc định (<code>group.protocol=classic</code>), các bản ứng dụng chia task qua giao thức consumer group cũ: một bản làm leader, chạy bộ chia task (<code>HighAvailabilityTaskAssignor</code>) ngay trong ứng dụng.</p>
+<p>Kafka 4.2 đưa <strong>Streams Rebalance Protocol</strong> (KIP-1071) lên mức production-ready: broker tính việc chia task, rebalance theo từng bước nhỏ thay vì dừng cả group. Phía client vẫn mặc định <code>classic</code>; muốn dùng phải đặt <code>group.protocol=streams</code>, broker và client đều từ 4.2.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>classic</code></th>
+<th><code>streams</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ai chia task</td>
+<td>Bản leader trong ứng dụng</td>
+<td>Group coordinator trên broker</td>
+</tr>
+<tr>
+<td>Công cụ</td>
+<td><code>kafka-consumer-groups.sh</code></td>
+<td><code>kafka-streams-groups.sh</code></td>
+</tr>
+<tr>
+<td><code>num.standby.replicas</code>, <code>session.timeout.ms</code></td>
+<td>Cấu hình ở client</td>
+<td>Cấu hình ở group (<code>streams.num.standby.replicas</code>), client bỏ qua</td>
+</tr>
+<tr>
+<td>Static membership</td>
+<td>Có</td>
+<td>Từ 4.4 (cần broker và client 4.4+)</td>
+</tr>
+<tr>
+<td>Chuyển đổi</td>
+<td></td>
+<td>Offline: dừng mọi bản, đổi <code>group.protocol</code>, chạy lại</td>
+</tr>
+</tbody>
+</table>
+<p>Kafka 4.4 thêm bộ chia task tùy biến phía broker (KIP-1357) và static membership cho streams protocol. Bài này và lab K28–K32 dùng <code>classic</code>.</p>
+<p><span id="topology-test-deployment"></span></p>
+<h2 id="11-test-va-trien-khai">11. Test và triển khai</h2>
+<p><code>TopologyTestDriver</code> chạy topology không cần broker, với thời gian giả lập: đẩy record kèm timestamp, đọc đầu ra, kiểm store. Nên có test cho: record trễ và grace, tombstone, đổi key, serde lỗi, và một test so <code>Topology.describe()</code> với bản đã duyệt để phát hiện tên nội bộ bị dịch.</p>
+<p>Khi triển khai:</p>
+<ul>
+<li>mọi bản cùng ứng dụng dùng cùng <code>application.id</code>; đổi <code>application.id</code> là tạo ứng dụng mới, đọc lại từ đầu với store rỗng;</li>
+<li>mỗi bản một <code>state.dir</code> riêng; hai bản dùng chung thư mục thì một bản không khởi động được (khóa thư mục);</li>
+<li>rolling restart từng bản một, chờ bản đó RUNNING (khôi phục xong) rồi mới sang bản tiếp.</li>
+</ul>
+<p><span id="why-kafka-streams-design-choices"></span></p>
+<h2 id="12-vi-sao-thiet-ke-nhu-vay">12. Vì sao thiết kế như vậy</h2>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Lợi</th>
+<th>Giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thư viện, không phải cụm</td>
+<td>Triển khai như mọi ứng dụng; không có hạ tầng riêng</td>
+<td>Chỉ đọc/ghi Kafka; mọi bản phải là JVM</td>
+</tr>
+<tr>
+<td>State cục bộ + changelog trong Kafka</td>
+<td>Đọc state nhanh như bộ nhớ/đĩa cục bộ; không cần database ngoài</td>
+<td>Khôi phục tỉ lệ với kích thước changelog (lab K31)</td>
+</tr>
+<tr>
+<td>Repartition qua topic</td>
+<td>Chia lại dữ liệu bằng chính Kafka, chịu lỗi sẵn</td>
+<td>Thêm một lượt ghi/đọc mỗi lần đổi key (lab K28)</td>
+</tr>
+<tr>
+<td>Stream time theo dữ liệu</td>
+<td>Kết quả xác định, chạy lại cho cùng kết quả</td>
+<td>Luồng thưa giữ kết quả cuối vô thời hạn (lab K30)</td>
+</tr>
+<tr>
+<td>Record cache</td>
+<td>Ít bản ghi xuống changelog và topic đích</td>
+<td>Kết quả trễ tới một chu kỳ commit (lab K30)</td>
+</tr>
+<tr>
+<td>Exactly-once bằng transaction</td>
+<td>Không trùng với <code>read_committed</code></td>
+<td>Độ trễ commit, transaction coordinator, chỉ trong Kafka (lab K29)</td>
+</tr>
+</tbody>
+</table>
+<p><span id="trade-offs"></span></p>
+<h2 id="13-chon-cau-hinh">13. Chọn cấu hình</h2>
+<table>
+<thead>
+<tr>
+<th>Mục tiêu</th>
+<th>Cấu hình</th>
+<th>Cái giá</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không trùng ở topic đích</td>
+<td><code>exactly_once_v2</code>, consumer <code>read_committed</code></td>
+<td>Commit 100 ms nhiều transaction hơn; side effect ngoài Kafka vẫn lặp</td>
+</tr>
+<tr>
+<td>Ít trùng khi at-least-once</td>
+<td><code>commit.interval.ms</code> vài giây</td>
+<td>Commit nhiều hơn, cache gộp ít hơn</td>
+</tr>
+<tr>
+<td>Đổi code không mất state</td>
+<td>Đặt tên mọi tài nguyên + <code>ensure.explicit.internal.resource.naming</code>, truyền vào <code>StreamsBuilder</code> qua <code>TopologyConfig</code> (đặt riêng trong Properties thì không có tác dụng, lab K28)</td>
+<td>Phải đặt tên khắp nơi</td>
+</tr>
+<tr>
+<td>Chuyển task nhanh</td>
+<td><code>num.standby.replicas=1</code>, <code>state.dir</code> trên ổ bền</td>
+<td>Gấp đôi đĩa và lưu lượng changelog</td>
+</tr>
+<tr>
+<td>Nhận sự kiện trễ</td>
+<td><code>ofSizeAndGrace</code> với grace bằng độ trễ thực tế</td>
+<td>Store giữ lâu hơn, kết quả cuối ra muộn hơn</td>
+</tr>
+<tr>
+<td>Một kết quả mỗi cửa sổ</td>
+<td><code>suppress(untilWindowCloses(maxBytes(...).shutDownWhenFull()))</code></td>
+<td>Cần nhịp tim cho luồng thưa; tốn bộ nhớ</td>
+</tr>
+</tbody>
+</table>
+<p><span id="real-world"></span></p>
+<h2 id="14-bang-chan-oan">14. Bảng chẩn đoán</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân thường gặp</th>
+<th>Kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sau khi deploy, bộ đếm quay về gần 0</td>
+<td>Tên nội bộ tự sinh bị dịch; hoặc đổi <code>application.id</code></td>
+<td>So <code>Topology.describe()</code> hai bản; topic nội bộ mồ côi</td>
+</tr>
+<tr>
+<td>Bản ghi trùng ở topic đích sau sự cố</td>
+<td><code>at_least_once</code>, chết giữa hai commit</td>
+<td><code>processing.guarantee</code>, <code>commit.interval.ms</code></td>
+</tr>
+<tr>
+<td>Kết quả cửa sổ cuối không bao giờ ra</td>
+<td><code>suppress</code> chờ stream time, không có record mới</td>
+<td>Thời điểm record cuối; nhịp tim</td>
+</tr>
+<tr>
+<td>Sự kiện trễ bị mất</td>
+<td>Grace quá ngắn</td>
+<td>Metric <code>dropped-records-total</code></td>
+</tr>
+<tr>
+<td>Kết quả ra chậm 30 s</td>
+<td>Record cache + commit 30 s</td>
+<td><code>statestore.cache.max.bytes</code>, <code>commit.interval.ms</code></td>
+</tr>
+<tr>
+<td>Join thiếu kết quả, không lỗi gì</td>
+<td>Hai topic join khác số partition, topology không có repartition nên không bị kiểm</td>
+<td>Số partition các topic nguồn (lab K32)</td>
+</tr>
+<tr>
+<td>Khởi động lại mất hàng chục phút</td>
+<td>Đọc lại cả changelog (mất <code>state.dir</code>)</td>
+<td>Thư mục state có bền không; standby</td>
+</tr>
+<tr>
+<td>Join thiếu kết quả dù bảng có dữ liệu</td>
+<td>Record stream tới trước bản ghi bảng</td>
+<td>Timestamp hai bên; <code>max.task.idle.ms</code></td>
+</tr>
+<tr>
+<td>Thread chết vì một record hỏng</td>
+<td><code>LogAndFailExceptionHandler</code> mặc định</td>
+<td>Handler; record lỗi ở offset nào</td>
+</tr>
+</tbody>
+</table>
+<h2 id="15-kiem-tra-hieu-bai-feynman">15. Kiểm tra hiểu bài (Feynman)</h2>
+<ol>
+<li>Giải thích stream–table duality bằng ví dụ sổ ngân hàng.</li>
+<li>Topic nguồn 4 partition, chạy 3 bản ứng dụng, mỗi bản 2 thread. Có bao nhiêu task, bao nhiêu thread không có việc?</li>
+<li>Vì sao <code>selectKey</code> rồi <code>groupByKey</code> tạo một topic repartition, còn <code>mapValues</code> rồi <code>groupByKey</code> thì không?</li>
+<li>Lab K28: vì sao thêm một <code>filter</code> ở đầu topology làm bộ đếm mất phần đã đếm?</li>
+<li>Cửa sổ 1 phút, grace 0, <code>suppress(untilWindowCloses)</code>. Sự kiện cuối cùng trong ngày lúc 23:59:30. Kết quả cửa sổ 23:59 được phát lúc nào?</li>
+<li><strong>Dự đoán (chưa chạy trong lab):</strong> lab K29 <code>at_least_once</code> với <code>commit.interval.ms=30000</code>, nếu JVM bị dừng sau 70 000 record (35 giây ở 2000 record/s) thay vì 12 000, có khoảng bao nhiêu bản trùng?</li>
+<li><strong>Phát biểu sai:</strong> "Bật <code>exactly_once_v2</code> thì email gửi trong <code>foreach</code> cũng chỉ gửi một lần." Sai ở đâu?</li>
+<li><strong>Đổi một dữ kiện:</strong> lab K32, nếu bản ghi khách <code>Alice</code> có timestamp <strong>nhỏ hơn</strong> đơn <code>o1</code> nhưng được gửi <strong>sau</strong> <code>o1</code>, inner join có ra <code>o1+Alice</code> không?</li>
+</ol>
+<p><strong>Sai câu nào thì đọc lại:</strong> câu 1 → mục 2; câu 2 → mục 3; câu 3, 4 → mục 4; câu 5 → mục 7; câu 6, 7 → mục 9; câu 8 → mục 8.1.</p>
+<details class="note">
+<summary>Đáp án</summary>
+<ol>
+<li>Sổ ghi từng giao dịch là stream; số dư hiện tại là table. Cộng dồn các giao dịch ra số dư; nhìn chuỗi số dư theo thời gian thì thấy lại các thay đổi. <em>(Cơ chế.)</em></li>
+<li>4 task (một mỗi partition), 6 thread; 2 thread không có task. <em>(Cơ chế.)</em></li>
+<li>Đếm theo key cần mọi record cùng key ở cùng task. <code>selectKey</code> đổi key nên record không còn nằm đúng partition; <code>mapValues</code> giữ nguyên key, record đã ở đúng chỗ. <em>(Đo được: lab K28, topology tạo topic <code>...-repartition</code>.)</em></li>
+<li>Store, changelog và topic repartition mang tên đánh số theo thứ tự node; thêm một node làm tên đổi, Streams coi là store mới rỗng, trong khi offset topic nguồn đã commit nên 1000 record đầu không được đọc lại. <em>(Đo được: lab K28, tổng 1000 thay vì 2000.)</em></li>
+<li>Chỉ khi có một record với timestamp ≥ 00:00:00 hôm sau tới partition đó. Nếu không có record nào, kết quả không bao giờ ra. <em>(Đo được hiện tượng ở lab K30: chỉ 1 kết quả trong 12 giây chờ, cửa sổ [10,20) phải chờ tới khi sự kiện <code>40</code> tới.)</em></li>
+<li>Lần commit đầu ở khoảng giây 30, tức khoảng 60 000 record; dừng ở 70 000 thì xử lý lại khoảng 10 000. Bản trùng xấp xỉ số record xử lý từ lần commit cuối, không phải toàn bộ. <em>(Suy luận từ cơ chế commit; lab K29 chỉ đo dừng trước lần commit đầu.)</em></li>
+<li>Transaction của Kafka chỉ bao record ghi vào Kafka và offset. Email gửi trong <code>foreach</code> không nằm trong transaction; xử lý lại sau sự cố sẽ gửi lại. Muốn đúng phải ghi yêu cầu gửi email vào một topic rồi để dịch vụ gửi email khử trùng theo khóa. <em>(Cơ chế.)</em></li>
+<li>Có thể có: Streams chọn record theo timestamp khi cả hai partition có dữ liệu sẵn; bản ghi khách timestamp nhỏ hơn được xử lý trước nếu nó đã nằm trong buffer lúc chọn. Nếu <code>o1</code> được xử lý xong trước khi bản ghi khách tới thì không. Kết quả phụ thuộc thời điểm tới, <code>max.task.idle.ms</code> giúp chờ. <em>(Suy luận; lab K32 chỉ gửi theo thứ tự timestamp tăng dần.)</em></li>
+</ol>
+</details>
+<p><strong>Sau khi đối chiếu:</strong> nếu sai câu 4 hoặc 5, chạy lại K28 hoặc K30 và đọc từng dòng đầu ra trong <code>result.json</code>.</p>
+<h2 id="16-thu-tren-may">16. Thử trên máy</h2>
+<pre class="highlight"><code class="language-bash">python docs/kafka/labs/run_eco_lab.py --run --only K28,K29,K30,K31,K32 --output artifacts/runs/&lt;run-id&gt;</code></pre>
+<p>Thử đổi thời điểm dừng ở K29 (ví dụ sau 18 000 record với commit 2 s) để xem số bản trùng tỉ lệ với thời gian từ lần commit cuối, hoặc đổi grace của K30 thành 20 giây.</p>
+<div class="admonition note">
+<p class="admonition-title">Kafka 3.x khác gì</p>
+<ul>
+<li><code>exactly_once</code> (v1) và <code>exactly_once_beta</code> bị gỡ ở 4.0; chỉ còn <code>at_least_once</code> và <code>exactly_once_v2</code>. Mọi API khai tử từ 3.6 trở về trước bị gỡ ở 4.0, trừ <code>JoinWindows.of()</code> và <code>JoinWindows#grace()</code>; <code>KStream#transformValues()</code> bị gỡ, thay bằng <code>processValues()</code>.</li>
+<li><code>TimeWindows.of()</code> (grace ngầm 24 giờ) khai tử từ 3.0, gỡ ở 4.0.</li>
+<li><code>processing.exception.handler</code> có từ 3.9; <code>ensure.explicit.internal.resource.naming</code> từ 4.1; Streams Rebalance Protocol thử nghiệm ở 4.1, production-ready ở 4.2.</li>
+<li>Ứng dụng Kafka Streams 4.x cần Java 11+.</li>
+</ul>
+</div>
+<p><span id="ghi-chu-chu-e-tiep-theo"></span></p>
+<h2 id="hoc-tiep">Học tiếp</h2>
+<ul>
+<li><a href="#doc-ksqldb">ksqlDB</a>: cùng các khái niệm này, viết bằng SQL.</li>
+<li><a href="#doc-connect">Kafka Connect</a>: đưa dữ liệu vào và ra Kafka.</li>
+<li><a href="#doc-event-driven-architecture">Event-driven architecture</a>: thiết kế topic, key và sự kiện.</li>
+</ul>
