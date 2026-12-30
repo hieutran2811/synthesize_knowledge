@@ -1,292 +1,266 @@
 ---
 title: "ksqlDB & Stream Processing SQL – Deep Dive"
 topic: kafka
-level: mixed
-review_status: needs_review
-content_updated: 2026-07-22
+level: beginner-to-internals
+review_status: in_review
+content_updated: 2026-12-30
 last_verified: null
-version_scope: "unspecified"
-source_count: 4
+version_scope: "ksqlDB in Confluent Platform 8.4.1 (built on Kafka 4.4), interactive mode, JSON values; Confluent recommends Flink for new stream processing workloads"
+source_count: 6
 ---
 # ksqlDB & Stream Processing SQL – Deep Dive
 
-> Phương pháp: What – How – Why – Components – Compare – Trade-offs – Real-world – Ghi chú
->
-> 📖 Tra cứu thuật ngữ: xem [glossary.md](../glossary.md)
+**Thuật ngữ:** [glossary](../glossary.md) · **Đọc trước:** [Kafka Streams](../streams/kafka_streams.md) (mục 2, 4, 7: stream/table, repartition, stream time) · **Học tiếp:** [Event-driven architecture](../patterns/event_driven_architecture.md), [Schema Registry](schema_registry.md)
 
----
+**Bài này dành cho ai:** người đang vận hành hoặc phải quyết định có tiếp tục dùng ksqlDB, và người muốn hiểu một câu SQL trên Kafka thực sự chạy thế nào.
 
-## What – ksqlDB là gì?
+**Học xong bạn làm được:**
 
-**ksqlDB** là nền tảng **stream processing** *(xử lý luồng sự kiện)* cho phép xử lý dữ liệu Kafka bằng **SQL** thay vì viết code Java. Query persistent được biên dịch thành topology Kafka Streams và chạy trên ksqlDB cluster (xem [kafka_streams.md](../streams/kafka_streams.md)); không phải mọi câu lệnh tương tác đều tạo một job lâu dài.
+1. Nói một câu `CREATE TABLE ... AS SELECT` tạo ra những gì trên Kafka (query, topic, state store) và chúng sống sót qua restart ra sao.
+2. Phân biệt push query, pull query, persistent query, và tránh cái bẫy "query không thấy dữ liệu cũ".
+3. Quyết định giữa ksqlDB, Kafka Streams và Flink cho một bài toán mới.
 
-ksqlDB quản lý topology, state store, repartition topic và task ở phía server. Vì vậy người dùng giảm code ứng dụng, nhưng vẫn phải thiết kế key, partition, SerDe/schema, retention và lifecycle như khi dùng Kafka Streams.
+**Nguồn:** [ksqlDB overview (Confluent Platform)](https://docs.confluent.io/platform/current/ksqldb/overview.html), [How ksqlDB works](https://docs.confluent.io/platform/current/ksqldb/operate-and-deploy/how-it-works.html), [Queries](https://docs.confluent.io/platform/current/ksqldb/concepts/queries.html), [Pull query reference](https://docs.confluent.io/platform/current/ksqldb/developer-guide/ksqldb-reference/select-pull-query.html), [Time and windows](https://docs.confluent.io/platform/current/ksqldb/concepts/time-and-windows-in-ksqldb-queries.html), [Partition data to enable joins](https://docs.confluent.io/platform/current/ksqldb/developer-guide/joins/partition-data.html), lab K36, K37 (`artifacts/runs/t03-eco-2026-12-30-r2`).
 
-> 💡 **Giải thích dễ hiểu:**
-> ksqlDB giống bảng điều khiển SQL đặt trên dây chuyền Kafka. Bạn ghi công thức, server dựng dây chuyền và vận hành liên tục; công thức ngắn hơn nhưng nguyên liệu (key/schema) và sức chứa (partition/state) vẫn phải được thiết kế đúng.
+<span id="what-ksqldb-la-gi"></span>
+
+## 1. ksqlDB là gì, và đang ở đâu
+
+**ksqlDB** là một server nhận câu lệnh SQL và biến mỗi câu lệnh chạy liên tục thành một ứng dụng [Kafka Streams](../streams/kafka_streams.md) chạy bên trong server. Bạn viết:
+
+```sql
+CREATE TABLE orders_per_region AS
+  SELECT region, COUNT(*) AS cnt FROM orders GROUP BY region EMIT CHANGES;
+```
+
+và ksqlDB dựng đúng topology mà bài Kafka Streams đã viết bằng Java: đổi key sang `region`, repartition, đếm vào state store, ghi kết quả ra topic.
+
+<span id="why-tai-sao-dung-ksqldb"></span>
+
+**Vị trí hiện nay (cần biết trước khi chọn):** tài liệu Confluent Platform 8.4 ghi rõ: với workload xử lý luồng **mới**, Confluent Platform for Apache Flink là engine được khuyến nghị; ksqlDB vẫn được hỗ trợ đầy đủ cho các ứng dụng **hiện có**. Bản cộng đồng độc lập (`confluentinc/ksqldb-server`) dừng ở 0.29.0. ksqlDB vẫn đáng hiểu vì nhiều hệ thống đang chạy nó, và vì nó là cách nhanh nhất để thấy các khái niệm của Kafka Streams bằng SQL.
+
+Lợi ích khi dùng: không phải viết và triển khai ứng dụng Java; người biết SQL làm được lọc, đếm, join, cửa sổ thời gian trên Kafka. Cái giá: một cụm server phải vận hành, logic khó diễn đạt bằng SQL thì phải viết UDF Java, và mọi câu hỏi về key, partition, grace, trạng thái vẫn y như Kafka Streams.
+
+## 2. Một câu SQL thành một ứng dụng Kafka Streams
 
 ```text
-SQL ──► ksqlDB Server ──► (sinh) Kafka Streams topology ──► Kafka topics
-                                                          └─► materialized state store (RocksDB)
+CLI / REST ──câu lệnh──► ksqlDB server ──ghi──► command topic (_confluent-ksql-<service.id>_command_topic)
+                              │                    ▲ mọi server cùng service.id đọc lại từ đầu khi khởi động
+                              └── dựng topology Kafka Streams ──► topic repartition, changelog, topic đích
 ```
 
----
+- Mọi server cùng `ksql.service.id` là một cụm. Câu lệnh tạo/xóa được ghi vào **command topic**; mỗi server đọc command topic và chạy cùng các query.
+- Khởi động lại, server đọc lại command topic từ đầu và dựng lại mọi persistent query; Kafka Streams bên trong tiếp tục từ offset đã commit và khôi phục state từ changelog.
 
-## Why – Tại sao dùng ksqlDB?
+Lab K37 khởi động lại server ksqlDB: REST trả lời lại sau 4,6 s; `SHOW QUERIES` cho đúng ba query như trước, cùng ID, cùng trạng thái RUNNING. Nhưng pull query đầu tiên trả lỗi `Materialized data for key ['r1'] ... is not available yet. Please try again later.`; phải khoảng 30 s sau khi REST đã trả lời, kết quả `r1 = 250` mới quay lại. Query RUNNING không có nghĩa state đã khôi phục xong. Command topic thật tên `_confluent-ksql-lab__command_topic` (service id `lab_` nối với `_command_topic`), `cleanup.policy=delete` với `retention.ms=-1`: giữ mãi, không compact.
 
-- **Declarative**: viết `SELECT ... EMIT CHANGES` thay vì code topology → tốc độ phát triển nhanh.
-- **Không cần deploy app riêng**: chạy query trên ksqlDB cluster sẵn có.
-- **Phù hợp người biết SQL** (data analyst/engineer) làm stream processing mà không cần Java.
-- Tích hợp với Kafka Connect và Schema Registry; việc suy/kiểm tra schema vẫn phụ thuộc cấu hình SerDe và compatibility của từng subject.
+Command topic là nguồn sự thật duy nhất của cụm. Mất nó là mất mọi định nghĩa query; nó phải có RF 3 ở production (`ksql.internal.topic.replicas`). **Headless mode** (chạy từ file SQL cố định, tắt REST tạo query) dùng cho production khi muốn mọi thay đổi đi qua quy trình triển khai.
 
-> 💡 **Giải thích dễ hiểu:**
-> ksqlDB giúp viết pipeline nhanh như SQL, nhưng không biến Kafka thành cơ sở dữ liệu OLAP. Bạn vẫn phải quản lý partition, key, schema, state và lifecycle của query chạy lâu dài.
+<span id="components-streams-vs-tables"></span>
 
-Đánh đổi chính là ít linh hoạt hơn Kafka Streams thuần (logic phức tạp/đặc thù khó biểu diễn bằng SQL), đồng thời phải vận hành HA ksqlDB cluster.
+## 3. STREAM và TABLE
 
----
-
-## Components – Streams vs Tables
-
-Khái niệm nền tảng (giống Kafka Streams): **stream-table duality** *(tính hai mặt stream–table)*.
-
-| | STREAM | TABLE |
-|--|--------|-------|
-| Bản chất | Chuỗi sự kiện **append-only** *(chỉ thêm event)* | Trạng thái **mới nhất theo key** (changelog) |
-| Ví dụ | Mỗi lần click, mỗi giao dịch | Số dư tài khoản hiện tại, trạng thái đơn |
-| Insert cùng key | Thêm event mới | **Ghi đè** giá trị cũ |
-| Tương ứng | Kafka topic (log) | Topic/aggregation được diễn giải theo key; thường dùng log compaction |
+Hai cách đọc một topic, đúng như KStream và KTable:
 
 ```sql
--- STREAM: đọc topic như dòng sự kiện
--- Có thể khai cột rõ ràng; VALUE_FORMAT chỉ định cách SerDe value.
-CREATE STREAM clicks (user_id VARCHAR, url VARCHAR, ts BIGINT)
-  WITH (KAFKA_TOPIC='clicks', VALUE_FORMAT='AVRO');
+-- mỗi record là một sự kiện
+CREATE STREAM clicks (user_id VARCHAR KEY, region VARCHAR, amount INT)
+  WITH (KAFKA_TOPIC='clicks', VALUE_FORMAT='JSON');
 
--- TABLE: trạng thái mới nhất theo key (PRIMARY KEY)
-CREATE TABLE users (user_id VARCHAR PRIMARY KEY, name VARCHAR, tier VARCHAR)
-  WITH (KAFKA_TOPIC='users', VALUE_FORMAT='AVRO');
+-- mỗi record là trạng thái mới nhất của một key
+CREATE TABLE users (user_id VARCHAR PRIMARY KEY, name VARCHAR)
+  WITH (KAFKA_TOPIC='users', VALUE_FORMAT='JSON');
 ```
 
-`VALUE_FORMAT='AVRO'` yêu cầu Schema Registry được cấu hình và dùng schema để serialize/deserialize; trong nhiều câu lệnh ksqlDB có thể suy schema từ Registry, nhưng khai báo key/columns rõ ràng giúp kiểm soát contract. Avro key cần cấu hình `KEY_FORMAT`/schema phù hợp; không nên hiểu `VALUE_FORMAT` là tự động bảo đảm compatibility. Liên hệ [schema_registry.md](schema_registry.md).
+Cột `KEY`/`PRIMARY KEY` đọc từ **key** của record Kafka, các cột khác đọc từ value. Khai sai cột key (ví dụ coi một trường trong value là key) là lỗi phổ biến nhất: join và group sẽ không như mong đợi. Với `VALUE_FORMAT='AVRO'` hoặc `'PROTOBUF'`, ksqlDB tự suy cột từ [Schema Registry](schema_registry.md).
 
-Tombstone *(record có value `NULL`)* thường biểu diễn xóa key trong table/changelog. Stream vẫn có thể chứa event `NULL` hoặc tombstone, nhưng semantics downstream phải được thiết kế rõ.
+<span id="how-push-query-vs-pull-query"></span>
 
-> 💡 **Giải thích dễ hiểu:**
-> Stream là nhật ký “đã xảy ra gì”, còn table là bảng tra “hiện giờ ra sao”. Gửi cùng key lần nữa là thêm một dòng nhật ký; khi diễn giải thành table thì dòng mới cập nhật trạng thái, còn tombstone giống phiếu xóa hồ sơ.
+## 4. Ba loại query
 
----
+| Loại | Câu lệnh | Kết thúc khi | Tạo gì trên Kafka |
+|---|---|---|---|
+| **Push query** | `SELECT ... EMIT CHANGES` | Client ngắt, hoặc đủ `LIMIT` | Một ứng dụng Streams tạm thời, không topic đích |
+| **Pull query** | `SELECT ... FROM <table> WHERE key = ...` (không `EMIT CHANGES`) | Trả xong kết quả hiện có | Không gì: đọc state store sẵn có |
+| **Persistent query** | `CREATE STREAM/TABLE ... AS SELECT` | Khi bị `TERMINATE` | Query chạy mãi, topic đích, topic nội bộ |
 
-## How – Push Query vs Pull Query
+### 4.1 Query bắt đầu từ "bây giờ"
 
-| | Push Query (`EMIT CHANGES`) | Pull Query |
-|--|------------------------------|------------|
-| Hành vi | Giữ kết nối, phát các bản cập nhật khi có dữ liệu mới | Trả kết quả hữu hạn rồi **kết thúc** |
-| Trên | Stream hoặc Table | Materialized Table (thường lookup theo key) |
-| Giống | "subscribe" liên tục | Query DB kiểu request/response |
-| Dùng | Pipeline, alert real-time | API tra cứu trạng thái hiện tại |
+Push query và persistent query mặc định đọc từ **cuối** topic (`auto.offset.reset=latest`), không thấy dữ liệu đã có. Lab K36 (topic `clicks` đã có 1000 record):
+
+| Thử | Kết quả |
+|---|---|
+| `SELECT * FROM clicks EMIT CHANGES LIMIT 5;` mặc định | 0 dòng; kết nối treo tới khi client tự ngắt sau 15 s |
+| Cùng câu, với `'auto.offset.reset'='earliest'` | 5 dòng rồi kết thúc |
+| `CREATE TABLE by_region_latest AS ... GROUP BY region` mặc định, rồi pull query `region='r1'` | 0 dòng: không có gì được đếm |
+| Cùng CTAS với `earliest`, rồi pull query | `r1 = 250` (1000 record chia đều 4 khu vực) |
+
+Cả `by_region_latest` lẫn `by_region` đều RUNNING trong `SHOW QUERIES`; không có gì báo rằng bảng thứ nhất bỏ qua toàn bộ dữ liệu sẵn có. Đây là lỗi dễ gặp nhất khi mới dùng ksqlDB.
 
 ```sql
--- Push: liên tục (CLI hiển thị, hoặc app subscribe qua REST)
-SELECT user_id, url FROM clicks WHERE url LIKE '/checkout%' EMIT CHANGES;
-
--- Pull: tra cứu điểm (materialized table) — trả về & dừng
-SELECT total FROM clicks_per_user WHERE user_id = 'u123';
+SET 'auto.offset.reset' = 'earliest';   -- trong CLI, trước khi tạo query
 ```
 
-Push query *(truy vấn đẩy)* giữ kết nối và phát các bản cập nhật của stream hoặc table; `EMIT CHANGES` chỉ mô tả việc phát liên tục, không tự lưu kết quả thành topic. Muốn lưu kết quả phải dùng CSAS/CTAS. Pull query *(truy vấn kéo)* đọc giá trị hiện có trong materialized table, thường là lookup theo primary key, trả response hữu hạn rồi kết thúc. Table scan cần cấu hình/phiên bản phù hợp và không nên xem là truy vấn OLAP tùy ý.
+Qua REST thì gửi `"streamsProperties": {"ksql.streams.auto.offset.reset": "earliest"}` cùng câu lệnh.
 
-> 💡 **Giải thích dễ hiểu:**
-> Push giống đăng ký nhận thông báo mỗi khi trạng thái đổi; pull giống hỏi “giá trị hiện giờ là bao nhiêu?” rồi đóng cuộc gọi. Giá trị pull phụ thuộc state store và mức nhất quán của cluster, không mặc định là snapshot tuyến tính tuyệt đối; standby HA có thể trả dữ liệu hơi cũ nếu cho phép độ trễ.
+<span id="how-persistent-query-csas-ctas"></span>
 
----
+### 4.2 Pull query: tra cứu trạng thái hiện tại
 
-## How – Persistent Query (CSAS / CTAS)
+Pull query đọc state store của một table đã được materialize (kết quả CTAS có `GROUP BY`), lý tưởng là tra theo key. Lab K36: `SELECT * FROM by_user WHERE user_id='k1';` trả `k1 = 20`. Pull query trên stream thì quét cả topic: `SELECT * FROM clicks WHERE user_id='k1';` trả đủ 20 dòng của `k1`.
 
-Tạo stream/table **mới** từ query → chạy liên tục, ghi kết quả ra topic mới và state store (đây là persistent query *(truy vấn bền vững)*). CSAS tạo stream; CTAS tạo table/materialized view dựa trên key.
+Pull query không phải OLAP: nó trả lời nhanh khi tra theo key, quét bảng thì chậm và tốn tài nguyên. Trong lúc rebalance hoặc khôi phục, store có thể chưa sẵn sàng; `ksql.query.pull.enable.standby.reads` cho đọc từ standby, đổi lại có thể nhận giá trị cũ.
 
-```sql
--- CREATE STREAM AS SELECT (CSAS): lọc/biến đổi → topic mới
-CREATE STREAM checkout_clicks AS
-  SELECT user_id, url, ts FROM clicks WHERE url LIKE '/checkout%' EMIT CHANGES;
+`SHOW QUERIES;` liệt kê persistent query; `TERMINATE <id>;` dừng một query. Dừng query không xóa topic đích; `DROP TABLE ... DELETE TOPIC` mới xóa.
 
--- CREATE TABLE AS SELECT (CTAS): aggregation → materialized table
-CREATE TABLE clicks_per_user AS
-  SELECT user_id, COUNT(*) AS total
-  FROM clicks GROUP BY user_id EMIT CHANGES;       -- GROUP BY → ra TABLE
-```
+<span id="how-key-partitioning-repartition"></span>
 
-> 💡 **Giải thích dễ hiểu:**
-> `SELECT` thường chỉ đọc để trả kết quả cho client; `CSAS`/`CTAS` là nút “bật máy”, tạo query chạy lâu dài. `SHOW QUERIES [EXTENDED];` giúp kiểm tra trạng thái; `TERMINATE <query_id>;` dừng query (và cần quy trình riêng nếu muốn xóa topic/state).
+## 5. Key, partition, repartition
 
----
+`GROUP BY` một cột **không phải key** buộc phải chia lại partition, y như `selectKey` + `groupByKey` trong Kafka Streams. `GROUP BY` chính cột key thì không. Lab K36 tạo ba table:
 
-## How – Key, Partitioning & Repartition
+| CTAS | `GROUP BY` | Topic repartition | Topic changelog |
+|---|---|---|---|
+| `by_region_latest` | `region` (cột value) | 1 | 1 |
+| `by_region` | `region` (cột value) | 1 | 1 |
+| `by_user` | `user_id` (cột key) | 0 | 1 |
 
-Kafka phân phối record theo partition của key. Join và aggregation theo key chỉ đúng khi các nguồn được **co-partitioning** *(cùng số partition và cùng quy tắc key)*. `PARTITION BY` đổi key đầu ra; ksqlDB có thể tạo repartition topic cho stream, nhưng table không thể tùy ý repartition như stream.
+Topic nội bộ mang tên `_confluent-ksql-<service.id>query_<ID query>-...`, ví dụ `_confluent-ksql-lab_query_CTAS_BY_REGION_3-Aggregate-GroupBy-repartition` và `..._CTAS_BY_REGION_3-Aggregate-Aggregate-Materialize-changelog`.
 
-```sql
-CREATE STREAM orders_by_customer AS
-  SELECT * FROM orders
-  PARTITION BY customer_id
-  EMIT CHANGES;
-```
+`PARTITION BY` đổi key của một stream (ghi ra topic mới). Sau `PARTITION BY`, cột đó thành key; muốn giữ nó cả trong value thì dùng `AS_VALUE(...)`. Record có key `NULL` sau khi đổi key bị bỏ khỏi aggregation và join; lọc hoặc `COALESCE` trước.
 
-Sau `PARTITION BY`, khóa mới trở thành `ROWKEY`; nếu vẫn cần cột `customer_id` trong value, dùng `AS_VALUE(customer_id)`. Key `NULL` có thể bị gửi ngẫu nhiên, làm join/aggregation khó đoán; hãy lọc hoặc `COALESCE` trước khi partition. Repartition thêm network/IO và có thể thay đổi thứ tự quan sát, vì vậy nên tạo key ngay từ producer khi có thể.
+<span id="how-windowing-aggregations"></span>
 
-> 💡 **Giải thích dễ hiểu:**
-> Hãy coi partition như các quầy xử lý. Hai nguồn muốn join phải đưa cùng khách hàng vào cùng quầy; đổi key là chuyển hàng giữa quầy, có chi phí và không giữ thứ tự toàn cục.
-
----
-
-## How – Windowing & Aggregations
+## 6. Cửa sổ thời gian
 
 ```sql
--- Tumbling window (cửa sổ cố định không chồng)
 CREATE TABLE orders_per_min AS
   SELECT product_id, COUNT(*) AS cnt
   FROM orders
   WINDOW TUMBLING (SIZE 1 MINUTE, RETENTION 2 HOURS, GRACE PERIOD 30 SECONDS)
   GROUP BY product_id
-  EMIT CHANGES;
-
--- Chỉ phát kết quả cuối sau khi window đóng + hết grace
-CREATE TABLE final_orders_per_min AS
-  SELECT product_id, COUNT(*) AS cnt
-  FROM orders
-  WINDOW TUMBLING (SIZE 1 MINUTE, GRACE PERIOD 30 SECONDS)
-  GROUP BY product_id
-  EMIT FINAL;
-
--- Hopping (chồng nhau), Session (theo khoảng nghỉ)
-... WINDOW HOPPING (SIZE 5 MINUTE, ADVANCE BY 1 MINUTE, GRACE PERIOD 1 MINUTE) ...
-... WINDOW SESSION (30 SECONDS, GRACE PERIOD 1 MINUTE) ...
+  EMIT CHANGES;          -- EMIT FINAL: chỉ một kết quả khi cửa sổ đóng
 ```
 
-Window dùng `ROWTIME` *(timestamp sự kiện mà ksqlDB gán/đọc)* để quyết định event thuộc cửa sổ nào. Event đến trễ sau `GRACE PERIOD` bị bỏ khỏi cửa sổ đã đóng; retention nên lớn hơn kích thước window + grace để state còn đủ lâu. Nếu không khai báo grace, ksqlDB có giá trị mặc định theo phiên bản (thường 24 giờ), nên production hãy đặt rõ.
+`ROWTIME` (timestamp của record) quyết định record vào cửa sổ nào; cửa sổ đóng theo stream time, như [Kafka Streams mục 7](../streams/kafka_streams.md). Khác biệt quan trọng: **không khai `GRACE PERIOD` thì ksqlDB dùng 24 giờ**, nghĩa là store giữ mọi cửa sổ một ngày và `EMIT FINAL` chỉ ra kết quả sau một ngày. Luôn khai rõ.
 
-`EMIT CHANGES` phát các cập nhật trung gian, còn `EMIT FINAL` chỉ phát một lần sau khi window đóng và hết grace; chọn theo nhu cầu dashboard liên tục hay báo cáo chốt sổ. `GROUP BY` tạo bảng changelog: cùng key có thể phát nhiều phiên bản và tombstone khi key bị xóa.
+`EMIT FINAL` tương ứng `suppress(untilWindowCloses)`: cửa sổ cuối của luồng thưa có thể không bao giờ được phát nếu không có record mới đẩy stream time. `RETENTION` phải lớn hơn `SIZE + GRACE PERIOD`. Có thêm `WINDOW HOPPING (SIZE ..., ADVANCE BY ...)` và `WINDOW SESSION (khoảng nghỉ)`.
 
-> 💡 **Giải thích dễ hiểu:**
-> Một cửa sổ giống khay nhận đơn: grace là thời gian chờ đơn đến muộn, retention là thời gian giữ khay. Chốt sổ (`EMIT FINAL`) chỉ nên dùng khi chấp nhận chờ hết grace.
+<span id="how-joins"></span>
 
-> Windowing/aggregation giống Kafka Streams (xem [../streams/kafka_streams.md](../streams/kafka_streams.md)); ksqlDB phơi ra qua SQL.
+## 7. Join
 
----
+| Join | Cần | Ghi chú |
+|---|---|---|
+| Stream–table | Co-partition | Tra bảng tại thời điểm record stream tới; cập nhật bảng không phát lại kết quả cũ |
+| Stream–stream | Co-partition + `WITHIN` | Ghép hai sự kiện trong một khoảng thời gian |
+| Table–table theo key | Co-partition | Kết quả cập nhật khi một trong hai bên đổi |
+| Table–table theo khóa ngoại | Không cần co-partition | ksqlDB tự repartition |
 
-## How – Joins
+**Co-partition** nghĩa là hai topic cùng số partition và cùng cách chia key. ksqlDB tự repartition **stream** khi key không khớp, nhưng không thể tự sửa số partition của **table**. Lab K37 join stream `clicks` (3 partition) với table `users` (2 partition): HTTP 400, `Can't join `C` with `U` since the number of partitions don't match. `C` partitions = 3; `U` partitions = 2. Please repartition either one so that the number of partitions match.` ksqlDB từ chối ngay lúc tạo query, không như Kafka Streams (xem [Kafka Streams mục 8.2](../streams/kafka_streams.md)).
 
-```sql
--- Stream-Table join (enrichment: lookup trạng thái hiện tại, không cần WITHIN)
-CREATE STREAM enriched_clicks AS
-  SELECT c.user_id, c.url, u.name, u.tier
-  FROM clicks c JOIN users u ON c.user_id = u.user_id EMIT CHANGES;
+Sửa: tạo lại topic của table với cùng số partition, hoặc `CREATE STREAM ... AS SELECT * FROM clicks PARTITION BY ...` ra một topic có số partition khớp table (`WITH (PARTITIONS=2)`).
 
--- Stream-Stream join (bắt buộc có WITHIN; grace xử lý event đến trễ)
-SELECT *
-  FROM orders o JOIN payments p
-  WITHIN 1 HOUR
-  ON o.id = p.order_id
-  EMIT CHANGES;
+<span id="how-udfudaf-connectors"></span>
+
+## 8. UDF và connector
+
+- **UDF** (hàm trên từng record), **UDAF** (hàm aggregate giữ trạng thái), **UDTF** (một record thành nhiều): viết bằng Java với `@UdfDescription`/`@Udf`, đặt jar vào `ksql.extension.dir`. Hàm chạy bên trong task, có thể chạy lại khi xử lý lại: phải deterministic, thread-safe, không gọi API hay database bên ngoài theo cách có tác dụng phụ.
+- `CREATE SOURCE CONNECTOR` / `CREATE SINK CONNECTOR` tạo connector trên một cụm [Kafka Connect](../streams/connect.md) (nhúng trong server hoặc riêng). Câu lệnh chỉ là cách khai báo; vận hành connector (lỗi, DLQ, offset) vẫn như Connect.
+
+<span id="compare-ksqldb-vs-kafka-streams-vs-flink"></span>
+
+## 9. ksqlDB, Kafka Streams hay Flink
+
+| | ksqlDB | Kafka Streams | Flink (SQL hoặc API) |
+|---|---|---|---|
+| Viết bằng | SQL (+ UDF Java) | Java | SQL, Java, Python |
+| Chạy ở | Cụm ksqlDB | Trong ứng dụng của bạn | Cụm Flink |
+| Nguồn | Kafka | Kafka | Kafka, file, CDC, JDBC, object storage |
+| Trạng thái sao lưu | Changelog trong Kafka | Changelog trong Kafka | Checkpoint ra object storage |
+| Đổi query đang chạy | Thường phải tạo query mới, xử lý lại | Đổi code; tên nội bộ phải ổn định | Savepoint + đổi job, có ràng buộc tương thích state |
+| Tình trạng ở Confluent | Hỗ trợ cho ứng dụng hiện có | Thư viện Apache Kafka, phát triển tiếp | Khuyến nghị cho workload mới |
+
+Chọn cho bài toán **mới**: logic nằm trong một dịch vụ JVM và dữ liệu chỉ ở Kafka thì Kafka Streams; cần SQL cho nhiều người dùng, nhiều nguồn, hoặc state rất lớn thì Flink. ksqlDB hợp khi đã có cụm ksqlDB và đội quen nó, cho các pipeline lọc/làm giàu/đếm đơn giản.
+
+## 10. Vì sao thiết kế như vậy
+
+| Lựa chọn | Lợi | Giá |
+|---|---|---|
+| SQL biên dịch thành Kafka Streams | Dùng lại toàn bộ cơ chế state, changelog, EOS của Streams | Mang theo mọi giới hạn của Streams (co-partition, stream time) |
+| Câu lệnh lưu trong command topic | Server vô trạng thái; restart dựng lại mọi query (lab K37) | Command topic là điểm hỏng duy nhất của cụm |
+| Mặc định đọc từ `latest` | Query mới không xử lý lại cả lịch sử topic | Query "không thấy dữ liệu" gây nhầm (lab K36) |
+| Grace mặc định 24 giờ | Ít mất sự kiện trễ | Store lớn, `EMIT FINAL` trễ một ngày |
+
+<span id="trade-offs"></span>
+
+## 11. Chọn cấu hình
+
+| Mục tiêu | Cấu hình | Cái giá |
+|---|---|---|
+| Query mới xử lý cả dữ liệu cũ | `auto.offset.reset=earliest` khi tạo | Xử lý lại toàn bộ topic |
+| Thay đổi có kiểm soát ở production | Headless mode với file SQL trong git | Không tạo query tương tác được |
+| Không trùng ở topic đích | `processing.guarantee=exactly_once_v2` | Như Kafka Streams; consumer phải `read_committed` |
+| Kết quả cửa sổ đúng hạn | `GRACE PERIOD` khai rõ, `RETENTION` > size + grace | Sự kiện trễ hơn grace bị bỏ |
+| Pull query khi rebalance | `ksql.query.pull.enable.standby.reads` + standby | Giá trị có thể cũ |
+
+<span id="real-world"></span>
+
+## 12. Bảng chẩn đoán
+
+| Triệu chứng | Nguyên nhân thường gặp | Kiểm tra |
+|---|---|---|
+| Push query không trả dòng nào | Đọc từ `latest`, topic không có record mới | `auto.offset.reset` |
+| Table tạo xong nhưng pull query rỗng | CTAS tạo với `latest` | Tạo lại với `earliest` |
+| Join báo khác số partition | Table và stream khác số partition | `DESCRIBE ... EXTENDED`, số partition topic |
+| Join ra `null` dù bảng có dữ liệu | Cột key khai sai, hoặc kiểu key khác (`KEY_FORMAT`) | `PRINT '<topic>'` xem key thật |
+| `EMIT FINAL` không ra kết quả | Grace 24 giờ mặc định; hoặc không có record mới | `GRACE PERIOD`; stream time |
+| Query ở trạng thái `ERROR` | Record không giải mã được, lỗi UDF | Processing log (`ksql.logging.processing`) |
+| Server khởi động lại mà mất query | Command topic bị xóa hoặc đổi `service.id` | Topic `_confluent-ksql-<id>_command_topic` |
+
+Lệnh hữu ích: `SHOW QUERIES EXTENDED;`, `DESCRIBE <tên> EXTENDED;`, `EXPLAIN <query id>;` (in topology Kafka Streams), `PRINT '<topic>' FROM BEGINNING LIMIT 5;`.
+
+## 13. Kiểm tra hiểu bài (Feynman)
+
+1. Giải thích cho người mới câu `CREATE TABLE ... AS SELECT ... GROUP BY region` tạo ra những gì.
+2. Vì sao `GROUP BY user_id` (cột key) không tạo topic repartition còn `GROUP BY region` thì có?
+3. Lab K36: vì sao table `by_region_latest` rỗng dù topic có 1000 record?
+4. Khởi động lại server ksqlDB thì query lấy lại định nghĩa từ đâu, state từ đâu?
+5. Một cửa sổ `TUMBLING (SIZE 1 MINUTE)` với `EMIT FINAL`, không khai grace. Kết quả cửa sổ 10:00 ra lúc nào?
+6. **Dự đoán (chưa chạy trong lab):** đổi `ksql.service.id` rồi khởi động server trên cùng cụm Kafka. Còn thấy các query cũ không?
+7. **Phát biểu sai:** "Pull query là cách thay database để truy vấn tùy ý dữ liệu trên Kafka." Sai ở đâu?
+8. **Đổi một dữ kiện:** lab K37, nếu `users` là một STREAM (không phải TABLE) 2 partition và join stream–stream có `WITHIN`, ksqlDB có tự sửa được không?
+
+**Sai câu nào thì đọc lại:** câu 1, 4, 6 → mục 2; câu 2 → mục 5; câu 3 → mục 4.1; câu 5 → mục 6; câu 7 → mục 4.2; câu 8 → mục 7.
+
+??? note "Đáp án"
+    1. Một persistent query chạy mãi (một ứng dụng Kafka Streams trong server), một topic repartition (vì đổi key sang `region`), một state store đếm có topic changelog, một topic đích chứa kết quả, và một dòng trong command topic. *(Đo được: lab K36.)*
+    2. Record đã được chia partition theo `user_id`, mọi record cùng user đã ở cùng partition; `region` thì không nên phải chia lại. *(Đo được: lab K36, 0 topic repartition cho `by_user`.)*
+    3. CTAS mặc định đọc từ cuối topic; 1000 record đã có trước khi query chạy nên không được đếm. *(Đo được: lab K36.)*
+    4. Định nghĩa từ command topic (đọc lại từ đầu); state từ changelog và offset đã commit của từng query. *(Đo được: lab K37, danh sách query và kết quả pull query như trước khi restart.)*
+    5. Sau 24 giờ grace mặc định, và chỉ khi có record mới đẩy stream time qua 10:01 + 24 giờ. *(Cơ chế; tài liệu ksqlDB ghi grace mặc định 24 giờ.)*
+    6. Không: server mới đọc command topic theo `service.id` mới (rỗng), nên là một cụm khác; query cũ vẫn chạy nếu cụm cũ còn server. *(Suy luận từ cách đặt tên command topic; chưa đo.)*
+    7. Pull query đọc state store của một table đã materialize, nhanh khi tra theo key; nó không có index phụ, không tối ưu quét hay join tùy ý như database. *(Cơ chế.)*
+    8. Có: ksqlDB repartition được **stream** để khớp bên kia; giới hạn chỉ nằm ở việc không repartition được **table**. *(Suy luận từ tài liệu co-partition; lab K37 chỉ đo stream–table.)*
+
+**Sau khi đối chiếu:** nếu sai câu 3, chạy lại K36 và so `pull_by_region` với `pull_by_region_latest` trong `result.json`.
+
+## 14. Thử trên máy
+
+```bash
+python docs/kafka/labs/run_eco_lab.py --run --only K36,K37 --output artifacts/runs/<run-id>
 ```
 
-| Join | Yêu cầu | Kết quả |
-|------|---------|---------|
-| Stream-Table | Cùng key/partition; lookup không theo window | Enrichment (trạng thái tại lúc xử lý) |
-| Stream-Stream | Cùng key/partition + `WITHIN` window | Tương quan hai sự kiện trong khoảng thời gian |
-| Table-Table | Primary/foreign key phù hợp, cùng partition khi cần | Trạng thái kết hợp; không phải many-to-many |
+Thử thêm một CTAS có `WINDOW TUMBLING (SIZE 10 SECONDS, GRACE PERIOD 5 SECONDS)` và `EMIT FINAL` vào K36 để so với kết quả `suppress` ở K30.
 
-Join cần **co-partitioning** *(cùng số partition và cùng quy tắc key)*. `WITHIN` giới hạn thời gian ghép stream–stream; cấu hình grace/retention của window và khả năng đến trễ cần được cân nhắc riêng. ksqlDB có thể tự tạo repartition topic cho stream; table không thể tùy ý repartition, nên thiết kế primary key/partition từ đầu. Record có key `NULL`, sai kiểu key hoặc chưa kịp cập nhật bảng dimension có thể không match; kiểm tra `KEY_FORMAT`, partition count và thời điểm cập nhật.
+!!! note "Bản cũ khác gì"
+    - Bản cộng đồng độc lập dừng ở ksqlDB 0.29.0; Confluent Platform 8.x tiếp tục kèm ksqlDB (`cp-ksqldb-server`), dựng trên Kafka tương ứng (8.4 trên Kafka 4.4).
+    - Tài liệu Confluent Platform 8.4 khuyến nghị Flink cho workload xử lý luồng mới; ksqlDB vẫn được hỗ trợ cho ứng dụng hiện có.
 
-> 💡 **Giải thích dễ hiểu:**
-> Join chỉ gặp nhau khi hai bản ghi đi vào cùng quầy partition. Stream–table giống tra danh bạ tại thời điểm event chạy; stream–stream giống ghép hai chuyến xe trong một khoảng giờ (`WITHIN`), không phải ghép mọi bản ghi từng xuất hiện.
+<span id="ghi-chu-chu-e-tiep-theo"></span>
 
----
+## Học tiếp
 
-## How – UDF/UDAF & Connectors
-
-```sql
--- ksqlDB có thể quản Connect: tạo connector bằng SQL
-CREATE SOURCE CONNECTOR pg_source WITH (
-  'connector.class'='io.debezium.connector.postgresql.PostgresConnector', ...);
-
--- UDF tự viết (Java, annotation @Udf) → dùng như hàm SQL
-SELECT my_custom_score(amount, tier) FROM orders EMIT CHANGES;
-```
-
-**UDF** *(user-defined function – hàm tự định nghĩa)* xử lý từng record; **UDAF** *(user-defined aggregate – hàm gom nhóm tự định nghĩa)* giữ state theo key; **UDTF** *(user-defined table function)* có thể phát nhiều dòng. Chúng chạy bên trong task ksqlDB, nên hàm nên deterministic, thread-safe và không gọi API/DB bên ngoài theo cách blocking hoặc có side effect: task có thể retry/reprocess.
-
-Kafka Connect tạo source/sink connector; cần cài plugin jar, cấu hình quyền truy cập, secret/TLS và kiểm tra Schema Registry compatibility. `CREATE SOURCE CONNECTOR` chỉ là khai báo tài nguyên, không thay thế việc vận hành connector (health, lag, DLQ). Xem [connect.md](../streams/connect.md).
-
-> 💡 **Giải thích dễ hiểu:**
-> UDF giống hàm tiện ích trong SQL nhưng chạy nhiều lần trên server; nếu hàm gửi email hoặc ghi DB ngoài, retry có thể tạo tác dụng phụ lặp lại. Connector là cửa vào/cửa ra Kafka, cần quản lý như một dịch vụ production.
-
----
-
-## Compare – ksqlDB vs Kafka Streams vs Flink
-
-| | ksqlDB | Kafka Streams | Apache Flink |
-|--|--------|---------------|--------------|
-| Giao diện | SQL | Java/Scala library | SQL + Java/Scala/Python |
-| Deploy | ksqlDB cluster | Nhúng trong app của bạn | Cluster Flink riêng (JobManager/TaskManager) |
-| Linh hoạt | Thấp–TB (SQL) | **Cao** (full code) | **Cao**, đổi lại vận hành phức tạp |
-| State backend | State store dựa Kafka/RocksDB | State store/RocksDB, changelog Kafka | RocksDB/heap + checkpoint |
-| Nguồn dữ liệu | Chủ yếu Kafka | Chủ yếu Kafka | Đa nguồn (Kafka, file, CDC, JDBC...) |
-| Khi dùng | Stream SQL nhanh, ít code, dữ liệu đã ở Kafka | Logic phức tạp trong microservice JVM | Pipeline lớn, event-time/đa nguồn hoặc cần runtime riêng |
-
-> 💡 **Giải thích dễ hiểu:**
-> ksqlDB phù hợp khi dữ liệu đã ở Kafka và team muốn SQL; Kafka Streams phù hợp khi cần kiểm soát từng processor trong ứng dụng JVM; Flink phù hợp khi cần nhiều nguồn và runtime event-time rộng hơn. Không có công cụ “mạnh nhất” cho mọi workload; hãy benchmark latency, throughput và chi phí vận hành.
-
----
-
-## Trade-offs
-
-- (+) Phát triển nhanh bằng SQL, không cần app riêng, tích hợp Schema Registry/Connect, hợp data engineer.
-- (−) Ít linh hoạt hơn Kafka Streams (logic đặc thù, control fine-grained khó); debug topology sinh tự động khó hơn.
-- (−) ksqlDB cluster là thành phần phải vận hành/HA; state lớn → quản RocksDB, changelog và rebalance như Kafka Streams.
-- (−) `processing.guarantee='exactly_once_v2'` chỉ bao phủ đọc–xử lý–ghi Kafka/state trong phạm vi hỗ trợ; DB/API/email bên ngoài vẫn cần idempotency hoặc outbox. Downstream cũng phải xử lý giao dịch phù hợp (`read_committed`).
-- (−) Pull query chỉ trên materialized table, thường lookup theo key (không phải mọi truy vấn tùy ý như DB OLAP); HA standby có thể trả giá trị hơi cũ nếu bật đọc standby.
-- (−) Bảo mật gồm REST/CLI authentication, Kafka ACL, TLS, Schema Registry compatibility, secret trong connector và kiểm soát supply chain của UDF jar.
-- (−) Mỗi query cluster phải dùng cùng `ksql.service.id`; parallelism bị giới hạn bởi số partition. Repartition topic tăng network/IO và chi phí lưu trữ.
-
-> 💡 **Giải thích dễ hiểu:**
-> Exactly-once giống giao dịch giữa các kho Kafka, không phải “lá chắn” cho mọi hệ thống bên ngoài. Hãy giả định retry có thể xảy ra và thiết kế consumer/side effect cho an toàn.
-
----
-
-## Real-world
-
-```sql
--- Pipeline điển hình: làm giàu + tổng hợp + phơi qua pull query cho API
-CREATE STREAM enriched AS SELECT ... JOIN users ... EMIT CHANGES;     -- enrichment
-CREATE TABLE fraud_score AS                                          -- aggregation real-time
-  SELECT user_id, COUNT(*) FILTER (WHERE amount > 1000) AS big_txns
-  FROM enriched
-  WINDOW TUMBLING (SIZE 10 MINUTE, GRACE PERIOD 2 MINUTE)
-  GROUP BY user_id
-  EMIT CHANGES;
--- App gọi pull query: SELECT big_txns FROM fraud_score WHERE user_id='u1';  → cảnh báo gian lận
-```
-
-- Use cases: real-time ETL/enrichment, alerting, materialized view cho dashboard, anomaly/fraud detection nhẹ.
-- Nặng/phức tạp/đa nguồn → cân nhắc Flink. Logic nghiệp vụ sâu trong service → Kafka Streams.
-
-Vận hành production: dùng `SHOW QUERIES [EXTENDED]`, `DESCRIBE <name> EXTENDED` và `EXPLAIN <query>` để kiểm tra topology/key/state; theo dõi trạng thái `RUNNING`, `ERROR`, `UNRESPONSIVE`, consumer lag, throughput và disk của state store. Tăng ksqlDB server giúp phân phối task, nhưng throughput vẫn cần đủ partition ở source/output; thay đổi key có thể tạo repartition topic mới.
-
-> 💡 **Giải thích dễ hiểu:**
-> Luồng trên chấp nhận phát điểm gian lận trung gian. Nếu chỉ muốn cảnh báo sau khi chốt 10 phút + grace, đổi sang `EMIT FINAL` và chấp nhận độ trễ đó. Bảo vệ REST endpoint, ACL/topic và secret connector trước khi mở cho ứng dụng.
-
----
-
-## Ghi chú – Chủ đề tiếp theo
-> Chủ đề tiếp theo: [event_driven_architecture.md](../patterns/event_driven_architecture.md) — thiết kế topic/partition/key, event design (notification vs state transfer vs event sourcing), EDA patterns (CQRS, outbox, saga, DLQ), idempotent consumer và delivery semantics thực chiến.
-
-> Liên quan: [kafka_streams.md](../streams/kafka_streams.md) (nền tảng bên dưới), [schema_registry.md](schema_registry.md) (schema/compatibility), [connect.md](../streams/connect.md) (connector qua ksqlDB).
-
-> Tài liệu chính thức: [Queries overview](https://docs.confluent.io/platform/current/ksqldb/concepts/queries.html), [Pull queries](https://docs.confluent.io/platform/current/ksqldb/developer-guide/ksqldb-reference/select-pull-query.html), [Windows & time](https://docs.confluent.io/platform/current/ksqldb/concepts/time-and-windows-in-ksqldb-queries.html), [Processing guarantees](https://docs.confluent.io/platform/current/ksqldb/operate-and-deploy/processing-guarantees.html).
-
-> Keywords: `EMIT CHANGES`, `EMIT FINAL`, materialized view, `SHOW QUERIES`/`TERMINATE`, `PARTITION BY`/`GROUP BY`, `LATEST_BY_OFFSET`/`EARLIEST_BY_OFFSET`, `AS_VALUE`/`ROWKEY`/`ROWTIME`, grace/retention, headless mode (production), interactive vs headless, Flink SQL (alternative).
-
----
-
-*Cập nhật lần cuối: 2026-07-22*
+- [Event-driven architecture](../patterns/event_driven_architecture.md): thiết kế topic, key, sự kiện.
+- [Kafka Streams](../streams/kafka_streams.md): cùng các cơ chế, bằng Java.
+- [Schema Registry](schema_registry.md): kiểu dữ liệu cho `VALUE_FORMAT='AVRO'`.

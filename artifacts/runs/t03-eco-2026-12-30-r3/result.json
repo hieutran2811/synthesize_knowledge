@@ -1,0 +1,1052 @@
+{
+ "environment": {
+  "date": "2026-12-30T06:07:45+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+   "confluentinc/cp-schema-registry:8.4.1": "sha256:fbc6b579ae0df2a978871653f868f6a6c398ebb305e53745a7b36dd13b8adc87",
+   "confluentinc/cp-ksqldb-server:8.4.1": "sha256:e7439f49baa2eba6d1af8f754824d8c87ca78548804113b04f8aa1e8c4d85961",
+   "postgres:17.12": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57"
+  },
+  "debezium": {
+   "version": "3.8.0.Final",
+   "sha1": "e41edc6ec59da1c181326c8072e4343d5b58672f"
+  },
+  "host_cpus": 20,
+  "broker_env": {
+   "KAFKA_NODE_ID": "1",
+   "KAFKA_PROCESS_ROLES": "broker,controller",
+   "KAFKA_LISTENERS": "PLAINTEXT://:9092,CONTROLLER://:9093",
+   "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://k1:9092",
+   "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+   "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+   "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093",
+   "KAFKA_LOG_DIRS": "/tmp/kraft-combined-logs",
+   "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR": "1",
+   "KAFKA_HEAP_OPTS": "-Xms1g -Xmx1g",
+   "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false",
+   "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0"
+  },
+  "experiments": [
+   "K27",
+   "K30",
+   "K32"
+  ]
+ },
+ "steps": [
+  {
+   "command": "docker network create sk-keco-net-59bc0742",
+   "exit": 0,
+   "seconds": 0.32,
+   "out": "7540ba37b4f5dc2d4ce0fe949ebd1d695d64f2596430c1878c83119c426e2f17\n",
+   "err": ""
+  },
+  {
+   "command": "docker volume create sk-keco-data-59bc0742",
+   "exit": 0,
+   "seconds": 0.15,
+   "out": "sk-keco-data-59bc0742\n",
+   "err": ""
+  },
+  {
+   "command": "docker run --rm -u 0 -v sk-keco-data-59bc0742:/data --entrypoint sh apache/kafka:4.4.0 -c chmod 777 /data",
+   "exit": 0,
+   "seconds": 0.75,
+   "out": "",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-k1-59bc0742 --network sk-keco-net-59bc0742 --network-alias k1 --cpus=2 --memory=2g -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://k1:9092 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAIN",
+   "exit": 0,
+   "seconds": 0.4,
+   "out": "387e0cd38fc885febad950c5582898c77a4c4ae3ce0ab1b3169d88dde4d317a0\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-tools-59bc0742 --network sk-keco-net-59bc0742 --cpus=1 --memory=1g -e KAFKA_HEAP_OPTS=-Xmx384m --entrypoint sleep apache/kafka:4.4.0 infinity",
+   "exit": 0,
+   "seconds": 0.41,
+   "out": "de727da92f0293548ffe73b7b2d2e47b9bca7fb76e54e0db21aa98f7d8ae3951\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-client-59bc0742 --network sk-keco-net-59bc0742 --cpus=2 --memory=3g -e KAFKA=k1:9092 -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/kafka/labs/kafkaapp:/src:ro --entrypoint sleep maven:3.9-eclipse-temurin-21 infinity",
+   "exit": 0,
+   "seconds": 0.4,
+   "out": "3c719128ca84848d0b9db3828f7e5e8eda369318d5f4e16c48cf382199d35c79\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 0,
+   "seconds": 1.93,
+   "out": "\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --version",
+   "exit": 0,
+   "seconds": 1.48,
+   "out": "4.4.0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-59bc0742 sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=cp.txt >/tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 3; }; java -version 2>&1 | head -1",
+   "exit": 0,
+   "seconds": 2.7,
+   "out": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+   "err": ""
+  },
+  {
+   "command": "docker run --rm -u 0 -v sk-debezium-3.8.0.Final:/plugins --entrypoint sh apache/kafka:4.4.0 -c ls /plugins/debezium-connector-postgres >/dev/null 2>&1 && echo present || (cd /tmp && wget -q https://repo1.maven.org/maven2/io/debezium/debezium-connector-postgres/3.8.0.Final/debezium-connector-postgres-3.8.0.Final-plugin.tar.gz -O p.tgz && echo \"e41edc6ec59da1c181326c8072e4343d5b58672f  p.tgz\" | sha1",
+   "exit": 0,
+   "seconds": 0.73,
+   "out": "present\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-pg-59bc0742 --network sk-keco-net-59bc0742 --network-alias pg --cpus=2 --memory=1g -e POSTGRES_PASSWORD=<pw> -e POSTGRES_DB=shop postgres:17.12 -c wal_level=logical -c max_wal_size=4GB",
+   "exit": 0,
+   "seconds": 0.48,
+   "out": "3c79be7353c14f681bf3445ca6125cb21e02d606a1fa5b363301ddf118bb451e\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SHOW server_version\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "17.12 (Debian 17.12-1.pgdg13+1)\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"CREATE TABLE orders(id serial PRIMARY KEY, status text NOT NULL, amount numeric(10,2) NOT NULL)\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "CREATE TABLE\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"INSERT INTO orders(status, amount) SELECT 'new', (g % 100) + 0.5 FROM generate_series(1,100) g\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "INSERT 0 100\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-w27-59bc0742 --network sk-keco-net-59bc0742 --network-alias w27 --cpus=2 --memory=1536m -v sk-keco-data-59bc0742:/data -v sk-debezium-3.8.0.Final:/plugins:ro -e KAFKA_HEAP_OPTS=-Xms768m -Xmx768m -e WORKER_PROPS=bootstrap.servers=k1:9092\ngroup.id=g27\nconfig.storage.topic=g27-configs\noffset.storage.topic=g27-offsets\nstatus.storage.topic=g27-status\nkey.converter=org.apach",
+   "exit": 0,
+   "seconds": 0.41,
+   "out": "c1f1e418efde0e0b130d784e3229bd77ad6ed12506db338dc069b732f8dcbdd1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-59bc0742 curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://w27:8083/connector-plugins",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "[{\"class\":\"org.apache.kafka.connect.file.FileStreamSinkConnector\",\"type\":\"sink\",\"version\":\"4.4.0\"},{\"class\":\"io.debezium.connector.postgresql.PostgresConnector\",\"type\":\"source\",\"version\":\"3.8.0.Final\"},{\"class\":\"org.apache.kafka.connect.file.FileStreamSourceConnector\",\"type\":\"source\",\"version\":\"4.4.0\"},{\"class\":\"org.apache.kafka.connect.mirror.MirrorCheckpointConnector\",\"type\":\"source\",\"version\":\"4.4.0\"},{\"class\":\"org.apache.kafka.connect.mirror.MirrorHeartbeatConnector\",\"type\":\"source\",\"version\":\"4.4.0\"},{\"class\":\"org.apache.kafka.connect.mirror.MirrorSourceConnector\",\"type\":\"source\",\"version\":\"4.4.0\"}]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-59bc0742 curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w27:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.33,
+   "out": "{\"name\":\"pg27\",\"config\":{\"connector.class\":\"io.debezium.connector.postgresql.PostgresConnector\",\"database.hostname\":\"pg\",\"database.port\":\"5432\",\"database.user\":\"postgres\",\"database.password\":\"<pw>\",\"database.dbname\":\"shop\",\"topic.prefix\":\"pg\",\"table.include.list\":\"public.orders\",\"plugin.name\":\"pgoutput\",\"slot.name\":\"k27_slot\",\"publication.autocreate.mode\":\"filtered\",\"key.converter\":\"org.apache.kafka.connect.json.JsonConverter\",\"key.converter.schemas.enable\":\"false\",\"value.converter\":\"org.apache.kafka.connect.json.JsonConverter\",\"value.converter.schemas.enable\":\"false\",\"topic.creation.default.replication.factor\":\"1\",\"topic.creation.default.partitions\":\"1\",\"name\":\"pg27\"},\"tasks\":[],\"type\":\"source\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic pg.public.orders --time latest",
+   "exit": 0,
+   "seconds": 1.95,
+   "out": "pg.public.orders:0:100\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-59bc0742 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab dump pg.public.orders 0 1",
+   "exit": 0,
+   "seconds": 1.07,
+   "out": "r0={\"id\":1}\t{\"before\":null,\"after\":{\"id\":1,\"status\":\"new\",\"amount\":\"AJY=\"},\"source\":{\"version\":\"3.8.0.Final\",\"connector\":\"postgresql\",\"name\":\"pg\",\"ts_ms\":1798610889245,\"snapshot\":\"first\",\"db\":\"shop\",\"sequence\":\"[null,\\\"26703696\\\"]\",\"ts_us\":1798610889245221,\"ts_ns\":1798610889245221000,\"schema\":\"public\",\"table\":\"orders\",\"txId\":743,\"lsn\":26703696,\"xmin\":null,\"origin\":null,\"origin_lsn\":null},\"transaction\":null,\"op\":\"r\",\"ts_ms\":1798610889301,\"ts_us\":1798610889301377,\"ts_ns\":1798610889301377530}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"INSERT INTO orders(status, amount) VALUES ('new', 12.34)\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "INSERT 0 1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"UPDATE orders SET status='paid' WHERE id=1\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "UPDATE 1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"DELETE FROM orders WHERE id=2\"",
+   "exit": 0,
+   "seconds": 0.21,
+   "out": "DELETE 1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"ALTER TABLE orders REPLICA IDENTITY FULL\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "ALTER TABLE\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"UPDATE orders SET status='paid' WHERE id=3\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "UPDATE 1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic pg.public.orders --time latest",
+   "exit": 0,
+   "seconds": 1.93,
+   "out": "pg.public.orders:0:105\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-59bc0742 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab dump pg.public.orders 100 6",
+   "exit": 0,
+   "seconds": 15.72,
+   "out": "\":\"AJY=\"},\"source\":{\"version\":\"3.8.0.Final\",\"connector\":\"postgresql\",\"name\":\"pg\",\"ts_ms\":1798610893766,\"snapshot\":\"false\",\"db\":\"shop\",\"sequence\":\"[\\\"26703976\\\",\\\"26703976\\\"]\",\"ts_us\":1798610893766531,\"ts_ns\":1798610893766531000,\"schema\":\"public\",\"table\":\"orders\",\"txId\":745,\"lsn\":26703976,\"xmin\":null,\"origin\":null,\"origin_lsn\":null},\"transaction\":null,\"op\":\"u\",\"ts_ms\":1798610893927,\"ts_us\":1798610893927573,\"ts_ns\":1798610893927573052}\nr102={\"id\":2}\t{\"before\":{\"id\":2,\"status\":\"\",\"amount\":\"AA==\"},\"after\":null,\"source\":{\"version\":\"3.8.0.Final\",\"connector\":\"postgresql\",\"name\":\"pg\",\"ts_ms\":1798610893955,\"snapshot\":\"false\",\"db\":\"shop\",\"sequence\":\"[\\\"26704112\\\",\\\"26704112\\\"]\",\"ts_us\":1798610893955957,\"ts_ns\":1798610893955957000,\"schema\":\"public\",\"table\":\"orders\",\"txId\":746,\"lsn\":26704112,\"xmin\":null,\"origin\":null,\"origin_lsn\":null},\"transaction\":null,\"op\":\"d\",\"ts_ms\":1798610894434,\"ts_us\":1798610894434396,\"ts_ns\":1798610894434396307}\nr103={\"id\":2}\tnull\nr104={\"id\":3}\t{\"before\":{\"id\":3,\"status\":\"new\",\"amount\":\"AV4=\"},\"after\":{\"id\":3,\"status\":\"paid\",\"amount\":\"AV4=\"},\"source\":{\"version\":\"3.8.0.Final\",\"connector\":\"postgresql\",\"name\":\"pg\",\"ts_ms\":1798610894358,\"snapshot\":\"false\",\"db\":\"shop\",\"sequence\":\"[\\\"26704224\\\",\\\"26704664\\\"]\",\"ts_us\":1798610894358034,\"ts_ns\":1798610894358034000,\"schema\":\"public\",\"table\":\"orders\",\"txId\":748,\"lsn\":26704664,\"xmin\":null,\"origin\":null,\"origin_lsn\":null},\"transaction\":null,\"op\":\"u\",\"ts_ms\":1798610894437,\"ts_us\":1798610894437463,\"ts_ns\":1798610894437463311}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "t|313776|313288\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT sum(size) FROM pg_ls_waldir()\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "16777216\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-59bc0742 curl -s --max-time 60 -w \n%{http_code} -X PUT -H Content-Type: application/json http://w27:8083/connectors/pg27/stop",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "\n204",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"INSERT INTO orders(status, amount) SELECT repeat('x', 200), 1.0 FROM generate_series(1,300000)\"",
+   "exit": 0,
+   "seconds": 0.67,
+   "out": "INSERT 0 300000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"CHECKPOINT\"",
+   "exit": 0,
+   "seconds": 0.26,
+   "out": "CHECKPOINT\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "f|102987912|102987424\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT sum(size) FROM pg_ls_waldir()\"",
+   "exit": 0,
+   "seconds": 0.23,
+   "out": "117440512\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-59bc0742 curl -s --max-time 60 -w \n%{http_code} -X PUT -H Content-Type: application/json http://w27:8083/connectors/pg27/resume",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "\n202",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic pg.public.orders --time latest",
+   "exit": 0,
+   "seconds": 2.03,
+   "out": "pg.public.orders:0:10437\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic pg.public.orders --time latest",
+   "exit": 0,
+   "seconds": 2.12,
+   "out": "pg.public.orders:0:142071\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic pg.public.orders --time latest",
+   "exit": 0,
+   "seconds": 1.9,
+   "out": "pg.public.orders:0:300105\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "t|102987912|102987424\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "t|102987968|102987480\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "t|102987968|102987480\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "t|103600656|103600168\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "t|103600656|103600168\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "t|103600712|103599632\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.22,
+   "out": "t|103600712|103599632\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "t|103600712|103599632\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "t|103600712|103599632\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.23,
+   "out": "t|103600712|103599632\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "t|103600712|103599632\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "t|103600712|103599632\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "t|103600712|103599632\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "t|103600712|103599632\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "t|103600712|103599632\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "t|103600712|103599632\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"INSERT INTO orders(status, amount) VALUES ('nudge', 1.0)\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "INSERT 0 1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "t|103608072|103606992\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "t|103588176|620368\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "t|103588176|620368\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "t|103588176|620368\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "t|103588176|620368\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "t|103588176|620368\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "t|103588176|620368\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "t|103589128|621320\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"CHECKPOINT\"",
+   "exit": 0,
+   "seconds": 0.23,
+   "out": "CHECKPOINT\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "t|103589336|621528\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT sum(size) FROM pg_ls_waldir()\"",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "134217728\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-59bc0742 sh -c psql -U postgres -d shop -tAc \"SELECT pg_drop_replication_slot('k27_slot')\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k30g0-in --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.9,
+   "out": "Created topic k30g0-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k30g0-out --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.94,
+   "out": "Created topic k30g0-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-59bc0742 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab window app30g0 0 false 0 1000 k30g0-in k30g0-out",
+   "exit": 0,
+   "seconds": 24.78,
+   "out": "state1=CREATED->REBALANCING\nstate942=REBALANCING->RUNNING\nrunning_after_ms=942\nsent25=e1@1\nsent533=e2@2\nsent1043=e3@3\nsent1550=e4@12\nsent2058=e5@4\nsent2614=e6@16\nsent3122=e7@5\nbefore_advance_outputs=5\ndropped_before_advance=2.0\nsent15630=e8@40\ndropped_records_total=2.0\no0=226 a@0=1\no1=636 a@0=2\no2=1148 a@0=3\no3=1669 a@10=1\no4=2722 a@10=2\no5=15739 a@40=1\noutputs=6\nstate23594=RUNNING->PENDING_SHUTDOWN\nstate24117=PENDING_SHUTDOWN->NOT_RUNNING\n",
+   "err": "on.utils.Utils.swallow(Utils.java:1050)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1175)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1130)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1106)\n\tat org.apache.kafka.clients.consumer.KafkaConsumer.close(KafkaConsumer.java:1842)\n\tat lab.EcoLab.lambda$window$9(EcoLab.java:425)\n\tat java.base/java.lang.Thread.run(Thread.java:1583)\nCaused by: java.lang.InterruptedException\n\t... 16 more\n"
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k30g5-in --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.92,
+   "out": "Created topic k30g5-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k30g5-out --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.92,
+   "out": "Created topic k30g5-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-59bc0742 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab window app30g5 5000 false 0 1000 k30g5-in k30g5-out",
+   "exit": 0,
+   "seconds": 24.75,
+   "out": "state44=CREATED->REBALANCING\nstate978=REBALANCING->RUNNING\nrunning_after_ms=978\nsent23=e1@1\nsent530=e2@2\nsent1038=e3@3\nsent1545=e4@12\nsent2051=e5@4\nsent2557=e6@16\nsent3065=e7@5\nbefore_advance_outputs=6\ndropped_before_advance=1.0\nsent15656=e8@40\ndropped_records_total=1.0\no0=214 a@0=1\no1=633 a@0=2\no2=1142 a@0=3\no3=1649 a@10=1\no4=2156 a@0=4\no5=2661 a@10=2\no6=15774 a@40=1\noutputs=7\nstate23663=RUNNING->PENDING_SHUTDOWN\nstate24180=PENDING_SHUTDOWN->NOT_RUNNING\n",
+   "err": "on.utils.Utils.swallow(Utils.java:1050)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1175)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1130)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1106)\n\tat org.apache.kafka.clients.consumer.KafkaConsumer.close(KafkaConsumer.java:1842)\n\tat lab.EcoLab.lambda$window$9(EcoLab.java:425)\n\tat java.base/java.lang.Thread.run(Thread.java:1583)\nCaused by: java.lang.InterruptedException\n\t... 16 more\n"
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k30g5s-in --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.95,
+   "out": "Created topic k30g5s-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k30g5s-out --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.9,
+   "out": "Created topic k30g5s-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-59bc0742 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab window app30g5s 5000 true 0 1000 k30g5s-in k30g5s-out",
+   "exit": 0,
+   "seconds": 24.94,
+   "out": "state1=CREATED->REBALANCING\nstate1119=REBALANCING->RUNNING\nrunning_after_ms=1119\nsent27=e1@1\nsent535=e2@2\nsent1042=e3@3\nsent1551=e4@12\nsent2065=e5@4\nsent2572=e6@16\nsent3081=e7@5\nbefore_advance_outputs=1\ndropped_before_advance=1.0\nsent15676=e8@40\ndropped_records_total=1.0\no0=2676 a@0=4\no1=15789 a@10=2\noutputs=2\nstate23839=RUNNING->PENDING_SHUTDOWN\nstate24353=PENDING_SHUTDOWN->NOT_RUNNING\n",
+   "err": "on.utils.Utils.swallow(Utils.java:1050)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1175)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1130)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1106)\n\tat org.apache.kafka.clients.consumer.KafkaConsumer.close(KafkaConsumer.java:1842)\n\tat lab.EcoLab.lambda$window$9(EcoLab.java:425)\n\tat java.base/java.lang.Thread.run(Thread.java:1583)\nCaused by: java.lang.InterruptedException\n\t... 16 more\n"
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k30g5cache-in --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.9,
+   "out": "Created topic k30g5cache-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k30g5cache-out --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.91,
+   "out": "Created topic k30g5cache-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-59bc0742 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab window app30g5cache 5000 false 10485760 0 k30g5cache-in k30g5cache-out",
+   "exit": 0,
+   "seconds": 77.99,
+   "out": "state6=CREATED->REBALANCING\nstate997=REBALANCING->RUNNING\nrunning_after_ms=997\nsent22=e1@1\nsent529=e2@2\nsent1037=e3@3\nsent1543=e4@12\nsent2051=e5@4\nsent2558=e6@16\nsent3064=e7@5\nbefore_advance_outputs=2\ndropped_before_advance=1.0\nsent39716=e8@40\ndropped_records_total=1.0\no0=29430 a@0=4\no1=29432 a@10=2\no2=59520 a@40=1\noutputs=3\nstate76806=RUNNING->PENDING_SHUTDOWN\nstate77380=PENDING_SHUTDOWN->NOT_RUNNING\n",
+   "err": "on.utils.Utils.swallow(Utils.java:1050)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1175)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1130)\n\tat org.apache.kafka.clients.consumer.internals.ClassicKafkaConsumer.close(ClassicKafkaConsumer.java:1106)\n\tat org.apache.kafka.clients.consumer.KafkaConsumer.close(KafkaConsumer.java:1842)\n\tat lab.EcoLab.lambda$window$9(EcoLab.java:425)\n\tat java.base/java.lang.Thread.run(Thread.java:1583)\nCaused by: java.lang.InterruptedException\n\t... 16 more\n"
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32-orders --partitions 2 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.91,
+   "out": "Created topic k32-orders.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32-customers --partitions 2 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.89,
+   "out": "Created topic k32-customers.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32-out --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.87,
+   "out": "Created topic k32-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32-cust3 --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.86,
+   "out": "Created topic k32-cust3.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-59bc0742 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab join app32 k32-orders k32-customers k32-out yes",
+   "exit": 0,
+   "seconds": 16.31,
+   "out": "state2=CREATED->REBALANCING\nstate1004=REBALANCING->RUNNING\nrunning_after_ms=1004\nfinal_state=RUNNING\nstate14658=RUNNING->PENDING_SHUTDOWN\nstate15171=PENDING_SHUTDOWN->NOT_RUNNING\njoin_output=left:o1+null | inner:o2+Alice | left:o2+Alice | inner:o3+Alice-2 | left:o3+Alice-2 | left:o4+null\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32k-orders --partitions 2 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.9,
+   "out": "Created topic k32k-orders.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32k-cust2 --partitions 2 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.98,
+   "out": "Created topic k32k-cust2.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32k-cust3 --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.85,
+   "out": "Created topic k32k-cust3.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32k-out2 --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.86,
+   "out": "Created topic k32k-out2.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-59bc0742 sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32k-out3 --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.9,
+   "out": "Created topic k32k-out3.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-59bc0742 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab join app32c k32k-orders k32k-cust2 k32k-out2 keys",
+   "exit": 0,
+   "seconds": 10.97,
+   "out": "state1=CREATED->REBALANCING\nstate940=REBALANCING->RUNNING\nrunning_after_ms=940\nfinal_state=RUNNING\nstate_after_script=RUNNING\nstate9216=RUNNING->PENDING_SHUTDOWN\nstate9742=PENDING_SHUTDOWN->NOT_RUNNING\ninner_matched=20\nleft_with_null=0\nleft_total=20\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-59bc0742 sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab join app32d k32k-orders k32k-cust3 k32k-out3 keys",
+   "exit": 0,
+   "seconds": 11.02,
+   "out": "state1=CREATED->REBALANCING\nstate987=REBALANCING->RUNNING\nrunning_after_ms=988\nfinal_state=RUNNING\nstate_after_script=RUNNING\nstate9393=RUNNING->PENDING_SHUTDOWN\nstate9919=PENDING_SHUTDOWN->NOT_RUNNING\ninner_matched=6\nleft_with_null=34\nleft_total=40\n",
+   "err": ""
+  }
+ ],
+ "experiments": {
+  "K27": {
+   "debezium_plugin": [
+    "present"
+   ],
+   "pg_version": "17.12 (Debian 17.12-1.pgdg13+1)",
+   "rest_ready_s": 6.8,
+   "plugin_versions": [
+    "3.8.0.Final"
+   ],
+   "create": 201,
+   "running_after_s": 1.4,
+   "snapshot": [
+    100,
+    1.9
+   ],
+   "snapshot_first": [
+    "{\"id\":1}",
+    "{\"before\":null,\"after\":{\"id\":1,\"status\":\"new\",\"amount\":\"AJY=\"},\"source\":{\"version\":\"3.8.0.Final\",\"connector\":\"postgresql\",\"name\":\"pg\",\"ts_ms\":1798610889245,\"snapshot\":\"first\",\"db\":\"shop\",\"sequence\":\"[null,\\\"26703696\\\"]\",\"ts_us\":1798610889245221,\"ts_ns\":1798610889245221000,\"schema\":\"public\",\"table\":\"orders\",\"txId\":743,\"lsn\":26703696,\"xmin\":null,\"origin\":null,\"origin_lsn\":null},\"transaction\":null,\"op\":\"r\",\"ts_ms\":1798610889301,\"ts_us\":1798610889301377,\"ts_ns\":1798610889301377530}"
+   ],
+   "snapshot_first_op": "r",
+   "snapshot_amount_repr": "AJY=",
+   "changes": [
+    {
+     "offset": 100,
+     "key": "{\"id\":101}",
+     "op": "c",
+     "before": null,
+     "after": {
+      "id": 101,
+      "status": "new",
+      "amount": "BNI="
+     },
+     "tombstone": false
+    },
+    {
+     "offset": 101,
+     "key": "{\"id\":1}",
+     "op": "u",
+     "before": null,
+     "after": {
+      "id": 1,
+      "status": "paid",
+      "amount": "AJY="
+     },
+     "tombstone": false
+    },
+    {
+     "offset": 102,
+     "key": "{\"id\":2}",
+     "op": "d",
+     "before": {
+      "id": 2,
+      "status": "",
+      "amount": "AA=="
+     },
+     "after": null,
+     "tombstone": false
+    },
+    {
+     "offset": 103,
+     "key": "{\"id\":2}",
+     "op": null,
+     "before": null,
+     "after": null,
+     "tombstone": true
+    },
+    {
+     "offset": 104,
+     "key": "{\"id\":3}",
+     "op": "u",
+     "before": {
+      "id": 3,
+      "status": "new",
+      "amount": "AV4="
+     },
+     "after": {
+      "id": 3,
+      "status": "paid",
+      "amount": "AV4="
+     },
+     "tombstone": false
+    }
+   ],
+   "slot_before_stop": "t|313776|313288",
+   "waldir_before_stop": "16777216",
+   "stop": 204,
+   "state_after_stop": "STOPPED",
+   "slot_while_stopped": "f|102987912|102987424",
+   "waldir_while_stopped": "117440512",
+   "resume": 202,
+   "caught_up": [
+    300105,
+    10.1
+   ],
+   "slot_after_catch_up": "t|102987912|102987424",
+   "slot_after_catch_up_s": 10.2,
+   "one_row_inserted_at_s": 163.3,
+   "slot_series": [
+    [
+     20.2,
+     "t|102987968|102987480"
+    ],
+    [
+     30.4,
+     "t|102987968|102987480"
+    ],
+    [
+     40.6,
+     "t|103600656|103600168"
+    ],
+    [
+     50.8,
+     "t|103600656|103600168"
+    ],
+    [
+     61.0,
+     "t|103600712|103599632"
+    ],
+    [
+     71.2,
+     "t|103600712|103599632"
+    ],
+    [
+     81.4,
+     "t|103600712|103599632"
+    ],
+    [
+     91.6,
+     "t|103600712|103599632"
+    ],
+    [
+     101.8,
+     "t|103600712|103599632"
+    ],
+    [
+     112.0,
+     "t|103600712|103599632"
+    ],
+    [
+     122.2,
+     "t|103600712|103599632"
+    ],
+    [
+     132.4,
+     "t|103600712|103599632"
+    ],
+    [
+     142.6,
+     "t|103600712|103599632"
+    ],
+    [
+     152.8,
+     "t|103600712|103599632"
+    ],
+    [
+     163.0,
+     "t|103600712|103599632"
+    ],
+    [
+     173.3,
+     "t|103608072|103606992"
+    ],
+    [
+     183.5,
+     "t|103588176|620368"
+    ],
+    [
+     193.7,
+     "t|103588176|620368"
+    ],
+    [
+     203.9,
+     "t|103588176|620368"
+    ],
+    [
+     214.1,
+     "t|103588176|620368"
+    ],
+    [
+     224.3,
+     "t|103588176|620368"
+    ],
+    [
+     234.5,
+     "t|103588176|620368"
+    ],
+    [
+     244.7,
+     "t|103589128|621320"
+    ]
+   ],
+   "slot_after_flush": "t|103589336|621528",
+   "waldir_after_flush": "134217728",
+   "slot_after_flush_s": 245.5,
+   "_seconds": 361.7
+  },
+  "K30": {
+   "g0": {
+    "state1": "CREATED->REBALANCING",
+    "state942": "REBALANCING->RUNNING",
+    "running_after_ms": 942,
+    "sent25": "e1@1",
+    "sent533": "e2@2",
+    "sent1043": "e3@3",
+    "sent1550": "e4@12",
+    "sent2058": "e5@4",
+    "sent2614": "e6@16",
+    "sent3122": "e7@5",
+    "before_advance_outputs": 5,
+    "dropped_before_advance": "2.0",
+    "sent15630": "e8@40",
+    "dropped_records_total": "2.0",
+    "o0": "226 a@0=1",
+    "o1": "636 a@0=2",
+    "o2": "1148 a@0=3",
+    "o3": "1669 a@10=1",
+    "o4": "2722 a@10=2",
+    "o5": "15739 a@40=1",
+    "outputs": 6,
+    "state23594": "RUNNING->PENDING_SHUTDOWN",
+    "state24117": "PENDING_SHUTDOWN->NOT_RUNNING",
+    "output_lines": [
+     "226 a@0=1",
+     "636 a@0=2",
+     "1148 a@0=3",
+     "1669 a@10=1",
+     "2722 a@10=2",
+     "15739 a@40=1"
+    ]
+   },
+   "g5": {
+    "state44": "CREATED->REBALANCING",
+    "state978": "REBALANCING->RUNNING",
+    "running_after_ms": 978,
+    "sent23": "e1@1",
+    "sent530": "e2@2",
+    "sent1038": "e3@3",
+    "sent1545": "e4@12",
+    "sent2051": "e5@4",
+    "sent2557": "e6@16",
+    "sent3065": "e7@5",
+    "before_advance_outputs": 6,
+    "dropped_before_advance": "1.0",
+    "sent15656": "e8@40",
+    "dropped_records_total": "1.0",
+    "o0": "214 a@0=1",
+    "o1": "633 a@0=2",
+    "o2": "1142 a@0=3",
+    "o3": "1649 a@10=1",
+    "o4": "2156 a@0=4",
+    "o5": "2661 a@10=2",
+    "o6": "15774 a@40=1",
+    "outputs": 7,
+    "state23663": "RUNNING->PENDING_SHUTDOWN",
+    "state24180": "PENDING_SHUTDOWN->NOT_RUNNING",
+    "output_lines": [
+     "214 a@0=1",
+     "633 a@0=2",
+     "1142 a@0=3",
+     "1649 a@10=1",
+     "2156 a@0=4",
+     "2661 a@10=2",
+     "15774 a@40=1"
+    ]
+   },
+   "g5s": {
+    "state1": "CREATED->REBALANCING",
+    "state1119": "REBALANCING->RUNNING",
+    "running_after_ms": 1119,
+    "sent27": "e1@1",
+    "sent535": "e2@2",
+    "sent1042": "e3@3",
+    "sent1551": "e4@12",
+    "sent2065": "e5@4",
+    "sent2572": "e6@16",
+    "sent3081": "e7@5",
+    "before_advance_outputs": 1,
+    "dropped_before_advance": "1.0",
+    "sent15676": "e8@40",
+    "dropped_records_total": "1.0",
+    "o0": "2676 a@0=4",
+    "o1": "15789 a@10=2",
+    "outputs": 2,
+    "state23839": "RUNNING->PENDING_SHUTDOWN",
+    "state24353": "PENDING_SHUTDOWN->NOT_RUNNING",
+    "output_lines": [
+     "2676 a@0=4",
+     "15789 a@10=2"
+    ]
+   },
+   "g5cache": {
+    "state6": "CREATED->REBALANCING",
+    "state997": "REBALANCING->RUNNING",
+    "running_after_ms": 997,
+    "sent22": "e1@1",
+    "sent529": "e2@2",
+    "sent1037": "e3@3",
+    "sent1543": "e4@12",
+    "sent2051": "e5@4",
+    "sent2558": "e6@16",
+    "sent3064": "e7@5",
+    "before_advance_outputs": 2,
+    "dropped_before_advance": "1.0",
+    "sent39716": "e8@40",
+    "dropped_records_total": "1.0",
+    "o0": "29430 a@0=4",
+    "o1": "29432 a@10=2",
+    "o2": "59520 a@40=1",
+    "outputs": 3,
+    "state76806": "RUNNING->PENDING_SHUTDOWN",
+    "state77380": "PENDING_SHUTDOWN->NOT_RUNNING",
+    "output_lines": [
+     "29430 a@0=4",
+     "29432 a@10=2",
+     "59520 a@40=1"
+    ]
+   },
+   "_seconds": 167.8
+  },
+  "K32": {
+   "join": {
+    "state2": "CREATED->REBALANCING",
+    "state1004": "REBALANCING->RUNNING",
+    "running_after_ms": 1004,
+    "final_state": "RUNNING",
+    "state14658": "RUNNING->PENDING_SHUTDOWN",
+    "state15171": "PENDING_SHUTDOWN->NOT_RUNNING",
+    "join_output": "left:o1+null | inner:o2+Alice | left:o2+Alice | inner:o3+Alice-2 | left:o3+Alice-2 | left:o4+null"
+   },
+   "keys_copartitioned": {
+    "state1": "CREATED->REBALANCING",
+    "state940": "REBALANCING->RUNNING",
+    "running_after_ms": 940,
+    "final_state": "RUNNING",
+    "state_after_script": "RUNNING",
+    "state9216": "RUNNING->PENDING_SHUTDOWN",
+    "state9742": "PENDING_SHUTDOWN->NOT_RUNNING",
+    "inner_matched": 20,
+    "left_with_null": 0,
+    "left_total": 20
+   },
+   "keys_2_vs_3": {
+    "state1": "CREATED->REBALANCING",
+    "state987": "REBALANCING->RUNNING",
+    "running_after_ms": 988,
+    "final_state": "RUNNING",
+    "state_after_script": "RUNNING",
+    "state9393": "RUNNING->PENDING_SHUTDOWN",
+    "state9919": "PENDING_SHUTDOWN->NOT_RUNNING",
+    "inner_matched": 6,
+    "left_with_null": 34,
+    "left_total": 40
+   },
+   "_seconds": 55.3
+  }
+ },
+ "broker_ready_s": 1.9,
+ "broker_version": "4.4.0",
+ "build_exit": 0,
+ "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+ "checks": {
+  "K27 the snapshot emits one op=r event per row": true,
+  "K27 numeric(10,2) with the default decimal.handling.mode is not a JSON number": true,
+  "K27 insert, update, delete give c, u, d and a tombstone": true,
+  "K27 with REPLICA IDENTITY DEFAULT an update has no before image; with FULL it has one": true,
+  "K27 a stopped connector's slot makes Postgres keep the WAL written meanwhile": true,
+  "K27 after catching up and an offset flush the slot still does not move while the captured table is idle": true,
+  "K27 one new change in the captured table lets the connector confirm (confirmed_flush_lsn catches up)": true,
+  "K30 grace 0: the late record for a closed window is dropped": true,
+  "K30 grace 5 s: the record 8 s late is accepted, the one after the window closed is dropped": true,
+  "K30 suppress emits nothing while stream time does not move, then the final count": true,
+  "K30 the record cache collapses updates: fewer outputs than without cache": true,
+  "K32 an order before its customer: no inner result, a left result with null": true,
+  "K32 a customer update does not re-emit earlier orders; later orders see it": true,
+  "K32 after the customer's tombstone the inner join drops the order": true,
+  "K32 co-partitioned topics: every one of the 20 orders finds its customer": true,
+  "K32 a 2-partition stream with a 3-partition table starts without error and silently misses joins": true
+ }
+}

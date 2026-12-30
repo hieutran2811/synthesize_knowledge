@@ -1,0 +1,121 @@
+{
+ "batch": "K3 (Connect, Kafka Streams, Schema Registry, ksqlDB)",
+ "date": "2026-12-30",
+ "pins": {
+  "kafka": "4.4.0 (apache/kafka:4.4.0), kafka-clients and kafka-streams 4.4.0",
+  "source_tag": "github.com/apache/kafka tree 4.4.0",
+  "debezium": "debezium-connector-postgres 3.8.0.Final (built on kafka 4.4.0), SHA-1 e41edc6ec59da1c181326c8072e4343d5b58672f checked in the lab",
+  "postgres": "postgres:17.12",
+  "confluent": "cp-schema-registry 8.4.1 and cp-ksqldb-server 8.4.1 (Confluent Platform 8.4 = Kafka 4.4 per the CP interoperability page)",
+  "docs": [
+   "https://kafka.apache.org/44/",
+   "https://debezium.io/documentation/reference/3.8/",
+   "https://docs.confluent.io/platform/current/"
+  ]
+ },
+ "lab": {
+  "runner": "docs/kafka/labs/run_eco_lab.py (single KRaft node + per-group services)",
+  "app": "docs/kafka/labs/kafkaapp (lab.EcoLab)",
+  "runs": {
+   "smoke1": "plumbing pass, kept. The shared Docker volume was root-owned while the Kafka image runs as a non-root user: file connectors and the Debezium plugin extraction failed (K24-K27). EcoLab sent records with a timestamp in 2027; the broker rejects timestamps more than 1 h ahead, main threw and non-daemon Streams threads kept the JVM alive until the 300 s timeout (K30, K32). The ksqlDB /query parser assumed the old row format (K36). Not used as evidence.",
+   "r1": "official for K24, K26, K29, K31, K33, K34, K35, K36. Not valid for K25 (the 1,000,000-line file was read completely before the kill, so the mid-stream case was not measured; kept and quoted as such), K27 (the slot check encoded a prediction that the data contradicted), K28-strict, K30, K32: the EcoLab fix for the future timestamp and the strict-naming modes had not been applied (the edit command was chained behind a grep that matched nothing), so r1 still used the old code.",
+   "r2": "official for K25 (10,000,000 lines, kill 2 s after the task ran), K28, K36, K37. K27 data identical to r3; its last check encoded the wrong prediction. K30 checks compared the metric string '2.0' with an int (data matched the claim). K32 co-partition case started and ran instead of failing, which led to the r3 measurement.",
+   "r3": "official for K27 (slot series), K30, K32 (20-key join on 2/2 vs 2/3 partitions); all 16 checks pass."
+  }
+ },
+ "observations_not_used_as_evidence": [
+  "Every second start of a Streams application with the same application.id reached RUNNING only after 42-49 s: the previous member was not removed from the group (Streams does not send LeaveGroup on close by default, or the JVM was halted) until session.timeout.ms (45 s). Quoted in the docs as the explanation of the K29/K31 times, not measured separately.",
+  "K32 2-vs-3 partitions: the left join emitted 40 records for 20 orders (34 with a null customer). Cause not investigated; the docs state the doubling as unexplained.",
+  "K27: why confirmed_flush_lsn moved only after a new change and why restart_lsn did not move within 82 s are inferences from the series, not checked in Debezium or Postgres source."
+ ],
+ "claims": [
+  {
+   "claim": "a distributed worker with default internal-topic RF (3) on a 1-broker cluster creates no internal topic, logs 'target replication factor of 3 cannot be reached', still answers GET /connectors with 200, and a POST to create a connector hangs over 90 s",
+   "evidence": "r1 K24"
+  },
+  {
+   "claim": "internal topics: configs 1 partition, offsets 25, status 5, all cleanup.policy=compact (defaults from DistributedConfig @4.4.0)",
+   "evidence": "r1 K24; DistributedConfig.java"
+  },
+  {
+   "claim": "FileStreamSource with tasks.max=4 creates 1 task",
+   "evidence": "r1 K24"
+  },
+  {
+   "claim": "source offsets become visible after the offset flush: GET /offsets empty at first, position 3893 after 61.8 s; key = [connector name, source partition]",
+   "evidence": "r1 K24 offsets topic dump"
+  },
+  {
+   "claim": "DELETE connector keeps its offsets: re-creating the same name resumes (1000 records stay 1000), a new name re-reads (2000)",
+   "evidence": "r1 K24"
+  },
+  {
+   "claim": "worker killed mid-stream: default flush re-sends all 3,491,845 records written before the kill; flush 1 s re-sends 456,183; exactly-once source 0 duplicates for read_committed while read_uncommitted sees 1,092 aborted records",
+   "evidence": "r2 K25"
+  },
+  {
+   "claim": "errors.tolerance=none fails the task on a bad JSON record (file 0 lines); all skips it (9 lines); DLQ with default RF 3 fails at startup on 1 broker; DLQ RF 1 with context headers gets the record with 10 __connect.errors.* headers incl. offset 4 and stage VALUE_CONVERTER",
+   "evidence": "r1 K26; SinkConnectorConfig.java DLQ RF default 3"
+  },
+  {
+   "claim": "Debezium snapshot: 100 op=r events; numeric(10,2) with default decimal.handling.mode=precise is a base64 string in schemaless JSON; insert/update/delete give c/u/d + tombstone; update before=null with REPLICA IDENTITY DEFAULT, full before with FULL; delete before carries the key and empty values for other NOT NULL columns",
+   "evidence": "r3 K27 (same in r2)"
+  },
+  {
+   "claim": "stopped connector: slot inactive, 103.0 MB WAL behind restart_lsn after 300,000 inserts; after resume and catch-up and an offset flush, confirmed_flush_lsn stays put for 100 s; one new change makes it catch up (0.6 MB) while restart_lsn still holds 103.6 MB 82 s later",
+   "evidence": "r3 K27 slot_series (same in r2)"
+  },
+  {
+   "claim": "groupByKey after selectKey creates a repartition and a changelog topic named after the generated store; adding a filter shifts the generated name from ...0004 to ...0005, leaves 4 internal topics and the output total at 1000 instead of 2000; explicit names keep 2 topics and 2000",
+   "evidence": "r2 K28"
+  },
+  {
+   "claim": "ensure.explicit.internal.resource.naming in the KafkaStreams properties alone has no effect; through new StreamsBuilder(new TopologyConfig(new StreamsConfig(props))) build() throws TopologyException for generated names and accepts explicit ones",
+   "evidence": "r2 K28; InternalStreamsBuilder.buildAndOptimizeTopology and TopologyConfig @4.4.0"
+  },
+  {
+   "claim": "crash at record 12,000 of 20,000: at_least_once 30 s commit gives 11,820 duplicates, 2 s commit 394, exactly_once_v2 0; the count store is 20,000 in all three; EOS defaults commit.interval.ms to 100",
+   "evidence": "r1 K29; StreamsConfig.java"
+  },
+  {
+   "claim": "grace 0 drops 2 late records, grace 5 s drops 1 and accepts the 8 s late one (a@0=4); suppress emits 1 result during 12 s of wall-clock wait and the next window only after a record advances stream time; default cache with 30 s commit emits 3 outputs instead of 7",
+   "evidence": "r3 K30 (same in r2)"
+  },
+  {
+   "claim": "restore: checkpoint kept restores 0 records; state wiped restores 200,000 in about 0.3 s; RUNNING after 42-44 s",
+   "evidence": "r1 K31"
+  },
+  {
+   "claim": "stream-table join: an order before its customer gets no inner result and a left result with null; a table update does not re-emit; after a tombstone inner drops, left emits null",
+   "evidence": "r3 K32"
+  },
+  {
+   "claim": "Streams 4.4 validates co-partitioning only when the topology has repartition topics; a 2-partition stream joined with a 3-partition table runs and matches 6 of 20 orders (2/2 matches 20)",
+   "evidence": "r3 K32; RepartitionTopics.setup and CopartitionedTopicsEnforcer @4.4.0"
+  },
+  {
+   "claim": "Schema Registry: _schemas 1 partition compact, RF lowered to live brokers (1); same schema in two subjects keeps ID 1; wire format 00 00000001 02 0000000000002340 (14 bytes)",
+   "evidence": "r1 K33; SR config docs"
+  },
+  {
+   "claim": "default compatibility BACKWARD; Avro matrix for add/remove/rename/type change; v3 accepted under BACKWARD, rejected 409 under BACKWARD_TRANSITIVE",
+   "evidence": "r1 K34"
+  },
+  {
+   "claim": "auto.register.schemas default: incompatible schema fails the producer (409), compatible one silently becomes version 2; hard delete needs soft delete (40405); after soft delete ID still served and old records decode, re-register returns the same ID as version 3; after hard delete 40403 and the consumer stops at the first record",
+   "evidence": "r1 K35; deletion guidelines"
+  },
+  {
+   "claim": "ksqlDB push and persistent queries start at latest: push 0 rows by default, 5 with earliest; CTAS without earliest counts nothing; GROUP BY a value column adds a repartition topic, GROUP BY the key does not; pull by key returns k1=20; pull on a stream scans 20 rows",
+   "evidence": "r2 K36"
+  },
+  {
+   "claim": "ksqlDB refuses a stream-table join on 3 vs 2 partitions with HTTP 400; after a restart the same queries come back RUNNING but pull queries fail 'not available yet' for about 30 s; command topic _confluent-ksql-lab__command_topic, cleanup.policy=delete, retention.ms=-1",
+   "evidence": "r2 K37"
+  },
+  {
+   "claim": "Confluent recommends Flink for new stream processing workloads; ksqlDB remains supported for existing applications; ksqlDB default grace 24 h",
+   "evidence": "ksqlDB overview and time-and-windows pages (Confluent Platform docs, current = 8.4)"
+  }
+ ]
+}

@@ -1,0 +1,3035 @@
+{
+ "environment": {
+  "date": "2026-12-30T05:13:13+00:00",
+  "docker": "27.5.1",
+  "images": {
+   "apache/kafka:4.4.0": "sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f",
+   "maven:3.9-eclipse-temurin-21": "sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+   "confluentinc/cp-schema-registry:8.4.1": "sha256:fbc6b579ae0df2a978871653f868f6a6c398ebb305e53745a7b36dd13b8adc87",
+   "confluentinc/cp-ksqldb-server:8.4.1": "sha256:e7439f49baa2eba6d1af8f754824d8c87ca78548804113b04f8aa1e8c4d85961",
+   "postgres:17.12": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57"
+  },
+  "debezium": {
+   "version": "3.8.0.Final",
+   "sha1": "e41edc6ec59da1c181326c8072e4343d5b58672f"
+  },
+  "host_cpus": 20,
+  "broker_env": {
+   "KAFKA_NODE_ID": "1",
+   "KAFKA_PROCESS_ROLES": "broker,controller",
+   "KAFKA_LISTENERS": "PLAINTEXT://:9092,CONTROLLER://:9093",
+   "KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://k1:9092",
+   "KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER",
+   "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT",
+   "KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093",
+   "KAFKA_LOG_DIRS": "/tmp/kraft-combined-logs",
+   "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+   "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR": "1",
+   "KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR": "1",
+   "KAFKA_HEAP_OPTS": "-Xms1g -Xmx1g",
+   "KAFKA_AUTO_CREATE_TOPICS_ENABLE": "false",
+   "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": "0"
+  },
+  "experiments": [
+   "K24",
+   "K25",
+   "K26",
+   "K27",
+   "K28",
+   "K29",
+   "K30",
+   "K31",
+   "K32",
+   "K33",
+   "K34",
+   "K35",
+   "K36",
+   "K37"
+  ]
+ },
+ "steps": [
+  {
+   "command": "docker network create sk-keco-net-fa0a9a8d",
+   "exit": 0,
+   "seconds": 0.32,
+   "out": "6bee56a9bf385c764a0e6e748afb399441e5d46fc400aafed5a24a4d84180a7d\n",
+   "err": ""
+  },
+  {
+   "command": "docker volume create sk-keco-data-fa0a9a8d",
+   "exit": 0,
+   "seconds": 0.15,
+   "out": "sk-keco-data-fa0a9a8d\n",
+   "err": ""
+  },
+  {
+   "command": "docker run --rm -u 0 -v sk-keco-data-fa0a9a8d:/data --entrypoint sh apache/kafka:4.4.0 -c chmod 777 /data",
+   "exit": 0,
+   "seconds": 0.82,
+   "out": "",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-k1-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias k1 --cpus=2 --memory=2g -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://k1:9092 -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAIN",
+   "exit": 0,
+   "seconds": 0.47,
+   "out": "d6166f095a8d3ec8b2a22df19947e024d24fa25253f5a1b802621b772db1b0e0\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-tools-fa0a9a8d --network sk-keco-net-fa0a9a8d --cpus=1 --memory=1g -e KAFKA_HEAP_OPTS=-Xmx384m --entrypoint sleep apache/kafka:4.4.0 infinity",
+   "exit": 0,
+   "seconds": 0.45,
+   "out": "e6d4c3a50dba44ddf9ef0fb3634dc3c369927a1286e5b4a06ad1a3e2034d7180\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-client-fa0a9a8d --network sk-keco-net-fa0a9a8d --cpus=2 --memory=3g -e KAFKA=k1:9092 -v sk-java-lab-m2:/root/.m2 -v <repo>/docs/kafka/labs/kafkaapp:/src:ro --entrypoint sleep maven:3.9-eclipse-temurin-21 infinity",
+   "exit": 0,
+   "seconds": 0.44,
+   "out": "5d4f22be0795603aa85d27cd41781c127244c3c40c1b709159754df17601f0bc\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 0,
+   "seconds": 2.15,
+   "out": "\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --version",
+   "exit": 0,
+   "seconds": 1.59,
+   "out": "4.4.0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cp -r /src /tmp/app && cd /tmp/app && mvn -q -B -DskipTests package dependency:build-classpath -Dmdep.outputFile=cp.txt >/tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 3; }; java -version 2>&1 | head -1",
+   "exit": 0,
+   "seconds": 3.06,
+   "out": "openjdk version \"21.0.12.1\" 2026-08-18 LTS\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-w0-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias w0 --cpus=2 --memory=1536m -v sk-keco-data-fa0a9a8d:/data -e KAFKA_HEAP_OPTS=-Xms768m -Xmx768m -e WORKER_PROPS=bootstrap.servers=k1:9092\ngroup.id=g24d\nconfig.storage.topic=g24d-configs\noffset.storage.topic=g24d-offsets\nstatus.storage.topic=g24d-status\nkey.converter=org.apache.kafka.connect.storage.StringConvert",
+   "exit": 0,
+   "seconds": 0.41,
+   "out": "c2bb4cb66727bf39cf24572c09d6c3265d7565d8afbfa8d36736523baa58e11c\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 5 -w \n%{http_code} -X GET -H Content-Type: application/json http://w0:8083/connectors",
+   "exit": 0,
+   "seconds": 0.28,
+   "out": "[]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 0,
+   "seconds": 2.02,
+   "out": "\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 90 -w \n%{http_code} -X POST -H Content-Type: application/json http://w0:8083/connectors --data-binary @-",
+   "exit": 52,
+   "seconds": 78.97,
+   "out": "\n000",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-w1-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias w1 --cpus=2 --memory=1536m -v sk-keco-data-fa0a9a8d:/data -e KAFKA_HEAP_OPTS=-Xms768m -Xmx768m -e WORKER_PROPS=bootstrap.servers=k1:9092\ngroup.id=g24\nconfig.storage.topic=g24-configs\noffset.storage.topic=g24-offsets\nstatus.storage.topic=g24-status\nkey.converter=org.apache.kafka.connect.storage.StringConverter\nv",
+   "exit": 0,
+   "seconds": 0.56,
+   "out": "1b4001ce1cf135eaad25069287c0fcbfdb3a9e02812f12fcae1a678367a69cd2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --describe --topic g24-configs",
+   "exit": 0,
+   "seconds": 2.17,
+   "out": "Topic: g24-configs\tTopicId: 2hvAGsYOTSuSO7ahxrdmfw\tPartitionCount: 1\tReplicationFactor: 1\tConfigs: min.insync.replicas=1,cleanup.policy=compact\n\tTopic: g24-configs\tPartition: 0\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --describe --topic g24-offsets",
+   "exit": 0,
+   "seconds": 2.02,
+   "out": "24-offsets\tPartition: 7\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 8\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 9\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 10\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 11\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 12\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 13\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 14\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 15\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 16\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 17\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 18\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 19\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 20\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 21\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 22\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 23\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-offsets\tPartition: 24\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --describe --topic g24-status",
+   "exit": 0,
+   "seconds": 1.94,
+   "out": "Topic: g24-status\tTopicId: U6C3gRjRSSqLpGsjdzrIpw\tPartitionCount: 5\tReplicationFactor: 1\tConfigs: min.insync.replicas=1,cleanup.policy=compact\n\tTopic: g24-status\tPartition: 0\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-status\tPartition: 1\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-status\tPartition: 2\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-status\tPartition: 3\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: g24-status\tPartition: 4\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k24 --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.91,
+   "out": "Created topic k24.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-w1-fa0a9a8d sh -c seq 1 1000 > /data/k24.txt",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w1:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.28,
+   "out": "{\"name\":\"k24src\",\"config\":{\"connector.class\":\"FileStreamSource\",\"file\":\"/data/k24.txt\",\"topic\":\"k24\",\"tasks.max\":\"4\",\"name\":\"k24src\"},\"tasks\":[],\"type\":\"source\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k24 --time latest",
+   "exit": 0,
+   "seconds": 1.99,
+   "out": "k24:0:1000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://w1:8083/connectors/k24src/tasks",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "[{\"id\":{\"connector\":\"k24src\",\"task\":0},\"config\":{\"connector.class\":\"FileStreamSource\",\"file\":\"/data/k24.txt\",\"task.class\":\"org.apache.kafka.connect.file.FileStreamSourceTask\",\"tasks.max\":\"4\",\"name\":\"k24src\",\"topic\":\"k24\"}}]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://w1:8083/connectors/k24src/offsets",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "{\"offsets\":[]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X DELETE -H Content-Type: application/json http://w1:8083/connectors/k24src",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "\n204",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server k1:9092 --topic g24-offsets --from-beginning --formatter-property print.key=true --timeout-ms 8000 2>/dev/null",
+   "exit": 0,
+   "seconds": 10.53,
+   "out": "[\"k24src\",{\"filename\":\"/data/k24.txt\"}]\t{\"position\":3893}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w1:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "{\"name\":\"k24src\",\"config\":{\"connector.class\":\"FileStreamSource\",\"file\":\"/data/k24.txt\",\"topic\":\"k24\",\"tasks.max\":\"4\",\"name\":\"k24src\"},\"tasks\":[],\"type\":\"source\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k24 --time latest",
+   "exit": 0,
+   "seconds": 2.24,
+   "out": "k24:0:1000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w1:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "{\"name\":\"k24src2\",\"config\":{\"connector.class\":\"FileStreamSource\",\"file\":\"/data/k24.txt\",\"topic\":\"k24\",\"tasks.max\":\"4\",\"name\":\"k24src2\"},\"tasks\":[],\"type\":\"source\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k24 --time latest",
+   "exit": 0,
+   "seconds": 2.17,
+   "out": "k24:0:2000\n",
+   "err": ""
+  },
+  {
+   "command": "docker run --rm -v sk-keco-data-fa0a9a8d:/data --entrypoint sh apache/kafka:4.4.0 -c seq 1 1000000 > /data/k25.txt && wc -l < /data/k25.txt",
+   "exit": 0,
+   "seconds": 0.84,
+   "out": "1000000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k25default --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 2.32,
+   "out": "Created topic k25default.\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-w25default-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias w25default --cpus=2 --memory=1536m -v sk-keco-data-fa0a9a8d:/data -e KAFKA_HEAP_OPTS=-Xms768m -Xmx768m -e WORKER_PROPS=bootstrap.servers=k1:9092\ngroup.id=g25default\nconfig.storage.topic=g25default-configs\noffset.storage.topic=g25default-offsets\nstatus.storage.topic=g25default-status\nkey.converter=org.ap",
+   "exit": 0,
+   "seconds": 0.67,
+   "out": "e84fb7d981fcd1772a046a12075417c2a33d0e468baf5526f1092c492fb1113a\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w25default:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.28,
+   "out": "{\"name\":\"srcdefault\",\"config\":{\"connector.class\":\"FileStreamSource\",\"file\":\"/data/k25.txt\",\"topic\":\"k25default\",\"name\":\"srcdefault\"},\"tasks\":[],\"type\":\"source\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker kill sk-keco-w25default-fa0a9a8d",
+   "exit": 0,
+   "seconds": 0.54,
+   "out": "sk-keco-w25default-fa0a9a8d\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25default --time latest",
+   "exit": 0,
+   "seconds": 2.46,
+   "out": "k25default:0:1000000\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-w25default-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias w25default --cpus=2 --memory=1536m -v sk-keco-data-fa0a9a8d:/data -e KAFKA_HEAP_OPTS=-Xms768m -Xmx768m -e WORKER_PROPS=bootstrap.servers=k1:9092\ngroup.id=g25default\nconfig.storage.topic=g25default-configs\noffset.storage.topic=g25default-offsets\nstatus.storage.topic=g25default-status\nkey.converter=org.ap",
+   "exit": 0,
+   "seconds": 0.53,
+   "out": "8c1f5fbbfc8111bdbb4c0426a072bab850185ce4a2844f64f541eb27ea6aa5ec\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25default --time latest",
+   "exit": 0,
+   "seconds": 2.12,
+   "out": "k25default:0:2000000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25default --time latest",
+   "exit": 0,
+   "seconds": 2.2,
+   "out": "k25default:0:2000000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25default --time latest",
+   "exit": 0,
+   "seconds": 2.05,
+   "out": "k25default:0:2000000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25default --time latest",
+   "exit": 0,
+   "seconds": 2.08,
+   "out": "k25default:0:2000000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k25default read_committed",
+   "exit": 0,
+   "seconds": 2.22,
+   "out": "total=2000000\ndistinct=1000000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k25default read_uncommitted",
+   "exit": 0,
+   "seconds": 2.36,
+   "out": "total=2000000\ndistinct=1000000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k25flush1s --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 2.23,
+   "out": "Created topic k25flush1s.\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-w25flush1s-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias w25flush1s --cpus=2 --memory=1536m -v sk-keco-data-fa0a9a8d:/data -e KAFKA_HEAP_OPTS=-Xms768m -Xmx768m -e WORKER_PROPS=bootstrap.servers=k1:9092\ngroup.id=g25flush1s\nconfig.storage.topic=g25flush1s-configs\noffset.storage.topic=g25flush1s-offsets\nstatus.storage.topic=g25flush1s-status\nkey.converter=org.ap",
+   "exit": 0,
+   "seconds": 0.47,
+   "out": "6c260c0147a2c7a7137145d3de2d03a4890f5e0642fdc781220b37902b665cf8\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w25flush1s:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.23,
+   "out": "{\"name\":\"srcflush1s\",\"config\":{\"connector.class\":\"FileStreamSource\",\"file\":\"/data/k25.txt\",\"topic\":\"k25flush1s\",\"name\":\"srcflush1s\"},\"tasks\":[],\"type\":\"source\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker kill sk-keco-w25flush1s-fa0a9a8d",
+   "exit": 0,
+   "seconds": 0.46,
+   "out": "sk-keco-w25flush1s-fa0a9a8d\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25flush1s --time latest",
+   "exit": 0,
+   "seconds": 2.42,
+   "out": "k25flush1s:0:1000000\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-w25flush1s-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias w25flush1s --cpus=2 --memory=1536m -v sk-keco-data-fa0a9a8d:/data -e KAFKA_HEAP_OPTS=-Xms768m -Xmx768m -e WORKER_PROPS=bootstrap.servers=k1:9092\ngroup.id=g25flush1s\nconfig.storage.topic=g25flush1s-configs\noffset.storage.topic=g25flush1s-offsets\nstatus.storage.topic=g25flush1s-status\nkey.converter=org.ap",
+   "exit": 0,
+   "seconds": 0.51,
+   "out": "2b9b62b42f3ff4c8618ccfdaeaa2e90fcfd17df996f0d774804782896106438e\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25flush1s --time latest",
+   "exit": 0,
+   "seconds": 1.99,
+   "out": "k25flush1s:0:1000000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25flush1s --time latest",
+   "exit": 0,
+   "seconds": 2.07,
+   "out": "k25flush1s:0:1000000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25flush1s --time latest",
+   "exit": 0,
+   "seconds": 2.0,
+   "out": "k25flush1s:0:1000000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25flush1s --time latest",
+   "exit": 0,
+   "seconds": 2.01,
+   "out": "k25flush1s:0:1000000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k25flush1s read_committed",
+   "exit": 0,
+   "seconds": 1.63,
+   "out": "total=1000000\ndistinct=1000000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k25flush1s read_uncommitted",
+   "exit": 0,
+   "seconds": 1.6,
+   "out": "total=1000000\ndistinct=1000000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k25eos --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.94,
+   "out": "Created topic k25eos.\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-w25eos-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias w25eos --cpus=2 --memory=1536m -v sk-keco-data-fa0a9a8d:/data -e KAFKA_HEAP_OPTS=-Xms768m -Xmx768m -e WORKER_PROPS=bootstrap.servers=k1:9092\ngroup.id=g25eos\nconfig.storage.topic=g25eos-configs\noffset.storage.topic=g25eos-offsets\nstatus.storage.topic=g25eos-status\nkey.converter=org.apache.kafka.connect.stora",
+   "exit": 0,
+   "seconds": 0.47,
+   "out": "28cf3d634b7ff738e9caaa7fb0b8b3b5805d27254c4133ee80b5bbcff790f0d5\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w25eos:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.38,
+   "out": "{\"name\":\"srceos\",\"config\":{\"connector.class\":\"FileStreamSource\",\"file\":\"/data/k25.txt\",\"topic\":\"k25eos\",\"exactly.once.support\":\"required\",\"transaction.boundary\":\"poll\",\"name\":\"srceos\"},\"tasks\":[],\"type\":\"source\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker kill sk-keco-w25eos-fa0a9a8d",
+   "exit": 0,
+   "seconds": 0.48,
+   "out": "sk-keco-w25eos-fa0a9a8d\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25eos --time latest",
+   "exit": 0,
+   "seconds": 1.87,
+   "out": "k25eos:0:1000500\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-w25eos-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias w25eos --cpus=2 --memory=1536m -v sk-keco-data-fa0a9a8d:/data -e KAFKA_HEAP_OPTS=-Xms768m -Xmx768m -e WORKER_PROPS=bootstrap.servers=k1:9092\ngroup.id=g25eos\nconfig.storage.topic=g25eos-configs\noffset.storage.topic=g25eos-offsets\nstatus.storage.topic=g25eos-status\nkey.converter=org.apache.kafka.connect.stora",
+   "exit": 0,
+   "seconds": 0.45,
+   "out": "d692f3758273ca3b11088311c9b985176c4528cc061ced2e9e110a76a63950ea\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25eos --time latest",
+   "exit": 0,
+   "seconds": 1.86,
+   "out": "k25eos:0:1000500\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25eos --time latest",
+   "exit": 0,
+   "seconds": 1.93,
+   "out": "k25eos:0:1000500\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25eos --time latest",
+   "exit": 0,
+   "seconds": 2.33,
+   "out": "k25eos:0:1000500\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k25eos --time latest",
+   "exit": 0,
+   "seconds": 2.05,
+   "out": "k25eos:0:1000500\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k25eos read_committed",
+   "exit": 0,
+   "seconds": 1.65,
+   "out": "total=1000000\ndistinct=1000000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k25eos read_uncommitted",
+   "exit": 0,
+   "seconds": 1.76,
+   "out": "total=1000000\ndistinct=1000000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k26 --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 2.03,
+   "out": "Created topic k26.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-tools-fa0a9a8d /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server k1:9092 --topic k26",
+   "exit": 0,
+   "seconds": 2.09,
+   "out": "",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k26 --time latest",
+   "exit": 0,
+   "seconds": 1.9,
+   "out": "k26:0:10\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-w26-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias w26 --cpus=2 --memory=1536m -v sk-keco-data-fa0a9a8d:/data -e KAFKA_HEAP_OPTS=-Xms768m -Xmx768m -e WORKER_PROPS=bootstrap.servers=k1:9092\ngroup.id=g26\nconfig.storage.topic=g26-configs\noffset.storage.topic=g26-offsets\nstatus.storage.topic=g26-status\nkey.converter=org.apache.kafka.connect.storage.StringConverter",
+   "exit": 0,
+   "seconds": 0.55,
+   "out": "3f1d1511f1d03dd8f64a7eb99aeccf30b32283f66c5f74bc63b64ea33641268d\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w26:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.25,
+   "out": "{\"name\":\"sinka\",\"config\":{\"connector.class\":\"FileStreamSink\",\"topics\":\"k26\",\"value.converter\":\"org.apache.kafka.connect.json.JsonConverter\",\"value.converter.schemas.enable\":\"false\",\"file\":\"/data/sinka.txt\",\"name\":\"sinka\"},\"tasks\":[],\"type\":\"sink\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-w26-fa0a9a8d sh -c test -f /data/sinka.txt && wc -l < /data/sinka.txt || echo -1",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server k1:9092 --describe --group connect-sinka",
+   "exit": 0,
+   "seconds": 2.08,
+   "out": "",
+   "err": "\nConsumer group 'connect-sinka' has no active members.\n"
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w26:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"name\":\"sinkb\",\"config\":{\"connector.class\":\"FileStreamSink\",\"topics\":\"k26\",\"value.converter\":\"org.apache.kafka.connect.json.JsonConverter\",\"value.converter.schemas.enable\":\"false\",\"file\":\"/data/sinkb.txt\",\"errors.tolerance\":\"all\",\"name\":\"sinkb\"},\"tasks\":[],\"type\":\"sink\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-w26-fa0a9a8d sh -c test -f /data/sinkb.txt && wc -l < /data/sinkb.txt || echo -1",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "9\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server k1:9092 --describe --group connect-sinkb",
+   "exit": 0,
+   "seconds": 2.15,
+   "out": "\nGROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID                                                     HOST            CLIENT-ID\nconnect-sinkb   k26             0          -               10              -               connector-consumer-sinkb-0-7410d1de-7c04-4bd7-b688-bcb542daf8dc /172.19.0.5     connector-consumer-sinkb-0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w26:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"name\":\"sinkc\",\"config\":{\"connector.class\":\"FileStreamSink\",\"topics\":\"k26\",\"value.converter\":\"org.apache.kafka.connect.json.JsonConverter\",\"value.converter.schemas.enable\":\"false\",\"file\":\"/data/sinkc.txt\",\"errors.tolerance\":\"all\",\"errors.deadletterqueue.topic.name\":\"k26-dlq3\",\"name\":\"sinkc\"},\"tasks\":[],\"type\":\"sink\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-w26-fa0a9a8d sh -c test -f /data/sinkc.txt && wc -l < /data/sinkc.txt || echo -1",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "-1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server k1:9092 --describe --group connect-sinkc",
+   "exit": 0,
+   "seconds": 2.03,
+   "out": "\nError: Executing consumer group command failed due to org.apache.kafka.common.errors.GroupIdNotFoundException: Group connect-sinkc not found.\n",
+   "err": "Groups(ConsumerGroupCommand.java:815)\n\tat org.apache.kafka.tools.consumer.group.ConsumerGroupCommand$ConsumerGroupService.collectGroupsOffsets(ConsumerGroupCommand.java:831)\n\tat org.apache.kafka.tools.consumer.group.ConsumerGroupCommand$ConsumerGroupService.describeGroups(ConsumerGroupCommand.java:548)\n\tat org.apache.kafka.tools.consumer.group.ConsumerGroupCommand.run(ConsumerGroupCommand.java:125)\n\tat org.apache.kafka.tools.consumer.group.ConsumerGroupCommand.main(ConsumerGroupCommand.java:109)\nCaused by: org.apache.kafka.common.errors.GroupIdNotFoundException: Group connect-sinkc not found.\n"
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w26:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.21,
+   "out": "{\"name\":\"sinkd\",\"config\":{\"connector.class\":\"FileStreamSink\",\"topics\":\"k26\",\"value.converter\":\"org.apache.kafka.connect.json.JsonConverter\",\"value.converter.schemas.enable\":\"false\",\"file\":\"/data/sinkd.txt\",\"errors.tolerance\":\"all\",\"errors.deadletterqueue.topic.name\":\"k26-dlq\",\"errors.deadletterqueue.topic.replication.factor\":\"1\",\"errors.deadletterqueue.context.headers.enable\":\"true\",\"name\":\"sinkd\"},\"tasks\":[],\"type\":\"sink\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-w26-fa0a9a8d sh -c test -f /data/sinkd.txt && wc -l < /data/sinkd.txt || echo -1",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "9\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server k1:9092 --describe --group connect-sinkd",
+   "exit": 0,
+   "seconds": 2.14,
+   "out": "\nGROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID                                                     HOST            CLIENT-ID\nconnect-sinkd   k26             0          -               10              -               connector-consumer-sinkd-0-23818ef0-3d8d-4c13-b085-bdf2128a540e /172.19.0.5     connector-consumer-sinkd-0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 0,
+   "seconds": 2.02,
+   "out": "__consumer_offsets\n__transaction_state\ng24-configs\ng24-offsets\ng24-status\ng25default-configs\ng25default-offsets\ng25default-status\ng25eos-configs\ng25eos-offsets\ng25eos-status\ng25flush1s-configs\ng25flush1s-offsets\ng25flush1s-status\ng26-configs\ng26-offsets\ng26-status\nk24\nk25default\nk25eos\nk25flush1s\nk26\nk26-dlq\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 0,
+   "seconds": 1.94,
+   "out": "__consumer_offsets\n__transaction_state\ng24-configs\ng24-offsets\ng24-status\ng25default-configs\ng25default-offsets\ng25default-status\ng25eos-configs\ng25eos-offsets\ng25eos-status\ng25flush1s-configs\ng25flush1s-offsets\ng25flush1s-status\ng26-configs\ng26-offsets\ng26-status\nk24\nk25default\nk25eos\nk25flush1s\nk26\nk26-dlq\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k26-dlq --time latest",
+   "exit": 0,
+   "seconds": 2.22,
+   "out": "k26-dlq:0:1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server k1:9092 --topic k26-dlq --from-beginning --max-messages 1 --property print.headers=true --timeout-ms 10000 2>/dev/null",
+   "exit": 0,
+   "seconds": 2.82,
+   "out": "LOCATION` disabled); line: 1, column: 1]\n\tat org.apache.kafka.connect.json.JsonDeserializer.deserialize(JsonDeserializer.java:74)\n\tat org.apache.kafka.connect.json.JsonConverter.toConnectData(JsonConverter.java:346)\n\t... 18 more\nCaused by: com.fasterxml.jackson.core.JsonParseException: Unrecognized token 'not': was expecting (JSON String, Number, Array, Object or token 'null', 'true' or 'false')\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 1]\n\tat com.fasterxml.jackson.core.JsonParser._constructReadException(JsonParser.java:2675)\n\tat com.fasterxml.jackson.core.json.UTF8StreamJsonParser._reportInvalidToken(UTF8StreamJsonParser.java:3791)\n\tat com.fasterxml.jackson.core.json.UTF8StreamJsonParser._reportInvalidToken(UTF8StreamJsonParser.java:3755)\n\tat com.fasterxml.jackson.core.json.UTF8StreamJsonParser._matchToken2(UTF8StreamJsonParser.java:3073)\n\tat com.fasterxml.jackson.core.json.UTF8StreamJsonParser._matchNull(UTF8StreamJsonParser.java:3044)\n\tat com.fasterxml.jackson.core.json.UTF8StreamJsonParser._nextTokenNotInObject(UTF8StreamJsonParser.java:844)\n\tat com.fasterxml.jackson.core.json.UTF8StreamJsonParser.nextToken(UTF8StreamJsonParser.java:753)\n\tat com.fasterxml.jackson.databind.ObjectMapper._readTreeAndClose(ObjectMapper.java:5081)\n\tat com.fasterxml.jackson.databind.ObjectMapper.readTree(ObjectMapper.java:3363)\n\tat org.apache.kafka.connect.json.JsonDeserializer.deserialize(JsonDeserializer.java:72)\n\t... 19 more\n\tnot-json{\n",
+   "err": ""
+  },
+  {
+   "command": "docker run --rm -u 0 -v sk-debezium-3.8.0.Final:/plugins --entrypoint sh apache/kafka:4.4.0 -c ls /plugins/debezium-connector-postgres >/dev/null 2>&1 && echo present || (cd /tmp && wget -q https://repo1.maven.org/maven2/io/debezium/debezium-connector-postgres/3.8.0.Final/debezium-connector-postgres-3.8.0.Final-plugin.tar.gz -O p.tgz && echo \"e41edc6ec59da1c181326c8072e4343d5b58672f  p.tgz\" | sha1",
+   "exit": 0,
+   "seconds": 1.73,
+   "out": "p.tgz: OK\ndownloaded\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-pg-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias pg --cpus=2 --memory=1g -e POSTGRES_PASSWORD=<pw> -e POSTGRES_DB=shop postgres:17.12 -c wal_level=logical -c max_wal_size=4GB",
+   "exit": 0,
+   "seconds": 0.49,
+   "out": "7e72827f343d3e79db60931a492e701fb2ddcfd5b467f0bc65d61e0a4e57ec3f\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"SHOW server_version\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "17.12 (Debian 17.12-1.pgdg13+1)\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"CREATE TABLE orders(id serial PRIMARY KEY, status text NOT NULL, amount numeric(10,2) NOT NULL)\"",
+   "exit": 0,
+   "seconds": 0.42,
+   "out": "CREATE TABLE\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"INSERT INTO orders(status, amount) SELECT 'new', (g % 100) + 0.5 FROM generate_series(1,100) g\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "INSERT 0 100\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-w27-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias w27 --cpus=2 --memory=1536m -v sk-keco-data-fa0a9a8d:/data -v sk-debezium-3.8.0.Final:/plugins:ro -e KAFKA_HEAP_OPTS=-Xms768m -Xmx768m -e WORKER_PROPS=bootstrap.servers=k1:9092\ngroup.id=g27\nconfig.storage.topic=g27-configs\noffset.storage.topic=g27-offsets\nstatus.storage.topic=g27-status\nkey.converter=org.apach",
+   "exit": 0,
+   "seconds": 0.5,
+   "out": "29147371482c9028d48ac75d2e555d8498894f545f73d909970d0b692705189b\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://w27:8083/connector-plugins",
+   "exit": 0,
+   "seconds": 0.56,
+   "out": "[{\"class\":\"org.apache.kafka.connect.file.FileStreamSinkConnector\",\"type\":\"sink\",\"version\":\"4.4.0\"},{\"class\":\"io.debezium.connector.postgresql.PostgresConnector\",\"type\":\"source\",\"version\":\"3.8.0.Final\"},{\"class\":\"org.apache.kafka.connect.file.FileStreamSourceConnector\",\"type\":\"source\",\"version\":\"4.4.0\"},{\"class\":\"org.apache.kafka.connect.mirror.MirrorCheckpointConnector\",\"type\":\"source\",\"version\":\"4.4.0\"},{\"class\":\"org.apache.kafka.connect.mirror.MirrorHeartbeatConnector\",\"type\":\"source\",\"version\":\"4.4.0\"},{\"class\":\"org.apache.kafka.connect.mirror.MirrorSourceConnector\",\"type\":\"source\",\"version\":\"4.4.0\"}]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://w27:8083/connectors --data-binary @-",
+   "exit": 0,
+   "seconds": 0.38,
+   "out": "{\"name\":\"pg27\",\"config\":{\"connector.class\":\"io.debezium.connector.postgresql.PostgresConnector\",\"database.hostname\":\"pg\",\"database.port\":\"5432\",\"database.user\":\"postgres\",\"database.password\":\"<pw>\",\"database.dbname\":\"shop\",\"topic.prefix\":\"pg\",\"table.include.list\":\"public.orders\",\"plugin.name\":\"pgoutput\",\"slot.name\":\"k27_slot\",\"publication.autocreate.mode\":\"filtered\",\"key.converter\":\"org.apache.kafka.connect.json.JsonConverter\",\"key.converter.schemas.enable\":\"false\",\"value.converter\":\"org.apache.kafka.connect.json.JsonConverter\",\"value.converter.schemas.enable\":\"false\",\"topic.creation.default.replication.factor\":\"1\",\"topic.creation.default.partitions\":\"1\",\"name\":\"pg27\"},\"tasks\":[],\"type\":\"source\"}\n201",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic pg.public.orders --time latest",
+   "exit": 0,
+   "seconds": 2.07,
+   "out": "pg.public.orders:0:100\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab dump pg.public.orders 0 1",
+   "exit": 0,
+   "seconds": 1.19,
+   "out": "r0={\"id\":1}\t{\"before\":null,\"after\":{\"id\":1,\"status\":\"new\",\"amount\":\"AJY=\"},\"source\":{\"version\":\"3.8.0.Final\",\"connector\":\"postgresql\",\"name\":\"pg\",\"ts_ms\":1798608125260,\"snapshot\":\"first\",\"db\":\"shop\",\"sequence\":\"[null,\\\"26703696\\\"]\",\"ts_us\":1798608125260584,\"ts_ns\":1798608125260584000,\"schema\":\"public\",\"table\":\"orders\",\"txId\":743,\"lsn\":26703696,\"xmin\":null,\"origin\":null,\"origin_lsn\":null},\"transaction\":null,\"op\":\"r\",\"ts_ms\":1798608125309,\"ts_us\":1798608125309822,\"ts_ns\":1798608125309822282}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"INSERT INTO orders(status, amount) VALUES ('new', 12.34)\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "INSERT 0 1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"UPDATE orders SET status='paid' WHERE id=1\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "UPDATE 1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"DELETE FROM orders WHERE id=2\"",
+   "exit": 0,
+   "seconds": 0.26,
+   "out": "DELETE 1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"ALTER TABLE orders REPLICA IDENTITY FULL\"",
+   "exit": 0,
+   "seconds": 0.26,
+   "out": "ALTER TABLE\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"UPDATE orders SET status='paid' WHERE id=3\"",
+   "exit": 0,
+   "seconds": 0.25,
+   "out": "UPDATE 1\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic pg.public.orders --time latest",
+   "exit": 0,
+   "seconds": 2.13,
+   "out": "pg.public.orders:0:105\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab dump pg.public.orders 100 6",
+   "exit": 0,
+   "seconds": 15.34,
+   "out": "\":\"AJY=\"},\"source\":{\"version\":\"3.8.0.Final\",\"connector\":\"postgresql\",\"name\":\"pg\",\"ts_ms\":1798608130052,\"snapshot\":\"false\",\"db\":\"shop\",\"sequence\":\"[\\\"26703976\\\",\\\"26703976\\\"]\",\"ts_us\":1798608130052322,\"ts_ns\":1798608130052322000,\"schema\":\"public\",\"table\":\"orders\",\"txId\":745,\"lsn\":26703976,\"xmin\":null,\"origin\":null,\"origin_lsn\":null},\"transaction\":null,\"op\":\"u\",\"ts_ms\":1798608130469,\"ts_us\":1798608130469232,\"ts_ns\":1798608130469232304}\nr102={\"id\":2}\t{\"before\":{\"id\":2,\"status\":\"\",\"amount\":\"AA==\"},\"after\":null,\"source\":{\"version\":\"3.8.0.Final\",\"connector\":\"postgresql\",\"name\":\"pg\",\"ts_ms\":1798608130312,\"snapshot\":\"false\",\"db\":\"shop\",\"sequence\":\"[\\\"26704112\\\",\\\"26704112\\\"]\",\"ts_us\":1798608130312131,\"ts_ns\":1798608130312131000,\"schema\":\"public\",\"table\":\"orders\",\"txId\":746,\"lsn\":26704112,\"xmin\":null,\"origin\":null,\"origin_lsn\":null},\"transaction\":null,\"op\":\"d\",\"ts_ms\":1798608130470,\"ts_us\":1798608130470197,\"ts_ns\":1798608130470197244}\nr103={\"id\":2}\tnull\nr104={\"id\":3}\t{\"before\":{\"id\":3,\"status\":\"new\",\"amount\":\"AV4=\"},\"after\":{\"id\":3,\"status\":\"paid\",\"amount\":\"AV4=\"},\"source\":{\"version\":\"3.8.0.Final\",\"connector\":\"postgresql\",\"name\":\"pg\",\"ts_ms\":1798608130791,\"snapshot\":\"false\",\"db\":\"shop\",\"sequence\":\"[\\\"26704224\\\",\\\"26704664\\\"]\",\"ts_us\":1798608130791945,\"ts_ns\":1798608130791945000,\"schema\":\"public\",\"table\":\"orders\",\"txId\":748,\"lsn\":26704664,\"xmin\":null,\"origin\":null,\"origin_lsn\":null},\"transaction\":null,\"op\":\"u\",\"ts_ms\":1798608130978,\"ts_us\":1798608130978293,\"ts_ns\":1798608130978293443}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.21,
+   "out": "t|313832|313344\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"SELECT sum(size) FROM pg_ls_waldir()\"",
+   "exit": 0,
+   "seconds": 0.21,
+   "out": "16777216\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X PUT -H Content-Type: application/json http://w27:8083/connectors/pg27/stop",
+   "exit": 0,
+   "seconds": 0.23,
+   "out": "\n204",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"INSERT INTO orders(status, amount) SELECT repeat('x', 200), 1.0 FROM generate_series(1,300000)\"",
+   "exit": 0,
+   "seconds": 0.83,
+   "out": "INSERT 0 300000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"CHECKPOINT\"",
+   "exit": 0,
+   "seconds": 0.26,
+   "out": "CHECKPOINT\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "f|102987968|102987480\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"SELECT sum(size) FROM pg_ls_waldir()\"",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "117440512\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X PUT -H Content-Type: application/json http://w27:8083/connectors/pg27/resume",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "\n202",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic pg.public.orders --time latest",
+   "exit": 0,
+   "seconds": 2.06,
+   "out": "pg.public.orders:0:16683\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic pg.public.orders --time latest",
+   "exit": 0,
+   "seconds": 2.16,
+   "out": "pg.public.orders:0:140235\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic pg.public.orders --time latest",
+   "exit": 0,
+   "seconds": 1.99,
+   "out": "pg.public.orders:0:300105\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "t|102987968|102987480\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"CHECKPOINT\"",
+   "exit": 0,
+   "seconds": 0.51,
+   "out": "CHECKPOINT\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"SELECT active, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn), pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn) FROM pg_replication_slots WHERE slot_name='k27_slot'\"",
+   "exit": 0,
+   "seconds": 0.32,
+   "out": "t|103599848|103599848\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"SELECT sum(size) FROM pg_ls_waldir()\"",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "134217728\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-pg-fa0a9a8d sh -c psql -U postgres -d shop -tAc \"SELECT pg_drop_replication_slot('k27_slot')\"",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k28u-in --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.92,
+   "out": "Created topic k28u-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k28u-out --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.85,
+   "out": "Created topic k28u-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k28n-in --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.86,
+   "out": "Created topic k28n-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k28n-out --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.98,
+   "out": "Created topic k28n-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k28s-in --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.89,
+   "out": "Created topic k28s-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k28s-out --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 2.23,
+   "out": "Created topic k28s-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab produce k28u-in 1000 1000 x region",
+   "exit": 0,
+   "seconds": 0.71,
+   "out": "produced=1000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab topo app28u false a k28u-in k28u-out 1000 false",
+   "exit": 0,
+   "seconds": 6.23,
+   "out": "stores=KSTREAM-AGGREGATE-STATE-STORE-0000000004\nstate2=CREATED->REBALANCING\nstate1193=REBALANCING->RUNNING\nrunning_after_ms=1194\nprocessed=1000\nstate4210=RUNNING->PENDING_SHUTDOWN\nstate4290=PENDING_SHUTDOWN->NOT_RUNNING\ninternal_topics=app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog,app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\ninternal_topic_count=2\noutput_latest={r0=250, r1=250, r2=250, r3=250}\noutput_latest_sum=1000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab produce k28u-in 1000 1000 y region",
+   "exit": 0,
+   "seconds": 0.68,
+   "out": "produced=1000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab topo app28u false b k28u-in k28u-out 1000 false",
+   "exit": 0,
+   "seconds": 47.8,
+   "out": "stores=KSTREAM-AGGREGATE-STATE-STORE-0000000005\nstate1=CREATED->REBALANCING\nstate43113=REBALANCING->RUNNING\nrunning_after_ms=43113\nprocessed=1000\nstate46162=RUNNING->PENDING_SHUTDOWN\nstate46626=PENDING_SHUTDOWN->NOT_RUNNING\ninternal_topics=app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog,app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition,app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000005-changelog,app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000005-repartition\ninternal_topic_count=4\noutput_latest={r0=250, r1=250, r2=250, r3=250}\noutput_latest_sum=1000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab produce k28n-in 1000 1000 x region",
+   "exit": 0,
+   "seconds": 0.59,
+   "out": "produced=1000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab topo app28n true a k28n-in k28n-out 1000 false",
+   "exit": 0,
+   "seconds": 5.47,
+   "out": "stores=counts-by-region\nstate1=CREATED->REBALANCING\nstate1198=REBALANCING->RUNNING\nrunning_after_ms=1199\nprocessed=1000\nstate4206=RUNNING->PENDING_SHUTDOWN\nstate4293=PENDING_SHUTDOWN->NOT_RUNNING\ninternal_topics=app28n-by-region-repartition,app28n-counts-by-region-changelog\ninternal_topic_count=2\noutput_latest={r0=250, r1=250, r2=250, r3=250}\noutput_latest_sum=1000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab produce k28n-in 1000 1000 y region",
+   "exit": 0,
+   "seconds": 0.6,
+   "out": "produced=1000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab topo app28n true b k28n-in k28n-out 1000 false",
+   "exit": 0,
+   "seconds": 48.0,
+   "out": "stores=counts-by-region\nstate1=CREATED->REBALANCING\nstate42948=REBALANCING->RUNNING\nrunning_after_ms=42948\nprocessed=1000\nstate46297=RUNNING->PENDING_SHUTDOWN\nstate46832=PENDING_SHUTDOWN->NOT_RUNNING\ninternal_topics=app28n-by-region-repartition,app28n-counts-by-region-changelog\ninternal_topic_count=2\noutput_latest={r0=500, r1=500, r2=500, r3=500}\noutput_latest_sum=2000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab produce k28s-in 10 10 z region",
+   "exit": 0,
+   "seconds": 0.56,
+   "out": "produced=10\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab topo app28p false a k28s-in k28s-out 10 props",
+   "exit": 0,
+   "seconds": 5.86,
+   "out": "stores=KSTREAM-AGGREGATE-STATE-STORE-0000000004\nstate3=CREATED->REBALANCING\nstate1180=REBALANCING->RUNNING\nrunning_after_ms=1180\nprocessed=10\nstate4211=RUNNING->PENDING_SHUTDOWN\nstate4696=PENDING_SHUTDOWN->NOT_RUNNING\ninternal_topics=app28p-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog,app28p-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\ninternal_topic_count=2\noutput_latest={r0=3, r1=3, r2=2, r3=2}\noutput_latest_sum=10\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab topo app28s false a k28s-in k28s-out 10 builder",
+   "exit": 0,
+   "seconds": 5.78,
+   "out": "stores=KSTREAM-AGGREGATE-STATE-STORE-0000000004\nstate1=CREATED->REBALANCING\nstate1156=REBALANCING->RUNNING\nrunning_after_ms=1156\nprocessed=10\nstate4157=RUNNING->PENDING_SHUTDOWN\nstate4564=PENDING_SHUTDOWN->NOT_RUNNING\ninternal_topics=app28s-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog,app28s-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\ninternal_topic_count=2\noutput_latest={r0=3, r1=3, r2=2, r3=2}\noutput_latest_sum=10\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab topo app28t true a k28s-in k28s-out 10 builder",
+   "exit": 0,
+   "seconds": 5.89,
+   "out": "stores=counts-by-region\nstate1=CREATED->REBALANCING\nstate1138=REBALANCING->RUNNING\nrunning_after_ms=1138\nprocessed=10\nstate4161=RUNNING->PENDING_SHUTDOWN\nstate4657=PENDING_SHUTDOWN->NOT_RUNNING\ninternal_topics=app28t-by-region-repartition,app28t-counts-by-region-changelog\ninternal_topic_count=2\noutput_latest={r0=3, r1=3, r2=2, r3=2}\noutput_latest_sum=10\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --describe --topic app28n-by-region-repartition",
+   "exit": 0,
+   "seconds": 1.94,
+   "out": "Topic: app28n-by-region-repartition\tTopicId: A7kivFOoQ7O91WkZ064A_g\tPartitionCount: 3\tReplicationFactor: 1\tConfigs: min.insync.replicas=1,cleanup.policy=delete,segment.bytes=52428800,retention.ms=-1,message.timestamp.type=CreateTime\n\tTopic: app28n-by-region-repartition\tPartition: 0\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: app28n-by-region-repartition\tPartition: 1\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: app28n-by-region-repartition\tPartition: 2\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --describe --topic app28n-counts-by-region-changelog",
+   "exit": 0,
+   "seconds": 1.92,
+   "out": "Topic: app28n-counts-by-region-changelog\tTopicId: Srn0SBiySxGlzNqJApzS8g\tPartitionCount: 3\tReplicationFactor: 1\tConfigs: min.insync.replicas=1,cleanup.policy=compact,message.timestamp.type=CreateTime\n\tTopic: app28n-counts-by-region-changelog\tPartition: 0\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: app28n-counts-by-region-changelog\tPartition: 1\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: app28n-counts-by-region-changelog\tPartition: 2\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k29alos30-in --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.94,
+   "out": "Created topic k29alos30-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k29alos30-out --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.88,
+   "out": "Created topic k29alos30-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab produce k29alos30-in 20000 100 v",
+   "exit": 0,
+   "seconds": 0.64,
+   "out": "produced=20000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab eos app29alos30 at_least_once 0 12000 2000 k29alos30-in k29alos30-out",
+   "exit": 1,
+   "seconds": 7.67,
+   "out": "state1=CREATED->REBALANCING\nstate938=REBALANCING->RUNNING\nrunning_after_ms=938\ncommit_interval_ms=30000\ncrash_at=12000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k29alos30-out --time latest",
+   "exit": 0,
+   "seconds": 2.0,
+   "out": "k29alos30-out:0:5400\nk29alos30-out:1:6420\nk29alos30-out:2:0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab eos app29alos30 at_least_once 0 0 0 k29alos30-in k29alos30-out",
+   "exit": 0,
+   "seconds": 54.89,
+   "out": "state3=CREATED->REBALANCING\nstate42385=REBALANCING->RUNNING\nrunning_after_ms=42385\ncommit_interval_ms=30000\nprocessed_this_run=20000\nstore_sum=20000\nstate53993=RUNNING->PENDING_SHUTDOWN\nstate54260=PENDING_SHUTDOWN->NOT_RUNNING\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k29alos30-out read_committed",
+   "exit": 0,
+   "seconds": 1.16,
+   "out": "total=31820\ndistinct=20000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k29alos30-out read_uncommitted",
+   "exit": 0,
+   "seconds": 1.14,
+   "out": "total=31820\ndistinct=20000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k29alos2-in --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.93,
+   "out": "Created topic k29alos2-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k29alos2-out --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.97,
+   "out": "Created topic k29alos2-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab produce k29alos2-in 20000 100 v",
+   "exit": 0,
+   "seconds": 0.65,
+   "out": "produced=20000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab eos app29alos2 at_least_once 2000 12000 2000 k29alos2-in k29alos2-out",
+   "exit": 1,
+   "seconds": 7.71,
+   "out": "state2=CREATED->REBALANCING\nstate951=REBALANCING->RUNNING\nrunning_after_ms=951\ncommit_interval_ms=2000\ncrash_at=12000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k29alos2-out --time latest",
+   "exit": 0,
+   "seconds": 1.91,
+   "out": "k29alos2-out:0:5057\nk29alos2-out:1:37\nk29alos2-out:2:6800\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab eos app29alos2 at_least_once 2000 0 0 k29alos2-in k29alos2-out",
+   "exit": 0,
+   "seconds": 57.11,
+   "out": "state1=CREATED->REBALANCING\nstate42680=REBALANCING->RUNNING\nrunning_after_ms=42680\ncommit_interval_ms=2000\nprocessed_this_run=8500\nstore_sum=20000\nstate56128=RUNNING->PENDING_SHUTDOWN\nstate56470=PENDING_SHUTDOWN->NOT_RUNNING\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k29alos2-out read_committed",
+   "exit": 0,
+   "seconds": 1.16,
+   "out": "total=20394\ndistinct=20000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k29alos2-out read_uncommitted",
+   "exit": 0,
+   "seconds": 1.16,
+   "out": "total=20394\ndistinct=20000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k29eos-in --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.9,
+   "out": "Created topic k29eos-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k29eos-out --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.9,
+   "out": "Created topic k29eos-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab produce k29eos-in 20000 100 v",
+   "exit": 0,
+   "seconds": 0.65,
+   "out": "produced=20000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab eos app29eos exactly_once_v2 0 12000 2000 k29eos-in k29eos-out",
+   "exit": 1,
+   "seconds": 8.18,
+   "out": "state1=CREATED->REBALANCING\nstate936=REBALANCING->RUNNING\nrunning_after_ms=936\ncommit_interval_ms=100\ncrash_at=12000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k29eos-out --time latest",
+   "exit": 0,
+   "seconds": 1.91,
+   "out": "k29eos-out:0:4177\nk29eos-out:1:7840\nk29eos-out:2:0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab eos app29eos exactly_once_v2 0 0 0 k29eos-in k29eos-out",
+   "exit": 0,
+   "seconds": 54.32,
+   "out": "state1=CREATED->REBALANCING\nstate41874=REBALANCING->RUNNING\nrunning_after_ms=41874\ncommit_interval_ms=100\nprocessed_this_run=8044\nstore_sum=20000\nstate53433=RUNNING->PENDING_SHUTDOWN\nstate53674=PENDING_SHUTDOWN->NOT_RUNNING\n",
+   "err": "377-168d-40a3-a530-493ef297ec47-StreamThread-1] ERROR org.apache.kafka.streams.processor.internals.TaskManager - stream-thread [app29eos-478cd377-168d-40a3-a530-493ef297ec47-StreamThread-1] Get exceptions for the following tasks: {0_0=org.apache.kafka.streams.errors.TaskCorruptedException: Tasks [0_0] are corrupted and hence need to be re-initialized, 0_2=org.apache.kafka.streams.errors.TaskCorruptedException: Tasks [0_2] are corrupted and hence need to be re-initialized, 0_1=org.apache.kafka.streams.errors.TaskCorruptedException: Tasks [0_1] are corrupted and hence need to be re-initialized}\n"
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k29eos-out read_committed",
+   "exit": 0,
+   "seconds": 1.16,
+   "out": "total=20000\ndistinct=20000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab count k29eos-out read_uncommitted",
+   "exit": 0,
+   "seconds": 1.19,
+   "out": "total=20000\ndistinct=20000\nnulls=0\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k30g0-in --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.95,
+   "out": "Created topic k30g0-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k30g0-out --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.96,
+   "out": "Created topic k30g0-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k31-in --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.89,
+   "out": "Created topic k31-in.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab produce k31-in 200000 200000 v",
+   "exit": 0,
+   "seconds": 0.87,
+   "out": "produced=200000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab restore app31 build k31-in 200000",
+   "exit": 0,
+   "seconds": 6.74,
+   "out": "state1=CREATED->REBALANCING\nrestore_range=app31-restore-counts-changelog-0 0..0\nrestore_range=app31-restore-counts-changelog-2 0..0\nrestore_range=app31-restore-counts-changelog-1 0..0\nstate982=REBALANCING->RUNNING\nrunning_after_ms=982\nprocessed=200000\nrestored_records=0\nrestore_start_ms=368\nrestore_end_ms=978\nstore_entries_approx=200000\nstate5620=RUNNING->PENDING_SHUTDOWN\nstate6093=PENDING_SHUTDOWN->NOT_RUNNING\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab restore app31 keep k31-in 200000",
+   "exit": 0,
+   "seconds": 43.34,
+   "out": "state1=CREATED->REBALANCING\nrestore_range=app31-restore-counts-changelog-2 66599..66599\nrestore_range=app31-restore-counts-changelog-0 66647..66647\nrestore_range=app31-restore-counts-changelog-1 66754..66754\nstate42292=REBALANCING->RUNNING\nrunning_after_ms=42292\nprocessed=0\nrestored_records=0\nrestore_start_ms=42055\nrestore_end_ms=42264\nstore_entries_approx=200000\nstate42315=RUNNING->PENDING_SHUTDOWN\nstate42696=PENDING_SHUTDOWN->NOT_RUNNING\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab restore app31 wipe k31-in 200000",
+   "exit": 0,
+   "seconds": 45.38,
+   "out": "state2=CREATED->REBALANCING\nrestore_range=app31-restore-counts-changelog-1 0..66754\nrestore_range=app31-restore-counts-changelog-0 0..66647\nrestore_range=app31-restore-counts-changelog-2 0..66599\nstate44177=REBALANCING->RUNNING\nrunning_after_ms=44177\nprocessed=0\nrestored_records=200000\nrestore_start_ms=43830\nrestore_end_ms=44151\nstore_entries_approx=200000\nstate44221=RUNNING->PENDING_SHUTDOWN\nstate44655=PENDING_SHUTDOWN->NOT_RUNNING\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --describe --topic app31-restore-counts-changelog",
+   "exit": 0,
+   "seconds": 1.99,
+   "out": "Topic: app31-restore-counts-changelog\tTopicId: eENW5PzLSzeo1cUZdRE23g\tPartitionCount: 3\tReplicationFactor: 1\tConfigs: min.insync.replicas=1,cleanup.policy=compact,message.timestamp.type=CreateTime\n\tTopic: app31-restore-counts-changelog\tPartition: 0\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: app31-restore-counts-changelog\tPartition: 1\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n\tTopic: app31-restore-counts-changelog\tPartition: 2\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic app31-restore-counts-changelog --time latest",
+   "exit": 0,
+   "seconds": 1.98,
+   "out": "app31-restore-counts-changelog:0:66647\napp31-restore-counts-changelog:1:66754\napp31-restore-counts-changelog:2:66599\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32-orders --partitions 2 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.93,
+   "out": "Created topic k32-orders.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32-customers --partitions 2 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.93,
+   "out": "Created topic k32-customers.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32-out --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.9,
+   "out": "Created topic k32-out.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k32-cust3 --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.88,
+   "out": "Created topic k32-cust3.\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-sr-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias sr --cpus=2 --memory=1g -e SCHEMA_REGISTRY_HOST_NAME=sr -e SCHEMA_REGISTRY_LISTENERS=http://0.0.0.0:8081 -e SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS=PLAINTEXT://k1:9092 -e SCHEMA_REGISTRY_HEAP_OPTS=-Xmx512m confluentinc/cp-schema-registry:8.4.1",
+   "exit": 0,
+   "seconds": 0.45,
+   "out": "4beb0df21aaa22515de6bcad9a832529ddc7cdc057aa2b1131c0615cd62cc808\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --describe --topic _schemas",
+   "exit": 0,
+   "seconds": 2.0,
+   "out": "Topic: _schemas\tTopicId: LSUT4muQSfOWDCa93LMn7w\tPartitionCount: 1\tReplicationFactor: 1\tConfigs: min.insync.replicas=1,cleanup.policy=compact\n\tTopic: _schemas\tPartition: 0\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/subjects/k33-value/versions --data-binary @-",
+   "exit": 0,
+   "seconds": 0.28,
+   "out": "{\"id\":1,\"version\":1,\"guid\":\"8ad547f6-b040-eb23-c010-1df9eb26d08d\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/subjects/k33b-value/versions --data-binary @-",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "{\"id\":1,\"version\":1,\"guid\":\"8ad547f6-b040-eb23-c010-1df9eb26d08d\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/subjects/k33c-value/versions --data-binary @-",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "{\"id\":2,\"version\":1,\"guid\":\"da2270e3-cae2-c780-16df-dfe936c64510\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"}]}\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k33 --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.94,
+   "out": "Created topic k33.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-sr-fa0a9a8d sh -c kafka-avro-console-producer --bootstrap-server k1:9092 --topic k33 --property schema.registry.url=http://localhost:8081 --property value.schema='{\"type\": \"record\", \"name\": \"Order\", \"namespace\": \"lab\", \"fields\": [{\"name\": \"id\", \"type\": \"long\"}, {\"name\": \"amount\", \"type\": \"double\"}]}' ",
+   "exit": 0,
+   "seconds": 1.85,
+   "out": "t.ms = 60000\n\ttransaction.two.phase.commit.enable = false\n\ttransactional.id = null\n\tvalue.serializer = class org.apache.kafka.common.serialization.ByteArraySerializer\n (org.apache.kafka.common.config.AbstractConfig)\n[2026-12-30 05:43:13,249] INFO initializing Kafka metrics collector (org.apache.kafka.common.telemetry.internals.KafkaMetricsCollector)\n[2026-12-30 05:43:13,263] INFO [Producer clientId=console-producer] Instantiated an idempotent producer. (org.apache.kafka.clients.producer.KafkaProducer)\n[2026-12-30 05:43:13,293] INFO Kafka version: 8.4.1-ccs (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:13,293] INFO Kafka commitId: 5f4f6fcbf6097952 (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:13,293] INFO Kafka startTimeMs: 1798609393292 (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:13,613] INFO [Producer clientId=console-producer] Cluster ID: 5L6g3nShT-eMCtK--X86sw (org.apache.kafka.clients.Metadata)\n[2026-12-30 05:43:13,615] INFO [Producer clientId=console-producer] ProducerId set to 32 with epoch 0 (org.apache.kafka.clients.producer.internals.TransactionManager)\n[2026-12-30 05:43:13,622] INFO [Producer clientId=console-producer] Closing the Kafka producer with timeoutMillis = 9223372036854775807 ms. (org.apache.kafka.clients.producer.KafkaProducer)\n[2026-12-30 05:43:13,653] INFO App info kafka.producer for console-producer unregistered (org.apache.kafka.common.utils.internals.AppInfoParser)\n",
+   "err": "WARNING: A terminally deprecated method in sun.misc.Unsafe has been called\nWARNING: sun.misc.Unsafe::arrayBaseOffset has been called by com.google.protobuf.UnsafeUtil (file:/usr/share/java/confluent-security/connect/protobuf-java-4.34.0.jar)\nWARNING: Please consider reporting this to the maintainers of class com.google.protobuf.UnsafeUtil\nWARNING: sun.misc.Unsafe::arrayBaseOffset will be removed in a future release\n"
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab rawhex k33 1",
+   "exit": 0,
+   "seconds": 1.27,
+   "out": "v0=0000000001020000000000002340 len=14\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-sr-fa0a9a8d sh -c kafka-avro-console-consumer --bootstrap-server k1:9092 --topic k33 --from-beginning --max-messages 1 --property schema.registry.url=http://localhost:8081 --timeout-ms 15000 2>&1 | grep -v '^\\s*at ' | tail -8",
+   "exit": 0,
+   "seconds": 2.22,
+   "out": "[2026-12-30 05:43:16,590] INFO [Consumer clientId=console-consumer, groupId=console-consumer-29744] Found no committed offset for partition k33-0 (org.apache.kafka.clients.consumer.internals.ConsumerCoordinator)\n{\"id\":1,\"amount\":9.5}\n[2026-12-30 05:43:16,732] INFO [Consumer clientId=console-consumer, groupId=console-consumer-29744] Revoke previously assigned partitions [k33-0] (org.apache.kafka.clients.consumer.internals.ConsumerRebalanceListenerInvoker)\n[2026-12-30 05:43:16,732] INFO [Consumer clientId=console-consumer, groupId=console-consumer-29744] Member console-consumer-1e3fbc73-5f38-46b5-8252-95276026be3c sending LeaveGroup request to coordinator k1:9092 (id: +1 rack: null isFenced: false) due to the consumer is being closed (org.apache.kafka.clients.consumer.internals.ConsumerCoordinator)\n[2026-12-30 05:43:16,732] INFO [Consumer clientId=console-consumer, groupId=console-consumer-29744] Resetting generation and member id due to: consumer pro-actively leaving the group (org.apache.kafka.clients.consumer.internals.ConsumerCoordinator)\n[2026-12-30 05:43:16,733] INFO [Consumer clientId=console-consumer, groupId=console-consumer-29744] Request joining group due to: consumer pro-actively leaving the group (org.apache.kafka.clients.consumer.internals.ConsumerCoordinator)\n[2026-12-30 05:43:17,119] INFO App info kafka.consumer for console-consumer unregistered (org.apache.kafka.common.utils.internals.AppInfoParser)\nProcessed a total of 1 messages\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://sr:8081/subjects/k33-value/versions",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "[1]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://sr:8081/config",
+   "exit": 0,
+   "seconds": 0.16,
+   "out": "{\"compatibilityLevel\":\"BACKWARD\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/subjects/k34-value/versions --data-binary @-",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "{\"id\":1,\"version\":1,\"guid\":\"8ad547f6-b040-eb23-c010-1df9eb26d08d\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X PUT -H Content-Type: application/json http://sr:8081/config/k34-value --data-binary @-",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "{\"compatibility\":\"BACKWARD\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.21,
+   "out": "{\"is_compatible\":true,\"messages\":[]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "{\"is_compatible\":false,\"messages\":[\"{errorType:\\\"READER_FIELD_MISSING_DEFAULT_VALUE\\\", description:\\\"The field 'currency' at path '/fields/2' in the new schema has no default value and is missing in the old schema\\\", additionalInfo:\\\"currency\\\"}\",\"{oldSchemaVersion: 1}\",\"{oldSchema: '{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}'}\",\"{validateFields: 'false', compatibility: 'BACKWARD'}\"]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"is_compatible\":true,\"messages\":[]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"is_compatible\":false,\"messages\":[\"{errorType:\\\"READER_FIELD_MISSING_DEFAULT_VALUE\\\", description:\\\"The field 'total' at path '/fields/1' in the new schema has no default value and is missing in the old schema\\\", additionalInfo:\\\"total\\\"}\",\"{oldSchemaVersion: 1}\",\"{oldSchema: '{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}'}\",\"{validateFields: 'false', compatibility: 'BACKWARD'}\"]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "{\"is_compatible\":true,\"messages\":[]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"is_compatible\":false,\"messages\":[\"{errorType:\\\"TYPE_MISMATCH\\\", description:\\\"The type (path '/fields/1/type') of a field in the new schema does not match with the old schema\\\", additionalInfo:\\\"reader type: LONG not compatible with writer type: DOUBLE\\\"}\",\"{oldSchemaVersion: 1}\",\"{oldSchema: '{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}'}\",\"{validateFields: 'false', compatibility: 'BACKWARD'}\"]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X PUT -H Content-Type: application/json http://sr:8081/config/k34-value --data-binary @-",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "{\"compatibility\":\"FORWARD\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "{\"is_compatible\":true,\"messages\":[]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"is_compatible\":true,\"messages\":[]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"is_compatible\":false,\"messages\":[\"{errorType:\\\"READER_FIELD_MISSING_DEFAULT_VALUE\\\", description:\\\"The field 'amount' at path '/fields/1' in the old schema has no default value and is missing in the new schema\\\", additionalInfo:\\\"amount\\\"}\",\"{oldSchemaVersion: 1}\",\"{oldSchema: '{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}'}\",\"{validateFields: 'false', compatibility: 'FORWARD'}\"]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "{\"is_compatible\":false,\"messages\":[\"{errorType:\\\"READER_FIELD_MISSING_DEFAULT_VALUE\\\", description:\\\"The field 'amount' at path '/fields/1' in the old schema has no default value and is missing in the new schema\\\", additionalInfo:\\\"amount\\\"}\",\"{oldSchemaVersion: 1}\",\"{oldSchema: '{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}'}\",\"{validateFields: 'false', compatibility: 'FORWARD'}\"]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"is_compatible\":false,\"messages\":[\"{errorType:\\\"TYPE_MISMATCH\\\", description:\\\"The type (path '/fields/0/type') of a field in the old schema does not match with the new schema\\\", additionalInfo:\\\"reader type: LONG not compatible with writer type: DOUBLE\\\"}\",\"{oldSchemaVersion: 1}\",\"{oldSchema: '{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}'}\",\"{validateFields: 'false', compatibility: 'FORWARD'}\"]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "{\"is_compatible\":true,\"messages\":[]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X PUT -H Content-Type: application/json http://sr:8081/config/k34-value --data-binary @-",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "{\"compatibility\":\"FULL\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"is_compatible\":true,\"messages\":[]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "{\"is_compatible\":false,\"messages\":[\"{errorType:\\\"READER_FIELD_MISSING_DEFAULT_VALUE\\\", description:\\\"The field 'currency' at path '/fields/2' in the new schema has no default value and is missing in the old schema\\\", additionalInfo:\\\"currency\\\"}\",\"{oldSchemaVersion: 1}\",\"{oldSchema: '{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}'}\",\"{validateFields: 'false', compatibility: 'FULL'}\"]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"is_compatible\":false,\"messages\":[\"{errorType:\\\"READER_FIELD_MISSING_DEFAULT_VALUE\\\", description:\\\"The field 'amount' at path '/fields/1' in the old schema has no default value and is missing in the new schema\\\", additionalInfo:\\\"amount\\\"}\",\"{validateFields: 'false', compatibility: 'FULL'}\"]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"is_compatible\":false,\"messages\":[\"{errorType:\\\"READER_FIELD_MISSING_DEFAULT_VALUE\\\", description:\\\"The field 'amount' at path '/fields/1' in the old schema has no default value and is missing in the new schema\\\", additionalInfo:\\\"amount\\\"}\",\"{errorType:\\\"READER_FIELD_MISSING_DEFAULT_VALUE\\\", description:\\\"The field 'total' at path '/fields/1' in the new schema has no default value and is missing in the old schema\\\", additionalInfo:\\\"total\\\"}\",\"{oldSchemaVersion: 1}\",\"{oldSchema: '{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}'}\",\"{validateFields: 'false', compatibility: 'FULL'}\"]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "{\"is_compatible\":false,\"messages\":[\"{errorType:\\\"TYPE_MISMATCH\\\", description:\\\"The type (path '/fields/0/type') of a field in the old schema does not match with the new schema\\\", additionalInfo:\\\"reader type: LONG not compatible with writer type: DOUBLE\\\"}\",\"{validateFields: 'false', compatibility: 'FULL'}\"]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/compatibility/subjects/k34-value/versions/latest?verbose=true --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"is_compatible\":false,\"messages\":[\"{errorType:\\\"TYPE_MISMATCH\\\", description:\\\"The type (path '/fields/1/type') of a field in the new schema does not match with the old schema\\\", additionalInfo:\\\"reader type: LONG not compatible with writer type: DOUBLE\\\"}\",\"{oldSchemaVersion: 1}\",\"{oldSchema: '{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}'}\",\"{validateFields: 'false', compatibility: 'FULL'}\"]}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X PUT -H Content-Type: application/json http://sr:8081/config/k34t-value --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"compatibility\":\"BACKWARD\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/subjects/k34t-value/versions --data-binary @-",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "{\"id\":2,\"version\":1,\"guid\":\"da2270e3-cae2-c780-16df-dfe936c64510\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"}]}\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/subjects/k34t-value/versions --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"id\":3,\"version\":2,\"guid\":\"a6bd5966-cb30-8ce4-1bf9-7a7d075663c5\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"b\\\",\\\"type\\\":\\\"string\\\",\\\"default\\\":\\\"x\\\"}]}\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/subjects/k34t-value/versions --data-binary @-",
+   "exit": 0,
+   "seconds": 0.21,
+   "out": "{\"id\":4,\"version\":3,\"guid\":\"10580734-3061-c1c6-2492-4642acc69c58\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"b\\\",\\\"type\\\":\\\"string\\\"}]}\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X PUT -H Content-Type: application/json http://sr:8081/config/k34tt-value --data-binary @-",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "{\"compatibility\":\"BACKWARD_TRANSITIVE\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/subjects/k34tt-value/versions --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"id\":2,\"version\":1,\"guid\":\"da2270e3-cae2-c780-16df-dfe936c64510\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"}]}\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/subjects/k34tt-value/versions --data-binary @-",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "{\"id\":3,\"version\":2,\"guid\":\"a6bd5966-cb30-8ce4-1bf9-7a7d075663c5\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"b\\\",\\\"type\\\":\\\"string\\\",\\\"default\\\":\\\"x\\\"}]}\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/subjects/k34tt-value/versions --data-binary @-",
+   "exit": 0,
+   "seconds": 0.22,
+   "out": "{\"error_code\":40901,\"message\":\"Schema being registered is incompatible with an earlier schema for subject \\\"k34tt-value\\\", details: [{errorType:\\\"READER_FIELD_MISSING_DEFAULT_VALUE\\\", description:\\\"The field 'b' at path '/fields/1' in the new schema has no default value and is missing in the old schema\\\", additionalInfo:\\\"b\\\"}, {oldSchemaVersion: 1}, {oldSchema: '{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Order\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"}]}'}, {validateFields: 'false', compatibility: 'BACKWARD_TRANSITIVE'}]\"}\n409",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k35 --partitions 1 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.91,
+   "out": "Created topic k35.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-sr-fa0a9a8d sh -c kafka-avro-console-producer --bootstrap-server k1:9092 --topic k35 --property schema.registry.url=http://localhost:8081 --property value.schema='{\"type\": \"record\", \"name\": \"Payment\", \"namespace\": \"lab\", \"fields\": [{\"name\": \"id\", \"type\": \"long\"}, {\"name\": \"amount\", \"type\": \"double\"}]}' ",
+   "exit": 0,
+   "seconds": 1.89,
+   "out": "t.ms = 60000\n\ttransaction.two.phase.commit.enable = false\n\ttransactional.id = null\n\tvalue.serializer = class org.apache.kafka.common.serialization.ByteArraySerializer\n (org.apache.kafka.common.config.AbstractConfig)\n[2026-12-30 05:43:26,716] INFO initializing Kafka metrics collector (org.apache.kafka.common.telemetry.internals.KafkaMetricsCollector)\n[2026-12-30 05:43:26,730] INFO [Producer clientId=console-producer] Instantiated an idempotent producer. (org.apache.kafka.clients.producer.KafkaProducer)\n[2026-12-30 05:43:26,765] INFO Kafka version: 8.4.1-ccs (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:26,765] INFO Kafka commitId: 5f4f6fcbf6097952 (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:26,765] INFO Kafka startTimeMs: 1798609406763 (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:27,135] INFO [Producer clientId=console-producer] Cluster ID: 5L6g3nShT-eMCtK--X86sw (org.apache.kafka.clients.Metadata)\n[2026-12-30 05:43:27,138] INFO [Producer clientId=console-producer] ProducerId set to 33 with epoch 0 (org.apache.kafka.clients.producer.internals.TransactionManager)\n[2026-12-30 05:43:27,143] INFO [Producer clientId=console-producer] Closing the Kafka producer with timeoutMillis = 9223372036854775807 ms. (org.apache.kafka.clients.producer.KafkaProducer)\n[2026-12-30 05:43:27,159] INFO App info kafka.producer for console-producer unregistered (org.apache.kafka.common.utils.internals.AppInfoParser)\n",
+   "err": "WARNING: A terminally deprecated method in sun.misc.Unsafe has been called\nWARNING: sun.misc.Unsafe::arrayBaseOffset has been called by com.google.protobuf.UnsafeUtil (file:/usr/share/java/confluent-security/connect/protobuf-java-4.34.0.jar)\nWARNING: Please consider reporting this to the maintainers of class com.google.protobuf.UnsafeUtil\nWARNING: sun.misc.Unsafe::arrayBaseOffset will be removed in a future release\n"
+  },
+  {
+   "command": "docker exec -i sk-keco-sr-fa0a9a8d sh -c kafka-avro-console-producer --bootstrap-server k1:9092 --topic k35 --property schema.registry.url=http://localhost:8081 --property value.schema='{\"type\": \"record\", \"name\": \"Payment\", \"namespace\": \"lab\", \"fields\": [{\"name\": \"id\", \"type\": \"long\"}, {\"name\": \"amount\", \"type\": \"double\"}, {\"name\": \"currency\", \"type\": \"string\"}]}' ",
+   "exit": 1,
+   "seconds": 1.76,
+   "out": "t.ms = 60000\n\ttransaction.two.phase.commit.enable = false\n\ttransactional.id = null\n\tvalue.serializer = class org.apache.kafka.common.serialization.ByteArraySerializer\n (org.apache.kafka.common.config.AbstractConfig)\n[2026-12-30 05:43:28,546] INFO initializing Kafka metrics collector (org.apache.kafka.common.telemetry.internals.KafkaMetricsCollector)\n[2026-12-30 05:43:28,560] INFO [Producer clientId=console-producer] Instantiated an idempotent producer. (org.apache.kafka.clients.producer.KafkaProducer)\n[2026-12-30 05:43:28,593] INFO Kafka version: 8.4.1-ccs (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:28,593] INFO Kafka commitId: 5f4f6fcbf6097952 (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:28,593] INFO Kafka startTimeMs: 1798609408591 (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:28,646] INFO [Producer clientId=console-producer] Closing the Kafka producer with timeoutMillis = 9223372036854775807 ms. (org.apache.kafka.clients.producer.KafkaProducer)\n[2026-12-30 05:43:28,890] INFO [Producer clientId=console-producer] Cluster ID: 5L6g3nShT-eMCtK--X86sw (org.apache.kafka.clients.Metadata)\n[2026-12-30 05:43:28,894] INFO [Producer clientId=console-producer] ProducerId set to 34 with epoch 0 (org.apache.kafka.clients.producer.internals.TransactionManager)\n[2026-12-30 05:43:28,902] INFO App info kafka.producer for console-producer unregistered (org.apache.kafka.common.utils.internals.AppInfoParser)\n",
+   "err": "schemaregistry.client.CachedSchemaRegistryClient.doRegister(CachedSchemaRegistryClient.java:454)\n\tat io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient.registerWithResponse(CachedSchemaRegistryClient.java:602)\n\tat io.confluent.kafka.schemaregistry.client.CachedSchemaRegistryClient.registerWithResponse(CachedSchemaRegistryClient.java:577)\n\tat io.confluent.kafka.serializers.AbstractKafkaSchemaSerDe.registerWithResponse(AbstractKafkaSchemaSerDe.java:652)\n\tat io.confluent.kafka.serializers.AbstractKafkaAvroSerializer.serializeImpl(AbstractKafkaAvroSerializer.java:138)\n\t... 5 more\n"
+  },
+  {
+   "command": "docker exec -i sk-keco-sr-fa0a9a8d sh -c kafka-avro-console-producer --bootstrap-server k1:9092 --topic k35 --property schema.registry.url=http://localhost:8081 --property value.schema='{\"type\": \"record\", \"name\": \"Payment\", \"namespace\": \"lab\", \"fields\": [{\"name\": \"id\", \"type\": \"long\"}, {\"name\": \"amount\", \"type\": \"double\"}, {\"name\": \"note\", \"type\": \"string\", \"default\": \"\"}]}' ",
+   "exit": 0,
+   "seconds": 1.87,
+   "out": "t.ms = 60000\n\ttransaction.two.phase.commit.enable = false\n\ttransactional.id = null\n\tvalue.serializer = class org.apache.kafka.common.serialization.ByteArraySerializer\n (org.apache.kafka.common.config.AbstractConfig)\n[2026-12-30 05:43:30,364] INFO initializing Kafka metrics collector (org.apache.kafka.common.telemetry.internals.KafkaMetricsCollector)\n[2026-12-30 05:43:30,376] INFO [Producer clientId=console-producer] Instantiated an idempotent producer. (org.apache.kafka.clients.producer.KafkaProducer)\n[2026-12-30 05:43:30,406] INFO Kafka version: 8.4.1-ccs (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:30,406] INFO Kafka commitId: 5f4f6fcbf6097952 (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:30,406] INFO Kafka startTimeMs: 1798609410404 (org.apache.kafka.common.utils.internals.AppInfoParser)\n[2026-12-30 05:43:30,756] INFO [Producer clientId=console-producer] Cluster ID: 5L6g3nShT-eMCtK--X86sw (org.apache.kafka.clients.Metadata)\n[2026-12-30 05:43:30,759] INFO [Producer clientId=console-producer] ProducerId set to 35 with epoch 0 (org.apache.kafka.clients.producer.internals.TransactionManager)\n[2026-12-30 05:43:30,771] INFO [Producer clientId=console-producer] Closing the Kafka producer with timeoutMillis = 9223372036854775807 ms. (org.apache.kafka.clients.producer.KafkaProducer)\n[2026-12-30 05:43:30,789] INFO App info kafka.producer for console-producer unregistered (org.apache.kafka.common.utils.internals.AppInfoParser)\n",
+   "err": "WARNING: A terminally deprecated method in sun.misc.Unsafe has been called\nWARNING: sun.misc.Unsafe::arrayBaseOffset has been called by com.google.protobuf.UnsafeUtil (file:/usr/share/java/confluent-security/connect/protobuf-java-4.34.0.jar)\nWARNING: Please consider reporting this to the maintainers of class com.google.protobuf.UnsafeUtil\nWARNING: sun.misc.Unsafe::arrayBaseOffset will be removed in a future release\n"
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://sr:8081/subjects/k35-value/versions",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "[1,2]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://sr:8081/subjects/k35-value/versions/1",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"subject\":\"k35-value\",\"version\":1,\"id\":5,\"guid\":\"ebce6503-d7df-45cd-0919-0db709f8053b\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Payment\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}\",\"ts\":1798609406846,\"deleted\":false}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server k1:9092 --topic k35 --time latest",
+   "exit": 0,
+   "seconds": 1.91,
+   "out": "k35:0:2\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X DELETE -H Content-Type: application/json http://sr:8081/subjects/k35-value?permanent=true",
+   "exit": 0,
+   "seconds": 0.19,
+   "out": "{\"error_code\":40405,\"message\":\"Subject 'k35-value' was not deleted first before being permanently deleted\"}\n404",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X DELETE -H Content-Type: application/json http://sr:8081/subjects/k35-value",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "[1,2]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://sr:8081/subjects/k35-value/versions",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"error_code\":40401,\"message\":\"Subject 'k35-value' not found.\"}\n404",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://sr:8081/schemas/ids/5",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"subject\":\"k35-value\",\"version\":1,\"guid\":\"ebce6503-d7df-45cd-0919-0db709f8053b\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Payment\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}\",\"ts\":1798609406846,\"deleted\":true}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-sr-fa0a9a8d sh -c kafka-avro-console-consumer --bootstrap-server k1:9092 --topic k35 --from-beginning --max-messages 2 --property schema.registry.url=http://localhost:8081 --timeout-ms 15000 2>&1 | grep -v '^\\s*at ' | tail -8",
+   "exit": 0,
+   "seconds": 2.3,
+   "out": "{\"id\":1,\"amount\":1.5}\n{\"id\":3,\"amount\":3.5,\"note\":\"n\"}\n[2026-12-30 05:43:35,754] INFO [Consumer clientId=console-consumer, groupId=console-consumer-42392] Revoke previously assigned partitions [k35-0] (org.apache.kafka.clients.consumer.internals.ConsumerRebalanceListenerInvoker)\n[2026-12-30 05:43:35,755] INFO [Consumer clientId=console-consumer, groupId=console-consumer-42392] Member console-consumer-fc056228-5ca9-4df7-9079-82aedd2269b2 sending LeaveGroup request to coordinator k1:9092 (id: +1 rack: null isFenced: false) due to the consumer is being closed (org.apache.kafka.clients.consumer.internals.ConsumerCoordinator)\n[2026-12-30 05:43:35,755] INFO [Consumer clientId=console-consumer, groupId=console-consumer-42392] Resetting generation and member id due to: consumer pro-actively leaving the group (org.apache.kafka.clients.consumer.internals.ConsumerCoordinator)\n[2026-12-30 05:43:35,755] INFO [Consumer clientId=console-consumer, groupId=console-consumer-42392] Request joining group due to: consumer pro-actively leaving the group (org.apache.kafka.clients.consumer.internals.ConsumerCoordinator)\n[2026-12-30 05:43:36,144] INFO App info kafka.consumer for console-consumer unregistered (org.apache.kafka.common.utils.internals.AppInfoParser)\nProcessed a total of 2 messages\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://sr:8081/subjects/k35-value/versions --data-binary @-",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"id\":5,\"version\":3,\"guid\":\"ebce6503-d7df-45cd-0919-0db709f8053b\",\"schemaType\":\"AVRO\",\"schema\":\"{\\\"type\\\":\\\"record\\\",\\\"name\\\":\\\"Payment\\\",\\\"namespace\\\":\\\"lab\\\",\\\"fields\\\":[{\\\"name\\\":\\\"id\\\",\\\"type\\\":\\\"long\\\"},{\\\"name\\\":\\\"amount\\\",\\\"type\\\":\\\"double\\\"}]}\"}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X DELETE -H Content-Type: application/json http://sr:8081/subjects/k35-value",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "[3]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X DELETE -H Content-Type: application/json http://sr:8081/subjects/k35-value?permanent=true",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "[1,2,3]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://sr:8081/schemas/ids/5",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "{\"error_code\":40403,\"message\":\"Schema 5 not found\"}\n404",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-sr-fa0a9a8d sh -c kafka-avro-console-consumer --bootstrap-server k1:9092 --topic k35 --from-beginning --max-messages 2 --property schema.registry.url=http://localhost:8081 --timeout-ms 15000 2>&1 | grep -v '^\\s*at ' | tail -8",
+   "exit": 0,
+   "seconds": 2.18,
+   "out": "[2026-12-30 05:43:38,634] INFO [Consumer clientId=console-consumer, groupId=console-consumer-23200] Resetting generation and member id due to: consumer pro-actively leaving the group (org.apache.kafka.clients.consumer.internals.ConsumerCoordinator)\n[2026-12-30 05:43:38,634] INFO [Consumer clientId=console-consumer, groupId=console-consumer-23200] Request joining group due to: consumer pro-actively leaving the group (org.apache.kafka.clients.consumer.internals.ConsumerCoordinator)\n[2026-12-30 05:43:39,078] INFO App info kafka.consumer for console-consumer unregistered (org.apache.kafka.common.utils.internals.AppInfoParser)\nProcessed a total of 1 messages\n[2026-12-30 05:43:39,078] ERROR Unknown error when running consumer:  (org.apache.kafka.tools.consumer.ConsoleConsumer)\norg.apache.kafka.common.errors.SerializationException: Error retrieving Avro value schema for id SchemaId{schemaType='AVRO', id=5, guid='null', messageIndexes=null}\nCaused by: io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException: Schema 5 not found; error code: 40403\n\t... 9 more\n",
+   "err": ""
+  },
+  {
+   "command": "docker run -d --name sk-keco-ksql-fa0a9a8d --network sk-keco-net-fa0a9a8d --network-alias ksql --cpus=2 --memory=2g -e KSQL_BOOTSTRAP_SERVERS=k1:9092 -e KSQL_LISTENERS=http://0.0.0.0:8088 -e KSQL_KSQL_SERVICE_ID=lab_ -e KSQL_KSQL_INTERNAL_TOPIC_REPLICAS=1 -e KSQL_KSQL_STREAMS_REPLICATION_FACTOR=1 -e KSQL_KSQL_LOGGING_PROCESSING_TOPIC_REPLICATION_FACTOR=1 -e KSQL_HEAP_OPTS=-Xmx1g confluentinc/cp-ks",
+   "exit": 0,
+   "seconds": 0.42,
+   "out": "48c8ad6ed8003059fb2c318199c6861570029806004a09a032f58864a9ee9038\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X GET -H Content-Type: application/json http://ksql:8088/info",
+   "exit": 0,
+   "seconds": 0.18,
+   "out": "{\"KsqlServerInfo\":{\"version\":\"8.4.1\",\"kafkaClusterId\":\"5L6g3nShT-eMCtK--X86sw\",\"ksqlServiceId\":\"lab_\",\"serverStatus\":\"RUNNING\"}}\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k36-clicks --partitions 3 --replication-factor 1",
+   "exit": 0,
+   "seconds": 1.94,
+   "out": "Created topic k36-clicks.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-client-fa0a9a8d sh -c cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab produce k36-clicks 1000 50 x json",
+   "exit": 0,
+   "seconds": 0.61,
+   "out": "produced=1000\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://ksql:8088/ksql --data-binary @-",
+   "exit": 0,
+   "seconds": 0.58,
+   "out": "[{\"@type\":\"currentStatus\",\"statementText\":\"CREATE STREAM CLICKS (USER_ID STRING KEY, REGION STRING, AMOUNT INTEGER) WITH (CLEANUP_POLICY='delete', KAFKA_TOPIC='k36-clicks', KEY_FORMAT='KAFKA', VALUE_FORMAT='JSON');\",\"commandId\":\"stream/`CLICKS`/create\",\"commandStatus\":{\"status\":\"SUCCESS\",\"message\":\"Stream created\",\"queryId\":null},\"commandSequenceNumber\":0,\"warnings\":[]}]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 15 -X POST -H Content-Type: application/vnd.ksql.v1+json http://ksql:8088/query --data-binary @-",
+   "exit": 28,
+   "seconds": 15.17,
+   "out": "{\"queryId\":\"transient_CLICKS_2202926153481146220\",\"columnNames\":[\"USER_ID\",\"REGION\",\"AMOUNT\"],\"columnTypes\":[\"STRING\",\"STRING\",\"INTEGER\"]}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 30 -X POST -H Content-Type: application/vnd.ksql.v1+json http://ksql:8088/query --data-binary @-",
+   "exit": 0,
+   "seconds": 0.27,
+   "out": "{\"queryId\":\"transient_CLICKS_8139278102668904447\",\"columnNames\":[\"USER_ID\",\"REGION\",\"AMOUNT\"],\"columnTypes\":[\"STRING\",\"STRING\",\"INTEGER\"]}\n[\"k2\",\"r2\",2]\n[\"k3\",\"r3\",3]\n[\"k0\",\"r0\",0]\n[\"k4\",\"r0\",4]\n[\"k5\",\"r1\",5]\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 0,
+   "seconds": 1.95,
+   "out": "__consumer_offsets\n__transaction_state\n_confluent-ksql-lab__command_topic\n_schemas\napp28n-by-region-repartition\napp28n-counts-by-region-changelog\napp28p-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog\napp28p-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\napp28s-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog\napp28s-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\napp28t-by-region-repartition\napp28t-counts-by-region-changelog\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000005-changelog\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000005-repartition\napp29alos2-eos-counts-changelog\napp29alos30-eos-counts-changelog\napp29eos-eos-counts-changelog\napp30g0-KSTREAM-AGGREGATE-STATE-STORE-0000000002-changelog\napp31-restore-counts-changelog\napp32-k32-customers-STATE-STORE-0000000001-changelog\ng24-configs\ng24-offsets\ng24-status\ng25default-configs\ng25default-offsets\ng25default-status\ng25eos-configs\ng25eos-offsets\ng25eos-status\ng25flush1s-configs\ng25flush1s-offsets\ng25flush1s-status\ng26-configs\ng26-offsets\ng26-status\ng27-configs\ng27-offsets\ng27-status\nk24\nk25default\nk25eos\nk25flush1s\nk26\nk26-dlq\nk28n-in\nk28n-out\nk28s-in\nk28s-out\nk28u-in\nk28u-out\nk29alos2-in\nk29alos2-out\nk29alos30-in\nk29alos30-out\nk29eos-in\nk29eos-out\nk30g0-in\nk30g0-out\nk31-in\nk32-cust3\nk32-customers\nk32-orders\nk32-out\nk33\nk35\nk36-clicks\npg.public.orders\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://ksql:8088/ksql --data-binary @-",
+   "exit": 0,
+   "seconds": 0.69,
+   "out": "[{\"@type\":\"currentStatus\",\"statementText\":\"CREATE TABLE BY_REGION_LATEST WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_REGION_LATEST', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.REGION REGION,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.REGION\\nEMIT CHANGES;\",\"commandId\":\"table/`BY_REGION_LATEST`/create\",\"commandStatus\":{\"status\":\"SUCCESS\",\"message\":\"Created query with ID CTAS_BY_REGION_LATEST_1\",\"queryId\":\"CTAS_BY_REGION_LATEST_1\"},\"commandSequenceNumber\":2,\"warnings\":[]}]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://ksql:8088/ksql --data-binary @-",
+   "exit": 0,
+   "seconds": 0.48,
+   "out": "[{\"@type\":\"currentStatus\",\"statementText\":\"CREATE TABLE BY_REGION WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_REGION', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.REGION REGION,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.REGION\\nEMIT CHANGES;\",\"commandId\":\"table/`BY_REGION`/create\",\"commandStatus\":{\"status\":\"SUCCESS\",\"message\":\"Created query with ID CTAS_BY_REGION_3\",\"queryId\":\"CTAS_BY_REGION_3\"},\"commandSequenceNumber\":4,\"warnings\":[]}]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://ksql:8088/ksql --data-binary @-",
+   "exit": 0,
+   "seconds": 0.51,
+   "out": "[{\"@type\":\"currentStatus\",\"statementText\":\"CREATE TABLE BY_USER WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_USER', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.USER_ID USER_ID,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.USER_ID\\nEMIT CHANGES;\",\"commandId\":\"table/`BY_USER`/create\",\"commandStatus\":{\"status\":\"SUCCESS\",\"message\":\"Created query with ID CTAS_BY_USER_5\",\"queryId\":\"CTAS_BY_USER_5\"},\"commandSequenceNumber\":6,\"warnings\":[]}]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 0,
+   "seconds": 1.86,
+   "out": "TEST_1-Aggregate-GroupBy-repartition\n_confluent-ksql-lab_query_CTAS_BY_USER_5-Aggregate-Aggregate-Materialize-changelog\n_schemas\napp28n-by-region-repartition\napp28n-counts-by-region-changelog\napp28p-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog\napp28p-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\napp28s-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog\napp28s-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\napp28t-by-region-repartition\napp28t-counts-by-region-changelog\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000005-changelog\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000005-repartition\napp29alos2-eos-counts-changelog\napp29alos30-eos-counts-changelog\napp29eos-eos-counts-changelog\napp30g0-KSTREAM-AGGREGATE-STATE-STORE-0000000002-changelog\napp31-restore-counts-changelog\napp32-k32-customers-STATE-STORE-0000000001-changelog\ng24-configs\ng24-offsets\ng24-status\ng25default-configs\ng25default-offsets\ng25default-status\ng25eos-configs\ng25eos-offsets\ng25eos-status\ng25flush1s-configs\ng25flush1s-offsets\ng25flush1s-status\ng26-configs\ng26-offsets\ng26-status\ng27-configs\ng27-offsets\ng27-status\nk24\nk25default\nk25eos\nk25flush1s\nk26\nk26-dlq\nk28n-in\nk28n-out\nk28s-in\nk28s-out\nk28u-in\nk28u-out\nk29alos2-in\nk29alos2-out\nk29alos30-in\nk29alos30-out\nk29eos-in\nk29eos-out\nk30g0-in\nk30g0-out\nk31-in\nk32-cust3\nk32-customers\nk32-orders\nk32-out\nk33\nk35\nk36-clicks\npg.public.orders\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 20 -X POST -H Content-Type: application/vnd.ksql.v1+json http://ksql:8088/query --data-binary @-",
+   "exit": 0,
+   "seconds": 0.23,
+   "out": "{\"queryId\":\"query_1798609473958\",\"columnNames\":[\"REGION\",\"CNT\"],\"columnTypes\":[\"STRING\",\"BIGINT\"]}\n[\"r1\",250]\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 20 -X POST -H Content-Type: application/vnd.ksql.v1+json http://ksql:8088/query --data-binary @-",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "{\"queryId\":\"query_1798609474178\",\"columnNames\":[\"REGION\",\"CNT\"],\"columnTypes\":[\"STRING\",\"BIGINT\"]}\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 20 -X POST -H Content-Type: application/vnd.ksql.v1+json http://ksql:8088/query --data-binary @-",
+   "exit": 0,
+   "seconds": 0.21,
+   "out": "{\"queryId\":\"query_1798609474381\",\"columnNames\":[\"USER_ID\",\"CNT\"],\"columnTypes\":[\"STRING\",\"BIGINT\"]}\n[\"k1\",20]\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 40 -X POST -H Content-Type: application/vnd.ksql.v1+json http://ksql:8088/query --data-binary @-",
+   "exit": 0,
+   "seconds": 0.92,
+   "out": "{\"queryId\":\"transient_CLICKS_369017368010199628\",\"columnNames\":[\"USER_ID\",\"REGION\",\"AMOUNT\"],\"columnTypes\":[\"STRING\",\"STRING\",\"INTEGER\"]}\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://ksql:8088/ksql --data-binary @-",
+   "exit": 0,
+   "seconds": 0.2,
+   "out": "[{\"@type\":\"queries\",\"statementText\":\"SHOW QUERIES;\",\"queries\":[{\"queryString\":\"CREATE TABLE BY_REGION WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_REGION', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.REGION REGION,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.REGION\\nEMIT CHANGES;\",\"sinks\":[\"BY_REGION\"],\"sinkKafkaTopics\":[\"BY_REGION\"],\"id\":\"CTAS_BY_REGION_3\",\"statusCount\":{\"RUNNING\":1},\"queryType\":\"PERSISTENT\",\"state\":\"RUNNING\"},{\"queryString\":\"CREATE TABLE BY_REGION_LATEST WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_REGION_LATEST', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.REGION REGION,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.REGION\\nEMIT CHANGES;\",\"sinks\":[\"BY_REGION_LATEST\"],\"sinkKafkaTopics\":[\"BY_REGION_LATEST\"],\"id\":\"CTAS_BY_REGION_LATEST_1\",\"statusCount\":{\"RUNNING\":1},\"queryType\":\"PERSISTENT\",\"state\":\"RUNNING\"},{\"queryString\":\"CREATE TABLE BY_USER WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_USER', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.USER_ID USER_ID,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.USER_ID\\nEMIT CHANGES;\",\"sinks\":[\"BY_USER\"],\"sinkKafkaTopics\":[\"BY_USER\"],\"id\":\"CTAS_BY_USER_5\",\"statusCount\":{\"RUNNING\":1},\"queryType\":\"PERSISTENT\",\"state\":\"RUNNING\"}],\"warnings\":[]}]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --create --topic k37-users --partitions 2 --replication-factor 1",
+   "exit": 0,
+   "seconds": 2.01,
+   "out": "Created topic k37-users.\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://ksql:8088/ksql --data-binary @-",
+   "exit": 0,
+   "seconds": 0.31,
+   "out": "[{\"@type\":\"currentStatus\",\"statementText\":\"CREATE TABLE USERS (USER_ID STRING PRIMARY KEY, NAME STRING) WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='k37-users', KEY_FORMAT='KAFKA', VALUE_FORMAT='JSON');\",\"commandId\":\"table/`USERS`/create\",\"commandStatus\":{\"status\":\"SUCCESS\",\"message\":\"Table created\",\"queryId\":null},\"commandSequenceNumber\":8,\"warnings\":[]}]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://ksql:8088/ksql --data-binary @-",
+   "exit": 0,
+   "seconds": 0.22,
+   "out": "{\"@type\":\"statement_error\",\"error_code\":40001,\"message\":\"Could not determine output schema for query due to error: Can't join `C` with `U` since the number of partitions don't match. `C` partitions = 3; `U` partitions = 2. Please repartition either one so that the number of partitions match.\",\"statementText\":\"CREATE STREAM ENRICHED WITH (CLEANUP_POLICY='delete', KAFKA_TOPIC='ENRICHED', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  C.USER_ID C_USER_ID,\\n  C.REGION REGION,\\n  U.NAME NAME\\nFROM CLICKS C\\nINNER JOIN USERS U ON ((C.USER_ID = U.USER_ID))\\nEMIT CHANGES;\",\"entities\":[]}\n400",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://ksql:8088/ksql --data-binary @-",
+   "exit": 0,
+   "seconds": 0.17,
+   "out": "[{\"@type\":\"queries\",\"statementText\":\"SHOW QUERIES;\",\"queries\":[{\"queryString\":\"CREATE TABLE BY_REGION WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_REGION', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.REGION REGION,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.REGION\\nEMIT CHANGES;\",\"sinks\":[\"BY_REGION\"],\"sinkKafkaTopics\":[\"BY_REGION\"],\"id\":\"CTAS_BY_REGION_3\",\"statusCount\":{\"RUNNING\":1},\"queryType\":\"PERSISTENT\",\"state\":\"RUNNING\"},{\"queryString\":\"CREATE TABLE BY_REGION_LATEST WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_REGION_LATEST', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.REGION REGION,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.REGION\\nEMIT CHANGES;\",\"sinks\":[\"BY_REGION_LATEST\"],\"sinkKafkaTopics\":[\"BY_REGION_LATEST\"],\"id\":\"CTAS_BY_REGION_LATEST_1\",\"statusCount\":{\"RUNNING\":1},\"queryType\":\"PERSISTENT\",\"state\":\"RUNNING\"},{\"queryString\":\"CREATE TABLE BY_USER WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_USER', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.USER_ID USER_ID,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.USER_ID\\nEMIT CHANGES;\",\"sinks\":[\"BY_USER\"],\"sinkKafkaTopics\":[\"BY_USER\"],\"id\":\"CTAS_BY_USER_5\",\"statusCount\":{\"RUNNING\":1},\"queryType\":\"PERSISTENT\",\"state\":\"RUNNING\"}],\"warnings\":[]}]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 20 -X POST -H Content-Type: application/vnd.ksql.v1+json http://ksql:8088/query --data-binary @-",
+   "exit": 0,
+   "seconds": 0.22,
+   "out": "{\"queryId\":\"query_1798609478602\",\"columnNames\":[\"REGION\",\"CNT\"],\"columnTypes\":[\"STRING\",\"BIGINT\"]}\n[\"r1\",250]\n",
+   "err": ""
+  },
+  {
+   "command": "docker restart sk-keco-ksql-fa0a9a8d",
+   "exit": 0,
+   "seconds": 10.74,
+   "out": "sk-keco-ksql-fa0a9a8d\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 60 -w \n%{http_code} -X POST -H Content-Type: application/json http://ksql:8088/ksql --data-binary @-",
+   "exit": 0,
+   "seconds": 0.24,
+   "out": "[{\"@type\":\"queries\",\"statementText\":\"SHOW QUERIES;\",\"queries\":[{\"queryString\":\"CREATE TABLE BY_REGION WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_REGION', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.REGION REGION,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.REGION\\nEMIT CHANGES;\",\"sinks\":[\"BY_REGION\"],\"sinkKafkaTopics\":[\"BY_REGION\"],\"id\":\"CTAS_BY_REGION_3\",\"statusCount\":{\"RUNNING\":1},\"queryType\":\"PERSISTENT\",\"state\":\"RUNNING\"},{\"queryString\":\"CREATE TABLE BY_REGION_LATEST WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_REGION_LATEST', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.REGION REGION,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.REGION\\nEMIT CHANGES;\",\"sinks\":[\"BY_REGION_LATEST\"],\"sinkKafkaTopics\":[\"BY_REGION_LATEST\"],\"id\":\"CTAS_BY_REGION_LATEST_1\",\"statusCount\":{\"RUNNING\":1},\"queryType\":\"PERSISTENT\",\"state\":\"RUNNING\"},{\"queryString\":\"CREATE TABLE BY_USER WITH (CLEANUP_POLICY='compact', KAFKA_TOPIC='BY_USER', PARTITIONS=3, REPLICAS=1, RETENTION_MS=604800000) AS SELECT\\n  CLICKS.USER_ID USER_ID,\\n  COUNT(*) CNT\\nFROM CLICKS CLICKS\\nGROUP BY CLICKS.USER_ID\\nEMIT CHANGES;\",\"sinks\":[\"BY_USER\"],\"sinkKafkaTopics\":[\"BY_USER\"],\"id\":\"CTAS_BY_USER_5\",\"statusCount\":{\"RUNNING\":1},\"queryType\":\"PERSISTENT\",\"state\":\"RUNNING\"}],\"warnings\":[]}]\n200",
+   "err": ""
+  },
+  {
+   "command": "docker exec -i sk-keco-client-fa0a9a8d curl -s --max-time 20 -X POST -H Content-Type: application/vnd.ksql.v1+json http://ksql:8088/query --data-binary @-",
+   "exit": 0,
+   "seconds": 0.23,
+   "out": "{\"@type\":\"statement_error\",\"error_code\":40001,\"message\":\"Error starting pull query: Materialized data for key ['r1']-Optional.empty is not available yet. Please try again later.\",\"statementText\":\"SELECT * FROM by_region WHERE region='r1';\",\"entities\":[]}",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --list",
+   "exit": 0,
+   "seconds": 1.93,
+   "out": "regate-GroupBy-repartition\n_confluent-ksql-lab_query_CTAS_BY_USER_5-Aggregate-Aggregate-Materialize-changelog\n_schemas\napp28n-by-region-repartition\napp28n-counts-by-region-changelog\napp28p-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog\napp28p-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\napp28s-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog\napp28s-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\napp28t-by-region-repartition\napp28t-counts-by-region-changelog\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000005-changelog\napp28u-KSTREAM-AGGREGATE-STATE-STORE-0000000005-repartition\napp29alos2-eos-counts-changelog\napp29alos30-eos-counts-changelog\napp29eos-eos-counts-changelog\napp30g0-KSTREAM-AGGREGATE-STATE-STORE-0000000002-changelog\napp31-restore-counts-changelog\napp32-k32-customers-STATE-STORE-0000000001-changelog\ng24-configs\ng24-offsets\ng24-status\ng25default-configs\ng25default-offsets\ng25default-status\ng25eos-configs\ng25eos-offsets\ng25eos-status\ng25flush1s-configs\ng25flush1s-offsets\ng25flush1s-status\ng26-configs\ng26-offsets\ng26-status\ng27-configs\ng27-offsets\ng27-status\nk24\nk25default\nk25eos\nk25flush1s\nk26\nk26-dlq\nk28n-in\nk28n-out\nk28s-in\nk28s-out\nk28u-in\nk28u-out\nk29alos2-in\nk29alos2-out\nk29alos30-in\nk29alos30-out\nk29eos-in\nk29eos-out\nk30g0-in\nk30g0-out\nk31-in\nk32-cust3\nk32-customers\nk32-orders\nk32-out\nk33\nk35\nk36-clicks\nk37-users\npg.public.orders\n",
+   "err": ""
+  },
+  {
+   "command": "docker exec sk-keco-tools-fa0a9a8d sh -c /opt/kafka/bin/kafka-topics.sh --bootstrap-server k1:9092 --describe --topic _confluent-ksql-lab__command_topic",
+   "exit": 0,
+   "seconds": 1.95,
+   "out": "Topic: _confluent-ksql-lab__command_topic\tTopicId: kIsH9pykQ8ePxRFtUT2ECA\tPartitionCount: 1\tReplicationFactor: 1\tConfigs: min.insync.replicas=1,cleanup.policy=delete,retention.ms=-1,unclean.leader.election.enable=false\n\tTopic: _confluent-ksql-lab__command_topic\tPartition: 0\tLeader: 1\tReplicas: 1\tIsr: 1\tElr: \tLastKnownElr: \n",
+   "err": ""
+  }
+ ],
+ "experiments": {
+  "K24": {
+   "default_rf_rest_connectors": 200,
+   "default_rf_running": "true",
+   "default_rf_errors": [
+    "[2026-12-30 05:13:27,292] INFO 'g24d-offsets' topic creation failed due to 'Unable to create topic(s) 'g24d-offsets': Unable to replicate the partition 3 time(s): The target replication factor of 3 cannot be reached because only 1 broker(s) are registered or some brokers have all their log directori",
+    "[2026-12-30 05:13:27,396] INFO 'g24d-offsets' topic creation failed due to 'Unable to create topic(s) 'g24d-offsets': Unable to replicate the partition 3 time(s): The target replication factor of 3 cannot be reached because only 1 broker(s) are registered or some brokers have all their log directori",
+    "[2026-12-30 05:13:27,498] INFO 'g24d-offsets' topic creation failed due to 'Unable to create topic(s) 'g24d-offsets': Unable to replicate the partition 3 time(s): The target replication factor of 3 cannot be reached because only 1 broker(s) are registered or some brokers have all their log directori",
+    "[2026-12-30 05:13:27,602] INFO 'g24d-offsets' topic creation failed due to 'Unable to create topic(s) 'g24d-offsets': Unable to replicate the partition 3 time(s): The target replication factor of 3 cannot be reached because only 1 broker(s) are registered or some brokers have all their log directori"
+   ],
+   "default_rf_topics": [],
+   "default_rf_create_connector": [
+    0,
+    null
+   ],
+   "rest_ready_s": 6.9,
+   "topic_configs": {
+    "partitions": 1,
+    "rf": 1,
+    "configs": {
+     "min.insync.replicas": "1",
+     "cleanup.policy": "compact"
+    }
+   },
+   "topic_offsets": {
+    "partitions": 25,
+    "rf": 1,
+    "configs": {
+     "min.insync.replicas": "1",
+     "cleanup.policy": "compact"
+    }
+   },
+   "topic_status": {
+    "partitions": 5,
+    "rf": 1,
+    "configs": {
+     "min.insync.replicas": "1",
+     "cleanup.policy": "compact"
+    }
+   },
+   "create": 201,
+   "first_load": [
+    1000,
+    2.0
+   ],
+   "tasks_created_with_tasks_max_4": 1,
+   "offsets_immediately": {
+    "offsets": []
+   },
+   "offsets_after_flush": {
+    "offsets": [
+     {
+      "partition": {
+       "filename": "/data/k24.txt"
+      },
+      "offset": {
+       "position": 3893
+      }
+     }
+    ]
+   },
+   "offset_visible_after_s": 61.8,
+   "delete": 204,
+   "offsets_topic_after_delete": "[\"k24src\",{\"filename\":\"/data/k24.txt\"}]\t{\"position\":3893}",
+   "recreate_same_name": 201,
+   "after_same_name": 1000,
+   "create_new_name": 201,
+   "after_new_name": [
+    2000,
+    2.2
+   ],
+   "_seconds": 248.4
+  },
+  "K25": {
+   "file_lines": "1000000",
+   "default": {
+    "rest_ready_s": 6.9,
+    "create": [
+     201,
+     {
+      "name": "srcdefault",
+      "config": {
+       "connector.class": "FileStreamSource",
+       "file": "/data/k25.txt",
+       "topic": "k25default",
+       "name": "srcdefault"
+      },
+      "tasks": [],
+      "type": "source"
+     }
+    ],
+    "running_after_s": 0.2,
+    "end_offset_at_kill": 1000000,
+    "restart_rest_ready_s": 6.8,
+    "final": [
+     2000000,
+     14.4
+    ],
+    "committed": {
+     "total": 2000000,
+     "distinct": 1000000,
+     "nulls": 0
+    },
+    "uncommitted": {
+     "total": 2000000,
+     "distinct": 1000000,
+     "nulls": 0
+    },
+    "duplicates_read_committed": 1000000
+   },
+   "flush1s": {
+    "rest_ready_s": 4.6,
+    "create": [
+     201,
+     {
+      "name": "srcflush1s",
+      "config": {
+       "connector.class": "FileStreamSource",
+       "file": "/data/k25.txt",
+       "topic": "k25flush1s",
+       "name": "srcflush1s"
+      },
+      "tasks": [],
+      "type": "source"
+     }
+    ],
+    "running_after_s": 0.2,
+    "end_offset_at_kill": 1000000,
+    "restart_rest_ready_s": 6.8,
+    "final": [
+     1000000,
+     14.1
+    ],
+    "committed": {
+     "total": 1000000,
+     "distinct": 1000000,
+     "nulls": 0
+    },
+    "uncommitted": {
+     "total": 1000000,
+     "distinct": 1000000,
+     "nulls": 0
+    },
+    "duplicates_read_committed": 0
+   },
+   "eos": {
+    "rest_ready_s": 4.6,
+    "create": [
+     201,
+     {
+      "name": "srceos",
+      "config": {
+       "connector.class": "FileStreamSource",
+       "file": "/data/k25.txt",
+       "topic": "k25eos",
+       "exactly.once.support": "required",
+       "transaction.boundary": "poll",
+       "name": "srceos"
+      },
+      "tasks": [],
+      "type": "source"
+     }
+    ],
+    "running_after_s": 1.4,
+    "end_offset_at_kill": 1000500,
+    "restart_rest_ready_s": 6.8,
+    "final": [
+     1000500,
+     14.3
+    ],
+    "committed": {
+     "total": 1000000,
+     "distinct": 1000000,
+     "nulls": 0
+    },
+    "uncommitted": {
+     "total": 1000000,
+     "distinct": 1000000,
+     "nulls": 0
+    },
+    "duplicates_read_committed": 0
+   },
+   "_seconds": 123.2
+  },
+  "K26": {
+   "input": 10,
+   "a_default": {
+    "create": 201,
+    "connector_state": "RUNNING",
+    "task_states": [
+     "FAILED"
+    ],
+    "trace_first_line": "org.apache.kafka.connect.errors.ConnectException: Tolerance exceeded in error handler",
+    "trace_causes": [
+     "Caused by: org.apache.kafka.connect.errors.DataException: Converting byte[] to Kafka Connect data failed due to serialization error:",
+     "Caused by: org.apache.kafka.common.errors.SerializationException: com.fasterxml.jackson.core.JsonParseException: Unrecognized token 'not': was expecting (JSON String, Number, Array, Object or token 'n",
+     "Caused by: com.fasterxml.jackson.core.JsonParseException: Unrecognized token 'not': was expecting (JSON String, Number, Array, Object or token 'null', 'true' or 'false')"
+    ],
+    "file_lines": 0,
+    "group": "",
+    "committed_offset": null
+   },
+   "b_tolerate_all": {
+    "create": 201,
+    "connector_state": "RUNNING",
+    "task_states": [
+     "RUNNING"
+    ],
+    "trace_first_line": null,
+    "trace_causes": [],
+    "file_lines": 9,
+    "group": "\nGROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID                                                     HOST            CLIENT-ID\nconnect-sinkb   k26             0          -               10              -               connector-consumer-sinkb-0-7410d1de-7c04-4bd7-b688-bcb542daf8dc /172.19.0.5     connector-consumer-sinkb-0\n",
+    "committed_offset": null
+   },
+   "c_dlq_default_rf": {
+    "create": 201,
+    "connector_state": "RUNNING",
+    "task_states": [
+     "FAILED"
+    ],
+    "trace_first_line": "org.apache.kafka.connect.errors.ConnectException: Could not initialize dead letter queue with topic=k26-dlq3",
+    "trace_causes": [
+     "Caused by: java.util.concurrent.ExecutionException: org.apache.kafka.common.errors.InvalidReplicationFactorException: Unable to replicate the partition 3 time(s): The target replication factor of 3 ca",
+     "Caused by: org.apache.kafka.common.errors.InvalidReplicationFactorException: Unable to replicate the partition 3 time(s): The target replication factor of 3 cannot be reached because only 1 broker(s) "
+    ],
+    "file_lines": -1,
+    "group": "\nError: Executing consumer group command failed due to org.apache.kafka.common.errors.GroupIdNotFoundException: Group connect-sinkc not found.\n",
+    "committed_offset": null
+   },
+   "d_dlq_rf1_headers": {
+    "create": 201,
+    "connector_state": "RUNNING",
+    "task_states": [
+     "RUNNING"
+    ],
+    "trace_first_line": null,
+    "trace_causes": [],
+    "file_lines": 9,
+    "group": "\nGROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID                                                     HOST            CLIENT-ID\nconnect-sinkd   k26             0          -               10              -               connector-consumer-sinkd-0-23818ef0-3d8d-4c13-b085-bdf2128a540e /172.19.0.5     connector-consumer-sinkd-0\n",
+    "committed_offset": null
+   },
+   "dlq3_exists": false,
+   "dlq_count": 1,
+   "dlq_record": "Option --property is deprecated and will be removed in a future version. Use --formatter-property instead.\n__connect.errors.topic:k26,__connect.errors.partition:0,__connect.errors.offset:4,__connect.errors.connector.name:sinkd,__connect.errors.task.id:0,__connect.errors.stage:VALUE_CONVERTER,__connect.errors.class.name:org.apache.kafka.connect.json.JsonConverter,__connect.errors.exception.class.name:org.apache.kafka.connect.errors.DataException,__connect.errors.exception.message:Converting byte[] to Kafka Connect data failed due to serialization error: ,__connect.errors.exception.stacktrace:org.apache.kafka.connect.errors.DataException: Converting byte[] to Kafka Connect data failed due to serialization error: \n\tat org.apache.kafka.connect.json.JsonConverter.toConnectData(JsonConverter.java:348)\n\tat org.apache.kafka.connect.storage.Converter.toConnectData(Converter.java:100)\n\tat org.apache.kafka.connect.runtime.WorkerSinkTask.lambda$convertAndTransformRecord$1(WorkerSinkTask.java:560)\n\tat org.apache.kafka.connect.runtime.errors.RetryWithToleranceOperator.execAndRetry(RetryWithToleranceOperator.java:207)\n\tat org.apache.kafka.connect.runtime.errors.RetryWithToleranceOperator.execAndHandleError(RetryWithToleranceOperator.java:243)\n\tat org.apache.kafka.connect.runtime.errors.RetryWithToleranceOperator.execute(RetryWithToleranceOperator.java:179)\n\tat org.apache.kafka.connect.runtime.WorkerSinkTask.convertAndTransformRecord(WorkerSinkTask.java:558)\n\tat org.apache.kafka.connect.runt",
+   "dlq_header_names": [
+    "__connect.errors.class.name",
+    "__connect.errors.connector.name",
+    "__connect.errors.exception.class.name",
+    "__connect.errors.exception.message",
+    "__connect.errors.exception.stacktrace",
+    "__connect.errors.offset",
+    "__connect.errors.partition",
+    "__connect.errors.stage",
+    "__connect.errors.task.id",
+    "__connect.errors.topic"
+   ],
+   "_seconds": 133.6
+  },
+  "K27": {
+   "debezium_plugin": [
+    "downloaded"
+   ],
+   "pg_version": "17.12 (Debian 17.12-1.pgdg13+1)",
+   "rest_ready_s": 6.9,
+   "plugin_versions": [
+    "3.8.0.Final"
+   ],
+   "create": 201,
+   "running_after_s": 1.4,
+   "snapshot": [
+    100,
+    2.1
+   ],
+   "snapshot_first": [
+    "{\"id\":1}",
+    "{\"before\":null,\"after\":{\"id\":1,\"status\":\"new\",\"amount\":\"AJY=\"},\"source\":{\"version\":\"3.8.0.Final\",\"connector\":\"postgresql\",\"name\":\"pg\",\"ts_ms\":1798608125260,\"snapshot\":\"first\",\"db\":\"shop\",\"sequence\":\"[null,\\\"26703696\\\"]\",\"ts_us\":1798608125260584,\"ts_ns\":1798608125260584000,\"schema\":\"public\",\"table\":\"orders\",\"txId\":743,\"lsn\":26703696,\"xmin\":null,\"origin\":null,\"origin_lsn\":null},\"transaction\":null,\"op\":\"r\",\"ts_ms\":1798608125309,\"ts_us\":1798608125309822,\"ts_ns\":1798608125309822282}"
+   ],
+   "snapshot_first_op": "r",
+   "snapshot_amount_repr": "AJY=",
+   "changes": [
+    {
+     "offset": 100,
+     "key": "{\"id\":101}",
+     "op": "c",
+     "before": null,
+     "after": {
+      "id": 101,
+      "status": "new",
+      "amount": "BNI="
+     },
+     "tombstone": false
+    },
+    {
+     "offset": 101,
+     "key": "{\"id\":1}",
+     "op": "u",
+     "before": null,
+     "after": {
+      "id": 1,
+      "status": "paid",
+      "amount": "AJY="
+     },
+     "tombstone": false
+    },
+    {
+     "offset": 102,
+     "key": "{\"id\":2}",
+     "op": "d",
+     "before": {
+      "id": 2,
+      "status": "",
+      "amount": "AA=="
+     },
+     "after": null,
+     "tombstone": false
+    },
+    {
+     "offset": 103,
+     "key": "{\"id\":2}",
+     "op": null,
+     "before": null,
+     "after": null,
+     "tombstone": true
+    },
+    {
+     "offset": 104,
+     "key": "{\"id\":3}",
+     "op": "u",
+     "before": {
+      "id": 3,
+      "status": "new",
+      "amount": "AV4="
+     },
+     "after": {
+      "id": 3,
+      "status": "paid",
+      "amount": "AV4="
+     },
+     "tombstone": false
+    }
+   ],
+   "slot_before_stop": "t|313832|313344",
+   "waldir_before_stop": "16777216",
+   "stop": 204,
+   "state_after_stop": "STOPPED",
+   "slot_while_stopped": "f|102987968|102987480",
+   "waldir_while_stopped": "117440512",
+   "resume": 202,
+   "caught_up": [
+    300105,
+    10.2
+   ],
+   "slot_after_catch_up": "t|102987968|102987480",
+   "slot_after_catch_up_s": 10.4,
+   "slot_after_flush": "t|103599848|103599848",
+   "waldir_after_flush": "134217728",
+   "slot_after_flush_s": 81.5,
+   "_seconds": 200.3
+  },
+  "K28": {
+   "generated": {
+    "run1": {
+     "stores": "KSTREAM-AGGREGATE-STATE-STORE-0000000004",
+     "state2": "CREATED->REBALANCING",
+     "state1193": "REBALANCING->RUNNING",
+     "running_after_ms": 1194,
+     "processed": 1000,
+     "state4210": "RUNNING->PENDING_SHUTDOWN",
+     "state4290": "PENDING_SHUTDOWN->NOT_RUNNING",
+     "internal_topics": "app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog,app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition",
+     "internal_topic_count": 2,
+     "output_latest": "{r0=250, r1=250, r2=250, r3=250}",
+     "output_latest_sum": 1000
+    },
+    "run2_with_filter": {
+     "stores": "KSTREAM-AGGREGATE-STATE-STORE-0000000005",
+     "state1": "CREATED->REBALANCING",
+     "state43113": "REBALANCING->RUNNING",
+     "running_after_ms": 43113,
+     "processed": 1000,
+     "state46162": "RUNNING->PENDING_SHUTDOWN",
+     "state46626": "PENDING_SHUTDOWN->NOT_RUNNING",
+     "internal_topics": "app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog,app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition,app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000005-changelog,app28u-KSTREAM-AGGREGATE-STATE-STORE-0000000005-repartition",
+     "internal_topic_count": 4,
+     "output_latest": "{r0=250, r1=250, r2=250, r3=250}",
+     "output_latest_sum": 1000
+    }
+   },
+   "named": {
+    "run1": {
+     "stores": "counts-by-region",
+     "state1": "CREATED->REBALANCING",
+     "state1198": "REBALANCING->RUNNING",
+     "running_after_ms": 1199,
+     "processed": 1000,
+     "state4206": "RUNNING->PENDING_SHUTDOWN",
+     "state4293": "PENDING_SHUTDOWN->NOT_RUNNING",
+     "internal_topics": "app28n-by-region-repartition,app28n-counts-by-region-changelog",
+     "internal_topic_count": 2,
+     "output_latest": "{r0=250, r1=250, r2=250, r3=250}",
+     "output_latest_sum": 1000
+    },
+    "run2_with_filter": {
+     "stores": "counts-by-region",
+     "state1": "CREATED->REBALANCING",
+     "state42948": "REBALANCING->RUNNING",
+     "running_after_ms": 42948,
+     "processed": 1000,
+     "state46297": "RUNNING->PENDING_SHUTDOWN",
+     "state46832": "PENDING_SHUTDOWN->NOT_RUNNING",
+     "internal_topics": "app28n-by-region-repartition,app28n-counts-by-region-changelog",
+     "internal_topic_count": 2,
+     "output_latest": "{r0=500, r1=500, r2=500, r3=500}",
+     "output_latest_sum": 2000
+    }
+   },
+   "strict_props_only_generated": {
+    "stores": "KSTREAM-AGGREGATE-STATE-STORE-0000000004",
+    "state3": "CREATED->REBALANCING",
+    "state1180": "REBALANCING->RUNNING",
+    "running_after_ms": 1180,
+    "processed": 10,
+    "state4211": "RUNNING->PENDING_SHUTDOWN",
+    "state4696": "PENDING_SHUTDOWN->NOT_RUNNING",
+    "internal_topics": "app28p-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog,app28p-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition",
+    "internal_topic_count": 2,
+    "output_latest": "{r0=3, r1=3, r2=2, r3=2}",
+    "output_latest_sum": 10
+   },
+   "strict_generated": {
+    "stores": "KSTREAM-AGGREGATE-STATE-STORE-0000000004",
+    "state1": "CREATED->REBALANCING",
+    "state1156": "REBALANCING->RUNNING",
+    "running_after_ms": 1156,
+    "processed": 10,
+    "state4157": "RUNNING->PENDING_SHUTDOWN",
+    "state4564": "PENDING_SHUTDOWN->NOT_RUNNING",
+    "internal_topics": "app28s-KSTREAM-AGGREGATE-STATE-STORE-0000000004-changelog,app28s-KSTREAM-AGGREGATE-STATE-STORE-0000000004-repartition",
+    "internal_topic_count": 2,
+    "output_latest": "{r0=3, r1=3, r2=2, r3=2}",
+    "output_latest_sum": 10
+   },
+   "strict_named": {
+    "stores": "counts-by-region",
+    "state1": "CREATED->REBALANCING",
+    "state1138": "REBALANCING->RUNNING",
+    "running_after_ms": 1138,
+    "processed": 10,
+    "state4161": "RUNNING->PENDING_SHUTDOWN",
+    "state4657": "PENDING_SHUTDOWN->NOT_RUNNING",
+    "internal_topics": "app28t-by-region-repartition,app28t-counts-by-region-changelog",
+    "internal_topic_count": 2,
+    "output_latest": "{r0=3, r1=3, r2=2, r3=2}",
+    "output_latest_sum": 10
+   },
+   "describe_app28n-by-region-repartition": {
+    "partitions": 3,
+    "rf": 1,
+    "configs": {
+     "min.insync.replicas": "1",
+     "cleanup.policy": "delete",
+     "segment.bytes": "52428800",
+     "retention.ms": "-1",
+     "message.timestamp.type": "CreateTime"
+    }
+   },
+   "describe_app28n-counts-by-region-changelog": {
+    "partitions": 3,
+    "rf": 1,
+    "configs": {
+     "min.insync.replicas": "1",
+     "cleanup.policy": "compact",
+     "message.timestamp.type": "CreateTime"
+    }
+   },
+   "_seconds": 143.8
+  },
+  "K29": {
+   "alos30": {
+    "crash_run": {
+     "state1": "CREATED->REBALANCING",
+     "state938": "REBALANCING->RUNNING",
+     "running_after_ms": 938,
+     "commit_interval_ms": 30000,
+     "crash_at": 12000
+    },
+    "out_after_crash": 11820,
+    "rerun": {
+     "state3": "CREATED->REBALANCING",
+     "state42385": "REBALANCING->RUNNING",
+     "running_after_ms": 42385,
+     "commit_interval_ms": 30000,
+     "processed_this_run": 20000,
+     "store_sum": 20000,
+     "state53993": "RUNNING->PENDING_SHUTDOWN",
+     "state54260": "PENDING_SHUTDOWN->NOT_RUNNING"
+    },
+    "committed": {
+     "total": 31820,
+     "distinct": 20000,
+     "nulls": 0
+    },
+    "uncommitted": {
+     "total": 31820,
+     "distinct": 20000,
+     "nulls": 0
+    },
+    "duplicates_read_committed": 11820
+   },
+   "alos2": {
+    "crash_run": {
+     "state2": "CREATED->REBALANCING",
+     "state951": "REBALANCING->RUNNING",
+     "running_after_ms": 951,
+     "commit_interval_ms": 2000,
+     "crash_at": 12000
+    },
+    "out_after_crash": 11894,
+    "rerun": {
+     "state1": "CREATED->REBALANCING",
+     "state42680": "REBALANCING->RUNNING",
+     "running_after_ms": 42680,
+     "commit_interval_ms": 2000,
+     "processed_this_run": 8500,
+     "store_sum": 20000,
+     "state56128": "RUNNING->PENDING_SHUTDOWN",
+     "state56470": "PENDING_SHUTDOWN->NOT_RUNNING"
+    },
+    "committed": {
+     "total": 20394,
+     "distinct": 20000,
+     "nulls": 0
+    },
+    "uncommitted": {
+     "total": 20394,
+     "distinct": 20000,
+     "nulls": 0
+    },
+    "duplicates_read_committed": 394
+   },
+   "eos": {
+    "crash_run": {
+     "state1": "CREATED->REBALANCING",
+     "state936": "REBALANCING->RUNNING",
+     "running_after_ms": 936,
+     "commit_interval_ms": 100,
+     "crash_at": 12000
+    },
+    "out_after_crash": 12017,
+    "rerun": {
+     "state1": "CREATED->REBALANCING",
+     "state41874": "REBALANCING->RUNNING",
+     "running_after_ms": 41874,
+     "commit_interval_ms": 100,
+     "processed_this_run": 8044,
+     "store_sum": 20000,
+     "state53433": "RUNNING->PENDING_SHUTDOWN",
+     "state53674": "PENDING_SHUTDOWN->NOT_RUNNING"
+    },
+    "committed": {
+     "total": 20000,
+     "distinct": 20000,
+     "nulls": 0
+    },
+    "uncommitted": {
+     "total": 20000,
+     "distinct": 20000,
+     "nulls": 0
+    },
+    "duplicates_read_committed": 0
+   },
+   "_seconds": 216.1
+  },
+  "K30": {
+   "error": "TimeoutExpired(['docker', 'exec', 'sk-keco-client-fa0a9a8d', 'sh', '-c', 'cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab window app30g0 0 false 0 1000 k30g0-in k30g0-out'], 300)",
+   "_seconds": 303.9
+  },
+  "K31": {
+   "build": {
+    "state1": "CREATED->REBALANCING",
+    "restore_range": "app31-restore-counts-changelog-1 0..0",
+    "state982": "REBALANCING->RUNNING",
+    "running_after_ms": 982,
+    "processed": 200000,
+    "restored_records": 0,
+    "restore_start_ms": 368,
+    "restore_end_ms": 978,
+    "store_entries_approx": 200000,
+    "state5620": "RUNNING->PENDING_SHUTDOWN",
+    "state6093": "PENDING_SHUTDOWN->NOT_RUNNING"
+   },
+   "keep": {
+    "state1": "CREATED->REBALANCING",
+    "restore_range": "app31-restore-counts-changelog-1 66754..66754",
+    "state42292": "REBALANCING->RUNNING",
+    "running_after_ms": 42292,
+    "processed": 0,
+    "restored_records": 0,
+    "restore_start_ms": 42055,
+    "restore_end_ms": 42264,
+    "store_entries_approx": 200000,
+    "state42315": "RUNNING->PENDING_SHUTDOWN",
+    "state42696": "PENDING_SHUTDOWN->NOT_RUNNING"
+   },
+   "wipe": {
+    "state2": "CREATED->REBALANCING",
+    "restore_range": "app31-restore-counts-changelog-2 0..66599",
+    "state44177": "REBALANCING->RUNNING",
+    "running_after_ms": 44177,
+    "processed": 0,
+    "restored_records": 200000,
+    "restore_start_ms": 43830,
+    "restore_end_ms": 44151,
+    "store_entries_approx": 200000,
+    "state44221": "RUNNING->PENDING_SHUTDOWN",
+    "state44655": "PENDING_SHUTDOWN->NOT_RUNNING"
+   },
+   "changelog": {
+    "partitions": 3,
+    "rf": 1,
+    "configs": {
+     "min.insync.replicas": "1",
+     "cleanup.policy": "compact",
+     "message.timestamp.type": "CreateTime"
+    }
+   },
+   "changelog_end_offsets": 200000,
+   "_seconds": 102.2
+  },
+  "K32": {
+   "error": "TimeoutExpired(['docker', 'exec', 'sk-keco-client-fa0a9a8d', 'sh', '-c', 'cd /tmp/app && java -Dorg.slf4j.simpleLogger.defaultLogLevel=error -cp target/classes:$(cat cp.txt) lab.EcoLab join app32 k32-orders k32-customers k32-out yes'], 300)",
+   "_seconds": 307.7
+  },
+  "K33": {
+   "sr_default_ready_s": 4.7,
+   "schemas_topic": {
+    "partitions": 1,
+    "rf": 1,
+    "configs": {
+     "min.insync.replicas": "1",
+     "cleanup.policy": "compact"
+    }
+   },
+   "register_v1": [
+    200,
+    {
+     "id": 1,
+     "version": 1,
+     "guid": "8ad547f6-b040-eb23-c010-1df9eb26d08d",
+     "schemaType": "AVRO",
+     "schema": "{\"type\":\"record\",\"name\":\"Order\",\"namespace\":\"lab\",\"fields\":[{\"name\":\"id\",\"type\":\"long\"},{\"name\":\"amount\",\"type\":\"double\"}]}"
+    }
+   ],
+   "register_same_other_subject": [
+    200,
+    {
+     "id": 1,
+     "version": 1,
+     "guid": "8ad547f6-b040-eb23-c010-1df9eb26d08d",
+     "schemaType": "AVRO",
+     "schema": "{\"type\":\"record\",\"name\":\"Order\",\"namespace\":\"lab\",\"fields\":[{\"name\":\"id\",\"type\":\"long\"},{\"name\":\"amount\",\"type\":\"double\"}]}"
+    }
+   ],
+   "register_other_schema": [
+    200,
+    {
+     "id": 2,
+     "version": 1,
+     "guid": "da2270e3-cae2-c780-16df-dfe936c64510",
+     "schemaType": "AVRO",
+     "schema": "{\"type\":\"record\",\"name\":\"Order\",\"namespace\":\"lab\",\"fields\":[{\"name\":\"id\",\"type\":\"long\"}]}"
+    }
+   ],
+   "produce_exit": 0,
+   "raw": {
+    "v0": "0000000001020000000000002340 len=14"
+   },
+   "decoded": "ing group due to: consumer pro-actively leaving the group (org.apache.kafka.clients.consumer.internals.ConsumerCoordinator)\n[2026-12-30 05:43:17,119] INFO App info kafka.consumer for console-consumer unregistered (org.apache.kafka.common.utils.internals.AppInfoParser)\nProcessed a total of 1 messages",
+   "subject_versions": [
+    1
+   ],
+   "_seconds": 15.4
+  },
+  "K34": {
+   "global_config": {
+    "compatibilityLevel": "BACKWARD"
+   },
+   "matrix": {
+    "add_field_with_default": {
+     "BACKWARD": true,
+     "FORWARD": true,
+     "FULL": true
+    },
+    "add_field_without_default": {
+     "BACKWARD": false,
+     "backward_message": "{errorType:\"READER_FIELD_MISSING_DEFAULT_VALUE\", description:\"The field 'currency' at path '/fields/2' in the new schema has no default value and is missing in the old schema\", additionalInfo:\"currency\"}",
+     "FORWARD": true,
+     "FULL": false
+    },
+    "remove_field_without_default": {
+     "BACKWARD": true,
+     "FORWARD": false,
+     "FULL": false
+    },
+    "rename_field": {
+     "BACKWARD": false,
+     "backward_message": "{errorType:\"READER_FIELD_MISSING_DEFAULT_VALUE\", description:\"The field 'total' at path '/fields/1' in the new schema has no default value and is missing in the old schema\", additionalInfo:\"total\"}",
+     "FORWARD": false,
+     "FULL": false
+    },
+    "long_to_double_field_type": {
+     "BACKWARD": true,
+     "FORWARD": false,
+     "FULL": false
+    },
+    "double_to_long_field_type": {
+     "BACKWARD": false,
+     "backward_message": "{errorType:\"TYPE_MISMATCH\", description:\"The type (path '/fields/1/type') of a field in the new schema does not match with the old schema\", additionalInfo:\"reader type: LONG not compatible with writer type: DOUBLE\"}",
+     "FORWARD": true,
+     "FULL": false
+    }
+   },
+   "BACKWARD": {
+    "v1": [
+     200,
+     2
+    ],
+    "v2": [
+     200,
+     3
+    ],
+    "v3": [
+     200,
+     4
+    ]
+   },
+   "BACKWARD_TRANSITIVE": {
+    "v1": [
+     200,
+     2
+    ],
+    "v2": [
+     200,
+     3
+    ],
+    "v3": [
+     409,
+     {
+      "error_code": 40901,
+      "message": "Schema being registered is incompatible with an earlier schema for subject \"k34tt-value\", details: [{errorType:\"READER_FIELD_MISSING_DEFAULT_VALUE\", description:\"The field 'b' at path '/fields/1' in the new schema has no default value and is missing in the old schema\", additionalInfo:\"b\"}, {oldSchemaVersion: 1}, {oldSchema: '{\"type\":\"record\",\"name\":\"Order\",\"namespace\":\"lab\",\"fields\":[{\"name\":\"id\",\"type\":\"long\"}]}'}, {validateFields: 'false', compatibility: 'BACKWARD_TRANSITIVE'}]"
+     }
+    ]
+   },
+   "_seconds": 5.9
+  },
+  "K35": {
+   "produce_v1_exit": 0,
+   "produce_incompatible_exit": 1,
+   "produce_incompatible_error": [
+    "org.apache.kafka.common.errors.SerializationException: Error registering Avro schema{\"type\":\"record\",\"name\":\"Payment\",\"namespace\":\"lab\",\"fields\":[{\"name\":\"id\",\"type\":\"long\"},{\"name\":\"amount\",\"type\":\"double\"},{\"name\":\"currency\",\"type\":\"strin",
+    "Caused by: io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException: Schema being registered is incompatible with an earlier schema for subject \"k35-value\", details: [{errorType:\"READER_FIELD_MISSING_DEFAULT_VALUE\", desc",
+    "\tat io.confluent.kafka.schemaregistry.client.rest.RestService.errorResponse(RestService.java:425)"
+   ],
+   "produce_compatible_exit": 0,
+   "versions_after_producers": [
+    1,
+    2
+   ],
+   "v1_id": 5,
+   "records_in_topic": 2,
+   "hard_delete_without_soft": [
+    404,
+    {
+     "error_code": 40405,
+     "message": "Subject 'k35-value' was not deleted first before being permanently deleted"
+    }
+   ],
+   "soft_delete": [
+    200,
+    [
+     1,
+     2
+    ]
+   ],
+   "after_soft_versions": [
+    404,
+    {
+     "error_code": 40401,
+     "message": "Subject 'k35-value' not found."
+    }
+   ],
+   "after_soft_schema_by_id": 200,
+   "after_soft_consume": "05:43:35,755] INFO [Consumer clientId=console-consumer, groupId=console-consumer-42392] Request joining group due to: consumer pro-actively leaving the group (org.apache.kafka.clients.consumer.internals.ConsumerCoordinator)\n[2026-12-30 05:43:36,144] INFO App info kafka.consumer for console-consumer unregistered (org.apache.kafka.common.utils.internals.AppInfoParser)\nProcessed a total of 2 messages",
+   "reregister_after_soft": [
+    200,
+    {
+     "id": 5,
+     "version": 3,
+     "guid": "ebce6503-d7df-45cd-0919-0db709f8053b",
+     "schemaType": "AVRO",
+     "schema": "{\"type\":\"record\",\"name\":\"Payment\",\"namespace\":\"lab\",\"fields\":[{\"name\":\"id\",\"type\":\"long\"},{\"name\":\"amount\",\"type\":\"double\"}]}"
+    }
+   ],
+   "hard_delete": [
+    200,
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "after_hard_schema_by_id": [
+    404,
+    {
+     "error_code": 40403,
+     "message": "Schema 5 not found"
+    }
+   ],
+   "after_hard_consume": "[2026-12-30 05:43:39,078] INFO App info kafka.consumer for console-consumer unregistered (org.apache.kafka.common.utils.internals.AppInfoParser)\nProcessed a total of 1 messages\n[2026-12-30 05:43:39,078] ERROR Unknown error when running consumer:  (org.apache.kafka.tools.consumer.ConsoleConsumer)\norg.apache.kafka.common.errors.SerializationException: Error retrieving Avro value schema for id SchemaId{schemaType='AVRO', id=5, guid='null', messageIndexes=null}\nCaused by: io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException: Schema 5 not found; error code: 40403\n\t... 9 more",
+   "_seconds": 15.9
+  },
+  "K36": {
+   "ksql_ready_s": 4.7,
+   "ksql_version": "8.4.1",
+   "create_stream": 200,
+   "push_default": {
+    "curl_exit": 28,
+    "rows": [],
+    "tail": "{\"queryId\":\"transient_CLICKS_2202926153481146220\",\"columnNames\":[\"USER_ID\",\"REGION\",\"AMOUNT\"],\"columnTypes\":[\"STRING\",\"STRING\",\"INTEGER\"]}\n"
+   },
+   "push_earliest": {
+    "curl_exit": 0,
+    "rows": [
+     [
+      "k2",
+      "r2",
+      2
+     ],
+     [
+      "k3",
+      "r3",
+      3
+     ],
+     [
+      "k0",
+      "r0",
+      0
+     ],
+     [
+      "k4",
+      "r0",
+      4
+     ],
+     [
+      "k5",
+      "r1",
+      5
+     ]
+    ],
+    "tail": "{\"queryId\":\"transient_CLICKS_8139278102668904447\",\"columnNames\":[\"USER_ID\",\"REGION\",\"AMOUNT\"],\"columnTypes\":[\"STRING\",\"STRING\",\"INTEGER\"]}\n[\"k2\",\"r2\",2]\n[\"k3\",\"r3\",3]\n[\"k0\",\"r0\",0]\n[\"k4\",\"r0\",4]\n[\"k5\",\"r1\",5]\n"
+   },
+   "ctas_latest": 200,
+   "ctas_earliest": 200,
+   "ctas_by_key": 200,
+   "internal_topics_new": [
+    "_confluent-ksql-lab_query_CTAS_BY_REGION_3-Aggregate-Aggregate-Materialize-changelog",
+    "_confluent-ksql-lab_query_CTAS_BY_REGION_3-Aggregate-GroupBy-repartition",
+    "_confluent-ksql-lab_query_CTAS_BY_REGION_LATEST_1-Aggregate-Aggregate-Materialize-changelog",
+    "_confluent-ksql-lab_query_CTAS_BY_REGION_LATEST_1-Aggregate-GroupBy-repartition",
+    "_confluent-ksql-lab_query_CTAS_BY_USER_5-Aggregate-Aggregate-Materialize-changelog"
+   ],
+   "repartition_topics": [
+    "_confluent-ksql-lab_query_CTAS_BY_REGION_3-Aggregate-GroupBy-repartition",
+    "_confluent-ksql-lab_query_CTAS_BY_REGION_LATEST_1-Aggregate-GroupBy-repartition"
+   ],
+   "changelog_topics": [
+    "_confluent-ksql-lab_query_CTAS_BY_REGION_3-Aggregate-Aggregate-Materialize-changelog",
+    "_confluent-ksql-lab_query_CTAS_BY_REGION_LATEST_1-Aggregate-Aggregate-Materialize-changelog",
+    "_confluent-ksql-lab_query_CTAS_BY_USER_5-Aggregate-Aggregate-Materialize-changelog"
+   ],
+   "pull_by_region": {
+    "curl_exit": 0,
+    "rows": [
+     [
+      "r1",
+      250
+     ]
+    ],
+    "tail": "{\"queryId\":\"query_1798609473958\",\"columnNames\":[\"REGION\",\"CNT\"],\"columnTypes\":[\"STRING\",\"BIGINT\"]}\n[\"r1\",250]\n"
+   },
+   "pull_by_region_latest": {
+    "curl_exit": 0,
+    "rows": [],
+    "tail": "{\"queryId\":\"query_1798609474178\",\"columnNames\":[\"REGION\",\"CNT\"],\"columnTypes\":[\"STRING\",\"BIGINT\"]}\n"
+   },
+   "pull_by_user": {
+    "curl_exit": 0,
+    "rows": [
+     [
+      "k1",
+      20
+     ]
+    ],
+    "tail": "{\"queryId\":\"query_1798609474381\",\"columnNames\":[\"USER_ID\",\"CNT\"],\"columnTypes\":[\"STRING\",\"BIGINT\"]}\n[\"k1\",20]\n"
+   },
+   "pull_on_stream": {
+    "curl_exit": 0,
+    "rows": [
+     [
+      "k1",
+      "r1",
+      1
+     ],
+     [
+      "k1",
+      "r3",
+      51
+     ],
+     [
+      "k1",
+      "r1",
+      1
+     ],
+     [
+      "k1",
+      "r3",
+      51
+     ],
+     [
+      "k1",
+      "r1",
+      1
+     ],
+     [
+      "k1",
+      "r3",
+      51
+     ],
+     [
+      "k1",
+      "r1",
+      1
+     ],
+     [
+      "k1",
+      "r3",
+      51
+     ],
+     [
+      "k1",
+      "r1",
+      1
+     ],
+     [
+      "k1",
+      "r3",
+      51
+     ],
+     [
+      "k1",
+      "r1",
+      1
+     ],
+     [
+      "k1",
+      "r3",
+      51
+     ],
+     [
+      "k1",
+      "r1",
+      1
+     ],
+     [
+      "k1",
+      "r3",
+      51
+     ],
+     [
+      "k1",
+      "r1",
+      1
+     ],
+     [
+      "k1",
+      "r3",
+      51
+     ],
+     [
+      "k1",
+      "r1",
+      1
+     ],
+     [
+      "k1",
+      "r3",
+      51
+     ],
+     [
+      "k1",
+      "r1",
+      1
+     ],
+     [
+      "k1",
+      "r3",
+      51
+     ]
+    ],
+    "tail": "NTEGER\"]}\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n[\"k1\",\"r1\",1]\n[\"k1\",\"r3\",51]\n"
+   },
+   "queries": [
+    {
+     "id": "CTAS_BY_REGION_3",
+     "state": "RUNNING"
+    },
+    {
+     "id": "CTAS_BY_REGION_LATEST_1",
+     "state": "RUNNING"
+    },
+    {
+     "id": "CTAS_BY_USER_5",
+     "state": "RUNNING"
+    }
+   ],
+   "_seconds": 56.1
+  },
+  "K37": {
+   "create_table": 200,
+   "join_code": 400,
+   "join_message": "Could not determine output schema for query due to error: Can't join `C` with `U` since the number of partitions don't match. `C` partitions = 3; `U` partitions = 2. Please repartition either one so that the number of partitions match.",
+   "queries_before_restart": [
+    [
+     "CTAS_BY_REGION_3",
+     "RUNNING"
+    ],
+    [
+     "CTAS_BY_REGION_LATEST_1",
+     "RUNNING"
+    ],
+    [
+     "CTAS_BY_USER_5",
+     "RUNNING"
+    ]
+   ],
+   "pull_before_restart": {
+    "curl_exit": 0,
+    "rows": [
+     [
+      "r1",
+      250
+     ]
+    ],
+    "tail": "{\"queryId\":\"query_1798609478602\",\"columnNames\":[\"REGION\",\"CNT\"],\"columnTypes\":[\"STRING\",\"BIGINT\"]}\n[\"r1\",250]\n"
+   },
+   "ready_after_restart_s": 4.6,
+   "queries_after_restart": [
+    [
+     "CTAS_BY_REGION_3",
+     "RUNNING"
+    ],
+    [
+     "CTAS_BY_REGION_LATEST_1",
+     "RUNNING"
+    ],
+    [
+     "CTAS_BY_USER_5",
+     "RUNNING"
+    ]
+   ],
+   "pull_after_restart": {
+    "curl_exit": 0,
+    "rows": [],
+    "tail": "{\"@type\":\"statement_error\",\"error_code\":40001,\"message\":\"Error starting pull query: Materialized data for key ['r1']-Optional.empty is not available yet. Please try again later.\",\"statementText\":\"SELECT * FROM by_region WHERE region='r1';\",\"entities\":[]}"
+   },
+   "command_topic_name": [
+    "_confluent-ksql-lab__command_topic"
+   ],
+   "command_topic": {
+    "partitions": 1,
+    "rf": 1,
+    "configs": {
+     "min.insync.replicas": "1",
+     "cleanup.policy": "delete",
+     "retention.ms": "-1",
+     "unclean.leader.election.enable": "false"
+    }
+   },
+   "_seconds": 42.8
+  }
+ },
+ "broker_ready_s": 2.2,
+ "broker_version": "4.4.0",
+ "build_exit": 0,
+ "java_version": "openjdk version \"21.0.12.1\" 2026-08-18 LTS",
+ "checks": {
+  "K24 with default settings a worker on one broker cannot create its internal topics (RF 3), yet its REST port answers": true,
+  "K24 internal topics: configs 1 partition, offsets 25, status 5, all compacted": true,
+  "K24 FileStreamSource creates one task whatever tasks.max says": true,
+  "K24 the source offset appears only after an offset flush (default 60 s)": true,
+  "K24 offsets survive DELETE: the same name resumes, a new name starts over": true,
+  "K25 default offset flush: a killed worker re-sends what it wrote before the kill": true,
+  "K25 flush every 1 s: fewer duplicates than the default, not zero": false,
+  "K25 exactly-once source: no duplicate for read_committed and every line once": true,
+  "K26 errors.tolerance=none: the task fails on the bad record": true,
+  "K26 errors.tolerance=all: the task keeps running and the bad record is skipped": true,
+  "K26 a DLQ with the default RF 3 cannot be created on one broker": true,
+  "K26 the DLQ gets the bad record with error-context headers": true,
+  "K27 the snapshot emits one op=r event per row": true,
+  "K27 numeric(10,2) with the default decimal.handling.mode is not a JSON number": true,
+  "K27 insert, update, delete give c, u, d and a tombstone": true,
+  "K27 with REPLICA IDENTITY DEFAULT an update has no before image; with FULL it has one": true,
+  "K27 a stopped connector's slot makes Postgres keep the WAL written meanwhile": true,
+  "K27 after resume the slot is released only once the connector confirms (offset flush)": false,
+  "K28 a grouping on a new key creates a repartition and a changelog topic": true,
+  "K28 adding a step shifts generated names: new internal topics, state starts over": true,
+  "K28 explicit names keep the store across the same change": true,
+  "K28 the naming flag in the KafkaStreams properties alone does not stop generated names": true,
+  "K28 ensure.explicit.internal.resource.naming (through the StreamsBuilder) rejects generated names and accepts explicit ones": false,
+  "K29 at-least-once: a crash before a commit re-processes and duplicates the output": true,
+  "K29 a 2 s commit interval leaves fewer duplicates than 30 s": true,
+  "K29 exactly_once_v2: no duplicate for read_committed, counts exact": true,
+  "K29 exactly_once_v2 defaults commit.interval.ms to 100": true,
+  "K30 grace 0: the late record for a closed window is dropped": false,
+  "K30 grace 5 s: the record 8 s late is accepted, the one after the window closed is dropped": false,
+  "K30 suppress emits nothing while stream time does not move, then the final count": false,
+  "K30 the record cache collapses updates: fewer outputs than without cache": false,
+  "K31 with the local checkpoint kept, almost nothing is restored": true,
+  "K31 with the state wiped, the whole changelog is replayed": true,
+  "K32 an order before its customer: no inner result, a left result with null": false,
+  "K32 a customer update does not re-emit earlier orders; later orders see it": false,
+  "K32 after the customer's tombstone the inner join drops the order": false,
+  "K32 different partition counts stop the application at startup": false,
+  "K33 the same schema in another subject keeps the same ID": true,
+  "K33 the wire format: magic byte 0, then the 4-byte schema ID, then the Avro body": true,
+  "K34 the default compatibility is BACKWARD": true,
+  "K34 adding a field with a default is FULL compatible": true,
+  "K34 adding a field without a default breaks BACKWARD only": true,
+  "K34 removing a field without a default breaks FORWARD only": true,
+  "K34 renaming a field breaks both": true,
+  "K34 BACKWARD accepts v3, BACKWARD_TRANSITIVE rejects it": true,
+  "K35 a producer with auto.register.schemas (default) cannot register an incompatible schema": true,
+  "K35 a compatible schema is registered silently by the producer": true,
+  "K35 hard delete needs a soft delete first": true,
+  "K35 after a soft delete the schema is still served by ID and old records decode": true,
+  "K35 re-registering after a soft delete returns the same ID": true,
+  "K35 after a hard delete the ID is gone and old records no longer decode": true,
+  "K36 a push query starts at latest: no historic rows by default": true,
+  "K36 a persistent query also starts at latest unless told otherwise": true,
+  "K36 GROUP BY a non-key column adds a repartition topic; GROUP BY the key does not": true,
+  "K36 a pull query by key on a table answers": true,
+  "K37 a stream-table join on different partition counts is refused": true,
+  "K37 persistent queries come back after a restart (command topic replay)": false
+ }
+}
