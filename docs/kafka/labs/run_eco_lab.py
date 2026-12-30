@@ -41,6 +41,28 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 APP_DIR = HERE / "kafkaapp"
+
+def code_version():
+    """Which code produced a run: git commit, whether the tree had local changes, and file hashes."""
+    import hashlib
+    import platform
+
+    def git(*args):
+        try:
+            return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, timeout=30).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
+    def sha(p):
+        return hashlib.sha256(p.read_bytes()).hexdigest()
+
+    app = sorted(p for p in APP_DIR.rglob("*") if p.is_file() and "target" not in p.relative_to(APP_DIR).parts)
+    app_hash = hashlib.sha256("".join(f"{p.relative_to(APP_DIR).as_posix()}:{sha(p)}\n" for p in app).encode()).hexdigest()
+    return {"git_commit": git("rev-parse", "HEAD"),
+            "git_dirty": bool(git("status", "--porcelain", "--", str(HERE.relative_to(REPO)))),
+            "runner_sha256": sha(Path(__file__).resolve()), "kafkaapp_sha256": app_hash,
+            "python": platform.python_version()}
+
 KAFKA_IMAGE = "apache/kafka:4.4.0"
 BUILD_IMAGE = "maven:3.9-eclipse-temurin-21"
 SR_IMAGE = "confluentinc/cp-schema-registry:8.4.1"
@@ -1015,7 +1037,7 @@ def main(argv=None):
     if low:
         ap.error("less than 10 GB free on: " + ", ".join(low))
     out.mkdir(parents=True)
-    result = {"environment": {"date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+    result = {"environment": {"code": code_version(), "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
                               "docker": docker(["version", "--format", "{{.Server.Version}}"])[1].strip(),
                               "images": image_digests((KAFKA_IMAGE, BUILD_IMAGE, SR_IMAGE, KSQL_IMAGE, PG_IMAGE)),
                               "debezium": {"version": DEBEZIUM_VERSION, "sha1": DEBEZIUM_SHA1}, "host_cpus": os.cpu_count(),

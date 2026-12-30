@@ -99,3 +99,18 @@ class KafkaLabTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CodeVersionTest(unittest.TestCase):
+    """Every Kafka runner records which code produced a run, without local paths."""
+
+    def test_all_runners_record_code_version(self):
+        for name in ("run_lab", "run_cluster_lab", "run_eco_lab", "run_ops_lab"):
+            sp = importlib.util.spec_from_file_location("kv_" + name, ROOT / "docs" / "kafka" / "labs" / (name + ".py"))
+            mod = importlib.util.module_from_spec(sp)
+            sp.loader.exec_module(mod)
+            v = mod.code_version()
+            self.assertEqual(set(v), {"git_commit", "git_dirty", "runner_sha256", "kafkaapp_sha256", "python"}, name)
+            self.assertRegex(v["runner_sha256"], r"^[0-9a-f]{64}$")
+            self.assertRegex(v["kafkaapp_sha256"], r"^[0-9a-f]{64}$")
+            self.assertNotIn(str(ROOT), json.dumps(v))
